@@ -1,12 +1,12 @@
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
-import { call, signIn } from './helpers';
+import { api, call, legacyHost, signIn, tenantHost } from './helpers';
 import { signInOnPage } from './ui';
 
-const ACME = 'acme.localhost:3000';
-const GLOBEX = 'globex.localhost:3000';
-const GALLERY = 'gallery.localhost:3000';
+const ACME = tenantHost('acme');
+const GLOBEX = tenantHost('globex');
+const GALLERY = tenantHost('gallery');
 
 const sidebar = (page: Page) => page.locator('[data-slot="sidebar"]').first();
 /** The gallery pages outside the admin group: one per page file not named `admin-*`. */
@@ -115,4 +115,33 @@ test('a session on acme is not a session on globex', async ({ page }) => {
   await expect(page).toHaveURL(`http://${GLOBEX}/login`);
   expect((await call(page, GLOBEX, 'me.get')).status).toBe(401);
   expect((await call(page, ACME, 'me.get')).status).toBe(200);
+});
+
+test('signing in on app.localhost hands the user over to acme.ws.localhost', async ({ page }) => {
+  const APP = 'app.localhost:3000';
+  await signInOnPage(page, APP, 'multi@demo.test');
+  await expect(page).toHaveURL(`http://${APP}/`);
+  await page.getByRole('button', { name: /acme/i }).click();
+  await expect(page).toHaveURL(`http://${ACME}/`);
+  expect(ACME).toMatch(/^acme\.ws\.localhost:\d+$/);
+  await expect(page.locator('[data-slot="user-menu"]')).toContainText('multi@demo.test');
+  const me = await call(page, ACME, 'me.get');
+  expect(me.status).toBe(200);
+  expect(me.data.tenant.subdomain).toBe('acme');
+});
+
+test('the address workspaces had before the tenant domain does not resolve', async () => {
+  const legacy = legacyHost('acme');
+  expect(legacy).not.toContain('.ws.');
+  const branding = (host: string) =>
+    api(host, '/api/rpc/branding/get', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ json: {} }),
+    });
+  // The same request answers on the workspace's address, so the 404 comes from the host alone.
+  expect((await branding(ACME)).status).toBe(200);
+  const res = await branding(legacy);
+  expect(res.status).toBe(404);
+  expect(JSON.stringify(await res.json())).toContain('NOT_FOUND');
 });

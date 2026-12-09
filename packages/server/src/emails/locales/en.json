@@ -14,5 +14,40 @@
     "button": "Accept the invitation",
     "linkHint": "Or open this link: {{link}}",
     "ignore": "If you do not know {{inviter}}, you can ignore this email."
+  },
+  "staffAccess": {
+    "subject": "{{staff}} from support signed in as {{user}}",
+    "preview": "{{staff}} signed in as {{user}}",
+    "heading": "Support signed in to your workspace",
+    "intro": "{{staff}} from our support team signed in as {{user}}.",
+    "window": "Started: {{start}}. The sign-in ends at the latest at {{end}}.",
+    "note": "You get this email because you manage the members of this workspace. The list of these sign-ins is in the workspace settings."
+  },
+  "domainNotice": {
+    "note": "You get this email because you manage the members of this workspace. The custom domains are in the workspace settings."
+  },
+  "domainExpired": {
+    "subject": "The request for {{hostname}} expired",
+    "preview": "{{hostname}} was not connected in time",
+    "heading": "A domain request expired",
+    "intro": "The DNS record for {{hostname}} was not found within 7 days of the request, so the request was removed.",
+    "action": "To use this domain, add it again in the workspace settings and create the DNS record it shows."
+  },
+  "domainFailing": {
+    "subject": "{{hostname}} no longer points to your workspace",
+    "preview": "The DNS check of {{hostname}} failed",
+    "heading": "A custom domain fails its check",
+    "intro": "The DNS check of {{hostname}} failed. Until it is fixed, people may not reach your workspace on this address.",
+    "action": "Check that the DNS record is in place. If the check keeps failing, the domain is disconnected at {{deadline}}."
+  },
+  "domainDeactivated": {
+    "subject": "{{hostname}} was disconnected",
+    "preview": "{{hostname}} is no longer connected",
+    "heading": "A custom domain was disconnected",
+    "intro": "The DNS check of {{hostname}} failed for 48 hours, so the domain was disconnected and everyone signed in on it was signed out.",
+    "action": "To use this domain again, add it in the workspace settings and create the DNS record it shows."
+  },
+  "serviceCredit": {
+    "description": "Service credit {{month}}"
   }
 }

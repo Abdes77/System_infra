@@ -3,7 +3,7 @@
 // Stripe plugins on schema `auth`. Six-digit codes stored hashed, 30-day sessions, host-only cookies, ids from
 // newId(). Users cannot create organizations; the library's roles are never read by the product.
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { authDb, getTenantDb, platformApi, resolveTenant } from '@erp/db';
+import { authDb, getTenantDb, normaliseHost, platformApi, resolveTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { setUserRoles } from '@erp/permissions/server';
 import { betterAuth } from 'better-auth';
@@ -16,11 +16,11 @@ import { tenantLimits } from '../billing/index.ts';
 import { billingPlugin } from '../billing/plugin.ts';
 import { receiveWebhook, STRIPE_WEBHOOK_PATH, WebhookError } from '../billing/webhook.ts';
 import { appDomain as domainOf } from '../domain.ts';
-import { invitationMessage, signInCodeMessage } from '../emails/index.ts';
-import { authAdapter } from './adapter.ts';
+import { signInCodeMessage } from '../emails/index.ts';
+import { functionAdapter, sweepExpiredVerifications } from './adapter-functions.ts';
 import { AUTH_BASE_PATH } from './allow-list.ts';
 import { type RequestActor, recordChange } from './changes.ts';
-import { limitCodeRequests, rateLimitStorage } from './rate-limit.ts';
+import { limitCodeRequests, rateLimitStorage, SEND_CODE_PATH } from './rate-limit.ts';
 import type { AuthDeps, AuthEndpoint, ClientAuth } from './types.ts';
 
 const DAY = 24 * 60 * 60;
@@ -77,8 +77,8 @@ export function authSecret(): string {
   throw new Error('AUTH_SECRET is not set');
 }
 
-/** Secure cookies everywhere but a plain-HTTP local domain. */
-function secureCookies(): boolean {
+/** Secure cookies everywhere but a plain-HTTP local domain (also the scheme of mailed links). */
+export function secureCookies(): boolean {
   const domain = appDomain();
   return !(domain === 'localhost' || domain.endsWith('.localhost'));
 }
@@ -93,6 +93,9 @@ function hostOf(ctx: HookContext | null | undefined): string | null {
 async function tenantOfHost(host: string): Promise<string | null> {
   return (await resolveTenant(host))?.tenantId ?? null;
 }
+
+/** The route a code is redeemed on (allow-listed). */
+const SIGN_IN_CODE_PATH = '/sign-in/email-otp';
 
 /** The route a signed-in user accepts an invitation through (allow-listed). */
 const ACCEPT_INVITATION_PATH = '/organization/accept-invitation';
@@ -113,21 +116,51 @@ interface InvitationLookup {
 /**
  * An invitation is accepted on the host of the workspace it invites to. A session is bound to the
  * tenant of its host (tenancy.md §6), so a session of another tenant's host (or of app.<domain>)
- * must not change this workspace's members: refused before the library accepts anything.
+ * must not change this workspace's members: refused before the library accepts anything. Both
+ * halves are tested here. The session was issued for the tenant of this host (§6.2, as the RPC
+ * path tests it: 401, so the page asks for a sign-in on this address): the library's own session
+ * check knows nothing of hosts, and without this a cookie carried over from another address (a
+ * support session of the same person in another workspace, a session of app.<domain>) joined
+ * its user here. And the invitation is of that tenant (403). A workspace in the read-only or shut
+ * stage (`billing_stage`, docs/design/part-01.md 4.2) takes no new member either: a new member
+ * changes the bill.
+ *
+ * `sessionTenant` gives the tenant the request's session was issued for (null on app.<domain>),
+ * or undefined without a session: the library then answers 401 itself.
  */
-async function refuseForeignInvitation(ctx: HookContext & InvitationLookup): Promise<void> {
-  const host = hostOf(ctx);
-  if (host === null) return;
+async function refuseForeignInvitation(
+  ctx: HookContext & InvitationLookup,
+  sessionTenant: (ctx: HookContext) => Promise<string | null | undefined>,
+): Promise<void> {
+  const requestHost = hostOf(ctx);
+  if (requestHost !== null) {
+    const issuedFor = await sessionTenant(ctx);
+    if (issuedFor !== undefined && issuedFor !== (await tenantOfHost(requestHost))) {
+      throw new APIError('UNAUTHORIZED', {
+        message: 'the session was issued for another address',
+      });
+    }
+  }
   const invitationId = (ctx.body as { invitationId?: unknown } | undefined)?.invitationId;
-  if (typeof invitationId !== 'string' || !UUID.test(invitationId)) return;
+  // The id is looked up exactly as the library will look it up (the same adapter, which reads a
+  // uuid in any letter case and finds nothing for another text). A narrower test here would let
+  // an id the library still finds (upper case) pass both refusals below.
+  if (typeof invitationId !== 'string') return;
   const invitation = await ctx.context.adapter.findOne<{ organizationId: string }>({
     model: 'invitation',
     where: [{ field: 'id', value: invitationId }],
   });
   if (!invitation) return;
-  if (invitation.organizationId !== (await tenantOfHost(host))) {
+  const host = hostOf(ctx);
+  if (host !== null && invitation.organizationId !== (await tenantOfHost(host))) {
     throw new APIError('FORBIDDEN', {
       message: 'an invitation is accepted on the host of its workspace',
+    });
+  }
+  const { stage } = await platformApi().billing_stage(invitation.organizationId);
+  if (stage === 'restricted' || stage === 'shut') {
+    throw new APIError('PAYMENT_REQUIRED', {
+      message: 'the workspace takes no new member until its payment is made',
     });
   }
 }
@@ -172,6 +205,20 @@ function build(deps: AuthDeps) {
     };
   }
 
+  /**
+   * The tenant the session of a request was issued for (null on app.<domain>); undefined when
+   * the request carries no session. Read as `getSession` of ./index.ts reads it, never refreshed.
+   */
+  async function sessionTenantOf(ctx: HookContext): Promise<string | null | undefined> {
+    const headers = new Headers(ctx.headers ?? ctx.request?.headers);
+    if (!headers.get('cookie') || !self.instance) return undefined;
+    if (ctx.request) headers.set('host', new URL(ctx.request.url).host);
+    type Found = { session?: { tenantId?: string | null } } | null;
+    const input = { headers, query: { disableRefresh: true } } as never;
+    const found = (await self.instance.api.getSession(input)) as Found;
+    return found?.session ? (found.session.tenantId ?? null) : undefined;
+  }
+
   const sendCode =
     deps.sendCode ??
     (async ({ email, code, tenantId }: { email: string; code: string; tenantId: string | null }) =>
@@ -190,7 +237,8 @@ function build(deps: AuthDeps) {
       return (await tenantLimits(tenantId, runtime)).seats ?? Number.POSITIVE_INFINITY;
     });
 
-  // The counts of the rate limits live in auth.verification, shared by every instance (F-03).
+  // The counts of the rate limits live in auth.verification, shared by every instance (F-03),
+  // reached through `auth_counter_hit`.
   const limitsDb = authDb();
 
   const instance = betterAuth({
@@ -201,8 +249,13 @@ function build(deps: AuthDeps) {
     // app.<domain>. The base URL is the request's own; server calls use app.<domain>.
     baseURL: { allowedHosts: ['*'], protocol: 'auto', fallback: originOf(undefined) },
     trustedOrigins: (request) => (request ? [new URL(request.url).origin] : []),
-    // Support sessions keep their expiry: the refresh below (`updateAge`) never extends them.
-    database: authAdapter({ schema: 'auth', supportSessions: true }),
+    // No table SQL: every row of `auth` is reached through a keyed function (F-01,
+    // ./adapter-functions.ts). Support sessions keep their expiry: `auth_session_update` never
+    // moves it later, so the refresh below (`updateAge`) cannot extend them.
+    database: functionAdapter(),
+    // The library's clean-up asks for expired rows by expiry alone, which no key serves; the code
+    // routes delete them through `auth_verification_delete_expired` instead (hook below).
+    verification: { disableCleanup: true },
     telemetry: { enabled: false },
     logger: {
       level: 'error',
@@ -234,6 +287,9 @@ function build(deps: AuthDeps) {
         tenantId: { type: 'string', required: false, input: false },
         supportStaffId: { type: 'string', required: false, input: false },
         handoffId: { type: 'string', required: false, input: false },
+        // The normalised hostname the session was created on (design 2.7): deactivating a custom
+        // domain ends the sessions of that name. Set by the hook below only.
+        host: { type: 'string', required: false, input: false },
       },
     },
     advanced: {
@@ -248,12 +304,20 @@ function build(deps: AuthDeps) {
     databaseHooks: {
       session: {
         create: {
-          // §6.1: the tenant of the hostname the session is issued on; nothing else sets it.
+          // §6.1: the tenant of the hostname the session is issued on; nothing else sets it. The
+          // session also records that hostname as `resolveTenant` compares it (lower case, no
+          // port, no trailing dot), so `domain_deactivate` finds the sessions of a custom domain.
+          // A request's own host always wins; only server code without a request (the hand-off,
+          // ./handoff.ts) gives the tenant and host itself; a server call gives none: null.
           before: async (session, ctx) => {
-            const host = hostOf(ctx as HookContext | null);
-            const given = (session as { tenantId?: string | null }).tenantId ?? null;
-            const tenantId = host ? await tenantOfHost(host) : given;
-            return { data: { ...session, tenantId } };
+            const requestHost = hostOf(ctx as HookContext | null);
+            const given = session as { tenantId?: string | null; host?: string | null };
+            const tenantId = requestHost
+              ? await tenantOfHost(requestHost)
+              : (given.tenantId ?? null);
+            const named = requestHost ?? given.host ?? null;
+            const host = named ? normaliseHost(named) || null : null;
+            return { data: { ...session, tenantId, host } };
           },
         },
       },
@@ -265,8 +329,14 @@ function build(deps: AuthDeps) {
       // (../billing/webhook.ts).
       before: createAuthMiddleware(async (ctx) => {
         await limitCodeRequests(ctx, limitsDb, 'auth');
+        if (ctx.path === SEND_CODE_PATH || ctx.path === SIGN_IN_CODE_PATH) {
+          await sweepExpiredVerifications(limitsDb);
+        }
         if (ctx.path === ACCEPT_INVITATION_PATH) {
-          await refuseForeignInvitation(ctx as unknown as HookContext & InvitationLookup);
+          await refuseForeignInvitation(
+            ctx as unknown as HookContext & InvitationLookup,
+            sessionTenantOf,
+          );
           return;
         }
         if (ctx.path !== STRIPE_WEBHOOK_PATH) return;
@@ -318,26 +388,15 @@ function build(deps: AuthDeps) {
         // the product's access comes from tenant.user_roles. Every member may therefore call the
         // server-side member and invitation functions; `members.*` checks `manageMembers`.
         roles: { owner: ownerAc, admin: adminAc, member: adminAc },
-        async sendInvitationEmail(data, request) {
-          if (deps.sendInvitation) {
-            await deps.sendInvitation({
-              email: data.email,
-              invitationId: data.id,
-              tenantId: data.organization.id,
-              inviterUserId: data.inviter.user.id,
-            });
-            return;
-          }
-          const link = `${originOf(request)}/accept-invitation?id=${encodeURIComponent(data.id)}`;
-          const inviter = data.inviter.user.name || data.inviter.user.email;
-          await sendEmail({
-            ...(await invitationMessage(data.email, {
-              inviter,
-              organization: data.organization.name,
-              link,
-            })),
-            // §7.2: the organization id is the tenant id; counted as its `emails_sent`.
+        // The invitation email is the job `auth.invitation.email` on the event
+        // `invitation.create` (../jobs/invitation-email.ts): by default the request sends nothing.
+        async sendInvitationEmail(data) {
+          if (!deps.sendInvitation) return;
+          await deps.sendInvitation({
+            email: data.email,
+            invitationId: data.id,
             tenantId: data.organization.id,
+            inviterUserId: data.inviter.user.id,
           });
         },
         organizationHooks: {

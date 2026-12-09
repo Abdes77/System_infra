@@ -14,9 +14,15 @@ import {
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { Builder, type BuilderApi, type DraftSource, type DraftState } from '../../src/index.tsx';
+import {
+  allGrants,
+  Builder,
+  type BuilderApi,
+  type DraftSource,
+  type DraftState,
+} from '../../src/index.tsx';
 import type { PreviewApi } from '../../src/preview/Preview.tsx';
-import { click, type Mounted, mount, setValue } from '../forms/helpers.tsx';
+import { chooseRole, click, type Mounted, mount, pickerOf, setValue } from '../forms/helpers.tsx';
 
 const id = (n: number) => `0190f200-0000-7000-8000-${String(n).padStart(12, '0')}`;
 const PAGE = id(1);
@@ -66,7 +72,8 @@ const single: PageBody = {
   title: { en: 'Single' },
   params: [],
   vars: [],
-  root: figure(id(110)),
+  // The template limits the block to the sales role.
+  root: { ...figure(id(110)), roles: [ROLE] },
 };
 
 const layer: ConfigLayer = {
@@ -97,6 +104,7 @@ function memorySource(published = 1) {
     doc: { schemaVersion: 1, objects: [] },
     layers: [layer],
     issues: [],
+    grants: allGrants(),
   };
   const calls: DraftOp[][] = [];
   const source: DraftSource & { calls: DraftOp[][]; state(): DraftState } = {
@@ -366,12 +374,54 @@ describe('editing becomes draft operations', () => {
     await settle(400);
     expect(pageNow(source).params).toEqual([{ name: 'item', type: 'text' }]);
 
-    const role = [...host.querySelectorAll('[data-slot="page-meta"] label')]
-      .find((l) => l.textContent?.includes('Sales'))
-      ?.querySelector('input');
-    await click(role);
+    await chooseRole(pickerOf(meta, 'Only for these roles'), 'sal', 'sales');
     await settle(400);
     expect(pageNow(source).roles).toEqual([ROLE]);
+  });
+});
+
+describe('the roles of a block', () => {
+  const withApps = ['core', 'builder', 'builder.role_apps'];
+  const nodeNow = (source: ReturnType<typeof memorySource>, nodeId: string) => {
+    const found = (n: BlockNode): BlockNode | undefined =>
+      n.id === nodeId
+        ? n
+        : [...(n.children ?? []), ...Object.values(n.slots ?? {}).flat()]
+            .map(found)
+            .find((x) => x !== undefined);
+    return found(pageNow(source).root);
+  };
+
+  it('writes the roles of the selected block and drops the member when none is left', async () => {
+    const { host, source } = await open(memorySource(), withApps);
+    await selectPage(host, 'Dashboard');
+    await click(host.querySelectorAll('[data-slot="block-select"]')[1]);
+    // One settings form for the selected block (the panel's parts have keys of their own).
+    expect(host.querySelectorAll('[data-slot="settings-form"]')).toHaveLength(1);
+    const panel = host.querySelector('[data-slot="block-roles"]') as HTMLElement;
+    expect(panel.hasAttribute('data-read-only')).toBe(false);
+    expect(nodeNow(source, id(101))?.roles).toBeUndefined();
+    await chooseRole(pickerOf(panel, 'Visible to roles'), 'sal', 'sales');
+    await settle();
+    expect(nodeNow(source, id(101))?.roles).toEqual([ROLE]);
+    expect(nodeNow(source, id(102))?.roles).toBeUndefined();
+
+    await click(buttonNamed(panel, 'Remove Sales'));
+    await settle();
+    const node = nodeNow(source, id(101));
+    expect(node).toBeDefined();
+    expect(node && 'roles' in node).toBe(false);
+  });
+
+  it('shows the roles a template set, read-only, without the feature `builder.role_apps`', async () => {
+    const { host, source } = await open();
+    await selectPage(host, 'Single');
+    const panel = host.querySelector('[data-slot="block-roles"]') as HTMLElement;
+    expect(panel.getAttribute('data-read-only')).toBe('true');
+    expect(panel.textContent).toContain('Sales');
+    expect(panel.textContent).toContain('Your plan does not include blocks per role');
+    expect(panel.querySelector('input, button')).toBeNull();
+    expect(source.calls).toHaveLength(0);
   });
 });
 

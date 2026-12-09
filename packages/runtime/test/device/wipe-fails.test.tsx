@@ -28,7 +28,15 @@ const DIGEST = 'digest-task-0001';
 const V1 = { permissionsVersion: 1, configVersion: 1 };
 const ME: DeviceMe = {
   ...meOf(),
-  grants: { customize: false, manageMembers: false },
+  grants: {
+    customize: false,
+    manageMembers: false,
+    'config.edit.pages': false,
+    'config.edit.data': false,
+    'config.edit.workflows': false,
+    'config.edit.roles': false,
+    'config.publish': false,
+  },
   features: ['core', 'device.copy'],
 };
 const meWith = (over: Partial<DeviceMe>): DeviceMe => ({ ...ME, ...over });

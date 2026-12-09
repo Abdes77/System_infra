@@ -1,6 +1,6 @@
 // `me.get`: who is signed in, where, with what.
 import { platformApi } from '@erp/db';
-import { daysLeft, lockAtOf } from '../billing/index.ts';
+import { daysLeft } from '../billing/index.ts';
 import { permissionsVersion } from '../context.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
@@ -27,26 +27,31 @@ const iso = (d: Date): string => d.toISOString();
  * nothing.
  */
 export function buildMe(ctx: TenantContext) {
-  const { tenant, user, session, runtime, features, config, configVersion } = ctx;
+  const { tenant, user, session, runtime, features, config, configVersion, grants } = ctx;
+  const { stage, restrictedAt, shutAt } = runtime.billing;
+  // The alert counts down to the day changes stop (the read-only stage); `locked` is the shut.
   let billingAlert: { pastDueSince: string; lockAt: string | null; daysLeft: number } | null = null;
-  const lockAt = lockAtOf(runtime);
-  if (runtime.pastDueSince && lockAt && runtime.billingUserId === user.id) {
+  if (runtime.pastDueSince && restrictedAt && runtime.billingUserId === user.id) {
     billingAlert = {
       pastDueSince: iso(runtime.pastDueSince),
-      lockAt: iso(lockAt),
-      daysLeft: runtime.locked ? 0 : daysLeft(lockAt),
+      lockAt: iso(restrictedAt),
+      daysLeft: stage === 'restricted' || stage === 'shut' ? 0 : daysLeft(restrictedAt),
     };
   }
   return {
     user: { id: user.id, email: user.email, name: user.name },
     tenant: { id: tenant.id, name: tenant.name, subdomain: tenant.subdomain },
     roles: config.roles.filter((r) => config.heldRoleIds.includes(r.id)),
-    grants: config.grants,
+    // The published grants, also under the preview header (design part 4, 2.8).
+    grants: { ...grants },
     features: [...features],
     permissionsVersion: permissionsVersion(config.heldRoleIds, configVersion),
     configVersion,
     billingAlert,
-    locked: runtime.locked,
+    locked: stage === 'shut',
+    stage,
+    readOnlyAt: restrictedAt ? iso(restrictedAt) : null,
+    shutAt: shutAt ? iso(shutAt) : null,
     support: session.supportStaffId
       ? { staffId: session.supportStaffId, expiresAt: iso(session.expiresAt) }
       : null,

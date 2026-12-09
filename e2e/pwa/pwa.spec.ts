@@ -1,7 +1,8 @@
 // The installable app (S077, SPEC R25 and R45), against a production build served by
 // `pnpm preview:client`: installability, the shell and the precache offline, the refresh prompt,
 // and that a user without the builder never loads its chunk. Run with `pnpm test:pwa`.
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -12,10 +13,13 @@ import {
   type Page,
   test,
 } from '@playwright/test';
-import { api, signIn } from '../helpers';
+import { api, apiSignIn, signIn, tenantHost } from '../helpers';
 
-const ACME = 'acme.localhost:3000';
+const ACME = tenantHost('acme');
 const HOME = `http://${ACME}`;
+const GLOBEX = tenantHost('globex');
+const APP = 'app.localhost:3000';
+const publicDir = join(import.meta.dirname, '..', '..', 'apps', 'client', 'public');
 const assetsDir = join(import.meta.dirname, '..', '..', 'apps', 'client', 'dist', 'assets');
 const assets = readdirSync(assetsDir).filter((f) => f.endsWith('.js'));
 /** The chunk of `import('@erp/builder')`; vite.config.ts names it `builder-<hash>.js`. */
@@ -66,7 +70,9 @@ test('the browser finds no reason why the app cannot be installed', async () => 
     )
     .toEqual([]);
 
-  const manifest = await page.evaluate(() => fetch('/manifest.webmanifest').then((r) => r.json()));
+  const manifest = await page.evaluate(() =>
+    fetch('/api/manifest.webmanifest').then((r) => r.json()),
+  );
   expect(manifest.display).toBe('standalone');
   expect(manifest.start_url).toBe('/');
   expect(manifest.name).toBeTruthy();
@@ -267,4 +273,146 @@ test('sales never loads the builder chunk; the admin does when opening Customize
     .poll(() => adminLoads.page.some((u) => u.includes(BUILDER_CHUNK)), { timeout: 20_000 })
     .toBe(true);
   await admin.close();
+});
+
+type Manifest = { name: string; short_name: string; theme_color: string; icons: { src: string }[] };
+const manifestOf = async (host: string): Promise<Manifest> => {
+  const res = await api(host, '/api/manifest.webmanifest');
+  expect(res.status).toBe(200);
+  return (await res.json()) as Manifest;
+};
+
+test("the manifest of a host carries its tenant's name and icons, and the app stays installable", async () => {
+  test.setTimeout(180_000);
+  const session = await apiSignIn('admin@acme.test', ACME);
+  type Draft = {
+    draft: { open: boolean; rev: number; doc: { objects: { id: string; kind: string }[] } };
+  };
+  const draftOf = async () => (await session.call('builder.draftGet')).data as Draft;
+  const versionsOf = async () =>
+    (await session.call('builder.versions')).data.versions as { version: number }[];
+  const start = await draftOf();
+  if (start.draft.open)
+    await session.call('builder.draftDiscard', { expectedRev: start.draft.rev });
+  const before = (await versionsOf())[0]?.version as number;
+  expect(before).toBeGreaterThan(0);
+  const globexBefore = await manifestOf(GLOBEX);
+  const profile = mkdtempSync(join(tmpdir(), 'erp-pwa-'));
+  try {
+    const name = `Acme ${randomUUID().replaceAll('-', '').slice(0, 6)}`;
+    const color = '#7c3aed';
+    const upload = async (purpose: string, file: string) => {
+      const res = await session.call('builder.themeUpload', {
+        purpose,
+        contentType: 'image/png',
+        data: readFileSync(join(publicDir, file)).toString('base64'),
+      });
+      expect(res.status).toBe(200);
+      return res.data.fileId as string;
+    };
+    const s192 = await upload('icon192', 'icon-192.png');
+    const s512 = await upload('icon512', 'icon-512.png');
+    const maskable512 = await upload('iconMaskable512', 'icon-512.png');
+    const draft = await draftOf();
+    const body = {
+      appName: name,
+      shortName: name.slice(0, 12),
+      colors: { primary: color },
+      icons: { s192, s512, maskable512 },
+    };
+    const existing = draft.draft.doc.objects.find((o) => o.kind === 'theme');
+    const ops = existing
+      ? [{ op: 'update', id: existing.id, body }]
+      : [{ op: 'add', object: { id: randomUUID(), kind: 'theme', key: 'x_pwa_theme', body } }];
+    const applied = await session.call('builder.draftApply', { expectedRev: draft.draft.rev, ops });
+    expect(applied.status).toBe(200);
+    const done = await draftOf();
+    const published = await session.call('builder.publish', {
+      baseVersion: before,
+      expectedRev: done.draft.rev,
+    });
+    expect(published.status).toBe(200);
+
+    const acme = await manifestOf(ACME);
+    expect(acme.name).toBe(name);
+    expect(acme.icons.length).toBeGreaterThan(0);
+    for (const icon of acme.icons) expect(icon.src).toMatch(/^\/api\/files\//);
+    const globex = await manifestOf(GLOBEX);
+    expect(globex.name).toBe(globexBefore.name);
+    expect(globex.icons).toEqual(globexBefore.icons);
+    expect(globex.icons.some((i) => i.src.startsWith('/api/files/'))).toBe(false);
+
+    // The page follows, and Chrome still finds the app installable, before sign-in.
+    const context = await chromium.launchPersistentContext(profile, {
+      executablePath: '/opt/pw-browsers/chromium',
+    });
+    try {
+      const page = await context.newPage();
+      const cdp = await context.newCDPSession(page);
+      await cdp.send('Page.enable');
+      await page.goto(`${HOME}/login`);
+      await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute(
+        'href',
+        /^\/api\/files\//,
+      );
+      await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', color);
+      await expect(page).toHaveTitle(name);
+      await controlled(page);
+      await expect
+        .poll(async () => (await cdp.send('Page.getInstallabilityErrors')).installabilityErrors, {
+          timeout: 20_000,
+        })
+        .toEqual([]);
+    } finally {
+      await context.close();
+    }
+  } finally {
+    const draft = await draftOf();
+    if (draft.draft.open)
+      await session.call('builder.draftDiscard', { expectedRev: draft.draft.rev });
+    if (((await versionsOf())[0]?.version ?? 0) > before) {
+      await session.call('builder.rollback', { toVersion: before });
+    }
+    rmSync(profile, { recursive: true, force: true });
+  }
+});
+
+test('on the app host the manifest and the page keep the defaults, and the app is installable', async () => {
+  const manifest = await manifestOf(APP);
+  expect(manifest.name).toBe('Workspace');
+  expect(manifest.theme_color).toBe('#0f172a');
+  expect(manifest.icons.map((i) => i.src)).toEqual([
+    '/icon-192.png',
+    '/icon-512.png',
+    '/icon-maskable-512.png',
+  ]);
+  const profile = mkdtempSync(join(tmpdir(), 'erp-pwa-'));
+  const context = await chromium.launchPersistentContext(profile, {
+    executablePath: '/opt/pw-browsers/chromium',
+  });
+  try {
+    const page = await context.newPage();
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Page.enable');
+    await page.goto(`http://${APP}/login`);
+    await expect(page.locator('link[rel="manifest"]')).toHaveAttribute(
+      'href',
+      '/api/manifest.webmanifest',
+    );
+    await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute(
+      'href',
+      '/icon-192.png',
+    );
+    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#0f172a');
+    await expect(page).toHaveTitle('Workspace');
+    await controlled(page);
+    await expect
+      .poll(async () => (await cdp.send('Page.getInstallabilityErrors')).installabilityErrors, {
+        timeout: 20_000,
+      })
+      .toEqual([]);
+  } finally {
+    await context.close();
+    rmSync(profile, { recursive: true, force: true });
+  }
 });

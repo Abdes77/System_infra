@@ -1,15 +1,28 @@
-// pnpm dev:stack [--target dev|e2e] [--no-seed]: the whole product on *.localhost.
+// pnpm dev:stack [--target dev|e2e] [--no-seed]: the whole product on *.localhost: the platform on app.localhost,
+//   the workspaces on <name>.ws.localhost (TENANT_DOMAIN).
 //   client API 3100, client app 3000 (/api goes to the API), admin API 3101, admin app 3001,
 //   the Stripe stand-in 12111 (tools/stripe-mock: Checkout and portal pages, signed webhooks to
 //   the client API as app.<domain>), the PDF renderer stand-in 3120 (tools/print/renderer.mjs:
-//   Gotenberg's HTML route printed with the local Chromium; PDF_RENDERER_URL points every API at it).
+//   Gotenberg's HTML route printed with the local Chromium; PDF_RENDERER_URL points every API at it),
+//   and the two workers that run the jobs: `pnpm worker` (apps/worker/src/main.ts, client role)
+//   and `pnpm worker:staff` (apps/admin/server/worker.ts, admin role), started as
+//   `node --import tsx <file>` so a signal reaches the worker itself.
 // Without --no-seed it first migrates and seeds the database of the target (default erp_dev).
 // With `--client preview` the client app is a production build (tools/build/preview-client.mjs).
-// Open http://acme.localhost:3000 (users admin@acme.test, sales@acme.test, ...; the sign-in code
-// arrives in the fake inbox, .tmp/inbox). Stops every process on Ctrl-C.
+// Open http://acme.ws.localhost:3000 (users admin@acme.test, sales@acme.test, ...; the sign-in code
+// arrives in the fake inbox, .tmp/inbox). Stops every process on Ctrl-C: SIGTERM, then SIGKILL
+// after 30 seconds, so a worker can finish its running jobs.
 import { spawn, spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { dbEnv, envFile, LOCAL_ADMIN_AUTH_SECRET, PORTS, root, sleep } from './lib.mjs';
+import {
+  dbEnv,
+  envFile,
+  LOCAL_ADMIN_AUTH_SECRET,
+  LOCAL_TENANT_SECRETS_KEYS,
+  PORTS,
+  root,
+  sleep,
+} from './lib.mjs';
 
 const argv = process.argv.slice(2);
 const at = argv.indexOf('--target');
@@ -23,13 +36,20 @@ const env = {
   ...process.env,
   ...dbEnv(target),
   APP_DOMAIN: `localhost:${PORTS.clientApp}`,
+  TENANT_DOMAIN: `ws.localhost:${PORTS.clientApp}`,
   APP_ENV: 'development',
   RESEND_API_KEY: '', // the fake inbox, never a real mailbox
   STRIPE_SECRET_KEY: '', // mock payment: tools/stripe-mock
   STRIPE_MOCK_URL: `http://127.0.0.1:${PORTS.stripeMock}`,
   // The admin API refuses to start without its own signing secret.
   ADMIN_AUTH_SECRET: process.env.ADMIN_AUTH_SECRET || LOCAL_ADMIN_AUTH_SECRET,
+  // Connector calls of a local stack never leave the machine: the file fake of the egress gate
+  // writes each call into this folder (relative to the repository root) and answers 200 {}.
+  FAKE_EGRESS_DIR: process.env.FAKE_EGRESS_DIR || `.tmp/egress-${target}`,
   ...envFile(target),
+  // The master key of the secrets of connections reaches the client API only (its `extra` below);
+  // a key in the calling shell is not handed to the other processes and steps.
+  TENANT_SECRETS_KEYS: '',
   // Every process the stack starts (the APIs, and the job worker) renders through the stand-in.
   PDF_RENDERER_URL: `http://127.0.0.1:${PORTS.pdfRenderer}`,
 };
@@ -44,6 +64,8 @@ function step(args) {
 
 if (seed) {
   step(['db:migrate', '--target', target]);
+  // A database made before the tenant domain gets its `<name>.ws.localhost` rows (step 0100).
+  step(['db:online', '--target', target]);
   step(['seed', '--target', target]);
 }
 
@@ -64,14 +86,18 @@ function start(name, command, args, extra = {}) {
   return child;
 }
 
+/** How long a stopping child may take after SIGTERM (a worker lets its jobs end for 25 s). */
+const STOP_GRACE_MS = 30_000;
+
 let stopping = false;
 function stop(code = 0) {
+  if (stopping) return;
   stopping = true;
   for (const c of children) if (c.exitCode === null) c.kill('SIGTERM');
   setTimeout(() => {
     for (const c of children) if (c.exitCode === null) c.kill('SIGKILL');
     process.exit(code);
-  }, 3000).unref();
+  }, STOP_GRACE_MS).unref();
   Promise.all(
     children.map((c) => new Promise((r) => (c.exitCode === null ? c.once('exit', r) : r()))),
   ).then(() => process.exit(code));
@@ -110,15 +136,27 @@ try {
   // The client app comes last: whoever waits for port 3000 waits for the whole stack.
   start('admin API', tsx, ['--tsconfig', 'tools/dev/tsconfig.json', 'apps/admin/server/index.ts'], {
     PORT: String(PORTS.adminApi),
+    // The staff side cannot open a box (design 2.14): the admin API refuses to start with a key.
+    TENANT_SECRETS_KEYS: '',
   });
   await ready(PORTS.adminApi, '/api/health');
   start(
     'client API',
     tsx,
     ['--tsconfig', 'tools/dev/tsconfig.json', 'apps/client/server/index.ts'],
-    { PORT: String(PORTS.clientApi) },
+    {
+      PORT: String(PORTS.clientApi),
+      TENANT_SECRETS_KEYS: process.env.TENANT_SECRETS_KEYS || LOCAL_TENANT_SECRETS_KEYS,
+    },
   );
   await ready(PORTS.clientApi, '/api/health');
+  // The workers, after the APIs: the process itself, not a `tsx` wrapper, gets the signals.
+  const worker = (name, file) =>
+    start(name, process.execPath, ['--import', 'tsx', file], {
+      TSX_TSCONFIG_PATH: join(root, 'tools/dev/tsconfig.json'),
+    });
+  worker('worker', 'apps/worker/src/main.ts');
+  worker('staff worker', 'apps/admin/server/worker.ts');
   start('admin app', 'node', [
     'tools/dev/vite-app.mjs',
     'admin',
@@ -141,7 +179,7 @@ try {
   );
   await ready(PORTS.clientApp, '/api/health');
   console.log(
-    `dev:stack ready (${target}): http://acme.localhost:${PORTS.clientApp}  admin http://localhost:${PORTS.adminApp}`,
+    `dev:stack ready (${target}): http://acme.ws.localhost:${PORTS.clientApp}  admin http://localhost:${PORTS.adminApp}`,
   );
 } catch (error) {
   console.error(`dev:stack: ${error instanceof Error ? error.message : error}`);

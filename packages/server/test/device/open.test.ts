@@ -197,8 +197,9 @@ async function supportSession(userId: string, w: Workspace): Promise<{ cookie: s
   const token = randomBytes(32).toString('hex');
   await withConn('admin', 'platform', (c) =>
     c.query(
-      `insert into platform.handoffs (id, token_hash, kind, user_id, tenant_id, staff_id, expires_at)
-       values ($1, $2, 'support', $3, $4, $5, now() + interval '60 seconds')`,
+      `insert into platform.handoffs
+         (id, token_hash, kind, user_id, tenant_id, staff_id, staff_name, expires_at)
+       values ($1, $2, 'support', $3, $4, $5, 'Test staff', now() + interval '60 seconds')`,
       [newId(), createHash('sha256').update(token).digest('hex'), userId, w.tenantId, newId()],
     ),
   );

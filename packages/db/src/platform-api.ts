@@ -3,13 +3,19 @@
 // An error the function raises (`raise exception '<CODE>'`) becomes a PlatformApiError.
 import postgres from 'postgres';
 import type {
+  BillingStage,
   Branding,
   CustomDomain,
   DbRole,
+  DueDomain,
   FunnelEvent,
+  FxRateItem,
+  FxRateRow,
   Handoff,
+  HandoffStaff,
   HandoffTicket,
   Json,
+  ListedDomain,
   PlatformApi,
   PlatformErrorCode,
   Row,
@@ -22,7 +28,7 @@ import type {
   UsageItem,
 } from './contract.ts';
 import { PlatformApiError } from './contract.ts';
-import { currentDbRole } from './db-role.ts';
+import { assertNotDispatch, currentDbRole } from './db-role.ts';
 import { commandEnv, type Env, loadDbEnv } from './env.ts';
 
 const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
@@ -42,6 +48,8 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'RESERVED_HOSTNAME',
   'HOSTNAME_TAKEN',
   'TOO_MANY_DOMAINS',
+  'DOMAIN_NOT_FOUND',
+  'UNKNOWN_PROVIDER',
 ]);
 
 type Sql = ReturnType<typeof postgres>;
@@ -49,6 +57,7 @@ const pools = new Map<string, Sql>();
 
 /** One small pool per platform URL; the connections close themselves when idle. */
 function poolOf(role: DbRole, env?: Env): Sql {
+  assertNotDispatch(role, 'platform database');
   const { platformUrl } = loadDbEnv(role, commandEnv(undefined, env));
   let sql = pools.get(platformUrl);
   if (!sql) {
@@ -119,6 +128,14 @@ const domainOf = (r: Row): CustomDomain => ({
   verifiedAt: r.verified_at as Date | null,
 });
 
+const dueDomainOf = (r: Row): DueDomain => ({
+  hostname: r.hostname as string,
+  status: r.status as DueDomain['status'],
+  requestedAt: r.requested_at as Date,
+  checkedAt: r.checked_at as Date | null,
+  failingSince: r.failing_since as Date | null,
+});
+
 const templateOf = (r: Row): TemplateVersion => ({
   templateId: r.template_id as string,
   key: r.key as string,
@@ -145,6 +162,7 @@ const SIGNUP_ARGS = '$1::uuid, $2::text, $3::uuid, $4::text, $5::text, $6::text,
  * the process role is read at each call, so an object made before `setDbRole` follows it.
  */
 export function platformApi(role?: DbRole, env?: Env): PlatformApi {
+  if (role !== undefined) assertNotDispatch(role, 'platformApi');
   async function rows(text: string, params: unknown[] = []): Promise<Row[]> {
     try {
       const result = await poolOf(role ?? currentDbRole(), env).unsafe(text, params as never[]);
@@ -186,6 +204,17 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         locked: r.locked as boolean,
       };
       return runtime;
+    },
+    async billing_stage(tenantId) {
+      const r = (await first('select * from platform_api.billing_stage($1::uuid)', [
+        tenantId,
+      ])) as Row;
+      const stage: BillingStage = {
+        stage: r.stage as BillingStage['stage'],
+        restrictedAt: r.restricted_at as Date | null,
+        shutAt: r.shut_at as Date | null,
+      };
+      return stage;
     },
     async template_version(templateId, version) {
       const r = await first('select * from platform_api.template_version($1::uuid, $2::int)', [
@@ -261,6 +290,15 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       };
       return handoff;
     },
+    async handoff_staff(handoffId) {
+      const r = await first('select * from platform_api.handoff_staff($1::uuid)', [handoffId]);
+      if (!r) return null;
+      const staff: HandoffStaff = {
+        staffId: r.staff_id as string,
+        staffName: r.staff_name as string | null,
+      };
+      return staff;
+    },
     async branding_set(tenantId, branding) {
       await rows('select platform_api.branding_set($1::uuid, $2::text::jsonb)', [
         tenantId,
@@ -313,6 +351,51 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       );
       return result.map(domainOf);
     },
+    async domain_check_record(tenantId, hostname, ok) {
+      const r = await first(
+        'select platform_api.domain_check_record($1::uuid, $2::text, $3::boolean) as failing_since',
+        [tenantId, hostname, ok],
+      );
+      return ((r as Row).failing_since as Date | null) ?? null;
+    },
+    async domain_deactivate(tenantId, hostname) {
+      const r = await first('select platform_api.domain_deactivate($1::uuid, $2::text) as ended', [
+        tenantId,
+        hostname,
+      ]);
+      return Number((r as Row).ended);
+    },
+    async domain_due(tenantId) {
+      const result = await rows('select * from platform_api.domain_due($1::uuid)', [tenantId]);
+      return result.map(dueDomainOf);
+    },
+    async domain_list(tenantId) {
+      const result = await rows('select * from platform_api.domain_list($1::uuid)', [tenantId]);
+      return result.map(
+        (r): ListedDomain => ({ ...dueDomainOf(r), verifiedAt: r.verified_at as Date | null }),
+      );
+    },
+    async fx_rates_put(provider, batch: FxRateItem[]) {
+      const r = await first(
+        'select platform_api.fx_rates_put($1::text, $2::text::jsonb) as added',
+        [provider, jsonText(batch)],
+      );
+      return Number((r as Row).added);
+    },
+    async fx_rates_on(provider, day): Promise<FxRateRow[]> {
+      // The day as text, so it never becomes a JavaScript Date; rates stay strings end to end.
+      const result = await rows(
+        `select f.day::text as day, f.base, f.currency, f.rate
+           from platform_api.fx_rates_on($1::text, $2::date) f`,
+        [provider, day],
+      );
+      return result.map((r) => ({
+        day: r.day as string,
+        base: r.base as string,
+        currency: r.currency as string,
+        rate: r.rate as string,
+      }));
+    },
   };
 }
 
@@ -341,6 +424,7 @@ function sqlRunner(sql: Sql | postgres.TransactionSql): SqlRunner {
  * the client role holds only the verbs of docs/contracts/tenancy.md §1.3 there.
  */
 export function authDb(role?: DbRole, env?: Env): AuthDb {
+  if (role !== undefined) assertNotDispatch(role, 'authDb');
   const pick = (): Sql => poolOf(role ?? currentDbRole(), env);
   return {
     query: (text, params) => sqlRunner(pick()).query(text, params),

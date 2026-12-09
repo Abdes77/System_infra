@@ -1,0 +1,106 @@
+{
+  "about": "A tenant page whose block nodes carry roles, and a tenant role whose home page it is, on version 2 of the apps template.",
+  "on": ["apps-template-v2.json"],
+  "doc": {
+    "schemaVersion": 2,
+    "objects": [
+      {
+        "id": "0190f100-0000-7000-8000-000000003b01",
+        "kind": "page",
+        "key": "x_board",
+        "rev": 1,
+        "body": {
+          "title": {
+            "en": "Team board"
+          },
+          "params": [],
+          "vars": [
+            {
+              "name": "view",
+              "type": "text",
+              "initial": "team"
+            }
+          ],
+          "root": {
+            "id": "0190f100-0000-7000-8000-000000003b21",
+            "type": "container",
+            "v": 1,
+            "settings": {
+              "layout": "stack"
+            },
+            "children": [
+              {
+                "id": "0190f100-0000-7000-8000-000000003b22",
+                "type": "text",
+                "v": 1,
+                "settings": {
+                  "text": {
+                    "en": "For team leads"
+                  }
+                },
+                "roles": ["0190f100-0000-7000-8000-000000003c01"]
+              },
+              {
+                "id": "0190f100-0000-7000-8000-000000003b23",
+                "type": "tabs",
+                "v": 1,
+                "settings": {
+                  "variable": "view",
+                  "tabs": [
+                    {
+                      "value": "team",
+                      "label": {
+                        "en": "Team"
+                      }
+                    }
+                  ]
+                },
+                "slots": {
+                  "team": [
+                    {
+                      "id": "0190f100-0000-7000-8000-000000003b24",
+                      "type": "list",
+                      "v": 1,
+                      "settings": {
+                        "typeId": "0190f100-0000-7000-8000-000000003101",
+                        "columns": ["0190f100-0000-7000-8000-000000003201"]
+                      },
+                      "roles": [
+                        "0190f100-0000-7000-8000-000000003c01",
+                        "0190f100-0000-7000-8000-000000003502"
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000003c01",
+        "kind": "role",
+        "key": "x_lead",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Team lead"
+          },
+          "grants": {},
+          "rules": {
+            "0190f100-0000-7000-8000-000000003101": {
+              "read": {
+                "allow": true
+              },
+              "update": {
+                "allow": true
+              }
+            }
+          },
+          "homePageId": "0190f100-0000-7000-8000-000000003b01",
+          "order": 5
+        }
+      }
+    ]
+  }
+}

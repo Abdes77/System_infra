@@ -3,7 +3,7 @@
 // that a test starts on a page behind the sign-in. The sign-in screens themselves are driven by
 // e2e/admin/signin.spec.ts.
 import { createHmac } from 'node:crypto';
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { browserFetch } from '../helpers';
 import { emailedCode, messagesTo } from '../ui';
 
@@ -54,4 +54,30 @@ export async function signInStaff(page: Page, role: StaffRole): Promise<void> {
   if (second.status !== 200) {
     throw new Error(`signInStaff: the authenticator code answered ${second.status}`);
   }
+}
+
+/** Fills in the email and the emailed code on the sign-in page; ends on the page after the code. */
+export async function emailStep(page: Page, email: string): Promise<void> {
+  await page.goto(`http://${ADMIN}/login`);
+  const before = messagesTo(email).length;
+  await page.getByLabel('Email').fill(email);
+  await page.getByRole('button', { name: 'Send code' }).click();
+  await page.getByLabel('Code from your email').fill(await emailedCode(email, before));
+  await page.getByRole('button', { name: 'Continue' }).click();
+}
+
+/**
+ * The first sign-in of a staff user without an authenticator, through the sign-in screens: the
+ * email code, the enrolment (the secret shown under the QR code) and the first authenticator code.
+ * Ends on the tenants list; returns the secret, for later sign-ins.
+ */
+export async function firstSignInStaff(page: Page, email: string): Promise<string> {
+  await emailStep(page, email);
+  await expect(page.getByRole('img', { name: 'QR code for your authenticator app' })).toBeVisible();
+  const secret = (await page.locator('[data-slot="enrol-key"]').textContent())?.trim() ?? '';
+  expect(secret).toMatch(/^[A-Z2-7]{16,}$/);
+  await page.getByLabel('Authenticator code').fill(totpCode(secret));
+  await page.getByRole('button', { name: 'Confirm' }).click();
+  await expect(page).toHaveURL(`http://${ADMIN}/tenants`);
+  return secret;
 }

@@ -4,12 +4,13 @@
 // so what it shows follows within that time (the wait is the one of `e2e/builder-gates.spec.ts`).
 //   1. One feature switched off from the plan tab removes "Customize" and makes the builder 404 for
 //      the tenant; "Use the plan" puts them back.
-//   2. A grace extension from the billing tab lifts the lock of a tenant whose payment is overdue.
+//   2. A grace extension from the billing tab lifts the read-only stage of a tenant whose payment is
+//      overdue; `shutDays` moves the shut date.
 //   3. The configuration tab opens the builder on the tenant's draft; its preview shows no record.
 //   4. `support` may extend a grace period and may not change a plan or a feature.
 import { expect, type Page, test } from '@playwright/test';
 import postgres from 'postgres';
-import { apiSignIn, call, signIn, unique } from '../helpers';
+import { apiSignIn, call, signIn, tenantHost, unique } from '../helpers';
 import { ADMIN, signInStaff } from './helpers';
 
 const DAY = 86_400_000;
@@ -28,7 +29,7 @@ async function makeTenant(page: Page, label: string): Promise<Made> {
     planKey: 'standard',
   });
   expect(made.status, JSON.stringify(made.data)).toBe(200);
-  return { id: made.data.id, name, subdomain, email, host: `${subdomain}.localhost:3000` };
+  return { id: made.data.id, name, subdomain, email, host: tenantHost(subdomain) };
 }
 
 /**
@@ -131,17 +132,18 @@ test('extending the grace period from the billing tab lifts the lock', async ({ 
   const tenant = await makeTenant(page, 'grace');
   const owner = await apiSignIn(tenant.email, tenant.host);
 
-  // A payment 20 days overdue with the default 14 days of grace: the workspace is locked.
+  // A payment 20 days overdue with the default 14 days of grace: the workspace is read-only.
   await overdueFor(tenant.id, 20);
   await expect
-    .poll(async () => (await owner.call('me.get')).data?.locked, {
+    .poll(async () => (await owner.call('me.get')).data?.stage, {
       timeout: 45_000,
       intervals: [1000],
     })
-    .toBe(true);
+    .toBe('restricted');
 
   await openTab(page, tenant.id, 'Billing');
-  await expect(page.locator('[data-slot="billing-state"]')).toHaveText('Locked');
+  await expect(page.locator('[data-slot="billing-state"]')).toHaveText('Read-only');
+  await expect(page.locator('[data-slot="billing-stage"]')).toHaveText('Read-only');
   await expect(page.locator('[data-slot="billing-days-left"]')).toHaveText('0');
   const lockBefore = await page.locator('[data-slot="billing-lock-at"]').textContent();
 
@@ -159,11 +161,41 @@ test('extending the grace period from the billing tab lifts the lock', async ({ 
     21 * DAY,
   );
   await expect
-    .poll(async () => (await owner.call('me.get')).data?.locked, {
+    .poll(async () => (await owner.call('me.get')).data?.stage, {
       timeout: 45_000,
       intervals: [1000],
     })
-    .toBe(false);
+    .toBe('past_due');
+});
+
+test('staff set shutDays from the billing tab and see the new shut date', async ({ page }) => {
+  test.setTimeout(120_000);
+  await signInStaff(page, 'owner');
+  const tenant = await makeTenant(page, 'shut');
+  await overdueFor(tenant.id, 20);
+
+  await openTab(page, tenant.id, 'Billing');
+  await expect(page.locator('[data-slot="billing-stage"]')).toHaveText('Read-only');
+  await expect(page.locator('[data-slot="billing-shut-days"]')).toHaveText('30');
+  const shutBefore = await page.locator('[data-slot="billing-shut-at"]').textContent();
+
+  await page.getByLabel('Shut after (days)', { exact: true }).fill('45');
+  await page.getByRole('button', { name: 'Save the shut period' }).click();
+  await expect(page.locator('[data-slot="billing-shut-days"]')).toHaveText('45');
+  await expect
+    .poll(async () => page.locator('[data-slot="billing-shut-at"]').textContent())
+    .not.toBe(shutBefore);
+  const billing = (await call(page, ADMIN, 'overrides.get', { tenantId: tenant.id })).data.billing;
+  expect(billing.shutDays).toBe(45);
+  expect(billing.stage).toBe('restricted');
+  expect(new Date(billing.shutAt).getTime() - new Date(billing.pastDueSince).getTime()).toBe(
+    45 * DAY,
+  );
+
+  // A shorter period than the days already overdue shuts the workspace.
+  await page.getByLabel('Shut after (days)', { exact: true }).fill('18');
+  await page.getByRole('button', { name: 'Save the shut period' }).click();
+  await expect(page.locator('[data-slot="billing-stage"]')).toHaveText('Shut');
 });
 
 test('the configuration tab opens the builder on the tenant; its preview shows no record', async ({

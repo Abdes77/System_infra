@@ -34,14 +34,22 @@ export function BillingTab({ tenantId, canWrite }: { tenantId: string; canWrite:
   const overrides = useQuery(overridesQuery(tenantId));
   const [extendBy, setExtendBy] = useState('7');
   const [graceDays, setGraceDays] = useState<string | null>(null);
+  const [shutDays, setShutDays] = useState<string | null>(null);
+  const [shutUntil, setShutUntil] = useState('');
   const [failed, setFailed] = useState(false);
 
   const setGrace = useMutation({
-    mutationFn: (v: { graceDays?: number; graceUntil?: string | null }) =>
-      api.overrides.setGrace({ tenantId, ...v }),
+    mutationFn: (v: {
+      graceDays?: number;
+      graceUntil?: string | null;
+      shutDays?: number;
+      shutUntil?: string | null;
+    }) => api.overrides.setGrace({ tenantId, ...v }),
     onSuccess: async () => {
       setFailed(false);
       setGraceDays(null);
+      setShutDays(null);
+      setShutUntil('');
       await queryClient.invalidateQueries({ queryKey: ['tenants'] });
     },
     onError: () => setFailed(true),
@@ -74,6 +82,19 @@ export function BillingTab({ tenantId, canWrite }: { tenantId: string; canWrite:
     setGrace.mutate({ graceDays: days });
   }
 
+  function saveShutDays(event: FormEvent) {
+    event.preventDefault();
+    const days = Number(shutDays ?? b.shutDays);
+    if (!Number.isInteger(days) || days < 0) return;
+    setGrace.mutate({ shutDays: days });
+  }
+  function saveShutUntil(event: FormEvent) {
+    event.preventDefault();
+    const at = new Date(shutUntil);
+    if (shutUntil === '' || Number.isNaN(at.getTime())) return;
+    setGrace.mutate({ shutUntil: at.toISOString() });
+  }
+
   return (
     <div className="flex flex-col gap-6" data-slot="billing-tab">
       <dl className="grid gap-4 sm:grid-cols-2">
@@ -82,6 +103,21 @@ export function BillingTab({ tenantId, canWrite }: { tenantId: string; canWrite:
         </Fact>
         <Fact label={t('billingTab.pastDueSince')} slot="billing-past-due">
           {when(b.pastDueSince)}
+        </Fact>
+        <Fact label={t('billingTab.stage')} slot="billing-stage">
+          {t(`billingTab.stages.${b.stage}`)}
+        </Fact>
+        <Fact label={t('billingTab.restrictedAt')} slot="billing-restricted-at">
+          {when(b.restrictedAt)}
+        </Fact>
+        <Fact label={t('billingTab.shutAt')} slot="billing-shut-at">
+          {when(b.shutAt)}
+        </Fact>
+        <Fact label={t('billingTab.shutDays')} slot="billing-shut-days">
+          {b.shutDays}
+        </Fact>
+        <Fact label={t('billingTab.shutUntil')} slot="billing-shut-until">
+          {when(b.shutUntil)}
         </Fact>
         <Fact label={t('billingTab.lockAt')} slot="billing-lock-at">
           {when(b.lockAt)}
@@ -140,6 +176,45 @@ export function BillingTab({ tenantId, canWrite }: { tenantId: string; canWrite:
             <Button type="submit" variant="outline" disabled={setGrace.isPending}>
               {t('billingTab.saveDays')}
             </Button>
+          </form>
+          <form className="flex flex-wrap items-end gap-3" onSubmit={saveShutDays}>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="shut-days">{t('billingTab.shutDaysInput')}</Label>
+              <Input
+                id="shut-days"
+                type="number"
+                min={0}
+                value={shutDays ?? String(b.shutDays)}
+                onChange={(e) => setShutDays(e.target.value)}
+              />
+            </div>
+            <Button type="submit" variant="outline" disabled={setGrace.isPending}>
+              {t('billingTab.saveShutDays')}
+            </Button>
+          </form>
+          <form className="flex flex-wrap items-end gap-3" onSubmit={saveShutUntil}>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="shut-until">{t('billingTab.shutUntilInput')}</Label>
+              <Input
+                id="shut-until"
+                type="datetime-local"
+                value={shutUntil}
+                onChange={(e) => setShutUntil(e.target.value)}
+              />
+            </div>
+            <Button type="submit" variant="outline" disabled={setGrace.isPending}>
+              {t('billingTab.saveShutUntil')}
+            </Button>
+            {b.shutUntil ? (
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={setGrace.isPending}
+                onClick={() => setGrace.mutate({ shutUntil: null })}
+              >
+                {t('billingTab.clearShutUntil')}
+              </Button>
+            ) : null}
           </form>
         </div>
       ) : null}

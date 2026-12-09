@@ -23,6 +23,23 @@ import { buildMe } from './me.ts';
 /** The stored version of an id that the index lists more than once with different versions. */
 const AMBIGUOUS = -1;
 
+/**
+ * `getMany` of the caller's own store for ids taken from the opened index. A failure is raised
+ * again without its message, stack or cause: a database error may repeat the ids it was given,
+ * and the request path hands a handler's error to the error reporter (design part 13, 5.2: the
+ * index never reaches a log or a report). Only the error's name and a Postgres code stay.
+ */
+async function checkIds(ctx: TenantContext, typeId: string, ids: string[]): Promise<RecordRow[]> {
+  try {
+    return await ctx.store.getMany(typeId, ids);
+  } catch (error) {
+    const name = error instanceof Error ? error.name : 'unknown';
+    const code = (error as { code?: unknown } | null)?.code;
+    const pg = typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code) ? ` ${code}` : '';
+    throw new Error(`device.open: the store check failed (${name}${pg})`);
+  }
+}
+
 /** The policy of a type the caller may read, or null. */
 function readablePolicy(ctx: TenantContext, typeId: string): TypePolicy | null {
   const policy = ctx.policy.types[typeId] ?? ctx.policy.all;
@@ -100,7 +117,7 @@ export const device = {
       const ids = [...versions.keys()];
       const kept: string[] = [];
       for (let at = 0; at < ids.length; at += GET_MANY_IDS_MAX) {
-        for (const row of await ctx.store.getMany(typeId, ids.slice(at, at + GET_MANY_IDS_MAX))) {
+        for (const row of await checkIds(ctx, typeId, ids.slice(at, at + GET_MANY_IDS_MAX))) {
           const version = versions.get(row.id);
           if (version === undefined) continue;
           if (version !== AMBIGUOUS && version === row.version) kept.push(row.id);

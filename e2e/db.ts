@@ -1,17 +1,23 @@
 // Database helpers of the browser tests. The server has no route that changes the clock, so a
 // test that needs "fifteen days later" moves the stored start of the overdue payment back
-// itself, connected as `erp_migrator` (the platform URL of `.env.e2e`).
+// itself, connected as `erp_migrator` (the platform URL of `.env.e2e`). The job system is read
+// the same way: the outbox and the heartbeats as `erp_migrator` on the tenant URL (the tenant is
+// set for the transaction that reads `tenant.outbox`), the pointers of `jobs.due` as
+// `erp_dispatch` through the dispatch URL, the only role that may read them.
+import { randomUUID } from 'node:crypto';
 import postgres from 'postgres';
 
-function platformSql() {
-  const url = process.env.MIGRATOR_PLATFORM_DATABASE_URL;
-  if (!url) throw new Error('e2e/db.ts: MIGRATOR_PLATFORM_DATABASE_URL is not set');
+type Sql = ReturnType<typeof postgres>;
+
+function sqlOf(variable: string): Sql {
+  const url = process.env[variable];
+  if (!url) throw new Error(`e2e/db.ts: ${variable} is not set`);
   return postgres(url, { max: 1, onnotice: () => {} });
 }
 
-/** Runs `fn` on a connection as `erp_migrator` and closes it. */
-async function asMigrator<T>(fn: (sql: ReturnType<typeof platformSql>) => Promise<T>): Promise<T> {
-  const sql = platformSql();
+/** Runs `fn` on a connection to the URL in `variable` and closes it. */
+async function withSql<T>(variable: string, fn: (sql: Sql) => Promise<T>): Promise<T> {
+  const sql = sqlOf(variable);
   try {
     return await fn(sql);
   } finally {
@@ -19,7 +25,12 @@ async function asMigrator<T>(fn: (sql: ReturnType<typeof platformSql>) => Promis
   }
 }
 
-/** The Stripe subscription id of the workspace `<subdomain>.localhost`. */
+/** Runs `fn` on a connection as `erp_migrator` to the platform database and closes it. */
+function asMigrator<T>(fn: (sql: Sql) => Promise<T>): Promise<T> {
+  return withSql('MIGRATOR_PLATFORM_DATABASE_URL', fn);
+}
+
+/** The Stripe subscription id of the workspace `<subdomain>.ws.localhost`. */
 export async function subscriptionIdOf(subdomain: string): Promise<string> {
   return asMigrator(async (sql) => {
     const rows = await sql<{ id: string }[]>`
@@ -46,5 +57,149 @@ export async function movePastDueBack(subdomain: string, days: number): Promise<
          and b.past_due_since is not null
       returning b.tenant_id`;
     if (rows.length === 0) throw new Error(`e2e/db.ts: ${subdomain} has no overdue payment`);
+  });
+}
+
+/** Switches `domains.custom` on for the workspace `<subdomain>.ws.localhost` by an override. */
+export async function enableCustomDomains(subdomain: string): Promise<void> {
+  await asMigrator(async (sql) => {
+    await sql`insert into platform.features (key) values ('domains.custom') on conflict do nothing`;
+    const rows = await sql`
+      insert into platform.tenant_overrides (tenant_id, features)
+      select distinct d.tenant_id, '{"domains.custom": true}'::jsonb
+        from platform.tenant_domains d
+       where d.hostname like ${`${subdomain}.%`}
+      on conflict (tenant_id) do update
+        set features = platform.tenant_overrides.features || '{"domains.custom": true}'::jsonb
+      returning tenant_id`;
+    if (rows.length === 0) throw new Error(`e2e/db.ts: no workspace ${subdomain}`);
+  });
+}
+
+/** Takes the `domains.custom` override of `enableCustomDomains` away again (the seeded state). */
+export async function resetCustomDomains(subdomain: string): Promise<void> {
+  await asMigrator(async (sql) => {
+    await sql`
+      update platform.tenant_overrides o
+         set features = o.features - 'domains.custom'
+        from platform.tenant_domains d
+       where d.tenant_id = o.tenant_id and d.hostname like ${`${subdomain}.%`}`;
+  });
+}
+
+/** Marks the custom domain `hostname` as failing its DNS check since `hoursAgo` hours ago. */
+export async function markDomainFailing(hostname: string, hoursAgo: number): Promise<void> {
+  await asMigrator(async (sql) => {
+    const rows = await sql`
+      update platform.tenant_domains
+         set status = 'active', verified_at = coalesce(verified_at, now()),
+             failing_since = now() - make_interval(hours => ${hoursAgo})
+       where hostname = ${hostname}
+      returning hostname`;
+    if (rows.length === 0) throw new Error(`e2e/db.ts: no domain ${hostname}`);
+  });
+}
+
+/** The tenant id of the workspace `<subdomain>.ws.localhost`. */
+export async function tenantIdOf(subdomain: string): Promise<string> {
+  return asMigrator(async (sql) => {
+    const rows = await sql<{ id: string }[]>`
+      select tenant_id::text as id from platform.tenant_domains
+       where hostname like ${`${subdomain}.%`} limit 1`;
+    const id = rows[0]?.id;
+    if (!id) throw new Error(`e2e/db.ts: no tenant for ${subdomain}`);
+    return id;
+  });
+}
+
+/** An outbox row as the job system sees it. */
+export interface OutboxEvent {
+  id: string;
+  createdAt: Date;
+  processedAt: Date | null;
+}
+
+/** The outbox row of `topic` whose payload names record `recordId`, read inside the tenant. */
+export async function recordEventOf(
+  tenantId: string,
+  topic: string,
+  recordId: string,
+): Promise<OutboxEvent | null> {
+  return withSql('MIGRATOR_TENANT_DATABASE_URL', (sql) =>
+    sql.begin(async (tx) => {
+      await tx`select set_config('app.tenant_id', ${tenantId}, true)`;
+      const rows = await tx<{ id: string; created_at: Date; processed_at: Date | null }[]>`
+        select id::text as id, created_at, processed_at from tenant.outbox
+         where tenant_id = ${tenantId}::uuid and topic = ${topic} and payload->>'id' = ${recordId}
+         order by created_at`;
+      const row = rows[0];
+      return row ? { id: row.id, createdAt: row.created_at, processedAt: row.processed_at } : null;
+    }),
+  );
+}
+
+/** The number of pointers in `jobs.due` for one outbox row, read as `erp_dispatch`. */
+export async function pointerCount(outboxId: string): Promise<number> {
+  return withSql('DISPATCH_TENANT_DATABASE_URL', async (sql) => {
+    const rows = await sql<{ n: number }[]>`
+      select count(*)::int as n from jobs.due where outbox_id = ${outboxId}::uuid`;
+    return rows[0]?.n ?? 0;
+  });
+}
+
+/** The heartbeats of `jobs.workers`: kind and seconds since the last beat, newest first. */
+export async function workerHeartbeats(): Promise<{ kind: string; ageSeconds: number }[]> {
+  return withSql('MIGRATOR_TENANT_DATABASE_URL', async (sql) => {
+    const rows = await sql<{ kind: string; age: number }[]>`
+      select kind, extract(epoch from now() - seen_at)::float8 as age from jobs.workers
+       order by seen_at desc`;
+    return rows.map((r) => ({ kind: r.kind, ageSeconds: Number(r.age) }));
+  });
+}
+
+/**
+ * An open failure of the job `auth.invitation.email` for tenant acme, for the Operations page: an
+ * unprocessed outbox row (topic `invitation.create`, a payload that names no invitation, ten
+ * attempts) and the `jobs.failures` row that points at it. Returns the failure id. A retried copy
+ * of it ends quietly in the worker of the stack.
+ */
+export async function seedFailedJob(): Promise<string> {
+  const tenantId = await tenantIdOf('acme');
+  const outboxId = randomUUID();
+  const failureId = randomUUID();
+  await withSql('MIGRATOR_TENANT_DATABASE_URL', (sql) =>
+    sql.begin(async (tx) => {
+      await tx`select set_config('app.tenant_id', ${tenantId}, true)`;
+      await tx`
+        insert into tenant.outbox (tenant_id, id, topic, payload, attempts)
+        values (${tenantId}::uuid, ${outboxId}::uuid, 'invitation.create',
+                ${tx.json({ note: 'seeded by e2e/admin/operations.spec.ts' })}, 10)`;
+      await tx`
+        insert into jobs.failures (id, queue, job, tenant_id, outbox_id, attempts, code, message)
+        values (${failureId}::uuid, 'interactive', 'auth.invitation.email', ${tenantId}::uuid,
+                ${outboxId}::uuid, 10, 'SEEDED', 'Seeded by the Operations test')`;
+    }),
+  );
+  return failureId;
+}
+
+/**
+ * Links the tenant to a Stripe customer of the stand-in: the `stripe_customer_id` of its
+ * organization (which a tenant made by the staff API does not have yet, so one is made), written as
+ * `erp_migrator`.
+ */
+export async function setStripeCustomer(tenantId: string, customerId: string): Promise<void> {
+  await asMigrator(async (sql) => {
+    const rows = await sql`
+      update auth.organization set stripe_customer_id = ${customerId}
+       where id = ${tenantId}::uuid
+      returning id`;
+    if (rows.length > 0) return;
+    const made = await sql`
+      insert into auth.organization (id, name, slug, created_at, stripe_customer_id)
+      select t.id, t.name, t.id::text, now(), ${customerId}
+        from platform.tenants t where t.id = ${tenantId}::uuid
+      returning id`;
+    if (made.length === 0) throw new Error(`e2e/db.ts: no tenant ${tenantId}`);
   });
 }

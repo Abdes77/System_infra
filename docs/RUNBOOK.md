@@ -84,6 +84,8 @@ pnpm db:online
 db:online` runs the online steps (work done tenant by tenant, such as filling a new column); it
 can be stopped and run again, it continues where it stopped. Do the migration before you release
 the build that needs it. Never run `pnpm seed` against the hosted database.
+The online step `0100_launch_tenant_domain_hosts` needs both `APP_DOMAIN` and `TENANT_DOMAIN` set in the operator's shell (`export APP_DOMAIN=<the app domain>` and `export TENANT_DOMAIN=<the workspace domain>`, the values the hosts have): on a hosted database it stops with `TENANT_DOMAIN is not set` and stays not done until they are.
+A run of that step that was stopped must be finished with the `TENANT_DOMAIN` it began with; with another value it stops with `an earlier run began with TENANT_DOMAIN=<value>` and stays not done. If the first value was wrong, start the step over as the migrator role, then run `pnpm db:online` with the right value: `delete from meta.online_steps where id = '0100_launch_tenant_domain_hosts';` and `select platform_api.job_cursor_set('online:meta:0100_launch_tenant_domain_hosts', '');`. The same two statements make a finished step run again (a step that finished with a wrong value is marked done). Rows it added under the wrong domain stay in `platform.tenant_domains`; each belongs to its own tenant, remove them by hand.
 
 On a database where an earlier build ran the former example step, `pnpm db:online` prints one
 line such as `online: 1 recorded step(s) without a file, left as they are: 0001_example`. That
@@ -98,6 +100,52 @@ index of that name and the migration is not recorded, so `pnpm db:migrate` tries
 rerun fails on the existing name. Recover: `drop index concurrently platform.tenants_created_idx;`
 (or `platform.tenants_name_idx`), then `pnpm db:migrate` again. Until both exist the staff tenant
 list still works, only slower.
+
+### The configuration storage steps (0400 and 0401)
+
+`pnpm db:online` moves every tenant's configuration to rows (step `0400_config_object_rows`)
+and then stores its own changes to template objects as changes (step `0401_config_overrides`).
+Nothing a user sees changes. Each tenant is one transaction; a tenant that fails is left as it
+was and named in the last lines of the output (`config rows: FAILED ...`, `config patches:
+FAILED ...` or `SKIPPED ...`). Once its cause is repaired, run it for that tenant alone:
+
+```
+pnpm exec tsx tools/config/storage.ts --to-rows --tenant <id>
+pnpm exec tsx tools/config/storage.ts --to-patches --tenant <id>
+```
+
+To confirm every tenant is done (both change nothing and exit 1 naming the tenants that are not):
+`pnpm exec tsx tools/config/storage.ts --check rows` and `--check patches`. The way back for one
+tenant is `rollback` to the version before the conversion, or `--to-documents [--tenant <id>]`.
+
+Part 4's release, in this order (added by T04S26):
+
+1. Run the migrations (above): `0400_config_objects.sql` and `0401_config_state_storage.sql` add
+   two tables and one column and change no row.
+2. Deploy the build of part 4 (next section). It reads and writes both forms, so every tenant
+   keeps working while it is still in the old form.
+3. Then run `pnpm db:online` with the same direct addresses. It runs
+   `0400_config_object_rows` and then `0401_config_overrides`, one short transaction per tenant.
+4. Read the last lines. `config rows: <n> tenant(s) moved to storage 2, <n> left alone, <n>
+   failed` and `config patches: <n> tenant(s) converted, <n> left alone, <n> skipped, <n>
+   failed` are the totals. Each tenant named on a `FAILED` or `SKIPPED` line keeps working in
+   the old form: nothing of it was written. `SKIPPED` means it is still in storage 1 (move it
+   with `--to-rows` first). `pnpm db:online` still ends with exit 0 and marks the step
+   finished, so it does not retry them: do that by hand (item 5). A run that was stopped
+   midway continues where it stopped when you start it again.
+5. Move or convert one tenant afterwards, once the cause on its line is repaired:
+   `pnpm exec tsx tools/config/storage.ts --to-rows --tenant <id>`, then
+   `pnpm exec tsx tools/config/storage.ts --to-patches --tenant <id>`.
+6. See where every tenant stands: `pnpm exec tsx tools/config/storage.ts --check rows` and
+   `pnpm exec tsx tools/config/storage.ts --check patches`. Each changes nothing and prints
+   one line: the tenants that are not done, with exit 1, or that every tenant is done, with
+   exit 0.
+
+The way back, for one tenant or all: `pnpm exec tsx tools/config/storage.ts --to-documents
+[--tenant <id>]`. It brings the tenant back to storage 1 by writing one new version with the
+full document; every override is written as a whole body. Older versions are not changed and
+stay readable, so a later rollback still works. Run `--to-rows` and `--to-patches` to go
+forward again. Every command needs the migrator's direct addresses, like `pnpm db:online`.
 
 ## Switch the record index off, and fill it
 
@@ -135,7 +183,15 @@ not ready and whose `fill_after` does not move: check that the scheduled job run
 
 ## Release a new build and require clients to refresh
 
-1. Run the migrations first (above).
+   A push to `main` is released by the CI job `deploy`, never by Vercel itself (`git.deploymentEnabled.main`
+   is false in both `vercel.json` files). The order is verify, then e2e, then migrate, then
+   deploy: `deploy` needs all three, shares a concurrency group with `migrate` (two pushes never
+   interleave a migration and a deployment), refuses to run when the migration did not run, and
+   deploys the tested commit to both Vercel projects with the Vercel command line. It is skipped
+   while the Vercel secrets are missing. CI runs no online steps: after a release that adds one,
+   Claude Code runs `pnpm db:online`.
+
+1. Run the migrations first (above); CI does this before `deploy`.
 2. Deploy both Vercel projects from the commit you want. Each build gets an id such as
    `20261205T101500Z-ab12cd3`.
 3. A release that older pages can still use needs nothing more: people get the new version at
@@ -143,6 +199,13 @@ not ready and whose `fill_after` does not move: check that the scheduled job run
 4. To force everyone onto the new build, set `MIN_CLIENT_BUILD` in the client project to the id
    of the new build and redeploy that project. Pages of an older build then get a "refresh
    required" answer and show a refresh prompt. Set it back to `0` to stop requiring anything.
+5. (from T01A) The release order is always: verify, then e2e, then migrate, then deploy (the
+   CI job `deploy` waits for the other three). After a release that adds an online step (a new
+   file under `packages/db/online/`), run `pnpm db:online` against the hosted database ("Run
+   migrations and online steps"); CI never runs it.
+6. Part 4 (track T04): its release sets `MIN_CLIENT_BUILD` to its own build id once, so every
+   open page loads the build that knows the action `openModal` (one refresh prompt for
+   everyone; `docs/HUMAN_TODO.md` item 5.T04-1).
 
 ## Extend a tenant's grace period
 
@@ -151,13 +214,24 @@ default). To give more time: in the staff application open the tenant, then Over
 either set the number of grace days or set "grace until" to a date. Save. The workspace
 unlocks at once if the new date is in the future. The change is recorded in the audit log.
 
+(from T01A) A workspace that has not paid goes through two dates: from the end of the grace period
+(day 14 by default) it is read-only (everyone can open, search and export, nothing can be
+changed, a banner names the person responsible for payment), and from day 30 by default it is shut
+except the payment page. On the same Overrides page, "Shut after (days)" (`shutDays`, days counted
+from the failed payment; below the grace days the workspace shuts when the grace ends) or "Fixed
+shut date" (`shutUntil`; clear it to go back to the days) move the shut date; extending the grace period moves both dates.
+The page shows the stage and both dates.
+
 ## When the scheduled job stops
 
 The scheduled job calls `GET /api/internal/cron` on the client project every minute (the route
-also accepts `POST`). Each call works through the outbox (it has no handlers yet: emails are
-sent inside the request) and checks pending custom domains; once a day it also counts seats and
+also accepts `POST`). When no job worker is alive, each call runs the waiting jobs, the
+invitation email among them (the sign-in code email is still sent inside the request; see "When
+no worker is alive (drain mode)"), and checks pending custom domains; once a day it also counts seats and
 records for usage. Signs of a stop: usage numbers stop at an old date, and custom domains stay
 pending after their DNS records are in place.
+
+The same call also fetches the reference exchange rates once an hour ("Exchange rates: the hourly fetch and repairs", below).
 
 1. In Vercel, open the client project, then Settings, then Cron Jobs, and look at the last run
    and its log.
@@ -171,6 +245,110 @@ pending after their DNS records are in place.
    The job continues where it stopped, so running it twice does no harm.
 4. If the answer is an error, read the error report (next section) at the time of the call.
 
+## Run the job workers
+
+Some work does not happen while a person waits: today the invitation email, later automations,
+PDF files and imports. It is put in a queue inside the database and done by two programs that
+run all the time on a container host (`docs/HUMAN_TODO.md`, item 2.10):
+
+- `pnpm worker` does the work of the client app. Give it the variables of the client project and
+  `DISPATCH_TENANT_DATABASE_URL`, the direct address of the database role `erp_dispatch`.
+- `pnpm worker:staff` does the work of the staff app. Give it the variables of the admin project
+  and `DISPATCH_TENANT_DATABASE_URL` too.
+
+Run both from this repository with Node 22 and pnpm 10 (`pnpm install`, then the command). On your
+own computer `pnpm dev:stack` starts both beside the apps. Each program says `worker.started` in
+its log, writes a sign of life every 10 seconds and refuses to start, with one line and exit code
+1, when its database role is unsafe or `DISPATCH_TENANT_DATABASE_URL` is missing.
+
+1. To release a new build, start the new workers first and then stop the old ones. Both may run
+   at the same time; no job is lost or done twice.
+2. To stop a worker, send it `SIGTERM` (the host's "stop"). It takes no new job, lets the running
+   ones end for up to 25 seconds and logs `worker.stopped`. A job that is still running then, or
+   a worker that was killed, is done again after about 30 seconds.
+3. Check: in the staff app open Operations. Both workers must show, each seen less than 30 seconds
+   ago. The queues show waiting and running jobs.
+4. A line `worker.error` in the log says a database could not be reached or an unexpected error
+   happened; the worker tries again every 5 seconds and does not stop.
+
+## When no worker is alive (drain mode)
+
+While no container host runs the workers, the every-minute scheduled call stands in for them. The
+client project's call (`/api/internal/cron`) runs waiting jobs of the client queues; the admin
+project's call runs the jobs of the staff queue. Each does this only when
+`DISPATCH_TENANT_DATABASE_URL` is set in that project and no worker has shown a sign of life in the
+last 30 seconds. With a live worker the call leaves the jobs alone. Each call uses at most 12
+seconds, so work starts up to a minute late, for example an invitation email arrives within about
+a minute instead of a second or two.
+
+Signs that this is the case: Operations shows no worker, and the log has the line `drain.run` once
+a minute (it is written only when a call did a pass because no worker was alive). Without a worker that is normal; with workers
+it means none is alive, so look at item 3 of "Run the job workers".
+
+1. If `DISPATCH_TENANT_DATABASE_URL` is missing in a project, nothing runs the jobs of that
+   project at all: invitation emails are not sent and Operations shows waiting jobs growing.
+   Set the variable (the pooled address of `erp_dispatch`) and redeploy.
+2. Run the call by hand once for each project:
+
+   ```
+   curl -X POST -H "Authorization: Bearer $CRON_SECRET" https://<your app host>/api/internal/cron
+   curl -X POST -H "Authorization: Bearer $CRON_SECRET" https://<your admin host>/api/internal/cron
+   ```
+
+   `CRON_SECRET` is the same long random value in both projects. The answer says how many jobs ran
+   (`drain`: `ran`, `jobs`, `failed`).
+3. If the waiting jobs keep growing, start the workers (section "Run the job workers").
+
+## Rebuild the job queue
+
+Every change that writes an event also writes a small pointer that tells the queue to deliver it.
+`pnpm jobs:rebuild` writes the pointers again for every event that is not done and has not failed
+for good. Run it:
+
+- once after the first deployment that holds the job workers, for the events written before it
+  (they have no pointer);
+- after the queue's tables were lost or emptied, or restored to an earlier time than the data.
+
+It is safe to run again: a job that already did an event does not do it twice.
+
+1. From a computer with this repository, set the variables of the client project
+   (`PLATFORM_DATABASE_URL` and `TENANT_DATABASE_URL`, the `erp_client` address) and run `pnpm jobs:rebuild`. It prints one line per tenant and ends with
+   `jobs:rebuild ok (client): <n> tenant(s), <n> pointer(s)`.
+2. Then the same with the variables of the admin project and `pnpm jobs:rebuild --staff`: it
+   writes the pointers of the staff jobs.
+3. For one workspace only, add `--tenant <id>`. The command turns the transaction limit off for
+   itself, because a long backlog is written in one change per workspace.
+4. The pointers are picked up by a worker, or by the scheduled call within a minute. Confirm:
+   Operations shows the waiting pointers go down to 0.
+
+## Failed jobs
+
+A job that fails is tried again after a delay, up to five times (three for PDF files). After the
+last try it is a failed job: the staff app lists it under Operations, "Failed jobs", with the job,
+the workspace, the number of tries, a short code and the time. The text of the error is never
+kept, only its code (for example `timeout` after 20 seconds, `no_host` for an invitation whose
+workspace address is missing, `unknown_job`, `internal`), so that no customer data reaches the
+list.
+
+1. Open Operations and read the list (filter "Open"). Staff with the support role can read it.
+2. To run the job again, as an owner press Retry on its row. The event is delivered again at
+   once; the row moves to "Retried". If the event no longer exists the answer says so and the row
+   stays open.
+3. To give a job up, as an owner press Discard. The event then counts as done for that job and
+   nothing runs again; the row moves to "Discarded". Both actions are written to the staff audit
+   log.
+4. Failed rows older than 90 days are removed by the workers.
+
+Log lines to watch (`docs/HUMAN_TODO.md`, item 9.13 sets an alert on the first three):
+
+| Line | Meaning |
+| --- | --- |
+| `job.failed` | one run of a job failed (it may be tried again); has the job, queue, workspace id, code and try |
+| `tx.timeout` | a transaction ran past its limit (5 seconds in the app, 30 in a worker) and was cancelled |
+| `drain.run` | the scheduled call did a pass of jobs, so no worker was alive |
+| `tx.slow` | a transaction took more than half of its limit |
+| `drain.error`, `worker.error` | a database, schedule or unexpected error in the stand-in or in a worker |
+
 ## Where the error reports are
 
 Errors are sent to Sentry when `SENTRY_DSN` is set in the project (it is empty, and nothing is
@@ -178,6 +356,51 @@ sent, until you set it). Open the Sentry project to see them, with the request i
 request id is in the `x-request-id` header of the answer and in the Vercel logs: in Vercel open
 the project, then Logs, and search for it. The staff audit log in the admin app shows who did
 what.
+
+## Exchange rates: the hourly fetch and repairs
+
+The scheduled job ("When the scheduled job stops") fetches the European Central Bank's reference rates once an
+hour, for the whole installation and not per tenant, and stores the days it does not have in
+`platform.fx_rates`. It writes three log lines, which show in the Vercel logs of the client
+project: `fx.fetch` (`days`, `inserted`) after a run,
+`fx.mismatch` (`day`, `currency`, `stored`, `feed`) when the ECB now gives a different rate
+than the one stored for that day (the stored rate is kept and the new one is left out), and
+`fx.fetch_failed` when a run or a day failed. Design: `docs/design/part-14.md` (4.1).
+
+Two variables in the client project (`.env.example`):
+
+- `FX_SOURCE`: `ecb` reads the ECB's public files; `fixture` stores fixed made-up rates without
+  the network; `off` fetches nothing. Empty means `ecb` everywhere except `APP_ENV` `development`
+  or `test`, where it means `fixture`. A hosted deployment therefore never needs it set.
+- `FX_ECB_URL`: the folder of the ECB's files, only to point at a mirror.
+
+A day the database function refuses (a rate more than 50 % away from the stored rate of the days
+before, a weekend day, or any other fault of that day) is logged `fx.fetch_failed` with its day;
+the other days of the same run are still stored.
+
+**The fetch fails for days.** Rates do not appear for several days, or `fx.fetch_failed` keeps
+coming.
+
+1. Read the `fx.fetch_failed` lines: the error says whether the download failed, the file could
+   not be read, or a day was refused.
+2. Check that the ECB answers from the hosting region: `FX_SOURCE=ecb pnpm test:live fx`. If it
+   fails, the file names or the format changed (`docs/HUMAN_TODO.md`, item 9.14).
+3. Fill the gap by hand with the migrator's direct URL (never the pooled one):
+   `FX_SOURCE=ecb pnpm fx:load --history`. It inserts every missing day of the full history and
+   changes no stored row. Once the newest stored day is more than four days old, the next hourly
+   run also catches up on its own, through the ECB's 90-day file.
+
+**One wrong day.** To correct a stored day, run `FX_SOURCE=ecb pnpm fx:load --replace <YYYY-MM-DD>`:
+it deletes the rows of that day and inserts the ECB's rates for it, in one transaction. For a
+row planted for a day the ECB did not publish (a holiday), the feed has nothing to put in its
+place: `FX_SOURCE=ecb pnpm fx:load --replace <YYYY-MM-DD> --allow-empty` deletes the day and
+inserts nothing. A wrong rate that stands in the way of later days (the fetch refuses them with
+`fx.fetch_failed`) is repaired the same way, then `--history` fills what was refused.
+
+The loader runs as `erp_migrator` and reads its connection from the same variables as
+`pnpm db:migrate`: give it the direct URL, never the pooled one. It refuses `FX_SOURCE=fixture`
+unless `--target <set>` names a local database. Tenants' own rates are tenant data and are not
+touched by any of this.
 
 ## First deployment
 
@@ -221,6 +444,11 @@ customer's workspace. The link works once, the session lasts at most one hour, a
 shows all the time that a staff member is signed in. The reason, and both identities (staff and
 customer user), are in the audit log with every change made during the session. Close the tab
 or sign out to end it.
+(from T01A) The customer sees it too: before the session starts, a row is written in the
+tenant's own staff-access list (your display name, the user, start and latest end; never your
+email or the reason), the tenant's admins (members who may manage members) are emailed, and they
+see the entry on the page "Staff sign-ins" (`/settings/staff-access`, linked from the members
+page). If that row cannot be written, no session starts.
 
 ## Turn a feature on or off for one customer (feature overrides)
 
@@ -248,6 +476,36 @@ before, so history is kept. Rehearse with `pnpm rehearse:upgrade`.
 The steps are in "Export one tenant" and "Delete one tenant" above; both are done in the staff
 application under Tenants, need the permission to write tenants, and are recorded in the audit
 log. Export before every delete.
+
+## Set and rotate the tenant secrets key
+
+The secrets of connections (tokens, passwords, webhook paths) are stored sealed with a key made
+from `TENANT_SECRETS_KEYS`. Without that variable no connection secret can be read, and saving
+one fails with `secrets_unavailable`.
+
+1. Make a key: `pnpm secrets:key k2` prints `k2:<base64>`. The first time use `pnpm secrets:key`
+   (it prints `k1:<base64>`).
+2. Set `TENANT_SECRETS_KEYS` in the client API project and in the worker. To rotate, put the new
+   key first and keep the old one listed after it, comma-separated
+   (`k2:<new>,k1:<old>`): the first key seals, every listed key opens, so old boxes still open.
+   Redeploy. Keep the old key listed while any box may still be sealed with it.
+3. Never set it on the admin project: the admin API refuses to start with it set, and the hosted
+   admin function answers every call with 503 and that reason until the variable is removed.
+4. Keep a copy of every key in the password manager. A lost key means every secret sealed with it
+   must be entered again.
+
+## Stop calls to an outside host (EGRESS_BLOCKED_HOSTS)
+
+`EGRESS_BLOCKED_HOSTS` is the kill switch for outgoing calls: a comma-separated list of host
+patterns (`api.example.com`, `*.example.com`; the wildcard does not match the bare name). Add the
+host pattern in the client API project (and the worker) and redeploy; every connector call to it
+is refused with `host_blocked`, at creation and at call time. Remove it and redeploy to allow
+calls again.
+
+At the first deployment put the hosting provider's own hostnames of the deployments (for example
+the project's `*.vercel.app` names) and any internal host name in `EGRESS_BLOCKED_HOSTS`. The
+gate knows only `APP_DOMAIN`, the tenant domains and the custom domains of workspaces, so without
+this a connection could be pointed at a deployment hostname it does not know.
 
 ## Check tenant isolation on a running database
 
@@ -466,6 +724,118 @@ What the person printing sees when it fails:
 | `renderer_refused` | the renderer answered 4xx: wrong credentials or a document it will not print | check `PDF_RENDERER_AUTH`; if right, the document is the problem |
 | `renderer_failed` | the renderer answered 5xx, something other than a PDF, or the connection broke | look at the renderer's log; printing again may work |
 | `renderer_timeout` | no answer within the time given (15 seconds by default; the renderer's own limit is 30) | print a shorter document, or check the renderer's load |
+
+## Service credits each month
+
+Use this when a month's availability fell below 99.9 % and customers are owed a credit (track
+T11C; `docs/ARCHITECTURE.md` section 12, "Service credits"). A credit is a share of the month's
+fee (the paid invoices of the month in UTC, without tax): 10 % below 99.9 %, 25 % below 99.0 %,
+50 % below 95.0 % (the table on the page, which staff can change), never more than the fee. It is
+put on the customer's Stripe balance, and Stripe takes it off the next invoice.
+
+**What happens by itself.** Once track T11D's fleet tick calls `runMonthlyCredits` (it does not
+yet: nothing calls it today), each run looks at the last three complete months that are not yet
+applied. From the 2nd of the next month it computes the month; from the 5th it computes and
+applies it, unless the month is held. A tenant whose Stripe call failed is tried again on the
+next run, and a month the run missed is caught up. A month with no availability figure is
+skipped: type it (below).
+
+**What to do today.** Until then, do each month by hand, from the 2nd:
+
+1. Open `https://admin.<domain>/credits` (role `owner`; `support` can only read) or run
+   `pnpm credits:run` against the admin environment (the admin project's database and Stripe
+   variables set, `STRIPE_SECRET_KEY` included). `pnpm credits:run` with no flag is the same as
+   the automatic run for today's date; with `--month YYYY-MM` it computes that month, and with
+   `--month YYYY-MM --apply --staff <your staff id>` it also applies it and writes an audit row
+   with your id.
+2. The figure. With `UPTIME_SOURCE` or Better Stack set (`BETTERSTACK_API_TOKEN`,
+   `BETTERSTACK_MONITOR_IDS`) it is read for you. Otherwise, or when the page says "The
+   availability could not be read. Type the figure.", read the month's availability from the
+   Better Stack status page (the lowest of the customer-facing monitors), then on the page
+   Service credits open "Type the figure of a month", write the month (`YYYY-MM`), the
+   availability in percent and a note (where the number comes from) and press "Save figure".
+   A typed figure is kept and never overwritten by a source.
+3. Press "Compute credits" on the month's page (or run the command). It works page by page and
+   shows "Computing finished." Each tenant with a Stripe customer gets a row: `computed` with a
+   credit, or `none` (no fee, or availability at or above every band). Read the rows: fee,
+   percent and credit.
+4. Compute again after any change: a late invoice, a changed figure, a changed schedule. It
+   changes only rows that are `none` or `computed`; a row that is `applied` or `waived` is never
+   touched. Computing a month that is already applied (for example after a late invoice) can
+   leave a `computed` credit in an applied month. The automatic run never applies it: apply it
+   yourself with "Apply credits" on the page, or `pnpm credits:run --month <m> --apply --staff <id>`.
+5. Hold a month if something is unclear (a disputed figure, an outage the terms do not count):
+   "Hold month" on the month's page. A held month is still computed, but nothing is applied, by
+   hand or by the run. "Release month" lifts it; the run then applies it on its next run.
+6. Waive one tenant: "Waive" on its `computed` row, with a reason (500 characters at most). The
+   row becomes `waived`, is never applied and is kept as the record. Only a `computed` credit can
+   be waived.
+7. Apply early: "Apply credits" (a confirmation asks) or `--apply` with `--staff`, before the 5th
+   or on a held month that you released. Applying twice credits once: the key
+   `credit:<tenant id>:<YYYY-MM>` and a look-up of the customer's balance make it safe to repeat.
+   The page shows "Applying finished: N credited" and lists the tenants it could not do.
+
+**A tenant that failed** is shown by tenant and code; the row stays `computed` and the next apply
+or run tries it again. By code:
+- `resource_missing`, `no_customer`: the Stripe customer is gone or the tenant has none. Fix the
+  customer at Stripe or in `auth.organization.stripe_customer_id`, then compute again and apply.
+- `fee_unknown`: an invoice has no total without tax; look at the invoice at Stripe.
+- `period_over_month`: an invoice line covers more than a month (a yearly price). Only monthly
+  prices are credited; waive the tenant and credit it by hand at Stripe by the terms of service.
+- `amount_mismatch`: Stripe already has a balance transaction for this tenant and month with
+  another amount or currency (for example after a change of the figure). Look at the customer's
+  balance at Stripe; delete nothing there. Waive the row or fix the cause, then compute and apply.
+- `row_changed`: someone changed the row while it was applied. Just press apply again: the call
+  finds the transaction at Stripe and reuses it.
+- `idempotency_error`, `rate_limit`, `api_connection_error`, `stripe_error` or another Stripe
+  code: a Stripe fault or limit. Wait and press apply again.
+- A month the page or command refuses: `no_uptime` (no figure: type it), `uptime_failed` (the
+  source did not answer: check the token and ids, or type the figure), `month_not_over` (wait
+  for the 1st), `month_held` (release it), `not_computed` (compute first; a changed figure or
+  schedule makes a month "not computed" again).
+
+**Check a credit at Stripe.** Dashboard, Customers, the customer, "Balance" (the credit shows as
+a negative balance until an invoice uses it) and its balance transactions: one of minus the
+credit, described "Service credit <month>" with the tenant id and month in its metadata. The
+customer's next invoice shows "Service credit <month>" taken off, and the transaction's id is
+the row's `stripe_txn_id`.
+
+**A tenant that was deleted** keeps its credit rows (`platform.service_credits` has no foreign
+key and the app cannot delete from it); they are the owner's financial record.
+
+## Temporary objects are off for the app roles
+
+This keeps a database session of the app from creating temporary types or tables, which
+could take the place of a name inside a function that runs with the owner's rights (track TSEC1,
+`docs/ARCHITECTURE.md` section 21).
+
+**Check.** Connected as `erp_client`, `select has_database_privilege(current_user,
+current_database(), 'TEMP')` answers `f`.
+
+**Repair.** Connected as the role that owns the database (at a hosted provider the project's
+owner role, not `erp_migrator`), run `REVOKE TEMPORARY ON DATABASE <database name> FROM PUBLIC;`
+on each database, platform and tenant.
+
+**When to run it again.** After "Come back at another host from the nightly copy" and after any
+restore into a new database: the privilege belongs to the database, not to a copy of its
+content. Migration `0095_revoke_temp_from_public.sql` does it by itself only where `erp_migrator`
+owns the database. `pnpm isolation:probe` does not read it yet (finding F-18).
+
+## Create the first staff owner, and recover staff access
+
+Use this once on a new hosted database, and again if no active staff user holds `staff.manage` any more (everyone with it was disabled or lost it). Set the hosted environment variables of `docs/HUMAN_TODO.md` item 7.1, then run:
+
+```sh
+pnpm staff:owner -- --email you@yourcompany.com --name "Your name"
+```
+
+The command takes the staff change lock (`lockStaffChanges`) and waits while a staff change is in progress. It refuses with exit 1 when an active owner exists. It prints the staff id, the admin address and the database host and name it wrote to: check that host before you trust the result. Each run leaves one `staff:owner` row in `platform.staff_audit`. The authenticator is set up at the first sign-in to the admin app.
+
+To recover when nobody holds `staff.manage`, run the same command with `--another`. Warning: `--another` on an address that already exists removes that person's enrolled authenticator, so they enrol again at their next sign-in.
+
+The command also ends that person's staff sessions, so they sign in again. Set `PLATFORM_DATABASE_URL` as item 7.1 shows: with only `ADMIN_PLATFORM_DATABASE_URL` set the command refuses, because it would otherwise write to the local dev databases.
+
+After that, manage staff in the admin app under Staff: roles at `/staff/roles`, users at `/staff/users`.
 
 ## Device copies: AUTH_SECRET rotation and switching them off
 

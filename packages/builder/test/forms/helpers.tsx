@@ -129,3 +129,21 @@ export function button(root: ParentNode, label: string): HTMLElement | null {
 
 export const labels = (root: ParentNode): string[] =>
   [...root.querySelectorAll('label, legend')].map((l) => l.textContent ?? '');
+
+/** The role picker whose label is `label` (its legend). */
+export function pickerOf(root: ParentNode, label: string): HTMLElement {
+  const found = [...root.querySelectorAll<HTMLElement>('[data-slot="role-picker"]')].find(
+    (p) => p.querySelector('legend')?.textContent === label,
+  );
+  if (!found) throw new Error(`no role picker "${label}"`);
+  return found;
+}
+
+/** Types `query` in the picker's search box (which opens the list) and clicks the role `key`. */
+export async function chooseRole(picker: HTMLElement, query: string, key: string): Promise<void> {
+  const box = picker.querySelector<HTMLInputElement>('[role="combobox"]');
+  if (!box) throw new Error('no search box');
+  await act(async () => box.focus());
+  await setValue(box, query);
+  await click(picker.querySelector(`[role="option"][data-role-key="${key}"]`));
+}

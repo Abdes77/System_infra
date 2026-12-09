@@ -8,7 +8,9 @@ import { memorySource, settle } from '../schema-editor/helpers.tsx';
 
 export {
   ADMIN,
+  COMPANIES_PAGE,
   COMPANY,
+  HOME_PAGE,
   live,
   memorySource,
   NAME_FIELD,
@@ -25,9 +27,13 @@ export function withVersions(source: ReturnType<typeof memorySource>, list: Vers
   return Object.assign(source, { versions, rollback });
 }
 
-export async function openSection(section: 'Roles' | 'Versions', source = memorySource()) {
+export async function openSection(
+  section: 'Roles' | 'Versions',
+  source = memorySource(),
+  features: string[] = ['core', 'builder'],
+) {
   const view = mount();
-  const api = { me: { get: vi.fn(async () => ({ features: ['core', 'builder'] })) }, builder: {} };
+  const api = { me: { get: vi.fn(async () => ({ features })) }, builder: {} };
   await view.render(
     <Builder api={api as unknown as BuilderApi} registry={registry} source={source} />,
   );

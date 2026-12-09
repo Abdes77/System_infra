@@ -2,10 +2,10 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import { psql } from '../tools/db/lib.mjs';
-import { call, signIn, unique } from './helpers';
+import { call, signIn, tenantHost, unique } from './helpers';
 import { emailedCode } from './ui';
 
-const ACME = 'acme.localhost:3000';
+const ACME = tenantHost('acme');
 
 const inboxDir = (): string => {
   const dir = process.env.FAKE_INBOX_DIR || '.tmp/inbox-e2e';
@@ -25,19 +25,23 @@ function messagesTo(email: string): { subject: string; text: string; html: strin
   }
 }
 
-/** The path and query of the accept link in the invitation email to `email`. */
+/**
+ * The accept link of the invitation email to `email`, whole, as the invited person gets it: the
+ * test opens it as it is, so a link to an address where the invitation cannot be accepted fails.
+ */
 async function invitationLink(email: string): Promise<string> {
   let link = '';
   await expect
     .poll(
       () => {
         const body = messagesTo(email)
-          .map((m) => `${m.text} ${m.html}`)
+          .map((m) => m.text)
           .join(' ');
-        link = body.match(/\/accept-invitation\?id=[0-9a-zA-Z-]+/)?.[0] ?? '';
+        link = body.match(/https?:\/\/[^\s/]+\/accept-invitation\?id=[0-9a-zA-Z-]+/)?.[0] ?? '';
         return link;
       },
-      { message: `no invitation arrived for ${email}` },
+      // The mail is sent by the job auth.invitation.email, a second or two after the request.
+      { message: `no invitation arrived for ${email}`, timeout: 30_000 },
     )
     .not.toBe('');
   return link;
@@ -55,7 +59,7 @@ const invite = async (page: Page, email: string, role: string) => {
   await page.getByRole('button', { name: 'Send invitation' }).click();
 };
 
-const acmeTenant = `(select tenant_id from platform.tenant_domains where hostname = 'acme.localhost')`;
+const acmeTenant = `(select tenant_id from platform.tenant_domains where hostname = 'acme.ws.localhost')`;
 
 test('invite, accept, change roles, hit the seat limit, revoke and remove', async ({ browser }) => {
   test.setTimeout(240_000);
@@ -84,7 +88,9 @@ test('invite, accept, change roles, hit the seat limit, revoke and remove', asyn
   const link = await invitationLink(guest);
   const guestContext = await browser.newContext();
   const guestPage = await guestContext.newPage();
-  await guestPage.goto(`http://${ACME}${link}`);
+  // The email leads to the workspace the inviter was on, never to the shared address.
+  expect(new URL(link).origin).toBe(`http://${ACME}`);
+  await guestPage.goto(link);
   await guestPage.getByLabel('Email').fill(guest);
   const before = messagesTo(guest).length;
   await guestPage.getByRole('button', { name: 'Send code' }).click();
@@ -188,4 +194,6 @@ test('a viewer has no members entry and the address is not found', async ({ page
   await page.goto(`http://${ACME}/settings/members`);
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
   expect((await call(page, ACME, 'members.list')).status).toBe(403);
+  await page.goto(`http://${ACME}/settings/staff-access`);
+  await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
 });

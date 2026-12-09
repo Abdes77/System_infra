@@ -1,15 +1,24 @@
 // The world of the isolation suite: two tenants, A (the attacker's) and B (the target), built
 // the way the product builds them. Both share one record type with its fields and one role (same
 // ids, as two tenants on one template have) and each has a record type, a field, a page, a role,
-// records, an invitation, a subscription, a signup and a logo of its own. Every name, value and
-// address of B carries B's subdomain, so any answer that holds B's data shows it.
+// records, an invitation, a subscription, a signup, a logo, a staff access row, an `http`
+// connection with a secret, an org unit and a group of its own. Every name, value and address of
+// B carries B's subdomain, so any answer that holds B's data shows it.
 import { FEATURE_KEYS } from '@erp/config';
 import { applyDraftOps, commitVersion, getDraft, listVersions, publish } from '@erp/config/server';
-import { getTenantDb, platformApi, type TenantDb } from '@erp/db';
+import { commitChange, getTenantDb, platformApi, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import { setUserRoles } from '@erp/permissions/server';
+import {
+  listGroups,
+  listOrgUnits,
+  saveGroup,
+  saveOrgUnit,
+  setMembership,
+  setUserRoles,
+} from '@erp/permissions/server';
 import { storeFile } from '../../src/adapters/files.ts';
+import { createConnection } from '../../src/connectors/index.ts';
 import { seedTenant, signInAs, type TestApp, type TestSession } from '../../src/testing.ts';
 import type { TenantIds } from '../isolation-inputs/types.ts';
 
@@ -229,6 +238,7 @@ async function buildTenant(
     expectedVersion: null,
     pins: [],
     doc: provisionDoc(shared, own, sentinel),
+    storage: 2,
   });
   for (let i = 0; i < plan.extraVersions; i += 1) {
     const draft = await getDraft(db);
@@ -274,7 +284,7 @@ async function buildTenant(
     bytes: logoBytes(sentinel),
   });
   const platform = platformApi('client');
-  await platform.branding_set(seeded.tenantId, { logoFileId: fileId });
+  await platformApi('admin').branding_set(seeded.tenantId, { logoFileId: fileId });
   const signup = await platform.signup_create({
     id: newId(),
     email: ownerEmail,
@@ -284,6 +294,20 @@ async function buildTenant(
     planKey: PLAN,
     seats: 1,
   });
+  // An `http` connection with a secret, made the way `connections.create` makes it.
+  const connection = await createConnection(
+    db,
+    actor,
+    {
+      id: newId(),
+      key: `x_${sentinel}`,
+      name: `${sentinel} connection`,
+      connector: 'http',
+      settings: { baseUrl: `https://api.${sentinel}.example.test/v1`, auth: 'bearer' },
+      secrets: { token: `${sentinel}-token` },
+    },
+    { features: FEATURE_KEYS },
+  );
   const subscriptionId = newId();
   const memberRowId = await withConn('migrator', 'platform', async (c) => {
     await c.query(
@@ -297,6 +321,60 @@ async function buildTenant(
     );
     return String(row?.id);
   });
+  // The keys of the sign-in functions (migration 0100): a session token of the owner on the
+  // tenant's host, and a sign-in code row named by the tenant id, its value the sentinel.
+  const verificationId = newId();
+  const verificationIdentifier = `k1-code:${seeded.tenantId}`;
+  const sessionToken = await withConn('migrator', 'platform', async (c) => {
+    await c.query(
+      `insert into auth.verification (id, identifier, value, expires_at)
+       values ($1::uuid, $2, $3, now() + interval '1 day')`,
+      [verificationId, verificationIdentifier, `${sentinel} code`],
+    );
+    const [row] = await c.query(
+      `select token from auth.session where user_id = $1::uuid and tenant_id = $2::uuid
+        order by created_at limit 1`,
+      [user(ownerEmail), seeded.tenantId],
+    );
+    if (!row) throw new Error('world: the owner has no session on the tenant host');
+    return String(row.token);
+  });
+
+  // A support sign-in of staff into the tenant (`tenant.staff_access`, item 1.13), written the way
+  // the hand-off route writes it; the staff name carries the sentinel.
+  const staffAccessId = newId();
+  await commitChange(db, {
+    actor: { userId: user(email('member')), staffId: newId(), requestId: actor.requestId },
+    action: 'staff_access.start',
+    object: { kind: 'staff_access', id: staffAccessId },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      await tx.query(
+        `insert into tenant.staff_access
+           (tenant_id, id, handoff_id, staff_id, staff_name, user_id, started_at, expires_at)
+         values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6::uuid, now(),
+                 now() + interval '1 hour')`,
+        [tx.tenantId, staffAccessId, newId(), newId(), `${sentinel} staff`, user(email('member'))],
+      );
+      return { id: staffAccessId };
+    },
+    audit: (result) => result,
+    events: (result) => [{ topic: 'staff_access.started', payload: result }],
+  });
+
+  // An org unit and a group of the tenant alone (the group's key is the same in every tenant),
+  // with the member in both.
+  const unit = await saveOrgUnit(db, actor, {
+    parentId: null,
+    kind: 'branch',
+    code: sentinel,
+    name: en(`${sentinel} unit`),
+  });
+  const group = await saveGroup(db, actor, { key: 'k1_group', name: en(`${sentinel} group`) });
+  await setMembership(db, actor, user(email('member')), [{ orgUnitId: unit.id, isPrimary: true }], {
+    groupIds: [group.id],
+  });
 
   const versions = await listVersions(db);
   const ids: TenantIds = {
@@ -309,6 +387,10 @@ async function buildTenant(
     memberRowId,
     invitationId,
     subscriptionId,
+    ownerEmail,
+    sessionToken,
+    verificationId,
+    verificationIdentifier,
     signupId: signup.id,
     sharedTypeId: shared.sharedTypeId,
     nameFieldId: shared.nameFieldId,
@@ -319,10 +401,16 @@ async function buildTenant(
     recordId,
     spareRecordId,
     fileId,
+    staffAccessId,
+    connectionId: connection.id,
     version: Math.max(...versions.map((v) => v.version)),
     draftRev: 0,
     latestVersion: 0,
     recordVersion: 0,
+    orgUnitId: unit.id,
+    orgUnitVersion: unit.version,
+    groupId: group.id,
+    groupVersion: group.version,
   };
   const tenant: Tenant = {
     ids,
@@ -339,6 +427,8 @@ async function buildTenant(
       ids.memberRowId,
       ids.invitationId,
       ids.subscriptionId,
+      ids.sessionToken,
+      ids.verificationId,
       ids.signupId,
       ids.typeId,
       ids.fieldId,
@@ -347,7 +437,11 @@ async function buildTenant(
       ids.recordId,
       ids.spareRecordId,
       ids.fileId,
+      ids.staffAccessId,
+      ids.connectionId,
       draftType.id,
+      ids.orgUnitId,
+      ids.groupId,
     ],
     draftTypeId: draftType.id,
   };
@@ -355,7 +449,10 @@ async function buildTenant(
   return { tenant, draftTypeId: draftType.id, dualId: user(plan.dualEmail) };
 }
 
-/** Reads the live values of a tenant again: draft rev, newest version, the record's version. */
+/**
+ * Reads the live values of a tenant again: draft rev, newest version, the versions of the
+ * record, the org unit and the group.
+ */
 export async function refresh(t: Tenant): Promise<void> {
   const draft = await getDraft(t.db);
   const versions = await listVersions(t.db);
@@ -371,6 +468,10 @@ export async function refresh(t: Tenant): Promise<void> {
     return rows;
   });
   t.ids.recordVersion = Number(row?.version ?? 1);
+  const unit = (await listOrgUnits(t.db)).find((u) => u.id === t.ids.orgUnitId);
+  const group = (await listGroups(t.db)).find((g) => g.id === t.ids.groupId);
+  t.ids.orgUnitVersion = unit?.version ?? 1;
+  t.ids.groupVersion = group?.version ?? 1;
 }
 
 /** Builds the world: A with one published version, B with three, both with an open draft. */
@@ -428,13 +529,24 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
     }
     await c.query('commit');
   });
-  // [what of a row counts, the rows of B]; `$1` is B's tenant id, `$2` its owner's user id.
-  const platform: Record<string, [string, string]> = {
+  // [what of a row counts, the rows of B]; `$1` is B's tenant id, `$2` its owner's user id; with
+  // a third element `owner`, `$1` is the owner's user id.
+  const platform: Record<string, [string, string, 'owner'?]> = {
     'auth.organization': ['x::text', 'auth.organization x where x.id = $1::uuid'],
     'auth.member': ['x::text', 'auth.member x where x.organization_id = $1::uuid'],
     'auth.invitation': ['x::text', 'auth.invitation x where x.organization_id = $1::uuid'],
     'auth.subscription': ['x::text', 'auth.subscription x where x.reference_id = $1::uuid'],
     'auth.session': ['x.id::text', 'auth.session x where x.tenant_id = $1::uuid'],
+    // The owner's user row, its time of last change aside (a sign-in may move it).
+    'auth.user': [
+      '(x.id, x.name, x.email, x.email_verified, x.image)::text',
+      'auth."user" x where x.id = $1::uuid',
+      'owner',
+    ],
+    'auth.verification': [
+      'x::text',
+      `auth.verification x where x.identifier = 'k1-code:' || $1::text`,
+    ],
     'platform.tenants': ['x::text', 'platform.tenants x where x.id = $1::uuid'],
     'platform.tenant_domains': [
       'x::text',
@@ -455,8 +567,13 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
     'platform.handoffs': ['x::text', 'platform.handoffs x where x.tenant_id = $1::uuid'],
   };
   await withConn('migrator', 'platform', async (c) => {
-    for (const [name, [expr, from]] of Object.entries(platform)) {
-      const params = from.includes('$2') ? [t.ids.tenantId, t.ids.ownerId] : [t.ids.tenantId];
+    for (const [name, [expr, from, key]] of Object.entries(platform)) {
+      const params =
+        key === 'owner'
+          ? [t.ids.ownerId]
+          : from.includes('$2')
+            ? [t.ids.tenantId, t.ids.ownerId]
+            : [t.ids.tenantId];
       const [row] = await c.query(
         `select coalesce(string_agg(${expr}, '|' order by ${expr}), '') as v from ${from}`,
         params,

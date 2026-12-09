@@ -1,23 +1,25 @@
 import type { Server } from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { assertSafeDbRole, UnsafeDbRoleError } from '@erp/db';
-import { createApp, type RouteModule, routes } from '@erp/server';
+import { brandingOf, createApp, type RouteModule, routes } from '@erp/server';
+import { assertEgressConfig } from '@erp/server/adapters';
 import { serve } from '@hono/node-server';
 
 /**
- * `GET /api/branding/colors`: the colours of the workspace's host, before anyone is signed in.
- * `branding.get` of the contract carries the name and the logo only; the sign-in page and the
- * shell set their theme from this answer.
+ * `GET /api/branding/colors`: the colours of the workspace's host, before anyone is signed in:
+ * those of its published theme over its stored branding (`brandingOf`). `branding.get` of the
+ * contract carries no colours; the sign-in page and the shell set their theme from this answer.
  */
-const brandingColors: RouteModule = {
+export const brandingColors: RouteModule = {
   name: 'branding-colors',
   stage: 'host',
   mount(app) {
-    app.get('/api/branding/colors', (c) => {
+    app.get('/api/branding/colors', async (c) => {
       const tenant = c.get('host').tenant;
       if (!tenant) return c.json({ code: 'NOT_FOUND', message: 'Not found' }, 404);
+      const { colors } = await brandingOf(tenant);
       c.header('cache-control', 'no-cache');
-      return c.json({ colors: tenant.branding.colors ?? {} });
+      return c.json({ colors });
     });
   },
 };
@@ -31,6 +33,14 @@ export async function start(port: number): Promise<void> {
   } catch (error) {
     const reason = error instanceof UnsafeDbRoleError ? error.reason : String(error);
     console.error(`client API refuses to start: unsafe database role (${reason})`);
+    process.exit(1);
+  }
+  try {
+    assertEgressConfig();
+  } catch (error) {
+    console.error(
+      `client API refuses to start: ${error instanceof Error ? error.message : String(error)}`,
+    );
     process.exit(1);
   }
   const server = serve({ fetch: app.fetch, port }) as Server;

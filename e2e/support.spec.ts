@@ -7,10 +7,10 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import { literal, psql } from '../tools/db/lib.mjs';
-import { api, apiSignIn, call, unique } from './helpers';
-import { emailedCode } from './ui';
+import { api, apiSignIn, call, runCron, signIn, tenantHost, unique } from './helpers';
+import { emailedCode, messagesTo } from './ui';
 
-const GALLERY = 'gallery.localhost:3000';
+const GALLERY = tenantHost('gallery');
 const ADMIN_API = 'localhost:3101';
 const STAFF = { email: 'support@staff.test', totpSecret: 'ERPSUPPORTSTAFFTESTAUTHENTICATOR' };
 const db = { db: 'erp_e2e' };
@@ -123,6 +123,9 @@ test('staff start a support session; the browser lands with the banner, edits an
   const id = made.data.id as string;
 
   try {
+    // The admins' mail before the session: the job queue may deliver the email of
+    // `staff_access.started` as soon as the session starts, before the page has landed.
+    const mailed = messagesTo('admin@gallery.test').length;
     // The staff member starts the session from the admin API.
     const staff = await staffSignIn();
     const started = await post(
@@ -144,6 +147,26 @@ test('staff start a support session; the browser lands with the banner, edits an
       user: { id: userId },
       support: { staffId: staff.staffId },
     });
+
+    // The workspace's admins are told by email once the event is delivered (the stack's worker,
+    // or the drain of the cron route).
+    await runCron();
+    await expect
+      .poll(
+        () =>
+          messagesTo('admin@gallery.test')
+            .slice(mailed)
+            .some((m) => /^Support from support signed in as/.test(m.subject)),
+        { timeout: 30_000, intervals: [250] },
+      )
+      .toBe(true);
+    const told = messagesTo('admin@gallery.test')
+      .slice(mailed)
+      .filter((m) => m.subject.startsWith('Support from support signed in as'));
+    expect(told).toHaveLength(1);
+    expect(told[0]?.text).toContain('Support from our support team signed in as');
+    expect(told[0]?.text).not.toContain('E2E: the item quantity');
+    expect(told[0]?.text).not.toContain(STAFF.email);
 
     // The link works once.
     const link = new URL(url);
@@ -171,6 +194,15 @@ test('staff start a support session; the browser lands with the banner, edits an
     await banner(page).getByRole('button', { name: 'End session' }).click();
     await expect(page).toHaveURL(`http://${GALLERY}/login`);
     expect((await call(page, GALLERY, 'me.get')).status).toBe(401);
+
+    // The workspace admin sees the sign-in on the staff access page.
+    await signIn(page, 'admin@gallery.test', GALLERY);
+    await page.goto(`http://${GALLERY}/settings/staff-access`);
+    await expect(page.getByRole('heading', { name: 'Staff sign-ins', level: 1 })).toBeVisible();
+    const row = page.locator('[data-staff-access]').first();
+    await expect(row).toContainText('Support');
+    await expect(row).not.toContainText('E2E: the item quantity');
+    await expect(page.getByText('E2E: the item quantity')).toHaveCount(0);
   } finally {
     const found = await user.call('records.list', {
       typeId: item.id,
@@ -184,4 +216,13 @@ test('staff start a support session; the browser lands with the banner, edits an
       });
     }
   }
+});
+
+test('a user without manageMembers gets the not-found page on the staff access page', async ({
+  page,
+}) => {
+  await signIn(page, 'member@gallery.test', GALLERY);
+  await page.goto(`http://${GALLERY}/settings/staff-access`);
+  await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+  expect((await call(page, GALLERY, 'staffAccess.list')).status).toBe(403);
 });

@@ -1,4 +1,11 @@
 export {
+  assertEgressConfig,
+  egress,
+  type FakeEgressCall,
+  type FakeEgressResponse,
+  readFakeEgress,
+} from './egress.ts';
+export {
   type EmailMessage,
   readFakeInbox,
   type SendEmailOptions,
@@ -13,6 +20,16 @@ export {
   type StoreFileInput,
   storeFile,
 } from './files.ts';
+export {
+  FX_DEFAULT_ECB_URL,
+  FX_DEFAULT_MAX_BYTES,
+  FX_DEFAULT_TIMEOUT_MS,
+  type FxAdapter,
+  type FxAdapterOptions,
+  type FxDay,
+  fxAdapter,
+  parseEcbXml,
+} from './fx.ts';
 export {
   addDomain,
   checkDomain,

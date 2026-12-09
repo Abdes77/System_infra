@@ -1,12 +1,16 @@
 // K7: the configuration fixtures (docs/contracts/configuration.md §11.5, R39). Runs
+// `fixtures.test.ts`, whose cases open every fixture of every published format, beside
+// `convert.test.ts`, whose cases move every conversion fixture of `packages/config/fixtures/
+// convert` between the storages and turn its overrides into patches (docs/design/part-04.md 9,
+// "Conversion rehearsal", KF9b), and records the share of cases that pass; the target is 100%
+// of both, and at least the eight documents of format 1 plus the folder check must be there.
 // With `--gate` the command exits 1 when the target is missed; without it, it exits 0 once measured.
-// `fixtures.test.ts`, whose cases open every fixture of every published format, and records the
-// share of cases that pass; the target is 100% of the fixtures, and at least the eight documents
-// of format 1 plus the folder check must be there.
 import { isMain, record, writeReading } from './lib.mjs';
 import { runSuite } from './suite.mjs';
 
 export const K7_SUITE = 'packages/config/test/contract/fixtures.test.ts';
+export const K7_CONVERT_SUITE = 'packages/config/test/server/convert.test.ts';
+export const K7_SUITES = [K7_SUITE, K7_CONVERT_SUITE];
 // The folder check, the content check and one case per fixture (at least eight in v1).
 export const K7_MIN_CASES = 10;
 
@@ -21,7 +25,7 @@ export function k7Reading({ total, passed, failed }) {
 }
 
 export function measureK7({ run } = {}) {
-  const summary = runSuite([K7_SUITE], { minCases: K7_MIN_CASES, ...(run ? { run } : {}) });
+  const summary = runSuite(K7_SUITES, { minCases: K7_MIN_CASES, ...(run ? { run } : {}) });
   return k7Reading(summary);
 }
 

@@ -96,3 +96,17 @@ export function createRoleCache(options: RoleCacheOptions = {}): RoleCache {
     },
   };
 }
+export type { AttributeCache, AttributeCacheOptions } from './org.ts';
+export {
+  createAttributeCache,
+  getMembership,
+  getUserAttributes,
+  listGroups,
+  listOrgUnits,
+  OrgConflictError,
+  removeOrgMember,
+  saveGroup,
+  saveOrgUnit,
+  setGroupMembers,
+  setMembership,
+} from './org.ts';

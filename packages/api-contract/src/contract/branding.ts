@@ -6,8 +6,12 @@ export const brandingSchema = z.object({
   name: z.string(),
   /** `/api/files/<id>` of the logo. */
   logoUrl: z.string().nullable(),
+  /** The short name of the installed app; the name when the theme sets none. */
+  shortName: z.string().optional(),
+  /** `/api/files/<id>` of the 192 by 192 app icon, when the theme has icons. */
+  iconUrl: z.string().optional(),
 });
 
 export const branding = {
-  get: procedure({ feature: 'core', scope: 'public' }).output(brandingSchema),
+  get: procedure({ feature: 'core', scope: 'public', effect: 'read' }).output(brandingSchema),
 };

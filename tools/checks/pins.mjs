@@ -50,6 +50,8 @@ const allowedMajor = {
   '@ai-sdk/anthropic': '4',
   // The PostgreSQL driver of packages/db (Unlicense; S007, docs/DECISIONS.md).
   postgres: '4',
+  // The job queue inside PostgreSQL (decision 016, T02AS01; MIT, needs Node 22.12).
+  'pg-boss': '12',
   '@react-pdf/renderer': '4',
   // Not named in SPEC section 4: companions of the stack, kept on the major their host needs.
   // Accessibility scan of `pnpm test:a11y` (S080); MPL-2.0, development only.
@@ -75,6 +77,9 @@ const allowedMajor = {
   'tw-animate-css': '1',
   // Draws the authenticator enrolment QR code of the admin app (S071; MIT, no dependencies).
   'qrcode-generator': '2',
+  // Reads the type and pixel size of an uploaded theme icon from its header (T04S21; MIT, no
+  // dependencies).
+  'image-dimensions': '2',
   // The zip of the spreadsheet writer of @erp/print (T10PS05; MIT, no dependencies).
   fflate: '0.8',
   // Reads the text and pages of rendered PDFs in the browser suite e2e/print (T10PS09; Apache-2.0, development only).

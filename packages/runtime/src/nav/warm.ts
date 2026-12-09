@@ -1,9 +1,9 @@
 // Wider prefetch (docs/design/part-13.md 2.13, Q13.14): once per start, after the first page has
-// settled and the browser is idle, the home page (when the configuration names one) and the
-// pages the top-level navigation items open are warmed with `prefetchPage`, one at a time, so a
-// returning user's next clicks are instant. It adds requests, so it runs only with the feature
-// `device.copy`, never on a data saver or a 2G connection, and never for a preview (the builder
-// mounts `AppRuntime` without a device boot, which does not call it).
+// settled and the browser is idle, the home page (`config.homePageId`, when a held role names
+// one) and the pages the top-level navigation items open are warmed with `prefetchPage`, one at a
+// time, so a returning user's next clicks are instant. It adds requests, so it runs only with the
+// feature `device.copy`, never on a data saver or a 2G connection, and never for a preview (the
+// builder mounts `AppRuntime` without a device boot, which does not call it).
 import type { ResolvedNavItem } from '@erp/config';
 import type { QueryClient } from '@tanstack/react-query';
 import { ME_KEY } from '../data/keys.ts';
@@ -40,7 +40,7 @@ function constrained(): boolean {
 /** The pages to warm, in order: the home page, then the top-level navigation items' pages. */
 function targetsOf(rt: RuntimeShared, max: number): string[] {
   const open = pageIdOf(rt.location.pathname);
-  const home = (rt.config as { homePageId?: string }).homePageId;
+  const home = rt.config.homePageId;
   const wanted: (string | undefined)[] = [
     home,
     ...rt.config.navigation.map((item: ResolvedNavItem) => item.pageId),

@@ -10,6 +10,7 @@ import {
 } from '@erp/permissions';
 import type { AccessRule, TypePolicy } from '@erp/records/model';
 import type {
+  BlockNode,
   ConfigInput,
   LiveObject,
   ResolvedAccess,
@@ -35,6 +36,10 @@ const byOrderThenId = (
   a: { id: string; body: { order: number } },
   b: { id: string; body: { order: number } },
 ): number => a.body.order - b.body.order || byCodeUnit(a.id, b.id);
+
+/** §5.9: the order in which held roles count for the home page: `order` (absent 0), key, id. */
+const byRoleOrder = (a: Of<'role'>, b: Of<'role'>): number =>
+  (a.body.order ?? 0) - (b.body.order ?? 0) || byKeyThenId(a, b);
 
 /** §5.8: the policy's rule for one action as the browser sees it. */
 function accessOf(rule: AccessRule, hidden: ReadonlySet<string>): ResolvedAccess {
@@ -70,6 +75,41 @@ function resolveType(
     fields: own,
     access,
   };
+}
+
+/**
+ * §5.6, §5.9: the block tree of a page as a user sees it. A node whose `roles` name no held role
+ * is removed with everything under it (in `children` and in `slots`); every kept node is a copy
+ * without `roles`. Null when the root itself is removed. No recursion, so the depth is of no
+ * concern; the stored tree is not changed.
+ */
+function trimBlocks(root: BlockNode, held: ReadonlySet<string>): BlockNode | null {
+  const shown = (node: BlockNode): boolean =>
+    node.roles === undefined || node.roles.some((r) => held.has(r));
+  const copyOf = (node: BlockNode): BlockNode => {
+    const { roles: _roles, ...rest } = node;
+    return rest;
+  };
+  if (!shown(root)) return null;
+  const top = copyOf(root);
+  const stack: [BlockNode, BlockNode][] = [[root, top]];
+  const keep = (list: readonly BlockNode[]): BlockNode[] =>
+    list.filter(shown).map((node) => {
+      const copy = copyOf(node);
+      stack.push([node, copy]);
+      return copy;
+    });
+  while (stack.length > 0) {
+    const [node, copy] = stack.pop() as [BlockNode, BlockNode];
+    if (node.children !== undefined) copy.children = keep(node.children);
+    if (node.slots !== undefined) {
+      // `Object.fromEntries` defines own members, whatever a slot is named.
+      copy.slots = Object.fromEntries(
+        Object.entries(node.slots).map(([name, list]) => [name, keep(list)]),
+      );
+    }
+  }
+  return top;
 }
 
 /** §5.7: the navigation items a user keeps, as a tree. */
@@ -146,20 +186,25 @@ export function resolveConfig(
 
   // §5.4, §5.6
   const features = new Set(input.features);
-  const pages = ofKind(objects, 'page')
-    .filter(
-      (p) =>
-        (p.body.feature === undefined || features.has(p.body.feature)) &&
-        (p.body.roles === undefined || p.body.roles.some((r) => held.has(r))),
-    )
-    .sort(byKeyThenId);
+  const pages: { page: Of<'page'>; root: BlockNode }[] = [];
+  for (const p of ofKind(objects, 'page').sort(byKeyThenId)) {
+    if (p.body.feature !== undefined && !features.has(p.body.feature)) continue;
+    if (p.body.roles !== undefined && !p.body.roles.some((r) => held.has(r))) continue;
+    // §5.6: a page whose root is hidden by its `roles` is dropped like a page of another role
+    const root = trimBlocks(p.body.root, held);
+    if (root !== null) pages.push({ page: p, root });
+  }
+
+  // §5.9: the home page, chosen from the pages that are left
+  const keptPageIds = new Set(pages.map(({ page }) => page.id));
+  const homePageId = ofKind(objects, 'role')
+    .filter((r) => held.has(r.id))
+    .sort(byRoleOrder)
+    .map((r) => r.body.homePageId)
+    .find((id): id is string => id !== undefined && keptPageIds.has(id));
 
   // §5.7
-  const navigation = resolveNavigation(
-    ofKind(objects, 'nav_item'),
-    new Set(pages.map((p) => p.id)),
-    held,
-  );
+  const navigation = resolveNavigation(ofKind(objects, 'nav_item'), keptPageIds, held);
 
   // §5.8
   const fields = ofKind(objects, 'field');
@@ -172,13 +217,13 @@ export function resolveConfig(
   }
 
   // §5.9
-  const resolvedPages: ResolvedPage[] = pages.map((p) => ({
+  const resolvedPages: ResolvedPage[] = pages.map(({ page: p, root }) => ({
     id: p.id,
     key: p.key,
     title: p.body.title,
     params: p.body.params,
     vars: p.body.vars,
-    root: p.body.root,
+    root,
   }));
   const resolvedRoles: ResolvedRole[] = ofKind(objects, 'role')
     .sort(byKeyThenId)
@@ -191,5 +236,6 @@ export function resolveConfig(
     roles: resolvedRoles,
     heldRoleIds,
     grants,
+    ...(homePageId === undefined ? {} : { homePageId }),
   };
 }

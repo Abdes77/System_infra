@@ -6,12 +6,15 @@ import { billing } from './billing.ts';
 import { branding } from './branding.ts';
 import { builder } from './builder.ts';
 import { config } from './config.ts';
+import { connections } from './connections.ts';
 import { device } from './device.ts';
 import { domains } from './domains.ts';
 import { me } from './me.ts';
 import { members } from './members.ts';
+import { org } from './org.ts';
 import { records } from './records.ts';
 import { signup } from './signup.ts';
+import { staffAccess } from './staff-access.ts';
 import { tenants } from './tenants.ts';
 
 export const contract = {
@@ -22,9 +25,12 @@ export const contract = {
   config,
   records,
   members,
+  org,
   builder,
   ai,
   domains,
+  staffAccess,
+  connections,
   device,
   billing,
 };

@@ -140,10 +140,17 @@ describe('warmApp', () => {
     expect(asked(small)).toEqual(['p0', 'p1']);
   });
 
+  it('warms a home page that only the role names (no navigation item links to it) first', async () => {
+    const api = fakeApi();
+    await warm(configOf(ids(10), ids(3), 'p9'), api);
+    expect(asked(api)).toEqual(['p9', 'p0', 'p1', 'p2']);
+  });
+
   it('gives no place to a home page that does not open', async () => {
     const api = fakeApi();
-    // p9 is the home page but no navigation item or page action reaches it.
-    await warm(configOf(ids(10), ids(9), 'p9'), api);
+    // p9 is named as the home page but is not among the pages the user gets, so it does not open
+    // (a home page that is among them opens by itself, `openablePages`).
+    await warm(configOf(ids(9), ids(9), 'p9'), api);
     expect(asked(api)).toEqual(['p0', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7']);
   });
 

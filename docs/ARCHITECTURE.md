@@ -25,6 +25,8 @@ details of §3–§8 and win over this file where they are more precise.
 | `packages/builder` | editors for pages, navigation, record types, fields, roles; version history | browser, lazy |
 | `apps/client` | tenant single-page app, its API entry (`server/index.ts`), service worker | static files + one Node function |
 | `apps/admin` | staff single-page app and its API entry | static files + one Node function |
+| `packages/jobs` | the job registry, queueing, dispatcher, runner, schedules, rebuild, drain pass and worker loop (track T02A, section 20) | server |
+| `apps/worker` | the client job worker, `pnpm worker`; the staff worker is `apps/admin/server/worker.ts` (track T02A, section 20.7) | a long-running Node process |
 | `tools/`, `e2e/`, `templates/`, `contracts/` | check, KPI, database, performance and rehearsal scripts; Playwright tests; template data; stored API exports | development only |
 
 ## 2. Dependency rules
@@ -36,6 +38,7 @@ listed is forbidden and `pnpm check:imports` (dependency-cruiser) fails on it.
 db            -> (none)
 i18n          -> (none)            ui -> i18n
 money         -> (none)
+tax           -> (none)
 workflow      -> (none)
 records       -> db
 permissions   -> records (only /expr and /model), db (only from permissions/server)
@@ -49,6 +52,8 @@ server        -> db, records, permissions, config, api-contract, workflow, print
 api-contract-admin -> api-contract, config
 server-admin  -> server, db, records, permissions, config, api-contract, api-contract-admin
 blocks-staff  -> blocks
+jobs          -> db                (track T02A, section 20; `server` and `server-admin` also import it)
+apps/worker   -> db, jobs, server  (track T02A, section 20; no app imports it)
 apps/client   -> everything except blocks-staff, api-contract-admin, server-admin, apps/admin
 apps/admin    -> everything
 ```
@@ -86,6 +91,9 @@ Further rules, each enforced by a check in `pnpm verify`:
 - `packages/money` imports nothing and has no dependency; `records`, `config`, `blocks`,
   `runtime`, `builder` and `server` may import it (any part of it), no other package
   (`.dependency-cruiser.cjs`, track T14P); no package imports it yet (track T14E is the first).
+- `packages/tax` imports nothing and has no dependency; `server`, `blocks`, `runtime` and `builder` may
+  import it (any part of it), no other package (`.dependency-cruiser.cjs`, track T15T); no package
+  imports it yet (tracks T15K and T15I are the first).
 
 ## 3. Databases, schemas and roles
 
@@ -103,8 +111,9 @@ No SQL statement names tables of both a platform schema and `tenant`. Code never
 | Role | Purpose | Rights |
 | --- | --- | --- |
 | `erp_migrator` | owns every schema, table and function; runs migrations | owner; no `BYPASSRLS`, not superuser |
-| `erp_client` | the client app | `auth`: exact verbs per table as the sign-in library needs them, listed in `docs/contracts/tenancy.md` (no `TRUNCATE`; no `DELETE` on `user`, `organization`, `subscription`). `platform`, `staff`: none. `platform_api`: `EXECUTE` on the functions below. `tenant`: `SELECT, INSERT, UPDATE, DELETE` on data tables; `INSERT` only on `audit_log`; `SELECT, INSERT` only on `config_versions`. |
+| `erp_client` | the client app | `auth`: nothing since migration `0101` (F-01, T01AS04): no table privilege and no `USAGE` on the schema; the sign-in library reaches its tables only through the keyed `platform_api.auth_*` functions (§3 "Narrow functions", `docs/contracts/tenancy.md` §1.3). `platform`, `staff`: none. `platform_api`: `EXECUTE` on the functions below. `tenant`: `SELECT, INSERT, UPDATE, DELETE` on data tables; `INSERT` only on `audit_log`; `SELECT, INSERT` only on `config_versions`. |
 | `erp_admin` | the admin app | `staff`, `platform`, `auth`: table privileges. `tenant`: as `erp_client`, plus `SELECT` on `audit_log`. `tenant_fn.purge_tenant`: `EXECUTE`. No `UPDATE` or `DELETE` on `audit_log`, `platform.staff_audit`. |
+| `erp_dispatch` | the job queue (track T02A, section 20.3) | schemas `jobs` and `pgboss` only (pointers, schedules, heartbeats, failures and pg-boss's tables), nothing on `tenant`, `platform`, `staff` or `auth`; owns nothing; no `BYPASSRLS` |
 
 Neither app role can create objects, and neither bypasses row-level security: the admin app
 reaches tenant data by setting one tenant at a time, exactly like the client. Both API
@@ -159,10 +168,27 @@ instance: `user` (extra column `role_key`), `session`, `account`, `verification`
 | `templates`, `template_versions` | `id`, `key` unique, `name`; (`template_id`, `version`), `status` (`draft`, `published`), `doc jsonb`, `published_at`, `published_by`. A trigger refuses any change to a published row. |
 | `staff_audit` | `id`, `at`, `staff_id`, `action`, `target`, `detail jsonb`; append-only |
 | `job_cursors` | `name`, `cursor`, `updated_at` |
+| `uptime_months` | `month date` (the first of the month), `availability_pct numeric(7,4)`, `downtime_seconds`, `source` (`betterstack`, `file`, `manual`), `note`, `held`, `fetched_at`, `computed_at`, `applied_at` |
+| `credit_schedule` | `below_pct numeric(7,4)`, `credit_pct int`; three rows from the migration: 99.9 → 10, 99.0 → 25, 95.0 → 50 |
+| `service_credits` | (`tenant_id`, `month`), `availability_pct`, `fee_minor`, `currency`, `credit_pct`, `credit_minor`, `state` (`none`, `computed`, `applied`, `waived`), `stripe_customer_id`, `stripe_txn_id`, `reason`, `computed_at`, `applied_at`, `applied_by` |
 
 Foreign keys tie `tenants` to `databases` and `plans`, and the tenant-owned platform tables to
 `tenants`. Migrations: `packages/db/migrations/platform/0001` to `0003` (schemas and grants,
 these tables, the functions below); Drizzle definitions in `packages/db/src/schema/platform.ts`.
+
+Columns added by track T01A (all nullable or with a constant default): `auth.session.host` (§11);
+`tenant_overrides.shut_days` (default 30) and `shut_until` (§12, migration `0103`);
+`tenant_domains.requested_at` (default `now()`), `checked_at` and `failing_since` (custom domains,
+§5, migration `0104`); `handoffs.staff_name` (`0106`) and `handoffs.session_id`, the one session a
+hand-off opened (`0123`). The last two are not in the Drizzle table of `platform.handoffs`.
+
+Service credits (track T11C): `platform.uptime_months`, `platform.credit_schedule` (with its three
+default bands) and `platform.service_credits` come with the platform migration
+`1105_service_credits.sql`. `service_credits` is the owner's financial record of what each tenant
+was credited: it has no foreign key, `erp_admin` has no `delete` on it (`revoke delete`, so a
+statement of the app is refused with 42501), and it outlives a deleted tenant: `tenants.delete`
+removes the tenant's other platform rows and leaves its credit rows. Section 12, "Service
+credits", says how the tables are used.
 
 ### Narrow functions (`platform_api`, `SECURITY DEFINER`, fixed `search_path`)
 
@@ -173,6 +199,8 @@ no app role may execute. Ids of hand-offs and funnel events are made in SQL with
 `gen_random_uuid()`, as the functions take no id argument for them. A test compares the role's real privileges with
 `packages/db/test/contract/client-role.allow.json` plus `packages/db/test/client-role.extras.json`
 (empty; extended only by a step whose brief says so).
+Since track TSEC1 the path ends with `pg_temp` and every type name in a body carries its schema
+(section 21).
 
 | Function | Returns / does |
 | --- | --- |
@@ -189,6 +217,57 @@ no app role may execute. Ids of hand-offs and funnel events are made in SQL with
 | `sweep_tenants(after, limit)` | ids of active tenants, for scheduled jobs |
 | `job_cursor_get(name)`, `job_cursor_set(name, cursor)` | where a scheduled job continues |
 | `domain_request(tenant_id, hostname)`, `domain_activate(tenant_id, hostname, remove = false)` | a tenant's custom domains (S097): add a pending `custom` row; activate it (after the app verified its DNS) or delete it; the answer lists the tenant's custom domains (`hostname` null only lists) |
+| `fx_rates_put(provider, batch)`, `fx_rates_on(provider, day)` | reference exchange rates (track T14R): store a batch of published rates (`INVALID_BATCH`); read the rates of the latest stored day not after a day (`UNKNOWN_PROVIDER`) |
+
+Since migration `0102` (F-02) `branding_set` is granted to `erp_admin` only: the client role is
+refused with SQLSTATE `42501`, and the seed sets acme's logo through `platformApi('admin')`.
+
+Functions added by track T01A (design part 1, sections 2 and 3.1; each `SECURITY DEFINER`, owned by
+`erp_migrator`, granted by name to `erp_client` and `erp_admin`, recorded in
+`client-role.allow.json` or `client-role.extras.json`):
+
+- The 40 keyed functions of the sign-in tables, `platform_api.auth_*` (migrations `0100` user,
+  session, account, verification; `0107` organization, member, invitation, subscription; `0108`
+  `auth_session_by_user` and `auth_session_delete_by_user`), for example `auth_session_by_token`,
+  `auth_user_get`, `auth_member_list`, `auth_counter_hit`. The key rule: each reads or writes rows
+  of one table only through one value of a key column (an id, the session token, an email, an
+  identifier, an organization id); null, `''`, `'{}'` or `%` match nothing; an array of more than
+  200 keys raises `AUTH_TOO_MANY_KEYS`; lists order by `(created_at, id)` and return at most 200
+  rows per call (`p_limit`, `p_offset`); an insert or patch naming a column outside the
+  function's writable list (a session's `tenant_id`, `token`, `support_staff_id`, `host`, a
+  user's `email`, ...) raises `AUTH_COLUMN_NOT_WRITABLE`; a support session's `expires_at` can
+  only be lowered. Their search_path is `pg_catalog, auth, pg_temp` (`0120`). `erp_client` holds
+  nothing in schema `auth` (migration `0101`), so these functions are its only way to those rows;
+  `packages/server/src/auth/keys.ts` lists them (§11).
+- `billing_stage(tenant_id)`: stage `ok`, `past_due`, `restricted` or `shut` with `restricted_at`
+  and `shut_at` (§12, migration `0103`); raises `TENANT_NOT_FOUND`.
+- Custom domains (`0104`, §5): `domain_check_record(tenant_id, hostname, ok)` (sets `checked_at`,
+  starts or clears `failing_since`), `domain_deactivate(tenant_id, hostname)` (deletes the custom
+  row and ends the tenant's sessions whose `host` is that name; `DOMAIN_NOT_FOUND` deletes
+  nothing), `domain_due(tenant_id)` (pending rows and rows due a check or a deactivation, oldest
+  first), `domain_list(tenant_id)` (every custom row with its clocks). Each reaches only the
+  custom rows of the tenant it is given.
+- `handoff_staff(handoff_id)` (`0106`): the staff id and display name of a `support` hand-off,
+  read by the redeem route to write `tenant.staff_access` (§11).
+- `platform.reserved_subdomains` (migration `0105`, 439 names in six groups: platform, service,
+  mail, role, look-alike, brand) and `platform.subdomain_reserved(text)` (the list plus the
+  look-alike rule; `stable`, no app role may execute it) replace the five reserved labels of R31
+  in `platform.signup_insert` (both signup functions) and `provision_tenant`. `erp_admin` may only
+  read the table; `erp_client` has no privilege on it. The same rule in TypeScript
+  (`packages/db/src/reserved-subdomains.ts`) serves `resolveTenant`, `signup` and the staff
+  `tenants.create`. Migration `0125` completed the look-alike rule: the list is folded like the
+  name (generated columns `folded` and `skeleton`), so a listed name with a digit has look-alikes
+  too (`office-365`, `4uth0`), and a name with the digit `1` is also compared with `i` and `l` as
+  one letter (`m1crosoft`, `acme-adm1n`); a name of letters alone is reserved only when listed.
+- The harden pass (T01AS23) narrowed: `pg_temp` is last in the search_path of every function of
+  `platform` and `platform_api` (`0121`); `auth_session_insert` takes `support_staff_id` only with
+  a `handoff_id` (`AUTH_HANDOFF_REQUIRED`) of a hand-off of the same user, tenant and staff member,
+  redeemed less than two minutes ago, that has opened no session yet (`AUTH_HANDOFF_MISMATCH`;
+  `0122`, `0123`); `domain_request` reads its hostname rule the same under any
+  `standard_conforming_strings` (`0124`). It admitted the rest of the client surface (each is a
+  call of an allowed route or job), with narrowing recommended for several:
+  `docs/THREAT_MODEL.md`, rows CF-1 to CF-9, pinned by
+  `packages/server/test/isolation/client-functions.test.ts`.
 
 ### Tenant tables (`tenant`)
 
@@ -205,6 +284,12 @@ catalog and fails on any table in `tenant` that differs.
 `config_state` are added by the records and configuration steps, each protected in its own
 migration file.
 
+`packages/db/migrations/tenant/1200_org_units.sql` (track T12B) adds `org_units`, `org_unit_closure`,
+`user_org_units`, `user_groups` and `user_group_members`. The closure holds a row for every unit
+and itself (`depth` 0) and one for each unit and each of its ancestors (`depth` 1 and more). These
+five tables have no foreign keys: the code checks the ids, so a kind or a table can change without
+a migration.
+
 | Table | Columns after `tenant_id` |
 | --- | --- |
 | `records` | `id`, `type_id`, `owner_id`, `created_at`, `created_by`, `updated_at`, `updated_by`, `version int`, `deleted_at`, `data jsonb` |
@@ -213,6 +298,11 @@ migration file.
 | `config_state` | `published_version`, `draft jsonb`, `draft_pins jsonb`, `draft_base_version`, `draft_rev int`, `draft_updated_by`, `draft_updated_at` |
 | `search_index` | `type_id`, `record_id`, `tsv tsvector` (`simple`; extra `records.search`, kept by the record store in the record's own change; a copy of record data, read only through `getMany`, permissions.md §5.2) |
 | `user_roles` | `user_id`, `role_id` |
+| `org_units` | `id`, `parent_id`, `kind`, `code` (unique per tenant when set), `name jsonb`, `archived_at`, `version int`, `created_at`, `updated_at` |
+| `org_unit_closure` | `ancestor_id`, `descendant_id`, `depth int` (primary key `tenant_id`, `ancestor_id`, `descendant_id`) |
+| `user_org_units` | `user_id`, `org_unit_id`, `is_primary bool` (at most one per user), `include_below bool` (default true) |
+| `user_groups` | `id`, `key` (unique per tenant), `name jsonb`, `archived_at`, `version int`, `created_at`, `updated_at` |
+| `user_group_members` | `group_id`, `user_id` |
 | `audit_log` | `id`, `at`, `actor_user_id`, `actor_staff_id`, `action`, `object_kind`, `object_id`, `detail jsonb`, `request_id` |
 | `outbox` | `id`, `topic`, `payload jsonb`, `created_at`, `available_at`, `attempts`, `processed_at` |
 | `files` | `id`, `kind`, `content_type`, `size`, `bytes bytea` (at most 524288 bytes, a check constraint), `created_at` |
@@ -223,11 +313,120 @@ It is `SECURITY DEFINER`, sets the tenant for its own transaction (the forced po
 owner too) and deletes table by table in repeated passes, so tables that reference each other
 are emptied whatever their order.
 
+`tenant.staff_access` (migration `tenant/0110`, track T01A): `id`, `handoff_id` (unique per
+tenant), the staff member's id and display name (never the email or the reason), the user entered,
+`started_at`, `expires_at`; one row per support sign-in, written by the redeem route before the
+session exists (§11) and listed by `staffAccess.list` (§10). It is append-only for the app roles:
+both hold `SELECT, INSERT` and neither `UPDATE` nor `DELETE`.
+
 ### IDs, money, time
 
 `newId()` from `@erp/db/id` returns a UUID version 7 and uses only Web Crypto, so the browser
 creates record ids. Money is `{ amount: <integer minor units>, currency: 'EUR' }`. Date-times
 are `timestamptz` in UTC, serialized as ISO strings ending in `Z`. Dates are `YYYY-MM-DD`.
+
+### Exchange rates (track T14R)
+
+Reference rates are what a rate provider published, public data kept once for the whole
+installation, never per tenant. The design is `docs/design/part-14.md` (3.1, 4.1); this section
+is what the code does.
+
+**Table.** `platform.fx_rates` (migration `packages/db/migrations/platform/1400_money_fx_rates.sql`):
+`provider` (`text`, only `ecb`), `day` (`date`, the day the provider published for), `base` (`EUR`
+for `ecb`), `currency` (three capitals, not the base), `rate` (`numeric(24,12)`, above 0; 1 `base`
+= `rate` `currency`) and `fetched_at` (`timestamptz`, default `now()`). The primary key is
+`(provider, day, currency)`. No app role holds a privilege on the table: the migration takes back
+what `0001` gives `erp_admin` by default and grants nothing to `erp_client`. Only the two
+functions below reach it, and `erp_client` and `erp_admin` may execute them (extras lines in
+`packages/db/test/client-role.extras.json`; K1 has an entry for each).
+
+**Functions.** `platform_api.fx_rates_put(p_provider, p_batch jsonb) returns integer` takes an
+array of `{ "day": "YYYY-MM-DD", "currency": "USD", "rate": "1.0876" }`, every value a JSON
+string, and returns the number of rows inserted. It refuses the whole batch with `INVALID_BATCH`,
+and writes nothing, when: the provider is null or not `ecb` (compared exactly); the batch is not
+an array or holds more than 5,000 items; an item is not an object of exactly the three string
+keys; a day is malformed, not a real date, after today, a Saturday or a Sunday, or more than 120
+days before today ("today" is the UTC date, whatever the session time zone); a currency is not
+three capitals or is the base; a rate does not match `^[0-9]{1,12}(\.[0-9]{1,12})?$` or is not
+above 0; or a rate differs by more than 50 % from the latest stored rate of the same provider
+and currency on an earlier day at most 10 days before it (the items of the same call stored
+before count). Every item is checked before any is written, then the items are stored in day
+order. It only inserts (`on conflict do nothing`): a stored `(provider, day, currency)` is never
+updated or deleted by it. `platform_api.fx_rates_on(p_provider, p_day date)` returns the rows
+(`day`, `base`, `currency`, `rate` as text without trailing zeros) of the latest stored day not
+after `p_day`, none when nothing is stored, and refuses a null or other provider with
+`UNKNOWN_PROVIDER`. `PlatformApi` has `fx_rates_put(provider, batch)` and
+`fx_rates_on(provider, day)`. Rates are decimal strings from the feed through the function and
+the column to the answer; they never pass through a JavaScript number.
+
+Migration `packages/db/migrations/platform/1401_money_fx_rates_qualified_types.sql` re-creates both
+functions with the same rules and two protections against the caller's own session. Every type
+name in the bodies is written `pg_catalog.<type>` (declarations and casts): the caller's temporary
+schema is searched first for a type name as for a table name, so a bare `date` could be a type
+of the caller whose cast function would then run as the functions' owner. The decimal point of
+the rate pattern is `[.]`, not `\.`, so `standard_conforming_strings = off` does not turn it into
+"any character". `packages/db/test/platform/fx-rates.test.ts` proves both and refuses a body with
+a bare type name or a backslash.
+
+Migration `packages/db/migrations/platform/1402_fx_rates_search_path_pg_temp.sql` (track TSEC1,
+merge of `main`) re-creates both once more with `search_path = pg_catalog, platform, pg_temp`,
+as `docs/contracts/tenancy.md` §3 asks of every function that is `SECURITY DEFINER` or sets a
+search path; bodies and grants are those of `1401`.
+
+**Adapter.** `packages/server/src/adapters/fx.ts` is the only place that knows where rates come
+from. `fxAdapter(env, options)` returns an object with `provider: 'ecb'` and `latest()`,
+`recent()` and `history()` (days newest first, each `{ day, rates: [{ currency, rate }] }`), or
+`null`. `FX_SOURCE` chooses: `ecb` (the ECB's files `eurofxref-daily.xml`,
+`eurofxref-hist-90d.xml` and `eurofxref-hist.xml` under `FX_ECB_URL`, default
+`https://www.ecb.europa.eu/stats/eurofxref/`), `fixture` or `off` (`null`); another value throws.
+Unset or empty is `fixture` only when `APP_ENV` is `development` or `test`, and `ecb` everywhere
+else, so a hosted deployment never stores made-up rates. A download takes at most 10 s (the
+whole download), at most 20 MB of body, follows redirects only within the same origin and at
+most five times, and refuses any answer but 200; its errors carry no body and no query.
+`parseEcbXml(text)` reads a file with two regular expressions (no XML package, no entity
+expansion) and throws on anything it cannot trust: a day that is not a date or appears twice, a
+currency that is not a code, a rate that is not a positive decimal, an element that is not a
+rate, a day with fewer than 20 currencies, a file with no day. The fixture is a fixed test set
+of 30 codes with fixed rates (not a claim about the ECB's list), on the five weekdays before the
+UTC day of the clock; it makes no network call and is used only when `APP_ENV` is `development`
+or `test` and `FX_SOURCE` is empty, or `FX_SOURCE=fixture` is set.
+
+**Job.** `packages/server/src/money/fx-fetch.ts` adds the cron entry `money-rates-fetch` to
+`jobs` in `cron.ts`. The route calls every job once per tenant per minute; this job ignores the
+tenant and returns at once, in this order, when: this process started a fetch less than five
+minutes ago; the process remembers that the cursor `money.rates.fetch` held the current UTC hour
+(`YYYY-MM-DDTHH`; then no database call is made for the rest of the hour); the budget has less
+than 12,000 ms left; the adapter is `null` (an invalid `FX_SOURCE` is logged `fx.fetch_failed`
+at most once an hour per process); or another run of the process holds the claim (a claim older
+than five minutes is ignored); then one read of the cursor, whose answer is remembered. A run
+that gets past sets the cursor to the current hour before any download (a failure leaves the next
+hour to try again), reads `latest()` when the latest stored day is at most four days back and
+`recent()` otherwise, keeps the days of the last 120 days, and calls `fx_rates_put` once per day,
+oldest first, never a batch across days and never a split day. A feed rate that differs from the
+stored rate of the same day is left out and logged `fx.mismatch` (`day`, `currency`, `stored`,
+`feed`). A day the function refuses with `INVALID_BATCH` is logged `fx.fetch_failed` with its
+day, and the later days are still stored; a day the function would refuse by its shape alone
+(more than 5,000 rates, a currency or rate that is not a string) is not sent and is logged the
+same way. A successful run logs `fx.fetch` (`days`, `inserted`); any other error ends the run, is
+logged `fx.fetch_failed` without secrets, and the route is never failed by it.
+
+**Loader.** `pnpm fx:load` (`tools/fx/load.ts`) is the one way to write what the function never
+does: history older than 120 days and the correction of a stored day. It runs as `erp_migrator`
+with the connection settings of `pnpm db:migrate`. `--history` inserts every missing day of the
+full history and changes no stored row; `--replace <YYYY-MM-DD>` deletes the rows of that day and
+inserts the feed's rates of that day in one transaction; with `--allow-empty` a day the feed does
+not hold is deleted and nothing inserted (without it that case changes nothing and exits 1);
+`--target <dev|test|split|e2e|perf|rehearsal>` names a local database set. The fixture is written
+only with `--target`; without it `FX_SOURCE=fixture` (or the local default) exits 1, so made-up
+rates cannot reach a database named by URL. Its download limit is 120 s. Exit codes: 0 done, 1
+refused or failed, 2 usage.
+
+**Live check.** `FX_SOURCE=ecb pnpm test:live fx` (`packages/server/test/live/fx.live.test.ts`,
+run only when `ERP_LIVE=1`, which `pnpm test:live` sets) downloads the real files and checks that
+they still parse (`docs/HUMAN_TODO.md`, section 9).
+
+Tenants never read `platform.fx_rates`. Track T14E reads rates only through `fx_rates_on`, and
+tenants' own rates are tenant data.
 
 ## 4. Tenant context and request path
 
@@ -265,6 +464,27 @@ be registered. `previewTenant` (query `__tenant` or header `x-tenant`) is used o
 or blank counts as `production`); it then replaces the hostname with
 `<previewTenant>.<APP_DOMAIN>`, with no fall-back to the real hostname.
 
+Since track T01A (T01AS18, design part 1 section 2.8) workspaces live under their own domain,
+`TENANT_DOMAIN` (`tenantDomain()` in `packages/server/src/domain.ts`; unset or blank it equals
+`APP_DOMAIN`; compared without its port). A workspace is exactly one label directly under
+`TENANT_DOMAIN` that is not reserved (`platform.reserved_subdomains`, §3); `TENANT_DOMAIN` itself
+never resolves; when the two domains differ, nothing at or under `APP_DOMAIN` resolves to a
+tenant (`app.` and `admin.` stay there); the preview tenant becomes
+`<previewTenant>.<TENANT_DOMAIN>`; custom domains resolve as before. Provisioning, signup, the
+staff `tenants.create` and support sign-in build workspace hosts as
+`<subdomain>.<tenantDomain()>`, and `domains.request` refuses names at or under either domain
+(`RESERVED_HOSTNAME`). With `APP_ENV=production`, `TENANT_DOMAIN` must be set, differ from
+`APP_DOMAIN`, and neither may lie under the other (`domainSettingsProblem()`); `APP_DOMAIN` must
+be set as well and both must be hostnames (a value with a scheme, a path or an empty label
+matches no hostname and would switch the rule above off); the host's production deployment
+(`VERCEL_ENV=production`) counts as production here whatever `APP_ENV` says; otherwise both
+`createApp` and `createAdminApp` answer every route with `503 { ok: false, reason:
+'tenant-domain-invalid' }`, health included. The client API refuses the same way with
+`hosting-cname-missing` while `HOSTING_API_TOKEN` is set without `HOSTING_CNAME_TARGET` in
+production (`settingsRefusal()`, §5). Locally and in the browser suite `TENANT_DOMAIN` is
+`ws.localhost:<port>` (workspaces on `<name>.ws.localhost`). The online step
+`0100_launch_tenant_domain_hosts` gives every active tenant its `<subdomain>.<TENANT_DOMAIN>` row.
+
 Client API, one Hono app made by `createApp(deps)` in `packages/server/src/app.ts`, mounted at
 `/api` on every hostname; `apps/client/server/index.ts` serves it (and refuses to start with an
 unsafe database role). Order of middleware:
@@ -291,16 +511,24 @@ unsafe database role). Order of middleware:
    handler a later step adds. A procedure whose feature the tenant lacks answers `404`, exactly
    like an unknown path, as does a procedure of scope `app` on a tenant host and one of scope
    `tenant` or `public` on `app.<domain>`, and a contract procedure without a handler yet. A
-   `grant` is checked after item 8 against `config.grants` of the member's resolved
+   `grant` is checked after item 8 against `ctx.grants`, the member's grants in the published
    configuration (`holdsGrant` in `src/context.ts`); not held is `403`;
 8. per request the handler gets `ctx` (type `RequestContext` in `middleware/context.ts`):
    `{ requestId, scope, host, tenant, user, actor, headers, auth, features, limits, db, session,
-   runtime, config, schema, policy, store, configVersion }`. `withAccess` in `src/context.ts`
+   runtime, config, schema, policy, store, configVersion, grants }`. `withAccess` in `src/context.ts`
    fills `config` (the resolved configuration, §8), `schema`, `policy` (the access policy, §7)
    and `store` (the record store bound to both) for a member of a tenant; a tenant with no
    published configuration gets an empty access (no record type, no right, no grant,
-   `configVersion` 0). The header `x-config-preview: 1` reads the open draft, honoured only for
-   a tenant with the feature `builder` whose user holds `customize`. Role assignments are cached
+   `configVersion` 0). The header `x-config-preview` (`1` or `live`) asks for a preview, honoured
+   only for a tenant with the feature `builder` whose user holds one of the five `config.*`
+   grants in the published configuration (`previewOptions`, T04S03): a holder of
+   `config.publish` gets the whole draft, anyone else the published configuration with the
+   draft's pages and navigation items (`previewDoc`); `policy` and `store` are read-only
+   (`readOnlyPolicy`: every record write is `FORBIDDEN`) unless the header is `live` and the
+   user holds `config.publish`. `grants` is the user's own
+   grants of the access loaded without preview (the published configuration; all `false`
+   without one, all `true` in the staff context of `tenantConfig.*`): `holdsGrant` and `me.get`
+   read it and nothing else (T04S02). Role assignments are cached
    30 s per tenant and user, the published configuration per tenant and version. Handlers reach
    record data only through `ctx.store`;
 9. usage (`middleware/usage.ts`), mounted right after item 3: the counters of a request of a
@@ -308,6 +536,18 @@ unsafe database role). Order of middleware:
    answer leaves (no timer, no flush at shutdown: the server may be a short-lived function).
    Requests without a tenant (app host, health, cron) and requests refused before item 3 are
    not counted.
+
+The read-only stage (track T01A, T01AS05, design part 1 section 2.5) replaces the lock check of
+item 6: the tenant state is `tenant_runtime` plus `billing_stage` (§12), read together under the
+same 30-second cache (`middleware/tenant-state.ts`), and `rpc.ts` makes one decision,
+`stageRefusal(meta, stage)`. Every procedure's `meta` names an `effect`: `read`, `change` or
+`spend` (`EFFECTS` in `packages/api-contract`; every procedure of the contract sets it, and
+`packages/server/test/billing-stage/matrix.test.ts` requires it). A `lockExempt` procedure always passes; in stage `shut` every other one answers
+`402 TENANT_LOCKED`; in stage `restricted` every one whose effect is not `read` answers
+`402 TENANT_READ_ONLY`, and a procedure without an `effect` counts as `change`, so it is refused.
+`runtime.locked` is no longer read for enforcement. In `restricted`, `config.resolved` returns a
+read-only view (no create, update or delete, every field read-only) and the client shows a banner
+naming the payer; accepting an invitation into a `restricted` or `shut` workspace answers `402`.
 
 Other routes of the client API are route modules listed in `packages/server/src/routes/index.ts`
 (`RouteModule`, stage `open`: mounted after item 2, before the host; stage `host`: after items 3
@@ -318,6 +558,14 @@ login) and `GET /api/handoff/redeem` (host). `apps/client/server/index.ts` adds 
 module, `GET /api/branding/colors` (the colours of the host's tenant for the sign-in page,
 because `branding.get` carries none). Anything else under `/api` is `404`. Static files and the
 start page are served by the host; `index.html` is never cached.
+(Part 4 added the host-stage route `GET /api/manifest.webmanifest`, the file kind `app_icon`
+and the cache of resolved configurations: section "Part 4 (track T04): one app per role".)
+
+The outbox job (`outboxJob` in `packages/server/src/cron.ts`, repair of T01AS15) takes batches
+of 50 (`OUTBOX_BATCH`) per workspace, batch after batch, while a batch comes back full and the
+call's budget lasts. Since track T02A merged it is no longer in `jobs`: the job queue delivers
+events (§20), and running both would deliver twice; it is kept for its tests. The cron route runs
+`domainRecheckJob` (custom domains, §5) among its jobs.
 
 ## 5. Write path, audit, outbox
 
@@ -370,6 +618,35 @@ permission first) and `readFile(db, id)` (through `read`);
 domains: the provider's API when `HOSTING_API_TOKEN` is set, otherwise a mock driven by
 `setMockDomains`; `addDomain` and `checkDomain` answer `{ record, verified }`, the DNS record to
 create and whether it verifies).
+
+Custom domains (R61, S097; safety rules of track T01A, design part 1 section 2.7, decision 015):
+a pending request holds its name against every other tenant until it is verified or expires 7
+days after `requested_at`; every connected domain is checked about every 60 minutes; the first
+failed check sets `failing_since` and warns the tenant's admins; a domain failing for 48 hours is
+deactivated: `domain_deactivate` deletes the row and ends every session of that tenant created on
+that host (`auth.session.host`, §11), so a cookie of the name stays refused if it is connected
+again, while the workspace's own address always works. The clock rules are `domainAction` in
+`packages/server/src/domain-rules.ts`; the job is `domainRecheckJob`
+(`packages/server/src/custom-domains.ts`) in the every-minute cron route: it works from
+`domain_due`, at most 5 domains per tenant per call, writes the audit row and event first
+(`domain.expire`, `domain.warn`, `domain.deactivate`), then removes the name at the hosting and
+calls `domain_deactivate`; one failing domain does not stop the others. An adapter error records
+nothing. The domains page shows a pending domain's expiry and a failing domain's start and
+disconnect time (`failingSince`, `expiresAt` in `domainSchema`). `HOSTING_CNAME_TARGET`, when set,
+is the DNS record shown to tenants, never the provider's recommendation; in production it is
+required once `HOSTING_API_TOKEN` is set (`hosting-cname-missing`, §4); outside production the
+default is `cname.vercel-dns.com`.
+
+Outbox handlers (`outboxHandlers` in `packages/server/src/cron.ts`, added by track T01A):
+`staff_access.started` (`staffAccessStarted`, `packages/server/src/staff-access.ts`) and
+`domains.expired`, `domains.failing`, `domains.deactivated` (`packages/server/src/domain-events.ts`).
+Each emails the tenant's admins from `tenantAdmins(tenantId)` (members holding the grant
+`manageMembers`, or the billing user when there is none); every admin is tried, and a failed send
+throws afterwards so the outbox retries the event (an admin may get a second copy). Each entry runs on the
+job queue as the job `on.<key>` (§20), with its isolation case in
+`packages/server/test/isolation-jobs/` (`staff-access.ts`, `domains.ts`). Each message is sent
+with the event's tenant (`EmailMessage.tenantId`), so it counts as that tenant's `emails_sent`
+(§12).
 
 ## 6. Records and expressions
 
@@ -582,6 +859,80 @@ names). The package is not used by the app yet.
   the slow decimal-string reference in `reference.ts`; `rates`, `pick`, `totals`, `fiscal`,
   `currencies` and `imports` have their own test files.
 
+## 6c. Tax library (track T15T)
+
+The design is `docs/design/part-15.md` (D11: rules are code, rates are tenant data; D14: exact
+arithmetic and EN 16931 rounding; section 4.1: the names). The package is not used by the app yet.
+`packages/tax` (`@erp/tax`) is pure and browser-safe (no clock, no I/O, no Node module), has
+`"sideEffects": false`, one entry (`exports` has only `"."`, file `src/index.ts`) and no
+dependency. All money is whole minor units of one currency; all arithmetic is in `BigInt`; VAT is
+computed per category and rate on the sum of the lines' nets (EN 16931 rule BR-CO-17). `src/index.ts`
+exports by name, never `export *`, seventeen values and ten types: the values are `EU_COUNTRIES`,
+`EXEMPTION_CODES`, `STARTER_CHECKED_ON`, `TAX_CATEGORIES`, `TaxCalcError`, `calculateDocument`,
+`categoryNeedsExemption`, `countryOfVatPrefix`, `determineTax`, `isEuCountry`, `lineNet`,
+`normalizeVatNumber`, `starterCodes`, `swedishOrgNumberOk`, `toDecimalString`, `vatNumberShapeOk` and
+`vatPrefixOf`; the types are `TaxCategory`, `RateClass`, `LanguageMap`, `VatNumberResult`,
+`StarterCode`, `TaxCodeInfo`, `DetermineInput`, `DetermineResult`, `CalcLine` and `Calculation`.
+
+- `types.ts`: `TaxCategory` (`S Z E AE K G O L M`), `RateClass` (`standard`, `reduced`, `reduced2`,
+  `super_reduced`, `parking`, `zero`, `none`) and `LanguageMap` (language tag to text, `en` always
+  present); types only.
+- `countries.ts`: `EU_COUNTRIES` (the 27 member states, ISO codes, sorted, frozen; Greece is `GR`),
+  `isEuCountry(code)` (true only for an upper-case member state; `XI` is false), `vatPrefixOf(country)`
+  (`GR` gives `EL`, `XI` gives `XI`, else the code for a member state, else `null`) and
+  `countryOfVatPrefix(prefix)` (`EL` gives `GR`, `XI` gives `XI`; `GR` and unknown prefixes `null`).
+- `vat-number.ts`: `vatNumberShapeOk(country, number)` (one regular expression per member state and
+  `XI`, for the number without its prefix; false for anything else), `normalizeVatNumber(text,
+  country?)` (white space, dots and hyphens removed, ASCII upper case, prefix split off, shape
+  checked; a `GR` prefix in the text is read as Greece, whose `country` is `GR` and whose `full`
+  starts `EL`; a given country wins over leading letters; answers `{ ok: true, country, number,
+  full }` or `{ ok: false, code }` with `invalid_format` or
+  `unknown_country`; a given lower-case, `EL` or `null` country is `unknown_country`) and
+  `swedishOrgNumberOk(text)` (ten digits, spaces and one hyphen allowed, Luhn check digit).
+  `VatNumberResult` is the answer type. The helper `asciiUpper` stays inside the file.
+- `categories.ts`: `TAX_CATEGORIES` (nine, in the order `S Z E AE K G O L M`), `EXEMPTION_CODES` (61
+  `VATEX-EU-...` identifiers of the EN 16931 list, written from memory, no text copied) and
+  `categoryNeedsExemption(category)` (true for `E AE K G O`).
+- `starter.ts`: `StarterCode` (`code`, `name: LanguageMap`, `category`, `rateClass`, optional
+  `exemptionCode` and `exemptionText`, `rates: { validFrom, rate }[]`), `STARTER_CHECKED_ON` (the day
+  the rates were read) and `starterCodes(country)` (a new array of new objects on every call; `[]`
+  for anything but a member state). Sweden has `S25`, `S12`, `S6`, `Z`, `E`, `AE`, `K`, `G`, `O` with
+  Swedish and English names and legal texts; every other state has its standard rate (`S<rate>`, a
+  point written `_`, so `S25_5`) and `AE`, `K`, `G`, `O`, with English names only. A rate unchanged
+  since before 2000 starts on `2000-01-01`. Sources (`Sources:` of the T15TS09 report): Sweden's
+  rates were read on skatteverket.se on 2026-12-08; every other state's rate and start day, the
+  VAT-number shapes and the exemption identifiers are written from memory (the VIES page, the
+  Commission's rates page and the CEF list could not be read), so `docs/HUMAN_TODO.md` items 9.16
+  to 9.18 ask for a comparison. For T15K: starter code names repeat across states (`S21`, `AE`,
+  `K`, `G`, `O`) while codes are unique per tenant, so installing a second state's set qualifies a
+  taken code with the country (for example `DE_S19`).
+- `determine.ts`: `TaxCodeInfo`, `DetermineInput`, `DetermineResult` (design 4.1) and
+  `determineTax(input)`, the rules of D11 in order: a chosen non-`S` code is kept (`AE` and `K`
+  need a buyer number that `vatValid` says is valid: `buyer_vat_required`, `vat_number_unchecked`,
+  `vat_number_invalid`); a missing or same buyer country is domestic; two different member states
+  with a buyer number (refused as `vat_number_invalid` when it carries the seller's own prefix or
+  `vatValid` is `false`, `vat_number_unchecked` unless it is `true`) give `K` (goods) or `AE`
+  (services) from `find` on the seller's country, else `no_code_for_category`; without a number the seller's code, or with an `oss` registration the
+  buyer country's code of the same rate class (`no_code_for_country`); a buyer outside the EU gets
+  `G` (goods), `O` (services with any VAT number text) or the seller's code. Northern Ireland (`XI`)
+  is EU for goods only; only `vatValid === true` counts as valid; a malformed country throws
+  `RangeError`, a missing part of the input `TypeError`; the input is never changed.
+- `calculate.ts`: `CalcLine`, `Calculation`, `TaxCalcError` (`code` `too_precise`, `out_of_range` or
+  `empty`, and `line`, the index or `null`), `toDecimalString(n, maxDigits)` (plain decimal text of a
+  finite number, `null` when it has more digits than `maxDigits` or `maxDigits` is not a whole
+  number of zero or more), `lineNet(line)` (quantity x unit price x (100 - discount) / 100 rounded
+  half away from zero; at most six decimals in a quantity, four in a discount and a rate) and
+  `calculateDocument(lines)` (line nets, breakdown ordered by category in code-unit order then
+  rate as a number, `netTotal`, `taxTotal`, `total`; rates are normalized, so `'25'` and `'25.00'`
+  are one row; never `-0`). The type `TaxCalcErrorCode` stays out of `index.ts`.
+- Tests (KT1): `calc.test.ts` (the `browser` project, happy-dom) and `calc.node.test.ts`
+  (`// @vitest-environment node`) run the same 210 fixed cases of `calc-cases.ts` in both
+  environments; `calc-table.test.ts` checks the table against the reference without importing the
+  code; `calc-generated.test.ts` runs 5,000 generated documents (seed 150401) against the slow
+  decimal-string reference `calc-reference.ts`; `determine.test.ts` runs the rule table
+  `determine-cases.ts` (94 cases); `vat-number`, `countries`, `categories`, `starter`, `edge` and
+  `imports` have their own test files.
+
 ## 7. Permissions
 
 Pinned by `docs/contracts/permissions.md`.
@@ -596,7 +947,8 @@ Pinned by `docs/contracts/permissions.md`.
   only if every role that grants read hides it, read-only only if every role that grants
   create or update locks it. A condition `parseExpr` refuses never allows. Conditions keep the
   variable `user.id`; the store resolves it from `actor.userId`. `grantsOf(roles)` gives the
-  two grants.
+  two grants. (Part 4: seven grants, `customize` implying the five `config.*` ones, and
+  `intersectPolicies`, `readOnlyPolicy`: section "Part 4 (track T04): one app per role".)
 - Enforcement is inside the record store and nowhere else, in three files of
   `packages/records/src/store/`. `readAccess` / `readAccessOrNull` (`get.ts`) is the one place a
   policy meets a read: every query asks it once, before anything of the query is validated, for
@@ -624,6 +976,19 @@ Pinned by `docs/contracts/permissions.md`.
   package that imports `@erp/db`). `setUserRoles` clears no cache; a role change therefore
   reaches every answer within 30 s and a signed-in user's screen within 60 s. `me.get` returns
   a `permissionsVersion` hash; when it changes the client clears its data cache.
+- Org units and groups (track T12B): the browser-safe `@erp/permissions`
+  (`packages/permissions/src/org.ts`: `ORG_UNIT_KINDS` and the types) and `@erp/permissions/server`
+  (`listOrgUnits`, `saveOrgUnit`, `getMembership`, `setMembership`, `listGroups`, `saveGroup`,
+  `setGroupMembers`, `removeOrgMember`; `setMembership` may save the user's groups in the same
+  change; `listGroups` gives member ids only on request). Each write is one `commitChange` with its
+  event `org_unit.changed`, `org_membership.changed` or `user_group.changed`; the closure is kept
+  under a per-tenant advisory lock. `getUserAttributes(db, userId)` gives a user's units, units
+  below, groups, colleagues and primary unit, each list stopping at 10,001 entries;
+  `createAttributeCache` caches it like the role cache (30 s, at most 10 000 entries). Nothing in
+  a policy reads these attributes until T12C. The procedures `org.*`
+  (`packages/api-contract/src/contract/org.ts`) sit behind the feature key `org.units`: the lists
+  answer any member, the rest need the grant `manageMembers`. The pages are
+  `/settings/organisation` and `/settings/groups`.
 
 ## 8. Configuration
 
@@ -646,6 +1011,9 @@ type BlockNode = { id: string; type: string; v: number; settings: Json; on?: Rec
 type LocalizedText = Record<string, string>      // language to text; 'en' always present
 ```
 
+(Format 2 of part 4 adds the kind `theme`, `roles` on a node, `homePageId` and `order` on a role
+and the patch entry: section "Part 4 (track T04): one app per role".)
+
 - **Code.** `@erp/config` (browser-safe, pure): `src/contract.ts` (types, limits, errors),
   `src/format/` (`migrateConfigDoc`, `parseConfigDoc`, `effectiveConfig`, `toSchemaView`,
   `rolesOf`, `referencedIds`, `stackIssues`, `changeIssues`), `src/resolve.ts`
@@ -655,7 +1023,8 @@ type LocalizedText = Record<string, string>      // language to text; 'en' alway
 - **Layers.** A tenant runs `pins` (an ordered list of `{ templateId, version }`, one entry
   today) plus its own document. A field added by a tenant is its own `field` object pointing
   at the record type's id. An override is an object with the template object's id and `base`;
-  bodies are replaced whole, never merged. `effectiveConfig` overlays the layers;
+  bodies are replaced whole, never merged (storage 1; in storage 2 an override is a patch
+  merged per unit since part 4: section "Part 4 (track T04): one app per role"). `effectiveConfig` overlays the layers;
   `toSchemaView` turns the result into the record store's `SchemaView` (hidden fields included)
   and `rolesOf` into the `RoleDef`s of `buildAccessPolicy`.
 - **`resolveConfig(input, roles, user)`** in `@erp/config` is pure and reads nothing but its
@@ -674,22 +1043,39 @@ type LocalizedText = Record<string, string>      // language to text; 'en' alway
   published one is refused with `CONFLICT`. Rollback writes a new version that copies an
   earlier one. `commitVersion` writes version 1 (`provision`) or a version with new pins
   (`upgrade`). Upgrade and rollback rebase an open draft in the same transaction: its document
-  with `rebaseDraft`, its pins and its base version.
+  with `rebaseDraft`, its pins and its base version. (This is storage 1; storage 2, rows per
+  object, and the dispatcher `store.ts` came with part 4: section "Part 4 (track T04): one app
+  per role".)
 - **Loader.** `loadAccess({ tenantId, user, features, preview?, roles? })` in
   `@erp/config/server` returns `{ config, schema, policy }` for one user; it is the one call
   the request context makes. `loadConfigInput(tenantId, { preview })` gives the stack with its
-  `version`, `pins` and `draft` flag. The published stack is kept per tenant and version;
+  `version`, `pins` and `draft` flag. The published stack is kept per tenant and version (and
+  since part 4 the resolved configuration per tenant, version, features and role set: section
+  "Part 4 (track T04): one app per role");
   template documents are read with `platformApi().template_version` and kept for the life of
   the process (a published template version never changes); role assignments come from the
   30-second role cache of `@erp/permissions/server`. Preview: a request is answered from the
-  draft (`preview: true`) only when it carries `x-config-preview: 1`, the tenant has the
-  feature `builder` and the user's roles give `customize` in the published configuration; the
-  caller checks these, otherwise the header is ignored.
+  draft (`preview: { stack: 'full' | 'pages', readOnly }`, T04S03) only when it carries
+  `x-config-preview: 1` or `live`, the tenant has the feature `builder` and the user's roles
+  give one of the five `config.*` grants in the published configuration; the caller checks
+  these (`previewOptions` in `packages/server/src/context.ts`), otherwise the header is
+  ignored. `full` is the whole draft, for a holder of `config.publish`; `pages` is the
+  published stack with `previewDoc(published, draft)` as its document, so roles, record types
+  and fields stay the published ones. With `readOnly`, `loadAccess` returns
+  `readOnlyPolicy(policy)`; only `live` with `config.publish` is not read-only. A preview as roles
+  (`preview.asRoles`, from the header `x-config-preview-roles` with the feature
+  `builder.role_preview`, T04S04) resolves the configuration as the live roles named and
+  returns `readOnlyPolicy(intersectPolicies(<own policy>, <their policy>))`, both on the
+  preview stack, whatever `live` says.
 - **Builder.** `packages/builder` is browser code that the client app loads lazily for
   `/builder`; the route and the user menu entry "Customize" (`shell:builder`) exist only when
-  `me.get` lists the feature `builder` and the grant `customize`, else `/builder` is "Page not
-  found". The server checks the same on every `builder` procedure from its `meta` (no feature:
-  `NOT_FOUND`; no grant: `FORBIDDEN`); `packages/server/src/procedures/builder.ts` only calls
+  `me.get` lists the feature `builder` and one of the five `config.*` grants
+  (`canOpenBuilder`, `apps/client/src/views/builder-access.ts`), else `/builder` is "Page not
+  found". The server checks the feature and the grant of each `builder` procedure from its
+  `meta` (no feature: `NOT_FOUND`; no grant: `FORBIDDEN`), and `builder.draftApply` checks
+  every operation against the grant of the kind it touches (`grantOfKind`, run by the store
+  under its lock on the draft it writes); the builder shows a section only with its grant and
+  the publish, discard and rollback buttons only with `config.publish`; `packages/server/src/procedures/builder.ts` only calls
   the tenant store and maps its errors (`ConfigConflictError` to `CONFLICT`, format and
   validation errors to `VALIDATION`). `builder.draftGet` returns the draft view with the
   documents of its pinned layers (`{ draft, layers }`). `Builder({ api, registry, source?,
@@ -704,7 +1090,11 @@ type LocalizedText = Record<string, string>      // language to text; 'en' alway
   holds its page back from the draft and blocks publishing until it is valid or removed. A
   refused write reloads the draft. Block settings forms are generated from each block's
   settings schema. The preview draws the open page through `previewApi`, a client whose
-  requests carry `x-config-preview: 1`. Publish and rollback go through the source; the
+  requests carry `x-config-preview: 1`; it is read-only, and with `previewApiFor` a holder of
+  `config.publish` can switch on "Live actions" (`x-config-preview: live`), off again each
+  time the preview opens (T04S03). With the feature `builder.role_preview`, "View as" ticks
+  the draft's roles and draws through `previewApiFor({ roles })` (`x-config-preview-roles`);
+  "Live actions" is off and disabled meanwhile (T04S04). Publish and rollback go through the source; the
   version history lists versions newest first, and a rollback writes a new version.
 - **Templates.** Staff edit a `draft` row of `platform.template_versions` and publish it; a
   published row never changes. A tenant changes only when its pins change. The template
@@ -719,8 +1109,11 @@ type LocalizedText = Record<string, string>      // language to text; 'en' alway
   `packages/server-admin/src/config/upgrade.ts` plans each tenant through `getTenantDb` and
   writes a new tenant version with the new pins through `commitVersion` (`source: 'upgrade'`);
   one tenant's failure does not stop the others; rolling it back is an ordinary rollback.
+  (Part 4: `planUpgrade(current, target, choices?)` merges a patch inside an object, with units
+  and staff choices: section "Part 4 (track T04): one app per role".)
 - **Formats.** `migrateConfigDoc` runs on every read. Every published `schemaVersion` keeps
   fixtures under `packages/config/fixtures/v<n>/`, and the fixture suite opens all of them.
+  (Format 2 since part 4, `fixtures/v2/`: section "Part 4 (track T04): one app per role".)
 - The CRM is `templates/crm/` (`template.json` and `objects/*.json`) and nothing else.
   `pnpm seed:templates` (`tools/seed/templates.mjs`) creates each template under `templates/`
   through the template store and publishes a new version only when its content changed.
@@ -734,6 +1127,7 @@ interface BlockDefinition<S> {
   settings: z.ZodType<S>                              // forms are generated from it
   migrate(settings: unknown, fromVersion: number): S
   data?(settings: S, scope: Scope): DataNeed[]        // each need names source: 'records'
+  // also: data?(settings: S, scope: Scope, recordTypes?: readonly ResolvedRecordType[]): DataNeed[]
   events?: readonly string[]
   slots?: 'children' | readonly string[]
   print?(props: BlockProps<S>): PrintNode
@@ -746,7 +1140,11 @@ type Action =
   | { do: 'updateRecord'; typeId: string; id: Operand; values: Record<string, Operand> }
   | { do: 'setVariable'; name: string; value: Operand }
 createRegistry(): BlockRegistry        // register(def), get(type), list()
+// PrintContext.list?(query: RecordsQuery): readonly RecordRow[]   // filled by the print path from a printing block's list needs
 ```
+
+(Part 4 adds the action `openModal` and the address `modal=<pageId>`, and the server removes a
+node whose `roles` the user does not hold: section "Part 4 (track T04): one app per role".)
 
 - `@erp/blocks` exports the hooks `useRecords` (pages, `hasMore`, `loadMore`), `useRecord`,
   `useTotals`, `useLabels` (labels of referenced records), `useAction` (the five actions and
@@ -769,9 +1167,17 @@ createRegistry(): BlockRegistry        // register(def), get(type), list()
   has a `text` root; `tabs` takes one named slot per tab, named by the tab ids of its
   settings (its definition lists no static slots). The active tab is a page variable that the
   tabs block also writes to the address (`?<variable>=<tab id>`), so a reload keeps the tab.
+- The standard set also holds `calendar` (feature `calendar.view`, off): month, week and agenda
+  views of up to three record types, each placed by a date or date-time field; a move goes
+  through `updateRecord` with the record's version; the views are a `role="grid"` with a keyboard
+  model; in print it is an agenda table. Block `form` takes `defaults` (applied on create to
+  fields without a value; `{ value }`, `{ var }` or `{ field }`; a value of the wrong type is
+  ignored). `BlockDefinition.data` takes the optional `recordTypes`, and `PrintContext` the
+  optional `list(query)`, which the print path fills from a printing block's list needs.
 - Settings schemas label every property for the generated settings form: `title`,
   `x-label` (a catalog key `records:<type>.settings.<key>`) and, where the type alone is not
   enough, `x-widget`: `recordType`, `field`, `expression`, `operand` or `markdown`.
+- The block `calendar` is registered with `registerStandardBlocks` (`packages/blocks/src/blocks/calendar/`); its component loads on demand, so the shell grows only by its definition.
 - An unknown block type, a failed `migrate`, a failed lazy load or a render error shows a
   placeholder block; the rest of the page keeps working. A block whose feature the tenant
   lacks renders nothing.
@@ -834,8 +1240,11 @@ or a preview). Every id of the index is re-checked through `getMany` of the call
 `packages/config/src/features.ts` lists every feature key (`FEATURES`, re-exported by
 `@erp/api-contract`; blocks import it from `@erp/config`). The seed copies them into
 `platform.features`; a key is on for a tenant only through its plan or an override. Keys
-today: `core`, `builder`; extras add their own, all off by default. Admin procedures use
+today: `core`, `builder`; extras add their own, all off by default. (Part 4 adds
+`builder.role_apps`, `builder.role_preview` and `builder.theme`, and four limit keys: section
+"Part 4 (track T04): one app per role".) Admin procedures use
 `admin.core` and also name a staff permission.
+`calendar.view` (block `calendar`, off unless granted).
 
 Track T01C adds the key `staff` last in `FEATURES`: it is off, in no plan, and no code reads it
 yet; tenant number one gets it by an override (`docs/HUMAN_TODO.md` item 8.2). Plan `standard`
@@ -850,7 +1259,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 
 | Group | Procedures |
 | --- | --- |
-| `me` (lock-exempt) | `get` (user, tenant, roles, grants, features, `permissionsVersion`, `configVersion`, `billingAlert`, `locked`, `support`) |
+| `me` (lock-exempt) | `get` (user, tenant, roles, grants, features, `permissionsVersion`, `configVersion`, `billingAlert`, `locked`, `stage`, `readOnlyAt`, `shutAt`, `support`) |
 | `tenants` (scope `app`) | `mine`, `handoff` (`mine` lists `id`, `name`, `subdomain` and `host` of each active workspace of the user) |
 | `signup` (scope `app`) | `start`, `status` |
 | `branding` (scope `public`) | `get` (`name`, `logoUrl`; the colours come from `GET /api/branding/colors`, §4) |
@@ -863,8 +1272,21 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `device` (feature `device.copy`) | `open` (the one request of a warm start: this session's device key and store id, and the check of the browser's sealed index through `getMany` of the caller's own store; `me` as `me.get`; mode `memory` gives no key; docs/design/part-13.md §2.5, §4.1) |
 | `device` (feature `device.copy`, grant `customize`) | `settingsGet`, `settingsSet` (the tenant's own switch of the device copy, `{ mode: 'device' \| 'memory' }`; docs/design/part-13.md §4.1) |
 | `members` (grant `manageMembers`) | `list`, `invite`, `revokeInvitation`, `remove`, `setRoles` |
-| `builder` (feature `builder`, grant `customize`) | `draftGet`, `draftApply`, `draftDiscard`, `publish`, `versions`, `rollback` |
+| `staffAccess` (grant `manageMembers`) | `list` (each support sign-in of staff into the workspace, newest first: `id`, `staffName`, `userId`, `userName`, `startedAt`, `expiresAt`; `cursor?`, `limit?` 1 to 100, default 50; rows of `tenant.staff_access`, written before the support session exists) |
+| `org` (feature `org.units`) | `unitsList`, `groupsList` (any member; `memberIds` only for `manageMembers`) |
+| `org` (feature `org.units`, grant `manageMembers`) | `unitSave`, `membershipGet`, `membershipSet`, `groupSave`, `groupMembersSet` |
+| `builder` (feature `builder`; grants by procedure, design part 4, 4.5: `draftGet`, `versions` any of the five `config.*` keys, `draftApply` any of the four edit keys and then per operation, `draftDiscard`, `publish`, `rollback` `config.publish`) | `draftGet`, `draftApply`, `draftDiscard`, `publish`, `versions`, `rollback` |
+| `builder` (feature `builder.theme`, grant `config.edit.pages`; the handler also needs `builder`) | `themeUpload` (`purpose`, `contentType`, `data` in base64, at most 512 kB; `fileId`) |
 | `billing` (lock-exempt) | `status`, `portal` |
+| `connections` (feature `connectors.core`, grant `customize`) | `types`, `list`, `create`, `update`, `remove`, `test`, `calls` |
+
+The theme (T04S21, design part 4, 2.11 and 2.12): `brandingOf` (`packages/server/src/branding.ts`)
+gives the host's tenant's name, short name, logo, colours and icons from its published theme
+(`loadTheme` of `@erp/config/server`) over `platform.tenants.branding`, which it never writes.
+`branding.get` also answers `shortName` and `iconUrl`; `GET /api/branding/colors` and the route
+`GET /api/manifest.webmanifest` (stage `host`, `cache-control: public, max-age=300`, `vary:
+host`, no cookie read or set) answer from it. `GET /api/files/:id` serves kinds `logo` and
+`app_icon` of the host's tenant; every other kind is `404`.
 
 The contract is `packages/api-contract` (`contract`, `contractToJson`); every other procedure
 uses feature `core`. Handlers live in `packages/server/src/procedures/<group>.ts` and are
@@ -927,6 +1349,32 @@ change, event `device.settings_changed`) read and set the tenant's mode. Every a
   host redeems it into a session with `support_staff_id` set and an expiry of at most one
   hour that is never extended. `me.get` reports it, the client shows a banner, and
   `actor.staffId` goes into every audit row.
+- Function adapter (track T01A, F-01, design part 1 section 2.1): the client instance runs on
+  `functionAdapter()` (`packages/server/src/auth/adapter-functions.ts`), which reaches schema
+  `auth` only through the keyed `platform_api.auth_*` functions (§3). `AUTH_KEYS` in
+  `packages/server/src/auth/keys.ts` lists, per model, the key columns the library may look rows
+  up by and the function serving each, plus the write functions. Every operation calls the
+  function of the first `eq`/`in` condition on such a key (lists page by page, arrays in chunks
+  of 200), then applies the other conditions, sort, offset, limit and select in JavaScript. A
+  query with no key condition throws `AuthKeyRequiredError` (`AUTH_KEY_REQUIRED`) before any SQL,
+  and a write the model has no function for throws `AUTH_WRITE_NOT_ALLOWED`; the library's keyless
+  clean-up of expired codes is replaced by `sweepExpiredVerifications()`. The census: with
+  `AUTH_CENSUS_FILE` set, each keyed call appends `{model, operation, key}`; the committed
+  `packages/server/test/auth/census.json` is the result of the server suites and four browser
+  specs, and `census.test.ts` fails for a key not in `AUTH_KEYS`. Rate limits, member counts and
+  the Stripe store go through the same functions; the staff instance keeps its own adapter.
+- `auth.session.host` (T01AS08): every session records the normalised host it was created on
+  (`normaliseHost`, lower case, no port, no trailing dot; null for a server call without a
+  request; the hand-off gives the redeeming host). `domain_deactivate` ends exactly the sessions
+  of a disconnected custom domain (§5).
+- Support sign-in and staff access (T01AS07, T01AS20, design part 1 section 2.10): `support.start`
+  stores the staff member's display name on the hand-off (`staffDisplayName()`, never the email).
+  The redeem route reads it with `handoff_staff` and writes the tenant's `tenant.staff_access` row
+  through `commitChange` (audit `staff_access.start`, event `staff_access.started`) before the
+  session is created; when that row cannot be written, or the hand-off has no staff name, there
+  is no session. The event emails the tenant's admins (§5), and members holding `manageMembers`
+  read the list at `/settings/staff-access` (`staffAccess.list`, §10). A support session must name
+  its hand-off, which opens one session only (§3, T01AS23).
 
 ## 12. Billing, plans, usage, funnel
 
@@ -988,6 +1436,78 @@ change, event `device.settings_changed`) read and set the tenant's mode. Every a
   plugin's `membershipLimit` uses the same limit.
 - Usage metrics in `usage_daily`: `api_calls` (one batch per request, §4), `seats` and
   `records` (daily sweep).
+- Billing stages (track T01A, T01AS05, T01AS22, design part 1 section 2.5): `billing_stage` (§3)
+  gives four stages and two dates. `restricted_at = coalesce(grace_until, past_due_since +
+  grace_days)` and `shut_at = coalesce(shut_until, restricted_at + greatest(shut_days -
+  grace_days, 0))`, with the defaults 14 and 30 days. `ok` has no `past_due_since` (both dates
+  null); `past_due` lasts until `restricted_at` (members work, the payer is alerted);
+  `restricted` until `shut_at` (read, search and export, every change refused with
+  `TENANT_READ_ONLY`, §4); then `shut` (`TENANT_LOCKED`; only the lock-exempt `me` and `billing`
+  answer, so the payer reaches the payment page). A grace extension moves both dates. The same
+  formula is `stageOf()` in `billing/grace.ts`. `me.get` and `billing.status` carry `stage`,
+  `readOnlyAt` and `shutAt`, and `locked` means stage `shut`. Staff set the shut date in
+  `overrides.setGrace` with `shutDays` (days after the start of the overdue payment, 0 to 3650)
+  or `shutUntil` (a date, or null to clear it); `overrides.get` returns `shutDays`, `shutUntil`,
+  `stage`, `restrictedAt` and `shutAt` inside `billing`.
+- Service credits (track T11C; `packages/server-admin/src/credits/`): a month that falls below a
+  band of `platform.credit_schedule` earns each paying tenant a credit, applied as a negative
+  Stripe customer balance that Stripe takes off the next invoice.
+  - The figure: one availability for the month for all tenants (the platform is one deployment).
+    `uptimeSource()` reads it from `UPTIME_SOURCE=file:<path>` (JSON `{ "YYYY-MM": <percent> }`),
+    else from Better Stack (`BETTERSTACK_API_TOKEN`, `BETTERSTACK_MONITOR_IDS`: the lowest
+    availability of the listed monitors, the largest downtime), else it is typed by staff
+    (`credits.setUptime`, source `manual`). A typed figure is kept as it is; the others are read on
+    the first page of a computation and stored in `platform.uptime_months`. No error message holds
+    the token or a response body.
+  - The fee: the sum, excluding tax, of the tenant's Stripe invoices of the month that are `paid`
+    (created in the month, UTC); the customers come from `tenantCustomers()`
+    (`server-admin/src/auth/customers.ts`: the organization's customer first, else the newest
+    subscription's; a tenant without one gets no row). Only monthly prices are credited: an
+    invoice line longer than 31 days fails the tenant (`period_over_month`); invoices in two
+    currencies count the currency with the largest fee and the row's reason is `mixed_currency`.
+    The credit is `floor(fee × pct / 100)`, never more than the fee, with `pct` the largest
+    `credit_pct` of the bands whose `below_pct` is above the availability (99.9 exactly earns
+    nothing).
+  - States: `none` (no fee or no band), `computed` (a credit to apply), `applied`, `waived`. A
+    recompute changes only `none` and `computed` rows: an `applied` or `waived` row is never
+    touched. Computing a month that is already applied (for example after a late invoice) can
+    leave a `computed` credit in an applied month; the automatic run never applies it, and staff
+    apply it with `credits.apply`, the page's Apply button or `pnpm credits:run --month <m>
+    --apply --staff <id>`.
+  - Locks and pages: every write of a month takes `pg_advisory_xact_lock(1105, hashtext(month))`
+    for the whole transaction, Stripe calls included, so two calls at once go one after the
+    other; a schedule lock keeps the bands fixed during a page. `computeCredits(month, { after,
+    budgetMs })` and `applyCredits(month, { after, budgetMs })` work on groups of four tenants in
+    id order within the budget (at least one group) and answer `done` and `next` (the last tenant
+    done, passed back as `after`); `runMonthlyCredits(now, { budgetMs, resume })` answers `done`
+    and `resume`, an opaque string of month, phase, cursor and counts (an unreadable one starts
+    afresh: every step is idempotent). A failure is `{ tenantId, code }` only, never a Stripe
+    message.
+  - The balance transaction: for each `computed` row with a credit, `applyCredits` first lists the
+    customer's balance transactions and reuses one whose metadata names the tenant and month
+    (its amount must be minus the credit, else the tenant fails `amount_mismatch`; Stripe forgets
+    idempotency keys after 24 hours); otherwise it creates one of minus the credit with the key
+    `credit:<tenant id>:<YYYY-MM>`, the description "Service credit <YYYY-MM>" (catalog text
+    `serviceCredit.description`) and metadata `tenant_id` and `month`. Only ids, the month and
+    amounts go to Stripe. The row becomes `applied` (transaction id, `applied_at`, `applied_by`)
+    only while it is still `computed` with the amount sent, else it fails `row_changed` and the
+    next call finds the transaction. The month's `applied_at` is set once no credit is left
+    `computed`.
+  - The run: `pendingCreditMonths(now)` is the last three complete months not yet applied, oldest
+    first. `runMonthlyCredits` leaves a month alone on day 1 of the next month, computes it on
+    every run from day 2 until it is applied (so a tenant that failed one day is credited a later
+    one), and from day 5 applies it in the same run unless staff hold it (`skipped: 'held'`; a
+    held month is still recomputed). A month without a figure (`no_uptime`, `uptime_failed`) is
+    skipped and the run goes on. A missed day is made up by the next run (catch-up).
+    `computeCredits`, `applyCredits`, `runMonthlyCredits` and `pendingCreditMonths` are exported
+    from `@erp/server-admin`; no cron calls them yet: track T11D's fleet tick will. Until then
+    staff use the page or `pnpm credits:run` (section 16).
+  - The stand-in (`tools/stripe-mock`) answers `GET /v1/invoices` (customer, status, `created`
+    bounds, paging; every invoice of "Pay" and renewals is kept, with `total_excluding_tax` and
+    `total_taxes`), `POST /mock/invoices` (to plant an invoice), `POST` and `GET
+    /v1/customers/:id/balance_transactions` (the `Idempotency-Key` replays the first answer for
+    the same parameters and answers 400 `idempotency_error` for others) and a `balance` on
+    customers that a renewal uses.
 - Two more meters in `usage_daily`: `api_errors` (one per tenant request answered 500 or more,
   or whose handler chain rejects, written in the same batch as `api_calls` by the usage stage) and
   `emails_sent` (`sendEmail` of `@erp/server` adds one after a successful send when
@@ -1022,6 +1542,10 @@ feature `admin.core` and one staff permission (`adminProcedure`):
 | `support.start` | `support.signin` |
 | `audit.list` (one tenant's `audit_log`, keyset paging, record values removed) | `audit.read` |
 | `usage.daily` (`platform.usage_daily` of one tenant) | `usage.read` |
+| `credits.months`, `month`, `schedule` (service credits, track T11C) | `credits.read` |
+| `credits.setSchedule`, `setUptime`, `compute`, `apply`, `hold`, `waive` (track T11C) | `credits.manage` |
+| `jobs.overview`, `jobs.failures` (workers, queues and failed jobs of every tenant database, read as `erp_dispatch` through `@erp/db/queue`; track T02A) | `jobs.read` (owner, support) |
+| `jobs.retry`, `jobs.discard` (one failure; the tenant and outbox id come from the failure row; track T02A) | `jobs.manage` (owner) |
 
 `staff.roles` holds `owner` (all eleven permissions, `audit.read` and `usage.read` included) and
 `support` (`tenants.read`, `templates.read`, `support.signin`, `audit.read`, `usage.read`,
@@ -1030,6 +1554,26 @@ answers 401 without a staff session with its second factor and 403 when the role
 procedure's permission. Every procedure not in `READ_ONLY_PROCEDURES` (`server-admin/src/audit.ts`)
 leaves one `platform.staff_audit` row, written in the handler's own transaction or by the app
 after a successful answer; a refused or failed call leaves none.
+
+Service credits (track T11C): `STAFF_PERMISSIONS` now has thirteen entries; `owner` holds
+`credits.read` and `credits.manage`, and `support` also holds `credits.read` (it sees the months,
+a month's tenants and the schedule, and is refused the six writes at the gate before any handler
+runs). `credits.months`, `month` and `schedule` are in `READ_ONLY_PROCEDURES`, so the six writes
+leave a staff audit row each (`waive` targets `tenant:<id>`; the month is in the input summary).
+The automatic run and `pnpm credits:run` leave a row of their own for each computation or
+application that wrote something: action `credits.compute` or `credits.apply`, target the month,
+`detail.source` `auto` or `cli` and the counts, `staff_id` null for the run and the `--staff` id
+for the command, written in the same transaction as the work. The page `/credits` of
+`apps/admin` (`src/routes/credits/`: months, one month's tenants, the schedule) shows a write
+button only to a role holding `credits.manage`; its components live in the admin app and not in
+`packages/blocks-staff`, because that package may import only `@erp/blocks` and the page needs
+`@erp/ui` and the catalog. Permissions are proved by `server-admin/test/credits/permissions.test.ts`,
+`server-admin/test/coverage.test.ts`, `server-admin/test/gate/gate.test.ts`,
+`api-contract-admin/test/contract.test.ts`, `server/test/isolation/staff.test.ts` (the K2 staff
+rows) and the browser test `e2e/admin/credits.spec.ts` (support reads and sees no write button).
+
+Since track T02A (merged after track T11C) there are fifteen staff permissions: `jobs.read` (held
+by `owner` and `support`) and `jobs.manage` (held by `owner` only) join the thirteen above.
 
 - **Tenant list** (`tenants.list`): keyset paging. The input takes `limit` (default 50, at most
   200), `cursor`, the filters `status`, `planKey`, `region` and `databaseId`, `search` and
@@ -1093,9 +1637,22 @@ The boundary is proved by: `check:imports` (`apps/client` reaches no staff packa
 `server-admin/test/overrides/no-record-data.test.ts` (the whole contract is called on a tenant
 whose record holds a sentinel; only the export archive contains it) and `e2e/admin/`.
 
+**Scheduled call of the admin API (track T02A).** `GET` or `POST /api/internal/cron` on the admin
+API (`packages/server-admin/src/app.ts`, mounted before staff sign-in and the gate) is opened by
+`CRON_SECRET` only: the same constant-time rule as the client route (`Authorization: Bearer` or
+`x-cron-secret`; refused with 401 when the secret is wrong or unset), and it reads no cookie and no
+session, so a signed-in owner without the secret is refused too. With the secret, and when
+`DISPATCH_TENANT_DATABASE_URL` is set and no `staff` heartbeat is younger than 30 seconds, it runs
+`drainOnce` for queue `staff` as `erp_admin` (`registerStaffJobs()`, no dispatch, 12-second budget).
+It answers `{ drain: { ran, jobs, failed } }`; a drain that throws is reported without its text and
+answered the same with `ran: false`. `apps/admin/vercel.json` has the every-minute cron entry
+(`pnpm check`, deploy config, fails without it). `CRON_SECRET` is one value shared by both hosting
+projects. Section 20.9 describes the drain; `docs/THREAT_MODEL.md` has the row.
+
 ## 14. Client platform
 
-- **Installable app.** `vite-plugin-pwa` writes the manifest and builds the service worker
+- **Installable app.** (Since part 4 the server answers the manifest per hostname and the build
+  writes none: section "Part 4 (track T04): one app per role".) `vite-plugin-pwa` writes the manifest and builds the service worker
   `apps/client/src/pwa/sw.ts` (`injectManifest`, without Workbox: its peer `workbox-build`
   fails the licence check). The `precache` plugin of `apps/client/vite.config.ts` writes the
   list of every file of the build (lazy chunks and locale files included) into the built
@@ -1114,7 +1671,8 @@ whose record holds a sentinel; only the export archive contains it) and `e2e/adm
   block boundary (`preloadBlock` of `@erp/blocks`); the builder is one chunk,
   `builder-<hash>.js`, loaded only by users who open it. Hovering or focusing a navigation item
   loads the page's block chunks and reads the data its blocks declare into the query cache
-  (`packages/runtime/src/nav/prefetch.ts`). `pnpm bundle:report` sums the gzipped shell (the
+  (`packages/runtime/src/nav/prefetch.ts`; a list with `knownSort`, section "Part 4 (track
+  T04): one app per role"). `pnpm bundle:report` sums the gzipped shell (the
   entry and its static imports) into `apps/client/dist/bundle-report.json`.
 - **Languages.** Built-in text comes from `packages/i18n/locales/<lang>.json`, served as
   `/locales/<lang>.json` and loaded at run time. `ar-XB` is the generated test language
@@ -1131,7 +1689,9 @@ whose record holds a sentinel; only the export archive contains it) and `e2e/adm
   `aria-expanded`, `aria-controls`) whose results panel is a named dialog holding links; Arrow
   Down moves to the first result, Escape closes the panel and returns to the box. The design of
   these rules and of the checks of track T00 is `docs/design/part-00.md`.
-- **Theme.** Tenant colours are CSS variables set from `branding`.
+- **Theme.** Tenant colours are CSS variables set from `branding`. (Since part 4 `branding`
+  comes from `brandingOf`, the published theme over the stored branding: section "Part 4
+  (track T04): one app per role".)
 - **Hosting.** `apps/client/vercel.json` and `apps/admin/vercel.json` (region `fra1`, every
   other path rewritten to `index.html`, `index.html` and `sw.js` not cached, hashed assets
   immutable, `/api/*` to the one function `api/index.ts`; the client one has the cron entry,
@@ -1173,6 +1733,19 @@ whose record holds a sentinel; only the export archive contains it) and `e2e/adm
   and restores it into `erp_rehearsal_copy` as the local superuser, compares every table's row
   count, then exports, closes and deletes tenant `acme` and checks that `globex` is unchanged.
   Both rehearsals use `erp_rehearsal`: run them one after the other, never together.
+- Track T01A (part 1, block `01NN`) added: platform `0100_launch_auth_functions`,
+  `0101_launch_auth_revoke`, `0102_launch_branding_revoke`, `0103_launch_billing_stage`,
+  `0104_launch_domain_safety`, `0105_launch_tenant_domain`, `0106_launch_staff_access`,
+  `0107_launch_auth_functions_org`, `0108_launch_auth_functions_keys` and
+  `0120_launch_auth_functions_search_path`; the repair migrations of the harden pass
+  `0121_launch_platform_api_search_path`, `0122_launch_session_handoff_link`,
+  `0123_launch_handoff_session_once` and `0124_launch_domain_request_hostname`; after merging
+  track TSEC1, `0126_launch_definer_types` (type names of T01A's definer functions qualified,
+  and T01A's versions kept on a database that got TSEC1's `0090` after them); tenant
+  `0110_launch_staff_access`; and the online step `0100_launch_tenant_domain_hosts` (needs
+  `APP_DOMAIN` and `TENANT_DOMAIN` in the shell; `tools/domains/backfill.ts`). `0105` stops with
+  `RESERVED_SUBDOMAIN_IN_USE` while a tenant holds a newly reserved name. CI runs no online step:
+  after a release that adds one, `pnpm db:online` is run by hand (`docs/RUNBOOK.md`).
 - `pnpm rehearse:recovery [--log]` (`tools/rehearse/recovery.mjs`, track T01C) runs the written
   procedure of `docs/RUNBOOK.md` ("Come back at another host from the nightly copy") on one
   machine: it rebuilds `erp_rehearsal`, copies it with `backupDatabase` into a store under
@@ -1288,6 +1861,7 @@ runs at a host yet: the bucket and the job are created by Claude Code from the f
 | `pnpm test:a11y` | only the accessibility scans of `e2e/a11y` |
 | `pnpm test:pwa`, `pnpm test:perf` | the installable-app tests (`e2e/pwa`) and the K6 navigation timing (`e2e/perf`), each on a production build of the client app (`pnpm preview:client`, through `pnpm dev:stack --client preview`) |
 | `pnpm db:setup`, `pnpm db:migrate`, `pnpm db:online`, `pnpm seed` | local roles and databases; migrations; online steps; templates, plans and a demo tenant |
+| `pnpm fx:load --history \| --replace <YYYY-MM-DD> [--allow-empty] [--target <t>]` | loads reference rates older than the hourly job takes, or repairs one stored day, as `erp_migrator` (see "Exchange rates (track T14R)"; `docs/RUNBOOK.md`, "Exchange rates: the hourly fetch and repairs") |
 | `pnpm dev:stack [--target <t>] [--no-seed] [--client preview]` | client and admin apps with their APIs on `*.localhost` (ports 3000, 3001, 3100, 3101) and the Stripe stand-in (12111) |
 | `pnpm preview:client` | builds the client app for production and serves it with `/api` sent to the client API |
 | `pnpm kpi:k1` … `pnpm kpi:k7`, `pnpm kpi` | one KPI reading each; all of them |
@@ -1299,15 +1873,18 @@ runs at a host yet: the bucket and the job are created by Claude Code from the f
 | `pnpm isolation:probe [--role admin\|client\|migrator] [--target <t>] [--json]` | runs `probeIsolation` (section 13) on every tenant database configured for the role (default `admin`) and prints one line per database and one per defect, or with `--json` only the report; exits 1 on any defect or error, else 0; read-only |
 | `pnpm perf:fleet-seed --tenants <level>` | tops `platform.tenants` of `erp_perf` up to the level with fleet tenants `fleet-<n>` (platform and usage rows only) for KF1; `pnpm kpi:fleet` removes them again |
 | `pnpm kpi:fleet [--gate]` | the fleet reading KF1 (section 17); `--gate` exits 1 when its target is missed |
+| `pnpm worker`, `pnpm worker:staff`, `pnpm jobs:rebuild [--target <name>] [--tenant <id>] [--staff]`, `pnpm kpi:jobs [--gate]` | the client and the staff job workers (track T02A, section 20.7); the pointers of unprocessed events written again after the queue was lost (section 20.8); the readings KJ1 to KJ3 (section 20.13) |
 | `pnpm contract:record` | rebuilds the frozen-contract manifest `tools/contract-frozen.json` from the files on disk (also from a missing or conflicted one) and prints the record line, or after a real merge the merge line, for each changed frozen file; it never writes `docs/DECISIONS.md` |
 | `pnpm contract:export`, `pnpm bundle:report` | API export (section 14); gzipped client shell size |
 | `pnpm i18n:test-language`, `pnpm test:live <name>` | regenerates `ar-XB` from `en`; one live check (`packages/*/test/live/<name>.live.test.ts`) with the variables of the environment |
+| `pnpm secrets:key [kid]`, `pnpm test:live egress`, `pnpm test:live slack` | prints one master key `<kid>:<base64 of 32 bytes>` for `TENANT_SECRETS_KEYS` (kid defaults to `k1`); the two live checks of the gate and of Slack, skipped without `LIVE_EGRESS=1` or `LIVE_SLACK_WEBHOOK_PATH` (`docs/HUMAN_TODO.md`, section 9) |
 | `pnpm backup:run` | the nightly copy (track T01C): every database of `BACKUP_DATABASES` into `BACKUP_STORE`, then the heartbeat (section 15) |
 | `pnpm backup:verify [--log]` | the restore check: the latest copy of each database into `BACKUP_SCRATCH_URL`, compared with its sidecar |
 | `pnpm backup:restore --to <url> [--date] [--name]` | puts the latest copy of a database into an empty database at another host |
 | `pnpm backup:live` | the live check of `BACKUP_STORE`: write, read back, and be refused the delete |
 | `pnpm rehearse:recovery [--log]` | the written recovery procedure on one machine, against a second local database, within 300 seconds |
 | `pnpm rehearse:hosted-restore --url <restored> --started <time> [--log]` | checks a restored hosted database and prints the minutes since `--started` |
+| `pnpm credits:run [--month YYYY-MM] [--apply] [--staff <id>] [--target <t>]` | service credits (track T11C): without flags the monthly run (`runMonthlyCredits`); `--month` computes that month page by page until `done`; with `--apply` it then applies it (needs `--staff`, the staff id of the audit row); `--apply` alone is last month; `--target` runs against that local database, otherwise the environment is used as it is (the admin one: `ADMIN_*_DATABASE_URL`, `STRIPE_SECRET_KEY`); prints one JSON line, exit 1 on a bad argument or any failed tenant |
 | `pnpm print:renderer` | starts the PDF renderer stand-in (`tools/print/renderer.mjs`, port 3120): Gotenberg's HTML route printed with the local Chromium, scripts off, every outgoing request stopped; `/__blocked` lists the attempts |
 | `pnpm print:samples` | writes the sample documents as HTML and PDF to `.tmp/print-samples/` (English and Arabic), starting the stand-in itself if none runs |
 | `pnpm test:live pdf` | the hostile document and a sample against the real renderer at `PDF_RENDERER_URL`; prints what to check; set `LIVE_PDF_CANARY_URL` to an address you watch |
@@ -1362,6 +1939,16 @@ exception is an entry of `tools/e2e-gate-allow.json` (file, test, form, reason, 
 empty today), whose reviews `node tools/checks/e2e-gate.mjs --reviewed` checks at acceptance
 (suite `e2e-gate:reviewed`) and on pull requests into `main`.
 
+Since track T01A (T01AS14, design part 1 section 2.11) the workflow has a fourth job, `deploy`
+(pushes to `main` only): it needs `verify`, `e2e` and `migrate`, shares the concurrency group
+`release-<ref>` with `migrate` (no cancelling, so two pushes never interleave a migration and a
+deployment), refuses to run when `migrate` did not run (its output `ran`), and deploys the tested
+commit to both Vercel projects with the Vercel command line (`vercel@68.9.0`: `pull`, `build`,
+`deploy --prebuilt`). It skips itself while the secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID`,
+`VERCEL_CLIENT_PROJECT_ID` and `VERCEL_ADMIN_PROJECT_ID` are missing. Vercel's own Git deployment of
+`main` is off (`git.deploymentEnabled.main` false in both `vercel.json` files); checks
+`ci-workflow` and `deploy-config` hold both rules. The job runs no online step.
+
 Local data for browser tests comes from `pnpm seed`: tenants `acme` and `globex` (CRM, users
 `admin@`, `sales@`, `viewer@<name>.test`), `gallery` (a record type `item` with every field
 type and one page per file in `e2e/fixtures/gallery/`), and staff users `owner@staff.test`
@@ -1394,6 +1981,7 @@ built", and `pnpm accept:run` uses the same rule.
 | K7 | `pnpm kpi:k7` | share of configuration fixtures that open |
 | K8 | none in the build | funnel events in `platform.funnel_events`; a test proves they are written |
 | KF1 | `pnpm kpi:fleet` | the p95 of the first page, of a search and of a filtered next page of `tenants.list` at 5,000 and at 50,000 tenants on `erp_perf`; the value is the largest of the three at 5,000 (target 200 ms); at 50,000 it is only recorded, with the plan of each sort (index used, no sort of all tenants); the fleet rows are removed afterwards, also on SIGTERM |
+| KJ1 to KJ3 | `pnpm kpi:jobs` (`tools/kpi/jobs.mjs`, T02AS18) | on database `erp_jobs_kpi` (target `jobs`) with real worker processes (`tools/kpi/jobs-worker.ts`): KJ1 `{ lost, twice }` over 2,000 events of 20 tenants with two probe jobs each and five SIGKILLs of the working worker; KJ2 p95 seconds from commit to handler start over 500 events; KJ3 p95 seconds of another tenant's 100 `automation` jobs while one tenant has 2,000 queued. Explicit targets, not in `targets` of `tools/kpi/lib.mjs`; `--gate` exits 1 on a miss |
 | KI1, KI2 | `pnpm kpi:device` (`--gate` exits 1 on a miss) | track T13A: KI1 is the warm p95 of a start from the copy and the ratio of warm to cold median (`e2e/perf/warm-start.spec.ts`, production build); KI2 is the p95 of `device.open` for 1,000 ids over 10 types (`packages/server/test/device/open-timing.ts`); KI3 is the count of device browser tests that pass, written to the log by the acceptance step |
 
 Each command that writes a row to `docs/KPI_LOG.md` labels it with a step id: `K3_STEP` …
@@ -1405,6 +1993,12 @@ check do not count it.
 The step tag of `pnpm kpi:k3` is `K3_STEP`, else the current step of `autobuild/state.json`, else
 `manual`; a failed run adds the row "no reading: <reason>" and exits 1. Its data set is marked
 `k3-volume-v2` (three indexed fields: `status`, `amount`, `day`).
+
+`KJ_STEP` labels the three rows of `pnpm kpi:jobs` (default T02AS18); `KJ_PROBE=unsafe` makes its
+probe write the effect outside `ctx.commit`, which must show as double effects (no reading is
+recorded in that run).
+
+Track T02A (section 20.13): K1 also counts the registered jobs and fails while one has no case `tenant job <name>: …` that ran; K4 also counts the job events of the rehearsal, lost and run twice; KJ1 to KJ3 are the rows above.
 
 ## 18. Environment variables
 
@@ -1421,7 +2015,156 @@ Application: `APP_DOMAIN`, `APP_ENV`, `PORT`, `BUILD_ID` (empty: the build makes
 `SAMPLE_FORCE_INDEXED`, `ERP_TEST_ENV`, `ERP_CONTRACT`, `LOAD_RATE`, `REHEARSAL_PORT`,
 `K3_STEP` … `K6_STEP`, `K4_NOTE`. The browser suites read `.env.e2e`, the split tests
 `.env.test.split`. Secrets exist only in the environment; none is needed by `pnpm verify`.
+Track T08A (section "Outgoing calls and connectors"): `TENANT_SECRETS_KEYS` (client API and worker, never admin),
+`EGRESS_BLOCKED_HOSTS` (comma list of host patterns no connector may call), `FAKE_EGRESS_DIR`
+(none: a folder where connector calls land instead of leaving the platform), and for the live
+checks only `LIVE_EGRESS` and `LIVE_SLACK_WEBHOOK_PATH`.
+
+## Outgoing calls and connectors (track T08A)
+
+Read from the code; where `docs/design/part-08.md` differs, the code is what is described.
+
+### The gate: `@erp/egress`
+
+`packages/egress` is the one gate for outgoing calls that a tenant's configuration can cause. It
+is server-only and uses Node built-ins only (`node:net`, `node:dns`, `node:https`, `node:crypto`,
+`node:url`). `.dependency-cruiser.cjs` lets only `packages/server` import it (`apps/client` and
+`apps/admin` may not, and the staff packages import neither `connectors/secret-box`, `call`,
+`store` nor `adapters/egress` of `packages/server`). Its `exports` are `.` and `./testing`; the
+index exports `checkUrl`, `validatePolicy`, `isPrivateName`, `hostMatches`, `addressClass`,
+`isPublicAddress`, `egressFromEnv`, `redactSecrets` and `EgressError` with its codes.
+
+`request(req, policy)` runs these checks in order, and on every redirect hop again:
+
+1. Scheme (https only), no credentials in the URL, no IP literal (decimal, octal, hex and short
+   spellings included), port (443 unless the policy lists others), the host not in the block list
+   (`EGRESS_BLOCKED_HOSTS` and the built-in private-name rule, `isPrivateName`: a single-label name,
+   `localhost` and names under `local`, `internal`, `intranet`, `lan`, `corp`, `home`, `home.arpa`,
+   `localdomain`, all refused before any lookup), not a platform host (`self_host`: `APP_DOMAIN`,
+   the tenant domains and the workspace custom domains), and in the policy's exact host list
+   (`host_not_allowed`). These need no network and are what `check` and `connections.create` run.
+2. One lookup (`dns.promises.lookup`, `all: true`); every answer must be a public address
+   (`ranges.ts`: all special-purpose IPv4 and IPv6 ranges, with the embedded IPv4 of mapped, NAT64
+   and 6to4 forms checked), else `dns_failed` or `address_not_public`.
+3. Secret placeholders `{{secret:<name>}}` are injected only now, after every host and address check;
+   the URL is parsed again and must keep scheme, host, port and user info; header values are checked
+   for CR/LF; `host`, `connection`, `transfer-encoding`, `upgrade` and `te` cannot be set.
+4. The socket is opened with `https.request` whose `lookup` can return only the checked address (the
+   pinned address), `servername` is the host, and each call has its own `https.Agent` (no keep-alive)
+   destroyed at the end. A proxy variable in the environment is never used, and certificates are
+   verified whatever `NODE_TLS_REJECT_UNAUTHORIZED` says.
+5. Redirects: followed only when the policy allows (at most 5), each hop through steps 1 to 4;
+   headers that held a placeholder are dropped when a hop changes host.
+6. Limits: request body 262 144 bytes, response 1 048 576 bytes by default, timeout 10 000 ms by
+   default (at most 15 000), whole call under one deadline. Codes: `body_too_large`,
+   `response_too_large`, `timeout`, `connect_failed`, `tls`, `too_many_redirects`.
+7. The response (body and header values) is redacted for every injected secret in each form it
+   can come back in: as sent (its UTF-8 bytes and, for a header value, its single bytes),
+   `encodeURI`, `encodeURIComponent`, escaped as a JSON string (also with `\/`) and, for a value
+   that went into the URL, as the URL serializer wrote it in a path and in a query (cut at `#`,
+   tabs removed). Not covered: other rewritings by the far side (case, base64, HTML entities,
+   `\uXXXX`, compression). The search is one pass in linear time (`replace.ts`), whatever the
+   values and the body are. Error messages carry only the code; call records keep placeholders and
+   no query, and on a redirected hop a value the server wrote into the location is taken out of
+   the record again (a placeholder in the path, `[secret]` in the host).
+
+`@erp/egress/testing` (`createTestEgress`, which accepts loopback addresses only) is for test code.
+Check `egress-only` (`tools/checks/egress-only.mjs`) fails on a global `fetch`, `WebSocket`,
+`EventSource`, an import of `http`, `https`, `net`, `tls`, `dgram`, `child_process` or of `undici`,
+`axios` and the like in server code, on an import of `@erp/egress/testing` outside test code, on any
+import into `packages/egress/src`, and on `setEgressForTests` outside test code, except in the files
+of `tools/checks/egress-allow.json` (each with a reason and an existing file: today the Resend,
+Vercel domains, Sentry, PDF renderer and ECB reference-rate adapters, the Better Stack uptime source
+of service credits and the two in-process test clients). Test code is what stands
+in the test folder of a package or an app (`packages/<name>/test/`, `apps/<name>/e2e/`); a folder or
+a file named like a test inside `src`, `server` or `api` is read as source, because production code
+beside it can import it.
+
+### The adapter and the fake
+
+`packages/server/src/adapters/egress.ts` exports `egress()`, the process's gate from
+`egressFromEnv` (it reads `EGRESS_BLOCKED_HOSTS`; an invalid pattern stops the start). With
+`FAKE_EGRESS_DIR` set (browser suites; `pnpm dev:stack` always sets it, default `.tmp/egress-<target>`) the fake
+runs the same `check` without the `EGRESS_BLOCKED_HOSTS` list (it never leaves the platform), writes one
+JSON file per call (`{ request with placeholders, policy }`, secret names only) and answers from
+`<FAKE_EGRESS_DIR>/responses.json` (entries keyed `<host><path>` or `<host>`; no entry answers
+`200 {}`); nothing leaves the platform. `setEgressForTests` works only with `APP_ENV=test`.
+
+### The connector registry
+
+`packages/server/src/connectors/` holds `defineConnector` and `getConnector`/`connectorTypes`
+(`registry.ts`), each connector declaring `feature`, `settings`, `secrets`, `operations` (with `build`
+and `output`), `test`, and optionally `deriveSecrets`, which adds derived secret names to the opened
+ones (an opened value is never replaced). `policyFor` gives every connector `ports: [443]` and its
+exact hosts; an operation may tighten the timeout and sizes but never widen `hosts` or `ports`.
+Built in (`types/index.ts`): `http` (feature `connectors.http`: a fixed `baseUrl`, `auth` none,
+bearer, basic or header, secrets `token`, `username`, `password`, one `request` operation) and
+`slack` (feature `connectors.slack`: secret `webhookPath`, `deriveSecrets` gives `webhookTail`, the
+request goes to `https://hooks.slack.com/services/{{secret:webhookTail}}`). The management feature
+is `connectors.core` (`packages/config/src/features.ts`); all three keys are new and start off. OAuth
+is not supported. Connector texts are in namespace `connectors` (`locales/en.json`, `text.ts`).
+
+### Connections and call records
+
+Two tenant tables, both with `tenant_id` first in the primary key and `tenant_fn.protect`
+(migrations `0800_integration_connections.sql`, `0801_connector_calls.sql`):
+`integration_connections` (key, connector type, host, non-secret `settings` jsonb up to 8 192 bytes,
+`secret_box`) and `connector_calls` (who caused it: `source` `test` or `workflow`, `run_id`,
+`step_run_id`; method, host, path with placeholders and no query, status, `error_code`, duration and
+byte counts). `callConnector(db, actor, input)` (`call.ts`) reads once and closes the transaction
+before calling the gate, opens the secrets, builds the request with the caller's idempotency key,
+calls `egress()`, records the call and returns the declared output only. Refusals before a request is
+built (`connection_missing`, `connection_disabled`, `connector_off`, `secrets_unavailable`,
+`invalid_input`) write no call record.
+
+### The secret box
+
+`secret-box.ts` seals a map of secret names to values: AES-256-GCM, a fresh 12-byte iv, a 16-byte tag,
+key derived per tenant with HKDF-SHA256 (salt `erp-tenant-secrets-v1`, info the tenant id) from a
+master key of `TENANT_SECRETS_KEYS` (`<kid>:<base64 of 32 bytes>`, comma-separated; the first seals,
+all open), additional data `<tenant>:<owner>` so a box copied to another tenant or row does not
+open. A box that does not open gives one message and no content. Without the variable nothing is
+sealed or opened (`secrets_unavailable`). The key is set on the client API and the worker only: the
+admin API refuses to start with it set (`packages/server-admin/src/auth/secret.ts`), and
+`tools/dev/stack.mjs` gives it to the client API alone. The hosted admin function never runs that
+start: `hostedFetch` (`apps/admin/server/index.ts`, served by `apps/admin/api/index.ts`) answers
+every call with 503 and the reason while the variable is set.
+
+The owner of a connection's box is `boxOwner` (`store.ts`): the connection id, its connector, its
+host and its settings in a fixed order. `createConnection` and `updateConnection` seal for the host
+they store; `callConnector` opens for the host the request is built for. A row whose base URL, host,
+connector or way of sending was changed by anything else (a writer of the table who holds no key:
+the staff side, the migrator, a restored copy) keeps a box that opens nowhere, so the call answers
+`secrets_unavailable` and its secrets are sent to no other place. An update that changes the
+settings and keeps the secrets (the path of the base URL) opens the box and seals it again; a box
+that does not open for the row as it stands refuses that update (`secrets_unavailable`).
+
+### Procedures and pages
+
+Seven procedures `connections.types`, `list`, `create`, `update`, `remove`, `test` and `calls` (section
+10), feature `connectors.core`, scope tenant, grant `customize`. Reads go through `getTenantDb` and
+writes through `commitChange`; `list` returns secret names and whether each is set, never a value;
+secrets are write-only; an update that moves the host or changes `auth` or `authHeader` must give or
+clear every secret again (`secrets_required`); `test` is limited to 10 per connection per hour. The
+client page `/settings/connections` (its own lazy chunk) lists, creates, edits, tests and shows the
+calls; the admin page `/connectors` lists the approved connector types read-only
+(`connectorTypes.list`, permission `tenants.read`).
+
 `RECORD_INDEX` (both client and server-admin; `off` forces the plan without the record index).
+
+Added by track T01A: `TENANT_DOMAIN` (both projects; the domain workspaces live under, §4; unset it
+equals `APP_DOMAIN`, and in production it must be set and apart from `APP_DOMAIN`, or both APIs
+answer 503 `tenant-domain-invalid`); `HOSTING_CNAME_TARGET` (client; the DNS target shown to
+tenants for custom domains, §5; required in production once `HOSTING_API_TOKEN` is set, or the
+client API answers 503 `hosting-cname-missing`); `AUTH_CENSUS_FILE` (tests only; the file the
+sign-in adapter's census appends to, §11; empty writes nothing). The CI job `deploy` reads the
+secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_CLIENT_PROJECT_ID`, `VERCEL_ADMIN_PROJECT_ID`
+(§16).
+
+Track T11C adds three variables for the admin project only: `UPTIME_SOURCE` (`file:<path>` to a
+JSON file `{ "YYYY-MM": <percent> }`, which wins over Better Stack; empty with no token: staff type
+the figure), `BETTERSTACK_API_TOKEN` (a secret) and `BETTERSTACK_MONITOR_IDS` (comma-separated
+ids of the customer-facing monitors; the month reads the lowest availability).
 
 Track T01C adds these variables, for tools only and set on the copy job, never on a hosting
 project: `BACKUP_DATABASES` (`name=url`, comma separated: the direct address of role
@@ -1432,7 +2175,36 @@ database), `BACKUP_HEARTBEAT_URL`, `BACKUP_VERIFY_HEARTBEAT_URL` (the two uptime
 --log`). Each is marked "none" in `.env.example`. The job's AWS credentials come from its role,
 not from a variable of this repository.
 
+Reference rates (client project): `FX_SOURCE` (`ecb`, `fixture` or `off`; empty means `fixture` when `APP_ENV` is `development` or `test`, `ecb` otherwise) and `FX_ECB_URL` (only to point at a mirror). Tools only: `ERP_LIVE` (set by `pnpm test:live`).
+
 The PDF renderer settings: `PDF_RENDERER_URL` (an http or https address of the renderer, `fake`, or empty), `PDF_RENDERER_AUTH` (secret; basic authentication as `user:password`), `FAKE_PDF_DIR` (where the fake keeps documents; tests) and `LIVE_PDF_CANARY_URL` (only `pnpm test:live pdf`).
+
+Track T02A adds `DISPATCH_TENANT_DATABASE_URL` (the pooled URL of role `erp_dispatch`; the workers use its direct URL; `DISPATCH_TENANT_DATABASE_URL_<ID>` for each further tenant database; client and admin projects and the workers) and `TENANT_TX_LIMIT_MS` (optional: the tenant transaction limit in milliseconds, `0` off; section 20.10). Both are in `.env.example`; the job workers and the drain pass are described in section 20.
+
+### Staff roles are rows (track T12A)
+
+`STAFF_PERMISSIONS` (`packages/api-contract-admin/src/roles.ts`) is the vocabulary: the names above (with `credits.read` and `credits.manage` of track T11C and `jobs.read` and `jobs.manage` of track T02A) and `staff.manage`. Roles are rows of `staff.roles` (`key`, `name`, `description`, `permissions`, `version`, `updated_at`, `updated_by`; migration `1200_staff_roles_data.sql`). This replaces the sentence above that says the gate reads `STAFF_ROLES`: `STAFF_ROLES` now only lists the roles as first inserted (`owner` with every name, `support`), and `pnpm seed:platform` inserts the roles that are missing and never changes a row, so an edited role survives the seed.
+
+The gate reads the rows with `tableRolePermissions()` (`packages/server-admin/src/staff-roles.ts`): only names of `STAFF_PERMISSIONS` count, an unknown role gets nothing, and `owner` gets every name whatever its row holds. The answer is cached for `STAFF_ROLE_CACHE_MS` (30 seconds); `clearStaffRoleCache()` empties the cache. A role change therefore reaches a signed-in staff member within 30 seconds.
+
+| Procedures | Permission |
+| --- | --- |
+| `staffRoles.list`, `save`, `remove` | `staff.manage` |
+| `staffUsers.list`, `add`, `setRole`, `setDisabled` | `staff.manage` |
+
+Refusals (the `staffRoles.save`, `staffRoles.remove`, `staffUsers.add`, `staffUsers.setRole` and `staffUsers.setDisabled` handlers): `exceeds_own_rights` (a staff member may only give, take or touch what they hold themselves, also for the person's current role), `owner_fixed` (`owner` is never edited or removed), `own_account` (nobody changes their own role or disabled state), `last_manager` (the change would leave no active user with `staff.manage`), `in_use` (a role that users hold is not removed), `key_taken`, `invalid_key`, `unknown_permission`, `unknown_role` and `email_taken`.
+
+Every staff change takes one advisory lock first (`lockStaffChanges`, `auth/managers.ts`) and reads the editor's rights fresh from the table (`editorRights`), not from the gate's cache, so two changes made at the same moment are decided one after the other. `pnpm staff:owner` takes the same lock and waits while a staff change is in progress. In the same transaction: a `setRole` ends the person's staff sessions, and also their support access (tenant sessions they opened, support hand-offs nobody redeemed yet) when the new role lacks `support.signin`; a disable ends both; a role edit that takes `support.signin` away ends the support access of every holder of the role (their staff sessions stay, and the gate sees the new permissions within 30 seconds).
+
+The lock serialises only inside a read committed transaction, which is what `authDb(...).transaction` opens. `lockStaffChanges` throws when it is called outside a transaction (the lock would be gone when its statement ends) or under repeatable read or serializable (the reads after the wait would not see the change it waited for).
+
+Code: `packages/server-admin/src/staff-roles.ts` (gate reader), `staff-rules.ts` (pure rules), `auth/managers.ts` (lock, editor rights, manager count), `auth/role-store.ts` and `auth/user-store.ts` (the SQL of the role and user procedures; the gate's query is in `auth/role-rows.ts`), `procedures/staff-roles.ts` and `procedures/staff-users.ts`. Screens of the admin app: `/staff/roles` and `/staff/users`.
+
+The first staff owner on a database is made with `pnpm staff:owner -- --email … --name …` (`tools/staff/owner.mjs`): its transaction takes `lockStaffChanges`, counts the active owners, has `ensureStaffUser` write the user on that same transaction (its optional third argument; without it `ensureStaffUser` opens a transaction of its own, as the seed and tests use it) and then writes one `staff:owner` row of `platform.staff_audit`. The user row, the end of the person's sessions and the audit row are therefore one commit: nothing of a run shows before all of it does, and a run that fails leaves nothing. It refuses when an owner exists unless `--another` is given (`docs/RUNBOOK.md`).
+
+For an address that is a staff user already (the recovery of `docs/RUNBOOK.md`), the same transaction ends that person's staff sessions after `ensureStaffUser` returned, as a `setRole` does: a session opened under the earlier role does not go on as an owner's, not even between the write of the user and the end of the sessions, because both commit together (`packages/server-admin/test/staff-integration/owner-commit.test.ts`). The command works on one database only: it refuses an environment that names another platform database or secret than the one `ensureStaffUser` writes with, and an `ADMIN_PLATFORM_DATABASE_URL` that the fallback to the dev databases would replace (`PLATFORM_DATABASE_URL` not set).
+
+Since the merge of `main` into the track: migration `1201_staff_roles_main_permissions.sql` adds `credits.read`, `credits.manage`, `jobs.read` and `jobs.manage` to the `owner` row and `credits.read` and `jobs.read` to the `support` row of a database made before them (only added, only where missing, an edited `support` keeps its edit and gets the two names, a custom role is never touched). The sidebar of the admin app (`apps/admin/src/views/shell.tsx`) offers Operations only with `jobs.read`, Service credits only with `credits.read` and Staff only with `staff.manage`, because a role is now any mix of names; the pages themselves still answer "not allowed" to a direct address.
 
 ## 19. Print engine and PDF renderer
 
@@ -1463,3 +2235,690 @@ Track T10P (design: `docs/design/part-10.md`). It adds server-side PDF without c
 Other tests: `packages/server/test/adapters/pdf.test.ts` (against a local server that imitates Gotenberg), `e2e/print/render.spec.ts` (text, page count and an Arabic line read back with `pdfjs-dist`).
 
 **KPIs of the track** (read in `e2e/print`, written to `.tmp/print-kpi/`, not to `autobuild/kpi.json`): KP1, a two-page sample renders through the stand-in in at most 3000 ms at p95 of 10 runs (`KP1.json`); KP2, requests that left the renderer, target 0, with the count of blocked attempts (`KP2.json`).
+
+## 20. Background jobs (track T02A)
+
+Work that does not belong in a request runs as a job on a queue inside PostgreSQL (decision
+016: pg-boss 12, behind a small interface). The queue carries identifiers only; the data stays
+in the tenant and is read by the job's own role inside that tenant. Design:
+`docs/design/part-02.md` sections 2 to 4 and 10. This section describes what is built; later
+sub-sections add what comes after it.
+
+### 20.1 The parts and what each owns
+
+| Part | Owns |
+| --- | --- |
+| Migrations `0200_jobs_queue.sql` to `0202_jobs_done.sql` (`packages/db/migrations/tenant/`) | schema `pgboss` (pg-boss's own tables, created by migration, never at run time); schema `jobs` with `jobs.due` (pointers), `jobs.schedules`, `jobs.workers` (heartbeats), `jobs.failures` (final failures); `tenant.jobs_done` (which job has finished which event), protected like every tenant table |
+| `@erp/db` write path (`packages/db/src/write-path.ts`) | `commitChange` writes one pointer per outbox row (`writePointer`, `run_at` = the row's `available_at`); `writeEvent` for one more event in a change; `recordEventDone`, `markEventDone`, `settleEvents`, `failEvent` |
+| `@erp/db/queue` (`packages/db/src/queue.ts`) | the only code that constructs pg-boss and the only code that connects as `erp_dispatch`; the interface `Queue` (20.5). Not exported from the main entry of `@erp/db` |
+| `@erp/jobs` (`packages/jobs`, imports `@erp/db` only) | the registry (`registry.ts`), queueing (`enqueue.ts`), the dispatcher (`dispatch.ts`), the runner (`run.ts`), the consumer of `dead` (`dead.ts`), the worker loop (`worker.ts`); `@erp/jobs/testing` |
+| `packages/server/src/jobs/index.ts` | `registerServerJobs()`: the product's jobs, every entry of `outboxHandlers` (`packages/server/src/cron.ts`) as the job `on.<key>`, and the scrubber `withholdJobMessage` for failure messages, which keeps no text of an error (`error message withheld`; the code stays) |
+| `packages/server-admin/src/jobs/index.ts` | `registerStaffJobs()`: the staff jobs and the same scrubber |
+| `apps/worker/src/main.ts` (`pnpm worker`) | the client worker: queues `interactive`, `automation`, `bulk`, `pdf` as `erp_client`, dispatching |
+| `apps/admin/server/worker.ts` (`pnpm worker:staff`) | the staff worker: queue `staff` as `erp_admin`, not dispatching |
+| `tools/dev/stack.mjs` | starts both workers after the APIs (`node --import tsx <file>`), and stops them with `SIGTERM`, then `SIGKILL` after 30 seconds |
+
+Every process that imports `@erp/jobs` loads pg-boss (the API processes too, through
+`enqueueJob` of `@erp/server/adapters`); only `openQueue` connects.
+
+### 20.2 The path of an event
+
+1. **Change.** `commitChange` writes the audit row, the outbox rows and, in the same
+   transaction, one row of `jobs.due` per outbox row: tenant id, outbox id, topic, `run_at`.
+   An explicit job is an outbox row with topic `job.<name>`: `enqueueJob(tx, job, payload,
+   { runAt? })` inside `Change.apply`, or `jobEvent(job, payload, { runAt? })` in
+   `Change.events`. `cancelJob(tx, outboxId)` marks a waiting one processed. Nothing is queued
+   outside a tenant write transaction. App roles may only insert pointers, for the tenant set
+   for their transaction; `erp_client` never one of topic `job.staff.*`.
+2. **Dispatch.** `dispatchOnce(queue, { tenantIds?, workerIds? })` claims up to `MAX_CLAIM`
+   (500) due pointers with `queue.claimDue` (their `run_at` moves 60 seconds ahead, `tries`
+   + 1) and reads no tenant table. Per pointer: `job.staff.<…>` goes to queue `staff` whether
+   this process knows the job or not; otherwise `subscribersOf(topic)` names the jobs
+   (`job.<name>`: that job first; then the exact topic; then `<prefix>.*`, longest first) and
+   each gets one queue job. A `job.<name>` nobody here knows stays for another build, and after
+   `DISPATCH_MAX_TRIES` (10) claims becomes a row of `jobs.failures` with code `unknown_job`.
+   Pointers of topics nobody takes become one `@settle` job per tenant (`interactive`, up to
+   500 outbox ids in `refs`), unless `queue.liveBuilds(LIVE_BUILD_SECONDS)` (90 seconds) names
+   more than one build: another build may take the topic, so the pointers come back after 60
+   seconds. Pointers are deleted with `queue.deleteDue` only after their jobs were sent. It
+   resolves to `DispatchCounts` (`claimed`, `sent`, `duplicates`, `settled`, `failed`, `left`,
+   `deleted`). A pointer is a hint; the outbox row decides.
+3. **Queue job.** `queue.send` takes exactly `QueueJobData` `{ v: 1, job, tenantId, ref, n }`
+   (`refs` only on `@settle`): `ref` is the outbox id (null for a scheduled job), `n` counts
+   continuations. Key `<job>:<ref or tenantId>#<n>` with policy `exclusive`: one waiting or
+   running job per key, so a pointer delivered twice queues once. Group = tenant.
+4. **Run.** `runJob(fetched, { queue, role?, subscribersOf?, timeLimitMs? })` checks the data
+   (`parseQueueData`), takes the tenant only from it and opens `getTenantDb(tenantId, role)`.
+   It ends quietly (`skipped`) for a closed or gone tenant, for an outbox row that is missing,
+   processed or already in `jobs_done` for this job; a job whose feature the tenant lacks is
+   recorded done without running (staff jobs are not checked). The handler gets a
+   `JobContext`: `job`, `tenantId`, `attempt`, `lastAttempt`, `signal`, `db`, the system
+   `actor` with request id `job:<queue job id>`, `event` (none when scheduled),
+   `idempotencyKey` (`<job>:<event id>`, or `<job>:<tenant id>:<scheduled time>`) and
+   `commit(change)`: `commitChange` with the insert into `jobs_done` in the same transaction,
+   so a database effect happens once. `RUN_LIMIT_MS` (20 seconds) aborts `signal`; a commit
+   after the limit rolls back. `@settle` calls `settleEvents` in its tenant.
+5. **Done.** After the handler, `markEventDone` records the job in `tenant.jobs_done` and sets
+   `outbox.processed_at` once every job subscribed to the topic is recorded. The runner then
+   completes the queue job. It resolves to a `RunOutcome`: `done`, `skipped`, `again` or
+   `failed`.
+
+### 20.3 Role `erp_dispatch`
+
+The fourth login role (`pnpm db:setup` creates it; URL `DISPATCH_TENANT_DATABASE_URL`, with
+`_<ID>` per further tenant database; it has no platform URL). It holds usage on schema `jobs`
+and `select`, `insert`, `update`, `delete` on `jobs.due`, `jobs.schedules`, `jobs.workers` and
+`jobs.failures` (the forced policy `due_dispatch` lets it see every pointer), and the same four
+verbs, sequences and functions on schema `pgboss`. It holds nothing on any tenant, platform,
+staff or sign-in table, and owns nothing. `getTenantDb(id, 'dispatch')` and
+`platformApi('dispatch')` throw `TypeError`. There is one queue per tenant database:
+`dispatchDatabaseIds()` lists the ids with a dispatch URL, and a worker opens one queue per id;
+the pointers of a database become jobs of that database's queue only.
+
+### 20.4 Queues, retries, expiry and final failures
+
+Six queues (`QUEUE_SETTINGS`, `ensureQueues` creates them and brings their options up to date),
+all with policy `exclusive` (`QUEUE_POLICY`):
+
+| Queue | Running at once per worker | Per tenant at once | Attempts | First retry, doubling, at most | Polling |
+| --- | --- | --- | --- | --- | --- |
+| `interactive` | 8 | 2 | 5 | 5 s, 300 s | 0.5 s |
+| `automation` | 4 | 1 | 5 | 30 s, 3600 s | 0.5 s |
+| `bulk` | 2 | 1 | 5 | 60 s, 3600 s | 2 s |
+| `pdf` | 2 | 1 | 3 | 30 s, 600 s | 2 s |
+| `staff` | 2 | 1 | 5 | 60 s, 3600 s | 2 s |
+| `dead` | 1 | - | 1 | - | 2 s |
+
+"Per tenant" is pg-boss's `groupConcurrency`, a fairness control, not an exact limit.
+
+- **Retries.** A run that throws is failed with `{ code, message }` only (`cleanFailure`: the
+  code checked, the message through the scrubber set by `configureJobs` (`scrubMessage`) and
+  cut at 500 characters); one log line `job.failed {"job","queue","tenantId","code","attempt"}`.
+  pg-boss retries it after the queue's delay.
+- **Expiry.** Every queue expires an active job after `JOB_EXPIRE_SECONDS` (30), the backstop of
+  the 20-second limit. Only a supervise pass returns an expired job: the worker opens its queue
+  with `supervise: true` (pg-boss's timer, every `superviseIntervalSeconds`, default 10), and
+  any process may call `queue.supervise()`. A job cut off by a crash or `SIGKILL` runs again
+  after its expiry; one that had committed through `ctx.commit` then ends `skipped`.
+- **Final failures.** On the last attempt the runner also calls `failEvent` (the outbox row's
+  `attempts` becomes 10, so a rebuild leaves it). The failed job goes to `dead`; the worker's
+  `consumeDead(queue, { role?, max? })` writes one row of `jobs.failures` per failed job (id =
+  the failed job's id, its queue, job, tenant, outbox id, attempts, code, message; `expired`
+  after an expiry, when it also calls `failEvent`). `queue.failures.deleteOlderThan(90)` runs at
+  start and hourly in every worker.
+
+### 20.5 The names of `@erp/db/queue`
+
+Configuration: `dispatchConfigured()`, `assertDispatchConfigured()` (throws `DbEnvError` naming
+the variable), `dispatchDatabaseIds()`. Opening: `openQueue({ databaseId?, env?, supervise?,
+superviseIntervalSeconds?, schema?, onError? })`: pg-boss on one tenant database as
+`erp_dispatch`, its own pool of at most 4 connections, no DDL at run time. The interface
+`Queue` (`databaseId`, `schema`):
+
+| Method | What it does |
+| --- | --- |
+| `supervise()` | one supervise pass: fails expired active jobs |
+| `ensureQueues(overrides?)` | the six queues with their options; safe to repeat |
+| `claimDue(limit?, { tenantIds? })` | claims due pointers |
+| `deleteDue(seqs)` | deletes claimed pointers |
+| `send(queue, data, { startAfter? })` | one job; the job id, or null when its key waits or runs |
+| `fetch(queue, { batchSize? })` | claims jobs within the per-tenant limit; a job of `dead` carries `failed` |
+| `complete(queue, id)`, `fail(queue, id, { code, message })` | settle a job |
+| `work(queue, handler)` | pg-boss's worker loop with the limits above; a thrown `JobFailure` keeps its code and message, anything else becomes `internal` |
+| `beat(worker, { at? })` | the process's row of `jobs.workers` |
+| `liveWorker(kind, seconds, { now?, ids? })`, `liveBuilds(seconds, { now?, ids? })` | heartbeats younger than `seconds`; the distinct builds of `worker` and `drain` rows |
+| `syncSchedules(defs)`, `claimSchedules(names, { now? })` | the rows of `jobs.schedules` (`QueueSchedule`: the job by name) |
+| `failures.add`, `failures.get`, `failures.list`, `failures.resolve`, `failures.deleteOlderThan` | `jobs.failures` |
+| `stats()` | the numbers of the staff overview (`QueueOverview`) |
+| `close({ timeoutMs? })` | stops pg-boss (running `work` handlers may end within `timeoutMs`, default 25000) |
+
+Besides: `WORK_QUEUES`, `QUEUE_NAMES`, `DEAD_QUEUE`, `QUEUE_SETTINGS`, `JOB_EXPIRE_SECONDS`,
+`QUEUE_POLICY`, `CLAIM_SECONDS`, `MAX_CLAIM`, `SETTLE_JOB`, `queueOptionsFor`, `workOptionsFor`,
+`jobKey`, `parseQueueData` (throws `QueueDataError`), `isQueueJobName`, `cleanFailure`,
+`JobFailure`. The comment at the top of `queue.ts` is the contract and names all of them
+(`packages/db/test/queue-contract.test.ts` keeps it so).
+
+### 20.6 The names of `@erp/jobs`
+
+| Name | What it is |
+| --- | --- |
+| `defineJob`, `JobDef`, `QueueName`, `JobContext`, `JobResult` | a job: name, queue (a work queue; `staff.<…>` names and queue `staff` go together), feature key, handler |
+| `onEvent` | the job takes an exact topic or `<prefix>.*` (not for staff jobs) |
+| `defineSchedule`, `ScheduleDef`, `registeredSchedules` | a schedule of a job (not a staff job), every 60 seconds or more, kept in the registry |
+| `registerOutboxHandlers` | each key of an `outboxHandlers` map becomes the job `on.<key>` (queue `interactive`, feature `core`), called with `{ id, tenantId, topic, payload, attempts }` |
+| `registeredJobs`, `jobByName`, `subscribersOf` | what this process knows |
+| `configureJobs`, `scrubMessage` | the scrubber of failure messages; without one, a fixed text |
+| `enqueueJob`, `jobEvent`, `cancelJob` | queueing (20.2) |
+| `dispatchOnce`, `DispatchOptions`, `DispatchCounts`, `DISPATCH_MAX_TRIES`, `LIVE_BUILD_SECONDS` | one dispatch pass |
+| `runJob`, `RunJobOptions`, `RunOutcome`, `RUN_LIMIT_MS` | one run |
+| `consumeDead`, `ConsumeDeadOptions` | final failures |
+| `startWorker`, `StartWorkerOptions`, `WorkerHandle`, `stopOnSignal`, `STOP_GRACE_MS`, `BEAT_MS`, `DISPATCH_EVERY_MS` | the worker loop (20.7) |
+
+**Continuations.** A handler that is not finished returns `{ again: { afterSeconds? } }`. The
+runner sends the same data with `n + 1` (after `afterSeconds`, when given) and completes the
+run; a continuation is not an attempt and records nothing until the last run. The handler
+keeps its own cursor in a durable row, so every run fits in 20 seconds.
+
+**Test seams.** `scratchQueue({ databaseId?, expireInSeconds?, retryDelay?, retryLimit? })` of
+`@erp/db/testing`: a private pg-boss schema `pgboss_t_<seconds>_<random>` in one tenant
+database, with short limits; `drop()` removes it (`tools/db/global-setup.mjs` drops old ones).
+`runJobsUntilIdle({ tenantIds, timeLimitMs?, maxPasses? })` of `@erp/jobs/testing` runs the
+real dispatcher, runner and dead consumer on scratch queues (one per tenant database, zero
+retry delay) for the given tenants only, until nothing is due or ready, and resolves to what
+ran (`RanJob`); delayed jobs are not waited for. `resetJobs()` empties the registry,
+`closeJobsHarness()` drops the scratch queues. `dispatchOnce` takes `tenantIds` (only their
+pointers) and `workerIds` (count only these heartbeats; `[]` counts none). `liveWorker` and
+`liveBuilds` take `now` and `ids`, `beat` takes `at`, `claimSchedules` takes `now`:
+`jobs.workers` and `jobs.schedules` are shared by parallel test files. `startWorker` takes
+`schema` (a scratch queue; `ensureQueues` is then skipped), `databaseIds` (the databases to
+open; a scratch schema exists in one), `tenantIds` (dispatch only these, counting only its own
+heartbeat), `superviseIntervalSeconds` and `stopGraceMs`.
+
+### 20.7 Workers: start and stop
+
+`startWorker({ role, kind, queues, dispatch, build?, ...seams })` asserts the dispatch URL,
+then per tenant database: `openQueue` with supervise on, `ensureQueues`, a first heartbeat
+(`beat`, kind `worker` or `staff`, its queues and build) before any job, then `queue.work` for
+each of its queues with a handler that calls `runJob` (the runner's own settle of that job is
+handed to pg-boss: a failure becomes a thrown `JobFailure`, so each run is settled once). A
+database that cannot be reached is logged (`worker.error`) and tried again every 5 seconds; it
+never ends the process. With `dispatch`, `dispatchOnce` runs every `DISPATCH_EVERY_MS` (1
+second; at once again after a full batch). Kind `worker` also runs `consumeDead` every 2
+seconds. Heartbeats every `BEAT_MS` (10 seconds). It logs `worker.started` and resolves to a
+`WorkerHandle` (`id`, `stop()`).
+
+The entries refuse to start, with one line on stderr and exit code 1, under an unsafe database
+role (`assertSafeDbRole`) or without `DISPATCH_TENANT_DATABASE_URL`. `pnpm worker`:
+`registerServerJobs()`, then `startWorker({ role: 'client', kind: 'worker', queues:
+['interactive', 'automation', 'bulk', 'pdf'], dispatch: true, build: BUILD_ID })`.
+`pnpm worker:staff`: `setDbRole('admin')`, `registerStaffJobs()`, then `startWorker({ role:
+'admin', kind: 'staff', queues: ['staff'], dispatch: false })`. Both are started as
+`node --import tsx <file>`, so a signal reaches the worker and not a wrapper. The heartbeat
+build is `BUILD_ID`, or null.
+
+`stopOnSignal(handle)`: on `SIGTERM` or `SIGINT`, `stop()` then exit 0. An unhandled rejection
+is logged and the process goes on; an uncaught exception is logged and ends it with exit code 1.
+Both lines are `worker.error {"step":"unhandled"|"uncaught","code","message"}`: such an error may
+be a job's (a promise its handler did not wait for, a timer it left behind), so the message goes
+through `scrubMessage` and the code is kept only when it looks like one, as for a failed run.
+`stop()` logs
+`worker.stopping`, takes no new job, lets the dispatch and dead passes under way end, then
+closes each queue with `STOP_GRACE_MS` (25 seconds) for the running jobs, and logs
+`worker.stopped`. A job still running then is failed by pg-boss and retried; a job of a killed
+worker returns after its expiry.
+
+### 20.8 Schedules and rebuild
+
+`syncSchedules(queue, { scheduleNames?, tenantIds? })` writes the registered schedules (the job
+by name, `QueueSchedule`) into the queue's `jobs.schedules`. `runSchedules(queue, { tenantIds?,
+scheduleNames? })` claims, with `queue.claimSchedules`, only names registered in this process
+(or the subset `scheduleNames`) and sends one job `{ v: 1, job, tenantId, ref: null, n: 0 }` per
+active tenant (`sweep_tenants` in pages) whose `tenant_runtime(…).databaseId` is the queue's
+database; the exclusive key keeps a second job away while an earlier run for that tenant still
+waits or runs. It resolves to `{ claimed, sent, waiting }`. With `tenantIds` and no
+`scheduleNames` it syncs and claims nothing. A client `startWorker` with `dispatch` syncs at
+start and runs `runSchedules` every `SCHEDULE_EVERY_MS` (10 seconds) per database; a client
+`drainOnce` with `dispatch` syncs and runs them before its dispatch pass. Staff workers and the
+admin drain claim none. Both take `scheduleNames` and pass `tenantIds` on. A schedule that fails
+in the drain is logged (`drain.error`, step `schedules`) and the pass still dispatches and runs.
+
+`rebuildPointers({ tenantId?, tenantIds?, role? })` (`pnpm jobs:rebuild [--target <name>]
+[--tenant <id>] [--staff]`): per tenant (default every active one), when an outbox row with
+`processed_at is null and attempts < 10` exists that the role may point at (client: not
+`job.staff.*`; admin: only those), one `commitChange` (action `jobs.rebuild`, object `jobs` /
+tenant id, request id `jobs:rebuild`, event `jobs.rebuilt`) writes a pointer per such row with
+`run_at` the later of `available_at` and now. It resolves to `{ tenants, pointers }`; the
+command prints a line per tenant and the totals and exits 1 on an invalid tenant id. The command
+runs with `TENANT_TX_LIMIT_MS=0` unless that is set, so a long backlog fits in one change.
+
+### 20.9 Drain mode and the two cron routes
+
+Until a container host runs `pnpm worker` and `pnpm worker:staff`, the every-minute cron routes
+stand in for them ("drain mode", `drainOnce` in `packages/jobs/src/drain.ts`). The client route
+`/api/internal/cron` (`packages/server/src/routes/cron.ts`) and the admin route (section 13) call
+it when `dispatchConfigured()` is true (`DISPATCH_TENANT_DATABASE_URL` is set) and no heartbeat of
+the kind they replace is younger than `DRAIN_LIVE_SECONDS` (30): kind `worker` for the client,
+kind `staff` for the admin. With a live worker the drain does nothing and logs nothing.
+
+| | Client route | Admin route |
+| --- | --- | --- |
+| Role, queues | `erp_client`; `interactive`, `automation`, `bulk`, `pdf` | `erp_admin`; `staff` |
+| Dispatch pass and schedules | yes (syncs and claims its schedules first) | no |
+| Budget | `min(12000, the call's budget)` (`DRAIN_BUDGET_MS`), then the sweep gets the rest | 12000 |
+| Opened by | `CRON_SECRET` | `CRON_SECRET` only, no session |
+
+A pass opens one queue per tenant database, beats as kind `drain` (one id per process, so a call
+every minute adds no row per minute), runs one supervise pass (pg-boss returns expired jobs only
+there), dispatches once when asked, then fetches and runs one job at a time with `runJob` while at
+least `DRAIN_MIN_START_MS` (3 seconds) of the budget are left, takes the final failures of `dead`
+(client only) and closes the queue. It never uses pg-boss's `work` loop: `fetch` and the exclusive
+keys decide which pass runs a job, so two overlapping passes never run one job twice. A pass that
+ran writes the log line `drain.run {"kind","databaseId",…}`: it also means that no worker was
+alive. A database that fails is logged as `drain.error` (the text of the error withheld) and the
+next one is tried; only configuration errors throw. The route answers a `drain` summary (`ran`,
+`jobs`, `failed`); a drain that throws is logged and the sweep still runs. Without a worker a job
+therefore starts within about a minute, not within a second or two. The tests are
+`packages/jobs/test/drain.test.ts`, `packages/server/test/background/cron-drain.test.ts`,
+`packages/server/test/background/cron-drain-default.test.ts` and
+`packages/server-admin/test/cron/cron.test.ts`; the existing sweep tests pass `drain: false`.
+
+### 20.10 Schedules, rebuild and the transaction limits
+
+Schedules and the rebuild are in 20.8. `pnpm jobs:rebuild` must run once after the first
+deployment that holds the job workers, for events written before it (`docs/RUNBOOK.md`, "Rebuild
+the job queue").
+
+**Transaction limits** (`inTenantTransaction`, `packages/db/src/tenant-db.ts`). A tenant
+transaction of an app role has a deadline: 5 seconds in an API process, 30 seconds in a worker
+(the two worker entries call `setTransactionLimitMs(30000)`), none for the migrator.
+`TENANT_TX_LIMIT_MS` overrides it (read at call time; `0` switches it off, as the rebuild command
+does for its own process; a value that is not a whole number, or above 2,147,481,647, is ignored).
+`.env.test` and `.env.test.split` set it to 10000 for the test processes. When the deadline
+passes, the running statements are cancelled, later statements reject with
+`TransactionTimeoutError` (`code` `TRANSACTION_TIMEOUT`, in `packages/db/src/contract.ts`) and the
+transaction rolls back; the pooled connection goes back without a tenant. The database gets two
+backstops in the statement that sets the tenant: `statement_timeout` is the smaller of
+`TENANT_STATEMENT_TIMEOUT_MS` (default 10 s) and the limit, and
+`idle_in_transaction_session_timeout` is the limit plus 2 seconds. Two log lines follow
+`{"tenantId","role","mode","ms","limitMs"}`: `tx.slow` for a transaction that held its
+connection for more than half the limit (also one that rolled back with its own error), and
+`tx.timeout` for one ended by its deadline. No existing request flow needed to move to a job: none
+logged either line in the suites, the rehearsal or K3. A flow that does not fit moves into a
+`bulk` job; it is never exempted. Test: `packages/db/test/tx-limit.test.ts`.
+
+### 20.11 The invitation email
+
+The job `auth.invitation.email` (`packages/server/src/jobs/invitation-email.ts`; queue
+`interactive`, feature `core`) takes the topic `invitation.create`. The request that creates an
+invitation no longer sends the email; it writes the event. The job reads the invitation when it
+runs and mails it only while it is pending, not expired and of this tenant, with the text the
+request used (the inviter's name, else email; the workspace name when the inviter is gone). The
+link is built on the hostname stored with the organization when provisioning created it, and only
+when that is a bare hostname that `resolveTenant` answers with this tenant in status `active`;
+otherwise the job fails with the code `no_host` (no address or host in the failure) and staff see
+it under Operations. The send passes `idempotencyKey` to the mail adapter (a Resend header; one
+fake-inbox file per key) and the tenant id, so it counts as the tenant's `emails_sent` once. The
+sign-in code email stays in the request. Tests: `packages/server/test/background/invitation-email.test.ts`,
+`packages/server/test/isolation/jobs.test.ts` (its case `tenant job auth.invitation.email: …`).
+
+### 20.12 Staff procedures, permissions and the Operations page
+
+| Procedure | Permission | What it does |
+| --- | --- | --- |
+| `jobs.overview` | `jobs.read` (owner, support) | workers with their last heartbeat (seen in 24 hours), the six queues (waiting, running, age of the oldest ready job), waiting pointers of `jobs.due`, open failures; added up over every tenant database |
+| `jobs.failures` | `jobs.read` | rows of `jobs.failures`, newest first, filter `state` (`open`, `retried`, `discarded`) and `tenantId`, `limit` 1 to 100, a cursor that holds one position per database |
+| `jobs.retry` | `jobs.manage` (owner) | an `open` failure with an event: the outbox row's `attempts` back to 0, a pointer for that job, the failure `retried`, one staff audit row (target `job_failure:<id>`) and one tenant audit row `job.retry`; 409 `not_open` for a second try, `CONFLICT` `event_gone` when the event row is gone |
+| `jobs.discard` | `jobs.manage` | gives the failed job up: its event counts as done for this job (`markEventDone`), the failure `discarded`, one staff audit row |
+
+The tenant and the outbox id come from the failure row, never from the input. The handlers are in
+`packages/server-admin/src/procedures/jobs.ts`; the permissions are in
+`packages/api-contract-admin/src/roles.ts`. The staff matrix is not part of K2 (K2 is the tenant
+record matrix of `packages/permissions/test/contract/matrix.test.ts`, which knows no staff
+procedure); the twelve rows (owner, support, no session for each procedure) are in
+`packages/server-admin/test/jobs.test.ts`.
+
+The page `/operations` (`apps/admin/src/routes/operations/`, one route in
+`apps/admin/src/router.tsx`, a sidebar entry; text `admin.operations.*` in the catalog) shows the
+workers (a warning when none was seen), the six queues, the waiting pointers and the failures with
+a state filter. Retry and Discard are shown only to a member who holds `jobs.manage`; each answers
+with a short status message (a small local component, not `sonner`). Tests:
+`e2e/admin/operations.spec.ts`, the `operations` screen of `e2e/a11y/admin.spec.ts`,
+`apps/admin/src/routes/operations/page.test.tsx`.
+
+### 20.13 Measurements
+
+| Reading | What it measures | Where |
+| --- | --- | --- |
+| K1 | adds the job rule: every job of `registerServerJobs()` and `registerStaffJobs()` needs a case titled `tenant job <name>: …` that ran (status passed or failed; a skipped or todo case does not count); `pnpm kpi:k1:selftest` proves that a job without a case turns the reading red. The detail line says `tenant jobs covered <n> of <n>`. Jobs other than `auth.invitation.email` get their case from an entry in `packages/server/test/isolation-jobs/` (its `README.md`) | `packages/server/test/isolation/jobs.test.ts` |
+| K4 | `pnpm rehearse:upgrade` runs a worker for build A and one for build B beside the load and counts, over the outbox rows created since the load started, jobs lost and run twice; the target is "0 failed of at least 5,000 requests; 0 jobs lost or run twice" | `tools/rehearse/upgrade.mjs`, `tools/rehearse/worker.ts` |
+| KJ1 | 2,000 events of 20 tenants with two probe jobs each, the working worker killed five times with `SIGKILL` after it wrote effects: events lost and database effects done twice, target 0 and 0 | `tools/kpi/jobs.mjs`, `tools/kpi/jobs-worker.ts`, database `erp_jobs_kpi` |
+| KJ2 | p95 seconds from commit to handler start over 500 events 100 ms apart with one worker, target at most 3 | the same |
+| KJ3 | p95 seconds an `automation` job of one tenant waits while another tenant has 2,000 queued, target at most 5 | the same |
+
+The probe jobs write their bookkeeping events a day ahead so that they add no dispatch work to the
+queue being measured, and `KJ_PROBE=unsafe` shows the reading go red (section 17). The readings
+after the merge of main into the track are in `autobuild/kpi.json` and `docs/BUILD_REPORT.md`
+("Final build, track T02A"); all of K1, K2, K4 and KJ1 to KJ3 pass.
+
+### 20.14 Known limits
+
+Each is a line of `docs/DECISIONS.md` under "Final build, track T02A".
+
+- **Two builds alive.** A topic both builds subscribe to goes to the jobs of the build that
+  dispatched it; events of topics that no job of the dispatching build takes are not settled,
+  because the other build may take them, and come back after 60 seconds.
+- **`@settle` waiting.** When a tenant's `@settle` job is already waiting, a new batch of pointers
+  stays for 60 seconds instead of being deleted, so no event is lost unsettled.
+- **Unknown job names.** A `job.<name>` that no running build knows stays for 10 claims, then a
+  failure `unknown_job` on queue `interactive`; its outbox row keeps its attempts because the
+  dispatcher reads no tenant table.
+- **Fairness, not exact limits.** "Per tenant at once" is a group limit of pg-boss.
+- **A cut-off job runs again** after the 30-second expiry (a crash or `SIGKILL`); only effects in
+  the tenant database made through `ctx.commit` happen once. An effect elsewhere (an email) needs
+  `ctx.idempotencyKey`.
+- **No error text is kept.** `jobs.failures`, the queue's job row and the worker's and drain's log
+  lines hold the error's code only (`error message withheld`).
+- **Drain mode is slower.** A job starts within about a minute, one job at a time, in 12 seconds
+  per call.
+- **Pointer numbers.** An app role that inserts a pointer can name its `seq`, so injected SQL could
+  use up coming numbers once (`docs/DECISIONS.md`, T02AS02 review); a pointer stays a hint.
+- **K1's other rules.** For tables and procedures a skipped case still counts; only the job rule
+  checks that the case ran.
+- **Not measured on a host.** KJ1 to KJ3 and K4 ran with real worker processes on one machine,
+  not at a container host; no container host exists yet (`docs/HUMAN_TODO.md`, item 2.10).
+
+## Part 4 (track T04): one app per role
+
+Built by steps T04S01 to T04S24 of track T04 (design `docs/design/part-04.md`, spec
+`autobuild/specs/T04/SPEC.md`, Q4.1 to Q4.22); the frozen clauses are in
+`docs/contracts/configuration.md` and `docs/contracts/permissions.md`. This section states what
+the code does; where it differs from the design, the code is described and the line in
+`docs/DECISIONS.md` names the difference.
+
+### Grants
+
+- `GRANT_KEYS` (`packages/permissions/src/contract.ts`) holds seven grants: `customize`,
+  `manageMembers`, `config.edit.pages`, `config.edit.data`, `config.edit.workflows`,
+  `config.edit.roles` and `config.publish` (`CONFIG_EDIT_GRANT_KEYS` the four edit keys,
+  `CONFIG_GRANT_KEYS` the five `config.*` keys). `grantsOf(roles)`
+  (`packages/permissions/src/policy.ts`) gives a `config.*` key `true` when a held role has it
+  or has `customize`; no stored role changed. `config.edit.workflows` gates nothing yet.
+  `@erp/config` re-exports the keys for `packages/builder`, which may not import
+  `@erp/permissions`.
+- `ctx.grants` (`RequestContext.grants`, filled by `withAccess` in
+  `packages/server/src/context.ts`) is the only place a grant is read: the user's own grants
+  in the published configuration, all `true` in a staff context. `holdsGrant` and `me.get` read
+  it; a preview never changes it, so a grant written into a draft counts only once published
+  (`packages/server/test/permissions/published-grants.test.ts`).
+- `ProcedureMeta.grant` (`packages/api-contract/src/meta.ts`) is one key or a list (any of);
+  the request path checks it with `holdsAnyGrant` (`packages/server/src/middleware/rpc.ts`).
+- The builder procedures (`packages/api-contract/src/contract/builder.ts`): `draftGet` and
+  `versions` need any of the five `config.*` keys; `draftApply` any of the four edit keys and
+  then, per operation, the grant of the object's kind; `draftDiscard`, `publish` and `rollback`
+  need `config.publish`; `themeUpload` needs `config.edit.pages` with the feature
+  `builder.theme`.
+- The grant per object kind is one table, `grantOfKind` in
+  `packages/server/src/procedures/builder.ts`: `page`, `nav_item`, `theme` need
+  `config.edit.pages`; `record_type`, `field` need `config.edit.data`; `role` needs
+  `config.edit.roles`; any other kind no grant opens. The check runs inside the store's write,
+  under the state row's lock, on the draft it writes (`applyDraftOps(db, actor, input, check)`);
+  the kind is the one of the stored entry, and an entry over a live object of another kind asks
+  for both grants. One operation without its grant refuses the whole call with `FORBIDDEN`.
+- The client opens the builder with the feature `builder` and one of the five grants
+  (`canOpenBuilder`, `apps/client/src/views/builder-access.ts`); each section of
+  `packages/builder/src/sections.ts` names its grant (and the theme section the feature
+  `builder.theme`). Tested by `packages/server/test/permissions/builder-grants.test.ts`.
+
+### Preview
+
+- Header `x-config-preview` is `1` (read-only) or `live`. `previewOptions`
+  (`packages/server/src/context.ts`) makes a request a preview only when the tenant has
+  `builder` and `ctx.grants` holds one of the five `config.*` keys; otherwise the header is
+  ignored without an error.
+- Two stacks (`PreviewOptions.stack` of `packages/config/src/server/loader.ts`): `full`, the
+  whole draft, for a holder of `config.publish`; `pages` for anyone else: the published stack
+  with `previewDoc(published, draft)` (`packages/config/src/preview.ts`), which takes from the
+  draft only the entries of kinds `page`, `nav_item` and `theme` (`PREVIEW_DRAFT_KINDS`), so
+  roles, record types and fields stay the published ones.
+- Every preview is read-only (`readOnlyPolicy`: every record write is `FORBIDDEN`) unless the
+  header is `live` and the user holds `config.publish`. The builder's preview bar
+  (`packages/builder/src/preview/`) has "Live actions", off each time the preview opens, shown
+  only with `config.publish`; `previewApiFor` (`apps/client/src/api.ts`) keeps one client per
+  header value. The resolved configuration of a read-only preview keeps the user's own access,
+  so the preview draws the same blocks and actions; the store refuses the writes.
+- Header `x-config-preview-roles` (1 to 50 lower-case role ids, comma-separated; anything else
+  makes the whole header ignored) counts only in a preview and with the feature
+  `builder.role_preview`. Ids that name no live role of the preview stack are ignored. The
+  configuration is resolved as those roles and record access is
+  `readOnlyPolicy(intersectPolicies(own policy, policy of those roles))`, both on the preview
+  stack; `live` has no effect and the user id stays the previewer's. `intersectPolicies` and
+  `readOnlyPolicy` are pure functions of `@erp/permissions` (`policy.ts`; permissions.md §2.9
+  and §2.10); a condition that reads a field the other side hides gives `{ allow: false }` for
+  its action unless both sides have the same condition.
+  The bar's "View as" picks roles with the role picker. Proven by
+  `packages/permissions/test/preview-matrix.test.ts` (every ordered pair of roles over the
+  frozen matrix), which `pnpm kpi:k2` runs beside the frozen suite.
+
+### Storage 1 and storage 2
+
+- Two migrations: `packages/db/migrations/tenant/0400_config_objects.sql` (tables
+  `tenant.config_object_revs`, insert and select only, one row per object revision written,
+  and `tenant.config_draft_entries`, the open draft's entries; both keyed by `tenant_id` first
+  and protected by `tenant_fn.protect`) and `0401_config_state_storage.sql`
+  (`tenant.config_state.storage smallint not null default 1`, 1 or 2).
+- Storage 1 is the MVP form, `packages/config/src/server/tenant-store.ts`: every version a
+  whole document in `config_versions.doc`, the draft one value in `config_state.draft`.
+  Storage 2 is `object-store.ts`: a version written there has the marker
+  `{"schemaVersion": 2, "stored": "rows"}` (`ROWS_MARKER`, `version-doc.ts`) in
+  `config_versions.doc` and its objects in `config_object_revs`; an open draft has the same
+  marker in `config_state.draft` and its entries in `config_draft_entries`. `readVersionDoc`
+  reads a version in either form.
+- The dispatcher `store.ts` reads `storage` and calls the store of that form; each store
+  re-checks the form under the state row's lock and refuses a tenant in the other form
+  (`ConfigStorageMoved`). The eight store functions (`getPublished`, `listVersions`,
+  `getDraft`, `applyDraftOps`, `discardDraft`, `publish`, `rollback`, `commitVersion`) keep
+  their inputs, results, refusals, audit details and events (configuration.md §7.3 to §7.16);
+  `getStoredDraft` is added for the upgrade. Nobody reads `config_versions.doc` or
+  `config_state.draft` directly: only the stores, `version-doc.ts` and `convert.ts` do.
+- New tenants are provisioned in storage 2 (`packages/server/src/provision.ts`); `pnpm seed`
+  takes `--storage 1|2` (default 2). A publish of one changed page among 5000 objects inserts
+  1 row into `config_object_revs` and 1 into `config_versions` (KF9c,
+  `packages/config/test/server/object-store.test.ts`). The frozen lifecycle suite runs on both
+  storages.
+
+### Cache of resolved configurations
+
+`loadAccess` (`packages/config/src/server/loader.ts`) keeps each `resolveConfig` result per
+process: key the JSON text of `[tenant id, version, sorted feature keys, sorted held role ids]`,
+at most 500 entries, least recently used out first, a result over 2 MB not kept, a kept result
+frozen. A preview never reads or fills it. Tested by
+`packages/config/test/server/resolve-cache.test.ts` (KF9d) and
+`packages/server/test/isolation/resolved-cache.test.ts`.
+
+### Format 2
+
+- `CONFIG_SCHEMA_VERSION = 2` (`packages/config/src/contract.ts`); the migration from 1 changes
+  only `schemaVersion`, so every format-1 document is read unchanged (the stores hand it back
+  as format 2); version 3 is refused. `fixtures/v1/` is unchanged and still opens;
+  `fixtures/v2/` holds nine documents.
+- New shapes: kind `theme` (`ThemeBody`: `appName`, `shortName`, `colors.primary`,
+  `colors.accent`, `logoFileId`, `icons` `{ s192, s512, maskable512? }`; at most one live theme
+  per stack, `duplicate_theme`); `roles?` on a `BlockNode`; action `openModal` (the members of
+  `openDrawer`); `homePageId?` and `order?` on a role; a patch entry (`PatchEntry`, tenant
+  documents only): an entry with `base` and `patch` (`ObjectPatch`) in place of `body`.
+  Issues `stale_patch` and `duplicate_theme`; references for block `roles`, `openModal` and
+  `role.homePageId`.
+- `resolveConfig` (`packages/config/src/resolve.ts`) removes, in every kept page, a node whose
+  `roles` name no held role, with everything under it; a page whose root goes is dropped; the
+  member `roles` is not sent. `ResolvedConfig.homePageId` is the home page of the first held
+  role, sorted by `order` (absent 0), then key, then id, that names a page the user keeps; `/`
+  goes there (`apps/client/src/views/home.tsx`) and the home page always opens
+  (`packages/runtime/src/render/reach.ts`). Block roles are layout, not access control.
+- `openModal` is drawn by `packages/runtime/src/render/ModalHost.tsx` at the address
+  `modal=<pageId>` with `modal.<name>` (`location.ts`); Escape closes the modal before the
+  drawer, focus returns to the opener.
+
+### Merge functions and patches
+
+- `packages/config/src/merge.ts`: `diffBody(kind, base, edited)`, `applyPatch(kind, base,
+  patch)`, `rebasePatch(kind, from, to, patch, choices?)` and `materialize(layers, doc)`; the
+  unit table is `MEMBERS` there (a node, an option, a text per language, a grant, a rule, a
+  colour; order is stored as "after sibling X"). Their laws, proven on 2000 generated cases per
+  kind with a fixed seed by `packages/config/test/merge-laws.test.ts` (KF9a; `gen.ts` makes the
+  cases): L1 `applyPatch(k, b, diffBody(k, b, e))` gives back `e` with nothing skipped; L2
+  `diffBody(k, b, b)` is null; L3 patches on different units commute; L4 after `rebasePatch`
+  without choices every unit the tenant changed keeps the tenant's value; L5 `applyPatch` never
+  throws on a patch that passes `isObjectPatch`.
+- The overlay (`effectiveConfig`, `packages/config/src/format/`) applies a patch to the body
+  below; a patch that does not apply cleanly leaves the body below live, unpatched, and
+  `stackIssues` reports `stale_patch`. In storage 2 `applyOps` (target `patches: true`)
+  stores an `update` of a template object as `diffBody` against the body below (a legacy whole
+  body becomes a patch at its next `update`, a null diff removes the entry). The API keeps
+  whole bodies both ways: the draft view materializes (`wholeDoc` in `object-store.ts`). When
+  the pins change (upgrade, rollback) the store rebases the patches the draft touched
+  (`rebaseDraftPatches`, `packages/config/src/diff.ts`). Storage 1 behaves as before.
+- Upgrade: `planUpgrade(current, target, choices?)` (`diff.ts`) lists a patch override whose
+  template object changed as `merged` with `units` (`{ unit, status: 'tenant' | 'both' |
+  'gone', take, base?, template?, tenant? }`); without choices the tenant's value wins on `both`
+  and a `gone` unit is kept as the tenant's own; staff may choose `template` or `drop` per unit
+  and a choice the plan does not offer is refused (`choices`, `invalid_shape`).
+  `applyUpgrade(tenantIds, target, actor, choices?)`
+  (`packages/server-admin/src/config/upgrade.ts`); `upgrades.plan` returns the units,
+  `upgrades.apply` takes `choices` per tenant and refuses that tenant's upgrade for a choice on
+  an object it does not have. Staff review it item by item in
+  `apps/admin/src/routes/upgrades/review.tsx`.
+
+### Limits and feature keys
+
+- Four limit keys (`packages/config/src/limits.ts`): `config.objects` (default 5000),
+  `config.rolesPerItem` (500), `config.pageNodes` (2000), `config.navDepth` (8), read from
+  `ctx.limits` by `configLimitsOf` and raised per tenant by the staff override
+  (`overrides.setLimit`). They are checked only in `applyOps` with owner `tenant` (`too_large`,
+  the message names the key), never in `parseConfigDoc` or `stackIssues`, so no stored
+  document, template or upgrade is refused for size. `builder.draftGet` returns `limits`; the
+  builder uses them; the admin plan tab (`apps/admin/src/views/tenants/plan.tsx`) lists the
+  four with their defaults. The old constants of `contract.ts` stay and are not enforced.
+- Three feature keys (`packages/config/src/features.ts`), all off: `builder.role_apps`
+  (changing block `roles`, `homePageId` or `order`: `VALIDATION` `feature_off`, decided with
+  `roleAppUnits`, `packages/config/src/role-apps.ts`), `builder.role_preview` (the header
+  `x-config-preview-roles`) and `builder.theme` (editing the theme, `builder.themeUpload`).
+  They gate editing only: what a template or a published document already holds is drawn
+  whatever the keys are. The seed gives them to the demo tenants acme and globex.
+
+### Theme, branding and the manifest
+
+- `brandingOf(tenant)` (`packages/server/src/branding.ts`) gives the name, short name, logo,
+  colours and icons from the published theme (`loadTheme`) over `tenant.name` and
+  `platform.tenants.branding`, per member; it never writes `platform.tenants.branding`.
+  `branding.get`, `GET /api/branding/colors` and the manifest read it.
+- `builder.themeUpload` stores a logo or an app icon through `storeFile` (at most 512 kB of
+  base64, checked in the handler); an icon is a PNG of 192 or 512 pixels square whose first
+  chunk is `IHDR`, read with `image-dimensions`. `GET /api/files/:id` serves the kinds `logo`
+  and `app_icon` (`PUBLIC_FILE_KINDS`, `packages/server/src/routes/files.ts`).
+- `GET /api/manifest.webmanifest` (`packages/server/src/routes/manifest.ts`, stage `host`,
+  before sign-in, `cache-control: public, max-age=300`, `vary: host`): `id`, `start_url`,
+  `scope`, `display` and `background_color` static; `name`, `short_name`, `theme_color` and
+  `icons` from `brandingOf`, the static defaults otherwise. Without a theme, `theme_color` is
+  the tenant's stored `platform.tenants.branding.colors.primary` when it has one, else the
+  static `#0f172a`. `apps/client/index.html` links it, `vite.config.ts` has `manifest: false`,
+  and `apps/client/src/pwa/install-meta.ts` sets the Apple icon, the theme colour and the title.
+- The theme editor is `packages/builder/src/theme-editor/ThemeEditor.tsx` (contrast of each
+  colour shown); the preview takes its colours from the draft.
+
+### Online steps and the storage tool
+
+- `packages/db/online/0400_config_object_rows.ts` moves each tenant to storage 2 (copy every
+  version's entries to rows, move the draft, read every version back and compare it deep-equal
+  before `storage` becomes 2). `0401_config_overrides.ts` turns each legacy override of a
+  tenant in storage 2 into a patch against the template object as it is now, after proving the
+  live objects and issues equal, in one new version (`source: 'upgrade'`, same pins); a tenant
+  in storage 1 is reported as skipped. Both are thin files over `tools/config/online.ts` and
+  `packages/config/src/server/convert.ts` (`toRows`, `toDocuments`, `toPatches`): one
+  transaction per tenant through `commitChange` as the migrator; a failing tenant is rolled
+  back, recorded in the step's state and does not stop the others; stoppable, resumable, and a
+  second run changes nothing. No row of `config_versions` is ever changed.
+- `tsx tools/config/storage.ts` does it by hand: `--to-rows`, `--to-patches`, `--to-documents`
+  (the way back: one new version with the full document, overrides as whole bodies) each with
+  `[--tenant <id>]`, and `--check rows|patches` (changes nothing, exits 1 naming the tenants
+  not done). `docs/RUNBOOK.md` has the owner's steps.
+
+### Lists and the prefetch
+
+`knownSort(type, sort)` of `@erp/blocks` (`packages/blocks/src/blocks/list/query.ts`) keeps the
+sort entries on fields the user's record type has (and system fields) and drops the rest. It is
+the one sort the list block and the prefetch (`packages/runtime/src/nav/prefetch.ts`) read a list
+with, so a hover prefetches exactly the query the click asks.
+
+### Tests and KPIs
+
+- Pure: `packages/config/test/{merge,merge-laws,patches,limits,preview-doc,resolve-roles,upgrade-merge}.test.ts`;
+  `packages/permissions/test/{grants,intersect,read-only,preview-matrix}.test.ts`.
+- Stores: `packages/config/test/server/{object-store,resolve-cache,convert}.test.ts`,
+  `packages/config/test/loader/theme.test.ts`, the frozen lifecycle suite on both storages,
+  `tools/config/test/{online,storage}.test.ts`.
+- Server: `packages/server/test/permissions/{builder-grants,published-grants,preview-stack,preview-roles,preview-conditions,preview-escalation,block-roles}.test.ts`,
+  `packages/server/test/branding/{theme,theme-feature}.test.ts`,
+  `packages/server/test/request-path/grant-check.test.ts`; isolation:
+  `packages/server/test/isolation/{config-rows,config-conversion,resolved-cache,theme-public}.test.ts`.
+- Q4.21 (nothing changes for a tenant that uses none of it) is proven by
+  `packages/server/test/procedures/role-apps-unchanged.test.ts`: without a home page, block
+  roles, theme or patch, `config.resolved` equals `resolveConfig` of the stack with no
+  `homePageId` or `roles`, `branding.get` and the manifest give the stored values, the roles
+  header is ignored, the gated operations answer `feature_off`, `builder.themeUpload` answers
+  `404`, and the one difference is the read-only preview (403 there, 200 outside it and with
+  `live`).
+- Browser: `e2e/builder-permissions.spec.ts`, `builder-preview.spec.ts`,
+  `builder-many-roles.spec.ts` (60 roles), `builder-theme.spec.ts`, `home.spec.ts`,
+  `modal.spec.ts`, `e2e/admin/upgrade-review.spec.ts`, the scans of `e2e/a11y/role-apps.spec.ts`;
+  `pnpm test:pwa` (`e2e/pwa/pwa.spec.ts`): installable before sign-in, the manifest on a tenant
+  hostname carries that tenant's name and icon.
+- K1 (`pnpm kpi:k1`) now covers 11 tenant tables (with `config_object_revs` and
+  `config_draft_entries`) and 36 procedures (with `builder.themeUpload`); K2 (`pnpm kpi:k2`,
+  `tools/kpi/k2.mjs`) runs the frozen matrix and `preview-matrix.test.ts`; K4 (`pnpm kpi:k4`)
+  runs `pnpm db:online` in the rehearsal database under load (`tools/rehearse/upgrade.mjs`
+  step 6); K7 (`pnpm kpi:k7`, `tools/kpi/k7.mjs`) opens the fixtures of `v1`, `v2` and runs
+  `convert.test.ts` over `fixtures/convert`. KF9a to KF9d run in full with `KF9_FULL=1`
+  (`pnpm test packages/config/test/merge-laws.test.ts packages/config/test/server`).
+
+## 21. Definer functions and the caller's session (track TSEC1)
+
+**The finding (F-17).** With `search_path = pg_catalog, platform` PostgreSQL still searched the
+caller's temporary schema first for a type or table name. A client session could make a
+temporary type named like a built-in one and have its code run inside a `SECURITY DEFINER`
+function as `erp_migrator`; it was shown for `platform_api.usage_add`.
+
+**The rules**, as `packages/db/test/security/definer-rules.ts` states them, for every function
+that is `SECURITY DEFINER` or sets a `search_path`, whatever its schema and owner, in both
+databases:
+
+- Rule 1: the `search_path` setting ends with `pg_temp`, `pg_temp` appears nowhere else, every
+  other entry is an existing schema that no role but its owner (nor `PUBLIC`) may create in,
+  and `"$user"` is never used.
+- Rule 2: the body names no type without its schema, so that no temporary type is ever looked
+  up. 2a every `::` is followed by `<schema>.`; 2b no `cast(...)`; 2c every plpgsql
+  declaration names its type with a schema; 2d no type name before a string literal
+  (`'1 day'::pg_catalog.interval`); 2e no backslash; 2f every type of a column definition list
+  carries a schema; 2g no `xmltable`, `json_table` or type clause of `xmlserialize` and the JSON
+  constructors; 2h no cursor with parameters; 2i no statement that defines a type-bearing
+  object (`create table`, `create type`, `add column`, `prepare` with types and similar); 2j no
+  `is of (...)`. Text inside dynamic SQL counts.
+
+**Where it is built.** `packages/db/migrations/platform/0090_functions_search_path_pg_temp.sql`
+re-creates 23 functions and `packages/db/migrations/tenant/0090_functions_search_path_pg_temp.sql`
+2 (`autobuild/reports/TSEC1S04.md`), each with its grants repeated by name; the policy text that
+`tenant_fn.protect` executes casts to `pg_catalog.uuid`. The paths are `pg_catalog, platform,
+pg_temp` and, in the tenant database, `pg_catalog, pg_temp`. `docs/contracts/tenancy.md` §3 states
+the rule.
+
+**The guards.**
+
+- `packages/db/test/security/definer-functions.test.ts` reads the catalog of every database and
+  names each breach; `pnpm verify` runs it, so a function added by any later track is held
+  without an entry.
+- The K1 case `definer functions ignore the caller's temporary types` in
+  `packages/server/test/isolation/definer-temp-types.test.ts` plants temporary types as each
+  app role and calls every definer function the role may execute. A `platform_api` function takes
+  its arguments from `functions` of `packages/server/test/isolation-inputs/platform-api.ts`, any
+  other from `definers` in `packages/server/test/isolation-inputs/definer-functions.ts`.
+  A function that refuses the registry's arguments on its first line gets calls of its own in
+  the case, so its body is reached: `rateCalls` calls `fx_rates_put` and `fx_rates_on` as `ecb`
+  (the registry gives them a tenant id as the provider), with the outcome of each call fixed.
+- `withTempObjects` of `@erp/db/testing` (tenancy §9) runs a test as an app role in a transaction
+  that may create temporary objects and always rolls back. Its uncommitted grant locks the
+  database's row in `pg_database`, so a second session on the same database waits (30 seconds,
+  then `55P03`): its sessions must be short.
+
+**`TEMP`.** It is revoked from `PUBLIC` by `0095_revoke_temp_from_public.sql` (both databases),
+tested by `packages/db/test/security/temp-privilege.test.ts`; tenancy §1.1. No role but the
+owner creates a temporary object, a second lock behind rules 1 and 2 (`docs/DECISIONS.md`,
+TSEC1S05).
+
+**Known limits.**
+
+- A hosted database that `erp_migrator` does not own keeps `TEMP` for `PUBLIC` until its owner
+  runs the statement of `docs/HUMAN_TODO.md` item 3.1.
+- A restored or copied database has `TEMP` again, because the privilege belongs to the database.
+- `pnpm isolation:probe` does not read it (open finding F-18, `docs/security/findings.json`).
+- Functions of later tracks are held by the catalog test; one that breaks a rule fails
+  `pnpm verify` until a migration of its part's block re-creates it (`docs/HOWTO.md`, "How to add
+  a definer function").

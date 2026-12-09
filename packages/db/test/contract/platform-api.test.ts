@@ -151,8 +151,9 @@ describe('platform_api (§3, R30)', () => {
     it('each exists once, SECURITY DEFINER, owned by erp_migrator, search_path fixed', async () => {
       const rows = (await sql(CATALOG)).filter((r) => FUNCTIONS.includes(String(r.name)));
       const grantees = (n: string) =>
-        n === 'signup_create_staff' ? 'erp_admin' : 'erp_admin,erp_client';
-      const config = 'search_path=pg_catalog,platform';
+        n === 'signup_create_staff' || n === 'branding_set' ? 'erp_admin' : 'erp_admin,erp_client';
+      // pg_temp last (migration 0121, T01AS23): a temporary type of the caller shadows nothing.
+      const config = 'search_path=pg_catalog,platform,pg_temp';
       const want = (name: string) => ({ name, definer: true, owner: 'erp_migrator', config });
       expect(rows).toEqual(FUNCTIONS.map((name) => ({ ...want(name), grantees: grantees(name) })));
     });
@@ -520,7 +521,7 @@ describe('platform_api (§3, R30)', () => {
         {},
       ];
       for (const b of all) {
-        await pa().branding_set(tenantId, b);
+        await pa('admin').branding_set(tenantId, b);
         expect((await pa().resolve_host(host))?.branding).toEqual(b);
       }
     });
@@ -531,11 +532,18 @@ describe('platform_api (§3, R30)', () => {
       ['a known and an unknown key', { colors: {}, font: 'serif' }],
     ];
     it.each(INVALID)('INVALID_BRANDING for %s', async (_case, branding) => {
-      const call = pa().branding_set(fx.tenant.tenantId, branding as Branding);
+      const call = pa('admin').branding_set(fx.tenant.tenantId, branding as Branding);
       expect(await failure(call)).toBe('INVALID_BRANDING');
     });
     it('TENANT_NOT_FOUND', async () => {
-      expect(await failure(pa().branding_set(uuid(), {}))).toBe('TENANT_NOT_FOUND');
+      expect(await failure(pa('admin').branding_set(uuid(), {}))).toBe('TENANT_NOT_FOUND');
+    });
+    it('erp_client gets 42501 and the branding stays as it was', async () => {
+      const { tenantId, host } = fx.tenant;
+      const was = (await pa().resolve_host(host))?.branding;
+      const call = pa().branding_set(tenantId, { colors: { primary: '#abcdef' } });
+      expect(await sqlState(call)).toBe(DENIED);
+      expect((await pa().resolve_host(host))?.branding).toEqual(was);
     });
   });
 
@@ -658,7 +666,7 @@ describe('platform_api (§3, R30)', () => {
     ];
     beforeAll(async () => {
       const { tenantId, owner } = fx.b;
-      await pa().branding_set(tenantId, { colors: { primary: '#000000' } });
+      await pa('admin').branding_set(tenantId, { colors: { primary: '#000000' } });
       await pa().billing_set_past_due(tenantId, ago(1));
       await pa().usage_add(use(tenantId, 5));
       await pa().handoff_create(owner, tenantId);
@@ -675,7 +683,17 @@ describe('platform_api (§3, R30)', () => {
       ['billing_set_past_due', (a) => pa().billing_set_past_due(a.tenantId, ago(1))],
       ['handoff_create', (a) => pa().handoff_create(a.owner, a.tenantId)],
       ['handoff_redeem', redeem],
-      ['branding_set', (a) => pa().branding_set(a.tenantId, { colors: { primary: '#ffffff' } })],
+      // granted to erp_admin only: the client role is refused (nothing of B is answered or changed)
+      [
+        'branding_set (erp_client gets 42501)',
+        async (a) => {
+          const state = await sqlState(
+            pa().branding_set(a.tenantId, { colors: { primary: '#ffffff' } }),
+          );
+          expect(state).toBe(DENIED);
+          return state;
+        },
+      ],
       ['usage_add', (a) => pa().usage_add(use(a.tenantId, 1))],
       ['funnel_track', (a) => pa().funnel_track(null, a.tenantId, 'workspace_first_opened')],
     ];

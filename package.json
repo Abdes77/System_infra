@@ -4,7 +4,7 @@
   "type": "module",
   "packageManager": "pnpm@10.28.0",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.12"
   },
   "scripts": {
     "verify": "node tools/verify.mjs",
@@ -19,6 +19,9 @@
     "db:setup": "node tools/db/setup.mjs",
     "db:migrate": "tsx packages/db/src/migrate.ts",
     "db:online": "tsx packages/db/src/online.ts",
+    "secrets:key": "node tools/secrets/key.mjs",
+    "fx:load": "tsx tools/fx/load.ts",
+    "jobs:rebuild": "tsx tools/jobs/rebuild.ts",
     "isolation:probe": "tsx tools/isolation/probe.mjs",
     "build": "turbo run build",
     "check:licences": "node tools/checks/licences.mjs",
@@ -46,10 +49,12 @@
     "kpi:k5": "node tools/kpi/k5.mjs",
     "kpi:k6": "node tools/kpi/k6.mjs",
     "kpi:k7": "node tools/kpi/k7.mjs",
+    "kpi:jobs": "node tools/kpi/jobs.mjs",
     "kpi:fleet": "node tools/kpi/fleet.mjs",
     "kpi:device": "node tools/kpi/device.mjs",
     "seed:templates": "tsx tools/seed/templates.mjs",
     "seed:platform": "tsx tools/seed/platform.mjs",
+    "staff:owner": "tsx tools/staff/owner.mjs",
     "perf:seed": "tsx tools/perf/seed.ts",
     "perf:fleet-seed": "tsx tools/perf/fleet-seed.ts",
     "rehearse:upgrade": "node tools/rehearse/upgrade.mjs",
@@ -63,7 +68,10 @@
     "i18n:test-language": "tsx packages/i18n/scripts/test-language.ts",
     "test:live": "node tools/test/live.mjs",
     "seed": "tsx tools/seed/index.mjs",
+    "credits:run": "tsx tools/credits/run.mjs",
     "dev:stack": "node tools/dev/stack.mjs",
+    "worker": "node --import tsx apps/worker/src/main.ts",
+    "worker:staff": "node --import tsx apps/admin/server/worker.ts",
     "print:renderer": "node tools/print/renderer.mjs",
     "print:samples": "tsx tools/print/samples.mjs",
     "test:e2e": "playwright test --trace off",

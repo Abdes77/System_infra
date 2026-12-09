@@ -2,9 +2,19 @@
 // draft operations as pure functions, then the tenant store: versions, the one draft and its
 // `draft_rev`, publish, rollback, the rebase of an open draft, and one audit row and one event per
 // write. Template versions are fixtures written with raw SQL (helpers.ts), not the template store.
+// Storage 2 stores an edit of a template object as a patch entry (§6.2, §3.2, §7.8; T04S15): the
+// last part reads the stored entries and shows that the draft view and the API see whole bodies.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { countOrCode, DENIED, inTenant } from '../../../db/test/contract/support.ts';
-import { applyOps, type ConfigDoc, type DraftOp, rebaseDraft } from '../../src/index.ts';
+import {
+  applyOps,
+  type ConfigDoc,
+  type DraftOp,
+  diffBody,
+  effectiveConfig,
+  type ObjectBody,
+  rebaseDraft,
+} from '../../src/index.ts';
 import {
   applyDraftOps,
   commitVersion,
@@ -12,6 +22,7 @@ import {
   discardDraft,
   getDraft,
   getPublished,
+  getStoredDraft,
   listVersions,
   publish,
   rollback,
@@ -139,8 +150,11 @@ describe('applyOps (§6)', () => {
   });
 });
 
-/** The store functions on one tenant: the user writes the draft, staff write versions. */
-function storeOf(t: Tenant) {
+/**
+ * The store functions on one tenant: the user writes the draft, staff write versions. A tenant
+ * provisioned here starts in `storage`.
+ */
+function storeOf(t: Tenant, storage: 1 | 2) {
   const withNote = (note?: string) => (note === undefined ? {} : { note });
   return {
     apply: (expectedRev: number, ...ops: DraftOp[]) =>
@@ -153,7 +167,7 @@ function storeOf(t: Tenant) {
     /** An upgrade from version 1 to crm v2 unless `patch` says otherwise. */
     commit: (patch: Record<string, unknown> = {}) =>
       commitVersion(t.db, staffActor, {
-        ...{ source: 'upgrade', expectedVersion: 1, pins: [P2], doc: customized() },
+        ...{ source: 'upgrade', expectedVersion: 1, pins: [P2], doc: customized(), storage },
         ...patch,
       } as never),
     draft: async () => (await getDraft(t.db)) as DraftView,
@@ -178,13 +192,15 @@ const wrote = (action: string, by: 'user' | 'staff', detail: unknown, payload: u
 const at = (n: string) => `objects.${id(n)}`;
 const created = { createdAt: expect.stringMatching(ISO_UTC) };
 
-describe('the tenant store (§7, §8.1)', () => {
+// The store part runs once per storage (1 whole documents, 2 rows per object), with the same
+// cases and the same expected results.
+describe.each([1, 2] as const)('the tenant store (§7, §8.1), storage %i', (storage) => {
   beforeAll(() => publishFixtures('crm-template-v1', 'crm-template-v2'));
   afterAll(() => purgeTenants());
 
   it('before the first version there is nothing to read or change (§7.10 to §7.14, §7.16)', async () => {
-    const t = await tenantWith(null);
-    const s = storeOf(t);
+    const t = await tenantWith(null, undefined, storage);
+    const s = storeOf(t, storage);
     expect([await s.published(), await getDraft(t.db), await s.versions()]).toEqual([
       null,
       null,
@@ -197,8 +213,8 @@ describe('the tenant store (§7, §8.1)', () => {
   });
 
   it('provision writes version 1 and the state, one audit row and the event (§7.16, §7.3, R15, R33)', async () => {
-    const t = await tenantWith(null);
-    const s = storeOf(t);
+    const t = await tenantWith(null, undefined, storage);
+    const s = storeOf(t, storage);
     const before = await s.trace();
     const v1 = await s.commit({
       source: 'provision',
@@ -214,10 +230,16 @@ describe('the tenant store (§7, §8.1)', () => {
       createdBy: null,
       ...created,
     });
-    expect(await s.published()).toEqual({ ...v1, doc: customized() });
+    expect(await s.published()).toEqual({ ...v1, doc: { ...customized(), schemaVersion: 2 } });
     expect(await s.versions()).toEqual([v1]);
     expect(await s.draft()).toEqual({
-      ...{ open: false, baseVersion: 1, pins: [P1], doc: customized(), rev: 0 },
+      ...{
+        open: false,
+        baseVersion: 1,
+        pins: [P1],
+        doc: { ...customized(), schemaVersion: 2 },
+        rev: 0,
+      },
       ...{ updatedBy: null, updatedAt: null, issues: [] },
     });
     expect(await s.added(before)).toEqual(
@@ -231,8 +253,8 @@ describe('the tenant store (§7, §8.1)', () => {
   });
 
   it('commitVersion refuses, in order, and leaves no trace (§7.16, §4.5)', async () => {
-    const t = await tenantWith(customized());
-    const s = storeOf(t);
+    const t = await tenantWith(customized(), undefined, storage);
+    const s = storeOf(t, storage);
     const before = await s.trace();
     const own = { id: id('a09'), kind: 'field', key: 'budget', rev: 1, body: fieldBody() };
     // biome-ignore format: a case table, one case per line
@@ -252,8 +274,8 @@ describe('the tenant store (§7, §8.1)', () => {
   });
 
   it('draft operations, draft_rev conflicts and discard; an unsound draft is kept (§7.4, §7.11 to §7.13, §4.5)', async () => {
-    const t = await tenantWith(customized());
-    const s = storeOf(t);
+    const t = await tenantWith(customized(), undefined, storage);
+    const s = storeOf(t, storage);
     let before = await s.trace();
     const v = await s.apply(0, add('a05'), op('update', '206', notes('Memo')));
     expect(v).toMatchObject({
@@ -286,7 +308,13 @@ describe('the tenant store (§7, §8.1)', () => {
     await refuses(() => s.publish(1, 2), invalid([at('304'), 'missing_ref']));
     before = await s.trace();
     expect(await s.discard(2)).toEqual({
-      ...{ open: false, baseVersion: 1, pins: [P1], doc: customized(), rev: 3 },
+      ...{
+        open: false,
+        baseVersion: 1,
+        pins: [P1],
+        doc: { ...customized(), schemaVersion: 2 },
+        rev: 3,
+      },
       ...{ updatedBy: null, updatedAt: null, issues: [] },
     });
     expect(await s.added(before)).toEqual(
@@ -297,8 +325,8 @@ describe('the tenant store (§7, §8.1)', () => {
   });
 
   it('publish writes an immutable version, keeps the pins and closes the draft (§7.14, §7.5, §7.1, R15, R16)', async () => {
-    const t = await tenantWith(customized());
-    const s = storeOf(t);
+    const t = await tenantWith(customized(), undefined, storage);
+    const s = storeOf(t, storage);
     const [v1] = await s.versions();
     const draft = await s.apply(0, add('a05'));
     const before = await s.trace();
@@ -339,8 +367,8 @@ describe('the tenant store (§7, §8.1)', () => {
   });
 
   it('an upgrade and a rollback rebase the open draft; publish from the old base is refused (§7.7, §7.15, §7.6, §7.5, R15, R17)', async () => {
-    const t = await tenantWith(customized());
-    const s = storeOf(t);
+    const t = await tenantWith(customized(), undefined, storage);
+    const s = storeOf(t, storage);
     await s.apply(0, add('a06'));
     let before = await s.trace();
     expect(await s.commit()).toMatchObject({
@@ -370,7 +398,7 @@ describe('the tenant store (§7, §8.1)', () => {
       createdBy: null,
       ...created,
     });
-    expect(await s.published()).toEqual({ ...v3, doc: customized() });
+    expect(await s.published()).toEqual({ ...v3, doc: { ...customized(), schemaVersion: 2 } });
     const draft = await s.draft();
     expect(draft).toMatchObject({ open: true, baseVersion: 3, pins: [P1], rev: 3, issues: [] });
     expect(draft.doc.objects.map((o) => o.id)).toEqual(['301', '402', 'a01', 'a06'].map(id));
@@ -394,12 +422,133 @@ describe('the tenant store (§7, §8.1)', () => {
   });
 
   it('nothing but getDraft shows a draft (§8.1, §7.10, R15)', async () => {
-    const t = await tenantWith(customized());
-    const s = storeOf(t);
+    const t = await tenantWith(customized(), undefined, storage);
+    const s = storeOf(t, storage);
     const published = [await s.published(), await s.versions()];
     await s.apply(0, add('a05'), op('remove', '402'));
     expect([await s.published(), await s.versions()]).toEqual(published);
     expect(JSON.stringify(published)).not.toContain(id('a05'));
     expect(JSON.stringify(await s.draft())).toContain(id('a05'));
+  });
+});
+
+// Storage 2 (§6.2, §3.2, §3.3, §7.8): an update of a template object is stored as a patch entry,
+// only the units the tenant changed; what the store answers with is the whole body. Storage 1
+// stores whole bodies, as the cases above show for both storages.
+describe('patches in storage 2 (§6.2, §3.2, §7.8)', () => {
+  beforeAll(() => publishFixtures('crm-template-v1', 'crm-template-v2'));
+  afterAll(() => purgeTenants());
+  const template = (n: string, name = 'crm-template-v1') =>
+    entry(docOf(name), n) as { rev: number; body: ObjectBody };
+  /** The entry of the open draft as the store holds it. */
+  const stored = async (t: Tenant, n: string) =>
+    entry((await getStoredDraft(t.db)) as ConfigDoc, n) ?? null;
+  /** The page deal_list with the label of its button changed by the tenant. */
+  const relabelled = (name = 'crm-template-v1') => {
+    const body = structuredClone(template('402', name).body) as {
+      root: { children: { settings: Record<string, unknown> }[] };
+    };
+    (body.root.children[1] as { settings: Record<string, unknown> }).settings.label = {
+      en: 'Add deal',
+    };
+    return body;
+  };
+  const LABEL_PATCH = {
+    nodes: { [id('613')]: { settings: { v: 1, set: { label: { en: 'Add deal' } } } } },
+  };
+
+  it('an update of a template object stores a patch; the draft view shows the whole body, as storage 1 does', async () => {
+    const t = await tenantWith(customized(), undefined, 2);
+    const s = storeOf(t, 2);
+    const v = await s.apply(0, op('update', '206', notes('Memo')));
+    expect(await stored(t, '206')).toEqual({
+      ...{ id: id('206'), kind: 'field', key: 'notes', rev: 1, base },
+      patch: { set: { '/name/en': 'Memo' }, unset: ['/name/de'] },
+    });
+    const whole = { id: id('206'), kind: 'field', key: 'notes', rev: 1, base, body: notes('Memo') };
+    expect(entry(v.doc, '206')).toEqual(whole);
+    expect(await s.draft()).toEqual(v);
+    const one = await tenantWith(customized(), undefined, 1);
+    const v1 = await storeOf(one, 1).apply(0, op('update', '206', notes('Memo')));
+    expect(v1.doc).toEqual(v.doc);
+    expect(await getStoredDraft(one.db)).toEqual(v1.doc);
+  });
+
+  it('a legacy body override becomes a patch at its next update (§6.2)', async () => {
+    const t = await tenantWith(customized(), undefined, 2);
+    const s = storeOf(t, 2);
+    const legacy = entry(customized(), '402') as { body: Record<string, unknown> };
+    expect(await getStoredDraft(t.db)).toBeNull();
+    const published = (await s.published())?.doc as ConfigDoc;
+    expect(entry(published, '402')).toEqual(entry(customized(), '402'));
+    const mine = { ...legacy.body, title: { en: 'Mine' } };
+    const v = await s.apply(0, op('update', '402', mine));
+    const patch = diffBody('page', template('402').body, mine as ObjectBody);
+    expect(patch).not.toBeNull();
+    expect(await stored(t, '402')).toEqual({
+      ...{ id: id('402'), kind: 'page', key: 'deal_list', rev: 2, base },
+      patch,
+    });
+    expect(entry(v.doc, '402')).toEqual({ ...entry(customized(), '402'), rev: 2, body: mine });
+  });
+
+  it('an update back to the body below deletes the entry: the object follows the template again (§6.2)', async () => {
+    const t = await tenantWith(customized(), undefined, 2);
+    const s = storeOf(t, 2);
+    await s.apply(0, op('update', '206', notes('Memo')));
+    const v = await s.apply(
+      1,
+      op('update', '206', template('206').body),
+      op('update', '402', template('402').body),
+    );
+    expect([await stored(t, '206'), await stored(t, '402')]).toEqual([null, null]);
+    expect(v.doc.objects.map((o) => o.id)).toEqual(['301', 'a01'].map(id));
+    expect(v.issues).toEqual([]);
+  });
+
+  it('a published patch resolves to the edited body (§3.2, §7.14)', async () => {
+    const t = await tenantWith(customized(), undefined, 2);
+    const s = storeOf(t, 2);
+    await s.apply(0, op('update', '206', notes('Memo')));
+    await s.publish(1, 1);
+    const published = await s.published();
+    const stored206 = entry(published?.doc as ConfigDoc, '206') as Record<string, unknown>;
+    expect(stored206).toMatchObject({ base, patch: { set: { '/name/en': 'Memo' } } });
+    expect('body' in stored206).toBe(false);
+    const stack = { layers: [layerOf('crm-template-v1')], doc: published?.doc };
+    const live = effectiveConfig(stack).objects.find((o) => o.id === id('206'));
+    expect(live?.body).toEqual(notes('Memo'));
+    const closed = await s.draft();
+    expect(closed).toMatchObject({ open: false, baseVersion: 2, issues: [] });
+    expect(entry(closed.doc, '206')).toMatchObject({ body: notes('Memo') });
+  });
+
+  it("a draft's touched patch is rebased when the pins change: on an upgrade and on a rollback (§7.7, §7.8)", async () => {
+    const t = await tenantWith(docOf('tenant-empty'), undefined, 2);
+    const s = storeOf(t, 2);
+    await s.apply(0, op('update', '402', relabelled()));
+    expect(await stored(t, '402')).toEqual({
+      ...{ id: id('402'), kind: 'page', key: 'deal_list', rev: 1, base },
+      patch: LABEL_PATCH,
+    });
+    await s.commit({ doc: docOf('tenant-empty') });
+    expect(await stored(t, '402')).toEqual({
+      ...{ id: id('402'), kind: 'page', key: 'deal_list', rev: 1 },
+      ...{ base: { layer: CRM, rev: 2 }, patch: LABEL_PATCH },
+    });
+    const upgraded = await s.draft();
+    expect(upgraded).toMatchObject({ open: true, baseVersion: 2, pins: [P2], rev: 2, issues: [] });
+    expect(entry(upgraded.doc, '402')).toMatchObject({ body: relabelled('crm-template-v2') });
+    await s.rollback(1);
+    expect(await stored(t, '402')).toEqual({
+      ...{ id: id('402'), kind: 'page', key: 'deal_list', rev: 1, base },
+      patch: LABEL_PATCH,
+    });
+    const back = await s.draft();
+    expect(back).toMatchObject({ open: true, baseVersion: 3, pins: [P1], rev: 3, issues: [] });
+    expect(entry(back.doc, '402')).toMatchObject({ body: relabelled() });
+    await s.publish(3, 3);
+    const published = (await s.published())?.doc as ConfigDoc;
+    expect(entry(published, '402')).toMatchObject({ base, patch: LABEL_PATCH });
   });
 });

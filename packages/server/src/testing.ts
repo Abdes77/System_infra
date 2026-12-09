@@ -25,7 +25,7 @@ export interface SeedTenantInput {
 export interface SeededTenant {
   tenantId: string;
   subdomain: string;
-  /** `<subdomain>.<APP_DOMAIN>`. */
+  /** `<subdomain>.<TENANT_DOMAIN>` (else `APP_DOMAIN`). */
   host: string;
   /** User id by email address. */
   users: Record<string, string>;
@@ -55,7 +55,8 @@ export interface TestApp {
 }
 
 /** The staff feature `admin.core` and the tenant entitlement `staff` belong to no test plan. */
-// A test plan is small on purpose: the product's plan `standard` has the six extras (`editor.visual`, `records.csv`, `records.pdf`, `ai.chat`, `domains.custom`, `records.search`), a helper plan does not.
+// A test plan is small on purpose: the product's plan `standard` has the six extras (`editor.visual`, `records.csv`, `records.pdf`, `ai.chat`, `domains.custom`, `records.search`), a helper plan does not; nor does it have `org.units`, which no plan has.
+// A feature added later starts off, so a test plan does not have it (`calendar.view`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `connectors.*`, `device.copy`).
 const TENANT_FEATURES = FEATURE_KEYS.filter(
   (key) =>
     key !== 'admin.core' &&
@@ -65,14 +66,28 @@ const TENANT_FEATURES = FEATURE_KEYS.filter(
     key !== 'ai.chat' &&
     key !== 'domains.custom' &&
     key !== 'records.search' &&
+    key !== 'builder.role_preview' &&
+    key !== 'builder.role_apps' &&
+    key !== 'builder.theme' &&
+    key !== 'calendar.view' &&
     key !== 'device.copy' &&
-    key !== 'staff',
+    key !== 'staff' &&
+    !key.startsWith('connectors.') &&
+    key !== 'org.units',
 );
 
-/** The plan, created with every current tenant feature key when it is missing. */
+/**
+ * The plan, created with every current tenant feature key when it is missing. A plan row with no
+ * feature at all counts as missing too: on a fresh database another test file may have inserted
+ * the bare row first (`insert into platform.plans ... on conflict do nothing`), and a tenant on it
+ * would have no feature (every procedure 404). A plan with features of its own keeps them.
+ */
 async function ensurePlan(plan: string): Promise<void> {
   await withConn('migrator', 'platform', async (c) => {
-    const [found] = await c.query('select 1 from platform.plans where key = $1', [plan]);
+    const [found] = await c.query(
+      'select 1 from platform.plan_features where plan_key = $1 limit 1',
+      [plan],
+    );
     if (found) return;
     await c.query('begin');
     try {

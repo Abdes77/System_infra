@@ -1,6 +1,6 @@
 // Routes (docs/ARCHITECTURE.md section 9). On a workspace address: `/login`, `/accept-invitation`
 // (the link of an invitation email), then the authenticated layout with `/`, `/p/<pageId>`,
-// `/builder`, `/settings/members`, `/settings/domain`, `/settings/device` and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
+// `/builder`, `/settings/members`, `/settings/staff-access`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/connections` (its own lazy chunk), `/settings/device` and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
 import { PageView } from '@erp/runtime';
 import {
   createRootRoute,
@@ -15,13 +15,17 @@ import { isAppHost } from './host';
 import { BillingPage } from './views/billing/billing';
 import { BuilderPage } from './views/builder';
 import { ErrorView } from './views/error';
+import { Home } from './views/home';
 import { LoginPage } from './views/login';
 import { NotFound } from './views/not-found';
 import { TenantPicker } from './views/picker';
 import { Root } from './views/root';
 import { AcceptInvitationPage } from './views/settings/accept-invitation';
 import { DevicePage } from './views/settings/device';
-import { TenantShell, Welcome } from './views/shell';
+import { orgDeps } from './views/settings/org-deps';
+import { OrganisationRoute } from './views/settings/org-pages';
+import { StaffAccessPage } from './views/settings/staff-access';
+import { TenantShell } from './views/shell';
 import { SignupDonePage } from './views/signup/done';
 import { SignupPage } from './views/signup/signup';
 
@@ -35,6 +39,11 @@ const DomainPage = lazy(async () => ({
   default: (await import('./views/settings/domain')).DomainPage,
 }));
 
+// The groups page is its own chunk; it checks the feature and `manageMembers` itself.
+const LazyGroups = lazy(async () => ({
+  default: (await import('./views/settings/groups')).GroupsPage,
+}));
+
 /** Resolves to true when a session exists; false for "not signed in"; any other error is thrown. */
 async function hasSession(): Promise<boolean> {
   try {
@@ -46,6 +55,11 @@ async function hasSession(): Promise<boolean> {
     throw error;
   }
 }
+
+// The Connections page is its own chunk, so the shell does not grow (K6).
+const ConnectionsPage = lazy(async () => ({
+  default: (await import('./views/settings/connections')).ConnectionsPage,
+}));
 
 const rootRoute = createRootRoute({ component: Root });
 
@@ -81,7 +95,7 @@ const authRoute = createRoute({
 const indexRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/',
-  component: () => (isAppHost() ? <TenantPicker /> : <Welcome />),
+  component: () => (isAppHost() ? <TenantPicker /> : <Home />),
 });
 
 const pageRoute = createRoute({
@@ -110,6 +124,31 @@ const membersRoute = createRoute({
     ),
 });
 
+const staffAccessRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/settings/staff-access',
+  component: () => (isAppHost() ? <NotFound /> : <StaffAccessPage />),
+});
+
+const organisationRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/settings/organisation',
+  component: () => (isAppHost() ? <NotFound /> : <OrganisationRoute />),
+});
+
+const groupsRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/settings/groups',
+  component: () =>
+    isAppHost() ? (
+      <NotFound />
+    ) : (
+      <Suspense fallback={null}>
+        <LazyGroups deps={orgDeps} />
+      </Suspense>
+    ),
+});
+
 const domainRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/settings/domain',
@@ -127,6 +166,19 @@ const deviceRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/settings/device',
   component: () => (isAppHost() ? <NotFound /> : <DevicePage />),
+});
+
+const connectionsRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/settings/connections',
+  component: () =>
+    isAppHost() ? (
+      <NotFound />
+    ) : (
+      <Suspense fallback={null}>
+        <ConnectionsPage />
+      </Suspense>
+    ),
 });
 
 const billingRoute = createRoute({
@@ -185,7 +237,11 @@ export const router = createRouter({
       pageRoute,
       builderRoute,
       membersRoute,
+      staffAccessRoute,
+      organisationRoute,
+      groupsRoute,
       domainRoute,
+      connectionsRoute,
       deviceRoute,
       billingRoute,
     ]),

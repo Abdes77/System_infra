@@ -1,11 +1,11 @@
 // The walking skeleton, end to end: hostname to tenant, emailed code to session, resolved
 // configuration to navigation, and records through the API with the rights of the role.
 import { expect, type Page, test } from '@playwright/test';
-import { call, signIn } from './helpers';
+import { call, signIn, tenantHost } from './helpers';
 import { signInOnPage } from './ui';
 
-const ACME = 'acme.localhost:3000';
-const GALLERY = 'gallery.localhost:3000';
+const ACME = tenantHost('acme');
+const GALLERY = tenantHost('gallery');
 
 // Ids of the CRM template (templates/crm/objects): record types and the deal's amount field.
 const COMPANY = '0190f200-0000-7000-8000-000000000101';
@@ -105,8 +105,8 @@ test('acme: viewer gets the deals without the amount field', async ({ page }) =>
 
 test('a signed-in globex user calling the API on acme gets 403', async ({ page }) => {
   // Signed in on globex, the user works there.
-  await signIn(page, 'sales@globex.test', 'globex.localhost:3000');
-  expect((await call(page, 'globex.localhost:3000', 'me.get')).status).toBe(200);
+  await signIn(page, 'sales@globex.test', tenantHost('globex'));
+  expect((await call(page, tenantHost('globex'), 'me.get')).status).toBe(200);
 
   // Signed in on acme's host as well: the session is acme's, the membership is not.
   await signIn(page, 'sales@globex.test', ACME);

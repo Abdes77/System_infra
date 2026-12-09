@@ -18,7 +18,10 @@ type Migration = (doc: Document) => Document;
  * adds its entry and turns the former current entry into the real step (§11.4).
  */
 const MIGRATIONS: Record<number, Migration> = {
+  // Format 2 only adds optional members, the kind `theme` and the action `openModal` (design
+  // part 4, 2.2): a format-1 document is a format-2 document; the loop sets `schemaVersion`.
   1: (doc) => doc,
+  2: (doc) => doc,
 };
 
 const refuse = (code: ConfigIssue['code']): ConfigFormatError =>

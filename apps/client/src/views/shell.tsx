@@ -11,6 +11,8 @@ import { api, brandingQuery, configQuery, meQuery, queryClient, signOut } from '
 import { refreshAfterStart, useDeviceBoot } from '../device';
 import { LockedLayout } from './billing/billing';
 import { BillingAlert } from './billing/billing-alert';
+import { ReadOnlyBanner } from './billing/read-only-banner';
+import { canOpenBuilder } from './builder-access';
 import { showSwitch } from './login';
 import { SearchBox } from './search';
 import { SupportBanner } from './support-banner';
@@ -23,7 +25,7 @@ registerStandardBlocks(registry);
 const ME_POLL_MS = 30_000;
 
 export function TenantShell() {
-  const { t } = useTranslation(['shell', 'auth', 'device']);
+  const { t } = useTranslation(['shell', 'auth', 'connectors', 'device']);
   const router = useRouter();
   // After the first render, what was seeded from the copy is read again once in the background.
   useEffect(() => refreshAfterStart(), []);
@@ -45,6 +47,17 @@ export function TenantShell() {
     }
     seenVersion.current = permissionsVersion;
   }, [permissionsVersion]);
+  // The same for the non-payment stage: in `restricted` the server sends the configuration as
+  // read-only, so the save buttons go (and come back when paid) within a poll.
+  const stage = me.data?.stage;
+  const seenStage = useRef(stage);
+  useEffect(() => {
+    if (stage === undefined) return;
+    if (seenStage.current !== undefined && seenStage.current !== stage) {
+      void queryClient.invalidateQueries({ queryKey: configQuery().queryKey });
+    }
+    seenStage.current = stage;
+  }, [stage]);
   const branding = useQuery({ ...brandingQuery(), enabled: open });
   const href = useRouterState({ select: (s) => s.location.href });
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -78,6 +91,7 @@ export function TenantShell() {
     return (
       <LockedLayout
         name={me.data.tenant.name}
+        headerStart={<LanguageSwitch appEnv={showSwitch} />}
         signOutLabel={t('auth:signOut')}
         onSignedOut={() => void router.navigate({ to: '/login' })}
       >
@@ -112,7 +126,7 @@ export function TenantShell() {
         }
         user={{ name: me.data.user.name || me.data.user.email, email: me.data.user.email }}
         userMenu={[
-          ...(me.data.features.includes('builder') && me.data.grants.customize === true
+          ...(me.data.features.includes('builder') && canOpenBuilder(me.data.grants)
             ? [
                 {
                   key: 'builder',
@@ -130,12 +144,35 @@ export function TenantShell() {
                 },
               ]
             : []),
+          ...(me.data.features.includes('org.units') && me.data.grants.manageMembers === true
+            ? [
+                {
+                  key: 'organisation',
+                  label: t('shell:organisation.menu'),
+                  onSelect: () => router.navigate({ to: '/settings/organisation' }),
+                },
+                {
+                  key: 'groups',
+                  label: t('shell:userGroups.menu'),
+                  onSelect: () => router.navigate({ to: '/settings/groups' }),
+                },
+              ]
+            : []),
           ...(me.data.features.includes('domains.custom') && me.data.grants.customize === true
             ? [
                 {
                   key: 'domain',
                   label: t('shell:domain.menu'),
                   onSelect: () => router.navigate({ to: '/settings/domain' }),
+                },
+              ]
+            : []),
+          ...(me.data.features.includes('connectors.core') && me.data.grants.customize === true
+            ? [
+                {
+                  key: 'connections',
+                  label: t('connectors:menu'),
+                  onSelect: () => router.navigate({ to: '/settings/connections' }),
                 },
               ]
             : []),
@@ -165,7 +202,10 @@ export function TenantShell() {
         }
       >
         {supportBanner}
-        {me.data.billingAlert && pathname !== '/billing' ? (
+        {me.data.stage === 'restricted' ? (
+          <ReadOnlyBanner shutAt={me.data.shutAt ?? null} onBillingPage={pathname === '/billing'} />
+        ) : null}
+        {me.data.billingAlert && me.data.stage !== 'restricted' && pathname !== '/billing' ? (
           <BillingAlert alert={me.data.billingAlert} />
         ) : null}
         <Outlet />

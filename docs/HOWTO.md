@@ -32,6 +32,67 @@ Add `{ key, description }` to `FEATURES` in `packages/config/src/features.ts`, t
 from a block or procedure. A new key starts off: no plan has it until you give it one in the
 admin app (plans, or an override per customer). `pnpm check` runs `feature-keys`.
 
+## Add an org unit kind
+
+Add one entry to `ORG_UNIT_KINDS` in `packages/permissions/src/org.ts` (`@erp/api-contract`
+re-exports it). Add the same entry to the second written copy of the list in
+`apps/client/src/views/settings/organisation.tsx` (kept there for the shell size, K6; `tsc`
+refuses it until both lists match). Add a label under the key `organisation.kinds.<kind>` in
+`packages/i18n/locales/en.json` and run `pnpm i18n:test-language`. There is no migration: kinds
+are checked in code, and the procedures accept the new kind at once. Run `pnpm verify`.
+
+## Add a limit key
+
+A fair-use number of a tenant (part 4's four are `config.objects`, `config.rolesPerItem`,
+`config.pageNodes`, `config.navDepth`):
+
+1. Add the member, its default and its key in `packages/config/src/limits.ts` (`ConfigLimits`,
+   `DEFAULT_CONFIG_LIMITS`, `CONFIG_LIMIT_KEYS`), or in a file beside it for another package.
+   The key starts with the subject of the work group.
+2. Read it only through `ctx.limits` (`configLimitsOf(ctx.limits)`) where the tenant writes,
+   never when a stored document is read, so nothing already stored is refused. Refuse with
+   `VALIDATION` `too_large` and name the key in the message.
+3. Add it to the list of `apps/admin/src/views/tenants/plan.tsx`, so the plan tab shows it with
+   its default; staff raise it per tenant with the override (`overrides.setLimit`).
+4. Test the default, a raised override and the refusal (`packages/config/test/limits.test.ts`).
+
+## Add a builder grant
+
+A grant is a permission of the builder held through a role.
+
+1. Add the key to `GRANT_KEYS` in `packages/permissions/src/contract.ts` (an edit grant also to
+   `CONFIG_EDIT_GRANT_KEYS`, so that `customize` implies it in `grantsOf`). The grant lists
+   of the merge (`packages/config/src/merge.ts`) and the builder (re-exported by
+   `@erp/config`) follow.
+2. Give each object kind it opens to it in the kind table of `builder.draftApply`
+   (`grantOfKind`, `packages/server/src/procedures/builder.ts`), and name it in the `grant` of
+   the procedures it opens (`packages/api-contract/src/contract/builder.ts`).
+3. Give the builder section its grant (`packages/builder/src/sections.ts`) and the roles editor
+   its label and hint (`builder:roles.grant.<key with dots as underscores>` in every catalog
+   file).
+4. Change `docs/contracts/permissions.md` §1.2 and every frozen test that compares a whole
+   grants object, with their record lines in `docs/DECISIONS.md` (the form of
+   `docs/design/part-00.md`; `pnpm contract:record` writes them where it exists).
+5. Extend `packages/server/test/permissions/builder-grants.test.ts` (every procedure and every
+   operation kind against each grant). A grant is a permission change: it ships only after an
+   independent review by an agent that did not see the work (CLAUDE.md).
+
+## Change the theme's members
+
+The theme is one object of kind `theme` (configuration.md §2.9).
+
+1. Change the body in the format: `ThemeBody` in `packages/config/src/contract.ts`,
+   `themeBodySchema` in `packages/config/src/format/schema.ts` and in
+   `packages/api-contract/src/schemas/config.ts`; add or extend a fixture under
+   `packages/config/fixtures/v2/` (`tenant-theme-modal.json`) and record the frozen clause.
+   A member is optional, so stored themes keep opening.
+2. Give the member its unit in the unit table of the merge (`MEMBERS.theme` in
+   `packages/config/src/merge.ts`: `whole`, or `colors` for a map merged per key) and run
+   `pnpm test packages/config/test/merge-laws.test.ts`.
+3. Read it in `brandingOf` (`packages/server/src/branding.ts`), falling back to the stored
+   branding, and wherever it is shown (the manifest route, `install-meta.ts`).
+4. Edit it in the theme editor (`packages/builder/src/theme-editor/`), with catalog text.
+
 ## Add a migration
 
 Add the next numbered, additive `.sql` file under `packages/db/migrations/platform` or
@@ -48,6 +109,55 @@ resumable; use `forEachTenant(fn)` for each tenant's context. A number is never 
 part of the build uses its own block `<NN>00` to `<NN>99` (`autobuild/CHAIN.md`, rule 1). `0001`
 was the example and may be recorded in older databases; `pnpm db:online` leaves such a row alone.
 Run `pnpm db:online`; progress is kept in `meta.online_steps`. Release the migration first.
+CI never runs online steps: after the release that adds one, run `pnpm db:online` against the
+hosted database (`docs/RUNBOOK.md`, "Release a new build...").
+
+## Set `effect` on a new procedure
+
+Every procedure of `packages/api-contract` names an `effect` in its `meta`, beside `feature` and
+`scope`: `read` (answers without changing anything: lists, gets, search, export), `change`
+(writes tenant or platform data) or `spend` (costs money or quota, such as `ai.ask`). In the
+read-only stage of a workspace that has not paid (`restricted`, `docs/ARCHITECTURE.md` §12)
+`stageRefusal` in `packages/server/src/middleware/rpc.ts` lets only `read` through and answers
+`402 TENANT_READ_ONLY` to everything else; a procedure without `effect` counts as `change` and is
+refused there, and `packages/server/test/billing-stage/matrix.test.ts` fails on it. Mark a
+procedure `lockExempt` only when a shut workspace must still reach it (today `me` and `billing`).
+Add the new procedure's valid call to `packages/server/test/isolation-inputs/` as usual; the
+matrix then calls it in each of the four stages.
+
+## Add an auth function and key
+
+The client role holds nothing in schema `auth` (F-01); the sign-in library reaches it only through
+keyed functions (design part 1, sections 2.1 and 10). When the library needs a lookup or write it
+cannot do yet (a test fails with `AUTH_KEY_REQUIRED` or `AUTH_WRITE_NOT_ALLOWED`):
+
+1. Add a migration in your part's block with `platform_api.auth_<table>_<verb>`: `security
+   definer`, `set search_path = pg_catalog, auth, pg_temp`, owner `erp_migrator`, `revoke all ...
+   from public`, `grant execute` to `erp_client` and `erp_admin`. Follow the key rule of
+   migration `0100`: one key value (or an array of at most 200, else `AUTH_TOO_MANY_KEYS`), null
+   or empty matches nothing, lists ordered by `(created_at, id)` and paged at most 200, writes
+   limited to a writable column list (`AUTH_COLUMN_NOT_WRITABLE`), no dynamic SQL.
+2. Name the function and its key column in `AUTH_KEYS` of `packages/server/src/auth/keys.ts`;
+   `census.test.ts` requires `AUTH_KEYS` to list exactly the functions the migrations create.
+3. Add the function to `docs/contracts/tenancy.md` §1.3 and its `EXECUTE` line to
+   `packages/db/test/contract/client-role.allow.json`. Both are frozen: run `pnpm contract:record`,
+   write the record lines at the end of `docs/DECISIONS.md` and have the change independently
+   reviewed ("How to change a frozen contract"). Never grant a table of `auth` to `erp_client`.
+4. Add its valid call to `packages/server/test/isolation-inputs/platform-api.ts` and its verdict
+   to `SURFACE` in `packages/server/test/isolation/client-functions.test.ts` (with a row in
+   `docs/THREAT_MODEL.md` when it opens a new path).
+5. Run the server suites with `AUTH_CENSUS_FILE=$PWD/.tmp/census.jsonl` and merge the new lines
+   into `packages/server/test/auth/census.json`.
+
+## Build a workspace host
+
+Workspaces live under `TENANT_DOMAIN`, not `APP_DOMAIN`. Build a workspace's host as
+`` `${subdomain}.${tenantDomain()}` `` with `tenantDomain()` of `@erp/server`
+(`packages/server/src/domain.ts`; it falls back to `appDomain()` when `TENANT_DOMAIN` is unset),
+never from `APP_DOMAIN` and never by hand. `tenantDomain()` gives the name in lower case without a
+port (a URL adds scheme and port); `app.` and `admin.` stay on `appDomain()`. Locally
+`TENANT_DOMAIN` is `ws.localhost:<port>`; in browser tests use `tenantHost(name)` of
+`e2e/helpers.ts`. Emails to a tenant's admins go to `tenantAdmins(tenantId)`.
 
 ## Flag a field indexed
 
@@ -153,6 +263,32 @@ than `['pwa/**', 'perf/**']`, and a script that runs `playwright test` with `--r
    `e2e-gate:reviewed`) and on every pull request into `main` (job `verify` of the workflow). When the track closes, its reports move to
    `autobuild/archive/<track id>/reports/`; the check finds them in either place.
 
+## Add a connector
+
+A connector is one file in `packages/server/src/connectors/types/` that calls `defineConnector`
+(see `slack.ts` for a small one). Do these steps.
+
+1. Write the file: a `key`, a `feature`, `settings` and `secrets` (names and label keys), the
+   operations with `build` (returns method, URL and body; secrets only as `{{secret:<name>}}`),
+   `output`, and `test`. The host is fixed by the connector or by a setting that `policyFor` turns
+   into the exact host list; no host comes from a record or an input. OAuth is not supported.
+2. Add one line for it to `packages/server/src/connectors/types/index.ts`.
+3. Add its feature key in `packages/config/src/features.ts` (it starts off; see "Add a feature key").
+4. Add its texts to `packages/server/src/connectors/locales/en.json` in namespace `connectors`
+   (every label key the file names).
+5. Test it against `startTestServer` of `@erp/server/testing` with the gate's test egress, as
+   `packages/server/test/connectors/` does: one case for each operation, a refusal case, and a
+   check that no secret appears in the answer. Then run `pnpm verify`.
+
+## Call an outside system
+
+Server code reaches another host only through `egress()` of `packages/server/src/adapters/egress.ts`
+with a policy that names the exact hosts, and secrets travel as `{{secret:<name>}}` placeholders
+that the gate fills in after its checks. Never use `fetch`, `node:https` or any HTTP client in
+server code: check `egress-only` fails on them. A new vendor adapter at a fixed host that the
+platform itself chooses is an entry with a reason in `tools/checks/egress-allow.json`. Test with the
+fake (`FAKE_EGRESS_DIR`) or `setEgressForTests` under `APP_ENV=test`.
+
 ## Commands
 
 | Command | Does |
@@ -166,6 +302,7 @@ than `['pwa/**', 'perf/**']`, and a script that runs `playwright test` with `--r
 | `pnpm test:a11y` | only the accessibility scans |
 | `pnpm test:pwa`, `pnpm test:perf` | installable-app tests and navigation timing on a production build |
 | `pnpm db:setup`, `pnpm db:migrate`, `pnpm db:online`, `pnpm seed` | local roles and databases; migrations; online steps; templates, plans and a demo tenant |
+| `pnpm fx:load --history \| --replace <YYYY-MM-DD> [--allow-empty] [--target <t>]` | loads reference exchange rates older than the hourly job takes, or repairs one stored day, as the migrator (`docs/RUNBOOK.md`, "Exchange rates: the hourly fetch and repairs") |
 | `pnpm dev:stack [--target <t>] [--no-seed] [--client preview]` | both apps with their APIs on `*.localhost` and the Stripe stand-in |
 | `pnpm preview:client` | builds the client app for production and serves it |
 | `pnpm kpi:k1` to `pnpm kpi:k7`, `pnpm kpi` | one KPI reading each; all of them; exits 0 when it measured |
@@ -185,6 +322,8 @@ than `['pwa/**', 'perf/**']`, and a script that runs `playwright test` with `--r
 | `pnpm i18n:test-language`, `pnpm test:live <name>` | regenerates `ar-XB` from `en`; one live check |
 | `node tools/checks/findings.mjs --report [--write]` | checks `docs/BUILD_REPORT.md` against the findings file (summary line, rows, the checklist item of an open finding); `--write` rewrites the summary line, the wrong cells and the missing rows first |
 | `node tools/checks/findings.mjs --closed <step id>` | every finding of that step has `closedBy` naming a test file that contains its id |
+| `pnpm secrets:key [kid]` | prints one master key `<kid>:<base64>` for `TENANT_SECRETS_KEYS` (kid defaults to `k1`) |
+| `pnpm exec tsx tools/config/storage.ts --to-rows\|--to-patches\|--to-documents\|--check rows\|--check patches [--tenant <id>]` | moves one tenant's configuration between storage 1 and 2, converts its overrides to patches, or lists the tenants not done (part 4) |
 
 Browser suites share ports, the `erp_e2e` database and `apps/client/dist`: run them one at a
 time, never while `pnpm dev:stack --target e2e` runs. Stop every server you start.
@@ -247,6 +386,138 @@ track's branch, then run `pnpm verify`.
    `node tools/checks/findings.mjs --report --write`.
 5. Never keep both sides of these generated lines in a conflict: the commands above write them
    again.
+
+## Add a job
+
+A job is work that runs on the queue, in the job's own tenant, as the system actor (design:
+`docs/design/part-02.md`; what is built: `docs/ARCHITECTURE.md` section 20).
+
+1. Create `packages/server/src/jobs/<name>.ts`, as `invitation-email.ts` does. It calls
+   `defineJob({ name, queue, feature, handler })` from `@erp/jobs` inside an exported
+   `register…Job()` function that first asks `jobByName(name)`, so a second call changes nothing.
+   `name` is lower case (`a-z`, digits, `.`, `_`, `-`; a name starting `staff.` is a staff job
+   and belongs in `packages/server-admin/src/jobs/` on queue `staff`, never here). `queue` is
+   `interactive`, `automation`, `bulk` or `pdf`. `feature` is an existing feature key, written
+   as a string literal (a new key starts off: "Add a feature key").
+2. Write the handler to the rules: it gets only `ctx` (tenant id from the queue data, `ctx.db`,
+   `ctx.event`, `ctx.idempotencyKey`, `ctx.signal`) and reads the event again from the tenant;
+   a database effect goes through `ctx.commit(change)` (the audit row, the outbox row and "done"
+   in one transaction), never a plain write; an effect outside the database (an email) takes
+   `ctx.idempotencyKey`; it ends within 20 seconds and watches `ctx.signal`, and a longer job
+   does a slice and returns `{ again: { afterSeconds } }` with its own cursor in a row; it
+   throws to fail and puts no customer data in the error (the text of an error is not kept).
+3. List it in `registerServerJobs()` in `packages/server/src/jobs/index.ts`. To start it from
+   an event, call `onEvent('<topic>', job)` there or in your register function (see "React to an
+   event"); to start it from code, `enqueueJob(tx, '<name>', payload)` inside `Change.apply`.
+4. Write the test beside `packages/server/test/background/invitation-email.test.ts`: call
+   `registerServerJobs()`, write the event, and run `runJobsUntilIdle({ tenantIds })` of
+   `@erp/jobs/testing`; end with `closeJobsHarness()`.
+5. Add the isolation case. The rule of K1 is a case titled `tenant job <name>: …` for every
+   registered job. A job with its own case is added to `packages/server/test/isolation/jobs.test.ts`;
+   any other job gets an entry in `packages/server/test/isolation-jobs/<group>.ts` (see its
+   `README.md`: events of tenant A, the same events naming tenants B and C, what must not change).
+6. Prove it: `pnpm test packages/server/test/isolation/jobs.test.ts`, then `pnpm kpi:k1 --gate`
+   (its detail must say `tenant jobs covered <n> of <n>`) and `pnpm verify`.
+
+## React to an event
+
+An event is an outbox row that `commitChange` writes with its change. A job takes the events of
+one topic, or of a family `<prefix>.*`; each job of a topic is delivered the event once.
+
+1. Use `onEvent('<topic>', job)` after `defineJob` (from `@erp/jobs`; staff jobs take none). The
+   topic is exact (`records.created`) or ends in `.*`. For a short reaction that needs no job
+   of its own, add an entry to `outboxHandlers` in `packages/server/src/cron.ts` instead: the
+   key is the topic, the function gets `{ id, tenantId, topic, payload, attempts }`, and it runs
+   as the job `on.<key>` on queue `interactive`.
+2. The event is written with the change: put `events: [...]` in the `Change` (or `jobEvent` for
+   a named job, with `runAt` to delay it). Nothing is queued outside a write transaction.
+3. A new `on.<key>` job needs its isolation case: add the file
+   `packages/server/test/isolation-jobs/<group>.ts` named after the group of the key (`records.ts`
+   for `on.records.*`), keyed by the job's name, as the `README.md` there shows.
+4. Test with `runJobsUntilIdle` as in "Add a job". Prove it: `pnpm test
+   packages/server/test/isolation/jobs.test.ts`, `pnpm kpi:k1 --gate`, `pnpm verify`.
+
+## Add a schedule
+
+A schedule runs a job for every active tenant on a timer (the tenant must have the job's
+feature). The run has no event; `ctx.idempotencyKey` is `<job>:<tenant id>:<scheduled time>`.
+
+1. Define the job as in "Add a job", then in the same register function call
+   `defineSchedule({ name, job, everySeconds })`. `everySeconds` is 60 or more (a smaller number
+   is refused when it registers); the name is lower case like a job name; a staff job cannot be
+   scheduled.
+2. Give the job a slice of work it can do again: a worker may run it for a tenant whose last run
+   is still waiting only once (the queue keeps one waiting or running run per tenant), and a
+   missed time is not made up.
+3. The job is listed in `registerServerJobs()`; the workers and the stand-in write the schedule
+   into `jobs.schedules` and claim it; one process claims a due schedule.
+4. Test the handler as in "Add a job", and the schedule as `packages/jobs/test/schedules.test.ts`
+   does: `syncSchedules` and `runSchedules` on a scratch queue. Prove it: `pnpm test
+   packages/jobs/test/schedules.test.ts`, `pnpm kpi:k1 --gate`, `pnpm verify`.
+
+## How to add a definer function
+
+1. Prefer no definer function: it runs with the owner's rights for whoever may call it. When
+   one is needed, it goes in a new migration of your part's block ("Add a migration"), is
+   granted by name (`grant execute on function ... to erp_client, erp_admin`), takes arguments
+   named `p_<name>`, and schema-qualifies every table.
+2. Rule 1: `security definer set search_path = pg_catalog, <its schema>, pg_temp`, `pg_temp`
+   last and only there. Without it PostgreSQL searches the caller's temporary schema first.
+3. Rule 2: every type name carries its schema, in arguments, return types and the body, by its
+   catalog name (`pg_catalog.text`, `pg_catalog.int4`, `pg_catalog.int8`, `pg_catalog.bool`,
+   `pg_catalog.timestamptz`, `platform.signups`): after every `::`; in every plpgsql
+   declaration, one per line; in a column definition list; never `cast(...)`; never a type
+   before a string literal (`'1 day'::pg_catalog.interval`, not `interval '1 day'`); no
+   backslash in the body (`[[:digit:]]`, `[.]`). Text inside dynamic SQL counts. The other
+   forms the test refuses are listed at the top of `packages/db/test/security/definer-rules.ts`.
+4. The same two rules hold for a function that sets a `search_path` without being definer (a
+   helper a definer function calls, a trigger function).
+5. To change an existing function, add a migration with `create or replace function`, the
+   same signature and the grants repeated by name; never edit an applied file.
+6. A complete example:
+
+   ```sql
+   create or replace function platform_api.example_usage_total(
+     p_tenant_id pg_catalog.uuid,
+     p_day pg_catalog.date
+   ) returns pg_catalog.int8
+   language plpgsql
+   security definer
+   set search_path = pg_catalog, platform, pg_temp
+   as $$
+   declare
+     v_total pg_catalog.int8;
+   begin
+     select coalesce(sum(u.value), 0)::pg_catalog.int8
+       into v_total
+       from platform.usage_daily u
+      where u.tenant_id = p_tenant_id and u.day = p_day;
+     return v_total;
+   end;
+   $$;
+
+   revoke all on function platform_api.example_usage_total(pg_catalog.uuid, pg_catalog.date) from public;
+   grant execute on function platform_api.example_usage_total(pg_catalog.uuid, pg_catalog.date)
+     to erp_client, erp_admin;
+   ```
+
+7. Tests: `packages/db/test/security/definer-functions.test.ts` reads the catalog and needs no
+   entry. Give the function its arguments for the isolation suite: a `platform_api` function
+   the client may execute in `functions` of
+   `packages/server/test/isolation-inputs/platform-api.ts`, any other in `definers` of
+   `packages/server/test/isolation-inputs/definer-functions.ts`; without an entry the suite
+   fails. A test that needs temporary objects as an app role uses `withTempObjects` of
+   `@erp/db/testing`, in short sessions.
+8. Prove it: `pnpm db:migrate`, `pnpm test packages/db/test/security`, `pnpm kpi:k1 --gate`,
+   `pnpm verify`. A change to a function the client or the admin role may call needs an
+   independent review (`CLAUDE.md`).
+
+## Add a staff permission
+
+1. Add the name to `STAFF_PERMISSIONS` in `packages/api-contract-admin/src/roles.ts` and name it in the procedure's `adminProcedure(...)`. The `owner` role holds every name at once, with no migration.
+2. To give it to `support` or another seeded role, where it belongs, add a migration of your part (see "Add a migration") with `array(select distinct unnest(permissions || '{<name>}'))` on that role's row of `staff.roles`, and change `STAFF_ROLES.support` (or that role's entry) in the same change, because the seed and the tests compare the row with it.
+3. Add its label and description to the catalog, in the `admin` namespace (`permissions`), in every locale.
+4. The staff matrix (`packages/server-admin/test/staff-roles/matrix.test.ts`) covers the new name by itself. Run `pnpm verify`.
 
 ## What the device copy stores, and how to keep a new kind of answer off it
 

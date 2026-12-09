@@ -56,11 +56,13 @@ export const device = {
    * (support session, preview request, tenant setting) gives no key and empty lists. More than
    * 1,000 items or 20 types in the opened index: `VALIDATION` `index_too_large`.
    */
-  open: procedure({ feature: 'device.copy', scope: 'tenant' })
+  open: procedure({ feature: 'device.copy', scope: 'tenant', effect: 'read' })
     .input(deviceOpenInputSchema)
     .output(deviceOpenOutputSchema),
   /** The tenant's setting; `device` while the tenant never set one. */
-  settingsGet: procedure(manage).output(modeObject),
+  settingsGet: procedure({ ...manage, effect: 'read' }).output(modeObject),
   /** Stores the tenant's setting; every call writes one audit row `device.settings_set`. */
-  settingsSet: procedure(manage).input(modeObject).output(modeObject),
+  settingsSet: procedure({ ...manage, effect: 'change' })
+    .input(modeObject)
+    .output(modeObject),
 };

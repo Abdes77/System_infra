@@ -1,0 +1,17 @@
+{
+  "base_commit": "5316634",
+  "head_commit": "095471c577b9d427abb71a4557ba5b2a27ddf7cd",
+  "base": [
+    696.7,
+    673.1,
+    667.5
+  ],
+  "head": [
+    672.8,
+    681.7,
+    603.2
+  ],
+  "base_median": 673.1,
+  "head_median": 672.8,
+  "load": "before: 11:36:53 up  4:06,  0 user,  load average: 0.66, 1.35, 1.40; after: 11:51:14 up  4:20,  0 user,  load average: 3.00, 2.86, 2.35"
+}

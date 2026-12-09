@@ -105,7 +105,7 @@ describe('the database role erp_admin in a tenant database', () => {
         {
           name: 'protect',
           definer: false,
-          config: 'search_path=pg_catalog',
+          config: 'search_path=pg_catalog, pg_temp',
           may_run: 'erp_migrator',
         },
         {
