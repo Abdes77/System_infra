@@ -667,6 +667,40 @@ describe('a schema change under an unchanged workflow', () => {
     ).toEqual([]);
   });
 
+  it('a template reference the tenant retargets under an unchanged template workflow: invalid_formula', () => {
+    // Review of T08CS09: the template's workflow and reference field; the tenant overrides the
+    // field to point at the vault, which the holder cannot read.
+    const tw = workflow(
+      WF.template,
+      bodyOf('trigger', {
+        trigger: {
+          kind: 'record',
+          typeId: TICKET,
+          on: ['created'],
+          when: { formula: 'link.subject = "x"' },
+        },
+      }),
+      { key: 'tw' },
+    );
+    /** The template's own reference field (a template key has no `x_`). */
+    const tLink = (target: string, rev = 1): Obj => ({ ...link(LINK, target, rev), key: 'link' });
+    const templateLink = tLink(TICKET);
+    const before = stackOf([], [templateLink, tw, vaultSubject]);
+    const retargeted = { ...tLink(VAULT, 2), base: { layer: TEMPLATE, rev: 1 } };
+    const after = stackOf([retargeted], [templateLink, tw, vaultSubject]);
+    expect(stackIssues(after)).toEqual([]);
+    expect(changeIssues(before, after)).toEqual([]);
+    expect(issues(before, after)).toEqual([at(WF.template, 'invalid_formula')]);
+    expect(issues(before, after, { staff: true })).toEqual([]);
+    // Pointed at a type the holder reads: no news, no issue.
+    const toTicket = { ...tLink(TICKET, 2), base: { layer: TEMPLATE, rev: 1 } };
+    expect(issues(before, stackOf([toTicket], [templateLink, tw, vaultSubject]))).toEqual([]);
+    // Staff's own template pointing there already is staff's work: a rollback onto it is not
+    // judged (the template layers alone give the issue).
+    const staffs = stackOf([], [tLink(VAULT), tw, vaultSubject]);
+    expect(issues(before, staffs)).toEqual([]);
+  });
+
   it('an unchanged workflow that already named a hidden field is not judged again', () => {
     // Published by someone who reads the secret; this holder changes the schema elsewhere.
     const secret = workflow(

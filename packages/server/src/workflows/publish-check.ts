@@ -3,12 +3,13 @@
 // A workflow that is new or changed, or whose service role changed, must run as a role the acting
 // user holds all of (`coverIssues`) and whose conditions name nothing hidden from that user
 // (`conditionIssues`), else `run_as_exceeds`; its formulas may name only what that user can see
-// (else `invalid_formula`), and so may the formulas of an unchanged workflow whose names the
-// write's schema change points elsewhere; and no more workflows are enabled than the limit
-// `workflows.active` (`too_many_active`). Template objects the tenant did not change are not
-// checked, nor is staff's work: staff wrote them. Pure: no I/O; the stacks are not changed.
+// (else `invalid_formula`), and so may the formulas of an unchanged workflow (a template one
+// included) whose names the write's schema change points elsewhere; and no more workflows are
+// enabled than the limit `workflows.active` (`too_many_active`). Template objects the tenant did
+// not change are not otherwise checked, nor is staff's work: staff wrote them. Pure: no I/O; the stacks are not changed.
 import { isDeepStrictEqual } from 'node:util';
 import {
+  CONFIG_SCHEMA_VERSION,
   type ConfigIssue,
   type ConfigStack,
   type EffectiveConfig,
@@ -231,7 +232,8 @@ function newFormulaIssues(
  * `coverIssues`, then the `conditionIssues`), `invalid_formula` when a formula names what the
  * holder cannot see. Such a workflow that is unchanged is still `invalid_formula` when the schema
  * of `after` makes one of its formulas name what the holder cannot see and that of `before` did
- * not: the write changes what the formula means. Staff skip all of these. Then, for everyone,
+ * not: the write changes what the formula means. So is an unchanged template workflow, unless the
+ * template layers alone already give that issue (staff's work). Staff skip all of these. Then, for everyone,
  * `too_many_active` when more workflows of `after` are live and enabled (templates included) than
  * `activeLimit`.
  */
@@ -259,12 +261,34 @@ export function workflowPublishIssues(input: WorkflowPublishInput): ConfigIssue[
     const prevSchema = toSchemaView(prev);
     const schemaChanged = !isDeepStrictEqual(prevSchema, schema);
     const hidden = hiddenFor(holder);
+    /** The schema of the template layers of `after` alone: staff's work, without the tenant's. */
+    let templateSchema: SchemaView | undefined;
     for (const w of enabled) {
       const runAs = w.body.runAs;
       const roleId = runAs?.kind === 'role' ? runAs.roleId : undefined;
-      // A template object the tenant did not change: staff wrote it (design 2.25).
-      if (!own.has(w.id) && (roleId === undefined || !own.has(roleId))) continue;
       const was = prevWorkflows.get(w.id);
+      // A template object the tenant did not change: staff wrote it (design 2.25). Its formulas
+      // are still judged when the tenant's part of the schema makes one name what the holder
+      // cannot see and `before` did not (a template reference field the tenant retargets): the
+      // tenant's write, not staff's, changed what the formula means.
+      if (!own.has(w.id) && (roleId === undefined || !own.has(roleId))) {
+        if (schemaChanged && was !== undefined && isDeepStrictEqual(was.body, w.body)) {
+          templateSchema ??= toSchemaView(
+            effectiveConfig({
+              layers: after.layers,
+              doc: { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] },
+            }),
+          );
+          const staffs = new Set(
+            workflowFormulaIssues(templateSchema, w.body, { hidden }).map(formulaKey),
+          );
+          const found = newFormulaIssues(prevSchema, schema, w.body, hidden).filter(
+            (i) => !staffs.has(formulaKey(i)),
+          );
+          formulaIssue(`objects.${w.id}`, found);
+        }
+        continue;
+      }
       const role = roleId === undefined ? undefined : nextRoles.get(roleId);
       const changed =
         was === undefined ||
