@@ -49,10 +49,17 @@ export interface TenantIds {
   /** A stored file (the logo). */
   fileId: string;
   /**
-   * A completed attachment file (`tenant.file_objects`, kind `attachment`, status `scanning`) of
-   * the owner, held by `recordId` in its field `attachmentFieldId` (part 03).
+   * A completed attachment file (`tenant.file_objects`, kind `attachment`, status `clean`: the
+   * world writes the scanner's verdict) of the owner, held by `recordId` in its field
+   * `attachmentFieldId` (part 03).
    */
   attachmentFileId: string;
+  /** An upload of the owner whose bytes are stored and which is not completed (`uploading`). */
+  uploadingFileId: string;
+  /** A completed upload of the owner (`scanning`, bytes stored) whose scan was never queued; no record holds it. */
+  unscannedFileId: string;
+  /** A `clean` attachment of the owner created two days ago that no record holds: the sweep removes it. */
+  staleFileId: string;
   /** A published configuration version; tenant B has versions tenant A does not have. */
   version: number;
   /** Read again before every call: the open draft's `rev`. */

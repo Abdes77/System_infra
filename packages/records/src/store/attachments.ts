@@ -13,8 +13,28 @@
 // - an id that leaves a value, and every file of a deleted record, gets `detached_at`; the daily
 //   sweep removes the bytes 30 days later. A record id is unique only within its type's table, so
 //   the type is part of every match, as in `removeLinks` and `freeUniqueKeys`.
-import { type TenantWriteTx, ValidationError, type ValidationIssue } from '@erp/db';
-import type { FieldValue, RecordTypeDef } from '../contract.ts';
+// - a file is read only through the record that holds it (`attachedFiles`, `fileForDownload`;
+//   permissions.md §5.3): the record through the caller's own store, the field an `attachment`
+//   field the caller sees, the id in that value, the row claimed for exactly that type, record
+//   and field. The server's `files.info` and `files.download` and the permission matrix of part 03
+//   use these two functions, so the matrix proves the gate the procedures run (step T03S21).
+import {
+  ForbiddenError,
+  type TenantDb,
+  type TenantWriteTx,
+  ValidationError,
+  type ValidationIssue,
+} from '@erp/db';
+import {
+  type AccessPolicy,
+  type FieldDef,
+  type FieldValue,
+  NotFoundError,
+  type RecordStore,
+  type RecordTypeDef,
+  type SchemaView,
+  type TypePolicy,
+} from '../contract.ts';
 
 type Changes = Record<string, [FieldValue | null, FieldValue | null]>;
 
@@ -91,4 +111,148 @@ export async function detachFiles(
        and detached_at is null`,
     [tx.tenantId, type.id, id],
   );
+}
+
+// ---------- reading a file through its record ----------
+
+const FILE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** What a file read through its record needs: the caller's store, schema and policy, the tenant. */
+export interface AttachmentAccess {
+  db: TenantDb;
+  /** The caller's own store: an unreadable record is no record, a hidden field has no value. */
+  store: RecordStore;
+  schema: SchemaView;
+  policy: AccessPolicy;
+}
+
+/** A file row held by one field of one record. */
+export interface HeldFile {
+  id: string;
+  name: string;
+  size: number;
+  contentType: string;
+  status: string;
+  createdAt: string;
+  /** The bytes were removed (`deleted_at` set). */
+  deleted: boolean;
+}
+
+/** Why a file the caller may reach gets no link: not scanned yet, or never servable. */
+export type DownloadRefusal = 'file_not_ready' | 'file_blocked';
+export type DownloadCheck = { file: HeldFile } | { refused: DownloadRefusal };
+
+interface Visible {
+  type: RecordTypeDef;
+  recordId: string;
+  field: FieldDef;
+  ids: string[];
+}
+
+/**
+ * The file ids of field `fieldId` of a record as the caller sees it: the record read through the
+ * caller's store, the field an `attachment` field of the type that is not hidden from the caller.
+ * `NotFoundError` when there is no such record or field.
+ */
+async function visibleIds(
+  access: AttachmentAccess,
+  typeId: string,
+  recordId: string,
+  fieldId: string,
+): Promise<Visible> {
+  const { store, schema, policy } = access;
+  // An unknown type is `NotFoundError`; an unreadable or deleted record is null; a type the caller
+  // may not read at all is `ForbiddenError` from `get`, and `NOT_FOUND` here like every other
+  // refusal (permissions.md §5.3: a record the caller may not read is `NOT_FOUND`).
+  const row = await store.get(typeId, recordId).catch((e: unknown) => {
+    if (e instanceof ForbiddenError) throw new NotFoundError('record not found');
+    throw e;
+  });
+  if (!row) throw new NotFoundError('record not found');
+  const type = schema.types.find((t) => t.id === row.typeId);
+  const field = type?.fields.find((f) => f.id === fieldId && f.type === 'attachment');
+  const rule: TypePolicy | undefined = type ? (policy.types[type.id] ?? policy.all) : undefined;
+  if (!type || !field || (rule?.hidden ?? []).includes(field.id)) {
+    throw new NotFoundError('unknown field');
+  }
+  const value = row.values[field.id];
+  const ids = Array.isArray(value)
+    ? value.filter((x): x is string => typeof x === 'string' && FILE_ID.test(x))
+    : [];
+  return { type, recordId: row.id, field, ids };
+}
+
+type HeldRow = {
+  id: string;
+  name: string;
+  size: string | number;
+  content_type: string;
+  status: string;
+  created_at: Date | string;
+  deleted_at: Date | string | null;
+};
+
+/** The rows of `ids` claimed by exactly the field of the record, in the order of `ids`. */
+async function heldFiles(db: TenantDb, seen: Visible, ids: readonly string[]): Promise<HeldFile[]> {
+  if (ids.length === 0) return [];
+  const rows = await db.read((tx) =>
+    tx.query<HeldRow>(
+      `select id::text as id, name, size, content_type, status, created_at, deleted_at
+         from tenant.file_objects
+        where tenant_id = $1::uuid and id = any($2::uuid[]) and kind = 'attachment'
+          and type_id = $3::uuid and record_id = $4::uuid and field_id = $5::uuid`,
+      [tx.tenantId, ids, seen.type.id, seen.recordId, seen.field.id],
+    ),
+  );
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  return ids.flatMap((id) => {
+    const r = byId.get(id);
+    if (!r) return [];
+    return [
+      {
+        id: r.id,
+        name: r.name,
+        size: Number(r.size),
+        contentType: r.content_type,
+        status: r.status,
+        createdAt: new Date(r.created_at).toISOString(),
+        deleted: r.deleted_at !== null,
+      },
+    ];
+  });
+}
+
+/**
+ * The files of attachment field `fieldId` of record `recordId` of `typeId` as the caller sees the
+ * record, in the order of the value. `NotFoundError` for an unreadable or unknown record and for
+ * a field that is hidden from the caller or no attachment field.
+ */
+export async function attachedFiles(
+  access: AttachmentAccess,
+  typeId: string,
+  recordId: string,
+  fieldId: string,
+): Promise<HeldFile[]> {
+  const seen = await visibleIds(access, typeId, recordId, fieldId);
+  return heldFiles(access.db, seen, seen.ids);
+}
+
+/**
+ * Whether file `fileId` of attachment field `fieldId` of a record may be given a link: the file
+ * as `attachedFiles` reaches it (`NotFoundError` when it does not), and only a `clean` file whose
+ * bytes are stored. A file still `scanning` is `file_not_ready`; any other file is `file_blocked`.
+ */
+export async function fileForDownload(
+  access: AttachmentAccess,
+  input: { typeId: string; recordId: string; fieldId: string; fileId: string },
+): Promise<DownloadCheck> {
+  const seen = await visibleIds(access, input.typeId, input.recordId, input.fieldId);
+  const fileId = input.fileId.toLowerCase();
+  if (!seen.ids.includes(fileId)) throw new NotFoundError('unknown file');
+  const [file] = await heldFiles(access.db, seen, [fileId]);
+  if (!file) throw new NotFoundError('unknown file');
+  if (file.deleted) return { refused: 'file_blocked' };
+  if (file.status === 'scanning') return { refused: 'file_not_ready' };
+  if (file.status !== 'clean') return { refused: 'file_blocked' };
+  return { file };
 }

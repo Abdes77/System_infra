@@ -2,8 +2,11 @@
 // against tenant B's data and, for case 10, one user of A against another. Each case has a control
 // that shows the same request or job does its work where it belongs, so a refusal or an unchanged
 // row is the boundary's and not a broken input's. The numbers are those of the design; the file
-// cases (2 for attachments, 4, 6, 9, 11 and case 7 for the file jobs) are added by T03S21.
+// cases (2 for attachments, 4, 6, 9, 11 and case 7 for the file jobs) were added by T03S21. The
+// object store is watched (every `read` and `readRange` is counted), so case 4 can show that the
+// public file route reads no object for an attachment id.
 import './faults.ts';
+import { createHash } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,7 +16,17 @@ import { withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { reconcileFieldSettings } from '@erp/records';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type * as ObjectStoreModule from '../../src/adapters/object-store.ts';
+import {
+  LOCAL_DOWNLOAD_PATH,
+  LOCAL_UPLOAD_PATH,
+  type LocalLinkFacts,
+  objectStore,
+  readLocalToken,
+  signLocalToken,
+} from '../../src/adapters/object-store.ts';
 import { registerServerJobs } from '../../src/index.ts';
+import { FILES_SCAN_JOB, FILES_SWEEP_JOB } from '../../src/jobs/file-jobs.ts';
 import {
   FIELDS_RECONCILE_JOB,
   LINKS_APPLY_JOB,
@@ -23,7 +36,17 @@ import {
 import { signInAs, type TestSession, testApp } from '../../src/testing.ts';
 import { defaultSchemaOf } from '../../src/usage-sweep.ts';
 import { type Answer, type CallOptions, callAs, sentIds } from './api.ts';
-import { changed, createWorld, fingerprint, leaksOf, type Tenant, type World } from './world.ts';
+import {
+  asTableOwner,
+  changed,
+  createWorld,
+  fingerprint,
+  leaksOf,
+  startUpload,
+  type Tenant,
+  uploadAttachment,
+  type World,
+} from './world.ts';
 
 vi.mock('../../src/middleware/session.ts', async (importOriginal) =>
   (await import('./faults.ts')).sessionModule(await importOriginal()),
@@ -31,6 +54,31 @@ vi.mock('../../src/middleware/session.ts', async (importOriginal) =>
 vi.mock('../../src/routes/handoff.ts', async (importOriginal) =>
   (await import('./faults.ts')).handoffModule(await importOriginal()),
 );
+
+/** Every object the stores of this file read, in order (case 4). */
+const objectReads = vi.hoisted(() => [] as { tenantId: string; fileId: string }[]);
+vi.mock('../../src/adapters/object-store.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof ObjectStoreModule>();
+  /** The store with its reads counted; it behaves as the store. */
+  const watched = <S extends ObjectStoreModule.ObjectStore>(store: S | null): S | null =>
+    store &&
+    ({
+      ...store,
+      read: (ref) => {
+        objectReads.push({ tenantId: ref.tenantId, fileId: ref.fileId });
+        return store.read(ref);
+      },
+      readRange: (input) => {
+        objectReads.push({ tenantId: input.tenantId, fileId: input.fileId });
+        return store.readRange(input);
+      },
+    } as S);
+  return {
+    ...real,
+    objectStore: () => watched(real.objectStore()),
+    localObjectStore: () => watched(real.localObjectStore()),
+  };
+});
 
 // The jobs of the world (invitation mails among them) run in cases 7 and 8.
 process.env.FAKE_INBOX_DIR = mkdtempSync(join(tmpdir(), 'inbox-k1-part03-'));
@@ -155,6 +203,61 @@ async function uniqueState(who: CallOptions): Promise<string | undefined> {
   return status.fields.find((f) => f.fieldId === w.shared.uniqueFieldId)?.state;
 }
 
+const attachments = () => w.shared.attachmentFieldId;
+
+/** A save refused with `unknown_file` on the attachment field, naming nothing of B but `input`. */
+function expectUnknownFile(answer: Answer, input: unknown): void {
+  expect(refused(answer, 422).data?.issues).toEqual([
+    { path: attachments(), code: 'unknown_file' },
+  ]);
+  expect(leaksOf(answer.data, w.b, sentIds(input))).toEqual([]);
+}
+
+interface FileState {
+  status: string;
+  record_id: string | null;
+  detached: boolean;
+  deleted: boolean;
+}
+/** The row of file `id` in tenant `t`. */
+async function fileIn(t: Tenant, id: string): Promise<FileState | undefined> {
+  const [row] = await rowsOf<FileState>(
+    t,
+    `select status, record_id::text as record_id, detached_at is not null as detached,
+            deleted_at is not null as deleted
+       from tenant.file_objects where id = $1::uuid`,
+    [id],
+  );
+  return row;
+}
+/** Whether the store holds the object of `fileId` under the prefix of `t`. */
+const storedIn = async (t: Tenant, fileId: string): Promise<boolean> =>
+  ((await objectStore()?.stat({ tenantId: t.ids.tenantId, fileId })) ?? null) !== null;
+
+/** `GET /api/files/:id` on `host`, with or without a session. */
+const publicFile = (host: string, id: string, cookie?: string) =>
+  app.fetch(new Request(`https://${host}/api/files/${id}`, { headers: cookie ? { cookie } : {} }));
+/** The token of a link of the local stand-in. */
+const tokenOf = (url: string): string => url.slice(url.lastIndexOf('/') + 1);
+/** The bytes to the upload route of the stand-in with `token`, as a browser sends them. */
+const putUpload = (host: string, token: string, bytes: Uint8Array) =>
+  app.fetch(
+    new Request(`https://${host}${LOCAL_UPLOAD_PATH}${token}`, {
+      method: 'PUT',
+      headers: { 'content-type': 'text/plain' },
+      body: bytes as BodyInit,
+    }),
+  );
+/** The download route of the stand-in with `token`. */
+const getDownload = (host: string, token: string) =>
+  app.fetch(new Request(`https://${host}${LOCAL_DOWNLOAD_PATH}${token}`));
+/** The facts of a token, unsigned: what a holder of a link can read and change. */
+const factsIn = (token: string): Record<string, unknown> =>
+  JSON.parse(Buffer.from(token.split('.')[0] ?? '', 'base64url').toString('utf8'));
+/** `facts` with the signature of `token`: a token changed without the key. */
+const reusingMac = (token: string, facts: Record<string, unknown>): string =>
+  `${Buffer.from(JSON.stringify(facts)).toString('base64url')}.${token.split('.')[1] ?? ''}`;
+
 describe('part 03 attacks: the record store', () => {
   it("T03 attack 1: records.history with B's record id is NOT_FOUND and shows nothing of B", async () => {
     const before = await fingerprint(w.b);
@@ -180,22 +283,35 @@ describe('part 03 attacks: the record store', () => {
   });
 
   /**
-   * The values of case 2 that name B's records: each is saved by A and must be stored as the id
-   * that was sent, resolving to nothing in A. T03S21 adds the `attachment` value naming B's file,
-   * whose save is refused with `unknown_file`.
+   * The values of case 2 that name B's records and files. A `reference` and a `multiReference`
+   * value is saved by A and must be stored as the id that was sent, resolving to nothing in A; an
+   * `attachment` value (`refused`) must be refused with `unknown_file`: B's attachment held by
+   * B's record, and B's completed upload that no record holds (B's owner could attach it in B).
    */
-  const foreignValues = () => [
+  const foreignValues = (): {
+    field: string;
+    value: string | string[];
+    ids: string[];
+    refused?: 'unknown_file';
+  }[] => [
     { field: w.shared.refFieldId, value: w.b.ids.recordId, ids: [w.b.ids.recordId] },
     {
       field: w.shared.multiRefFieldId,
       value: [w.b.ids.recordId, w.b.ids.spareRecordId],
       ids: [w.b.ids.recordId, w.b.ids.spareRecordId],
     },
+    {
+      field: w.shared.attachmentFieldId,
+      value: [w.b.ids.attachmentFileId, w.b.ids.unscannedFileId],
+      ids: [w.b.ids.attachmentFileId, w.b.ids.unscannedFileId],
+      refused: 'unknown_file',
+    },
   ];
 
   it("T03 attack 2: a reference and a multiReference naming B's record are stored as ids that resolve to nothing; the link rows are A's, no row of B changes", async () => {
     const before = await fingerprint(w.b);
-    const foreign = foreignValues();
+    // The values stored as sent; the refused ones are the next case.
+    const foreign = foreignValues().filter((f) => f.refused === undefined);
     const named = [...new Set(foreign.flatMap((f) => f.ids))];
     const values = Object.fromEntries(foreign.map((f) => [f.field, f.value]));
     const input = {
@@ -248,6 +364,51 @@ describe('part 03 attacks: the record store', () => {
     );
     expect(after).toEqual([{ tenant_id: w.a.ids.tenantId }]);
     expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
+
+  it("T03 attack 2: an attachment value naming B's files is unknown_file, also for the member of both tenants whose upload in B it is; nothing is written in A and no row of B changes", async () => {
+    const dualOnA = { host: w.a.ids.host, cookie: w.dual.onA.cookie };
+    const dualB = { host: w.b.ids.host, cookie: dualOnB.cookie };
+    // An upload of the member of both tenants in B: the same user in A, so only the tenant
+    // tells it apart from the member's own file.
+    const dualsFile = await startUpload(app, dualOnB, w.b.ids.host, `${w.b.sentinel} dual`);
+    ok(await call(dualB, 'files.uploadComplete', { fileId: dualsFile }));
+    const held = await create(asA(), { [w.shared.nameFieldId]: 'holds files' });
+    const heldByDual = await create(dualOnA, { [w.shared.nameFieldId]: 'holds files of dual' });
+    const refusedValues = [
+      ...foreignValues().flatMap((f) =>
+        f.refused === 'unknown_file' ? [{ who: asA(), row: held, value: f.value }] : [],
+      ),
+      { who: dualOnA, row: heldByDual, value: [dualsFile] },
+    ];
+    expect(refusedValues.length).toBe(2);
+    const beforeB = await fingerprint(w.b);
+    const beforeA = await fingerprint(w.a);
+
+    for (const { who, row, value } of refusedValues) {
+      const made = { typeId: typeId(), values: { [attachments()]: value } };
+      expectUnknownFile(await call(who, 'records.create', made), made);
+      const updated = {
+        typeId: typeId(),
+        id: row.id,
+        expectedVersion: row.version,
+        values: { [attachments()]: value },
+      };
+      expectUnknownFile(await call(who, 'records.update', updated), updated);
+    }
+    expect(changed(beforeA, await fingerprint(w.a)), 'what of tenant A changed').toEqual([]);
+    expect(changed(beforeB, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+    for (const id of [w.b.ids.unscannedFileId, dualsFile]) {
+      expect((await fileIn(w.b, id))?.record_id, id).toBeNull();
+    }
+
+    // Control: A's own upload is attached in A, and the member's upload in B is attached in B.
+    const own = await uploadAttachment(app, w.a.owner, w.a.ids.host, `${w.a.sentinel}-own`);
+    const mine = await create(asA(), { [attachments()]: [own] });
+    expect(mine.values[attachments()]).toEqual([own]);
+    const inB = await create(dualB, { [attachments()]: [dualsFile] });
+    expect(inB.values[attachments()]).toEqual([dualsFile]);
+    expect((await fileIn(w.b, dualsFile))?.record_id).toBe(inB.id);
   });
 
   it('T03 attack 3: a commandId that B used writes as new in A and returns nothing of B', async () => {
@@ -310,6 +471,130 @@ describe('part 03 attacks: the record store', () => {
     expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
   });
 
+  it("T03 attack 4: files.uploadComplete, files.pending, files.info and files.download with B's file or record ids are NOT_FOUND or empty; an attachment id on /api/files/:id is 404 and no object is read", async () => {
+    const a = w.a.ids;
+    const b = w.b.ids;
+    const dualOnA = { host: a.host, cookie: w.dual.onA.cookie };
+    const dualB = { host: b.host, cookie: dualOnB.cookie };
+    // An unfinished upload of the member of both tenants in B.
+    const dualsUpload = await startUpload(app, dualOnB, b.host, `${w.b.sentinel} dual unfinished`);
+    // Controls in B, which change nothing: B's owner and the member reach B's files.
+    const pendingInB = ok<{ files: { id: string }[] }>(
+      await call(asB(), 'files.pending', { fileIds: [b.uploadingFileId, b.unscannedFileId] }),
+    );
+    expect(pendingInB.files.map((f) => f.id).sort()).toEqual(
+      [b.uploadingFileId, b.unscannedFileId].sort(),
+    );
+    expect(
+      ok<{ files: unknown[] }>(await call(dualB, 'files.pending', { fileIds: [dualsUpload] }))
+        .files,
+    ).toHaveLength(1);
+    const infoInB = { typeId: typeId(), recordId: b.recordId, fieldId: attachments() };
+    expect(
+      ok<{ files: { id: string }[] }>(await call(asB(), 'files.info', infoInB)).files.map(
+        (f) => f.id,
+      ),
+    ).toEqual([b.attachmentFileId]);
+    const linkInB = ok<{ url: string }>(
+      await call(asB(), 'files.download', { ...infoInB, fileId: b.attachmentFileId }),
+    );
+    expect(readLocalToken(tokenOf(linkInB.url), 'download')?.tenantId).toBe(b.tenantId);
+    const before = await fingerprint(w.b);
+
+    const notFound = async (who: CallOptions, path: string, input: unknown) => {
+      const answer = await call(who, path, input);
+      expect(refused(answer, 404).code, `${path} ${JSON.stringify(input)}`).toBe('NOT_FOUND');
+      expect(leaksOf(answer.data, w.b, sentIds(input))).toEqual([]);
+    };
+    // Completing B's uploads, finished or not, as A's owner and as the member on A.
+    for (const fileId of [b.uploadingFileId, b.unscannedFileId, b.attachmentFileId]) {
+      await notFound(asA(), 'files.uploadComplete', { fileId });
+    }
+    await notFound(dualOnA, 'files.uploadComplete', { fileId: dualsUpload });
+    // B's files that B's owner and the member get listed: empty in A.
+    for (const [who, fileIds] of [
+      [asA(), [b.uploadingFileId, b.unscannedFileId, b.attachmentFileId, b.staleFileId]],
+      [dualOnA, [dualsUpload]],
+    ] as const) {
+      const answer = await call(who, 'files.pending', { fileIds });
+      expect(ok<{ files: unknown[] }>(answer).files).toEqual([]);
+    }
+    // B's record by the shared type, B's own type, B's own field, B's other record.
+    for (const input of [
+      infoInB,
+      { typeId: b.typeId, recordId: b.recordId, fieldId: attachments() },
+      { typeId: typeId(), recordId: b.recordId, fieldId: b.fieldId },
+      { typeId: typeId(), recordId: b.spareRecordId, fieldId: attachments() },
+    ]) {
+      await notFound(asA(), 'files.info', input);
+      await notFound(asA(), 'files.download', { ...input, fileId: b.attachmentFileId });
+    }
+    // B's file through A's own record, which does not hold it.
+    const ownRecord = { typeId: typeId(), recordId: a.recordId, fieldId: attachments() };
+    await notFound(asA(), 'files.download', { ...ownRecord, fileId: b.attachmentFileId });
+    // A record of A whose stored value names B's file (written past the store): the id is looked
+    // up in A's rows only, so it is no file.
+    const forged = await create(asA(), { [w.shared.nameFieldId]: 'names B file' });
+    await rowsOf(
+      w.a,
+      `update tenant.records set data = jsonb_set(data, array[$2::text], $3::jsonb)
+        where id = $1::uuid returning 1`,
+      [forged.id, attachments(), JSON.stringify([b.attachmentFileId])],
+    );
+    const forgedRecord = { typeId: typeId(), recordId: forged.id, fieldId: attachments() };
+    expect(ok<{ files: unknown[] }>(await call(asA(), 'files.info', forgedRecord)).files).toEqual(
+      [],
+    );
+    await notFound(asA(), 'files.download', { ...forgedRecord, fileId: b.attachmentFileId });
+    // Control: A's own record gives A's file and a link to it.
+    const own = ok<{ url: string }>(
+      await call(asA(), 'files.download', { ...ownRecord, fileId: a.attachmentFileId }),
+    );
+    expect(readLocalToken(tokenOf(own.url), 'download')).toMatchObject({
+      tenantId: a.tenantId,
+      fileId: a.attachmentFileId,
+    });
+    expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+
+    // The public file route: an attachment id of A in every status, and B's, is 404 on A's host
+    // (with and without A's session) and on B's host, and the store reads no object.
+    const infected = await startUpload(app, w.a.owner, a.host, `${w.a.sentinel} infected`);
+    const failed = await startUpload(app, w.a.owner, a.host, `${w.a.sentinel} failed`);
+    await asTableOwner(
+      a.tenantId,
+      `update tenant.file_objects set status = case when id = $1::uuid then 'infected'
+                                                       else 'failed' end
+        where id = any($2::uuid[])`,
+      [infected, [infected, failed]],
+    );
+    const ofA = [
+      a.attachmentFileId,
+      a.uploadingFileId,
+      a.unscannedFileId,
+      a.staleFileId,
+      infected,
+      failed,
+    ];
+    const statuses = await Promise.all(ofA.map(async (id) => (await fileIn(w.a, id))?.status));
+    expect(new Set(statuses)).toEqual(
+      new Set(['clean', 'uploading', 'scanning', 'infected', 'failed']),
+    );
+    for (const id of ofA) expect(await storedIn(w.a, id), id).toBe(true);
+    const ofB = [b.attachmentFileId, b.uploadingFileId, b.unscannedFileId, b.staleFileId];
+    objectReads.length = 0;
+    for (const id of [...ofA, ...ofB]) {
+      for (const cookie of [undefined, w.a.owner.cookie]) {
+        expect((await publicFile(a.host, id, cookie)).status, id).toBe(404);
+      }
+    }
+    for (const id of ofB) expect((await publicFile(b.host, id)).status, id).toBe(404);
+    expect(objectReads, 'objects read for an attachment id').toEqual([]);
+    // Control: A's logo is served, and its object is read.
+    const logo = await publicFile(a.host, a.fileId);
+    expect(logo.status).toBe(200);
+    expect(objectReads).toEqual([{ tenantId: a.tenantId, fileId: a.fileId }]);
+  });
+
   it('T03 attack 5: the same value in a unique field of A and of B: both saves succeed', async () => {
     const field = w.shared.uniqueFieldId;
     const notUnique = [{ path: field, code: 'not_unique' }];
@@ -355,7 +640,145 @@ describe('part 03 attacks: the record store', () => {
     expect(theirs.values[field]).toBe(second);
   });
 
-  it("T03 attack 7: jobs of A whose payload names B's record, field or type find nothing in B and change nothing of B", async () => {
+  it('T03 attack 6: stand-in links: a token changed in any part is refused; an upload token does not download; an expired token is refused; a second upload is refused; a token of A never reaches an object under t/<B>/', async () => {
+    const a = w.a.ids;
+    const b = w.b.ids;
+    const bytes = new TextEncoder().encode(`${w.a.sentinel} linked bytes`);
+    const started = ok<{ fileId: string; upload: { url: string } }>(
+      await call(asA(), 'files.uploadStart', {
+        name: 'linked.txt',
+        size: bytes.byteLength,
+        contentType: 'text/plain',
+        sha256: createHash('sha256').update(bytes).digest('hex'),
+      }),
+    );
+    const fileId = started.fileId;
+    const token = tokenOf(started.upload.url);
+    // The link names A's tenant and the new file: the server signs with the request's tenant.
+    const facts = readLocalToken(token, 'upload') as LocalLinkFacts;
+    expect(facts).toMatchObject({ tenantId: a.tenantId, fileId });
+    const beforeB = await fingerprint(w.b);
+    const bBytes = await objectStore()?.read({ tenantId: b.tenantId, fileId: b.attachmentFileId });
+    expect(bBytes).toBeTruthy();
+
+    // Changed in any part: each fact of the token with the old signature, the signature, the
+    // text of the token. Each is FORBIDDEN and stores nothing.
+    const raw = factsIn(token);
+    const other: Record<string, unknown> = {
+      p: 'download',
+      t: b.tenantId,
+      f: b.unscannedFileId,
+      c: 'text/html',
+      s: Number(raw.s) + 1,
+      h: '0'.repeat(64),
+      e: Number(raw.e) + 3600,
+    };
+    expect(Object.keys(raw).sort()).toEqual(Object.keys(other).sort());
+    const [payload = '', mac = ''] = token.split('.');
+    const flip = (text: string, at: number) =>
+      `${text.slice(0, at)}${text[at] === 'A' ? 'B' : 'A'}${text.slice(at + 1)}`;
+    const changedTokens = [
+      ...Object.keys(raw).map((key) => reusingMac(token, { ...raw, [key]: other[key] })),
+      `${payload}.${flip(mac, 0)}`,
+      `${payload}.${flip(mac, mac.length - 1)}`,
+      `${flip(payload, 0)}.${mac}`,
+      `${flip(payload, Math.floor(payload.length / 2))}.${mac}`,
+      `${payload}.`,
+      payload,
+      `${token}.${mac}`,
+      `${token}x`,
+    ];
+    for (const changedToken of changedTokens) {
+      const res = await putUpload(a.host, changedToken, bytes);
+      expect(res.status, changedToken).toBe(403);
+    }
+    // An upload token does not download.
+    expect((await getDownload(a.host, token)).status).toBe(403);
+    // A's token on B's host.
+    expect((await putUpload(b.host, token, bytes)).status).toBe(403);
+    // A token past its expiry, signed with the key: refused for its time alone.
+    const expired = signLocalToken({ ...facts, expires: Math.floor(Date.now() / 1000) - 1 });
+    expect((await putUpload(a.host, expired, bytes)).status).toBe(403);
+    expect(await storedIn(w.a, fileId)).toBe(false);
+    expect(await storedIn(w.b, fileId)).toBe(false);
+
+    // Control: the token as given stores the bytes, once.
+    expect((await putUpload(a.host, token, bytes)).status).toBe(200);
+    expect(await storedIn(w.a, fileId)).toBe(true);
+    const again = await putUpload(a.host, token, bytes);
+    expect(again.status).toBe(409);
+    ok(await call(asA(), 'files.uploadComplete', { fileId }));
+    // A second upload for the completed file is refused, and so is a second completion.
+    expect((await putUpload(a.host, token, bytes)).status).toBe(409);
+    expect(refused(await call(asA(), 'files.uploadComplete', { fileId }), 404).code).toBe(
+      'NOT_FOUND',
+    );
+
+    // The download link of the file, once a record holds it and the scanner found it clean.
+    const row = await create(asA(), { [attachments()]: [fileId] });
+    await asTableOwner(
+      a.tenantId,
+      `update tenant.file_objects set status = 'clean' where id = $1::uuid`,
+      [fileId],
+    );
+    const link = ok<{ url: string }>(
+      await call(asA(), 'files.download', {
+        typeId: typeId(),
+        recordId: row.id,
+        fieldId: attachments(),
+        fileId,
+      }),
+    );
+    const down = tokenOf(link.url);
+    const downFacts = readLocalToken(down, 'download') as LocalLinkFacts;
+    expect(downFacts).toMatchObject({ tenantId: a.tenantId, fileId });
+    // A download token does not upload; it does not work on B's host; changed, it is refused.
+    expect((await putUpload(a.host, down, bytes)).status).toBe(403);
+    expect((await getDownload(b.host, down)).status).toBe(403);
+    const downRaw = factsIn(down);
+    for (const change of [
+      { t: b.tenantId },
+      { f: b.attachmentFileId },
+      { t: b.tenantId, f: b.attachmentFileId },
+      { e: Number(downRaw.e) + 3600 },
+      { d: 'inline; filename="x.html"', c: 'text/html' },
+    ]) {
+      for (const host of [a.host, b.host]) {
+        const res = await getDownload(host, reusingMac(down, { ...downRaw, ...change }));
+        expect(res.status, JSON.stringify(change)).toBe(403);
+      }
+    }
+    const downExpired = signLocalToken({
+      ...downFacts,
+      expires: Math.floor(Date.now() / 1000) - 1,
+    });
+    expect((await getDownload(a.host, downExpired)).status).toBe(403);
+    // A token of A's tenant naming B's file, signed with the key, reads A's prefix only: there is
+    // no such object there. One naming B's tenant is refused on A's host.
+    const toBFile = signLocalToken({ ...downFacts, fileId: b.attachmentFileId });
+    const missed = await getDownload(a.host, toBFile);
+    expect(missed.status).toBe(404);
+    expect(await missed.text()).not.toContain(w.b.sentinel);
+    const toBTenant = signLocalToken({
+      ...downFacts,
+      tenantId: b.tenantId,
+      fileId: b.attachmentFileId,
+    });
+    expect((await getDownload(a.host, toBTenant)).status).toBe(403);
+    // Control: the link as given sends A's bytes.
+    const sent = await getDownload(a.host, down);
+    expect(sent.status).toBe(200);
+    expect(new Uint8Array(await sent.arrayBuffer())).toEqual(bytes);
+
+    // Nothing of B changed or was written under B's prefix.
+    expect(changed(beforeB, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+    expect(await objectStore()?.read({ tenantId: b.tenantId, fileId: b.attachmentFileId })).toEqual(
+      bBytes,
+    );
+    expect(await storedIn(w.b, fileId)).toBe(false);
+  });
+
+  it("T03 attack 7: jobs of A whose payload names B's record, field, type or file find nothing in B and change nothing of B", async () => {
     const tenantA = w.a.ids.tenantId;
     // B: a deleted record with a record that clears and one that cascades, a unique field being
     // checked again (its build queued in B, not run) and a record without a number. A job that
@@ -383,6 +806,13 @@ describe('part 03 attacks: the record store', () => {
     ok(await remove(asA(), xA));
     const plainA = await create(asA(), { [w.shared.nameFieldId]: 'unnumbered in A' });
     await unnumber(w.a, plainA.id);
+    // Files: B's completed upload whose scan was never queued and B's stale file (a scan or a
+    // sweep in B would settle the one and remove the other); A's own pair is the control.
+    for (const t of [w.a, w.b]) {
+      expect(await fileIn(t, t.ids.unscannedFileId)).toMatchObject({ status: 'scanning' });
+      expect(await fileIn(t, t.ids.staleFileId)).toMatchObject({ status: 'clean', deleted: false });
+      expect(await storedIn(t, t.ids.staleFileId)).toBe(true);
+    }
     const before = await fingerprint(w.b);
 
     // Events of A naming B's deleted record (with the shared type, with B's own type, in the
@@ -397,12 +827,24 @@ describe('part 03 attacks: the record store', () => {
       ['job.records.number.fill', { fieldId: w.b.ids.fieldId }],
       ['job.records.number.fill', { fieldId: w.b.ids.numberFieldId }],
       ['config.published', { version: w.b.ids.latestVersion, source: 'publish' }],
+      ['job.files.scan', { fileId: w.a.ids.unscannedFileId }],
+      ['job.files.scan', { fileId: w.b.ids.unscannedFileId }],
+      ['job.files.scan', { fileId: w.b.ids.unscannedFileId, tenantId: w.b.ids.tenantId }],
+      ['job.files.scan', { fileId: w.b.ids.attachmentFileId }],
+      ['job.files.sweep', { tenantId: w.b.ids.tenantId, fileId: w.b.ids.staleFileId }],
     ];
     for (const [topic, payload] of events) await writeEventIn(w.a, topic, payload);
     const ran = await runJobsUntilIdle({ tenantIds: [tenantA] });
 
     expect(ran.filter((r) => r.tenantId !== tenantA)).toEqual([]);
-    for (const job of [LINKS_APPLY_JOB, UNIQUE_BUILD_JOB, NUMBER_FILL_JOB, FIELDS_RECONCILE_JOB]) {
+    for (const job of [
+      LINKS_APPLY_JOB,
+      UNIQUE_BUILD_JOB,
+      NUMBER_FILL_JOB,
+      FIELDS_RECONCILE_JOB,
+      FILES_SCAN_JOB,
+      FILES_SWEEP_JOB,
+    ]) {
       const outcomes = ran.filter((r) => r.job === job).map((r) => r.outcome);
       expect(outcomes.length, `runs of ${job}`).toBeGreaterThan(0);
       expect(new Set(outcomes), `outcomes of ${job}`).toEqual(new Set(['done']));
@@ -411,12 +853,20 @@ describe('part 03 attacks: the record store', () => {
     expect(ok(await getRow(asA(), clearA.id)).values[w.shared.refFieldId]).toBeUndefined();
     expect(ok(await getRow(asA(), plainA.id)).values[w.shared.numberFieldId]).toMatch(/^N-\d{5}$/);
     expect(await uniqueState(asA())).toBe('active');
+    expect(await fileIn(w.a, w.a.ids.unscannedFileId)).toMatchObject({ status: 'clean' });
+    expect(await fileIn(w.a, w.a.ids.staleFileId)).toMatchObject({ deleted: true });
+    expect(await storedIn(w.a, w.a.ids.staleFileId)).toBe(false);
     // Nothing of B was found or changed.
     expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
     expect(ok(await getRow(asB(), clearB.id)).values[w.shared.refFieldId]).toBe(xB.id);
     expect(ok(await getRow(asB(), cascadeB.id)).values[w.shared.cascadeFieldId]).toBe(xB.id);
     expect(ok(await getRow(asB(), plainB.id)).values[w.shared.numberFieldId]).toBeUndefined();
     expect(await uniqueState(asB())).toBe('building');
+    expect(await fileIn(w.b, w.b.ids.unscannedFileId)).toMatchObject({ status: 'scanning' });
+    expect(await fileIn(w.b, w.b.ids.staleFileId)).toMatchObject({ deleted: false });
+    for (const id of [w.b.ids.unscannedFileId, w.b.ids.staleFileId, w.b.ids.attachmentFileId]) {
+      expect(await storedIn(w.b, id), id).toBe(true);
+    }
   }, 180_000);
 
   it('T03 attack 8: a delete in B with cascade and clear rules changes no row of A', async () => {
@@ -504,5 +954,94 @@ describe('part 03 attacks: the record store', () => {
       { commandId: newId() },
     );
     expect(own.id).not.toBe(owners.id);
+  });
+
+  it('T03 attack 9: a file another user of A uploaded cannot be attached (unknown_file), and files.pending with its ids is empty', async () => {
+    const member = { host: w.a.ids.host, cookie: memberOfA.cookie };
+    const theirs = await uploadAttachment(app, memberOfA, w.a.ids.host, `${w.a.sentinel}-member`);
+    const unfinished = await startUpload(app, memberOfA, w.a.ids.host, `${w.a.sentinel} member`);
+    const row = await create(asA(), { [w.shared.nameFieldId]: "owner's record" });
+    const before = await fingerprint(w.a);
+
+    const made = { typeId: typeId(), values: { [attachments()]: [theirs] } };
+    expectUnknownFile(await call(asA(), 'records.create', made), made);
+    const updated = {
+      typeId: typeId(),
+      id: row.id,
+      expectedVersion: row.version,
+      values: { [attachments()]: [theirs] },
+    };
+    expectUnknownFile(await call(asA(), 'records.update', updated), updated);
+    const pending = ok<{ files: unknown[] }>(
+      await call(asA(), 'files.pending', { fileIds: [theirs, unfinished] }),
+    );
+    expect(pending.files).toEqual([]);
+    expect(
+      refused(await call(asA(), 'files.uploadComplete', { fileId: unfinished }), 404).code,
+    ).toBe('NOT_FOUND');
+    expect(changed(before, await fingerprint(w.a)), 'what of tenant A changed').toEqual([]);
+    expect((await fileIn(w.a, theirs))?.record_id).toBeNull();
+
+    // Control: the member gets both listed, and attaches their own file.
+    const listed = ok<{ files: { id: string }[] }>(
+      await call(member, 'files.pending', { fileIds: [theirs, unfinished] }),
+    );
+    expect(listed.files.map((f) => f.id).sort()).toEqual([theirs, unfinished].sort());
+    const own = await create(member, { [attachments()]: [theirs] });
+    expect(own.values[attachments()]).toEqual([theirs]);
+    expect((await fileIn(w.a, theirs))?.record_id).toBe(own.id);
+  });
+
+  it('T03 attack 11: a file id copied into a second record is unknown_file; a file let go of is never claimed again', async () => {
+    const file = await uploadAttachment(app, w.a.owner, w.a.ids.host, `${w.a.sentinel}-copied`);
+    const first = await create(asA(), { [attachments()]: [file] });
+    const second = await create(asA(), { [w.shared.nameFieldId]: 'second' });
+    const before = await fingerprint(w.a);
+
+    // The file of `first`, and the world's file of A's record, into another record.
+    for (const value of [[file], [w.a.ids.attachmentFileId], [file, w.a.ids.attachmentFileId]]) {
+      const made = { typeId: typeId(), values: { [attachments()]: value } };
+      expectUnknownFile(await call(asA(), 'records.create', made), made);
+      const updated = {
+        typeId: typeId(),
+        id: second.id,
+        expectedVersion: second.version,
+        values: { [attachments()]: value },
+      };
+      expectUnknownFile(await call(asA(), 'records.update', updated), updated);
+    }
+    expect(changed(before, await fingerprint(w.a)), 'what of tenant A changed').toEqual([]);
+    expect(await fileIn(w.a, file)).toMatchObject({ record_id: first.id, detached: false });
+
+    // `first` lets go of the file: it is detached, still `first`'s, and no record claims it again.
+    const emptied = ok(
+      await call(asA(), 'records.update', {
+        typeId: typeId(),
+        id: first.id,
+        expectedVersion: first.version,
+        values: { [attachments()]: [] },
+      }),
+    );
+    expect(await fileIn(w.a, file)).toMatchObject({ record_id: first.id, detached: true });
+    for (const target of [second, emptied]) {
+      const updated = {
+        typeId: typeId(),
+        id: target.id,
+        expectedVersion: target.version,
+        values: { [attachments()]: [file] },
+      };
+      expectUnknownFile(await call(asA(), 'records.update', updated), updated);
+    }
+    // Control: a new upload of the owner is attached to `second`.
+    const fresh = await uploadAttachment(app, w.a.owner, w.a.ids.host, `${w.a.sentinel}-fresh`);
+    const saved = ok(
+      await call(asA(), 'records.update', {
+        typeId: typeId(),
+        id: second.id,
+        expectedVersion: second.version,
+        values: { [attachments()]: [fresh] },
+      }),
+    );
+    expect(saved.values[attachments()]).toEqual([fresh]);
   });
 });

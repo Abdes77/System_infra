@@ -1,17 +1,20 @@
 // Isolation inputs of the file procedures of part 03 (docs/design/part-03.md 4.4 and section 5).
-// `files.uploadStart` takes no id: the key of the object is built by the store from the caller's
-// tenant and a new file id. `files.uploadComplete` and `files.pending` take a file id: tenant B's
-// attachment in place of A's is one case each. The valid call of `uploadComplete` needs an upload
-// of A's owner that is still unfinished: its `prepare` starts one through `files.uploadStart` as
-// A's owner and puts the bytes where the upload link puts them; the input of A's attachment then
-// names that upload, and every other input (B's ids) names the id it was given.
-// `files.info` and `files.download` (T03S17) name a record, its type, its attachment field and (for
-// download) a file: B's record, B's own type, B's own field and B's attachment in place of A's are
-// one case each. A's record holds A's attachment (the world attached it); the valid download needs
-// a `clean` file, so its `prepare` writes the scanner's `clean` verdict on A's file, as the job
-// `files.scan` does.
+// Every swapped id is one tenant B's owner could use in B, so a refusal is the tenant boundary's
+// and not the state of the file (T03S21):
+// - `files.uploadStart` takes no id: the key of the object is built by the store from the caller's
+//   tenant and a new file id.
+// - `files.uploadComplete` takes the id of an unfinished upload: B's (`uploadingFileId`, its bytes
+//   stored, which B's owner could complete) in place of A's. The valid call needs an upload of A's
+//   owner that is still unfinished: its `prepare` starts one through `files.uploadStart` as A's
+//   owner and puts the bytes where the upload link puts them; the input of A's `uploadingFileId`
+//   then names that upload, and every other input (B's ids) names the id it was given.
+// - `files.pending` takes the ids of the owner's files no record holds: B's unfinished and B's
+//   completed but unscanned upload in place of A's (B's owner gets both listed).
+// - `files.info` and `files.download` (T03S17) name a record, its type, its attachment field and
+//   (for download) a file: B's record, B's own type, B's own field and B's attachment in place of
+//   A's are one case each. Each record holds its tenant's attachment, `clean` in both (the world
+//   writes the scanner's verdict), so B's owner would get a link for B's ids.
 import { createHash } from 'node:crypto';
-import { withConn } from '@erp/db/testing';
 import { localObjectStore } from '../../src/adapters/object-store.ts';
 import type { ProcedureInputs } from './types.ts';
 
@@ -30,7 +33,7 @@ const recordSwap = {
   attachmentFieldId: 'fieldId',
 } as const;
 
-/** The attachment id of a tenant to the id of the unfinished upload its `prepare` started. */
+/** The `uploadingFileId` of a tenant to the id of the unfinished upload its `prepare` started. */
 const unfinished = new Map<string, string>();
 
 export const procedures: ProcedureInputs = {
@@ -39,8 +42,8 @@ export const procedures: ProcedureInputs = {
     swap: {},
   },
   'files.uploadComplete': {
-    input: (t) => ({ fileId: unfinished.get(t.attachmentFileId) ?? t.attachmentFileId }),
-    swap: { attachmentFileId: 'attachmentFileId' },
+    input: (t) => ({ fileId: unfinished.get(t.uploadingFileId) ?? t.uploadingFileId }),
+    swap: { uploadingFileId: 'uploadingFileId' },
     prepare: async (call, t) => {
       const started = (await call('files.uploadStart', start)) as {
         status: number;
@@ -59,12 +62,12 @@ export const procedures: ProcedureInputs = {
         contentType: 'text/plain',
         bytes: BYTES,
       });
-      unfinished.set(t.attachmentFileId, fileId);
+      unfinished.set(t.uploadingFileId, fileId);
     },
   },
   'files.pending': {
-    input: (t) => ({ fileIds: [t.attachmentFileId] }),
-    swap: { attachmentFileId: 'attachmentFileId' },
+    input: (t) => ({ fileIds: [t.uploadingFileId, t.unscannedFileId] }),
+    swap: { uploadingFileId: 'uploadingFileId', unscannedFileId: 'unscannedFileId' },
   },
   'files.info': {
     input: (t) => ({ typeId: t.sharedTypeId, recordId: t.recordId, fieldId: t.attachmentFieldId }),
@@ -78,18 +81,5 @@ export const procedures: ProcedureInputs = {
       fileId: t.attachmentFileId,
     }),
     swap: { ...recordSwap, attachmentFileId: 'attachmentFileId' },
-    prepare: async (_call, t) => {
-      // The verdict of the scanner, as `files.scan` writes it.
-      await withConn('migrator', 'tenant', async (c) => {
-        await c.query('begin');
-        await c.query(`select set_config('app.tenant_id', $1, true)`, [t.tenantId]);
-        await c.query(
-          `update tenant.file_objects set status = 'clean', scanned_at = now()
-            where tenant_id = $1::uuid and id = $2::uuid and status = 'scanning'`,
-          [t.tenantId, t.attachmentFileId],
-        );
-        await c.query('commit');
-      });
-    },
   },
 };

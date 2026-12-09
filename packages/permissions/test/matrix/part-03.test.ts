@@ -4,6 +4,8 @@
 // settings: history, merging of stale saves, replayed commands, unique refusals and the delete
 // rules. Other users' records and saves are made through a `systemPolicy()` store, the stored
 // state is read through one, and what is observed must be what the reference model expects.
+// The file rows (T03S21) read and download files through `attachedFiles` and `fileForDownload`,
+// the gate of `files.info` and `files.download`, and save attachment values through the store.
 import { isDeepStrictEqual } from 'node:util';
 import {
   ForbiddenError,
@@ -16,9 +18,11 @@ import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import {
   applyDeleteRules,
+  attachedFiles,
   buildUniqueKeys,
   ConflictError,
   createRecordStore,
+  fileForDownload,
   NotFoundError,
   type RecordRow,
   type RecordStore,
@@ -33,6 +37,12 @@ import { buildAccessPolicy, type RoleDef } from '../../src/index.ts';
 import { actorOf, fieldId, OTHER, STORAGES, tableOf, USER } from '../contract/support.ts';
 import {
   adminRole,
+  FILE_RECORD,
+  FILES,
+  type FileCase,
+  type FileOutcome,
+  HELD,
+  type Held,
   type KeyValues,
   type Operation,
   type Origin,
@@ -42,6 +52,8 @@ import {
   POINTING,
   POINTING_STATES,
   part03Cases,
+  part03FileCases,
+  part03FileSchema,
   part03Schema,
   valuesOf,
   withoutField,
@@ -399,3 +411,190 @@ describe.each(STORAGES)('permission matrix of part 03 on %s storage', (storage) 
     expect(await observe(c, ++token)).toEqual(c.expected);
   });
 });
+
+const FILE_SCHEMA = part03FileSchema();
+
+it('the file rows of the matrix of part 03 have at least 120 cases (design part 03, section 5)', () => {
+  const count = STORAGES.reduce((n, s) => n + part03FileCases(typeIn(FILE_SCHEMA, s)).length, 0);
+  expect(count).toBeGreaterThanOrEqual(120);
+});
+
+describe.each(STORAGES)(
+  'file rows of the permission matrix of part 03 on %s storage',
+  (storage) => {
+    const type = typeIn(FILE_SCHEMA, storage);
+    const typeId = type.id;
+    const filesField = fieldId(type, FILES);
+    let tenant: TestTenant;
+    let db: TenantDb;
+
+    const sys = (actor = OTHER): RecordStore =>
+      createRecordStore({ db, schema: FILE_SCHEMA, policy: systemPolicy(), actor: actorOf(actor) });
+    /** The caller's store and what `files.info` and `files.download` read with. */
+    const access = (roles: RoleDef[]) => {
+      const policy = buildAccessPolicy(roles, { id: USER });
+      const store = createRecordStore({ db, schema: FILE_SCHEMA, policy, actor: actorOf(USER) });
+      return { db, store, schema: FILE_SCHEMA, policy };
+    };
+    const asOwner = <T>(sql: string, params: unknown[]): Promise<T[]> =>
+      withConn('admin', tenant.target, async (c) => {
+        await c.query('begin');
+        await c.query(`select set_config('app.tenant_id', $1, true)`, [tenant.tenantId]);
+        const rows = await c.query<T & Record<string, unknown>>(sql, params);
+        await c.query('commit');
+        return rows as T[];
+      });
+
+    /** An unattached attachment uploaded by `by`, `clean` or still `scanning`. */
+    async function upload(by: string, status: 'clean' | 'scanning' = 'clean'): Promise<string> {
+      const id = newId();
+      await asOwner(
+        `insert into tenant.file_objects
+         (tenant_id, id, kind, name, content_type, size, status, uploaded_by)
+       values ($1::uuid, $2::uuid, 'attachment', $3, 'text/plain', 10, $4, $5::uuid)`,
+        [tenant.tenantId, id, `file ${id}.txt`, status, by],
+      );
+      return id;
+    }
+    /** Who holds file `id` now: this record (`held`, `detached` once let go), nobody (`free`). */
+    async function fileState(id: string, recordId: string): Promise<string> {
+      const [row] = await asOwner<{ record_id: string | null; detached: boolean }>(
+        `select record_id::text as record_id, detached_at is not null as detached
+         from tenant.file_objects where id = $1::uuid`,
+        [id],
+      );
+      if (!row) return 'missing';
+      if (row.record_id === null) return 'free';
+      if (row.record_id !== recordId) return `held by ${row.record_id}`;
+      return row.detached ? 'detached' : 'held';
+    }
+
+    /**
+     * Another user's record holding the files of `HELD` in `files`, in that order; the scanner's
+     * verdict `infected` and the removal of the bytes are written after the claim, as the jobs do.
+     */
+    async function heldRecord(): Promise<{ row: RecordRow; ids: Record<Held, string> }> {
+      const ids = {} as Record<Held, string>;
+      for (const h of HELD) ids[h] = await upload(OTHER, h === 'scanning' ? 'scanning' : 'clean');
+      const row = await sys().create(typeId, {
+        values: valuesOf(type, { ...FILE_RECORD, [FILES]: HELD.map((h) => ids[h]) }),
+      });
+      await asOwner(`update tenant.file_objects set status = 'infected' where id = $1::uuid`, [
+        ids.infected,
+      ]);
+      await asOwner(`update tenant.file_objects set deleted_at = now() where id = $1::uuid`, [
+        ids.deleted,
+      ]);
+      return { row, ids };
+    }
+
+    beforeAll(async () => {
+      tenant = await createTestTenant();
+      db = getTenantDb(tenant.tenantId);
+      for (const { fieldId: field } of await reconcileFieldSettings({ db, schema: FILE_SCHEMA })) {
+        for (let more = true; more; ) {
+          ({ more } = await buildUniqueKeys(
+            { db, schema: FILE_SCHEMA },
+            { fieldId: field, limit: 500 },
+          ));
+        }
+      }
+    });
+    afterAll(async () => {
+      await purgeTenant(tenant.tenantId);
+    });
+
+    async function read(c: FileCase): Promise<FileOutcome | string> {
+      const { row, ids } = await heldRecord();
+      const caller = access(c.roles);
+      try {
+        if (c.op.kind === 'info') {
+          const files = await attachedFiles(caller, typeId, row.id, filesField);
+          return { files: files.map((f) => (f.deleted ? `${f.status}, deleted` : f.status)) };
+        }
+        let fileId: string;
+        if (c.op.file === 'elsewhere') {
+          const other = await upload(OTHER);
+          await sys().create(typeId, {
+            values: valuesOf(type, { ...FILE_RECORD, [FILES]: [other] }),
+          });
+          fileId = other;
+        } else {
+          fileId = ids[c.op.file ?? 'clean'];
+        }
+        const check = await fileForDownload(caller, {
+          typeId,
+          recordId: row.id,
+          fieldId: filesField,
+          fileId,
+        });
+        return 'refused' in check
+          ? check.refused
+          : check.file.id === fileId
+            ? 'link'
+            : 'another file';
+      } catch (e) {
+        return refusal(e);
+      }
+    }
+
+    async function save(c: FileCase): Promise<FileOutcome | string> {
+      const { store } = access(c.roles);
+      const mine = await upload(USER);
+      if (c.op.kind === 'create') {
+        const id = newId();
+        try {
+          await store.create(typeId, {
+            id,
+            values: valuesOf(type, { ...FILE_RECORD, [FILES]: [mine] }),
+          });
+        } catch (e) {
+          const outcome = refusal(e);
+          const state = await fileState(mine, id);
+          return state === 'free' ? outcome : `${outcome}, yet the file is ${state}`;
+        }
+        const value = (await sys().get(typeId, id))?.values[filesField];
+        const sent = isDeepStrictEqual(value, [mine]);
+        return {
+          saved: {
+            value: sent ? 'sent' : value === undefined ? 'none' : 'unchanged',
+            file: (await fileState(mine, id)) as 'held',
+          },
+        };
+      }
+      const { row, ids } = await heldRecord();
+      const held = HELD.map((h) => ids[h]);
+      const sent = c.op.kind === 'add' ? [...held, mine] : held.filter((id) => id !== ids.clean);
+      const watched = c.op.kind === 'add' ? mine : ids.clean;
+      const before = await sys().get(typeId, row.id);
+      try {
+        await store.update(typeId, row.id, {
+          expectedVersion: 1,
+          values: valuesOf(type, { long_text: 'f2', [FILES]: sent }),
+        });
+      } catch (e) {
+        const outcome = refusal(e);
+        const state = await fileState(watched, row.id);
+        const unchanged = isDeepStrictEqual(await sys().get(typeId, row.id), before);
+        const expected = c.op.kind === 'add' ? 'free' : 'held';
+        return unchanged && state === expected ? outcome : `${outcome}, yet changed (${state})`;
+      }
+      const value = (await sys().get(typeId, row.id))?.values[filesField];
+      return {
+        saved: {
+          value: isDeepStrictEqual(value, sent)
+            ? 'changed'
+            : isDeepStrictEqual(value, held)
+              ? 'unchanged'
+              : 'none',
+          file: (await fileState(watched, row.id)) as 'held',
+        },
+      };
+    }
+
+    it.each(part03FileCases(type))('$name (part 03, section 5)', async (c) => {
+      const observed = c.op.kind === 'info' || c.op.kind === 'download' ? read(c) : save(c);
+      expect(await observed).toEqual(c.expected);
+    });
+  },
+);

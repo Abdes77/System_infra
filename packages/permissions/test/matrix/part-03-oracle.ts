@@ -534,3 +534,165 @@ export function part03Cases(type: RecordTypeDef): Part03Case[] {
 /** The values of `op`'s key-valued object, keyed by field id of `type`. */
 export const valuesOf = (type: RecordTypeDef, values: KeyValues): Values =>
   Object.fromEntries(Object.entries(values).map(([key, v]) => [fieldId(type, key), v]));
+
+// ---------- files (design part 03 section 5, "Files"; permissions.md §5.3) ----------
+
+/** The key of the `attachment` field the file rows set their field mode on. */
+export const FILES = 'files';
+
+/** `part03Schema` with an `attachment` field `files` on each type. */
+export function part03FileSchema(): SchemaView {
+  return {
+    types: part03Schema().types.map((t) => {
+      const base = t.storage === 'json' ? 0x100 : 0x200;
+      const files: FieldDef = { id: added(base + 4), key: FILES, type: 'attachment' };
+      return { ...t, fields: [...t.fields, files] };
+    }),
+  };
+}
+
+/**
+ * The files the record of a file row holds in `files`, in this order: a `clean` one, one still
+ * `scanning`, an `infected` one and a `clean` one whose bytes were removed (`deleted_at` set).
+ */
+export const HELD = ['clean', 'scanning', 'infected', 'deleted'] as const;
+export type Held = (typeof HELD)[number];
+
+export type FileKind = 'info' | 'download' | 'add' | 'remove' | 'create';
+export interface FileOperation {
+  title: string;
+  kind: FileKind;
+  /** `download`: a file of `HELD`, or `elsewhere`: a clean file another readable record holds. */
+  file?: Held | 'elsewhere';
+}
+
+export const FILE_OPERATIONS: FileOperation[] = [
+  { title: 'files: info lists the files of the field', kind: 'info' },
+  { title: 'files: download of a clean file', kind: 'download', file: 'clean' },
+  { title: 'files: download of a file still scanning', kind: 'download', file: 'scanning' },
+  { title: 'files: download of an infected file', kind: 'download', file: 'infected' },
+  {
+    title: 'files: download of a file whose bytes were removed',
+    kind: 'download',
+    file: 'deleted',
+  },
+  { title: 'files: download of a file another record holds', kind: 'download', file: 'elsewhere' },
+  { title: 'files: an update adds a file the caller uploaded', kind: 'add' },
+  { title: 'files: an update removes a file', kind: 'remove' },
+  { title: 'files: a create with a file the caller uploaded', kind: 'create' },
+];
+
+/**
+ * The record of a file row: another user's, readable by the condition `email = SEEN`. The test
+ * adds `files` (the files of `HELD`).
+ */
+export const FILE_RECORD: KeyValues = { long_text: 'f1', email: SEEN };
+
+/**
+ * - `not_found`, `forbidden`: refused, nothing changed and no file claimed or let go
+ * - `{ files }`: `info`, the statuses of the files in the order of the value (`clean, deleted` for
+ *   a clean file whose bytes were removed)
+ * - `link`, `file_not_ready`, `file_blocked`: `download` gives a link, or refuses with the reason
+ * - `{ saved }`: the save went through; `value` is whether `files` is what was sent
+ *   (`changed`/`sent`) or what was stored before (`unchanged`/`none`); `file` is the state of the
+ *   file the save added (`held` by the record, or `free`) or removed (`detached`, or still `held`)
+ */
+export type FileOutcome =
+  | 'not_found'
+  | 'forbidden'
+  | { files: string[] }
+  | 'link'
+  | 'file_not_ready'
+  | 'file_blocked'
+  | {
+      saved: {
+        value: 'changed' | 'unchanged' | 'sent' | 'none';
+        file: 'held' | 'free' | 'detached';
+      };
+    };
+
+export interface FileCase {
+  name: string;
+  read: ReadRule;
+  mode: FieldMode;
+  op: FileOperation;
+  roles: RoleDef[];
+  expected: FileOutcome;
+}
+
+/** The operation `roleOf` reads for a file row: the mode on `files`, updates allowed. */
+const FILE_ROLE_OP: Operation = {
+  title: 'files',
+  kind: 'update',
+  field: FILES,
+  update: 'any',
+  base: {},
+};
+
+/**
+ * permissions.md §5.3 with records.md §6.9 and design D14: a file is reached only through a record
+ * the caller reads and a field the caller sees; a link only for a clean file with its bytes; a
+ * locked (`hidden` or `readonly`) attachment value is dropped from a save like any locked value,
+ * so it neither claims nor lets go of a file.
+ */
+function fileExpectedOf(type: RecordTypeDef, roles: RoleDef[], op: FileOperation): FileOutcome {
+  const m = model(roles, type);
+  const record: ModelRow = { ownerId: OTHER, values: FILE_RECORD };
+  switch (op.kind) {
+    case 'info':
+      if (!m.readable(record) || m.hidden(FILES)) return 'not_found';
+      return { files: HELD.map((h) => (h === 'deleted' ? 'clean, deleted' : h)) };
+    case 'download': {
+      if (!m.readable(record) || m.hidden(FILES)) return 'not_found';
+      const verdicts: Record<Held | 'elsewhere', FileOutcome> = {
+        clean: 'link',
+        scanning: 'file_not_ready',
+        infected: 'file_blocked',
+        deleted: 'file_blocked',
+        elsewhere: 'not_found',
+      };
+      return verdicts[op.file ?? 'clean'];
+    }
+    case 'add':
+    case 'remove': {
+      if (!m.readable(record)) return 'not_found';
+      if (!m.may('update', record)) return 'forbidden';
+      const locked = m.locked(FILES);
+      if (op.kind === 'add') {
+        return {
+          saved: { value: locked ? 'unchanged' : 'changed', file: locked ? 'free' : 'held' },
+        };
+      }
+      return {
+        saved: { value: locked ? 'unchanged' : 'changed', file: locked ? 'held' : 'detached' },
+      };
+    }
+    case 'create': {
+      // §4.2: the read rule does not limit `create`; a locked value is dropped.
+      if (!m.may('create', { ownerId: USER, values: FILE_RECORD })) return 'forbidden';
+      const locked = m.locked(FILES);
+      return { saved: { value: locked ? 'none' : 'sent', file: locked ? 'free' : 'held' } };
+    }
+  }
+}
+
+/** Every file row of one storage setting: read rule × field mode (on `files`) × operation. */
+export function part03FileCases(type: RecordTypeDef): FileCase[] {
+  const cases: FileCase[] = [];
+  for (const op of FILE_OPERATIONS) {
+    for (const read of READ_RULES) {
+      for (const mode of FIELD_MODES) {
+        const roles = [roleOf(type, read, mode, FILE_ROLE_OP)];
+        cases.push({
+          name: `read ${read}, ${FILES} ${mode}: ${op.title}`,
+          read,
+          mode,
+          op,
+          roles,
+          expected: fileExpectedOf(type, roles, op),
+        });
+      }
+    }
+  }
+  return cases;
+}

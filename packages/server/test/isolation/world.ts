@@ -2,7 +2,9 @@
 // the way the product builds them. Both share one record type with its fields and one role (same
 // ids, as two tenants on one template have) and each has a record type, a field, a page, a role,
 // records, an invitation, a subscription, a signup, a logo and an uploaded attachment of its own. Every name, value and
-// address of B carries B's subdomain, so any answer that holds B's data shows it.
+// address of B carries B's subdomain, so any answer that holds B's data shows it. Each tenant's
+// owner also has three attachments no record holds (T03S21): an unfinished upload, one completed
+// whose scan was never queued, and a clean one two days old that the daily sweep would remove.
 import { createHash } from 'node:crypto';
 import { FEATURE_KEYS } from '@erp/config';
 import { applyDraftOps, commitVersion, getDraft, listVersions, publish } from '@erp/config/server';
@@ -276,10 +278,66 @@ const logoBytes = (sentinel: string): Uint8Array =>
   ]);
 
 /**
- * An attachment of the owner, uploaded as the product uploads one: `files.uploadStart`, the bytes
- * to the link, `files.uploadComplete` (status `scanning`, attached to no record).
+ * An upload of `who` on `host` started as the product starts one: `files.uploadStart`, then the
+ * bytes to the link (status `uploading`, not completed). The bytes and the name carry `label`.
  */
-async function uploadAttachment(app: TestApp, owner: TestSession, host: string, sentinel: string) {
+export async function startUpload(
+  app: TestApp,
+  who: TestSession,
+  host: string,
+  label: string,
+): Promise<string> {
+  const bytes = new TextEncoder().encode(`${label} upload`);
+  const started = await app.as(who, host).call('files.uploadStart', {
+    name: `${label}.txt`,
+    size: bytes.byteLength,
+    contentType: 'text/plain',
+    sha256: createHash('sha256').update(bytes).digest('hex'),
+  });
+  if (started.status !== 200) {
+    throw new Error(`world: files.uploadStart answered ${started.status}`);
+  }
+  const { fileId, upload } = started.data as {
+    fileId: string;
+    upload: { url: string; method: string; headers: Record<string, string> };
+  };
+  const put = await app.fetch(
+    new Request(new URL(upload.url, `https://${host}`), {
+      method: upload.method,
+      headers: upload.headers,
+      body: bytes,
+    }),
+  );
+  if (put.status !== 200) throw new Error(`world: the upload answered ${put.status}`);
+  return fileId;
+}
+
+/** Runs `sql` in tenant `tenantId` as the owner of the tables (what a job writes, set by hand). */
+export async function asTableOwner(
+  tenantId: string,
+  sql: string,
+  params: unknown[] = [],
+): Promise<Record<string, unknown>[]> {
+  return withConn('migrator', 'tenant', async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    const rows = await c.query(sql, params);
+    await c.query('commit');
+    return rows;
+  });
+}
+
+/**
+ * An attachment of `who`, uploaded as the product uploads one: `files.uploadStart`, the bytes
+ * to the link, `files.uploadComplete` (status `scanning`, attached to no record, `files.scan`
+ * queued).
+ */
+export async function uploadAttachment(
+  app: TestApp,
+  owner: TestSession,
+  host: string,
+  sentinel: string,
+) {
   const bytes = new TextEncoder().encode(`${sentinel} attachment`);
   const as = app.as(owner, host);
   const started = await as.call('files.uploadStart', {
@@ -401,6 +459,30 @@ async function buildTenant(
   if (attached.status !== 200) {
     throw new Error(`world: attaching the file answered ${attached.status}`);
   }
+  // The scanner's verdict on it, as `files.scan` writes it: the file can be downloaded.
+  await asTableOwner(
+    seeded.tenantId,
+    `update tenant.file_objects set status = 'clean', scanned_at = now()
+      where id = $1::uuid and status = 'scanning'`,
+    [attachmentFileId],
+  );
+  // Three attachments of the owner that no record holds.
+  const uploadingFileId = await startUpload(app, owner, seeded.host, `${sentinel} unfinished`);
+  const unscannedFileId = await startUpload(app, owner, seeded.host, `${sentinel} unscanned`);
+  await asTableOwner(
+    seeded.tenantId,
+    `update tenant.file_objects set status = 'scanning' where id = $1::uuid`,
+    [unscannedFileId],
+  );
+  const staleFileId = await startUpload(app, owner, seeded.host, `${sentinel} stale`);
+  await asTableOwner(
+    seeded.tenantId,
+    `update tenant.file_objects
+        set status = 'clean', scanned_at = now() - interval '2 days',
+            created_at = now() - interval '2 days'
+      where id = $1::uuid`,
+    [staleFileId],
+  );
   const platform = platformApi('client');
   await platform.branding_set(seeded.tenantId, { logoFileId: fileId });
   const signup = await platform.signup_create({
@@ -451,6 +533,9 @@ async function buildTenant(
     spareRecordId,
     fileId,
     attachmentFileId,
+    uploadingFileId,
+    unscannedFileId,
+    staleFileId,
     version: Math.max(...versions.map((v) => v.version)),
     draftRev: 0,
     latestVersion: 0,
@@ -481,6 +566,9 @@ async function buildTenant(
       ids.spareRecordId,
       ids.fileId,
       ids.attachmentFileId,
+      ids.uploadingFileId,
+      ids.unscannedFileId,
+      ids.staleFileId,
       draftType.id,
     ],
     draftTypeId: draftType.id,

@@ -13,7 +13,9 @@
 //   only through that record. The record is read with the caller's own store (`store.get`), so an
 //   unreadable record is no record and a hidden field has no value; only an id found in the value
 //   of an `attachment` field the caller sees is looked up, and only on a row claimed for exactly that
-//   type, record and field. A link is signed only for a `clean` file, for 60 seconds.
+//   type, record and field. A link is signed only for a `clean` file, for 60 seconds. The gate is
+//   `attachedFiles` and `fileForDownload` of the record store (T03S21), which the permission
+//   matrix of part 03 runs too.
 // Every row is read and written through the tenant's database, which is bound to the tenant.
 import {
   type Actor,
@@ -24,7 +26,13 @@ import {
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { jobEvent } from '@erp/jobs';
-import { type FieldDef, NotFoundError, type RecordTypeDef, type TypePolicy } from '@erp/records';
+import {
+  type AttachmentAccess,
+  attachedFiles,
+  fileForDownload,
+  type HeldFile,
+  NotFoundError,
+} from '@erp/records';
 import { type ObjectStore, objectStore } from '../adapters/object-store.ts';
 import {
   attachmentType,
@@ -64,74 +72,21 @@ function conflict(errors: Record<string, unknown>, reason: string): Error {
   return raise.CONFLICT?.({ data: { reason } }) ?? new Error(reason);
 }
 
-type InfoRow = {
-  id: string;
-  name: string;
-  size: string | number;
-  content_type: string;
-  status: FileStatus;
-  created_at: Date | string;
-  deleted_at: Date | string | null;
-};
-
-const infoOf = (r: InfoRow) => ({
-  id: r.id,
-  name: r.name,
-  size: Number(r.size),
-  contentType: r.content_type,
-  status: r.status,
-  createdAt: new Date(r.created_at).toISOString(),
+/** A held file as `files.info` answers it. */
+const infoOf = (f: HeldFile) => ({
+  id: f.id,
+  name: f.name,
+  size: f.size,
+  contentType: f.contentType,
+  status: f.status as FileStatus,
+  createdAt: f.createdAt,
 });
 
-/**
- * The file ids of field `fieldId` of a record as the caller sees it (permissions.md §5.3): the
- * record read through the caller's store, the field an `attachment` field of the type that is not
- * hidden from the caller. `NotFoundError` when there is no such record or field.
- */
-async function visibleFileIds(
-  context: Parameters<typeof tenantContext>[0],
-  typeId: string,
-  recordId: string,
-  fieldId: string,
-): Promise<{ type: RecordTypeDef; recordId: string; field: FieldDef; ids: string[] }> {
-  const { store, schema, policy } = tenantContext(context);
-  // An unknown type is `NotFoundError`; an unreadable or deleted record is null.
-  const row = await store.get(typeId, recordId);
-  if (!row) throw new NotFoundError('record not found');
-  const type = schema.types.find((t) => t.id === row.typeId);
-  const field = type?.fields.find((f) => f.id === fieldId && f.type === 'attachment');
-  const rule: TypePolicy | undefined = type ? (policy.types[type.id] ?? policy.all) : undefined;
-  if (!type || !field || (rule?.hidden ?? []).includes(field.id)) {
-    throw new NotFoundError('unknown field');
-  }
-  const value = row.values[field.id];
-  const ids = Array.isArray(value)
-    ? value.filter((x): x is string => typeof x === 'string' && UUID.test(x))
-    : [];
-  return { type, recordId: row.id, field, ids };
-}
-
-/** The rows of `ids` claimed by field `field` of record `recordId` of `type`, in the order of `ids`. */
-async function heldFiles(
-  db: TenantDb,
-  type: RecordTypeDef,
-  recordId: string,
-  field: FieldDef,
-  ids: readonly string[],
-): Promise<InfoRow[]> {
-  if (ids.length === 0) return [];
-  const rows = await db.read((tx) =>
-    tx.query<InfoRow>(
-      `select id::text as id, name, size, content_type, status, created_at, deleted_at
-         from tenant.file_objects
-        where tenant_id = $1::uuid and id = any($2::uuid[]) and kind = 'attachment'
-          and type_id = $3::uuid and record_id = $4::uuid and field_id = $5::uuid`,
-      [tx.tenantId, ids, type.id, recordId, field.id],
-    ),
-  );
-  const byId = new Map(rows.map((r) => [r.id, r]));
-  return ids.flatMap((id) => byId.get(id) ?? []);
-}
+/** What `attachedFiles` and `fileForDownload` read with: the caller's own store and policy. */
+const accessOf = (context: Parameters<typeof tenantContext>[0]): AttachmentAccess => {
+  const { db, store, schema, policy } = tenantContext(context);
+  return { db, store, schema, policy };
+};
 
 const refuse = (path: string, code: string): ValidationError =>
   new ValidationError([{ path, code }]);
@@ -349,32 +304,29 @@ export const files = {
 
   info: impl.files.info.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
-      const { db } = tenantContext(context);
-      const seen = await visibleFileIds(context, input.typeId, input.recordId, input.fieldId);
-      const rows = await heldFiles(db, seen.type, seen.recordId, seen.field, seen.ids);
-      return { files: rows.map(infoOf) };
+      const files = await attachedFiles(
+        accessOf(context),
+        input.typeId,
+        input.recordId,
+        input.fieldId,
+      );
+      return { files: files.map(infoOf) };
     }),
   ),
 
   download: impl.files.download.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
       const { db } = tenantContext(context);
-      const seen = await visibleFileIds(context, input.typeId, input.recordId, input.fieldId);
-      const fileId = input.fileId.toLowerCase();
-      if (!seen.ids.includes(fileId)) throw new NotFoundError('unknown file');
-      const [row] = await heldFiles(db, seen.type, seen.recordId, seen.field, [fileId]);
-      if (!row) throw new NotFoundError('unknown file');
-      if (row.deleted_at !== null) throw conflict(errors, 'file_blocked');
-      if (row.status === 'scanning') throw conflict(errors, 'file_not_ready');
-      if (row.status !== 'clean') throw conflict(errors, 'file_blocked');
+      const check = await fileForDownload(accessOf(context), input);
+      if ('refused' in check) throw conflict(errors, check.refused);
       const store = storeOrConflict(errors);
       // The adapter shows the file inline only for the five inline types; every other type is a
       // download of `application/octet-stream`.
       return store.signDownload({
         tenantId: db.tenantId,
-        fileId: row.id,
-        fileName: row.name,
-        contentType: row.content_type,
+        fileId: check.file.id,
+        fileName: check.file.name,
+        contentType: check.file.contentType,
         inline: input.inline === true,
         expiresInS: DOWNLOAD_LINK_SECONDS,
       });
