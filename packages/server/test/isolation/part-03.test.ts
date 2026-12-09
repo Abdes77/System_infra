@@ -1013,6 +1013,27 @@ describe('part 03 attacks: the record store', () => {
     expect(changed(before, await fingerprint(w.a)), 'what of tenant A changed').toEqual([]);
     expect(await fileIn(w.a, file)).toMatchObject({ record_id: first.id, detached: false });
 
+    // The ids copied into a third record's stored value past the store (review of T03S21): the
+    // rows are claimed by other records, so the copy lists nothing and gives no link, not even for
+    // the world's clean file, which its own record downloads.
+    const copied = await create(asA(), { [w.shared.nameFieldId]: 'copied past the store' });
+    await rowsOf(
+      w.a,
+      `update tenant.records set data = jsonb_set(data, array[$2::text], $3::jsonb)
+        where id = $1::uuid returning 1`,
+      [copied.id, attachments(), JSON.stringify([file, w.a.ids.attachmentFileId])],
+    );
+    const copiedRecord = { typeId: typeId(), recordId: copied.id, fieldId: attachments() };
+    expect(ok<{ files: unknown[] }>(await call(asA(), 'files.info', copiedRecord)).files).toEqual(
+      [],
+    );
+    for (const fileId of [file, w.a.ids.attachmentFileId]) {
+      const answer = await call(asA(), 'files.download', { ...copiedRecord, fileId });
+      expect(refused(answer, 404).code, fileId).toBe('NOT_FOUND');
+    }
+    const fromOwn = { typeId: typeId(), recordId: w.a.ids.recordId, fieldId: attachments() };
+    ok(await call(asA(), 'files.download', { ...fromOwn, fileId: w.a.ids.attachmentFileId }));
+
     // `first` lets go of the file: it is detached, still `first`'s, and no record claims it again.
     const emptied = ok(
       await call(asA(), 'records.update', {
