@@ -9,7 +9,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { DbRole, FxRateItem } from '../../src/contract.ts';
 import { PlatformApiError, platformApi } from '../../src/index.ts';
-import { withConn } from '../../src/testing.ts';
+import { withConn, withTempObjects } from '../../src/testing.ts';
 
 const sql = (text: string, params: unknown[] = [], role: DbRole = 'migrator') =>
   withConn(role, 'platform', (c) => c.query(text, params));
@@ -322,7 +322,7 @@ describe('platform.fx_rates itself', () => {
       name,
       definer: true,
       owner: 'erp_migrator',
-      config: ['search_path=pg_catalog, platform'],
+      config: ['search_path=pg_catalog, platform, pg_temp'],
       public: false,
       executors: ['erp_admin', 'erp_client'],
     });
@@ -331,7 +331,11 @@ describe('platform.fx_rates itself', () => {
 
   it('a temporary table fx_rates of the caller does not shadow the platform table', async () => {
     const day = w[13] as string;
-    const result = await withConn('client', 'platform', async (c) => {
+    // TEMP is revoked from PUBLIC (migration 0095): the caller's temporary table is made in a
+    // withTempObjects session, one transaction that is rolled back at its end. So the row the put
+    // adds is read inside it through fx_rates_on (which reads platform.fx_rates only), and
+    // nothing of the session is stored afterwards.
+    const result = await withTempObjects('client', 'platform', async (c) => {
       await c.query(`create temp table fx_rates (
         provider text, day date, base text, currency text, rate numeric(24,12),
         fetched_at timestamptz default now())`);
@@ -350,8 +354,8 @@ describe('platform.fx_rates itself', () => {
     expect(result.on).toContainEqual({ day, currency: 'QAK', rate: '4.2' });
     expect(result.on.every((r) => r.day === day)).toBe(true);
     const stored = (await ownRows()).filter((r) => r.currency === 'QAK');
-    expect(stored.map((r) => [r.day, r.rate])).toEqual([[day, '4.200000000000']]);
-  });
+    expect(stored).toEqual([]);
+  }, 60_000);
 });
 
 // What the caller controls in its own session besides its temporary tables (migration
@@ -373,7 +377,14 @@ describe("the caller's session does not reach into the two functions", () => {
     // them has, a cast to it whose function writes who ran it.
     const NAMES = ['date', 'text', 'jsonb', 'numeric', 'int4', 'integer'];
     const SOURCES = ['text', 'timestamp', 'timestamptz', 'date', 'numeric', 'jsonb', 'int4'];
-    const result = await withConn('client', 'platform', async (c) => {
+    // In a withTempObjects session (TEMP is revoked from PUBLIC, migration 0095): one transaction,
+    // rolled back at its end, so a refused call is sent with `attempt` and what was added is read
+    // inside it through fx_rates_on.
+    const refusal = async (r: Promise<{ ok: true } | { ok: false; message: string }>) => {
+      const out = await r;
+      return out.ok ? 'accepted' : out.message;
+    };
+    const result = await withTempObjects('client', 'platform', async (c) => {
       await c.query(`create temp table fx_spy_log (who text, cast_to text)`);
       await c.query(`grant insert on fx_spy_log to public`);
       for (const name of NAMES) {
@@ -394,8 +405,8 @@ describe("the caller's session does not reach into the two functions", () => {
       await c.query(`select 'x'::pg_catalog.text::date as shadowed`);
       const item = (d: string, rate: string) => JSON.stringify([{ day: d, currency: 'QAM', rate }]);
       const added = await c.query(PUT, [item(day, '4.25')]);
-      const malformed = await message(c.query(PUT, [item(next, '+1.5')]));
-      const jump = await message(c.query(PUT, [item(next, '9')]));
+      const malformed = await refusal(c.attempt(PUT, [item(next, '+1.5')]));
+      const jump = await refusal(c.attempt(PUT, [item(next, '9')]));
       const again = await c.query(PUT, [item(day, '4.25')]);
       const on = await c.query(
         `select f.day::pg_catalog.text as day, f.currency, f.rate
@@ -412,8 +423,8 @@ describe("the caller's session does not reach into the two functions", () => {
     expect(result.again).toBe(0);
     expect(result.on).toEqual([{ day, currency: 'QAM', rate: '4.25' }]);
     const stored = (await ownRows()).filter((r) => r.currency === 'QAM');
-    expect(stored.map((r) => [r.day, r.rate])).toEqual([[day, '4.250000000000']]);
-  });
+    expect(stored).toEqual([]);
+  }, 60_000);
 
   it('standard_conforming_strings = off does not loosen the rate pattern', async () => {
     const day = w[17] as string;

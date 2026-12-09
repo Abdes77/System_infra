@@ -305,6 +305,11 @@ the rate pattern is `[.]`, not `\.`, so `standard_conforming_strings = off` does
 "any character". `packages/db/test/platform/fx-rates.test.ts` proves both and refuses a body with
 a bare type name or a backslash.
 
+Migration `packages/db/migrations/platform/1402_fx_rates_search_path_pg_temp.sql` (track TSEC1,
+merge of `main`) re-creates both once more with `search_path = pg_catalog, platform, pg_temp`,
+as `docs/contracts/tenancy.md` §3 asks of every function that is `SECURITY DEFINER` or sets a
+search path; bodies and grants are those of `1401`.
+
 **Adapter.** `packages/server/src/adapters/fx.ts` is the only place that knows where rates come
 from. `fxAdapter(env, options)` returns an object with `provider: 'ecb'` and `latest()`,
 `recent()` and `history()` (days newest first, each `{ day, rates: [{ currency, rate }] }`), or

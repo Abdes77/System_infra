@@ -75,6 +75,7 @@ const SQL_TYPE: Record<ArgType, string> = {
   int: 'pg_catalog.int4',
   jsonb: 'pg_catalog.jsonb',
   timestamptz: 'pg_catalog.timestamptz',
+  date: 'pg_catalog.date',
 };
 /** `format_type` of each registry type, to check an entry against the function's arguments. */
 const CATALOG_TYPE: Record<ArgType, string> = {
@@ -83,6 +84,7 @@ const CATALOG_TYPE: Record<ArgType, string> = {
   int: 'integer',
   jsonb: 'jsonb',
   timestamptz: 'timestamp with time zone',
+  date: 'date',
 };
 
 /** A uuid that names nothing, the same in every session. */
@@ -105,6 +107,7 @@ const BAD: Record<ArgType, (string | null)[]> = {
     '4713-01-01 00:00:00+00 BC',
     '294276-12-31 23:59:59+00',
   ],
+  date: [null, 'infinity', '-infinity', '4713-01-01 BC', '5874897-12-31'],
 };
 
 /** Items of `usage_add` that pass its shape test and fail, or pass, each conversion. */
