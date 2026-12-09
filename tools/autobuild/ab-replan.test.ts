@@ -135,6 +135,15 @@ function issuedRescueChild() {
 
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 
+// The orchestrator's correction of S1a: pause, add skip_verify, replan (the run stays paused).
+function correct(r: ReturnType<typeof repo>) {
+  expect(r.ab('pause', 'correct S1a').json.result).toBe('paused');
+  const p = r.readPlan();
+  p.steps[0].skip_verify = true;
+  r.writePlan(p);
+  return r.ab('replan');
+}
+
 afterAll(() => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
 });
@@ -143,24 +152,63 @@ describe('ab.mjs replan and the plan guard', () => {
   it('replan corrects an issued rescue child that has not passed (adds skip_verify) and re-issues it', () => {
     const r = issuedRescueChild();
     r.agent('S1a'); // the agent's partial work, which replan parks
-    const p = r.readPlan();
-    p.steps[0].skip_verify = true;
-    r.writePlan(p);
-    const re = r.ab('replan');
+    const re = correct(r);
     expect(re.status).toBe(0);
-    expect(re.json).toMatchObject({ result: 'replanned', corrected: 'S1a', new_steps: [] });
-    expect(re.json.partial_work).toBe('autobuild/failed/S1a.patch');
-    expect(re.json.next).toMatchObject({ action: 'build', id: 'S1a', attempt: 1 });
-    const s = r.state();
-    expect(s.current).toMatchObject({ id: 'S1a', phase: 'build', attempt: 1, issued: true });
-    expect(s.steps.S1a).toMatchObject({ rescue_child: true, attempts: 1, corrected: 1 });
-    // The correction is committed, and the guard of the fresh issue holds the corrected plan.
+    expect(re.json).toMatchObject({
+      result: 'replanned',
+      corrected: 'S1a',
+      new_steps: [],
+      paused: true,
+      partial_work: 'autobuild/failed/S1a.patch',
+    });
+    // Un-issued, and the run stays paused until resume.
+    let s = r.state();
+    expect(s.status).toBe('paused');
+    expect(s.current).toBeNull();
+    expect(s.steps.S1a).toMatchObject({ rescue_child: true, attempts: 0, corrected: 1 });
+    expect(r.ab('next').json.action).toBe('paused');
     expect(JSON.parse(r.committedPlan()).steps[0].skip_verify).toBe(true);
+    expect(r.ab('resume').json.result).toBe('running');
+    expect(r.ab('next').json).toMatchObject({ action: 'build', id: 'S1a', attempt: 1 });
+    s = r.state();
+    expect(s.current).toMatchObject({ id: 'S1a', phase: 'build', attempt: 1, issued: true });
+    // The guard of the fresh issue holds the corrected plan.
     const guard = JSON.parse(readFileSync(join(r.dir, 'autobuild', 'logs', 'guard.json'), 'utf8'));
     expect(guard.files['autobuild/plan.json']).toBe(sha(readFileSync(r.planFile, 'utf8')));
     // The re-issued child now passes its own checks without the verify command.
     r.agent('S1a');
     expect(r.ab('gate', '--wait', '60').json).toMatchObject({ result: 'pass', id: 'S1a' });
+  }, 120_000);
+
+  it('replan refuses to correct a rescue child while the run is not paused', () => {
+    const r = issuedRescueChild();
+    const p = r.readPlan();
+    p.steps[0].skip_verify = true;
+    r.writePlan(p);
+    const re = r.ab('replan');
+    expect(re.status).toBe(1);
+    expect(re.json.result).toBe('error');
+    expect(String(re.json.message)).toContain('only while the run is paused');
+    expect(String(re.json.message)).toContain('pause');
+    const s = r.state();
+    expect(s.current).toMatchObject({ id: 'S1a', issued: true });
+    expect(s.steps.S1a.corrected).toBeUndefined();
+  }, 120_000);
+
+  it('replan refuses a second correction of the same rescue child', () => {
+    const r = issuedRescueChild();
+    expect(correct(r).status).toBe(0);
+    r.ab('resume');
+    expect(r.ab('next').json).toMatchObject({ action: 'build', id: 'S1a' });
+    expect(r.ab('pause', 'correct S1a again').json.result).toBe('paused');
+    const p = r.readPlan();
+    p.steps[0].title = 'step S1a, corrected again';
+    r.writePlan(p);
+    const re = r.ab('replan');
+    expect(re.status).toBe(1);
+    expect(String(re.json.message)).toContain('already corrected once');
+    expect(String(re.json.message)).toContain('block');
+    expect(r.state().current).toMatchObject({ id: 'S1a', issued: true });
   }, 120_000);
 
   it('replan still refuses while an ordinary issued step is current', () => {
@@ -174,6 +222,9 @@ describe('ab.mjs replan and the plan guard', () => {
     expect(re.json.result).toBe('error');
     expect(String(re.json.message)).toContain('Step S1 is in progress (build)');
     expect(r.state().current).toMatchObject({ id: 'S1', issued: true });
+    // Pausing does not open replan to an ordinary step either.
+    r.ab('pause', 'try');
+    expect(String(r.ab('replan').json.message)).toContain('Step S1 is in progress (build)');
   }, 120_000);
 
   it('the gate still restores a plan edit made without replan (ordinary step and corrected rescue child)', () => {
@@ -190,10 +241,9 @@ describe('ab.mjs replan and the plan guard', () => {
 
     // After a correction the guard is armed again for the fresh issue.
     const child = issuedRescueChild();
-    const q = child.readPlan();
-    q.steps[0].skip_verify = true;
-    child.writePlan(q);
-    expect(child.ab('replan').json.corrected).toBe('S1a');
+    expect(correct(child).json.corrected).toBe('S1a');
+    child.ab('resume');
+    child.ab('next');
     const corrected = readFileSync(child.planFile, 'utf8');
     const e = child.readPlan();
     e.steps[1].skip_verify = true;
