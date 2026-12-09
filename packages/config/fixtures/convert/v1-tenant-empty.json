@@ -1,0 +1,19 @@
+{
+  "about": "fixtures/v1/tenant-empty: one version, the empty document.",
+  "on": ["crm-template-v1.json"],
+  "versions": [
+    {
+      "pins": [
+        {
+          "templateId": "0190f100-0000-7000-8000-00000000a001",
+          "version": 1
+        }
+      ],
+      "source": "provision",
+      "doc": {
+        "schemaVersion": 1,
+        "objects": []
+      }
+    }
+  ]
+}

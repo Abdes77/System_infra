@@ -34,6 +34,16 @@ export function filterableFields(type: ResolvedRecordType): ListField[] {
   return type.fields.map((f) => ({ ref: f.id, system: false, name: f.name, field: f }));
 }
 
+/**
+ * The sort a list asks the record store for: the entries whose field the type has, in their
+ * order. A stored sort may name a field that is gone, one hidden from the user, or no field at
+ * all; the record store refuses a sort on a field it does not know. The list block reads with
+ * this sort and the prefetch of a page (`@erp/runtime`) warms the same query, so both use it.
+ */
+export function knownSort(type: ResolvedRecordType, sort: readonly RecordSort[]): RecordSort[] {
+  return sort.filter((s) => fieldOf(type, s.field) !== undefined);
+}
+
 export function isSortable(field: ListField): boolean {
   return field.ref === 'id' || FIELD_TYPES[field.field.type].sortable;
 }

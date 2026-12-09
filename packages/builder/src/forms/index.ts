@@ -29,6 +29,13 @@ export {
   RecordTypePicker,
 } from './pickers.tsx';
 export {
+  matchRoles,
+  ROLE_PICKER_PAGE,
+  RolePicker,
+  type RolePickerProps,
+  type RolePickerRole,
+} from './RolePicker.tsx';
+export {
   errorMap,
   SettingsForm,
   type SettingsFormProps,

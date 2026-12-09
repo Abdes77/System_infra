@@ -1,29 +1,260 @@
 // `builder`: the tenant's draft, its publishing and rollback (configuration.md §6, §7). The
-// request path has already checked the feature `builder` (else NOT_FOUND) and the grant
-// `customize` (else FORBIDDEN) from each procedure's `meta`; the handlers only call the store of
-// `@erp/config/server` and map what it refuses to the codes of `@erp/api-contract`.
+// request path has already checked the feature `builder` (else NOT_FOUND) and the grant of each
+// procedure's `meta` (else FORBIDDEN), read from the user's published grants (`ctx.grants`).
+// `draftApply` then checks every operation against the grant of the kind of object it touches
+// (design part 4, 4.5) and, after that, against the tenant's features (`featureIssue`); the
+// handlers otherwise only call the store of `@erp/config/server` and map what it refuses to the
+// codes of `@erp/api-contract`. `themeUpload` checks a file of the theme by its bytes and stores
+// it through the file adapter.
+import { isDeepStrictEqual } from 'node:util';
 import {
   ConfigConflictError,
   type ConfigDoc,
   ConfigFormatError,
+  configLimitsOf,
+  type DraftOp,
   parseConfigDoc,
+  roleAppUnits,
 } from '@erp/config';
 import {
   applyDraftOps,
+  type DraftOpsTarget,
   type DraftView,
   discardDraft,
   getDraft,
   type LoadedConfig,
   listVersions,
   loadConfigInput,
+  type PreviewOptions,
   publish,
   rollback,
 } from '@erp/config/server';
-import { type TenantDb, ValidationError } from '@erp/db';
+import { type TenantDb, ValidationError, type ValidationIssue } from '@erp/db';
+import type { GrantKey, Grants } from '@erp/permissions';
+import { imageDimensionsFromData } from 'image-dimensions';
+import { MAX_FILE_BYTES, storeFile } from '../adapters/files.ts';
 import { tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
+
+/**
+ * The grant an operation on an object of a kind needs; null for a kind no grant opens (such an
+ * operation is refused). The one table of the per-operation check.
+ */
+export function grantOfKind(kind: string): GrantKey | null {
+  switch (kind) {
+    case 'page':
+    case 'nav_item':
+    case 'theme':
+      return 'config.edit.pages';
+    case 'record_type':
+    case 'field':
+      return 'config.edit.data';
+    case 'role':
+      return 'config.edit.roles';
+    default:
+      return null;
+  }
+}
+
+/** An operation of `draftApply` the user lacks the grant for; nothing of the call is applied. */
+export class DraftOpForbiddenError extends Error {
+  constructor(readonly index: number) {
+    super(`operation ${index} touches an object the user may not edit`);
+    this.name = 'DraftOpForbiddenError';
+  }
+}
+
+type StoredEntry = { id: unknown; kind: unknown; removed?: unknown; body?: unknown };
+const objectsOf = (doc: unknown): StoredEntry[] => {
+  const objects = (doc as { objects?: unknown } | null)?.objects;
+  return Array.isArray(objects) ? (objects as StoredEntry[]) : [];
+};
+
+/**
+ * The index of the first operation whose object kind the grants do not open, or null when every
+ * operation may be applied. The kind of `update`, `remove` and `restore` is the one of the entry
+ * in the draft or, without one, of the object live in the layers below; never one the request
+ * states. An entry of the draft that covers an object of another kind below (an id whose kind
+ * changed under the draft) needs the grants of both kinds: restoring it shows the object below
+ * again. An `add` takes the kind of its new object, and an operation on an id an earlier `add`
+ * of the same list added takes that kind. An id the draft and the layers do not know is left to
+ * the store, which refuses it (`not_found`).
+ */
+export function forbiddenOp(
+  target: DraftOpsTarget,
+  ops: readonly DraftOp[],
+  grants: Grants,
+): number | null {
+  // What is live below, as the store reads the layers: a later layer wins, a tombstone removes.
+  const below = new Map<string, string>();
+  for (const layer of target.layers) {
+    for (const o of objectsOf(layer.doc)) {
+      if (typeof o.id !== 'string') continue;
+      if (o.removed === true) below.delete(o.id);
+      else if (typeof o.kind === 'string') below.set(o.id, o.kind);
+    }
+  }
+  // The draft's entries: an override, a tombstone or the tenant's own object.
+  const entries = new Map<string, string>();
+  for (const o of objectsOf(target.doc)) {
+    if (typeof o.id === 'string' && typeof o.kind === 'string') entries.set(o.id, o.kind);
+  }
+  const allowed = (kind: string): boolean => {
+    const grant = grantOfKind(kind);
+    return grant !== null && grants[grant] === true;
+  };
+  /** An id that has no entry, or nothing live below, asks for nothing on that side. */
+  const open = (kind: string | undefined): boolean => kind === undefined || allowed(kind);
+  for (const [index, op] of ops.entries()) {
+    if (op.op === 'add') {
+      if (!allowed(op.object.kind)) return index;
+      entries.set(op.object.id, op.object.kind);
+      continue;
+    }
+    if (!open(entries.get(op.id)) || !open(below.get(op.id))) return index;
+  }
+  return null;
+}
+
+/** The feature a tenant needs to set block roles, a role's home page or a role's order. */
+export const ROLE_APPS_FEATURE = 'builder.role_apps';
+/** The feature a tenant needs to touch a `theme` object (and to upload its files). */
+export const THEME_FEATURE = 'builder.theme';
+
+type Before = { kind: string; body: unknown };
+
+/**
+ * The index of the first operation the tenant's features do not allow, or null (design part 4,
+ * 4.5). Two rules, each operation judged by both in turn:
+ *
+ * Without `builder.theme` an operation may not touch a `theme` object. The kind is read as
+ * `forbiddenOp` reads it, never from what the request states about an existing id: an `add`
+ * touches a theme when it adds one, or when its id is a theme in the draft or live below; any
+ * other operation when its id is a theme in the draft, live below, or added as a theme by an
+ * earlier `add` of the call.
+ *
+ * Without `builder.role_apps` an operation may not give its object other `roleAppUnits` than the
+ * object had before the call: its entry in the draft (a tombstone has no body), else the object
+ * live in the layers below. Every operation is compared with that state before the call, never
+ * with what an earlier operation of the same call wrote, so a change cannot be split over two
+ * operations; an `add`, and an `update` of an id an earlier `add` of the call added, are compared
+ * with nothing. `remove` passes, and so does `restore`: it only deletes the tenant's own entry, so
+ * what comes back is the body of the layers below as they wrote it. An `update` of an id nobody
+ * knows is left to the store, which refuses it.
+ */
+export function featureIssue(
+  target: DraftOpsTarget,
+  ops: readonly DraftOp[],
+  features: readonly string[],
+): number | null {
+  const roleApps = features.includes(ROLE_APPS_FEATURE);
+  const themes = features.includes(THEME_FEATURE);
+  if (roleApps && themes) return null;
+  // The objects before the call: a later layer wins, a tombstone removes; the draft's entry
+  // covers what is below it. `belowKinds` and `entryKinds` keep the kind of each side apart.
+  const before = new Map<string, Before>();
+  const belowKinds = new Map<string, string>();
+  for (const layer of target.layers) {
+    for (const o of objectsOf(layer.doc)) {
+      if (typeof o.id !== 'string') continue;
+      if (o.removed === true) {
+        before.delete(o.id);
+        belowKinds.delete(o.id);
+      } else if (typeof o.kind === 'string') {
+        before.set(o.id, { kind: o.kind, body: o.body });
+        belowKinds.set(o.id, o.kind);
+      }
+    }
+  }
+  const entryKinds = new Map<string, string>();
+  for (const o of objectsOf(target.doc)) {
+    if (typeof o.id !== 'string' || typeof o.kind !== 'string') continue;
+    before.set(o.id, { kind: o.kind, body: o.removed === true ? undefined : o.body });
+    entryKinds.set(o.id, o.kind);
+  }
+  /** The kinds of the ids an `add` of this call added. */
+  const added = new Map<string, string>();
+  const isTheme = (kind: string | undefined): boolean => kind === 'theme';
+  const touchesTheme = (op: DraftOp): boolean => {
+    const id = op.op === 'add' ? op.object.id : op.id;
+    if (op.op === 'add' && isTheme(op.object.kind)) return true;
+    return isTheme(entryKinds.get(id)) || isTheme(belowKinds.get(id)) || isTheme(added.get(id));
+  };
+  const changes = (kind: string, from: unknown, to: unknown): boolean =>
+    !isDeepStrictEqual(roleAppUnits(kind, from), roleAppUnits(kind, to));
+  for (const [index, op] of ops.entries()) {
+    if (!themes && touchesTheme(op)) return index;
+    if (op.op === 'add') {
+      if (!roleApps && changes(op.object.kind, undefined, op.object.body)) return index;
+      added.set(op.object.id, op.object.kind);
+    } else if (op.op === 'update' && !roleApps) {
+      const fresh = added.get(op.id);
+      const was = fresh === undefined ? before.get(op.id) : { kind: fresh, body: undefined };
+      if (was !== undefined && changes(was.kind, was.body, op.body)) return index;
+    }
+  }
+  return null;
+}
+
+/** The feature every builder procedure needs; `themeUpload` checks it in its handler. */
+const BUILDER_FEATURE = 'builder';
+/** The longest base64 text of a file of `MAX_FILE_BYTES`, checked before anything is decoded. */
+export const THEME_FILE_MAX_BASE64 = Math.ceil(MAX_FILE_BYTES / 3) * 4;
+const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
+/** The side in pixels of each icon purpose: the PNG header must say this width and height. */
+const ICON_SIDE: Record<string, number> = { icon192: 192, icon512: 512, iconMaskable512: 512 };
+/**
+ * Whether the first chunk of a PNG is its header (`IHDR`), as the format requires. Apple's `CgBI`
+ * variant puts a chunk of its own first; `image-dimensions` reads its size all the same, but no
+ * browser draws it, so it is no icon.
+ */
+const startsWithHeaderChunk = (b: Uint8Array): boolean =>
+  b[12] === 0x49 && b[13] === 0x48 && b[14] === 0x44 && b[15] === 0x52;
+
+/**
+ * The bytes of a file of the theme and the kind it is stored as, or `ValidationError`. The size
+ * is checked on the base64 text before it is decoded and on the bytes after. An icon must be a
+ * PNG whose header says the size of its purpose; the logo is left to `storeFile`, which takes
+ * PNG, JPEG or WebP only and checks the first bytes against the type. The stated `contentType`
+ * never stands for the bytes: it must name what they are.
+ */
+export function themeFileOf(input: { purpose: string; contentType: string; data: string }): {
+  kind: 'logo' | 'app_icon';
+  contentType: string;
+  bytes: Uint8Array;
+} {
+  const fail = (issue: ValidationIssue): never => {
+    throw new ValidationError([issue]);
+  };
+  const { purpose, contentType, data } = input;
+  if (data.length > THEME_FILE_MAX_BASE64) {
+    fail({ path: 'data', code: 'file_size', message: 'at most 512 kB' });
+  }
+  if (data.length % 4 !== 0 || !BASE64.test(data)) {
+    fail({ path: 'data', code: 'invalid_base64' });
+  }
+  const bytes = new Uint8Array(Buffer.from(data, 'base64'));
+  if (bytes.byteLength > MAX_FILE_BYTES) {
+    fail({ path: 'data', code: 'file_size', message: 'at most 512 kB' });
+  }
+  if (bytes.byteLength === 0) fail({ path: 'data', code: 'file_empty' });
+  if (purpose === 'logo') return { kind: 'logo', contentType, bytes };
+  const side = ICON_SIDE[purpose];
+  if (side === undefined) return fail({ path: 'purpose', code: 'invalid_value' });
+  const found = imageDimensionsFromData(bytes);
+  if (found?.type !== 'png' || !startsWithHeaderChunk(bytes)) {
+    fail({ path: 'data', code: 'file_content', message: 'an icon is a PNG' });
+  }
+  if (contentType !== 'image/png') {
+    fail({ path: 'contentType', code: 'file_type', message: 'an icon is a PNG' });
+  }
+  if (found?.width !== side || found.height !== side) {
+    fail({ path: 'data', code: 'icon_size', message: `${side} by ${side} pixels` });
+  }
+  return { kind: 'app_icon', contentType: 'image/png', bytes };
+}
 
 /** Runs a store call and raises the contract error for what the store refused. */
 async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
@@ -31,6 +262,7 @@ async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (error) {
+    if (error instanceof DraftOpForbiddenError) throw raise.FORBIDDEN?.();
     if (error instanceof ConfigConflictError) {
       throw raise.CONFLICT?.({ data: { reason: error.reason } });
     }
@@ -44,7 +276,10 @@ async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
 /** The two reads `draftGet` is built from; a parameter so a test can interleave a change. */
 export interface DraftReads {
   getDraft: (db: TenantDb) => Promise<DraftView | null>;
-  loadConfigInput: (tenantId: string, options: { preview: true }) => Promise<LoadedConfig>;
+  loadConfigInput: (
+    tenantId: string,
+    options: { preview: PreviewOptions },
+  ) => Promise<LoadedConfig>;
 }
 const storeReads: DraftReads = { getDraft, loadConfigInput };
 const LAYER_READS_MAX = 3;
@@ -65,7 +300,9 @@ export async function draftWithLayers(
   for (let attempt = 0; attempt < LAYER_READS_MAX; attempt += 1) {
     const draft = await reads.getDraft(db);
     if (!draft) return null;
-    const loaded = await reads.loadConfigInput(db.tenantId, { preview: true });
+    const loaded = await reads.loadConfigInput(db.tenantId, {
+      preview: { stack: 'full', readOnly: true },
+    });
     const layers = draft.pins.map((p) =>
       loaded.layers.find((l) => l.templateId === p.templateId && l.version === p.version),
     );
@@ -88,21 +325,47 @@ export const builder = {
     mapped(errors, async () => {
       const found = await draftWithLayers(tenantContext(context).db);
       if (!found) throw (errors as Raise).NOT_FOUND?.();
-      return found;
+      return {
+        ...found,
+        draft: { ...found.draft, limits: configLimitsOf(tenantContext(context).limits) },
+      };
     }),
   ),
 
+  // Every operation needs the grant of the kind it touches, judged on the draft the store
+  // applies them to: the store runs the check under its lock, after `expectedRev` matched
+  // (else CONFLICT `draft_rev`), so no draft written in between is judged instead. One
+  // operation without its grant refuses the whole call with FORBIDDEN. Then the features: one
+  // operation the tenant's features do not allow refuses the whole call with VALIDATION
+  // `feature_off` at its index.
   draftApply: impl.builder.draftApply.handler(({ input, context, errors }) =>
     mapped(errors, () => {
       const t = tenantContext(context);
-      return applyDraftOps(t.db, t.actor, { expectedRev: input.expectedRev, ops: input.ops });
+      const { ops } = input;
+      const limits = configLimitsOf(t.limits);
+      return applyDraftOps(
+        t.db,
+        t.actor,
+        { expectedRev: input.expectedRev, ops, limits },
+        (target) => {
+          const index = forbiddenOp(target, ops, t.grants);
+          if (index !== null) throw new DraftOpForbiddenError(index);
+          const off = featureIssue(target, ops, t.features);
+          if (off !== null) {
+            throw new ValidationError([{ path: `ops.${off}`, code: 'feature_off' }]);
+          }
+        },
+      ).then((draft) => ({ ...draft, limits }));
     }),
   ),
 
   draftDiscard: impl.builder.draftDiscard.handler(({ input, context, errors }) =>
     mapped(errors, () => {
       const t = tenantContext(context);
-      return discardDraft(t.db, t.actor, { expectedRev: input.expectedRev });
+      return discardDraft(t.db, t.actor, { expectedRev: input.expectedRev }).then((draft) => ({
+        ...draft,
+        limits: configLimitsOf(t.limits),
+      }));
     }),
   ),
 
@@ -128,6 +391,19 @@ export const builder = {
         toVersion: input.toVersion,
         ...(input.note !== undefined ? { note: input.note } : {}),
       });
+    }),
+  ),
+
+  // The request path has checked `builder.theme` (NOT_FOUND) and `config.edit.pages`
+  // (FORBIDDEN); without `builder` the answer is NOT_FOUND as well. The file is checked by its
+  // bytes and stored in the tenant's own `tenant.files` through its tenant handle.
+  themeUpload: impl.builder.themeUpload.handler(({ input, context, errors }) =>
+    mapped(errors, async () => {
+      const t = tenantContext(context);
+      if (!t.features.includes(BUILDER_FEATURE)) throw (errors as Raise).NOT_FOUND?.();
+      const file = themeFileOf(input);
+      const fileId = await storeFile(t.db, t.actor, file);
+      return { fileId };
     }),
   ),
 };

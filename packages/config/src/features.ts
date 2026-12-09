@@ -52,6 +52,19 @@ export const FEATURES = [
       'Search across all record types from the app shell; shows only the records and fields a user may see; off unless granted',
   },
   {
+    key: 'builder.role_preview',
+    description: "Look at the app as a role in the builder's preview; off unless granted",
+  },
+  {
+    key: 'builder.role_apps',
+    description: 'A home page, an order and blocks per role in the builder; off unless granted',
+  },
+  {
+    key: 'builder.theme',
+    description:
+      'A theme the workspace edits: name, colours, logo and app icon; off unless granted',
+  },
+  {
     key: 'calendar.view',
     description:
       'Calendar block: records of up to three record types by a date field in a month, week or agenda view; off unless granted',
@@ -60,6 +73,20 @@ export const FEATURES = [
     key: 'staff',
     description:
       "Tenant entitlement for the platform owner's own workspace; no plan has it, it is switched on by an override only",
+  },
+  {
+    key: 'connectors.core',
+    description: 'Settings, Connections: accounts of outside systems for workflows',
+  },
+  {
+    key: 'connectors.http',
+    description:
+      'The http connector: calls to one HTTPS host the tenant names, with no, bearer, basic or header authentication; off unless granted',
+  },
+  {
+    key: 'connectors.slack',
+    description:
+      'The slack connector: posts messages through a Slack incoming webhook; off unless granted',
   },
   {
     key: 'org.units',

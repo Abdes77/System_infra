@@ -42,6 +42,8 @@ export interface TenantIds {
   spareRecordId: string;
   /** A stored file (the logo). */
   fileId: string;
+  /** An `http` connection of this tenant alone, with a secret (`connections.*`). */
+  connectionId: string;
   /** A published configuration version; tenant B has versions tenant A does not have. */
   version: number;
   /** Read again before every call: the open draft's `rev`. */
@@ -105,3 +107,14 @@ export interface PlatformEntry {
   trusted?: IdKind[];
 }
 export type PlatformInputs = Record<string, PlatformEntry>;
+
+/**
+ * One `SECURITY DEFINER` function that `erp_client` may not execute (an admin-only one, or one
+ * of a tenant database), keyed `<schema>.<function>`: the arguments the attack case of
+ * definer-temp-types.test.ts calls it with. Client functions of `platform_api` stay in
+ * `functions` (platform-api.ts).
+ */
+export interface DefinerEntry {
+  args: PlatformArg[];
+}
+export type DefinerInputs = Record<string, DefinerEntry>;

@@ -1,11 +1,19 @@
 // The drawer: the page named by the query parameter `drawer=<pageId>`, with its parameters as
 // `drawer.<name>`, shown in a sheet at the end side over whatever page is open. Closing the sheet
-// removes the drawer from the address; the address alone decides what is shown.
+// removes the drawer from the address; the address alone decides what is shown. When a modal
+// window is open too, Escape closes the window first, also when the drawer is the upper layer.
 import { text, useTranslation } from '@erp/i18n';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@erp/ui';
 import { BlockTree } from './BlockTree.tsx';
 import { useRuntime } from './context.tsx';
-import { DRAWER_PARAM, DRAWER_PARAM_PREFIX, drawerHref, readParams } from './location.ts';
+import {
+  DRAWER_PARAM,
+  DRAWER_PARAM_PREFIX,
+  drawerHref,
+  MODAL_PARAM,
+  modalHref,
+  readParams,
+} from './location.ts';
 import { OpenPageProvider } from './OpenPageProvider.tsx';
 import { openablePage } from './PageView.tsx';
 
@@ -14,6 +22,7 @@ export function DrawerHost() {
   const { t, i18n } = useTranslation();
   const page = openablePage(rt, rt.location.query.get(DRAWER_PARAM));
   const close = () => rt.navigate(drawerHref(rt.location, null));
+  const modalOpen = openablePage(rt, rt.location.query.get(MODAL_PARAM)) !== undefined;
   return (
     <Sheet
       open={page !== undefined}
@@ -27,6 +36,11 @@ export function DrawerHost() {
           closeLabel={t('common:close')}
           data-page-id={page.id}
           aria-describedby={undefined}
+          onEscapeKeyDown={(event) => {
+            if (!modalOpen) return;
+            event.preventDefault();
+            rt.navigate(modalHref(rt.location, null));
+          }}
           className="w-full overflow-y-auto sm:max-w-xl"
         >
           <SheetHeader>

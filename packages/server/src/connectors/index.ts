@@ -1,0 +1,48 @@
+// The connectors of packages/server (docs/design/part-08.md 4.2), for code inside this package:
+// the registry with the built-in connectors registered, the server's own connector texts and the
+// secret box.
+import './types/index.ts';
+
+export {
+  type ConnectorCallInput,
+  type ConnectorCallResult,
+  type ConnectorCallSource,
+  callConnector,
+} from './call.ts';
+export * from './registry.ts';
+export * from './secret-box.ts';
+export {
+  boxOwner,
+  ConnectionConflictError,
+  ConnectionInputError,
+  type ConnectionIssue,
+  ConnectionNotFoundError,
+  type ConnectionRow,
+  type ConnectionSummary,
+  type ConnectorCallSummary,
+  type CreateConnectionInput,
+  createConnection,
+  listCalls,
+  listConnections,
+  MAX_SECRET_LENGTH,
+  MAX_TESTS_PER_HOUR,
+  readConnection,
+  recentTestCount,
+  recordTest,
+  removeConnection,
+  type TestOutcome,
+  type UpdateConnectionInput,
+  updateConnection,
+} from './store.ts';
+export { connectorText } from './text.ts';
+export {
+  buildUrl,
+  convertOutput,
+  HTTP_AUTH,
+  HTTP_METHODS,
+  http,
+  insideBase,
+  readDeclared,
+  readPointer,
+} from './types/http.ts';
+export { isSlackWebhookPath, SLACK_HOST, slack } from './types/slack.ts';

@@ -7,7 +7,7 @@
 // repeated or resumed run changes nothing. Tools only: the packages cannot import each other
 // this way, and the step file in packages/db/online only calls `backfillSearchIndex`.
 import { effectiveConfig, toSchemaView } from '../../packages/config/src/index.ts';
-import { getPublished } from '../../packages/config/src/server/tenant-store.ts';
+import { getPublished } from '../../packages/config/src/server/store.ts';
 import { newId } from '../../packages/db/src/id.ts';
 import type { OnlineStepContext, TenantDb } from '../../packages/db/src/index.ts';
 import { commitChange } from '../../packages/db/src/index.ts';

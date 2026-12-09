@@ -1,0 +1,105 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-08T18:41:16Z",
+  "runner": "016VpDmkpJ4eiEHoC14tjBMv",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "T15TS01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T19:00:01Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T15TS02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T19:20:50Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15TS03": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-08T19:45:46Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15TS04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T20:13:02Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15TS05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T20:36:22Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15TS06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T20:43:42Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15TS07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T21:01:58Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15TS08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T22:18:10Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15TS09": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-08T22:53:44Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
+    },
+    "T15TS10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T23:11:45Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "T15TS01",
+    "T15TS02",
+    "T15TS03",
+    "T15TS04",
+    "T15TS05",
+    "T15TS06",
+    "T15TS07",
+    "T15TS08",
+    "T15TS09",
+    "T15TS10"
+  ],
+  "watchdog": "trig_014NsCeo7rGbzcu5ssyAu9CY",
+  "runner_started_at": "2026-12-08T18:41:20Z",
+  "finished_at": "2026-12-08T23:11:49Z"
+}

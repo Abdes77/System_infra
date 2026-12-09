@@ -3,11 +3,13 @@
 import type { BlockRegistry } from '@erp/blocks';
 import { TENANT_KEY_PREFIX } from '@erp/config';
 import { createContext, useContext } from 'react';
-import type { DraftSource } from './source.ts';
+import type { BuilderApi, DraftSource } from './source.ts';
 import type { DraftStore } from './store.ts';
 
 export interface BuilderContextValue {
   store: DraftStore;
+  /** The API the builder was given: the theme editor uploads its files through it. */
+  api: BuilderApi;
   /** Where the document lives; the version history reads it too. */
   source: DraftSource;
   registry: BlockRegistry;

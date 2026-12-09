@@ -38,6 +38,7 @@
     "chooseWorkspace": "Choose a workspace",
     "noWorkspaces": "You do not belong to a workspace yet.",
     "workspaceOpenFailed": "The workspace could not be opened. Try again.",
+    "appTitle": "Workspace",
     "welcome": "Welcome to {{name}}",
     "error": "Something went wrong",
     "blockUnknown": "This block cannot be shown: the block type \"{{type}}\" is unknown.",
@@ -584,6 +585,7 @@
         "do": "Action",
         "openPage": "Open a page",
         "openDrawer": "Open a page in a drawer",
+        "openModal": "Open a page in a window",
         "createRecord": "Create a record",
         "updateRecord": "Update a record",
         "setVariable": "Set a page variable",
@@ -639,11 +641,19 @@
       "navigation": "Navigation",
       "data": "Data",
       "roles": "Roles",
-      "versions": "Versions"
+      "versions": "Versions",
+      "theme": "Theme"
     },
     "previewBanner": "Preview of your draft. Others see the published version until you publish.",
     "previewLoading": "Loading the preview…",
     "previewFailed": "The preview could not be loaded.",
+    "previewReadOnly": "Read-only: saving, changing or deleting a record is refused.",
+    "previewLive": "Live actions",
+    "previewLiveMark": "Live actions: what you save here is stored for real.",
+    "previewViewAs": "View as",
+    "previewViewAsHint": "See the app as these roles see it, never more than you may see yourself. Nothing can be saved.",
+    "previewViewingAs": "Viewing as: {{roles}}",
+    "previewViewAsIgnored": "Not viewed as: {{roles}}. A role that is not published yet can be viewed only by someone who may publish.",
     "pages": {
       "list": "Pages",
       "none": "This workspace has no pages.",
@@ -714,6 +724,12 @@
         "visual": "Visual",
         "loading": "Loading the visual editor…",
         "save": "Save now"
+      },
+      "blockRoles": {
+        "title": "Visible to roles",
+        "hint": "No role chosen: everyone sees the block.",
+        "everyone": "Everyone",
+        "notIncluded": "Your plan does not include blocks per role. The roles a template set stay as they are."
       }
     },
     "nav": {
@@ -826,11 +842,21 @@
       "grants": "What the role may do in the builder and the workspace",
       "grant": {
         "customize": "Customize",
-        "manageMembers": "Manage members"
+        "manageMembers": "Manage members",
+        "config_edit_pages": "Edit pages and navigation",
+        "config_edit_data": "Edit record types and fields",
+        "config_edit_workflows": "Edit workflows",
+        "config_edit_roles": "Edit roles",
+        "config_publish": "Publish"
       },
       "grantHint": {
-        "customize": "Opens the builder and the preview.",
-        "manageMembers": "Invite people, change their roles, remove them."
+        "customize": "Everything in the builder (all five builder permissions) and the custom domain.",
+        "manageMembers": "Invite people, change their roles, remove them.",
+        "config_edit_pages": "Pages, navigation and the look of the workspace, in the draft.",
+        "config_edit_data": "Record types and their fields, in the draft.",
+        "config_edit_workflows": "Workflows, in the draft.",
+        "config_edit_roles": "Roles, their rules and permissions, in the draft.",
+        "config_publish": "Publish the draft, discard it and roll back to an earlier version."
       },
       "rules": "Rules per record type",
       "rulesHint": "A record type without a rule is not allowed at all. A field is visible unless you hide it or make it read-only.",
@@ -855,6 +881,34 @@
         "visible": "Visible",
         "readonly": "Read-only",
         "hidden": "Hidden"
+      },
+      "app": {
+        "title": "The role's app",
+        "position": "Place {{position}} of {{total}} in the list of roles",
+        "earlierShort": "Move earlier",
+        "laterShort": "Move later",
+        "home": "Home page",
+        "homeNone": "None",
+        "homeMissing": "A page that no longer exists",
+        "notIncluded": "Your plan does not include a home page or an order per role."
+      },
+      "copy": {
+        "open": "Copy this role's app",
+        "close": "Close",
+        "title": "Copy this role's app",
+        "description": "Make a new role from {{name}}: the same permissions, home page and place, and the same pages, navigation and blocks.",
+        "name": "Name of the new role",
+        "takes": "The new role gets the permissions and rules of this role. No page is copied.",
+        "pages_one": "{{count}} page or navigation item is opened to the new role.",
+        "pages_other": "{{count}} pages and navigation items are opened to the new role.",
+        "noPages": "You may not edit pages and navigation: the copy holds the role alone.",
+        "reduced": "Your plan does not include roles per block, a home page or an order: the copy leaves them out, and the new role is added to pages and navigation items only.",
+        "full_one": "{{count}} list already holds the most roles allowed ({{max}}); the new role is not added to it.",
+        "full_other": "{{count}} lists already hold the most roles allowed ({{max}}); the new role is not added to them.",
+        "size": "{{changes}} changes in {{batches}} batches.",
+        "make": "Copy the app",
+        "refusedAll": "The draft refused the changes. Nothing more was applied.",
+        "stopped": "The copy stopped: {{applied}} of {{total}} changes were applied and the rest were not. The new role has part of its app. Copy again to finish it, or discard the draft."
       }
     },
     "versions": {
@@ -882,6 +936,57 @@
       "confirm": "Confirm rollback to version {{version}}",
       "cancel": "Cancel",
       "rolledBack": "Rolled back: the workspace now has a new version that copies version {{version}}."
+    },
+    "rolePicker": {
+      "search": "{{label}}: search roles",
+      "placeholder": "Search by name or key",
+      "chosenList": "{{label}}: chosen roles",
+      "remove": "Remove {{name}}",
+      "count": "{{count}} of {{max}} roles chosen",
+      "more": "Showing {{shown}} of {{total}}. Type to narrow the list.",
+      "noMatch": "No role matches.",
+      "limit": "At most {{max}} roles can be chosen."
+    },
+    "theme": {
+      "title": "Theme",
+      "intro": "The look of the installed app. A change goes into the draft like every other change: see it in the preview, publish it to put it live, roll it back from the versions.",
+      "appName": "App name",
+      "appNameHint": "The name of the installed app and of the sign-in page. At most {{max}} characters; leave empty to use the workspace name.",
+      "appNameShows": "The app is called: {{value}}",
+      "nameFallback": "the workspace name",
+      "shortName": "Short name",
+      "shortNameHint": "The name under the icon on a phone's home screen. At most {{max}} characters; leave empty to use the app name.",
+      "shortNameShows": "Under the icon: {{value}}",
+      "shortFallback": "the app name",
+      "blank": "Use at least one character that is not a space.",
+      "tooLong": "Use at most {{max}} characters.",
+      "primary": "Primary colour",
+      "accent": "Accent colour",
+      "picker": "{{label}}, colour picker",
+      "colorHint": "Written as #rrggbb, for example #2563eb. Leave empty to keep the built-in colour.",
+      "colorFormat": "Write the colour as #rrggbb, for example #2563eb.",
+      "sample": "Sample text",
+      "contrast": "Contrast with the text colour the app draws on it ({{text}}): {{ratio}} to 1",
+      "contrastLow": "Warning: the contrast is below 4.5 to 1, so small text on this colour is hard to read. Choose a darker or a lighter colour.",
+      "contrastOk": "The contrast is enough for normal text.",
+      "logo": "Logo",
+      "logoHint": "A PNG, JPEG or WebP image of at most 512 kB.",
+      "logoAlt": "The current logo",
+      "logoNone": "No logo is set.",
+      "removeLogo": "Remove the logo",
+      "icon": "App icon",
+      "iconHint": "One square PNG, JPEG or WebP image of at least 512 by 512 pixels. The editor makes the icons of 192 and 512 pixels from it.",
+      "iconAlt": "The current app icon",
+      "iconNone": "No app icon is set.",
+      "removeIcon": "Remove the app icon",
+      "uploading": "Uploading…",
+      "fileType": "Use a PNG, JPEG or WebP image.",
+      "fileSize": "The file is larger than 512 kB.",
+      "notSquare": "The image is not square. Use an image whose width and height are the same.",
+      "tooSmall": "The image is smaller than 512 by 512 pixels.",
+      "iconTooLarge": "The app icon made from this image is larger than 512 kB. Use a simpler image, for example one with fewer colours or details.",
+      "unreadable": "The image could not be read.",
+      "uploadFailed": "The upload failed and nothing was changed. {{detail}}"
     }
   },
   "billing": {
@@ -1190,7 +1295,8 @@
         "forbidden": "Your role may not edit templates.",
         "discardRefused": "A template draft cannot be discarded. Edit it, or publish it as a new version.",
         "recordsRefused": "A template has no records.",
-        "builder": "Template builder"
+        "builder": "Template builder",
+        "themeUploadRefused": "A template's theme is edited without files. Set the name and the colours here; the tenant adds its own logo and icon."
       }
     },
     "upgradesPage": {
@@ -1219,14 +1325,16 @@
         "changed": "Changed",
         "added": "Added",
         "removed": "Removed",
-        "kept": "Kept, the tenant changed it"
+        "kept": "Kept, the tenant changed it",
+        "merged": "Merged, the tenant's changes are kept"
       },
       "kind": {
         "record_type": "Record type",
         "field": "Field",
         "nav_item": "Navigation item",
         "page": "Page",
-        "role": "Role"
+        "role": "Role",
+        "theme": "Theme"
       },
       "reason": {
         "overridden": "the tenant's own version stays",
@@ -1243,7 +1351,55 @@
       "finished": "Finished: {{done}} of {{total}} done",
       "upgraded": "Upgraded to template version {{version}} (configuration version {{config}}).",
       "notUpgraded": "Not upgraded ({{code}}): {{message}}",
-      "failed": "The upgrade could not be made. Try again."
+      "failed": "The upgrade could not be made. Try again.",
+      "review": "Review item by item"
+    },
+    "upgradeReview": {
+      "title": "Review an upgrade",
+      "back": "Back to upgrades",
+      "missing": "This page needs a tenant, a template and a version.",
+      "merged": "Where the tenant and the template both changed something",
+      "noMerged": "No object of this tenant is changed by both sides.",
+      "hint": "Each row shows the template before, the template after and the tenant's version. The tenant's change is kept unless you choose otherwise.",
+      "others": "Everything else in this upgrade",
+      "base": "Template before",
+      "template": "Template after",
+      "tenant": "Tenant",
+      "none": "none",
+      "choiceFor": "Choice for {{unit}}",
+      "take": {
+        "tenant": "Keep the tenant's",
+        "template": "Take the template's",
+        "drop": "Drop"
+      },
+      "status": {
+        "tenant": "only the tenant changed it",
+        "both": "both changed it",
+        "gone": "the template removed what it sits on"
+      },
+      "apply": "Apply the upgrade",
+      "failed": "The upgrade could not be made. Nothing was changed.",
+      "unit": {
+        "node": "Block {{id}}",
+        "nodePlace": "Block {{id}}: its place",
+        "nodeType": "Block {{id}}: its type",
+        "nodeSettings": "Block {{id}}: all its settings",
+        "nodeSetting": "Block {{id}}: setting {{name}}",
+        "nodeOn": "Block {{id}}: action on {{name}}",
+        "nodeVisibleWhen": "Block {{id}}: when it shows",
+        "nodeRoles": "Block {{id}}: its roles",
+        "option": "Option {{id}}",
+        "optionPlace": "Option {{id}}: its place",
+        "optionLabel": "Option {{id}}: label ({{name}})",
+        "root": "The top block of the page",
+        "text": "Text {{member}} ({{name}})",
+        "grant": "Permission {{name}}",
+        "color": "Colour {{name}}",
+        "rule": "Rule for record type {{id}}",
+        "ruleAction": "Rule for record type {{id}}: {{name}}",
+        "ruleField": "Rule for record type {{id}}: field {{name}}",
+        "member": "Member {{path}}"
+      }
     },
     "rollback": {
       "title": "Template upgrade",
@@ -1259,7 +1415,8 @@
     },
     "configTab": {
       "forbidden": "Your role may not edit the configuration of a tenant.",
-      "recordsRefused": "The preview of a tenant's configuration shows no records."
+      "recordsRefused": "The preview of a tenant's configuration shows no records.",
+      "themeUploadRefused": "Files of a tenant's theme are uploaded by the tenant in its own builder."
     },
     "planTab": {
       "plan": "Plan",
@@ -1281,7 +1438,7 @@
       "forceOff": "Switch off",
       "usePlan": "Use the plan",
       "limits": "Limits",
-      "noLimits": "This tenant has no limits.",
+      "defaultValue": "Default",
       "limit": "Limit",
       "planValue": "Plan",
       "overrideValue": "Override",
@@ -1616,11 +1773,161 @@
         "invalid_bands": "The schedule is not valid.",
         "unknown": "This could not be done. Try again."
       }
+    },
+    "connectors": "Connectors",
+    "connectorsPage": {
+      "name": "Connector",
+      "key": "Key",
+      "feature": "Feature key",
+      "hosts": "Hosts",
+      "operations": "Operations",
+      "fromBaseUrl": "From the base URL",
+      "empty": "No connector types are registered.",
+      "failed": "The connector types could not be loaded. Try again."
     }
   },
   "emails": {
     "invite": {
       "subject": "You are invited to {{workspace}}"
+    }
+  },
+  "connectors": {
+    "http": {
+      "name": "HTTP API",
+      "settings": {
+        "baseUrl": "Base URL",
+        "auth": "Authentication",
+        "authHeader": "Header name"
+      },
+      "secrets": {
+        "token": "Token",
+        "username": "User name",
+        "password": "Password"
+      },
+      "operations": {
+        "request": {
+          "label": "Send a request",
+          "method": "Method",
+          "path": "Path",
+          "query": "Query parameters",
+          "body": "Body (JSON)",
+          "headers": "Headers"
+        }
+      }
+    },
+    "slack": {
+      "name": "Slack",
+      "secrets": {
+        "webhookPath": "Webhook path"
+      },
+      "operations": {
+        "post_message": {
+          "label": "Post a message",
+          "text": "Message"
+        }
+      }
+    },
+    "menu": "Connections",
+    "title": "Connections",
+    "intro": "Connections let this workspace talk to outside systems. Add a connection, set its secrets and test it. Secrets can be set or cleared but never read back.",
+    "loading": "Loading connections…",
+    "loadFailed": "The connections could not be loaded. Try again.",
+    "empty": "No connections yet.",
+    "listHeading": "Your connections",
+    "add": "Add connection",
+    "addTitle": "Add a connection",
+    "addDescription": "Pick the kind of connection, then fill in its settings.",
+    "type": "Connector",
+    "typeChoose": "Choose a connector",
+    "noTypes": "No connector is available for this workspace.",
+    "choiceNone": "Not chosen",
+    "name": "Name",
+    "key": "Key",
+    "keyHelp": "Lowercase letters, digits and underscores, starting with a letter.",
+    "settings": "Settings",
+    "secrets": "Secrets",
+    "secretsHelp": "A secret is stored encrypted and is never shown again.",
+    "secretSet": "Set",
+    "secretNotSet": "Not set",
+    "secretReplace": "New value for {{secret}}",
+    "secretClear": "Clear",
+    "secretClearing": "Will be cleared on save",
+    "secretsSummary": "{{set}} of {{total}} set",
+    "replaceSettings": "Replace the settings",
+    "replaceSettingsHelp": "Saved settings are not shown. Tick this box to enter all settings again.",
+    "statusLabel": "Status",
+    "status": {
+      "active": "Active",
+      "disabled": "Disabled"
+    },
+    "columns": {
+      "name": "Name",
+      "key": "Key",
+      "connector": "Connector",
+      "host": "Host",
+      "status": "Status",
+      "secrets": "Secrets",
+      "lastTest": "Last test",
+      "actions": "Actions",
+      "time": "Time",
+      "source": "Source",
+      "method": "Method",
+      "path": "Path",
+      "code": "Code",
+      "ms": "ms"
+    },
+    "source": {
+      "test": "Test",
+      "workflow": "Workflow"
+    },
+    "create": "Create",
+    "save": "Save",
+    "saving": "Saving…",
+    "cancel": "Cancel",
+    "edit": "Edit",
+    "editTitle": "Edit {{name}}",
+    "editDescription": "Change the name, the status, the settings or the secrets of this connection.",
+    "test": "Test",
+    "testing": "Testing…",
+    "testOk": "{{name}}: the test passed with status {{status}} in {{ms}} ms.",
+    "testOkNoStatus": "{{name}}: the test passed in {{ms}} ms.",
+    "testFailed": "{{name}}: the test failed with {{code}} ({{ms}} ms).",
+    "lastTestNone": "Not tested",
+    "lastTestOk": "OK, {{when}}",
+    "lastTestFailed": "{{code}}, {{when}}",
+    "calls": "Recent calls",
+    "callsTitle": "Recent calls of {{name}}",
+    "callsDescription": "The newest calls first. Query strings are never kept.",
+    "callsEmpty": "No calls yet.",
+    "callsLoading": "Loading calls…",
+    "callsFailed": "The calls could not be loaded. Try again.",
+    "more": "More",
+    "remove": "Remove",
+    "removeTitle": "Remove {{name}}?",
+    "removeText": "The connection and its secrets are deleted. Its recorded calls stay. Workflows that use it stop working.",
+    "saved": "{{name}} was saved.",
+    "added": "{{name}} was added.",
+    "removed": "{{name}} was removed.",
+    "errors": {
+      "generic": "Something went wrong. Try again.",
+      "forbidden": "You may not manage connections.",
+      "notFound": "This connection no longer exists.",
+      "conflict": "The connection was changed by someone else. The list was reloaded; try again.",
+      "required": "This is required.",
+      "invalid": "This value is not valid.",
+      "invalid_json": "This is not valid JSON.",
+      "invalid_setting": "This setting is not valid.",
+      "unknown_connector": "This connector does not exist.",
+      "connector_off": "This connector is not available for this workspace.",
+      "key_taken": "Another connection already uses this key.",
+      "host": "This host is not allowed ({{detail}}).",
+      "unknown_secret": "This connector has no such secret.",
+      "secret_too_long": "This secret is too long (at most 4,096 characters).",
+      "secret_invalid": "This secret is not valid for the connector.",
+      "secrets_unavailable": "Secrets cannot be stored right now. Ask your administrator.",
+      "secrets_required": "The host or the way of signing in changed: enter every secret again or clear it.",
+      "rate_limited": "Too many tests of this connection in the last hour. Try again later.",
+      "invalid_cursor": "The list of calls changed. Reopen it."
     }
   },
   "calendar": {

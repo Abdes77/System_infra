@@ -24,8 +24,10 @@ const expected = {
     'api-contract-admin',
     'server',
     'server-admin',
+    'egress',
     'formula',
     'money',
+    'tax',
   ],
 };
 

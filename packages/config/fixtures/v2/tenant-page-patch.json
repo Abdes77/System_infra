@@ -1,0 +1,52 @@
+{
+  "about": "A patch on the template page home (format 2, a patch entry): one settings key of a node changed, a node added and a node moved first, on version 1 of the apps template.",
+  "on": ["apps-template-v1.json"],
+  "doc": {
+    "schemaVersion": 2,
+    "objects": [
+      {
+        "id": "0190f100-0000-7000-8000-000000003401",
+        "kind": "page",
+        "key": "home",
+        "rev": 1,
+        "base": {
+          "layer": "0190f100-0000-7000-8000-00000000a004",
+          "rev": 1
+        },
+        "patch": {
+          "nodes": {
+            "0190f100-0000-7000-8000-000000003604": {
+              "settings": {
+                "v": 1,
+                "set": {
+                  "text": {
+                    "en": "Welcome back"
+                  }
+                }
+              },
+              "place": {
+                "parent": "0190f100-0000-7000-8000-000000003601",
+                "after": null
+              }
+            },
+            "0190f100-0000-7000-8000-000000003651": {
+              "add": {
+                "type": "text",
+                "v": 1,
+                "settings": {
+                  "text": {
+                    "en": "Need help? Write to support."
+                  }
+                }
+              },
+              "place": {
+                "parent": "0190f100-0000-7000-8000-000000003601",
+                "after": "0190f100-0000-7000-8000-000000003603"
+              }
+            }
+          }
+        }
+      }
+    ]
+  }
+}

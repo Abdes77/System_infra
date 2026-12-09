@@ -10,6 +10,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { api, brandingQuery, configQuery, meQuery, queryClient, signOut } from '../api';
 import { LockedLayout } from './billing/billing';
 import { BillingAlert } from './billing/billing-alert';
+import { canOpenBuilder } from './builder-access';
 import { showSwitch } from './login';
 import { SearchBox } from './search';
 import { SupportBanner } from './support-banner';
@@ -22,7 +23,7 @@ registerStandardBlocks(registry);
 const ME_POLL_MS = 30_000;
 
 export function TenantShell() {
-  const { t } = useTranslation(['shell', 'auth']);
+  const { t } = useTranslation(['shell', 'auth', 'connectors']);
   const router = useRouter();
   const me = useQuery({ ...meQuery(), refetchInterval: ME_POLL_MS });
   // A locked workspace answers 402 to everything but billing and `me.get`: nothing else is asked.
@@ -105,7 +106,7 @@ export function TenantShell() {
         }
         user={{ name: me.data.user.name || me.data.user.email, email: me.data.user.email }}
         userMenu={[
-          ...(me.data.features.includes('builder') && me.data.grants.customize === true
+          ...(me.data.features.includes('builder') && canOpenBuilder(me.data.grants)
             ? [
                 {
                   key: 'builder',
@@ -143,6 +144,15 @@ export function TenantShell() {
                   key: 'domain',
                   label: t('shell:domain.menu'),
                   onSelect: () => router.navigate({ to: '/settings/domain' }),
+                },
+              ]
+            : []),
+          ...(me.data.features.includes('connectors.core') && me.data.grants.customize === true
+            ? [
+                {
+                  key: 'connections',
+                  label: t('connectors:menu'),
+                  onSelect: () => router.navigate({ to: '/settings/connections' }),
                 },
               ]
             : []),
