@@ -297,6 +297,41 @@ describe.each(LAYOUTS)('long text in a %s tenant', (layout) => {
     expect(await ids(p(), contains('stays in'))).toEqual(['g-data', 'h-long']);
   });
 
+  it('a patch of the long text and other fields together moves the one and keeps the rest', async () => {
+    const raw = await insertRawRecord(p().db, JSON_TYPE.id, {
+      [TEXT]: 'j-mixed',
+      [NUMBER]: 3,
+      [LONG]: 'mixed before',
+    });
+    const row = await p().store.update(JSON_TYPE.id, raw.id, {
+      expectedVersion: 1,
+      values: { [TEXT]: 'j-mixed-2', [NUMBER]: null, [LONG]: 'mixed after' },
+    });
+    expect(row.values).toEqual({ [TEXT]: 'j-mixed-2', [LONG]: 'mixed after' });
+    expect(await stored(p(), raw.id)).toEqual(
+      split
+        ? { data: { [TEXT]: 'j-mixed-2' }, dataLong: { [LONG]: 'mixed after' } }
+        : { data: { [TEXT]: 'j-mixed-2', [LONG]: 'mixed after' }, dataLong: null },
+    );
+    // A clear of the long text with a set of another field leaves no long text anywhere.
+    await p().store.update(JSON_TYPE.id, raw.id, {
+      expectedVersion: 2,
+      values: { [NUMBER]: 4, [LONG]: null },
+    });
+    expect(await stored(p(), raw.id)).toEqual({
+      data: { [TEXT]: 'j-mixed-2', [NUMBER]: 4 },
+      dataLong: split ? {} : null,
+    });
+    expect(await changesOf(p(), raw.id)).toEqual([
+      {
+        [TEXT]: ['j-mixed', 'j-mixed-2'],
+        [NUMBER]: [3, null],
+        [LONG]: ['mixed before', 'mixed after'],
+      },
+      { [NUMBER]: [null, 4], [LONG]: ['mixed after', null] },
+    ]);
+  });
+
   it('a key in data_long wins over one in data, and a clear removes both', async () => {
     if (!split) return;
     const row = await create(p(), { [TEXT]: 'i-both', [LONG]: 'in long' });

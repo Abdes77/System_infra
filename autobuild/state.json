@@ -4,16 +4,7 @@
   "started_at": "2026-12-09T03:25:39Z",
   "runner": "016VpDmpAputRprUkDGVxYx9",
   "lean": true,
-  "current": {
-    "id": "T02BS05",
-    "phase": "review",
-    "attempt": 2,
-    "base": "5c99dd0d11fe4f7b9d5a432c3d70cabd8e0fb29a",
-    "issued": false,
-    "issued_at": "2026-12-09T08:08:42Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T02BS01": {
       "status": "done",
@@ -54,8 +45,12 @@
       "review": "applied"
     },
     "T02BS05": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-09T08:44:57Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "T02BS06": {
       "status": "todo",
@@ -151,13 +146,5 @@
     "T02BS22"
   ],
   "watchdog": "trig_017NGc64Xc2tJsBX4C9k7MNh",
-  "runner_started_at": "2026-12-09T03:25:44Z",
-  "last_failure": {
-    "id": "T02BS05",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: autobuild/RULES.md. They were restored. Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-09T08:08:42Z"
-  }
+  "runner_started_at": "2026-12-09T03:25:44Z"
 }
