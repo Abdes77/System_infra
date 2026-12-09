@@ -9,7 +9,7 @@
 // - an update entry with nothing left is left out before paging: it does not count against
 //   `limit`, and no count, cursor or empty page tells that it existed;
 // - the staff id of a write never leaves the database, only whether there was one.
-import { type SqlRunner, type TenantWriteTx, ValidationError } from '@erp/db';
+import { type SqlRunner, type TenantReadTx, type TenantWriteTx, ValidationError } from '@erp/db';
 import {
   type FieldChanges,
   HISTORY_LIMIT_DEFAULT,
@@ -275,4 +275,95 @@ export async function history(
       ? { entries, nextCursor: encodeHistoryCursor(type.id, id, lowest.version) }
       : { entries };
   });
+}
+
+// ---------- the history of records written before it existed (online step 0300) ----------
+
+/** What one call of `backfillVersionsFromAudit` read and wrote. */
+export interface AuditBackfillPage {
+  /** The id of the last audit row the call read; null when it read none. */
+  lastAuditId: string | null;
+  /** The record audit rows the call read (at most `limit`). */
+  read: number;
+  /** The history rows it inserted; a version that already has a row is left as it is. */
+  written: number;
+}
+
+/** The record actions of the store whose audit rows become history rows (`record.` is cut off). */
+const AUDIT_ACTIONS = "('record.create', 'record.update', 'record.delete')";
+
+/**
+ * Turns up to `limit` audit rows of records of the tenant of `tx` into history rows, in one
+ * statement (docs/design/part-03.md 3.2): the rows with `object_kind = 'record'` and an action of
+ * `AUDIT_ACTIONS`, ordered by `id`, after `afterAuditId` (from the first when null). Each becomes
+ * `type_id = detail->>'typeId'`, `record_id = object_id`, `version = detail->>'version'`,
+ * `changes = detail->'changes'`, the actor ids and `at` of the audit row and the action without
+ * its prefix; `on conflict do nothing`, so a version the store wrote itself keeps its row (with
+ * its `cause`, `base_version` and `command_id`) and a repeated page changes nothing. An audit row
+ * whose detail does not name a type, a record id and a version is read and skipped. The audit log
+ * is read only by a role that may (the migrator of the online step); the app roles cannot.
+ */
+export async function backfillVersionsFromAudit(
+  tx: TenantWriteTx,
+  options: { afterAuditId: string | null; limit: number },
+): Promise<AuditBackfillPage> {
+  const { afterAuditId, limit } = options;
+  if (afterAuditId !== null && !UUID.test(afterAuditId)) {
+    throw new TypeError('backfillVersionsFromAudit: afterAuditId must be a UUID or null');
+  }
+  if (!Number.isInteger(limit) || limit < 1) {
+    throw new TypeError('backfillVersionsFromAudit: limit must be a positive integer');
+  }
+  const uuid = `'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'`;
+  const [row] = await tx.query<{ last_id: string | null; read: string; written: string }>(
+    `with page as (
+       select a.id, a.at, a.actor_user_id, a.actor_staff_id, a.action, a.object_id, a.detail
+       from tenant.audit_log a
+       where a.tenant_id = $1::uuid and a.object_kind = 'record'
+         and a.action in ${AUDIT_ACTIONS}
+         and ($2::uuid is null or a.id > $2::uuid)
+       order by a.id
+       limit $3::int
+     ), usable as (
+       select p.* from page p
+       where p.object_id ~ ${uuid}
+         and coalesce(p.detail->>'typeId', '') ~ ${uuid}
+         and coalesce(p.detail->>'version', '') ~ '^[1-9][0-9]{0,8}$'
+         and coalesce(jsonb_typeof(p.detail->'changes'), 'object') = 'object'
+     ), written as (
+       insert into tenant.record_versions
+         (tenant_id, type_id, record_id, version, action, changes, actor_user_id, actor_staff_id, at)
+       select $1::uuid, (u.detail->>'typeId')::uuid, u.object_id::uuid, (u.detail->>'version')::int,
+              substr(u.action, 8), coalesce(u.detail->'changes', '{}'::jsonb),
+              u.actor_user_id, u.actor_staff_id, u.at
+       from usable u
+       order by u.id
+       on conflict do nothing
+       returning 1
+     )
+     select (select p.id::text from page p order by p.id desc limit 1) as last_id,
+            (select count(*) from page)::text as read,
+            (select count(*) from written)::text as written`,
+    [tx.tenantId, afterAuditId, limit],
+  );
+  return {
+    lastAuditId: row?.last_id ?? null,
+    read: Number(row?.read ?? 0),
+    written: Number(row?.written ?? 0),
+  };
+}
+
+/** True when the tenant of `tx` has a record audit row after `afterAuditId` (from the first when null). */
+export async function hasAuditAfter(
+  tx: TenantReadTx,
+  afterAuditId: string | null,
+): Promise<boolean> {
+  const rows = await tx.query(
+    `select 1 from tenant.audit_log a
+     where a.tenant_id = $1::uuid and a.object_kind = 'record' and a.action in ${AUDIT_ACTIONS}
+       and ($2::uuid is null or a.id > $2::uuid)
+     limit 1`,
+    [tx.tenantId, afterAuditId],
+  );
+  return rows.length > 0;
 }

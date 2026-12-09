@@ -2,11 +2,16 @@
 //
 //  1. Database `erp_rehearsal` is rebuilt (dropped, migrated, seeded); build A of the current tree
 //     is made and its API and files are put behind the switch proxy (tools/rehearse/proxy.mjs).
+//     The seeded records are then made pre-T03 data (T03S11): as the migrator, tenant by tenant,
+//     their `tenant.record_versions` and `tenant.record_links` rows are deleted; their audit rows
+//     and reference values stay, so the online steps of step 4 have real work.
 //  2. The load (tools/rehearse/load.mjs) starts: mixed reads and writes as three seeded users,
 //     at LOAD_RATE requests per second, until the end.
 //  3. A browser session opens on build A and visits the dashboard only.
 //  4. The rehearsal migration (tools/rehearse/migrations/9999_rehearsal.sql, an additive column)
-//     is applied with `pnpm db:migrate`.
+//     is applied with `pnpm db:migrate`, then the online steps with `pnpm db:online` (among them
+//     0300_record_versions and 0301_record_links); the rows each of those two wrote (the `rows` of
+//     their maintenance audit rows) go into `K4_RESULT` as `online`.
 //  5. Build B (a later build id) is made and its API started; the proxy switches to B; A is sent
 //     SIGTERM, answers its open requests and stops.
 //  6. The old browser session edits a record and opens the deals board, a block it had not loaded.
@@ -183,6 +188,54 @@ function startJobWorker(name, id) {
 const sql = (query) => psql(query, { db: DATABASE });
 /** The database's time now, as text (compared with `created_at` in the database). */
 const dbNow = () => sql('select now()::text');
+
+/** The online steps whose written rows the rehearsal reports, by the audit action of their pages. */
+export const ONLINE_STEPS = {
+  '0300_record_versions': 'records.versions.backfill',
+  '0301_record_links': 'records.links.backfill',
+};
+
+/**
+ * Makes the seeded records pre-T03 data: as the migrator (under row security, one tenant at a
+ * time), deletes every row of `tenant.record_versions` and `tenant.record_links`. Their audit rows
+ * and reference values stay. Returns the rows deleted.
+ */
+function makePreT03() {
+  const tenants = sql("select string_agg(id::text, ' ' order by id) from platform.tenants")
+    .split(' ')
+    .filter(Boolean);
+  const removed = { versions: 0, links: 0 };
+  for (const id of tenants) {
+    const [versions, links] = sql(
+      `set role erp_migrator;
+       select set_config('app.tenant_id', ${literal(id)}, false);
+       with v as (delete from tenant.record_versions returning 1),
+            l as (delete from tenant.record_links returning 1)
+       select (select count(*) from v) || ' ' || (select count(*) from l);`,
+    )
+      .split('\n')
+      .pop()
+      .split(' ')
+      .map(Number);
+    removed.versions += versions;
+    removed.links += links;
+  }
+  return removed;
+}
+
+/** The rows the online steps of `ONLINE_STEPS` wrote, from the `rows` of their maintenance audit rows. */
+function onlineRows() {
+  const parts = Object.entries(ONLINE_STEPS).map(
+    ([step, action]) =>
+      `${literal(step)}, coalesce(sum((detail->>'rows')::int) filter (where action = ${literal(action)}), 0)`,
+  );
+  const actions = Object.values(ONLINE_STEPS).map(literal).join(', ');
+  return JSON.parse(
+    sql(
+      `select json_build_object(${parts.join(', ')})::text from tenant.audit_log where action in (${actions})`,
+    ),
+  );
+}
 
 /** Waits for the first heartbeat of the worker of build `id`; resolves to its `seen_at`. */
 async function firstBeat(name, id) {
@@ -512,6 +565,10 @@ async function rehearse() {
   psql(`create database ${DATABASE} owner erp_migrator`);
   run('pnpm', ['db:migrate', '--target', 'rehearsal']);
   run('pnpm', ['seed', '--target', 'rehearsal']);
+  const preT03 = makePreT03();
+  log(
+    `pre-T03 data: ${preT03.versions} history and ${preT03.links} link rows of the seeded records removed`,
+  );
   rmSync(WORK, { recursive: true, force: true });
   mkdirSync(INBOX, { recursive: true });
 
@@ -540,6 +597,15 @@ async function rehearse() {
   run('pnpm', ['db:migrate', '--target', 'rehearsal', '--extra', `tenant=${MIGRATION}`]);
   const migrationMs = Date.now() - t4;
   log(`migration applied in ${migrationMs} ms at ${since()}`);
+  const t4o = Date.now();
+  run('pnpm', ['db:online', '--target', 'rehearsal']);
+  const online = { rows: onlineRows(), ms: Date.now() - t4o, preT03 };
+  log(
+    `online steps run in ${online.ms} ms at ${since()}: ` +
+      Object.entries(online.rows)
+        .map(([step, n]) => `${step} ${n} rows`)
+        .join(', '),
+  );
 
   // 5. Build B, its API, the switch, A stops after its open requests.
   ids.B = nextBuildId(ids.A);
@@ -603,6 +669,7 @@ async function rehearse() {
     openOnAAtSwitch: openOnA,
     drainMs,
     migrationMs,
+    online,
     builds: { A: ids.A, B: ids.B },
     jobs,
     workers: { beatB, stopA, stopAMs: stoppedA.ms },

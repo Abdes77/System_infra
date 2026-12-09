@@ -12,6 +12,11 @@ export {
   type IndexFieldRef,
 } from './index-fill.ts';
 export { afterRemove, afterSave, type WriteChanges } from './store/after-write.ts';
+export {
+  type AuditBackfillPage,
+  backfillVersionsFromAudit,
+  hasAuditAfter,
+} from './store/history.ts';
 export { createRecordStore } from './store/index.ts';
 export {
   type IndexPlanChoice,
