@@ -4,7 +4,7 @@
 // strict `readXml`, so each one is also in exactly `writeXml`'s format.
 import { describe, expect, it } from 'vitest';
 import type { EInvoice } from '../src/index.ts';
-import { CUSTOMIZATION_ID, PROFILE_ID, toUbl } from '../src/index.ts';
+import { CUSTOMIZATION_ID, PROFILE_ID, toUbl } from '../src/ubl.ts';
 import { SAMPLE_NAMES, SAMPLES } from './samples.ts';
 import { type ReadNode, readXml } from './xml-read.ts';
 

@@ -17,5 +17,5 @@ export type { ParticipantId } from './participant.ts';
 export { parseParticipantId, participantOf } from './participant.ts';
 export type { RuleIssue } from './rules.ts';
 export { checkInvoice, RULE_IDS } from './rules.ts';
-export { CUSTOMIZATION_ID, PROFILE_ID, toUbl } from './ubl.ts';
+export { EINVOICE_FORMATS, toUbl } from './ubl.ts';
 export { escapeXml } from './xml.ts';

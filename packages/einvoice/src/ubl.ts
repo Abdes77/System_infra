@@ -7,6 +7,11 @@
 // `PaymentMeans/PaymentDueDate`, and a due date without payment means is not written, as
 // `PaymentMeansCode` is mandatory and not for the writer to invent). BG-3 is written when
 // `preceding` is given; BT-6 and the second `TaxTotal` (BT-111) only when `taxCurrency` is given.
+// A JavaScript caller's input gets a defined answer, never a TypeError or a silently changed file:
+// a null or missing object member (`seller`, `buyer`, `paymentMeans`, `preceding`, `totals`) is
+// absent and a null or missing list (`lines`, `taxRows`, `addressLines`) is empty; a member of
+// another type, a list entry that is not an object, a text that is not a string and a fourth
+// address line are RangeErrors naming what is wrong (docs/DECISIONS.md, T15XS10).
 
 import type { EInvoice, Line, Party, PaymentMeans, TaxRow } from './model.ts';
 import { el, leaf, writeXml, type XmlNode } from './xml.ts';
@@ -16,6 +21,24 @@ export const CUSTOMIZATION_ID =
   'urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0';
 /** BT-23: the Peppol billing business process. */
 export const PROFILE_ID = 'urn:fdc:peppol.eu:2017:poacc:billing:01:1.0';
+
+/** A format `toUbl` writes, chosen by its id: the syntax and the two header identifiers. */
+export interface EInvoiceFormat {
+  readonly id: string;
+  readonly syntax: 'ubl';
+  readonly customizationId: string;
+  readonly profileId: string;
+}
+
+/** The formats `toUbl` writes; the first is the default. Country packs add entries as data. */
+export const EINVOICE_FORMATS: readonly EInvoiceFormat[] = Object.freeze([
+  Object.freeze({
+    id: 'peppol-bis-3',
+    syntax: 'ubl',
+    customizationId: CUSTOMIZATION_ID,
+    profileId: PROFILE_ID,
+  } as const),
+]);
 
 const NS_INVOICE = 'urn:oasis:names:specification:ubl:schema:xsd:Invoice-2';
 const NS_CREDIT_NOTE = 'urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2';
@@ -38,6 +61,34 @@ function formatAmount(value: number, digits: number, what: string): string {
 }
 
 type Ctx = { currency: string; digits: number };
+
+/** The type of a value as a message names it (`null`, `array`, `number`, ...). */
+function kind(value: unknown): string {
+  if (value === null) return 'null';
+  if (Array.isArray(value)) return 'array';
+  return typeof value;
+}
+
+/** An object member: null or undefined is absent (null); an array or a value of another type is a RangeError. */
+function objectOf<T>(value: T | null | undefined, what: string): T | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== 'object' || Array.isArray(value)) {
+    throw new RangeError(`${what} must be an object or null, got ${kind(value)}`);
+  }
+  return value;
+}
+
+/** A list member: null or undefined is empty; another type, or an entry that is not an object, is a RangeError. */
+function listOf<T>(value: readonly T[] | null | undefined, what: string): readonly T[] {
+  if (value === null || value === undefined) return [];
+  if (!Array.isArray(value)) throw new RangeError(`${what} must be an array, got ${kind(value)}`);
+  value.forEach((entry: unknown, i) => {
+    if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) {
+      throw new RangeError(`${what}[${i}] must be an object, got ${kind(entry)}`);
+    }
+  });
+  return value;
+}
 
 function amountLeaf(name: string, value: number, ctx: Ctx, what: string): XmlNode | null {
   return leaf(name, formatAmount(value, ctx.digits, what), { currencyID: ctx.currency });
@@ -79,9 +130,19 @@ function taxCategory(
   );
 }
 
-/** Address lines go to `StreetName`, `AdditionalStreetName` and `AddressLine/Line`, in that order. */
-function postalAddress(party: Party): XmlNode | null {
-  const lines = party.addressLines ?? [];
+/**
+ * Address lines go to `StreetName`, `AdditionalStreetName` and `AddressLine/Line`, in that order.
+ * A fourth line has no place (BT-162 is the last), so it is a RangeError rather than dropped.
+ */
+function postalAddress(party: Party, what: string): XmlNode | null {
+  const raw: unknown = party.addressLines;
+  if (raw !== null && raw !== undefined && !Array.isArray(raw)) {
+    throw new RangeError(`${what}.addressLines must be an array, got ${kind(raw)}`);
+  }
+  const lines: readonly (string | null | undefined)[] = Array.isArray(raw) ? raw : [];
+  if (lines.length > 3) {
+    throw new RangeError(`${what}.addressLines holds ${lines.length} lines; at most 3 are written`);
+  }
   return el(
     'cac:PostalAddress',
     null,
@@ -103,12 +164,15 @@ function partyTaxScheme(companyId: string | null, scheme: string): XmlNode | nul
 }
 
 /** `cac:Party` of the seller (BG-4) or the buyer (BG-7). BT-32 (scheme `TAX`) is a seller term only. */
-function party(p: Party, seller: boolean): XmlNode | null {
+function party(given: Party | null | undefined, seller: boolean): XmlNode | null {
+  const what = seller ? 'seller' : 'buyer';
+  const p = objectOf(given, what);
+  if (!p) return null;
   return el(
     'cac:Party',
     null,
     leaf('cbc:EndpointID', p.endpointId, { schemeID: p.endpointScheme }),
-    postalAddress(p),
+    postalAddress(p, what),
     partyTaxScheme(p.vatId, 'VAT'),
     seller ? partyTaxScheme(p.taxRegistrationId, 'TAX') : null,
     el(
@@ -125,7 +189,8 @@ function party(p: Party, seller: boolean): XmlNode | null {
  * The giro schemes take the place of the BIC; the BIC is written only with an IBAN. `dueDate` is
  * the credit note's BT-9 (`PaymentDueDate`), null for an invoice, whose BT-9 is `cbc:DueDate`.
  */
-function paymentMeans(pm: PaymentMeans | null, dueDate: string | null): XmlNode | null {
+function paymentMeans(given: PaymentMeans | null, dueDate: string | null): XmlNode | null {
+  const pm = objectOf(given, 'paymentMeans');
   if (!pm) return null;
   const branch =
     pm.accountScheme === 'iban'
@@ -213,7 +278,8 @@ function documentLine(line: Line, i: number, ctx: Ctx, credit: boolean): XmlNode
 }
 
 /** BG-3 `cac:BillingReference`: the invoice a credit note (or a correction) refers to. */
-function billingReference(preceding: EInvoice['preceding']): XmlNode | null {
+function billingReference(given: EInvoice['preceding']): XmlNode | null {
+  const preceding = objectOf(given, 'preceding');
   // BT-25 (`cbc:ID`) is mandatory in the group: a date alone is not a reference.
   const id = preceding ? leaf('cbc:ID', preceding.number) : null;
   if (!preceding || !id) return null;
@@ -225,10 +291,19 @@ function billingReference(preceding: EInvoice['preceding']): XmlNode | null {
 }
 
 /**
- * The Peppol BIS Billing 3.0 UBL document of `doc` (UTF-8 XML text): an `Invoice` for type code
- * 380, a `CreditNote` for 381.
+ * The UBL document of `doc` (UTF-8 XML text) in the format named `format` (`EINVOICE_FORMATS`,
+ * Peppol BIS Billing 3.0 by default): an `Invoice` for type code 380, a `CreditNote` for 381.
+ * Any other format id is a RangeError naming it.
  */
-export function toUbl(doc: EInvoice): string {
+export function toUbl(doc: EInvoice, format = 'peppol-bis-3'): string {
+  const chosen = EINVOICE_FORMATS.find((f) => f.id === format);
+  if (!chosen) {
+    const known = EINVOICE_FORMATS.map((f) => f.id).join(', ');
+    throw new RangeError(`format ${JSON.stringify(format)} is not written (known: ${known})`);
+  }
+  if (doc === null || typeof doc !== 'object' || Array.isArray(doc)) {
+    throw new RangeError(`the document must be an object, got ${kind(doc)}`);
+  }
   const typeCode = doc.typeCode as number;
   if (typeCode !== 380 && typeCode !== 381) {
     throw new RangeError(`type code ${String(typeCode)} is not written (only 380 and 381)`);
@@ -265,7 +340,9 @@ export function toUbl(doc: EInvoice): string {
       );
     }
   }
-  const t = doc.totals;
+  const t: Partial<EInvoice['totals']> = objectOf(doc.totals, 'totals') ?? {};
+  const lines = listOf(doc.lines, 'lines');
+  const taxRows = listOf(doc.taxRows, 'taxRows');
   const root = el(
     credit ? 'CreditNote' : 'Invoice',
     {
@@ -273,8 +350,8 @@ export function toUbl(doc: EInvoice): string {
       'xmlns:cac': NS_CAC,
       'xmlns:cbc': NS_CBC,
     },
-    leaf('cbc:CustomizationID', CUSTOMIZATION_ID),
-    leaf('cbc:ProfileID', PROFILE_ID),
+    leaf('cbc:CustomizationID', chosen.customizationId),
+    leaf('cbc:ProfileID', chosen.profileId),
     leaf('cbc:ID', doc.number),
     leaf('cbc:IssueDate', doc.issueDate),
     credit ? null : leaf('cbc:DueDate', doc.dueDate),
@@ -306,19 +383,19 @@ export function toUbl(doc: EInvoice): string {
     el(
       'cac:TaxTotal',
       null,
-      amountLeaf('cbc:TaxAmount', t.tax, ctx, 'totals.tax'),
-      ...doc.taxRows.map((row, i) => taxSubtotal(row, i, ctx)),
+      amountLeaf('cbc:TaxAmount', t.tax as number, ctx, 'totals.tax'),
+      ...taxRows.map((row, i) => taxSubtotal(row, i, ctx)),
     ),
     taxTotalInTaxCurrency,
     el(
       'cac:LegalMonetaryTotal',
       null,
-      amountLeaf('cbc:LineExtensionAmount', t.lineNet, ctx, 'totals.lineNet'),
-      amountLeaf('cbc:TaxExclusiveAmount', t.taxExclusive, ctx, 'totals.taxExclusive'),
-      amountLeaf('cbc:TaxInclusiveAmount', t.taxInclusive, ctx, 'totals.taxInclusive'),
-      amountLeaf('cbc:PayableAmount', t.payable, ctx, 'totals.payable'),
+      amountLeaf('cbc:LineExtensionAmount', t.lineNet as number, ctx, 'totals.lineNet'),
+      amountLeaf('cbc:TaxExclusiveAmount', t.taxExclusive as number, ctx, 'totals.taxExclusive'),
+      amountLeaf('cbc:TaxInclusiveAmount', t.taxInclusive as number, ctx, 'totals.taxInclusive'),
+      amountLeaf('cbc:PayableAmount', t.payable as number, ctx, 'totals.payable'),
     ),
-    ...doc.lines.map((line, i) => documentLine(line, i, ctx, credit)),
+    ...lines.map((line, i) => documentLine(line, i, ctx, credit)),
   );
   if (!root) throw new RangeError('the document has nothing to write');
   return writeXml(root);
