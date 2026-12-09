@@ -27,6 +27,7 @@ catalog:
   "@vitejs/plugin-react": 6.3.1
   "@ai-sdk/anthropic": 4.0.115
   "ai": 7.1.1
+  ajv: 8.20.0
   "better-auth": 1.7.29
   "create-better-t-stack": 3.49.3
   "dependency-cruiser": 18.9.0

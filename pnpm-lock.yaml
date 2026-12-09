@@ -78,6 +78,9 @@ catalogs:
     ai:
       specifier: 7.1.1
       version: 7.1.1
+    ajv:
+      specifier: 8.20.0
+      version: 8.20.0
     better-auth:
       specifier: 1.7.29
       version: 1.7.29
@@ -655,6 +658,9 @@ importers:
         specifier: workspace:*
         version: link:../tax
     devDependencies:
+      ajv:
+        specifier: 'catalog:'
+        version: 8.20.0
       typescript:
         specifier: 'catalog:'
         version: 7.0.2

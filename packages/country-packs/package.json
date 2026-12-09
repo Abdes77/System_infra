@@ -15,6 +15,7 @@
     "@erp/tax": "workspace:*"
   },
   "devDependencies": {
+    "ajv": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

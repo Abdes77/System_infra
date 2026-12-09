@@ -95,6 +95,8 @@ const allowedMajor = {
   '@aws-sdk/lib-storage': '3',
   // In-memory IndexedDB for the device store tests of @erp/runtime (T13AS04; Apache-2.0, development only).
   'fake-indexeddb': '6',
+  // JSON Schema validator of the country-pack schema test (T14CS04; MIT, development only).
+  ajv: '8',
 };
 
 const errors = [];

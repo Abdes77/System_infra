@@ -1,0 +1,1762 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.invalid/erp/country-pack.schema.json",
+  "title": "Country pack",
+  "description": "The country-pack format (design part 14, P3, PACK_FORMAT 1) for editors and outside tools. validatePack of @erp/country-packs is the authority: this schema says what a schema can say (shapes, closed lists, required members, closed objects) and never refuses a pack validatePack accepts. Real calendar days, order of rates, rate versus category, cross references, cycles, time zones, the id of a country pack and members that depend on the engine stay with validatePack.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/CountryPack"
+    },
+    {
+      "$ref": "#/$defs/LayerPack"
+    }
+  ],
+  "$defs": {
+    "LanguageMap": {
+      "description": "Texts by language: a non-empty text for every key, and one for en.",
+      "type": "object",
+      "properties": {
+        "en": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": ["en"],
+      "propertyNames": {
+        "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "Day": {
+      "description": "A day as YYYY-MM-DD. The shape only: whether the day exists (leap years) stays with validatePack.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
+    },
+    "Country": {
+      "description": "ISO 3166-1 alpha-2, upper case.",
+      "type": "string",
+      "pattern": "^[A-Z]{2}$"
+    },
+    "PackId": {
+      "description": "Two lower-case letters.",
+      "type": "string",
+      "pattern": "^[a-z]{2}$"
+    },
+    "Slug": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"
+    },
+    "TaxCodeText": {
+      "description": "A tax code of the pack.",
+      "type": "string",
+      "pattern": "^[A-Z0-9_]{1,12}$"
+    },
+    "AccountNumber": {
+      "type": "string",
+      "pattern": "^[0-9A-Za-z][0-9A-Za-z.-]{0,19}$"
+    },
+    "BoxId": {
+      "type": "string",
+      "pattern": "^[0-9A-Za-z]{1,8}$"
+    },
+    "Rate": {
+      "description": "A percent from 0 to 100 as decimal text, at most 4 decimals, no sign and no leading zero but 0 itself. Order of dates and the link to the category stay with validatePack.",
+      "type": "string",
+      "pattern": "^(([0-9]|[1-9][0-9])(\\.[0-9]{1,4})?|100(\\.0{1,4})?)$"
+    },
+    "SafeCount": {
+      "description": "A safe integer from 0.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "Currency": {
+      "description": "CURRENCY_CODES of @erp/money.",
+      "type": "string",
+      "enum": [
+        "AED",
+        "AFN",
+        "ALL",
+        "AMD",
+        "AOA",
+        "ARS",
+        "AUD",
+        "AWG",
+        "AZN",
+        "BAM",
+        "BBD",
+        "BDT",
+        "BHD",
+        "BIF",
+        "BMD",
+        "BND",
+        "BOB",
+        "BOV",
+        "BRL",
+        "BSD",
+        "BTN",
+        "BWP",
+        "BYN",
+        "BZD",
+        "CAD",
+        "CDF",
+        "CHE",
+        "CHF",
+        "CHW",
+        "CLF",
+        "CLP",
+        "CNY",
+        "COP",
+        "COU",
+        "CRC",
+        "CUP",
+        "CVE",
+        "CZK",
+        "DJF",
+        "DKK",
+        "DOP",
+        "DZD",
+        "EGP",
+        "ERN",
+        "ETB",
+        "EUR",
+        "FJD",
+        "FKP",
+        "GBP",
+        "GEL",
+        "GHS",
+        "GIP",
+        "GMD",
+        "GNF",
+        "GTQ",
+        "GYD",
+        "HKD",
+        "HNL",
+        "HTG",
+        "HUF",
+        "IDR",
+        "ILS",
+        "INR",
+        "IQD",
+        "IRR",
+        "ISK",
+        "JMD",
+        "JOD",
+        "JPY",
+        "KES",
+        "KGS",
+        "KHR",
+        "KMF",
+        "KPW",
+        "KRW",
+        "KWD",
+        "KYD",
+        "KZT",
+        "LAK",
+        "LBP",
+        "LKR",
+        "LRD",
+        "LSL",
+        "LYD",
+        "MAD",
+        "MDL",
+        "MGA",
+        "MKD",
+        "MMK",
+        "MNT",
+        "MOP",
+        "MRU",
+        "MUR",
+        "MVR",
+        "MWK",
+        "MXN",
+        "MXV",
+        "MYR",
+        "MZN",
+        "NAD",
+        "NGN",
+        "NIO",
+        "NOK",
+        "NPR",
+        "NZD",
+        "OMR",
+        "PAB",
+        "PEN",
+        "PGK",
+        "PHP",
+        "PKR",
+        "PLN",
+        "PYG",
+        "QAR",
+        "RON",
+        "RSD",
+        "RUB",
+        "RWF",
+        "SAR",
+        "SBD",
+        "SCR",
+        "SDG",
+        "SEK",
+        "SGD",
+        "SHP",
+        "SLE",
+        "SOS",
+        "SRD",
+        "SSP",
+        "STN",
+        "SVC",
+        "SYP",
+        "SZL",
+        "THB",
+        "TJS",
+        "TMT",
+        "TND",
+        "TOP",
+        "TRY",
+        "TTD",
+        "TWD",
+        "TZS",
+        "UAH",
+        "UGX",
+        "USD",
+        "USN",
+        "UYI",
+        "UYU",
+        "UYW",
+        "UZS",
+        "VED",
+        "VES",
+        "VND",
+        "VUV",
+        "WST",
+        "XAD",
+        "XAF",
+        "XAG",
+        "XAU",
+        "XBA",
+        "XBB",
+        "XBC",
+        "XBD",
+        "XCD",
+        "XCG",
+        "XDR",
+        "XOF",
+        "XPD",
+        "XPF",
+        "XPT",
+        "XSU",
+        "XUA",
+        "YER",
+        "ZAR",
+        "ZMW",
+        "ZWG"
+      ]
+    },
+    "TaxCategory": {
+      "description": "TAX_CATEGORIES of @erp/tax.",
+      "type": "string",
+      "enum": ["S", "Z", "E", "AE", "K", "G", "O", "L", "M"]
+    },
+    "RateClass": {
+      "description": "RATE_CLASSES of src/vocabulary.ts.",
+      "type": "string",
+      "enum": ["standard", "reduced", "reduced2", "super_reduced", "parking", "zero", "none"]
+    },
+    "AccountKind": {
+      "description": "ACCOUNT_KINDS.",
+      "type": "string",
+      "enum": ["asset", "liability", "equity", "income", "expense"]
+    },
+    "ReportLineKey": {
+      "description": "REPORT_LINE_KEYS.",
+      "type": "string",
+      "enum": [
+        "bs.assets.intangible",
+        "bs.assets.tangible",
+        "bs.assets.financial",
+        "bs.assets.inventory",
+        "bs.assets.receivables",
+        "bs.assets.other_current",
+        "bs.assets.cash",
+        "bs.equity.capital",
+        "bs.equity.retained",
+        "bs.equity.result",
+        "bs.untaxed",
+        "bs.provisions",
+        "bs.liabilities.long",
+        "bs.liabilities.payables",
+        "bs.vat.output",
+        "bs.vat.input",
+        "bs.vat.settlement",
+        "bs.liabilities.tax",
+        "bs.liabilities.other_current",
+        "pl.revenue",
+        "pl.other_income",
+        "pl.goods",
+        "pl.external",
+        "pl.personnel",
+        "pl.depreciation",
+        "pl.other_operating",
+        "pl.financial_income",
+        "pl.financial_expense",
+        "pl.appropriations",
+        "pl.tax"
+      ]
+    },
+    "AccountRoleKey": {
+      "description": "ACCOUNT_ROLE_KEYS.",
+      "type": "string",
+      "enum": [
+        "receivables",
+        "bank",
+        "card",
+        "cash",
+        "other_payment",
+        "sales_goods",
+        "sales_services",
+        "sales_goods_eu",
+        "sales_services_eu",
+        "sales_export",
+        "sales_exempt",
+        "output_vat",
+        "input_vat",
+        "vat_settlement",
+        "fx_gain",
+        "fx_loss",
+        "rounding",
+        "retained_earnings",
+        "year_result",
+        "opening_balance",
+        "inventory",
+        "cogs",
+        "stock_adjustment",
+        "payables",
+        "purchases_goods",
+        "purchases_services",
+        "grni",
+        "purchase_variance"
+      ]
+    },
+    "VatRole": {
+      "description": "VAT_ROLES.",
+      "type": "string",
+      "enum": ["sales_base", "sales_tax", "purchase_base", "purchase_tax"]
+    },
+    "PurchaseKind": {
+      "description": "PURCHASE_KINDS.",
+      "type": "string",
+      "enum": [
+        "eu_goods",
+        "eu_services",
+        "non_eu_services",
+        "domestic_reverse_goods",
+        "domestic_reverse_services",
+        "import"
+      ]
+    },
+    "Regime": {
+      "description": "REGIMES.",
+      "type": "string",
+      "enum": ["eu_vat", "us_sales_tax"]
+    },
+    "Engine": {
+      "description": "ENGINES.",
+      "type": "string",
+      "enum": ["pack", "provider"]
+    },
+    "Provider": {
+      "description": "PROVIDERS.",
+      "type": "string",
+      "enum": ["stripe_tax"]
+    },
+    "EinvoiceFormat": {
+      "description": "EINVOICE_FORMATS.",
+      "type": "string",
+      "enum": ["peppol-bis-billing-3"]
+    },
+    "ExportFormat": {
+      "description": "EXPORT_FORMATS.",
+      "type": "string",
+      "enum": ["sie4"]
+    },
+    "FactKey": {
+      "description": "FACT_KEYS: the facts a condition may name.",
+      "type": "string",
+      "enum": [
+        "categories",
+        "reasons",
+        "kind",
+        "sellerCountry",
+        "buyerBusiness",
+        "buyerEu",
+        "foreignCurrency",
+        "sellerFTax"
+      ]
+    },
+    "TaxReason": {
+      "description": "TAX_REASONS.",
+      "type": "string",
+      "enum": [
+        "chosen",
+        "domestic",
+        "intra_eu_goods",
+        "reverse_charge",
+        "oss",
+        "export",
+        "outside_scope"
+      ]
+    },
+    "Period": {
+      "type": "string",
+      "enum": ["month", "quarter", "year"]
+    },
+    "Periods": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Period"
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "Source": {
+      "type": "object",
+      "properties": {
+        "topic": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "url": {
+          "type": "string",
+          "pattern": "^https://[\\s\\S]+$"
+        },
+        "readOn": {
+          "$ref": "#/$defs/Day"
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": ["topic", "source", "readOn"],
+      "additionalProperties": false
+    },
+    "Locale": {
+      "type": "object",
+      "properties": {
+        "language": {
+          "type": "string",
+          "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$"
+        },
+        "numberLocale": {
+          "type": "string",
+          "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$"
+        },
+        "dateFormat": {
+          "type": "string",
+          "enum": ["YYYY-MM-DD", "MM/DD/YYYY", "DD/MM/YYYY", "DD.MM.YYYY"]
+        },
+        "currency": {
+          "$ref": "#/$defs/Currency"
+        },
+        "timeZone": {
+          "type": "string",
+          "minLength": 1
+        },
+        "weekStart": {
+          "type": "integer",
+          "enum": [1, 7]
+        }
+      },
+      "required": ["language", "numberLocale", "dateFormat", "currency", "timeZone", "weekStart"],
+      "additionalProperties": false
+    },
+    "FiscalYear": {
+      "type": "object",
+      "properties": {
+        "defaultStartMonth": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12
+        },
+        "allowedStartMonths": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 12
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": ["defaultStartMonth", "allowedStartMonths"],
+      "additionalProperties": false
+    },
+    "DatedRate": {
+      "type": "object",
+      "properties": {
+        "validFrom": {
+          "$ref": "#/$defs/Day"
+        },
+        "rate": {
+          "$ref": "#/$defs/Rate"
+        }
+      },
+      "required": ["validFrom", "rate"],
+      "additionalProperties": false
+    },
+    "PackTaxCode": {
+      "description": "A tax code. rates are absent under a provider engine and required under a pack engine: that stays with validatePack.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/TaxCodeText"
+        },
+        "name": {
+          "$ref": "#/$defs/LanguageMap"
+        },
+        "category": {
+          "$ref": "#/$defs/TaxCategory"
+        },
+        "rateClass": {
+          "$ref": "#/$defs/RateClass"
+        },
+        "appliesTo": {
+          "type": "string",
+          "enum": ["sales", "purchases", "both"]
+        },
+        "exemptionCode": {
+          "type": "string",
+          "minLength": 1
+        },
+        "exemptionText": {
+          "$ref": "#/$defs/LanguageMap"
+        },
+        "purchaseKind": {
+          "$ref": "#/$defs/PurchaseKind"
+        },
+        "rates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DatedRate"
+          },
+          "minItems": 1
+        }
+      },
+      "required": ["code", "name", "category", "rateClass", "appliesTo"],
+      "additionalProperties": false
+    },
+    "LayerTaxCode": {
+      "description": "A tax code of a layer: rated like a pack-engine code, so rates are required.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/TaxCodeText"
+        },
+        "name": {
+          "$ref": "#/$defs/LanguageMap"
+        },
+        "category": {
+          "$ref": "#/$defs/TaxCategory"
+        },
+        "rateClass": {
+          "$ref": "#/$defs/RateClass"
+        },
+        "appliesTo": {
+          "type": "string",
+          "enum": ["sales", "purchases", "both"]
+        },
+        "exemptionCode": {
+          "type": "string",
+          "minLength": 1
+        },
+        "exemptionText": {
+          "$ref": "#/$defs/LanguageMap"
+        },
+        "purchaseKind": {
+          "$ref": "#/$defs/PurchaseKind"
+        },
+        "rates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DatedRate"
+          },
+          "minItems": 1
+        }
+      },
+      "required": ["code", "name", "category", "rateClass", "appliesTo", "rates"],
+      "additionalProperties": false
+    },
+    "ForeignRates": {
+      "type": "object",
+      "properties": {
+        "country": {
+          "$ref": "#/$defs/Country"
+        },
+        "rateClass": {
+          "$ref": "#/$defs/RateClass"
+        },
+        "rates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DatedRate"
+          },
+          "minItems": 1
+        }
+      },
+      "required": ["country", "rateClass", "rates"],
+      "additionalProperties": false
+    },
+    "Exemption": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Slug"
+        },
+        "exemptionCode": {
+          "type": "string",
+          "minLength": 1
+        },
+        "text": {
+          "$ref": "#/$defs/LanguageMap"
+        },
+        "categories": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TaxCategory"
+          }
+        }
+      },
+      "required": ["id", "exemptionCode", "text", "categories"],
+      "additionalProperties": false
+    },
+    "TaxClass": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Slug"
+        },
+        "label": {
+          "$ref": "#/$defs/LanguageMap"
+        },
+        "supply": {
+          "type": "string",
+          "enum": ["goods", "services"]
+        },
+        "providerTaxCode": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": ["id", "label", "supply"],
+      "additionalProperties": false
+    },
+    "Region": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "salesTax": {
+          "type": "boolean"
+        }
+      },
+      "required": ["code", "name", "salesTax"],
+      "additionalProperties": false
+    },
+    "NexusRule": {
+      "type": "object",
+      "properties": {
+        "region": {
+          "type": "string",
+          "minLength": 1
+        },
+        "validFrom": {
+          "$ref": "#/$defs/Day"
+        },
+        "salesThreshold": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/SafeCount"
+            }
+          ]
+        },
+        "transactionThreshold": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/SafeCount"
+            }
+          ]
+        },
+        "combine": {
+          "type": "string",
+          "enum": ["or", "and"]
+        },
+        "period": {
+          "type": "string",
+          "enum": [
+            "current_or_previous_calendar_year",
+            "previous_calendar_year",
+            "rolling_12_months",
+            "previous_four_quarters"
+          ]
+        },
+        "measure": {
+          "type": "string",
+          "enum": ["gross", "retail", "taxable"]
+        }
+      },
+      "required": [
+        "region",
+        "validFrom",
+        "salesThreshold",
+        "transactionThreshold",
+        "combine",
+        "period",
+        "measure"
+      ],
+      "additionalProperties": false
+    },
+    "TaxSection": {
+      "type": "object",
+      "properties": {
+        "regime": {
+          "$ref": "#/$defs/Regime"
+        },
+        "engine": {
+          "$ref": "#/$defs/Engine"
+        },
+        "provider": {
+          "$ref": "#/$defs/Provider"
+        },
+        "codes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PackTaxCode"
+          },
+          "minItems": 1
+        },
+        "foreign": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ForeignRates"
+          }
+        },
+        "registrationSchemes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["vat", "oss", "us_sales_tax"]
+          },
+          "uniqueItems": true
+        },
+        "exemptions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Exemption"
+          }
+        },
+        "taxClasses": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TaxClass"
+          }
+        },
+        "defaults": {
+          "type": "object",
+          "properties": {
+            "sales": {
+              "$ref": "#/$defs/TaxCodeText"
+            },
+            "purchases": {
+              "$ref": "#/$defs/TaxCodeText"
+            },
+            "taxClassGoods": {
+              "$ref": "#/$defs/Slug"
+            },
+            "taxClassServices": {
+              "$ref": "#/$defs/Slug"
+            }
+          },
+          "required": ["sales"],
+          "additionalProperties": false
+        },
+        "regions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Region"
+          }
+        },
+        "nexus": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NexusRule"
+          }
+        }
+      },
+      "required": ["regime", "engine", "codes", "registrationSchemes", "defaults"],
+      "additionalProperties": false
+    },
+    "LayerTaxSection": {
+      "type": "object",
+      "properties": {
+        "regime": {
+          "$ref": "#/$defs/Regime"
+        },
+        "foreign": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ForeignRates"
+          },
+          "minItems": 1
+        },
+        "codes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LayerTaxCode"
+          },
+          "minItems": 1
+        },
+        "exemptions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Exemption"
+          }
+        },
+        "taxClasses": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TaxClass"
+          }
+        }
+      },
+      "required": ["regime", "foreign"],
+      "additionalProperties": false
+    },
+    "Account": {
+      "type": "object",
+      "properties": {
+        "number": {
+          "$ref": "#/$defs/AccountNumber"
+        },
+        "name": {
+          "$ref": "#/$defs/LanguageMap"
+        },
+        "kind": {
+          "$ref": "#/$defs/AccountKind"
+        },
+        "reportLine": {
+          "$ref": "#/$defs/ReportLineKey"
+        },
+        "sruCode": {
+          "type": "string",
+          "minLength": 1
+        },
+        "taxCode": {
+          "$ref": "#/$defs/TaxCodeText"
+        }
+      },
+      "required": ["number", "name", "kind", "reportLine"],
+      "additionalProperties": false
+    },
+    "Chart": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Slug"
+        },
+        "name": {
+          "$ref": "#/$defs/LanguageMap"
+        },
+        "accounts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Account"
+          },
+          "minItems": 1
+        },
+        "roles": {
+          "description": "Role key to account number. Every key of ACCOUNT_ROLE_KEYS is mapped; that the account exists stays with validatePack.",
+          "type": "object",
+          "properties": {
+            "receivables": {
+              "$ref": "#/$defs/AccountNumber"
+            },
+            "bank": {
+              "$ref": "#/$defs/AccountNumber"
+            },
+            "card": {
+              "$ref": "#/$defs/AccountNumber"
+            },
+            "cash": {
+              "$ref": "#/$defs/AccountNumber"
+            },
+            "other_payment": {
+              "$ref": "#/$defs/AccountNumber"
+            },
+            "sales_goods": {
+              "$ref": "#/$defs/AccountNumber"
+            },
+            "sales_services": {
+              "$ref": "#/$defs/AccountNumber"
+            },
+            "sales_goods_eu": {
+              "$ref": "#/$defs/AccountNumber"
+            },
+            "sales_services_eu": {
+              "$ref": "#/$defs/AccountNumber"
+            },
+            "sales_export": {
+              "$ref": "#/$defs/AccountNumber"
+            },
+            "sales_exempt": {
+              "$ref": "#/$defs/AccountNumber"
+            },
+            "output_vat": {
+              "$ref": "#/$defs/AccountNumber"
+            },
+            "input_vat": {
+              "$ref": "#/$defs/AccountNumber"
+            },
+            "vat_settlement": {
+              "$ref": "#/$defs/AccountNumber"
+            },
+            "fx_gain": {
+              "$ref": "#/$defs/AccountNumber"
+            },
+            "fx_loss": {
+              "$ref": "#/$defs/AccountNumber"
+            },
+            "rounding": {
+              "$ref": "#/$defs/AccountNumber"
+            },
+            "retained_earnings": {
+              "$ref": "#/$defs/AccountNumber"
+            },
+            "year_result": {
+              "$ref": "#/$defs/AccountNumber"
+            },
+            "opening_balance": {
+              "$ref": "#/$defs/AccountNumber"
+            },
+            "inventory": {
+              "$ref": "#/$defs/AccountNumber"
+            },
+            "cogs": {
+              "$ref": "#/$defs/AccountNumber"
+            },
+            "stock_adjustment": {
+              "$ref": "#/$defs/AccountNumber"
+            },
+            "payables": {
+              "$ref": "#/$defs/AccountNumber"
+            },
+            "purchases_goods": {
+              "$ref": "#/$defs/AccountNumber"
+            },
+            "purchases_services": {
+              "$ref": "#/$defs/AccountNumber"
+            },
+            "grni": {
+              "$ref": "#/$defs/AccountNumber"
+            },
+            "purchase_variance": {
+              "$ref": "#/$defs/AccountNumber"
+            }
+          },
+          "required": [
+            "receivables",
+            "bank",
+            "card",
+            "cash",
+            "other_payment",
+            "sales_goods",
+            "sales_services",
+            "sales_goods_eu",
+            "sales_services_eu",
+            "sales_export",
+            "sales_exempt",
+            "output_vat",
+            "input_vat",
+            "vat_settlement",
+            "fx_gain",
+            "fx_loss",
+            "rounding",
+            "retained_earnings",
+            "year_result",
+            "opening_balance",
+            "inventory",
+            "cogs",
+            "stock_adjustment",
+            "payables",
+            "purchases_goods",
+            "purchases_services",
+            "grni",
+            "purchase_variance"
+          ],
+          "propertyNames": {
+            "$ref": "#/$defs/AccountRoleKey"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/AccountNumber"
+          }
+        },
+        "taxAccounts": {
+          "description": "Tax code to its accounts. That the code and the accounts exist stays with validatePack.",
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/TaxCodeText"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "output": {
+                "$ref": "#/$defs/AccountNumber"
+              },
+              "input": {
+                "$ref": "#/$defs/AccountNumber"
+              },
+              "reverseOutput": {
+                "$ref": "#/$defs/AccountNumber"
+              },
+              "reverseInput": {
+                "$ref": "#/$defs/AccountNumber"
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        "reportLabels": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/ReportLineKey"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/LanguageMap"
+          }
+        },
+        "statementLayout": {
+          "type": "string",
+          "enum": ["by_nature", "by_function"]
+        },
+        "classReportLines": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "prefix": {
+                "type": "string",
+                "minLength": 1
+              },
+              "kind": {
+                "$ref": "#/$defs/AccountKind"
+              },
+              "reportLine": {
+                "$ref": "#/$defs/ReportLineKey"
+              }
+            },
+            "required": ["prefix", "kind", "reportLine"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["id", "name", "accounts", "roles", "taxAccounts", "statementLayout"],
+      "additionalProperties": false
+    },
+    "FigureSelector": {
+      "type": "object",
+      "properties": {
+        "role": {
+          "$ref": "#/$defs/VatRole"
+        },
+        "categories": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TaxCategory"
+          }
+        },
+        "rateClasses": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RateClass"
+          }
+        },
+        "purchaseKinds": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/PurchaseKind"
+              },
+              {
+                "type": "string",
+                "const": "none"
+              }
+            ]
+          }
+        }
+      },
+      "required": ["role"],
+      "additionalProperties": false
+    },
+    "SumBox": {
+      "type": "object",
+      "properties": {
+        "box": {
+          "$ref": "#/$defs/BoxId"
+        },
+        "label": {
+          "$ref": "#/$defs/LanguageMap"
+        },
+        "sign": {
+          "type": "string",
+          "enum": ["credit", "debit"]
+        },
+        "sum": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FigureSelector"
+          },
+          "minItems": 1
+        }
+      },
+      "required": ["box", "label", "sign", "sum"],
+      "additionalProperties": false
+    },
+    "FormulaBox": {
+      "type": "object",
+      "properties": {
+        "box": {
+          "$ref": "#/$defs/BoxId"
+        },
+        "label": {
+          "$ref": "#/$defs/LanguageMap"
+        },
+        "formula": {
+          "description": "Boxes added and subtracted, by box id. At least one box is named; that they exist and do not form a cycle stays with validatePack.",
+          "type": "object",
+          "properties": {
+            "add": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/BoxId"
+              }
+            },
+            "subtract": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/BoxId"
+              }
+            }
+          },
+          "required": ["add", "subtract"],
+          "additionalProperties": false,
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "add": {
+                  "type": "array",
+                  "minItems": 1
+                }
+              }
+            },
+            {
+              "type": "object",
+              "properties": {
+                "subtract": {
+                  "type": "array",
+                  "minItems": 1
+                }
+              }
+            }
+          ]
+        }
+      },
+      "required": ["box", "label", "formula"],
+      "additionalProperties": false
+    },
+    "ReportDef": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/Slug"
+            },
+            "kind": {
+              "type": "string",
+              "const": "tax_return"
+            },
+            "name": {
+              "$ref": "#/$defs/LanguageMap"
+            },
+            "periods": {
+              "$ref": "#/$defs/Periods"
+            },
+            "rounding": {
+              "type": "string",
+              "enum": ["whole_units_toward_zero", "minor_units"]
+            },
+            "boxes": {
+              "type": "array",
+              "items": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/SumBox"
+                  },
+                  {
+                    "$ref": "#/$defs/FormulaBox"
+                  }
+                ]
+              },
+              "minItems": 1
+            }
+          },
+          "required": ["id", "kind", "name", "periods", "rounding", "boxes"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/Slug"
+            },
+            "kind": {
+              "type": "string",
+              "const": "ec_sales_list"
+            },
+            "name": {
+              "$ref": "#/$defs/LanguageMap"
+            }
+          },
+          "required": ["id", "kind", "name"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/Slug"
+            },
+            "kind": {
+              "type": "string",
+              "const": "jurisdiction_summary"
+            },
+            "name": {
+              "$ref": "#/$defs/LanguageMap"
+            },
+            "periods": {
+              "$ref": "#/$defs/Periods"
+            }
+          },
+          "required": ["id", "kind", "name", "periods"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/Slug"
+            },
+            "kind": {
+              "type": "string",
+              "const": "vendor_1099"
+            },
+            "name": {
+              "$ref": "#/$defs/LanguageMap"
+            },
+            "form": {
+              "type": "string",
+              "enum": ["nec"]
+            },
+            "thresholds": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "validFrom": {
+                    "$ref": "#/$defs/Day"
+                  },
+                  "amount": {
+                    "$ref": "#/$defs/SafeCount"
+                  }
+                },
+                "required": ["validFrom", "amount"],
+                "additionalProperties": false
+              },
+              "minItems": 1
+            },
+            "excludeMethods": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": ["bank", "card", "cash", "other"]
+              }
+            }
+          },
+          "required": ["id", "kind", "name", "form", "thresholds", "excludeMethods"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Condition": {
+      "description": "A condition on the facts of one invoice. Which values a fact may take is shape and list here; nesting beyond 10 stays with validatePack.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "all": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Condition"
+              }
+            }
+          },
+          "required": ["all"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "any": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Condition"
+              }
+            }
+          },
+          "required": ["any"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "not": {
+              "$ref": "#/$defs/Condition"
+            }
+          },
+          "required": ["not"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "fact": {
+              "$ref": "#/$defs/FactKey",
+              "const": "categories"
+            },
+            "has": {
+              "$ref": "#/$defs/TaxCategory"
+            }
+          },
+          "required": ["fact", "has"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "fact": {
+              "$ref": "#/$defs/FactKey",
+              "const": "reasons"
+            },
+            "has": {
+              "$ref": "#/$defs/TaxReason"
+            }
+          },
+          "required": ["fact", "has"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "fact": {
+              "$ref": "#/$defs/FactKey",
+              "const": "kind"
+            },
+            "eq": {
+              "type": "string",
+              "enum": ["invoice", "credit_note"]
+            }
+          },
+          "required": ["fact", "eq"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "fact": {
+              "$ref": "#/$defs/FactKey",
+              "const": "sellerCountry"
+            },
+            "eq": {
+              "$ref": "#/$defs/Country"
+            }
+          },
+          "required": ["fact", "eq"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "fact": {
+              "$ref": "#/$defs/FactKey",
+              "const": "buyerBusiness"
+            },
+            "eq": {
+              "type": "boolean"
+            }
+          },
+          "required": ["fact", "eq"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "fact": {
+              "$ref": "#/$defs/FactKey",
+              "const": "buyerEu"
+            },
+            "eq": {
+              "type": "boolean"
+            }
+          },
+          "required": ["fact", "eq"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "fact": {
+              "$ref": "#/$defs/FactKey",
+              "const": "foreignCurrency"
+            },
+            "eq": {
+              "type": "boolean"
+            }
+          },
+          "required": ["fact", "eq"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "fact": {
+              "$ref": "#/$defs/FactKey",
+              "const": "sellerFTax"
+            },
+            "eq": {
+              "type": "boolean"
+            }
+          },
+          "required": ["fact", "eq"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "NumberPattern": {
+      "description": "Invoice number pattern: T07D grammar with NUMBER_TOKENS.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60,
+      "pattern": "^(?:[A-Za-z0-9 /_.-]|\\{(?:ENTITY|FY|FYY|YYYY|YY|MM|seq|seq:(?:[1-9]|1[0-2]))\\})+$",
+      "allOf": [
+        {
+          "type": "string",
+          "pattern": "\\{seq(?::[0-9]+)?\\}"
+        },
+        {
+          "type": "string",
+          "not": {
+            "pattern": "\\{seq.*\\{seq"
+          }
+        },
+        {
+          "type": "string",
+          "not": {
+            "pattern": "^(?=.*\\{FYY?\\})(?=.*\\{(?:YYYY|YY|MM)\\})"
+          }
+        }
+      ]
+    },
+    "LegalMention": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Slug"
+        },
+        "when": {
+          "$ref": "#/$defs/Condition"
+        },
+        "text": {
+          "$ref": "#/$defs/LanguageMap"
+        }
+      },
+      "required": ["id", "when", "text"],
+      "additionalProperties": false
+    },
+    "InvoiceSection": {
+      "type": "object",
+      "properties": {
+        "numbering": {
+          "type": "object",
+          "properties": {
+            "gapFree": {
+              "type": "boolean"
+            },
+            "perEntity": {
+              "type": "boolean"
+            },
+            "perFiscalYear": {
+              "type": "boolean"
+            },
+            "suggestedPattern": {
+              "$ref": "#/$defs/NumberPattern"
+            },
+            "creditNotes": {
+              "type": "string",
+              "enum": ["same_series", "own_series"]
+            }
+          },
+          "required": ["gapFree", "perEntity", "perFiscalYear", "suggestedPattern", "creditNotes"],
+          "additionalProperties": false
+        },
+        "legalMentions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LegalMention"
+          }
+        },
+        "requiredSellerFields": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["vatNumber", "registrationNumber", "legalName", "address"]
+          },
+          "uniqueItems": true
+        },
+        "requiredBuyerFields": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "when": {
+                "$ref": "#/$defs/Condition"
+              },
+              "fields": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": ["vatNumber", "address", "region", "postalCode"]
+                }
+              }
+            },
+            "required": ["when", "fields"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["numbering", "legalMentions", "requiredSellerFields", "requiredBuyerFields"],
+      "additionalProperties": false
+    },
+    "LayerInvoiceSection": {
+      "type": "object",
+      "properties": {
+        "legalMentions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LegalMention"
+          }
+        }
+      },
+      "required": ["legalMentions"],
+      "additionalProperties": false
+    },
+    "Einvoice": {
+      "type": "object",
+      "properties": {
+        "formats": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EinvoiceFormat"
+          },
+          "uniqueItems": true
+        },
+        "default": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/EinvoiceFormat"
+            }
+          ]
+        }
+      },
+      "required": ["formats", "default"],
+      "additionalProperties": false
+    },
+    "CountryPack": {
+      "description": "A country pack: exactly one country; the id equal to its lower-cased code stays with validatePack.",
+      "type": "object",
+      "properties": {
+        "format": {
+          "type": "integer",
+          "const": 1
+        },
+        "id": {
+          "$ref": "#/$defs/PackId"
+        },
+        "extends": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PackId"
+          }
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])(\\.[0-9]{1,3})?$"
+        },
+        "checkedOn": {
+          "$ref": "#/$defs/Day"
+        },
+        "name": {
+          "$ref": "#/$defs/LanguageMap"
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Source"
+          },
+          "minItems": 1
+        },
+        "reports": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ReportDef"
+          }
+        },
+        "kind": {
+          "type": "string",
+          "const": "country"
+        },
+        "countries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Country"
+          },
+          "minItems": 1,
+          "maxItems": 1,
+          "uniqueItems": true
+        },
+        "locale": {
+          "$ref": "#/$defs/Locale"
+        },
+        "fiscalYear": {
+          "$ref": "#/$defs/FiscalYear"
+        },
+        "tax": {
+          "$ref": "#/$defs/TaxSection"
+        },
+        "chart": {
+          "$ref": "#/$defs/Chart"
+        },
+        "invoice": {
+          "$ref": "#/$defs/InvoiceSection"
+        },
+        "einvoice": {
+          "$ref": "#/$defs/Einvoice"
+        },
+        "exports": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ExportFormat"
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": ["format", "id", "kind", "countries", "version", "checkedOn", "name", "sources"],
+      "additionalProperties": false
+    },
+    "LayerPack": {
+      "description": "A layer (kind layer, such as eu): only what merges into a country pack.",
+      "type": "object",
+      "properties": {
+        "format": {
+          "type": "integer",
+          "const": 1
+        },
+        "id": {
+          "$ref": "#/$defs/PackId"
+        },
+        "extends": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PackId"
+          }
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])(\\.[0-9]{1,3})?$"
+        },
+        "checkedOn": {
+          "$ref": "#/$defs/Day"
+        },
+        "name": {
+          "$ref": "#/$defs/LanguageMap"
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Source"
+          },
+          "minItems": 1
+        },
+        "reports": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ReportDef"
+          }
+        },
+        "kind": {
+          "type": "string",
+          "const": "layer"
+        },
+        "countries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Country"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "tax": {
+          "$ref": "#/$defs/LayerTaxSection"
+        },
+        "invoice": {
+          "$ref": "#/$defs/LayerInvoiceSection"
+        }
+      },
+      "required": ["format", "id", "kind", "countries", "version", "checkedOn", "name", "sources"],
+      "additionalProperties": false
+    }
+  }
+}
