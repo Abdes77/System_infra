@@ -118,7 +118,7 @@
       "id": "kpi:k7",
       "command": "pnpm kpi:k7",
       "step": "S029",
-      "timeout": 210,
+      "timeout": 120,
       "kpi": "K7"
     },
     {
@@ -413,6 +413,12 @@
       "command": "pnpm test packages/workflow",
       "step": "T08BS07",
       "timeout": 60
+    },
+    {
+      "id": "workflow-permissions",
+      "command": "pnpm test packages/server/test/workflows/permissions.test.ts packages/server/test/workflows/publish-check.test.ts packages/server/test/workflows/check-procedure.test.ts packages/permissions/test/service.test.ts packages/permissions/test/cover.test.ts packages/permissions/test/workflow-principal-matrix.test.ts packages/config/test/workflow-kind.test.ts packages/config/test/workflow-check.test.ts",
+      "step": "T08CS09",
+      "timeout": 90
     }
   ]
 }
