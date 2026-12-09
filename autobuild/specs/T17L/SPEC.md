@@ -8,6 +8,12 @@ defines what this track plugs into. Step ids are `T17LS01` to `T17LS09`. No migr
 Branch `claude/final-build-t17l`. Needs: T17I (posted supplier invoices, tax rows, payments and their
 events) and T18A (automatic posting, which brings T18L and T18P).
 
+Re-cut of 9 December 2026 (country packs; `docs/design/part-17.md` section "Country packs re-cut (9
+December 2026)", U6): tax accounts are keyed by the entity's pack and the code text (T18A,
+`tenant.ledger_tax_accounts`), filled from the pack's `chart.taxAccounts`; a purchase invoice of an entity
+whose pack regime is `us_sales_tax` has no tax rows and books the supplier's sales tax in the line's cost,
+so its entry has no input-VAT line; the rule needs no change for it beyond a test.
+
 Words: an *account role* is a named purpose (`payables`, `purchases_goods`, `purchases_services`, `grni`:
 goods received not invoiced, `purchase_variance`, `input_vat`, `output_vat`, `fx_gain`, `fx_loss`, `bank`,
 …) that each legal entity maps to one account; *tax accounts* map a tax code to its `input`,
@@ -114,7 +120,7 @@ that did not see the work. Each step leaves `pnpm verify` green.
 
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
-| T17LS01 | Purchase rule | build | `rules/purchase.ts`, its export, `packages/ledger/test/rules/purchase.test.ts` (each booking, each tax case, credit notes, unmapped role and tax account). Proven by `pnpm test packages/ledger` | opus, high | opus, high | Q17.66 |
+| T17LS01 | Purchase rule | build | `rules/purchase.ts`, its export, `packages/ledger/test/rules/purchase.test.ts` (each booking, each tax case, credit notes, unmapped role and tax account, an invoice without tax rows as a US-pack entity has). Proven by `pnpm test packages/ledger` | opus, high | opus, high | Q17.66 |
 | T17LS02 | Payment rule | build | `rules/supplier-payment.ts`, its export, `supplier-payment.test.ts` (gain, loss, refund, settlement). Proven by `pnpm test packages/ledger` | opus, high | opus, high | Q17.67 |
 | T17LS03 | Sources | build | The three source files, index lines, the `kind` options, catalog keys, the two account fields; permissions.md §6.1/§6.2 and the allow list with a record line; `purchasing.test.ts` (load, skip, repeated events, retry after mapping, settlement, void). Proven by `pnpm test packages/server/test/ledger/sources/purchasing.test.ts`, `pnpm test:contract` | opus, high | fable, high | Q17.68, Q17.69, Q17.71 |
 | T17LS04 | GRNI lines are purchase bases | build | The `vat_role` rule, its tests against part 18's rules. Proven by `pnpm test packages/server/test/ledger` | opus, high | fable, high | Q17.70 |

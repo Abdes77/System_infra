@@ -5,7 +5,14 @@ legal entity exported as an SIE 4 file (chart, balances, results, every entry), 
 opening balances imported from an SIE file. The design is `docs/design/part-18.md` (D9, D15, D19,
 sections 3.3, 4.6, 5, 6, 8, 9); it holds the exact names and this spec points at them. Step ids are
 `T18SS01` to `T18SS11`. Migration: tenant `1830_ledger_exports.sql`. No online step. Branch
-`claude/final-build-t18s`. Needs: T18L (the ledger core).
+`claude/final-build-t18s`. Needs: T18L (the ledger core, which brings T14K) and T14S (the Sweden pack:
+`exports: ['sie4']` and the class map of imported accounts).
+
+Re-cut of 9 December 2026 (country packs; `docs/design/part-18.md` section "Country packs re-cut (9
+December 2026)", L6): SIE is part of the Sweden pack. Export and import are offered only for an entity
+whose pack lists `sie4` in `exports` (else `VALIDATION` `not_in_pack`); an import adds accounts to the
+entity's pack chart (`pack_id`, T18L Q18.36), with kind and report line from the pack's
+`chart.classReportLines` by number prefix; an export writes the accounts of the entity's pack only.
 
 Words: *SIE 4* is the Swedish standard text file for moving a ledger between programs; type 4E holds
 entries, 4I is for import (design D19). A *full ledger reader* is a person whose role reads every line
@@ -17,8 +24,8 @@ grant `customize`.
 - From T18L: `ledgerSumsSystem`, `fullLedgerReader`, `createSystemEntry` (kind `opening`), `ledgerTypes`,
   `readChildren` use through `@erp/records/system`, the `ledger` contract file composed per track, the
   settings menu, the K1 and K2 files of part 18.
-- From T18P: `writeSie4`, `parseSie`, `starterChart`, `REPORT_LINES` (report lines for imported
-  accounts by Swedish class).
+- From T18P: `writeSie4`, `parseSie`, `REPORT_LINES`. From T14K and T14C: `requirePack`,
+  `entityPack`; from T14S: the Sweden pack's `exports` and `chart.classReportLines`.
 - From T03: `storeFile` with a free kind, `signDownload`, the object store's `remove`; from T02A:
   `defineJob`, `enqueueJob`, `defineSchedule`, queue `bulk`, a K1 case per job.
 - From part 14: `getEntity` (name, registration number), `fiscalYearOf`.
@@ -44,8 +51,8 @@ grant `customize`.
   permissions.md §5.2 (the SIE sentence of design section 6) and §6.1, §6.2 with
   `packages/server/src/ledger/sie/export.ts` and `import.ts`, with a record line each.
 - **Q18.105 Import.** `sie/import.ts`: `ledger.sie.preview` and `ledger.sie.import` (design 4.6):
-  base64 at most 5 MB, `sie_parse` with the line, accounts through the caller's store with kind and
-  report line, the opening entry through `createSystemEntry` kind `opening` on the year's first day,
+  base64 at most 5 MB, `sie_parse` with the line, `not_in_pack` for a pack without `sie4`, accounts
+  through the caller's store in the entity's pack with kind and report line from the pack's class map, the opening entry through `createSystemEntry` kind `opening` on the year's first day,
   `opening_unbalanced`, `opening_exists`, `unknown_account`; repeat-safe with `commandId`.
 - **Q18.106 Page.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the screens
   built later: `apps/client/src/views/settings/sie.tsx` at `/settings/sie`, route and menu line:
