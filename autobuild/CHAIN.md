@@ -232,6 +232,19 @@ All of these hold on the track's branch after `main` was merged into it, read fr
   browser suite has its review report).
 - No step is blocked, and no security finding of the track is open at high.
 
+## Fable reviews wait for the owner (owner, 9 December 2026)
+
+Until the owner's conversation says the Fable pass may run, no agent is started on `fable`: no
+Fable review step, no Fable second look, no catch-up track (`TFR…`). Wherever a plan, a brief or
+this file names `fable`, the step runs on `opus` at `high` instead, and the build goes on. The
+reviews the rules require before a merge still happen on Opus at `high`, by an agent that did not
+see the work: the independent review of every change to tenant isolation, sign-in or permissions
+(`docs/REQUIREMENTS.md` section 12) and of every frozen-contract change. Each review that would
+have run on Fable gets one line in the track's `autobuild/FABLE_OWED.md` (step, what Fable was
+to do, the commits) and, at closing, in the trunk's `autobuild/FABLE_OWED.md` (one list for the
+whole build: track, step, why). The Fable pass over that list runs only when the owner says so.
+The section below ("When Fable is at its usage limit") still describes how a line is written.
+
 ## When Fable is at its usage limit
 
 The owner's rule: the build never waits for Fable. It goes on with the other models, and the
