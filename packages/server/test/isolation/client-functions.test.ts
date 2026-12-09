@@ -434,6 +434,14 @@ describe('the client role’s function surface (CF-1)', () => {
       expect([taken?.hostname, taken?.status]).toEqual([hostname, 'pending']);
       // `usage_add` takes a valid day under the setting as well: its rule no longer depends on it.
       expect((await q(callText('usage_add', ['jsonb']), [JSON.stringify(day)])).code).toBeNull();
+      // ... and still refuses, under the setting, what only its pattern keeps out: each of these
+      // is a date to the cast that follows the pattern.
+      for (const junk of ['today', '20261208', 'Dec 8 2026']) {
+        const bad = [{ ...day[0], day: junk }];
+        expect(await refusalOf(q, 'usage_add', ['jsonb'], [JSON.stringify(bad)]), junk).toBe(
+          'INVALID_BATCH',
+        );
+      }
     });
     // The same day is taken under the default setting.
     await rolledBack(async (q) => {
