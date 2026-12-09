@@ -327,9 +327,9 @@ async function startFromCopy(
 
 /**
  * The boot of the profile of `answer`'s user with nothing to hydrate. The one profile of the
- * address is this one from now on; a row it already has under another store id is emptied
- * (`setProfile`), one under the same store id keeps its entries, which are shown to nobody before
- * the next start re-checked them.
+ * address is this one from now on; a row it already has under another store id is wiped (the
+ * entries of another session), one under the same store id keeps its entries, which are shown to
+ * nobody before the next start re-checked them.
  */
 async function startProfile(answer: BootParts['answer']): Promise<DeviceBoot | null> {
   const me = answer.me;
@@ -338,7 +338,10 @@ async function startProfile(answer: BootParts['answer']): Promise<DeviceBoot | n
     `${me.tenant.id}:${me.user.id}`,
     await importDeviceKey(answer.key),
   );
-  const branding = (await store.profile())?.branding ?? null;
+  const row = await store.profile();
+  // Entries of another session (design 2.9): wiped first, so that they go when IndexedDB fails too.
+  if (row && row.storeId !== answer.storeId) await store.wipe();
+  const branding = row?.branding ?? null;
   await store.setProfile({ storeId: answer.storeId, branding });
   await store.dropOtherProfiles();
   return makeBoot(emptyParts(answer, store, branding));

@@ -178,6 +178,17 @@ for (const how of ['transaction', 'request'] as const) {
       await expectEmpty();
     });
 
+    // Review of T13AS11: the start without a copy to show (a time-out or a failed `device.open`
+    // left the profile) finds entries of another session; they go here too.
+    it('a profile of another session at the background start', async () => {
+      await seed();
+      const restore = failWrites(how);
+      const fresh = answer(rawKey().raw, { fresh: true, storeId: 'BBBBBBBBBBBBBBBBBBBBBB' });
+      expect(await bootWithoutCopy(fresh)).toBeNull();
+      restore();
+      await expectEmpty();
+    });
+
     it('another user at the start', async () => {
       const raw = await seed();
       const restore = failWrites(how);

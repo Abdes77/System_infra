@@ -147,3 +147,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-09 | S081 | K6 | navigation p95 75.2 ms; shell 273.92 kB gzip | target met; visited p95 31 ms, hovered p95 75.2 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-09 | S081 | K6 | navigation p95 68 ms; shell 274 kB gzip | target met; visited p95 27 ms, hovered p95 68 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-09 | S081 | K6 | navigation p95 63.8 ms; shell 274 kB gzip | target met; visited p95 29.9 ms, hovered p95 63.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-09 | S081 | K6 | navigation p95 100.6 ms; shell 274.02 kB gzip | target met; visited p95 44.1 ms, hovered p95 100.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-09 | S081 | K6 | navigation p95 85.8 ms; shell 274.02 kB gzip | target met; visited p95 39.6 ms, hovered p95 85.8 ms; browser test e2e/perf/navigation.spec.ts |
