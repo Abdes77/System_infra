@@ -2,8 +2,9 @@
 // the command log, `records.commands.sweep`, which deletes the repeat-safe commands older than 14
 // days (records.md §6.14) of the tenant it runs for. T03S07: `records.links.apply`, which takes
 // every `record.deleted` and applies the delete rules `clear` and `cascade` of the fields that
-// pointed at the deleted record (design D9). Later steps of part 03 add the unique and number
-// jobs to `registerRecordJobs()`.
+// pointed at the deleted record (design D9). T03S08: `records.unique.build { fieldId }`, which
+// builds the unique keys of a field's existing records, or deletes the keys of a field that is no
+// longer enforced (design D10). A later step of part 03 adds the number job.
 import { type Change, commitChange, sweepCommands } from '@erp/db';
 import {
   defineJob,
@@ -13,7 +14,13 @@ import {
   jobByName,
   onEvent,
 } from '@erp/jobs';
-import { applyDeleteRules, isLinkTarget, type SchemaView } from '@erp/records';
+import {
+  applyDeleteRules,
+  buildUniqueKeys,
+  isLinkTarget,
+  type SchemaView,
+  UNIQUE_BUILD_JOB,
+} from '@erp/records';
 import { defaultSchemaOf } from '../usage-sweep.ts';
 
 export const COMMANDS_SWEEP_JOB = 'records.commands.sweep';
@@ -111,8 +118,78 @@ export async function applyLinkRules(
   }
 }
 
+export { UNIQUE_BUILD_JOB };
+/** Records per page of `buildUniqueKeys`. */
+export const UNIQUE_BUILD_PAGE = 500;
+/** The work of one run: well within the runner's time limit of 20 seconds. */
+export const UNIQUE_BUILD_SLICE_MS = 15_000;
+
+export interface UniqueBuildOptions {
+  /** The published schema of a tenant; default `defaultSchemaOf`. */
+  schemaOf?: (tenantId: string) => Promise<SchemaView>;
+  /** Records per page; default 500. */
+  page?: number;
+  /** The work of one run in milliseconds before it continues with `again`; default 15,000. */
+  sliceMs?: number;
+  /** The clock the slice is measured with, in milliseconds; default `Date.now` (tests). */
+  clock?: () => number;
+}
+
+/** The field an event of `records.unique.build` names: `{ fieldId }`. */
+function fieldOf(ctx: JobContext): string | null {
+  const payload = ctx.event?.payload;
+  if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return null;
+  const { fieldId } = payload as Record<string, unknown>;
+  return typeof fieldId === 'string' && UUID.test(fieldId) ? fieldId : null;
+}
+
+/**
+ * The handler of `records.unique.build { fieldId }` (design part 03, D10 and 4.6): loads the
+ * published schema and calls `buildUniqueKeys` page after page (500 records, or 5,000 keys to
+ * delete) until the field is `active` or `failed` with its keys gone, or, for a field without a
+ * state row, until its keys are gone. After about 15 seconds of work, or once the run is cut off,
+ * it ends with `again` and the next run goes on where the state row and the keys say; a page is
+ * started only when one as long as the longest page of this run still ends within the slice.
+ * Each page is one system write with the request id `records.unique.build:<event id>`, committed
+ * with `commitChange(ctx.db, …)` for the reason given at `applyLinkRules`. A payload that names
+ * no field changes nothing, and a second run of the same event finds nothing left to do.
+ */
+export async function buildUniqueField(
+  ctx: JobContext,
+  options: UniqueBuildOptions = {},
+): Promise<JobResult> {
+  const fieldId = fieldOf(ctx);
+  if (!fieldId) return;
+  const schema = await (options.schemaOf ?? defaultSchemaOf)(ctx.tenantId);
+  const page = options.page ?? UNIQUE_BUILD_PAGE;
+  const sliceMs = options.sliceMs ?? UNIQUE_BUILD_SLICE_MS;
+  const clock = options.clock ?? Date.now;
+  const started = clock();
+  let pageStarted = started;
+  let longestPage = 0;
+  const commit = <T>(change: Change<T>): Promise<T> => {
+    if (ctx.signal.aborted) return Promise.reject(new Error('records.unique.build: run cut off'));
+    return commitChange(ctx.db, change);
+  };
+  for (;;) {
+    const { more } = await buildUniqueKeys(
+      { db: ctx.db, schema, commit, requestId: ctx.idempotencyKey },
+      { fieldId, limit: page },
+    );
+    if (!more) return;
+    const now = clock();
+    longestPage = Math.max(longestPage, now - pageStarted);
+    pageStarted = now;
+    if (ctx.signal.aborted || now - started + longestPage >= sliceMs) {
+      return { again: { afterSeconds: 0 } };
+    }
+  }
+}
+
 /** Defines the record jobs and their schedules, unless this process knows them already. */
-export function registerRecordJobs(options: { links?: LinksApplyOptions } = {}): void {
+export function registerRecordJobs(
+  options: { links?: LinksApplyOptions; unique?: UniqueBuildOptions } = {},
+): void {
   if (!jobByName(COMMANDS_SWEEP_JOB)) {
     const job = defineJob({
       name: COMMANDS_SWEEP_JOB,
@@ -130,5 +207,14 @@ export function registerRecordJobs(options: { links?: LinksApplyOptions } = {}):
       handler: (ctx) => applyLinkRules(ctx, options.links),
     });
     onEvent('record.deleted', job);
+  }
+  if (!jobByName(UNIQUE_BUILD_JOB)) {
+    // Started by `enqueueJob` (topic `job.records.unique.build`) after a publish (T03S09).
+    defineJob({
+      name: UNIQUE_BUILD_JOB,
+      queue: 'bulk',
+      feature: 'core',
+      handler: (ctx) => buildUniqueField(ctx, options.unique),
+    });
   }
 }

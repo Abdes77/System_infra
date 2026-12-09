@@ -44,3 +44,20 @@ export {
   syncSearchIndex,
   tsQueryText,
 } from './store/search.ts';
+export {
+  buildUniqueKeys,
+  type FieldSettingsContext,
+  type FieldSettingsJob,
+  freeUniqueKeys,
+  reconcileFieldSettings,
+  syncUniqueKeys,
+  UNIQUE_BUILD_JOB,
+  UNIQUE_DELETE_PAGE,
+  UNIQUE_PAGE_MAX,
+  UNIQUE_SAMPLE_MAX,
+  type UniqueBuildInput,
+  type UniqueBuildResult,
+  type UniqueState,
+  uniqueCanonical,
+  uniqueHash,
+} from './store/unique.ts';

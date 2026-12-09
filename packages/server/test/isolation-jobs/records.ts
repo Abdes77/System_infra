@@ -8,6 +8,11 @@
 // types, and the same events naming B's records (B's shared type has the same id as A's) and C's
 // ids. The job applies the delete rules only to a deleted record of the tenant it runs for and
 // writes only through `getTenantDb` of that tenant, so B's and C's rows stay as they are.
+//
+// `records.unique.build` is started by `enqueueJob` after a publish, so by the event
+// `job.records.unique.build { fieldId }`: here naming A's fields (one of A alone, one of the
+// shared type), and the same naming B's field (B's shared field has the same id as A's) and C's
+// ids. The job reads the state row and keys of the field in the tenant it runs for only.
 import type { JobInputs } from './types.ts';
 
 export const jobs: JobInputs = {
@@ -25,6 +30,15 @@ export const jobs: JobInputs = {
       { topic: 'record.deleted', payload: { typeId: b.sharedTypeId, id: b.recordId, version: 2 } },
       { topic: 'record.deleted', payload: { typeId: b.typeId, id: b.spareRecordId, version: 2 } },
       { topic: 'record.deleted', payload: { typeId: c.tenantId, id: c.ownerId, version: 2 } },
+    ],
+  },
+  'records.unique.build': {
+    events: ({ a, b, c }) => [
+      { topic: 'job.records.unique.build', payload: { fieldId: a.fieldId } },
+      { topic: 'job.records.unique.build', payload: { fieldId: a.nameFieldId } },
+      { topic: 'job.records.unique.build', payload: { fieldId: b.fieldId } },
+      { topic: 'job.records.unique.build', payload: { fieldId: b.nameFieldId } },
+      { topic: 'job.records.unique.build', payload: { fieldId: c.ownerId } },
     ],
   },
 };
