@@ -84,6 +84,38 @@ describe('TOBS01: Sentry envelope', () => {
     expect(text).toContain('/app/r.ts');
   });
 
+  it('never sends a message line when the header does not start with the name', () => {
+    // The name was changed after the stack was taken: the header is found by the message's
+    // last line, which an earlier header line ('Error: SELECT') also holds.
+    const message = 'SELECT\n    at Alice (x.ts:1:2)\nS';
+    const e = new Error(message);
+    e.name = 'Other';
+    e.stack = ['Error: SELECT', '    at Alice (x.ts:1:2)', 'S', '    at real (/app/r.ts:3:4)'].join(
+      '\n',
+    );
+    const ex = eventOf(e).exception.values[0];
+    expect(JSON.stringify(ex)).not.toContain('Alice');
+    expect(ex.stacktrace.frames).toEqual([
+      { filename: '/app/r.ts', function: 'real', lineno: 3, colno: 4, in_app: true },
+    ]);
+  });
+
+  it('builds the envelope of a 2 MB message in linear time', () => {
+    const size = 2 * 1024 * 1024;
+    for (const unit of ['a', 'a://', 'ab://x/', 'a://x?', '1://']) {
+      const message = `${unit.repeat(Math.ceil(size / unit.length))}!`;
+      const started = performance.now();
+      eventOf(new Error(message));
+      expect([unit, performance.now() - started < 2000]).toEqual([unit, true]);
+    }
+    expect(eventOf(new Error('x1https://h.test/p?q=Alice y')).exception.values[0].value).toBe(
+      'x1https://h.test/p y',
+    );
+    expect(eventOf(new Error('1://h?keep and a?b')).exception.values[0].value).toBe(
+      '1://h?keep and a?b',
+    );
+  });
+
   it('scrubs secrets, names and query values', () => {
     const e = withStack('a@b.co ' + 'ab'.repeat(32) + ' https://u:pw@h.test/x sk_live_abc123', [
       '    at user@x.co (/app/a@b.co.ts:1:2)',
@@ -95,6 +127,9 @@ describe('TOBS01: Sentry envelope', () => {
     const q = JSON.stringify(eventOf(new Error('fetch https://x.test/a?token=abc&q=Alice failed')));
     expect(q).not.toContain('abc&');
     expect(q).not.toContain('Alice');
+    // The random event id may hold `abc`; the message itself must not.
+    const value = JSON.parse(q).exception.values[0].value;
+    expect(value).not.toContain('abc');
     expect(q).toContain('fetch https://x.test/a failed');
   });
 

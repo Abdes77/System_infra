@@ -15,9 +15,32 @@ const MAX_FRAMES = 50;
 const LOCATION = /^(.*):(\d+):(\d+)$/;
 const FRAME_LINE = /^\s+at (.+)$/;
 
-/** `text` with the query and fragment of every URL removed. */
+const SCHEME_CHAR = /[A-Za-z0-9+.-]/;
+const LETTER = /[A-Za-z]/;
+
+/** One run of non-space text cut at the first `?` or `#` after its first `<scheme>://`. */
+function cutQuery(word: string): string {
+  for (let i = word.indexOf('://'); i !== -1; i = word.indexOf('://', i + 1)) {
+    // The scheme is the run of scheme characters before `://`; it needs a letter. The runs
+    // before two `://` never overlap, so the walks back stay linear in the word's length.
+    let letter = false;
+    for (let s = i - 1; s >= 0 && SCHEME_CHAR.test(word[s] as string); s--) {
+      if (LETTER.test(word[s] as string)) letter = true;
+    }
+    if (!letter) continue;
+    const q = word.slice(i + 3).search(/[?#]/);
+    return q < 0 ? word : word.slice(0, i + 3 + q);
+  }
+  return word;
+}
+
+/**
+ * `text` with the query and fragment of every URL removed (up to the next space). Linear in the
+ * length of the text: an error message can hold a whole request body (F-09, F-12), and a pattern
+ * retried at every position took seconds per 100 kB.
+ */
 export function stripQueries(text: string): string {
-  return text.replace(/([A-Za-z][A-Za-z0-9+.-]*:\/\/[^\s?#]*)[?#]\S*/g, '$1');
+  return text.replace(/\S+/g, cutQuery);
 }
 
 /** Scrubbed, query-free text. */
@@ -39,8 +62,11 @@ function bodyAfterHeader(err: Error, stack: string): string | null {
   const header = err.message ? `${err.name}: ${err.message}` : err.name;
   if (stack.startsWith(header)) return stack.slice(header.length);
   const lines = stack.split('\n');
-  const last = err.message.split('\n').at(-1) ?? '';
-  const at = lines.findIndex((line) => line.includes(last));
+  const messageLines = err.message.split('\n');
+  const last = messageLines.at(-1) ?? '';
+  // The header holds at least as many lines as the message: an earlier line that happens to
+  // hold the last one is still inside the header.
+  const at = lines.findIndex((line, i) => i >= messageLines.length - 1 && line.includes(last));
   if (at < 0) return null;
   return `\n${lines.slice(at + 1).join('\n')}`;
 }

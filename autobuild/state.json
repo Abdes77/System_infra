@@ -4,19 +4,10 @@
   "started_at": "2026-12-09T09:31:14Z",
   "runner": "016VpDmoL4m1bjvZs6nWsxFP",
   "lean": true,
-  "current": {
-    "id": "TOBS01",
-    "phase": "review",
-    "attempt": 1,
-    "base": "eae27892e29299a8c174e1c807fbf3ee0be3934f",
-    "issued": false,
-    "issued_at": "2026-12-09T09:31:21Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TOBS01": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "skipped_checks": [
         {
@@ -25,7 +16,11 @@
             "SENTRY_DSN"
           ]
         }
-      ]
+      ],
+      "done_at": "2026-12-09T10:04:48Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TOBS02": {
       "status": "todo",
