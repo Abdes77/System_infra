@@ -386,6 +386,12 @@ export const CONFIG_ISSUE_CODES = [
   'type_changed',
   'storage_changed',
   'duplicate_theme',
+  // a live workflow (§4.2, part 8)
+  'invalid_formula',
+  'invalid_workflow',
+  'run_as_required',
+  'start_missing',
+  'trigger_needs_type',
   // a patch entry that does not apply to the object live below it (§3.2, §4.2)
   'stale_patch',
   // operations and store inputs (§6, §7, §9, §10)

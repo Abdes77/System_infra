@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@erp/db": "workspace:*",
+    "@erp/formula": "workspace:*",
     "@erp/permissions": "workspace:*",
     "@erp/records": "workspace:*",
     "@erp/workflow": "workspace:*",
