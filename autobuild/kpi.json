@@ -21,7 +21,7 @@
     "value": 0,
     "target": "0 failed of >= 5000",
     "pass": true,
-    "detail": "0 failed of 6665 requests (60/s over 142 s; A 1206, B 5459; latency p50 18666 ms, p95 31013 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1908 ms"
+    "detail": "0 failed of 7449 requests (60/s over 174 s; A 1153, B 6296; latency p50 29431 ms, p95 48872 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 2564 ms"
   },
   "K5": {
     "value": 3.47,
