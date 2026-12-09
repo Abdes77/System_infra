@@ -184,6 +184,8 @@ describe('findings --closed', () => {
       'TF14S01',
       'T01AS05a',
       'T12BS07',
+      'TSEC1S04',
+      'TFR1S01',
     ]) {
       expect(checkClosed(valid, step), step).toEqual([]);
     }
@@ -221,7 +223,15 @@ describe('an open finding and the step ids of the chain', () => {
   });
 
   it('is valid for step with every form of step id, and needs closedBy then', () => {
-    for (const step of ['P00S10', 'TS9S03', 'TF14S01', 'T01AS05a', 'T12BS07']) {
+    for (const step of [
+      'P00S10',
+      'TS9S03',
+      'TF14S01',
+      'T01AS05a',
+      'T12BS07',
+      'TSEC1S04',
+      'TFR1S01',
+    ]) {
       const root = sample((r) => editBoth(r, 'F-02', 'step', step));
       expect(
         checkSchema(root).filter((e) => e.includes('step must')),

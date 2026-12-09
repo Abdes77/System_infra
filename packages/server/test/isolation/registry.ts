@@ -3,6 +3,7 @@
 // touching this folder) and the row factories of packages/db/test/tenant-rows.ts.
 import { contract, contractToJson, type ProcedureMeta } from '@erp/api-contract';
 import type {
+  DefinerInputs,
   PlatformEntry,
   PlatformInputs,
   ProcedureEntry,
@@ -14,6 +15,7 @@ export { tenantRows } from '../../../db/test/tenant-rows.ts';
 interface InputsModule {
   procedures?: ProcedureInputs;
   functions?: PlatformInputs;
+  definers?: DefinerInputs;
 }
 const modules = import.meta.glob<InputsModule>('../isolation-inputs/*.ts', { eager: true });
 
@@ -26,6 +28,15 @@ export const procedureInputs: [string, ProcedureEntry][] = Object.keys(modules)
 export const platformInputs: Record<string, PlatformEntry> = Object.assign(
   {},
   ...Object.values(modules).map((m) => m.functions ?? {}),
+);
+
+/**
+ * Every definer function entry of the registry (`<schema>.<function>`): the definer functions
+ * `erp_client` may not execute, for definer-temp-types.test.ts.
+ */
+export const definerInputs: DefinerInputs = Object.assign(
+  {},
+  ...Object.values(modules).map((m) => m.definers ?? {}),
 );
 
 /** The procedures of the tenant contract: path and meta, in path order. */

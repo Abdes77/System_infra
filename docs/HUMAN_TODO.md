@@ -195,6 +195,7 @@ recovery codes in a safe place: if you lose your phone, that copy is how you get
    `erp_migrator` the owner and grant the rest). Both APIs refuse to start, and `/api/health`
    answers `503`, otherwise (`docs/RUNBOOK.md`, "First deployment", lists each reason and its fix).
    - (T02A) Create a fourth role, `erp_dispatch` (not a superuser, no `BYPASSRLS`, owns nothing), before the first migration: migration 0201 stops without it.
+   - (TSEC1) On each database (platform and tenant), connected as the role that owns the database (at Neon the project's owner role, not `erp_migrator`), run `REVOKE TEMPORARY ON DATABASE <database name> FROM PUBLIC` once, and again after a restore into a new database; migration 0095 does it only where `erp_migrator` owns the database. Confirm: connected as `erp_client`, `select has_database_privilege(current_user, current_database(), 'TEMP')` answers `f`.
 3.2 Copy three connection strings from Connection Details:
    - the **pooled** URL (host name contains `-pooler`) of `erp_client`, for the client project;
    - the **pooled** URL of `erp_admin`, for the admin project;
