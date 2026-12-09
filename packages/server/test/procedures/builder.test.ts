@@ -451,6 +451,19 @@ describe('a workflow in the draft (part 8, configuration.md §2.10, §7.3)', () 
     expect(entryOf(got.data.draft)).toEqual({ ...workflow, rev: 1 });
   });
 
+  it('an update keeps the whole workflow body (the API takes it as a workflow, not a theme)', async () => {
+    const before = await g.draft();
+    const body = { ...workflow.body, enabled: false, name: { en: 'Tell the viewers later' } };
+    const applied = await answer<{ rev: number; doc: { objects: Entry[] } }>(
+      g.call(g.ws.mover, 'builder.draftApply', {
+        expectedRev: before.rev,
+        ops: [{ op: 'update', id: workflow.id, body }],
+      }),
+    );
+    expect(applied.status, JSON.stringify(applied.data)).toBe(200);
+    expect(entryOf(applied.data)?.body).toEqual(body);
+  });
+
   it('a member without it may not add one, and nothing is applied', async () => {
     await g.discard();
     await g.hold('config.edit.pages');
