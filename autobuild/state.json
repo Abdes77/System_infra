@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-09T00:28:48Z",
+  "runner": "016VpDmkZ14aaWEVWjqAAbEU",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "TK4S01",
+    "TK4S02",
+    "TK4S03",
+    "TK4S04",
+    "TK4S05",
+    "TK4S06",
+    "TK4S07"
+  ],
+  "watchdog": null
+}
