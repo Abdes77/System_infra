@@ -91,8 +91,10 @@ export async function pingDb(
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
+      // The cancel travels on its own connection; whether it fails, now or later, is not the
+      // caller's concern (an unhandled rejection of it would crash the process).
       try {
-        query.cancel();
+        query.cancel().catch(() => {});
       } catch {}
       reject(new Error(`the database did not answer within ${limitMs} ms`));
     }, limitMs);
