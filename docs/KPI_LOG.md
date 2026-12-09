@@ -487,3 +487,6 @@ fails unless this table has a row for that KPI.
 | 2026-12-09 | T07AS16 | K3 | list p95 38 ms; total 910.9 ms | target met; with the read condition; 2000000 records, page 50 |
 | 2026-12-09 | S066 | K5 | signup 3.91 s; provisioning 0.74 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-09 | S081 | K6 | navigation p95 122.9 ms; shell 271.36 kB gzip | target met; visited p95 41.6 ms, hovered p95 122.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-09 | S083 | K4 | 0 failed of 5101; old session worked; jobs 1531 events, 0 lost, 0 twice; latency p50 30 ms, p95 786 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | T07AS16 | KN1 | p95 22.2 ms over 10,000 notifications | target met (at most 50 ms); T07A inbox list; after merging main |
+| 2026-12-09 | T07AS16 | KN2 | p95 +2.5 ms (on 17.5 ms, off 15.0 ms) over 10,000 notifications | target met (at most 5 ms more); T07A me.get unread; after merging main |

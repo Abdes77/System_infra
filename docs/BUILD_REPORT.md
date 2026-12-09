@@ -1673,3 +1673,10 @@ made and stored by Claude at go-live with `pnpm push:keys` (item 5.1).
 
 Not verified: the live push on an iPhone and an Android phone; the GitHub checks of the track's pull
 request (run at the track's closing).
+
+After merging `main` (9 December 2026): `pnpm verify` exit 0 (572 test files, 22091 tests passed, 22
+skipped); `pnpm test:e2e` 184 passed, 0 failed, 0 flaky; `pnpm test:a11y` 29 passed; `pnpm test:pwa`
+pass; K1 0 leaks over 1012 cases (tenant tables 32 of 32, procedures 79 of 79, jobs 8 of 8); K2 100 %,
+6627 of 6627; K4 0 failed of 5101 requests, 1531 job events, 0 lost, 0 run twice (first run); KN1 p95
+22.2 ms; KN2 +2.5 ms. The merge sends notification emails as tenant mail and pushes through the gate
+for outgoing calls of part 8 (`docs/DECISIONS.md`, "T07A merge of main").
