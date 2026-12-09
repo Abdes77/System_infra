@@ -25,6 +25,15 @@ export type {
   TaxSection,
 } from './format.ts';
 export { PACK_FORMAT } from './format.ts';
+export type { PackAnswer, PackRegistry, RegistryIssue } from './registry.ts';
+export {
+  createRegistry,
+  listPacks,
+  PACKS,
+  PackRegistryError,
+  packFor,
+  resolvePack,
+} from './registry.ts';
 export type { PackIssue, PackIssueCode } from './validate.ts';
 export { PACK_ISSUE_CODES, validatePack } from './validate.ts';
 export type {
