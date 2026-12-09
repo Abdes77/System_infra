@@ -3,10 +3,10 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { removeEmailDomain, VERIFIED_DOMAIN, withEmailFeature } from '../email';
-import { call, signIn } from '../helpers';
+import { call, signIn, tenantHost } from '../helpers';
 import { scanBoth } from './scan';
 
-const ACME = 'acme.localhost:3000';
+const ACME = tenantHost('acme');
 
 test.use({ viewport: { width: 1600, height: 1000 } });
 

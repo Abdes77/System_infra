@@ -4,13 +4,13 @@
 // only (withPlan); without it the page does not exist.
 import { expect, test } from '@playwright/test';
 import { removeEmailDomain, VERIFIED_DOMAIN, withEmailFeature } from './email';
-import { call, signIn } from './helpers';
+import { call, signIn, tenantHost } from './helpers';
 import { messagesTo } from './ui';
 
 /** The sender's row, its address matched literally (the dots are no wildcards). */
 const SENDER_ROW = new RegExp(`invoices@${VERIFIED_DOMAIN}`.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
 
-const ACME = 'acme.localhost:3000';
+const ACME = tenantHost('acme');
 const ADMIN = 'admin@acme.test';
 
 test.use({ viewport: { width: 1600, height: 1000 } });

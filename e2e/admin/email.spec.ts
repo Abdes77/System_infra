@@ -7,7 +7,7 @@ import { unique } from '../helpers';
 import { ADMIN, signInStaff } from './helpers';
 
 const db = { db: 'erp_e2e' };
-const GLOBEX = `(select tenant_id from platform.tenant_domains where hostname = 'globex.localhost')`;
+const GLOBEX = `(select tenant_id from platform.tenant_domains where hostname = 'globex.ws.localhost')`;
 
 const tenantName = (): string => psql(`select name from platform.tenants where id = ${GLOBEX}`, db);
 
