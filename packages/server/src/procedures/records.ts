@@ -1,7 +1,7 @@
 // `records`: each procedure is one method of the record store, which holds all enforcement
 // (permissions.md). The handlers only map the store's errors to the codes of `@erp/api-contract`.
 import { ForbiddenError, ValidationError } from '@erp/db';
-import { ConflictError, ExprError, NotFoundError } from '@erp/records';
+import { ConflictError, ExprError, NotFoundError, QueryLimitError } from '@erp/records';
 import { tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
 
@@ -16,6 +16,13 @@ export async function mapped<T>(
   } catch (error) {
     if (error instanceof ConflictError)
       throw raise.CONFLICT?.({ data: { current: error.current } });
+    if (error instanceof QueryLimitError) {
+      // records.md §6.13: the code, the type and the field; never a count.
+      const { code, typeId, field } = error;
+      throw raise.QUERY_LIMIT?.({
+        data: field === undefined ? { code, typeId } : { code, typeId, field },
+      });
+    }
     if (error instanceof NotFoundError) throw raise.NOT_FOUND?.();
     if (error instanceof ForbiddenError) throw raise.FORBIDDEN?.();
     if (error instanceof ValidationError)

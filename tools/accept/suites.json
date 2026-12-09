@@ -425,6 +425,12 @@
       "command": "pnpm rehearse:split",
       "step": "T02BS10",
       "timeout": 3600
+    },
+    {
+      "id": "records:slow",
+      "command": "ERP_SLOW_TESTS=1 pnpm test packages/records/test/guard packages/server/test/background/records-index-fill-volume.slow.test.ts",
+      "step": "T02BS14",
+      "timeout": 900
     }
   ]
 }

@@ -1,6 +1,7 @@
 // `list` (docs/contracts/records.md §6.2 to §6.5): server-side filter, sort and keyset paging.
 // The page is found by the plan of `index-plan.ts`: through the shared record index (lookup or
-// walk) or by the scan; the rows and the cursor are the same either way.
+// walk) or by the scan; the rows and the cursor are the same either way. A scan on a large type
+// is guarded (§6.13, `guard.ts`): stopped after a time limit, or refused before it runs.
 import { type TenantReadTx, ValidationError } from '@erp/db';
 import {
   type Expr,
@@ -10,8 +11,10 @@ import {
   type FieldSql,
   LIST_LIMIT_DEFAULT,
   LIST_LIMIT_MAX,
+  type ListNotice,
   type ListQuery,
   type ListResult,
+  QueryLimitError,
   type QueryScope,
   type RecordRow,
   type RecordTypeDef,
@@ -35,6 +38,7 @@ import {
   toRow,
   typeOf,
 } from './get.ts';
+import { guardLevel, listNeedsGuard, liveCountOf, runGuarded } from './guard.ts';
 import {
   type AttemptBase,
   countIndexPlan,
@@ -46,6 +50,8 @@ import {
   lookupStatement,
   planList,
   readyIndexFields,
+  recordIndexOff,
+  suggestIndex,
   type WalkCursor,
   type WalkFallback,
   walkStatement,
@@ -289,6 +295,11 @@ export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult>
     cursorEmpty: cursor !== null && keys.length > 0 && cursor.value === null,
   };
   const fields = indexFieldsOf(ctx.schema, planQuery);
+  // The guard (§6.13) considers only a list that names a field other than `id`, `ownerId` and
+  // `createdAt`. Its suggestions come from the fields `access.resolve` accepted, so never a hidden
+  // one; with `RECORD_INDEX=off` the index cannot help, so it suggests and refuses nothing.
+  const guarded = listNeedsGuard(checked.filter, keys);
+  const suggested = guarded && !recordIndexOff() ? suggestIndex(ctx.schema, planQuery) : [];
 
   const answer: Answer = await ctx.db.read(async (tx) => {
     await readSettings(tx);
@@ -310,8 +321,24 @@ export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult>
       `select r.id from ${table} r where ${where.join(' and ')} ` +
       `order by ${order} limit ${limitRef}) ` +
       `order by ${order}`;
-    const scan = () => tx.query<RawPageRow>(text, params);
-    if (fields.length === 0) return { raw: await scan(), path: 'scan' };
+    const plain = () => tx.query<RawPageRow>(text, params);
+    // The scan, guarded on a large type. `planned` is true when the plan was the scan from the
+    // start (only then may it be refused); false for a scan after a lookup or a walk fell back.
+    const scan = async (ready: ReadonlySet<string>, planned: boolean): Promise<Scanned> => {
+      if (!guarded) return { raw: await plain() };
+      const level = guardLevel(await liveCountOf(tx, type.id));
+      if (level === 'none') return { raw: await plain() };
+      // A ready index is already there: only the others would help.
+      const help = suggested.filter((id) => !ready.has(id));
+      if (level === 'refuse' && planned && help.length > 0) throw refusal(type, help);
+      const raw = await runGuarded(
+        tx,
+        plain,
+        () => new QueryLimitError('QUERY_TOO_SLOW', type.id, help[0]),
+      );
+      return help.length > 0 ? { raw, notice: { code: 'INDEX_SUGGESTED', fields: help } } : { raw };
+    };
+    if (fields.length === 0) return { ...(await scan(new Set(), true)), path: 'scan' };
 
     // The same rows as the scan's, through a page statement over candidate conditions.
     const base: AttemptBase = {
@@ -331,7 +358,7 @@ export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult>
       cursor: parts.cursor,
       oneKey: parts.keys.length === 1,
       sortSql: atoms[0]?.sql ?? '',
-      scan,
+      scan: () => scan(ready, choice.plan === 'scan'),
     });
   });
   countIndexPlan(answer.path, answer.fallback);
@@ -343,13 +370,29 @@ export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult>
     raw.length > limit && last
       ? encodeCursor(fingerprint, { k: keys.map((k) => k.keyOf(last)), id: last.id })
       : null;
-  return { rows, nextCursor };
+  return answer.notice ? { rows, nextCursor, notice: answer.notice } : { rows, nextCursor };
+}
+
+/**
+ * §6.13: the refusal of a guarded list from `GUARD_REFUSE_FROM` live records. It names a field the
+ * caller can see: one that is flagged and whose index is still filling when there is one (the
+ * caller only has to wait), else the first field whose index would help. Never a count.
+ */
+function refusal(type: RecordTypeDef, help: readonly string[]): QueryLimitError {
+  const filling = help.find((id) => type.fields.find((f) => f.id === id)?.indexed === true);
+  return filling !== undefined
+    ? new QueryLimitError('FILTER_INDEX_FILLING', type.id, filling)
+    : new QueryLimitError('FILTER_NOT_INDEXED', type.id, help[0]);
 }
 
 type RawPageRow = Parameters<typeof toRow>[1] & Record<string, unknown>;
-/** The rows of the page (at most `limit + 1`) and the path that answered, as counted. */
-interface Answer {
+/** The rows of a scan, and the note of §6.13 when the scan was guarded and an index would help. */
+interface Scanned {
   raw: RawPageRow[];
+  notice?: ListNotice;
+}
+/** The rows of the page (at most `limit + 1`) and the path that answered, as counted. */
+interface Answer extends Scanned {
   path: IndexPlanPath;
   fallback?: WalkFallback;
 }
@@ -377,7 +420,7 @@ async function attempt(
     cursor: WalkCursor | null;
     oneKey: boolean;
     sortSql: string;
-    scan: () => Promise<RawPageRow[]>;
+    scan: () => Promise<Scanned>;
   },
 ): Promise<Answer> {
   const limits = indexPlanLimits();
@@ -414,6 +457,6 @@ async function attempt(
       fallback = 'walkTooFew';
     }
   }
-  const raw = await run.scan();
-  return fallback ? { raw, path: 'scan', fallback } : { raw, path: 'scan' };
+  const scanned = await run.scan();
+  return fallback ? { ...scanned, path: 'scan', fallback } : { ...scanned, path: 'scan' };
 }

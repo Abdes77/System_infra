@@ -15,6 +15,7 @@ export const ERROR_CODES = [
   'TENANT_LOCKED',
   'REFRESH_REQUIRED',
   'SEAT_LIMIT',
+  'QUERY_LIMIT',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
@@ -33,6 +34,17 @@ export const conflictDataSchema = z.object({
 export const refreshRequiredDataSchema = z.object({ minBuild: z.string() });
 /** `SEAT_LIMIT`: the seats in use (members and open invitations) and the tenant's limit. */
 export const seatLimitDataSchema = z.object({ used: z.number().int(), limit: z.number().int() });
+/**
+ * `QUERY_LIMIT`: a list or total on a large record type that the guard refused or stopped
+ * (records.md §6.13): `FILTER_NOT_INDEXED` (an administrator can flag `field`),
+ * `FILTER_INDEX_FILLING` (`field` is flagged and its index is being prepared), `QUERY_TOO_SLOW`
+ * (stopped after its time limit; `field` is absent when no index would help). Never a count.
+ */
+export const queryLimitDataSchema = z.object({
+  code: z.enum(['FILTER_NOT_INDEXED', 'FILTER_INDEX_FILLING', 'QUERY_TOO_SLOW']),
+  typeId: z.string(),
+  field: z.string().optional(),
+});
 
 export const ERRORS = {
   UNAUTHENTICATED: { status: 401, message: 'Sign-in required' },
@@ -43,6 +55,7 @@ export const ERRORS = {
   TENANT_LOCKED: { status: 402, message: 'The workspace is locked' },
   REFRESH_REQUIRED: { status: 409, message: 'Reload required', data: refreshRequiredDataSchema },
   SEAT_LIMIT: { status: 402, message: 'No seat left', data: seatLimitDataSchema },
+  QUERY_LIMIT: { status: 422, message: 'The query needs an index', data: queryLimitDataSchema },
 } as const satisfies Record<ErrorCode, { status: number; message: string; data?: z.ZodType }>;
 
 /** The HTTP status of each code. */
@@ -54,3 +67,4 @@ export type ValidationData = z.infer<typeof validationDataSchema>;
 export type ConflictData = z.infer<typeof conflictDataSchema>;
 export type RefreshRequiredData = z.infer<typeof refreshRequiredDataSchema>;
 export type SeatLimitData = z.infer<typeof seatLimitDataSchema>;
+export type QueryLimitData = z.infer<typeof queryLimitDataSchema>;

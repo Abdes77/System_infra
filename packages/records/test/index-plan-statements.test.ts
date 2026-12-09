@@ -43,8 +43,12 @@ const DATES = ['2026-01-05', '2026-02-05', '2026-03-05', '2026-04-05', '2026-05-
 const OPTIONS = ['todo', 'doing', 'done'];
 const NOW = new Date('2026-07-01T00:00:00.000Z');
 
-/** The kinds of statement a `list` call sends. */
-type Kind = 'settings' | 'state' | 'lookup' | 'walk' | 'scan';
+/**
+ * The kinds of statement a `list` call sends. `count` is the live count the guard reads before a
+ * scan of a list that names a custom field (records.md §6.13, step T02BS14); below 25,000 records
+ * it changes nothing else.
+ */
+type Kind = 'settings' | 'state' | 'count' | 'lookup' | 'walk' | 'scan';
 interface Sent {
   text: string;
   params: unknown[];
@@ -52,6 +56,7 @@ interface Sent {
 const kindOf = (text: string): Kind => {
   if (text.startsWith('select set_config(')) return 'settings';
   if (text.includes('tenant.record_index_fields')) return 'state';
+  if (text.includes('tenant.record_counts')) return 'count';
   if (text.includes('plan_probe')) return 'lookup';
   if (text.includes('plan_head')) return 'walk';
   return 'scan';
@@ -311,7 +316,7 @@ describe.each(STORAGES)('the statements of list on %s storage', (storage) => {
     } finally {
       process.env.RECORD_INDEX = prior;
     }
-    expect(offStore.sent.map((s) => kindOf(s.text))).toEqual(['settings', 'scan']);
+    expect(offStore.sent.map((s) => kindOf(s.text))).toEqual(['settings', 'count', 'scan']);
     const { store, sent } = storeOf(policy);
     const before = indexPlanCounts();
     const result = await store.list(query);
@@ -335,7 +340,7 @@ describe.each(STORAGES)('the statements of list on %s storage', (storage) => {
       sent,
       kinds: sent.map((s) => kindOf(s.text)),
       counts,
-      off: offStore.sent[1] as Sent,
+      off: offStore.sent.find((s) => kindOf(s.text) === 'scan') as Sent,
     };
   }
 
@@ -381,11 +386,11 @@ describe.each(STORAGES)('the statements of list on %s storage', (storage) => {
     } finally {
       process.env.RECORD_INDEX = '';
     }
-    expect(offStore.sent.map((s) => kindOf(s.text))).toEqual(['settings', 'scan']);
+    expect(offStore.sent.map((s) => kindOf(s.text))).toEqual(['settings', 'count', 'scan']);
     expect(countsSince(before)).toEqual({ scan: 1 });
 
     const c = await call(q({ sort: [{ field: f('text'), dir: 'asc' }], limit: 10 }), {});
-    expect(c.kinds).toEqual(['settings', 'scan']);
+    expect(c.kinds).toEqual(['settings', 'count', 'scan']);
     expect(c.counts).toEqual({ scan: 1 });
     expect(c.sent.some((s) => s.text.includes('record_index'))).toBe(false);
   });
@@ -483,7 +488,7 @@ describe.each(STORAGES)('the statements of list on %s storage', (storage) => {
       }),
       { walkSizes: [10, 20] },
     );
-    expect(tooFew.kinds).toEqual(['settings', 'state', 'walk', 'walk', 'scan']);
+    expect(tooFew.kinds).toEqual(['settings', 'state', 'walk', 'walk', 'count', 'scan']);
     expect(tooFew.counts).toEqual({ scan: 1, walkTooFew: 1 });
     expectAttempts(tooFew);
 
@@ -491,7 +496,7 @@ describe.each(STORAGES)('the statements of list on %s storage', (storage) => {
       walkSizes: [5, 20],
       spreadFactor: 2,
     });
-    expect(spread.kinds).toEqual(['settings', 'state', 'walk', 'scan']);
+    expect(spread.kinds).toEqual(['settings', 'state', 'walk', 'count', 'scan']);
     expect(spread.counts).toEqual({ scan: 1, walkTooSpread: 1 });
     expectAttempts(spread);
 
@@ -499,7 +504,7 @@ describe.each(STORAGES)('the statements of list on %s storage', (storage) => {
       q({ filter: starts('text', 'tenth'), sort: [{ field: f('number'), dir: 'asc' }], limit: 50 }),
       { walkSizes: [1000, 2000] },
     );
-    expect(notFilled.kinds).toEqual(['settings', 'state', 'walk', 'scan']);
+    expect(notFilled.kinds).toEqual(['settings', 'state', 'walk', 'count', 'scan']);
     expect(notFilled.counts).toEqual({ scan: 1, walkNotFilled: 1 });
     expectAttempts(notFilled);
   });
@@ -590,12 +595,12 @@ describe.each(STORAGES)('the statements of list on %s storage', (storage) => {
     );
     // Sorting by a ready text field is the scan.
     const sorted = await call(q({ sort: [{ field: f('text'), dir: 'desc' }], limit: 5 }), {});
-    expect(sorted.kinds).toEqual(['settings', 'scan']);
+    expect(sorted.kinds).toEqual(['settings', 'count', 'scan']);
   });
 
   it('a field without a ready state row is not used', async () => {
     const c = await call(q({ filter: eq('user', OTHER), limit: 20 }), {});
-    expect(c.kinds).toEqual(['settings', 'state', 'scan']);
+    expect(c.kinds).toEqual(['settings', 'state', 'count', 'scan']);
     expect(c.counts).toEqual({ scan: 1 });
   });
 
@@ -613,7 +618,7 @@ describe.each(STORAGES)('the statements of list on %s storage', (storage) => {
     }
     expect(emptyCursor, 'a page that ends on a record without a number').not.toBeNull();
     const c = await call({ ...query, cursor: emptyCursor as string }, {});
-    expect(c.kinds).toEqual(['settings', 'scan']);
+    expect(c.kinds).toEqual(['settings', 'count', 'scan']);
     expect(c.counts).toEqual({ scan: 1 });
     expect(c.result.rows.length).toBeGreaterThan(0);
   });

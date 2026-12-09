@@ -20,7 +20,7 @@ import { dirname, join } from 'node:path';
 import { isBuilt, isMain, kpiVerdict, readKpi, repoRoot, writeReading } from '../kpi/lib.mjs';
 
 export const MAX_TOTAL_SECONDS = 18000;
-export const MAX_EXTRAS_TOTAL_SECONDS = 21600;
+export const MAX_EXTRAS_TOTAL_SECONDS = 22500;
 export const RESULTS = ['pass', 'fail', 'missed', 'not built', 'skipped'];
 export const SUITES_FILE = 'tools/accept/suites.json';
 export const OUT_FILE = 'docs/acceptance/suites.json';

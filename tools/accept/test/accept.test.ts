@@ -164,7 +164,7 @@ describe('check', () => {
     expect(new Set(extra.map((s: Suite) => s.step))).toEqual(
       new Set(['S093', 'S094', 'S095', 'S096', 'S097', 'S098', 'S099']),
     );
-    expect(totalSeconds(list, true)).toBeLessThanOrEqual(21600);
+    expect(totalSeconds(list, true)).toBeLessThanOrEqual(22500);
     state({ S1: 'done' });
     const small = {
       kpiSteps: {},

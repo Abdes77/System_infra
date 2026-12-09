@@ -12,6 +12,16 @@ export {
   type IndexFieldRef,
 } from './index-fill.ts';
 export { countLiveByType, type LiveCount } from './store/counts.ts';
+export {
+  COUNT_CAP,
+  GUARD_REFUSE_FROM,
+  GUARD_SLOW_FROM,
+  GUARD_TIME_LIMIT_MS,
+  type GuardLimits,
+  guardLimits,
+  resetGuardLimits,
+  setGuardLimits,
+} from './store/guard.ts';
 export { createRecordStore } from './store/index.ts';
 export {
   type IndexPlanChoice,

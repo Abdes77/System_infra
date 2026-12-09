@@ -158,7 +158,26 @@ describe('error codes', () => {
       TENANT_LOCKED: 402,
       REFRESH_REQUIRED: 409,
       SEAT_LIMIT: 402,
+      QUERY_LIMIT: 422,
     });
+  });
+
+  it('carries the code, the type and the field on QUERY_LIMIT, and never a count', () => {
+    const typeId = '0190a0b0-0000-7000-8000-000000000002';
+    for (const code of ['FILTER_NOT_INDEXED', 'FILTER_INDEX_FILLING', 'QUERY_TOO_SLOW']) {
+      const data = { code, typeId, field: '0190a0b0-0000-7000-8000-000000000003' };
+      expect(ERRORS.QUERY_LIMIT.data.parse(data)).toEqual(data);
+    }
+    // QUERY_TOO_SLOW without a field that would help.
+    expect(ERRORS.QUERY_LIMIT.data.parse({ code: 'QUERY_TOO_SLOW', typeId })).toEqual({
+      code: 'QUERY_TOO_SLOW',
+      typeId,
+    });
+    expect(ERRORS.QUERY_LIMIT.data.safeParse({ code: 'TOO_MANY', typeId }).success).toBe(false);
+    // A count is no part of the data: an extra key is dropped.
+    expect(
+      ERRORS.QUERY_LIMIT.data.parse({ code: 'QUERY_TOO_SLOW', typeId, count: 60_000 }),
+    ).toEqual({ code: 'QUERY_TOO_SLOW', typeId });
   });
 
   it('carries the current row on CONFLICT and the issues on VALIDATION', () => {
@@ -204,6 +223,15 @@ describe('schemas', () => {
     expect(schemas.listQuerySchema.safeParse(bad).success).toBe(false);
     const badVar = { ...q, filter: { v: 1, root: { op: 'empty', arg: { var: 'other' } } } };
     expect(schemas.listQuerySchema.safeParse(badVar).success).toBe(false);
+  });
+
+  it('accepts a list result with and without the optional notice of a guarded list', () => {
+    const plain = { rows: [], nextCursor: null };
+    expect(schemas.listResultSchema.parse(plain)).toEqual(plain);
+    const noted = { ...plain, notice: { code: 'INDEX_SUGGESTED', fields: ['f1', 'f2'] } };
+    expect(schemas.listResultSchema.parse(noted)).toEqual(noted);
+    const other = { ...plain, notice: { code: 'OTHER', fields: [] } };
+    expect(schemas.listResultSchema.safeParse(other).success).toBe(false);
   });
 
   it('accepts each draft operation form', () => {

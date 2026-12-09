@@ -1,5 +1,7 @@
 // `totals` (docs/contracts/records.md §6.7): counts, sums and averages, optionally grouped by a
 // field or by a period of a date field. Field SQL comes from `fieldSql` through `readAccess`.
+// A filtered or grouped total on a large type is stopped after a time limit (§6.13, `guard.ts`);
+// no index helps a total, so it is never refused and names no field.
 import { ValidationError } from '@erp/db';
 import {
   ExprError,
@@ -9,6 +11,7 @@ import {
   type MeasureValue,
   type MoneyTotal,
   type Period,
+  QueryLimitError,
   type RecordTypeDef,
   TOTALS_GROUPS_MAX,
   type TotalsGroup,
@@ -25,6 +28,7 @@ import {
   tableOf,
   typeOf,
 } from './get.ts';
+import { guardLevel, liveCountOf, runGuarded, totalsNeedsGuard } from './guard.ts';
 import { scopeOf } from './list.ts';
 
 const PERIODS: readonly string[] = ['day', 'week', 'month', 'quarter', 'year'] satisfies Period[];
@@ -243,10 +247,10 @@ export async function totals(ctx: StoreContext, q: TotalsQuery): Promise<TotalsR
     // The statement is built here, in the transaction that runs it.
     const parts = totalsParts(ctx, q, type, access);
     const base = `select ${parts.columns.join(', ')} from ${tableOf(type)} r where ${parts.where.join(' and ')}`;
-    return tx.query<Record<string, unknown>>(
-      totalsSql(base, parts.key, parts.measures),
-      parts.params,
-    );
+    const run = () =>
+      tx.query<Record<string, unknown>>(totalsSql(base, parts.key, parts.measures), parts.params);
+    if (!totalsNeedsGuard(q) || guardLevel(await liveCountOf(tx, type.id)) === 'none') return run();
+    return runGuarded(tx, run, () => new QueryLimitError('QUERY_TOO_SLOW', type.id));
   });
   const groups: TotalsGroup[] = raw.slice(0, TOTALS_GROUPS_MAX).map((r) => ({
     key: (r.key ?? null) as KeyValue,

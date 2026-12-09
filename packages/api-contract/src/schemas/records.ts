@@ -102,9 +102,15 @@ export const listQuerySchema = z.object({
   limit: z.number().int().optional(),
   scope: queryScopeSchema.optional(),
 });
+/** records.md §6.13: on a guarded list that finished, the fields whose index would help. */
+export const listNoticeSchema = z.object({
+  code: z.literal('INDEX_SUGGESTED'),
+  fields: z.array(z.string()),
+});
 export const listResultSchema = z.object({
   rows: z.array(recordRowSchema),
   nextCursor: z.string().nullable(),
+  notice: listNoticeSchema.optional(),
 });
 
 export const totalsQuerySchema = z.object({
