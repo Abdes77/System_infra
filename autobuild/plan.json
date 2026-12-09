@@ -1,0 +1,542 @@
+{
+  "version": 1,
+  "project": "erp-final-TK4",
+  "branch": "claude/final-build-tk4",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 900,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus",
+    "fable"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmkZ14aaWEVWjqAAbEU",
+  "requirements": {
+    "QK4.1": "The cause of the lost jobs is found with numbers (production and drain rate per tenant, run time, wait, lost jobs by state; pg-boss's fetch loop; how K4 counts), recorded in the step report, with a reproducing test that fails today (packages/jobs/test/tenant-drain.test.ts)",
+    "QK4.2": "The cause is repaired, never the check: the worker serves a busy tenant at the rate it produces within design 2.5 (or a recorded change of it), other tenants keep their turn, exactly once holds; the 90 s drain, the load, the 5,000-request floor and 0 lost / 0 run twice are unchanged; any change to how K4 counts has a DECISIONS line and an independent review",
+    "QK4.3": "pnpm kpi:k4 --gate passes 5 runs in a row on one machine, each reading (requests, failed, jobs lost, run twice, latency) in docs/KPI_LOG.md",
+    "QK4.4": "Request latency during the switch is reported, and where the p50 of several seconds comes from (the open-loop load or the app) is said with numbers; the load is not changed to hide it",
+    "QK4.5": "packages/db/test/ping.test.ts is made deterministic (no longer timeout, no retry) if the track changed packages/db; otherwise the report says it was left"
+  },
+  "kpis": [
+    {
+      "id": "K4",
+      "name": "Requests failed and jobs lost or run twice during an upgrade",
+      "target": "0 failed of >= 5,000 requests, 0 jobs lost, 0 run twice, 5 runs in a row",
+      "how": "pnpm kpi:k4 --gate five times in a row (accept:run --only kpi:k4 --strict in TK4S04; also in the checks of TK4S02)",
+      "step": "TK4S04"
+    },
+    {
+      "id": "K1",
+      "name": "Tenant isolation leaks",
+      "target": "0 (the worker changed)",
+      "how": "suite kpi:k1 of the acceptance run",
+      "step": "TK4S04"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 % (the worker changed)",
+      "how": "suite kpi:k2 of the acceptance run",
+      "step": "TK4S04"
+    },
+    {
+      "id": "KJ1-KJ3",
+      "name": "Job delivery, delay and fairness",
+      "target": "not worse than on main: KJ1 0 lost and 0 twice; KJ2 and KJ3 meet their targets and each p95 is at most max(1.25 x, + 0.25 s) the TK4S01 reading on the unchanged code",
+      "how": "suite kpi:jobs (pnpm kpi:jobs --gate) of the acceptance run, compared with the TK4S01 rows of docs/KPI_LOG.md by a check of TK4S04",
+      "step": "TK4S04"
+    },
+    {
+      "id": "KB",
+      "name": "Verify and browser suite",
+      "target": "pnpm verify and pnpm test:e2e pass, at least minPassed",
+      "how": "suites verify and test:e2e of the acceptance run, then node tools/accept/run.mjs --floor",
+      "step": "TK4S04"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Cause, repair and the ping test"
+    },
+    {
+      "id": "M2",
+      "title": "Acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TK4S01",
+      "title": "Measure why the upgrade rehearsal loses queued jobs; write the reproducing test",
+      "milestone": "M1",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Deciding from database timings, pg-boss's worker loop and the rehearsal's counting whether the worker or the rehearsal loses the jobs, and turning that into a test that fails today and will specify the repair, is judgment work with no command to prove the diagnosis, so opus at high; an opus review at high checks that the test reproduces the measured cause honestly (product limits, real path, an assertion rather than a timeout) before TK4S02 is bound to it.",
+      "depends_on": [],
+      "covers": [
+        "QK4.1",
+        "QK4.4"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm typecheck && pnpm lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs >/dev/null && test -f packages/jobs/test/tenant-drain.test.ts && ! grep -nE '\\b(it|test|describe)\\.(skip|todo|fails|only)\\b' packages/jobs/test/tenant-drain.test.ts && out=$(pnpm test packages/jobs/test/tenant-drain.test.ts 2>&1); s=$?; echo \"$out\" | tail -n 40; test $s -ne 0 && echo \"$out\" | grep -q 'AssertionError'",
+          "timeout_s": 600
+        },
+        "test \"$(grep -cF '| TK4S01 | K4 |' docs/KPI_LOG.md)\" -ge 3 && grep -qF '| TK4S01 | KJ1 |' docs/KPI_LOG.md && grep -qF '| TK4S01 | KJ2 | p95 ' docs/KPI_LOG.md && grep -qF '| TK4S01 | KJ3 | p95 ' docs/KPI_LOG.md",
+        "for l in 'Cause:' 'Production rate:' 'Drain rate:' 'Job run time:' 'Lost jobs by state:' 'Latency:' 'KJ baseline:' 'Test:'; do grep -q \"^$l\" autobuild/reports/TK4S01.md || { echo \"report lacks $l\"; exit 1; }; done",
+        "test -z \"$(git status --porcelain -- apps packages tools e2e templates package.json pnpm-lock.yaml .env.example | grep -v -E ' packages/jobs/test/(tenant-drain\\.test\\.ts|fixtures/tenant-drain\\.ts)$')\""
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "contracts",
+        "tools/checks",
+        "tools/contract",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "playwright.pwa.config.ts",
+        "playwright.perf.config.ts",
+        ".github",
+        ".dependency-cruiser.cjs",
+        "vitest.config.ts",
+        "tools/test/live.mjs",
+        "docs/ARCHITECTURE.md",
+        "docs/RUNBOOK.md",
+        "docs/HOWTO.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HUMAN_TODO.md",
+        "docs/SPEC.md",
+        "docs/THREAT_MODEL.md",
+        "docs/BLOCKS.md",
+        "docs/security",
+        "docs/acceptance",
+        "apps",
+        "templates",
+        "e2e",
+        "tools",
+        "packages/db",
+        "packages/jobs/src",
+        "packages/server",
+        "packages/records",
+        ".env.example",
+        "package.json",
+        "pnpm-lock.yaml"
+      ]
+    },
+    {
+      "id": "TK4S02",
+      "title": "Repair: the worker serves a busy tenant at the rate it produces, K4 five in a row",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A change to how the worker claims and runs tenant-grouped jobs, under pg-boss's group limits and the exactly-once record, needs judgment against TK4S01's measured cause, so opus at high; the reproducing test is frozen for it and its checks run the job KPIs and K4 five times in a row, so a failed gate returns the repair to its builder; the review is independent and on fable at high because the step touches the claim path of the queue (tenant isolation of the queue, docs/REQUIREMENTS.md section 12), a subtle error loses or doubles jobs (data loss), and any change to how K4 counts needs an independent review.",
+      "depends_on": [
+        "TK4S01"
+      ],
+      "covers": [
+        "QK4.2",
+        "QK4.3"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/jobs/test/tenant-drain.test.ts && pnpm test packages/jobs/test/tenant-drain.test.ts && pnpm test packages/jobs/test/tenant-drain.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/db/test/queue.test.ts packages/db/test/queue-contract.test.ts packages/jobs/test tools/kpi/test tools/rehearse/test",
+          "timeout_s": 1200
+        },
+        "grep -qF 'const SETTLE_MS = 90_000;' tools/rehearse/upgrade.mjs && grep -qF 'export const MIN_REQUESTS = 5000;' tools/rehearse/upgrade.mjs && grep -qF 'export const MIN_RATE = 50;' tools/rehearse/upgrade.mjs && grep -qF 'Number(process.env.LOAD_RATE || 60)' tools/rehearse/upgrade.mjs && grep -qF \"{ email: 'sales@acme.test', host: HOST },\" tools/rehearse/upgrade.mjs && grep -qF \"{ email: 'sales2@acme.test', host: HOST },\" tools/rehearse/upgrade.mjs && grep -qF \"{ email: 'admin@globex.test', host:\" tools/rehearse/upgrade.mjs && grep -qF 'export const MIN_REQUESTS = 5000;' tools/kpi/k4.mjs && grep -qF 'r.failed === 0 && r.oldSession === true && r.jobs?.lost === 0 && r.jobs?.twice === 0' tools/kpi/k4.mjs",
+        "grep -q '^## Final build, track TK4' docs/DECISIONS.md && grep -qE '^- TK4S02:' docs/DECISIONS.md && { git diff --quiet 100c0d98d27c831fc57cf39e3f9598953f51ea99 -- tools/rehearse/upgrade.mjs tools/rehearse/worker.ts || grep -qE '^- TK4S02:.*(rehearsal|upgrade\\.mjs)' docs/DECISIONS.md; }",
+        {
+          "cmd": "test -z \"$({ git diff --name-only --diff-filter=A 100c0d98d27c831fc57cf39e3f9598953f51ea99 -- packages/db/migrations; git ls-files --others --exclude-standard -- packages/db/migrations; } | grep -v -E '/008[0-9]_[a-z0-9_]+\\.sql$')\" && test -z \"$(git diff --name-only --diff-filter=MDR 100c0d98d27c831fc57cf39e3f9598953f51ea99 -- packages/db/migrations)\" && pnpm db:migrate && pnpm db:migrate --target test && pnpm check:migrations",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "KJ_STEP=TK4S02 pnpm kpi:jobs --gate",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "for i in 1 2 3 4 5; do K4_STEP=TK4S02 K4_NOTE=\"after the repair, run $i of 5 in a row\" pnpm kpi:k4 --gate || exit 1; done",
+          "timeout_s": 4500
+        },
+        "test \"$(grep -F '| TK4S02 | K4 |' docs/KPI_LOG.md | tail -n 5 | grep -F 'target met' | grep -c 'latency p50')\" -eq 5",
+        "for l in 'Repair:' 'Drain rate after:' 'K4 runs:' 'KJ:' 'Design values:'; do grep -q \"^$l\" autobuild/reports/TK4S02.md || { echo \"report lacks $l\"; exit 1; }; done"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "contracts",
+        "tools/checks",
+        "tools/contract",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "playwright.pwa.config.ts",
+        "playwright.perf.config.ts",
+        ".github",
+        ".dependency-cruiser.cjs",
+        "vitest.config.ts",
+        "tools/test/live.mjs",
+        "packages/jobs/test/tenant-drain.test.ts",
+        "packages/jobs/test/fixtures/tenant-drain.ts",
+        "tools/rehearse/load.mjs",
+        "tools/rehearse/proxy.mjs",
+        "tools/rehearse/migrations",
+        "tools/kpi/lib.mjs",
+        "tools/kpi/jobs.mjs",
+        "tools/kpi/jobs-worker.ts",
+        "tools/kpi/test/jobs.test.ts",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/db",
+        "docs/ARCHITECTURE.md",
+        "docs/RUNBOOK.md",
+        "docs/HOWTO.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HUMAN_TODO.md",
+        "docs/SPEC.md",
+        "docs/THREAT_MODEL.md",
+        "docs/BLOCKS.md",
+        "docs/security",
+        "docs/acceptance",
+        "packages/db/test/ping.test.ts",
+        "packages/db/src/platform-api.ts",
+        "templates",
+        "e2e",
+        "tools/rehearse/test/switch.test.ts",
+        "tools/rehearse/test/hosted-restore.test.ts"
+      ]
+    },
+    {
+      "id": "TK4S03",
+      "title": "The ping test without its timing race (QK4.5), if the track changed the db package",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Finding a timing race between a holding TCP relay, a cancelled query and the pool needs judgment, so opus, at medium because the test and pingDb are small and the outcome is fixed (deterministic, no longer limit, no retry); its own step so a failure here never re-runs the long K4 gate of TK4S02; an opus review at medium checks that the race is removed rather than hidden by slack, which ten green runs cannot prove.",
+      "depends_on": [
+        "TK4S02"
+      ],
+      "covers": [
+        "QK4.5"
+      ],
+      "checks": [
+        {
+          "cmd": "if [ -n \"$(git diff --name-only 100c0d98d27c831fc57cf39e3f9598953f51ea99 HEAD -- packages/db)\" ]; then for i in 1 2 3 4 5 6 7 8 9 10; do pnpm test packages/db/test/ping.test.ts || exit 1; done; ! grep -nE '\\bretry\\b|repeats' packages/db/test/ping.test.ts && grep -q '^QK4.5: repaired' autobuild/reports/TK4S03.md; else git diff --quiet HEAD -- packages/db && grep -q '^QK4.5: not repaired' autobuild/reports/TK4S03.md; fi",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "if [ -n \"$(git diff --name-only 100c0d98d27c831fc57cf39e3f9598953f51ea99 HEAD -- packages/db)\" ]; then for j in 1 2 3 4; do node -e 'const t=Date.now()+60000;while(Date.now()<t){}' & done; pnpm test packages/db/test/ping.test.ts; s=$?; wait; exit $s; fi",
+          "timeout_s": 300
+        },
+        "grep -qE '^- TK4S03:' docs/DECISIONS.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "contracts",
+        "tools/checks",
+        "tools/contract",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "playwright.pwa.config.ts",
+        "playwright.perf.config.ts",
+        ".github",
+        ".dependency-cruiser.cjs",
+        "vitest.config.ts",
+        "tools/test/live.mjs",
+        "packages/jobs/test/tenant-drain.test.ts",
+        "packages/jobs/test/fixtures/tenant-drain.ts",
+        "docs/ARCHITECTURE.md",
+        "docs/RUNBOOK.md",
+        "docs/HOWTO.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HUMAN_TODO.md",
+        "docs/SPEC.md",
+        "docs/THREAT_MODEL.md",
+        "docs/BLOCKS.md",
+        "docs/security",
+        "docs/acceptance",
+        "apps",
+        "templates",
+        "e2e",
+        "tools",
+        "packages/jobs",
+        "packages/server",
+        "packages/db/src/queue.ts",
+        "packages/db/test/queue.test.ts",
+        "packages/db/migrations",
+        "packages/db/online"
+      ]
+    },
+    {
+      "id": "TK4S04",
+      "title": "Acceptance: K4 five runs in a row, KJ1 to KJ3, K1, K2, verify and the browser suite",
+      "milestone": "M2",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Running the acceptance commands and recording the readings is mechanical; code, tools, the measurements and frozen files are protected so it can only repair a test's own mistake, and the gate runs every command again (five K4 runs in a row, the job KPIs against the TK4S01 baseline), so sonnet at medium; an opus review at medium checks that the diff holds only what the commands wrote, honest test repairs and a report that matches the readings.",
+      "depends_on": [
+        "TK4S03"
+      ],
+      "covers": [
+        "QK4.3",
+        "QK4.4"
+      ],
+      "checks": [
+        {
+          "cmd": "K4_STEP=TK4S04 KJ_STEP=TK4S04 pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:jobs --strict",
+          "timeout_s": 5400
+        },
+        {
+          "cmd": "for i in 1 2 3 4 5; do K4_STEP=TK4S04 K4_NOTE=\"acceptance, run $i of 5 in a row\" pnpm accept:run --only kpi:k4 --strict || exit 1; done",
+          "timeout_s": 5400
+        },
+        "test \"$(grep -F '| TK4S04 | K4 |' docs/KPI_LOG.md | tail -n 5 | grep -c 'target met')\" -eq 5",
+        "node -e \"const fs=require('fs');const k=JSON.parse(fs.readFileSync('autobuild/kpi.json','utf8'));const log=fs.readFileSync('docs/KPI_LOG.md','utf8').split('\\n');const bad=[];const base=(id)=>{const r=log.filter(l=>l.includes('| TK4S01 | '+id+' | p95 '));if(!r.length)return null;const m=/p95 ([0-9.]+) s/.exec(r[r.length-1]);return m?Number(m[1]):null};const now=(id)=>{const r=log.filter(l=>l.includes('| TK4S04 | '+id+' |'));return r.length?r[r.length-1]:null};const j1=k.KJ1;if(!(j1&&j1.pass===true&&j1.value&&j1.value.lost===0&&j1.value.twice===0&&now('KJ1')))bad.push('KJ1 is not a fresh 0 lost, 0 twice of TK4S04');for(const id of ['KJ2','KJ3']){const b=base(id);const v=k[id]&&k[id].value;if(b===null){bad.push(id+': no TK4S01 baseline row in docs/KPI_LOG.md');continue}if(!now(id)){bad.push(id+': no TK4S04 row in docs/KPI_LOG.md');continue}const lim=Math.max(b*1.25,b+0.25);if(!(k[id].pass===true&&typeof v==='number'&&v<=lim))bad.push(id+' '+v+' s, limit '+lim.toFixed(2)+' s (TK4S01 baseline '+b+' s)')}if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log('KJ1 to KJ3 not worse than the TK4S01 baseline')\"",
+        "node -e \"const e=require('./docs/acceptance/suites.json');const bad=[];for(const id of ['verify','test:e2e','check:selftest','frozen:reviewed','e2e-gate:reviewed','kpi:k1','kpi:k2','kpi:jobs','kpi:k4']){const x=e.find(y=>y.id===id);if(!x||!(Date.now()-Date.parse(x.at)<6*3600000)||x.result!=='pass')bad.push(id+' has no fresh pass')}if(bad.length){console.error(bad.join(', '));process.exit(1)}\"",
+        "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K4",
+        "node tools/accept/run.mjs --floor && node tools/accept/run.mjs --check",
+        "node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed",
+        "grep -qE '^- TK4S04:' docs/DECISIONS.md && for l in 'K4 runs:' 'Latency:' 'KJ1:' 'KJ2:' 'KJ3:' 'K1:' 'K2:' 'Browser:' 'Verify:'; do grep -q \"$l\" autobuild/reports/TK4S04.md || { echo \"report lacks $l\"; exit 1; }; done"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "contracts",
+        "tools/checks",
+        "tools/contract",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "playwright.pwa.config.ts",
+        "playwright.perf.config.ts",
+        ".github",
+        ".dependency-cruiser.cjs",
+        "vitest.config.ts",
+        "tools/test/live.mjs",
+        "packages/jobs/test/tenant-drain.test.ts",
+        "packages/jobs/test/fixtures/tenant-drain.ts",
+        "apps",
+        "templates",
+        "e2e",
+        "tools/rehearse",
+        "tools/kpi",
+        "tools/perf",
+        "tools/e2e",
+        "tools/fx",
+        "tools/verify.mjs",
+        "tools/db",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "packages/api-contract/src",
+        "packages/api-contract-admin/src",
+        "packages/blocks/src",
+        "packages/blocks-staff/src",
+        "packages/builder/src",
+        "packages/config/src",
+        "packages/db/src",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/i18n/src",
+        "packages/permissions/src",
+        "packages/records/src",
+        "packages/server/src",
+        "packages/server-admin/src",
+        "packages/ui/src",
+        "packages/runtime/src",
+        "packages/jobs/src",
+        "packages/workflow",
+        "packages/formula",
+        "packages/money",
+        "packages/print",
+        ".env.example",
+        "package.json",
+        "pnpm-lock.yaml",
+        "docs/ARCHITECTURE.md",
+        "docs/RUNBOOK.md",
+        "docs/HOWTO.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HUMAN_TODO.md",
+        "docs/SPEC.md",
+        "docs/THREAT_MODEL.md",
+        "docs/BLOCKS.md",
+        "docs/security",
+        "packages/db/test/ping.test.ts",
+        "packages/db/test/queue.test.ts"
+      ]
+    },
+    {
+      "id": "TK4S05",
+      "title": "Documents: build report, architecture and decisions for track TK4",
+      "milestone": "M2",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Writing down what the step reports and the diff already say, in places the brief names, by added lines only; the report check, the no-removed-lines check and greps for the required content run as checks and all code is protected; an opus review at medium compares each sentence with the code and the readings, since a wrong statement passes every grep.",
+      "depends_on": [
+        "TK4S04"
+      ],
+      "covers": [
+        "QK4.1",
+        "QK4.3",
+        "QK4.4",
+        "QK4.5"
+      ],
+      "checks": [
+        "node tools/checks/report.mjs && node tools/checks/report.mjs --extras",
+        "node -e \"const {execSync}=require('child_process');const out=execSync('git diff -U0 100c0d98d27c831fc57cf39e3f9598953f51ea99 -- docs/ARCHITECTURE.md docs/RUNBOOK.md docs/HOWTO.md docs/BUILD_REPORT.md docs/DECISIONS.md docs/KPI_LOG.md docs/HUMAN_TODO.md').toString();const ids=new Set(require('./docs/acceptance/suites.json').map(x=>x.id));let file='',bad=[];for(const l of out.split('\\n')){if(l.startsWith('+++ ')||l.startsWith('diff '))continue;if(l.startsWith('--- ')){file=l.slice(6);continue}if(!l.startsWith('-'))continue;const m=/^-\\|\\s*([^|]+?)\\s*\\|/.exec(l);const id=m&&m[1].replace(/\\x60/g,'');if(file==='docs/BUILD_REPORT.md'&&id&&(ids.has(id)||/^K[A-Z]?\\d+$/.test(id)))continue;bad.push(file+': '+l)}if(bad.length){console.error('removed or changed lines:\\n'+bad.join('\\n'));process.exit(1)}\"",
+        "node -e \"const t=require('fs').readFileSync('docs/BUILD_REPORT.md','utf8');const i=t.indexOf('\\n## Final build, track TK4\\n');if(i<0){console.error('no section ## Final build, track TK4');process.exit(1)}const s=t.slice(i+1).split(/\\n## /)[0];const miss=['K4','latency','KJ1','KJ2','KJ3','ping.test.ts','TK4S01','TK4S04','per second'].filter(w=>!s.includes(w));if(miss.length){console.error('the TK4 section lacks: '+miss.join(', '));process.exit(1)}\"",
+        "git diff --quiet 100c0d98d27c831fc57cf39e3f9598953f51ea99 HEAD -- packages/db/src/queue.ts packages/jobs/src || grep -qF '(track TK4)' docs/ARCHITECTURE.md",
+        "test -z \"$(git status --porcelain -- apps packages tools e2e templates .github package.json pnpm-lock.yaml .env.example)\""
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "contracts",
+        "tools/checks",
+        "tools/contract",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "tools/e2e-gate-allow.json",
+        "playwright.config.ts",
+        "playwright.pwa.config.ts",
+        "playwright.perf.config.ts",
+        ".github",
+        ".dependency-cruiser.cjs",
+        "vitest.config.ts",
+        "tools/test/live.mjs",
+        "apps",
+        "packages",
+        "tools",
+        "e2e",
+        "templates",
+        "docs/acceptance",
+        "docs/security",
+        "autobuild/kpi.json",
+        "docs/KPI_LOG.md",
+        "docs/SPEC.md",
+        "docs/THREAT_MODEL.md",
+        "docs/BLOCKS.md",
+        "docs/HUMAN_TODO.md",
+        "docs/HOWTO.md",
+        "package.json",
+        "pnpm-lock.yaml",
+        ".env.example"
+      ]
+    }
+  ]
+}
