@@ -200,3 +200,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | S083 | K4 | 0 failed of 5108; old session worked | target met; pnpm rehearse:upgrade |
 | 2026-12-09 | S083 | K4 | 0 failed of 8183; old session worked; jobs 2455 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows | target met; pnpm rehearse:upgrade |
 | 2026-12-09 | T03S11 | K4 | 0 failed of 8165; old session worked; jobs 2449 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | T03S11 | K4 | 0 failed of 8603; old session worked; jobs 2581 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows | target met; pnpm rehearse:upgrade |
