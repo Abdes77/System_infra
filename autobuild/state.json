@@ -4,7 +4,16 @@
   "started_at": "2026-12-09T02:15:44Z",
   "runner": "016VpDmn1bV8URiEWnFQWnVf",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T07AS15",
+    "phase": "review",
+    "attempt": 2,
+    "base": "6da5244f86c650646528c0c075385318ac41dd1b",
+    "issued": false,
+    "issued_at": "2026-12-09T13:07:34Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T07AS01": {
       "status": "done",
@@ -120,7 +129,7 @@
     },
     "T07AS15": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "T07AS16": {
       "status": "todo",
@@ -151,5 +160,13 @@
   ],
   "watchdog": "trig_0187gfubtDDBoUxb91DUXJKZ",
   "runner_started_at": "2026-12-09T02:15:51Z",
-  "taken_over_at": "2026-12-09T09:26:49Z"
+  "taken_over_at": "2026-12-09T09:26:49Z",
+  "last_failure": {
+    "id": "T07AS15",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"pnpm verify\" exited with code 1 (twice in a row). Last output:\n…···process.env.VAPID_SUBJECT·&&\n       11 │ + ····process.env.LIVE_PUSH_ENDPOINT,\n    12 12 │   );\n    13 13 │   \n    14 14 │   // Vitest drops console output of a file whose tests are all skipped, so the line goes to fd 1.\n    15    │ - if·(!ready)·writeSync(1,·\"push·live·check·skipped:·no·keys\\n\");\n       15 │ + if·(!ready)·writeSync(1,·'push·live·check·skipped:·no·keys\\n');\n    16 16 │   \n    17    │ - describe.skipIf(!ready)(\"live·push\",·()·=>·{\n    18    │ - ··it(\"sends·one·push·to·the·device·endpoint\",·async·()·=>·{\n       17 │ + describe.skipIf(!ready)('live·push',·()·=>·{\n       18 │ + ··it('sends·one·push·to·the·device·endpoint',·async·()·=>·{\n    19 19 │       delete process.env.FAKE_PUSH_DIR;\n    20    │ - ····await·expect(\n    21    │ - ······sendPush(process.env.LIVE_PUSH_ENDPOINT·as·string),\n    22    │ - ····).resolves.toBe(\"sent\");\n       20 │ + ····await·expect(sendPush(process.env.LIVE_PUSH_ENDPOINT·as·string)).resolves.toBe('sent');\n    23 21 │     });\n    24 22 │   });\n  \n\nThe number of diagnostics exceeds the limit allowed. Use --max-diagnostics to increase it.\nDiagnostics not shown: 34.\nChecked 1510 files in 964ms. No fixes applied.\nFound 1 error.\nFound 52 warnings.\nFound 1 info.\ncheck ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n  × Some errors were emitted while running checks.\n  \n\n ELIFECYCLE  Command failed with exit code 1.\nverify: FAILED at \"pnpm lint\"\n ELIFECYCLE  Command failed with exit code 1.",
+    "log": "autobuild/logs/T07AS15.build.1.log",
+    "at": "2026-12-09T13:07:34Z"
+  }
 }

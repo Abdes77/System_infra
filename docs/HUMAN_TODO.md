@@ -65,6 +65,10 @@ order. Several items change frozen contract files: the owner gave standing conse
    - (from T12B) Decide which plans hold the feature key `org.units` (the Organisation and Groups
      pages; nobody's access changes until track T12C), and how to give it to one customer
      meanwhile (an override in the admin app). Confirm with `pnpm check`.
+   - (from T07AS15) Decide which plans hold `notifications.inbox`, `notifications.email` and
+     `notifications.push`; all three start off. Keep them off until the screens listed for T07A in
+     `autobuild/UI_DEFERRED.md` are built: the emails link to `/inbox?n=<id>` and
+     `/settings/notifications`, and no device can turn push on, before then.
 1.7 **Nothing to do for F-06 and F-13** (the one-time support link): accepted as they are.
 1.8 **A read-only stage before the full lock when a customer has not paid**
    (`docs/REQUIREMENTS.md` section 9). Today a workspace locks completely 14 days after a failed
@@ -237,6 +241,9 @@ explains each one in one line. Make each secret fresh, for example with
    `RESEND_API_KEY`, `EMAIL_FROM` (an address on your verified domain), `STRIPE_SECRET_KEY`,
    `STRIPE_WEBHOOK_SECRET` (item 5.3), `MIN_CLIENT_BUILD` (leave `0` until a release needs it),
    `SENTRY_DSN` (optional), `TENANT_STATEMENT_TIMEOUT_MS` (optional, default 10000).
+   - (from T07AS15) Create the push key pair with `pnpm push:keys` and set `VAPID_PUBLIC_KEY`,
+     `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (a `mailto:` address) in the client project and the
+     worker.
 5.2 **Admin project**: `PLATFORM_DATABASE_URL` and `TENANT_DATABASE_URL` (both the pooled
    `erp_admin` URL), `APP_DOMAIN=<domain>`, `APP_ENV=production`, `AUTH_SECRET`,
    `ADMIN_AUTH_SECRET`, `STRIPE_SECRET_KEY`, `SENTRY_DSN` (optional), and also `RESEND_API_KEY`
@@ -449,6 +456,20 @@ Each needs an account from item 2. The commands run from a computer with the rep
    `EXEMPTION_CODES` in `packages/tax/src/categories.ts` with the EN 16931 VATEX code list of the
    European Commission (CEF eInvoicing); they were written from memory.
    - Confirm: every identifier is on the list, or the differences are corrected in `categories.ts`.
+9.19 (from T07AS15) **Live push.** Do this once the push button listed in `autobuild/UI_DEFERRED.md`
+   is built; owner rule 16 (no new screen until your mockups) means the button and the settings page
+   do not exist in this build, so nothing here can be done yet. Then: on an iPhone (after Add to Home
+   Screen) and on an Android phone, turn on notifications on the device with that button. Copy the
+   endpoint of the device's row in `tenant.push_subscriptions` (read it with the staff tools or
+   `psql`). Set `LIVE_PUSH_ENDPOINT` and the three variables `VAPID_PUBLIC_KEY`,
+   `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (item 5.1), then run `pnpm test:live push`. Skipped in the
+   build because no key and no device exist.
+   - Confirm: the push arrives on the phone and opening it opens the inbox.
+9.20 (from T07AS15) **Check `PUSH_HOSTS` against the push services' documentation.** Compare the list
+   in `packages/server/src/adapters/push.ts` (`fcm.googleapis.com`, `updates.push.services.mozilla.com`,
+   `*.push.apple.com`, `*.notify.windows.com`) with the current documentation of Firebase Cloud
+   Messaging, Mozilla autopush, Apple (WebKit web push) and Microsoft WNS.
+   - Confirm: every host a real subscription uses is on the list, or the list is corrected.
 
 ## 10. CI workflow
 
@@ -558,5 +579,6 @@ Each needs an account from item 2. The commands run from a computer with the rep
    customer in the admin app. Printing a calendar needs `records.pdf` as well.
    - Confirm: a customer with the key sees the `calendar` block on a page; one without it sees nothing.
 12.14 (from T14R) **ECB reference-rate terms.** Read the ECB's terms for its reference rates. They are published for information; the product labels them "ECB reference rate" and lets every tenant enter its own rate. Decide whether that is enough.
+12.15 (from T07AS15) **Sender of notification emails.** Notification emails use the platform's sender until part 9 adds sending from the tenant's domain.
 
 - [x] (Resolved at the closing of track T02A, 8 December 2026: after main was merged, the acceptance suites pass with `pnpm accept:run --only`, the a11y scans and K3 pass, and T02AS21 was built; see autobuild/archive/T02A/reports/merge-main.md and T02AS21.md.) Autobuild could not build step T02AS20b "Acceptance: run and record": its builder reported BLOCKED again after a rescue. Form: the runner has no `--only` (`grep -c -e "--only" tools/accept/run.mjs` gives 0), so the commands were run themselves, in the brief's order. Logs are in `/home/user/System_infra/.tmp/acc/`. Postgres was started with `pg_ctlcluster 16 main start` (already running). Left out because they depend on it: T02AS21. Brief: autobuild/steps/T02AS20b.md. Its partial work is saved as autobuild/failed/T02AS20b.patch (apply with "git apply").
