@@ -1405,7 +1405,7 @@ Error reports reached the owner's Sentry project with the stack only as text in 
 | TOBS03 | Wiring: registerServerJobs and registerStaffJobs hand over the one reporter, proved end to end with planted tenant values | done |
 | TOBS04 | The admin API (onError and its oRPC handler) and both cron routes report through the one reporter; a test proves every process does | done |
 | TOBS05 | Acceptance of track TOBS | done |
-| TOBS06 | Documents: what Sentry receives (runbook, architecture, threat model, the owner's check) | not run yet |
+| TOBS06 | Documents: what Sentry receives (runbook, architecture, threat model, the owner's check) | done |
 
 | Command | Result |
 | --- | --- |

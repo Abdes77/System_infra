@@ -427,6 +427,9 @@ Each needs an account from item 2. The commands run from a computer with the rep
    in the S039 report.
    - Confirm: the event shows under Issues in the Sentry project, with no email address, token or
      key in it.
+   - (from TOBS) Confirm: an issue shows the stack frames of our code (file and line, the frame that
+     threw at the bottom) and the release (the commit). From a machine with the DSN,
+     `SENTRY_DSN=<dsn> pnpm test:live sentry` sends one test event.
 9.4 (from S085) **Hosted deployment answers.** After the first deploy:
    `curl -i https://app.<domain>/api/health` and `curl -i https://admin.<domain>/api/health`.
    - Confirm: both answer `200`. A `503` names the database role problem to fix

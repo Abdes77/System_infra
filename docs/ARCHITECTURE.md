@@ -2857,3 +2857,64 @@ TSEC1S05).
 - Functions of later tracks are held by the catalog test; one that breaks a rule fails
   `pnpm verify` until a migration of its part's block re-creates it (`docs/HOWTO.md`, "How to add
   a definer function").
+
+## 22. Error reports to Sentry (track TOBS)
+
+Errors reach Sentry through one reporter, with no SDK and no dependency (an SDK pulls in packages
+whose licences `pnpm check:licences` refuses). Without `SENTRY_DSN` nothing is sent.
+
+**The reporter**, `packages/server/src/middleware/report.ts`. `envelopeOf` builds the envelope
+itself and sends it with `fetch`. It sends:
+
+- `exception.values[0]` with the error's type, the cleaned message and `stacktrace.frames`. The
+  frames come from the lines after the message header of `error.stack` (`stack.ts`): only lines
+  of the form `at ...` with a parsable `file:line:column` count. They run oldest first, so the
+  frame that threw is last; a frame outside `node_modules` and outside `node:` files is marked
+  `in_app`; at most 50 frames are kept (the newest); a line that cannot be parsed is skipped.
+  Message lines that look like stack lines are dropped from the message. A thrown non-Error has
+  no `stacktrace`.
+- Query and fragment of every URL removed from text and paths (`stripQueries`), after
+  `scrubSecrets`.
+- `release` from `VERCEL_GIT_COMMIT_SHA`, left out when it is empty (the worker hosts have none).
+- No `server_name` and no `extra.stack`: the raw stack starts with the message, which a
+  background report withholds.
+
+**Who calls it.**
+
+- `createApp`: `onError` and the oRPC interceptor of `rpcStage` (a 500 answer, errors inside
+  procedures too).
+- `createAdminApp` (`packages/server-admin/src/app.ts`): the console line, then `reportError`,
+  in `onError` and in its oRPC interceptor.
+- Both cron routes: `CronRouteOptions.report`. Sweep failures are grouped per job and code; the
+  routes call `settleReports` before answering, so a serverless function is not frozen with a
+  report in flight.
+- The job runner, through `configureJobs({ scrub, report })`, which `registerServerJobs` and
+  `registerStaffJobs` set. It reports on `lastAttempt` only and does not wait for the send.
+- `stopOnSignal`: it stops claiming, waits up to 2 seconds for pending reports
+  (`settleReports`), then exits. An unhandled rejection or uncaught exception of a worker is
+  reported the same way.
+
+**The rule for background reports.**
+
+- `reportableError(error, message)` keeps the error's name and its frame lines and replaces the
+  message with the one the code writes (job or route name, code, a count).
+- `throttledReport` allows one report per key (`job:<job>:<code>`, `worker:<step>:<code>`,
+  `cron:<name>:<code>`) per 10 minutes per process, so an outage cannot exhaust the quota.
+- Why: a job's error text can quote tenant data. `withholdJobMessage` and T02A attack 5
+  (section 20) hold that no tenant value reaches a report. `scrubMessage` falls back to a fixed
+  text when no scrubber is configured; the scrub is a second guard.
+
+**What is deliberately not reported.** Errors a handler answered (4xx) are the caller's, not
+faults. A worker's own queue or database errors (`logError`) repeat every second in an outage;
+the log lines, the heartbeat and the uptime checks watch them. Jobs that expired and reach
+`dead` without an error object are not reported (`jobs.failures` keeps them). An API error's
+message keeps its text minus secrets, addresses and query values, so an unmapped error that
+quotes a request value can still carry it (`docs/DECISIONS.md`, TOBS01).
+
+**The tests that hold it.**
+
+- The six new test files of the track (the reporter and stack unit tests, the jobs report test
+  `job-report.test.ts`, the wiring tests, the cron and admin tests, and `one-reporter.test.ts`,
+  which fails for any process that does not wire the reporter and names the file).
+- The two T02A attack-5 cases in `packages/server/test/isolation/queue.test.ts`.
+- `pnpm test:live sentry`, a live check that sends one event (`docs/HUMAN_TODO.md` item 9.3).
