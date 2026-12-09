@@ -259,3 +259,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | T15TS09 | KT1 | 210 fixed cases in happy-dom and in node, 5000 of 5000 generated, 94 of 94 rule cases | target met |
 | 2026-12-08 | S081 | K6 | navigation p95 65.4 ms; shell 269.09 kB gzip | target met; visited p95 30.5 ms, hovered p95 65.4 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-08 | S081 | K6 | navigation p95 101.6 ms; shell 269.96 kB gzip | target met; visited p95 59.2 ms, hovered p95 101.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-09 | S081 | K6 | navigation p95 69.7 ms; shell 271.56 kB gzip | target met; visited p95 29.7 ms, hovered p95 69.7 ms; browser test e2e/perf/navigation.spec.ts |
