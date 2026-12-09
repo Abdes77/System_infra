@@ -3,8 +3,12 @@
 // with the full filter, the read conditions and the full sort order, so a plan never changes a
 // result, only how the page is found.
 //
-// - `lookup`: the first top-level `and` part of the filter is `eq` or `in` on a ready field and
-//   the index holds at most `lookupMax` entries for those values; they are the candidates.
+// - `lookup`: the first top-level `and` part of the filter that is `eq` or `in` on a ready field,
+//   or a range (`lt`, `lte`, `gt`, `gte` against literals; every such part on one field is one
+//   range) on a ready number, date or date-time field, when the index holds at most `lookupMax`
+//   entries for those values or that range; they are the candidates. A text field's entries hold
+//   its first 200 characters, so its lookup takes the entries equal to the first 200 characters of
+//   each value (design part-02 2.18).
 // - `walk`: the first sort key is a ready number, date or date-time field; the candidates are the
 //   whole groups of equal values from the cursor up to the value of the N-th entry, N being
 //   `walkSizes[0]`, then `walkSizes[1]`, then the scan.
@@ -27,12 +31,16 @@ import type {
   SchemaView,
   Sort,
 } from '../contract.ts';
+import { FIELD_TYPES } from '../contract.ts';
+import { fits } from '../expr/check.ts';
 import { indexTableOf } from './get.ts';
 import {
   COLUMN_CAST,
   INDEX_FIELD_TYPES,
   type IndexColumn,
   indexColumnOf,
+  isTextIndexField,
+  TEXT_ENTRY_LENGTH,
 } from './index-entries.ts';
 
 export type ListPlan = 'lookup' | 'walk' | 'scan';
@@ -161,11 +169,22 @@ export interface IndexPlanQuery {
   cursorEmpty?: boolean;
 }
 
-/** The lookup: the entries of `field` that hold one of `values` are the candidates. */
+/** A bound of a range: the entries `<column> <op> <value>`. */
+export interface RangeBound {
+  op: 'lt' | 'lte' | 'gt' | 'gte';
+  value: string | number;
+}
+
+/**
+ * The lookup: the entries of `field` that hold one of `values` (an `eq` or `in` part), or the
+ * entries within every bound of `range` (the range parts on the field), are the candidates.
+ * Exactly one of `values` and `range` is set.
+ */
 export interface LookupStep {
   field: FieldDef;
   column: IndexColumn;
-  values: (string | number)[];
+  values: (string | number)[] | null;
+  range: RangeBound[] | null;
 }
 
 /** The walk: whole groups of equal values of `field`, the first sort key, in direction `dir`. */
@@ -187,11 +206,18 @@ export interface IndexPlanChoice {
 
 const SCAN: IndexPlanChoice = Object.freeze({ plan: 'scan', lookup: null, walk: null });
 
-/** A field of the type flagged `indexed` whose type the index keeps, or null. */
-function flaggedField(type: RecordTypeDef, ref: unknown): FieldDef | null {
+/** Which fields a plan may name: those flagged `indexed`, or (for `suggestIndex`) any. */
+type FieldPick = 'flagged' | 'any';
+
+/**
+ * A custom field of the type whose type the index keeps, flagged `indexed` unless `pick` is
+ * `any`, or null. A system field (`createdAt`, `id`, ...) is never one: it is no field of the type.
+ */
+function indexField(type: RecordTypeDef, ref: unknown, pick: FieldPick): FieldDef | null {
   if (typeof ref !== 'string') return null;
   const field = type.fields.find((f) => f.id === ref);
-  if (field?.indexed !== true || !INDEX_FIELD_TYPES.includes(field.type)) return null;
+  if (!field || !INDEX_FIELD_TYPES.includes(field.type)) return null;
+  if (pick === 'flagged' && field.indexed !== true) return null;
   return indexColumnOf(field) === null ? null : field;
 }
 
@@ -200,8 +226,44 @@ const literalOf = (o: Operand): string | number | null => {
   return typeof o.value === 'string' || typeof o.value === 'number' ? o.value : null;
 };
 
-/** An `eq` or `in` part with literal values on a flagged field, or null. */
-function lookupOf(type: RecordTypeDef, node: ExprNode): LookupStep | null {
+/** The field types a range may use: the index orders their values as filters compare them. */
+export const RANGE_FIELD_TYPES: readonly FieldTypeKey[] = ['number', 'date', 'dateTime'];
+
+const RANGE_OPS = ['lt', 'lte', 'gt', 'gte'] as const;
+type RangeOp = (typeof RANGE_OPS)[number];
+/** `value op field` read as `field flip(op) value`. */
+const FLIP: Record<RangeOp, RangeOp> = { lt: 'gt', lte: 'gte', gt: 'lt', gte: 'lte' };
+const isRangeOp = (op: string): op is RangeOp => (RANGE_OPS as readonly string[]).includes(op);
+
+/**
+ * A comparison `lt`, `lte`, `gt` or `gte` of a number, date or date-time field with a literal
+ * that fits it, read with the field on the left; or null. A literal that does not fit the field
+ * cannot reach the plan (the filter is refused before), and a null literal makes the part false:
+ * neither is a range.
+ */
+function rangePartOf(
+  type: RecordTypeDef,
+  node: ExprNode,
+  pick: FieldPick,
+): { field: FieldDef; bound: RangeBound } | null {
+  if (!isRangeOp(node.op)) return null;
+  const { left, right } = node as { op: RangeOp; left: Operand; right: Operand };
+  let ref: unknown;
+  let operand: Operand;
+  let op: RangeOp = node.op;
+  if ('field' in left && !('field' in right)) [ref, operand] = [left.field, right];
+  else if ('field' in right && !('field' in left)) {
+    [ref, operand, op] = [right.field, left, FLIP[node.op]];
+  } else return null;
+  const field = indexField(type, ref, pick);
+  if (!field || !RANGE_FIELD_TYPES.includes(field.type)) return null;
+  const value = literalOf(operand);
+  if (value === null || !fits(FIELD_TYPES[field.type].class, value)) return null;
+  return { field, bound: { op, value } };
+}
+
+/** An `eq` or `in` part with literal values on an index field, or null. */
+function lookupOf(type: RecordTypeDef, node: ExprNode, pick: FieldPick): LookupStep | null {
   let ref: unknown;
   let operands: Operand[];
   if (node.op === 'eq') {
@@ -215,7 +277,7 @@ function lookupOf(type: RecordTypeDef, node: ExprNode): LookupStep | null {
   } else {
     return null;
   }
-  const field = flaggedField(type, ref);
+  const field = indexField(type, ref, pick);
   if (!field) return null;
   const values = operands.map(literalOf);
   if (values.some((v) => v === null)) return null;
@@ -223,22 +285,50 @@ function lookupOf(type: RecordTypeDef, node: ExprNode): LookupStep | null {
     field,
     column: indexColumnOf(field) as IndexColumn,
     values: values as (string | number)[],
+    range: null,
   };
 }
 
-/** The lookup candidates in filter order: the top-level `and` parts, or the root. */
-function lookupsOf(type: RecordTypeDef, filter: Expr | null): LookupStep[] {
+/**
+ * The lookup candidates in filter order, from the top-level `and` parts (or the root): each `eq`
+ * or `in` part is one; the range parts on one field are one, at the place of the first of them.
+ */
+function lookupsOf(type: RecordTypeDef, filter: Expr | null, pick: FieldPick): LookupStep[] {
   const root = filter?.root;
   if (!root) return [];
   const parts = root.op === 'and' ? root.args : [root];
-  return parts.map((p) => lookupOf(type, p)).filter((p): p is LookupStep => p !== null);
+  const out: LookupStep[] = [];
+  const ranges = new Map<string, LookupStep>();
+  for (const part of parts) {
+    const lookup = lookupOf(type, part, pick);
+    if (lookup) {
+      out.push(lookup);
+      continue;
+    }
+    const range = rangePartOf(type, part, pick);
+    if (!range) continue;
+    const known = ranges.get(range.field.id);
+    if (known) {
+      known.range?.push(range.bound);
+      continue;
+    }
+    const step: LookupStep = {
+      field: range.field,
+      column: indexColumnOf(range.field) as IndexColumn,
+      values: null,
+      range: [range.bound],
+    };
+    ranges.set(range.field.id, step);
+    out.push(step);
+  }
+  return out;
 }
 
-/** The walk candidate: the first sort key, a flagged number, date or date-time field. */
-function walkOf(type: RecordTypeDef, query: IndexPlanQuery): WalkStep | null {
+/** The walk candidate: the first sort key, an index field of type number, date or date-time. */
+function walkOf(type: RecordTypeDef, query: IndexPlanQuery, pick: FieldPick): WalkStep | null {
   const first = query.sort[0];
   if (!first || query.cursorEmpty) return null;
-  const field = flaggedField(type, first.field);
+  const field = indexField(type, first.field, pick);
   if (!field || !WALK_FIELD_TYPES.includes(field.type)) return null;
   return { field, column: indexColumnOf(field) as IndexColumn, dir: first.dir };
 }
@@ -252,8 +342,27 @@ export function indexFieldsOf(view: SchemaView, query: IndexPlanQuery): string[]
   if (recordIndexOff()) return [];
   const type = view.types.find((t) => t.id === query.typeId);
   if (!type) return [];
-  const ids = lookupsOf(type, query.filter).map((l) => l.field.id);
-  const walk = walkOf(type, query);
+  const ids = lookupsOf(type, query.filter, 'flagged').map((l) => l.field.id);
+  const walk = walkOf(type, query, 'flagged');
+  if (walk) ids.push(walk.field.id);
+  return [...new Set(ids)];
+}
+
+/**
+ * The fields of a `list` query whose ready index would let the plan of `planList` find its page
+ * through the index (`lookup` or `walk`) instead of the scan (design part-02 2.18): the custom
+ * fields of a type the index keeps that a top-level `eq`, `in` or range part of the filter
+ * compares with literals, and the first sort key when it is a number, date or date-time field, in
+ * that order and each once. Whether a field is flagged or ready does not matter here. Never a
+ * system field, a long-text field or a field that is not in `view`; the query is the one
+ * `access.resolve` accepted, so every field it names is one the caller can see. Pure: it reads no
+ * database and ignores `RECORD_INDEX`.
+ */
+export function suggestIndex(view: SchemaView, query: IndexPlanQuery): string[] {
+  const type = view.types.find((t) => t.id === query.typeId);
+  if (!type) return [];
+  const ids = lookupsOf(type, query.filter, 'any').map((l) => l.field.id);
+  const walk = walkOf(type, query, 'any');
   if (walk) ids.push(walk.field.id);
   return [...new Set(ids)];
 }
@@ -270,8 +379,9 @@ export function planList(
   if (recordIndexOff()) return SCAN;
   const type = view.types.find((t) => t.id === query.typeId);
   if (!type) return SCAN;
-  const lookup = lookupsOf(type, query.filter).find((l) => query.ready.has(l.field.id)) ?? null;
-  const candidate = walkOf(type, query);
+  const lookup =
+    lookupsOf(type, query.filter, 'flagged').find((l) => query.ready.has(l.field.id)) ?? null;
+  const candidate = walkOf(type, query, 'flagged');
   const walk = candidate && query.ready.has(candidate.field.id) ? candidate : null;
   return { plan: lookup ? 'lookup' : walk ? 'walk' : 'scan', lookup, walk };
 }
@@ -335,9 +445,15 @@ function entriesOf(
   );
 }
 
+/** The SQL op of a range bound. */
+const RANGE_SQL: Record<RangeOp, string> = { lt: '<', lte: '<=', gt: '>', gte: '>=' };
+
 /**
- * The lookup as one statement: a probe of at most `lookupMax + 1` entries holding the values;
- * `plan_entries` is its size, and the rows are read only when it is at most `lookupMax`.
+ * The lookup as one statement: a probe of at most `lookupMax + 1` entries holding the values (for
+ * a text field the entries equal to the first `TEXT_ENTRY_LENGTH` characters of a value, as its
+ * entries hold them; `=` on `v_text collate "C"` is byte equality, like `=` of the filter), or
+ * within the range; `plan_entries` is its size, and the rows are read only when it is at most
+ * `lookupMax`. The rows are read with the full filter, so a shortened entry cannot add a row.
  */
 export function lookupStatement(
   base: AttemptBase,
@@ -347,14 +463,26 @@ export function lookupStatement(
   const params = [...base.params];
   const add = adder(params);
   const column = `i.${step.column}`;
+  const cast = COLUMN_CAST[step.column];
   const entries = entriesOf(base, step.field, step.column, add);
-  const values = add(JSON.stringify(step.values), 'jsonb');
+  let match: string;
+  if (step.range) {
+    match = step.range
+      .map((b) => `${column} ${RANGE_SQL[b.op]} ${add(b.value, cast)}`)
+      .join(' and ');
+  } else {
+    const values = add(JSON.stringify(step.values ?? []), 'jsonb');
+    const element = isTextIndexField(step.field)
+      ? `left(v::text, ${TEXT_ENTRY_LENGTH})`
+      : `v::${cast}`;
+    match = `${column} = any(array(select ${element} from jsonb_array_elements_text(${values}) as e(v)))`;
+  }
   const probeSize = add(lookupMax + 1, 'int');
   const index = indexTableOf();
   const text =
     `with plan_probe as materialized (` +
     `select i.record_id from ${index} i where ${entries}` +
-    ` and ${column} = any(array(select jsonb_array_elements_text(${values})::${COLUMN_CAST[step.column]}))` +
+    ` and ${match}` +
     ` limit ${probeSize}), ` +
     `plan_state as (select count(*)::int as plan_entries from plan_probe) ` +
     `select plan_state.plan_entries, x.* from plan_state left join (` +

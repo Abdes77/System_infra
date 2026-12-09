@@ -177,7 +177,7 @@ describe('the fill on json storage', () => {
   let tenant: TestTenant;
   let db: TenantDb;
   const base = sampleType('json');
-  const type = flaggedType(base, ['number', 'text', 'money']);
+  const type = flaggedType(base, ['number', 'long_text', 'money']);
   const view = viewOf(type);
   let ids: string[] = [];
   let live: string[] = [];
@@ -222,7 +222,7 @@ describe('the fill on json storage', () => {
         `select count(*)::text as n from tenant.audit_log where action = 'record_index.fields'`,
       );
     const added = await ensureRecordIndexFields(db, view);
-    // `text` and `money` are flagged but of types the index does not keep.
+    // `long_text` and `money` are flagged but of types the index does not keep.
     expect(added).toEqual([{ typeId: base.id, fieldId: idOf(base, 'number') }]);
     const state = await stateOf(tenant.tenantId, base);
     expect([...state.keys()]).toEqual(['number']);
@@ -393,7 +393,7 @@ describe('the fill on json storage', () => {
     await ensureRecordIndexFields(db, viewOf(flaggedType(base, ['user'])));
     const retyped = viewOf({
       ...base,
-      fields: base.fields.map((f) => (f.key === 'user' ? { ...f, type: 'text' as const } : f)),
+      fields: base.fields.map((f) => (f.key === 'user' ? { ...f, type: 'longText' as const } : f)),
     });
     expect(await fillRecordIndex(db, retyped, unlimited, { now: later })).toMatchObject({
       pages: 0,
@@ -482,4 +482,56 @@ describe.each(STORAGES)('the fill on %s storage, with writes at the same time', 
       await freshOf(tenant.tenantId, base, 'number'),
     );
   }, 120_000);
+});
+
+// Step T02BS12 (design part-02 2.18): text, email, phone and URL fields need nothing new in the
+// fill. A text field flagged before the index kept its type has no state row; pass 1 gives it one
+// and pass 2 fills it, each entry the first 200 characters of the value.
+describe.each(STORAGES)('the fill of text fields on %s storage', (storage) => {
+  let tenant: TestTenant;
+  let db: TenantDb;
+  const base = sampleType(storage);
+  const TEXT_KEYS = ['text', 'email', 'phone', 'url'];
+  const view = viewOf(flaggedType(base, TEXT_KEYS));
+  const prefix = 'p'.repeat(200);
+
+  beforeAll(async () => {
+    tenant = await createTestTenant();
+    db = getTenantDb(tenant.tenantId);
+  });
+  afterAll(async () => {
+    await purgeTenant(tenant.tenantId);
+  });
+
+  it('pass 1 gives each its state row, pass 2 fills it with the first 200 characters', async () => {
+    const ids = await insertMany(db, base, 120, (i) => ({
+      values: {
+        ...(i % 6 === 0 ? {} : { text: i % 3 === 0 ? `${prefix}${i}` : `word ${i % 9}` }),
+        ...(i % 4 === 0
+          ? {}
+          : { email: `${'e'.repeat(i % 2 === 0 ? 230 : 3)}${i % 5}@example.test` }),
+        ...(i % 5 === 0 ? {} : { phone: `+4930${1000 + (i % 11)}` }),
+        ...(i % 7 === 0 ? {} : { url: `https://example.test/${'u'.repeat(240)}/${i % 4}` }),
+      },
+      deleted: i % 13 === 0,
+    }));
+    expect(ids).toHaveLength(120);
+    const added = await ensureRecordIndexFields(db, view);
+    expect(added.map((a) => a.fieldId).sort()).toEqual(TEXT_KEYS.map((k) => idOf(base, k)).sort());
+    const result = await fillRecordIndex(db, view, unlimited, { now: later });
+    expect(result).toMatchObject({ done: true, waiting: false });
+    expect([...result.ready].sort()).toEqual(TEXT_KEYS.map((k) => idOf(base, k)).sort());
+    const state = await stateOf(tenant.tenantId, base);
+    for (const key of TEXT_KEYS) {
+      expect(state.get(key)?.ready, key).toBe(true);
+      const got = await entriesOf(tenant.tenantId, base, key);
+      expect(got.size, key).toBeGreaterThan(50);
+      expect(got, key).toEqual(await freshOf(tenant.tenantId, base, key));
+      for (const v of got.values()) expect(v.length, key).toBeLessThanOrEqual(200);
+    }
+    const texts = [...(await entriesOf(tenant.tenantId, base, 'text')).values()];
+    expect(texts.filter((v) => v === prefix).length).toBeGreaterThan(5);
+    const urls = [...(await entriesOf(tenant.tenantId, base, 'url')).values()];
+    expect(new Set(urls).size).toBe(1);
+  });
 });

@@ -7,8 +7,10 @@
 // The frozen read cases of `store-cases.json` agree too; under `pnpm test:contract:indexed`
 // their entries come from `insertRawRecord` itself (records.md, Deviations §7.2).
 //
-// Step T01BS04 writes this file before the planner exists (step T01BS05); T01BS05 and later
-// steps must pass it without editing it.
+// Step T01BS04 writes this file before the planner exists (step T01BS05). Step T02BS12 (design
+// part-02 2.18) extends the comparison to ranges (each operator, several parts on one field, open
+// and closed ends, ranges under and over `lookupMax`) and to `eq` and `in` on text, email, phone
+// and URL fields, whose entries hold the first 200 characters of a value.
 import { commitChange, getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
@@ -815,6 +817,113 @@ describe.each(STORAGES)('plans agree on a seeded %s type', (storage) => {
   );
 
   it(
+    'ranges agree: a lookup under lookupMax, the walk or the scan over it',
+    async () => {
+      const cmp = (key: string, op: string, value: unknown): ExprNode =>
+        ({ op, left: { field: f(key) }, right: { value } }) as ExprNode;
+      const and = (...args: ExprNode[]): ExprNode => ({ op: 'and', args });
+      const time = (minutes: number) => new Date(BASE_TIME + minutes * 60_000).toISOString();
+      // Every operator at a value records hold (the edge of `gt` against `gte`, `lt` against
+      // `lte`) and at one they do not; open ends (one part) and closed ones (two or three parts
+      // on one field), an empty range, the literal on the left, and a range after an `eq`.
+      const ranges: [string, ExprNode][] = [];
+      for (const op of ['gt', 'gte', 'lt', 'lte']) {
+        ranges.push([`number ${op} 30`, cmp('number', op, 30)]);
+        ranges.push([`number ${op} -2.5`, cmp('number', op, -2.5)]);
+        ranges.push([`date ${op} ${DATES[9]}`, cmp('date', op, DATES[9])]);
+        ranges.push([`date_time ${op} 40 minutes`, cmp('date_time', op, time(40))]);
+      }
+      ranges.push(
+        ['number from 3 to 6', and(cmp('number', 'gte', 3), cmp('number', 'lte', 6))],
+        ['number between 3 and 6', and(cmp('number', 'gt', 3), cmp('number', 'lt', 6))],
+        [
+          'number in three parts',
+          and(cmp('number', 'gt', 0), cmp('number', 'lt', 20), cmp('number', 'lte', 4)),
+        ],
+        ['number empty range', and(cmp('number', 'gt', 10), cmp('number', 'lt', 5))],
+        ['number one value', and(cmp('number', 'gte', 7), cmp('number', 'lte', 7))],
+        [
+          'date range',
+          and(
+            cmp('date', 'gt', DATES[2]),
+            cmp('date', 'lte', DATES[5]),
+            cmp('boolean', 'eq', true),
+          ),
+        ],
+        [
+          'date_time range',
+          and(cmp('date_time', 'gte', time(100)), cmp('date_time', 'lt', time(160))),
+        ],
+        [
+          'literal on the left',
+          { op: 'lte', left: { value: 12 }, right: { field: f('number') } } as ExprNode,
+        ],
+        [
+          'two fields',
+          and(cmp('date', 'gte', DATES[6]), cmp('number', 'lt', 0), cmp('date', 'lt', DATES[8])),
+        ],
+        [
+          'eq first, then a range',
+          and(cmp('choice', 'eq', 'todo'), cmp('number', 'gte', 20), cmp('number', 'lt', 25)),
+        ],
+        [
+          'a range in an or',
+          { op: 'or', args: [cmp('number', 'lt', -3), cmp('number', 'gt', 33)] },
+        ],
+      );
+      const sorts: (Sort[] | undefined)[] = [
+        undefined,
+        [{ field: f('number'), dir: 'asc' }],
+        [{ field: f('date_time'), dir: 'desc' }],
+        [{ field: f('text'), dir: 'asc' }],
+        [
+          { field: f('date'), dir: 'desc' },
+          { field: f('number'), dir: 'asc' },
+        ],
+      ];
+      let total = { ...ZERO };
+      for (const [n, [label, root]] of ranges.entries()) {
+        for (const limits of [DEFAULTS, n % 2 === 0 ? SMALL : TINY]) {
+          const sort = sorts[n % sorts.length];
+          const query = q({ filter: { v: 1, root }, ...(sort ? { sort } : {}), limit: 25 });
+          const { counts } = await agree(storeOf(view), query, label, 2, limits);
+          total = addCounts(total, ZERO, counts);
+        }
+      }
+      for (const [n, [label, root]] of ranges.entries()) {
+        if (n % 3 !== 0) continue;
+        const query = q({ filter: { v: 1, root }, limit: 7 });
+        await agree(storeOf(view, restricted), query, `${label}, restricted`, 3, SMALL);
+      }
+      expect(total.lookup, 'ranges answered by a lookup').toBeGreaterThan(0);
+      expect(total.walk1 + total.walk2 + total.scan, 'ranges over lookupMax').toBeGreaterThan(0);
+
+      // About 210 entries from 3 to 6: a lookup at the defaults, not with `lookupMax` 50.
+      const closed = q({
+        filter: { v: 1, root: and(cmp('number', 'gte', 3), cmp('number', 'lte', 6)) },
+        limit: 40,
+      });
+      const under = await agree(storeOf(view), closed, 'closed range, under lookupMax', 3);
+      expect(under.counts.lookup, 'closed range under lookupMax').toBe(3);
+      const over = await agree(storeOf(view), closed, 'closed range, over lookupMax', 3, TINY);
+      expect(over.counts.lookup, 'closed range over lookupMax').toBe(0);
+      expect(over.counts.scan, 'closed range over lookupMax').toBe(3);
+      // An open range over most of the records: over the lowered `lookupMax`, then the walk.
+      const open = q({
+        filter: { v: 1, root: cmp('date_time', 'gte', time(30)) },
+        sort: [{ field: f('number'), dir: 'desc' }],
+        limit: 20,
+      });
+      const walked = await agree(storeOf(view), open, 'open range, then the walk', 3, MID);
+      expect(walked.counts.lookup, 'open range over lookupMax').toBe(0);
+      expect(walked.counts.walk1 + walked.counts.walk2, 'open range, walk').toBe(3);
+      const looked = await agree(storeOf(view), open, 'open range, defaults', 3);
+      expect(looked.counts.lookup, 'open range under the default lookupMax').toBe(3);
+    },
+    LONG,
+  );
+
+  it(
     'a field un-flagged and flagged again keeps right entries',
     async () => {
       const unflagged = viewWith(
@@ -887,6 +996,188 @@ describe.each(STORAGES)('plans agree on a seeded %s type', (storage) => {
       for (const c of dateCases()) {
         await agree(storeOf(view, restricted), q(c), 'flagged again, restricted', 4, TINY);
       }
+    },
+    LONG,
+  );
+});
+
+// ---------- text, email, phone and URL ----------
+
+/** The text fields the index keeps (design part-02 2.18): their entries hold 200 characters. */
+const TEXT_KEYS = ['text', 'email', 'phone', 'url'];
+const TEXT_COUNT = 1500;
+/** Exactly 200 characters, with characters of two bytes, so a byte cut would differ. */
+const P = `${'Ärger '.repeat(33)}ab`;
+const URL_HEAD = `https://example.test/${'u'.repeat(179)}`;
+const MAIL_HEAD = 'm'.repeat(200);
+const TEXTS = [
+  'alpha',
+  'Alpha',
+  'Ärger',
+  'beta',
+  `${P}one`,
+  `${P}two`,
+  `${P}three`,
+  P,
+  P.slice(0, 199),
+  `${P.slice(0, 199)}x`,
+  '',
+];
+const EMAILS = ['a@example.test', `${MAIL_HEAD}1@example.test`, `${MAIL_HEAD}2@example.test`];
+const PHONES = ['+4930123', '+4930124', '004930123', '+4930123456789'];
+const URLS = ['https://example.test', `${URL_HEAD}/one`, `${URL_HEAD}/two`, URL_HEAD];
+
+/** TEXT_COUNT records; about one in six without a value per field; `''` only in raw rows. */
+function textSpecs(): Spec[] {
+  const rnd = prng(SEED + 7);
+  return Array.from({ length: TEXT_COUNT }, (): Spec => {
+    const values: Record<string, unknown> = {
+      text: maybe(rnd, 0.15, () => pick(rnd, TEXTS)),
+      email: maybe(rnd, 0.15, () => pick(rnd, EMAILS)),
+      phone: maybe(rnd, 0.15, () => pick(rnd, PHONES)),
+      url: maybe(rnd, 0.15, () => pick(rnd, URLS)),
+      number: maybe(rnd, 0.1, () => Math.floor(rnd() * 30)),
+      date_time: new Date(BASE_TIME + Math.floor(rnd() * 500) * 60_000).toISOString(),
+    };
+    for (const k of Object.keys(values)) if (values[k] === undefined) delete values[k];
+    return { deleted: rnd() < 0.05, ownerId: rnd() < 0.5 ? USER : OTHER, values };
+  });
+}
+
+describe.each(STORAGES)('text lookups agree on a seeded %s type', (storage) => {
+  let tenant: TestTenant;
+  let db: TenantDb;
+  const type = sampleOf(storage);
+  const f = (key: string) => fieldOf(type, key).id;
+  const view = viewWith(type.id, [...TEXT_KEYS, 'number', 'date_time']);
+  const store = (): RecordStore =>
+    createRecordStore({
+      db,
+      schema: view,
+      policy: systemPolicy(),
+      actor: { userId: USER, staffId: null, requestId: 'test.index-plan.text' },
+      now: () => NOW,
+    });
+  const q = (query: Omit<ListQuery, 'typeId'>): ListQuery => ({ typeId: type.id, ...query });
+
+  beforeAll(async () => {
+    tenant = await createTestTenant();
+    db = getTenantDb(tenant.tenantId);
+    await seedRecords(db, type, textSpecs());
+    const table = await tableIn(db, type);
+    await rawWrite(
+      db,
+      indexStatements(tenant.tenantId, type, table, [...TEXT_KEYS, 'number'], true),
+    );
+    await analyze();
+  }, 30_000);
+  afterAll(async () => {
+    await purgeTenant(tenant.tenantId);
+  });
+
+  it('entries hold the first 200 characters, values sharing them share one entry', async () => {
+    const rows = await read<{ v: string; n: number }>(
+      tenant.tenantId,
+      `select v_text as v, count(*)::int as n from ${testIndexTable()}
+        where type_id = $1 and field_id = $2 group by v_text`,
+      [type.id, f('text')],
+    );
+    const values = rows.map((r) => r.v);
+    expect(values).toContain(P);
+    expect(values).toContain(P.slice(0, 199));
+    expect(values).toContain('');
+    expect(values.every((v) => [...v].length <= 200)).toBe(true);
+    // `P` itself and the three longer values share the entry `P`.
+    expect(rows.find((r) => r.v === P)?.n).toBeGreaterThan(300);
+  });
+
+  it(
+    'eq and in on text, email, phone and URL return the rows of RECORD_INDEX=off',
+    async () => {
+      const eq = (key: string, value: string): ExprNode => ({
+        op: 'eq',
+        left: { field: f(key) },
+        right: { value },
+      });
+      const isIn = (key: string, values: string[]): ExprNode => ({
+        op: 'in',
+        left: { field: f(key) },
+        right: values.map((value) => ({ value })),
+      });
+      const filters: [string, ExprNode][] = [
+        ...TEXTS.map((v, i): [string, ExprNode] => [`text eq #${i}`, eq('text', v)]),
+        ['text eq a value sharing 200 characters', eq('text', `${P}four`)],
+        ['text eq the upper case', eq('text', 'ALPHA')],
+        ['text eq a trailing space', eq('text', 'alpha ')],
+        ['text in long values', isIn('text', [`${P}one`, `${P}three`])],
+        ['text in mixed values', isIn('text', ['alpha', P.slice(0, 199), `${P}none`, ''])],
+        [
+          'text eq, literal on the left',
+          { op: 'eq', left: { value: `${P}two` }, right: { field: f('text') } },
+        ],
+        ...EMAILS.map((v, i): [string, ExprNode] => [`email eq #${i}`, eq('email', v)]),
+        ['email eq a value sharing 200 characters', eq('email', `${MAIL_HEAD}3@example.test`)],
+        ['email in', isIn('email', [EMAILS[1] as string, 'a@example.test'])],
+        ...PHONES.map((v, i): [string, ExprNode] => [`phone eq #${i}`, eq('phone', v)]),
+        ['phone in', isIn('phone', ['+4930123', '+4930999'])],
+        ...URLS.map((v, i): [string, ExprNode] => [`url eq #${i}`, eq('url', v)]),
+        ['url eq a value sharing 200 characters', eq('url', `${URL_HEAD}/three`)],
+        ['url in', isIn('url', [`${URL_HEAD}/two`, URL_HEAD])],
+        [
+          'text and a number range',
+          {
+            op: 'and',
+            args: [
+              eq('text', `${P}one`),
+              { op: 'gte', left: { field: f('number') }, right: { value: 10 } },
+            ],
+          },
+        ],
+        [
+          'text in an or',
+          { op: 'or', args: [eq('text', `${P}one`), eq('email', 'a@example.test')] },
+        ],
+      ];
+      const sorts: (Sort[] | undefined)[] = [
+        undefined,
+        [{ field: f('text'), dir: 'asc' }],
+        [{ field: f('email'), dir: 'desc' }],
+        [{ field: f('number'), dir: 'asc' }],
+        [
+          { field: f('url'), dir: 'asc' },
+          { field: f('date_time'), dir: 'desc' },
+        ],
+      ];
+      let total = { ...ZERO };
+      for (const [n, [label, root]] of filters.entries()) {
+        for (const limits of [DEFAULTS, TINY]) {
+          const sort = sorts[n % sorts.length];
+          const query = q({ filter: { v: 1, root }, ...(sort ? { sort } : {}), limit: 40 });
+          const { counts } = await agree(store(), query, label, 2, limits);
+          total = addCounts(total, ZERO, counts);
+        }
+      }
+      expect(total.lookup, 'text lookups').toBeGreaterThan(0);
+      expect(total.scan, 'text lookups over lookupMax').toBeGreaterThan(0);
+
+      // A long value: a lookup over the entries of its first 200 characters (more than 50).
+      const long = q({ filter: { v: 1, root: eq('text', `${P}one`) }, limit: 30 });
+      const under = await agree(store(), long, 'long text, defaults', 3);
+      expect(under.counts.lookup, 'long text lookup').toBe(under.pages.length);
+      const over = await agree(store(), long, 'long text, over lookupMax', 3, TINY);
+      expect(over.counts.lookup, 'long text over lookupMax').toBe(0);
+      // Each page holds only the value asked for, never another with the same first characters.
+      for (const page of under.pages) {
+        for (const row of page.rows) expect(row.values[f('text')]).toBe(`${P}one`);
+      }
+      // Text is never walked: a sort by a ready text field alone is the scan.
+      const sorted = await agree(
+        store(),
+        q({ sort: [{ field: f('text'), dir: 'asc' }], limit: 20 }),
+        'text sort',
+        2,
+      );
+      expect(sorted.counts).toEqual({ ...ZERO, scan: 2 });
     },
     LONG,
   );
@@ -1029,6 +1320,7 @@ describe.each(STORAGES)('insertRawRecord with SAMPLE_FORCE_INDEXED=1 on %s stora
     };
     const row = await insertRawRecord(db, type.id, valuesById(type, values));
     const want = [
+      [idIn(type, 'text'), 'x'],
       [idIn(type, 'number'), '12.5'],
       [idIn(type, 'date'), '2026-03-04'],
       [idIn(type, 'choice'), 'doing'],

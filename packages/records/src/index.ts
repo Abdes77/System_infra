@@ -22,6 +22,7 @@ export {
   planList,
   recordIndexOff,
   resetIndexPlanCounts,
+  suggestIndex,
 } from './store/index-plan.ts';
 export {
   matchesQuery,

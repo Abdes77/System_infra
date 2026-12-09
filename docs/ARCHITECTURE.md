@@ -2480,3 +2480,26 @@ and `templates`. Allowed: `packages/records/src/`, `packages/db/src/records-spli
 `<path>:<line>: names <table> outside the record seam (use tableOf / indexTableOf of
 @erp/records)`. Six fixtures under `tools/checks/fixtures/record-tables/` each fail with exactly
 the line of their `expect.txt`.
+
+### 10. Ranges and text in the record index
+
+Design part-02 2.18; it extends "Record index (track T01B)" above.
+
+- Text. `text`, `email`, `phone` and `url` fields are kept too (`INDEX_FIELD_TYPES`), in
+  `v_text`; their entry is `left(<fieldSql>, 200)` (`indexValueSql`, so the write path, the fill
+  and the perf seed hold the same). They serve `eq` and `in` only: the lookup takes the entries
+  equal to the first 200 characters of each value (`=` on `v_text collate "C"` is byte equality,
+  like the filter's `=`), and the full filter then runs on the rows, so values that share their
+  first 200 characters never add a row. Text never walks (`WALK_FIELD_TYPES` is unchanged): the
+  store sorts text by an ICU collation and the index by bytes.
+- Ranges. A top-level `and` part (or the root) that compares a ready number, date or date-time
+  field with a literal (`lt`, `lte`, `gt`, `gte`, the literal on either side) is a range; every
+  such part on one field is one range, at the place of its first part. It is a lookup like `eq`
+  and `in`: one statement whose probe counts at most `lookupMax + 1` entries within every bound,
+  and the rows are read only when there are at most `lookupMax` (20,000); otherwise the walk, then
+  the scan. Counted as `lookup`.
+- `suggestIndex(view, query)` (`@erp/records`, `index-plan.ts`) lists the custom fields of a list
+  query whose ready index would let the plan use the index: those of a top-level `eq`, `in` or
+  range part of an index type, then a first sort key of a walk type. It ignores flags, readiness
+  and `RECORD_INDEX`, and names no system field, no long-text field and no field outside the view.
+  The guard of design part-02 2.17 is its user.

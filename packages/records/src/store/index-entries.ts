@@ -24,6 +24,10 @@ const COLUMN_OF: Partial<Record<FieldTypeKey, IndexColumn>> = {
   choice: 'v_text',
   reference: 'v_id',
   user: 'v_id',
+  text: 'v_text',
+  email: 'v_text',
+  phone: 'v_text',
+  url: 'v_text',
 };
 
 /** The field types the index keeps; for every other type the `indexed` flag has no effect. */
@@ -34,7 +38,26 @@ export const INDEX_FIELD_TYPES: readonly FieldTypeKey[] = [
   'choice',
   'reference',
   'user',
+  'text',
+  'email',
+  'phone',
+  'url',
 ];
+
+/**
+ * The text types the index keeps (design part-02 2.18). Their entry is the first
+ * `TEXT_ENTRY_LENGTH` characters of the value: it serves `eq` and `in` only (a lookup takes the
+ * entries equal to the first characters of each value, and the full filter runs on the rows), and
+ * never sorting, because the store sorts text by an ICU collation and `v_text` sorts by bytes.
+ */
+export const TEXT_INDEX_TYPES: readonly FieldTypeKey[] = ['text', 'email', 'phone', 'url'];
+
+/** The characters of a text value its entry keeps. */
+export const TEXT_ENTRY_LENGTH = 200;
+
+/** True for a field whose entry is the shortened text of `TEXT_INDEX_TYPES`. */
+export const isTextIndexField = (field: Pick<FieldDef, 'type'>): boolean =>
+  TEXT_INDEX_TYPES.includes(field.type);
 
 /** The SQL type of each value column, for the typed nulls of the other columns. */
 export const COLUMN_CAST: Record<IndexColumn, string> = {
@@ -52,13 +75,14 @@ export function indexColumnOf(field: Pick<FieldDef, 'type'>): IndexColumn | null
 }
 
 /**
- * The value of the field over the row alias `r`, as filters and sorting read it (`fieldSql`). Only
- * for a field of `INDEX_FIELD_TYPES`.
+ * The value of the field over the row alias `r`, as filters and sorting read it (`fieldSql`); for
+ * a text type its first `TEXT_ENTRY_LENGTH` characters. Only for a field of `INDEX_FIELD_TYPES`.
  */
 export function indexValueSql(type: RecordTypeDef, field: FieldDef): string {
   const column = indexColumnOf(field);
   if (column === null) throw new Error(`field ${field.key} has a type the index does not keep`);
-  return `(${fieldSql(type, field.id).sql})::${COLUMN_CAST[column]}`;
+  const value = `(${fieldSql(type, field.id).sql})::${COLUMN_CAST[column]}`;
+  return isTextIndexField(field) ? `left(${value}, ${TEXT_ENTRY_LENGTH})` : value;
 }
 
 /**

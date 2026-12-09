@@ -29,7 +29,10 @@ const AMOUNT = cid(0x202);
 const STAGE = cid(0x203);
 const NOTE = cid(0x204);
 
-/** A tenant configuration of its own: one type, `x_amount` and `x_stage` flagged `indexed`. */
+/**
+ * A tenant configuration of its own: one type, `x_amount`, `x_stage` and `x_note` flagged
+ * `indexed`; `x_note` is long text, a type the index does not keep.
+ */
 function docWith(indexed: boolean): ConfigDoc {
   const field = (id: string, key: string, type: string, order: number, more = {}) => ({
     id,
@@ -63,7 +66,7 @@ function docWith(indexed: boolean): ConfigDoc {
           { id: 'won', label: { en: 'Won' } },
         ],
       }),
-      field(NOTE, 'x_note', 'text', 40, flag),
+      field(NOTE, 'x_note', 'longText', 40, flag),
     ],
   } as unknown as ConfigDoc;
 }

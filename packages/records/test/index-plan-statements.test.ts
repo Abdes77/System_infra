@@ -359,6 +359,14 @@ describe.each(STORAGES)('the statements of list on %s storage', (storage) => {
     v: 1 as const,
     root: { op: 'eq' as const, left: { field: f(key) }, right: { value } },
   });
+  /**
+   * A filter on `text` the index cannot serve: `text` is kept by the index since T02BS12, so an
+   * `eq` on it would be a lookup; `startsWith` matches the same records here.
+   */
+  const starts = (key: string, value: string) => ({
+    v: 1 as const,
+    root: { op: 'startsWith' as const, left: { field: f(key) }, right: { value } },
+  });
 
   it('with RECORD_INDEX=off or no usable field: the settings and the scan, no state row read', async () => {
     const offQuery = q({
@@ -453,7 +461,7 @@ describe.each(STORAGES)('the statements of list on %s storage', (storage) => {
   it('a walk at the second size sends two attempts', async () => {
     const c = await call(
       q({
-        filter: eq('text', 'tenth'),
+        filter: starts('text', 'tenth'),
         sort: [{ field: f('date_time'), dir: 'asc' }],
         limit: 5,
       }),
@@ -468,7 +476,11 @@ describe.each(STORAGES)('the statements of list on %s storage', (storage) => {
 
   it('a walk that falls back: the attempts, then the scan', async () => {
     const tooFew = await call(
-      q({ filter: eq('text', 'rare'), sort: [{ field: f('date_time'), dir: 'asc' }], limit: 5 }),
+      q({
+        filter: starts('text', 'rare'),
+        sort: [{ field: f('date_time'), dir: 'asc' }],
+        limit: 5,
+      }),
       { walkSizes: [10, 20] },
     );
     expect(tooFew.kinds).toEqual(['settings', 'state', 'walk', 'walk', 'scan']);
@@ -484,12 +496,101 @@ describe.each(STORAGES)('the statements of list on %s storage', (storage) => {
     expectAttempts(spread);
 
     const notFilled = await call(
-      q({ filter: eq('text', 'tenth'), sort: [{ field: f('number'), dir: 'asc' }], limit: 50 }),
+      q({ filter: starts('text', 'tenth'), sort: [{ field: f('number'), dir: 'asc' }], limit: 50 }),
       { walkSizes: [1000, 2000] },
     );
     expect(notFilled.kinds).toEqual(['settings', 'state', 'walk', 'scan']);
     expect(notFilled.counts).toEqual({ scan: 1, walkNotFilled: 1 });
     expectAttempts(notFilled);
+  });
+
+  it('a range is a lookup of one statement over the range of the entries', async () => {
+    const range = (key: string, parts: [string, string | number][]) => ({
+      v: 1 as const,
+      root: {
+        op: 'and' as const,
+        args: parts.map(([op, value]) => ({
+          op: op as 'gt',
+          left: { field: f(key) },
+          right: { value },
+        })),
+      },
+    });
+    const c = await call(
+      q({
+        filter: range('number', [
+          ['gte', 3],
+          ['lt', 6],
+        ]),
+        sort: [{ field: f('text'), dir: 'asc' }],
+        limit: 10,
+      }),
+      { lookupMax: 1000 },
+    );
+    expect(c.kinds).toEqual(['settings', 'state', 'lookup']);
+    expect(c.counts).toEqual({ lookup: 1 });
+    expect(c.result.rows).toHaveLength(10);
+    expectAttempts(c);
+    const probe = c.sent[2] as Sent;
+    expect(probe.text).toMatch(/i\.v_num >= \$\d+::numeric and i\.v_num < \$\d+::numeric limit/);
+    expect(await indexesOf(tenant.tenantId, probe)).toContain('record_index_v_num_idx');
+
+    // A date range with the literal on the left (`'2026-03-05' <= date`), open at the top.
+    const dates = await call(
+      q({
+        filter: {
+          v: 1,
+          root: { op: 'lte', left: { value: '2026-03-05' }, right: { field: f('date') } },
+        },
+        limit: 5,
+      }),
+      { lookupMax: 1000 },
+    );
+    expect(dates.kinds).toEqual(['settings', 'state', 'lookup']);
+    expect((dates.sent[2] as Sent).text).toMatch(/i\.v_date >= \$\d+::date limit/);
+    expectAttempts(dates);
+
+    // More entries in the range than `lookupMax`: the walk, then nothing else.
+    const wide = await call(
+      q({
+        filter: range('date_time', [['gt', '2026-01-01T00:10:00.000Z']]),
+        sort: [{ field: f('number'), dir: 'asc' }],
+        limit: 5,
+      }),
+      { lookupMax: 20, walkSizes: [40, 200] },
+    );
+    expect(wide.kinds).toEqual(['settings', 'state', 'lookup', 'walk']);
+    expect(wide.counts).toEqual({ walk1: 1 });
+    expectAttempts(wide);
+  });
+
+  it('a text lookup compares the first 200 characters, and text never walks', async () => {
+    const c = await call(
+      q({
+        filter: {
+          v: 1,
+          root: {
+            op: 'in',
+            left: { field: f('text') },
+            right: [{ value: 'rare' }, { value: `${'r'.repeat(200)}tail` }],
+          },
+        },
+        sort: [{ field: f('date'), dir: 'asc' }],
+        limit: 3,
+      }),
+      { lookupMax: 1000 },
+    );
+    expect(c.kinds).toEqual(['settings', 'state', 'lookup']);
+    expect(c.counts).toEqual({ lookup: 1 });
+    expect(c.result.rows.length).toBeGreaterThan(0);
+    expectAttempts(c);
+    expect((c.sent[2] as Sent).text).toContain('i.v_text = any(array(select left(v::text, 200)');
+    expect(await indexesOf(tenant.tenantId, c.sent[2] as Sent)).toContain(
+      'record_index_v_text_idx',
+    );
+    // Sorting by a ready text field is the scan.
+    const sorted = await call(q({ sort: [{ field: f('text'), dir: 'desc' }], limit: 5 }), {});
+    expect(sorted.kinds).toEqual(['settings', 'scan']);
   });
 
   it('a field without a ready state row is not used', async () => {
