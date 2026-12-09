@@ -120,7 +120,10 @@ function build(deps: StaffAuthDeps) {
   const sendCode =
     deps.sendCode ??
     (async ({ email, code }: { email: string; code: string }) =>
-      sendEmail(await signInCodeMessage(email, { code, minutes: STAFF_CODE_SECONDS / 60 })));
+      sendEmail({
+        ...(await signInCodeMessage(email, { code, minutes: STAFF_CODE_SECONDS / 60 })),
+        platform: true,
+      }));
 
   // The staff tables, and the counts of the rate limits in staff.verification (F-03).
   const db = authDb('admin');

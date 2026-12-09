@@ -135,8 +135,9 @@ describe('the tenant picker and the hand-off', () => {
     const token = randomBytes(32).toString('hex');
     await withConn('migrator', 'platform', (conn) =>
       conn.query(
-        `insert into platform.handoffs (id, token_hash, kind, user_id, tenant_id, staff_id, expires_at)
-         values ($1, $2, 'support', $3, $4, $5, now() + interval '60 seconds')`,
+        `insert into platform.handoffs
+           (id, token_hash, kind, user_id, tenant_id, staff_id, staff_name, expires_at)
+         values ($1, $2, 'support', $3, $4, $5, 'Test staff', now() + interval '60 seconds')`,
         [newId(), sha256(token), onApp.userId, a.tenantId, newId()],
       ),
     );

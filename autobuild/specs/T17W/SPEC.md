@@ -32,8 +32,7 @@ that did not match its order.
   feature `purchasing.workflows` ("Workflows can place orders and post receipts and supplier invoices", in no
   plan); the runner choosing `placeOrder`, `postReceipt` or `postPurchaseInvoice` by the target's type, with
   the principal's store and actor, the stored version and the step run's command id; outcomes posted or
-  failed with `not_found`, `forbidden`, `wrong_type` or the validation code; a transient error throws; the
-  editor form.
+  failed with `not_found`, `forbidden`, `wrong_type` or the validation code; a transient error throws. (The editor form is deferred to UI_DEFERRED.md, owner 9 December 2026.)
 - **Q17.78 Template workflows.** `templates/crm/objects/purchasing_workflows.json` with "Approve and place
   order" and "Supplier invoice blocked" (design 4.10), both `enabled: false`, ids made once with `newId()`;
   the template sound and published by `pnpm seed:templates`.
@@ -73,6 +72,17 @@ None.
 
 - The step acts as the run's principal; the run needs the action `post` on the document's type (design D25).
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T17WS01 (part) | Workflow editor form of the step `purchasing.post` (target: trigger or variable) | builder draft source, `workflows.check` |
+
 ## Step outline
 
 Tier and effort are suggestions. T17WS02 adds a runner that posts documents as a run's principal and proves
@@ -81,7 +91,7 @@ leaves `pnpm verify` green.
 
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
-| T17WS01 | Step definition and form | build | `purchasing-post.ts` in `@erp/workflow` with its index line, `purchasing.workflows`, the editor form, tests. Proven by `pnpm test packages/workflow packages/builder` | sonnet, high | opus, medium | Q17.77 |
+| T17WS01 | Step definition | build | `purchasing-post.ts` in `@erp/workflow` with its index line, `purchasing.workflows`, tests. Proven by `pnpm test packages/workflow` | sonnet, high | opus, medium | Q17.77 |
 | T17WS02 | Runner | build | The runner, `purchasing-post.test.ts`, K1 case 14, K2 case 8. Proven by the test, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | fable, high | Q17.77, Q17.79 |
 | T17WS03 | Template workflows | build | `purchasing_workflows.json`; tests of both workflows. Proven by the test, `pnpm seed:templates` | sonnet, high | opus, medium | Q17.78, Q17.79 |
 | T17WS04 | Integration and harden | integrate | Both workflows enabled in a tenant and run through the API; repairs. Proven by `pnpm verify` | opus, medium | opus, medium | all |

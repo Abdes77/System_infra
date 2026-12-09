@@ -24,6 +24,7 @@ import {
   TableRow,
 } from '@erp/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import { type FormEvent, lazy, Suspense, useState } from 'react';
 import { api, configQuery, errorCode, meQuery } from '../../api';
 import { NotFound } from '../not-found';
@@ -224,6 +225,11 @@ export function MembersPage() {
           </p>
         ) : null}
         <p className="text-sm text-muted-foreground">{t('members.seatsHelp')}</p>
+        <p className="text-sm">
+          <Link to="/settings/staff-access" className="underline">
+            {t('staffAccess.link')}
+          </Link>
+        </p>
       </div>
 
       {problem ? (

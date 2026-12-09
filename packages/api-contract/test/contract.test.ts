@@ -126,7 +126,7 @@ describe('tenant contract', () => {
 });
 
 describe('feature keys', () => {
-  it('has core, builder, the staff key admin.core and the extras editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, builder.role_preview, builder.role_apps and builder.theme and calendar.view, the tenant key staff, the connector keys connectors.core, connectors.http and connectors.slack, the extra org.units, the workflow keys workflows.core, workflows.schedule, workflows.incoming, workflows.approvals and workflows.connectors, re-exported unchanged from @erp/config', () => {
+  it('has core, builder, the staff key admin.core and the extras editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, builder.role_preview, builder.role_apps and builder.theme and calendar.view, the extra device.copy, the tenant key staff, the connector keys connectors.core, connectors.http and connectors.slack, the extra org.units, the workflow keys workflows.core, workflows.schedule, workflows.incoming, workflows.approvals and workflows.connectors, the extras notifications.inbox, notifications.email and notifications.push, then email.domains, re-exported unchanged from @erp/config', () => {
     expect(FEATURES).toBe(CONFIG_FEATURES);
     expect(FEATURES.map((f) => f.key)).toEqual([
       'core',
@@ -142,6 +142,7 @@ describe('feature keys', () => {
       'builder.role_apps',
       'builder.theme',
       'calendar.view',
+      'device.copy',
       'staff',
       'connectors.core',
       'connectors.http',
@@ -152,6 +153,10 @@ describe('feature keys', () => {
       'workflows.incoming',
       'workflows.approvals',
       'workflows.connectors',
+      'notifications.inbox',
+      'notifications.email',
+      'notifications.push',
+      'email.domains',
     ]);
     for (const f of FEATURES) {
       expect(f.key).toMatch(/^[a-z][a-z0-9_.]{0,39}$/);
@@ -169,6 +174,7 @@ describe('error codes', () => {
       VALIDATION: 422,
       CONFLICT: 409,
       TENANT_LOCKED: 402,
+      TENANT_READ_ONLY: 402,
       REFRESH_REQUIRED: 409,
       SEAT_LIMIT: 402,
     });

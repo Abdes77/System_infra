@@ -32,7 +32,7 @@ export const workflows = {
    * answers its shape issues. A type or field hidden from the caller is answered exactly like
    * one that does not exist. `features`: the keys the body needs that are off, sorted.
    */
-  check: procedure(edit)
+  check: procedure({ ...edit, effect: 'read' })
     .input(z.object({ id: idSchema, body: z.unknown() }))
     .output(z.object({ issues: z.array(workflowIssueSchema), features: z.array(z.string()) })),
 };

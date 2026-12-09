@@ -3,7 +3,7 @@
 Part 9 of `docs/plan/BUILD_ORDER.md`, the query builder and saved views of work group F8 of
 `docs/plan/ROADMAP.md`. The design is `docs/design/part-09.md` (decisions 2.34 to 2.38, data 3.5,
 server and client 4.5, isolation section 5, frozen clauses section 6, interfaces 10.3); it holds
-the exact names and this spec points at its sections. Step ids `T09BS01` to `T09BS09`.
+the exact names and this spec points at its sections. Step ids `T09BS01` to `T09BS06`.
 Requirement ids `Q9.80` to `Q9.89`. No migration, no online step. Branch
 `claude/final-build-t09b`.
 
@@ -39,22 +39,25 @@ lines, `node tools/checks/frozen.mjs --reviewed`, KPI commands, `pnpm accept:run
 - **Q9.83 Frozen clauses.** configuration.md §1.2, the new body clause, §4.2, §4.3 and the new §5
   clause (design section 6), each with its record line, the manifest updated, independent review.
 - **Q9.84 Blocks read views.** `RecordsQuery` and `TotalsQuery` take `viewId`; `useView`;
-  `expandView` in the runtime turns a view into the `records.list` or `records.totals` query with
-  the block's own filter joined by `and`, or the error `view_unavailable`; `list`, `board`,
-  `chart` and `figure` take `viewId` (version + 1, identity `migrate`) and show "This view is not
-  available to you" when it is absent.
-- **Q9.85 The query builder.** `packages/builder/src/views-editor/` (design 4.5, 2.38): type,
-  columns, filter rows with "all" or "any" and the operators and operands of the design, sort,
-  grouping and measures, roles, the `indexed` flag of each field, the live preview; `rowsToExpr`
-  and `exprToRows` round trip, and an expression the rows cannot show opens in the JSON panel; the
-  settings widget `view`; a "Views" entry in the builder. Catalog namespace `views`; keyboard and
-  screen reader use; `start`/`end`.
+  `expandView` in the runtime turns a view into the `records.list` or `records.totals` query
+  with the block's own filter joined by `and`, or the error `view_unavailable`. Giving `list`,
+  `board`, `chart` and `figure` a `viewId` setting (version + 1, identity `migrate`) and the
+  text "This view is not available to you" is deferred to UI_DEFERRED.md (owner, 9 December
+  2026).
+- **Q9.85 The query builder.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the
+  screens built later: `packages/builder/src/views-editor/` (design 4.5, 2.38): type, columns,
+  filter rows with "all" or "any" and the operators and operands of the design, sort, grouping
+  and measures, roles, the `indexed` flag of each field, the live preview; `rowsToExpr` and
+  `exprToRows` round trip, and an expression the rows cannot show opens in the JSON panel; the
+  settings widget `view`; a "Views" entry in the builder. Catalog namespace `views`; keyboard
+  and screen reader use; `start`/`end`.
 - **Q9.86 Permissions.** `packages/config/test/views-resolve.test.ts` (the three cases of design
   section 5 for T09B, and a view on a type the user cannot see) is in `tools/kpi/k2.mjs`; KC7
   holds.
-- **Q9.87 Release.** The four blocks raise their version, so the release raises
-  `MIN_CLIENT_BUILD` (`docs/RUNBOOK.md`); the step that closes the track writes it in the release
-  notes of `docs/BUILD_REPORT.md`.
+- **Q9.87 Release.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the screens
+  built later: The four blocks raise their version, so the release raises `MIN_CLIENT_BUILD`
+  (`docs/RUNBOOK.md`); the step that closes the track writes it in the release notes of
+  `docs/BUILD_REPORT.md`.
 - **Q9.88 Documents.** Added lines only: `docs/ARCHITECTURE.md` section 8 (the kind, the result
   member, the expansion in the runtime), `docs/HOWTO.md` ("Use a view in a block"),
   `docs/BLOCKS.md` (`viewId` on the four blocks), `docs/THREAT_MODEL.md` (a view as a way to learn a
@@ -104,6 +107,21 @@ Each is decided in the design with its reason.
 - Four blocks take `viewId`, raising their version (2.37).
 - The query builder is a form with one level of "all" or "any" (2.38).
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T09BS03 (part) | `viewId` setting on the `list`, `board`, `chart` and `figure` blocks (version + 1, `migrate`), the text "This view is not available to you"; the release raising `MIN_CLIENT_BUILD` (old T09BS08) | `useView`, `expandView`, `records.list`, `records.totals` |
+| old T09BS04 | Builder query builder `views-editor` (design 4.5, 2.38): type, columns, filter rows (all/any, operators, operands) with `rowsToExpr`/`exprToRows` round trip and a JSON panel for what rows cannot show, sort, grouping and measures, roles, the `indexed` flag, live preview; the settings widget `view`; a "Views" builder entry; namespace `views` | `builder.draftApply` (view operations), `records.list`, `records.totals` |
+| old T09BS05 | Browser suites `e2e/views.spec.ts` (build, publish, use in a list, a user without the hidden field does not get it), `e2e/a11y/views.spec.ts` | as old T09BS03 and T09BS04 |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T09BS06 → T09BS04, T09BS07 → T09BS05, T09BS09 → T09BS06; removed: T09BS04, T09BS05, T09BS08.
+
 ## Step outline
 
 Tier and effort are suggestions. "Review" is the step's independent review by an agent that did
@@ -113,13 +131,9 @@ not see the work. No step builds on Fable. Each step leaves `pnpm verify` green.
 | --- | --- | --- | --- | --- | --- | --- |
 | T09BS01 | The kind | build | `view` in `packages/config` (contract, schema, references, issues), the fixture; the kind row and feature rule in `builder.ts`; feature key `views.core`; `packages/config/test/view-kind.test.ts`; configuration.md §1.2, body clause, §4.2, §4.3 with record lines. Proven by `pnpm test packages/config`, `pnpm test:contract`, `pnpm kpi:k7`, `node tools/checks/frozen.mjs` | opus, high | opus, high | Q9.80, Q9.81, Q9.83 |
 | T09BS02 | Views in the result | build | The keep rule in `resolveConfig`; the new §5 clause with its record line; `packages/config/test/views-resolve.test.ts` and its line in `tools/kpi/k2.mjs`. Proven by that test, `pnpm test:contract`, `pnpm kpi:k2 --gate` | opus, high | fable, high (permissions: what a user is given) | Q9.82, Q9.83, Q9.86 |
-| T09BS03 | Blocks read views | build | `packages/blocks/src/contract.ts`, `hooks.ts` (`useView`), `packages/runtime/src/data/views.ts` (`expandView`) and its use in the provider; `viewId` on the four blocks with version and `migrate`; `packages/runtime/test/views.test.ts`, `packages/blocks/test/view-settings.test.ts`. Proven by those tests | opus, high | opus, high | Q9.84 |
-| T09BS04 | The query builder | build | `packages/builder/src/views-editor/` (`ViewEditor.tsx`, `filter-rows.ts`), the `view` widget, the builder entry, namespace `views`; `packages/builder/test/views-editor/*.test.tsx`. Proven by those tests, `pnpm kpi:k6` | opus, high | opus, medium | Q9.85 |
-| T09BS05 | Browser suites | test | `e2e/views.spec.ts` (build, publish, use in a list, a second user without the hidden field does not get it), `e2e/a11y/views.spec.ts`. Proven by `pnpm test:e2e`, `pnpm test:a11y` | sonnet, high | opus, medium | Q9.84, Q9.85 |
-| T09BS06 | Harden | harden | Every case present and passing; repairs left by reviews; the review reads the keep rule and the expansion end to end. Proven by `pnpm kpi:k2 --gate`, KC7, `pnpm test:contract` | opus, high | fable, high | Q9.80 to Q9.86 |
-| T09BS07 | Acceptance: run and record | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k3,kpi:k6,kpi:k7 --strict` with KC7 added to `tools/accept/suites.json`; K5 read once | sonnet, medium | none | all |
-| T09BS08 | Release note | docs | `MIN_CLIENT_BUILD` named in the release lines of `docs/BUILD_REPORT.md` and `docs/RUNBOOK.md` | sonnet, medium | sonnet, medium | Q9.87 |
-| T09BS09 | Documents | docs | The added lines of Q9.88 | sonnet, medium | sonnet, medium | Q9.88 |
+| T09BS03 | The runtime reads views | build | `packages/blocks/src/contract.ts` (`viewId` on `RecordsQuery` and `TotalsQuery`), `hooks.ts` (`useView`), `packages/runtime/src/data/views.ts` (`expandView`) and its use in the provider; `packages/runtime/test/views.test.ts`. Proven by that test | opus, high | opus, high | Q9.84 |
+| T09BS04 | Harden | harden | Every case present and passing; repairs left by reviews; the review reads the keep rule and the expansion end to end. Proven by `pnpm kpi:k2 --gate`, KC7, `pnpm test:contract` | opus, high | fable, high | Q9.80 to Q9.86 |
+| T09BS05 | Acceptance: run and record | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k3,kpi:k6,kpi:k7 --strict` with KC7 added to `tools/accept/suites.json`; K5 read once | sonnet, medium | none | all |
+| T09BS06 | Documents | docs | The added lines of Q9.88 | sonnet, medium | sonnet, medium | Q9.88 |
 
-Order: S01, S02, S03 (S03 needs S02's result member), S04 (after S01 and S03), S05, S06, then S07,
-S08, S09.
+Order: S01, S02, S03 (S03 needs S02's result member), S04, then S05, S06.

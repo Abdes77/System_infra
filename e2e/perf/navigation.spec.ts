@@ -5,9 +5,9 @@
 // then 20 navigations to pages only hovered before, each from a freshly loaded app. Prints
 // `K6_NAV_RESULT {...}` with the p95 of both, which tools/kpi/k6.mjs reads.
 import { expect, type Page, test } from '@playwright/test';
-import { signIn } from '../helpers';
+import { signIn, tenantHost } from '../helpers';
 
-const ACME = 'acme.localhost:3000';
+const ACME = tenantHost('acme');
 const VISITED_NAVIGATIONS = 60;
 const HOVERED_NAVIGATIONS = 20;
 /** How long the pointer rests on a link before it is clicked: time for any prefetch to run. */

@@ -47,5 +47,6 @@ Short rules for every builder. What the owner wants is docs/REQUIREMENTS.md (it 
 
 ## More
 
+- Accounts and keys the owner already gave (Vercel, Neon, Resend, Stripe, Render, Sentry, Better Stack): `docs/ACCOUNTS.md`. Never ask the owner for them again or list them as owner work.
 - How to add a block, record type, feature key, migration, online step or check: `docs/HOWTO.md`.
 

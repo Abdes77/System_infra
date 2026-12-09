@@ -46,7 +46,7 @@ the server, its form in the builder); the *principal* of a run is whose rights i
 | KW1 alert once | a balance crossing below its minimum, then three more postings below it: one run, one notification per recipient | `pnpm test packages/server/test/workflows/inventory-post.test.ts` |
 | K1 isolation leaks | 0; the step covered | `pnpm kpi:k1 --gate` |
 | K2 permission matrix | 100 % | `pnpm kpi:k2 --gate` |
-| K6 bundle | not worse than at the start (the form lazily loaded) | `pnpm kpi:k6 --gate` |
+| K6 bundle | not worse than at the start | `pnpm kpi:k6 --gate` |
 
 ## What changes for people using the app
 
@@ -68,6 +68,17 @@ None.
 - The step posts with the run's principal (design D19).
 - The alert is an ordinary template workflow on the balance's history-backed `fields` filter.
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T16WS01 (part) | Workflow editor form of the step `inventory.post` (design 4.9), lazily loaded | builder draft source, `workflows.check` |
+
 ## Step outline
 
 Tier and effort are suggestions. T16WS03 proves isolation and permissions; its review is by Fable
@@ -75,7 +86,7 @@ at `high`, an agent that did not see the work. Each step leaves `pnpm verify` gr
 
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
-| T16WS01 | The step type | build | Definition, runner, form, feature key; `inventory-post.test.ts` (outcomes, a retried step). Proven by `pnpm test packages/server/test/workflows/inventory-post.test.ts`, `pnpm test packages/workflow` | opus, high | opus, high | Q16.37 |
+| T16WS01 | The step type | build | Definition, runner, feature key; `inventory-post.test.ts` (outcomes, a retried step). Proven by `pnpm test packages/server/test/workflows/inventory-post.test.ts`, `pnpm test packages/workflow` | opus, high | opus, high | Q16.37 |
 | T16WS02 | Low-stock alert | build | `inventory_workflows.json`; the test of KW1. Proven by the same test, `pnpm seed:templates` | sonnet, high | opus, high | Q16.38 |
 | T16WS03 | Isolation and matrix | test | K1 case 10 and K2 case 8. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | fable, high | Q16.39 |
 | T16WS04 | Integration and harden | integrate | A workflow with a button trigger posting a draft move; the alert after a real posting; repairs. Proven by `pnpm verify` | opus, high | opus, high | all |

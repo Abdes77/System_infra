@@ -17,6 +17,7 @@ import { currentDbRole } from './db-role.ts';
 import { commandEnv, loadDbEnv } from './env.ts';
 import { newId } from './id.ts';
 import { openQueue, type Queue, type QueueOverrides } from './queue.ts';
+import { configuredDomains } from './resolve-tenant.ts';
 import { tenantPool } from './tenant-db.ts';
 
 /** The connection URL of one role to one target, from the environment of the run. */
@@ -102,7 +103,8 @@ export async function createTestTenant(opts: TestTenantOptions = {}): Promise<Te
   const subdomain = opts.subdomain ?? `t${tenantId.replaceAll('-', '').slice(-14)}`;
   const planKey = opts.planKey ?? TEST_PLAN;
   const status = opts.status ?? 'active';
-  const host = `${subdomain}.${process.env.APP_DOMAIN ?? 'erp.test'}`;
+  // The workspace domain of the run: TENANT_DOMAIN, else APP_DOMAIN, else `erp.test`.
+  const host = `${subdomain}.${configuredDomains().tenant || 'erp.test'}`;
   await withConn('migrator', 'platform', async (conn) => {
     await conn.query('begin');
     try {
@@ -186,6 +188,131 @@ export function unsafeDbEnv(kind: 'superuser' | 'owner'): Record<string, string>
     }
   }
   return out;
+}
+
+/** A `withTempObjects` session: `query` sends a statement as it is; `attempt` isolates one. */
+export interface TempConn extends SqlRunner {
+  /** One statement inside a savepoint: its rows, or the error, without ending the transaction. */
+  attempt<R extends Row = Row>(
+    text: string,
+    params?: readonly unknown[],
+  ): Promise<{ ok: true; rows: R[] } | { ok: false; code: string; message: string }>;
+}
+
+/** Statements a `withTempObjects` session refuses: they would end or leave its transaction. */
+const TEMP_SESSION_REFUSED =
+  /^\s*(begin|start\s+transaction|commit|end|rollback|abort|savepoint|release|prepare\s+transaction|reset|discard|set\s+(local\s+|session\s+)?session\s+authorization)\b/i;
+
+/**
+ * Runs `fn` as the given app role (`erp_<role>`) in one transaction that may create temporary
+ * objects whether or not the database grants `TEMP` to the role, and leaves nothing behind.
+ *
+ * On one dedicated connection as `LOCAL_SUPERUSER` (the migrator's URL of `target` with the
+ * superuser's credentials): `begin`; `set local lock_timeout = '30s'`;
+ * `grant temporary on database <current database> to erp_<role>`; a deferred guard that makes
+ * any commit of this transaction fail; `set local session authorization erp_<role>`. Then
+ * `fn(conn)`, and always `rollback` (also when `fn` or the setup throws) and close. The grant is
+ * never committed: no other session sees it, and the role's privileges afterwards are what they
+ * were before. Inside `fn`, `current_user` and `session_user` are `erp_<role>`.
+ *
+ * The cost: the uncommitted grant locks the database's row in `pg_database` until the rollback,
+ * so a second `withTempObjects` session on the same database waits for the first; a wait of
+ * more than 30 seconds fails with SQLSTATE 55P03 instead of hanging. Keep a session short
+ * (plant, call, read, end), open several short sessions rather than one long one, and give
+ * every test that uses this helper an explicit Vitest timeout.
+ *
+ * What `fn` must not do: transaction control, `reset`, `discard` and `set session
+ * authorization` are refused when a statement starts with them. A `commit` hidden later in a
+ * multi-statement text still cannot keep the grant: the deferred guard fails at commit time and
+ * the transaction is rolled back (`discard temp` cannot drop the guard either: it has a pending
+ * trigger event). But the session then runs the rest of `fn` outside any transaction, as the
+ * superuser. The same superuser rights come back with a hidden `reset session authorization`,
+ * `set session authorization` or `rollback` (which ends the `set local`), and with
+ * `set_config('session_authorization', …)`, which the server allows because the connection
+ * signed in as a superuser. Tests never send any of these.
+ */
+export async function withTempObjects<T>(
+  role: 'client' | 'admin' | 'dispatch',
+  target: DbTarget,
+  fn: (conn: TempConn) => Promise<T>,
+): Promise<T> {
+  if (role !== 'client' && role !== 'admin' && role !== 'dispatch') {
+    throw new TypeError(`withTempObjects: "${String(role)}" is not an app role`);
+  }
+  if (role === 'dispatch' && target === 'platform') {
+    throw new TypeError('withTempObjects: the role "dispatch" has no platform connection');
+  }
+  const url = new URL(urlOf('migrator', target));
+  url.username = LOCAL_SUPERUSER.name;
+  url.password = LOCAL_SUPERUSER.password;
+  const sql = postgres(url.toString(), {
+    max: 1,
+    max_lifetime: null,
+    onnotice: () => {},
+    types: {
+      json: { to: 114, from: [114, 3802], serialize: asJsonText, parse: JSON.parse },
+      jsonb: { to: 3802, from: [], serialize: asJsonText, parse: JSON.parse },
+    },
+  });
+  const run = async <R extends Row>(text: string, params: readonly unknown[] = []) => {
+    const rows = await sql.unsafe(text, params as never[]);
+    return rows.map((row) => ({ ...row })) as unknown as R[];
+  };
+  const checked = (text: string): string => {
+    if (TEMP_SESSION_REFUSED.test(text)) {
+      throw new TypeError(
+        `withTempObjects: transaction control is refused inside the session: ${text.trim().slice(0, 40)}`,
+      );
+    }
+    return text;
+  };
+  let savepoints = 0;
+  const conn: TempConn = {
+    async query<R extends Row = Row>(text: string, params: readonly unknown[] = []) {
+      return run<R>(checked(text), params);
+    },
+    async attempt<R extends Row = Row>(text: string, params: readonly unknown[] = []) {
+      checked(text);
+      const name = `with_temp_objects_${++savepoints}`;
+      await run(`savepoint ${name}`);
+      try {
+        const rows = await run<R>(text, params);
+        await run(`release savepoint ${name}`);
+        return { ok: true as const, rows };
+      } catch (err) {
+        await run(`rollback to savepoint ${name}`);
+        await run(`release savepoint ${name}`);
+        const e = err as { code?: unknown; message?: unknown };
+        return {
+          ok: false as const,
+          code: typeof e.code === 'string' ? e.code : '',
+          message: typeof e.message === 'string' ? e.message : String(err),
+        };
+      }
+    },
+  };
+  try {
+    await run('begin');
+    await run(`set local lock_timeout = '30s'`);
+    const [current] = await run<{ db: string }>('select quote_ident(current_database()) as db');
+    await run(`grant temporary on database ${current?.db} to erp_${role}`);
+    // The guard: a deferred foreign key that is violated, so a commit sent by `fn` fails and
+    // rolls the transaction back instead of committing the grant.
+    await run('create temporary table with_temp_objects_parent (id int primary key)');
+    await run(
+      `create temporary table with_temp_objects_guard (id int references with_temp_objects_parent
+         deferrable initially deferred)`,
+    );
+    await run('insert into with_temp_objects_guard values (1)');
+    await run(`set local session authorization erp_${role}`);
+    return await fn(conn);
+  } finally {
+    try {
+      await run('rollback');
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+  }
 }
 
 /** Options of `scratchQueue`: the overrides `ensureQueues` gets (short waits for tests). */

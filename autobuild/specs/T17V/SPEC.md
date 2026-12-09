@@ -36,8 +36,7 @@ field of Skatteverket's VAT return (form SKV 4700).
   checked against Skatteverket's form SKV 4700 when it can be reached; otherwise kept and the line of design
   section 8 added.
 - **Q17.74 The report reads kinds.** `vatReport` reads `tenant.purchasing_tax_codes` through `getTenantDb` and
-  passes each code's kind into its figures; rows of `ledger.vat.report` gain `purchaseKind`; the block shows
-  it (catalog keys `ledger:vat.kind.<kind>`).
+  passes each code's kind into its figures; rows of `ledger.vat.report` gain `purchaseKind`, with catalog keys `ledger:vat.kind.<kind>` (showing it in the block is deferred to UI_DEFERRED.md, owner 9 December 2026).
 - **Q17.75 Proof.** `packages/ledger/test/vat-purchase.test.ts` (every box, sales and purchases mixed, credit
   notes lowering boxes) and `packages/server/test/ledger/vat-purchase.test.ts` (a period with domestic,
   EU, non-EU, domestic reverse-charge and import purchases and sales: the boxes, and `49` equal to the VAT
@@ -73,6 +72,17 @@ None.
 - The box of a purchase line follows its tax code's purchase kind at the time of the report (design D24);
   a kind cannot change once used (T17I).
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T17VS02 (part) | The VAT report block shows each row's purchase kind (`ledger:vat.kind.<kind>`) | `ledger.vat.report` |
+
 ## Step outline
 
 Tier and effort are suggestions. No step changes isolation, sign-in or permissions. Each step leaves
@@ -81,7 +91,7 @@ Tier and effort are suggestions. No step changes isolation, sign-in or permissio
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
 | T17VS01 | Boxes | build | `VatFigure.purchaseKind`, the purchase boxes in `swedishVatBoxes`, `vat-purchase.test.ts` in `packages/ledger`; the check against SKV 4700 when reachable. Proven by `pnpm test packages/ledger` | opus, high | opus, high | Q17.73 |
-| T17VS02 | Report reads kinds | build | `vatReport` and the procedure's rows with kinds, the block's label, catalog keys; tests. Proven by `pnpm test packages/server/test/ledger` | opus, medium | opus, high | Q17.74 |
+| T17VS02 | Report reads kinds | build | `vatReport` and the procedure's rows with kinds, catalog keys; tests. Proven by `pnpm test packages/server/test/ledger` | opus, medium | opus, high | Q17.74 |
 | T17VS03 | Mixed period | test | `packages/server/test/ledger/vat-purchase.test.ts` (KP8). Proven by the test | opus, high | opus, high | Q17.75 |
 | T17VS04 | Integration and harden | integrate | The VAT report of a period with sales and every kind of purchase through the API (with T17L merged, from posted supplier invoices); repairs. Proven by `pnpm verify`, `pnpm kpi:k1 --gate` | opus, medium | opus, medium | all |
 | T17VS05 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k6 --strict`; KP8 in the report | sonnet, medium | none | all |

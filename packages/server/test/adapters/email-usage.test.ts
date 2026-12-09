@@ -10,7 +10,13 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { readFakeInbox, sendEmail } from '../../src/adapters/index.ts';
 
 const today = () => new Date().toISOString().slice(0, 10);
-const message = (to: string) => ({ to, subject: 'Hello', html: '<b>hi</b>', text: 'hi' });
+const message = (to: string) => ({
+  to,
+  subject: 'Hello',
+  html: '<b>hi</b>',
+  text: 'hi',
+  platform: true as const,
+});
 
 let t: TestTenant;
 const saved = { key: process.env.RESEND_API_KEY, inbox: process.env.FAKE_INBOX_DIR };
@@ -59,6 +65,19 @@ describe('emails_sent', () => {
     expect(await sentOf(t.tenantId, day)).toBe(before + 2);
   });
 
+  it('a repeat of an idempotency key the fake inbox already sent counts nothing', async () => {
+    const usage = vi.fn(async (_batch: UsageItem[]) => {});
+    const to = `${newId()}@example.test`;
+    const keyed = { ...message(to), tenantId: t.tenantId, idempotencyKey: `usage:${to}` };
+    await sendEmail(keyed, { usage });
+    await sendEmail(keyed, { usage });
+    expect(await readFakeInbox(to)).toHaveLength(1);
+    expect(usage).toHaveBeenCalledTimes(1);
+    await sendEmail({ ...keyed, idempotencyKey: `usage2:${to}` }, { usage });
+    expect(await readFakeInbox(to)).toHaveLength(2);
+    expect(usage).toHaveBeenCalledTimes(2);
+  });
+
   it('a message without a tenantId writes nothing', async () => {
     const usage = vi.fn(async (_batch: UsageItem[]) => {});
     const to = `${newId()}@example.test`;
@@ -84,7 +103,7 @@ describe('emails_sent', () => {
     };
     await expect(
       sendEmail({ ...message(to), tenantId: t.tenantId }, { usage }),
-    ).resolves.toBeUndefined();
+    ).resolves.toMatchObject({ status: 'sent', messageId: null });
     expect(await readFakeInbox(to)).toHaveLength(1);
     expect(log).toHaveBeenCalledTimes(1);
     const line = log.mock.calls[0]?.map(String).join(' ') ?? '';

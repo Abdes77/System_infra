@@ -85,17 +85,19 @@ migrations `0620` to `0639` (two are used: platform `0620_limits_usage.sql`, ten
   stores the counts and deletes chunks and markers. `records.import.sweep` deletes imports
   finished more than 30 days ago.
 - **Q6.25 In the app.** A read refused with `RATE_LIMITED` or `TENANT_BUSY` is repeated after
-  the given seconds, twice at most; a refused write shows a text of catalog namespace `limits`.
-  The import dialog starts the import, shows progress every 2 seconds and the errors, and can
-  cancel. `limits.status` (grant `manageMembers`) and the view `/settings/usage` show mode, used
-  and limit for each quota and rate.
+  the given seconds, twice at most (client `api.ts`); a refused write carries a text of catalog
+  namespace `limits`. `limits.status` (grant `manageMembers`) gives mode, used and limit for
+  each quota and rate. The import dialog (start, progress every 2 seconds, errors, cancel) and
+  the view `/settings/usage` are deferred to UI_DEFERRED.md (owner, 9 December 2026); the import
+  procedures of Q6.23 and Q6.24 serve them.
 - **Q6.26 For staff.** `limits.report` (permission `usage.read`) lists per tenant and limit key
-  how often the limit would have acted in the last 1 to 30 days; the route
-  `apps/admin/src/routes/limits` shows it and links to the tenant's plan view; the tenant's
-  usage view shows its `over.*` metrics. Staff-only code stays in the four staff packages.
+  how often the limit would have acted in the last 1 to 30 days. The staff route
+  `apps/admin/src/routes/limits` with its link to the tenant's plan view, and the `over.*`
+  metrics in the tenant's usage view, are deferred to UI_DEFERRED.md (owner, 9 December 2026).
+  Staff-only code stays in the four staff packages.
 - **Q6.27 Isolation and permissions hold.** Every K1 case and attack case of design 5.2 exists
   and passes; the client matrix and the staff matrix have the new procedures.
-- **Q6.28 Documents.** As listed in step T06CS13.
+- **Q6.28 Documents.** As listed in step T06CS12.
 
 ## KPIs of this track
 
@@ -142,6 +144,21 @@ metering of API calls, webhooks and email (part 9, which uses `chargeRate`, `def
 - The daily AI request limit stays beside the monthly token quota.
 - Polls of the change feed, if T06A is merged, are charged like any request.
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T06CS07 | Client view `/settings/usage`: mode, used and limit for each quota and rate | `limits.status` |
+| old T06CS08 | Import dialog: starts an import, shows progress every 2 seconds and the errors, can cancel (browser test with 1,000 rows) | `records.importStart`, `records.importStatus`, `records.importCancel` |
+| old T06CS09 | Staff route `limits`: per tenant and limit key how often a limit would have acted in 1 to 30 days, link to the tenant's plan view; `over.*` metrics in the tenant's usage view | admin `limits.report`, `usage.daily` |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T06CS09 → T06CS08, T06CS10 → T06CS09, T06CS11 → T06CS10, T06CS12 → T06CS11, T06CS13 → T06CS12; removed: T06CS08.
+
 ## Step outline
 
 Tier and effort are suggestions. Steps are in the order of what they depend on. Fable is used
@@ -156,18 +173,17 @@ step: the forks are decided in the design.
 | T06CS04 | Quotas and measuring | build | `packages/server/src/limits/quota.ts`, `meta.quota`, `packages/api-contract/src/quota.ts`, the pre-check in `rpc.ts`, `tools/checks/quota-sites.mjs` with fixtures, job `limits.measure`, tests. Proven by `pnpm test packages/server/test/limits`, `pnpm check`, `pnpm check:selftest` | opus, high | opus, high | Q6.21, Q6.22 |
 | T06CS05 | Import tables and procedures | build | Tenant `0621_imports.sql`, extras, row factories, the three procedures, the 200-row limit of `importCsv`, the body limit in `packages/server/src/app.ts`, isolation inputs, matrix rows, tests. Proven by `pnpm db:migrate`, `pnpm test packages/server/test/limits`, `pnpm kpi:k2 --gate` | opus, high | opus, high | Q6.23 |
 | T06CS06 | The import job | build | `packages/server/src/jobs/records-import.ts` and `records-import-sweep.ts`, `packages/server/src/limits/import-mark.ts`, `bulk.ts`, tests with `runJobsUntilIdle()` (rights of the importer, importer removed, cancel, kill between row and progress). Proven by `pnpm test packages/server/test/limits` | opus, high | fable, high (permissions: a job writes records for a user) | Q6.24 |
-| T06CS07 | `limits.status`, the usage view, refusals in the app | build | `packages/api-contract/src/contract/limits.ts`, the procedure, `apps/client/src/views/settings/usage.tsx` and its route, retry and texts in `apps/client/src/api.ts`, catalog namespace `limits`. Proven by `pnpm test packages/server/test/limits`, `pnpm test:e2e` | opus, medium | opus, medium | Q6.25 |
-| T06CS08 | The import dialog | build | The dialog's use of start, status and cancel; `e2e/limits/import.spec.ts` (1,000 rows with errors, progress, cancel). Proven by `pnpm test:e2e` | sonnet, high | none | Q6.25 |
-| T06CS09 | Staff: the limits report | build | `limits.report` in `packages/api-contract-admin` and `packages/server-admin/src/procedures/limits.ts`, staff matrix row, route `apps/admin/src/routes/limits`, components in `packages/blocks-staff`, the tenant usage view, `packages/server-admin/test/limits.test.ts`, `e2e/admin/limits.spec.ts`. Proven by the tests and `pnpm kpi:k2 --gate` | opus, medium | fable, high (permissions: a staff procedure over all tenants) | Q6.26 |
-| T06CS10 | Isolation hardening | harden | Every case of design 5.2 in `packages/server/test/isolation/`, a case for each of the three jobs. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k1:selftest` | opus, high | opus, high | Q6.27 |
-| T06CS11 | Measurements | build | `tools/kpi/limits.mjs` (`pnpm kpi:limits`, suite `kpi:limits`). Proven by `pnpm kpi:limits --gate`, `pnpm kpi:k4 --gate` | opus, medium | none | KL1 to KL5 |
-| T06CS12 | Acceptance: run and record | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:limits --strict`, then `pnpm kpi:k3`, `pnpm kpi:k5`, `pnpm kpi:k6`, `pnpm kpi:k7` compared with the start | sonnet, medium | none | all |
-| T06CS13 | Documents | docs | Added lines only: `docs/ARCHITECTURE.md` (limits, quotas, the import job), `docs/RUNBOOK.md` (reading the limits report, raising a limit, switching to `enforce`), `docs/HOWTO.md` (how to add a limit key, a quota, bulk work in slices), `docs/HUMAN_TODO.md` (design section 8, the three rows T06C), `docs/BUILD_REPORT.md` | sonnet, high | none | Q6.28 |
+| T06CS07 | `limits.status` and refusals in the app | build | `packages/api-contract/src/contract/limits.ts`, the procedure, retry and refusal texts in `apps/client/src/api.ts` (existing client code, no new screen), catalog namespace `limits`; tests of `limits.status`. Proven by `pnpm test packages/server/test/limits`, `pnpm test packages/server/test` | opus, medium | opus, medium | Q6.25 |
+| T06CS08 | Staff: the limits report | build | `limits.report` in `packages/api-contract-admin` and `packages/server-admin/src/procedures/limits.ts`, staff matrix row, `packages/server-admin/test/limits.test.ts`. Proven by the tests and `pnpm kpi:k2 --gate` | opus, medium | fable, high (permissions: a staff procedure over all tenants) | Q6.26 |
+| T06CS09 | Isolation hardening | harden | Every case of design 5.2 in `packages/server/test/isolation/`, a case for each of the three jobs. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k1:selftest` | opus, high | opus, high | Q6.27 |
+| T06CS10 | Measurements | build | `tools/kpi/limits.mjs` (`pnpm kpi:limits`, suite `kpi:limits`). Proven by `pnpm kpi:limits --gate`, `pnpm kpi:k4 --gate` | opus, medium | none | KL1 to KL5 |
+| T06CS11 | Acceptance: run and record | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:limits --strict`, then `pnpm kpi:k3`, `pnpm kpi:k5`, `pnpm kpi:k6`, `pnpm kpi:k7` compared with the start | sonnet, medium | none | all |
+| T06CS12 | Documents | docs | Added lines only: `docs/ARCHITECTURE.md` (limits, quotas, the import job), `docs/RUNBOOK.md` (reading the limits report, raising a limit, switching to `enforce`), `docs/HOWTO.md` (how to add a limit key, a quota, bulk work in slices), `docs/HUMAN_TODO.md` (design section 8, the three rows T06C), `docs/BUILD_REPORT.md` | sonnet, high | none | Q6.28 |
 
 Order and dependencies: T06CS02, T06CS03 and T06CS04 need T06CS01 and touch different files
 except `rpc.ts` (T06CS02 before T06CS04). T06CS05 needs T06CS04 (the quota at start); T06CS06
-needs T06CS05. T06CS07 needs T06CS04; T06CS08 needs T06CS06 and T06CS07. T06CS09 needs T06CS01.
-T06CS10 and T06CS11 come after every build step.
+needs T06CS05. T06CS07 needs T06CS04; T06CS08 needs T06CS01.
+T06CS09 and T06CS10 come after every build step.
 
 Later tracks: T09A, T20 and T06D need this track (design 10.1, 10.3, 4.4). Files where another
 track of part 6 also adds lines: design 10.7.

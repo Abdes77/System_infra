@@ -2,7 +2,7 @@
 
 Part 30 of `docs/plan/BUILD_ORDER.md` (groups that wait for a trigger), work group S6 of
 `docs/plan/ROADMAP.md`. The design is `docs/design/part-30.md` (sections 2.25 to 2.27, 3.6,
-4.5, 5.5, 6.4); it holds the exact names. Step ids `TS6ES01` to `TS6ES10`. Migration: platform
+4.5, 5.5, 6.4); it holds the exact names. Step ids `TS6ES01` to `TS6ES09`. Migration: platform
 `3040`; no online step. Branch `claude/final-build-ts6e`.
 
 Words: the *restore point* is the moment the tenant is restored to; the *source as it was* is a
@@ -66,11 +66,12 @@ The first thing the planner does is compare these names with the code.
   while the tenant has a restore that is not `expired` (the operation waits and says why). Loops
   of parts 6 and 11 that read `platform.databases` directly read `tenantDatabaseIds()` instead,
   so no loop visits a restore database.
-- **Q30.86 Staff.** `restores.list`, `restores.get`, `restores.request`, `restores.copyBack` with
-  the permissions, inputs, outputs and codes of design 4.5; `databases.restore` in
-  `STAFF_PERMISSIONS` (role `owner`); a staff audit row each; staff matrix cases. Page
-  `/databases/restores` (list, request form, report with counts and id lists, copy-back form);
-  `e2e/admin/restores.spec.ts`; the page in the accessibility scan.
+- **Q30.86 Staff.** `restores.list`, `restores.get`, `restores.request`, `restores.copyBack`
+  with the permissions, inputs, outputs and codes of design 4.5; `databases.restore` in
+  `STAFF_PERMISSIONS` (role `owner`); a staff audit row each; staff matrix cases. The page
+  `/databases/restores` (list, request form, report with counts and id lists, copy-back form),
+  `e2e/admin/restores.spec.ts` and its accessibility scan are deferred to UI_DEFERRED.md (owner,
+  9 December 2026).
 - **Q30.87 Isolation cases.** The cases of design 5.5: the restore database holds rows of the
   restore's tenant only (every table with a `tenant_id` column scanned); every app role is
   refused there; copy-back touches only the restore's tenant, type and ids; a request naming
@@ -91,7 +92,7 @@ The first thing the planner does is compare these names with the code.
 | K4 requests failed during an upgrade | 0 of at least 5,000 | `pnpm kpi:k4 --gate` |
 | K3, K5, K6, K7 | not worse than at the start | `pnpm kpi:k3`, `pnpm kpi:k5`, `pnpm kpi:k6`, `pnpm kpi:k7` |
 | KDB8 restore | 0 rows of other tenants in a restored copy; records copied back equal the copy | `pnpm test packages/db/test/restore tools/db/test/restore` |
-| Browser and accessibility | 100 % pass; 0 serious findings on `/databases/restores` | `pnpm test:e2e`, `pnpm test:a11y` |
+| Browser and accessibility | 100 % pass; 0 serious findings (existing screens; no new screen, owner 9 December 2026) | `pnpm test:e2e`, `pnpm test:a11y` |
 
 ## What changes for people using the app
 
@@ -126,6 +127,19 @@ With a `- CONTRACT` line and the review report of the step (wording: design 6.4)
 - Restored copies expire after 14 days; a tenant's deletion waits for its restores to expire
   (2.27).
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old TS6ES07 | Admin `/databases/restores`: list, request form, report with counts and id lists, copy-back form; `e2e/admin/restores.spec.ts`; the page in `e2e/a11y` | admin `restores.list`, `restores.get`, `restores.request`, `restores.copyBack` |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): TS6ES08 → TS6ES07, TS6ES09 → TS6ES08, TS6ES10 → TS6ES09; removed: TS6ES07.
+
 ## Step outline
 
 Tier and effort are suggestions. "Review" is the step's independent review by an agent that
@@ -139,11 +153,10 @@ did not see the work. No step builds on Fable. Each step leaves `pnpm verify` gr
 | TS6ES04 | Report | build | The report builder; `packages/db/test/restore/report.test.ts` (markers never in the report; truncation). Proven by the test | opus, medium | opus, high | Q30.83 |
 | TS6ES05 | Copy back | build | `tools/db/restore/copy-back.ts`, the `copy-back` command and request runner; permissions §6.1, §6.2 and the allow file with a record line; `tools/db/test/restore/copy-back.test.ts` (changed, deleted, purged, another tenant's ids). Proven by the test, `pnpm test:contract` | opus, high | fable, high | Q30.84 |
 | TS6ES06 | Expiry and deletion | build | `expire`; the wait in part 11's deletion; the loops on `tenantDatabaseIds()`; tests. Proven by `pnpm test packages/db/test/restore packages/server-admin/test/lifecycle` | opus, medium | opus, high | Q30.85 |
-| TS6ES07 | Staff page | build | `apps/admin/src/views/databases/restores.tsx`, route, menu, catalog; `e2e/admin/restores.spec.ts`; the page in `e2e/a11y`. Proven by `pnpm test:e2e e2e/admin/restores.spec.ts`, `pnpm test:a11y` | sonnet, high | opus, medium | Q30.86 |
-| TS6ES08 | Isolation cases | test | The cases of design 5.5, KDB8; repairs. Proven by `pnpm kpi:k1 --gate`, `pnpm test packages/db/test/restore tools/db/test/restore` | opus, high | fable, high | Q30.87 |
-| TS6ES09 | Acceptance: run and record | accept | The commands of "A track is finished when" (`autobuild/CHAIN.md`) and the KPI table above through `pnpm accept:run` with the suites this track adds to `tools/accept/suites.json` (`restore`); K3, K5, K6, K7 read once | sonnet, medium | none | all |
-| TS6ES10 | Documents | docs | The added lines of Q30.88 | sonnet, medium | sonnet, medium | Q30.88 |
+| TS6ES07 | Isolation cases | test | The cases of design 5.5, KDB8; repairs. Proven by `pnpm kpi:k1 --gate`, `pnpm test packages/db/test/restore tools/db/test/restore` | opus, high | fable, high | Q30.87 |
+| TS6ES08 | Acceptance: run and record | accept | The commands of "A track is finished when" (`autobuild/CHAIN.md`) and the KPI table above through `pnpm accept:run` with the suites this track adds to `tools/accept/suites.json` (`restore`); K3, K5, K6, K7 read once | sonnet, medium | none | all |
+| TS6ES09 | Documents | docs | The added lines of Q30.88 | sonnet, medium | sonnet, medium | Q30.88 |
 
 Order: TS6ES01 and TS6ES02 first (independent); TS6ES03 after TS6ES01 and TS6ES02; TS6ES04 and
-TS6ES05 after TS6ES03; TS6ES06 after TS6ES03; TS6ES07 after TS6ES01 and TS6ES04; TS6ES08 after
-TS6ES05 and TS6ES06; then TS6ES09 and TS6ES10.
+TS6ES05 after TS6ES03; TS6ES06 after TS6ES03; TS6ES07 after
+TS6ES05 and TS6ES06; then TS6ES08 and TS6ES09.

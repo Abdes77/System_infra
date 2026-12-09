@@ -72,8 +72,7 @@ are refused. *Shadow rows* are the old copies left in `tenant.records_v2`.
   (design 2.15) and written in `docs/DECISIONS.md`.
 - **Q33.44 Saves refused in the window.** In `switching` and `reverting`, `create`, `update` and
   `remove` of that type throw `RecordTypeMovingError` (`RECORD_TYPE_MOVING`) before anything is
-  written; other types and reads are untouched. The API answers 503 with `Retry-After: 5`; the
-  form, list, board and inline-edit blocks show `blocks:records.typeMoving` and keep the input.
+  written; other types and reads are untouched. The API answers 503 with `Retry-After: 5`. (The form, list, board and inline-edit blocks showing `blocks:records.typeMoving` and keeping the input are deferred to UI_DEFERRED.md, owner 9 December 2026.)
 - **Q33.45 Lists on a moved type.** `planList` returns `native` for a moved type and never reads
   the shared index table; the guard counts a field as indexed when its column is `live` and its
   index `ready`; `suggestIndex` and `FILTER_INDEX_FILLING` follow; `maintainIndex` writes nothing
@@ -126,10 +125,10 @@ are refused. *Shadow rows* are the old copies left in `tenant.records_v2`.
   `ddl_pending` is set exactly while a plan, column or index request waits.
 - **Q33.55 End to end.** A test on the `moved` target with a type of 30,000 records and
   `TYPE_MOVE_FLAG_AT=20000`: watch, `applyGeneratedMigrations`, run until `ready`, a confirmation
-  through `recordTypeMoves.confirm`, run until `moved`; `e2e/record-type-moving.spec.ts` shows the
-  message in the window and the input kept.
-- **Q33.56 Staff see the placement.** The "Record storage" section of the tenant page shows each
-  type's move state with a link to `/record-type-moves`; the Operations page shows the counts of
+  through `recordTypeMoves.confirm`, run until `moved`. (`e2e/record-type-moving.spec.ts`, the message in the window and the input kept, is deferred to UI_DEFERRED.md, owner 9 December 2026.)
+- **Q33.56 Staff see the placement.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept
+  for the screens built later: The "Record storage" section of the tenant page shows each type's
+  move state with a link to `/record-type-moves`; the Operations page shows the counts of
   flagged, ready, failed and moved types with a link.
 - **Q33.57 Isolation.** Every K1 case of design 5.3 exists and passes, the two jobs included;
   `pnpm test:moved` runs the isolation suite and the permission matrix.
@@ -208,6 +207,18 @@ line (`autobuild/CHAIN.md` rule 6). No frozen test file is expected to change.
   preflight calls `replayGeneratedMigrations`; if T11D is merged, the two alert rules of design
   section 10. None of these is a need.
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old TS10BS04 (part) | Form, list, board and inline-edit blocks show `blocks:records.typeMoving` on `RECORD_TYPE_MOVING` and keep the input | records create, update, remove (503 `RECORD_TYPE_MOVING`) |
+| old TS10BS13 (part) | `e2e/record-type-moving.spec.ts` (message in the window, input kept); admin: the placement column in the tenant page's "Record storage" section with a link to `/record-type-moves`, and the counts of flagged, ready, failed and moved types on the Operations page | admin `recordTypeMoves.list` and the staff status procedures |
+
 ## Step outline
 
 Tier and effort are suggestions. Fable is used only for the independent reviews of changes to tenant
@@ -218,7 +229,7 @@ isolation; no step is a design step.
 | TS10BS01 | Placements in the prologue and the fence | build | `TypePlacement` in `packages/db/src/contract.ts`; the prologue sub-select, the setting, the cache in `tenant-db.ts`; `currentTypePlacement`; `lockTenantRecords` in `storage.ts`; `packages/db/test/type-placements.test.ts`; tenancy.md §4.1 with its record line. Proven by the test, `pnpm test:contract`, `pnpm test:legacy` | opus, high | fable, high (isolation: the transaction prologue and a per-process cache) | Q33.41, Q33.42 |
 | TS10BS02 | The guard trigger | build | `3302_record_type_moves_guard.sql`, `packages/db/test/type-moves-guard.test.ts`. Proven by `pnpm db:migrate`, the test, `pnpm perf:writes` once (KTM5 reading noted in the step report) | opus, high | fable, high (isolation: a trigger on the shared records table) | Q33.40 |
 | TS10BS03 | The store serves a placed type | build | `packages/records/src/store/placement.ts`; calls in `get.ts`, `sql/field-sql.ts`, `write.ts`, `testing.ts`; `RECORDS_TEST_PLACEMENT` in `createTestTenant`; `pnpm test:moved` with the shared test table on the `moved` target; records.md §1.1, §1.8, §5, §7.2 and tenancy.md §9 with record lines. Proven by `pnpm test:moved`, `pnpm test:contract`, `pnpm test:contract:indexed`, `pnpm test:legacy` | opus, high | fable, high (isolation: where every read and write of a type goes) | Q33.43 |
-| TS10BS04 | Saves refused in the window | build | `RecordTypeMovingError` in `contract.ts`, the check in `write.ts`, the API mapping (503, `Retry-After`), the code in `packages/api-contract`, block texts and handling in `packages/blocks`, records.md §6.1 with its record line. Proven by `pnpm test packages/records`, `pnpm test packages/server`, `pnpm test packages/blocks` | sonnet, high | opus, high | Q33.44 |
+| TS10BS04 | Saves refused in the window | build | `RecordTypeMovingError` in `contract.ts`, the check in `write.ts`, the API mapping (503, `Retry-After`), the code in `packages/api-contract`, records.md §6.1 with its record line. Proven by `pnpm test packages/records`, `pnpm test packages/server` | sonnet, high | opus, high | Q33.44 |
 | TS10BS05 | Lists, guard and counts on a moved type | build | `native` in `index-plan.ts`, `guard.ts`, `suggestIndex`, `index-entries.ts` (skip), `countLiveByType`; `explain` tests per kind on `moved`; records.md §6.13 with its record line. Proven by `pnpm test packages/records`, `pnpm test:moved` | opus, high | opus, high | Q33.45 |
 | TS10BS06 | Plans from a type | build | `packages/records/src/move/{constants,plan}.ts` (`planForType`), its tests against `typeTablePlanSchema` for every field type. Proven by `pnpm test packages/records/test/move` | sonnet, high | opus, medium | Q33.46 |
 | TS10BS07 | Copy and catch-up | build | `move/copy.ts` (empty, enter `copying` under the fence, batches, cast failures, catch-up), tests with writers and stops at every point on `moved`. Proven by `pnpm test packages/records/test/move` | opus, high | fable, high (isolation: tenant data copied between tables) | Q33.47 |
@@ -227,7 +238,7 @@ isolation; no step is a design step.
 | TS10BS10 | Fields added after the move | build | `move/columns.ts`; the dual write of `filling` in `write.ts`; tests through the four states with writers. Proven by `pnpm test packages/records/test/move`, `pnpm test:moved` | opus, high | opus, high | Q33.51 |
 | TS10BS11 | The two jobs | build | `packages/server/src/jobs/record-type-moves-watch.ts`, `record-type-moves-run.ts`, registration, reports to the platform, cancel, retry, cleaning (`move/clean.ts`), tests in the worker and in drain mode; K1 cases `tenant job recordTypeMoves.watch` and `…run`. Proven by `pnpm test packages/server/test/jobs`, `pnpm kpi:k1 --gate` | opus, high | opus, high | Q33.46, Q33.52, Q33.54 |
 | TS10BS12 | Revert and status | build | `move/revert.ts`, `pnpm db:typemoves revert`, placements in `status`, the revert test. Proven by the test, `pnpm db:typemoves status --target moved` | opus, medium | opus, high | Q33.53 |
-| TS10BS13 | End to end and staff views | build | The end-to-end test of Q33.55 on `moved`; `e2e/record-type-moving.spec.ts`; the placement column on the tenant page's "Record storage" section and the counts on the Operations page with their admin texts. Proven by `pnpm test packages/server/test/jobs`, `pnpm test:e2e` | sonnet, high | opus, medium | Q33.55, Q33.56 |
+| TS10BS13 | End to end | build | The end-to-end test of Q33.55 on `moved`. Proven by `pnpm test packages/server/test/jobs` | sonnet, high | opus, medium | Q33.55 |
 | TS10BS14 | Isolation hardening | harden | Every case of design 5.3 in `packages/server/test/isolation/` (two tenants with one template type id, forged placement, the fallback path, the cleaning setting for another type), K1 registry entries, `pnpm test:moved` in K1 and K2. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `pnpm test:moved`, `pnpm kpi:k1:selftest` | opus, high | opus, high | Q33.57 |
 | TS10BS15 | Measurements at 2,000,000 records | build | `tools/kpi/typemove.mjs` (`pnpm kpi:typemove`, suite `kpi:typemove` in `tools/accept/suites.json`): KTM1, KTM2, KTM3, KTM6 on `perf`, readings in `autobuild/kpi.json` and `docs/KPI_LOG.md`, the type reverted at the end. Proven by `pnpm kpi:typemove --gate` | opus, medium | opus, medium | Q33.58, Q33.59, Q33.60 |
 | TS10BS16 | The switch rehearsed under load | build | `tools/rehearse/typemove.mjs` (`pnpm rehearse:typemove`, suite `rehearse:typemove`), the comparison with the API's answers; KTM5 from `pnpm perf:writes`. Proven by `pnpm rehearse:typemove`, `pnpm perf:writes`, `pnpm kpi:k4 --gate` | opus, medium | none | Q33.61, Q33.62 |

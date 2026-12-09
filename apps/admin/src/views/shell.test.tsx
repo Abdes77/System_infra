@@ -1,5 +1,5 @@
-// The sidebar of the admin app against a fake staff session: Tenants, Templates, Upgrades and
-// Connectors (track T08A) are always there; Operations needs `jobs.read`, Service credits `credits.read` and Staff
+// The sidebar of the admin app against a fake staff session: Tenants, Templates, Upgrades, Email
+// (track T09C) and Connectors (track T08A) are always there; Operations needs `jobs.read`, Service credits `credits.read` and Staff
 // `staff.manage`. Staff roles are rows that staff edit (track T12A), so a role can hold any mix of
 // these, also none: an entry whose page would only answer "not allowed" is not offered.
 import { readFileSync } from 'node:fs';
@@ -81,7 +81,7 @@ afterEach(() => {
   client.clear();
 });
 
-const ALWAYS = ['/tenants', '/templates', '/upgrades', '/connectors'];
+const ALWAYS = ['/tenants', '/templates', '/upgrades', '/email', '/connectors'];
 
 /** The permission a procedure of the staff contract names. */
 const permissionOf = (path: string): string | undefined =>
@@ -108,7 +108,7 @@ describe('the sidebar of the admin app', () => {
     expect(await entries(['jobs.manage', 'credits.manage'])).toEqual(ALWAYS);
   });
 
-  it('offers all seven, in order, to a role that holds the three', async () => {
+  it('offers all eight, in order, to a role that holds the three', async () => {
     expect(await entries(['jobs.read', 'credits.read', 'staff.manage'], 'owner')).toEqual([
       ...ALWAYS,
       '/operations',
@@ -125,6 +125,13 @@ describe('the sidebar of the admin app', () => {
   it('offers Connectors without a condition because its page needs the permission of staff.me', () => {
     expect(permissionOf('connectorTypes.list')).toBe('tenants.read');
     expect(permissionOf('staff.me')).toBe(permissionOf('connectorTypes.list'));
+  });
+
+  // Email (track T09C) has no condition either, for the same reason: its page reads the two
+  // reading procedures of `emailOps`, which name the permission of `staff.me`.
+  it('offers Email without a condition because its page needs the permission of staff.me', () => {
+    expect(permissionOf('emailOps.domains')).toBe(permissionOf('staff.me'));
+    expect(permissionOf('emailOps.paused')).toBe(permissionOf('staff.me'));
   });
 
   it('labels the three entries from the catalog', async () => {

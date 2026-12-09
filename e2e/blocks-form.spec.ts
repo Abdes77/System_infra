@@ -3,9 +3,9 @@
 // fields, read the record in the detail view, and a save on an outdated version in a second
 // browser context, which shows the conflict message and overwrites nothing.
 import { expect, type Page, test } from '@playwright/test';
-import { call, signIn, unique } from './helpers';
+import { call, signIn, tenantHost, unique } from './helpers';
 
-const GALLERY = 'gallery.localhost:3000';
+const GALLERY = tenantHost('gallery');
 
 type Field = { id: string; key: string };
 type Setup = {

@@ -5,9 +5,9 @@
 // status, so it is removed after the test: other specs show the shared gallery items by status
 // (e2e/blocks-board.spec.ts counts one board column per status option).
 import { expect, type Page, test } from '@playwright/test';
-import { call, signIn, unique } from './helpers';
+import { call, signIn, tenantHost, unique } from './helpers';
 
-const GALLERY = 'gallery.localhost:3000';
+const GALLERY = tenantHost('gallery');
 
 async function setup(page: Page) {
   await signIn(page, 'admin@gallery.test', GALLERY);
@@ -91,8 +91,15 @@ test('a button creates a record that appears in the list at once', async ({ page
   const block = main(page).locator('[data-slot="list-block"]');
   await expect(block).toBeVisible();
   await expect(block.getByText(title)).toHaveCount(0);
+  // The list shows the new row before the save has committed; `records.list` must wait for the
+  // answer of `records.create` (QK4.6), set up before the click so the answer cannot be missed.
+  const saved = page.waitForResponse(
+    (r) =>
+      r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/rpc/records/create',
+  );
   await main(page).getByRole('button', { name: 'Create item' }).click();
   await expect(block.getByText(title)).toBeVisible();
+  expect((await saved).ok()).toBe(true);
   const found = await call(page, GALLERY, 'records.list', {
     typeId: s.itemTypeId,
     filter: { v: 1, root: { op: 'eq', left: { field: s.title }, right: { value: title } } },

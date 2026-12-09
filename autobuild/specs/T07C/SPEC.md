@@ -2,7 +2,7 @@
 
 Part 7 of `docs/plan/BUILD_ORDER.md`, second half of work group F3 of `docs/plan/ROADMAP.md`.
 The design is `docs/design/part-07.md` (sections 3.2, 4.5, 5, 10.2); it holds the exact names
-and this spec points at them. Step ids are `T07CS01` to `T07CS11`. Migrations of this track:
+and this spec points at them. Step ids are `T07CS01` to `T07CS08`. Migrations of this track:
 tenant `0720`, `0721`; no platform migration, no online step. Branch `claude/final-build-t07c`.
 Needs: T07A (`notify`, `recipientAccess`, the people lookup) and T03 (`store.history`,
 `useRecordHistory`, `commandId`) merged.
@@ -47,16 +47,19 @@ another part writes into the timeline ("the approval was decided").
 - **Q7.47 Hook.** `BlockRuntime.timeline` and the wrapper `useTimeline`; the runtime provides
   it from `comments.*`, refetches with the 30-second poll, applies a posted comment at once and
   rolls it back on refusal. The frozen hooks test is untouched.
-- **Q7.48 Block `timeline`.** Settings as design 4.5; registered in `standard.ts`; with
-  `changes` it merges `useRecordHistory` by the rule of the design (never shows an entry older
-  than the newest "oldest loaded" time of a feed that has more); it renders nothing without the
-  feature; `print()` prints the loaded entries; `docs/BLOCKS.md` describes it.
-- **Q7.49 Composer.** A text area; `@` opens a people combobox (`usePeople`) that follows the
-  combobox pattern of the search box; a chosen person is stored as a token and shown as a name;
-  reply, edit and delete of own comments; texts from the catalog; logical directions only.
-- **Q7.50 Browser proof.** `e2e/timeline.spec.ts` (post, reply, mention reaches the other
-  person's inbox, edit, delete, changes appear between comments, a person without the right to
-  read the record gets no notification) and `e2e/a11y/timeline.spec.ts` pass.
+- **Q7.48 Block `timeline`.** The merge of comments with `useRecordHistory` by the rule of
+  design 4.5 (never an entry older than the newest "oldest loaded" time of a feed that has more)
+  is a pure runtime function, tested with paging of both feeds. The block itself (settings of
+  design 4.5, registration in `standard.ts`, rendering nothing without the feature, `print()`,
+  `docs/BLOCKS.md`) is deferred to UI_DEFERRED.md (owner, 9 December 2026).
+- **Q7.49 Composer.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the screens
+  built later: A text area; `@` opens a people combobox (`usePeople`) that follows the combobox
+  pattern of the search box; a chosen person is stored as a token and shown as a name; reply,
+  edit and delete of own comments; texts from the catalog; logical directions only.
+- **Q7.50 Browser proof.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the
+  screens built later: `e2e/timeline.spec.ts` (post, reply, mention reaches the other person's
+  inbox, edit, delete, changes appear between comments, a person without the right to read the
+  record gets no notification) and `e2e/a11y/timeline.spec.ts` pass.
 - **Q7.51 Isolation and permissions hold.** The seven attack cases of design section 5 (T07C)
   and the job case are in the isolation suite; `packages/permissions/test/matrix/part-07c.test.ts`
   has at least 40 cases in both storage settings and K2 counts them.
@@ -100,7 +103,22 @@ without commenting. Entries written by workflows, approvals or logged calls (par
 - `tenant.activity` has no writer in this part; the function and the table exist for parts 8
   and 10 (design 3.2).
 - If `tools/kpi/k2.mjs` does not read `packages/permissions/test/matrix/*.test.ts` when
-  T07CS09 starts, the step adds that glob.
+  T07CS06 starts, the step adds that glob.
+
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T07CS06 | Block `timeline` (settings of design 4.5, registered in `standard.ts`): comments and record changes merged, paging of both feeds, nothing without the feature, `print()` of loaded entries; `docs/BLOCKS.md` | `comments.*` through `useTimeline`; `useRecordHistory` |
+| old T07CS07 | Composer of the timeline: text area, `@` people combobox (search-box pattern) storing a mention token shown as a name; reply, edit, delete own comments | `comments.*` (post, edit, delete) through `useTimeline`; `usePeople` |
+| old T07CS08 | Browser and accessibility suites `e2e/timeline.spec.ts`, `e2e/a11y/timeline.spec.ts` (post, reply, mention reaches the inbox, edit, delete, changes between comments, no notification without read right) | as old T07CS06 and T07CS07 |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T07CS09 → T07CS06, T07CS10 → T07CS07, T07CS11 → T07CS08; removed: T07CS06, T07CS07, T07CS08.
 
 ## Step outline
 
@@ -110,15 +128,10 @@ without commenting. Entries written by workflows, approvals or logged calls (par
 | T07CS02 | Comment store and activity entries | build | `packages/server/src/comments/{store,mentions}.ts`, `packages/server/src/activity/log.ts`; feature key `records.comments`; `packages/server/test/comments/{store,mentions,activity}.test.ts`. Proven by the tests | opus, high | opus, medium | Q7.42, Q7.43, Q7.45 |
 | T07CS03 | Procedures | build | Contract `comments.ts`, handlers, isolation inputs; `packages/server/test/procedures/comments.test.ts`; K1 cases 1, 2, 3, 5, 7. Proven by the test, `pnpm kpi:k1 --gate` | opus, high | fable, high (permissions) | Q7.44 |
 | T07CS04 | Notifications for comments | build | `packages/server/src/jobs/comments-notify.ts`; the three kinds in `notifications/kinds.ts`; catalog texts; `packages/server/test/comments/notify.test.ts`; K1 cases 4 and 6. Proven by the test, `pnpm kpi:k1 --gate` | opus, high | fable, high (permissions) | Q7.46 |
-| T07CS05 | Hook and runtime | build | `BlockRuntime.timeline`, `useTimeline`; runtime wiring; `packages/runtime/test/timeline.test.tsx`. Proven by the test, `pnpm test:contract` | opus, medium | opus, medium | Q7.47 |
-| T07CS06 | Block `timeline` | build | `packages/blocks/src/blocks/timeline/{index,settings,model,Component}.tsx`; the merge with `useRecordHistory` in `model.ts`; registration; `docs/BLOCKS.md`; `packages/blocks/test/timeline.test.tsx` (the merge rule, paging of both feeds, print). Proven by the test | opus, high | opus, medium | Q7.48 |
-| T07CS07 | Composer with mentions | build | `packages/blocks/src/blocks/timeline/Composer.tsx`; reply, edit, delete; catalog keys; tests. Proven by `pnpm verify` | sonnet, high | opus, medium | Q7.49 |
-| T07CS08 | Browser suites | test | `e2e/timeline.spec.ts`, `e2e/a11y/timeline.spec.ts`; `minPassed` raised. Proven by `pnpm test:e2e` | opus, medium | opus, medium | Q7.50 |
-| T07CS09 | Hardening | harden | `packages/permissions/test/matrix/part-07c.test.ts`; any attack case not yet present; `effect` on the four procedures; `packages/server/test/comments/kpi.test.ts`; repairs. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, the kpi test | opus, high | fable, high (isolation) | Q7.51 |
-| T07CS10 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; `pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7`; `node tools/accept/run.mjs --floor`; the kpi test; the latest run of GitHub job `e2e` read | opus, medium | opus, medium | all |
-| T07CS11 | Documents | docs | Added lines only: `docs/ARCHITECTURE.md` (comments, activity entries, the timeline's two feeds), `docs/HOWTO.md` ("How to write an entry into the timeline"), `docs/RUNBOOK.md`, `docs/BUILD_REPORT.md`, `docs/DATA_MODEL.md` names. Proven by `pnpm verify` | sonnet, medium | opus, medium | all |
+| T07CS05 | Hook, runtime and the merge rule | build | `BlockRuntime.timeline`, `useTimeline`; runtime wiring; the merge of comments with `useRecordHistory` by the rule of design 4.5 as a pure runtime function (paging of both feeds); `packages/runtime/test/timeline.test.tsx` (the merge rule included). Proven by the test, `pnpm test:contract` | opus, medium | opus, medium | Q7.47, Q7.48 |
+| T07CS06 | Hardening | harden | `packages/permissions/test/matrix/part-07c.test.ts`; any attack case not yet present; `effect` on the four procedures; `packages/server/test/comments/kpi.test.ts`; repairs. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, the kpi test | opus, high | fable, high (isolation) | Q7.51 |
+| T07CS07 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; `pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7`; `node tools/accept/run.mjs --floor`; the kpi test; the latest run of GitHub job `e2e` read | opus, medium | opus, medium | all |
+| T07CS08 | Documents | docs | Added lines only: `docs/ARCHITECTURE.md` (comments, activity entries, the timeline's two feeds), `docs/HOWTO.md` ("How to write an entry into the timeline"), `docs/RUNBOOK.md`, `docs/BUILD_REPORT.md`, `docs/DATA_MODEL.md` names. Proven by `pnpm verify` | sonnet, medium | opus, medium | all |
 
 Order and dependencies: T07CS01, T07CS02, T07CS03 in that order. T07CS04 after T07CS03.
-T07CS05 after T07CS03; T07CS06 after T07CS05; T07CS07 after T07CS06. T07CS04 and T07CS05 to
-T07CS07 touch different packages and may run at the same time. T07CS08 after T07CS04 and
-T07CS07. T07CS09, T07CS10, T07CS11 last, in that order.
+T07CS05 after T07CS03. T07CS04 and T07CS05 touch different packages and may run at the same time. T07CS06, T07CS07, T07CS08 last, in that order.

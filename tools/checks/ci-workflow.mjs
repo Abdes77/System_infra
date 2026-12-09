@@ -1,9 +1,10 @@
 // Verifies the CI workflow: docs/ci/ci.yml when that file exists (the version waiting to be
 // moved), else .github/workflows/ci.yml. Job `verify` runs the install, database setup, migrate
 // and verify commands, starts no browser and checks that frozen-contract changes and browser-test
-// exceptions are reviewed; job `e2e` runs the browser suite on its own. The workflow starts on
-// pull requests into any branch and on pushes to main only: `push` has exactly
-// `branches: [main]` under it and `pull_request` has no branch filter. Fixtures pass a folder
+// exceptions are reviewed; job `e2e` runs the browser suite on its own; job `deploy` needs verify,
+// e2e and migrate, shares a concurrency group with `migrate` and reads the output of `migrate`.
+// The workflow starts on pull requests into any branch and on pushes to main only: `push` has
+// exactly `branches: [main]` under it and `pull_request` has no branch filter. Fixtures pass a folder
 // holding the workflow as the first argument.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -191,6 +192,48 @@ if (!found) {
       errors.push(`${found}: job e2e must not have an "if:" line`);
     }
   }
+
+  const migrate = jobs.migrate;
+  const deploy = jobs.deploy;
+  const groupOf = (job) => {
+    const c = job.findIndex((l) => /^ {4}concurrency:\s*$/.test(l));
+    const g = c < 0 ? undefined : job.slice(c + 1).find((l) => /^\s+group:/.test(l));
+    return g ? g.replace(/^\s+group:\s*/, '').trim() : undefined;
+  };
+  if (!deploy) {
+    errors.push(`${found} has no job "deploy"`);
+  } else {
+    // `needs:` is either inline (`needs: [a, b]` or `needs: a`) or a list of `- a` lines below it;
+    // only those count, so a later line that mentions a job name is not taken for a need.
+    const needsAt = deploy.findIndex((l) => /^ {4}needs:/.test(l));
+    let needsText = '';
+    if (needsAt >= 0) {
+      needsText = deploy[needsAt].replace(/^ {4}needs:/, '').replace(/\s#.*$/, '');
+      if (needsText.trim() === '') {
+        for (const l of deploy.slice(needsAt + 1)) {
+          if (!/^ {6,}- /.test(l)) break;
+          needsText += ` ${l.replace(/\s#.*$/, '')}`;
+        }
+      }
+    }
+    for (const need of ['verify', 'e2e', 'migrate']) {
+      if (!new RegExp(`\\b${need}\\b`).test(needsText)) {
+        errors.push(`${found}: job deploy must need "${need}"`);
+      }
+    }
+    if (!migrate || !groupOf(migrate) || groupOf(migrate) !== groupOf(deploy)) {
+      errors.push(`${found}: jobs migrate and deploy must share one "concurrency" group`);
+    }
+    if (!deploy.some((l) => l.includes('needs.migrate.outputs.'))) {
+      errors.push(
+        `${found}: job deploy has no step that fails when the migration did not run (it must read needs.migrate.outputs)`,
+      );
+    }
+  }
 }
 
-finish('ci-workflow', errors, `${found ?? 'no workflow'} runs job verify and job e2e`);
+finish(
+  'ci-workflow',
+  errors,
+  `${found ?? 'no workflow'} runs jobs verify, e2e, migrate and deploy`,
+);

@@ -3,11 +3,19 @@
 // the host of the tenant it was issued for. Every refusal is the same `404`, so a caller learns
 // nothing about which token exists; none of them sets a cookie or creates a session. A `support`
 // hand-off (made by the staff API's `support.start`) opens a session as that user which names the
-// staff member and ends one hour after redemption (docs/ARCHITECTURE.md section 11).
+// staff member and ends one hour after redemption (docs/ARCHITECTURE.md section 11). Before that
+// session exists, the tenant's own database gets its row of `tenant.staff_access` (docs/design/
+// part-01.md 2.10): no row, no session.
 import { createHash } from 'node:crypto';
-import { type Handoff, platformApi } from '@erp/db';
+import { commitChange, getTenantDb, type Handoff, platformApi } from '@erp/db';
+import { newId } from '@erp/db/id';
 import type { Context } from 'hono';
-import { createHandoffSession, createSupportSession, isMember } from '../auth/index.ts';
+import {
+  createHandoffSession,
+  createSupportSession,
+  isMember,
+  supportSessionEnd,
+} from '../auth/index.ts';
 import type { AppEnv, TenantInfo } from '../middleware/context.ts';
 import { fail } from '../middleware/errors.ts';
 import type { RouteModule } from './types.ts';
@@ -16,6 +24,9 @@ import type { RouteModule } from './types.ts';
 const TOKEN = /^[0-9a-f]{64}$/;
 
 const sha256 = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
+
+/** An email address anywhere in a text; a staff name that holds one is never written for a tenant. */
+const EMAIL = /[^\s@]+@[^\s@]+\.[^\s@]+/;
 
 /** The browser follows this and arrives signed in; the cookie belongs to this host only. */
 function signedIn(setCookie: string, requestId: string): Response {
@@ -39,14 +50,68 @@ async function redeemSelf(
   if (handoff.tenantId !== tenant.id) return fail(c, 'NOT_FOUND');
   // A person removed since the hand-off was made gets no session.
   if (!(await isMember(tenant.id, handoff.userId))) return fail(c, 'FORBIDDEN');
-  const session = await createHandoffSession(handoff.userId, tenant.id, handoff.id);
+  const session = await createHandoffSession(handoff.userId, tenant.id, handoff.id, tenant.host);
   return signedIn(session.setCookie, c.get('requestId'));
+}
+
+/** The row of `tenant.staff_access` a support sign-in writes; the payload of its event. */
+interface StaffAccessRow {
+  id: string;
+  handoffId: string;
+  staffId: string;
+  staffName: string;
+  userId: string;
+  startedAt: string;
+  expiresAt: string;
+}
+
+/**
+ * Writes the tenant's record of a support sign-in through `commitChange` (audit `staff_access.start`,
+ * event `staff_access.started` with the row's id). It holds the staff member's id and display name,
+ * never the email address or the reason. Rejects when the row cannot be written.
+ */
+async function recordStaffAccess(
+  tenantId: string,
+  row: Omit<StaffAccessRow, 'id'>,
+  requestId: string,
+): Promise<StaffAccessRow> {
+  const written: StaffAccessRow = { id: newId(), ...row };
+  return commitChange(getTenantDb(tenantId), {
+    actor: { userId: row.userId, staffId: row.staffId, requestId },
+    action: 'staff_access.start',
+    object: { kind: 'staff_access', id: written.id },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      await tx.query(
+        `insert into tenant.staff_access
+           (tenant_id, id, handoff_id, staff_id, staff_name, user_id, started_at, expires_at)
+         values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6::uuid, $7::timestamptz,
+                 $8::timestamptz)`,
+        [
+          tx.tenantId,
+          written.id,
+          written.handoffId,
+          written.staffId,
+          written.staffName,
+          written.userId,
+          written.startedAt,
+          written.expiresAt,
+        ],
+      );
+      return written;
+    },
+    audit: (result) => ({ ...result }),
+    events: (result) => [{ topic: 'staff_access.started', payload: { id: result.id } }],
+  });
 }
 
 /**
  * A `support` hand-off: a staff member opens the workspace as one of its users. The session names
- * the staff member, so every change made in it is audited with both identities; the tenant's
- * members are not told.
+ * the staff member, so every change made in it is audited with both identities. The tenant's own
+ * database records the sign-in first (fail closed): a hand-off without a staff name, or with a name
+ * that holds an email address, gets the same refusal as one without a staff member, and when the
+ * row cannot be written the answer is an error and no session or cookie exists.
  */
 async function redeemSupport(
   c: Context<AppEnv>,
@@ -57,11 +122,37 @@ async function redeemSupport(
   if (handoff.tenantId !== tenant.id || !handoff.staffId) return fail(c, 'NOT_FOUND');
   // The user left the workspace since the hand-off was made: no session.
   if (!(await isMember(tenant.id, handoff.userId))) return fail(c, 'FORBIDDEN');
+  // Without the staff member's name the tenant could not be shown who it was: no session. A name
+  // that holds an email address is no display name either: the row would show the tenant an
+  // address of the staff.
+  const staff = await platformApi().handoff_staff(handoff.id);
+  const staffName = staff?.staffName?.trim() ?? '';
+  if (!staff || staff.staffId !== handoff.staffId || staffName === '' || EMAIL.test(staffName)) {
+    return fail(c, 'NOT_FOUND');
+  }
+  const startedAt = new Date();
+  const expiresAt = supportSessionEnd(startedAt.getTime());
+  // A failure here rejects: the request ends with the error answer and no session is made.
+  await recordStaffAccess(
+    tenant.id,
+    {
+      handoffId: handoff.id,
+      staffId: staff.staffId,
+      staffName,
+      userId: handoff.userId,
+      startedAt: startedAt.toISOString(),
+      expiresAt: expiresAt.toISOString(),
+    },
+    c.get('requestId'),
+  );
   const session = await createSupportSession(
     handoff.userId,
     tenant.id,
     handoff.id,
-    handoff.staffId,
+    staff.staffId,
+    undefined,
+    expiresAt,
+    tenant.host,
   );
   return signedIn(session.setCookie, c.get('requestId'));
 }

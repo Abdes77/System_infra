@@ -3,7 +3,7 @@
 Part 9 of `docs/plan/BUILD_ORDER.md`, the keys and request half of work group F6 of
 `docs/plan/ROADMAP.md`. The design is `docs/design/part-09.md` (decisions 2.3 to 2.15, data 3.1,
 server and client 4.2, isolation section 5, frozen clause section 6, interfaces 10.2 and 10.3); it
-holds the exact names and this spec points at its sections. Step ids `T09AS01` to `T09AS13`.
+holds the exact names and this spec points at its sections. Step ids `T09AS01` to `T09AS12`.
 Requirement ids `Q9.10` to `Q9.29`. Migrations: tenant `0900`, platform `0901` (repairs `0902` to
 `0909`); no online step. Branch `claude/final-build-t09a`.
 
@@ -64,10 +64,13 @@ line for the frozen clause, `node tools/checks/frozen.mjs --reviewed`, KPI comma
 - **Q9.20 Isolation and permissions.** K1 counts `api_keys` and every new procedure; the T09A cases
   1 to 10 of design section 5 pass (KC1); `packages/server/test/api-keys/matrix.test.ts` is in
   `tools/kpi/k2.mjs` and passes (KC3 for keys); KC2 holds.
-- **Q9.21 The API page.** `/settings/api` (design 4.2): list, create with the fresh sign-in prompt,
+- **Q9.21 The API page.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the
+  screens built later: `/settings/api` (design 4.2): list, create with the fresh sign-in prompt,
   the key shown once with copy and warning, revoke with confirmation, usage drawer, link to the
-  reference; T09D's settings menu item "API" now opens this page. Catalog namespace `api`; `start`/`end`; lazy; accessible.
-- **Q9.22 Staff usage.** The staff tenant usage view shows `api_key_calls` (design 4.2).
+  reference; T09D's settings menu item "API" now opens this page. Catalog namespace `api`;
+  `start`/`end`; lazy; accessible.
+- **Q9.22 Staff usage.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the
+  screens built later: The staff tenant usage view shows `api_key_calls` (design 4.2).
 - **Q9.23 Speed.** KC9: a key request adds at most 15 ms at p95 over the same session request.
 - **Q9.24 Documents.** Added lines only: `docs/ARCHITECTURE.md` sections 4 and 10 (`/api/v1`, the
   stage, keys, the registry), `docs/HOWTO.md` ("Add a credential kind"), `docs/API.md`
@@ -123,6 +126,19 @@ Each is decided in the design with its reason.
 - `publicApi.schema` in place of a public `config.resolved` (2.13).
 - A registry of credential kinds for T19 (2.14).
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T09AS10 | Client `/settings/api` (design 4.2): list keys, create with the fresh sign-in prompt, key shown once with copy and warning, revoke with confirmation, usage drawer, link to the reference; the settings menu item "API" opens it; staff tenant usage view shows `api_key_calls`; browser and accessibility tests | `apiKeys.list`, `apiKeys.create`, `apiKeys.rename`, `apiKeys.revoke`, `apiKeys.usage`; admin `usage.daily` |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T09AS11 → T09AS10, T09AS12 → T09AS11, T09AS13 → T09AS12; removed: T09AS10.
+
 ## Step outline
 
 Tier and effort are suggestions. "Review" is the step's independent review by an agent that did
@@ -139,11 +155,9 @@ not see the work. No step builds on Fable. Each step leaves `pnpm verify` green.
 | T09AS07 | Managing keys | build | Contract `api-keys.ts`, handlers, isolation inputs; fresh sign-in and cover check; `test/procedures/api-keys.test.ts`. Proven by that test | opus, high | fable, high (permissions: delegation) | Q9.17 |
 | T09AS08 | The hourly summary | build | `packages/server/src/jobs/api-keys-audit.ts`, its registration; `test/api-keys/audit.test.ts` with `runJobsUntilIdle()`. Proven by that test | sonnet, high | opus, medium | Q9.18 |
 | T09AS09 | Attacks, leak and matrix | test | `test/api-keys/attacks.test.ts` (cases 1 to 10), `leak.test.ts`, `matrix.test.ts` and its line in `tools/kpi/k2.mjs`; K1 registry entries, `tenant job apiKeys.audit`. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, KC1, KC2, KC3 | opus, high | opus, high | Q9.20 |
-| T09AS10 | The API page and staff usage | build | `apps/client/src/views/settings/api-keys.tsx`, route; staff usage line; `e2e/api-keys.spec.ts`, `e2e/a11y/api-keys.spec.ts`. Proven by `pnpm test:e2e`, `pnpm test:a11y`, `pnpm kpi:k6` | sonnet, high | opus, medium | Q9.21, Q9.22 |
-| T09AS11 | Harden | harden | Every case of design section 5 for this track present and passing; `effect` set; repairs left by reviews. The review reads the stage, the key, the access and the procedures end to end. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, KC1, KC2 | opus, high | fable, high | Q9.11 to Q9.20 |
-| T09AS12 | Acceptance: run and record | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6 --strict` with KC1, KC2, KC3, KC9 added to `tools/accept/suites.json`; K3, K5, K7 read once | sonnet, medium | none | all |
-| T09AS13 | Documents | docs | The added lines of Q9.24 | sonnet, medium | sonnet, medium | Q9.24 |
+| T09AS10 | Harden | harden | Every case of design section 5 for this track present and passing; `effect` set; repairs left by reviews. The review reads the stage, the key, the access and the procedures end to end. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, KC1, KC2 | opus, high | fable, high | Q9.11 to Q9.20 |
+| T09AS11 | Acceptance: run and record | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6 --strict` with KC1, KC2, KC3, KC9 added to `tools/accept/suites.json`; K3, K5, K7 read once | sonnet, medium | none | all |
+| T09AS12 | Documents | docs | The added lines of Q9.24 | sonnet, medium | sonnet, medium | Q9.24 |
 
 Order: S01, S02 (either order); S03 after S01; S04 after S02 and S03; S05 after S04; S06 after S04;
-S07 after S03; S08 after S01 and S06; S09 after S05, S06, S07, S08; S10 after S07; S11 after S09 and
-S10; then S12, S13.
+S07 after S03; S08 after S01 and S06; S09 after S05, S06, S07, S08; S10 after S09; then S11, S12.

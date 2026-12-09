@@ -9,11 +9,18 @@
 import { timingSafeEqual } from 'node:crypto';
 import { platformApi } from '@erp/db';
 import { dispatchConfigured } from '@erp/db/queue';
-import { type DrainResult, drainOnce } from '@erp/jobs';
+import {
+  type DrainResult,
+  drainOnce,
+  reportableError,
+  settleReports,
+  throttledReport,
+} from '@erp/jobs';
 import { scrubError } from '../adapters/scrub.ts';
 import { type Budget, type CronJob, jobs as defaultJobs } from '../cron.ts';
 import { registerServerJobs } from '../jobs/index.ts';
 import { errorResponse } from '../middleware/errors.ts';
+import { type ErrorReporter, reportError } from '../middleware/report.ts';
 import type { RouteModule } from './types.ts';
 
 export const CRON_BUDGET_MS = 20_000;
@@ -52,6 +59,18 @@ export interface CronRouteOptions {
    * files run in parallel on one test database and a shared cursor would move under them.
    */
   cursor?: string;
+  /**
+   * Receives a failed drain, and one report per job and error code of the sweep's failures
+   * (throttled, never with a tenant id or the text of an error); default: `reportError`.
+   */
+  report?: ErrorReporter;
+}
+
+/** A code that is safe to name in a report: short and made of plain characters. */
+const CODE = /^[A-Za-z0-9_.-]{1,64}$/;
+function codeOf(error: unknown): string {
+  const code = (error as { code?: unknown } | null | undefined)?.code;
+  return typeof code === 'string' && CODE.test(code) ? code : 'error';
 }
 
 /** The secret from `x-cron-secret`, or from the host's own `Authorization: Bearer <secret>`. */
@@ -88,6 +107,8 @@ export function cronRoute(options: CronRouteOptions = {}): RouteModule {
         const jobs = options.jobs ?? defaultJobs;
         const now = options.now ?? Date.now;
         const budgetMs = options.budgetMs ?? CRON_BUDGET_MS;
+        const report = options.report ?? reportError;
+        const requestId = c.get('requestId');
         const started = now();
         const budget: Budget = {
           remainingMs: () => Math.max(0, budgetMs - (now() - started)),
@@ -101,6 +122,9 @@ export function cronRoute(options: CronRouteOptions = {}): RouteModule {
             drain = { ran: r.ran, jobs: r.jobs, failed: r.failed };
           } catch (error) {
             console.error('cron: drain failed', scrubError(error));
+            throttledReport(report, 'cron:drain', reportableError(error, 'cron: drain failed'), {
+              requestId,
+            });
           }
         }
         const api = platformApi();
@@ -108,6 +132,8 @@ export function cronRoute(options: CronRouteOptions = {}): RouteModule {
         let after = (await api.job_cursor_get(cursorName)) || null;
         let tenants = 0;
         let failures = 0;
+        // The sweep's failures by job and code: one report per pair, with the first error.
+        const failed = new Map<string, { name: string; code: string; error: unknown; n: number }>();
         let done = false;
         try {
           // At least one tenant per call, so a tiny budget still makes progress.
@@ -124,6 +150,11 @@ export function cronRoute(options: CronRouteOptions = {}): RouteModule {
                   await job.run(id, budget);
                 } catch (error) {
                   failures++;
+                  const code = codeOf(error);
+                  const key = JSON.stringify([job.name, code]);
+                  const seen = failed.get(key);
+                  if (seen) seen.n++;
+                  else failed.set(key, { name: job.name, code, error, n: 1 });
                   console.error(`cron: job ${job.name} failed for tenant ${id}`, scrubError(error));
                 }
               }
@@ -134,6 +165,15 @@ export function cronRoute(options: CronRouteOptions = {}): RouteModule {
         } finally {
           await api.job_cursor_set(cursorName, done ? '' : (after ?? ''));
         }
+        for (const { name, code, error, n } of failed.values()) {
+          throttledReport(
+            report,
+            `cron:${name}:${code}`,
+            reportableError(error, `cron job ${name} failed (${code}) for ${n} tenants`),
+            { requestId },
+          );
+        }
+        await settleReports();
         return c.json({ done, tenants, failures, drain });
       });
     },

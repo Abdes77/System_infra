@@ -2,11 +2,11 @@
 // the groups page and the units-and-groups dialog of the members page, each with its dialog open,
 // in the default language and in the test language. See e2e/a11y/scan.ts.
 import { expect, type Page, test } from '@playwright/test';
-import { call, signIn, unique } from '../helpers';
+import { call, signIn, tenantHost, unique } from '../helpers';
 import { withPlan } from '../plan';
 import { scanBoth } from './scan';
 
-const GLOBEX = 'globex.localhost:3000';
+const GLOBEX = tenantHost('globex');
 
 test.use({ viewport: { width: 1600, height: 1000 } });
 

@@ -1,0 +1,2071 @@
+diff --git a/packages/server/src/adapters/email.ts b/packages/server/src/adapters/email.ts
+index 47a52cc..c1b0ff7 100644
+--- a/packages/server/src/adapters/email.ts
++++ b/packages/server/src/adapters/email.ts
+@@ -1,12 +1,13 @@
+ // Email adapter (design part 9, 2.23 and 4.4): every send says whose mail it is. Platform mail
+ // (`platform: true`: sign-in codes, staff mail, alerts) goes from EMAIL_FROM; tenant mail
+-// (`tenant: {...}`: invitations, notifications, workflow emails) is the tenant's. Both go through
+-// `emailProvider()`: Resend when RESEND_API_KEY is set, otherwise one JSON file per message in
++// (`tenant: {...}`: invitations, notifications, workflow emails) takes the tenant path of
++// `email/tenant-mail.ts` (its log row, sender and refusals). Both go through `emailProvider()`: Resend when RESEND_API_KEY is set, otherwise one JSON file per message in
+ // FAKE_INBOX_DIR (default .tmp/inbox). A message sent for a tenant adds `emails_sent` 1 to that
+ // tenant's UTC day (design part 11, 2.19); that write never fails a send.
+ import { readdir, readFile } from 'node:fs/promises';
+ import { join } from 'node:path';
+ import { newId } from '@erp/db/id';
++import { sendTenantMail } from '../email/tenant-mail.ts';
+ import { defaultUsageWriter, type UsageWriter } from '../usage.ts';
+ import { type EmailAttachment, EmailProviderError, emailProvider } from './email-provider.ts';
+ import { scrubError } from './scrub.ts';
+@@ -89,16 +90,18 @@ export async function sendEmail(
+   message: EmailMessage,
+   options: SendEmailOptions = {},
+ ): Promise<EmailResult> {
+-  // Until the tenant path (T09CS05) replaces it, tenant mail goes as platform mail does and is
+-  // counted for its tenant.
+-  const tenantId = message.tenant ? message.tenant.id : message.tenantId;
++  // Tenant mail takes the tenant path: its row, its sender, its refusals, and its meter only
++  // for a message it sent (design 2.24, 2.25, 2.29).
++  if (message.tenant) {
++    return sendTenantMail(message, options.usage ? { usage: options.usage } : {});
++  }
+   const providerId = await deliver(message);
+-  if (tenantId) await countSent(tenantId, options.usage ?? defaultUsageWriter);
++  if (message.tenantId) await countSent(message.tenantId, options.usage ?? defaultUsageWriter);
+   return { status: 'sent', messageId: null, providerId };
+ }
+ 
+ /** One `emails_sent` item for the tenant's UTC day; a failed write is logged and swallowed. */
+-async function countSent(tenantId: string, write: UsageWriter): Promise<void> {
++export async function countSent(tenantId: string, write: UsageWriter): Promise<void> {
+   const day = new Date().toISOString().slice(0, 10);
+   try {
+     await write([{ tenantId, day, metric: 'emails_sent', value: 1 }]);
+@@ -129,7 +132,7 @@ async function deliver(message: EmailMessage): Promise<string | null> {
+ }
+ 
+ /** The provider's error as `EmailSendError`; its message names the status, never a body. */
+-function sendError(error: unknown): EmailSendError {
++export function sendError(error: unknown): EmailSendError {
+   if (error instanceof EmailProviderError) {
+     const transient = error.status === 429 || error.status >= 500;
+     return new EmailSendError(error.message, transient, `provider_${error.status}`, {
+diff --git a/packages/server/src/email/hash.ts b/packages/server/src/email/hash.ts
+new file mode 100644
+index 0000000..adde05a
+--- /dev/null
++++ b/packages/server/src/email/hash.ts
+@@ -0,0 +1,12 @@
++// The fingerprint of an address within one tenant (design part 9, 2.32): the hex SHA-256 of
++// `<tenant id>:<lower-cased, trimmed address>`. Suppressions are kept by it, so they still work
++// after the address itself was erased, and the tenant id in the input keeps one tenant's
++// fingerprints from matching another's.
++import { createHash } from 'node:crypto';
++
++/** The hex SHA-256 of `<tenantId>:<address, trimmed and lower-cased>`. */
++export function addressHash(tenantId: string, address: string): string {
++  return createHash('sha256')
++    .update(`${tenantId}:${address.trim().toLowerCase()}`, 'utf8')
++    .digest('hex');
++}
+diff --git a/packages/server/src/email/limits.ts b/packages/server/src/email/limits.ts
+new file mode 100644
+index 0000000..2e68168
+--- /dev/null
++++ b/packages/server/src/email/limits.ts
+@@ -0,0 +1,39 @@
++// The limits of tenant mail (design part 9, 2.29 and 10.1): the defaults of the tenant limits
++// `email.perDay` and `email.domains_max`, the attachment limits of one message, and a reader of
++// a tenant's limit with its default. `email.external` has no default: unset, external mail is
++// not held; 0 (a trial, part 6) holds it.
++import { platformApi } from '@erp/db';
++
++/** At most this many attachments in one message, else the message is `invalid`. */
++export const MAX_ATTACHMENTS = 10;
++/** At most this many bytes of attachments in one message (10 MiB), else `invalid`. */
++export const MAX_ATTACHMENT_BYTES = 10_485_760;
++
++/** The tenant limits of email and their defaults. */
++export const EMAIL_LIMIT_DEFAULTS = {
++  /** External messages a tenant may send in one UTC day. */
++  'email.perDay': 2000,
++  /** Sending domains a tenant may add. */
++  'email.domains_max': 5,
++  /** 0 holds every external message (a trial); unset, nothing is held. */
++  'email.external': Number.POSITIVE_INFINITY,
++} as const;
++
++export type EmailLimitKey = keyof typeof EMAIL_LIMIT_DEFAULTS;
++
++/** The limit `key` of a tenant's limits: its value when it is a number of 0 or more, else the default. */
++export function emailLimit(
++  limits: Readonly<Record<string, number>> | null | undefined,
++  key: EmailLimitKey,
++): number {
++  const value = limits?.[key];
++  return typeof value === 'number' && Number.isFinite(value) && value >= 0
++    ? Math.floor(value)
++    : EMAIL_LIMIT_DEFAULTS[key];
++}
++
++/** The limit `key` of one tenant (`platform_api.tenant_runtime`), with its default. */
++export async function tenantEmailLimit(tenantId: string, key: EmailLimitKey): Promise<number> {
++  const runtime = await platformApi().tenant_runtime(tenantId);
++  return emailLimit(runtime?.limits, key);
++}
+diff --git a/packages/server/src/email/sender.ts b/packages/server/src/email/sender.ts
+new file mode 100644
+index 0000000..eff794a
+--- /dev/null
++++ b/packages/server/src/email/sender.ts
+@@ -0,0 +1,144 @@
++// The sender of tenant mail (design part 9, 2.25), a pure choice: the sender named by the
++// message if its domain is verified, else the tenant's default sender on a verified domain, else
++// the fallback `"<tenant> via <PLATFORM_NAME>" <<subdomain>@<FALLBACK_EMAIL_DOMAIN>>` (or the
++// address of EMAIL_FROM with that name while FALLBACK_EMAIL_DOMAIN is unset). Only the tenant's
++// own domains with status `verified` count, so a sender row naming another tenant's domain, or a
++// domain that is pending or failed, is never used. The reply address is the message's, else the
++// sender's, else the tenant's setting.
++import type { EmailDomain } from '@erp/db';
++import { fallbackSenderName } from '../emails/fallback-name.tsx';
++
++/** A row of `tenant.email_senders`. */
++export interface SenderRow {
++  id: string;
++  localPart: string;
++  domain: string;
++  displayName: string;
++  replyTo: string | null;
++  isDefault: boolean;
++}
++
++/** What the fallback sender is made of; `senderEnv()` reads it from the environment. */
++export interface SenderEnv {
++  /** PLATFORM_NAME, default `ERP`. */
++  platformName: string;
++  /** FALLBACK_EMAIL_DOMAIN, null when unset. */
++  fallbackDomain: string | null;
++  /** EMAIL_FROM, default the Resend test sender. */
++  emailFrom: string;
++}
++
++export interface SenderInput {
++  tenantId: string;
++  /** The tenant's name (`email_tenant_info`). */
++  tenantName: string;
++  subdomain: string;
++  /** The tenant's sender rows (the named one and the default are enough). */
++  senders: readonly SenderRow[];
++  /** The tenant's sending domains (`email_domains_of`). */
++  domains: readonly Pick<EmailDomain, 'domain' | 'tenantId' | 'status'>[];
++  /** The message's `tenant.senderId`. */
++  senderId?: string | null;
++  /** The message's `replyTo`. */
++  replyTo?: string | null;
++  /** The reply address of the tenant's email settings. */
++  settingsReplyTo?: string | null;
++}
++
++export interface ChosenSender {
++  /** The `from` header value. */
++  from: string;
++  /** The address alone, as the log row keeps it. */
++  address: string;
++  via: 'own' | 'fallback';
++  /** The sender row used; null for the fallback. */
++  senderId: string | null;
++  replyTo: string | null;
++}
++
++/** The longest tenant name the fallback shows. */
++export const FALLBACK_NAME_MAX = 60;
++/** The longest display name of a sender row (the column's check). */
++const DISPLAY_NAME_MAX = 80;
++const DEFAULT_FROM = 'onboarding@resend.dev';
++const DEFAULT_PLATFORM_NAME = 'ERP';
++
++/**
++ * True for a plausible single address: at most 254 characters, exactly one `@` with text on
++ * both sides, and no space, angle bracket or line break.
++ */
++export function plausibleAddress(value: unknown): value is string {
++  if (typeof value !== 'string' || value.length === 0 || value.length > 254) return false;
++  if (/[\s<>]/.test(value)) return false;
++  const at = value.indexOf('@');
++  return at > 0 && at === value.lastIndexOf('@') && at < value.length - 1;
++}
++
++/**
++ * A name safe inside a quoted display name: no quotes, angle brackets, backslashes, line breaks
++ * or other control characters, spaces collapsed, at most `max` characters.
++ */
++export function cleanName(name: string, max: number): string {
++  const plain = name
++    // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are removed
++    .replace(/["<>\\\u0000-\u001f\u007f\u2028\u2029]/g, ' ')
++    .replace(/\s+/g, ' ')
++    .trim();
++  return Array.from(plain).slice(0, max).join('').trim();
++}
++
++/** The address inside `Name <address>`, or the value itself. */
++function addressOf(from: string): string {
++  const inside = from.match(/<([^<>\s]+)>\s*$/);
++  return (inside?.[1] ?? from).trim();
++}
++
++/** The fallback sender's parts from the environment. */
++export function senderEnv(env: NodeJS.ProcessEnv = process.env): SenderEnv {
++  return {
++    platformName: env.PLATFORM_NAME?.trim() || DEFAULT_PLATFORM_NAME,
++    fallbackDomain: env.FALLBACK_EMAIL_DOMAIN?.trim().toLowerCase() || null,
++    emailFrom: env.EMAIL_FROM?.trim() || DEFAULT_FROM,
++  };
++}
++
++const quoted = (name: string, address: string): string =>
++  name ? `"${name}" <${address}>` : address;
++
++/** The sender, its address, `via` and the reply address of one tenant message. */
++export function chooseSender(input: SenderInput, env: SenderEnv = senderEnv()): ChosenSender {
++  const verified = new Set(
++    input.domains
++      .filter((d) => d.tenantId === input.tenantId && d.status === 'verified')
++      .map((d) => d.domain.toLowerCase()),
++  );
++  const usable = (s: SenderRow | undefined): s is SenderRow =>
++    !!s && verified.has(s.domain.toLowerCase());
++  const named = input.senderId ? input.senders.find((s) => s.id === input.senderId) : undefined;
++  const fallbackDefault = input.senders.find((s) => s.isDefault);
++  const own = usable(named) ? named : usable(fallbackDefault) ? fallbackDefault : null;
++  const reply = (sender: string | null | undefined): string | null =>
++    [input.replyTo, sender, input.settingsReplyTo].find(plausibleAddress) ?? null;
++  if (own) {
++    const address = `${own.localPart}@${own.domain.toLowerCase()}`;
++    return {
++      from: quoted(cleanName(own.displayName, DISPLAY_NAME_MAX), address),
++      address,
++      via: 'own',
++      senderId: own.id,
++      replyTo: reply(own.replyTo),
++    };
++  }
++  const tenant = cleanName(input.tenantName, FALLBACK_NAME_MAX) || input.subdomain;
++  const name = cleanName(fallbackSenderName(tenant, cleanName(env.platformName, 60)), 200);
++  const address = env.fallbackDomain
++    ? `${input.subdomain}@${env.fallbackDomain}`
++    : addressOf(env.emailFrom);
++  return {
++    from: quoted(name, address),
++    address,
++    via: 'fallback',
++    senderId: null,
++    replyTo: reply(null),
++  };
++}
+diff --git a/packages/server/src/email/tenant-mail.ts b/packages/server/src/email/tenant-mail.ts
+new file mode 100644
+index 0000000..9a5dd6f
+--- /dev/null
++++ b/packages/server/src/email/tenant-mail.ts
+@@ -0,0 +1,474 @@
++// The tenant path of `sendEmail` (design part 9, 2.24, 2.25, 2.29, 2.32, 2.33 and 4.4): every
++// message sent for a tenant leaves exactly one `tenant.email_messages` row, goes only from the
++// tenant's own verified sender or the fixed fallback, and is refused, with its row, when its
++// shape, a suppression, the trial rule, the pause or the daily limit forbids it.
++//
++// One read (the row of the idempotency key, the suppression, the senders, today's external
++// count, the reply setting; on the platform side the tenant's name and pause, its domains and its
++// limits), then the send with no transaction open, then one `commitChange` writing the row with
++// its outcome. A repeat of a key answers the first outcome and sends nothing; a crash between
++// the send and the row makes the retry send again with the same key, which the provider answers
++// with the message it sent before. The row keeps the recipient, never a subject or a body.
++import {
++  type Actor,
++  commitChange,
++  getTenantDb,
++  PlatformApiError,
++  platformApi,
++  type TenantDb,
++  type TenantReadTx,
++} from '@erp/db';
++import { newId } from '@erp/db/id';
++import {
++  countSent,
++  type EmailMessage,
++  type EmailResult,
++  EmailSendError,
++  sendError,
++  type TenantMail,
++} from '../adapters/email.ts';
++import { emailProvider } from '../adapters/email-provider.ts';
++import { scrubError } from '../adapters/scrub.ts';
++import { defaultUsageWriter, type UsageWriter } from '../usage.ts';
++import { addressHash } from './hash.ts';
++import { emailLimit, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS } from './limits.ts';
++import { chooseSender, plausibleAddress, type SenderRow } from './sender.ts';
++
++/** A message for a tenant: what `sendEmail` hands to the tenant path. */
++export type TenantMessage = EmailMessage & { tenant: TenantMail };
++
++export interface SendTenantMailOptions {
++  /** Writes the `emails_sent` item of a sent message; default `platform_api.usage_add`. */
++  usage?: UsageWriter;
++}
++
++/** The statuses of a row whose message went to the provider (design 3.3). */
++const SENT_STATUSES = ['sent', 'delayed', 'delivered', 'bounced', 'complained'] as const;
++type Refusal = 'held' | 'suppressed' | 'limited' | 'paused' | 'invalid';
++type RowStatus = Refusal | 'sent' | 'failed';
++
++/** The system actor of the row's `commitChange`. */
++const ACTOR: Actor = { userId: null, staffId: null, requestId: 'email-send' };
++
++const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
++const KIND = /^[a-z][a-z0-9_.]{0,39}$/;
++const MAX_KEY = 200;
++
++/** A row of `tenant.email_messages` as the tenant path reads it back. */
++interface KeyRow {
++  id: string;
++  status: string;
++  provider_id: string | null;
++  error_code: string | null;
++}
++
++/** What the one tenant read answers. */
++interface TenantState {
++  existing: KeyRow | null;
++  /** True when the candidate message id is held by a row of another key. */
++  idTaken: boolean;
++  suppressed: boolean;
++  senders: SenderRow[];
++  externalToday: number;
++  settingsReplyTo: string | null;
++}
++
++/** What the row of one message holds besides its status. */
++interface RowInput {
++  id: string;
++  key: string;
++  tenant: TenantMail;
++  recipient: string;
++  hash: string;
++  attachments: number;
++  bytes: number;
++}
++
++/** The row's outcome as `commitChange` wrote it, or the row of the same key written first. */
++type Recorded = { inserted: true } | { inserted: false; row: KeyRow };
++
++/** Thrown inside `apply` when another call wrote the row of the key first: rolls back. */
++class KeyTaken extends Error {}
++
++/**
++ * A message whose shape no row can hold (a kind, reference or key the table refuses): a
++ * permanent failure before anything is read or sent. A caller's mistake, not a message outcome.
++ */
++function checkShape(message: TenantMessage): void {
++  const { tenant } = message;
++  const bad = (what: string) =>
++    new EmailSendError(`email: the message's ${what} is not valid`, false, 'invalid_message');
++  if (typeof tenant.id !== 'string' || !UUID.test(tenant.id)) throw bad('tenant id');
++  if (tenant.audience !== 'member' && tenant.audience !== 'external') throw bad('audience');
++  if (typeof tenant.kind !== 'string' || !KIND.test(tenant.kind)) throw bad('kind');
++  if (tenant.ref) {
++    const { kind, id } = tenant.ref;
++    if (typeof kind !== 'string' || kind.length === 0 || kind.length > 40) throw bad('ref kind');
++    if (typeof id !== 'string' || id.length === 0 || id.length > 100) throw bad('ref id');
++  }
++  const key = message.idempotencyKey;
++  if (key !== undefined && (typeof key !== 'string' || key.length === 0 || key.length > MAX_KEY)) {
++    throw bad('idempotency key');
++  }
++}
++
++/** The count and total size of the attachments; `ok` false when one is not bytes or a limit is passed. */
++function measure(attachments: EmailMessage['attachments']): {
++  count: number;
++  bytes: number;
++  ok: boolean;
++} {
++  const list = attachments ?? [];
++  let bytes = 0;
++  let ok = Array.isArray(list);
++  for (const a of ok ? list : []) {
++    if (!(a?.content instanceof Uint8Array) || typeof a.filename !== 'string') ok = false;
++    else bytes += a.content.byteLength;
++  }
++  const count = Array.isArray(list) ? list.length : 0;
++  if (count > MAX_ATTACHMENTS || bytes > MAX_ATTACHMENT_BYTES) ok = false;
++  // The row's columns: smallint and int.
++  return { count: Math.min(count, 32767), bytes: Math.min(bytes, 2147483647), ok };
++}
++
++/** The start of today in UTC. */
++function utcDayStart(now = new Date()): Date {
++  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
++}
++
++/** The one tenant read of design 2.24. */
++async function readState(
++  tx: TenantReadTx,
++  key: string,
++  candidateId: string,
++  hash: string,
++  senderId: string | null,
++): Promise<TenantState> {
++  const t = tx.tenantId;
++  const [existing] = await tx.query<KeyRow & Record<string, unknown>>(
++    `select id::text as id, status, provider_id, error_code from tenant.email_messages
++      where tenant_id = $1::uuid and idempotency_key = $2`,
++    [t, key],
++  );
++  const taken = existing
++    ? []
++    : await tx.query(
++        `select 1 from tenant.email_messages where tenant_id = $1::uuid and id = $2::uuid`,
++        [t, candidateId],
++      );
++  const suppressed = await tx.query(
++    `select 1 from tenant.email_suppressions where tenant_id = $1::uuid and address_hash = $2`,
++    [t, hash],
++  );
++  const senders = await tx.query<{
++    id: string;
++    local_part: string;
++    domain: string;
++    display_name: string;
++    reply_to: string | null;
++    is_default: boolean;
++  }>(
++    `select id::text as id, local_part, domain, display_name, reply_to, is_default
++       from tenant.email_senders
++      where tenant_id = $1::uuid and (is_default or id = $2::uuid)`,
++    [t, senderId],
++  );
++  const [count] = await tx.query<{ n: number }>(
++    `select count(*)::int as n from tenant.email_messages
++      where tenant_id = $1::uuid and audience = 'external' and created_at >= $2
++        and status = any($3::text[])`,
++    [t, utcDayStart(), [...SENT_STATUSES]],
++  );
++  const [settings] = await tx.query<{ reply_to: string | null }>(
++    `select reply_to from tenant.email_settings where tenant_id = $1::uuid`,
++    [t],
++  );
++  return {
++    existing: existing ?? null,
++    idTaken: taken.length > 0,
++    suppressed: suppressed.length > 0,
++    senders: senders.map((s) => ({
++      id: s.id,
++      localPart: s.local_part,
++      domain: s.domain,
++      displayName: s.display_name,
++      replyTo: s.reply_to,
++      isDefault: s.is_default,
++    })),
++    externalToday: Number(count?.n ?? 0),
++    settingsReplyTo: settings?.reply_to ?? null,
++  };
++}
++
++/** The first outcome of a row, answered to a repeat of its key; a `failed` row is thrown again. */
++async function answer(tenantId: string, row: KeyRow): Promise<EmailResult> {
++  if (row.status === 'failed') {
++    throw new EmailSendError(
++      'email: the provider refused this message before',
++      false,
++      row.error_code ?? 'failed',
++    );
++  }
++  if ((SENT_STATUSES as readonly string[]).includes(row.status)) {
++    // The note may have been lost after the row (it is written after the commit); a repeated
++    // provider id is ignored, so writing it again is safe.
++    if (row.provider_id) await note(tenantId, row.id, row.provider_id);
++    return { status: 'sent', messageId: row.id, providerId: row.provider_id };
++  }
++  return { status: row.status as Refusal, messageId: row.id };
++}
++
++/** `platform.email_sends`: the provider id of a sent message, for the delivery events. */
++async function note(tenantId: string, messageId: string, providerId: string): Promise<void> {
++  try {
++    await platformApi().email_send_note(tenantId, messageId, providerId);
++  } catch (error) {
++    console.error(
++      `email: send_note_failed tenant=${tenantId} message=${messageId} ${scrubError(error)}`,
++    );
++  }
++}
++
++/** Writes the message's row in one `commitChange`; another call's row of the same key wins. */
++async function record(
++  db: TenantDb,
++  input: RowInput,
++  outcome: {
++    status: RowStatus;
++    sender?: string | null;
++    via?: 'own' | 'fallback' | null;
++    providerId?: string | null;
++    errorCode?: string | null;
++  },
++): Promise<Recorded> {
++  const { tenant } = input;
++  const ref = tenant.ref ? { kind: tenant.ref.kind, id: tenant.ref.id } : null;
++  try {
++    await commitChange(db, {
++      actor: ACTOR,
++      action: 'email.send',
++      object: { kind: 'email_message', id: input.id },
++      authorize: async () => {},
++      validate: async () => {},
++      apply: async (tx) => {
++        const rows = await tx.query(
++          `insert into tenant.email_messages
++             (tenant_id, id, idempotency_key, kind, audience, ref_kind, ref_id, recipient,
++              recipient_hash, sender, via, status, provider_id, error_code, attachments, bytes)
++           values ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
++                   $15::smallint, $16::int)
++           on conflict do nothing
++           returning id`,
++          [
++            tx.tenantId,
++            input.id,
++            input.key,
++            tenant.kind,
++            tenant.audience,
++            ref?.kind ?? null,
++            ref?.id ?? null,
++            input.recipient,
++            input.hash,
++            outcome.sender ?? null,
++            outcome.via ?? null,
++            outcome.status,
++            outcome.providerId ?? null,
++            outcome.errorCode ?? null,
++            input.attachments,
++            input.bytes,
++          ],
++        );
++        if (rows.length === 0) throw new KeyTaken();
++      },
++      audit: () => ({
++        messageId: input.id,
++        status: outcome.status,
++        kind: tenant.kind,
++        audience: tenant.audience,
++        via: outcome.via ?? null,
++        attachments: input.attachments,
++        bytes: input.bytes,
++        ...(outcome.errorCode ? { errorCode: outcome.errorCode } : {}),
++      }),
++      events: () => [
++        {
++          topic: 'email.status',
++          payload: { messageId: input.id, status: outcome.status, kind: tenant.kind, ref },
++        },
++      ],
++    });
++    return { inserted: true };
++  } catch (error) {
++    if (!(error instanceof KeyTaken)) throw error;
++    const row = await db.read(async (tx) => {
++      const [found] = await tx.query<KeyRow & Record<string, unknown>>(
++        `select id::text as id, status, provider_id, error_code from tenant.email_messages
++          where tenant_id = $1::uuid and idempotency_key = $2`,
++        [tx.tenantId, input.key],
++      );
++      return found;
++    });
++    // `on conflict do nothing` also covers the message id; a row of another key there is a
++    // conflict this call cannot resolve.
++    if (!row)
++      throw new EmailSendError('email: the message row could not be written', true, 'row_conflict');
++    return { inserted: false, row };
++  }
++}
++
++/** The platform's view of the tenant; an unknown tenant is a permanent failure. */
++async function platformState(tenantId: string) {
++  const api = platformApi();
++  try {
++    const [info, domains, runtime] = await Promise.all([
++      api.email_tenant_info(tenantId),
++      api.email_domains_of(tenantId),
++      api.tenant_runtime(tenantId),
++    ]);
++    if (!runtime) throw new PlatformApiError('TENANT_NOT_FOUND');
++    return { info, domains, limits: runtime.limits };
++  } catch (error) {
++    if (error instanceof PlatformApiError && error.code === 'TENANT_NOT_FOUND') {
++      throw new EmailSendError('email: no such tenant', false, 'tenant_not_found', {
++        cause: error,
++      });
++    }
++    throw error;
++  }
++}
++
++/**
++ * Sends one message for `message.tenant.id`, or refuses it, and writes its one row. Resolves the
++ * outcome (a repeat of a key: the first outcome); throws `EmailSendError` when the provider
++ * failed (`transient`: retry with the same key, no row written) or refused it for good (its
++ * `failed` row is written), and for a repeat of a key whose row is `failed`.
++ */
++export async function sendTenantMail(
++  message: TenantMessage,
++  options: SendTenantMailOptions = {},
++): Promise<EmailResult> {
++  checkShape(message);
++  const { tenant } = message;
++  const callerKey = message.idempotencyKey;
++  // A caller's key that is an id (a job's, say) is the message's id too, so a retry after a
++  // crash sends the provider the same `x-erp-message` header and tag as the first attempt.
++  let messageId = callerKey && UUID.test(callerKey) ? callerKey : newId();
++  const key = callerKey ?? messageId;
++  const hash = addressHash(tenant.id, message.to);
++  const senderId = tenant.senderId && UUID.test(tenant.senderId) ? tenant.senderId : null;
++  const db = getTenantDb(tenant.id);
++  const platform = await platformState(tenant.id);
++  const state = await db.read((tx) => readState(tx, key, messageId, hash, senderId));
++  if (state.existing) return answer(tenant.id, state.existing);
++  if (state.idTaken) messageId = newId();
++
++  const size = measure(message.attachments);
++  const input: RowInput = {
++    id: messageId,
++    key,
++    tenant,
++    recipient: message.to,
++    hash,
++    attachments: size.count,
++    bytes: size.bytes,
++  };
++
++  const refuse = async (status: Refusal): Promise<EmailResult> => {
++    const done = await record(db, input, { status });
++    if (!done.inserted) return answer(tenant.id, done.row);
++    console.info(`email: ${status} tenant=${tenant.id} message=${messageId}`);
++    return { status, messageId };
++  };
++
++  const replyOk = message.replyTo === undefined || plausibleAddress(message.replyTo);
++  if (!plausibleAddress(message.to) || !size.ok || !replyOk) return refuse('invalid');
++  if (state.suppressed) return refuse('suppressed');
++  if (tenant.audience === 'external') {
++    if (emailLimit(platform.limits, 'email.external') === 0) return refuse('held');
++    if (platform.info.pausedAt) return refuse('paused');
++    if (state.externalToday >= emailLimit(platform.limits, 'email.perDay'))
++      return refuse('limited');
++  }
++
++  const sender = chooseSender({
++    tenantId: tenant.id,
++    tenantName: platform.info.name,
++    subdomain: platform.info.subdomain,
++    senders: state.senders,
++    domains: platform.domains,
++    senderId,
++    replyTo: message.replyTo ?? null,
++    settingsReplyTo: state.settingsReplyTo,
++  });
++
++  let providerId: string | null;
++  try {
++    ({ providerId } = await emailProvider().send({
++      from: sender.from,
++      to: message.to,
++      ...(sender.replyTo ? { replyTo: sender.replyTo } : {}),
++      subject: message.subject,
++      html: message.html,
++      text: message.text,
++      ...(message.attachments?.length ? { attachments: message.attachments } : {}),
++      headers: { 'x-erp-message': messageId },
++      idempotencyKey: key,
++      tags: { erp_tenant: tenant.id, erp_message: messageId },
++    }));
++  } catch (error) {
++    const failure = sendError(error);
++    // Transient: no row, so the retry sends again with the same key.
++    if (failure.transient) throw failure;
++    const done = await record(db, input, { status: 'failed', errorCode: failure.code });
++    if (!done.inserted && done.row.status !== 'failed') return answer(tenant.id, done.row);
++    throw failure;
++  }
++
++  const done = await record(db, input, {
++    status: 'sent',
++    sender: sender.address,
++    via: sender.via,
++    providerId,
++  });
++  if (!done.inserted) return answer(tenant.id, done.row);
++  if (providerId) await note(tenant.id, messageId, providerId);
++  // Only a message whose row this call wrote as `sent` is counted.
++  await countSent(tenant.id, options.usage ?? defaultUsageWriter);
++  return { status: 'sent', messageId, providerId };
++}
++
++/** One message of the tenant's log (design 10.1); null for an unknown id. */
++export async function emailMessage(
++  db: TenantDb,
++  messageId: string,
++): Promise<{
++  status: string;
++  statusAt: Date;
++  sender: string | null;
++  via: 'own' | 'fallback' | null;
++  recipient: string;
++} | null> {
++  if (typeof messageId !== 'string' || !UUID.test(messageId.toLowerCase())) return null;
++  const [row] = await db.read((tx) =>
++    tx.query<{
++      status: string;
++      status_at: Date;
++      sender: string | null;
++      via: 'own' | 'fallback' | null;
++      recipient: string;
++    }>(
++      `select status, status_at, sender, via, recipient from tenant.email_messages
++        where tenant_id = $1::uuid and id = $2::uuid`,
++      [tx.tenantId, messageId],
++    ),
++  );
++  return row
++    ? {
++        status: row.status,
++        statusAt: new Date(row.status_at),
++        sender: row.sender,
++        via: row.via,
++        recipient: row.recipient,
++      }
++    : null;
++}
+diff --git a/packages/server/src/emails/fallback-name.tsx b/packages/server/src/emails/fallback-name.tsx
+new file mode 100644
+index 0000000..3b9f531
+--- /dev/null
++++ b/packages/server/src/emails/fallback-name.tsx
+@@ -0,0 +1,9 @@
++// The display name of the fallback sender (design part 9, 2.25): the tenant's name, the word
++// "via" and the platform's name, from the email catalog, so the fixed form is catalog text like
++// every other email text.
++import { emailText } from './text.ts';
++
++/** The fallback display name in `lang`; the caller has cleaned both names. */
++export function fallbackSenderName(tenant: string, platform: string, lang = 'en'): string {
++  return emailText('fallback.senderName', lang, { tenant, platform });
++}
+diff --git a/packages/server/src/emails/locales/en.json b/packages/server/src/emails/locales/en.json
+index 86160fd..f647bbe 100644
+--- a/packages/server/src/emails/locales/en.json
++++ b/packages/server/src/emails/locales/en.json
+@@ -14,5 +14,8 @@
+     "button": "Accept the invitation",
+     "linkHint": "Or open this link: {{link}}",
+     "ignore": "If you do not know {{inviter}}, you can ignore this email."
++  },
++  "fallback": {
++    "senderName": "{{tenant}} via {{platform}}"
+   }
+ }
+diff --git a/packages/server/test/email/limit.test.ts b/packages/server/test/email/limit.test.ts
+new file mode 100644
+index 0000000..718accd
+--- /dev/null
++++ b/packages/server/test/email/limit.test.ts
+@@ -0,0 +1,89 @@
++// The daily limit (T09CS05, design part 9, 2.29): with `email.perDay` at 2 the third external
++// message of the UTC day is `limited`; mail to members is not limited; a message of yesterday is
++// not counted. The default is 2,000.
++
++import { newId } from '@erp/db/id';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { readFakeInbox, sendEmail } from '../../src/adapters/index.ts';
++import { addressHash } from '../../src/email/hash.ts';
++import { EMAIL_LIMIT_DEFAULTS, emailLimit } from '../../src/email/limits.ts';
++import {
++  address,
++  content,
++  dropTenant,
++  freshEnv,
++  inTenant,
++  messageRows,
++  restoreEnv,
++  setLimits,
++  tenant,
++  usageSpy,
++} from './tenant-support.ts';
++
++let t: { tenantId: string; subdomain: string };
++beforeAll(async () => {
++  t = await tenant('limit');
++  await setLimits(t.tenantId, { 'email.perDay': 2 });
++}, 60_000);
++afterAll(async () => {
++  await dropTenant(t?.tenantId);
++});
++beforeEach(freshEnv);
++afterEach(restoreEnv);
++
++const external = () => ({ id: t.tenantId, audience: 'external' as const, kind: 'workflow' });
++
++describe('email.perDay', () => {
++  it('defaults to 2,000 and reads a set value', () => {
++    expect(EMAIL_LIMIT_DEFAULTS['email.perDay']).toBe(2000);
++    expect(EMAIL_LIMIT_DEFAULTS['email.domains_max']).toBe(5);
++    expect(emailLimit({}, 'email.perDay')).toBe(2000);
++    expect(emailLimit(null, 'email.domains_max')).toBe(5);
++    expect(emailLimit({ 'email.perDay': 2 }, 'email.perDay')).toBe(2);
++    expect(emailLimit({ 'email.perDay': -1 }, 'email.perDay')).toBe(2000);
++    expect(emailLimit({}, 'email.external')).toBe(Number.POSITIVE_INFINITY);
++  });
++
++  it('at 2: yesterday does not count, the third external message today is limited, members go on', async () => {
++    vi.spyOn(console, 'info').mockImplementation(() => {});
++    // A sent external message of yesterday (UTC).
++    const old = address('old');
++    await inTenant(
++      t.tenantId,
++      (q) =>
++        q(
++          `insert into tenant.email_messages
++             (tenant_id, id, idempotency_key, kind, audience, recipient, recipient_hash, sender,
++              via, status, created_at)
++           values ($1::uuid, $2::uuid, $2, 'workflow', 'external', $3, $4, 'x@example.test',
++                   'fallback', 'delivered',
++                   (date_trunc('day', now() at time zone 'utc') at time zone 'utc')
++                     - interval '1 minute')`,
++          [t.tenantId, newId(), old, addressHash(t.tenantId, old)],
++        ),
++      true,
++    );
++    const usage = usageSpy();
++    const to = address();
++    const first = await sendEmail({ ...content(to), tenant: external() }, { usage });
++    const second = await sendEmail({ ...content(to), tenant: external() }, { usage });
++    const third = await sendEmail({ ...content(to), tenant: external() }, { usage });
++    expect([first.status, second.status, third.status]).toEqual(['sent', 'sent', 'limited']);
++    expect(await readFakeInbox(to)).toHaveLength(2);
++    expect((await messageRows(t.tenantId)).find((r) => r.id === third.messageId)).toMatchObject({
++      status: 'limited',
++      sender: null,
++    });
++    expect(usage).toHaveBeenCalledTimes(2);
++
++    const memberTo = address('member');
++    const member = await sendEmail(
++      { ...content(memberTo), tenant: { id: t.tenantId, audience: 'member', kind: 'invitation' } },
++      { usage },
++    );
++    expect(member.status).toBe('sent');
++    expect(await readFakeInbox(memberTo)).toHaveLength(1);
++    // Refused messages do not count either: still limited, not more.
++    expect((await sendEmail({ ...content(to), tenant: external() })).status).toBe('limited');
++  });
++});
+diff --git a/packages/server/test/email/sender.test.ts b/packages/server/test/email/sender.test.ts
+new file mode 100644
+index 0000000..d972e6c
+--- /dev/null
++++ b/packages/server/test/email/sender.test.ts
+@@ -0,0 +1,313 @@
++// The sender of tenant mail (T09CS05, design part 9, 2.25; KC5): the named sender on a verified
++// domain, else the default sender on a verified domain, else the fallback; an unverified or
++// failed domain falls back; a sender row naming another tenant's verified domain is never used;
++// the fallback name is cleaned; the reply address is the message's, else the sender's, else the
++// tenant's setting.
++
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
++import { readFakeInbox, sendEmail } from '../../src/adapters/index.ts';
++import {
++  chooseSender,
++  cleanName,
++  plausibleAddress,
++  type SenderEnv,
++  type SenderRow,
++} from '../../src/email/sender.ts';
++import { emailText } from '../../src/emails/text.ts';
++import {
++  address,
++  addSender,
++  content,
++  domainOf,
++  dropTenant,
++  freshEnv,
++  messageRows,
++  RUN,
++  restoreEnv,
++  setReplyTo,
++  tenant,
++} from './tenant-support.ts';
++
++const A = '00000000-0000-7000-8000-00000000000a';
++const B = '00000000-0000-7000-8000-00000000000b';
++const env: SenderEnv = {
++  platformName: 'ERP',
++  fallbackDomain: null,
++  emailFrom: 'Platform <platform@example.test>',
++};
++const sender = (over: Partial<SenderRow>): SenderRow => ({
++  id: 's-1',
++  localPart: 'hello',
++  domain: 'acme.test',
++  displayName: 'Acme',
++  replyTo: null,
++  isDefault: false,
++  ...over,
++});
++const domain = (name: string, status: 'pending' | 'verified' | 'failed', tenantId = A) => ({
++  domain: name,
++  status,
++  tenantId,
++});
++const base = { tenantId: A, tenantName: 'Acme Ltd', subdomain: 'acme' };
++
++describe('chooseSender, the order', () => {
++  const named = sender({ id: 'named', localPart: 'invoices', domain: 'billing.test' });
++  const dflt = sender({ id: 'dflt', localPart: 'hello', domain: 'acme.test', isDefault: true });
++
++  it('takes the named sender when its domain is verified', () => {
++    const chosen = chooseSender(
++      {
++        ...base,
++        senders: [named, dflt],
++        domains: [domain('billing.test', 'verified'), domain('acme.test', 'verified')],
++        senderId: 'named',
++      },
++      env,
++    );
++    expect(chosen).toEqual({
++      from: '"Acme" <invoices@billing.test>',
++      address: 'invoices@billing.test',
++      via: 'own',
++      senderId: 'named',
++      replyTo: null,
++    });
++  });
++
++  it('takes the default sender when the named one is on an unverified domain', () => {
++    for (const status of ['pending', 'failed'] as const) {
++      const chosen = chooseSender(
++        {
++          ...base,
++          senders: [named, dflt],
++          domains: [domain('billing.test', status), domain('acme.test', 'verified')],
++          senderId: 'named',
++        },
++        env,
++      );
++      expect(chosen).toMatchObject({ address: 'hello@acme.test', via: 'own', senderId: 'dflt' });
++    }
++  });
++
++  it('takes the default sender without a named one, or when the named one is unknown', () => {
++    for (const senderId of [undefined, 'missing']) {
++      const chosen = chooseSender(
++        { ...base, senders: [dflt], domains: [domain('acme.test', 'verified')], senderId },
++        env,
++      );
++      expect(chosen.address).toBe('hello@acme.test');
++    }
++  });
++
++  it('falls back when no sender is on a verified domain', () => {
++    for (const status of ['pending', 'failed'] as const) {
++      const chosen = chooseSender(
++        {
++          ...base,
++          senders: [named, dflt],
++          domains: [domain('acme.test', status)],
++          senderId: 'named',
++        },
++        env,
++      );
++      expect(chosen).toEqual({
++        from: '"Acme Ltd via ERP" <platform@example.test>',
++        address: 'platform@example.test',
++        via: 'fallback',
++        senderId: null,
++        replyTo: null,
++      });
++    }
++  });
++
++  it('never uses a domain the list holds for another tenant', () => {
++    const chosen = chooseSender(
++      { ...base, senders: [dflt], domains: [domain('acme.test', 'verified', B)] },
++      env,
++    );
++    expect(chosen.via).toBe('fallback');
++  });
++
++  it('uses <subdomain>@FALLBACK_EMAIL_DOMAIN and PLATFORM_NAME when they are set', () => {
++    const chosen = chooseSender(
++      { ...base, senders: [], domains: [] },
++      { ...env, fallbackDomain: 'mail.erp.test', platformName: 'Ledger' },
++    );
++    expect(chosen.from).toBe('"Acme Ltd via Ledger" <acme@mail.erp.test>');
++  });
++
++  it('reads the fallback text from the email catalog', () => {
++    expect(emailText('fallback.senderName', 'en', { tenant: 'T', platform: 'P' })).toBe('T via P');
++  });
++});
++
++describe('the fallback name', () => {
++  it('has no quotes, angle brackets, backslashes or line breaks, and at most 60 characters', () => {
++    const chosen = chooseSender(
++      {
++        ...base,
++        tenantName: `"Evil" <ceo@bank.test>\r\nBcc: all@x.test\\ ${'y'.repeat(80)}`,
++        senders: [],
++        domains: [],
++      },
++      env,
++    );
++    const name = chosen.from.slice(1, chosen.from.indexOf('" <'));
++    expect(name).not.toMatch(/["<>\\\r\n]/);
++    expect(name.endsWith(' via ERP')).toBe(true);
++    const tenantPart = name.slice(0, -' via ERP'.length);
++    expect(Array.from(tenantPart).length).toBeLessThanOrEqual(60);
++    expect(chosen.from.endsWith(' <platform@example.test>')).toBe(true);
++    expect(chosen.from.match(/</g)).toHaveLength(1);
++  });
++
++  it('cleanName keeps ordinary text and cuts by characters', () => {
++    expect(cleanName('  Café   Müller  ', 60)).toBe('Café Müller');
++    expect(cleanName('é'.repeat(70), 60)).toBe('é'.repeat(60));
++  });
++
++  it('uses the subdomain when nothing of the name is left', () => {
++    const chosen = chooseSender({ ...base, tenantName: '"<>"', senders: [], domains: [] }, env);
++    expect(chosen.from).toBe('"acme via ERP" <platform@example.test>');
++  });
++});
++
++describe('the reply address', () => {
++  const own = sender({ id: 'own', isDefault: true, replyTo: 'sender-reply@acme.test' });
++  const input = { ...base, senders: [own], domains: [domain('acme.test', 'verified')] };
++
++  it("is the message's, else the sender's, else the settings'", () => {
++    const settingsReplyTo = 'settings@acme.test';
++    expect(chooseSender({ ...input, replyTo: 'msg@acme.test', settingsReplyTo }, env).replyTo).toBe(
++      'msg@acme.test',
++    );
++    expect(chooseSender({ ...input, settingsReplyTo }, env).replyTo).toBe('sender-reply@acme.test');
++    expect(
++      chooseSender({ ...input, senders: [{ ...own, replyTo: null }], settingsReplyTo }, env)
++        .replyTo,
++    ).toBe(settingsReplyTo);
++    // The fallback has no sender reply address.
++    expect(chooseSender({ ...input, domains: [], settingsReplyTo }, env).replyTo).toBe(
++      settingsReplyTo,
++    );
++    expect(chooseSender({ ...input, domains: [] }, env).replyTo).toBeNull();
++  });
++
++  it('plausibleAddress takes one address and nothing else', () => {
++    expect(plausibleAddress('a@b.test')).toBe(true);
++    for (const bad of [
++      '',
++      'a',
++      '@b',
++      'a@',
++      'a@b@c',
++      'a b@c',
++      '<a@b>',
++      'a@b\n',
++      `${'x'.repeat(250)}@b.test`,
++    ]) {
++      expect(plausibleAddress(bad), bad).toBe(false);
++    }
++  });
++});
++
++describe('through sendEmail, per tenant', () => {
++  let a: { tenantId: string; subdomain: string };
++  let b: { tenantId: string; subdomain: string };
++  const aDomain = `a-${RUN}.example.test`;
++  const aPending = `ap-${RUN}.example.test`;
++  const bDomain = `b-${RUN}.example.test`;
++
++  beforeAll(async () => {
++    [a, b] = await Promise.all([tenant('sa'), tenant('sb')]);
++    await domainOf(a.tenantId, aDomain, 'verified');
++    await domainOf(a.tenantId, aPending, 'pending');
++    await domainOf(b.tenantId, bDomain, 'verified');
++  }, 60_000);
++  afterAll(async () => {
++    await dropTenant(a?.tenantId);
++    await dropTenant(b?.tenantId);
++  });
++  beforeEach(freshEnv);
++  afterEach(restoreEnv);
++
++  it("A's sender row naming B's verified domain is never used; A's own verified one is", async () => {
++    const onB = await addSender(a.tenantId, {
++      localPart: 'ceo',
++      domain: bDomain,
++      displayName: 'B CEO',
++    });
++    const pending = await addSender(a.tenantId, {
++      localPart: 'p',
++      domain: aPending,
++      displayName: 'P',
++    });
++    const to = address();
++    for (const senderId of [onB, pending]) {
++      const result = await sendEmail({
++        ...content(to),
++        tenant: { id: a.tenantId, audience: 'external', kind: 'workflow', senderId },
++      });
++      const row = (await messageRows(a.tenantId)).find((r) => r.id === result.messageId);
++      expect(row).toMatchObject({ via: 'fallback', sender: 'platform@example.test' });
++    }
++    const mine = await addSender(a.tenantId, {
++      localPart: 'billing',
++      domain: aDomain,
++      displayName: 'A Billing',
++      replyTo: 'accounts@example.test',
++    });
++    const result = await sendEmail({
++      ...content(to),
++      tenant: { id: a.tenantId, audience: 'external', kind: 'invoice', senderId: mine },
++    });
++    const row = (await messageRows(a.tenantId)).find((r) => r.id === result.messageId);
++    expect(row).toMatchObject({ via: 'own', sender: `billing@${aDomain}` });
++    const inbox = await readFakeInbox(to);
++    expect(inbox.map((m) => m.from)).toEqual([
++      `"Test ${a.subdomain} via ERP" <platform@example.test>`,
++      `"Test ${a.subdomain} via ERP" <platform@example.test>`,
++      `"A Billing" <billing@${aDomain}>`,
++    ]);
++    expect(inbox.at(-1)?.replyTo).toBe('accounts@example.test');
++    // B's mail never goes from A's domain either.
++    const fromB = await sendEmail({
++      ...content(to),
++      tenant: { id: b.tenantId, audience: 'member', kind: 'invitation', senderId: mine },
++    });
++    expect((await messageRows(b.tenantId)).find((r) => r.id === fromB.messageId)).toMatchObject({
++      via: 'fallback',
++    });
++  });
++
++  it("takes the tenant's reply setting when neither the message nor the sender has one", async () => {
++    await setReplyTo(b.tenantId, 'office@example.test');
++    const to = address();
++    await sendEmail({
++      ...content(to),
++      tenant: { id: b.tenantId, audience: 'member', kind: 'invitation' },
++    });
++    await sendEmail({
++      ...content(to),
++      replyTo: 'me@example.test',
++      tenant: { id: b.tenantId, audience: 'member', kind: 'invitation' },
++    });
++    expect((await readFakeInbox(to)).map((m) => m.replyTo)).toEqual([
++      'office@example.test',
++      'me@example.test',
++    ]);
++  });
++
++  it('uses <subdomain>@FALLBACK_EMAIL_DOMAIN when it is set', async () => {
++    process.env.FALLBACK_EMAIL_DOMAIN = 'mail.erp.test';
++    process.env.PLATFORM_NAME = 'Ledger';
++    const to = address();
++    await sendEmail({
++      ...content(to),
++      tenant: { id: b.tenantId, audience: 'member', kind: 'invitation' },
++    });
++    expect((await readFakeInbox(to))[0]?.from).toBe(
++      `"Test ${b.subdomain} via Ledger" <${b.subdomain}@mail.erp.test>`,
++    );
++  });
++});
+diff --git a/packages/server/test/email/suppression.test.ts b/packages/server/test/email/suppression.test.ts
+new file mode 100644
+index 0000000..875c32e
+--- /dev/null
++++ b/packages/server/test/email/suppression.test.ts
+@@ -0,0 +1,90 @@
++// Suppression (T09CS05, design part 9, 2.29 and 2.32): a suppressed address gets no mail of the
++// tenant, external or member, whatever its case; the fingerprint includes the tenant id, so A's
++// suppression does not touch B's mail to the same address.
++
++import { createHash } from 'node:crypto';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { readFakeInbox, sendEmail } from '../../src/adapters/index.ts';
++import { addressHash } from '../../src/email/hash.ts';
++import {
++  address,
++  content,
++  dropTenant,
++  freshEnv,
++  messageRows,
++  restoreEnv,
++  suppress,
++  tenant,
++  usageSpy,
++} from './tenant-support.ts';
++
++let a: { tenantId: string; subdomain: string };
++let b: { tenantId: string; subdomain: string };
++beforeAll(async () => {
++  [a, b] = await Promise.all([tenant('supa'), tenant('supb')]);
++}, 60_000);
++afterAll(async () => {
++  await dropTenant(a?.tenantId);
++  await dropTenant(b?.tenantId);
++});
++beforeEach(freshEnv);
++afterEach(restoreEnv);
++
++describe('the fingerprint', () => {
++  it('is the hex SHA-256 of <tenant id>:<trimmed, lower-cased address>', () => {
++    const expected = createHash('sha256').update('t-1:ann@example.test').digest('hex');
++    expect(addressHash('t-1', '  Ann@Example.TEST ')).toBe(expected);
++    expect(addressHash('t-2', 'ann@example.test')).not.toBe(expected);
++  });
++});
++
++describe('a suppressed address', () => {
++  it('gets neither external nor member mail of the tenant, in any case', async () => {
++    vi.spyOn(console, 'info').mockImplementation(() => {});
++    const to = address('sup');
++    await suppress(a.tenantId, to);
++    const usage = usageSpy();
++    const externalResult = await sendEmail(
++      {
++        ...content(to.toUpperCase()),
++        tenant: { id: a.tenantId, audience: 'external', kind: 'workflow' },
++      },
++      { usage },
++    );
++    const memberResult = await sendEmail(
++      { ...content(to), tenant: { id: a.tenantId, audience: 'member', kind: 'invitation' } },
++      { usage },
++    );
++    expect([externalResult.status, memberResult.status]).toEqual(['suppressed', 'suppressed']);
++    const rows = (await messageRows(a.tenantId)).filter((r) =>
++      [externalResult.messageId, memberResult.messageId].includes(r.id as string),
++    );
++    expect(rows.map((r) => r.status)).toEqual(['suppressed', 'suppressed']);
++    expect(rows.map((r) => r.recipient_hash)).toEqual([
++      addressHash(a.tenantId, to),
++      addressHash(a.tenantId, to),
++    ]);
++    expect(await readFakeInbox(to)).toEqual([]);
++    expect(usage).not.toHaveBeenCalled();
++  });
++
++  it("A's suppression does not touch B's mail to the same address", async () => {
++    vi.spyOn(console, 'info').mockImplementation(() => {});
++    const to = address('shared');
++    await suppress(a.tenantId, to);
++    const fromB = await sendEmail({
++      ...content(to),
++      tenant: { id: b.tenantId, audience: 'external', kind: 'workflow' },
++    });
++    expect(fromB.status).toBe('sent');
++    expect((await messageRows(b.tenantId)).find((r) => r.id === fromB.messageId)).toMatchObject({
++      status: 'sent',
++    });
++    const fromA = await sendEmail({
++      ...content(to),
++      tenant: { id: a.tenantId, audience: 'external', kind: 'workflow' },
++    });
++    expect(fromA.status).toBe('suppressed');
++    expect(await readFakeInbox(to)).toHaveLength(1);
++  });
++});
+diff --git a/packages/server/test/email/tenant-mail.test.ts b/packages/server/test/email/tenant-mail.test.ts
+new file mode 100644
+index 0000000..b5ec43f
+--- /dev/null
++++ b/packages/server/test/email/tenant-mail.test.ts
+@@ -0,0 +1,500 @@
++// The tenant path of `sendEmail` (T09CS05, design part 9, 2.24, 2.29, 2.33; KC5): every message
++// sent for a tenant leaves exactly one `email_messages` row, sent or refused; a repeat of a key
++// sends once and answers the first outcome; a crash between the send and the row is repaired by
++// the retry with the same key; only a sent message is counted as `emails_sent`; no row, audit
++// detail, outbox payload or tag holds the subject or a body.
++import { getTenantDb, platformApi } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { withConn } from '@erp/db/testing';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { EmailSendError, readFakeInbox, sendEmail } from '../../src/adapters/index.ts';
++import { addressHash } from '../../src/email/hash.ts';
++import { emailMessage } from '../../src/email/tenant-mail.ts';
++import {
++  address,
++  content,
++  dropTenant,
++  freshEnv,
++  inTenant,
++  messageRows,
++  restoreEnv,
++  setLimits,
++  suppress,
++  tenant,
++  usageSpy,
++} from './tenant-support.ts';
++
++// A crash between the send and the row: the next `commitChange` rejects once.
++const crash = vi.hoisted(() => ({ next: false }));
++vi.mock('@erp/db', async (importOriginal) => {
++  const real = await importOriginal<typeof import('@erp/db')>();
++  return {
++    ...real,
++    commitChange: ((db, change) => {
++      if (crash.next) {
++        crash.next = false;
++        return Promise.reject(new Error('injected crash after the send'));
++      }
++      return real.commitChange(db, change);
++    }) as typeof real.commitChange,
++  };
++});
++
++let a: { tenantId: string; subdomain: string };
++let held: { tenantId: string; subdomain: string };
++let paused: { tenantId: string; subdomain: string };
++let limited: { tenantId: string; subdomain: string };
++
++beforeAll(async () => {
++  [a, held, paused, limited] = await Promise.all([
++    tenant('a'),
++    tenant('held'),
++    tenant('paused'),
++    tenant('limited'),
++  ]);
++  await setLimits(held.tenantId, { 'email.external': 0 });
++  await setLimits(limited.tenantId, { 'email.perDay': 0 });
++  await platformApi().email_tenant_pause(paused.tenantId, 'staff');
++}, 60_000);
++afterAll(async () => {
++  for (const t of [a, held, paused, limited]) await dropTenant(t?.tenantId);
++});
++beforeEach(freshEnv);
++afterEach(() => {
++  crash.next = false;
++  restoreEnv();
++});
++
++const external = (id: string) => ({ id, audience: 'external' as const, kind: 'workflow' });
++const member = (id: string) => ({ id, audience: 'member' as const, kind: 'invitation' });
++
++const auditOf = (tenantId: string, messageId: string) =>
++  inTenant(tenantId, (q) =>
++    q(
++      `select action, object_kind, object_id, detail, actor_user_id from tenant.audit_log
++        where object_kind = 'email_message' and object_id = $1`,
++      [messageId],
++    ),
++  );
++const outboxOf = (tenantId: string, messageId: string) =>
++  inTenant(tenantId, (q) =>
++    q(`select topic, payload from tenant.outbox where payload->>'messageId' = $1`, [messageId]),
++  );
++const sendsOf = (messageId: string) =>
++  withConn('migrator', 'platform', (c) =>
++    c.query(`select tenant_id::text, provider_id from platform.email_sends where message_id = $1`, [
++      messageId,
++    ]),
++  );
++
++describe('a sent message', () => {
++  it('leaves one row, its audit, outbox and email_sends rows, and counts emails_sent once', async () => {
++    const to = address();
++    const usage = usageSpy();
++    const result = await sendEmail(
++      {
++        ...content(to),
++        tenant: { ...external(a.tenantId), ref: { kind: 'invoice', id: 'INV-1' } },
++        attachments: [
++          { filename: 'a.pdf', contentType: 'application/pdf', content: new Uint8Array(3) },
++          { filename: 'b.txt', contentType: 'text/plain', content: new Uint8Array(4) },
++        ],
++      },
++      { usage },
++    );
++    expect(result.status).toBe('sent');
++    if (result.status !== 'sent') return;
++    const messageId = result.messageId as string;
++    expect(messageId).toMatch(/^[0-9a-f-]{36}$/);
++
++    const rows = await messageRows(a.tenantId);
++    const row = rows.find((r) => r.id === messageId);
++    expect(row).toMatchObject({
++      idempotency_key: messageId,
++      kind: 'workflow',
++      audience: 'external',
++      ref_kind: 'invoice',
++      ref_id: 'INV-1',
++      recipient: to,
++      recipient_hash: addressHash(a.tenantId, to),
++      sender: 'platform@example.test',
++      via: 'fallback',
++      status: 'sent',
++      provider_id: result.providerId,
++      error_code: null,
++      attachments: 2,
++      bytes: 7,
++    });
++
++    const [mail, ...more] = await readFakeInbox(to);
++    expect(more).toEqual([]);
++    expect(mail).toMatchObject({
++      from: `"Test ${a.subdomain} via ERP" <platform@example.test>`,
++      tenantId: a.tenantId,
++      attachments: ['a.pdf', 'b.txt'],
++    });
++
++    expect(await auditOf(a.tenantId, messageId)).toEqual([
++      expect.objectContaining({ action: 'email.send', object_id: messageId, actor_user_id: null }),
++    ]);
++    expect((await outboxOf(a.tenantId, messageId)).map((r) => [r.topic, r.payload])).toEqual([
++      [
++        'email.status',
++        { messageId, status: 'sent', kind: 'workflow', ref: { kind: 'invoice', id: 'INV-1' } },
++      ],
++    ]);
++    expect(await sendsOf(messageId)).toEqual([
++      { tenant_id: a.tenantId, provider_id: result.providerId },
++    ]);
++    expect(usage.mock.calls.map(([batch]) => batch)).toEqual([
++      [
++        {
++          tenantId: a.tenantId,
++          day: new Date().toISOString().slice(0, 10),
++          metric: 'emails_sent',
++          value: 1,
++        },
++      ],
++    ]);
++    expect(await emailMessage(getTenantDb(a.tenantId), messageId)).toMatchObject({
++      status: 'sent',
++      sender: 'platform@example.test',
++      via: 'fallback',
++      recipient: to,
++    });
++  });
++
++  it('keeps no subject or body in any column, audit detail or outbox payload', async () => {
++    const to = address();
++    const message = content(to);
++    const result = await sendEmail({ ...message, tenant: member(a.tenantId) });
++    const id = result.messageId as string;
++    const stored = JSON.stringify([
++      (await messageRows(a.tenantId)).find((r) => r.id === id),
++      await auditOf(a.tenantId, id),
++      await outboxOf(a.tenantId, id),
++    ]);
++    expect(stored).toContain(to);
++    for (const secret of ['secret-subject', 'secret-html', 'secret-text', message.subject]) {
++      expect(stored).not.toContain(secret);
++    }
++  });
++
++  it('is counted for tenant.id even when the caller sets another tenantId', async () => {
++    const usage = usageSpy();
++    await sendEmail(
++      { ...content(address()), tenant: member(a.tenantId), tenantId: held.tenantId },
++      { usage },
++    );
++    expect(usage.mock.calls.map(([batch]) => batch.map((item) => item.tenantId))).toEqual([
++      [a.tenantId],
++    ]);
++  });
++
++  it('emailMessage answers null for an unknown or malformed id', async () => {
++    expect(await emailMessage(getTenantDb(a.tenantId), newId())).toBeNull();
++    expect(await emailMessage(getTenantDb(a.tenantId), 'not-an-id')).toBeNull();
++  });
++});
++
++describe('refusals', () => {
++  const cases: [string, () => string, (to: string) => Parameters<typeof sendEmail>[0], string][] = [
++    [
++      'held',
++      () => held.tenantId,
++      (to) => ({ ...content(to), tenant: external(held.tenantId) }),
++      'held',
++    ],
++    [
++      'paused',
++      () => paused.tenantId,
++      (to) => ({ ...content(to), tenant: external(paused.tenantId) }),
++      'paused',
++    ],
++    [
++      'limited',
++      () => limited.tenantId,
++      (to) => ({ ...content(to), tenant: external(limited.tenantId) }),
++      'limited',
++    ],
++    [
++      'an address with a space',
++      () => a.tenantId,
++      (to) => ({ ...content(`x ${to}`), tenant: member(a.tenantId) }),
++      'invalid',
++    ],
++    [
++      'an address with two @',
++      () => a.tenantId,
++      (to) => ({ ...content(`x@${to}`), tenant: member(a.tenantId) }),
++      'invalid',
++    ],
++    [
++      'an address over 254 characters',
++      () => a.tenantId,
++      (to) => ({ ...content(`${'x'.repeat(250)}${to}`), tenant: member(a.tenantId) }),
++      'invalid',
++    ],
++    [
++      'an address with a line break',
++      () => a.tenantId,
++      (to) => ({ ...content(`${to}\nBcc: y@example.test`), tenant: member(a.tenantId) }),
++      'invalid',
++    ],
++    [
++      'an address in angle brackets',
++      () => a.tenantId,
++      (to) => ({ ...content(`<${to}>`), tenant: member(a.tenantId) }),
++      'invalid',
++    ],
++    [
++      '11 attachments',
++      () => a.tenantId,
++      (to) => ({
++        ...content(to),
++        tenant: member(a.tenantId),
++        attachments: Array.from({ length: 11 }, (_, i) => ({
++          filename: `${i}.txt`,
++          contentType: 'text/plain',
++          content: new Uint8Array(1),
++        })),
++      }),
++      'invalid',
++    ],
++    [
++      'attachments over 10,485,760 bytes',
++      () => a.tenantId,
++      (to) => ({
++        ...content(to),
++        tenant: member(a.tenantId),
++        attachments: [
++          {
++            filename: 'a.bin',
++            contentType: 'application/octet-stream',
++            content: new Uint8Array(10_485_760),
++          },
++          {
++            filename: 'b.bin',
++            contentType: 'application/octet-stream',
++            content: new Uint8Array(1),
++          },
++        ],
++      }),
++      'invalid',
++    ],
++  ];
++
++  it.each(cases)(
++    '%s: one row with its status, nothing sent, no emails_sent',
++    async (_what, tenantOf, make, status) => {
++      const to = address();
++      const usage = usageSpy();
++      const log = vi.spyOn(console, 'info').mockImplementation(() => {});
++      const message = make(to);
++      const result = await sendEmail(message, { usage });
++      expect(result.status).toBe(status);
++      const rows = (await messageRows(tenantOf())).filter((r) => r.id === result.messageId);
++      expect(rows).toEqual([
++        expect.objectContaining({
++          status,
++          sender: null,
++          via: null,
++          provider_id: null,
++          recipient: message.to,
++        }),
++      ]);
++      expect(await readFakeInbox(to)).toEqual([]);
++      expect(usage).not.toHaveBeenCalled();
++      expect(
++        (await outboxOf(tenantOf(), result.messageId as string)).map((r) => r.payload),
++      ).toEqual([{ messageId: result.messageId, status, kind: message.tenant?.kind, ref: null }]);
++      // One log line with the status, the tenant and the message id, never the address.
++      const lines = log.mock.calls.map((c) => c.join(' '));
++      expect(lines).toEqual([`email: ${status} tenant=${tenantOf()} message=${result.messageId}`]);
++      expect(lines.join('')).not.toContain(to);
++    },
++  );
++
++  it('a 10-attachment message of exactly 10,485,760 bytes is sent', async () => {
++    const to = address();
++    const result = await sendEmail({
++      ...content(to),
++      tenant: member(a.tenantId),
++      attachments: Array.from({ length: 10 }, (_, i) => ({
++        filename: `${i}.bin`,
++        contentType: 'application/octet-stream',
++        content: new Uint8Array(1_048_576),
++      })),
++    });
++    expect(result.status).toBe('sent');
++    const row = (await messageRows(a.tenantId)).find((r) => r.id === result.messageId);
++    expect(row).toMatchObject({ attachments: 10, bytes: 10_485_760 });
++  });
++
++  it('suppressed: one row, nothing sent, no emails_sent', async () => {
++    const to = address();
++    await suppress(a.tenantId, to);
++    const usage = usageSpy();
++    vi.spyOn(console, 'info').mockImplementation(() => {});
++    const result = await sendEmail({ ...content(to), tenant: member(a.tenantId) }, { usage });
++    expect(result.status).toBe('suppressed');
++    expect((await messageRows(a.tenantId)).filter((r) => r.id === result.messageId)).toHaveLength(
++      1,
++    );
++    expect(await readFakeInbox(to)).toEqual([]);
++    expect(usage).not.toHaveBeenCalled();
++  });
++
++  it('a message the table cannot hold is refused before anything is read or sent', async () => {
++    const to = address();
++    for (const tenantMail of [
++      { ...member(a.tenantId), kind: 'Invoice' },
++      { ...member(a.tenantId), ref: { kind: 'invoice', id: 'x'.repeat(101) } },
++      { ...member('tenant-1') },
++    ]) {
++      await expect(sendEmail({ ...content(to), tenant: tenantMail })).rejects.toMatchObject({
++        name: 'EmailSendError',
++        transient: false,
++        code: 'invalid_message',
++      });
++    }
++    await expect(
++      sendEmail({ ...content(to), tenant: member(a.tenantId), idempotencyKey: 'k'.repeat(201) }),
++    ).rejects.toMatchObject({ code: 'invalid_message' });
++    expect(await readFakeInbox(to)).toEqual([]);
++  });
++});
++
++describe('a repeat of an idempotency key', () => {
++  it('sends once and answers the first outcome, counted once', async () => {
++    const to = address();
++    const usage = usageSpy();
++    const idempotencyKey = `job-${newId()}`;
++    const first = await sendEmail(
++      { ...content(to), tenant: member(a.tenantId), idempotencyKey },
++      { usage },
++    );
++    const second = await sendEmail(
++      { ...content(to), tenant: member(a.tenantId), idempotencyKey },
++      { usage },
++    );
++    expect(first.status).toBe('sent');
++    expect(second).toEqual(first);
++    expect(await readFakeInbox(to)).toHaveLength(1);
++    expect(
++      (await messageRows(a.tenantId)).filter((r) => r.idempotency_key === idempotencyKey),
++    ).toHaveLength(1);
++    expect(usage).toHaveBeenCalledTimes(1);
++  });
++
++  it('answers a refusal again with the same message id and writes no second row', async () => {
++    const idempotencyKey = `job-${newId()}`;
++    vi.spyOn(console, 'info').mockImplementation(() => {});
++    const message = { ...content('not an address'), tenant: member(a.tenantId), idempotencyKey };
++    const first = await sendEmail(message);
++    const second = await sendEmail(message);
++    expect(first.status).toBe('invalid');
++    expect(second).toEqual(first);
++    expect(
++      (await messageRows(a.tenantId)).filter((r) => r.idempotency_key === idempotencyKey),
++    ).toHaveLength(1);
++  });
++
++  it('a caller key that is an id is the message id', async () => {
++    const idempotencyKey = newId();
++    const result = await sendEmail({
++      ...content(address()),
++      tenant: member(a.tenantId),
++      idempotencyKey,
++    });
++    expect(result).toMatchObject({ status: 'sent', messageId: idempotencyKey });
++  });
++});
++
++describe('a provider failure', () => {
++  const failWith = (status: number) => {
++    process.env.RESEND_API_KEY = 're_test_key';
++    const fetchSpy = vi.fn(async () => new Response('{"message":"no"}', { status }));
++    vi.stubGlobal('fetch', fetchSpy);
++    return fetchSpy;
++  };
++
++  it('permanent: a failed row with its code, then a repeat rethrows without sending', async () => {
++    const fetchSpy = failWith(422);
++    const usage = usageSpy();
++    const idempotencyKey = `job-${newId()}`;
++    const message = { ...content(address()), tenant: external(a.tenantId), idempotencyKey };
++    const first = await sendEmail(message, { usage }).catch((e: unknown) => e);
++    expect(first).toBeInstanceOf(EmailSendError);
++    expect(first).toMatchObject({ transient: false, code: 'provider_422' });
++    expect(fetchSpy).toHaveBeenCalledTimes(1);
++    const rows = (await messageRows(a.tenantId)).filter(
++      (r) => r.idempotency_key === idempotencyKey,
++    );
++    expect(rows).toEqual([
++      expect.objectContaining({
++        status: 'failed',
++        error_code: 'provider_422',
++        sender: null,
++        via: null,
++      }),
++    ]);
++    const again = await sendEmail(message, { usage }).catch((e: unknown) => e);
++    expect(again).toBeInstanceOf(EmailSendError);
++    expect(again).toMatchObject({ transient: false, code: 'provider_422' });
++    expect(fetchSpy).toHaveBeenCalledTimes(1);
++    expect(usage).not.toHaveBeenCalled();
++    expect(await outboxOf(a.tenantId, rows[0]?.id as string)).toHaveLength(1);
++  });
++
++  it('transient: thrown with no row, and the retry with the same key sends and writes one', async () => {
++    failWith(503);
++    const to = address();
++    const idempotencyKey = `job-${newId()}`;
++    const message = { ...content(to), tenant: member(a.tenantId), idempotencyKey };
++    await expect(sendEmail(message)).rejects.toMatchObject({
++      transient: true,
++      code: 'provider_503',
++    });
++    expect(
++      (await messageRows(a.tenantId)).filter((r) => r.idempotency_key === idempotencyKey),
++    ).toEqual([]);
++    vi.unstubAllGlobals();
++    delete process.env.RESEND_API_KEY;
++    expect((await sendEmail(message)).status).toBe('sent');
++    expect(await readFakeInbox(to)).toHaveLength(1);
++    expect(
++      (await messageRows(a.tenantId)).filter((r) => r.idempotency_key === idempotencyKey),
++    ).toHaveLength(1);
++  });
++});
++
++describe('a crash between the send and the row', () => {
++  it('the retry with the same key: one provider message, one row, emails_sent once', async () => {
++    const to = address();
++    const usage = usageSpy();
++    const idempotencyKey = newId();
++    const message = { ...content(to), tenant: external(a.tenantId), idempotencyKey };
++    crash.next = true;
++    await expect(sendEmail(message, { usage })).rejects.toThrow('injected crash after the send');
++    expect(await readFakeInbox(to)).toHaveLength(1);
++    expect(
++      (await messageRows(a.tenantId)).filter((r) => r.idempotency_key === idempotencyKey),
++    ).toEqual([]);
++    expect(usage).not.toHaveBeenCalled();
++
++    const retry = await sendEmail(message, { usage });
++    expect(retry).toMatchObject({ status: 'sent', messageId: idempotencyKey });
++    const inbox = await readFakeInbox(to);
++    expect(inbox).toHaveLength(1);
++    expect(retry.status === 'sent' && retry.providerId).toBe(inbox[0]?.id);
++    const rows = (await messageRows(a.tenantId)).filter(
++      (r) => r.idempotency_key === idempotencyKey,
++    );
++    expect(rows).toEqual([expect.objectContaining({ status: 'sent', provider_id: inbox[0]?.id })]);
++    expect(await sendsOf(idempotencyKey)).toEqual([
++      { tenant_id: a.tenantId, provider_id: inbox[0]?.id },
++    ]);
++    expect(usage).toHaveBeenCalledTimes(1);
++  });
++});
+diff --git a/packages/server/test/email/tenant-support.ts b/packages/server/test/email/tenant-support.ts
+new file mode 100644
+index 0000000..ae388db
+--- /dev/null
++++ b/packages/server/test/email/tenant-support.ts
+@@ -0,0 +1,199 @@
++// Shared set-up of the tenant path tests (T09CS05): tenants from `seedTenant`, limits through
++// `platform.tenant_overrides.limits`, domains through the T09CS01 functions, rows of the tenant
++// email tables written and read inside the tenant's context, and a fresh fake inbox per test.
++import { mkdtemp } from 'node:fs/promises';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { platformApi, type UsageItem } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { purgeTenant, withConn } from '@erp/db/testing';
++import { vi } from 'vitest';
++import { addressHash } from '../../src/email/hash.ts';
++import { seedTenant } from '../../src/testing.ts';
++
++export const RUN = newId().replaceAll('-', '').slice(-10);
++let seq = 0;
++
++/** A tenant of its own, with one owner. */
++export async function tenant(label: string): Promise<{ tenantId: string; subdomain: string }> {
++  seq += 1;
++  const subdomain = `em${label}${RUN}${seq}`.toLowerCase().slice(0, 40);
++  const t = await seedTenant({
++    subdomain,
++    plan: 'email-test',
++    users: [`owner-${subdomain}@example.test`],
++  });
++  return { tenantId: t.tenantId, subdomain: t.subdomain };
++}
++
++/** Removes a tenant's email rows on both sides and its tenant rows. */
++export async function dropTenant(tenantId: string | undefined): Promise<void> {
++  if (!tenantId) return;
++  await withConn('migrator', 'platform', async (c) => {
++    for (const table of ['email_sends', 'email_domains', 'email_tenant_state']) {
++      await c.query(`delete from platform.${table} where tenant_id = $1::uuid`, [tenantId]);
++    }
++  });
++  await purgeTenant(tenantId);
++}
++
++/** Sets members of the tenant's override limits (`platform.tenant_overrides.limits`). */
++export async function setLimits(tenantId: string, limits: Record<string, number>): Promise<void> {
++  await withConn('migrator', 'platform', (c) =>
++    c.query(
++      `insert into platform.tenant_overrides (tenant_id, limits) values ($1, $2::jsonb)
++       on conflict (tenant_id) do update
++         set limits = platform.tenant_overrides.limits || $2::jsonb`,
++      [tenantId, JSON.stringify(limits)],
++    ),
++  );
++}
++
++/** A sending domain of the tenant with the given status. */
++export async function domainOf(
++  tenantId: string,
++  domain: string,
++  status: 'pending' | 'verified' | 'failed',
++): Promise<void> {
++  await platformApi().email_domain_add(tenantId, domain, 'fake');
++  if (status !== 'pending') {
++    await platformApi().email_domain_set(tenantId, domain, {
++      status,
++      ...(status === 'verified' ? { verifiedAt: new Date() } : { failedSince: new Date() }),
++    });
++  }
++}
++
++/** Runs statements inside the tenant's context; `write` commits, otherwise rolls back. */
++export async function inTenant<T>(
++  tenantId: string,
++  fn: (q: (text: string, params?: unknown[]) => Promise<Record<string, unknown>[]>) => Promise<T>,
++  write = false,
++): Promise<T> {
++  return withConn('admin', 'tenant', async (c) => {
++    await c.query('begin');
++    try {
++      await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
++      const out = await fn((text, params = []) => c.query(text, params));
++      await c.query(write ? 'commit' : 'rollback');
++      return out;
++    } catch (error) {
++      await c.query('rollback');
++      throw error;
++    }
++  });
++}
++
++/** A sender row of the tenant; its id. */
++export async function addSender(
++  tenantId: string,
++  row: {
++    localPart: string;
++    domain: string;
++    displayName: string;
++    replyTo?: string | null;
++    isDefault?: boolean;
++  },
++): Promise<string> {
++  const id = newId();
++  await inTenant(
++    tenantId,
++    (q) =>
++      q(
++        `insert into tenant.email_senders
++           (tenant_id, id, local_part, domain, display_name, reply_to, is_default)
++         values ($1::uuid, $2::uuid, $3, $4, $5, $6, $7)`,
++        [
++          tenantId,
++          id,
++          row.localPart,
++          row.domain,
++          row.displayName,
++          row.replyTo ?? null,
++          row.isDefault ?? false,
++        ],
++      ),
++    true,
++  );
++  return id;
++}
++
++/** The tenant's reply address setting. */
++export async function setReplyTo(tenantId: string, replyTo: string): Promise<void> {
++  await inTenant(
++    tenantId,
++    (q) =>
++      q(
++        `insert into tenant.email_settings (tenant_id, reply_to) values ($1::uuid, $2)
++         on conflict (tenant_id) do update set reply_to = excluded.reply_to`,
++        [tenantId, replyTo],
++      ),
++    true,
++  );
++}
++
++/** Suppresses an address for the tenant, by its fingerprint. */
++export async function suppress(tenantId: string, address: string): Promise<void> {
++  await inTenant(
++    tenantId,
++    (q) =>
++      q(
++        `insert into tenant.email_suppressions (tenant_id, address_hash, reason)
++         values ($1::uuid, $2, 'manual')`,
++        [tenantId, addressHash(tenantId, address)],
++      ),
++    true,
++  );
++}
++
++/** Every `email_messages` row of the tenant, oldest first. */
++export function messageRows(tenantId: string): Promise<Record<string, unknown>[]> {
++  return inTenant(tenantId, (q) =>
++    q(`select * from tenant.email_messages where tenant_id = $1::uuid order by created_at, id`, [
++      tenantId,
++    ]),
++  );
++}
++
++/** A fresh address. */
++export const address = (label = 'to'): string => `${label}-${newId()}@example.test`;
++
++/** A message body that no row may hold. */
++export const content = (to: string) => ({
++  to,
++  subject: `Subject ${RUN} secret-subject`,
++  html: `<p>Body ${RUN} secret-html</p>`,
++  text: `Body ${RUN} secret-text`,
++});
++
++/** A usage writer that only records its calls. */
++export const usageSpy = () => vi.fn(async (_batch: UsageItem[]) => {});
++
++const savedEnv: Record<string, string | undefined> = {};
++const ENV = [
++  'RESEND_API_KEY',
++  'FAKE_INBOX_DIR',
++  'EMAIL_FROM',
++  'FALLBACK_EMAIL_DOMAIN',
++  'PLATFORM_NAME',
++];
++
++/** A fresh fake inbox, EMAIL_FROM set, no fallback domain or platform name. */
++export async function freshEnv(): Promise<void> {
++  for (const name of ENV) savedEnv[name] = process.env[name];
++  delete process.env.RESEND_API_KEY;
++  delete process.env.FALLBACK_EMAIL_DOMAIN;
++  delete process.env.PLATFORM_NAME;
++  process.env.EMAIL_FROM = 'Platform <platform@example.test>';
++  process.env.FAKE_INBOX_DIR = await mkdtemp(join(tmpdir(), 'inbox-tenant-'));
++}
++
++export function restoreEnv(): void {
++  vi.unstubAllGlobals();
++  vi.restoreAllMocks();
++  for (const name of ENV) {
++    const value = savedEnv[name];
++    if (value === undefined) delete process.env[name];
++    else process.env[name] = value;
++  }
++}
+diff --git a/packages/server/test/email/trial.test.ts b/packages/server/test/email/trial.test.ts
+new file mode 100644
+index 0000000..57af362
+--- /dev/null
++++ b/packages/server/test/email/trial.test.ts
+@@ -0,0 +1,70 @@
++// The trial rule (T09CS05, design part 9, 2.29; KC5): with the limit `email.external` at 0, an
++// external message is `held` with its row and never sent; mail to members is sent.
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { readFakeInbox, sendEmail } from '../../src/adapters/index.ts';
++import {
++  address,
++  content,
++  dropTenant,
++  freshEnv,
++  messageRows,
++  restoreEnv,
++  setLimits,
++  tenant,
++  usageSpy,
++} from './tenant-support.ts';
++
++let t: { tenantId: string; subdomain: string };
++let open: { tenantId: string; subdomain: string };
++beforeAll(async () => {
++  [t, open] = await Promise.all([tenant('trial'), tenant('paid')]);
++  await setLimits(t.tenantId, { 'email.external': 0 });
++}, 60_000);
++afterAll(async () => {
++  await dropTenant(t?.tenantId);
++  await dropTenant(open?.tenantId);
++});
++beforeEach(freshEnv);
++afterEach(restoreEnv);
++
++describe('a tenant whose email.external is 0', () => {
++  it('holds external mail: a held row, nothing sent, no emails_sent', async () => {
++    vi.spyOn(console, 'info').mockImplementation(() => {});
++    const to = address();
++    const usage = usageSpy();
++    const result = await sendEmail(
++      { ...content(to), tenant: { id: t.tenantId, audience: 'external', kind: 'invoice' } },
++      { usage },
++    );
++    expect(result).toEqual({ status: 'held', messageId: expect.any(String) });
++    expect((await messageRows(t.tenantId)).filter((r) => r.id === result.messageId)).toEqual([
++      expect.objectContaining({ status: 'held', audience: 'external', sender: null }),
++    ]);
++    expect(await readFakeInbox(to)).toEqual([]);
++    expect(usage).not.toHaveBeenCalled();
++  });
++
++  it('sends mail to members', async () => {
++    const to = address();
++    const usage = usageSpy();
++    const result = await sendEmail(
++      { ...content(to), tenant: { id: t.tenantId, audience: 'member', kind: 'invitation' } },
++      { usage },
++    );
++    expect(result.status).toBe('sent');
++    expect(await readFakeInbox(to)).toHaveLength(1);
++    expect(usage).toHaveBeenCalledTimes(1);
++  });
++});
++
++describe('a tenant without the limit', () => {
++  it('sends external mail', async () => {
++    const to = address();
++    const result = await sendEmail({
++      ...content(to),
++      tenant: { id: open.tenantId, audience: 'external', kind: 'invoice' },
++    });
++    expect(result.status).toBe('sent');
++    expect(await readFakeInbox(to)).toHaveLength(1);
++  });
++});

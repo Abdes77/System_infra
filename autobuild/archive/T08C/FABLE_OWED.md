@@ -5,9 +5,9 @@ owner", 9 December 2026). Each review below ran on Opus at `high` by an agent th
 work; the Fable look is owed. A second look reads the step's brief, the diff of its commits and
 its review report, repairs what it finds with a test, and keeps `pnpm verify` green.
 
-- T08CS05 | `buildServicePolicy` and `coverIssues` against permissions.md §2.11 and §2.12: the never-true rule for `user.id`, what "conservative" refuses, the workflow principal matrix | commits: filled at closing
-- T08CS06 | the editing path of workflows: the feature rule of `draftApply`, the grant of `connections.*` and the client gates, permissions.md §1.2 | commits: filled at closing
-- T08CS06 (T08CS01's row) | the `workflow` → `config.edit.workflows` row of `grantOfKind` and `forbiddenOp` written in T08CS01, configuration.md §7.3 | commits: filled at closing
-- T08CS07 | the publish and rollback check: the holder from the published version, the hidden-field rule, the template and staff exemptions, nothing written on a refusal in both storages | commits: filled at closing
-- T08CS08 | `workflows.check`: hidden fields answered as missing ones, another tenant's ids, the preview header, the isolation entry | commits: filled at closing
-- T08CS09 | the hardening pass: every path by which a workflow or role reaches a published version, the threat-model row | commits: filled at closing
+- T08CS05 | `buildServicePolicy` and `coverIssues` against permissions.md §2.11 and §2.12: the never-true rule for `user.id`, what "conservative" refuses, the workflow principal matrix | commits: 71f8f361 5dd8d34c
+- T08CS06 | the editing path of workflows: the feature rule of `draftApply`, the grant of `connections.*` and the client gates, permissions.md §1.2 | commits: 574dca94 7522e757
+- T08CS06 (T08CS01's row) | the `workflow` → `config.edit.workflows` row of `grantOfKind` and `forbiddenOp` written in T08CS01, configuration.md §7.3 | commits: 41393450 b486189b
+- T08CS07 | the publish and rollback check: the holder from the published version, the hidden-field rule, the template and staff exemptions, nothing written on a refusal in both storages | commits: 41ea60c8 451a96e1
+- T08CS08 | `workflows.check`: hidden fields answered as missing ones, another tenant's ids, the preview header, the isolation entry | commits: 268f30f6 5fed63a2
+- T08CS09 | the hardening pass: every path by which a workflow or role reaches a published version, the threat-model row | commits: dc46ab90 6603b484

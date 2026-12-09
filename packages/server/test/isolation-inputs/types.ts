@@ -22,6 +22,14 @@ export interface TenantIds {
   invitationId: string;
   /** An `auth.subscription` row of the tenant. */
   subscriptionId: string;
+  /** The owner's email address (`auth.user.email`). */
+  ownerEmail: string;
+  /** The token of a session of the owner on the tenant's host (`auth.session.token`). */
+  sessionToken: string;
+  /** An `auth.verification` row of the tenant's owner, valid for a day. */
+  verificationId: string;
+  /** The identifier of `verificationId`: `k1-code:<tenantId>`. */
+  verificationIdentifier: string;
   /** A signup (`platform.signups`) of the owner, status `started`. */
   signupId: string;
   /** A record type with the same id in every tenant, as two tenants on one template have. */
@@ -42,6 +50,8 @@ export interface TenantIds {
   spareRecordId: string;
   /** A stored file (the logo). */
   fileId: string;
+  /** A row of `tenant.staff_access` (a support sign-in into the tenant), its staff name the sentinel. */
+  staffAccessId: string;
   /** An `http` connection of this tenant alone, with a secret (`connections.*`). */
   connectionId: string;
   /** A published configuration version; tenant B has versions tenant A does not have. */
@@ -60,6 +70,12 @@ export interface TenantIds {
   groupId: string;
   /** Read again before every call: the `version` of `groupId`. */
   groupVersion: number;
+  /** A `system.test` notification of the owner about `recordId` (its label carries the sentinel). */
+  notificationId: string;
+  /** The endpoint of the owner's push subscription (a listed host; it carries the sentinel). */
+  pushEndpoint: string;
+  /** The id of that push subscription. */
+  pushSubscriptionId: string;
 }
 export type IdKind = keyof TenantIds;
 
@@ -87,7 +103,7 @@ export type ProcedureInputs = Record<string, ProcedureEntry>;
 /** One argument of a `platform_api` function, in SQL order. */
 export interface PlatformArg {
   /** The SQL type the parameter is cast to. */
-  type: 'uuid' | 'text' | 'int' | 'jsonb' | 'timestamptz' | 'date';
+  type: 'uuid' | 'uuid[]' | 'text' | 'int' | 'jsonb' | 'timestamptz' | 'boolean' | 'date';
   /** The value of a valid call as the tenant whose ids are given. */
   value: (ids: TenantIds) => unknown;
   /** The id of tenant A that `value` reads; swapped for each id of tenant B in `swap`. */
@@ -107,3 +123,14 @@ export interface PlatformEntry {
   trusted?: IdKind[];
 }
 export type PlatformInputs = Record<string, PlatformEntry>;
+
+/**
+ * One `SECURITY DEFINER` function that `erp_client` may not execute (an admin-only one, or one
+ * of a tenant database), keyed `<schema>.<function>`: the arguments the attack case of
+ * definer-temp-types.test.ts calls it with. Client functions of `platform_api` stay in
+ * `functions` (platform-api.ts).
+ */
+export interface DefinerEntry {
+  args: PlatformArg[];
+}
+export type DefinerInputs = Record<string, DefinerEntry>;

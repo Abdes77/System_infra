@@ -71,7 +71,8 @@ Track T11D is merged, and with it T02A, T11B and T11C.
 - **Q11.63 Permissions.** Rollouts need `upgrades.run`; change sets need `templates.read` to read
   and preview, `templates.write` to create and apply. Writes leave staff audit rows. K2 rows for
   the fourteen procedures.
-- **Q11.64 Pages.** `apps/admin/src/routes/rollouts` (list, create from a template version, the
+- **Q11.64 Pages.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the screens
+  built later: `apps/admin/src/routes/rollouts` (list, create from a template version, the
   preview report with state and wave filters, start, pause, resume, cancel, rollback) and
   `apps/admin/src/routes/change-sets` (create from pasted or built ops, preview, apply, then
   "start a rollout" for each new version); `upgrades` links to rollouts. Text from the catalog;
@@ -118,6 +119,19 @@ change. If a frozen test fails, it is changed under its own record line and revi
 - A rollout cannot be edited after creation; cancel and create another.
 - `upgrades.*` stay for one-off upgrades of up to 100 tenants.
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T11ES05 | Admin: route `rollouts` (list, create from a template version, preview report with state and wave filters, start, pause, resume, cancel, rollback) and route `change-sets` (create from pasted or built ops, preview, apply, then "start a rollout" per new version); `upgrades` links to rollouts; `e2e/admin/rollouts.spec.ts`, `e2e/admin/change-sets.spec.ts` | `rollouts.list`, `rollouts.get`, `rollouts.create`, `rollouts.targets`, `rollouts.start`, pause, resume, cancel, `rollouts.rollback`; `changeSets.create`, `changeSets.preview`, `changeSets.apply` |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T11ES06 → T11ES05, T11ES07 → T11ES06, T11ES08 → T11ES07, T11ES09 → T11ES08; removed: T11ES05.
+
 ## Step outline
 
 | Step | Title | Kind | Produces | Build | Review | Covers |
@@ -126,11 +140,10 @@ change. If a frozen test fails, it is changed under its own record line and revi
 | T11ES02 | Waves, gate, control | build | `waves.ts`, `gate.ts`; start, pause, resume, cancel, rollback; the rule `rollout_paused`; tests (cut-off tick, two processes, each gate reason, rollback refused). Proven by `pnpm test packages/server-admin/test/rollouts` | opus, high | opus, high | Q11.58 to Q11.60 |
 | T11ES03 | Change sets | build | `config/change-sets.ts`; preview and apply; tests (open draft skipped, failing template leaves no draft). Proven by `pnpm test packages/server-admin/test/change-sets` | opus, medium | opus, medium | Q11.62 |
 | T11ES04 | Staff procedures and permissions | build | The fourteen procedures, K2 rows. Proven by `pnpm kpi:k2 --gate`, `pnpm test packages/server-admin` | opus, medium | fable, high (permissions) | Q11.61, Q11.63 |
-| T11ES05 | Pages | build | Rollouts and Change sets pages, components in `packages/blocks-staff`, `e2e/admin/rollouts.spec.ts`, `e2e/admin/change-sets.spec.ts`. Proven by `pnpm test:e2e` | sonnet, high | none | Q11.64 |
-| T11ES06 | Isolation hardening and measurement | harden | The cases of design section 5 (T11E); `tools/kpi/rollout.mjs`, suite `kpi:rollout`. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:rollout --gate` | opus, high | opus, medium | Q11.65, Q11.66 |
-| T11ES07 | Integration | build | A change set on two templates, then a rollout of each new version on the dev stack with tenant number one and twelve tenants, ticks from the admin cron route; a planted failure pauses it; resume and finish. Proven by `pnpm test packages/server-admin/test/rollouts/stack.test.ts`, `pnpm test:e2e` | opus, medium | none | Q11.56 to Q11.62 |
-| T11ES08 | Acceptance: run and record | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k7,kpi:rollout --strict`; `pnpm kpi:k3`, `pnpm kpi:k5`, `pnpm kpi:k6` compared with the start | sonnet, medium | none | all |
-| T11ES09 | Documents | docs | Q11.67 | sonnet, high | none | Q11.67 |
+| T11ES05 | Isolation hardening and measurement | harden | The cases of design section 5 (T11E); `tools/kpi/rollout.mjs`, suite `kpi:rollout`. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:rollout --gate` | opus, high | opus, medium | Q11.65, Q11.66 |
+| T11ES06 | Integration | build | A change set on two templates, then a rollout of each new version on the dev stack with tenant number one and twelve tenants, ticks from the admin cron route; a planted failure pauses it; resume and finish. Proven by `pnpm test packages/server-admin/test/rollouts/stack.test.ts`, `pnpm test:e2e` | opus, medium | none | Q11.56 to Q11.62 |
+| T11ES07 | Acceptance: run and record | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k7,kpi:rollout --strict`; `pnpm kpi:k3`, `pnpm kpi:k5`, `pnpm kpi:k6` compared with the start | sonnet, medium | none | all |
+| T11ES08 | Documents | docs | Q11.67 | sonnet, high | none | Q11.67 |
 
 Order: T11ES02 needs T11ES01; T11ES03 needs nothing and may run beside them; T11ES04 needs
-T11ES02 and T11ES03; T11ES05 needs T11ES04; T11ES06 and T11ES07 come after every build step.
+T11ES02 and T11ES03; T11ES05 and T11ES06 come after every build step.

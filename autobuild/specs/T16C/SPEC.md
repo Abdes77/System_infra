@@ -5,7 +5,7 @@ warehouses, stock moves of five kinds that are written as drafts and posted with
 number, a stock ledger and balances valued at moving average cost per warehouse, reversals,
 reorder levels, counts, and the template content, blocks and pages that show them. The design is
 `docs/design/part-16.md` (D2 to D17, D20, sections 3.1, 3.3, 4.2 to 4.7, 5, 6, 7, 8, 9, 10); it
-holds the exact names and this spec points at them. Step ids are `T16CS01` to `T16CS25`.
+holds the exact names and this spec points at them. Step ids are `T16CS01` to `T16CS22`.
 Migrations: tenant `1600_inventory_warehouses.sql`, `1601_inventory_moves.sql`,
 `1602_inventory_ledger.sql`, `1603_inventory_reorder.sql`. No online step. Branch
 `claude/final-build-t16c`. Needs: T15I (invoices: the `product` type, and through it T15D, T15K,
@@ -107,17 +107,19 @@ is the legal entity's. *Admin* means a member holding the grant `customize`.
   `packages/server/src/inventory/post.ts`, `reverse.ts`, `reorder.ts`, with a record line.
 - **Q16.23 Isolation and permissions.** K1 cases 1 to 8 and K2 cases 1 to 6 of design section 5;
   reviewer items 1 to 3 and 6 examined by an agent that did not see the work.
-- **Q16.24 Hook and blocks.** The optional hook member `inventory` (`packages/blocks/src/hooks.ts`,
-  the runtime provider) and the blocks `inventory.lines`, `inventory.summary` of design 4.7,
-  registered in `packages/blocks/src/standard.ts` with feature `inventory.core`, lazily loaded,
-  described in `docs/BLOCKS.md`; catalog namespace `inventory`; logical directions; no CRM word.
-- **Q16.25 Settings page.** `apps/client/src/views/settings/inventory.tsx` at `/settings/inventory`
+- **Q16.24 Hook and blocks.** The optional hook member `inventory`
+  (`packages/blocks/src/hooks.ts`, the runtime provider); catalog namespace `inventory`; no CRM
+  word. The blocks `inventory.lines`, `inventory.summary` of design 4.7 (registration in
+  `standard.ts` with feature `inventory.core`, lazy loading, `docs/BLOCKS.md`) are deferred to
+  UI_DEFERRED.md (owner, 9 December 2026).
+- **Q16.25 Settings page.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the
+  screens built later: `apps/client/src/views/settings/inventory.tsx` at `/settings/inventory`
   with a menu line (design 4.7).
-- **Q16.26 Template pages and roles.** `inventory_pages.json`, the navigation section, the Product
-  page's stock node, `roles.json` with the `warehouse` role and the rules of design 4.6.
+- **Q16.26 Template pages and roles.** `roles.json` with the `warehouse` role and the rules of
+  design 4.6. `inventory_pages.json`, the navigation section and the Product page's stock node
+  are deferred to UI_DEFERRED.md (owner, 9 December 2026).
 - **Q16.27 Upgrade.** A test that a tenant on the previous CRM template version, with its own
-  changes (including one to `product`), takes the upgrade and keeps its data and changes; the
-  inventory pages appear only with the key.
+  changes (including one to `product`), takes the upgrade and keeps its data and changes; the new types and roles arrive (the inventory pages, deferred with the screens, will appear only with the key).
 - **Q16.28 Speed.** KS1 and KS4 (design section 9) at target; `tools/perf/stock-ledger.ts` and the
   script `perf:stock` in `package.json`.
 - **Q16.29 Consistency and concurrency.** KS2 and KS3 (design section 9) at target.
@@ -140,7 +142,7 @@ is the legal entity's. *Admin* means a member holding the grant `customize`.
 | K3 list speed | not worse than at the start | `pnpm kpi:k3` |
 | K4 upgrade | 0 failed requests of at least 5,000 | `pnpm kpi:k4 --gate` |
 | K6 bundle | not worse than at the start | `pnpm kpi:k6 --gate` |
-| KA browser suite | 100 % pass, `e2e/inventory.spec.ts` included | `pnpm test:e2e` |
+| KA browser suite | 100 % pass (existing files; no new screen, owner 9 December 2026) | `pnpm test:e2e` |
 
 ## What changes for people using the app
 
@@ -178,6 +180,22 @@ Each with a `- CONTRACT` line and the review report of its step naming the file.
   warehouse (D13).
 - `post` is a named action; the `warehouse` role holds it for its own units (D15).
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T16CS14 (part), T16CS15 | Blocks `inventory.lines` and `inventory.summary` (design 4.7), registered with feature `inventory.core`, lazy, `docs/BLOCKS.md` | the `inventory` hook → `inventory.moves.preview`, `inventory.moves.post`, `inventory.moves.reverse`, `inventory.moves.fillCount`, `inventory.warehouses.list` |
+| old T16CS16 | Client `/settings/inventory` (warehouses, reorder settings; design 4.7) with a menu line | `inventory.warehouses.list`, `inventory.warehouse.save`, `inventory.reorder.sync` |
+| old T16CS17 (part) | Template `inventory_pages.json`, the navigation section, the Product page's stock node | records procedures, the `inventory` hook |
+| old T16CS19 | `e2e/inventory.spec.ts` (warehouse, receipt, transfer, issue refused below zero, count filled and posted, reversal; a `warehouse` user sees only its unit and no cost); accessibility scans | as above |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T16CS17 → T16CS15, T16CS18 → T16CS16, T16CS20 → T16CS17, T16CS21 → T16CS18, T16CS22 → T16CS19, T16CS23 → T16CS20, T16CS24 → T16CS21, T16CS25 → T16CS22; removed: T16CS15, T16CS16, T16CS19.
+
 ## Step outline
 
 Tier and effort are suggestions. T16CS01, T16CS02, T16CS07, T16CS08, T16CS09, T16CS12 and T16CS13
@@ -200,22 +218,17 @@ leaves `pnpm verify` green.
 | T16CS11 | Consistency, concurrency, latency | test | `consistency.test.ts` hooked after every inventory server test (KS2), `concurrency.test.ts` (KS3), `post-latency.test.ts` (KS1). Proven by `pnpm test packages/server/test/inventory` | opus, high | opus, high | Q16.28, Q16.29 |
 | T16CS12 | Isolation cases | test | K1 cases 1 to 8 with their inputs (the job case included). Proven by `pnpm kpi:k1 --gate` | opus, high | fable, high | Q16.23 |
 | T16CS13 | Permission matrix | test | K2 cases 1 to 6. Proven by `pnpm kpi:k2 --gate` | opus, high | fable, high | Q16.23 |
-| T16CS14 | Hook and lines block | build | The `inventory` hook member and provider; `inventory.lines`; tests. Proven by `pnpm test packages/blocks/test/inventory packages/runtime` | opus, high | opus, medium | Q16.24 |
-| T16CS15 | Summary block | build | `inventory.summary`, `docs/BLOCKS.md` entries, tests. Proven by `pnpm test packages/blocks/test/inventory`, `pnpm kpi:k6 --gate` | sonnet, high | opus, medium | Q16.24 |
-| T16CS16 | Settings page | build | `inventory.tsx`, route, menu line, catalog keys. Proven by `pnpm test apps/client` | sonnet, high | opus, medium | Q16.25 |
-| T16CS17 | Template pages and roles | build | `inventory_pages.json`, navigation, the Product page node, `roles.json` with `warehouse`. Proven by the template test, `pnpm seed:templates` | sonnet, high | opus, high | Q16.26 |
-| T16CS18 | Upgrade test | test | The upgrade test of Q16.27. Proven by `pnpm test packages/server/test/inventory/upgrade.test.ts` | opus, medium | opus, medium | Q16.27 |
-| T16CS19 | Browser test | test | `e2e/inventory.spec.ts` (set up a warehouse, a receipt, a transfer, an issue refused below zero, a count filled and posted, a reversal; a `warehouse` user sees only its unit and no cost); the pages in the accessibility scans; `minPassed` raised. Proven by `pnpm test:e2e`, `pnpm test:a11y` | sonnet, high | opus, medium | Q16.24 to Q16.26 |
-| T16CS20 | Stock card speed | test | `tools/perf/stock-ledger.ts` (seeds 1,000,000 entries for one tenant beside the K3 data, measures the list), the `perf:stock` script; KS4 in the report. Proven by `pnpm perf:stock` | opus, high | opus, medium | Q16.28 |
-| T16CS21 | Integration | integrate | The whole flow with period locks, numbering, a foreign-currency receipt, the template and two roles through the API; repairs. Proven by `pnpm verify` | opus, high | opus, high | all |
-| T16CS22 | Harden | harden | Repairs the reviews left open. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `node tools/checks/frozen.mjs --reviewed` | opus, high | opus, high | Q16.9 to Q16.29 |
-| T16CS23 | Speed and upgrade measurement | test | `pnpm kpi:k3` against the start, `pnpm kpi:k4 --gate` with the four migrations; results in the report | sonnet, medium | none | Q16.11 |
-| T16CS24 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6 --strict`; KS1 to KS4 in the report; `node tools/accept/run.mjs --floor` | sonnet, medium | none | all |
-| T16CS25 | Documents | docs | The lines of Q16.30. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q16.30 |
+| T16CS14 | Hook | build | The `inventory` hook member and provider; tests. Proven by `pnpm test packages/blocks/test/inventory packages/runtime` | opus, high | opus, medium | Q16.24 |
+| T16CS15 | Roles | build | `roles.json` with `warehouse`. Proven by the template test, `pnpm seed:templates` | sonnet, high | opus, high | Q16.26 |
+| T16CS16 | Upgrade test | test | The upgrade test of Q16.27. Proven by `pnpm test packages/server/test/inventory/upgrade.test.ts` | opus, medium | opus, medium | Q16.27 |
+| T16CS17 | Stock card speed | test | `tools/perf/stock-ledger.ts` (seeds 1,000,000 entries for one tenant beside the K3 data, measures the list), the `perf:stock` script; KS4 in the report. Proven by `pnpm perf:stock` | opus, high | opus, medium | Q16.28 |
+| T16CS18 | Integration | integrate | The whole flow with period locks, numbering, a foreign-currency receipt, the template and two roles through the API; repairs. Proven by `pnpm verify` | opus, high | opus, high | all |
+| T16CS19 | Harden | harden | Repairs the reviews left open. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `node tools/checks/frozen.mjs --reviewed` | opus, high | opus, high | Q16.9 to Q16.29 |
+| T16CS20 | Speed and upgrade measurement | test | `pnpm kpi:k3` against the start, `pnpm kpi:k4 --gate` with the four migrations; results in the report | sonnet, medium | none | Q16.11 |
+| T16CS21 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6 --strict`; KS1 to KS4 in the report; `node tools/accept/run.mjs --floor` | sonnet, medium | none | all |
+| T16CS22 | Documents | docs | The lines of Q16.30. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q16.30 |
 
 Order: T16CS01, then T16CS02; T16CS03 after T16CS02; T16CS04 after T16CS02; T16CS05 after
 T16CS04; T16CS06 after T16CS03 and T16CS05; T16CS07 after T16CS06; T16CS08 and T16CS09 after
 T16CS07; T16CS10 after T16CS06; T16CS11 after T16CS08 and T16CS09; T16CS12 and T16CS13 after
-T16CS09 and T16CS10; T16CS14 after T16CS07; T16CS15 after T16CS14 and T16CS08; T16CS16 after
-T16CS05; T16CS17 after T16CS15; T16CS18 after T16CS17; T16CS19 after T16CS16 and T16CS17; T16CS20
-after T16CS11; then T16CS21 to T16CS25 in order.
+T16CS09 and T16CS10; T16CS14 after T16CS07; T16CS15 after T16CS03; T16CS16 after T16CS15; T16CS17 after T16CS11; then T16CS18 to T16CS22 in order.

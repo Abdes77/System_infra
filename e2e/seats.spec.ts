@@ -4,7 +4,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
-import { call, unique } from './helpers';
+import { call, tenantHost, unique } from './helpers';
 import { emailedCode } from './ui';
 
 const APP = 'app.localhost:3000';
@@ -61,7 +61,7 @@ test('two seats bought at signup: one colleague joins, a second invitation is re
   const owner = `${unique('owner')}@seats.test`;
   const company = unique('Seats');
   const subdomain = unique('seats');
-  const host = `${subdomain}.localhost:3000`;
+  const host = tenantHost(subdomain);
 
   // Sign up with two seats and pay on the fake Checkout page.
   const ownerContext = await browser.newContext();
@@ -76,7 +76,7 @@ test('two seats bought at signup: one colleague joins, a second invitation is re
   await page.getByLabel('Seats').fill('2');
   await page.getByRole('button', { name: 'Continue to payment' }).click();
   await page.getByRole('button', { name: 'Pay' }).click();
-  await expect(page).toHaveURL(new RegExp(`^http://${subdomain}\\.localhost:3000/`), {
+  await expect(page).toHaveURL(new RegExp(`^http://${subdomain}\\.ws\\.localhost:3000/`), {
     timeout: 45_000,
   });
   await expect(page.getByRole('heading', { name: `Welcome to ${company}` })).toBeVisible();

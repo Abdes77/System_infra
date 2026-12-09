@@ -4,7 +4,7 @@ Part 15 of `docs/plan/BUILD_ORDER.md`, the core of work group M2 of `docs/plan/R
 invoices that are written as drafts, posted under the EU VAT rules with a gap-free number,
 credited and paid. The design is `docs/design/part-15.md` (D11 to D16, D20, D21, sections 3.3,
 4.6, 5, 6, 7, 8, 9, 10 "Invoices"); it holds the exact names and this spec points at them. Step
-ids are `T15IS01` to `T15IS21`. Migrations: tenant `1520_invoicing_payments.sql`,
+ids are `T15IS01` to `T15IS19`. Migrations: tenant `1520_invoicing_payments.sql`,
 `1521_invoicing_settings.sql`. No online step. Branch `claude/final-build-t15i`. Needs: T15D
 (document foundations), T15K (tax setup), T12D (named actions).
 
@@ -36,9 +36,8 @@ currency* is the legal entity's. *Admin* means a member holding the grant `custo
 
 - **Q15.60 Template content.** The files and changes of design 4.6 "Template content": types
   `invoice`, `invoice_line`, `invoice_tax` on their tables (every declared column mapped), `product`,
-  the company's invoicing fields, `invoicing_pages.json` with pages behind `invoicing.core`, the
-  navigation section, the role rules (`admin`, `sales`, `viewer`, new `finance`; `post` and `pay`
-  only for `admin` and `finance`). Template object ids made once with `newId()`. The template is
+  the company's invoicing fields, the role rules (`admin`, `sales`, `viewer`, new `finance`; `post` and `pay`
+  only for `admin` and `finance`). (`invoicing_pages.json` with pages behind `invoicing.core` and the navigation section are deferred to UI_DEFERRED.md, owner 9 December 2026.) Template object ids made once with `newId()`. The template is
   sound (`stackIssues` empty) and `pnpm seed:templates` publishes it.
 - **Q15.61 Feature key.** `invoicing.core` in `packages/config/src/features.ts`, in no plan.
 - **Q15.62 Tables.** `1520_invoicing_payments.sql` (with its two triggers) and
@@ -60,20 +59,21 @@ currency* is the legal entity's. *Admin* means a member holding the grant `custo
 - **Q15.67 Payments.** `payments.ts` and `invoicing.payments.list`, `.record`, `.void` (design 4.6):
   the action `pay`, currency, `overpayment`, refunds, the period guard, `paid_amount`,
   `open_amount`, `payment_state`, events.
-- **Q15.68 Settings.** `settings.ts`, `invoicing.settings.get` and `.set`, page
-  `apps/client/src/views/settings/invoicing.tsx` at `/settings/invoicing` (per entity: payment
-  terms, accounts, OCR, own Peppol id, print and e-mail pages, footer).
+- **Q15.68 Settings.** `settings.ts`, `invoicing.settings.get` and `.set` (per entity: payment
+  terms, accounts, OCR, own Peppol id, print and e-mail pages, footer). The page
+  `apps/client/src/views/settings/invoicing.tsx` at `/settings/invoicing` is deferred to
+  UI_DEFERRED.md (owner, 9 December 2026).
 - **Q15.69 Blocks.** The optional hook member `invoicing` (`packages/blocks/src/hooks.ts`, the
-  runtime provider) and the blocks `invoicing.lines`, `invoicing.summary`, `invoicing.payments` of
-  design 4.6, registered in `packages/blocks/src/standard.ts` with feature `invoicing.core`, lazily
-  loaded, described in `docs/BLOCKS.md`; catalog namespace `invoicing`; logical directions.
+  runtime provider); catalog namespace `invoicing`. The blocks `invoicing.lines`,
+  `invoicing.summary`, `invoicing.payments` of design 4.6 (registration in `standard.ts` with
+  feature `invoicing.core`, lazy loading, `docs/BLOCKS.md`) are deferred to UI_DEFERRED.md
+  (owner, 9 December 2026).
 - **Q15.70 System importers.** permissions.md §6.1 and §6.2 and `system-importers.allow.json` with
   `packages/server/src/invoicing/post.ts`, `recalc.ts`, `payments.ts`, with a record line.
 - **Q15.71 Isolation and permissions.** K1 cases 8 to 11 and K2 cases 4 to 6 of design section 5;
   reviewer item 6 examined by an agent that did not see the work.
 - **Q15.72 Upgrade.** A test that a tenant on the previous CRM template version, with its own
-  changes, takes the upgrade and keeps its data and changes; the invoicing pages appear only with
-  the key.
+  changes, takes the upgrade and keeps its data and changes; the new types and roles arrive (the invoicing pages, deferred with the screens, will appear only with the key).
 - **Q15.73 Documents.** `docs/ARCHITECTURE.md` (invoicing), `docs/BLOCKS.md`, `docs/HOWTO.md` (none
   unless a recipe changed), `docs/RUNBOOK.md` (a posting refused for VIES; a counter question),
   `docs/HUMAN_TODO.md` (the two T15I lines of design section 8), `docs/BUILD_REPORT.md`.
@@ -89,7 +89,7 @@ currency* is the legal entity's. *Admin* means a member holding the grant `custo
 | K2 permission matrix | 100 % | `pnpm kpi:k2 --gate` |
 | K4 upgrade | 0 failed requests of at least 5,000 | `pnpm kpi:k4 --gate` |
 | K6 bundle | not worse than at the start | `pnpm kpi:k6 --gate` |
-| KA browser suite | 100 % pass, `e2e/invoicing.spec.ts` included | `pnpm test:e2e` |
+| KA browser suite | 100 % pass (existing files; no new screen, owner 9 December 2026) | `pnpm test:e2e` |
 
 ## What changes for people using the app
 
@@ -121,6 +121,22 @@ Each with a `- CONTRACT` line and the review report of its step naming the file.
 - Buyer details copied at posting through the poster's store (design D16).
 - A valid VIES check of at most 30 days, or 365 when VIES is unavailable (design D13).
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T15IS10 (part) | Client `/settings/invoicing` (per entity: payment terms, accounts, OCR, own Peppol id, print and e-mail pages, footer), route, menu line | `invoicing.settings.get`, `invoicing.settings.set` |
+| old T15IS12 (part), T15IS13 | Blocks `invoicing.lines`, `invoicing.summary`, `invoicing.payments` (design 4.6), registered with feature `invoicing.core`, lazy, `docs/BLOCKS.md` | the `invoicing` hook → `invoicing.documents.calculate`, `invoicing.documents.post`, `invoicing.documents.credit`, `invoicing.payments.*`, `finance.tax.codes.list` |
+| old T15IS14 (part) | Template `invoicing_pages.json` (pages behind `invoicing.core`) and the navigation section | records procedures, the `invoicing` hook |
+| old T15IS16 | `e2e/invoicing.spec.ts` (a product, a draft with three lines and two rates, post, the number, a payment, a credit note, a reverse-charge invoice to a fixture German VAT number); the pages in the accessibility scans | as above |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T15IS14 → T15IS13, T15IS15 → T15IS14, T15IS17 → T15IS15, T15IS18 → T15IS16, T15IS19 → T15IS17, T15IS20 → T15IS18, T15IS21 → T15IS19; removed: T15IS13, T15IS16.
+
 ## Step outline
 
 Tier and effort are suggestions. T15IS05, T15IS06, T15IS08, T15IS09 and T15IS11 decide who may
@@ -138,21 +154,17 @@ that did not see the work. Each step leaves `pnpm verify` green.
 | T15IS07 | Draft totals | build | `recalc.ts`, the job, its registration, tests (loop ends, drafts only, other types ignored). Proven by `pnpm test packages/server/test/invoicing/recalc.test.ts` | opus, high | opus, high | Q15.64 |
 | T15IS08 | Credit notes | build | `credit.ts`, the handler, the credit branch of posting, tests. Proven by `pnpm test packages/server/test/invoicing/credit.test.ts` | opus, high | fable, high | Q15.66 |
 | T15IS09 | Payments | build | `payments.ts`, the handlers, tests (overpayment, refund, void, locked period). Proven by `pnpm test packages/server/test/invoicing/payments.test.ts` | opus, high | fable, high | Q15.67 |
-| T15IS10 | Settings | build | `settings.ts`, handlers, the settings page, route, menu line. Proven by `pnpm test packages/server/test/invoicing/settings.test.ts`, `pnpm test apps/client` | sonnet, high | opus, medium | Q15.68 |
+| T15IS10 | Settings | build | `settings.ts`, handlers. Proven by `pnpm test packages/server/test/invoicing/settings.test.ts` | sonnet, high | opus, medium | Q15.68 |
 | T15IS11 | Isolation and matrix | test | K1 cases 8 to 11 (the job case included) and K2 cases 4 to 6. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | fable, high | Q15.71 |
-| T15IS12 | Hook and lines block | build | The `invoicing` hook member and provider; `invoicing.lines`; tests. Proven by `pnpm test packages/blocks/test/invoicing packages/runtime` | opus, high | opus, medium | Q15.69 |
-| T15IS13 | Summary and payments blocks | build | `invoicing.summary`, `invoicing.payments`, `docs/BLOCKS.md` entries, tests. Proven by `pnpm test packages/blocks/test/invoicing`, `pnpm kpi:k6 --gate` | sonnet, high | opus, medium | Q15.69 |
-| T15IS14 | Template pages and roles | build | `invoicing_pages.json`, navigation, `roles.json` rules with `post` and `pay`, the `finance` role. Proven by the template test, `pnpm seed:templates` | sonnet, high | opus, high | Q15.60 |
-| T15IS15 | Upgrade test | test | The upgrade test of Q15.72. Proven by `pnpm test packages/server/test/invoicing/upgrade.test.ts` | opus, medium | opus, medium | Q15.72 |
-| T15IS16 | Browser test | test | `e2e/invoicing.spec.ts` (a product, a draft with three lines and two rates, post, the number, a payment, a credit note, a reverse-charge invoice to a fixture German VAT number); the pages in the accessibility scans; `minPassed` raised. Proven by `pnpm test:e2e`, `pnpm test:a11y` | sonnet, high | opus, medium | Q15.60, Q15.69 |
-| T15IS17 | Integration | integrate | The whole flow with tax setup, period locks and numbering through the API and the template; repairs. Proven by `pnpm verify` | opus, high | opus, high | all |
-| T15IS18 | Harden | harden | Repairs the reviews left open. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `node tools/checks/frozen.mjs --reviewed` | opus, high | opus, high | Q15.60 to Q15.72 |
-| T15IS19 | Upgrade measurement | test | `pnpm kpi:k4 --gate` with the two migrations; result in the report | sonnet, medium | none | Q15.62 |
-| T15IS20 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6 --strict`; KI1, KI2, KD2 in the report; `node tools/accept/run.mjs --floor` | sonnet, medium | none | all |
-| T15IS21 | Documents | docs | The lines of Q15.73. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q15.73 |
+| T15IS12 | Hook | build | The `invoicing` hook member and provider; tests. Proven by `pnpm test packages/blocks/test/invoicing packages/runtime` | opus, high | opus, medium | Q15.69 |
+| T15IS13 | Roles | build | `roles.json` rules with `post` and `pay`, the `finance` role. Proven by the template test, `pnpm seed:templates` | sonnet, high | opus, high | Q15.60 |
+| T15IS14 | Upgrade test | test | The upgrade test of Q15.72. Proven by `pnpm test packages/server/test/invoicing/upgrade.test.ts` | opus, medium | opus, medium | Q15.72 |
+| T15IS15 | Integration | integrate | The whole flow with tax setup, period locks and numbering through the API and the template; repairs. Proven by `pnpm verify` | opus, high | opus, high | all |
+| T15IS16 | Harden | harden | Repairs the reviews left open. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `node tools/checks/frozen.mjs --reviewed` | opus, high | opus, high | Q15.60 to Q15.72 |
+| T15IS17 | Upgrade measurement | test | `pnpm kpi:k4 --gate` with the two migrations; result in the report | sonnet, medium | none | Q15.62 |
+| T15IS18 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6 --strict`; KI1, KI2, KD2 in the report; `node tools/accept/run.mjs --floor` | sonnet, medium | none | all |
+| T15IS19 | Documents | docs | The lines of Q15.73. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q15.73 |
 
 Order: T15IS01 and T15IS02 first (either order); T15IS03 after both; T15IS04 after T15IS03;
 T15IS05 after T15IS04; T15IS06 after T15IS05; T15IS07 after T15IS04; T15IS08 and T15IS09 after
-T15IS05; T15IS10 after T15IS03; T15IS11 after T15IS07 to T15IS10; T15IS12 after T15IS04;
-T15IS13 after T15IS12 and T15IS09; T15IS14 after T15IS13; T15IS15 after T15IS14; T15IS16 after
-T15IS14; then T15IS17 to T15IS21 in order.
+T15IS05; T15IS10 after T15IS03; T15IS11 after T15IS07 to T15IS10; T15IS12 after T15IS04; T15IS13 after T15IS01; T15IS14 after T15IS13; then T15IS15 to T15IS19 in order.

@@ -7,7 +7,8 @@
 //   - each suite of docs/acceptance/suites.json has a row starting with its id and a cell equal
 //     to its result ("pass", "fail", "missed", "not built", "skipped"); with --extras a suite listed with
 //     `extras: true` in tools/accept/suites.json and missing from the readings needs "not run";
-//   - the R30 row says "met with exception";
+//   - the R30 row has a cell that is exactly "met" (F-01 was closed by T01AS04; "met with
+//     exception" no longer passes);
 //   - docs/HUMAN_TODO.md has a heading for each of: R30 decision, accounts, domain, environment
 //     variables, database roles, first migration, staff owner, tenant number one, live checks,
 //     CI workflow, before the first paying customer.
@@ -75,8 +76,8 @@ export function checkReport({ root = repoRoot, extras = false } = {}) {
   for (const n of rs) {
     const row = rowOf(`R${n}`);
     if (!row) errors.push(`no row for R${n}`);
-    else if (n === 30 && !row.some((c) => /met with exception/i.test(c))) {
-      errors.push('R30 must be reported as "met with exception"');
+    else if (n === 30 && !row.some((c) => /^met$/i.test(c.trim()))) {
+      errors.push('R30 must be reported as "met"');
     }
   }
 

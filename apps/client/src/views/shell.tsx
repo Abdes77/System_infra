@@ -8,8 +8,10 @@ import { useQuery } from '@tanstack/react-query';
 import { Outlet, useRouter, useRouterState } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef } from 'react';
 import { api, brandingQuery, configQuery, meQuery, queryClient, signOut } from '../api';
+import { refreshAfterStart, useDeviceBoot } from '../device';
 import { LockedLayout } from './billing/billing';
 import { BillingAlert } from './billing/billing-alert';
+import { ReadOnlyBanner } from './billing/read-only-banner';
 import { canOpenBuilder } from './builder-access';
 import { showSwitch } from './login';
 import { SearchBox } from './search';
@@ -23,9 +25,14 @@ registerStandardBlocks(registry);
 const ME_POLL_MS = 30_000;
 
 export function TenantShell() {
-  const { t } = useTranslation(['shell', 'auth', 'connectors']);
+  const { t } = useTranslation(['shell', 'auth', 'connectors', 'device']);
   const router = useRouter();
+  // After the first render, what was seeded from the copy is read again once in the background.
+  useEffect(() => refreshAfterStart(), []);
   const me = useQuery({ ...meQuery(), refetchInterval: ME_POLL_MS });
+  // The start from the device copy (or the profile opened in the background), for the runtime;
+  // only while the signed-in user is the copy's.
+  const device = useDeviceBoot(me.data);
   // A locked workspace answers 402 to everything but billing and `me.get`: nothing else is asked.
   const open = me.data?.locked === false;
   const config = useQuery({ ...configQuery(), enabled: open });
@@ -40,6 +47,17 @@ export function TenantShell() {
     }
     seenVersion.current = permissionsVersion;
   }, [permissionsVersion]);
+  // The same for the non-payment stage: in `restricted` the server sends the configuration as
+  // read-only, so the save buttons go (and come back when paid) within a poll.
+  const stage = me.data?.stage;
+  const seenStage = useRef(stage);
+  useEffect(() => {
+    if (stage === undefined) return;
+    if (seenStage.current !== undefined && seenStage.current !== stage) {
+      void queryClient.invalidateQueries({ queryKey: configQuery().queryKey });
+    }
+    seenStage.current = stage;
+  }, [stage]);
   const branding = useQuery({ ...brandingQuery(), enabled: open });
   const href = useRouterState({ select: (s) => s.location.href });
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -73,6 +91,7 @@ export function TenantShell() {
     return (
       <LockedLayout
         name={me.data.tenant.name}
+        headerStart={<LanguageSwitch appEnv={showSwitch} />}
         signOutLabel={t('auth:signOut')}
         onSignedOut={() => void router.navigate({ to: '/login' })}
       >
@@ -92,6 +111,7 @@ export function TenantShell() {
       api={api}
       location={href}
       navigate={navigate}
+      {...(device ? { device } : {})}
     >
       <RuntimeShell
         toggleLabel={t('shell:toggleSidebar')}
@@ -147,6 +167,15 @@ export function TenantShell() {
                 },
               ]
             : []),
+          ...(me.data.features.includes('email.domains') && me.data.grants.customize === true
+            ? [
+                {
+                  key: 'email',
+                  label: t('shell:email.menu'),
+                  onSelect: () => router.navigate({ to: '/settings/email' }),
+                },
+              ]
+            : []),
           ...(me.data.features.includes('connectors.core') &&
           me.data.grants['config.edit.workflows'] === true
             ? [
@@ -157,10 +186,21 @@ export function TenantShell() {
                 },
               ]
             : []),
+          ...(me.data.features.includes('device.copy') && me.data.grants.customize === true
+            ? [
+                {
+                  key: 'device',
+                  label: t('device:menu'),
+                  onSelect: () => router.navigate({ to: '/settings/device' }),
+                },
+              ]
+            : []),
           {
             key: 'sign-out',
             label: t('auth:signOut'),
             onSelect: async () => {
+              // This device stops receiving this user's pushes (loaded only here: not in the shell).
+              await import('../pwa/push').then((m) => m.disablePush({ api })).catch(() => {});
               await signOut();
               await router.navigate({ to: '/login' });
             },
@@ -174,7 +214,10 @@ export function TenantShell() {
         }
       >
         {supportBanner}
-        {me.data.billingAlert && pathname !== '/billing' ? (
+        {me.data.stage === 'restricted' ? (
+          <ReadOnlyBanner shutAt={me.data.shutAt ?? null} onBillingPage={pathname === '/billing'} />
+        ) : null}
+        {me.data.billingAlert && me.data.stage !== 'restricted' && pathname !== '/billing' ? (
           <BillingAlert alert={me.data.billingAlert} />
         ) : null}
         <Outlet />
