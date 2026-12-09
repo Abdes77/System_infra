@@ -180,9 +180,22 @@ async function sendTo(ctx: JobContext, row: ClaimedRow): Promise<EmailResult> {
       lang: recipient.locale,
       dir: textDir(recipient.locale),
     });
-    // The tenant id counts the message as the tenant's `emails_sent`.
-    await sendEmail({ ...message, tenantId: ctx.tenantId }, { idempotencyKey: ctx.idempotencyKey });
-    return 'sent';
+    // Tenant mail to a member (design part 9, 2.23): it goes from the workspace's sender and has
+    // its log row; the job's key sends it once, also when a rerun calls again. The tenant id
+    // counts the message as the tenant's `emails_sent`. A suppressed address is not sent to.
+    const sent = await sendEmail({
+      ...message,
+      tenant: {
+        id: ctx.tenantId,
+        audience: 'member',
+        kind: 'notification',
+        ref: { kind: 'notification', id: row.id },
+      },
+      tenantId: ctx.tenantId,
+      idempotencyKey: ctx.idempotencyKey,
+    });
+    if (sent.status === 'sent') return 'sent';
+    return sent.status === 'suppressed' ? 'skipped' : 'failed';
   } catch {
     // No host, or the provider refused: no error text is kept with the notification.
     return 'failed';

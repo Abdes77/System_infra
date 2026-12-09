@@ -2,7 +2,7 @@
 
 Part 15 of `docs/plan/BUILD_ORDER.md`, the link between M1's quotes and M2's invoices
 (`docs/plan/ROADMAP.md`). The design is `docs/design/part-15.md` (sections 4.9, 5, 9); it holds
-the exact names and this spec points at them. Step ids are `T15QS01` to `T15QS05`. No migration,
+the exact names and this spec points at them. Step ids are `T15QS01` to `T15QS03`. No migration,
 no online step. Branch `claude/final-build-t15q`. Needs: T15I (invoices), T10D (quotes).
 
 ## Where the track starts
@@ -22,8 +22,9 @@ no online step. Branch `claude/final-build-t15q`. Needs: T15I (invoices), T10D (
   reads through the caller's store only, creates the draft and its lines through the caller's store
   in one change with `claimCommand`; a repeated `commandId` returns the first answer; lines in
   another currency than the first refused (`currency_mix`).
-- **Q15.101 The button.** "Create invoice" on T10D's quote page, behind `invoicing.core`, opening the
-  new draft.
+- **Q15.101 The button.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the
+  screens built later: "Create invoice" on T10D's quote page, behind `invoicing.core`, opening
+  the new draft.
 - **Q15.102 Isolation and permissions.** K1 case 15 and K2 case 9 of design section 5; reviewer item 8
   (`fromQuote`) examined by an agent that did not see the work.
 - **Q15.103 Documents.** `docs/ARCHITECTURE.md` (one line), `docs/BUILD_REPORT.md`.
@@ -34,7 +35,7 @@ no online step. Branch `claude/final-build-t15q`. Needs: T15I (invoices), T10D (
 | --- | --- | --- |
 | K1 isolation leaks | 0; the procedure covered | `pnpm kpi:k1 --gate` |
 | K2 permission matrix | 100 % | `pnpm kpi:k2 --gate` |
-| KA browser suite | 100 % pass, `e2e/invoicing-quote.spec.ts` included | `pnpm test:e2e` |
+| KA browser suite | 100 % pass (existing files; no new screen, owner 9 December 2026) | `pnpm test:e2e` |
 
 ## What changes for people using the app
 
@@ -54,6 +55,19 @@ None.
 
 - The copy goes through the caller's store, so hidden quote fields are not copied.
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T15QS02, T15QS03 | "Create invoice" on T10D's quote page (itself deferred), behind `invoicing.core`, opening the new draft; `e2e/invoicing-quote.spec.ts` (a quote with two lines becomes a draft invoice) | `invoicing.documents.fromQuote` |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T15QS04 → T15QS02, T15QS05 → T15QS03; removed: T15QS02, T15QS03.
+
 ## Step outline
 
 Tier and effort are suggestions. T15QS01 copies record data between types; its review is by Fable
@@ -62,9 +76,7 @@ at `high`, an agent that did not see the work. Each step leaves `pnpm verify` gr
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
 | T15QS01 | Procedure | build | The contract line, handler, `packages/server/test/invoicing/from-quote.test.ts`, K1 case 15, K2 case 9. Proven by the test, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | fable, high | Q15.100, Q15.102 |
-| T15QS02 | Button | build | The node on the quote page; the template test. Proven by `pnpm test packages/server/test/crm-template.test.ts`, `pnpm seed:templates` | sonnet, medium | sonnet, medium | Q15.101 |
-| T15QS03 | Browser test | test | `e2e/invoicing-quote.spec.ts` (a quote with two lines becomes a draft invoice); `minPassed` raised. Proven by `pnpm test:e2e` | sonnet, high | opus, medium | Q15.101 |
-| T15QS04 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2 --strict`; `node tools/accept/run.mjs --floor` | sonnet, medium | none | all |
-| T15QS05 | Documents | docs | The lines of Q15.103. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q15.103 |
+| T15QS02 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2 --strict`; `node tools/accept/run.mjs --floor` | sonnet, medium | none | all |
+| T15QS03 | Documents | docs | The lines of Q15.103. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q15.103 |
 
 Order: as numbered.

@@ -251,7 +251,7 @@ export function UpgradesPage() {
                 ) : null}
               </h3>
               {p.ok ? (
-                <ChangeList plan={p} />
+                <ChangeList plan={p} review={{ tenantId: p.tenantId, templateId, version }} />
               ) : (
                 <p role="alert" className="m-0 text-sm text-destructive">
                   {t('upgradesPage.cannotPlan', { code: p.code })}

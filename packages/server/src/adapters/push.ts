@@ -7,7 +7,10 @@
 // Nothing can aim a push at an address of a member's choosing: an endpoint is called only when it
 // is `https:` on the default port, without user info, its host is on `PUSH_HOSTS`, and every
 // address the host resolves to is public. The check runs when a subscription is stored and again
-// before every send (an address may change).
+// before every send (an address may change). The send itself goes through the gate for outgoing
+// calls of part 8 (`egress()`, docs/design/part-08.md 4.1) with `PUSH_HOSTS` as its policy, which
+// checks the host and the addresses once more and connects to the address it checked; whether an
+// address is public is the gate's one list of ranges (`isPublicAddress` of `@erp/egress`).
 //
 // With `FAKE_PUSH_DIR` set (development and tests) a push is one JSON file in that folder instead
 // of a call, and `readFakePushes(endpoint)` reads them, as the fake inbox of `email.ts` does. The
@@ -19,15 +22,17 @@
 import { createPrivateKey, randomUUID, sign } from 'node:crypto';
 import { promises as dns } from 'node:dns';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
-import { BlockList, isIPv4, isIPv6 } from 'node:net';
 import { join } from 'node:path';
+import { addressClass, type EgressPolicy, isPublicAddress as gatePublic } from '@erp/egress';
 import { vapidConfig } from '../notifications/vapid.ts';
+import { egress } from './egress.ts';
 
 /**
  * The push services an endpoint may point at (checked against the vendors' documentation on
  * 2026-12-09: Firebase "Configure your network for FCM", Mozilla autopush, WebKit "Meet Web Push",
  * Microsoft "Adding WNS traffic to the firewall allowlist"). A `*.` entry matches one or more
- * labels before the suffix, never the bare suffix. Part 8's gate for outgoing calls takes it over.
+ * labels before the suffix, never the bare suffix. It is also the host list of the gate's policy
+ * for a send (`PUSH_POLICY`).
  */
 export const PUSH_HOSTS: readonly string[] = Object.freeze([
   'fcm.googleapis.com',
@@ -55,7 +60,7 @@ export interface StoredPush {
 }
 
 export interface SendPushOptions {
-  /** The HTTP call; given, it is used instead of the fake folder and the global `fetch`. */
+  /** The HTTP call (tests); given, it is used instead of the fake folder and the gate. */
   fetch?: typeof fetch;
 }
 
@@ -66,6 +71,14 @@ const TTL_SECONDS = '86400';
 /** The token's lifetime; RFC 8292 2 allows at most 24 hours. */
 const TOKEN_SECONDS = 12 * 3600;
 const SEND_TIMEOUT_MS = 10_000;
+
+/** The gate's policy of a push: the push services only, port 443, no redirect followed. */
+const PUSH_POLICY: EgressPolicy = {
+  hosts: PUSH_HOSTS,
+  maxRedirects: 0,
+  timeoutMs: SEND_TIMEOUT_MS,
+  maxResponseBytes: 65_536,
+};
 
 const fakeDir = (): string => process.env.FAKE_PUSH_DIR?.trim() ?? '';
 
@@ -92,38 +105,8 @@ function activeLookup(): PushLookup {
 
 // ---- Which addresses are public ----
 
-/** IPv4 ranges that are not on the public internet (RFC 6890 and the multicast block). */
-const privateV4 = new BlockList();
-for (const [net, prefix] of [
-  ['0.0.0.0', 8], // "this network", the unspecified address
-  ['10.0.0.0', 8], // private
-  ['100.64.0.0', 10], // carrier-grade NAT
-  ['127.0.0.0', 8], // loopback
-  ['169.254.0.0', 16], // link-local
-  ['172.16.0.0', 12], // private
-  ['192.0.0.0', 24], // IETF protocol assignments
-  ['192.0.2.0', 24], // documentation
-  ['192.88.99.0', 24], // 6to4 relay anycast
-  ['192.168.0.0', 16], // private
-  ['198.18.0.0', 15], // benchmarking
-  ['198.51.100.0', 24], // documentation
-  ['203.0.113.0', 24], // documentation
-  ['224.0.0.0', 4], // multicast
-  ['240.0.0.0', 4], // reserved, the broadcast address
-] as const) {
-  privateV4.addSubnet(net, prefix, 'ipv4');
-}
-
-/** IPv6 ranges inside global unicast (2000::/3) that are still not public. */
-const privateV6 = new BlockList();
-for (const [net, prefix] of [
-  ['2001::', 23], // IETF protocol assignments (Teredo among them)
-  ['2001:db8::', 32], // documentation
-  ['2002::', 16], // 6to4: an IPv4 address inside, possibly a private one
-  ['3fff::', 20], // documentation
-] as const) {
-  privateV6.addSubnet(net, prefix, 'ipv6');
-}
+const isIPv4 = (text: string): boolean => !text.includes(':') && addressClass(text) !== 'invalid';
+const isIPv6 = (text: string): boolean => text.includes(':') && addressClass(text) !== 'invalid';
 
 /** The 16 bytes of an IPv6 address in any text form (with `::` and a trailing IPv4), or null. */
 function ipv6Bytes(text: string): number[] | null {
@@ -156,23 +139,18 @@ function ipv6Bytes(text: string): number[] | null {
   return groups.flatMap((g) => [g >> 8, g & 0xff]);
 }
 
-/** True for an address on the public internet; every other form (and nonsense) is refused. */
+/**
+ * True for an address on the public internet, as the gate of part 8 judges it (only global
+ * unicast for IPv6, every special-purpose range refused); every other form (and nonsense) is
+ * refused. An IPv4-mapped address (::ffff:0:0/96), which a lookup may answer, is judged as the
+ * IPv4 address inside.
+ */
 export function isPublicAddress(address: string): boolean {
-  if (isIPv4(address)) return !privateV4.check(address, 'ipv4');
-  const bytes = ipv6Bytes(address);
-  if (!bytes) return false;
-  // IPv4-mapped (::ffff:0:0/96): judged as the IPv4 address inside.
-  if (bytes.slice(0, 10).every((b) => b === 0) && bytes[10] === 0xff && bytes[11] === 0xff) {
-    return isPublicAddress(bytes.slice(12).join('.'));
-  }
-  // Only global unicast (2000::/3) is public: this refuses the unspecified address, loopback,
-  // IPv4-compatible and NAT64 forms, unique-local (fc00::/7), link-local (fe80::/10), site-local
-  // and multicast (ff00::/8).
-  if (((bytes[0] ?? 0) & 0xe0) !== 0x20) return false;
-  const canonical: string[] = [];
-  for (let i = 0; i < 16; i += 2)
-    canonical.push((((bytes[i] ?? 0) << 8) | (bytes[i + 1] ?? 0)).toString(16));
-  return !privateV6.check(canonical.join(':'), 'ipv6');
+  if (typeof address !== 'string') return false;
+  const bytes = ipv6Bytes(address) ?? [];
+  const mapped =
+    bytes.length === 16 && bytes.slice(0, 12).join('.') === '0.0.0.0.0.0.0.0.0.0.255.255';
+  return gatePublic(mapped ? bytes.slice(12).join('.') : address);
 }
 
 // ---- Which endpoints are allowed ----
@@ -302,22 +280,40 @@ export async function sendPush(
     return 'sent';
   }
 
-  const call = options.fetch ?? fetch;
+  if (options.fetch) {
+    try {
+      const response = await options.fetch(endpoint, {
+        method: 'POST',
+        headers,
+        redirect: 'manual',
+        signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+      });
+      await response.body?.cancel().catch(() => undefined);
+      if (response.type === 'opaqueredirect') return 'failed';
+      return resultOf(response.status);
+    } catch {
+      return 'failed';
+    }
+  }
+
+  // The gate checks the endpoint against `PUSH_HOSTS` and its addresses again, and follows no
+  // redirect: a 3xx answer is `failed`.
   try {
-    const response = await call(endpoint, {
-      method: 'POST',
-      headers,
-      redirect: 'manual',
-      signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
-    });
-    await response.body?.cancel().catch(() => undefined);
-    if (response.type === 'opaqueredirect') return 'failed';
-    if (response.status === 201 || response.status === 200) return 'sent';
-    if (response.status === 404 || response.status === 410) return 'gone';
-    return 'failed';
+    const response = await egress().request(
+      { method: 'POST', url: endpoint, headers },
+      PUSH_POLICY,
+    );
+    return resultOf(response.status);
   } catch {
     return 'failed';
   }
+}
+
+/** `sent` for 201 or 200, `gone` for 404 or 410, `failed` for anything else. */
+function resultOf(status: number): PushResult {
+  if (status === 201 || status === 200) return 'sent';
+  if (status === 404 || status === 410) return 'gone';
+  return 'failed';
 }
 
 /** The pushes the fake service received for one endpoint, oldest first (tests only). */

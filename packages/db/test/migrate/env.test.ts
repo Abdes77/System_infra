@@ -67,6 +67,64 @@ describe('loadDbEnv', () => {
     }
   });
 
+  it('reads the environment anew at every call: nothing is remembered between calls', () => {
+    const live: Record<string, string | undefined> = {
+      PLATFORM_DATABASE_URL: 'postgres://plain/platform',
+      TENANT_DATABASE_URL: 'postgres://plain/main',
+      DISPATCH_TENANT_DATABASE_URL: 'postgres://dispatch/main',
+    };
+    const main = { main: 'postgres://plain/main' };
+    expect(loadDbEnv('client', live).tenantUrls).toEqual(main);
+    expect(loadDbEnv('dispatch', live).tenantUrls).toEqual({ main: 'postgres://dispatch/main' });
+
+    // Added later, the role's own form listed before the plain one: it still wins.
+    live.CLIENT_TENANT_DATABASE_URL_B = 'postgres://client/b';
+    live.TENANT_DATABASE_URL_B = 'postgres://plain/b';
+    live.DISPATCH_TENANT_DATABASE_URL_B = 'postgres://dispatch/b';
+    expect(loadDbEnv('client', live).tenantUrls).toEqual({ ...main, b: 'postgres://client/b' });
+    expect(loadDbEnv('admin', live).tenantUrls).toEqual({ ...main, b: 'postgres://plain/b' });
+    expect(loadDbEnv('dispatch', live).tenantUrls).toEqual({
+      main: 'postgres://dispatch/main',
+      b: 'postgres://dispatch/b',
+    });
+
+    // Emptied later: an empty role form counts as unset and never hides the plain one.
+    live.CLIENT_TENANT_DATABASE_URL_B = '';
+    expect(loadDbEnv('client', live).tenantUrls).toEqual({ ...main, b: 'postgres://plain/b' });
+
+    // Changed and removed later.
+    live.TENANT_DATABASE_URL = 'postgres://moved/main';
+    delete live.TENANT_DATABASE_URL_B;
+    delete live.DISPATCH_TENANT_DATABASE_URL_B;
+    expect(loadDbEnv('client', live).tenantUrls).toEqual({ main: 'postgres://moved/main' });
+    expect(loadDbEnv('dispatch', live).tenantUrls).toEqual({ main: 'postgres://dispatch/main' });
+    delete live.TENANT_DATABASE_URL;
+    expect(() => loadDbEnv('client', live)).toThrow(/TENANT_DATABASE_URL/);
+  });
+
+  it('matches the names exactly: no other case, no other prefix, no empty id', () => {
+    const tenantUrls = (role: 'client' | 'dispatch') =>
+      loadDbEnv(role, {
+        PLATFORM_DATABASE_URL: 'postgres://plain/platform',
+        TENANT_DATABASE_URL: 'postgres://plain/main',
+        DISPATCH_TENANT_DATABASE_URL: 'postgres://dispatch/main',
+        tenant_database_url_b: 'postgres://lower/b',
+        TENANT_DATABASE_URL_b: 'postgres://lower-id/b',
+        TENANT_DATABASE_URL_: 'postgres://empty-id',
+        X_TENANT_DATABASE_URL_B: 'postgres://x/b',
+        X_CLIENT_TENANT_DATABASE_URL_B: 'postgres://x-client/b',
+        CLIENT_TENANT_DATABASE_URL_B_X: 'postgres://client/b_x',
+        ADMIN_TENANT_DATABASE_URL_B: 'postgres://admin/b',
+        X_DISPATCH_TENANT_DATABASE_URL_B: 'postgres://x-dispatch/b',
+        DISPATCH_TENANT_DATABASE_URL_C: undefined,
+      }).tenantUrls;
+    expect(tenantUrls('client')).toEqual({
+      main: 'postgres://plain/main',
+      b_x: 'postgres://client/b_x',
+    });
+    expect(tenantUrls('dispatch')).toEqual({ main: 'postgres://dispatch/main' });
+  });
+
   it('gives the split target three databases', () => {
     const split = loadDbEnv('migrator', localDbEnv('split'));
     expect(Object.keys(split.tenantUrls)).toEqual(['main', 'b']);

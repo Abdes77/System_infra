@@ -105,6 +105,9 @@ catalogs:
     drizzle-orm:
       specifier: 0.45.4
       version: 0.45.4
+    fake-indexeddb:
+      specifier: 6.2.9
+      version: 6.2.9
     fflate:
       specifier: 0.8.4
       version: 0.8.4
@@ -117,6 +120,9 @@ catalogs:
     i18next:
       specifier: 27.2.11
       version: 27.2.11
+    image-dimensions:
+      specifier: 2.6.0
+      version: 2.6.0
     license-checker-rseidelsohn:
       specifier: 5.0.1
       version: 5.0.1
@@ -382,6 +388,9 @@ importers:
       '@erp/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
+      '@erp/permissions':
+        specifier: workspace:*
+        version: link:../../packages/permissions
       '@erp/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
@@ -656,6 +665,18 @@ importers:
         specifier: 'catalog:'
         version: 7.0.2
 
+  packages/egress:
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.20.7
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.7)(happy-dom@21.0.4)(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.1))
+
   packages/formula:
     dependencies:
       big.js:
@@ -815,6 +836,9 @@ importers:
       '@types/react-dom':
         specifier: 'catalog:'
         version: 19.3.0(@types/react@19.3.3)
+      fake-indexeddb:
+        specifier: 'catalog:'
+        version: 6.2.9
       react-dom:
         specifier: 'catalog:'
         version: 19.3.1(react@19.3.1)
@@ -842,6 +866,9 @@ importers:
       '@erp/db':
         specifier: workspace:*
         version: link:../db
+      '@erp/egress':
+        specifier: workspace:*
+        version: link:../egress
       '@erp/jobs':
         specifier: workspace:*
         version: link:../jobs
@@ -854,6 +881,9 @@ importers:
       '@erp/records':
         specifier: workspace:*
         version: link:../records
+      '@erp/workflow':
+        specifier: workspace:*
+        version: link:../workflow
       '@orpc/server':
         specifier: 'catalog:'
         version: 1.17.3(@opentelemetry/api@1.10.0)(ws@8.23.1)
@@ -866,6 +896,9 @@ importers:
       hono:
         specifier: 'catalog:'
         version: 4.13.23
+      image-dimensions:
+        specifier: 'catalog:'
+        version: 2.6.0
       react:
         specifier: 'catalog:'
         version: 19.3.1
@@ -3951,6 +3984,10 @@ packages:
   exponential-backoff@3.1.3:
     resolution: {integrity: sha512-ZgEeZXj30q+I0EN+CbSSpIyPaJ5HVQD18Z1m+u1FXbAeT94mr1zw50q4q6jiiC447Nl/YTcIYSAftiGqetwXCA==}
 
+  fake-indexeddb@6.2.9:
+    resolution: {integrity: sha512-riYRHgdGy2MzV5yqahreP5RmPUFNSQqQvJo1NfJri+p3OjBE9x1wF4xx1Ibvr47AZEjHOsBUVSLl5ihaGkmEWg==}
+    engines: {node: '>=18'}
+
   fast-deep-equal@3.1.3:
     resolution: {integrity: sha512-f3qQ9oQy9j2AhBe/H9VC91wLmKBCCU/gDOnKNAYG5hswO7BLKj09Hc5HYNz9cGI++xlpDCIgDaitVs03ATR84Q==}
 
@@ -4087,6 +4124,11 @@ packages:
   ignore@7.0.16:
     resolution: {integrity: sha512-52N+Y4HRMOJmbLmr+DqO4iSRyyB7N52gm7PWCT6h0p978+oKbqHCB7gIJIwZvBUsjlSdWbrBFqUSmIFNZMpn0A==}
     engines: {node: '>= 4'}
+
+  image-dimensions@2.6.0:
+    resolution: {integrity: sha512-j1cgVnvl0ltv7tYImMYMlrkYeDB43oSUiQv3zodkImsFbJWmJZ6M5e5N9k5/8zdMVjrtYzRbmcqTqpxvyh29vw==}
+    engines: {node: '>=18'}
+    hasBin: true
 
   immer@11.2.14:
     resolution: {integrity: sha512-Xujh/D+NWN1mM/eJb30ASOOTrI74DA6BV+SdkvfeIvHt8Pk70h0lP5l4LRIvBcEujxbw7LbVTFvcxgGg6pgvKA==}
@@ -8370,6 +8412,8 @@ snapshots:
 
   exponential-backoff@3.1.3: {}
 
+  fake-indexeddb@6.2.9: {}
+
   fast-deep-equal@3.1.3: {}
 
   fast-equals@5.2.2: {}
@@ -8502,6 +8546,8 @@ snapshots:
       minimatch: 10.2.6
 
   ignore@7.0.16: {}
+
+  image-dimensions@2.6.0: {}
 
   immer@11.2.14: {}
 

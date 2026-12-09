@@ -1,0 +1,31 @@
+{
+  "about": "fixtures/v1/tenant-removed-nav: provisioned with the tombstone.",
+  "on": ["crm-template-v1.json"],
+  "versions": [
+    {
+      "pins": [
+        {
+          "templateId": "0190f100-0000-7000-8000-00000000a001",
+          "version": 1
+        }
+      ],
+      "source": "provision",
+      "doc": {
+        "schemaVersion": 1,
+        "objects": [
+          {
+            "id": "0190f100-0000-7000-8000-000000000301",
+            "kind": "nav_item",
+            "key": "home",
+            "rev": 1,
+            "base": {
+              "layer": "0190f100-0000-7000-8000-00000000a001",
+              "rev": 1
+            },
+            "removed": true
+          }
+        ]
+      }
+    }
+  ]
+}

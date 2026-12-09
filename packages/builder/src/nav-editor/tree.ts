@@ -1,9 +1,9 @@
 // The navigation tree as the editor works on it: built from the live `nav_item` objects, and every
 // change is a list of `DraftOp`s (an update of the items whose place changed). Pure.
 import {
+  DEFAULT_CONFIG_LIMITS,
   type DraftOp,
   type LiveObject,
-  NAV_DEPTH_MAX,
   type NavItemBody,
   TENANT_KEY_PREFIX,
 } from '@erp/config';
@@ -111,6 +111,7 @@ export function placeOps(
   id: string,
   parentId: string | undefined,
   index: number,
+  navDepth: number = DEFAULT_CONFIG_LIMITS.navDepth,
 ): DraftOp[] | undefined {
   const node = findNav(tree, id);
   const from = placeOf(tree, id);
@@ -119,7 +120,7 @@ export function placeOps(
   const target = parentId ? findNav(tree, parentId) : undefined;
   if (parentId && !target) return undefined;
   const level = parentId ? levelOf(tree, parentId) + 1 : 1;
-  if (level + height(node) - 1 > NAV_DEPTH_MAX) return undefined;
+  if (level + height(node) - 1 > navDepth) return undefined;
   const without = from.siblings.filter((n) => n.id !== id);
   const targetList = parentId ? (target?.children ?? []).filter((n) => n.id !== id) : without;
   const into = parentId ? targetList : without;
@@ -135,27 +136,36 @@ export function moveOps(
   tree: readonly NavNode[],
   id: string,
   delta: -1 | 1,
+  navDepth: number = DEFAULT_CONFIG_LIMITS.navDepth,
 ): DraftOp[] | undefined {
   const at = placeOf(tree, id);
   if (!at) return undefined;
   const to = at.index + delta;
   if (to < 0 || to >= at.siblings.length) return undefined;
-  return placeOps(tree, id, at.parent?.id, to);
+  return placeOps(tree, id, at.parent?.id, to, navDepth);
 }
 
 /** Under the item just above it. */
-export function indentOps(tree: readonly NavNode[], id: string): DraftOp[] | undefined {
+export function indentOps(
+  tree: readonly NavNode[],
+  id: string,
+  navDepth: number = DEFAULT_CONFIG_LIMITS.navDepth,
+): DraftOp[] | undefined {
   const at = placeOf(tree, id);
   const above = at ? at.siblings[at.index - 1] : undefined;
-  return above ? placeOps(tree, id, above.id, above.children.length) : undefined;
+  return above ? placeOps(tree, id, above.id, above.children.length, navDepth) : undefined;
 }
 
 /** Out of its parent, to the place right after the parent. */
-export function outdentOps(tree: readonly NavNode[], id: string): DraftOp[] | undefined {
+export function outdentOps(
+  tree: readonly NavNode[],
+  id: string,
+  navDepth: number = DEFAULT_CONFIG_LIMITS.navDepth,
+): DraftOp[] | undefined {
   const at = placeOf(tree, id);
   if (!at?.parent) return undefined;
   const up = placeOf(tree, at.parent.id);
-  return up ? placeOps(tree, id, up.parent?.id, up.index + 1) : undefined;
+  return up ? placeOps(tree, id, up.parent?.id, up.index + 1, navDepth) : undefined;
 }
 
 /** Removes an item and everything under it, the deepest first. */
@@ -183,9 +193,10 @@ export function addOps(
   tree: readonly NavNode[],
   item: { id: string; label: NavItemBody['label']; parentId?: string; pageId?: string },
   prefix: string = TENANT_KEY_PREFIX,
+  navDepth: number = DEFAULT_CONFIG_LIMITS.navDepth,
 ): DraftOp[] | undefined {
   const parent = item.parentId ? findNav(tree, item.parentId) : undefined;
-  if (item.parentId && (!parent || levelOf(tree, parent.id) + 1 > NAV_DEPTH_MAX)) return undefined;
+  if (item.parentId && (!parent || levelOf(tree, parent.id) + 1 > navDepth)) return undefined;
   const siblings = item.parentId ? (parent?.children ?? []) : tree;
   const order = (siblings.at(-1)?.body.order ?? 0) + ORDER_STEP;
   return [

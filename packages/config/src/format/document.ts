@@ -3,7 +3,6 @@
 import { parseExpr } from '@erp/records/expr';
 import {
   BLOCK_TYPE_PATTERN,
-  CONFIG_OBJECTS_MAX,
   type ConfigDoc,
   ConfigFormatError,
   type ConfigIssue,
@@ -12,9 +11,9 @@ import {
   OBJECT_KINDS,
   type ObjectKind,
   PAGE_DEPTH_MAX,
-  PAGE_NODES_MAX,
   SLOT_PATTERN,
 } from '../contract.ts';
+import { isObjectPatch } from '../merge.ts';
 import { IssueList, isPlain } from './issues.ts';
 import { migrateConfigDoc } from './migrate.ts';
 import {
@@ -24,6 +23,7 @@ import {
   eventNameSchema,
   idSchema,
   pageHeadSchema,
+  roleList,
 } from './schema.ts';
 
 type Add = (code: ConfigIssue['code']) => void;
@@ -69,15 +69,13 @@ function childLists(node: Record<string, unknown>): unknown[][] {
   return lists;
 }
 
-/** §2.6: whether the tree has more than 500 nodes or is deeper than 12; walks no deeper than needed. */
+/** §2.6: whether the tree is deeper than 12; walks no deeper than needed. The node count is a fair-use limit (§6.7). */
 function treeTooLarge(root: unknown): boolean {
-  let count = 0;
   const stack: [unknown, number][] = [[root, 1]];
   while (stack.length > 0) {
     const [node, depth] = stack.pop() as [unknown, number];
     if (!isPlain(node)) continue;
-    count += 1;
-    if (count > PAGE_NODES_MAX || depth > PAGE_DEPTH_MAX) return true;
+    if (depth > PAGE_DEPTH_MAX) return true;
     for (const list of childLists(node)) for (const child of list) stack.push([child, depth + 1]);
   }
   return false;
@@ -90,6 +88,7 @@ const NODE_MEMBERS = new Set([
   'settings',
   'on',
   'visibleWhen',
+  'roles',
   'children',
   'slots',
 ]);
@@ -118,6 +117,7 @@ function checkNode(node: unknown, vars: Set<string>, ids: Set<string>, add: Add)
       }
     }
   }
+  if (node.roles !== undefined && !roleList.safeParse(node.roles).success) add('invalid_shape');
   if (node.visibleWhen !== undefined) {
     if (!isPlain(node.visibleWhen)) add('invalid_shape');
     else if (!conditionOk(node.visibleWhen)) add('invalid_condition');
@@ -175,7 +175,7 @@ function bodyIssues(kind: ObjectKind, body: unknown, add: Add): void {
   if (kind === 'role') roleConditions(body as Record<string, unknown>, add);
 }
 
-const ENTRY_MEMBERS = new Set(['id', 'kind', 'key', 'rev', 'base', 'removed', 'body']);
+const ENTRY_MEMBERS = new Set(['id', 'kind', 'key', 'rev', 'base', 'removed', 'body', 'patch']);
 
 /** §1.2 to §1.5, §2: one entry whose `id` is a valid one that no earlier entry has. */
 function entryIssues(entry: Record<string, unknown>, add: Add): void {
@@ -184,7 +184,16 @@ function entryIssues(entry: Record<string, unknown>, add: Add): void {
   if (typeof entry.key === 'string' && !KEY_PATTERN.test(entry.key)) add('invalid_key');
   const tombstone = entry.removed === true;
   if (tombstone) {
-    if (entry.base === undefined || 'body' in entry) add('invalid_shape');
+    if (entry.base === undefined || 'body' in entry || 'patch' in entry) add('invalid_shape');
+    return;
+  }
+  if ('patch' in entry) {
+    // A patch entry (format 2): `base`, the patch and no body; the patch has the shape of its kind.
+    if (entry.base === undefined || 'body' in entry || entry.removed !== undefined) {
+      add('invalid_shape');
+    }
+    const kind = entry.kind as ObjectKind;
+    if (!OBJECT_KINDS.includes(kind) || !isObjectPatch(kind, entry.patch)) add('invalid_shape');
     return;
   }
   if (entry.body === undefined) {
@@ -205,10 +214,6 @@ export function documentIssues(doc: Record<string, unknown>): ConfigIssue[] {
   const objects = doc.objects;
   if (!Array.isArray(objects)) {
     issues.add('objects', 'invalid_shape');
-    return issues.toArray();
-  }
-  if (objects.length > CONFIG_OBJECTS_MAX) {
-    issues.add('objects', 'too_large');
     return issues.toArray();
   }
   const seen = new Set<string>();

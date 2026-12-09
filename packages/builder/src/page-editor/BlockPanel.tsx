@@ -8,8 +8,10 @@ import {
   type FormLookups,
   FormLookupsProvider,
   newAction,
+  type RolePickerRole,
   SettingsForm,
 } from '../forms/index.ts';
+import { BlockRoles } from './BlockRoles.tsx';
 
 export interface BlockPanelProps {
   node: BlockNode;
@@ -17,9 +19,22 @@ export interface BlockPanelProps {
   lookups: FormLookups;
   onSettings(settings: Record<string, unknown>, valid: boolean): void;
   onAction(event: string, action: Action | undefined): void;
+  /** The roles the page editor offers, and how many a block may be limited to. */
+  roles: readonly RolePickerRole[];
+  maxRoles: number;
+  onRoles(roles: string[]): void;
 }
 
-export function BlockPanel({ node, def, lookups, onSettings, onAction }: BlockPanelProps) {
+export function BlockPanel({
+  node,
+  def,
+  lookups,
+  onSettings,
+  onAction,
+  roles,
+  maxRoles,
+  onRoles,
+}: BlockPanelProps) {
   const { t } = useTranslation('builder');
   if (!def) {
     return (
@@ -37,6 +52,13 @@ export function BlockPanel({ node, def, lookups, onSettings, onAction }: BlockPa
         value={node.settings}
         lookups={lookups}
         onChange={(value, { valid }) => onSettings(value, valid)}
+      />
+      <BlockRoles
+        key={`roles-${node.id}`}
+        value={node.roles}
+        roles={roles}
+        max={maxRoles}
+        onChange={onRoles}
       />
       {(def.events ?? []).length > 0 ? (
         <section data-slot="block-events" className="flex flex-col gap-2">

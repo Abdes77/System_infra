@@ -31,7 +31,10 @@ export function ConfigurationTab({
   text.current = t;
   const editor = useMemo(
     () =>
-      tenantEditor(tenantId, { recordsRefused: () => text.current('configTab.recordsRefused') }),
+      tenantEditor(tenantId, {
+        recordsRefused: () => text.current('configTab.recordsRefused'),
+        themeUploadRefused: () => text.current('configTab.themeUploadRefused'),
+      }),
     [tenantId],
   );
   // What the overview shows (version, pins) follows what the builder wrote.

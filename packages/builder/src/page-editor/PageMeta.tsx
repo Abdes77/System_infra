@@ -1,22 +1,24 @@
 // The page itself: title, parameters, variables and the roles it is limited to.
-import { PARAM_TYPES, type PageBody } from '@erp/config';
+import { DEFAULT_CONFIG_LIMITS, PARAM_TYPES, type PageBody } from '@erp/config';
 import { useTranslation } from '@erp/i18n';
 import { Button, Input, Label } from '@erp/ui';
 import { useId } from 'react';
-import { LocalizedTextEditor } from '../forms/index.ts';
+import { LocalizedTextEditor, RolePicker, type RolePickerRole } from '../forms/index.ts';
 import { Row, selectClass } from '../forms/parts.tsx';
 
 const NAME = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
 const PARAMS_MAX = 20;
 const VARS_MAX = 50;
-const ROLES_MAX = 20;
 
 type Param = PageBody['params'][number];
 type Variable = PageBody['vars'][number];
 type ParamType = Param['type'];
 
 /** Whether a page's own parts can be stored: what the contract says of §2.5. */
-export function metaValid(body: PageBody): boolean {
+export function metaValid(
+  body: PageBody,
+  rolesPerItem: number = DEFAULT_CONFIG_LIMITS.rolesPerItem,
+): boolean {
   const names = (list: { name: string }[]) =>
     list.every((x) => NAME.test(x.name)) && new Set(list.map((x) => x.name)).size === list.length;
   const titles = Object.values(body.title);
@@ -27,13 +29,15 @@ export function metaValid(body: PageBody): boolean {
     names(body.vars) &&
     body.params.length <= PARAMS_MAX &&
     body.vars.length <= VARS_MAX &&
-    (body.roles?.length ?? 0) <= ROLES_MAX
+    (body.roles?.length ?? 0) <= rolesPerItem
   );
 }
 
 export interface PageMetaProps {
   body: PageBody;
-  roles: readonly { id: string; name: Record<string, string> }[];
+  roles: readonly RolePickerRole[];
+  /** The most roles the page may be limited to (`limits.rolesPerItem`). */
+  maxRoles?: number;
   onChange(next: PageBody): void;
 }
 
@@ -41,8 +45,13 @@ const unused = (names: readonly string[], base: string): string => {
   for (let i = 1; ; i++) if (!names.includes(`${base}${i}`)) return `${base}${i}`;
 };
 
-export function PageMeta({ body, roles, onChange }: PageMetaProps) {
-  const { t, i18n } = useTranslation('builder');
+export function PageMeta({
+  body,
+  roles,
+  maxRoles = DEFAULT_CONFIG_LIMITS.rolesPerItem,
+  onChange,
+}: PageMetaProps) {
+  const { t } = useTranslation('builder');
   const nameLabel = t('pages.page.name');
   const typeLabel = t('pages.page.type');
   const set = (patch: Partial<PageBody>) => onChange({ ...body, ...patch });
@@ -199,30 +208,22 @@ export function PageMeta({ body, roles, onChange }: PageMetaProps) {
         </Button>
       </fieldset>
 
-      <fieldset className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0">
-        <legend className="mb-1 text-sm font-medium">{t('pages.page.roles')}</legend>
-        {roles.map((r) => {
-          const on = body.roles?.includes(r.id) === true;
-          return (
-            <label key={r.id} className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={on}
-                onChange={(e) => {
-                  const held = body.roles ?? [];
-                  const next = e.target.checked
-                    ? [...held, r.id]
-                    : held.filter((id) => id !== r.id);
-                  const { roles: _, ...rest } = body;
-                  onChange(next.length > 0 ? { ...rest, roles: next } : rest);
-                }}
-              />
-              {r.name[i18n.language] ?? r.name.en ?? r.id}
-            </label>
-          );
-        })}
-        <p className="m-0 text-xs text-muted-foreground">{t('pages.page.rolesHint')}</p>
-      </fieldset>
+      <div className="flex flex-col gap-1">
+        <RolePicker
+          label={t('pages.page.roles')}
+          roles={roles}
+          value={body.roles ?? []}
+          max={maxRoles}
+          describedBy={`${baseId}-roles-hint`}
+          onChange={(next) => {
+            const { roles: _, ...rest } = body;
+            onChange(next.length > 0 ? { ...rest, roles: next } : rest);
+          }}
+        />
+        <p id={`${baseId}-roles-hint`} className="m-0 text-xs text-muted-foreground">
+          {t('pages.page.rolesHint')}
+        </p>
+      </div>
     </section>
   );
 

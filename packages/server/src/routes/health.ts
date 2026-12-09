@@ -1,7 +1,9 @@
-// `GET /api/health`: answers on every hostname, before any tenant is resolved. It checks that
+// `GET /api/health`: answers on every hostname, before any tenant is resolved. It checks the
+// settings (`settingsRefusal`: 503 `tenant-domain-invalid` or `hosting-cname-missing`) and that
 // the process connects with a safe database role (assertSafeDbRole), cached for 60 s, and asks
 // the database (`select 1`, `pingDb`) on every call, so an outage shows at once.
 import { assertSafeDbRole, pingDb, UnsafeDbRoleError } from '@erp/db';
+import { settingsRefusal } from '../domain.ts';
 import type { RouteModule } from './types.ts';
 
 export const HEALTH_TTL_MS = 60_000;
@@ -38,6 +40,8 @@ export function healthRouteWith(ping: () => Promise<void> = () => pingDb('client
         return inFlight;
       };
       app.get('/api/health', async (c) => {
+        const refusal = settingsRefusal();
+        if (refusal !== null) return c.json({ ok: false, reason: refusal.reason }, 503);
         const key = connectionKey();
         if (!cached || cached.key !== key || Date.now() - cached.at >= HEALTH_TTL_MS) {
           try {

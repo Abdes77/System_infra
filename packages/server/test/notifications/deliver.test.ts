@@ -10,7 +10,7 @@
 // opposite. Runs go through `runJobsUntilIdle` and the fake inbox.
 // T07AS18: the push half. A queued push reaches every subscription of the recipient (the fake push
 // service, FAKE_PUSH_DIR): `sent` sets `last_ok_at` and clears `failures`; without the fake folder
-// the push service's answers decide: 404 or 410 (`gone`) deletes the row, anything else adds 1 to
+// the push service's answers, through the gate for outgoing calls, decide: 404 or 410 (`gone`) deletes the row, anything else adds 1 to
 // `failures`, and the state is `sent` when one push went out, else `failed`. A member removed, a
 // tenant without `notifications.push`, no VAPID and no subscription end `skipped` with no push.
 import { mkdtempSync, writeFileSync } from 'node:fs';
@@ -43,7 +43,7 @@ import {
   STAGE,
   type Workspace,
 } from '../procedures/support.ts';
-import { ALL_FEATURES, inChange, rowsOf } from './support.ts';
+import { ALL_FEATURES, inChange, rowsOf, stopPushServices, stubPushServices } from './support.ts';
 
 /**
  * Every host resolves to a public address (the push half's cases without the fake push folder,
@@ -519,6 +519,7 @@ describe('notifications.deliver: the push', () => {
     process.env.FAKE_PUSH_DIR = pushDir;
     vapidOn();
     vi.unstubAllGlobals();
+    stopPushServices();
     // Each case starts without subscriptions.
     await inChange(ws.tenantId, (tx) =>
       tx.query('delete from tenant.push_subscriptions where tenant_id = $1::uuid', [tx.tenantId]),
@@ -624,21 +625,17 @@ describe('notifications.deliver: the push', () => {
     const broken = endpoint('broken');
     await subscribe(viewer.userId, [ok, gone, broken]);
     await setFailures(viewer.userId, 2);
-    // The real push services, stubbed: no fake folder.
+    // The real push services, stubbed behind the gate: no fake folder.
     delete process.env.FAKE_PUSH_DIR;
     const calls: string[] = [];
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (url: string | URL, init?: RequestInit) => {
-        const target = String(url);
-        calls.push(target);
-        expect(init?.method).toBe('POST');
-        expect(init?.body ?? null).toBeNull();
-        if (target.includes('-gone-')) return new Response(null, { status: 410 });
-        if (target.includes('-broken-')) return new Response(null, { status: 500 });
-        return new Response(null, { status: 201 });
-      }),
-    );
+    stubPushServices(({ url, method, body }) => {
+      calls.push(url);
+      expect(method).toBe('POST');
+      expect(body).toBeNull();
+      if (url.includes('-gone-')) return 410;
+      if (url.includes('-broken-')) return 500;
+      return 201;
+    });
     const id = await pushed(viewer.userId);
     expect(deliverRuns(await run())).toEqual(['done']);
     expect(calls.sort()).toEqual([ok, gone, broken].sort());

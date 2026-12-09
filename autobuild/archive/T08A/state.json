@@ -1,0 +1,173 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-08T05:56:40Z",
+  "runner": "016VpDmnGB5xtZ8zUvsap7un",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "T08AS01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T07:25:01Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T08AS02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T07:51:32Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T08AS03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T08:19:05Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T08AS04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T08:40:52Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T08AS05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T09:00:25Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T08AS06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T09:27:53Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T08AS07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T09:50:34Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T08AS08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T10:24:56Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T08AS16": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T10:53:43Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T08AS09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T11:18:48Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T08AS10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T11:43:40Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T08AS11": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T12:55:28Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T08AS12": {
+      "status": "done",
+      "attempts": 1,
+      "skipped_checks": [
+        {
+          "cmd": "pnpm test:live egress",
+          "missing": [
+            "LIVE_EGRESS"
+          ]
+        },
+        {
+          "cmd": "pnpm test:live slack",
+          "missing": [
+            "LIVE_SLACK_WEBHOOK_PATH"
+          ]
+        }
+      ],
+      "done_at": "2026-12-08T13:13:11Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T08AS13": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T13:48:36Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T08AS14": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T16:51:08Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
+    },
+    "T08AS15": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T17:08:58Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "T08AS01",
+    "T08AS02",
+    "T08AS03",
+    "T08AS04",
+    "T08AS05",
+    "T08AS06",
+    "T08AS07",
+    "T08AS08",
+    "T08AS16",
+    "T08AS09",
+    "T08AS10",
+    "T08AS11",
+    "T08AS12",
+    "T08AS13",
+    "T08AS14",
+    "T08AS15"
+  ],
+  "watchdog": "trig_01SmDp5PjdAvxEdvMSbX43XU",
+  "runner_started_at": "2026-12-08T05:56:43Z",
+  "finished_at": "2026-12-08T19:18:34Z"
+}

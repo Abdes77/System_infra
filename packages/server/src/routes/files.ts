@@ -1,11 +1,14 @@
-// `GET /api/files/:id`: a stored file (a logo) of the host's tenant, also before login. A file
-// of another tenant, an unknown id and an id that is not a uuid are all `404`.
+// `GET /api/files/:id`: a stored file of the host's tenant, also before login: a logo or an app
+// icon, the only kinds the sign-in page and the install manifest show. A file of another tenant,
+// a file of any other kind, an unknown id and an id that is not a uuid are all `404`.
 import { getTenantDb } from '@erp/db';
 import { readFile } from '../adapters/files.ts';
 import { fail } from '../middleware/errors.ts';
 import type { RouteModule } from './types.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** The kinds served before sign-in (F-14); every other kind gets a signed-in route of its own. */
+export const PUBLIC_FILE_KINDS: readonly string[] = ['logo', 'app_icon'];
 
 export const filesRoute: RouteModule = {
   name: 'files',
@@ -16,8 +19,7 @@ export const filesRoute: RouteModule = {
       const id = c.req.param('id');
       if (!tenant || !UUID.test(id)) return fail(c, 'NOT_FOUND');
       const file = await readFile(getTenantDb(tenant.id), id);
-      // Only the logo is public; other kinds get a signed-in route of their own (F-14).
-      if (file?.kind !== 'logo') return fail(c, 'NOT_FOUND');
+      if (!file || !PUBLIC_FILE_KINDS.includes(file.kind)) return fail(c, 'NOT_FOUND');
       return new Response(file.bytes as BodyInit, {
         status: 200,
         headers: {

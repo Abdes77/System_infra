@@ -46,6 +46,7 @@ import { commitNotify, NOTIFICATIONS_DELIVER_JOB } from '../../src/notifications
 import { clearPeopleCache, listPeople } from '../../src/notifications/people.ts';
 import { recipientAccess } from '../../src/notifications/recipient.ts';
 import { seedTenant, signInAs, type TestSession, testApp } from '../../src/testing.ts';
+import { redeemedSupportHandoff } from '../notifications/support.ts';
 import { type Answer, callAs, REFUSED } from './api.ts';
 import { changed, createWorld, fingerprint, leaksOf, PLAN, type World } from './world.ts';
 
@@ -755,7 +756,13 @@ describe('push subscriptions across users', () => {
 
   it('T07A attack 5 (support): a support session calls push.subscribe: FORBIDDEN, no row', async () => {
     const bBefore = await fingerprint(w.b);
-    const support = await createSupportSession(w.a.ids.ownerId, w.a.ids.tenantId, newId(), newId());
+    const handoff = await redeemedSupportHandoff(w.a.ids.ownerId, w.a.ids.tenantId);
+    const support = await createSupportSession(
+      w.a.ids.ownerId,
+      w.a.ids.tenantId,
+      handoff.id,
+      handoff.staffId,
+    );
     const asSupport = { host: w.a.ids.host, cookie: support.setCookie.split(';')[0] as string };
     const endpoint = endpointOn('fcm.googleapis.com');
     const res = await callAs(app, asSupport, 'push.subscribe', { endpoint });

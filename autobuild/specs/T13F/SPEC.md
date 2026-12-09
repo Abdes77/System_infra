@@ -3,7 +3,7 @@
 Part 13 of `docs/plan/BUILD_ORDER.md`, work group F13 of `docs/plan/ROADMAP.md` ("the AI step
 for workflows", decision 016). The design is `docs/design/part-13.md` (sections 2.33, 4.6, 5, 9,
 10.4); it holds the exact names, and this spec points at its sections. Step ids `T13FS01` to
-`T13FS06`. No migration, no online step (numbers `1350` to `1359` are reserved for this track).
+`T13FS05`. No migration, no online step (numbers `1350` to `1359` are reserved for this track).
 Branch `claude/final-build-t13f`.
 
 Words: a *step type* is a kind of workflow step (part 8's extension point: `defineStepType` for
@@ -45,10 +45,11 @@ differs. If part 6's `checkQuota` exists, the runner calls it for `ai.tokens_mon
   (`ai_tokens.workflow.step` included) for the tenant through `platformApi().usage_add`; the
   daily limit `limits.aiRequests` is counted as for a question; with part 6 the quota
   `ai.tokens_month` is checked before the call (`quota` when refused in enforce mode).
-- **Q13.85 The editor form.** The step's form in the workflow editor (part 8's folder of step
-  forms): instruction (the template editor with formula help), output kind, options or maximum
-  length, `saveAs`; offered only with `workflows.ai`; catalog keys `workflowEditor:steps.ai.*`;
-  keyboard and screen-reader use as the other step forms.
+- **Q13.85 The editor form.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the
+  screens built later: The step's form in the workflow editor (part 8's folder of step forms):
+  instruction (the template editor with formula help), output kind, options or maximum length,
+  `saveAs`; offered only with `workflows.ai`; catalog keys `workflowEditor:steps.ai.*`; keyboard
+  and screen-reader use as the other step forms.
 - **Q13.86 Rights.** The attack cases T13F 1 and 2 of design 5.2 pass
   (`packages/server/test/workflows/ai-step.test.ts`): a field hidden from the principal renders
   empty and never reaches the model's input; an output outside the options fails the step and no
@@ -95,6 +96,19 @@ input; the chat's actions (T13B).
 - Effort `high` on the default model, like every task, until a report shows a cheaper setting
   as good (2.16).
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T13FS03 | The AI step's form in the workflow editor: instruction (template editor with formula help), output kind, options or maximum length, `saveAs`; only with `workflows.ai`; catalog keys `workflowEditor:steps.ai.*`; browser test that builds and publishes a workflow with the step and sees its run's output; the form in the `e2e/a11y` scans | builder draft source, `workflows.check`, `workflows.runGet` |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T13FS04 → T13FS03, T13FS05 → T13FS04, T13FS06 → T13FS05; removed: T13FS03.
+
 ## Step outline
 
 Tier and effort are suggestions. "Review" is the step's independent review, by an agent that did
@@ -106,9 +120,8 @@ principal.
 | --- | --- | --- | --- | --- | --- | --- |
 | T13FS01 | The step's format | build | `packages/workflow/src/steps/ai.ts`, the index line, the feature key, the task; format tests. Proven by `pnpm test packages/workflow/test` | opus, medium | opus, high | Q13.81, Q13.82 |
 | T13FS02 | The runner | build | The step runner, usage, daily limit, quota; `packages/server/test/workflows/ai-step.test.ts` with cases 1 and 2 of design 5.2. Proven by that test, `pnpm kpi:k1 --gate` | opus, high | opus, high | Q13.83, Q13.84, Q13.86 |
-| T13FS03 | The editor form | build | The form, catalog keys, an editor test, a browser test that builds and publishes a workflow with the step and sees its run's output; the form in the `e2e/a11y` scans. Proven by `pnpm test packages/builder/test`, `pnpm test:e2e e2e/workflows-ai.spec.ts`, `pnpm test:a11y` | sonnet, high | opus, medium | Q13.85 |
-| T13FS04 | Evaluation cases | build | `cases/workflow-step/*.json` and the step runner of `runner.ts`. Proven by `pnpm kpi:ai --gate` | opus, medium | opus, medium | Q13.87 |
-| T13FS05 | Acceptance: run and record | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:ai --strict`; `node tools/accept/run.mjs --floor --raise`; `pnpm kpi:k3`, `pnpm kpi:k5`, `pnpm kpi:k6`, `pnpm kpi:k7` compared with the start | sonnet, medium | none | all |
-| T13FS06 | Documents | docs | The added lines of Q13.88 | sonnet, medium | sonnet, medium | Q13.88 |
+| T13FS03 | Evaluation cases | build | `cases/workflow-step/*.json` and the step runner of `runner.ts`. Proven by `pnpm kpi:ai --gate` | opus, medium | opus, medium | Q13.87 |
+| T13FS04 | Acceptance: run and record | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:ai --strict`; `node tools/accept/run.mjs --floor --raise`; `pnpm kpi:k3`, `pnpm kpi:k5`, `pnpm kpi:k6`, `pnpm kpi:k7` compared with the start | sonnet, medium | none | all |
+| T13FS05 | Documents | docs | The added lines of Q13.88 | sonnet, medium | sonnet, medium | Q13.88 |
 
-Order: T13FS01, T13FS02, then T13FS03 and T13FS04 (either order), T13FS05, T13FS06.
+Order: T13FS01, T13FS02, then T13FS03, T13FS04, T13FS05.

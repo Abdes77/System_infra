@@ -70,8 +70,20 @@ export async function sendInvitationEmail(ctx: JobContext, auth?: ClientAuth): P
     organization: organization.name,
     link,
   });
-  // The organization id is the tenant id; the message is counted as its `emails_sent`.
-  await sendEmail({ ...message, tenantId: ctx.tenantId }, { idempotencyKey: ctx.idempotencyKey });
+  // Tenant mail to a member (design part 9, 2.23): it goes from the workspace's sender and has its
+  // log row; the job's key sends it once, also when a rerun calls again. The organization id is
+  // the tenant id; the message is counted as its `emails_sent`.
+  await sendEmail({
+    ...message,
+    tenant: {
+      id: ctx.tenantId,
+      audience: 'member',
+      kind: 'invitation',
+      ref: { kind: 'invitation', id: invitation.id },
+    },
+    tenantId: ctx.tenantId,
+    idempotencyKey: ctx.idempotencyKey,
+  });
 }
 
 /** Defines `auth.invitation.email` on `invitation.create`, unless this process knows it already. */

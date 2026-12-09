@@ -21,7 +21,7 @@ export const people = {
    * members whose name has a word starting with `query` (any case), or all of them, by name, at
    * most `limit` (default 10).
    */
-  list: procedure(read)
+  list: procedure({ ...read, effect: 'read' })
     .input(
       z.object({
         query: z.string().max(PEOPLE_QUERY_MAX).optional(),

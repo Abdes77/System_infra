@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import { procedure } from '../meta.ts';
 import { grantsSchema, resolvedRoleSchema } from '../schemas/config.ts';
+import { billingStageSchema } from './billing.ts';
 
 export const meSchema = z.object({
   user: z.object({ id: z.string(), email: z.string(), name: z.string() }),
@@ -15,16 +16,26 @@ export const meSchema = z.object({
   permissionsVersion: z.number().int(),
   /** The published configuration version. */
   configVersion: z.number().int(),
-  /** Only for the tenant's billing user, while a payment is overdue. */
+  /**
+   * Only for the tenant's billing user, while a payment is overdue. `lockAt` is the day the
+   * workspace stops accepting changes (`readOnlyAt`).
+   */
   billingAlert: z
     .object({
       pastDueSince: z.string(),
       lockAt: z.string().nullable(),
-      /** Whole days until the workspace locks; 0 on the last day and once it is locked. */
+      /** Whole days until the workspace becomes read-only; 0 on the last day and from then on. */
       daysLeft: z.number().int(),
     })
     .nullable(),
+  /** The workspace is shut for non-payment (`stage === 'shut'`). */
   locked: z.boolean(),
+  /** The non-payment stage: in `restricted` the workspace reads but changes nothing. */
+  stage: billingStageSchema.optional(),
+  /** When the workspace becomes read-only if nothing is paid; `null` while nothing is overdue. */
+  readOnlyAt: z.string().nullable().optional(),
+  /** When the workspace shuts if nothing is paid; `null` while nothing is overdue. */
+  shutAt: z.string().nullable().optional(),
   /** Set when the session is a support sign-in by staff. */
   support: z.object({ staffId: z.string(), expiresAt: z.string() }).nullable(),
   /** With the feature `notifications.inbox`: the caller's unread notifications, counted up to 100. */
@@ -33,5 +44,7 @@ export const meSchema = z.object({
 
 export const me = {
   // Lock-exempt: a locked workspace must still learn that it is locked.
-  get: procedure({ feature: 'core', scope: 'tenant', lockExempt: true }).output(meSchema),
+  get: procedure({ feature: 'core', scope: 'tenant', lockExempt: true, effect: 'read' }).output(
+    meSchema,
+  ),
 };

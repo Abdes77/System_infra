@@ -77,7 +77,7 @@ export const notifications = {
    * `limit` (default 25); `cursor` is the `nextCursor` of the page before. `unread` counts the
    * caller's unread notifications up to 100.
    */
-  list: procedure(inbox)
+  list: procedure({ ...inbox, effect: 'read' })
     .input(
       z.object({
         filter: z.enum(['all', 'unread']).optional(),
@@ -97,7 +97,7 @@ export const notifications = {
    * true`) or unread. `changed` counts the caller's rows that changed; ids of anyone else change
    * nothing.
    */
-  markRead: procedure(inbox)
+  markRead: procedure({ ...inbox, effect: 'change' })
     .input(
       z.object({
         ids: z.array(z.string()).max(NOTIFICATION_IDS_MAX).optional(),
@@ -107,7 +107,7 @@ export const notifications = {
     )
     .output(changed),
   /** Archives the caller's notifications of `ids`; they leave the list. */
-  archive: procedure(inbox)
+  archive: procedure({ ...inbox, effect: 'change' })
     .input(z.object({ ids: z.array(z.string()).max(NOTIFICATION_IDS_MAX) }))
     .output(changed),
   /**
@@ -115,7 +115,7 @@ export const notifications = {
    * caller (rule 2.5) and whether the workspace locked them; the hour and time zone of the daily
    * summary; whether email exists for the tenant; whether push is possible and its public key.
    */
-  prefsGet: procedure(inbox).output(
+  prefsGet: procedure({ ...inbox, effect: 'read' }).output(
     z.object({
       kinds: z.array(notificationKindPrefSchema),
       digestHour: z.number().int(),
@@ -128,7 +128,7 @@ export const notifications = {
    * Writes the caller's own settings. A locked kind refuses the whole call (`VALIDATION`, code
    * `locked`); an unknown kind `unknown_kind`; an unknown time zone `invalid_time_zone`.
    */
-  prefsSet: procedure(inbox)
+  prefsSet: procedure({ ...inbox, effect: 'change' })
     .input(
       z.object({
         kinds: z.array(prefWrite).max(NOTIFICATION_KINDS_MAX).optional(),
@@ -139,11 +139,11 @@ export const notifications = {
     )
     .output(ok),
   /** The workspace defaults per kind (the kind's own default where the workspace set none). */
-  defaultsGet: procedure(customize).output(
+  defaultsGet: procedure({ ...customize, effect: 'read' }).output(
     z.object({ kinds: z.array(notificationKindPrefSchema) }),
   ),
   /** Writes the workspace defaults; `locked` makes a kind's channels the same for everyone. */
-  defaultsSet: procedure(customize)
+  defaultsSet: procedure({ ...customize, effect: 'change' })
     .input(
       z.object({
         kinds: z
@@ -153,5 +153,5 @@ export const notifications = {
     )
     .output(ok),
   /** Creates a `system.test` notification for the caller ("send me a test"). */
-  test: procedure(inbox).output(z.object({ ok: z.literal(true) })),
+  test: procedure({ ...inbox, effect: 'change' }).output(z.object({ ok: z.literal(true) })),
 };

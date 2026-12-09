@@ -6,9 +6,9 @@
 // shown (outside the current week, which the week test uses); a day that holds more than three
 // entries after repeated runs is opened with its "+n more".
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { call, signIn, unique } from './helpers';
+import { call, signIn, tenantHost, unique } from './helpers';
 
-const GALLERY = 'gallery.localhost:3000';
+const GALLERY = tenantHost('gallery');
 const ZONE = 'Asia/Tokyo';
 /** Minutes Asia/Tokyo is ahead of UTC, all year. */
 const ZONE_OFFSET = 9 * 60;

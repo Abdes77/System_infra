@@ -24,5 +24,6 @@
   "e2e-gate",
   "findings --report",
   "notify-only",
+  "egress-only",
   "selftest"
 ]

@@ -1,0 +1,114 @@
+{
+  "about": "An orphan override (a field the template dropped), an orphan tombstone and a tombstone of the navigation item home; the orphan changed in version 2.",
+  "on": ["crm-template-v1.json"],
+  "versions": [
+    {
+      "pins": [
+        {
+          "templateId": "0190f100-0000-7000-8000-00000000a001",
+          "version": 1
+        }
+      ],
+      "source": "provision",
+      "doc": {
+        "schemaVersion": 1,
+        "objects": [
+          {
+            "id": "0190f100-0000-7000-8000-000000000c01",
+            "kind": "field",
+            "key": "x_rating",
+            "rev": 1,
+            "base": {
+              "layer": "0190f100-0000-7000-8000-00000000a001",
+              "rev": 3
+            },
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Rating"
+              },
+              "order": 70
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-000000000c02",
+            "kind": "page",
+            "key": "x_old_report",
+            "rev": 1,
+            "base": {
+              "layer": "0190f100-0000-7000-8000-00000000a001",
+              "rev": 1
+            },
+            "removed": true
+          },
+          {
+            "id": "0190f100-0000-7000-8000-000000000301",
+            "kind": "nav_item",
+            "key": "home",
+            "rev": 1,
+            "base": {
+              "layer": "0190f100-0000-7000-8000-00000000a001",
+              "rev": 1
+            },
+            "removed": true
+          }
+        ]
+      }
+    },
+    {
+      "pins": [
+        {
+          "templateId": "0190f100-0000-7000-8000-00000000a001",
+          "version": 1
+        }
+      ],
+      "source": "publish",
+      "doc": {
+        "schemaVersion": 1,
+        "objects": [
+          {
+            "id": "0190f100-0000-7000-8000-000000000c01",
+            "kind": "field",
+            "key": "x_rating",
+            "rev": 2,
+            "base": {
+              "layer": "0190f100-0000-7000-8000-00000000a001",
+              "rev": 3
+            },
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Score"
+              },
+              "order": 70
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-000000000c02",
+            "kind": "page",
+            "key": "x_old_report",
+            "rev": 1,
+            "base": {
+              "layer": "0190f100-0000-7000-8000-00000000a001",
+              "rev": 1
+            },
+            "removed": true
+          },
+          {
+            "id": "0190f100-0000-7000-8000-000000000301",
+            "kind": "nav_item",
+            "key": "home",
+            "rev": 1,
+            "base": {
+              "layer": "0190f100-0000-7000-8000-00000000a001",
+              "rev": 1
+            },
+            "removed": true
+          }
+        ]
+      }
+    }
+  ]
+}

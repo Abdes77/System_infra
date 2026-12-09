@@ -182,14 +182,236 @@ export const configState = tenantSchema.table(
     draftRev: integer('draft_rev').notNull().default(0),
     draftUpdatedBy: uuid('draft_updated_by'),
     draftUpdatedAt: at('draft_updated_at'),
+    storage: smallint('storage').notNull().default(1),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId] }),
+    check('config_state_storage_check', sql`${t.storage} in (1, 2)`),
     check(
       'config_state_draft_whole',
       sql`(${t.draft} is null) = (${t.draftPins} is null) and (${t.draft} is null) = (${t.draftBaseVersion} is null)`,
     ),
     check('config_state_rev_min', sql`${t.draftRev} >= 0`),
+  ],
+);
+
+/** The tenant's mail settings, one row, created on the first write (part-09.md §3.3). */
+export const emailSettings = tenantSchema.table(
+  'email_settings',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    replyTo: text('reply_to'),
+    alertEmail: text('alert_email'),
+    lastDailyOn: date('last_daily_on'),
+    version: integer('version').notNull().default(1),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId] }),
+    check(
+      'email_settings_reply_to_len',
+      sql`${t.replyTo} is null or char_length(${t.replyTo}) <= 254`,
+    ),
+    check(
+      'email_settings_alert_email_len',
+      sql`${t.alertEmail} is null or char_length(${t.alertEmail}) <= 254`,
+    ),
+  ],
+);
+
+/** Sender addresses on the tenant's verified domains. */
+export const emailSenders = tenantSchema.table(
+  'email_senders',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    localPart: text('local_part').notNull(),
+    domain: text('domain').notNull(),
+    displayName: text('display_name').notNull(),
+    replyTo: text('reply_to'),
+    isDefault: boolean('is_default').notNull().default(false),
+    createdAt: at('created_at').notNull().defaultNow(),
+    createdBy: uuid('created_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check(
+      'email_senders_local_part_check',
+      sql`${t.localPart} ~ '^[a-z0-9]([a-z0-9._+-]{0,62}[a-z0-9])?$'`,
+    ),
+    check('email_senders_display_name_len', sql`char_length(${t.displayName}) between 1 and 80`),
+    uniqueIndex('email_senders_address_idx').on(t.tenantId, t.localPart, t.domain),
+    uniqueIndex('email_senders_default_idx').on(t.tenantId).where(sql`${t.isDefault}`),
+  ],
+);
+
+/** One row per message the app asked the provider to send. `recipient` is personal data. */
+export const emailMessages = tenantSchema.table(
+  'email_messages',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    idempotencyKey: text('idempotency_key').notNull(),
+    kind: text('kind').notNull(),
+    audience: text('audience').notNull(),
+    refKind: text('ref_kind'),
+    refId: text('ref_id'),
+    recipient: text('recipient').notNull(),
+    recipientHash: text('recipient_hash').notNull(),
+    sender: text('sender'),
+    via: text('via'),
+    status: text('status').notNull(),
+    statusAt: at('status_at').notNull().defaultNow(),
+    providerId: text('provider_id'),
+    errorCode: text('error_code'),
+    attachments: smallint('attachments').notNull().default(0),
+    bytes: integer('bytes').notNull().default(0),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('email_messages_idempotency_key_len', sql`char_length(${t.idempotencyKey}) <= 200`),
+    check('email_messages_kind_check', sql`${t.kind} ~ '^[a-z][a-z0-9_.]{0,39}$'`),
+    check('email_messages_audience_check', sql`${t.audience} in ('member', 'external')`),
+    check('email_messages_ref_kind_len', sql`char_length(${t.refKind}) <= 40`),
+    check('email_messages_ref_id_len', sql`char_length(${t.refId}) <= 100`),
+    check('email_messages_via_check', sql`${t.via} in ('own', 'fallback')`),
+    check(
+      'email_messages_status_check',
+      sql`${t.status} in ('sent', 'delayed', 'delivered', 'bounced', 'complained', 'failed', 'held', 'suppressed', 'limited', 'paused', 'invalid')`,
+    ),
+    uniqueIndex('email_messages_key_idx').on(t.tenantId, t.idempotencyKey),
+    index('email_messages_list_idx').on(t.tenantId, t.createdAt.desc(), t.id),
+    index('email_messages_external_day_idx')
+      .on(t.tenantId, t.createdAt)
+      .where(
+        sql`${t.audience} = 'external' and ${t.status} in ('sent', 'delayed', 'delivered', 'bounced', 'complained')`,
+      ),
+    index('email_messages_recipient_idx').on(t.tenantId, t.recipientHash),
+  ],
+);
+
+/** Addresses (by hash) that no longer receive mail from the tenant. */
+export const emailSuppressions = tenantSchema.table(
+  'email_suppressions',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    addressHash: text('address_hash').notNull(),
+    reason: text('reason').notNull(),
+    messageId: uuid('message_id'),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.addressHash] }),
+    check('email_suppressions_reason_check', sql`${t.reason} in ('bounce', 'complaint', 'manual')`),
+  ],
+);
+
+/** Versions stored per object: from `fromVersion` on the document holds `entry` (null: none). */
+export const configObjectRevs = tenantSchema.table(
+  'config_object_revs',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    objectId: uuid('object_id').notNull(),
+    fromVersion: integer('from_version').notNull(),
+    format: smallint('format').notNull(),
+    entry: jsonb('entry'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.objectId, t.fromVersion] }),
+    check('config_object_revs_version_min', sql`${t.fromVersion} >= 1`),
+    check('config_object_revs_format_min', sql`${t.format} >= 1`),
+    check(
+      'config_object_revs_entry_object',
+      sql`${t.entry} is null or jsonb_typeof(${t.entry}) = 'object'`,
+    ),
+  ],
+);
+
+/** The entries in which the open draft differs from the published version. */
+export const configDraftEntries = tenantSchema.table(
+  'config_draft_entries',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    objectId: uuid('object_id').notNull(),
+    format: smallint('format').notNull(),
+    entry: jsonb('entry'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.objectId] }),
+    check('config_draft_entries_format_min', sql`${t.format} >= 1`),
+    check(
+      'config_draft_entries_entry_object',
+      sql`${t.entry} is null or jsonb_typeof(${t.entry}) = 'object'`,
+    ),
+  ],
+);
+
+/** Connections to outside services (docs/design/part-08.md §3.1, 0800_integration_connections). */
+export const integrationConnections = tenantSchema.table(
+  'integration_connections',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    key: text('key').notNull(),
+    name: text('name').notNull(),
+    connector: text('connector').notNull(),
+    host: text('host').notNull(),
+    settings: jsonb('settings').notNull().default({}),
+    secretBox: jsonb('secret_box'),
+    secretNames: text('secret_names').array().notNull().default(sql`'{}'::text[]`),
+    status: text('status').notNull().default('active'),
+    version: integer('version').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    createdBy: uuid('created_by'),
+    updatedBy: uuid('updated_by'),
+    lastTestAt: at('last_test_at'),
+    lastTestOk: boolean('last_test_ok'),
+    lastTestCode: text('last_test_code'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('integration_connections_key_pattern', sql`${t.key} ~ '^[a-z][a-z0-9_]{0,39}$'`),
+    check('integration_connections_name_length', sql`char_length(${t.name}) between 1 and 100`),
+    check('integration_connections_connector_length', sql`char_length(${t.connector}) <= 60`),
+    check('integration_connections_host_length', sql`char_length(${t.host}) <= 253`),
+    check('integration_connections_settings_object', sql`jsonb_typeof(${t.settings}) = 'object'`),
+    check('integration_connections_settings_size', sql`octet_length(${t.settings}::text) <= 8192`),
+    check('integration_connections_status_check', sql`${t.status} in ('active', 'disabled')`),
+    check('integration_connections_version_min', sql`${t.version} >= 1`),
+    uniqueIndex('integration_connections_key_idx').on(t.tenantId, t.key),
+  ],
+);
+
+/** One row per call a connection made (docs/design/part-08.md §3.1, 0801_connector_calls). */
+export const connectorCalls = tenantSchema.table(
+  'connector_calls',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    connectionId: uuid('connection_id').notNull(),
+    source: text('source').notNull(),
+    runId: uuid('run_id'),
+    stepRunId: uuid('step_run_id'),
+    method: text('method').notNull(),
+    host: text('host').notNull(),
+    path: text('path').notNull(),
+    status: integer('status'),
+    errorCode: text('error_code'),
+    durationMs: integer('duration_ms').notNull(),
+    requestBytes: integer('request_bytes').notNull().default(0),
+    responseBytes: integer('response_bytes').notNull().default(0),
+    at: at('at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('connector_calls_source_check', sql`${t.source} in ('test', 'workflow')`),
+    check('connector_calls_path_length', sql`char_length(${t.path}) <= 500`),
+    index('connector_calls_connection_idx').on(t.tenantId, t.connectionId, t.at.desc()),
+    index('connector_calls_at_idx').on(t.tenantId, t.at),
+    index('connector_calls_run_idx').on(t.tenantId, t.runId).where(sql`${t.runId} is not null`),
   ],
 );
 
@@ -286,6 +508,24 @@ export const jobsDone = tenantSchema.table(
     doneAt: at('done_at').notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.tenantId, t.outboxId, t.job] })],
+);
+
+/**
+ * The tenant's own switch for the device copy (docs/design/part-13.md §2.8): `device` or
+ * `memory`; no row means `device`. `updatedBy` is null for the system.
+ */
+export const deviceSettings = tenantSchema.table(
+  'device_settings',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    mode: text('mode').notNull().default('device'),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId] }),
+    check('device_settings_mode_check', sql`${t.mode} in ('device', 'memory')`),
+  ],
 );
 
 // Notifications (part 7, migrations 0700 to 0702).

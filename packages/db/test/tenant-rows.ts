@@ -71,6 +71,78 @@ export const tenantRows: Record<string, TenantRowFactory> = {
     },
   }),
   config_state: (tenantId) => ({ row: { tenant_id: tenantId, published_version: 1 } }),
+  email_settings: (tenantId) => ({ row: { tenant_id: tenantId } }),
+  email_senders: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      local_part: 'info',
+      domain: 'mail.example.test',
+      display_name: 'Test sender',
+    },
+  }),
+  email_messages: (tenantId) => {
+    const id = newId();
+    return {
+      row: {
+        tenant_id: tenantId,
+        id,
+        idempotency_key: id,
+        kind: 'email.test',
+        audience: 'member',
+        recipient: 'person@example.test',
+        recipient_hash: 'a'.repeat(64),
+        status: 'sent',
+      },
+    };
+  },
+  email_suppressions: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      address_hash: newId().replaceAll('-', '') + newId().replaceAll('-', ''),
+      reason: 'manual',
+    },
+  }),
+  staff_access: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      handoff_id: newId(),
+      staff_id: newId(),
+      staff_name: 'Test staff',
+      user_id: newId(),
+      started_at: '2026-01-01T10:00:00Z',
+      expires_at: '2026-01-01T11:00:00Z',
+    },
+  }),
+  config_object_revs: (tenantId) => ({
+    row: { tenant_id: tenantId, object_id: newId(), from_version: 1, format: 2, entry: { n: 1 } },
+  }),
+  config_draft_entries: (tenantId) => ({
+    row: { tenant_id: tenantId, object_id: newId(), format: 2, entry: { n: 1 } },
+  }),
+  integration_connections: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      key: 'test_connection',
+      name: 'Test connection',
+      connector: 'http',
+      host: 'api.example.com',
+    },
+  }),
+  connector_calls: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      connection_id: newId(),
+      source: 'test',
+      method: 'GET',
+      host: 'api.example.com',
+      path: '/items',
+      duration_ms: 12,
+    },
+  }),
   org_units: (tenantId) => ({
     row: { tenant_id: tenantId, id: newId(), kind: 'team', name: { en: 'Test unit' } },
   }),
@@ -115,4 +187,5 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       },
     };
   },
+  device_settings: (tenantId) => ({ row: { tenant_id: tenantId, mode: 'memory' } }),
 };

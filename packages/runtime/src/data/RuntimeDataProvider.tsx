@@ -2,7 +2,9 @@
 // `BlockRuntimeContext` and implements `useRecords`, `useRecord`, `useTotals` and `useLabels` on
 // TanStack Query, and the record changes of `useAction` (`createRecord`, `updateRecord`,
 // `removeRecord`) with an optimistic cache update; with `people.list` in its client also the
-// people lookup (`usePeople`, `useNames`). Everything lives in memory.
+// people lookup (`usePeople`, `useNames`). Everything lives in memory; a `device` boot
+// (docs/design/part-13.md 2.11) fills the client before the first render, follows it, and is
+// handed every new `me` answer (design 2.9: the feature gone, a support session, new versions).
 
 import type { TenantContract } from '@erp/api-contract';
 import {
@@ -41,6 +43,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import type { DeviceBoot } from '../device/boot.ts';
 import { clearClient, createRuntimeQueryClient, POLL_MS, registerRuntimeClient } from './cache.ts';
 import { errorCodeOf, RuntimeDataError, toDataError } from './errors.ts';
 import { labelsKey, ME_KEY, peopleNamesKey, peopleSearchKey, personKey, typeKey } from './keys.ts';
@@ -94,6 +97,11 @@ export interface RuntimeDataProviderProps {
   extension?: RuntimeExtension;
   /** A client to use instead of a fresh one (tests read the cache through it). */
   queryClient?: QueryClient;
+  /**
+   * A start from the device copy (docs/design/part-13.md 2.11): its confirmed rows are put into
+   * the client before the first render, and it follows the client from mount to unmount.
+   */
+  device?: DeviceBoot;
 }
 
 interface DataContext {
@@ -414,15 +422,22 @@ export function RuntimeDataProvider({
   fallback = null,
   extension,
   queryClient,
+  device,
 }: RuntimeDataProviderProps) {
-  const [owned] = useState(() => queryClient ?? createRuntimeQueryClient());
+  const [owned] = useState(() => {
+    const client = queryClient ?? createRuntimeQueryClient();
+    // Before the first render, so the first page is drawn from the confirmed copy.
+    device?.hydrate(client);
+    return client;
+  });
   useEffect(() => {
     // The cache lives and dies with the provider's client; nothing is kept elsewhere.
     return registerRuntimeClient(owned);
   }, [owned]);
+  useEffect(() => device?.attach(owned), [device, owned]);
   return (
     <QueryClientProvider client={owned}>
-      <MeGate api={api} fallback={fallback} extension={extension}>
+      <MeGate api={api} fallback={fallback} extension={extension} device={device}>
         {children}
       </MeGate>
     </QueryClientProvider>
@@ -434,11 +449,13 @@ function MeGate({
   children,
   fallback,
   extension,
+  device,
 }: {
   api: RuntimeApi;
   children: ReactNode;
   fallback: ReactNode;
   extension: RuntimeExtension | undefined;
+  device: DeviceBoot | undefined;
 }) {
   const client = useQueryClient();
   const me = useQuery({
@@ -461,6 +478,13 @@ function MeGate({
       clearClient(client, true);
     }
   }, [client, tenantId, permissionsVersion]);
+
+  // Every new `me` goes to the device boot: without the feature or in a support session its copy
+  // is wiped, under new versions the entries of the old ones are dropped.
+  const meData = me.data;
+  useEffect(() => {
+    if (device && meData) void device.follow(meData);
+  }, [device, meData]);
 
   // A refused session: nothing fetched for it may stay.
   const errorStamp = me.errorUpdatedAt;

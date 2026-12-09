@@ -20,15 +20,15 @@
       "id": "test:e2e",
       "command": "pnpm test:e2e",
       "step": "S044",
-      "timeout": 1500,
-      "minPassed": 124
+      "timeout": 2100,
+      "minPassed": 179
     },
     {
       "id": "test:a11y",
       "command": "pnpm test:a11y",
       "step": "S080",
       "timeout": 600,
-      "minPassed": 17
+      "minPassed": 28
     },
     {
       "id": "test:pwa",
@@ -52,7 +52,7 @@
       "id": "rehearse:restore",
       "command": "pnpm rehearse:restore",
       "step": "S084",
-      "timeout": 600
+      "timeout": 300
     },
     {
       "id": "rehearse:recovery",
@@ -83,7 +83,7 @@
       "id": "kpi:k2",
       "command": "pnpm kpi:k2",
       "step": "S023",
-      "timeout": 600,
+      "timeout": 390,
       "kpi": "K2"
     },
     {
@@ -97,7 +97,7 @@
       "id": "kpi:k4",
       "command": "pnpm kpi:k4",
       "step": "S083",
-      "timeout": 900,
+      "timeout": 700,
       "kpi": "K4"
     },
     {
@@ -111,7 +111,7 @@
       "id": "kpi:k6",
       "command": "pnpm kpi:k6",
       "step": "S081",
-      "timeout": 900,
+      "timeout": 720,
       "kpi": "K6"
     },
     {
@@ -135,10 +135,16 @@
       "kpi": "KF1"
     },
     {
+      "id": "kpi:device",
+      "command": "pnpm kpi:device --gate",
+      "step": "T13AS10",
+      "timeout": 200
+    },
+    {
       "id": "kpi:k1:selftest",
       "command": "pnpm kpi:k1:selftest",
       "step": "S087",
-      "timeout": 600
+      "timeout": 300
     },
     {
       "id": "pending:none",
@@ -157,6 +163,18 @@
       "command": "node tools/checks/e2e-gate.mjs --reviewed",
       "step": "P00S07",
       "timeout": 60
+    },
+    {
+      "id": "egress:attacks",
+      "command": "pnpm test packages/egress/test/attacks.test.ts",
+      "step": "T08AS03",
+      "timeout": 90
+    },
+    {
+      "id": "connectors:leak",
+      "command": "pnpm test packages/server/test/connectors/leak.test.ts",
+      "step": "T08AS16",
+      "timeout": 90
     },
     {
       "id": "findings:schema",
@@ -395,6 +413,24 @@
       "step": "S099",
       "timeout": 200,
       "extras": true
+    },
+    {
+      "id": "findings:closed:T01AS01",
+      "command": "node tools/checks/findings.mjs --closed T01AS01",
+      "step": "T01AS01",
+      "timeout": 30
+    },
+    {
+      "id": "findings:closed:T01AS04",
+      "command": "node tools/checks/findings.mjs --closed T01AS04",
+      "step": "T01AS04",
+      "timeout": 30
+    },
+    {
+      "id": "billing-stage:matrix",
+      "command": "pnpm test packages/server/test/billing-stage/matrix.test.ts",
+      "step": "T01AS05",
+      "timeout": 150
     },
     {
       "id": "workflow-format",

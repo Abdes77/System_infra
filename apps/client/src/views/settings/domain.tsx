@@ -49,6 +49,14 @@ function problemOf(error: unknown): string {
   return 'generic';
 }
 
+const FAILURE_LIMIT_MS = 48 * 60 * 60 * 1000;
+
+/** A date and time in the user's language. */
+const when = (language: string, iso: string): string =>
+  new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }).format(
+    new Date(iso),
+  );
+
 type Notice =
   | { kind: 'error'; error: unknown }
   | { kind: 'added' | 'verified' | 'notYet' | 'removed'; hostname: string }
@@ -85,7 +93,7 @@ function RecordTable({ domain }: { domain: Domain }) {
 }
 
 export function DomainPage() {
-  const { t } = useTranslation('shell');
+  const { t, i18n } = useTranslation('shell');
   const me = useQuery(meQuery());
   const allowed =
     me.data?.features.includes('domains.custom') === true && me.data.grants.customize === true;
@@ -216,6 +224,11 @@ export function DomainPage() {
                     </TableCell>
                     <TableCell data-slot="domain-status" data-status={d.status}>
                       {t(`domain.${d.status}`)}
+                      {d.expiresAt ? (
+                        <p className="text-xs text-muted-foreground" data-slot="domain-expires">
+                          {t('domain.expiresAt', { date: when(i18n.language, d.expiresAt) })}
+                        </p>
+                      ) : null}
                     </TableCell>
                     <TableCell className="flex gap-2">
                       {d.status === 'pending' ? (
@@ -249,6 +262,24 @@ export function DomainPage() {
               </TableBody>
             </Table>
           )}
+          {data.domains
+            .filter((d) => d.failingSince)
+            .map((d) => (
+              <Alert key={d.hostname} data-failing-for={d.hostname}>
+                <AlertDescription>
+                  <strong>{t('domain.failingTitle')}</strong> <span dir="ltr">{d.hostname}</span>{' '}
+                  {t('domain.failing', {
+                    since: when(i18n.language, d.failingSince as string),
+                    until: when(
+                      i18n.language,
+                      new Date(
+                        new Date(d.failingSince as string).getTime() + FAILURE_LIMIT_MS,
+                      ).toISOString(),
+                    ),
+                  })}
+                </AlertDescription>
+              </Alert>
+            ))}
           {data.domains
             .filter((d) => d.status === 'pending')
             .map((d) => (

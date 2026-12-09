@@ -13,7 +13,7 @@ export function directionOf(lang: string): Dir {
 }
 
 /** Readable text colour (black or white) for a `#rrggbb` or `#rgb` background; other formats get none. */
-function contrastOf(color: string): string | undefined {
+export function contrastOf(color: string): string | undefined {
   const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color.trim());
   if (!m?.[1]) return undefined;
   const h = m[1].length === 3 ? [...m[1]].map((c) => c + c).join('') : m[1];

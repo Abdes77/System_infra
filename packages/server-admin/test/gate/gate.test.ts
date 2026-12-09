@@ -119,6 +119,7 @@ describe('the gate', () => {
     const app = adminTestApp({ session: session('owner') });
     expect([...withHandler].sort()).toEqual([
       'audit.list',
+      'connectorTypes.list',
       'credits.apply',
       'credits.compute',
       'credits.hold',
@@ -128,6 +129,10 @@ describe('the gate', () => {
       'credits.setSchedule',
       'credits.setUptime',
       'credits.waive',
+      'emailOps.domains',
+      'emailOps.pause',
+      'emailOps.paused',
+      'emailOps.resume',
       'jobs.discard',
       'jobs.failures',
       'jobs.overview',

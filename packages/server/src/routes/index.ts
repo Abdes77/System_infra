@@ -1,10 +1,19 @@
 // Every route module of the client API besides the oRPC router. A later step adds a file and
 // one line here; `createApp` mounts the list.
 import { cronRoute } from './cron.ts';
+import { emailEventsRoute } from './email-events.ts';
 import { filesRoute } from './files.ts';
 import { handoffRoute } from './handoff.ts';
 import { healthRoute } from './health.ts';
+import { manifestRoute } from './manifest.ts';
 import type { RouteModule } from './types.ts';
 
 export type { RouteModule } from './types.ts';
-export const routes: readonly RouteModule[] = [healthRoute, cronRoute(), filesRoute, handoffRoute];
+export const routes: readonly RouteModule[] = [
+  healthRoute,
+  cronRoute(),
+  emailEventsRoute(),
+  filesRoute,
+  handoffRoute,
+  manifestRoute,
+];

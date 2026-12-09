@@ -119,8 +119,9 @@ Tracks T03, T11A and T11D are merged, and with them T02A, T11B and T11C.
 - **Q11.84 Staff procedures.** The eleven procedures of design 4.6 with their inputs, outputs and
   permissions (existing permissions only); writes leave staff audit rows;
   `server-admin/test/overrides/no-record-data.test.ts` accepts the two link answers.
-- **Q11.85 Pages.** Section "Data lifecycle" on the tenant page (retention, pending deletion with
-  its date, operations with progress, export button and link, certificate of a deleted tenant,
+- **Q11.85 Pages.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the screens
+  built later: Section "Data lifecycle" on the tenant page (retention, pending deletion with its
+  date, operations with progress, export button and link, certificate of a deleted tenant,
   archived months with links for holders of `tenants.write`); a section on `/operations` for
   operations and archive runs. Text from the catalog; logical directions; browser tests.
 - **Q11.86 Alert rules.** `lifecycle_failed` (warning: an operation `failed`), `archive_refused`
@@ -190,6 +191,17 @@ has a record line in `docs/DECISIONS.md` and an independent review.
 - Archive runs include closed tenants; a tenant row missing from the platform with rows in the
   part makes the drop refuse, and staff investigate (the alert says so).
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T11FS10 (part) | Admin: section "Data lifecycle" on the tenant page (retention, pending deletion with its date, operations with progress, export button and link, certificate of a deleted tenant, archived months with links for `tenants.write`); a section on `/operations` for operations and archive runs; components in `packages/blocks-staff`; `e2e/admin/lifecycle.spec.ts` | the eleven staff procedures of design 4.6 (part 11, T11FS09), among them `lifecycle.retention`, `lifecycle.setRetention`, `lifecycle.exportLink`, `tenants.export`, `tenants.delete` |
+
 ## Step outline
 
 Fable is used only for the independent reviews of the isolation and permission changes. No
@@ -206,7 +218,7 @@ design step.
 | T11FS07 | Export from a branch | build | `branch.ts`, `tools/neon-mock/server.mjs`, housekeeping of old branches; tests through the mock (failure and cancel delete the branch). Proven by `pnpm test packages/server-admin/test/lifecycle/branch.test.ts` | opus, medium | fable, high (isolation: reads through a copy with the admin credential) | Q11.81 |
 | T11FS08 | Archive runs and retained expiry | build | `archive.ts`, the hourly creation, `dropArchivedPart` call, expiry; tests (old month seeded, refusal on a planted orphan row, expiry). Proven by `pnpm test packages/server-admin/test/lifecycle/archive.test.ts` | opus, high | fable, high (isolation: archive and drop) | Q11.82, Q11.83 |
 | T11FS09 | Staff procedures and permissions | build | The eleven procedures, `no-record-data.test.ts` change, K2 rows. Proven by `pnpm kpi:k2 --gate`, `pnpm test packages/server-admin` | opus, medium | fable, high (permissions) | Q11.84 |
-| T11FS10 | Pages and alert rules | build | The tenant page section, the `/operations` section, components in `packages/blocks-staff`, the five rules with catalog text, `e2e/admin/lifecycle.spec.ts`. Proven by `pnpm test:e2e`, `pnpm test packages/server-admin/test/lifecycle/alerts.test.ts` | sonnet, high | none | Q11.85, Q11.86 |
+| T11FS10 | Alert rules | build | The five rules with catalog text. Proven by `pnpm test packages/server-admin/test/lifecycle/alerts.test.ts` | sonnet, high | none | Q11.86 |
 | T11FS11 | Isolation hardening | harden | The cases of design section 5 (T11F). Proven by `pnpm kpi:k1 --gate` | opus, high | opus, high | Q11.87 |
 | T11FS12 | Measurements | build | `tools/kpi/lifecycle.mjs`, suite `kpi:lifecycle`, `pnpm rehearse:archive`, the second perf tenant. Proven by `pnpm kpi:lifecycle --gate` | opus, high | none | Q11.89, KL3 to KL5 |
 | T11FS13 | Integration | build | The dev stack without a worker and with one: a staff export from the branch mock, a staff deletion, an automatic deletion with its notice in the fake inbox, an archive run of a seeded old month; nothing left in the database or the store that should be gone. Proven by `pnpm test packages/server-admin/test/lifecycle/stack.test.ts`, `pnpm test:e2e` | opus, high | none | Q11.75 to Q11.83 |

@@ -16,7 +16,7 @@ import { generateVapidKeys } from '../../../../tools/push/keys.mjs';
 import { setPushLookup } from '../../src/adapters/push.ts';
 import { createSupportSession } from '../../src/auth/index.ts';
 import { seedTenant, signInAs, testApp } from '../../src/testing.ts';
-import { rowsOf } from '../notifications/support.ts';
+import { redeemedSupportHandoff, rowsOf } from '../notifications/support.ts';
 import { unique } from '../request-path/support.ts';
 import { answer, crmWorkspace, type Member, type Workspace } from './support.ts';
 
@@ -230,7 +230,8 @@ describe('push.subscribe and push.unsubscribe', () => {
 
   it('refuses a support session with FORBIDDEN and stores nothing', async () => {
     const m = ws.members.viewer;
-    const support = await createSupportSession(m.userId, ws.tenantId, newId(), newId());
+    const handoff = await redeemedSupportHandoff(m.userId, ws.tenantId);
+    const support = await createSupportSession(m.userId, ws.tenantId, handoff.id, handoff.staffId);
     const cookie = support.setCookie.split(';')[0] as string;
     const e = endpoint();
     const res = await answer(app.as({ cookie }, ws.host).call('push.subscribe', { endpoint: e }));

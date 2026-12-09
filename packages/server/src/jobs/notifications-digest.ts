@@ -236,12 +236,17 @@ async function sendDigest(
       lang: recipient.locale,
       dir: textDir(recipient.locale),
     });
-    // The tenant id counts the message as the tenant's `emails_sent`.
-    await sendEmail(
-      { ...message, tenantId: ctx.tenantId },
-      { idempotencyKey: `${NOTIFICATIONS_DIGEST_JOB}:${user.userId}:${user.localDate}` },
-    );
-    return 'sent';
+    // Tenant mail to a member (design part 9, 2.23), with its log row; the key sends one summary
+    // per user and local day. The tenant id counts the message as the tenant's `emails_sent`.
+    // A suppressed address is not sent to.
+    const sent = await sendEmail({
+      ...message,
+      tenant: { id: ctx.tenantId, audience: 'member', kind: 'notification.digest' },
+      tenantId: ctx.tenantId,
+      idempotencyKey: `${NOTIFICATIONS_DIGEST_JOB}:${user.userId}:${user.localDate}`,
+    });
+    if (sent.status === 'sent') return 'sent';
+    return sent.status === 'suppressed' ? 'skipped' : 'failed';
   } catch {
     // No host, or the provider refused: no error text is kept with the notifications.
     return 'failed';

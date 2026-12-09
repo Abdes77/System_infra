@@ -47,7 +47,7 @@ import {
   STAGE,
   type Workspace,
 } from '../procedures/support.ts';
-import { ALL_FEATURES, inChange, rowsOf } from './support.ts';
+import { ALL_FEATURES, inChange, rowsOf, stopPushServices, stubPushServices } from './support.ts';
 
 /**
  * Every host resolves to a public address: the `gone` case runs without the fake push folder, so
@@ -485,18 +485,14 @@ describe('the notification path, end to end', () => {
     const [pushedId] = await idsOf(member.userId);
     delete process.env.FAKE_PUSH_DIR;
     const calls: string[] = [];
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (url: string | URL) => {
-        const target = String(url);
-        calls.push(target);
-        return new Response(null, { status: target.includes('-gone-') ? 410 : 201 });
-      }),
-    );
+    stubPushServices(({ url }) => {
+      calls.push(url);
+      return url.includes('-gone-') ? 410 : 201;
+    });
     try {
       expect(outcomes(await run(), NOTIFICATIONS_DELIVER_JOB)).toEqual(['done']);
     } finally {
-      vi.unstubAllGlobals();
+      stopPushServices();
       process.env.FAKE_PUSH_DIR = PUSH_DIR;
     }
     expect(calls.sort()).toEqual([kept, gone].sort());

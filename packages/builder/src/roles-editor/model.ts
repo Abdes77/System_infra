@@ -2,17 +2,29 @@
 // changes a choice makes to a role's rules, and the draft operations that create and change
 // roles. Pure. The formats are those of docs/contracts/permissions.md §1.
 import type { DraftOp, LiveObject, LocalizedText, RoleBody } from '@erp/config';
-import { KEY_PATTERN, TENANT_KEY_PREFIX } from '@erp/config';
+import { GRANT_KEYS, type GrantKey, KEY_PATTERN, TENANT_KEY_PREFIX } from '@erp/config';
 import type { Expr } from '@erp/records/expr';
+
+/** The feature that lets a tenant set block roles, a role's home page and a role's order. */
+export const ROLE_APPS_FEATURE = 'builder.role_apps';
+
+/** The seven grants a role can give (permissions.md §1.2), in the order the editor lists them. */
+export { GRANT_KEYS, type GrantKey };
 
 export type RoleRules = RoleBody['rules'];
 export type TypeRule = RoleRules[string];
 export type RuleAction = 'read' | 'create' | 'update' | 'delete';
 export type FieldAccess = 'hidden' | 'readonly';
-export type GrantKey = 'customize' | 'manageMembers';
 
 export const RULE_ACTIONS: readonly RuleAction[] = ['read', 'create', 'update', 'delete'];
-export const GRANT_KEYS: readonly GrantKey[] = ['customize', 'manageMembers'];
+
+/**
+ * The end of the catalog keys of a grant's label and hint (`builder:roles.grant.<…>`): the key
+ * with its dots as underscores, since a dot separates the levels of a catalog key.
+ */
+export function grantCatalogKey(key: GrantKey): string {
+  return key.replaceAll('.', '_');
+}
 
 /** "Own records only" (permissions.md §1.5): the owner is the user who asks. */
 export const OWN_RECORDS: Expr = {
@@ -108,10 +120,60 @@ export function setGrant(body: RoleBody, key: GrantKey, on: boolean): RoleBody {
 
 export type RoleObject = LiveObject<'role'>;
 
+/** The roles as `resolveConfig` counts them: by `order` (absent is 0), then key, then id. */
 export function rolesOf(objects: readonly LiveObject[]): RoleObject[] {
   return objects
     .flatMap((o) => (o.kind === 'role' ? [o as RoleObject] : []))
-    .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : a.id < b.id ? -1 : 1));
+    .sort(
+      (a, b) =>
+        (a.body.order ?? 0) - (b.body.order ?? 0) ||
+        (a.key < b.key ? -1 : a.key > b.key ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+    );
+}
+
+/** Gaps between the `order` values of a renumbered list. */
+const ORDER_STEP = 10;
+
+/**
+ * The operations that move a role one place earlier (`-1`) or later (`1`) in the list `roles`
+ * (as `rolesOf` gives it). Two roles with different orders that no other role shares swap
+ * them; otherwise the roles are numbered anew (steps of ten) so that the new sequence holds
+ * whatever the keys are. Nothing at
+ * the ends of the list.
+ */
+export function moveRoleOps(
+  roles: readonly RoleObject[],
+  roleId: string,
+  delta: -1 | 1,
+): DraftOp[] {
+  const from = roles.findIndex((r) => r.id === roleId);
+  const to = from + delta;
+  const a = roles[from];
+  const b = roles[to];
+  if (!a || !b) return [];
+  const oa = a.body.order ?? 0;
+  const ob = b.body.order ?? 0;
+  const shared = roles.some((r) => r !== a && r !== b && [oa, ob].includes(r.body.order ?? 0));
+  if (oa !== ob && !shared) {
+    return [
+      { op: 'update', id: a.id, body: { ...a.body, order: ob } },
+      { op: 'update', id: b.id, body: { ...b.body, order: oa } },
+    ];
+  }
+  const next = [...roles];
+  next[from] = b;
+  next[to] = a;
+  return next.flatMap((r, i): DraftOp[] =>
+    (r.body.order ?? 0) === i * ORDER_STEP
+      ? []
+      : [{ op: 'update', id: r.id, body: { ...r.body, order: i * ORDER_STEP } }],
+  );
+}
+
+/** The role with this home page (`undefined`: none); the member is absent for none. */
+export function withHomePage(body: RoleBody, pageId: string | undefined): RoleBody {
+  const { homePageId: _old, ...rest } = body;
+  return pageId === undefined ? rest : { ...rest, homePageId: pageId };
 }
 
 /** A key for a new role, from its name: free among the keys of the stack's roles. */

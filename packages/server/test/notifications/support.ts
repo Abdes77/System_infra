@@ -1,9 +1,12 @@
 // Helpers of the notification suites: a tenant with notification features given by an override
 // (the test plans have none of the three keys), rows read as the table owner, and changes that
 // run a function inside one `commitChange`.
+import { createHash, randomBytes } from 'node:crypto';
 import { type Change, commitChange, getTenantDb, type TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { setEgressForTests } from '../../src/adapters/egress.ts';
+import { PUSH_HOSTS } from '../../src/adapters/push.ts';
 import { seedTenant } from '../../src/testing.ts';
 
 export const ALL_FEATURES = [
@@ -90,4 +93,71 @@ export function setVapid(on: boolean): void {
     delete process.env.VAPID_PRIVATE_KEY;
     delete process.env.VAPID_SUBJECT;
   }
+}
+
+/** What a stubbed push service sees of one push: the endpoint, the method and the body. */
+export interface PushServiceCall {
+  url: string;
+  method: string;
+  body: string | Uint8Array | null;
+  headers: Readonly<Record<string, string>>;
+}
+
+/**
+ * The real push services, stubbed behind the gate for outgoing calls (`setEgressForTests`): a push
+ * without the fake folder goes through `egress()` with the policy of `PUSH_HOSTS`, and `answer`
+ * gives the status each push service answers. `stopPushServices` removes the stub.
+ */
+export function stubPushServices(answer: (call: PushServiceCall) => number): void {
+  setEgressForTests({
+    check: () => ({ ok: true, host: '' }),
+    request: async (req, policy) => {
+      if (policy.hosts !== PUSH_HOSTS || (policy.maxRedirects ?? 0) !== 0) {
+        throw new Error('stubPushServices: a push must use the policy of PUSH_HOSTS');
+      }
+      const url = new URL(req.url);
+      const status = answer({
+        url: req.url,
+        method: req.method,
+        body: req.body ?? null,
+        headers: req.headers ?? {},
+      });
+      return {
+        status,
+        headers: {},
+        body: new Uint8Array(),
+        address: '192.0.2.1',
+        ms: 1,
+        call: { method: req.method, host: url.hostname, path: url.pathname },
+      };
+    },
+  });
+}
+
+export function stopPushServices(): void {
+  setEgressForTests(null);
+}
+
+/**
+ * A support hand-off of a staff member for `userId` on the tenant, redeemed just now, as the staff
+ * API's `support.start` and the redeem route leave it: a support session must name one (migration
+ * 0122, T01AS23). Returns the hand-off id and the staff id, the arguments of
+ * `createSupportSession`.
+ */
+export async function redeemedSupportHandoff(
+  userId: string,
+  tenantId: string,
+): Promise<{ id: string; staffId: string }> {
+  const handoff = { id: newId(), staffId: newId() };
+  const hash = createHash('sha256').update(randomBytes(32).toString('hex')).digest('hex');
+  await withConn('migrator', 'platform', (c) =>
+    c.query(
+      `insert into platform.handoffs
+         (id, token_hash, kind, user_id, tenant_id, staff_id, expires_at, used_at)
+       values ($1::uuid, $2, 'support', $3::uuid, $4::uuid, $5::uuid,
+               now() + interval '1 minute', now())`,
+      [handoff.id, hash, userId, tenantId, handoff.staffId],
+    ),
+  );
+  return handoff;
 }

@@ -1,5 +1,9 @@
 # Spec of track T19S: console layout per staff role
 
+**Only UI: this track waits at the end** (owner, 9 December 2026, builder rule 16 of
+`autobuild/RULES.md`). Its value is only screens; it is built from the owner's mockups after the
+other tracks. Its steps stay as written for then; see "Screens for later".
+
 Part 19 of `docs/plan/BUILD_ORDER.md`, the console half of work group F18 of
 `docs/plan/ROADMAP.md` ("each staff role's own layout of the admin console": the console's screens
 built from staff block types, so each staff role gets its own navigation, pages and home page
@@ -12,7 +16,7 @@ record 011. Step ids `T19SS01` to `T19SS16`. Migration `platform/1940` (repairs 
 ## Where the track starts
 
 Needs **T19B** (the script screens), **T12I** (and through it T12H, T12G, T12D, T12A and every
-track of part 11: the staff roles, users, grants, fleet, alerts, credits, rollouts, change sets,
+track of part 11: the staff roles, users, fleet, alerts, credits, rollouts, change sets,
 lifecycle screens), **T06B** (plans, billing policies, trials), **T09A** (API key meters; through
 it T06C's limits screen) and **T09C** (sending domains). Through T19B it also has T08A's
 connectors page. So every console screen that exists before part 19 is on `main` when this track
@@ -152,6 +156,23 @@ blocks in the client app (never); a translation editor for the layout (TF14 may 
 - One block per screen or tab (2.32); four routes stay hand-built (2.33).
 - The console editor is the shared builder, limited to navigation and pages, with a profiles panel
   (2.34).
+
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. This whole track waits at the end; its screens are listed below and in
+`autobuild/UI_DEFERRED.md`, and its steps above stay as written for then.
+Existing screens keep working and their tests stay as they are.
+
+The whole track is UI: its value is each staff role's own layout of the admin console (console pages built from staff blocks, the console editor and profiles). Its storage, validation and visibility rule (T19SS02 to T19SS04) exist only to serve those screens, so they wait with them. Existing admin screens keep working as they are. Track TF14 names T19S in its needs; that is reported, not changed.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T19SS01 to T19SS04 | Host hook (`useHostQuery`, `useHostMutation`) and runtime prop; console document storage and `console.*` procedures with permission `console.layout`; validation `consoleIssues`; `CONSOLE_BLOCKS` and `consoleVisibleBlocks` with the import rule (the foundation of the console screens) | admin `console.get`, `draftGet`, `draftApply`, `draftDiscard`, `publish`, `versions`, `rollback` |
+| old T19SS05, T19SS06 | The console app (`apps/admin/src/console/`: host calls, runtime API, routes `/p/$pageId` and `/`, preview mode, legacy redirects) and the default layout of every console block | the staff contract's procedures through the host hook; `console.get` |
+| old T19SS07 to T19SS11 | Every admin screen converted to a staff block `console.<screen>` (tenants and tenant tabs, templates, rollouts, billing, operations, integrations, staff, scripts) | the staff procedures each screen calls today |
+| old T19SS12, T19SS13 | Console editor `/console/edit` with the console `DraftSource` and preview, the profiles panel per staff role (home page, order); the `console-routes` check and the final router | `console.*`, `staffRoles.list` |
+| old T19SS14 | `e2e/admin/console-layout.spec.ts` (a support profile with its own home page and navigation, redirects, rollback, preview read-only) and the accessibility scans | as above |
 
 ## Step outline
 

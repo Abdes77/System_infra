@@ -1,10 +1,39 @@
 export {
+  assertEgressConfig,
+  egress,
+  type FakeEgressCall,
+  type FakeEgressResponse,
+  readFakeEgress,
+} from './egress.ts';
+export {
+  type EmailContent,
   type EmailMessage,
+  type EmailResult,
+  EmailSendError,
   readFakeInbox,
   type SendEmailOptions,
   type StoredEmail,
   sendEmail,
+  type TenantMail,
 } from './email.ts';
+export {
+  type EmailAttachment,
+  type EmailProvider,
+  EmailProviderError,
+  emailProvider,
+  emailRegion,
+  FAKE_WEBHOOK_SECRET,
+  type FakeProviderOptions,
+  fakeEmailProvider,
+  type ProviderDomainRecord,
+  type ProviderDomainStatus,
+  type ProviderEventStatus,
+  type ProviderMessage,
+  type ResendProviderOptions,
+  resendEmailProvider,
+  signFakeEvent,
+  verifySvixSignature,
+} from './email-provider.ts';
 export {
   FILE_TYPES,
   MAX_FILE_BYTES,
@@ -59,4 +88,4 @@ export {
   readFakePdfs,
   renderPdf,
 } from './pdf.ts';
-export { scrubSecrets } from './scrub.ts';
+export { scrubError, scrubSecrets } from './scrub.ts';

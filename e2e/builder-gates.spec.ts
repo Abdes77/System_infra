@@ -7,11 +7,11 @@
 // `finally`. The server reads a tenant's plan with a delay of up to 30 s.
 import { expect, type Page, test } from '@playwright/test';
 import { literal, psql } from '../tools/db/lib.mjs';
-import { call, signIn, unique } from './helpers';
+import { call, signIn, tenantHost, unique } from './helpers';
 
-const ACME = 'acme.localhost:3000';
-const GLOBEX = 'globex.localhost:3000';
-const globexTenant = `(select tenant_id from platform.tenant_domains where hostname = 'globex.localhost')`;
+const ACME = tenantHost('acme');
+const GLOBEX = tenantHost('globex');
+const globexTenant = `(select tenant_id from platform.tenant_domains where hostname = 'globex.ws.localhost')`;
 const db = { db: 'erp_e2e' };
 
 /** Opens the user menu and says whether it has the "Customize" entry; closes the menu again. */

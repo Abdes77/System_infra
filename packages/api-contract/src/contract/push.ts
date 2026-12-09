@@ -18,7 +18,7 @@ const ok = z.object({ ok: z.literal(true) });
 
 export const push = {
   /** Registers the caller's device (`endpoint` of its `PushSubscription`) for push. */
-  subscribe: procedure(pushFeature)
+  subscribe: procedure({ ...pushFeature, effect: 'change' })
     .input(
       z.object({
         endpoint: z.string().min(1).max(PUSH_ENDPOINT_MAX),
@@ -27,7 +27,7 @@ export const push = {
     )
     .output(ok),
   /** Removes the caller's device; an endpoint of anyone else changes nothing. */
-  unsubscribe: procedure(pushFeature)
+  unsubscribe: procedure({ ...pushFeature, effect: 'change' })
     .input(z.object({ endpoint: z.string().min(1).max(PUSH_ENDPOINT_MAX) }))
     .output(ok),
 };
