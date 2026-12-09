@@ -14,6 +14,7 @@ import { records } from './records.ts';
 import { searchProcedures } from './search.ts';
 import { signup } from './signup.ts';
 import { tenants } from './tenants.ts';
+import { workflows } from './workflows.ts';
 
 export { impl } from './base.ts';
 export const procedures = {
@@ -30,4 +31,5 @@ export const procedures = {
   org,
   signup,
   tenants,
+  workflows,
 };
