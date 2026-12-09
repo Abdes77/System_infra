@@ -7,6 +7,7 @@
 // whole primary key and every column without a default. Ids are fresh on every call. Values
 // are JSON; PostgreSQL casts each by its column type (`jsonb_populate_record`), so a uuid or a
 // timestamp is a string and a `bytea` is a string like '\\x0102'.
+import { createHash } from 'node:crypto';
 import type { JsonObject } from '../src/contract.ts';
 import { newId } from '../src/id.ts';
 
@@ -94,4 +95,24 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   jobs_done: (tenantId) => ({
     row: { tenant_id: tenantId, outbox_id: newId(), job: 'test.job' },
   }),
+  notifications: (tenantId) => ({
+    row: { tenant_id: tenantId, id: newId(), user_id: newId(), kind: 'system.test' },
+  }),
+  notification_prefs: (tenantId) => ({
+    row: { tenant_id: tenantId, user_id: newId(), kind: 'system.test' },
+  }),
+  notification_defaults: (tenantId) => ({ row: { tenant_id: tenantId, kind: 'system.test' } }),
+  notification_users: (tenantId) => ({ row: { tenant_id: tenantId, user_id: newId() } }),
+  push_subscriptions: (tenantId) => {
+    const id = newId();
+    return {
+      row: {
+        tenant_id: tenantId,
+        id,
+        user_id: newId(),
+        endpoint: `https://fcm.googleapis.com/fcm/send/${id}`,
+        endpoint_hash: createHash('sha256').update(newId()).digest('hex'),
+      },
+    };
+  },
 };

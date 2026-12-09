@@ -1104,3 +1104,19 @@ Answers to `docs/HUMAN_TODO.md` section 1. The work each one causes is listed th
 - T15TS10 (from T15TS02, kept by the T15TS08 review): `normalizeVatNumber` answers `unknown_country` for a given `country` that is lower case or `EL`, or `null`, because it uses `vatPrefixOf` exactly; only `GR` and the upper-case ISO codes (and `XI`) name a country.
 - T15TS10 (from T15TS03): the 61 `VATEX-EU-...` identifiers of `EXEMPTION_CODES` are written from memory of the EN 16931 VATEX list and no text was copied (the OpenPeppol repository could not be reached); `docs/HUMAN_TODO.md` item 9.18 asks for the comparison.
 - T15TS10 (from T15TS06, review): `no_code_for_category` is the answer when `find` has no `K` or `G` (goods) or `AE` or `O` (services) for the seller's country; each such case is pinned in the rule table.
+
+## Final build, track T07A
+
+- T07AS01: default of the spec (copied from `autobuild/SPEC.md`, "Decisions taken by default"): push has no body; the device shows a stored neutral text (design 2.6).
+- T07AS01: default of the spec (copied from the spec): one VAPID key pair for the platform (design 2.7).
+- T07AS01: default of the spec (copied from the spec): the unread count rides on `me.get` (design 2.9); the bell needs no request of its own.
+- T07AS01: default of the spec (copied from the spec): retention is 180 days; the digest default is 07:00 UTC until the user sets a time zone; the settings page proposes the browser's time zone.
+- T07AS01: default of the spec (copied from the spec): `web-push` is not used (believed MPL-2.0); T07AS09 writes the VAPID token on `node:crypto`, checks RFC 8030 and RFC 8292 and the push hosts in the vendors' documentation if they can be reached, and if not keeps the design's values and adds the line of design section 8 to `docs/HUMAN_TODO.md`.
+- T07AS01: default of the spec (copied from the spec): if `ProcedureMeta.effect` does not exist when a step adds a procedure, the step leaves it out and T07AS14 adds it after merging `main` if it exists then.
+- T07AS01: default of the spec (copied from the spec): a subscribe with an endpoint another user of the tenant holds moves the row to the caller.
+- T07AS01: plan level: the texts the server builds (kind titles and bodies, their `.noRecord` forms, kind labels, email texts) live in server catalogs (`packages/server/src/notifications/locales/en.json` and `packages/server/src/emails/locales/en.json`), not in `packages/i18n/locales`, because `.dependency-cruiser.cjs` does not let `packages/server` import `packages/i18n`; the namespace `notifications` of `packages/i18n` holds the texts of the client's screens.
+- T07AS01: plan level: K6 "not worse" is read as a client shell at most 2 kB gzip above the reading at the plan commit (269.96 kB: the bell, a person picker in the field set, three routes and three menu entries; the pages and the push code load lazily) and navigation p95 within 150 ms.
+- T07AS01: plan level: `ProcedureMeta` has no member `effect` at the plan commit (`packages/api-contract/src/meta.ts`), so the procedure steps leave it out (design 4).
+- T07AS01: plan level: the three jobs get their K1 cases from entries in `packages/server/test/isolation-jobs/notifications.ts` (topic `job.<name>`), registered in the same step as each job, because `packages/server/test/isolation/jobs.test.ts` fails for a registered job without an entry.
+- T07AS01: plan level: `docs/DATA_MODEL.md` does not exist; the data model is `docs/plan/DATA_MODEL.md`, which no step edits (`autobuild/RULES.md`, Environment), so design section 11's names are recorded in `docs/DECISIONS.md` by T07AS17.
+- T07AS01: plan level: the KPI ids `KN1` and `KN2` are also used by track T14N for other measurements; rows of this track in `docs/KPI_LOG.md` say "T07A" in their note.
