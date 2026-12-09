@@ -46,6 +46,7 @@ export async function ensureStandardPlan(): Promise<void> {
         k !== 'records.search' &&
         k !== 'calendar.view' &&
         k !== 'records.history' &&
+        k !== 'files.attachments' &&
         k !== 'staff',
     )) {
       await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [

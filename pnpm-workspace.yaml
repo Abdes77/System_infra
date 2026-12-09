@@ -32,6 +32,7 @@ catalog:
   "create-better-t-stack": 3.49.3
   "dependency-cruiser": 18.9.0
   "fflate": 0.8.4
+  "file-type": 22.3.0
   "pdfjs-dist": 6.5.438
   "drizzle-kit": 0.31.11
   "drizzle-orm": 0.45.4

@@ -1,8 +1,9 @@
 // The world of the isolation suite: two tenants, A (the attacker's) and B (the target), built
 // the way the product builds them. Both share one record type with its fields and one role (same
 // ids, as two tenants on one template have) and each has a record type, a field, a page, a role,
-// records, an invitation, a subscription, a signup and a logo of its own. Every name, value and
+// records, an invitation, a subscription, a signup, a logo and an uploaded attachment of its own. Every name, value and
 // address of B carries B's subdomain, so any answer that holds B's data shows it.
+import { createHash } from 'node:crypto';
 import { FEATURE_KEYS } from '@erp/config';
 import { applyDraftOps, commitVersion, getDraft, listVersions, publish } from '@erp/config/server';
 import { getTenantDb, platformApi, type TenantDb } from '@erp/db';
@@ -260,6 +261,41 @@ const logoBytes = (sentinel: string): Uint8Array =>
     ...new TextEncoder().encode(sentinel),
   ]);
 
+/**
+ * An attachment of the owner, uploaded as the product uploads one: `files.uploadStart`, the bytes
+ * to the link, `files.uploadComplete` (status `scanning`, attached to no record).
+ */
+async function uploadAttachment(app: TestApp, owner: TestSession, host: string, sentinel: string) {
+  const bytes = new TextEncoder().encode(`${sentinel} attachment`);
+  const as = app.as(owner, host);
+  const started = await as.call('files.uploadStart', {
+    name: `${sentinel}.txt`,
+    size: bytes.byteLength,
+    contentType: 'text/plain',
+    sha256: createHash('sha256').update(bytes).digest('hex'),
+  });
+  if (started.status !== 200) {
+    throw new Error(`world: files.uploadStart answered ${started.status}`);
+  }
+  const { fileId, upload } = started.data as {
+    fileId: string;
+    upload: { url: string; method: string; headers: Record<string, string> };
+  };
+  const put = await app.fetch(
+    new Request(new URL(upload.url, `https://${host}`), {
+      method: upload.method,
+      headers: upload.headers,
+      body: bytes,
+    }),
+  );
+  if (put.status !== 200) throw new Error(`world: the upload answered ${put.status}`);
+  const completed = await as.call('files.uploadComplete', { fileId });
+  if (completed.status !== 200) {
+    throw new Error(`world: files.uploadComplete answered ${completed.status}`);
+  }
+  return fileId;
+}
+
 interface TenantPlan {
   sentinel: string;
   /** Published versions besides the first. */
@@ -340,6 +376,7 @@ async function buildTenant(
     contentType: 'image/png',
     bytes: logoBytes(sentinel),
   });
+  const attachmentFileId = await uploadAttachment(app, owner, seeded.host, sentinel);
   const platform = platformApi('client');
   await platform.branding_set(seeded.tenantId, { logoFileId: fileId });
   const signup = await platform.signup_create({
@@ -388,6 +425,7 @@ async function buildTenant(
     recordId,
     spareRecordId,
     fileId,
+    attachmentFileId,
     version: Math.max(...versions.map((v) => v.version)),
     draftRev: 0,
     latestVersion: 0,
@@ -417,6 +455,7 @@ async function buildTenant(
       ids.recordId,
       ids.spareRecordId,
       ids.fileId,
+      ids.attachmentFileId,
       draftType.id,
     ],
     draftTypeId: draftType.id,

@@ -6,6 +6,7 @@ import { builder } from './builder.ts';
 import { config } from './config.ts';
 import { csvProcedures } from './csv.ts';
 import { domains } from './domains.ts';
+import { files } from './files.ts';
 import { me } from './me.ts';
 import { members } from './members.ts';
 import { records } from './records.ts';
@@ -23,6 +24,7 @@ export const procedures = {
   builder,
   config,
   domains,
+  files,
   records: { ...records, ...csvProcedures, ...searchProcedures, ...uniqueProcedures },
   members,
   signup,

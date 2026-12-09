@@ -93,6 +93,8 @@ const allowedMajor = {
   '@aws-sdk/lib-storage': '3',
   // Presigned links of the object store (T03S14, design part 3 section 4.5; Apache-2.0).
   '@aws-sdk/s3-request-presigner': '3',
+  // Finds the type of an upload by its first bytes (T03S15, design part 3 section 4.4; MIT).
+  'file-type': '22',
 };
 
 const errors = [];

@@ -62,6 +62,11 @@ export const FEATURES = [
       'The history of a record: who changed which field when, only for the records and fields a user may see now; off unless granted',
   },
   {
+    key: 'files.attachments',
+    description:
+      'Files attached to records: upload to object storage, checked by their first bytes and scanned for malware before anyone downloads them; off unless granted',
+  },
+  {
     key: 'staff',
     description:
       "Tenant entitlement for the platform owner's own workspace; no plan has it, it is switched on by an override only",

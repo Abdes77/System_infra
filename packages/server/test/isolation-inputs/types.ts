@@ -46,6 +46,11 @@ export interface TenantIds {
   spareRecordId: string;
   /** A stored file (the logo). */
   fileId: string;
+  /**
+   * A completed attachment file (`tenant.file_objects`, kind `attachment`, status `scanning`) of
+   * the owner, attached to no record (part 03).
+   */
+  attachmentFileId: string;
   /** A published configuration version; tenant B has versions tenant A does not have. */
   version: number;
   /** Read again before every call: the open draft's `rev`. */
