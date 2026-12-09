@@ -28,6 +28,10 @@
     "reason": "VIES (EU VAT number check, track T15V): POST to the fixed Commission host ec.europa.eu, or the operator's VIES_URL (environment), with the VAT number asked and the requester's VAT number, no key; no tenant setting chooses the host; redirects are refused"
   },
   {
+    "file": "packages/server/src/adapters/einvoice.ts",
+    "reason": "Peppol access point Storecove (track T15V): calls the fixed vendor host api.storecove.com, or the operator's STORECOVE_URL (environment), with the platform's own key, carrying UBL the platform built; no tenant setting chooses the host; redirects are refused"
+  },
+  {
     "file": "packages/server/src/testing.ts",
     "reason": "calls the app in process, no network (its fetch is a local function that calls app.fetch)"
   },
