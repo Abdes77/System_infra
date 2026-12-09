@@ -843,3 +843,177 @@ export function stepSplitOptions(ctx: OnlineStepContext): RecordsSplitOptions {
     saveState: (state) => ctx.saveState(state),
   };
 }
+
+// ---------- status and the way back (`pnpm db:storage`) ----------
+
+/** The tenants of one tenant database by their effective records state. */
+export interface DatabaseStorageStatus {
+  databaseId: string;
+  /** Its `storage.defaults` row; null for a database this target does not reach. */
+  default: RecordStorageDefault | null;
+  /** Tenants per state; all zero when the database is not reached. */
+  counts: Record<RecordStorage, number>;
+  /** Tenants of `platform.tenants` in this database that were not read (it is not reached). */
+  unread: number;
+}
+
+/** One tenant of `platform.tenants`, any status, with its tenant database. */
+export interface StatusTenant {
+  id: string;
+  databaseId: string;
+}
+
+/**
+ * Where the tenant databases of a target stand in the switch: per database its default and the
+ * given tenants (every row of `platform.tenants`, any status, which the caller lists on its
+ * platform connection) by their effective state (their row, else the default), each read in a
+ * read transaction of the tenant as the migrator. Writes nothing.
+ */
+export async function recordStorageStatus(
+  list: readonly StatusTenant[],
+  env?: Env,
+): Promise<DatabaseStorageStatus[]> {
+  const commandVars = commandEnv(undefined, env);
+  const { tenantUrls } = loadDbEnv('migrator', commandVars);
+  const tenants = list.map((t) => ({ id: t.id, databaseId: t.databaseId.toLowerCase() }));
+  const ids = [...new Set([...Object.keys(tenantUrls), ...tenants.map((t) => t.databaseId)])].sort(
+    (a, b) => (a === 'main' ? -1 : b === 'main' ? 1 : a < b ? -1 : a > b ? 1 : 0),
+  );
+  const out: DatabaseStorageStatus[] = [];
+  for (const databaseId of ids) {
+    const counts: Record<RecordStorage, number> = { legacy: 0, copying: 0, split: 0 };
+    const mine = tenants.filter((t) => t.databaseId === databaseId);
+    if (!(databaseId in tenantUrls)) {
+      out.push({ databaseId, default: null, counts, unread: mine.length });
+      continue;
+    }
+    const value = await recordStorageDefault(databaseId, commandVars);
+    for (const t of mine) {
+      const state = await tenantDbFor(t.id, 'migrator', commandVars).read(
+        async (tx) => tx.storage.records,
+      );
+      counts[state] += 1;
+    }
+    out.push({ databaseId, default: value, counts, unread: 0 });
+  }
+  return out;
+}
+
+/** What `revertTenantRecords` did. */
+export interface TenantRevert {
+  tenantId: string;
+  /** The tenant's effective state before; `legacy` means nothing was done. */
+  previous: RecordStorage;
+  /** Old rows written from the split table (missing or older there). */
+  records: number;
+  /** Old rows removed because the split table no longer holds them. */
+  removed: number;
+  /** The tenant's index rows now in `tenant.record_index` (copied from `record_index_v2`). */
+  indexRows: number;
+  /** How long the exclusive lock was held. */
+  lockMs: number;
+}
+
+/** How long the revert waits for the exclusive tenant lock. */
+const REVERT_LOCK_TIMEOUT = '10s';
+
+// Every statement names the tenant ($1) in its `where`.
+const REVERT_RECORDS = `with written as (
+    insert into tenant.records as r (${listOf(RECORD_COLUMNS, '')})
+    select ${listOf(
+      RECORD_COLUMNS.filter((c) => c !== 'data'),
+      'v.',
+    )}, v.data || coalesce(v.data_long, '{}'::jsonb)
+      from tenant.records_v2 v
+     where v.tenant_id = $1::uuid
+    on conflict (tenant_id, id) do update set ${UPDATE_SET}
+     where r.version < excluded.version
+    returning r.id
+  )
+  select count(*)::int as n from written`;
+/** An old row whose record the split table no longer holds was removed there since the split. */
+const REVERT_GONE = `with gone as (
+    delete from tenant.records r
+     where r.tenant_id = $1::uuid
+       and not exists (select from tenant.records_v2 v where v.tenant_id = $1::uuid and v.id = r.id)
+    returning r.id
+  )
+  select count(*)::int as n from gone`;
+const REVERT_INDEX_CLEAR = `delete from tenant.record_index i where i.tenant_id = $1::uuid`;
+const REVERT_INDEX_FILL = `with filled as (
+    insert into tenant.record_index (${listOf(INDEX_COLUMNS, '')})
+    select ${listOf(INDEX_COLUMNS, 'i.')} from tenant.record_index_v2 i where i.tenant_id = $1::uuid
+    returning 1
+  )
+  select count(*)::int as n from filled`;
+
+/**
+ * Puts one tenant back on the old tables (an emergency tool, design part-02 section 3): one
+ * `commitChange` as the migrator under the exclusive tenant lock (waited for up to 10 seconds; the
+ * tenant's writes wait or fail meanwhile). Every row of `records_v2` goes into `tenant.records`
+ * with `data || data_long` as `data` when the old row is missing or older; an old row the split
+ * table no longer holds is removed; the tenant's old index rows are replaced by its v2 ones; the
+ * state becomes `legacy`. Nothing is deleted from the v2 tables. A tenant already `legacy` is left
+ * as it is. A tenant being copied is refused: its writes still go to the old tables, and the
+ * online step would flip it back over writes it never noted.
+ */
+export async function revertTenantRecords(tenantId: string, env?: Env): Promise<TenantRevert> {
+  const db = tenantDbFor(tenantId, 'migrator', env);
+  const previous = await db.read(async (tx) => tx.storage.records);
+  const nothing = { tenantId, records: 0, removed: 0, indexRows: 0, lockMs: 0 };
+  if (previous === 'legacy') return { ...nothing, previous };
+  if (previous === 'copying') {
+    throw new Error(
+      `tenant ${tenantId} is being copied by the online step; its records are still in the old tables`,
+    );
+  }
+  const applied = await commitChange(db, {
+    actor: { userId: null, staffId: null, requestId: 'records-revert' },
+    action: 'record_storage.revert',
+    object: { kind: 'tenant_storage', id: tenantId },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      await tx.query(`set local lock_timeout = '${REVERT_LOCK_TIMEOUT}'`);
+      await tx.query(EXCLUSIVE_LOCK, [tx.tenantId]);
+      const acquired = performance.now();
+      // The state as the lock leaves it: another revert may have run while this one waited.
+      const [row] = await tx.query<{ value: string }>(STATE_ROW, [tx.tenantId]);
+      const [fallback] = await tx.query<{ value: string }>(
+        `select d.value from storage.defaults d where d.key = 'records'`,
+      );
+      const now = row?.value ?? fallback?.value;
+      if (now !== 'split') {
+        throw new Error(`tenant ${tenantId} became ${String(now)} while the revert waited`);
+      }
+      const [records] = await tx.query<{ n: number }>(REVERT_RECORDS, [tx.tenantId]);
+      const [removed] = await tx.query<{ n: number }>(REVERT_GONE, [tx.tenantId]);
+      await tx.query(REVERT_INDEX_CLEAR, [tx.tenantId]);
+      const [index] = await tx.query<{ n: number }>(REVERT_INDEX_FILL, [tx.tenantId]);
+      await tx.query(SET_STATE, [tx.tenantId, 'legacy']);
+      return {
+        records: records?.n ?? 0,
+        removed: removed?.n ?? 0,
+        indexRows: index?.n ?? 0,
+        acquired,
+      };
+    },
+    audit: (r) => ({
+      stage: 'revert',
+      rows: r.records,
+      removed: r.removed,
+      index_rows: r.indexRows,
+    }),
+    events: (r) => [
+      { topic: 'record_storage.changed', payload: { stage: 'revert', rows: r.records } },
+    ],
+  });
+  return {
+    tenantId,
+    previous,
+    records: applied.records,
+    removed: applied.removed,
+    indexRows: applied.indexRows,
+    lockMs: performance.now() - applied.acquired,
+  };
+}
