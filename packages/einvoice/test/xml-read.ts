@@ -2,7 +2,8 @@
 // It throws an Error on anything else: a missing, different or second declaration, a raw `<`,
 // `&` or `>` in a value, an unknown entity, a reference to a character XML 1.0 forbids, mismatched
 // or unclosed tags, text mixed with elements, a second root, a comment, CDATA, a processing
-// instruction, a self-closing tag, an empty element, a single-quoted attribute value.
+// instruction, a self-closing tag, an empty element, a single-quoted attribute value, white space
+// inside a tag other than the one space before each attribute.
 // Settled details: a raw tab or line feed is accepted in the text of a childless element (returned
 // as written) but not a raw carriage return; none of the three is accepted raw in an attribute value.
 
@@ -112,8 +113,7 @@ class Reader {
     const name = this.name();
     const attrs: [string, string][] = [];
     for (;;) {
-      const before = this.pos;
-      this.skipWhite();
+      // `writeXml` puts exactly one space before each attribute and none before `>`.
       const ch = this.s[this.pos];
       if (ch === undefined) this.fail('unclosed tag');
       if (ch === '>') {
@@ -121,7 +121,8 @@ class Reader {
         return { name, attrs, text: null, children: [] };
       }
       if (ch === '/') this.fail('self-closing tag');
-      if (this.pos === before) this.fail('attribute without white space before it');
+      if (ch !== ' ') this.fail('attribute without one space before it');
+      this.pos += 1;
       const an = this.name();
       if (attrs.some(([k]) => k === an)) this.fail(`duplicate attribute ${an}`);
       if (this.s[this.pos] !== '=') this.fail('attribute without =');
