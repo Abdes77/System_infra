@@ -1,5 +1,10 @@
 // `builder`: the tenant's draft, publishing and rollback (configuration.md §6, §7). Feature
-// `builder`, grant `customize`; only such a user is given the draft and its layers (§5.10).
+// `builder`, and the grant that fits each procedure (design part 4, 4.5); only a user with one of
+// the five `config.*` grants is given the draft and its layers (§5.10). `customize` implies the
+// five. `draftApply` checks each operation against the kind it touches in its handler.
+// `themeUpload` stores a logo or an app icon for the theme: feature `builder.theme` (and, in its
+// handler, `builder`), grant `config.edit.pages`.
+import { CONFIG_EDIT_GRANT_KEYS, CONFIG_GRANT_KEYS } from '@erp/permissions';
 import { z } from 'zod';
 import { procedure } from '../meta.ts';
 import {
@@ -9,20 +14,31 @@ import {
   versionInfoSchema,
 } from '../schemas/config.ts';
 
-const customize = { feature: 'builder', scope: 'tenant', grant: 'customize' } as const;
+/** Reading the draft and the versions: any of the five builder grants. */
+const reader = { feature: 'builder', scope: 'tenant', grant: CONFIG_GRANT_KEYS } as const;
+/** Changing the draft: any of the four edit grants; then each operation in the handler. */
+const editor = { feature: 'builder', scope: 'tenant', grant: CONFIG_EDIT_GRANT_KEYS } as const;
+/** Discarding, publishing and rolling back: `config.publish`. */
+const publisher = { feature: 'builder', scope: 'tenant', grant: 'config.publish' } as const;
+/** Uploading a file of the theme: `builder.theme` and the grant of pages, navigation and theme. */
+const themer = { feature: 'builder.theme', scope: 'tenant', grant: 'config.edit.pages' } as const;
+
+/** What an uploaded file of the theme is: the logo, or one of the three app icons. */
+export const THEME_FILE_PURPOSES = ['logo', 'icon192', 'icon512', 'iconMaskable512'] as const;
+export type ThemeFilePurpose = (typeof THEME_FILE_PURPOSES)[number];
 
 export const builder = {
   /** The draft and the documents of the template layers under it. */
-  draftGet: procedure(customize).output(
+  draftGet: procedure(reader).output(
     z.object({ draft: draftViewSchema, layers: z.array(configLayerSchema) }),
   ),
-  draftApply: procedure(customize)
+  draftApply: procedure(editor)
     .input(z.object({ expectedRev: z.number().int(), ops: z.array(draftOpSchema) }))
     .output(draftViewSchema),
-  draftDiscard: procedure(customize)
+  draftDiscard: procedure(publisher)
     .input(z.object({ expectedRev: z.number().int() }))
     .output(draftViewSchema),
-  publish: procedure(customize)
+  publish: procedure(publisher)
     .input(
       z.object({
         baseVersion: z.number().int(),
@@ -32,8 +48,23 @@ export const builder = {
     )
     .output(versionInfoSchema),
   /** The published versions, newest first. */
-  versions: procedure(customize).output(z.object({ versions: z.array(versionInfoSchema) })),
-  rollback: procedure(customize)
+  versions: procedure(reader).output(z.object({ versions: z.array(versionInfoSchema) })),
+  rollback: procedure(publisher)
     .input(z.object({ toVersion: z.number().int(), note: z.string().optional() }))
     .output(versionInfoSchema),
+  /**
+   * Stores a file of the theme and gives its id for the theme object. `data` is the file in
+   * base64, at most 512 kB decoded. A logo is a PNG, JPEG or WebP, an icon a PNG of 192 by 192
+   * (`icon192`) or 512 by 512 pixels, judged by the bytes and not by `contentType`; anything else
+   * is `VALIDATION`.
+   */
+  themeUpload: procedure(themer)
+    .input(
+      z.object({
+        purpose: z.enum(THEME_FILE_PURPOSES),
+        contentType: z.string(),
+        data: z.string(),
+      }),
+    )
+    .output(z.object({ fileId: z.string() })),
 };

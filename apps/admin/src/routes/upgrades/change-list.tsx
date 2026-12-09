@@ -1,9 +1,11 @@
 // The change list of one tenant (configuration.md §10.2): what the upgrade changes, adds and
-// removes, and what is kept because the tenant changed, hid or relies on it.
+// removes, what is kept because the tenant changed, hid or relies on it, and what is merged (a
+// tenant's patch and the template's change, unit by unit; design part 4, 3.4).
 import type { ChangeItem, UpgradePlanResult } from '@erp/api-contract-admin';
 import { useTranslation } from '@erp/i18n';
+import { Link } from '@tanstack/react-router';
 
-export const GROUPS = ['changed', 'added', 'removed', 'kept'] as const;
+export const GROUPS = ['changed', 'added', 'removed', 'kept', 'merged'] as const;
 
 type Planned = Extract<UpgradePlanResult, { ok: true }>;
 
@@ -48,8 +50,15 @@ export function ChangeGroup({
   );
 }
 
-/** The four groups of one tenant's plan, with what refuses the upgrade, if anything. */
-export function ChangeList({ plan }: { plan: Planned }) {
+/** The tenant and target of a plan: with them, a plan that has merged items links to its review. */
+export interface ReviewLink {
+  tenantId: string;
+  templateId: string;
+  version: number;
+}
+
+/** The five groups of one tenant's plan, with what refuses the upgrade, if anything. */
+export function ChangeList({ plan, review }: { plan: Planned; review?: ReviewLink }) {
   const { t } = useTranslation('admin');
   return (
     <div className="flex flex-col gap-3">
@@ -77,6 +86,13 @@ export function ChangeList({ plan }: { plan: Planned }) {
           />
         ))}
       </div>
+      {review && plan.items.some((i) => i.change === 'merged') ? (
+        <p className="m-0 text-sm">
+          <Link to="/upgrades/review" search={review} data-slot="review-link" className="underline">
+            {t('upgradesPage.review')}
+          </Link>
+        </p>
+      ) : null}
       {plan.hasDraft ? (
         <p className="m-0 text-sm text-muted-foreground">{t('upgradesPage.hasDraft')}</p>
       ) : null}

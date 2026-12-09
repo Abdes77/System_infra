@@ -1,0 +1,22 @@
+{
+  "title": { "en": "Window" },
+  "params": [],
+  "vars": [],
+  "root": {
+    "id": "01a255c8-1f37-700c-a78b-89d1fb89c815",
+    "type": "text",
+    "v": 1,
+    "settings": { "text": { "en": "Content of the window." } },
+    "children": [
+      {
+        "id": "01a255c8-1f4f-720a-b250-7c39ea224b6c",
+        "type": "button",
+        "v": 1,
+        "settings": { "label": { "en": "Open another window" }, "style": "outline" },
+        "on": {
+          "click": { "do": "openModal", "pageId": "$id:x_window" }
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,4125 @@
+{
+  "about": "Thirty versions: fields added and renamed, rollbacks every seventh version, the upgrade to version 2 of the crm template at version 15.",
+  "on": ["crm-template-v1.json", "crm-template-v2.json"],
+  "versions": [
+    {
+      "pins": [
+        {
+          "templateId": "0190f100-0000-7000-8000-00000000a001",
+          "version": 1
+        }
+      ],
+      "source": "provision",
+      "doc": {
+        "schemaVersion": 1,
+        "objects": []
+      }
+    },
+    {
+      "pins": [
+        {
+          "templateId": "0190f100-0000-7000-8000-00000000a001",
+          "version": 1
+        }
+      ],
+      "source": "publish",
+      "doc": {
+        "schemaVersion": 1,
+        "objects": [
+          {
+            "id": "0190f100-0000-7000-8000-00000000d002",
+            "kind": "field",
+            "key": "x_f02",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 2"
+              },
+              "order": 102
+            }
+          }
+        ]
+      }
+    },
+    {
+      "pins": [
+        {
+          "templateId": "0190f100-0000-7000-8000-00000000a001",
+          "version": 1
+        }
+      ],
+      "source": "publish",
+      "doc": {
+        "schemaVersion": 1,
+        "objects": [
+          {
+            "id": "0190f100-0000-7000-8000-00000000d002",
+            "kind": "field",
+            "key": "x_f02",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 3 renamed"
+              },
+              "order": 102
+            }
+          }
+        ]
+      }
+    },
+    {
+      "pins": [
+        {
+          "templateId": "0190f100-0000-7000-8000-00000000a001",
+          "version": 1
+        }
+      ],
+      "source": "publish",
+      "doc": {
+        "schemaVersion": 1,
+        "objects": [
+          {
+            "id": "0190f100-0000-7000-8000-00000000d002",
+            "kind": "field",
+            "key": "x_f02",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 3 renamed"
+              },
+              "order": 102
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d004",
+            "kind": "field",
+            "key": "x_f04",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 4"
+              },
+              "order": 104
+            }
+          }
+        ]
+      }
+    },
+    {
+      "pins": [
+        {
+          "templateId": "0190f100-0000-7000-8000-00000000a001",
+          "version": 1
+        }
+      ],
+      "source": "publish",
+      "doc": {
+        "schemaVersion": 1,
+        "objects": [
+          {
+            "id": "0190f100-0000-7000-8000-00000000d002",
+            "kind": "field",
+            "key": "x_f02",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 3 renamed"
+              },
+              "order": 102
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d004",
+            "kind": "field",
+            "key": "x_f04",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 4"
+              },
+              "order": 104
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d005",
+            "kind": "field",
+            "key": "x_f05",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 5"
+              },
+              "order": 105
+            }
+          }
+        ]
+      }
+    },
+    {
+      "pins": [
+        {
+          "templateId": "0190f100-0000-7000-8000-00000000a001",
+          "version": 1
+        }
+      ],
+      "source": "publish",
+      "doc": {
+        "schemaVersion": 1,
+        "objects": [
+          {
+            "id": "0190f100-0000-7000-8000-00000000d002",
+            "kind": "field",
+            "key": "x_f02",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 3 renamed"
+              },
+              "order": 102
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d004",
+            "kind": "field",
+            "key": "x_f04",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 4"
+              },
+              "order": 104
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d005",
+            "kind": "field",
+            "key": "x_f05",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 6 renamed"
+              },
+              "order": 105
+            }
+          }
+        ]
+      }
+    },
+    {
+      "pins": [
+        {
+          "templateId": "0190f100-0000-7000-8000-00000000a001",
+          "version": 1
+        }
+      ],
+      "source": "rollback",
+      "doc": {
+        "schemaVersion": 1,
+        "objects": [
+          {
+            "id": "0190f100-0000-7000-8000-00000000d002",
+            "kind": "field",
+            "key": "x_f02",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 3 renamed"
+              },
+              "order": 102
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d004",
+            "kind": "field",
+            "key": "x_f04",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 4"
+              },
+              "order": 104
+            }
+          }
+        ]
+      }
+    },
+    {
+      "pins": [
+        {
+          "templateId": "0190f100-0000-7000-8000-00000000a001",
+          "version": 1
+        }
+      ],
+      "source": "publish",
+      "doc": {
+        "schemaVersion": 1,
+        "objects": [
+          {
+            "id": "0190f100-0000-7000-8000-00000000d002",
+            "kind": "field",
+            "key": "x_f02",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 3 renamed"
+              },
+              "order": 102
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d004",
+            "kind": "field",
+            "key": "x_f04",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 4"
+              },
+              "order": 104
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d008",
+            "kind": "field",
+            "key": "x_f08",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 8"
+              },
+              "order": 108
+            }
+          }
+        ]
+      }
+    },
+    {
+      "pins": [
+        {
+          "templateId": "0190f100-0000-7000-8000-00000000a001",
+          "version": 1
+        }
+      ],
+      "source": "publish",
+      "doc": {
+        "schemaVersion": 1,
+        "objects": [
+          {
+            "id": "0190f100-0000-7000-8000-00000000d002",
+            "kind": "field",
+            "key": "x_f02",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 3 renamed"
+              },
+              "order": 102
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d004",
+            "kind": "field",
+            "key": "x_f04",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 4"
+              },
+              "order": 104
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d008",
+            "kind": "field",
+            "key": "x_f08",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 9 renamed"
+              },
+              "order": 108
+            }
+          }
+        ]
+      }
+    },
+    {
+      "pins": [
+        {
+          "templateId": "0190f100-0000-7000-8000-00000000a001",
+          "version": 1
+        }
+      ],
+      "source": "publish",
+      "doc": {
+        "schemaVersion": 1,
+        "objects": [
+          {
+            "id": "0190f100-0000-7000-8000-00000000d002",
+            "kind": "field",
+            "key": "x_f02",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 3 renamed"
+              },
+              "order": 102
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d004",
+            "kind": "field",
+            "key": "x_f04",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 4"
+              },
+              "order": 104
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d008",
+            "kind": "field",
+            "key": "x_f08",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 9 renamed"
+              },
+              "order": 108
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d010",
+            "kind": "field",
+            "key": "x_f10",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 10"
+              },
+              "order": 110
+            }
+          }
+        ]
+      }
+    },
+    {
+      "pins": [
+        {
+          "templateId": "0190f100-0000-7000-8000-00000000a001",
+          "version": 1
+        }
+      ],
+      "source": "publish",
+      "doc": {
+        "schemaVersion": 1,
+        "objects": [
+          {
+            "id": "0190f100-0000-7000-8000-00000000d002",
+            "kind": "field",
+            "key": "x_f02",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 3 renamed"
+              },
+              "order": 102
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d004",
+            "kind": "field",
+            "key": "x_f04",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 4"
+              },
+              "order": 104
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d008",
+            "kind": "field",
+            "key": "x_f08",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 9 renamed"
+              },
+              "order": 108
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d010",
+            "kind": "field",
+            "key": "x_f10",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 10"
+              },
+              "order": 110
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d011",
+            "kind": "field",
+            "key": "x_f11",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 11"
+              },
+              "order": 111
+            }
+          }
+        ]
+      }
+    },
+    {
+      "pins": [
+        {
+          "templateId": "0190f100-0000-7000-8000-00000000a001",
+          "version": 1
+        }
+      ],
+      "source": "publish",
+      "doc": {
+        "schemaVersion": 1,
+        "objects": [
+          {
+            "id": "0190f100-0000-7000-8000-00000000d002",
+            "kind": "field",
+            "key": "x_f02",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 3 renamed"
+              },
+              "order": 102
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d004",
+            "kind": "field",
+            "key": "x_f04",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 4"
+              },
+              "order": 104
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d008",
+            "kind": "field",
+            "key": "x_f08",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 9 renamed"
+              },
+              "order": 108
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d010",
+            "kind": "field",
+            "key": "x_f10",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 10"
+              },
+              "order": 110
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d011",
+            "kind": "field",
+            "key": "x_f11",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 12 renamed"
+              },
+              "order": 111
+            }
+          }
+        ]
+      }
+    },
+    {
+      "pins": [
+        {
+          "templateId": "0190f100-0000-7000-8000-00000000a001",
+          "version": 1
+        }
+      ],
+      "source": "publish",
+      "doc": {
+        "schemaVersion": 1,
+        "objects": [
+          {
+            "id": "0190f100-0000-7000-8000-00000000d002",
+            "kind": "field",
+            "key": "x_f02",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 3 renamed"
+              },
+              "order": 102
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d004",
+            "kind": "field",
+            "key": "x_f04",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 4"
+              },
+              "order": 104
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d008",
+            "kind": "field",
+            "key": "x_f08",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 9 renamed"
+              },
+              "order": 108
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d010",
+            "kind": "field",
+            "key": "x_f10",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 10"
+              },
+              "order": 110
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d011",
+            "kind": "field",
+            "key": "x_f11",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 12 renamed"
+              },
+              "order": 111
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d013",
+            "kind": "field",
+            "key": "x_f13",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 13"
+              },
+              "order": 113
+            }
+          }
+        ]
+      }
+    },
+    {
+      "pins": [
+        {
+          "templateId": "0190f100-0000-7000-8000-00000000a001",
+          "version": 1
+        }
+      ],
+      "source": "rollback",
+      "doc": {
+        "schemaVersion": 1,
+        "objects": [
+          {
+            "id": "0190f100-0000-7000-8000-00000000d002",
+            "kind": "field",
+            "key": "x_f02",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 3 renamed"
+              },
+              "order": 102
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d004",
+            "kind": "field",
+            "key": "x_f04",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 4"
+              },
+              "order": 104
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d008",
+            "kind": "field",
+            "key": "x_f08",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 9 renamed"
+              },
+              "order": 108
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d010",
+            "kind": "field",
+            "key": "x_f10",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 10"
+              },
+              "order": 110
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d011",
+            "kind": "field",
+            "key": "x_f11",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 11"
+              },
+              "order": 111
+            }
+          }
+        ]
+      }
+    },
+    {
+      "pins": [
+        {
+          "templateId": "0190f100-0000-7000-8000-00000000a001",
+          "version": 2
+        }
+      ],
+      "source": "upgrade",
+      "doc": {
+        "schemaVersion": 1,
+        "objects": [
+          {
+            "id": "0190f100-0000-7000-8000-00000000d002",
+            "kind": "field",
+            "key": "x_f02",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 3 renamed"
+              },
+              "order": 102
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d004",
+            "kind": "field",
+            "key": "x_f04",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 4"
+              },
+              "order": 104
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d008",
+            "kind": "field",
+            "key": "x_f08",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 9 renamed"
+              },
+              "order": 108
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d010",
+            "kind": "field",
+            "key": "x_f10",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 10"
+              },
+              "order": 110
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d011",
+            "kind": "field",
+            "key": "x_f11",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 11"
+              },
+              "order": 111
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-000000000402",
+            "kind": "page",
+            "key": "deal_list",
+            "rev": 1,
+            "base": {
+              "layer": "0190f100-0000-7000-8000-00000000a001",
+              "rev": 1
+            },
+            "body": {
+              "title": {
+                "en": "Our deals"
+              },
+              "params": [],
+              "vars": [],
+              "root": {
+                "id": "0190f100-0000-7000-8000-000000000611",
+                "type": "container",
+                "v": 1,
+                "settings": {
+                  "layout": "stack"
+                },
+                "children": [
+                  {
+                    "id": "0190f100-0000-7000-8000-000000000612",
+                    "type": "list",
+                    "v": 1,
+                    "settings": {
+                      "typeId": "0190f100-0000-7000-8000-000000000102",
+                      "columns": [
+                        "0190f100-0000-7000-8000-000000000202",
+                        "0190f100-0000-7000-8000-000000000203",
+                        "0190f100-0000-7000-8000-000000000204"
+                      ]
+                    },
+                    "on": {
+                      "rowClick": {
+                        "do": "openDrawer",
+                        "pageId": "0190f100-0000-7000-8000-000000000403",
+                        "params": {
+                          "id": {
+                            "field": "id"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "0190f100-0000-7000-8000-000000000613",
+                    "type": "button",
+                    "v": 1,
+                    "settings": {
+                      "label": {
+                        "en": "New deal"
+                      }
+                    },
+                    "on": {
+                      "click": {
+                        "do": "createRecord",
+                        "typeId": "0190f100-0000-7000-8000-000000000102",
+                        "values": {
+                          "0190f100-0000-7000-8000-000000000202": {
+                            "value": "New deal"
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "pins": [
+        {
+          "templateId": "0190f100-0000-7000-8000-00000000a001",
+          "version": 2
+        }
+      ],
+      "source": "publish",
+      "doc": {
+        "schemaVersion": 1,
+        "objects": [
+          {
+            "id": "0190f100-0000-7000-8000-00000000d002",
+            "kind": "field",
+            "key": "x_f02",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 3 renamed"
+              },
+              "order": 102
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d004",
+            "kind": "field",
+            "key": "x_f04",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 4"
+              },
+              "order": 104
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d008",
+            "kind": "field",
+            "key": "x_f08",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 9 renamed"
+              },
+              "order": 108
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d010",
+            "kind": "field",
+            "key": "x_f10",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 10"
+              },
+              "order": 110
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d011",
+            "kind": "field",
+            "key": "x_f11",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 11"
+              },
+              "order": 111
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-000000000402",
+            "kind": "page",
+            "key": "deal_list",
+            "rev": 1,
+            "base": {
+              "layer": "0190f100-0000-7000-8000-00000000a001",
+              "rev": 1
+            },
+            "body": {
+              "title": {
+                "en": "Our deals"
+              },
+              "params": [],
+              "vars": [],
+              "root": {
+                "id": "0190f100-0000-7000-8000-000000000611",
+                "type": "container",
+                "v": 1,
+                "settings": {
+                  "layout": "stack"
+                },
+                "children": [
+                  {
+                    "id": "0190f100-0000-7000-8000-000000000612",
+                    "type": "list",
+                    "v": 1,
+                    "settings": {
+                      "typeId": "0190f100-0000-7000-8000-000000000102",
+                      "columns": [
+                        "0190f100-0000-7000-8000-000000000202",
+                        "0190f100-0000-7000-8000-000000000203",
+                        "0190f100-0000-7000-8000-000000000204"
+                      ]
+                    },
+                    "on": {
+                      "rowClick": {
+                        "do": "openDrawer",
+                        "pageId": "0190f100-0000-7000-8000-000000000403",
+                        "params": {
+                          "id": {
+                            "field": "id"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "0190f100-0000-7000-8000-000000000613",
+                    "type": "button",
+                    "v": 1,
+                    "settings": {
+                      "label": {
+                        "en": "New deal"
+                      }
+                    },
+                    "on": {
+                      "click": {
+                        "do": "createRecord",
+                        "typeId": "0190f100-0000-7000-8000-000000000102",
+                        "values": {
+                          "0190f100-0000-7000-8000-000000000202": {
+                            "value": "New deal"
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d016",
+            "kind": "field",
+            "key": "x_f16",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 16"
+              },
+              "order": 116
+            }
+          }
+        ]
+      }
+    },
+    {
+      "pins": [
+        {
+          "templateId": "0190f100-0000-7000-8000-00000000a001",
+          "version": 2
+        }
+      ],
+      "source": "publish",
+      "doc": {
+        "schemaVersion": 1,
+        "objects": [
+          {
+            "id": "0190f100-0000-7000-8000-00000000d002",
+            "kind": "field",
+            "key": "x_f02",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 3 renamed"
+              },
+              "order": 102
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d004",
+            "kind": "field",
+            "key": "x_f04",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 4"
+              },
+              "order": 104
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d008",
+            "kind": "field",
+            "key": "x_f08",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 9 renamed"
+              },
+              "order": 108
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d010",
+            "kind": "field",
+            "key": "x_f10",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 10"
+              },
+              "order": 110
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d011",
+            "kind": "field",
+            "key": "x_f11",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 11"
+              },
+              "order": 111
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-000000000402",
+            "kind": "page",
+            "key": "deal_list",
+            "rev": 1,
+            "base": {
+              "layer": "0190f100-0000-7000-8000-00000000a001",
+              "rev": 1
+            },
+            "body": {
+              "title": {
+                "en": "Our deals"
+              },
+              "params": [],
+              "vars": [],
+              "root": {
+                "id": "0190f100-0000-7000-8000-000000000611",
+                "type": "container",
+                "v": 1,
+                "settings": {
+                  "layout": "stack"
+                },
+                "children": [
+                  {
+                    "id": "0190f100-0000-7000-8000-000000000612",
+                    "type": "list",
+                    "v": 1,
+                    "settings": {
+                      "typeId": "0190f100-0000-7000-8000-000000000102",
+                      "columns": [
+                        "0190f100-0000-7000-8000-000000000202",
+                        "0190f100-0000-7000-8000-000000000203",
+                        "0190f100-0000-7000-8000-000000000204"
+                      ]
+                    },
+                    "on": {
+                      "rowClick": {
+                        "do": "openDrawer",
+                        "pageId": "0190f100-0000-7000-8000-000000000403",
+                        "params": {
+                          "id": {
+                            "field": "id"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "0190f100-0000-7000-8000-000000000613",
+                    "type": "button",
+                    "v": 1,
+                    "settings": {
+                      "label": {
+                        "en": "New deal"
+                      }
+                    },
+                    "on": {
+                      "click": {
+                        "do": "createRecord",
+                        "typeId": "0190f100-0000-7000-8000-000000000102",
+                        "values": {
+                          "0190f100-0000-7000-8000-000000000202": {
+                            "value": "New deal"
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d016",
+            "kind": "field",
+            "key": "x_f16",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 16"
+              },
+              "order": 116
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d017",
+            "kind": "field",
+            "key": "x_f17",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 17"
+              },
+              "order": 117
+            }
+          }
+        ]
+      }
+    },
+    {
+      "pins": [
+        {
+          "templateId": "0190f100-0000-7000-8000-00000000a001",
+          "version": 2
+        }
+      ],
+      "source": "publish",
+      "doc": {
+        "schemaVersion": 1,
+        "objects": [
+          {
+            "id": "0190f100-0000-7000-8000-00000000d002",
+            "kind": "field",
+            "key": "x_f02",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 3 renamed"
+              },
+              "order": 102
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d004",
+            "kind": "field",
+            "key": "x_f04",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 4"
+              },
+              "order": 104
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d008",
+            "kind": "field",
+            "key": "x_f08",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 9 renamed"
+              },
+              "order": 108
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d010",
+            "kind": "field",
+            "key": "x_f10",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 10"
+              },
+              "order": 110
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d011",
+            "kind": "field",
+            "key": "x_f11",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 11"
+              },
+              "order": 111
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-000000000402",
+            "kind": "page",
+            "key": "deal_list",
+            "rev": 1,
+            "base": {
+              "layer": "0190f100-0000-7000-8000-00000000a001",
+              "rev": 1
+            },
+            "body": {
+              "title": {
+                "en": "Our deals"
+              },
+              "params": [],
+              "vars": [],
+              "root": {
+                "id": "0190f100-0000-7000-8000-000000000611",
+                "type": "container",
+                "v": 1,
+                "settings": {
+                  "layout": "stack"
+                },
+                "children": [
+                  {
+                    "id": "0190f100-0000-7000-8000-000000000612",
+                    "type": "list",
+                    "v": 1,
+                    "settings": {
+                      "typeId": "0190f100-0000-7000-8000-000000000102",
+                      "columns": [
+                        "0190f100-0000-7000-8000-000000000202",
+                        "0190f100-0000-7000-8000-000000000203",
+                        "0190f100-0000-7000-8000-000000000204"
+                      ]
+                    },
+                    "on": {
+                      "rowClick": {
+                        "do": "openDrawer",
+                        "pageId": "0190f100-0000-7000-8000-000000000403",
+                        "params": {
+                          "id": {
+                            "field": "id"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "0190f100-0000-7000-8000-000000000613",
+                    "type": "button",
+                    "v": 1,
+                    "settings": {
+                      "label": {
+                        "en": "New deal"
+                      }
+                    },
+                    "on": {
+                      "click": {
+                        "do": "createRecord",
+                        "typeId": "0190f100-0000-7000-8000-000000000102",
+                        "values": {
+                          "0190f100-0000-7000-8000-000000000202": {
+                            "value": "New deal"
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d016",
+            "kind": "field",
+            "key": "x_f16",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 16"
+              },
+              "order": 116
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d017",
+            "kind": "field",
+            "key": "x_f17",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 18 renamed"
+              },
+              "order": 117
+            }
+          }
+        ]
+      }
+    },
+    {
+      "pins": [
+        {
+          "templateId": "0190f100-0000-7000-8000-00000000a001",
+          "version": 2
+        }
+      ],
+      "source": "publish",
+      "doc": {
+        "schemaVersion": 1,
+        "objects": [
+          {
+            "id": "0190f100-0000-7000-8000-00000000d002",
+            "kind": "field",
+            "key": "x_f02",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 3 renamed"
+              },
+              "order": 102
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d004",
+            "kind": "field",
+            "key": "x_f04",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 4"
+              },
+              "order": 104
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d008",
+            "kind": "field",
+            "key": "x_f08",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 9 renamed"
+              },
+              "order": 108
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d010",
+            "kind": "field",
+            "key": "x_f10",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 10"
+              },
+              "order": 110
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d011",
+            "kind": "field",
+            "key": "x_f11",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 11"
+              },
+              "order": 111
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-000000000402",
+            "kind": "page",
+            "key": "deal_list",
+            "rev": 1,
+            "base": {
+              "layer": "0190f100-0000-7000-8000-00000000a001",
+              "rev": 1
+            },
+            "body": {
+              "title": {
+                "en": "Our deals"
+              },
+              "params": [],
+              "vars": [],
+              "root": {
+                "id": "0190f100-0000-7000-8000-000000000611",
+                "type": "container",
+                "v": 1,
+                "settings": {
+                  "layout": "stack"
+                },
+                "children": [
+                  {
+                    "id": "0190f100-0000-7000-8000-000000000612",
+                    "type": "list",
+                    "v": 1,
+                    "settings": {
+                      "typeId": "0190f100-0000-7000-8000-000000000102",
+                      "columns": [
+                        "0190f100-0000-7000-8000-000000000202",
+                        "0190f100-0000-7000-8000-000000000203",
+                        "0190f100-0000-7000-8000-000000000204"
+                      ]
+                    },
+                    "on": {
+                      "rowClick": {
+                        "do": "openDrawer",
+                        "pageId": "0190f100-0000-7000-8000-000000000403",
+                        "params": {
+                          "id": {
+                            "field": "id"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "0190f100-0000-7000-8000-000000000613",
+                    "type": "button",
+                    "v": 1,
+                    "settings": {
+                      "label": {
+                        "en": "New deal"
+                      }
+                    },
+                    "on": {
+                      "click": {
+                        "do": "createRecord",
+                        "typeId": "0190f100-0000-7000-8000-000000000102",
+                        "values": {
+                          "0190f100-0000-7000-8000-000000000202": {
+                            "value": "New deal"
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d016",
+            "kind": "field",
+            "key": "x_f16",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 16"
+              },
+              "order": 116
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d017",
+            "kind": "field",
+            "key": "x_f17",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 18 renamed"
+              },
+              "order": 117
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d019",
+            "kind": "field",
+            "key": "x_f19",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 19"
+              },
+              "order": 119
+            }
+          }
+        ]
+      }
+    },
+    {
+      "pins": [
+        {
+          "templateId": "0190f100-0000-7000-8000-00000000a001",
+          "version": 2
+        }
+      ],
+      "source": "publish",
+      "doc": {
+        "schemaVersion": 1,
+        "objects": [
+          {
+            "id": "0190f100-0000-7000-8000-00000000d002",
+            "kind": "field",
+            "key": "x_f02",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 3 renamed"
+              },
+              "order": 102
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d004",
+            "kind": "field",
+            "key": "x_f04",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 4"
+              },
+              "order": 104
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d008",
+            "kind": "field",
+            "key": "x_f08",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 9 renamed"
+              },
+              "order": 108
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d010",
+            "kind": "field",
+            "key": "x_f10",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 10"
+              },
+              "order": 110
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d011",
+            "kind": "field",
+            "key": "x_f11",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 11"
+              },
+              "order": 111
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-000000000402",
+            "kind": "page",
+            "key": "deal_list",
+            "rev": 1,
+            "base": {
+              "layer": "0190f100-0000-7000-8000-00000000a001",
+              "rev": 1
+            },
+            "body": {
+              "title": {
+                "en": "Our deals"
+              },
+              "params": [],
+              "vars": [],
+              "root": {
+                "id": "0190f100-0000-7000-8000-000000000611",
+                "type": "container",
+                "v": 1,
+                "settings": {
+                  "layout": "stack"
+                },
+                "children": [
+                  {
+                    "id": "0190f100-0000-7000-8000-000000000612",
+                    "type": "list",
+                    "v": 1,
+                    "settings": {
+                      "typeId": "0190f100-0000-7000-8000-000000000102",
+                      "columns": [
+                        "0190f100-0000-7000-8000-000000000202",
+                        "0190f100-0000-7000-8000-000000000203",
+                        "0190f100-0000-7000-8000-000000000204"
+                      ]
+                    },
+                    "on": {
+                      "rowClick": {
+                        "do": "openDrawer",
+                        "pageId": "0190f100-0000-7000-8000-000000000403",
+                        "params": {
+                          "id": {
+                            "field": "id"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "0190f100-0000-7000-8000-000000000613",
+                    "type": "button",
+                    "v": 1,
+                    "settings": {
+                      "label": {
+                        "en": "New deal"
+                      }
+                    },
+                    "on": {
+                      "click": {
+                        "do": "createRecord",
+                        "typeId": "0190f100-0000-7000-8000-000000000102",
+                        "values": {
+                          "0190f100-0000-7000-8000-000000000202": {
+                            "value": "New deal"
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d016",
+            "kind": "field",
+            "key": "x_f16",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 16"
+              },
+              "order": 116
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d017",
+            "kind": "field",
+            "key": "x_f17",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 18 renamed"
+              },
+              "order": 117
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d019",
+            "kind": "field",
+            "key": "x_f19",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 19"
+              },
+              "order": 119
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d020",
+            "kind": "field",
+            "key": "x_f20",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 20"
+              },
+              "order": 120
+            }
+          }
+        ]
+      }
+    },
+    {
+      "pins": [
+        {
+          "templateId": "0190f100-0000-7000-8000-00000000a001",
+          "version": 2
+        }
+      ],
+      "source": "rollback",
+      "doc": {
+        "schemaVersion": 1,
+        "objects": [
+          {
+            "id": "0190f100-0000-7000-8000-00000000d002",
+            "kind": "field",
+            "key": "x_f02",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 3 renamed"
+              },
+              "order": 102
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d004",
+            "kind": "field",
+            "key": "x_f04",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 4"
+              },
+              "order": 104
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d008",
+            "kind": "field",
+            "key": "x_f08",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 9 renamed"
+              },
+              "order": 108
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d010",
+            "kind": "field",
+            "key": "x_f10",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 10"
+              },
+              "order": 110
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d011",
+            "kind": "field",
+            "key": "x_f11",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 11"
+              },
+              "order": 111
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-000000000402",
+            "kind": "page",
+            "key": "deal_list",
+            "rev": 1,
+            "base": {
+              "layer": "0190f100-0000-7000-8000-00000000a001",
+              "rev": 1
+            },
+            "body": {
+              "title": {
+                "en": "Our deals"
+              },
+              "params": [],
+              "vars": [],
+              "root": {
+                "id": "0190f100-0000-7000-8000-000000000611",
+                "type": "container",
+                "v": 1,
+                "settings": {
+                  "layout": "stack"
+                },
+                "children": [
+                  {
+                    "id": "0190f100-0000-7000-8000-000000000612",
+                    "type": "list",
+                    "v": 1,
+                    "settings": {
+                      "typeId": "0190f100-0000-7000-8000-000000000102",
+                      "columns": [
+                        "0190f100-0000-7000-8000-000000000202",
+                        "0190f100-0000-7000-8000-000000000203",
+                        "0190f100-0000-7000-8000-000000000204"
+                      ]
+                    },
+                    "on": {
+                      "rowClick": {
+                        "do": "openDrawer",
+                        "pageId": "0190f100-0000-7000-8000-000000000403",
+                        "params": {
+                          "id": {
+                            "field": "id"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "0190f100-0000-7000-8000-000000000613",
+                    "type": "button",
+                    "v": 1,
+                    "settings": {
+                      "label": {
+                        "en": "New deal"
+                      }
+                    },
+                    "on": {
+                      "click": {
+                        "do": "createRecord",
+                        "typeId": "0190f100-0000-7000-8000-000000000102",
+                        "values": {
+                          "0190f100-0000-7000-8000-000000000202": {
+                            "value": "New deal"
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d016",
+            "kind": "field",
+            "key": "x_f16",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 16"
+              },
+              "order": 116
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d017",
+            "kind": "field",
+            "key": "x_f17",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 18 renamed"
+              },
+              "order": 117
+            }
+          }
+        ]
+      }
+    },
+    {
+      "pins": [
+        {
+          "templateId": "0190f100-0000-7000-8000-00000000a001",
+          "version": 2
+        }
+      ],
+      "source": "publish",
+      "doc": {
+        "schemaVersion": 1,
+        "objects": [
+          {
+            "id": "0190f100-0000-7000-8000-00000000d002",
+            "kind": "field",
+            "key": "x_f02",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 3 renamed"
+              },
+              "order": 102
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d004",
+            "kind": "field",
+            "key": "x_f04",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 4"
+              },
+              "order": 104
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d008",
+            "kind": "field",
+            "key": "x_f08",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 9 renamed"
+              },
+              "order": 108
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d010",
+            "kind": "field",
+            "key": "x_f10",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 10"
+              },
+              "order": 110
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d011",
+            "kind": "field",
+            "key": "x_f11",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 11"
+              },
+              "order": 111
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-000000000402",
+            "kind": "page",
+            "key": "deal_list",
+            "rev": 1,
+            "base": {
+              "layer": "0190f100-0000-7000-8000-00000000a001",
+              "rev": 1
+            },
+            "body": {
+              "title": {
+                "en": "Our deals"
+              },
+              "params": [],
+              "vars": [],
+              "root": {
+                "id": "0190f100-0000-7000-8000-000000000611",
+                "type": "container",
+                "v": 1,
+                "settings": {
+                  "layout": "stack"
+                },
+                "children": [
+                  {
+                    "id": "0190f100-0000-7000-8000-000000000612",
+                    "type": "list",
+                    "v": 1,
+                    "settings": {
+                      "typeId": "0190f100-0000-7000-8000-000000000102",
+                      "columns": [
+                        "0190f100-0000-7000-8000-000000000202",
+                        "0190f100-0000-7000-8000-000000000203",
+                        "0190f100-0000-7000-8000-000000000204"
+                      ]
+                    },
+                    "on": {
+                      "rowClick": {
+                        "do": "openDrawer",
+                        "pageId": "0190f100-0000-7000-8000-000000000403",
+                        "params": {
+                          "id": {
+                            "field": "id"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "0190f100-0000-7000-8000-000000000613",
+                    "type": "button",
+                    "v": 1,
+                    "settings": {
+                      "label": {
+                        "en": "New deal"
+                      }
+                    },
+                    "on": {
+                      "click": {
+                        "do": "createRecord",
+                        "typeId": "0190f100-0000-7000-8000-000000000102",
+                        "values": {
+                          "0190f100-0000-7000-8000-000000000202": {
+                            "value": "New deal"
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d016",
+            "kind": "field",
+            "key": "x_f16",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 16"
+              },
+              "order": 116
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d017",
+            "kind": "field",
+            "key": "x_f17",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 18 renamed"
+              },
+              "order": 117
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d022",
+            "kind": "field",
+            "key": "x_f22",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 22"
+              },
+              "order": 122
+            }
+          }
+        ]
+      }
+    },
+    {
+      "pins": [
+        {
+          "templateId": "0190f100-0000-7000-8000-00000000a001",
+          "version": 2
+        }
+      ],
+      "source": "publish",
+      "doc": {
+        "schemaVersion": 1,
+        "objects": [
+          {
+            "id": "0190f100-0000-7000-8000-00000000d002",
+            "kind": "field",
+            "key": "x_f02",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 3 renamed"
+              },
+              "order": 102
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d004",
+            "kind": "field",
+            "key": "x_f04",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 4"
+              },
+              "order": 104
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d008",
+            "kind": "field",
+            "key": "x_f08",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 9 renamed"
+              },
+              "order": 108
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d010",
+            "kind": "field",
+            "key": "x_f10",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 10"
+              },
+              "order": 110
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d011",
+            "kind": "field",
+            "key": "x_f11",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 11"
+              },
+              "order": 111
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-000000000402",
+            "kind": "page",
+            "key": "deal_list",
+            "rev": 1,
+            "base": {
+              "layer": "0190f100-0000-7000-8000-00000000a001",
+              "rev": 1
+            },
+            "body": {
+              "title": {
+                "en": "Our deals"
+              },
+              "params": [],
+              "vars": [],
+              "root": {
+                "id": "0190f100-0000-7000-8000-000000000611",
+                "type": "container",
+                "v": 1,
+                "settings": {
+                  "layout": "stack"
+                },
+                "children": [
+                  {
+                    "id": "0190f100-0000-7000-8000-000000000612",
+                    "type": "list",
+                    "v": 1,
+                    "settings": {
+                      "typeId": "0190f100-0000-7000-8000-000000000102",
+                      "columns": [
+                        "0190f100-0000-7000-8000-000000000202",
+                        "0190f100-0000-7000-8000-000000000203",
+                        "0190f100-0000-7000-8000-000000000204"
+                      ]
+                    },
+                    "on": {
+                      "rowClick": {
+                        "do": "openDrawer",
+                        "pageId": "0190f100-0000-7000-8000-000000000403",
+                        "params": {
+                          "id": {
+                            "field": "id"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "0190f100-0000-7000-8000-000000000613",
+                    "type": "button",
+                    "v": 1,
+                    "settings": {
+                      "label": {
+                        "en": "New deal"
+                      }
+                    },
+                    "on": {
+                      "click": {
+                        "do": "createRecord",
+                        "typeId": "0190f100-0000-7000-8000-000000000102",
+                        "values": {
+                          "0190f100-0000-7000-8000-000000000202": {
+                            "value": "New deal"
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d016",
+            "kind": "field",
+            "key": "x_f16",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 16"
+              },
+              "order": 116
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d017",
+            "kind": "field",
+            "key": "x_f17",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 18 renamed"
+              },
+              "order": 117
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d022",
+            "kind": "field",
+            "key": "x_f22",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 22"
+              },
+              "order": 122
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d023",
+            "kind": "field",
+            "key": "x_f23",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 23"
+              },
+              "order": 123
+            }
+          }
+        ]
+      }
+    },
+    {
+      "pins": [
+        {
+          "templateId": "0190f100-0000-7000-8000-00000000a001",
+          "version": 2
+        }
+      ],
+      "source": "publish",
+      "doc": {
+        "schemaVersion": 1,
+        "objects": [
+          {
+            "id": "0190f100-0000-7000-8000-00000000d002",
+            "kind": "field",
+            "key": "x_f02",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 3 renamed"
+              },
+              "order": 102
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d004",
+            "kind": "field",
+            "key": "x_f04",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 4"
+              },
+              "order": 104
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d008",
+            "kind": "field",
+            "key": "x_f08",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 9 renamed"
+              },
+              "order": 108
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d010",
+            "kind": "field",
+            "key": "x_f10",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 10"
+              },
+              "order": 110
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d011",
+            "kind": "field",
+            "key": "x_f11",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 11"
+              },
+              "order": 111
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-000000000402",
+            "kind": "page",
+            "key": "deal_list",
+            "rev": 1,
+            "base": {
+              "layer": "0190f100-0000-7000-8000-00000000a001",
+              "rev": 1
+            },
+            "body": {
+              "title": {
+                "en": "Our deals"
+              },
+              "params": [],
+              "vars": [],
+              "root": {
+                "id": "0190f100-0000-7000-8000-000000000611",
+                "type": "container",
+                "v": 1,
+                "settings": {
+                  "layout": "stack"
+                },
+                "children": [
+                  {
+                    "id": "0190f100-0000-7000-8000-000000000612",
+                    "type": "list",
+                    "v": 1,
+                    "settings": {
+                      "typeId": "0190f100-0000-7000-8000-000000000102",
+                      "columns": [
+                        "0190f100-0000-7000-8000-000000000202",
+                        "0190f100-0000-7000-8000-000000000203",
+                        "0190f100-0000-7000-8000-000000000204"
+                      ]
+                    },
+                    "on": {
+                      "rowClick": {
+                        "do": "openDrawer",
+                        "pageId": "0190f100-0000-7000-8000-000000000403",
+                        "params": {
+                          "id": {
+                            "field": "id"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "0190f100-0000-7000-8000-000000000613",
+                    "type": "button",
+                    "v": 1,
+                    "settings": {
+                      "label": {
+                        "en": "New deal"
+                      }
+                    },
+                    "on": {
+                      "click": {
+                        "do": "createRecord",
+                        "typeId": "0190f100-0000-7000-8000-000000000102",
+                        "values": {
+                          "0190f100-0000-7000-8000-000000000202": {
+                            "value": "New deal"
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d016",
+            "kind": "field",
+            "key": "x_f16",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 16"
+              },
+              "order": 116
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d017",
+            "kind": "field",
+            "key": "x_f17",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 18 renamed"
+              },
+              "order": 117
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d022",
+            "kind": "field",
+            "key": "x_f22",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 22"
+              },
+              "order": 122
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d023",
+            "kind": "field",
+            "key": "x_f23",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 24 renamed"
+              },
+              "order": 123
+            }
+          }
+        ]
+      }
+    },
+    {
+      "pins": [
+        {
+          "templateId": "0190f100-0000-7000-8000-00000000a001",
+          "version": 2
+        }
+      ],
+      "source": "publish",
+      "doc": {
+        "schemaVersion": 1,
+        "objects": [
+          {
+            "id": "0190f100-0000-7000-8000-00000000d002",
+            "kind": "field",
+            "key": "x_f02",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 3 renamed"
+              },
+              "order": 102
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d004",
+            "kind": "field",
+            "key": "x_f04",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 4"
+              },
+              "order": 104
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d008",
+            "kind": "field",
+            "key": "x_f08",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 9 renamed"
+              },
+              "order": 108
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d010",
+            "kind": "field",
+            "key": "x_f10",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 10"
+              },
+              "order": 110
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d011",
+            "kind": "field",
+            "key": "x_f11",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 11"
+              },
+              "order": 111
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-000000000402",
+            "kind": "page",
+            "key": "deal_list",
+            "rev": 1,
+            "base": {
+              "layer": "0190f100-0000-7000-8000-00000000a001",
+              "rev": 1
+            },
+            "body": {
+              "title": {
+                "en": "Our deals"
+              },
+              "params": [],
+              "vars": [],
+              "root": {
+                "id": "0190f100-0000-7000-8000-000000000611",
+                "type": "container",
+                "v": 1,
+                "settings": {
+                  "layout": "stack"
+                },
+                "children": [
+                  {
+                    "id": "0190f100-0000-7000-8000-000000000612",
+                    "type": "list",
+                    "v": 1,
+                    "settings": {
+                      "typeId": "0190f100-0000-7000-8000-000000000102",
+                      "columns": [
+                        "0190f100-0000-7000-8000-000000000202",
+                        "0190f100-0000-7000-8000-000000000203",
+                        "0190f100-0000-7000-8000-000000000204"
+                      ]
+                    },
+                    "on": {
+                      "rowClick": {
+                        "do": "openDrawer",
+                        "pageId": "0190f100-0000-7000-8000-000000000403",
+                        "params": {
+                          "id": {
+                            "field": "id"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "0190f100-0000-7000-8000-000000000613",
+                    "type": "button",
+                    "v": 1,
+                    "settings": {
+                      "label": {
+                        "en": "New deal"
+                      }
+                    },
+                    "on": {
+                      "click": {
+                        "do": "createRecord",
+                        "typeId": "0190f100-0000-7000-8000-000000000102",
+                        "values": {
+                          "0190f100-0000-7000-8000-000000000202": {
+                            "value": "New deal"
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d016",
+            "kind": "field",
+            "key": "x_f16",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 16"
+              },
+              "order": 116
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d017",
+            "kind": "field",
+            "key": "x_f17",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 18 renamed"
+              },
+              "order": 117
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d022",
+            "kind": "field",
+            "key": "x_f22",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 22"
+              },
+              "order": 122
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d023",
+            "kind": "field",
+            "key": "x_f23",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 24 renamed"
+              },
+              "order": 123
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d025",
+            "kind": "field",
+            "key": "x_f25",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 25"
+              },
+              "order": 125
+            }
+          }
+        ]
+      }
+    },
+    {
+      "pins": [
+        {
+          "templateId": "0190f100-0000-7000-8000-00000000a001",
+          "version": 2
+        }
+      ],
+      "source": "publish",
+      "doc": {
+        "schemaVersion": 1,
+        "objects": [
+          {
+            "id": "0190f100-0000-7000-8000-00000000d002",
+            "kind": "field",
+            "key": "x_f02",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 3 renamed"
+              },
+              "order": 102
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d004",
+            "kind": "field",
+            "key": "x_f04",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 4"
+              },
+              "order": 104
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d008",
+            "kind": "field",
+            "key": "x_f08",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 9 renamed"
+              },
+              "order": 108
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d010",
+            "kind": "field",
+            "key": "x_f10",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 10"
+              },
+              "order": 110
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d011",
+            "kind": "field",
+            "key": "x_f11",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 11"
+              },
+              "order": 111
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-000000000402",
+            "kind": "page",
+            "key": "deal_list",
+            "rev": 1,
+            "base": {
+              "layer": "0190f100-0000-7000-8000-00000000a001",
+              "rev": 1
+            },
+            "body": {
+              "title": {
+                "en": "Our deals"
+              },
+              "params": [],
+              "vars": [],
+              "root": {
+                "id": "0190f100-0000-7000-8000-000000000611",
+                "type": "container",
+                "v": 1,
+                "settings": {
+                  "layout": "stack"
+                },
+                "children": [
+                  {
+                    "id": "0190f100-0000-7000-8000-000000000612",
+                    "type": "list",
+                    "v": 1,
+                    "settings": {
+                      "typeId": "0190f100-0000-7000-8000-000000000102",
+                      "columns": [
+                        "0190f100-0000-7000-8000-000000000202",
+                        "0190f100-0000-7000-8000-000000000203",
+                        "0190f100-0000-7000-8000-000000000204"
+                      ]
+                    },
+                    "on": {
+                      "rowClick": {
+                        "do": "openDrawer",
+                        "pageId": "0190f100-0000-7000-8000-000000000403",
+                        "params": {
+                          "id": {
+                            "field": "id"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "0190f100-0000-7000-8000-000000000613",
+                    "type": "button",
+                    "v": 1,
+                    "settings": {
+                      "label": {
+                        "en": "New deal"
+                      }
+                    },
+                    "on": {
+                      "click": {
+                        "do": "createRecord",
+                        "typeId": "0190f100-0000-7000-8000-000000000102",
+                        "values": {
+                          "0190f100-0000-7000-8000-000000000202": {
+                            "value": "New deal"
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d016",
+            "kind": "field",
+            "key": "x_f16",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 16"
+              },
+              "order": 116
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d017",
+            "kind": "field",
+            "key": "x_f17",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 18 renamed"
+              },
+              "order": 117
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d022",
+            "kind": "field",
+            "key": "x_f22",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 22"
+              },
+              "order": 122
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d023",
+            "kind": "field",
+            "key": "x_f23",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 24 renamed"
+              },
+              "order": 123
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d025",
+            "kind": "field",
+            "key": "x_f25",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 25"
+              },
+              "order": 125
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d026",
+            "kind": "field",
+            "key": "x_f26",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 26"
+              },
+              "order": 126
+            }
+          }
+        ]
+      }
+    },
+    {
+      "pins": [
+        {
+          "templateId": "0190f100-0000-7000-8000-00000000a001",
+          "version": 2
+        }
+      ],
+      "source": "publish",
+      "doc": {
+        "schemaVersion": 1,
+        "objects": [
+          {
+            "id": "0190f100-0000-7000-8000-00000000d002",
+            "kind": "field",
+            "key": "x_f02",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 3 renamed"
+              },
+              "order": 102
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d004",
+            "kind": "field",
+            "key": "x_f04",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 4"
+              },
+              "order": 104
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d008",
+            "kind": "field",
+            "key": "x_f08",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 9 renamed"
+              },
+              "order": 108
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d010",
+            "kind": "field",
+            "key": "x_f10",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 10"
+              },
+              "order": 110
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d011",
+            "kind": "field",
+            "key": "x_f11",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 11"
+              },
+              "order": 111
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-000000000402",
+            "kind": "page",
+            "key": "deal_list",
+            "rev": 1,
+            "base": {
+              "layer": "0190f100-0000-7000-8000-00000000a001",
+              "rev": 1
+            },
+            "body": {
+              "title": {
+                "en": "Our deals"
+              },
+              "params": [],
+              "vars": [],
+              "root": {
+                "id": "0190f100-0000-7000-8000-000000000611",
+                "type": "container",
+                "v": 1,
+                "settings": {
+                  "layout": "stack"
+                },
+                "children": [
+                  {
+                    "id": "0190f100-0000-7000-8000-000000000612",
+                    "type": "list",
+                    "v": 1,
+                    "settings": {
+                      "typeId": "0190f100-0000-7000-8000-000000000102",
+                      "columns": [
+                        "0190f100-0000-7000-8000-000000000202",
+                        "0190f100-0000-7000-8000-000000000203",
+                        "0190f100-0000-7000-8000-000000000204"
+                      ]
+                    },
+                    "on": {
+                      "rowClick": {
+                        "do": "openDrawer",
+                        "pageId": "0190f100-0000-7000-8000-000000000403",
+                        "params": {
+                          "id": {
+                            "field": "id"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "0190f100-0000-7000-8000-000000000613",
+                    "type": "button",
+                    "v": 1,
+                    "settings": {
+                      "label": {
+                        "en": "New deal"
+                      }
+                    },
+                    "on": {
+                      "click": {
+                        "do": "createRecord",
+                        "typeId": "0190f100-0000-7000-8000-000000000102",
+                        "values": {
+                          "0190f100-0000-7000-8000-000000000202": {
+                            "value": "New deal"
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d016",
+            "kind": "field",
+            "key": "x_f16",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 16"
+              },
+              "order": 116
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d017",
+            "kind": "field",
+            "key": "x_f17",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 18 renamed"
+              },
+              "order": 117
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d022",
+            "kind": "field",
+            "key": "x_f22",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 22"
+              },
+              "order": 122
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d023",
+            "kind": "field",
+            "key": "x_f23",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 24 renamed"
+              },
+              "order": 123
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d025",
+            "kind": "field",
+            "key": "x_f25",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 25"
+              },
+              "order": 125
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d026",
+            "kind": "field",
+            "key": "x_f26",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 27 renamed"
+              },
+              "order": 126
+            }
+          }
+        ]
+      }
+    },
+    {
+      "pins": [
+        {
+          "templateId": "0190f100-0000-7000-8000-00000000a001",
+          "version": 2
+        }
+      ],
+      "source": "rollback",
+      "doc": {
+        "schemaVersion": 1,
+        "objects": [
+          {
+            "id": "0190f100-0000-7000-8000-00000000d002",
+            "kind": "field",
+            "key": "x_f02",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 3 renamed"
+              },
+              "order": 102
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d004",
+            "kind": "field",
+            "key": "x_f04",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 4"
+              },
+              "order": 104
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d008",
+            "kind": "field",
+            "key": "x_f08",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 9 renamed"
+              },
+              "order": 108
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d010",
+            "kind": "field",
+            "key": "x_f10",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 10"
+              },
+              "order": 110
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d011",
+            "kind": "field",
+            "key": "x_f11",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 11"
+              },
+              "order": 111
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-000000000402",
+            "kind": "page",
+            "key": "deal_list",
+            "rev": 1,
+            "base": {
+              "layer": "0190f100-0000-7000-8000-00000000a001",
+              "rev": 1
+            },
+            "body": {
+              "title": {
+                "en": "Our deals"
+              },
+              "params": [],
+              "vars": [],
+              "root": {
+                "id": "0190f100-0000-7000-8000-000000000611",
+                "type": "container",
+                "v": 1,
+                "settings": {
+                  "layout": "stack"
+                },
+                "children": [
+                  {
+                    "id": "0190f100-0000-7000-8000-000000000612",
+                    "type": "list",
+                    "v": 1,
+                    "settings": {
+                      "typeId": "0190f100-0000-7000-8000-000000000102",
+                      "columns": [
+                        "0190f100-0000-7000-8000-000000000202",
+                        "0190f100-0000-7000-8000-000000000203",
+                        "0190f100-0000-7000-8000-000000000204"
+                      ]
+                    },
+                    "on": {
+                      "rowClick": {
+                        "do": "openDrawer",
+                        "pageId": "0190f100-0000-7000-8000-000000000403",
+                        "params": {
+                          "id": {
+                            "field": "id"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "0190f100-0000-7000-8000-000000000613",
+                    "type": "button",
+                    "v": 1,
+                    "settings": {
+                      "label": {
+                        "en": "New deal"
+                      }
+                    },
+                    "on": {
+                      "click": {
+                        "do": "createRecord",
+                        "typeId": "0190f100-0000-7000-8000-000000000102",
+                        "values": {
+                          "0190f100-0000-7000-8000-000000000202": {
+                            "value": "New deal"
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d016",
+            "kind": "field",
+            "key": "x_f16",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 16"
+              },
+              "order": 116
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d017",
+            "kind": "field",
+            "key": "x_f17",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 18 renamed"
+              },
+              "order": 117
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d022",
+            "kind": "field",
+            "key": "x_f22",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 22"
+              },
+              "order": 122
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d023",
+            "kind": "field",
+            "key": "x_f23",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 24 renamed"
+              },
+              "order": 123
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d025",
+            "kind": "field",
+            "key": "x_f25",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 25"
+              },
+              "order": 125
+            }
+          }
+        ]
+      }
+    },
+    {
+      "pins": [
+        {
+          "templateId": "0190f100-0000-7000-8000-00000000a001",
+          "version": 2
+        }
+      ],
+      "source": "publish",
+      "doc": {
+        "schemaVersion": 1,
+        "objects": [
+          {
+            "id": "0190f100-0000-7000-8000-00000000d002",
+            "kind": "field",
+            "key": "x_f02",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 3 renamed"
+              },
+              "order": 102
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d004",
+            "kind": "field",
+            "key": "x_f04",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 4"
+              },
+              "order": 104
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d008",
+            "kind": "field",
+            "key": "x_f08",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 9 renamed"
+              },
+              "order": 108
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d010",
+            "kind": "field",
+            "key": "x_f10",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 10"
+              },
+              "order": 110
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d011",
+            "kind": "field",
+            "key": "x_f11",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 11"
+              },
+              "order": 111
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-000000000402",
+            "kind": "page",
+            "key": "deal_list",
+            "rev": 1,
+            "base": {
+              "layer": "0190f100-0000-7000-8000-00000000a001",
+              "rev": 1
+            },
+            "body": {
+              "title": {
+                "en": "Our deals"
+              },
+              "params": [],
+              "vars": [],
+              "root": {
+                "id": "0190f100-0000-7000-8000-000000000611",
+                "type": "container",
+                "v": 1,
+                "settings": {
+                  "layout": "stack"
+                },
+                "children": [
+                  {
+                    "id": "0190f100-0000-7000-8000-000000000612",
+                    "type": "list",
+                    "v": 1,
+                    "settings": {
+                      "typeId": "0190f100-0000-7000-8000-000000000102",
+                      "columns": [
+                        "0190f100-0000-7000-8000-000000000202",
+                        "0190f100-0000-7000-8000-000000000203",
+                        "0190f100-0000-7000-8000-000000000204"
+                      ]
+                    },
+                    "on": {
+                      "rowClick": {
+                        "do": "openDrawer",
+                        "pageId": "0190f100-0000-7000-8000-000000000403",
+                        "params": {
+                          "id": {
+                            "field": "id"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "0190f100-0000-7000-8000-000000000613",
+                    "type": "button",
+                    "v": 1,
+                    "settings": {
+                      "label": {
+                        "en": "New deal"
+                      }
+                    },
+                    "on": {
+                      "click": {
+                        "do": "createRecord",
+                        "typeId": "0190f100-0000-7000-8000-000000000102",
+                        "values": {
+                          "0190f100-0000-7000-8000-000000000202": {
+                            "value": "New deal"
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d016",
+            "kind": "field",
+            "key": "x_f16",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 16"
+              },
+              "order": 116
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d017",
+            "kind": "field",
+            "key": "x_f17",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 18 renamed"
+              },
+              "order": 117
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d022",
+            "kind": "field",
+            "key": "x_f22",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 22"
+              },
+              "order": 122
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d023",
+            "kind": "field",
+            "key": "x_f23",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 24 renamed"
+              },
+              "order": 123
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d025",
+            "kind": "field",
+            "key": "x_f25",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 25"
+              },
+              "order": 125
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d029",
+            "kind": "field",
+            "key": "x_f29",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 29"
+              },
+              "order": 129
+            }
+          }
+        ]
+      }
+    },
+    {
+      "pins": [
+        {
+          "templateId": "0190f100-0000-7000-8000-00000000a001",
+          "version": 2
+        }
+      ],
+      "source": "publish",
+      "doc": {
+        "schemaVersion": 1,
+        "objects": [
+          {
+            "id": "0190f100-0000-7000-8000-00000000d002",
+            "kind": "field",
+            "key": "x_f02",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 3 renamed"
+              },
+              "order": 102
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d004",
+            "kind": "field",
+            "key": "x_f04",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 4"
+              },
+              "order": 104
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d008",
+            "kind": "field",
+            "key": "x_f08",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 9 renamed"
+              },
+              "order": 108
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d010",
+            "kind": "field",
+            "key": "x_f10",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 10"
+              },
+              "order": 110
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d011",
+            "kind": "field",
+            "key": "x_f11",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 11"
+              },
+              "order": 111
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-000000000402",
+            "kind": "page",
+            "key": "deal_list",
+            "rev": 1,
+            "base": {
+              "layer": "0190f100-0000-7000-8000-00000000a001",
+              "rev": 1
+            },
+            "body": {
+              "title": {
+                "en": "Our deals"
+              },
+              "params": [],
+              "vars": [],
+              "root": {
+                "id": "0190f100-0000-7000-8000-000000000611",
+                "type": "container",
+                "v": 1,
+                "settings": {
+                  "layout": "stack"
+                },
+                "children": [
+                  {
+                    "id": "0190f100-0000-7000-8000-000000000612",
+                    "type": "list",
+                    "v": 1,
+                    "settings": {
+                      "typeId": "0190f100-0000-7000-8000-000000000102",
+                      "columns": [
+                        "0190f100-0000-7000-8000-000000000202",
+                        "0190f100-0000-7000-8000-000000000203",
+                        "0190f100-0000-7000-8000-000000000204"
+                      ]
+                    },
+                    "on": {
+                      "rowClick": {
+                        "do": "openDrawer",
+                        "pageId": "0190f100-0000-7000-8000-000000000403",
+                        "params": {
+                          "id": {
+                            "field": "id"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "0190f100-0000-7000-8000-000000000613",
+                    "type": "button",
+                    "v": 1,
+                    "settings": {
+                      "label": {
+                        "en": "New deal"
+                      }
+                    },
+                    "on": {
+                      "click": {
+                        "do": "createRecord",
+                        "typeId": "0190f100-0000-7000-8000-000000000102",
+                        "values": {
+                          "0190f100-0000-7000-8000-000000000202": {
+                            "value": "New deal"
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d016",
+            "kind": "field",
+            "key": "x_f16",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 16"
+              },
+              "order": 116
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d017",
+            "kind": "field",
+            "key": "x_f17",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 18 renamed"
+              },
+              "order": 117
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d022",
+            "kind": "field",
+            "key": "x_f22",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 22"
+              },
+              "order": 122
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d023",
+            "kind": "field",
+            "key": "x_f23",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 24 renamed"
+              },
+              "order": 123
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d025",
+            "kind": "field",
+            "key": "x_f25",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 25"
+              },
+              "order": 125
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-00000000d029",
+            "kind": "field",
+            "key": "x_f29",
+            "rev": 2,
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Field 30 renamed"
+              },
+              "order": 129
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

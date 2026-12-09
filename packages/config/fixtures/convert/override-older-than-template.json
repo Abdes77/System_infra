@@ -1,0 +1,178 @@
+{
+  "about": "An override of the page deal_list written against rev 1; after the upgrade to version 2 the template object is rev 2 and the override keeps base.rev 1.",
+  "on": ["crm-template-v1.json", "crm-template-v2.json"],
+  "versions": [
+    {
+      "pins": [
+        {
+          "templateId": "0190f100-0000-7000-8000-00000000a001",
+          "version": 1
+        }
+      ],
+      "source": "provision",
+      "doc": {
+        "schemaVersion": 1,
+        "objects": [
+          {
+            "id": "0190f100-0000-7000-8000-000000000402",
+            "kind": "page",
+            "key": "deal_list",
+            "rev": 1,
+            "base": {
+              "layer": "0190f100-0000-7000-8000-00000000a001",
+              "rev": 1
+            },
+            "body": {
+              "title": {
+                "en": "Our deals"
+              },
+              "params": [],
+              "vars": [],
+              "root": {
+                "id": "0190f100-0000-7000-8000-000000000611",
+                "type": "container",
+                "v": 1,
+                "settings": {
+                  "layout": "stack"
+                },
+                "children": [
+                  {
+                    "id": "0190f100-0000-7000-8000-000000000612",
+                    "type": "list",
+                    "v": 1,
+                    "settings": {
+                      "typeId": "0190f100-0000-7000-8000-000000000102",
+                      "columns": [
+                        "0190f100-0000-7000-8000-000000000202",
+                        "0190f100-0000-7000-8000-000000000203",
+                        "0190f100-0000-7000-8000-000000000204"
+                      ]
+                    },
+                    "on": {
+                      "rowClick": {
+                        "do": "openDrawer",
+                        "pageId": "0190f100-0000-7000-8000-000000000403",
+                        "params": {
+                          "id": {
+                            "field": "id"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "0190f100-0000-7000-8000-000000000613",
+                    "type": "button",
+                    "v": 1,
+                    "settings": {
+                      "label": {
+                        "en": "New deal"
+                      }
+                    },
+                    "on": {
+                      "click": {
+                        "do": "createRecord",
+                        "typeId": "0190f100-0000-7000-8000-000000000102",
+                        "values": {
+                          "0190f100-0000-7000-8000-000000000202": {
+                            "value": "New deal"
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "pins": [
+        {
+          "templateId": "0190f100-0000-7000-8000-00000000a001",
+          "version": 2
+        }
+      ],
+      "source": "upgrade",
+      "doc": {
+        "schemaVersion": 1,
+        "objects": [
+          {
+            "id": "0190f100-0000-7000-8000-000000000402",
+            "kind": "page",
+            "key": "deal_list",
+            "rev": 1,
+            "base": {
+              "layer": "0190f100-0000-7000-8000-00000000a001",
+              "rev": 1
+            },
+            "body": {
+              "title": {
+                "en": "Our deals"
+              },
+              "params": [],
+              "vars": [],
+              "root": {
+                "id": "0190f100-0000-7000-8000-000000000611",
+                "type": "container",
+                "v": 1,
+                "settings": {
+                  "layout": "stack"
+                },
+                "children": [
+                  {
+                    "id": "0190f100-0000-7000-8000-000000000612",
+                    "type": "list",
+                    "v": 1,
+                    "settings": {
+                      "typeId": "0190f100-0000-7000-8000-000000000102",
+                      "columns": [
+                        "0190f100-0000-7000-8000-000000000202",
+                        "0190f100-0000-7000-8000-000000000203",
+                        "0190f100-0000-7000-8000-000000000204"
+                      ]
+                    },
+                    "on": {
+                      "rowClick": {
+                        "do": "openDrawer",
+                        "pageId": "0190f100-0000-7000-8000-000000000403",
+                        "params": {
+                          "id": {
+                            "field": "id"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "0190f100-0000-7000-8000-000000000613",
+                    "type": "button",
+                    "v": 1,
+                    "settings": {
+                      "label": {
+                        "en": "New deal"
+                      }
+                    },
+                    "on": {
+                      "click": {
+                        "do": "createRecord",
+                        "typeId": "0190f100-0000-7000-8000-000000000102",
+                        "values": {
+                          "0190f100-0000-7000-8000-000000000202": {
+                            "value": "New deal"
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

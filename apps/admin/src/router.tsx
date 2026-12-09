@@ -1,6 +1,6 @@
 // Routes of the admin app: `/login`, then the authenticated layout with `/` (to the tenants list),
 // `/tenants`, `/tenants/<id>`, `/templates`, `/templates/<id>`, `/templates/<id>/edit`, `/upgrades`, `/connectors`,
-// `/operations`, `/credits`, `/credits/<month>`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`.
+// `/operations`, `/credits`, `/credits/<month>`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`, and `/upgrades/review`.
 import { createRootRoute, createRoute, createRouter, redirect } from '@tanstack/react-router';
 import { errorCode, meQuery, queryClient } from './api';
 import { ConnectorsPage } from './routes/connectors';
@@ -11,6 +11,7 @@ import { TemplatePage } from './routes/templates/detail';
 import { EditPage } from './routes/templates/edit';
 import { LibraryPage } from './routes/templates/library';
 import { UpgradesPage } from './routes/upgrades/page';
+import { ReviewPage } from './routes/upgrades/review';
 import { LoginPage } from './views/login';
 import { NotFound } from './views/not-found';
 import { Root } from './views/root';
@@ -106,6 +107,20 @@ const upgradesRoute = createRoute({
   component: UpgradesPage,
 });
 
+const upgradeReviewRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/upgrades/review',
+  validateSearch: (search: Record<string, unknown>) => ({
+    tenantId: typeof search.tenantId === 'string' ? search.tenantId : '',
+    templateId: typeof search.templateId === 'string' ? search.templateId : '',
+    version: Number.isInteger(Number(search.version)) ? Number(search.version) : 0,
+  }),
+  component: function UpgradeReview() {
+    const { tenantId, templateId, version } = upgradeReviewRoute.useSearch();
+    return <ReviewPage tenantId={tenantId} templateId={templateId} version={version} />;
+  },
+});
+
 const connectorsRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/connectors',
@@ -170,6 +185,7 @@ export const router = createRouter({
       templateRoute,
       templateEditRoute,
       upgradesRoute,
+      upgradeReviewRoute,
       connectorsRoute,
       operationsRoute,
       creditsRoute,

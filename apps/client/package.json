@@ -19,6 +19,7 @@
     "@erp/builder": "workspace:*",
     "@erp/db": "workspace:*",
     "@erp/i18n": "workspace:*",
+    "@erp/permissions": "workspace:*",
     "@erp/runtime": "workspace:*",
     "@erp/server": "workspace:*",
     "@erp/ui": "workspace:*",

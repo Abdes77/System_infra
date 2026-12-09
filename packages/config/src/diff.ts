@@ -1,6 +1,7 @@
 // The change list of a template upgrade (docs/contracts/configuration.md §10.1 to §10.6, R17).
 // Pure and browser-safe: what staff see before an upgrade, the tenant document after it and the
-// open draft rebased onto it.
+// open draft rebased onto it. A patch override whose template object changes is merged unit by
+// unit (`rebasePatch`, design part 4, 3.4); staff's choices decide otherwise per unit.
 import {
   type ChangeItem,
   CONFIG_SCHEMA_VERSION,
@@ -13,16 +14,20 @@ import {
   type ConfigStack,
   type KeptReason,
   type LiveObject,
+  type MergeUnit,
   OBJECT_KINDS,
+  type PatchEntry,
   type Pin,
+  type UpgradeChoices,
   type UpgradeCurrent,
   type UpgradePlan,
 } from './contract.ts';
 import { parseConfigDoc } from './format/document.ts';
-import { byCodeUnit, IssueList } from './format/issues.ts';
+import { byCodeUnit, IssueList, isPatchEntry, isPlain } from './format/issues.ts';
 import { referencedIds } from './format/refs.ts';
-import { changeIssues, stackIssues } from './format/stack.ts';
-import { rebaseDraft, same } from './ops.ts';
+import { changeIssues, patchedObject, stackIssues } from './format/stack.ts';
+import { type MergeChoices, rebasePatch } from './merge.ts';
+import { liveBelow, rebaseDraft, same } from './ops.ts';
 
 function refuse(code: ConfigIssueCode): never {
   throw new ConfigFormatError([{ path: 'target', code }]);
@@ -85,16 +90,118 @@ const kindRank = (kind: string): number => OBJECT_KINDS.indexOf(kind as ChangeIt
 const itemOrder = (a: ChangeItem, b: ChangeItem): number =>
   kindRank(a.kind) - kindRank(b.kind) || byCodeUnit(a.key, b.key) || byCodeUnit(a.id, b.id);
 
+type Below = Map<string, { object: LiveObject; layer: string }>;
+
+const refuseChoices = (): ConfigFormatError =>
+  new ConfigFormatError([{ path: 'choices', code: 'invalid_shape' }]);
+
+/** What the upgrade does to one patch entry of the tenant's published document (§10.2, 3.4). */
+type Rewrite =
+  /** Row 4: rebased onto the new version; `entry` null when the patch became null. */
+  | { as: 'merged'; units: MergeUnit[]; entry: PatchEntry | null }
+  /** Row 6: the object is gone below; the entry holds the body the patch made. */
+  | { as: 'orphan'; entry: LiveObject };
+
+/**
+ * Design part 4, 3.4: one patch entry whose object below changes from the old pins to the new.
+ * Null when nothing changes for it: the object below is the same, or the patch did not apply at
+ * the old pins (`stale_patch`, §3.2), which says nothing to rebase, so it is kept as it is.
+ */
+function rewritePatch(
+  entry: PatchEntry,
+  was: Below,
+  now: Below,
+  choices: MergeChoices | undefined,
+): Rewrite | null {
+  const { id, kind, key, rev } = entry;
+  const c = was.get(id);
+  const t = now.get(id);
+  if (c && t && c.layer === t.layer && same(c.object, t.object)) return null;
+  const made = patchedObject(entry, c?.object);
+  if (!c || !made) return null;
+  if (!t || t.object.kind !== kind) return { as: 'orphan', entry: made };
+  const { patch, units } = rebasePatch(kind, c.object.body, t.object.body, entry.patch, choices);
+  return {
+    as: 'merged',
+    units,
+    entry:
+      patch === null
+        ? null
+        : { id, kind, key, rev: rev + 1, base: { layer: t.layer, rev: t.object.rev }, patch },
+  };
+}
+
+/**
+ * §10.5 with new pins (design part 4, 3.4 "A draft"): the draft after the upgrade, as the store
+ * holds it. `rebased` is `rebaseDraft(oldBase, newBase, draft)`; each patch entry the draft
+ * touched (it differs from the entry of `oldBase`) is then rewritten by `rebasePatch`, without
+ * choices, from the object below at `from` to the object below at `to`: `base` names the object
+ * at `to`, `rev` stays the draft's, a patch that becomes null leaves no entry. When `to` no
+ * longer has the object (or has another kind there), the entry becomes the whole body it made at
+ * `from`, an orphan (§3.3). A patch entry that did not apply at `from` (`stale_patch`) is kept as
+ * it is. The object store calls it when it moves an open draft onto new pins, so the plan and
+ * the store agree.
+ */
+export function rebaseDraftPatches(
+  oldBase: ConfigDoc,
+  draft: ConfigDoc,
+  rebased: ConfigDoc,
+  from: readonly ConfigLayer[],
+  to: readonly ConfigLayer[],
+): ConfigDoc {
+  const before = byId(oldBase);
+  const out = byId(rebased);
+  const [c, t] = [liveBelow(from), liveBelow(to)];
+  for (const stored of draft.objects as (ConfigObject | PatchEntry)[]) {
+    if (!isPatchEntry(stored) || same(stored, before.get(stored.id) ?? null)) continue;
+    const { id, kind, key, rev } = stored;
+    const was = c.get(id);
+    const made = patchedObject(stored, was?.object);
+    // A patch that did not apply at the old pins says nothing to rebase: kept as it is.
+    if (!was || !made) continue;
+    const now = t.get(id);
+    if (!now || now.object.kind !== kind) {
+      out.set(id, made);
+      continue;
+    }
+    if (now.layer === was.layer && same(now.object, was.object)) continue;
+    const { patch } = rebasePatch(kind, was.object.body, now.object.body, stored.patch);
+    if (patch === null) out.delete(id);
+    else {
+      const entry: PatchEntry = {
+        id,
+        kind,
+        key,
+        rev,
+        base: { layer: now.layer, rev: now.object.rev },
+        patch,
+      };
+      out.set(id, entry as unknown as ConfigObject);
+    }
+  }
+  return {
+    schemaVersion: CONFIG_SCHEMA_VERSION,
+    objects: [...out.values()].sort((a, b) => byCodeUnit(a.id, b.id)),
+  };
+}
+
 /**
  * configuration.md §10.1: the plan of upgrading the tenant's pin of `target.templateId` to
  * `target`. Throws `ConfigFormatError` for a template that is not pinned, a version that is not
- * newer, or a document that does not parse.
+ * newer, or a document that does not parse; and `{ path: 'choices', code: 'invalid_shape' }` for
+ * `choices` that are no object of objects, that name an object that is no `merged` item of this
+ * plan, or a unit choice `rebasePatch` refuses. Without choices nothing a tenant changed is lost.
  */
-export function planUpgrade(current: UpgradeCurrent, target: ConfigLayer): UpgradePlan {
+export function planUpgrade(
+  current: UpgradeCurrent,
+  target: ConfigLayer,
+  choices?: UpgradeChoices,
+): UpgradePlan {
   const at = current.layers.findIndex((layer) => layer.templateId === target.templateId);
   const pinned = current.layers[at];
   if (!pinned) refuse('not_pinned');
   if (!(target.version > pinned.version)) refuse('not_newer');
+  if (choices !== undefined && !isPlain(choices)) throw refuseChoices();
   const from = pinOf(pinned);
   const to = pinOf(target);
   const layers = current.layers.map((layer, i) => (i === at ? target : layer));
@@ -104,7 +211,28 @@ export function planUpgrade(current: UpgradeCurrent, target: ConfigLayer): Upgra
   const published = parseConfigDoc(current.doc);
   const entries = byId(published);
   const hasDraft = current.draft !== undefined && current.draft !== null;
-  const draftEntries = hasDraft ? byId(parseConfigDoc(current.draft)) : null;
+  const storedDraft = hasDraft ? parseConfigDoc(current.draft) : null;
+  const draftEntries = storedDraft ? byId(storedDraft) : null;
+
+  // 3.4: each patch entry whose object below changes is merged (row 4) or made an orphan (row 6).
+  const [was, now] = [liveBelow(current.layers), liveBelow(layers)];
+  const rewrites = new Map<string, Rewrite>();
+  for (const entry of published.objects as (ConfigObject | PatchEntry)[]) {
+    if (!isPatchEntry(entry)) continue;
+    const mine = choices && Object.hasOwn(choices, entry.id) ? choices[entry.id] : undefined;
+    const rewrite = rewritePatch(entry, was, now, mine);
+    if (rewrite) rewrites.set(entry.id, rewrite);
+  }
+  for (const id of Object.keys(choices ?? {})) {
+    if (rewrites.get(id)?.as !== 'merged') throw refuseChoices();
+  }
+  const rewritten: ConfigObject[] = [];
+  for (const entry of published.objects) {
+    const rewrite = rewrites.get(entry.id);
+    const out = rewrite ? rewrite.entry : entry;
+    if (out) rewritten.push(out as ConfigObject);
+  }
+  const ownEntries = byId({ schemaVersion: CONFIG_SCHEMA_VERSION, objects: rewritten });
 
   // §3.4: a template document holds only own objects, so every entry is live.
   const live = (o: ConfigObject | undefined): LiveObject | undefined =>
@@ -114,8 +242,18 @@ export function planUpgrade(current: UpgradeCurrent, target: ConfigLayer): Upgra
     const c = live(entry);
     if (c && !after.has(id) && !entries.has(id)) candidates.set(id, c);
   }
-  const held = (id: string): boolean => live(entries.get(id)) !== undefined && !after.has(id);
-  const needed = neededIds(candidates, published, held);
+  // §10.3: what the tenant's entries name after the upgrade; a patch entry names what the object
+  // it makes on the new layers names.
+  const named: ConfigDoc = {
+    schemaVersion: CONFIG_SCHEMA_VERSION,
+    objects: rewritten.map((entry) => {
+      const stored = entry as ConfigObject | PatchEntry;
+      if (!isPatchEntry(stored)) return entry;
+      return patchedObject(stored, now.get(stored.id)?.object) ?? entry;
+    }),
+  };
+  const held = (id: string): boolean => live(ownEntries.get(id)) !== undefined && !after.has(id);
+  const needed = neededIds(candidates, named, held);
 
   const items: ChangeItem[] = [];
   const ids = new Set([...before.keys(), ...after.keys()]);
@@ -124,9 +262,12 @@ export function planUpgrade(current: UpgradeCurrent, target: ConfigLayer): Upgra
     const t = live(after.get(id));
     if (same(c, t)) continue;
     const e = entries.get(id);
+    const rewrite = rewrites.get(id);
     let change: ChangeItem['change'];
     let reason: KeptReason | undefined;
-    if (t) {
+    if (rewrite?.as === 'merged') {
+      change = 'merged';
+    } else if (t) {
       if (e === undefined) change = c ? 'changed' : 'added';
       else [change, reason] = ['kept', e.removed === true ? 'hidden' : 'overridden'];
     } else if (e === undefined) {
@@ -147,11 +288,13 @@ export function planUpgrade(current: UpgradeCurrent, target: ConfigLayer): Upgra
       if (d !== undefined && (e === undefined || !same(d, e))) item.draft = 'kept';
       else if (e !== undefined && d === undefined) item.draft = 'restored';
     }
+    if (rewrite?.as === 'merged') item.units = rewrite.units;
     items.push(item);
   }
   items.sort(itemOrder);
 
-  // §10.3, §10.4: the published document plus the adopted entries, in ascending order of id.
+  // §10.3, §10.4: the published document with its patches rebased, plus the adopted entries, in
+  // ascending order of id.
   const adopted: ConfigObject[] = [...needed].map((id) => {
     const c = candidates.get(id) as LiveObject;
     return {
@@ -165,7 +308,7 @@ export function planUpgrade(current: UpgradeCurrent, target: ConfigLayer): Upgra
   });
   const doc: ConfigDoc = structuredClone({
     schemaVersion: CONFIG_SCHEMA_VERSION,
-    objects: [...published.objects, ...adopted].sort((a, b) => byCodeUnit(a.id, b.id)),
+    objects: [...rewritten, ...adopted].sort((a, b) => byCodeUnit(a.id, b.id)),
   });
   const upgraded: ConfigStack = { layers, doc };
   const issues = oneList(
@@ -173,8 +316,19 @@ export function planUpgrade(current: UpgradeCurrent, target: ConfigLayer): Upgra
     changeIssues({ layers: current.layers, doc: current.doc }, upgraded),
   );
 
-  // §10.5: an open draft is rebased onto the upgraded document; its issues refuse nothing.
-  const draft = hasDraft ? rebaseDraft(current.doc, doc, current.draft) : null;
+  // §10.5: an open draft is rebased onto the upgraded document, and the patches it touched onto
+  // the new pins, as the store does it; its issues refuse nothing.
+  const draft = storedDraft
+    ? structuredClone(
+        rebaseDraftPatches(
+          published,
+          storedDraft,
+          rebaseDraft(current.doc, doc, current.draft),
+          current.layers,
+          layers,
+        ),
+      )
+    : null;
   const draftIssues = draft ? oneList(stackIssues({ layers, doc: draft })) : [];
 
   return { from, to, pins: layers.map(pinOf), items, doc, issues, draft, draftIssues };

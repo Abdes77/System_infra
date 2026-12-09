@@ -1,5 +1,5 @@
 // @erp/runtime: what runs the pages (docs/ARCHITECTURE.md section 9): the data layer, the page
-// runtime (`AppRuntime`, `PageView`, `DrawerHost`), the navigation and the five actions.
+// runtime (`AppRuntime`, `PageView`, `DrawerHost`, `ModalHost`), the navigation and the six actions.
 
 export { AppRuntime, type AppRuntimeProps } from './AppRuntime.tsx';
 export {
@@ -20,12 +20,16 @@ export {
   DRAWER_PARAM,
   DRAWER_PARAM_PREFIX,
   drawerHref,
+  MODAL_PARAM,
+  MODAL_PARAM_PREFIX,
+  modalHref,
   pageHref,
   pageIdOf,
   parseHref,
   type RuntimeLocation,
   readParams,
 } from './render/location.ts';
+export { ModalHost } from './render/ModalHost.tsx';
 export { initialVars } from './render/OpenPageProvider.tsx';
 export { PageNotFound, PageView, type PageViewProps } from './render/PageView.tsx';
 export { actionTargets, openablePages } from './render/reach.ts';

@@ -15,8 +15,11 @@ export interface ProcedureMeta {
   scope: ProcedureScope;
   /** Answers while the tenant is locked for non-payment; every other procedure gets `TENANT_LOCKED`. */
   lockExempt?: boolean;
-  /** A grant the user must hold (permissions.md); without it the answer is `FORBIDDEN`. */
-  grant?: GrantKey;
+  /**
+   * A grant the user must hold (permissions.md); without it the answer is `FORBIDDEN`. A list
+   * means "any of them"; an empty list refuses everyone.
+   */
+  grant?: GrantKey | readonly GrantKey[];
 }
 
 /** The start of every procedure: its meta and the error codes of `errors.ts`. */

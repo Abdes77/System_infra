@@ -1,13 +1,14 @@
 // The navigation editor (S061): the tree of the sidebar with add (a page link or a group), rename,
 // reorder, nest, remove and the roles an item is limited to. Every change is one `draftApply`.
-import { NAV_DEPTH_MAX } from '@erp/config';
 import { newId } from '@erp/db/id';
 import { text, useTranslation } from '@erp/i18n';
 import { Button, Label } from '@erp/ui';
 import { useId, useMemo, useState } from 'react';
 import { useBuilder, useKeyPrefix } from '../context.tsx';
-import { LocalizedTextEditor } from '../forms/index.ts';
+import { LocalizedTextEditor, RolePicker, type RolePickerRole } from '../forms/index.ts';
 import { selectClass } from '../forms/parts.tsx';
+import { rolesOf } from '../roles-editor/model.ts';
+import { limitsOf } from '../source.ts';
 import {
   addOps,
   buildNav,
@@ -23,7 +24,6 @@ import {
 } from './tree.ts';
 
 const LABEL_MAX = 200;
-const ROLES_MAX = 20;
 
 /** Whether a label can be stored: `en` is there and no text is empty or too long. */
 export function labelValid(label: Record<string, string>): boolean {
@@ -38,6 +38,7 @@ export function NavEditor() {
   const { t, i18n } = useTranslation('builder');
   const { store } = useBuilder();
   const prefix = useKeyPrefix();
+  const limits = limitsOf(store.state);
   const tree = useMemo(() => buildNav(store.objects), [store.objects]);
   const all = useMemo(() => flatten(tree), [tree]);
   const pages = useMemo(
@@ -48,11 +49,8 @@ export function NavEditor() {
     [store.pages, i18n.language],
   );
   const roles = useMemo(
-    () =>
-      store.objects.flatMap((o) =>
-        o.kind === 'role' ? [{ id: o.id, name: text(o.body.name, i18n.language) || o.key }] : [],
-      ),
-    [store.objects, i18n.language],
+    () => rolesOf(store.objects).map((r) => ({ id: r.id, key: r.key, name: r.body.name })),
+    [store.objects],
   );
   const [editing, setEditing] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -61,7 +59,7 @@ export function NavEditor() {
 
   async function send(ops: ReturnType<typeof moveOps>) {
     if (!ops) {
-      setNotice(t('nav.refused', { depth: NAV_DEPTH_MAX }));
+      setNotice(t('nav.refused', { depth: limits.navDepth }));
       return false;
     }
     setNotice(null);
@@ -92,7 +90,7 @@ export function NavEditor() {
               variant="outline"
               aria-label={t('nav.moveUp', { name })}
               disabled={index === 0}
-              onClick={() => void send(moveOps(tree, node.id, -1))}
+              onClick={() => void send(moveOps(tree, node.id, -1, limits.navDepth))}
             >
               {t('nav.up')}
             </Button>
@@ -102,7 +100,7 @@ export function NavEditor() {
               variant="outline"
               aria-label={t('nav.moveDown', { name })}
               disabled={index === siblings.length - 1}
-              onClick={() => void send(moveOps(tree, node.id, 1))}
+              onClick={() => void send(moveOps(tree, node.id, 1, limits.navDepth))}
             >
               {t('nav.down')}
             </Button>
@@ -112,7 +110,7 @@ export function NavEditor() {
               variant="outline"
               aria-label={t('nav.nest', { name })}
               disabled={index === 0}
-              onClick={() => void send(indentOps(tree, node.id))}
+              onClick={() => void send(indentOps(tree, node.id, limits.navDepth))}
             >
               {t('nav.nestShort')}
             </Button>
@@ -122,7 +120,7 @@ export function NavEditor() {
               variant="outline"
               aria-label={t('nav.unnest', { name })}
               disabled={!canOut}
-              onClick={() => void send(outdentOps(tree, node.id))}
+              onClick={() => void send(outdentOps(tree, node.id, limits.navDepth))}
             >
               {t('nav.unnestShort')}
             </Button>
@@ -159,6 +157,7 @@ export function NavEditor() {
             node={node}
             roles={roles}
             pages={pages}
+            rolesPerItem={limits.rolesPerItem}
             onSave={async (patch) => {
               if (await send([updateOp(node, patch)])) setEditing(null);
             }}
@@ -190,17 +189,13 @@ export function NavEditor() {
         </ul>
       )}
       <AddItem
+        navDepth={limits.navDepth}
         parents={all.map((n) => ({ id: n.id, name: nameOf(n), level: levelOf(tree, n.id) }))}
         pages={pages}
-        onAdd={(item) => send(addOps(tree, item, prefix))}
+        onAdd={(item) => send(addOps(tree, item, prefix, limits.navDepth))}
       />
     </div>
   );
-}
-
-interface RoleChoice {
-  id: string;
-  name: string;
 }
 
 /** The label, the page and the roles of one item. */
@@ -208,11 +203,13 @@ function ItemSettings({
   node,
   roles,
   pages,
+  rolesPerItem,
   onSave,
   onCancel,
 }: {
+  rolesPerItem: number;
   node: NavNode;
-  roles: readonly RoleChoice[];
+  roles: readonly RolePickerRole[];
   pages: readonly { id: string; title: string }[];
   onSave(patch: { label: Record<string, string>; pageId?: string; roles?: string[] }): void;
   onCancel(): void;
@@ -222,7 +219,7 @@ function ItemSettings({
   const [label, setLabel] = useState<Record<string, string>>(node.body.label);
   const [pageId, setPageId] = useState(node.body.pageId ?? '');
   const [held, setHeld] = useState<string[]>(node.body.roles ?? []);
-  const valid = labelValid(label) && held.length <= ROLES_MAX;
+  const valid = labelValid(label) && held.length <= rolesPerItem;
   return (
     <section
       data-slot="nav-item-settings"
@@ -249,22 +246,19 @@ function ItemSettings({
           </select>
         </div>
       ) : null}
-      <fieldset className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0">
-        <legend className="mb-1 text-sm font-medium">{t('nav.roles')}</legend>
-        {roles.map((r) => (
-          <label key={r.id} className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={held.includes(r.id)}
-              onChange={(e) =>
-                setHeld(e.target.checked ? [...held, r.id] : held.filter((id) => id !== r.id))
-              }
-            />
-            {r.name}
-          </label>
-        ))}
-        <p className="m-0 text-xs text-muted-foreground">{t('nav.rolesHint')}</p>
-      </fieldset>
+      <div className="flex flex-col gap-1">
+        <RolePicker
+          label={t('nav.roles')}
+          roles={roles}
+          value={held}
+          max={rolesPerItem}
+          describedBy={`${base}-roles-hint`}
+          onChange={setHeld}
+        />
+        <p id={`${base}-roles-hint`} className="m-0 text-xs text-muted-foreground">
+          {t('nav.rolesHint')}
+        </p>
+      </div>
       <div className="flex gap-2">
         <Button
           type="button"
@@ -291,8 +285,10 @@ function ItemSettings({
 function AddItem({
   parents,
   pages,
+  navDepth,
   onAdd,
 }: {
+  navDepth: number;
   parents: readonly { id: string; name: string; level: number }[];
   pages: readonly { id: string; title: string }[];
   onAdd(item: {
@@ -357,7 +353,7 @@ function AddItem({
         >
           <option value="">{t('nav.topLevel')}</option>
           {parents.map((p) => (
-            <option key={p.id} value={p.id} disabled={p.level >= NAV_DEPTH_MAX}>
+            <option key={p.id} value={p.id} disabled={p.level >= navDepth}>
               {' '.repeat(p.level - 1)}
               {p.name}
             </option>

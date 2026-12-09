@@ -5,6 +5,8 @@
   "EXECUTE on platform_api.fx_rates_put",
   "EXECUTE on platform_api.fx_rates_on",
   "SELECT, INSERT, UPDATE, DELETE on tenant.search_index",
+  "SELECT, INSERT on tenant.config_object_revs",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.config_draft_entries",
   "SELECT, INSERT, UPDATE, DELETE on tenant.integration_connections",
   "SELECT, INSERT, UPDATE, DELETE on tenant.connector_calls",
   "SELECT, INSERT, UPDATE, DELETE on tenant.org_units",
