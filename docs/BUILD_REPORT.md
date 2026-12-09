@@ -1262,3 +1262,58 @@ T04S12; the K6 bound in T04S24 (repaired by its review, above).
 6. **Live, by the owner:** the online steps on real tenants (`docs/HUMAN_TODO.md` item 6.T04-1),
    `MIN_CLIENT_BUILD` with the release (5.T04-1), installing the app on an Android phone and an
    iPhone (9.T04-1), and the plan values of the four limits and three feature keys (12.T04-1).
+
+## Final build, track T08C
+
+Track T08C puts workflows into the configuration: the object kind `workflow` and the page action `runWorkflow` (format 2, no new version), patch units per step, the formula and tree check of a draft, the service policy and the cover check of `@erp/permissions`, the grant `config.edit.workflows` with five feature keys, the check of publish and rollback, and the procedure `workflows.check`. Nothing changes on a screen: the keys are off for every tenant. With the keys on, a draft may hold workflows through the API, and publishing can be refused with the new codes (`run_as_exceeds`, `invalid_formula`, `too_many_active`). The editor (T08D) and the engine (T08E) are not built.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T08CS01 | The workflow kind in the configuration format | done |
+| T08CS02 | The runWorkflow action | done |
+| T08CS03 | Patch units per step | done |
+| T08CS04 | Formula and tree checks in the stack check | done |
+| T08CS05 | Service policy and cover (buildServicePolicy, coverIssues) | done |
+| T08CS06 | Editing: the grant config.edit.workflows and the feature keys | done |
+| T08CS07 | The publish and rollback check | done |
+| T08CS08 | The procedure workflows.check | done |
+| T08CS09 | Hardening: every path from a workflow or role to a published version | done |
+| T08CS10 | Acceptance: run and record the track's suites and readings | todo (rescued: T08CS10a done, T08CS10b done) |
+| T08CS11 | Documents: architecture, decisions and the build report | todo (this step) |
+
+T08CS10a and T08CS10b are the rescue steps of T08CS10 (both done).
+
+| Suite | Command | Result | Seconds | Reading |
+| --- | --- | --- | --- | --- |
+| verify | `pnpm verify` | pass | 446.9 | 480 test files passed, 10 skipped; 20128 tests passed, 19 skipped (T08CS10b) |
+| test:e2e | `pnpm test:e2e` | pass | 1204.4 | 155 passed, 0 failed (T08CS10b) |
+| test:a11y | `pnpm test:a11y` | pass | 210.6 | 26 passed, 0 failed (T08CS10b) |
+| frozen:reviewed | `node tools/checks/frozen.mjs --reviewed` | pass | 0.1 |  |
+| e2e-gate:reviewed | `node tools/checks/e2e-gate.mjs --reviewed` | pass | 0 |  |
+| kpi:k1 | `pnpm kpi:k1` | pass | 27.8 | 0 leaks, 565 cases |
+| kpi:k2 | `pnpm kpi:k2` | pass | 32.7 | 100 % (7615 of 7615) |
+| kpi:k3 | `pnpm kpi:k3` | pass | 228.6 | the entry is the earlier one: this track's K3 reading was not measured (see below) |
+| kpi:k4 | `pnpm kpi:k4` | pass | 215.3 | 0 failed of 5113 |
+| kpi:k5 | `pnpm kpi:k5` | pass | 19 | signup 3.8 s, provisioning 0.69 s |
+| kpi:k6 | `pnpm kpi:k6` | pass | 34.9 | navigation p95 39.8 ms; shell 271.45 kB |
+| kpi:k7 | `pnpm kpi:k7` | pass | 8.7 | 100 % (68 of 68) |
+| workflow-permissions | `pnpm test packages/server/test/workflows/permissions.test.ts packages/server/test/workflows/publish-check.test.ts packages/server/test/workflows/check-procedure.test.ts packages/permissions/test/service.test.ts packages/permissions/test/cover.test.ts packages/permissions/test/workflow-principal-matrix.test.ts packages/config/test/workflow-kind.test.ts packages/config/test/workflow-check.test.ts` | pass | 24.8 | 8 files, 1152 tests passed |
+| kpi:jobs | `pnpm kpi:jobs --gate` | pass | 415.4 | not run by this track; the entry is another track's |
+
+Readings of T08CS10b against the start (commit c1911c44):
+
+| Measure | Start reading | This reading | Bound | Verdict |
+| --- | --- | --- | --- | --- |
+| K1 | 0 leaks, 559 cases, procedures 50 of 50 | 0 leaks, 565 cases, procedures 51 of 51 | 0 leaks, every procedure covered | pass |
+| K2 | 100 % (6627 of 6627) | 100 % (7615 of 7615; frozen 737, preview 5890, workflow principal 988) | 100 % with the three suites' minimums | pass |
+| K3 | list p95 30.9 ms, grouped 813.2 ms | not measured | list p95 <= 300 ms, grouped <= 1000 ms | not measured |
+| K4 | 0 failed of 5102, p95 416 ms | 0 failed of 5113, p95 112 ms, 1534 job events, 0 lost, 0 twice | 0 failed of >= 5000 | pass |
+| K5 | signup 3.25 s, provisioning 0.56 s | signup 3.8 s, provisioning 0.69 s | signup <= 60 s, provisioning <= 5 s | pass |
+| K6 | nav p95 69.7 ms, shell 271.56 kB | nav p95 39.8 ms, shell 271.45 kB | passing, shell <= 278.16 kB, nav p95 <= 90.6 ms | pass |
+| K7 | 100 % (65 of 65) | 100 % (68 of 68) | 100 % with >= 67 cases | pass |
+| KP | none (suite is new) | workflow-permissions: 8 files, 1152 tests passed | all pass | pass |
+| KA | not recorded at start | browser 155 passed, 0 failed; accessibility 26 passed, 0 failed | all pass | pass |
+
+K3 was not measured: the readiness query of the plan's check could not run (quoting), so the K3 entries are back as before. By hand the index was ready and the run gave list p95 24.1 ms and grouped total 734.9 ms (2,000,000 records), stated in `autobuild/reports/T08CS10b.md` only. The first attempt of T08CS10 (`autobuild/reports/T08CS10.md`) failed one browser test, `e2e/blocks-board.spec.ts:68`, because another spec left an item behind in the shared gallery tenant; T08CS10a repaired that.
+
+Not verified: K3 for this track (above); the GitHub checks `verify` and `e2e` of the track's pull request (none ran on the branch); the editor and the engine, which do not exist yet, so no workflow has run. Fable reviews owed (`autobuild/FABLE_OWED.md`): T08CS05 (`buildServicePolicy` and `coverIssues`), T08CS06 (the editing path), T08CS06 (T08CS01's `grantOfKind` row), T08CS07 (the publish and rollback check), T08CS08 (`workflows.check`) and T08CS09 (the hardening pass); each ran on Opus at `high` by an agent that did not see the work. `pnpm verify` flaked once in T08CS10 on `packages/server/test/connectors/leak.test.ts` (a pg-boss table missing) and passed on a rerun.
