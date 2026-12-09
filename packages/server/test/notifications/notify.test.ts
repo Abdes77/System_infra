@@ -185,6 +185,20 @@ describe('notify: who gets a row', () => {
         }).catch((x: unknown) => x),
       ),
     ).toEqual(['subject:too_large']);
+    // 1,959 bytes as JSON.stringify writes it, 2,009 as the jsonb column stores it (a space
+    // after each `:` and `,`): the column's limit applies, as a ValidationError, not a check
+    // violation from the insert.
+    const ids = Array.from({ length: 50 }, () => newId());
+    expect(JSON.stringify({ ids }).length).toBeLessThanOrEqual(2000);
+    expect(
+      issuesOf(
+        await send(t.tenantId, {
+          kind: 'system.test',
+          userIds: [u],
+          subject: { ids },
+        }).catch((x: unknown) => x),
+      ),
+    ).toEqual(['subject:too_large']);
     expect(
       issuesOf(
         await send(t.tenantId, {

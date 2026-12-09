@@ -108,6 +108,19 @@ function checkInput(n: NotifyInput, authorText: boolean): void {
   }
 }
 
+/**
+ * The size check of `subject` as the column counts it: `octet_length(subject::text)` of the
+ * stored jsonb, whose text has a space after each `:` and `,`, so it is longer than
+ * `JSON.stringify`. Without this a subject just under the limit fails the insert with a check
+ * violation instead of a `ValidationError`.
+ */
+async function checkStoredSubject(tx: TenantWriteTx, subject: Json): Promise<void> {
+  const [row] = await tx.query<{ bytes: number }>('select octet_length($1::jsonb::text) as bytes', [
+    JSON.stringify(subject),
+  ]);
+  if (Number(row?.bytes) > MAX_SUBJECT_BYTES) fail('subject', 'too_large');
+}
+
 /** The tenant's features: the caller's, or `tenant_runtime`'s. */
 async function featuresOf(tenantId: string, options: NotifyOptions): Promise<readonly string[]> {
   if (options.features) return options.features;
@@ -130,6 +143,7 @@ export async function notify(
   const kind = requireKind(n.kind);
   const recipients = recipientsOf(n);
   checkInput(n, kind.authorText === true);
+  if (n.subject !== undefined) await checkStoredSubject(tx, n.subject);
   const none: NotifyResult = { created: 0, ids: [] };
   if (recipients.length === 0) return none;
   const features = await featuresOf(tx.tenantId, options);
