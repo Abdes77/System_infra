@@ -15,7 +15,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRuntimeQueryClient, RuntimeDataProvider } from '../../src/index.ts';
-import { fakeApi, flush, type Mounted, meOf, mountRuntime } from './helpers.tsx';
+import { fakeApi, flush, type Mounted, meOf, mountRuntime, tick } from './helpers.tsx';
 
 const PEOPLE = [
   { id: 'u1', name: 'Ann Lee' },
@@ -181,6 +181,141 @@ describe('usePeopleNames', () => {
     expect(keys.length).toBeGreaterThan(0);
     for (const key of keys) expect(key[1]).toBe(meOf().tenant.id);
     expect(list).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('usePeopleNames over time', () => {
+  /** Mounts with a client of its own and gives the way to render again. */
+  function manual(api: ReturnType<typeof withPeople>['api']) {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = createRoot(host);
+    const client = createRuntimeQueryClient();
+    const render = (ids: string[]) =>
+      act(async () => {
+        root.render(
+          <RuntimeDataProvider api={api} queryClient={client}>
+            <Probe query="" ids={ids} />
+          </RuntimeDataProvider>,
+        );
+      });
+    const unmount = async () => {
+      await act(async () => root.unmount());
+      host.remove();
+    };
+    return { render, unmount };
+  }
+
+  it('keeps showing a name while it is asked again, then shows the new answer', async () => {
+    const answers = { u1: 'Ann Lee' } as Record<string, string | undefined>;
+    let gate: Promise<void> = Promise.resolve();
+    const list = vi.fn(async (input: { ids?: string[] }) => {
+      await gate;
+      return {
+        people: (input.ids ?? []).flatMap((id) => {
+          const name = answers[id];
+          return name === undefined ? [] : [{ id, name }];
+        }),
+      };
+    });
+    const { api } = withPeople(list as unknown as ReturnType<typeof peopleList>);
+    const { render, unmount } = manual(api);
+    await render(['u1', 'u2']);
+    await flush();
+    expect(seen.names).toEqual({ u1: 'Ann Lee' });
+    expect(list).toHaveBeenCalledTimes(1);
+
+    // The remembered names leave the cache after five minutes; the next render asks again.
+    await tick(6 * 60_000);
+    let open = () => {};
+    gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    answers.u1 = 'Ann Li';
+    answers.u2 = 'Mary Annabel';
+    await render(['u1', 'u2']);
+    await flush();
+    expect(list).toHaveBeenCalledTimes(2);
+    // Not answered yet: the name shown before stays, it does not blink away.
+    expect(seen.names).toEqual({ u1: 'Ann Lee' });
+    open();
+    await flush();
+    expect(seen.names).toEqual({ u1: 'Ann Li', u2: 'Mary Annabel' });
+    await unmount();
+  });
+
+  it('drops the name of someone who is no longer a member once that is known', async () => {
+    const answers = { u1: 'Ann Lee' } as Record<string, string | undefined>;
+    const list = vi.fn(async (input: { ids?: string[] }) => ({
+      people: (input.ids ?? []).flatMap((id) => {
+        const name = answers[id];
+        return name === undefined ? [] : [{ id, name }];
+      }),
+    }));
+    const { api } = withPeople(list as unknown as ReturnType<typeof peopleList>);
+    const { render, unmount } = manual(api);
+    await render(['u1']);
+    await flush();
+    expect(seen.names).toEqual({ u1: 'Ann Lee' });
+    await tick(6 * 60_000);
+    delete answers.u1;
+    await render(['u1']);
+    await flush();
+    await flush();
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(seen.names).toEqual({});
+    await unmount();
+  });
+
+  it('never shows the names of the tenant left while the new tenant is asked', async () => {
+    const fake = fakeApi();
+    let tenant = 't1';
+    fake.me.mockImplementation(async () => meOf({ tenant }));
+    let gate: Promise<void> = Promise.resolve();
+    const list = vi.fn(async (input: { ids?: string[] }) => {
+      const name = tenant === 't1' ? 'Ann Lee' : 'Ann of T2';
+      await gate;
+      return { people: (input.ids ?? []).map((id) => ({ id, name })) };
+    });
+    const api = { ...fake.api, people: { list } } as unknown as ReturnType<
+      typeof withPeople
+    >['api'];
+    mounted = await mountRuntime(api, <Probe query="" ids={['u1']} />);
+    await flush();
+    expect(seen.names).toEqual({ u1: 'Ann Lee' });
+
+    let open = () => {};
+    gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    tenant = 't2';
+    await tick(31_000);
+    expect(list.mock.calls.length).toBeGreaterThan(1);
+    expect(seen.names).toEqual({});
+    open();
+    await flush();
+    expect(seen.names).toEqual({ u1: 'Ann of T2' });
+  });
+
+  it('asks again after a failed call, without a new render', async () => {
+    const good = peopleList();
+    let down = true;
+    const list = vi.fn(async (input: { query?: string; ids?: string[]; limit?: number }) => {
+      if (down) throw new Error('down');
+      return good(input);
+    });
+    const { api } = withPeople(list as unknown as ReturnType<typeof peopleList>);
+    mounted = await mountRuntime(api, <Probe query="" ids={['u1']} />);
+    await flush();
+    expect(list).toHaveBeenCalledTimes(1);
+    expect(seen.names).toEqual({});
+    down = false;
+    await tick(31_000);
+    expect(seen.names).toEqual({ u1: 'Ann Lee' });
+    // Known now: nothing more is asked.
+    const calls = list.mock.calls.length;
+    await tick(61_000);
+    expect(list).toHaveBeenCalledTimes(calls);
   });
 });
 

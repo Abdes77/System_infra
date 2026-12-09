@@ -72,6 +72,28 @@ describe('listPeople: query', () => {
     expect(ids(await listPeople(TENANT, { query: 'example' }))).toEqual([]);
   });
 
+  it('matches names in letters outside the basic plane and keeps vowel signs apart', async () => {
+    members.list.mockImplementation(async () => [
+      row('j1', '𠮷田 太郎'),
+      row('j2', '田中 𠮷'),
+      row('h1', 'कमल शर्मा'),
+      row('h2', 'किरण मीना'),
+      row('a1', 'مُحَمَّد علي'),
+    ]);
+    clearPeopleCache();
+    // A letter written as a surrogate pair starts a word like any other letter.
+    expect(ids(await listPeople(TENANT, { query: '𠮷' })).sort()).toEqual(['j1', 'j2']);
+    expect(ids(await listPeople(TENANT, { query: '太' }))).toEqual(['j1']);
+    expect(ids(await listPeople(TENANT, { query: '郎' }))).toEqual([]);
+    // A vowel sign is part of the name: "कि" is not "क", and "ना" does not start a word of "मीना".
+    expect(ids(await listPeople(TENANT, { query: 'कि' }))).toEqual(['h2']);
+    expect(ids(await listPeople(TENANT, { query: 'क' }))).toEqual(['h1', 'h2']);
+    expect(ids(await listPeople(TENANT, { query: 'ना' }))).toEqual([]);
+    expect(ids(await listPeople(TENANT, { query: 'मी' }))).toEqual(['h2']);
+    // Arabic vowel points are optional in writing and are still ignored, as accents are.
+    expect(ids(await listPeople(TENANT, { query: 'محمد' }))).toEqual(['a1']);
+  });
+
   it('cuts the query at 80 characters', async () => {
     expect(ids(await listPeople(TENANT, { query: `ann${'x'.repeat(100)}` }))).toEqual([]);
   });

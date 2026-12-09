@@ -39,16 +39,28 @@ export function clearPeopleCache(): void {
   cache.clear();
 }
 
+/**
+ * The marks that folding drops: the accents of Latin, Greek and Cyrillic letters and the vowel
+ * points of Hebrew and Arabic, which a writer may leave out. Every other mark stays: the vowel
+ * signs of Devanagari or Thai are part of the name ("कि" is not "क").
+ */
+const ACCENT =
+  /(?:[\u0300-\u036f]|[\u0591-\u05bd]|[\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7]|[\u064b-\u065f]|\u0670)/g;
+
 /** Lower case without accents, so that "jose" finds "José". */
 const fold = (text: string): string =>
-  text.normalize('NFKD').replace(/\p{M}/gu, '').toLocaleLowerCase('und');
+  text.normalize('NFKD').replace(ACCENT, '').toLocaleLowerCase('und');
 
-const isWordChar = (c: string | undefined): boolean => c !== undefined && /[\p{L}\p{N}]/u.test(c);
+// Whole code points (flag `u`), so that a letter written as a surrogate pair counts as a letter.
+// A mark belongs to the word it is written in, so what follows it is not the start of a word.
+const STARTS_WITH_WORD_CHAR = /^[\p{L}\p{N}]/u;
+const ENDS_IN_WORD = /[\p{L}\p{N}\p{M}]$/u;
 
 /** Whether `q` (folded, not empty) starts at the start of a word of `name` (folded). */
 function matchesWordStart(name: string, q: string): boolean {
+  if (!STARTS_WITH_WORD_CHAR.test(q)) return false;
   for (let i = name.indexOf(q); i >= 0; i = name.indexOf(q, i + 1)) {
-    if (!isWordChar(name[i - 1]) && isWordChar(name[i])) return true;
+    if (!ENDS_IN_WORD.test(name.slice(0, i))) return true;
   }
   return false;
 }

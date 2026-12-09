@@ -247,12 +247,20 @@ function useNamesImpl(ids: readonly string[]): Record<string, string> {
       return Object.fromEntries(people.map((p) => [p.id, p.name])) as Record<string, string>;
     },
     enabled: missing.length > 0,
-    refetchInterval: false,
+    // An answered call is not repeated (its ids are known from then on); a failed one is, so
+    // that one lost request does not leave the names out until the page is opened again.
+    refetchInterval: (query) => (query.state.status === 'error' ? POLL_MS : false),
     refetchOnWindowFocus: false,
+    // A remembered name leaves the cache after a few minutes and is asked again: until the
+    // answer is here the names of the last answer stay (never those of another tenant).
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[1] === tenantId ? previous : undefined,
   });
   const names: Record<string, string> = {};
   for (const id of wanted) {
-    const name = known(id) ?? q.data?.[id];
+    const remembered = known(id);
+    // `null` (asked, not a member) wins over the name an earlier answer gave.
+    const name = remembered !== undefined ? remembered : q.data?.[id];
     if (typeof name === 'string') names[id] = name;
   }
   // The same object while the names are the same, so that a block's effects do not run again.

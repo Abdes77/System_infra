@@ -1,6 +1,6 @@
 // `people.list` (step T07AS03): any member of the tenant may call it, the answer holds `id` and
-// `name` only, another tenant's user ids find nothing, and the input limits are refused with
-// `VALIDATION`.
+// `name` only, another tenant's user ids find nothing, and inputs over the limits are refused by
+// the contract's schema (status 400, code `BAD_REQUEST`; docs/DECISIONS.md, T07AS03).
 import { withConn } from '@erp/db/testing';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { clearPeopleCache } from '../../src/notifications/people.ts';
