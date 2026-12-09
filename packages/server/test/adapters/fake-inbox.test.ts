@@ -30,7 +30,7 @@ describe('readFakeInbox', () => {
     delete process.env.RESEND_API_KEY;
     process.env.FAKE_INBOX_DIR = await mkdtemp(join(tmpdir(), 'inbox-pruned-'));
     const to = 'pruned@example.test';
-    await sendEmail({ to, subject: 'Code', html: '<b>1</b>', text: '1' });
+    await sendEmail({ to, subject: 'Code', html: '<b>1</b>', text: '1', platform: true });
     phantom.names = ['0000000000000-gone.json'];
     const box = await readFakeInbox(to);
     expect(box).toHaveLength(1);

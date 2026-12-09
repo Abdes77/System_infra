@@ -1,7 +1,7 @@
 [
   {
-    "file": "packages/server/src/adapters/email.ts",
-    "reason": "Resend: POST to the fixed vendor host api.resend.com with the platform's own key; no tenant setting chooses the host"
+    "file": "packages/server/src/adapters/email-provider.ts",
+    "reason": "Resend (T09C, the email provider): sends and manages sending domains at the fixed vendor host api.resend.com with the platform's own key; a tenant names a domain only as data in the request body, never the host"
   },
   {
     "file": "packages/server/src/adapters/hosting.ts",

@@ -1,11 +1,12 @@
 // Routes (docs/ARCHITECTURE.md section 9). On a workspace address: `/login`, `/accept-invitation`
 // (the link of an invitation email), then the authenticated layout with `/`, `/p/<pageId>`,
-// `/builder`, `/settings/members`, `/settings/staff-access`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/connections` (its own lazy chunk) and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
+// `/builder`, `/settings/members`, `/settings/staff-access`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/connections` (its own lazy chunk) and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
 import { PageView } from '@erp/runtime';
 import {
   createRootRoute,
   createRoute,
   createRouter,
+  lazyRouteComponent,
   Outlet,
   redirect,
 } from '@tanstack/react-router';
@@ -139,6 +140,15 @@ const domainRoute = createRoute({
   component: () => (isAppHost() ? <NotFound /> : <DomainPage />),
 });
 
+// The Email page is a chunk of its own, loaded when the page is opened (K6: not in the shell).
+const LazyEmailPage = lazyRouteComponent(() => import('./views/settings/email'), 'EmailPage');
+
+const emailRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/settings/email',
+  component: () => (isAppHost() ? <NotFound /> : <LazyEmailPage />),
+});
+
 const connectionsRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/settings/connections',
@@ -212,6 +222,7 @@ export const router = createRouter({
       organisationRoute,
       groupsRoute,
       domainRoute,
+      emailRoute,
       connectionsRoute,
       billingRoute,
     ]),

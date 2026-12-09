@@ -7,6 +7,7 @@ import { config } from './config.ts';
 import { connections } from './connections.ts';
 import { csvProcedures } from './csv.ts';
 import { domains } from './domains.ts';
+import { emailDomains, emailLog, emailSenders, emailSettings, emailSuppressions } from './email.ts';
 import { me } from './me.ts';
 import { members } from './members.ts';
 import { org } from './org.ts';
@@ -26,6 +27,11 @@ export const procedures = {
   config,
   connections,
   domains,
+  emailDomains,
+  emailSenders,
+  emailSettings,
+  emailLog,
+  emailSuppressions,
   records: { ...records, ...csvProcedures, ...searchProcedures },
   members,
   org,

@@ -566,6 +566,101 @@ export const functions: PlatformInputs = {
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
     ],
   },
+  // Tenant mail (T09CS01). The world plants for each tenant the verified sending domain
+  // `k1-<subdomain>.example.test` and the noted send `k1-send-<tenant id>` (of its record).
+  // The reading functions trust the tenant id, as tenant_runtime does (tenancy.md §3), and the
+  // events route looks a provider id up only after the event's signature was checked.
+  email_domains_of: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  email_domains_due: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  email_tenant_info: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  email_send_find: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-send-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+    trusted: ['tenantId'],
+  },
+  // The writing ones. B's tenant id comes with A's planted domain: B cannot add it (DOMAIN_TAKEN)
+  // and set and remove find no row of B's with that name. B's domain comes with A's tenant id:
+  // taken, and not A's to set or remove. An id of B that names no tenant is refused (unknown
+  // tenant) or names a domain no tenant of B holds (A may add, set or remove it as its own).
+  email_domain_add: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      {
+        type: 'text',
+        value: (t) => `k1-${t.subdomain}.example.test`,
+        id: 'subdomain',
+        swap: ['subdomain', ...FOREIGN],
+      },
+      { type: 'text', value: () => 'resend' },
+    ],
+  },
+  email_domain_set: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      {
+        type: 'text',
+        value: (t) => `k1-${t.subdomain}.example.test`,
+        id: 'subdomain',
+        swap: ['subdomain', ...FOREIGN],
+      },
+      { type: 'jsonb', value: () => ({ status: 'failed', provider_id: 'k1', records: [] }) },
+    ],
+  },
+  email_domain_remove: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      {
+        type: 'text',
+        value: (t) => `k1-${t.subdomain}.example.test`,
+        id: 'subdomain',
+        swap: ['subdomain', ...FOREIGN],
+      },
+    ],
+  },
+  // With B's tenant id the provider id stays A's already noted one, so the note is ignored; with
+  // B's provider id (`k1-send-<B's tenant id>`) under A's tenant id, that note is ignored too. The
+  // prune that follows deletes only rows older than 30 days; the planted ones are new.
+  email_send_note: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'uuid', value: (t) => t.recordId },
+      {
+        type: 'text',
+        value: (t) => `k1-send-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
+  // A reason the table's check refuses: with B's tenant id the call fails and B stays unpaused
+  // (a valid reason would pause B, which the function trusts the caller to name).
+  email_tenant_pause: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: () => 'k1_refused' },
+    ],
+  },
   // The reference rates take no tenant id and store public data only. A's tenant id rides in the
   // provider argument, which both refuse for anything but `ecb` (fx_rates_put: INVALID_BATCH,
   // fx_rates_on: UNKNOWN_PROVIDER), so each swap proves a call carrying B's id changes and
