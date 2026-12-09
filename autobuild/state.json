@@ -4,16 +4,7 @@
   "started_at": "2026-12-09T03:25:39Z",
   "runner": "016VpDmpAputRprUkDGVxYx9",
   "lean": true,
-  "current": {
-    "id": "T02BS03",
-    "phase": "review",
-    "attempt": 2,
-    "base": "929f09d35098ba887aa08a085721343430795373",
-    "issued": false,
-    "issued_at": "2026-12-09T05:45:39Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T02BS01": {
       "status": "done",
@@ -32,11 +23,15 @@
       "review": "applied"
     },
     "T02BS03": {
-      "status": "todo",
+      "status": "done",
       "attempts": 2,
       "flaky_checks": [
         "pnpm verify"
-      ]
+      ],
+      "done_at": "2026-12-09T06:42:59Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T02BS04": {
       "status": "todo",
@@ -140,13 +135,5 @@
     "T02BS22"
   ],
   "watchdog": "trig_017NGc64Xc2tJsBX4C9k7MNh",
-  "runner_started_at": "2026-12-09T03:25:44Z",
-  "last_failure": {
-    "id": "T02BS03",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"pnpm verify\" exited with code 1 (twice in a row). Last output:\n…e > keeps the closure exact through 500 random creates and moves\nTestTimeoutError: Test timed out in 30000ms.\nIf this is a long-running test, pass a timeout value as the last argument or configure it globally with \"testTimeout\".\n ❯ packages/permissions/test/org/units.test.ts:454:3\n    452|   });\n    453|\n    454|   it('keeps the closure exact through 500 random creates and moves', {\n       |   ^\n    455|     timeout: 30_000,\n    456|   }, async () => {\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\n\n FAIL  |node| packages/server-admin/test/overrides/no-record-data.test.ts > no record data in a staff answer > every staff procedure but the export answers without the sentinel\nTestTimeoutError: Test timed out in 5000ms.\nIf this is a long-running test, pass a timeout value as the last argument or configure it globally with \"testTimeout\".\n ❯ packages/server-admin/test/overrides/no-record-data.test.ts:86:3\n     84|   });\n     85|\n     86|   it('every staff procedure but the export answers without the sentine…\n       |   ^\n     87|     const tenantId = ws.tenantId;\n     88|     const crm = (await staff.call('templates.list', {}, owner.cookie))…\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯\n\n\n Test Files  2 failed | 419 passed | 10 skipped (431)\n      Tests  2 failed | 17902 passed | 19 skipped (17923)\n   Start at  05:39:21\n   Duration  376.76s (tests 76%, import 20%, environment 3%)\n\n ELIFECYCLE  Test failed. See above for more details.\nverify: FAILED at \"pnpm test\"\n ELIFECYCLE  Command failed with exit code 1.",
-    "log": "autobuild/logs/T02BS03.build.1.log",
-    "at": "2026-12-09T05:45:39Z"
-  }
+  "runner_started_at": "2026-12-09T03:25:44Z"
 }

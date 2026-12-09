@@ -1,0 +1,7 @@
+# Fable work owed by track T02B
+
+Owner rule of 9 December 2026 (autobuild/CHAIN.md, "Fable reviews wait for the owner"): no agent on fable; each review below ran on opus high instead, by an agent that did not see the work.
+
+| Step | What Fable was to do | Commits | Done |
+| --- | --- | --- | --- |
+| T02BS03 | Independent review (isolation: the store seam decides which tenant table a statement reaches; also touches permissions/src/server/org.ts) | 929f09d..030fff2 | open |

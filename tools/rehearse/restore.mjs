@@ -185,6 +185,15 @@ async function main() {
   finishOnFailure();
 
   const beforeAcme = liveCounts(acme);
+  // The archive holds only the record table of acme's storage state (design part-02 2.15):
+  // `records_v2` when it is `split`, `records` otherwise; the other one is not compared.
+  const layout = psql(
+    `select coalesce((select value from tenant.storage_state
+                       where tenant_id = '${acme}' and key = 'records'),
+                     (select value from storage.defaults where key = 'records'))`,
+    { db: SOURCE },
+  );
+  delete beforeAcme[layout === 'split' ? 'tenant.records' : 'tenant.records_v2'];
   // Globex is compared on every table, the index tables included: deleting acme touches none.
   const beforeGlobex = liveCounts(globex, { all: true });
   const chunks = [];
