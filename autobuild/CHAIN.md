@@ -232,6 +232,12 @@ All of these hold on the track's branch after `main` was merged into it, read fr
   browser suite has its review report).
 - No step is blocked, and no security finding of the track is open at high.
 
+## No effort on the look of the app (owner, 9 December 2026)
+
+Features get the plain, working screen needed to use and test them; work only about the look
+goes to `autobuild/UI_DEFERRED.md` and is done after part 36 (builder rule 16 in
+`autobuild/RULES.md`). Existing tests and checks are not loosened.
+
 ## Fable reviews wait for the owner (owner, 9 December 2026)
 
 Until the owner's conversation says the Fable pass may run, no agent is started on `fable`: no

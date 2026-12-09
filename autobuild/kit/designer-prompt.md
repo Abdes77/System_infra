@@ -70,4 +70,9 @@ Notes from the chain session:
    which API calls a connector needs, never copied. Write in the step report what was searched
    and what was used.
 
+9. No effort on the look of the app (owner, 9 December 2026): specs ask for the plain,
+   working screen a feature needs, with existing blocks and components; no styling, theming,
+   polish, animation, icons or visual-regression steps. Work that is only about the look goes
+   to `autobuild/UI_DEFERRED.md`, after part 36.
+
 Return the summary the brief asks for (at most 15 lines).
