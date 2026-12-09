@@ -32,6 +32,8 @@ export interface TenantIds {
   uniqueFieldId: string;
   /** A text field of `sharedTypeId` with `autoNumber` (same id in every tenant). */
   numberFieldId: string;
+  /** An `attachment` field of `sharedTypeId` (same id in every tenant); `recordId` holds `attachmentFileId` in it. */
+  attachmentFieldId: string;
   /** A record type of this tenant alone. */
   typeId: string;
   /** A field of this tenant alone (on `typeId`). */
@@ -48,7 +50,7 @@ export interface TenantIds {
   fileId: string;
   /**
    * A completed attachment file (`tenant.file_objects`, kind `attachment`, status `scanning`) of
-   * the owner, attached to no record (part 03).
+   * the owner, held by `recordId` in its field `attachmentFieldId` (part 03).
    */
   attachmentFileId: string;
   /** A published configuration version; tenant B has versions tenant A does not have. */

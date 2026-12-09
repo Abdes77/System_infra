@@ -1,7 +1,10 @@
 // `files`: attachments uploaded straight to object storage (docs/design/part-03.md D12 to D14,
 // section 4.4). An upload is started (a row in status `uploading` and a short-lived link signed
 // for exactly this file, size, type and hash), the bytes go to the store, and the upload is
-// completed: the server checks size and first bytes before the file is scanned.
+// completed: the server checks size and first bytes before the file is scanned. A saved record
+// claims the file for one of its `attachment` fields; from then on its facts and bytes are reached
+// only through that record: `files.info` and `files.download` read the record as the caller may
+// see it and serve only ids found in the visible field value (permissions.md §5.3).
 import { z } from 'zod';
 import { procedure } from '../meta.ts';
 
@@ -73,4 +76,38 @@ export const files = {
   pending: procedure(attachments)
     .input(z.object({ fileIds: z.array(z.string()).max(MAX_PENDING_IDS) }))
     .output(z.object({ files: z.array(fileInfoSchema) })),
+  /**
+   * The files of one `attachment` field of a record, in the order of the field value. The record
+   * is read as the caller may see it: no such record, a record the caller may not read, or a field
+   * that is not an `attachment` field of the type or is hidden from the caller is `NOT_FOUND`.
+   */
+  info: procedure(attachments)
+    .input(z.object({ typeId: z.string(), recordId: z.string(), fieldId: z.string() }))
+    .output(z.object({ files: z.array(fileInfoSchema) })),
+  /**
+   * A link to the bytes of one file of an `attachment` field, valid for 60 seconds. The record is
+   * read as for `files.info`, and `fileId` must be in the field value the caller sees, otherwise
+   * `NOT_FOUND`. A file still being scanned is `CONFLICT` `reason: 'file_not_ready'`; an infected
+   * or failed file, or one whose bytes are deleted, is `CONFLICT` `reason: 'file_blocked'`. With
+   * `inline`, a PNG, JPEG, GIF, WebP or PDF is shown in the browser; every other file, and every
+   * file without `inline`, is a download of type `application/octet-stream`. No object storage
+   * configured: `CONFLICT` `reason: 'files_not_configured'`.
+   */
+  download: procedure(attachments)
+    .input(
+      z.object({
+        typeId: z.string(),
+        recordId: z.string(),
+        fieldId: z.string(),
+        fileId: z.string(),
+        inline: z.boolean().optional(),
+      }),
+    )
+    .output(
+      z.object({
+        url: z.string(),
+        /** ISO time the link stops working. */
+        expiresAt: z.string(),
+      }),
+    ),
 };

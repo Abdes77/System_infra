@@ -7,6 +7,7 @@
 // record holds the value), a delete frees the record's keys.
 import type { TenantWriteTx } from '@erp/db';
 import type { FieldValue, RecordTypeDef, Values } from '../contract.ts';
+import { claimFiles, detachFiles } from './attachments.ts';
 import { type VersionRow, writeVersion } from './history.ts';
 import { maintainIndex } from './index-entries.ts';
 import { removeLinks, syncLinks } from './links.ts';
@@ -20,8 +21,10 @@ export type WriteChanges = Record<string, [FieldValue | null, FieldValue | null]
  * After a create or an update wrote the row of record `id` of `type`: the search index and the
  * record index follow the stored values `raw.vals`, the link rows follow the changed `reference`
  * and `multiReference` fields of `changes`, the unique keys follow the changed fields with
- * `unique` (`ValidationError` `not_unique` when another live record holds a value), and `version`
- * is written as the history row.
+ * `unique` (`ValidationError` `not_unique` when another live record holds a value), the file rows
+ * follow the changed `attachment` fields (`ValidationError` `unknown_file` for an added id that
+ * cannot be claimed by `version.actorUserId`, the saving user; a system write has none), and
+ * `version` is written as the history row.
  */
 export async function afterSave(
   tx: TenantWriteTx,
@@ -35,12 +38,13 @@ export async function afterSave(
   await maintainIndex(tx, type, id);
   await syncLinks(tx, type, id, changes);
   await syncUniqueKeys(tx, type, id, changes);
+  await claimFiles(tx, type, id, { userId: version.actorUserId ?? null }, changes);
   await writeVersion(tx, version);
 }
 
 /**
  * After a remove set `deleted_at` on record `id` of `type`: its own link rows and unique keys are
- * released, its search row and index entries go (a soft-deleted record has none), and `version` is written as
+ * released, its files are detached, its search row and index entries go (a soft-deleted record has none), and `version` is written as
  * the history row.
  */
 export async function afterRemove(
@@ -51,6 +55,7 @@ export async function afterRemove(
 ): Promise<void> {
   await removeLinks(tx, type, id);
   await freeUniqueKeys(tx, type, id);
+  await detachFiles(tx, type, id);
   await removeSearchIndex(tx, type.id, id);
   await maintainIndex(tx, type, id);
   await writeVersion(tx, version);

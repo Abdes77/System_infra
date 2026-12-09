@@ -58,6 +58,8 @@ export interface World {
     cascadeFieldId: string;
     /** A `text` field of the shared type with `autoNumber` (part 03). */
     numberFieldId: string;
+    /** An `attachment` field of the shared type (part 03). */
+    attachmentFieldId: string;
     roleId: string;
   };
 }
@@ -172,6 +174,18 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
           name: en('Number'),
           order: 35,
           autoNumber: { prefix: 'N-', digits: 5 },
+        },
+      },
+      {
+        id: shared.attachmentFieldId,
+        kind: 'field',
+        key: 'x_files',
+        rev: 1,
+        body: {
+          typeId: shared.sharedTypeId,
+          type: 'attachment',
+          name: en('Files'),
+          order: 40,
         },
       },
       {
@@ -377,6 +391,16 @@ async function buildTenant(
     bytes: logoBytes(sentinel),
   });
   const attachmentFileId = await uploadAttachment(app, owner, seeded.host, sentinel);
+  // The record holds the attachment: the save claims the file for the attachment field.
+  const attached = await as.call('records.update', {
+    typeId: shared.sharedTypeId,
+    id: recordId,
+    expectedVersion: 1,
+    values: { [shared.attachmentFieldId]: [attachmentFileId] },
+  });
+  if (attached.status !== 200) {
+    throw new Error(`world: attaching the file answered ${attached.status}`);
+  }
   const platform = platformApi('client');
   await platform.branding_set(seeded.tenantId, { logoFileId: fileId });
   const signup = await platform.signup_create({
@@ -418,6 +442,7 @@ async function buildTenant(
     nameFieldId: shared.nameFieldId,
     uniqueFieldId: shared.uniqueFieldId,
     numberFieldId: shared.numberFieldId,
+    attachmentFieldId: shared.attachmentFieldId,
     typeId: own.typeId,
     fieldId: own.fieldId,
     pageId: own.pageId,
@@ -494,6 +519,7 @@ export async function createWorld(app: TestApp): Promise<World> {
     multiRefFieldId: newId(),
     cascadeFieldId: newId(),
     numberFieldId: newId(),
+    attachmentFieldId: newId(),
     roleId: newId(),
   };
   const dualEmail = `dual.k1${run}@example.test`;

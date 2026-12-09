@@ -4,8 +4,10 @@
 // each row with `store.create` or `store.update`, so every row has its audit entry and every
 // rule of permissions.md holds. The file format: one header row of short keys (`id` first), a
 // money field as two columns (`<key>` in minor units and `<key>_currency`), a multiple choice
-// as its option ids joined by `|`, rows ended by CRLF, UTF-8 without a byte order mark.
-import { ForbiddenError, ValidationError } from '@erp/db';
+// as its option ids joined by `|`, rows ended by CRLF, UTF-8 without a byte order mark. An
+// `attachment` column holds the names of the record's files joined by `;`, read for the ids in the
+// value the store returned (so a hidden field never reaches it); the import ignores the column.
+import { ForbiddenError, type TenantDb, ValidationError } from '@erp/db';
 import {
   ConflictError,
   dropNumbered,
@@ -31,6 +33,8 @@ export const IMPORT_MAX_ERRORS = 100;
 export const EXPORT_MAX_ROWS = 50_000;
 const PAGE = 200;
 const LIST_SEPARATOR = '|';
+/** What joins the file names of an `attachment` cell. */
+const FILE_SEPARATOR = ';';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 // ---------- format ----------
@@ -131,10 +135,56 @@ function isMoney(value: unknown): value is Money {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/** The key of one file of one field of one record in `FileNames`. */
+const fileKey = (recordId: string, fieldId: string, fileId: string): string =>
+  `${recordId}/${fieldId}/${fileId}`;
+type FileNames = ReadonlyMap<string, string>;
+
+/**
+ * The names of the files in the `attachment` values of `rows` (as the store returned them, so
+ * without hidden fields), keyed by `fileKey`: only the rows of `tenant.file_objects` claimed by
+ * that field of that record of `type`.
+ */
+async function fileNames(
+  db: TenantDb,
+  type: RecordTypeDef,
+  columns: readonly Column[],
+  rows: readonly RecordRow[],
+): Promise<FileNames> {
+  const fields = columns.filter((c) => c.field.type === 'attachment').map((c) => c.field.id);
+  const ids = new Set<string>();
+  for (const row of rows) {
+    for (const fieldId of fields) {
+      const value = row.values[fieldId];
+      if (!Array.isArray(value)) continue;
+      for (const id of value) if (typeof id === 'string' && UUID.test(id)) ids.add(id);
+    }
+  }
+  if (ids.size === 0) return new Map();
+  const found = await db.read((tx) =>
+    tx.query<{ id: string; record_id: string; field_id: string; name: string }>(
+      `select id::text as id, record_id::text as record_id, field_id::text as field_id, name
+         from tenant.file_objects
+        where tenant_id = $1::uuid and id = any($2::uuid[]) and kind = 'attachment'
+          and type_id = $3::uuid and record_id = any($4::uuid[])`,
+      [tx.tenantId, [...ids], type.id, rows.map((r) => r.id)],
+    ),
+  );
+  return new Map(found.map((f) => [fileKey(f.record_id, f.field_id, f.id), f.name]));
+}
+
 /** The text of one cell of an export. Numbers and booleans are not text: no quote in front. */
-function cellOf(column: Column, row: RecordRow): string {
+function cellOf(column: Column, row: RecordRow, names: FileNames): string {
   const value = row.values[column.field.id];
   if (value === undefined || value === null) return '';
+  if (column.field.type === 'attachment') {
+    if (!Array.isArray(value)) return '';
+    const listed = value.flatMap((id) => {
+      const name = typeof id === 'string' ? names.get(fileKey(row.id, column.field.id, id)) : null;
+      return name ? [name] : [];
+    });
+    return neutralise(listed.join(FILE_SEPARATOR));
+  }
   if (column.field.type === 'money') {
     if (!isMoney(value)) return '';
     return column.part === 'currency' ? value.currency : String(value.amount);
@@ -149,7 +199,7 @@ function cellOf(column: Column, row: RecordRow): string {
 export const csvProcedures = {
   exportCsv: impl.records.exportCsv.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
-      const { store, schema, policy } = tenantContext(context);
+      const { store, schema, policy, db } = tenantContext(context);
       // The first page also refuses an unknown or unreadable type.
       let page = await store.list({
         typeId: input.typeId,
@@ -164,12 +214,13 @@ export const csvProcedures = {
       let count = 0;
       let truncated = false;
       for (;;) {
+        const names = await fileNames(db, type, columns, page.rows);
         for (const row of page.rows) {
           if (count >= EXPORT_MAX_ROWS) {
             truncated = true;
             break;
           }
-          lines.push(csvLine([row.id, ...columns.map((c) => cellOf(c, row))]));
+          lines.push(csvLine([row.id, ...columns.map((c) => cellOf(c, row, names))]));
           count += 1;
         }
         if (truncated || page.nextCursor === null) break;
@@ -315,6 +366,8 @@ function readRow(
       if (text.trim() !== '') id = text.trim().toLowerCase();
       continue;
     }
+    // The names of an export's attachment column are not file ids: the import ignores it.
+    if (column.field.type === 'attachment') continue;
     const key = keyOf.get(column.field.id) ?? column.header;
     if (column.field.type === 'money') {
       const slot = money.get(column.field.id) ?? { key };

@@ -12,6 +12,7 @@ export {
   type IndexFieldRef,
 } from './index-fill.ts';
 export { afterRemove, afterSave, type WriteChanges } from './store/after-write.ts';
+export { claimFiles, detachFiles } from './store/attachments.ts';
 export {
   type AuditBackfillPage,
   backfillVersionsFromAudit,
