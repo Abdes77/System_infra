@@ -61,10 +61,9 @@ interface DesignRow {
 }
 
 /**
- * The design procedure tables whose procedures are built before their track's documentation step
- * adds them to ARCHITECTURE (the plan writes the shared documents in a track's last step). A
- * procedure of the contract that section 10 does not name must be a row of one of these tables,
- * with the row's feature, grant and effect; section 10 stays exact for what it names.
+ * The design procedure tables whose rows name each procedure's feature, grant and effect. Each
+ * procedure of the contract that is a row of one gets exactly that meta; section 10 of
+ * ARCHITECTURE still names every procedure.
  */
 const DESIGN_TABLES = [{ file: 'docs/design/part-14.md', heading: '### 4.3 ' }];
 
@@ -107,23 +106,18 @@ describe('tenant contract', () => {
     expect(table.length).toBeGreaterThanOrEqual(9);
   });
 
-  it('has exactly the procedures of ARCHITECTURE section 10, and beyond them only rows of a design procedure table', () => {
+  it('has exactly the procedures of ARCHITECTURE section 10', () => {
     const expected = table.flatMap((r) => r.procedures.map((p) => `${r.group}.${p}`)).sort();
-    const designed = new Set(designRows().map((r) => r.path));
-    const documented = new Set(expected);
-    const paths = procedurePaths(contract);
-    // Every procedure section 10 names exists; every other one is a row of a design table.
-    expect(paths.filter((p) => documented.has(p))).toEqual(expected);
-    expect(paths.filter((p) => !documented.has(p) && !designed.has(p))).toEqual([]);
+    expect(procedurePaths(contract)).toEqual(expected);
   });
 
   it('gives each procedure built from a design table the feature, grant and effect of its row', () => {
     const rows = designRows();
     expect(rows.map((r) => r.path)).toContain('money.context');
-    const documented = new Set(table.flatMap((r) => r.procedures.map((p) => `${r.group}.${p}`)));
     for (const row of rows) {
+      // A row of a later step is not in the contract yet.
       const meta = metas.get(row.path);
-      if (meta === undefined || documented.has(row.path)) continue;
+      if (meta === undefined) continue;
       const at = `${row.path} (${row.source})`;
       expect(meta.scope, at).toBe('tenant');
       expect(meta.feature, at).toBe(row.feature);
