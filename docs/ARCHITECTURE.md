@@ -2497,7 +2497,8 @@ Design part-02 2.18; it extends "Record index (track T01B)" above.
   such part on one field is one range, at the place of its first part. It is a lookup like `eq`
   and `in`: one statement whose probe counts at most `lookupMax + 1` entries within every bound,
   and the rows are read only when there are at most `lookupMax` (20,000); otherwise the walk, then
-  the scan. Counted as `lookup`.
+  the scan. Counted as `lookup`. A call tries one lookup: the first ready `eq` or `in` part, else
+  the first ready range, so a range never displaces an `eq` or `in` lookup.
 - `suggestIndex(view, query)` (`@erp/records`, `index-plan.ts`) lists the custom fields of a list
   query whose ready index would let the plan use the index: those of a top-level `eq`, `in` or
   range part of an index type, then a first sort key of a walk type. It ignores flags, readiness

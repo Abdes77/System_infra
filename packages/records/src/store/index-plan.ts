@@ -4,11 +4,11 @@
 // result, only how the page is found.
 //
 // - `lookup`: the first top-level `and` part of the filter that is `eq` or `in` on a ready field,
-//   or a range (`lt`, `lte`, `gt`, `gte` against literals; every such part on one field is one
-//   range) on a ready number, date or date-time field, when the index holds at most `lookupMax`
-//   entries for those values or that range; they are the candidates. A text field's entries hold
-//   its first 200 characters, so its lookup takes the entries equal to the first 200 characters of
-//   each value (design part-02 2.18).
+//   else the first range (`lt`, `lte`, `gt`, `gte` against literals; every such part on one field
+//   is one range) on a ready number, date or date-time field, when the index holds at most
+//   `lookupMax` entries for those values or that range; they are the candidates. A text field's
+//   entries hold its first 200 characters, so its lookup takes the entries equal to the first 200
+//   characters of each value (design part-02 2.18).
 // - `walk`: the first sort key is a ready number, date or date-time field; the candidates are the
 //   whole groups of equal values from the cursor up to the value of the N-th entry, N being
 //   `walkSizes[0]`, then `walkSizes[1]`, then the scan.
@@ -379,8 +379,12 @@ export function planList(
   if (recordIndexOff()) return SCAN;
   const type = view.types.find((t) => t.id === query.typeId);
   if (!type) return SCAN;
-  const lookup =
-    lookupsOf(type, query.filter, 'flagged').find((l) => query.ready.has(l.field.id)) ?? null;
+  // An `eq` or `in` part comes before a range: a query that was a lookup before ranges existed
+  // (T02BS12) stays one, and a wide range on an earlier part cannot push it to the scan.
+  const usable = lookupsOf(type, query.filter, 'flagged').filter((l) =>
+    query.ready.has(l.field.id),
+  );
+  const lookup = usable.find((l) => l.values !== null) ?? usable[0] ?? null;
   const candidate = walkOf(type, query, 'flagged');
   const walk = candidate && query.ready.has(candidate.field.id) ? candidate : null;
   return { plan: lookup ? 'lookup' : walk ? 'walk' : 'scan', lookup, walk };
