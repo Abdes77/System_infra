@@ -33,8 +33,11 @@ export interface ProcedureMeta {
    * refused there. Every procedure of the contract sets it (packages/server/test/billing-stage).
    */
   effect?: ProcedureEffect;
-  /** A grant the user must hold (permissions.md); without it the answer is `FORBIDDEN`. */
-  grant?: GrantKey;
+  /**
+   * A grant the user must hold (permissions.md); without it the answer is `FORBIDDEN`. A list
+   * means "any of them"; an empty list refuses everyone.
+   */
+  grant?: GrantKey | readonly GrantKey[];
 }
 
 /** The start of every procedure: its meta and the error codes of `errors.ts`. */

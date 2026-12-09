@@ -11,6 +11,16 @@ export function adminSecretProblem(env: NodeJS.ProcessEnv = process.env): string
   return null;
 }
 
+/**
+ * Why the staff instance may not run with the tenant secrets key set, or null when it may. The
+ * staff side can never open a box (design 2.14); only `start()` of the admin app checks this.
+ */
+export function adminKeysProblem(env: NodeJS.ProcessEnv = process.env): string | null {
+  const keys = env.TENANT_SECRETS_KEYS ?? '';
+  if (keys !== '') return 'TENANT_SECRETS_KEYS must not be set on the admin API';
+  return null;
+}
+
 /** ADMIN_AUTH_SECRET; throws when it is unset or equal to AUTH_SECRET. */
 export function adminAuthSecret(env: NodeJS.ProcessEnv = process.env): string {
   const problem = adminSecretProblem(env);

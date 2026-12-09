@@ -138,6 +138,8 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | S099:tools/kpi/validate.mjs---pass-K2 | `node tools/kpi/validate.mjs --pass K2` | pass | 0 | the recorded KPI reading still passes |
 | S099:test:contract-packages/db/test/contract/rls-catalog.test.ts-packages/db/test/contract/client-role.test.ts-packages/db/test/contract/sql-isolation.test.ts | `pnpm test:contract packages/db/test/contract/rls-catalog.test.ts packages/db/test/contract/client-role.test.ts packages/db/test/contract/sql-isolation.test.ts` | pass | 2.6 | frozen contract tests after the step |
 | S099:check | `pnpm check` | pass | 75.5 | typecheck, lint and every registered check after the step |
+| egress:attacks | `pnpm test packages/egress/test/attacks.test.ts` | pass | 2.4 | KW1: 221 attack cases against the outgoing-call gate (every special-purpose address range, spellings of an IP, a DNS answer that changes, redirects, ports, credentials, private names, proxy, oversize and silent servers); each asserts that no connection was opened |
+| connectors:leak | `pnpm test packages/server/test/connectors/leak.test.ts` | pass | 5.5 | KW2: a planted connector secret appears 0 times in every output, log line, audit detail, outbox payload, call record and error report, each encoded form included |
 | records:index-plan | `pnpm test packages/records/test/index-plan.test.ts` | pass | 30.1 | KD: `list` with the record index returns what it returns with `RECORD_INDEX=off` (track T01B) |
 
 ## Requirements
@@ -623,6 +625,66 @@ the workflow on …") and the two files generated from it, `.claude/agents/autob
 and `.claude/agents/autobuild-reviewer.md` (`node autobuild/ab.mjs agents` writes them), still
 say the old trigger. A track may not edit build tooling.
 
+## Final build, track T08A
+
+Track T08A built the way out of the platform: the gate for outgoing calls (`@erp/egress`), the
+connector registry with the `http` and `slack` connectors, connections with secret boxes and call
+records, the seven procedures `connections.*`, the page Settings, Connections and the staff page of
+connector types, with a leak test for secrets and an attack suite for the gate. The documents it
+changed are `docs/ARCHITECTURE.md` (section "Outgoing calls and connectors"), `docs/HOWTO.md`,
+`docs/RUNBOOK.md`, `docs/THREAT_MODEL.md` and `docs/HUMAN_TODO.md`.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T08AS01 | The gate package and the URL check | done |
+| T08AS02 | The pinned request | done |
+| T08AS03 | The attack suite and the `egress-only` check | done |
+| T08AS04 | Tables: connections and call records | done |
+| T08AS05 | The secret box | done |
+| T08AS06 | The connector registry, the two connectors, the server adapter of the gate | done |
+| T08AS07 | One call function | done |
+| T08AS08 | Procedures `connections.*` and their isolation inputs | done |
+| T08AS16 | KW2 leak test and K1 connector cases 2, 3 and 10 | done |
+| T08AS09 | The Connections page | done |
+| T08AS10 | The staff registry page | done |
+| T08AS11 | Browser and accessibility suites for connections and the staff page | done |
+| T08AS12 | Live checks of the gate and of Slack | done |
+| T08AS13 | Harden: the gate, the box and the procedures, end to end | done |
+| T08AS14 | Acceptance: run and record | done |
+| T08AS15 | The documents describe what track T08A built | the documents |
+
+Readings of T08AS14 (`docs/acceptance/suites.json`, 8 December 2026), against target:
+
+| Reading | Target | Result |
+| --- | --- | --- |
+| K1 | 0 leaks over at least 40 cases | pass: 0 leaks, 382 cases, tenant tables 11 of 11, tenant procedures 42 of 42 |
+| K2 | 100% of at least 500 cases | pass: 737 of 737 |
+| K4 | 0 failed of at least 5000 | pass: 0 failed of 6432 (60/s over 131 s); latencies under load were about ten times those of before (p50 18 065 ms against 1828 ms), not judged by the target, which counts failed requests only |
+| K6 | navigation p95 at most 150 ms, shell at most 350 kB | pass: p95 87.7 ms, shell 267.91 kB |
+| KA (`pnpm test:e2e`) | 100% pass | pass: 100 passed, 0 failed, flaky or skipped |
+| KB (`pnpm test:a11y`) | 100% pass, no serious finding | pass: 14 passed, 0 failed |
+| KW1 (`egress:attacks`) | every attack refused | pass: 221 of 221 |
+| KW2 (`connectors:leak`) | 0 occurrences | pass: 10 tests, 0 occurrences |
+
+Measured against the start, not a target of this track:
+
+| Reading | At the start | Now |
+| --- | --- | --- |
+| K3 | missed: list p95 542.3 ms, grouped 851.2 ms | missed: list p95 564.5 ms, grouped 750.2 ms (list within noise, grouped better; repair is track T01) |
+| K5 | pass: signup 3.42 s, provisioning 0.72 s | pass: 3.38 s and 0.73 s |
+| K7 | pass: 13 of 13 | pass: 13 of 13 |
+
+Flaky checks of this track (`flaky_checks` in `autobuild/state.json`): none.
+
+Not verified: the two live checks, `pnpm test:live egress` (needs `LIVE_EGRESS=1` on a machine
+without a proxy; a call to `https://example.com` and a refused `http://169.254.169.254`) and
+`pnpm test:live slack` (needs `LIVE_SLACK_WEBHOOK_PATH`); both are items 9.8 and 9.9 of
+`docs/HUMAN_TODO.md`. Open and known: the hourly limit of `connections.test` is closed within one
+process only (across processes it would need a reservation row, a schema change); refusals before any
+request do not count toward it.
+
+The `effect` of the seven procedures is not set: `ProcedureMeta` has no member `effect` until track
+T01A adds it, and it is set when track T01A is merged (`autobuild/CHAIN.md`, rule 10).
 ## Final build, track T11B
 
 Track T11B made the staff tenant list fit a fleet: keyset paging with filters and search on two
@@ -1161,3 +1223,125 @@ written from memory too (Sweden's rates were read on skatteverket.se on 2026-12-
 need the accountant's reading (design section 8): Northern Ireland (`XI`) is EU for goods only, a
 `vat` registration changes nothing (only `oss` counts), and any VAT number text makes a non-EU buyer
 a business. The track adds no security finding.
+
+## Final build, track T04: one app per role
+
+Accepted: step T04S25 (acceptance: run and record) is `done` in `autobuild/state.json`, so every
+acceptance command passed in the step and in its gate. Written by step T04S26 from
+`autobuild/kpi.json`, the T04 rows of `docs/KPI_LOG.md`, `autobuild/state.json` and the reports
+`autobuild/reports/T04S01.md` to `T04S25.md`; nothing was measured again for this section. The
+built design is `docs/ARCHITECTURE.md`, section "Part 4 (track T04): one app per role".
+
+### What the track adds
+
+1. Five builder permissions (`config.edit.pages`, `.data`, `.workflows`, `.roles`,
+   `config.publish`) beside `customize`, which implies them; a grant is read only from the
+   published configuration (`ctx.grants`).
+2. A preview that uses the previewer's own permissions, is read-only until "Live actions", and
+   can show the app as other roles ("View as").
+3. Configuration stored per object (storage 2), with two online steps that move every tenant
+   and a way back (`tools/config/storage.ts --to-documents`).
+4. A cache of resolved configurations per tenant, version, features and role set.
+5. Format 2: blocks shown per role, a home page and an order per role, modal pages, a theme.
+6. A tenant's change to a template object stored as a patch, merged unit by unit at an upgrade;
+   staff review an upgrade item by item and choose per unit.
+7. Four fair-use limits per tenant in place of fixed limits.
+8. A theme the tenant edits and versions (name, colours, logo, icons), and an install manifest
+   per hostname with the tenant's name and icon.
+9. A role picker and "Copy this role's app" for tenants with many roles.
+10. Three feature keys, all off: `builder.role_apps`, `builder.role_preview`, `builder.theme`.
+
+### What changes for people using the app
+
+- One refresh prompt: the release raises `MIN_CLIENT_BUILD` (`docs/HUMAN_TODO.md` item 5.T04-1).
+- People who build: the preview does not change data until "Live actions" is switched on.
+- Nothing else until a tenant uses a new feature. The two online steps run tenant by tenant
+  after the release; what each user sees is proven equal before a tenant is written
+  (`docs/HUMAN_TODO.md` item 6.T04-1).
+
+### KPIs of the track
+
+Targets from the track's spec (`autobuild/specs/T04/SPEC.md`, "KPIs of this track"); "not worse
+than on `main`" is read against the bounds of the plan (`docs/DECISIONS.md`, "T04 plan: K3, K5
+and K6"). K3, K5 and K6 are the readings in `autobuild/kpi.json` (the last T04S24 rows of the
+log); the others are the T04S25 rows and its report.
+
+| KPI | Target | Reading | Verdict | Source |
+| --- | --- | --- | --- | --- |
+| T04 K1 | 0 leaks; every tenant table and procedure covered | 0 leaks in 373 cases; tenant tables 11 of 11 (with `config_object_revs`, `config_draft_entries`); procedures 36 of 36 (with `builder.themeUpload`) | pass | `pnpm kpi:k1`, T04S25 |
+| T04 K2 | 100 %, frozen matrix and preview matrix | 6627 of 6627 (frozen matrix 737, preview matrix 5890) | pass | `pnpm kpi:k2`, T04S25 |
+| T04 K3 | not worse than `main`: list p95 at most 700 ms, grouped total at most 1000 ms | list p95 559.1 ms, grouped total 764.2 ms (2,000,000 records) | met for the track; the absolute target of 300 ms is still missed (`autobuild/kpi.json` pass false), as on `main`; it belongs to track T01B | `pnpm kpi:k3`, T04S24 |
+| T04 K4 | 0 failed requests during an upgrade with `pnpm db:online` under load | 0 failed of 5402 (60/s over 94 s); old session kept working; latency p50 5132 ms, p95 5850 ms | pass | `pnpm kpi:k4`, gate of T04S25 |
+| T04 K5 | not worse than `main`: signup at most 60 s, provisioning at most 1.5 s | signup 3.27 s, provisioning 0.7 s | pass | `pnpm kpi:k5`, T04S24 |
+| T04 K6 | not worse than `main`: navigation p95 at most 88.66 ms, shell at most 275.98 kB | navigation p95 39.6 ms, shell 272.49 kB gzip | pass | `pnpm kpi:k6`, T04S24 |
+| T04 K7 | 100 % of the fixtures of `v1`, `v2` and `convert` | 65 of 65 cases open | pass | `pnpm kpi:k7`, T04S25 |
+| T04 KA | browser suite 100 % pass, none skipped | 115 browser tests in 41 files and 9 PWA tests; the gate's `e2e-known.mjs` and `pnpm test:pwa` passed: no failure outside the four tolerated scans below | pass, with the four tolerated scans | gate of T04S25 |
+| T04 KB | 0 serious or critical accessibility findings, the new screens scanned | the seven scans of the new screens pass (`e2e/a11y/role-apps.spec.ts`: upgrade review, role picker in the page settings, block panel "Visible to roles", roles editor with the copy dialog, preview bar, modal window, theme section); four older scans of `e2e/a11y/client.spec.ts` are tolerated (search box, track T00) | met for the screens of this track; not met overall until T00 is merged | gate of T04S25 |
+| T04 KF9a | merge laws hold in 100 % of 2000 cases per kind | 6 kinds, 2000 cases each, laws L1 to L5 hold | pass | `merge-laws.test.ts`, T04S25 |
+| T04 KF9b | 100 % of the conversion fixtures, 0 differing objects | 12 fixtures, 11 overrides converted, 0 differing objects | pass | `convert.test.ts`, T04S25 |
+| T04 KF9c | 1 row in `config_object_revs`, 1 in `config_versions` (`doc` under 200 bytes) for one changed page among 5000 objects | 1 rev, 1 version, `doc` 38 bytes, 5000 objects | pass | `object-store.test.ts`, T04S25 |
+| T04 KF9d | 5000 objects, 300 roles: cold under 1500 ms, warm under 20 ms, `resolveConfig` once per role set | cold 132.4 ms, warm 2.6 ms, 1 call | pass | `resolve-cache.test.ts`, T04S25 |
+
+- The older K6 numbers of `autobuild/reports/T04S24.md` (85.2 ms, 272.38 kB) are not used. K6 first
+  sat on its bound because the hover's prefetch of the CRM Notes page asked for a list sorted by a
+  field that does not exist (`created_at`); the store refused it, so that one click waited for a
+  second request, a fault older than the track. The review of T04S24 repaired it (`knownSort`,
+  one sort for the list block and the prefetch), and the Notes page now opens from the cache.
+- K4 met its target, but its latency is higher than at the MVP's acceptance (p50 1828 ms there,
+  5132 ms here). T04S17 saw the same and did not find the cause; it named, unproven, the extra
+  processes of the online steps and the search backfill that now run during the load.
+- KA and KB are the gate of T04S25: `node autobuild/steps/e2e-known.mjs` and `pnpm test:pwa`
+  passed exactly because T04S25 is `done` (`playwright test --list`: 115 tests in 41 files; the
+  PWA configuration: 9 tests in 1 file).
+
+### Tests tolerated at acceptance
+
+The four accessibility scans of `e2e/a11y/client.spec.ts` that fail only on the search box
+(axe rule `aria-allowed-attr`), which track T00 repairs; they are tolerated only while T00 is not
+merged:
+
+1. `CRM dashboard, companies list and the deals board`
+2. `a record form in a drawer, and a record detail page`
+3. `billing and members`
+4. `the builder's page editor, roles editor and version history`
+
+The MVP's board flake (row S056a of "Flaky checks" above) was repaired in T04S24
+(`e2e/blocks-board.spec.ts`, the keyboard drag scrolls at once): it is not open, and a failure
+there is no longer tolerated.
+
+### Steps
+
+Blocked or skipped: none. All 25 steps T04S01 to T04S25 are `done` after one attempt each. Checks
+recorded as flaky in `autobuild/state.json` (they failed once in the gate and passed when run
+again): `pnpm verify` in T04S05, T04S08, T04S09, T04S10 and T04S23;
+`node autobuild/steps/e2e-known.mjs` in T04S11; the builder and overrides browser tests in
+T04S12; the K6 bound in T04S24 (repaired by its review, above).
+
+### Not met or not verified
+
+1. **Reviews on Fable owed.** `autobuild/FABLE_OWED.md` lists three steps whose independent
+   review the plan put on Fable; each ran on Opus at `high` because Fable was at its usage limit.
+   Each was done by an agent that did not see the work, but the review on Fable is owed:
+   - T04S15, tenant isolation and the kind checks of the object store and patches: commits
+     `261d64ec143240ce4dac7098a2dc7e5550027c4a..b88d89fa5bb1b222510cd5b5ffedc58e7bb51c76` plus
+     the review commit.
+   - T04S16, the upgrade merge of role permissions and the choices per tenant: commits
+     `23a3d8a6a63a27d8f5a50ee94c4b12bc76a429c2..698b598795172185408be10a52030644c7583b75` plus
+     the review commit.
+   - T04S17, online step 0401, the rehearsal and the conversion of overrides under the tenant
+     handle: commits
+     `484d51a6c4ae2b8cb5b9e01312704651bd95425f..0d8c5a028166f9c07099d65b4c7dd292f79c489c` plus
+     the review commit.
+2. **The Notes page of `templates/crm` sorts by `created_at`**, not `createdAt`, so notes are not
+   shown newest first (the list block leaves the unknown sort out). Correcting it needs a new
+   template version: for a later template version.
+3. **KB is not met overall** while T00 is not merged: the four scans above report the search box.
+4. **K3's absolute target** (list p95 300 ms) is still missed, as on `main`; it is track T01B's.
+5. **Not run here:** `node tools/checks/frozen.mjs --reviewed` (the file comes with T00;
+   `node autobuild/steps/frozen-recorded.mjs --final` passed: 12 frozen files, each recorded and
+   reviewed); `--gate` on the KPI commands (T00). The gate does not keep the output of
+   `e2e-known.mjs`, so whether the four tolerated scans failed in its run is not recorded (they
+   did in T04S24's runs).
+6. **Live, by the owner:** the online steps on real tenants (`docs/HUMAN_TODO.md` item 6.T04-1),
+   `MIN_CLIENT_BUILD` with the release (5.T04-1), installing the app on an Android phone and an
+   iPhone (9.T04-1), and the plan values of the four limits and three feature keys (12.T04-1).

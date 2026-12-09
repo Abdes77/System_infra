@@ -1,0 +1,959 @@
+{
+  "version": 1,
+  "project": "erp-final-T08A",
+  "branch": "claude/final-build-t08a",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 900,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus",
+    "fable"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmnGB5xtZ8zUvsap7un",
+  "requirements": {
+    "Q8.1": "@erp/egress imports no workspace package and refuses before any DNS lookup a non-https scheme, credentials in the URL, an IP literal host in every spelling, a port outside the policy, a forbidden header, a body over 256 kB, a blocked host, a host under the platform's own domains and a host outside the policy; check() answers the same without network",
+    "Q8.2": "The gate resolves every address of the host, refuses when any is not public (mapped, NAT64 and 6to4 forms included), and connects to the checked address with a pinned lookup and the host as TLS server name; a resolver that changes its answer cannot move the connection; proxy settings are ignored",
+    "Q8.3": "Default 10 s and at most 15 s; response read up to 1 MB; no redirect unless the policy allows it, then at most 5, each hop checked from the start; every error is an EgressError with its code and the call record",
+    "Q8.4": "Secret placeholders in header values and the URL path or query are replaced after every host check; an unknown name is refused before connecting; the call record keeps the placeholders; a secret value in the response comes back as [secret]",
+    "Q8.5": "Only @erp/egress/testing can add a resolver or allowed addresses; egressFromEnv reads no variable that does; check egress-only fails on an outgoing call in server code outside the gate and the allow list, and on an import of @erp/egress/testing outside tests, with self-test fixtures",
+    "Q8.6": "Migrations 0800 and 0801 create tenant.integration_connections and tenant.connector_calls as design 3.1, additive, migrate twice, keyed by tenant_id, protected, with row factories and client-role lines",
+    "Q8.7": "sealSecrets and openSecrets: AES-256-GCM, key by HKDF from TENANT_SECRETS_KEYS and the tenant id, additional data tenant:owner, fresh iv, any listed key opens; a moved box does not open; without the variable nothing is sealed; pnpm secrets:key prints a key; .env.example names it",
+    "Q8.8": "defineConnector, connectorTypes, getConnector with the http and slack connectors behind their feature keys; the http base URL bounds host, port and path prefix; a path with .., // or a scheme is refused",
+    "Q8.9": "callConnector refuses connection_missing, connection_disabled, connector_off, calls the gate with the connection's host or the fixed hosts and no transaction open, writes one call row through commitChange with no body or query, marks transient failures, sends idempotency-key; adapters/egress.ts gives the gate or the fake",
+    "Q8.10": "Procedures connections.types, list, create, update, remove, test, calls as design 4.2, feature connectors.core, the grant of design 2.16; no output holds a secret value; updates set, clear or keep each secret; test limited to 10 per connection per hour",
+    "Q8.11": "K1 counts both tables and the seven procedures; K1 cases 1, 2, 3 and 10 of design section 5 pass",
+    "Q8.12": "/settings/connections: list, add with a form drawn from the type, secret inputs that show only Set or Not set, test with its result, recent calls; catalog namespace connectors; start/end layout; passes the accessibility scan; a lazy route",
+    "Q8.13": "Admin procedure connectorTypes.list and the Connectors page in apps/admin, in the staff packages only; staff see types, keys, hosts and operations and no tenant's connection",
+    "Q8.14": "pnpm test:live egress and pnpm test:live slack exist in the pattern of the existing live checks and skip with a message when their settings are absent",
+    "Q8.15": "Added lines only in ARCHITECTURE, HOWTO (Add a connector; Call an outside system), RUNBOOK (TENANT_SECRETS_KEYS, EGRESS_BLOCKED_HOSTS), THREAT_MODEL, HUMAN_TODO (design section 8) and the build report"
+  },
+  "kpis": [
+    {
+      "id": "K1",
+      "name": "Isolation leaks",
+      "target": "0 leaks; 11 tenant tables and every tenant procedure covered, the seven connections.* included; cases 1, 2, 3, 10 of design section 5",
+      "how": "pnpm kpi:k1 --gate inside pnpm accept:run --only ... kpi:k1 --strict",
+      "step": "T08AS14"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 % (no case added)",
+      "how": "pnpm kpi:k2 --gate inside the acceptance run",
+      "step": "T08AS14"
+    },
+    {
+      "id": "K4",
+      "name": "Failed requests during an upgrade",
+      "target": "0 of at least 5,000",
+      "how": "pnpm kpi:k4 inside the acceptance run (the rehearsal builds its database with 0800 and 0801 and applies its own migration under load)",
+      "step": "T08AS14"
+    },
+    {
+      "id": "K3-K5-K6-K7",
+      "name": "Speed, signup, feel, saved configuration",
+      "target": "not worse than at the start (K3 reported, missed on main; K5, K6, K7 pass)",
+      "how": "pnpm accept:run --only kpi:k6 (strict) and --only kpi:k3,kpi:k5,kpi:k7; node tools/kpi/validate.mjs --pass K5 --pass K6 --pass K7",
+      "step": "T08AS14"
+    },
+    {
+      "id": "KW1",
+      "name": "Gate attacks refused",
+      "target": "100 %, 0 connections reach the test server",
+      "how": "suite egress:attacks = pnpm test packages/egress/test/attacks.test.ts",
+      "step": "T08AS14"
+    },
+    {
+      "id": "KW2",
+      "name": "Secret leakage",
+      "target": "0 occurrences of the planted secret outside the gate",
+      "how": "suite connectors:leak = pnpm test packages/server/test/connectors/leak.test.ts",
+      "step": "T08AS14"
+    },
+    {
+      "id": "KA",
+      "name": "Browser suite",
+      "target": "100 % pass, none skipped, the new files included; minPassed raised",
+      "how": "pnpm test:e2e inside the acceptance run; node tools/accept/run.mjs --floor --raise",
+      "step": "T08AS14"
+    },
+    {
+      "id": "KB",
+      "name": "Accessibility",
+      "target": "0 serious or critical findings",
+      "how": "pnpm test:a11y inside the acceptance run",
+      "step": "T08AS14"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "The gate: @erp/egress, its attack suite and the egress-only check"
+    },
+    {
+      "id": "M2",
+      "title": "Tables and the secret box"
+    },
+    {
+      "id": "M3",
+      "title": "Connectors and the call function"
+    },
+    {
+      "id": "M4",
+      "title": "Procedures, their isolation cases and the leak test"
+    },
+    {
+      "id": "M5",
+      "title": "The Connections page, the staff page and their browser suites"
+    },
+    {
+      "id": "M6",
+      "title": "Live checks, hardening, acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "T08AS01",
+      "title": "The gate package @erp/egress and the URL check (address classes, host patterns, check without network)",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Security code whose range table and URL parsing edge cases (IP spellings, punycode, wildcard depth) need judgment but are fully testable; opus at high builds it and an opus review hunts for a missed range or spelling, which unit tests written by the same agent cannot.",
+      "depends_on": [],
+      "covers": [
+        "Q8.1"
+      ],
+      "checks": [
+        "pnpm test packages/egress",
+        "pnpm test tools/test/vitest-projects.test.ts",
+        "test -f packages/egress/test/ranges.test.ts && test -f packages/egress/test/check.test.ts",
+        "node -e \"const p=require('./packages/egress/package.json');const d=Object.keys({...p.dependencies,...p.devDependencies}).filter(k=>k.startsWith('@erp/'));if(p.name!=='@erp/egress'||d.length){console.error(p.name,d);process.exit(1)}\"",
+        "pnpm check:imports"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T08AS02",
+      "title": "The pinned request: DNS once, pinned lookup, limits, redirects, secrets in and out, the test factory",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The socket path is where a request forgery would slip through (second lookup, proxy, redirect, secret in an error); opus builds it against a precise order of checks. The gate is a new outward path listed under isolation in design section 5: a forged server-side request reaches services that hold every tenant's data, so the independent review runs on fable at high.",
+      "depends_on": [
+        "T08AS01"
+      ],
+      "covers": [
+        "Q8.2",
+        "Q8.3",
+        "Q8.4",
+        "Q8.5"
+      ],
+      "checks": [
+        "pnpm test packages/egress/test/request.test.ts packages/egress/test/redirects.test.ts packages/egress/test/secrets.test.ts",
+        "pnpm test packages/egress",
+        "grep -c '^EGRESS_BLOCKED_HOSTS=' .env.example | grep -qx 1"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T08AS03",
+      "title": "KW1 attack suite of the gate and the egress-only check with its allow list and fixtures",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Writing attacks against one's own gate and a static check without holes needs judgment; the check's fixtures and the attack suite are commands that catch a wrong result, and an opus review looks for a call form or an import the check lets through.",
+      "depends_on": [
+        "T08AS02"
+      ],
+      "covers": [
+        "Q8.1",
+        "Q8.2",
+        "Q8.3",
+        "Q8.4",
+        "Q8.5"
+      ],
+      "checks": [
+        "pnpm test packages/egress/test/attacks.test.ts",
+        "node tools/checks/egress-only.mjs",
+        "pnpm check:selftest",
+        "node -e \"if(!require('./tools/checks/index.json').includes('egress-only'))process.exit(1)\"",
+        "test $(ls -d tools/checks/fixtures/egress-only/*/ | wc -l) -ge 14",
+        "node -e \"const a=require('./tools/checks/egress-allow.json');const fs=require('fs');if(!Array.isArray(a)||!a.length||a.some(e=>!e.reason||!fs.existsSync(e.file)))process.exit(1)\""
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T08AS04",
+      "title": "Tables: migrations 0800 integration_connections and 0801 connector_calls, row factories, client-role lines",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Two tables written column by column from design 3.1 with the frozen RLS, client-role and isolation tests as the judge, so medium effort is enough; tenant isolation changes, so an independent fable review at high reads the policies and the grants.",
+      "depends_on": [],
+      "covers": [
+        "Q8.6"
+      ],
+      "checks": [
+        "pnpm db:migrate && pnpm db:migrate",
+        "pnpm db:migrate --target test && pnpm db:migrate --target test",
+        "pnpm check:migrations",
+        "pnpm test packages/db/test",
+        "pnpm test:contract packages/db/test/contract/rls-catalog.test.ts packages/db/test/contract/client-role.test.ts packages/db/test/contract/sql-isolation.test.ts",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T08AS05",
+      "title": "The secret box: per-tenant keys by HKDF, AES-256-GCM, pnpm secrets:key",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Small but cryptographic: key derivation, nonce and additional data must be exactly right, so opus builds it. The box is the tenant boundary for secrets (design section 5, case 3: a box copied to another tenant must not open), so the independent review runs on fable at high.",
+      "depends_on": [],
+      "covers": [
+        "Q8.7"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/connectors/secret-box.test.ts",
+        "node tools/secrets/key.mjs | grep -Eqx 'k1:[A-Za-z0-9+/]{43}='",
+        "node tools/secrets/key.mjs k2 | grep -q '^k2:'",
+        "grep -c '^TENANT_SECRETS_KEYS=' .env.example | grep -qx 1"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T08AS06",
+      "title": "Connector registry, the http and slack connectors, feature keys, catalog keys, and the server adapter egress() with its file fake",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The first vendor-shaped integration sets the pattern later connectors copy (path bounding, derived secrets, fixed hosts), so opus at high; tests against the local HTTPS server prove each request, and an opus review checks the pattern and the fake.",
+      "depends_on": [
+        "T08AS02",
+        "T08AS05"
+      ],
+      "covers": [
+        "Q8.8",
+        "Q8.9"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/connectors/registry.test.ts packages/server/test/connectors/http.test.ts packages/server/test/connectors/slack.test.ts packages/server/test/adapters",
+        "pnpm test packages/i18n",
+        "node -e \"const en=require('./packages/i18n/locales/en.json'),ar=require('./packages/i18n/locales/ar-XB.json');if(!en.connectors||!ar.connectors)process.exit(1)\"",
+        "grep -c '^FAKE_EGRESS_DIR=' .env.example | grep -qx 1"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T08AS07",
+      "title": "One call function: readConnection and callConnector with the call record",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The transaction boundary (no transaction open during the call), the transient rules and the record without body or query are shared invariants of one function; opus builds them with tests, and an opus review checks the write path and that no secret reaches the row.",
+      "depends_on": [
+        "T08AS04",
+        "T08AS06"
+      ],
+      "covers": [
+        "Q8.9"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/connectors/call.test.ts"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T08AS08",
+      "title": "Procedures connections.*: contract, ARCHITECTURE table row, handlers, isolation inputs (K1 case 1)",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Seven procedures with validation, versions, write-only secrets, host re-checks on update and a rate limit; opus at high against a precise table, and because they change who may do what and cross the tenant boundary, an independent fable review at high.",
+      "depends_on": [
+        "T08AS07"
+      ],
+      "covers": [
+        "Q8.10",
+        "Q8.11"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/procedures/connections.test.ts",
+        "pnpm test packages/api-contract/test/contract.test.ts",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T08AS16",
+      "title": "KW2 leak test and K1 connector cases 2, 3 and 10, written apart from the procedures",
+      "milestone": "M4",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Tests that try to make a secret leak or a box open across tenants are judgment, and an agent that did not build the procedures sees what their builder missed, so opus at high; they prove tenant isolation, so the independent review runs on fable at high.",
+      "depends_on": [
+        "T08AS08"
+      ],
+      "covers": [
+        "Q8.10",
+        "Q8.11"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/connectors/leak.test.ts",
+        "pnpm test:contract packages/server/test/isolation/connectors.test.ts",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T08AS09",
+      "title": "The Connections page /settings/connections, its route, menu line and catalog texts",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "A screen built from existing components against a fixed contract, so sonnet; high effort for the write-only secret handling in the form, and an opus review at high checks that no secret value is kept, sent back or shown and that the route is lazy.",
+      "depends_on": [
+        "T08AS08"
+      ],
+      "covers": [
+        "Q8.12"
+      ],
+      "checks": [
+        "pnpm test apps/client",
+        "pnpm test packages/i18n",
+        "test -f apps/client/test/connections.test.tsx",
+        {
+          "cmd": "K6_STEP=T08AS09 pnpm kpi:k6 --gate",
+          "timeout_s": 1500
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T08AS10",
+      "title": "The staff registry page: admin procedure connectorTypes.list and the Connectors page",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A read-only procedure over the code registry and a table page in the admin app, following existing staff pages; the coverage test walks the new procedure and an opus review at high checks the staff boundary: nothing of a tenant leaks, the admin API cannot hold or open a box, nothing leaves the staff packages.",
+      "depends_on": [
+        "T08AS04",
+        "T08AS06"
+      ],
+      "covers": [
+        "Q8.13"
+      ],
+      "checks": [
+        "pnpm test packages/server-admin",
+        "pnpm test packages/server-admin/test/connector-types",
+        "pnpm test packages/i18n",
+        "test -f apps/admin/src/routes/connectors.tsx"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T08AS11",
+      "title": "Browser and accessibility suites for connections and the staff page; stack keys and fake folder",
+      "milestone": "M5",
+      "kind": "test",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Browser tests of two specified flows in the established e2e style, so sonnet at high for the waits and selectors; an opus review at high checks the tests prove what they claim (no secret on the page or in the fake files) and that the admin API never gets the master key.",
+      "depends_on": [
+        "T08AS09",
+        "T08AS10"
+      ],
+      "covers": [
+        "Q8.12",
+        "Q8.13"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test:e2e",
+          "timeout_s": 2400
+        },
+        "node tools/checks/e2e-gate.mjs"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T08AS12",
+      "title": "Live checks: pnpm test:live egress and pnpm test:live slack, skipped with a message",
+      "milestone": "M6",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Two small test files in an existing pattern with exact skip lines given in the brief; the grep checks prove the skip path and an opus review at medium checks the live path would really prove the gate.",
+      "depends_on": [
+        "T08AS06"
+      ],
+      "covers": [
+        "Q8.14"
+      ],
+      "checks": [
+        "pnpm test:live egress",
+        "pnpm test:live slack",
+        "pnpm test:live egress 2>&1 | grep -q 'live egress: skipped'",
+        "pnpm test:live slack 2>&1 | grep -q 'live slack: skipped'",
+        "test \"$(grep -c '(from T08AS12)' docs/HUMAN_TODO.md)\" = 2",
+        {
+          "cmd": "pnpm test:live egress",
+          "needs_env": [
+            "LIVE_EGRESS"
+          ]
+        },
+        {
+          "cmd": "pnpm test:live slack",
+          "needs_env": [
+            "LIVE_SLACK_WEBHOOK_PATH"
+          ]
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      }
+    },
+    {
+      "id": "T08AS13",
+      "title": "Harden: every T08A case of design section 5, the gate, the box and the procedures read end to end",
+      "milestone": "M6",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Finding a way around the gate, the box or the procedures is judgment over the whole track, so opus at high; this is the independent review of the track's isolation and permission changes, so the review runs on fable at high.",
+      "depends_on": [
+        "T08AS03",
+        "T08AS08",
+        "T08AS16",
+        "T08AS11"
+      ],
+      "covers": [
+        "Q8.1",
+        "Q8.2",
+        "Q8.3",
+        "Q8.4",
+        "Q8.5",
+        "Q8.7",
+        "Q8.9",
+        "Q8.10",
+        "Q8.11"
+      ],
+      "checks": [
+        "pnpm test packages/egress packages/server/test/connectors packages/server/test/procedures/connections.test.ts",
+        "pnpm test packages/egress/test/attacks.test.ts",
+        "pnpm test packages/server/test/connectors/leak.test.ts",
+        "pnpm test:contract packages/server/test/isolation/connectors.test.ts",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        "pnpm check:selftest"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T08AS14",
+      "title": "Acceptance: the track's suites through accept:run --strict, KW1 and KW2 as suites, K3, K5, K7 read once, minPassed raised",
+      "milestone": "M6",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Running and recording is mechanical and every command is repeated by the gate, so sonnet without a review; high effort for diagnosing a red browser suite; the measuring tools and the reviewed security code are protected, so a repair there is a BLOCKED, not a silent change.",
+      "depends_on": [
+        "T08AS01",
+        "T08AS02",
+        "T08AS03",
+        "T08AS04",
+        "T08AS05",
+        "T08AS06",
+        "T08AS07",
+        "T08AS08",
+        "T08AS16",
+        "T08AS09",
+        "T08AS10",
+        "T08AS11",
+        "T08AS12",
+        "T08AS13"
+      ],
+      "covers": [
+        "Q8.1",
+        "Q8.2",
+        "Q8.3",
+        "Q8.4",
+        "Q8.5",
+        "Q8.6",
+        "Q8.7",
+        "Q8.8",
+        "Q8.9",
+        "Q8.10",
+        "Q8.11",
+        "Q8.12",
+        "Q8.13",
+        "Q8.14"
+      ],
+      "checks": [
+        {
+          "cmd": "K4_STEP=T08AS14 K6_STEP=T08AS14 pnpm accept:run --only verify,test:e2e,test:a11y,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6,egress:attacks,connectors:leak --strict",
+          "timeout_s": 6000
+        },
+        {
+          "cmd": "K3_STEP=T08AS14 K5_STEP=T08AS14 pnpm accept:run --only kpi:k3,kpi:k5,kpi:k7 && node -e \"const e=require('./docs/acceptance/suites.json');const r=id=>(e.find(x=>x.id===id)||{}).result;if(r('kpi:k5')!=='pass'||r('kpi:k7')!=='pass'||!['pass','missed','fail'].includes(r('kpi:k3'))){console.error(r('kpi:k3'),r('kpi:k5'),r('kpi:k7'));process.exit(1)}\"",
+          "timeout_s": 2400
+        },
+        "node tools/accept/run.mjs --floor",
+        "node tools/accept/run.mjs --check --extras",
+        "pnpm test tools/accept/test/accept.test.ts",
+        "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K4 --pass K5 --pass K6 --pass K7",
+        "node -e \"const s=require('./tools/accept/suites.json').suites;const g=id=>s.find(x=>x.id===id);if(!g('egress:attacks')||!g('connectors:leak')||!(g('test:e2e').minPassed>96)||!(g('test:a11y').minPassed>13))process.exit(1)\"",
+        "node tools/checks/frozen.mjs --reviewed",
+        "node tools/checks/findings.mjs --schema"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/accept/run.mjs",
+        "tools/kpi",
+        "tools/checks",
+        "tools/e2e",
+        "tools/e2e-gate-allow.json",
+        "e2e/a11y/scan.ts",
+        "playwright.config.ts",
+        "packages/egress/test/attacks.test.ts",
+        "packages/server/test/connectors/leak.test.ts",
+        "docs/BUILD_REPORT.md",
+        "docs/ARCHITECTURE.md",
+        "docs/RUNBOOK.md",
+        "docs/HOWTO.md",
+        "docs/THREAT_MODEL.md",
+        "docs/HUMAN_TODO.md",
+        "packages/egress/src",
+        "packages/server/src/connectors",
+        "packages/server/src/adapters/egress.ts",
+        "packages/server/src/procedures/connections.ts",
+        "packages/api-contract/src/contract/connections.ts",
+        "packages/db/migrations/tenant",
+        "packages/server/test/isolation",
+        "packages/server/test/isolation-inputs"
+      ],
+      "review": null,
+      "skip_verify": true
+    },
+    {
+      "id": "T08AS15",
+      "title": "Documents: architecture, how-to, runbook, threat model, launch checklist and build report describe what T08A built",
+      "milestone": "M6",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Added sections and lines whose content is listed in the brief and checked by the report check and greps, so sonnet; an opus review at medium checks the rotation steps against secret-box.ts and greps every named variable and command, and the code is protected.",
+      "depends_on": [
+        "T08AS14"
+      ],
+      "covers": [
+        "Q8.15"
+      ],
+      "checks": [
+        "node tools/checks/report.mjs --extras",
+        "node tools/checks/owner-docs.mjs",
+        "node tools/checks/findings.mjs --report",
+        "node tools/checks/findings.mjs --schema",
+        "grep -q '^## Add a connector' docs/HOWTO.md && grep -q '^## Call an outside system' docs/HOWTO.md",
+        "grep -q 'TENANT_SECRETS_KEYS' docs/RUNBOOK.md && grep -q 'EGRESS_BLOCKED_HOSTS' docs/RUNBOOK.md && grep -q '@erp/egress' docs/ARCHITECTURE.md && grep -q '^## Final build, track T08A' docs/BUILD_REPORT.md",
+        "grep -qi 'request forgery' docs/THREAT_MODEL.md && grep -q 'pnpm secrets:key' docs/HUMAN_TODO.md && grep -q 'fixed outbound address' docs/HUMAN_TODO.md",
+        "git diff --numstat HEAD -- docs/HOWTO.md docs/RUNBOOK.md docs/THREAT_MODEL.md docs/HUMAN_TODO.md | awk '$2 != 0 {bad=1} END {exit bad}'"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages",
+        "apps",
+        "tools",
+        "e2e",
+        "docs/acceptance"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      }
+    }
+  ]
+}

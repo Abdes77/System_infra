@@ -23,5 +23,6 @@
   "frozen",
   "e2e-gate",
   "findings --report",
+  "egress-only",
   "selftest"
 ]

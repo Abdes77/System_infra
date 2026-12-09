@@ -134,3 +134,15 @@ to three record types by a date or date-time field in a month, week or agenda vi
    `signIn`, find the page id by key in `config.resolved`, open `/p/<id>`. Read expected values
    from the API (`call`), since other tests may add items; use `unique()` for what you create.
 4. Run `pnpm test:e2e e2e/blocks-<type>.spec.ts`.
+
+## Roles and modal windows (part 4)
+
+- A block needs no change for block roles. A page node may carry `roles` (format 2); the server
+  (`resolveConfig`) removes a node whose `roles` name no role the user holds, with everything
+  under it, before the page reaches the browser, and never sends `roles`. A block therefore only
+  ever sees the nodes it may draw. Block roles are layout, not access control: record access is
+  still the record store's.
+- An event can be bound to the action `openModal` (`{ do: 'openModal', pageId, params? }`, the
+  members of `openDrawer`): the page opens in a modal window (`modal=<pageId>` in the address,
+  drawn by `packages/runtime/src/render/ModalHost.tsx`). The block emits its event as before;
+  nothing in the block decides between a page, a drawer and a modal.

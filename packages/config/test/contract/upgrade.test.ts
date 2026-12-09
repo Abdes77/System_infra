@@ -1,6 +1,7 @@
-// Frozen contract test: docs/contracts/configuration.md §10.1 to §10.6 (R17). Every case of
+// Frozen contract test: docs/contracts/configuration.md §10.1 to §10.7 (R17). Every case of
 // upgrade-cases.json through `planUpgrade`: the scenario of R17 and every row of the change-list
-// table, with and without an open draft.
+// table, with and without an open draft; patch overrides merged unit by unit, with and without
+// staff's choices (design part 4, 3.4).
 import { describe, expect, it } from 'vitest';
 import {
   type ConfigFormatError,
@@ -8,6 +9,7 @@ import {
   type ConfigObject,
   effectiveConfig,
   planUpgrade,
+  type UpgradeChoices,
   type UpgradeCurrent,
   type UpgradePlan,
 } from '../../src/index.ts';
@@ -39,6 +41,8 @@ interface Case {
   clause: string;
   current: Version & { doc: string; draft?: string };
   target: Version;
+  /** Staff's choices, passed to `planUpgrade`. */
+  choices?: UpgradeChoices;
   expected: Expected;
 }
 const cases = table.cases as unknown as Case[];
@@ -67,7 +71,11 @@ function currentOf(c: Case): UpgradeCurrent {
   return current;
 }
 const run = (c: Case, current = currentOf(c)): UpgradePlan =>
-  planUpgrade(freeze(current), freeze(layerOf(c.target)));
+  planUpgrade(
+    freeze(current),
+    freeze(layerOf(c.target)),
+    c.choices === undefined ? undefined : freeze(structuredClone(c.choices)),
+  );
 const plain = (issues: { path: string; code: string }[]) =>
   issues.map(({ path, code }) => ({ path, code }));
 
@@ -130,5 +138,21 @@ describe('upgrade-cases.json', () => {
     const flags = drafts.flatMap((c) => (c.expected.items ?? []) as { draft?: string }[]);
     expect(flags.some((i) => i.draft === 'kept')).toBe(true);
     expect(flags.some((i) => i.draft === 'restored')).toBe(true);
+  });
+  it('merges patches: a page, a role and a field, every status, each choice, and a refused choice (3.4)', () => {
+    type Unit = { status: string; take: string };
+    type Item = { kind: string; change: string; units?: Unit[] };
+    const merged = cases.flatMap((c) =>
+      ((c.expected.items ?? []) as Item[]).filter((i) => i.change === 'merged'),
+    );
+    expect(new Set(merged.map((i) => i.kind))).toEqual(new Set(['page', 'role', 'field']));
+    for (const i of merged) expect(Array.isArray(i.units), i.kind).toBe(true);
+    const units = merged.flatMap((i) => i.units ?? []);
+    for (const status of ['tenant', 'both', 'gone']) {
+      expect(units.some((u) => u.status === status && u.take === 'tenant')).toBe(true);
+    }
+    expect(units.some((u) => u.take === 'template')).toBe(true);
+    expect(units.some((u) => u.take === 'drop')).toBe(true);
+    expect(cases.some((c) => c.choices && c.expected.error?.path === 'choices')).toBe(true);
   });
 });

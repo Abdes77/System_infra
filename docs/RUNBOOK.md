@@ -101,6 +101,52 @@ rerun fails on the existing name. Recover: `drop index concurrently platform.ten
 (or `platform.tenants_name_idx`), then `pnpm db:migrate` again. Until both exist the staff tenant
 list still works, only slower.
 
+### The configuration storage steps (0400 and 0401)
+
+`pnpm db:online` moves every tenant's configuration to rows (step `0400_config_object_rows`)
+and then stores its own changes to template objects as changes (step `0401_config_overrides`).
+Nothing a user sees changes. Each tenant is one transaction; a tenant that fails is left as it
+was and named in the last lines of the output (`config rows: FAILED ...`, `config patches:
+FAILED ...` or `SKIPPED ...`). Once its cause is repaired, run it for that tenant alone:
+
+```
+pnpm exec tsx tools/config/storage.ts --to-rows --tenant <id>
+pnpm exec tsx tools/config/storage.ts --to-patches --tenant <id>
+```
+
+To confirm every tenant is done (both change nothing and exit 1 naming the tenants that are not):
+`pnpm exec tsx tools/config/storage.ts --check rows` and `--check patches`. The way back for one
+tenant is `rollback` to the version before the conversion, or `--to-documents [--tenant <id>]`.
+
+Part 4's release, in this order (added by T04S26):
+
+1. Run the migrations (above): `0400_config_objects.sql` and `0401_config_state_storage.sql` add
+   two tables and one column and change no row.
+2. Deploy the build of part 4 (next section). It reads and writes both forms, so every tenant
+   keeps working while it is still in the old form.
+3. Then run `pnpm db:online` with the same direct addresses. It runs
+   `0400_config_object_rows` and then `0401_config_overrides`, one short transaction per tenant.
+4. Read the last lines. `config rows: <n> tenant(s) moved to storage 2, <n> left alone, <n>
+   failed` and `config patches: <n> tenant(s) converted, <n> left alone, <n> skipped, <n>
+   failed` are the totals. Each tenant named on a `FAILED` or `SKIPPED` line keeps working in
+   the old form: nothing of it was written. `SKIPPED` means it is still in storage 1 (move it
+   with `--to-rows` first). `pnpm db:online` still ends with exit 0 and marks the step
+   finished, so it does not retry them: do that by hand (item 5). A run that was stopped
+   midway continues where it stopped when you start it again.
+5. Move or convert one tenant afterwards, once the cause on its line is repaired:
+   `pnpm exec tsx tools/config/storage.ts --to-rows --tenant <id>`, then
+   `pnpm exec tsx tools/config/storage.ts --to-patches --tenant <id>`.
+6. See where every tenant stands: `pnpm exec tsx tools/config/storage.ts --check rows` and
+   `pnpm exec tsx tools/config/storage.ts --check patches`. Each changes nothing and prints
+   one line: the tenants that are not done, with exit 1, or that every tenant is done, with
+   exit 0.
+
+The way back, for one tenant or all: `pnpm exec tsx tools/config/storage.ts --to-documents
+[--tenant <id>]`. It brings the tenant back to storage 1 by writing one new version with the
+full document; every override is written as a whole body. Older versions are not changed and
+stay readable, so a later rollback still works. Run `--to-rows` and `--to-patches` to go
+forward again. Every command needs the migrator's direct addresses, like `pnpm db:online`.
+
 ## Switch the record index off, and fill it
 
 The record index (`tenant.record_index`, `docs/ARCHITECTURE.md` section 6) makes large filtered,
@@ -157,6 +203,9 @@ not ready and whose `fill_after` does not move: check that the scheduled job run
    CI job `deploy` waits for the other three). After a release that adds an online step (a new
    file under `packages/db/online/`), run `pnpm db:online` against the hosted database ("Run
    migrations and online steps"); CI never runs it.
+6. Part 4 (track T04): its release sets `MIN_CLIENT_BUILD` to its own build id once, so every
+   open page loads the build that knows the action `openModal` (one refresh prompt for
+   everyone; `docs/HUMAN_TODO.md` item 5.T04-1).
 
 ## Extend a tenant's grace period
 
@@ -427,6 +476,36 @@ before, so history is kept. Rehearse with `pnpm rehearse:upgrade`.
 The steps are in "Export one tenant" and "Delete one tenant" above; both are done in the staff
 application under Tenants, need the permission to write tenants, and are recorded in the audit
 log. Export before every delete.
+
+## Set and rotate the tenant secrets key
+
+The secrets of connections (tokens, passwords, webhook paths) are stored sealed with a key made
+from `TENANT_SECRETS_KEYS`. Without that variable no connection secret can be read, and saving
+one fails with `secrets_unavailable`.
+
+1. Make a key: `pnpm secrets:key k2` prints `k2:<base64>`. The first time use `pnpm secrets:key`
+   (it prints `k1:<base64>`).
+2. Set `TENANT_SECRETS_KEYS` in the client API project and in the worker. To rotate, put the new
+   key first and keep the old one listed after it, comma-separated
+   (`k2:<new>,k1:<old>`): the first key seals, every listed key opens, so old boxes still open.
+   Redeploy. Keep the old key listed while any box may still be sealed with it.
+3. Never set it on the admin project: the admin API refuses to start with it set, and the hosted
+   admin function answers every call with 503 and that reason until the variable is removed.
+4. Keep a copy of every key in the password manager. A lost key means every secret sealed with it
+   must be entered again.
+
+## Stop calls to an outside host (EGRESS_BLOCKED_HOSTS)
+
+`EGRESS_BLOCKED_HOSTS` is the kill switch for outgoing calls: a comma-separated list of host
+patterns (`api.example.com`, `*.example.com`; the wildcard does not match the bare name). Add the
+host pattern in the client API project (and the worker) and redeploy; every connector call to it
+is refused with `host_blocked`, at creation and at call time. Remove it and redeploy to allow
+calls again.
+
+At the first deployment put the hosting provider's own hostnames of the deployments (for example
+the project's `*.vercel.app` names) and any internal host name in `EGRESS_BLOCKED_HOSTS`. The
+gate knows only `APP_DOMAIN`, the tenant domains and the custom domains of workspaces, so without
+this a connection could be pointed at a deployment hostname it does not know.
 
 ## Check tenant isolation on a running database
 

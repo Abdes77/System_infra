@@ -2,6 +2,7 @@
 // on, an override off) and the limits. Changes need `plans.write`; every change is one call of
 // `overrides.*` and reaches the client server within its 30 s cache time.
 import type { Overrides } from '@erp/api-contract-admin';
+import { CONFIG_LIMIT_KEYS, DEFAULT_CONFIG_LIMITS } from '@erp/config';
 import { useTranslation } from '@erp/i18n';
 import {
   Button,
@@ -20,6 +21,32 @@ import { api, errorCode, plansQuery } from '../../api';
 import { overridesQuery } from './overrides-query';
 
 type Feature = Overrides['features'][number];
+type Limit = Overrides['limits'][number];
+
+/** The fair-use limits of the configuration with the default each one has (configuration.md §6.7). */
+const DEFAULTS: Record<string, number> = Object.fromEntries(
+  (Object.keys(CONFIG_LIMIT_KEYS) as (keyof typeof CONFIG_LIMIT_KEYS)[]).map((member) => [
+    CONFIG_LIMIT_KEYS[member],
+    DEFAULT_CONFIG_LIMITS[member],
+  ]),
+);
+
+/** The limits the answer lists and, always, the four configuration ones at their default. */
+function withDefaults(limits: readonly Limit[]): Limit[] {
+  const known = new Set(limits.map((l) => l.key));
+  const added: Limit[] = Object.entries(DEFAULTS)
+    .filter(([key]) => !known.has(key))
+    .map(([key, value]) => ({ key, plan: null, override: null, effective: value }));
+  const shown = limits.map((l) => {
+    const fallback = DEFAULTS[l.key];
+    const set = l.override ?? l.plan;
+    // A configuration limit that is not a positive whole number counts as unset (`configLimitsOf`).
+    return fallback !== undefined && !(Number.isInteger(set) && (set as number) > 0)
+      ? { ...l, effective: fallback }
+      : l;
+  });
+  return [...shown, ...added].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+}
 
 export function PlanTab({ tenantId, canWrite }: { tenantId: string; canWrite: boolean }) {
   const { t } = useTranslation('admin');
@@ -170,43 +197,41 @@ export function PlanTab({ tenantId, canWrite }: { tenantId: string; canWrite: bo
 
       <section className="flex flex-col gap-3">
         <h2 className="m-0 text-lg font-semibold">{t('planTab.limits')}</h2>
-        {data.limits.length === 0 ? (
-          <p className="m-0 text-sm text-muted-foreground">{t('planTab.noLimits')}</p>
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t('planTab.limit')}</TableHead>
-                <TableHead>{t('planTab.planValue')}</TableHead>
-                <TableHead>{t('planTab.overrideValue')}</TableHead>
-                <TableHead>{t('planTab.effective')}</TableHead>
-                {canWrite ? <TableHead /> : null}
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t('planTab.limit')}</TableHead>
+              <TableHead>{t('planTab.defaultValue')}</TableHead>
+              <TableHead>{t('planTab.planValue')}</TableHead>
+              <TableHead>{t('planTab.overrideValue')}</TableHead>
+              <TableHead>{t('planTab.effective')}</TableHead>
+              {canWrite ? <TableHead /> : null}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {withDefaults(data.limits).map((l) => (
+              <TableRow key={l.key} data-limit={l.key}>
+                <TableCell>{l.key}</TableCell>
+                <TableCell data-slot="limit-default">{DEFAULTS[l.key] ?? '–'}</TableCell>
+                <TableCell>{l.plan ?? '–'}</TableCell>
+                <TableCell>{l.override ?? '–'}</TableCell>
+                <TableCell>{l.effective}</TableCell>
+                {canWrite ? (
+                  <TableCell className="text-end">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={busy || l.override === null}
+                      onClick={() => setLimit.mutate({ key: l.key, value: null })}
+                    >
+                      {t('planTab.removeLimit')}
+                    </Button>
+                  </TableCell>
+                ) : null}
               </TableRow>
-            </TableHeader>
-            <TableBody>
-              {data.limits.map((l) => (
-                <TableRow key={l.key} data-limit={l.key}>
-                  <TableCell>{l.key}</TableCell>
-                  <TableCell>{l.plan ?? '–'}</TableCell>
-                  <TableCell>{l.override ?? '–'}</TableCell>
-                  <TableCell>{l.effective}</TableCell>
-                  {canWrite ? (
-                    <TableCell className="text-end">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={busy || l.override === null}
-                        onClick={() => setLimit.mutate({ key: l.key, value: null })}
-                      >
-                        {t('planTab.removeLimit')}
-                      </Button>
-                    </TableCell>
-                  ) : null}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
+            ))}
+          </TableBody>
+        </Table>
         {canWrite ? (
           <form className="flex flex-wrap items-end gap-3" onSubmit={addLimit}>
             <div className="flex flex-col gap-2">

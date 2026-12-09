@@ -4,6 +4,7 @@
 import type { ProcedureScope } from '@erp/api-contract';
 import type { ResolvedConfig } from '@erp/config';
 import type { Actor, BillingStage, Branding, TenantDb, TenantRuntime } from '@erp/db';
+import { GRANT_KEYS, type Grants } from '@erp/permissions';
 import type { AccessPolicy, RecordStore, SchemaView } from '@erp/records';
 import type { AuthSession, ClientAuth } from '../auth/index.ts';
 import type { UsageCounters } from '../usage.ts';
@@ -69,6 +70,12 @@ export interface RequestContext {
   store: RecordStore | null;
   /** The configuration version the access was resolved from; 0 for a tenant without one. */
   configVersion: number;
+  /**
+   * The user's own grants in the **published** configuration, never a preview's or a draft's
+   * (design part 4, 2.8): every grant check reads this and nothing else. All `false` until
+   * `withAccess` sets it, and for a tenant without a configuration; a staff context: all `true`.
+   */
+  grants: Grants;
   /** The usage counters of the request; a handler adds its metrics (`ai_requests`). */
   usage?: UsageCounters | undefined;
 }
@@ -85,6 +92,11 @@ export type TenantContext = RequestContext & {
   policy: AccessPolicy;
   store: RecordStore;
 };
+
+/** Grants with every key `false`: the context before `withAccess`, and nobody's. */
+export function noGrants(): Grants {
+  return Object.fromEntries(GRANT_KEYS.map((key) => [key, false])) as Grants;
+}
 
 /** Narrows the context of a `tenant` procedure; the request path guarantees the parts. */
 export function tenantContext(ctx: RequestContext): TenantContext {

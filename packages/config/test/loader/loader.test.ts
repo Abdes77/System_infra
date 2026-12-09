@@ -1,6 +1,7 @@
 // The configuration loader (step S034): a published configuration is usable through the record
 // store at once, a new record type needs no database change, role changes show after the 30 s of
-// the role cache and not before, and a draft is read only by a preview.
+// the role cache and not before, and a draft is read only by a preview: the whole draft in a
+// `full` one, only its pages in a `pages` one, and a read-only preview refuses every write.
 import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
@@ -38,6 +39,8 @@ const DEAL = id('102');
 const ADMIN = id('501');
 const SALES = id('502');
 const FEATURES = ['core'];
+/** The preview of a holder of `config.publish` with live actions: the whole draft, writable. */
+const FULL = { stack: 'full', readOnly: false } as const;
 const allow = { allow: true } as const;
 const everything = { read: allow, create: allow, update: allow, delete: allow };
 
@@ -366,8 +369,8 @@ describe('what is loaded and kept', () => {
     const roles = createRoleCache();
     const base = { tenantId: tenant.tenantId, user: { id: user }, features: FEATURES, roles };
     expect(has(await loadAccess(base))).toBe(false);
-    expect(has(await loadAccess({ ...base, preview: true }))).toBe(true);
-    expect((await loadConfigInput(tenant.tenantId, { preview: true })).draft).toBe(true);
+    expect(has(await loadAccess({ ...base, preview: FULL }))).toBe(true);
+    expect((await loadConfigInput(tenant.tenantId, { preview: FULL })).draft).toBe(true);
     expect((await loadConfigInput(tenant.tenantId)).draft).toBe(false);
     // the stored published input did not take the draft
     expect(has(await loadAccess(base))).toBe(false);
@@ -376,7 +379,64 @@ describe('what is loaded and kept', () => {
   it('a preview with no open draft is the published version', async () => {
     const tenant = await tenantWith(docOf('tenant-empty'));
     const published = await loadConfigInput(tenant.tenantId);
-    expect(await loadConfigInput(tenant.tenantId, { preview: true })).toBe(published);
+    expect(await loadConfigInput(tenant.tenantId, { preview: FULL })).toBe(published);
+    for (const stack of ['full', 'pages'] as const) {
+      const preview = { stack, readOnly: true };
+      expect(await loadConfigInput(tenant.tenantId, { preview })).toBe(published);
+    }
+  });
+
+  it('a pages preview takes only the pages of the draft; a read-only one refuses writes', async () => {
+    const user = newId();
+    const tenant = await tenantWith(docOf('tenant-empty'));
+    await setUserRoles(tenant.db, userActor, user, [ADMIN]);
+    const fieldId = newId();
+    const pageId = newId();
+    const draft = await getDraft(tenant.db);
+    await applyDraftOps(tenant.db, userActor, {
+      expectedRev: draft?.rev ?? 0,
+      ops: [
+        addField(fieldId, 'x_draft', { typeId: DEAL, type: 'text', name: { en: 'D' }, order: 92 }),
+        {
+          op: 'add',
+          object: {
+            id: pageId,
+            kind: 'page',
+            key: 'x_draft_page',
+            body: {
+              title: { en: 'Draft page' },
+              params: [],
+              vars: [],
+              root: { id: newId(), type: 'text', v: 1, settings: { text: { en: 'Hi' } } },
+            },
+          },
+        },
+      ],
+    });
+    const roles = createRoleCache();
+    const base = { tenantId: tenant.tenantId, user: { id: user }, features: FEATURES, roles };
+    const pages = await loadAccess({ ...base, preview: { stack: 'pages', readOnly: false } });
+    expect(pages.config.pages.some((p) => p.id === pageId)).toBe(true);
+    const deal = pages.schema.types.find((t) => t.id === DEAL);
+    expect(deal?.fields.some((x) => x.id === fieldId)).toBe(false);
+    const loaded = await loadConfigInput(tenant.tenantId, {
+      preview: { stack: 'pages', readOnly: true },
+    });
+    expect(loaded.version).toBe((await loadConfigInput(tenant.tenantId)).version);
+    expect(loaded.draft).toBe(true);
+
+    const own = await loadAccess(base);
+    const readOnly = await loadAccess({ ...base, preview: { stack: 'full', readOnly: true } });
+    for (const [typeId, policy] of Object.entries(readOnly.policy.types)) {
+      expect(policy.read, typeId).toEqual(own.policy.types[typeId]?.read);
+      for (const action of ['create', 'update', 'delete'] as const) {
+        expect(policy[action], `${typeId} ${action}`).toEqual({ allow: false });
+      }
+    }
+    expect(own.policy.types[DEAL]?.create.allow).toBe(true);
+    expect(
+      readOnly.schema.types.find((t) => t.id === DEAL)?.fields.some((x) => x.id === fieldId),
+    ).toBe(true);
   });
 
   it('a tenant without a configuration is refused', async () => {
@@ -386,7 +446,7 @@ describe('what is loaded and kept', () => {
     await expect(
       loadAccess({ tenantId: tenant.tenantId, user: { id: null }, features: [] }),
     ).rejects.toMatchObject({ reason });
-    await expect(loadConfigInput(tenant.tenantId, { preview: true })).rejects.toMatchObject({
+    await expect(loadConfigInput(tenant.tenantId, { preview: FULL })).rejects.toMatchObject({
       reason,
     });
   });

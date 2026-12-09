@@ -111,7 +111,7 @@
       "id": "kpi:k6",
       "command": "pnpm kpi:k6",
       "step": "S081",
-      "timeout": 900,
+      "timeout": 720,
       "kpi": "K6"
     },
     {
@@ -157,6 +157,18 @@
       "command": "node tools/checks/e2e-gate.mjs --reviewed",
       "step": "P00S07",
       "timeout": 60
+    },
+    {
+      "id": "egress:attacks",
+      "command": "pnpm test packages/egress/test/attacks.test.ts",
+      "step": "T08AS03",
+      "timeout": 90
+    },
+    {
+      "id": "connectors:leak",
+      "command": "pnpm test packages/server/test/connectors/leak.test.ts",
+      "step": "T08AS16",
+      "timeout": 90
     },
     {
       "id": "findings:schema",

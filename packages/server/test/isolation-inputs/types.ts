@@ -52,6 +52,8 @@ export interface TenantIds {
   fileId: string;
   /** A row of `tenant.staff_access` (a support sign-in into the tenant), its staff name the sentinel. */
   staffAccessId: string;
+  /** An `http` connection of this tenant alone, with a secret (`connections.*`). */
+  connectionId: string;
   /** A published configuration version; tenant B has versions tenant A does not have. */
   version: number;
   /** Read again before every call: the open draft's `rev`. */

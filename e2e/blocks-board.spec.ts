@@ -156,3 +156,37 @@ test('board: a click on a card opens that item in the drawer', async ({ page }) 
   await card(column(page, 'closed'), id).click();
   await expect(page).toHaveURL(new RegExp(`[?&]drawer\\.item=${id}(&|$)`));
 });
+
+test('board: a keyboard drag on a board wider than the screen drops where it was announced', async ({
+  page,
+}) => {
+  // Narrower than the sidebar and three columns: the page scrolls sideways, and an arrow key
+  // scrolls it instead of moving the card. That scroll is over when the column is announced, so
+  // the drop that follows lands on the column last announced.
+  await page.setViewportSize({ width: 1000, height: 720 });
+  const s = await setup(page, 'admin@gallery.test');
+  const scrollX = () => page.evaluate(() => window.scrollX);
+  const settledKey = async (key: string, announced: string) => {
+    await dragKey(page, key, announced);
+    const at = await scrollX();
+    await page.waitForTimeout(400);
+    expect(await scrollX(), `the page still scrolled after ${key}`).toBe(at);
+  };
+  let scrolled = false;
+  for (let round = 0; round < 3; round += 1) {
+    const id = await createItem(page, s, unique('wide'), 'draft');
+    await page.goto(`http://${GALLERY}/p/${s.pageId}`);
+    await card(column(page, 'draft'), id).focus();
+    await dragKey(page, 'Space', 'is over Draft.');
+    await settledKey('ArrowRight', 'is over Open.');
+    await settledKey('ArrowRight', 'is over Closed.');
+    scrolled ||= (await scrollX()) > 0;
+    await settledKey('ArrowLeft', 'is over Open.');
+    await page.keyboard.press('Space');
+    await expect(page.getByRole('status')).toContainText('was dropped on Open.');
+    await expect(card(column(page, 'open'), id)).toBeVisible();
+    await expect.poll(() => statusOf(page, id, s)).toBe('open');
+  }
+  // The case this test is for: the arrow keys did scroll the page.
+  expect(scrolled).toBe(true);
+});

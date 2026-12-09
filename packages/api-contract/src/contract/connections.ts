@@ -1,0 +1,153 @@
+// `connections`: a tenant's connections to outside systems (docs/design/part-08.md 2.12 to 2.17
+// and 4.2). A tenant administrator lists the connector types, adds, changes, tests and removes
+// connections and reads their recent calls. Secrets are write-only: no procedure returns a
+// value, `list` only says which names are set. Needs the feature `connectors.core` and the
+// grant `customize` (design 2.16: `GRANT_KEYS` has no `config.edit.workflows` yet).
+import { z } from 'zod';
+import { procedure } from '../meta.ts';
+import { jsonObjectSchema } from '../schemas/config.ts';
+
+const manage = { feature: 'connectors.core', scope: 'tenant', grant: 'customize' } as const;
+
+/** A setting of a connector or an input of an operation; labels are catalog keys (`connectors`). */
+export const connectorFieldSchema = z.object({
+  name: z.string(),
+  type: z.enum(['text', 'url', 'number', 'boolean', 'choice', 'json']),
+  labelKey: z.string(),
+  required: z.boolean().optional(),
+  /** Required only when another field of the same form holds this value. */
+  requiredWhen: z.object({ field: z.string(), equals: z.string() }).optional(),
+  options: z.array(z.string()).optional(),
+  max: z.number().optional(),
+  /** An anchored regular-expression source the text must match. */
+  pattern: z.string().optional(),
+});
+
+export const connectorOutputFieldSchema = z.object({
+  name: z.string(),
+  type: z.enum(['text', 'number', 'boolean', 'date']),
+  labelKey: z.string(),
+});
+
+export const connectorTypeSchema = z.object({
+  key: z.string(),
+  /** Catalog key of the connector's name. */
+  nameKey: z.string(),
+  /** Whether the connector's own feature key is on for the tenant. */
+  enabled: z.boolean(),
+  hosts: z.union([
+    z.object({ fixed: z.array(z.string()) }),
+    z.object({ fromSetting: z.literal('baseUrl') }),
+  ]),
+  settings: z.array(connectorFieldSchema),
+  secrets: z.array(z.object({ name: z.string(), labelKey: z.string() })),
+  operations: z.array(
+    z.object({
+      key: z.string(),
+      labelKey: z.string(),
+      input: z.array(connectorFieldSchema),
+      /** 'declared': a workflow step declares the outputs it reads (JSON pointers). */
+      output: z.union([z.array(connectorOutputFieldSchema), z.literal('declared')]),
+    }),
+  ),
+});
+
+export const connectionStatusSchema = z.enum(['active', 'disabled']);
+
+export const connectionSchema = z.object({
+  id: z.string(),
+  key: z.string(),
+  name: z.string(),
+  connector: z.string(),
+  host: z.string(),
+  status: connectionStatusSchema,
+  version: z.number().int(),
+  /** Every secret name of the connector and whether it has a value; never the value. */
+  secrets: z.array(z.object({ name: z.string(), set: z.boolean() })),
+  lastTest: z.object({ at: z.string(), ok: z.boolean(), code: z.string().nullable() }).nullable(),
+  updatedAt: z.string(),
+});
+
+export const connectorCallSchema = z.object({
+  id: z.string(),
+  at: z.string(),
+  source: z.string(),
+  method: z.string(),
+  /** The path with its secret placeholders as written; never the query. */
+  path: z.string(),
+  status: z.number().int().nullable(),
+  code: z.string().nullable(),
+  ms: z.number().int(),
+});
+
+const idInput = z.object({ id: z.string() });
+
+export const connections = {
+  /** The registered connector types; labels are catalog keys of the namespace `connectors`. */
+  types: procedure(manage).output(z.object({ types: z.array(connectorTypeSchema) })),
+  list: procedure(manage).output(z.object({ items: z.array(connectionSchema) })),
+  /**
+   * Adds a connection with the id the client made (`newId()`); a repeated id answers `CONFLICT`.
+   * `VALIDATION` codes: `unknown_connector`, `connector_off`, `key_taken`, `invalid_setting`,
+   * `host` (the gate's code in `message`), `unknown_secret`, `secret_too_long`,
+   * `secret_invalid`, `secrets_unavailable`.
+   */
+  create: procedure(manage)
+    .input(
+      z.object({
+        id: z.string(),
+        key: z.string(),
+        name: z.string(),
+        connector: z.string(),
+        settings: jsonObjectSchema,
+        secrets: z.record(z.string(), z.string()).optional(),
+      }),
+    )
+    .output(z.object({ id: z.string(), version: z.number().int() })),
+  /**
+   * Changes a connection at `expectedVersion` (`CONFLICT` when stale). `settings` replaces the
+   * settings; each secret is set (text), cleared (`null`) or kept (absent). When the host,
+   * `auth` or `authHeader` changes, every set secret must be given again or cleared
+   * (`secrets_required`).
+   */
+  update: procedure(manage)
+    .input(
+      z.object({
+        id: z.string(),
+        expectedVersion: z.number().int(),
+        name: z.string().optional(),
+        settings: jsonObjectSchema.optional(),
+        secrets: z.record(z.string(), z.string().nullable()).optional(),
+        status: connectionStatusSchema.optional(),
+      }),
+    )
+    .output(z.object({ version: z.number().int() })),
+  /** Deletes the connection; its call records stay. */
+  remove: procedure(manage)
+    .input(idInput)
+    .output(z.object({ ok: z.literal(true) })),
+  /**
+   * Runs the connector's test call and records its result; more than 10 tests of one
+   * connection in an hour answer `VALIDATION` `rate_limited`.
+   */
+  test: procedure(manage)
+    .input(idInput)
+    .output(
+      z.object({
+        ok: z.boolean(),
+        status: z.number().int().optional(),
+        code: z.string().optional(),
+        ms: z.number().int(),
+      }),
+    ),
+  /** The calls of a connection, newest first; `cursor` is the `nextCursor` of the page before. */
+  calls: procedure(manage)
+    .input(
+      z.object({
+        id: z.string(),
+        cursor: z.string().optional(),
+        limit: z.number().int().min(1).max(50).optional(),
+      }),
+    )
+    .output(z.object({ items: z.array(connectorCallSchema), nextCursor: z.string().nullable() })),
+};

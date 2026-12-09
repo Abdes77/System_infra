@@ -41,6 +41,58 @@ refuses it until both lists match). Add a label under the key `organisation.kind
 `packages/i18n/locales/en.json` and run `pnpm i18n:test-language`. There is no migration: kinds
 are checked in code, and the procedures accept the new kind at once. Run `pnpm verify`.
 
+## Add a limit key
+
+A fair-use number of a tenant (part 4's four are `config.objects`, `config.rolesPerItem`,
+`config.pageNodes`, `config.navDepth`):
+
+1. Add the member, its default and its key in `packages/config/src/limits.ts` (`ConfigLimits`,
+   `DEFAULT_CONFIG_LIMITS`, `CONFIG_LIMIT_KEYS`), or in a file beside it for another package.
+   The key starts with the subject of the work group.
+2. Read it only through `ctx.limits` (`configLimitsOf(ctx.limits)`) where the tenant writes,
+   never when a stored document is read, so nothing already stored is refused. Refuse with
+   `VALIDATION` `too_large` and name the key in the message.
+3. Add it to the list of `apps/admin/src/views/tenants/plan.tsx`, so the plan tab shows it with
+   its default; staff raise it per tenant with the override (`overrides.setLimit`).
+4. Test the default, a raised override and the refusal (`packages/config/test/limits.test.ts`).
+
+## Add a builder grant
+
+A grant is a permission of the builder held through a role.
+
+1. Add the key to `GRANT_KEYS` in `packages/permissions/src/contract.ts` (an edit grant also to
+   `CONFIG_EDIT_GRANT_KEYS`, so that `customize` implies it in `grantsOf`). The grant lists
+   of the merge (`packages/config/src/merge.ts`) and the builder (re-exported by
+   `@erp/config`) follow.
+2. Give each object kind it opens to it in the kind table of `builder.draftApply`
+   (`grantOfKind`, `packages/server/src/procedures/builder.ts`), and name it in the `grant` of
+   the procedures it opens (`packages/api-contract/src/contract/builder.ts`).
+3. Give the builder section its grant (`packages/builder/src/sections.ts`) and the roles editor
+   its label and hint (`builder:roles.grant.<key with dots as underscores>` in every catalog
+   file).
+4. Change `docs/contracts/permissions.md` §1.2 and every frozen test that compares a whole
+   grants object, with their record lines in `docs/DECISIONS.md` (the form of
+   `docs/design/part-00.md`; `pnpm contract:record` writes them where it exists).
+5. Extend `packages/server/test/permissions/builder-grants.test.ts` (every procedure and every
+   operation kind against each grant). A grant is a permission change: it ships only after an
+   independent review by an agent that did not see the work (CLAUDE.md).
+
+## Change the theme's members
+
+The theme is one object of kind `theme` (configuration.md §2.9).
+
+1. Change the body in the format: `ThemeBody` in `packages/config/src/contract.ts`,
+   `themeBodySchema` in `packages/config/src/format/schema.ts` and in
+   `packages/api-contract/src/schemas/config.ts`; add or extend a fixture under
+   `packages/config/fixtures/v2/` (`tenant-theme-modal.json`) and record the frozen clause.
+   A member is optional, so stored themes keep opening.
+2. Give the member its unit in the unit table of the merge (`MEMBERS.theme` in
+   `packages/config/src/merge.ts`: `whole`, or `colors` for a map merged per key) and run
+   `pnpm test packages/config/test/merge-laws.test.ts`.
+3. Read it in `brandingOf` (`packages/server/src/branding.ts`), falling back to the stored
+   branding, and wherever it is shown (the manifest route, `install-meta.ts`).
+4. Edit it in the theme editor (`packages/builder/src/theme-editor/`), with catalog text.
+
 ## Add a migration
 
 Add the next numbered, additive `.sql` file under `packages/db/migrations/platform` or
@@ -211,6 +263,32 @@ than `['pwa/**', 'perf/**']`, and a script that runs `playwright test` with `--r
    `e2e-gate:reviewed`) and on every pull request into `main` (job `verify` of the workflow). When the track closes, its reports move to
    `autobuild/archive/<track id>/reports/`; the check finds them in either place.
 
+## Add a connector
+
+A connector is one file in `packages/server/src/connectors/types/` that calls `defineConnector`
+(see `slack.ts` for a small one). Do these steps.
+
+1. Write the file: a `key`, a `feature`, `settings` and `secrets` (names and label keys), the
+   operations with `build` (returns method, URL and body; secrets only as `{{secret:<name>}}`),
+   `output`, and `test`. The host is fixed by the connector or by a setting that `policyFor` turns
+   into the exact host list; no host comes from a record or an input. OAuth is not supported.
+2. Add one line for it to `packages/server/src/connectors/types/index.ts`.
+3. Add its feature key in `packages/config/src/features.ts` (it starts off; see "Add a feature key").
+4. Add its texts to `packages/server/src/connectors/locales/en.json` in namespace `connectors`
+   (every label key the file names).
+5. Test it against `startTestServer` of `@erp/server/testing` with the gate's test egress, as
+   `packages/server/test/connectors/` does: one case for each operation, a refusal case, and a
+   check that no secret appears in the answer. Then run `pnpm verify`.
+
+## Call an outside system
+
+Server code reaches another host only through `egress()` of `packages/server/src/adapters/egress.ts`
+with a policy that names the exact hosts, and secrets travel as `{{secret:<name>}}` placeholders
+that the gate fills in after its checks. Never use `fetch`, `node:https` or any HTTP client in
+server code: check `egress-only` fails on them. A new vendor adapter at a fixed host that the
+platform itself chooses is an entry with a reason in `tools/checks/egress-allow.json`. Test with the
+fake (`FAKE_EGRESS_DIR`) or `setEgressForTests` under `APP_ENV=test`.
+
 ## Commands
 
 | Command | Does |
@@ -244,6 +322,8 @@ than `['pwa/**', 'perf/**']`, and a script that runs `playwright test` with `--r
 | `pnpm i18n:test-language`, `pnpm test:live <name>` | regenerates `ar-XB` from `en`; one live check |
 | `node tools/checks/findings.mjs --report [--write]` | checks `docs/BUILD_REPORT.md` against the findings file (summary line, rows, the checklist item of an open finding); `--write` rewrites the summary line, the wrong cells and the missing rows first |
 | `node tools/checks/findings.mjs --closed <step id>` | every finding of that step has `closedBy` naming a test file that contains its id |
+| `pnpm secrets:key [kid]` | prints one master key `<kid>:<base64>` for `TENANT_SECRETS_KEYS` (kid defaults to `k1`) |
+| `pnpm exec tsx tools/config/storage.ts --to-rows\|--to-patches\|--to-documents\|--check rows\|--check patches [--tenant <id>]` | moves one tenant's configuration between storage 1 and 2, converts its overrides to patches, or lists the tenants not done (part 4) |
 
 Browser suites share ports, the `erp_e2e` database and `apps/client/dist`: run them one at a
 time, never while `pnpm dev:stack --target e2e` runs. Stop every server you start.

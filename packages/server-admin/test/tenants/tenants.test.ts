@@ -36,9 +36,9 @@ async function prepare(): Promise<void> {
     ),
   );
   const actor = { userId: null, staffId: null, requestId: 'tenants-tests' };
-  const seed = () =>
-    withConn('admin', 'platform', (conn) => seedTemplate(conn, actor, join(templatesDir, 'crm')));
-  await seed().catch(() => seed());
+  await withConn('admin', 'platform', (conn) =>
+    seedTemplate(conn, actor, join(templatesDir, 'crm')),
+  );
 }
 
 const usersWith = async (email: string): Promise<number> =>

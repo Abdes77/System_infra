@@ -5,6 +5,7 @@ import { isContractProcedure } from '@orpc/contract';
 import type { Router } from '@orpc/server';
 import { auditList } from './audit.ts';
 import { type AdminContext, impl } from './base.ts';
+import { connectorTypesList } from './connector-types.ts';
 import {
   creditsApply,
   creditsCompute,
@@ -110,6 +111,7 @@ export const implemented: Tree = {
   support: { start: supportStart },
   audit: { list: auditList },
   usage: { daily: usageDaily },
+  connectorTypes: { list: connectorTypesList },
   credits: {
     months: creditsMonths,
     month: creditsMonth,

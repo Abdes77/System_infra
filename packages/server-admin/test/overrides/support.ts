@@ -34,11 +34,9 @@ export interface Workspace {
 
 /** A tenant provisioned on the seeded CRM template, with its admin signed in. */
 export async function crmWorkspace(plan = 'standard'): Promise<Workspace> {
-  const seed = () =>
-    withConn('admin', 'platform', (conn) =>
-      seedTemplate(conn, seedActor, join(templatesDir, 'crm')),
-    );
-  await seed().catch(() => seed());
+  await withConn('admin', 'platform', (conn) =>
+    seedTemplate(conn, seedActor, join(templatesDir, 'crm')),
+  );
   const crm = await platformApi('admin').latest_template('crm');
   if (!crm) throw new Error('the CRM template is not seeded');
   const email = `${unique('admin')}@example.test`;

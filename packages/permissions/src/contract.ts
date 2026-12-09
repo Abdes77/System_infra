@@ -7,8 +7,25 @@ import type { AccessRule } from '@erp/records/model';
 
 // ---------- roles and rules (permissions.md §1) ----------
 
-export const GRANT_KEYS = ['customize', 'manageMembers'] as const;
+export const GRANT_KEYS = [
+  'customize',
+  'manageMembers',
+  'config.edit.pages',
+  'config.edit.data',
+  'config.edit.workflows',
+  'config.edit.roles',
+  'config.publish',
+] as const;
 export type GrantKey = (typeof GRANT_KEYS)[number];
+/** The four edit permissions of the builder; `customize` implies each of them. */
+export const CONFIG_EDIT_GRANT_KEYS = [
+  'config.edit.pages',
+  'config.edit.data',
+  'config.edit.workflows',
+  'config.edit.roles',
+] as const;
+/** The five builder permissions (the four edit keys and `config.publish`) that `customize` implies. */
+export const CONFIG_GRANT_KEYS = [...CONFIG_EDIT_GRANT_KEYS, 'config.publish'] as const;
 /** Only `true` grants; an absent key is `false`. */
 export type RoleGrants = Partial<Record<GrantKey, boolean>>;
 /** The grants of a user: what `grantsOf` returns. */

@@ -1,0 +1,5 @@
+{
+  "slack": {
+    "testMessage": "Test message from your workspace: this Slack connection works."
+  }
+}

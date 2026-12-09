@@ -29,6 +29,7 @@ import {
   fieldOf,
   filterableFields,
   isSortable,
+  knownSort,
   type ListField,
   nextSort,
   totalsQuery,
@@ -97,8 +98,7 @@ function ListView({
     [settings.columns, type],
   );
   const sort: RecordSort[] = useMemo(
-    () =>
-      userSort ? [userSort] : settings.sort.filter((s) => fieldOf(type, s.field) !== undefined),
+    () => (userSort ? [userSort] : knownSort(type, settings.sort)),
     [userSort, settings.sort, type],
   );
   const filter = andExpr(bindScope(settings.filter, scope), userFilter);

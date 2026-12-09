@@ -1,7 +1,7 @@
 // Draft operations and the rebase of a draft (docs/contracts/configuration.md §6, §7.8, §7.9).
-// Pure and browser-safe.
+// Pure and browser-safe. With `target.patches` (storage 2) an `update` of an object live below is
+// stored as a patch entry: the units in which the body differs from the body below (§6.2).
 import {
-  CONFIG_OBJECTS_MAX,
   CONFIG_SCHEMA_VERSION,
   type ConfigDoc,
   ConfigFormatError,
@@ -12,10 +12,23 @@ import {
   type DraftTarget,
   ID_PATTERN,
   type LiveObject,
+  type ObjectBody,
+  type PatchEntry,
   TENANT_KEY_PREFIX,
 } from './contract.ts';
 import { documentIssues, parseConfigDoc } from './format/document.ts';
-import { byCodeUnit, isPlain } from './format/issues.ts';
+import { byCodeUnit, isPatchEntry, isPlain } from './format/issues.ts';
+import { patchedObject } from './format/stack.ts';
+import { CONFIG_LIMIT_KEYS, type ConfigLimits, DEFAULT_CONFIG_LIMITS } from './limits.ts';
+import { diffBody } from './merge.ts';
+
+/** Owner `template`: no size limit (§6.7). */
+const NO_LIMITS: ConfigLimits = {
+  objects: Number.POSITIVE_INFINITY,
+  rolesPerItem: Number.POSITIVE_INFINITY,
+  pageNodes: Number.POSITIVE_INFINITY,
+  navDepth: Number.POSITIVE_INFINITY,
+};
 
 const EMPTY: ConfigDoc = { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] };
 
@@ -32,7 +45,7 @@ const readDoc = (input: unknown): ConfigDoc =>
   input === undefined || input === null ? structuredClone(EMPTY) : parseConfigDoc(input);
 
 /** §3.2: the live objects of the layers alone, each with the template it came from. */
-function liveBelow(
+export function liveBelow(
   layers: DraftTarget['layers'],
 ): Map<string, { object: LiveObject; layer: string }> {
   const live = new Map<string, { object: LiveObject; layer: string }>();
@@ -43,6 +56,39 @@ function liveBelow(
     }
   }
   return live;
+}
+
+/** An entry with its whole body: a patch entry has the body it makes of the object below, or none. */
+function wholeOf(
+  entry: ConfigObject,
+  below: Map<string, { object: LiveObject; layer: string }>,
+): ConfigObject | null {
+  const stored = entry as ConfigObject | PatchEntry;
+  if (!isPatchEntry(stored)) return entry;
+  return patchedObject(stored, below.get(stored.id)?.object);
+}
+
+/**
+ * §6.2 with `patches`: the patch entry that stores `whole` (an override of `live`), or null when
+ * the body is the body below. A patch that would not give the body back exactly (which `diffBody`
+ * promises, law L1) is never stored: the whole body is, so a draft never loses an edit.
+ */
+function patchOf(
+  whole: LiveObject,
+  live: { object: LiveObject; layer: string },
+): PatchEntry | LiveObject | null {
+  const patch = diffBody(live.object.kind, live.object.body, whole.body as never);
+  if (patch === null) return null;
+  const entry: PatchEntry = {
+    id: whole.id,
+    kind: whole.kind,
+    key: whole.key,
+    rev: whole.rev,
+    base: { layer: live.layer, rev: live.object.rev },
+    patch,
+  };
+  const back = patchedObject(entry, live.object);
+  return back && same(back.body, whole.body) ? entry : whole;
 }
 
 const hasOnly = (x: Record<string, unknown>, members: string[]): boolean =>
@@ -81,6 +127,77 @@ const ENTRY_CODES: ConfigIssueCode[] = [
   'too_large',
 ];
 
+/** The length of each `roles` list of a page body: the page's own and its nodes'. */
+function longestRoleList(body: Record<string, unknown>): number {
+  let longest = Array.isArray(body.roles) ? body.roles.length : 0;
+  const stack: unknown[] = [body.root];
+  while (stack.length > 0) {
+    const node = stack.pop();
+    if (!isPlain(node)) continue;
+    if (Array.isArray(node.roles)) longest = Math.max(longest, node.roles.length);
+    if (Array.isArray(node.children)) stack.push(...node.children);
+    if (isPlain(node.slots)) {
+      for (const list of Object.values(node.slots)) if (Array.isArray(list)) stack.push(...list);
+    }
+  }
+  return longest;
+}
+
+/** The number of block nodes of a page body. */
+function nodeCount(body: Record<string, unknown>): number {
+  let count = 0;
+  const stack: unknown[] = [body.root];
+  while (stack.length > 0) {
+    const node = stack.pop();
+    if (!isPlain(node)) continue;
+    count += 1;
+    if (Array.isArray(node.children)) stack.push(...node.children);
+    if (isPlain(node.slots)) {
+      for (const list of Object.values(node.slots)) if (Array.isArray(list)) stack.push(...list);
+    }
+  }
+  return count;
+}
+
+/**
+ * The levels the navigation item `id` and the items under it would take, the item without a
+ * parent being level 1, among the live items `parents` (id to parent id).
+ */
+function navLevels(parents: Map<string, string | undefined>, id: string): number {
+  let above = 0;
+  const seen = new Set<string>([id]);
+  for (let at = parents.get(id); at !== undefined && parents.has(at) && !seen.has(at); ) {
+    seen.add(at);
+    above += 1;
+    at = parents.get(at);
+  }
+  const children = new Map<string, string[]>();
+  for (const [child, parent] of parents) {
+    if (parent === undefined) continue;
+    // Appended in place: copying the list per child would make many siblings cost n².
+    const list = children.get(parent);
+    if (list) list.push(child);
+    else children.set(parent, [child]);
+  }
+  let height = 1;
+  let level = [id];
+  const visited = new Set<string>([id]);
+  while (level.length > 0) {
+    const next: string[] = [];
+    for (const at of level) {
+      for (const child of children.get(at) ?? []) {
+        if (!visited.has(child)) {
+          visited.add(child);
+          next.push(child);
+        }
+      }
+    }
+    if (next.length > 0) height += 1;
+    level = next;
+  }
+  return above + height;
+}
+
 /**
  * configuration.md §6: the draft document after the operations, in ascending order of `id`.
  * Throws a `ConfigFormatError` with one issue; nothing is applied then.
@@ -89,6 +206,8 @@ export function applyOps(target: DraftTarget, ops: readonly DraftOp[]): ConfigDo
   if (!Array.isArray(ops) || ops.length === 0 || ops.length > DRAFT_OPS_MAX) {
     fail('ops', 'out_of_range');
   }
+  const limits: ConfigLimits =
+    target.owner === 'tenant' ? (target.limits ?? DEFAULT_CONFIG_LIMITS) : NO_LIMITS;
   const base = new Map(readDoc(target.base).objects.map((o) => [o.id, o]));
   const below = liveBelow(target.layers);
   const entries = new Map<string, ConfigObject>(readDoc(target.doc).objects.map((o) => [o.id, o]));
@@ -102,8 +221,50 @@ export function applyOps(target: DraftTarget, ops: readonly DraftOp[]): ConfigDo
     if (!wellFormed(op)) refuse('invalid_shape');
     if (op.op === 'add' && !ID_PATTERN.test(op.object.id)) refuse('invalid_id');
 
+    /** §6.7: `too_large` naming the limit that the operation goes over. */
+    const tooLarge = (member: keyof ConfigLimits): never => {
+      throw new ConfigFormatError([
+        {
+          path,
+          code: 'too_large',
+          message: `${CONFIG_LIMIT_KEYS[member]}: more than ${limits[member]}`,
+        },
+      ]);
+    };
+
+    /** §6.7: the body of the entry against the roles, nodes and levels limits. */
+    const fairUse = (entry: ConfigObject): void => {
+      if (!('body' in entry) || !isPlain(entry.body)) return;
+      const body = entry.body as Record<string, unknown>;
+      if (entry.kind === 'page') {
+        if (longestRoleList(body) > limits.rolesPerItem) tooLarge('rolesPerItem');
+        if (nodeCount(body) > limits.pageNodes) tooLarge('pageNodes');
+      } else if (entry.kind === 'nav_item') {
+        if (Array.isArray(body.roles) && body.roles.length > limits.rolesPerItem) {
+          tooLarge('rolesPerItem');
+        }
+        const parents = new Map<string, string | undefined>();
+        for (const [id, live] of below) {
+          const mine = entries.get(id);
+          if (mine === undefined && live.object.kind === 'nav_item') {
+            parents.set(id, live.object.body.parentId);
+          }
+        }
+        for (const [id, mine] of entries) {
+          if (mine.kind !== 'nav_item' || mine.removed === true) continue;
+          // A patch entry that does not apply leaves the object below live, unpatched (§3.2).
+          const shown = wholeOf(mine, below) ?? below.get(id)?.object;
+          if (shown && shown.removed !== true && shown.kind === 'nav_item') {
+            parents.set(id, shown.body.parentId);
+          }
+        }
+        parents.set(entry.id, body.parentId as string | undefined);
+        if (navLevels(parents, entry.id) > limits.navDepth) tooLarge('navDepth');
+      }
+    };
+
     /** §6.5: the entry must pass §4.1 for its kind and have a key of its owner. */
-    const write = (entry: ConfigObject): void => {
+    const check = (entry: ConfigObject): void => {
       const own = `objects.${entry.id}`;
       const issues = documentIssues({
         schemaVersion: CONFIG_SCHEMA_VERSION,
@@ -116,8 +277,27 @@ export function applyOps(target: DraftTarget, ops: readonly DraftOp[]): ConfigDo
         const tenantKey = entry.key.startsWith(TENANT_KEY_PREFIX);
         if (tenantKey !== (target.owner === 'tenant')) refuse('reserved_key');
       }
-      if (!entries.has(entry.id) && entries.size >= CONFIG_OBJECTS_MAX) refuse('too_large');
+      if (entry.removed !== true) fairUse(entry);
+      if (!entries.has(entry.id) && entries.size >= limits.objects) tooLarge('objects');
+    };
+    const write = (entry: ConfigObject): void => {
+      check(entry);
       entries.set(entry.id, entry);
+    };
+    /**
+     * §6.2: an override with its whole body. With `patches` it is checked as a whole (the same
+     * refusals as without) and stored as a patch on the object below; a null difference deletes
+     * the entry, so the object follows the template again.
+     */
+    const override = (whole: LiveObject, live: { object: LiveObject; layer: string }): void => {
+      if (!target.patches || whole.kind !== live.object.kind) {
+        write(whole);
+        return;
+      }
+      check(whole);
+      const stored = patchOf(whole, live);
+      if (stored === null) entries.delete(whole.id);
+      else entries.set(whole.id, stored as ConfigObject);
     };
 
     if (op.op === 'add') {
@@ -131,24 +311,18 @@ export function applyOps(target: DraftTarget, ops: readonly DraftOp[]): ConfigDo
     const live = below.get(id);
     const baseRef = live ? { layer: live.layer, rev: live.object.rev } : undefined;
     if (op.op === 'update') {
+      const body = structuredClone(op.body) as ObjectBody;
       if (existing && existing.removed !== true) {
-        write({
-          ...existing,
-          rev: revOf(id),
-          body: structuredClone(op.body),
-        } as ConfigObject);
+        const { patch: _patch, ...head } = existing as ConfigObject & { patch?: unknown };
+        const whole = { ...head, rev: revOf(id), body } as LiveObject;
+        // An own object or an orphan: the body is replaced, as without `patches`.
+        if (live) override(whole, live);
+        else write(whole);
         return;
       }
       if (existing || !live || !baseRef) refuse('not_found');
       const { kind, key } = live.object;
-      write({
-        id,
-        kind,
-        key,
-        rev: revOf(id),
-        base: baseRef,
-        body: structuredClone(op.body),
-      } as ConfigObject);
+      override({ id, kind, key, rev: revOf(id), base: baseRef, body } as LiveObject, live);
       return;
     }
     if (op.op === 'remove') {

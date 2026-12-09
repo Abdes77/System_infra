@@ -6,7 +6,7 @@ import type { BlockNode } from '@erp/config';
 
 /** The slot a `text` or `figure` block keeps its blocks in. */
 export const CHILDREN = 'children';
-export const PAGE_NODES_MAX = 500;
+/** The depth of a page stays a format rule (configuration.md §2.6); the node count is a limit. */
 export const PAGE_DEPTH_MAX = 12;
 
 /** What the tree needs of a block definition: the declared slots. */

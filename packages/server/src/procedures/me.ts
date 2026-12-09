@@ -23,7 +23,7 @@ const iso = (d: Date): string => d.toISOString();
 
 export const me = {
   get: impl.me.get.handler(async ({ context }) => {
-    const { tenant, user, session, runtime, features, config, configVersion } =
+    const { tenant, user, session, runtime, features, config, configVersion, grants } =
       tenantContext(context);
     await trackFirstOpen(tenant.id);
     const { stage, restrictedAt, shutAt } = runtime.billing;
@@ -41,7 +41,8 @@ export const me = {
       user: { id: user.id, email: user.email, name: user.name },
       tenant: { id: tenant.id, name: tenant.name, subdomain: tenant.subdomain },
       roles: config.roles.filter((r) => config.heldRoleIds.includes(r.id)),
-      grants: config.grants,
+      // The published grants, also under the preview header (design part 4, 2.8).
+      grants: { ...grants },
       features: [...features],
       permissionsVersion: permissionsVersion(config.heldRoleIds, configVersion),
       configVersion,

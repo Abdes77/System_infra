@@ -320,6 +320,16 @@ explains each one in one line. Make each secret fresh, for example with
 5.6 (T02A) `DISPATCH_TENANT_DATABASE_URL` in both projects: the pooled URL of `erp_dispatch` (item 3.2); the job workers get its direct URL. Without it nothing runs the jobs of that project, and invitation emails are not sent.
    - Confirm: after item 6, Operations shows no waiting pointer older than two minutes.
 5.7 (from T14R) **Reference exchange rates.** In the client project: `FX_SOURCE` (`ecb` in production, the default there and everywhere except `APP_ENV` `development` or `test`; `fixture`; `off`) and `FX_ECB_URL` (only to point at a mirror).
+5.T04-1 (from T04S26, part 4) **`MIN_CLIENT_BUILD` with the release of part 4.** When the build of
+   part 4 is deployed (item 6.T04-1), set `MIN_CLIENT_BUILD` in the client project to that
+   build's id (Deployments, the deployment, its build id such as `20261205T101500Z-ab12cd3`)
+   and redeploy the client project once (`docs/RUNBOOK.md`, "Release a new build and require
+   clients to refresh"). Everyone gets one refresh prompt, so no open page keeps an old build
+   that does not know modal windows.
+   - Confirm: an app tab opened before the release shows the refresh prompt and works after it.
+
+5.6 (from T08AS15) Create TENANT_SECRETS_KEYS with pnpm secrets:key (prints k1:<base64>) and set it in the client API and worker projects only, never in the admin project. Keep a copy in the password manager: without it no connection secret can be read.
+   - Confirm: saving a secret in Settings, Connections works; the admin project has no such variable.
 
 ## 6. First migration, seed and first deployment
 
@@ -343,6 +353,15 @@ explains each one in one line. Make each secret fresh, for example with
    - Confirm: item 9.4.
 6.5 (T02A) After the first deployment that contains the job workers, run `pnpm jobs:rebuild` once, and `pnpm jobs:rebuild --staff` once, so that events written before it are delivered (`docs/RUNBOOK.md`, "Rebuild the job queue").
    - Confirm: each ends with `jobs:rebuild ok`, and Operations shows no waiting pointer a minute later.
+6.T04-1 (from T04S26, part 4) **The configuration storage steps.** After the release of part 4
+   is live (migrations first, then the deploy), run
+   `MIGRATOR_PLATFORM_DATABASE_URL=<direct erp_migrator URL> MIGRATOR_TENANT_DATABASE_URL=<direct erp_migrator URL> pnpm db:online`
+   (steps `0400_config_object_rows`, `0401_config_overrides`) and read its last lines: tenants
+   listed as failed or skipped keep working in the old form; report them to Claude Code, which
+   moves each with `tools/config/storage.ts` (`docs/RUNBOOK.md`, "The configuration storage
+   steps (0400 and 0401)").
+   - Confirm: with the same variables, `pnpm exec tsx tools/config/storage.ts --check rows` and
+     `pnpm exec tsx tools/config/storage.ts --check patches` both exit 0.
 
 ## 7. Create the first staff owner and enrol the authenticator
 
@@ -435,6 +454,10 @@ Each needs an account from item 2. The commands run from a computer with the rep
    against it; if an answer differs, fix `packages/server/src/adapters/hosting.ts`. Skipped in the
    build because no hosting account exists.
    - Confirm: the command passes and the verified name opens the workspace.
+9.8 (from T08AS12) **Live gate check from a hosted machine.** On a machine without a proxy (a deployed function or the worker host, or a computer outside a company proxy), set LIVE_EGRESS=1 and run pnpm test:live egress: it calls https://example.com through the gate and confirms that http://169.254.169.254 is refused.
+   - Confirm: the command passes.
+9.9 (from T08AS12) **Live Slack check.** Create an incoming webhook in a Slack test workspace, set LIVE_SLACK_WEBHOOK_PATH to its path (starting /services/) and run pnpm test:live slack.
+   - Confirm: the command passes and the message arrives in the channel.
 9.8 (from T11BS07) **Isolation probe on the hosted database.** After the first migration of the hosted database (item 6), set the admin project's database URLs (`PLATFORM_DATABASE_URL`, `TENANT_DATABASE_URL`, admin role) and run `pnpm isolation:probe --role admin` (`docs/RUNBOOK.md`, "Check tenant isolation on a running database"); it must exit 0.
 9.9 (from T10PS11) **Live lock-down check of the PDF renderer.** `pnpm test:live pdf` renders the
    hostile document against the real renderer. Set `LIVE_PDF_CANARY_URL` to an address you watch
@@ -469,6 +492,15 @@ Each needs an account from item 2. The commands run from a computer with the rep
    `EXEMPTION_CODES` in `packages/tax/src/categories.ts` with the EN 16931 VATEX code list of the
    European Commission (CEF eInvoicing); they were written from memory.
    - Confirm: every identifier is on the list, or the differences are corrected in `categories.ts`.
+9.T04-1 (from T04S26, part 4) **The installed app carries the tenant's name and icon.** Needs a
+   hosted deployment (item 9.4), an Android phone and an iPhone. In tenant number one, turn on
+   `builder.theme` (admin app, the tenant's plan tab, feature override), publish a theme with a
+   name, a short name and the three icons in Customize, Theme. Then open
+   `https://<tenant>.<domain>` on each phone and install it (Android: Chrome, "Install app";
+   iPhone: Safari, Share, "Add to Home Screen"). `pnpm test:pwa` proves the manifest locally;
+   no build step can install on a phone.
+   - Confirm: on both phones the home-screen name and icon are the tenant's;
+     `curl -s https://<tenant>.<domain>/api/manifest.webmanifest` shows the same name.
 
 ## 10. CI workflow
 
@@ -576,6 +608,9 @@ runs no online steps.
    status page at `status.<domain>`, and alerts to your phone. This is the measurement the
    credits of item 12.3 rest on.
    - Confirm: stopping a test deployment turns the status page red and your phone rings.
+12.13 (from T08AS15) **Local stack and connectors.** Connector calls from a local stack go to the fake unless FAKE_EGRESS_DIR is unset.
+   - Note: `pnpm dev:stack` always sets FAKE_EGRESS_DIR (default `.tmp/egress-<target>`), so its calls never leave the machine; only an API started on its own without FAKE_EGRESS_DIR calls outside hosts.
+12.14 (from T08AS15) **Fixed outbound address.** Workflow and connector calls leave from the hosting provider's shared addresses; a customer that allow-lists caller addresses needs a fixed outbound address (a paid hosting option), not built.
    - (from T01C) Create the monitors of `tools/uptime/monitors.json` (`docs/RUNBOOK.md`, "Uptime from
      outside") and put the two heartbeat addresses (`BACKUP_HEARTBEAT_URL` and
      `BACKUP_VERIFY_HEARTBEAT_URL`) into the nightly job.
@@ -588,5 +623,16 @@ runs no online steps.
    customer in the admin app. Printing a calendar needs `records.pdf` as well.
    - Confirm: a customer with the key sees the `calendar` block on a page; one without it sees nothing.
 12.14 (from T14R) **ECB reference-rate terms.** Read the ECB's terms for its reference rates. They are published for information; the product labels them "ECB reference rate" and lets every tenant enter its own rate. Decide whether that is enough.
+
+12.T04-1 (from T04S26, part 4) **Plan values of part 4.** Decide the plan values of
+   `config.objects`, `config.rolesPerItem`, `config.pageNodes`, `config.navDepth` and which plans
+   get `builder.role_apps`, `builder.role_preview`, `builder.theme`. Until then the defaults
+   (5000, 500, 2000, 8) apply and the three keys are off for every plan. The admin app sets
+   them only per customer (the tenant's plan tab: feature and limit overrides); values for a
+   whole plan go into `platform.plans.limits` and `platform.plan_features`: SQL statements
+   Claude Code writes, run as `erp_admin` in the Neon SQL editor (as item 6.3), because
+   `pnpm seed:platform` keeps an existing plan's limits.
+   - Confirm: the plan tab of a tenant on each plan lists the four `config.*` limits with the
+     values decided and the three feature keys on or off as decided.
 
 - [x] (Resolved at the closing of track T02A, 8 December 2026: after main was merged, the acceptance suites pass with `pnpm accept:run --only`, the a11y scans and K3 pass, and T02AS21 was built; see autobuild/archive/T02A/reports/merge-main.md and T02AS21.md.) Autobuild could not build step T02AS20b "Acceptance: run and record": its builder reported BLOCKED again after a rescue. Form: the runner has no `--only` (`grep -c -e "--only" tools/accept/run.mjs` gives 0), so the commands were run themselves, in the brief's order. Logs are in `/home/user/System_infra/.tmp/acc/`. Postgres was started with `pg_ctlcluster 16 main start` (already running). Left out because they depend on it: T02AS21. Brief: autobuild/steps/T02AS20b.md. Its partial work is saved as autobuild/failed/T02AS20b.patch (apply with "git apply").

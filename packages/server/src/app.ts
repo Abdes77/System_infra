@@ -146,6 +146,7 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
       runtime: paymentAwareReader(deps.now),
       holdsGrant: deps.holdsGrant,
       roles: deps.roles,
+      report,
     }),
   );
   app.all('/api/*', (c) => fail(c, 'NOT_FOUND'));

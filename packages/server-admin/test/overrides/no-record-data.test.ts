@@ -136,6 +136,7 @@ describe('no record data in a staff answer', () => {
       'overrides.setLimit': { tenantId, key: 'projects', value: null },
       'overrides.setGrace': { tenantId, graceDays: 14 },
       'audit.list': { tenantId },
+      'connectorTypes.list': undefined,
       'usage.daily': { tenantId, from: '2020-01-01', to: '2030-01-01' },
       'support.start': { tenantId, userId: member.members[0]?.userId, reason: 'sentinel test' },
       'jobs.overview': undefined,

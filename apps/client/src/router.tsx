@@ -1,6 +1,6 @@
 // Routes (docs/ARCHITECTURE.md section 9). On a workspace address: `/login`, `/accept-invitation`
 // (the link of an invitation email), then the authenticated layout with `/`, `/p/<pageId>`,
-// `/builder`, `/settings/members`, `/settings/staff-access`, `/settings/organisation`, `/settings/groups`, `/settings/domain` and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
+// `/builder`, `/settings/members`, `/settings/staff-access`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/connections` (its own lazy chunk) and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
 import { PageView } from '@erp/runtime';
 import {
   createRootRoute,
@@ -15,6 +15,7 @@ import { isAppHost } from './host';
 import { BillingPage } from './views/billing/billing';
 import { BuilderPage } from './views/builder';
 import { ErrorView } from './views/error';
+import { Home } from './views/home';
 import { LoginPage } from './views/login';
 import { NotFound } from './views/not-found';
 import { TenantPicker } from './views/picker';
@@ -25,7 +26,7 @@ import { MembersPage } from './views/settings/members';
 import { orgDeps } from './views/settings/org-deps';
 import { OrganisationRoute } from './views/settings/org-pages';
 import { StaffAccessPage } from './views/settings/staff-access';
-import { TenantShell, Welcome } from './views/shell';
+import { TenantShell } from './views/shell';
 import { SignupDonePage } from './views/signup/done';
 import { SignupPage } from './views/signup/signup';
 
@@ -45,6 +46,11 @@ async function hasSession(): Promise<boolean> {
     throw error;
   }
 }
+
+// The Connections page is its own chunk, so the shell does not grow (K6).
+const ConnectionsPage = lazy(async () => ({
+  default: (await import('./views/settings/connections')).ConnectionsPage,
+}));
 
 const rootRoute = createRootRoute({ component: Root });
 
@@ -80,7 +86,7 @@ const authRoute = createRoute({
 const indexRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/',
-  component: () => (isAppHost() ? <TenantPicker /> : <Welcome />),
+  component: () => (isAppHost() ? <TenantPicker /> : <Home />),
 });
 
 const pageRoute = createRoute({
@@ -131,6 +137,19 @@ const domainRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/settings/domain',
   component: () => (isAppHost() ? <NotFound /> : <DomainPage />),
+});
+
+const connectionsRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/settings/connections',
+  component: () =>
+    isAppHost() ? (
+      <NotFound />
+    ) : (
+      <Suspense fallback={null}>
+        <ConnectionsPage />
+      </Suspense>
+    ),
 });
 
 const billingRoute = createRoute({
@@ -193,6 +212,7 @@ export const router = createRouter({
       organisationRoute,
       groupsRoute,
       domainRoute,
+      connectionsRoute,
       billingRoute,
     ]),
   ]),
