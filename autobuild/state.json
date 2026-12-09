@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-09T02:15:44Z",
+  "runner": "016VpDmn1bV8URiEWnFQWnVf",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "T07AS01",
+    "T07AS02",
+    "T07AS03",
+    "T07AS04",
+    "T07AS05",
+    "T07AS06",
+    "T07AS07",
+    "T07AS08",
+    "T07AS09",
+    "T07AS18",
+    "T07AS10",
+    "T07AS11",
+    "T07AS12",
+    "T07AS13",
+    "T07AS14",
+    "T07AS15",
+    "T07AS16",
+    "T07AS17"
+  ],
+  "watchdog": null
+}
