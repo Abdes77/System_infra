@@ -3,8 +3,10 @@
 // white-space-only members leave no element. It writes what it is given: judging the content is
 // `checkInvoice`'s job. It throws a RangeError only for what it cannot write (bad `digits`, an
 // amount that is not a safe integer, a quantity or rate that is not decimal text, a character XML
-// 1.0 forbids). This step writes type 380; type 381, the preceding invoice (BG-3) and the tax
-// currency (BT-6, BT-111) come with T15XS06.
+// 1.0 forbids). Type 380 is an `Invoice`, type 381 a `CreditNote` (no `cbc:DueDate`: BT-9 is
+// `PaymentMeans/PaymentDueDate`, and a due date without payment means is not written, as
+// `PaymentMeansCode` is mandatory and not for the writer to invent). BG-3 is written when
+// `preceding` is given; BT-6 and the second `TaxTotal` (BT-111) only when `taxCurrency` is given.
 
 import type { EInvoice, Line, Party, PaymentMeans, TaxRow } from './model.ts';
 import { el, leaf, writeXml, type XmlNode } from './xml.ts';
@@ -16,6 +18,7 @@ export const CUSTOMIZATION_ID =
 export const PROFILE_ID = 'urn:fdc:peppol.eu:2017:poacc:billing:01:1.0';
 
 const NS_INVOICE = 'urn:oasis:names:specification:ubl:schema:xsd:Invoice-2';
+const NS_CREDIT_NOTE = 'urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2';
 const NS_CAC = 'urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2';
 const NS_CBC = 'urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2';
 
@@ -118,8 +121,11 @@ function party(p: Party, seller: boolean): XmlNode | null {
   );
 }
 
-/** The giro schemes take the place of the BIC; the BIC is written only with an IBAN. */
-function paymentMeans(pm: PaymentMeans | null): XmlNode | null {
+/**
+ * The giro schemes take the place of the BIC; the BIC is written only with an IBAN. `dueDate` is
+ * the credit note's BT-9 (`PaymentDueDate`), null for an invoice, whose BT-9 is `cbc:DueDate`.
+ */
+function paymentMeans(pm: PaymentMeans | null, dueDate: string | null): XmlNode | null {
   if (!pm) return null;
   const branch =
     pm.accountScheme === 'iban'
@@ -134,6 +140,7 @@ function paymentMeans(pm: PaymentMeans | null): XmlNode | null {
     'cac:PaymentMeans',
     null,
     leaf('cbc:PaymentMeansCode', pm.code),
+    leaf('cbc:PaymentDueDate', dueDate),
     leaf('cbc:PaymentID', pm.paymentId),
     account
       ? el(
@@ -163,16 +170,20 @@ function taxSubtotal(row: TaxRow, i: number, ctx: Ctx): XmlNode | null {
   );
 }
 
-function invoiceLine(line: Line, i: number, ctx: Ctx): XmlNode | null {
+function documentLine(line: Line, i: number, ctx: Ctx, credit: boolean): XmlNode | null {
   const what = `lines[${i}]`;
   const discount = line.discount;
   return el(
-    'cac:InvoiceLine',
+    credit ? 'cac:CreditNoteLine' : 'cac:InvoiceLine',
     null,
     leaf('cbc:ID', line.id),
-    leaf('cbc:InvoicedQuantity', checkQuantity(line.quantity, `${what}.quantity`), {
-      unitCode: line.unitCode,
-    }),
+    leaf(
+      credit ? 'cbc:CreditedQuantity' : 'cbc:InvoicedQuantity',
+      checkQuantity(line.quantity, `${what}.quantity`),
+      {
+        unitCode: line.unitCode,
+      },
+    ),
     amountLeaf('cbc:LineExtensionAmount', line.netAmount, ctx, `${what}.netAmount`),
     discount !== null && discount !== undefined && discount !== 0
       ? el(
@@ -201,30 +212,79 @@ function invoiceLine(line: Line, i: number, ctx: Ctx): XmlNode | null {
   );
 }
 
-/** The Peppol BIS Billing 3.0 UBL document of `doc` (UTF-8 XML text). Type 380 only in this step. */
+/** BG-3 `cac:BillingReference`: the invoice a credit note (or a correction) refers to. */
+function billingReference(preceding: EInvoice['preceding']): XmlNode | null {
+  // BT-25 (`cbc:ID`) is mandatory in the group: a date alone is not a reference.
+  const id = preceding ? leaf('cbc:ID', preceding.number) : null;
+  if (!preceding || !id) return null;
+  return el(
+    'cac:BillingReference',
+    null,
+    el('cac:InvoiceDocumentReference', null, id, leaf('cbc:IssueDate', preceding.issueDate)),
+  );
+}
+
+/**
+ * The Peppol BIS Billing 3.0 UBL document of `doc` (UTF-8 XML text): an `Invoice` for type code
+ * 380, a `CreditNote` for 381.
+ */
 export function toUbl(doc: EInvoice): string {
-  if (doc.typeCode !== 380) {
-    throw new RangeError(`type code ${String(doc.typeCode)} is not written (only 380)`);
+  const typeCode = doc.typeCode as number;
+  if (typeCode !== 380 && typeCode !== 381) {
+    throw new RangeError(`type code ${String(typeCode)} is not written (only 380 and 381)`);
   }
+  const credit = typeCode === 381;
   const digits = doc.digits;
   if (!Number.isInteger(digits) || digits < 0 || digits > 4) {
     throw new RangeError(`digits must be an integer from 0 to 4, got ${String(digits)}`);
   }
   const ctx: Ctx = { currency: doc.currency, digits };
+  // BT-6 and BT-111 only with a tax currency; then its minor digits must be writable.
+  const taxCurrency = leaf('cbc:TaxCurrencyCode', doc.taxCurrency);
+  let taxTotalInTaxCurrency: XmlNode | null = null;
+  if (taxCurrency) {
+    const taxDigits = doc.taxDigits;
+    if (
+      typeof taxDigits !== 'number' ||
+      !Number.isInteger(taxDigits) ||
+      taxDigits < 0 ||
+      taxDigits > 4
+    ) {
+      throw new RangeError(`taxDigits must be an integer from 0 to 4, got ${String(taxDigits)}`);
+    }
+    if (doc.taxTotalInTaxCurrency !== null && doc.taxTotalInTaxCurrency !== undefined) {
+      taxTotalInTaxCurrency = el(
+        'cac:TaxTotal',
+        null,
+        amountLeaf(
+          'cbc:TaxAmount',
+          doc.taxTotalInTaxCurrency,
+          { currency: taxCurrency.text ?? '', digits: taxDigits },
+          'taxTotalInTaxCurrency',
+        ),
+      );
+    }
+  }
   const t = doc.totals;
   const root = el(
-    'Invoice',
-    { xmlns: NS_INVOICE, 'xmlns:cac': NS_CAC, 'xmlns:cbc': NS_CBC },
+    credit ? 'CreditNote' : 'Invoice',
+    {
+      xmlns: credit ? NS_CREDIT_NOTE : NS_INVOICE,
+      'xmlns:cac': NS_CAC,
+      'xmlns:cbc': NS_CBC,
+    },
     leaf('cbc:CustomizationID', CUSTOMIZATION_ID),
     leaf('cbc:ProfileID', PROFILE_ID),
     leaf('cbc:ID', doc.number),
     leaf('cbc:IssueDate', doc.issueDate),
-    leaf('cbc:DueDate', doc.dueDate),
-    leaf('cbc:InvoiceTypeCode', '380'),
+    credit ? null : leaf('cbc:DueDate', doc.dueDate),
+    leaf(credit ? 'cbc:CreditNoteTypeCode' : 'cbc:InvoiceTypeCode', String(typeCode)),
     leaf('cbc:Note', doc.note),
     leaf('cbc:DocumentCurrencyCode', doc.currency),
+    taxCurrency,
     leaf('cbc:BuyerReference', doc.buyerReference),
     el('cac:OrderReference', null, leaf('cbc:ID', doc.orderReference)),
+    billingReference(doc.preceding),
     el('cac:AccountingSupplierParty', null, party(doc.seller, true)),
     el('cac:AccountingCustomerParty', null, party(doc.buyer, false)),
     el(
@@ -241,7 +301,7 @@ export function toUbl(doc: EInvoice): string {
         ),
       ),
     ),
-    paymentMeans(doc.paymentMeans),
+    paymentMeans(doc.paymentMeans, credit ? doc.dueDate : null),
     el('cac:PaymentTerms', null, leaf('cbc:Note', doc.paymentTerms)),
     el(
       'cac:TaxTotal',
@@ -249,6 +309,7 @@ export function toUbl(doc: EInvoice): string {
       amountLeaf('cbc:TaxAmount', t.tax, ctx, 'totals.tax'),
       ...doc.taxRows.map((row, i) => taxSubtotal(row, i, ctx)),
     ),
+    taxTotalInTaxCurrency,
     el(
       'cac:LegalMonetaryTotal',
       null,
@@ -257,8 +318,8 @@ export function toUbl(doc: EInvoice): string {
       amountLeaf('cbc:TaxInclusiveAmount', t.taxInclusive, ctx, 'totals.taxInclusive'),
       amountLeaf('cbc:PayableAmount', t.payable, ctx, 'totals.payable'),
     ),
-    ...doc.lines.map((line, i) => invoiceLine(line, i, ctx)),
+    ...doc.lines.map((line, i) => documentLine(line, i, ctx, credit)),
   );
-  if (!root) throw new RangeError('the invoice has nothing to write');
+  if (!root) throw new RangeError('the document has nothing to write');
   return writeXml(root);
 }

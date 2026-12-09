@@ -90,6 +90,13 @@ const TOP_ORDER = [
   'cac:InvoiceLine',
 ];
 
+/** The top-level order of a `CreditNote`: no `DueDate`, `CreditNoteTypeCode`, `CreditNoteLine`. */
+const CREDIT_NOTE_TOP_ORDER = TOP_ORDER.filter(
+  (n) => n !== 'cbc:DueDate' && n !== 'cac:InvoiceLine',
+)
+  .map((n) => (n === 'cbc:InvoiceTypeCode' ? 'cbc:CreditNoteTypeCode' : n))
+  .concat('cac:CreditNoteLine');
+
 /** True when `list` uses only names of `order`, never going back in it. */
 function inOrder(list: string[], order: string[]): boolean {
   let k = -1;
@@ -249,9 +256,49 @@ describe('toUbl: amounts', () => {
 describe('toUbl: RangeError for what it cannot write', () => {
   const cases: [string, (d: EInvoice) => void][] = [
     [
-      'type code 381 (T15XS06)',
+      'type code 382',
       (d) => {
-        (d as { typeCode: number }).typeCode = 381;
+        (d as { typeCode: number }).typeCode = 382;
+      },
+    ],
+    [
+      'a tax currency without taxDigits',
+      (d) => {
+        d.taxCurrency = 'SEK';
+        d.taxTotalInTaxCurrency = 100;
+        d.taxDigits = null;
+      },
+    ],
+    [
+      'taxDigits 5 with a tax currency',
+      (d) => {
+        d.taxCurrency = 'SEK';
+        d.taxTotalInTaxCurrency = 100;
+        d.taxDigits = 5;
+      },
+    ],
+    [
+      'taxDigits 1.5 with a tax currency',
+      (d) => {
+        d.taxCurrency = 'SEK';
+        d.taxTotalInTaxCurrency = 100;
+        d.taxDigits = 1.5;
+      },
+    ],
+    [
+      'taxDigits -1 with a tax currency',
+      (d) => {
+        d.taxCurrency = 'SEK';
+        d.taxTotalInTaxCurrency = 100;
+        d.taxDigits = -1;
+      },
+    ],
+    [
+      'a tax total in the tax currency of 1.5',
+      (d) => {
+        d.taxCurrency = 'SEK';
+        d.taxTotalInTaxCurrency = 1.5;
+        d.taxDigits = 2;
       },
     ],
     [
@@ -751,8 +798,43 @@ describe('toUbl: schema order', () => {
     expect([...new Set(top)]).toEqual(
       TOP_ORDER.filter((n) => n !== 'cbc:TaxCurrencyCode' && n !== 'cac:BillingReference'),
     );
-    for (const name of SAMPLE_NAMES)
-      expect(inOrder(names(root(sample(name))), TOP_ORDER)).toBe(true);
+    for (const name of SAMPLE_NAMES) {
+      const credit = name === 'credit-note';
+      expect(inOrder(names(root(sample(name))), credit ? CREDIT_NOTE_TOP_ORDER : TOP_ORDER)).toBe(
+        true,
+      );
+    }
+  });
+
+  it('writes every top-level element of a credit note in UBL 2.1 order', () => {
+    const doc = changed((d) => {
+      d.typeCode = 381;
+      d.orderReference = 'PO-1';
+      d.paymentTerms = '30 dagar netto';
+      d.deliveryCountry = 'NO';
+      d.taxCurrency = 'SEK';
+      d.taxTotalInTaxCurrency = 12345;
+      d.taxDigits = 2;
+      d.preceding = { number: '2026-1001', issueDate: '2026-12-01' };
+    });
+    const top = names(root(doc));
+    expect(inOrder(top, CREDIT_NOTE_TOP_ORDER)).toBe(true);
+    expect([...new Set(top)]).toEqual(CREDIT_NOTE_TOP_ORDER);
+    expect(top.filter((n) => n === 'cac:TaxTotal').length).toBe(2);
+    expect(top.indexOf('cac:BillingReference')).toBe(top.indexOf('cac:OrderReference') + 1);
+    // and the invoice, with all the same members, in its own order
+    const inv = changed((d) => {
+      d.orderReference = 'PO-1';
+      d.paymentTerms = '30 dagar netto';
+      d.deliveryCountry = 'NO';
+      d.taxCurrency = 'SEK';
+      d.taxTotalInTaxCurrency = 12345;
+      d.taxDigits = 2;
+      d.preceding = { number: '2026-1001', issueDate: '2026-12-01' };
+    });
+    const itop = names(root(inv));
+    expect(inOrder(itop, TOP_ORDER)).toBe(true);
+    expect([...new Set(itop)]).toEqual(TOP_ORDER);
   });
 
   it('writes the parties in schema order', () => {
@@ -841,5 +923,289 @@ describe('toUbl: schema order', () => {
       'cac:InvoiceLine',
       'cac:InvoiceLine',
     ]);
+  });
+});
+
+describe('toUbl: credit note (type 381)', () => {
+  const NS_CN = 'urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2';
+
+  it('writes the CreditNote root, the type code, and CreditNoteLine with CreditedQuantity', () => {
+    const doc = sample('credit-note');
+    expect(doc.typeCode).toBe(381);
+    const r = root(doc);
+    expect(r.name).toBe('CreditNote');
+    expect(attr(r, 'xmlns')).toBe(NS_CN);
+    expect(texts(r, 'cbc:CreditNoteTypeCode')).toEqual(['381']);
+    expect(at(r, 'cbc:InvoiceTypeCode')).toEqual([]);
+    expect(kids(r, 'cac:InvoiceLine')).toEqual([]);
+    const lines = kids(r, 'cac:CreditNoteLine');
+    expect(lines.length).toBe(doc.lines.length);
+    expect(texts(r, 'cac:CreditNoteLine/cbc:CreditedQuantity')).toEqual(
+      doc.lines.map((l) => l.quantity),
+    );
+    expect(at(r, 'cac:CreditNoteLine/cbc:InvoicedQuantity')).toEqual([]);
+    expect(names(lines[1])).toEqual([
+      'cbc:ID',
+      'cbc:CreditedQuantity',
+      'cbc:LineExtensionAmount',
+      'cac:AllowanceCharge',
+      'cac:Item',
+      'cac:Price',
+    ]);
+    expect(attr(at(r, 'cac:CreditNoteLine/cbc:CreditedQuantity')[0] as ReadNode, 'unitCode')).toBe(
+      'HUR',
+    );
+  });
+
+  it('writes no cbc:DueDate: BT-9 is PaymentMeans/PaymentDueDate, after the code', () => {
+    const doc = sample('credit-note');
+    expect(doc.dueDate).toBe('2027-01-07');
+    const r = root(doc);
+    expect(allNames(r)).not.toContain('cbc:DueDate');
+    expect(texts(r, 'cac:PaymentMeans/cbc:PaymentDueDate')).toEqual(['2027-01-07']);
+    expect(names(kids(r, 'cac:PaymentMeans')[0]).slice(0, 2)).toEqual([
+      'cbc:PaymentMeansCode',
+      'cbc:PaymentDueDate',
+    ]);
+  });
+
+  it('writes no due date at all for a credit note without payment means, and none without a date', () => {
+    const noMeans = root(
+      changed((d) => {
+        d.paymentMeans = null;
+      }, 'credit-note'),
+    );
+    expect(allNames(noMeans)).not.toContain('cbc:DueDate');
+    expect(allNames(noMeans)).not.toContain('cbc:PaymentDueDate');
+    expect(allNames(noMeans)).not.toContain('cac:PaymentMeans');
+    const noDate = root(
+      changed((d) => {
+        d.dueDate = null;
+      }, 'credit-note'),
+    );
+    expect(allNames(noDate)).not.toContain('cbc:PaymentDueDate');
+    expect(texts(noDate, 'cac:PaymentMeans/cbc:PaymentMeansCode')).toEqual(['30']);
+  });
+
+  it('never writes PaymentDueDate on an invoice, which keeps cbc:DueDate', () => {
+    const r = root(sample('domestic-se'));
+    expect(allNames(r)).not.toContain('cbc:PaymentDueDate');
+    expect(texts(r, 'cbc:DueDate')).toEqual(['2026-12-31']);
+  });
+
+  it('is the same document as the invoice with the same members, except the type', () => {
+    const doc = changed((d) => {
+      d.typeCode = 381;
+    });
+    const r = root(doc);
+    expect(r.name).toBe('CreditNote');
+    expect(texts(r, 'cac:CreditNoteLine/cbc:ID')).toEqual(['1', '2', '3']);
+    expect(texts(r, 'cac:PaymentMeans/cbc:PaymentDueDate')).toEqual([doc.dueDate]);
+    expect(allNames(r)).not.toContain('cbc:DueDate');
+  });
+});
+
+describe('toUbl: the preceding invoice (BG-3)', () => {
+  const preceding = { number: 'F-77', issueDate: '2026-11-30' };
+
+  for (const typeCode of [380, 381] as const) {
+    it(`writes BillingReference for type ${typeCode}`, () => {
+      const r = root(
+        changed((d) => {
+          d.typeCode = typeCode;
+          d.preceding = preceding;
+        }),
+      );
+      const ref = kids(r, 'cac:BillingReference');
+      expect(ref.length).toBe(1);
+      expect(names(ref[0])).toEqual(['cac:InvoiceDocumentReference']);
+      expect(names(at(r, 'cac:BillingReference/cac:InvoiceDocumentReference')[0])).toEqual([
+        'cbc:ID',
+        'cbc:IssueDate',
+      ]);
+      expect(texts(r, 'cac:BillingReference/cac:InvoiceDocumentReference/cbc:ID')).toEqual([
+        'F-77',
+      ]);
+      expect(texts(r, 'cac:BillingReference/cac:InvoiceDocumentReference/cbc:IssueDate')).toEqual([
+        '2026-11-30',
+      ]);
+    });
+  }
+
+  it('leaves the date out when there is none, and the group out when there is no preceding', () => {
+    const noDate = root(
+      changed((d) => {
+        d.preceding = { number: 'F-77', issueDate: null };
+      }),
+    );
+    expect(names(at(noDate, 'cac:BillingReference/cac:InvoiceDocumentReference')[0])).toEqual([
+      'cbc:ID',
+    ]);
+    for (const name of ['domestic-se', 'eur-from-sek'])
+      expect(allNames(root(sample(name)))).not.toContain('cac:BillingReference');
+    const blank = root(
+      changed((d) => {
+        d.preceding = { number: '  ', issueDate: '2026-11-30' };
+      }),
+    );
+    expect(allNames(blank)).not.toContain('cac:BillingReference');
+  });
+});
+
+describe('toUbl: tax currency (BT-6, BT-111)', () => {
+  it('writes TaxCurrencyCode after DocumentCurrencyCode and a second TaxTotal with only TaxAmount', () => {
+    const doc = sample('eur-from-sek');
+    expect(doc.taxCurrency).toBe('SEK');
+    const r = root(doc);
+    const top = names(r);
+    expect(top.indexOf('cbc:TaxCurrencyCode')).toBe(top.indexOf('cbc:DocumentCurrencyCode') + 1);
+    expect(texts(r, 'cbc:TaxCurrencyCode')).toEqual(['SEK']);
+    const totals = kids(r, 'cac:TaxTotal');
+    expect(totals.length).toBe(2);
+    expect(names(totals[0])).toEqual(['cbc:TaxAmount', 'cac:TaxSubtotal']);
+    expect(names(totals[1])).toEqual(['cbc:TaxAmount']);
+    const amount = totals[1]?.children[0] as ReadNode;
+    expect(attr(amount, 'currencyID')).toBe('SEK');
+    expect(amount.text).toBe('6841.96');
+    expect(attr(totals[0]?.children[0] as ReadNode, 'currencyID')).toBe('EUR');
+    // the second TaxTotal follows the first and precedes the totals
+    expect(top.filter((n) => n === 'cac:TaxTotal').length).toBe(2);
+    expect(top.indexOf('cac:TaxTotal')).toBe(top.lastIndexOf('cac:TaxTotal') - 1);
+    expect(top[top.lastIndexOf('cac:TaxTotal') + 1]).toBe('cac:LegalMonetaryTotal');
+  });
+
+  it('writes one TaxTotal and no TaxCurrencyCode without a taxCurrency, whatever else is set', () => {
+    for (const [digits, amount] of [
+      [null, null],
+      [2, 12345],
+      [9, 1.5],
+      [-1, 77],
+    ] as const) {
+      const r = root(
+        changed((d) => {
+          d.taxCurrency = null;
+          d.taxDigits = digits;
+          d.taxTotalInTaxCurrency = amount;
+        }),
+      );
+      expect(kids(r, 'cac:TaxTotal').length).toBe(1);
+      expect(allNames(r)).not.toContain('cbc:TaxCurrencyCode');
+    }
+    const blank = root(
+      changed((d) => {
+        d.taxCurrency = '  ';
+        d.taxDigits = 2;
+        d.taxTotalInTaxCurrency = 100;
+      }),
+    );
+    expect(kids(blank, 'cac:TaxTotal').length).toBe(1);
+    expect(allNames(blank)).not.toContain('cbc:TaxCurrencyCode');
+  });
+
+  it('writes the same on a credit note', () => {
+    const r = root(
+      changed((d) => {
+        d.typeCode = 381;
+        d.taxCurrency = 'SEK';
+        d.taxTotalInTaxCurrency = 500;
+        d.taxDigits = 2;
+      }, 'credit-note'),
+    );
+    expect(texts(r, 'cbc:TaxCurrencyCode')).toEqual(['SEK']);
+    expect(texts(r, 'cac:TaxTotal/cbc:TaxAmount')).toEqual(['963.73', '5.00']);
+  });
+
+  it('prints the tax total with taxDigits decimals: 0 and 3', () => {
+    const with0 = root(
+      changed((d) => {
+        d.taxCurrency = 'JPY';
+        d.taxTotalInTaxCurrency = 1234;
+        d.taxDigits = 0;
+      }),
+    );
+    const second0 = kids(with0, 'cac:TaxTotal')[1]?.children[0] as ReadNode;
+    expect(second0.text).toBe('1234');
+    expect(attr(second0, 'currencyID')).toBe('JPY');
+    const with3 = root(
+      changed((d) => {
+        d.taxCurrency = 'KWD';
+        d.taxTotalInTaxCurrency = -1234;
+        d.taxDigits = 3;
+      }),
+    );
+    const second3 = kids(with3, 'cac:TaxTotal')[1]?.children[0] as ReadNode;
+    expect(second3.text).toBe('-1.234');
+    expect(attr(second3, 'currencyID')).toBe('KWD');
+    // the document's own amounts keep `digits`
+    expect(kids(with3, 'cac:TaxTotal')[0]?.children[0]?.text).toBe(
+      kids(root(sample('domestic-se')), 'cac:TaxTotal')[0]?.children[0]?.text,
+    );
+  });
+
+  it('writes BT-6 without the second TaxTotal when there is no amount (checkInvoice judges it)', () => {
+    const r = root(
+      changed((d) => {
+        d.taxCurrency = 'SEK';
+        d.taxTotalInTaxCurrency = null;
+        d.taxDigits = 2;
+      }),
+    );
+    expect(texts(r, 'cbc:TaxCurrencyCode')).toEqual(['SEK']);
+    expect(kids(r, 'cac:TaxTotal').length).toBe(1);
+  });
+});
+
+describe('toUbl: delivery (BT-72, BT-80)', () => {
+  const country = 'cac:DeliveryLocation/cac:Address/cac:Country/cbc:IdentificationCode';
+
+  it('writes the date alone', () => {
+    const r = root(
+      changed((d) => {
+        d.deliveryDate = '2026-12-02';
+        d.deliveryCountry = null;
+      }),
+    );
+    const delivery = kids(r, 'cac:Delivery');
+    expect(delivery.length).toBe(1);
+    expect(names(delivery[0])).toEqual(['cbc:ActualDeliveryDate']);
+    expect(texts(r, 'cac:Delivery/cbc:ActualDeliveryDate')).toEqual(['2026-12-02']);
+  });
+
+  it('writes the country alone, as in the export invoice', () => {
+    const doc = sample('export-no');
+    expect(doc.deliveryDate).toBeNull();
+    const r = root(doc);
+    expect(names(kids(r, 'cac:Delivery')[0])).toEqual(['cac:DeliveryLocation']);
+    expect(texts(r, `cac:Delivery/${country}`)).toEqual(['NO']);
+    expect(at(r, 'cac:Delivery/cbc:ActualDeliveryDate')).toEqual([]);
+  });
+
+  it('writes both, date first, as in the intra-EU invoice', () => {
+    const doc = sample('intra-eu-goods');
+    const r = root(doc);
+    expect(names(kids(r, 'cac:Delivery')[0])).toEqual([
+      'cbc:ActualDeliveryDate',
+      'cac:DeliveryLocation',
+    ]);
+    expect(texts(r, 'cac:Delivery/cbc:ActualDeliveryDate')).toEqual(['2026-12-02']);
+    expect(texts(r, `cac:Delivery/${country}`)).toEqual(['FI']);
+  });
+
+  it('writes no Delivery with neither, and the same on a credit note', () => {
+    const none = root(
+      changed((d) => {
+        d.deliveryDate = null;
+        d.deliveryCountry = null;
+      }),
+    );
+    expect(allNames(none)).not.toContain('cac:Delivery');
+    const cn = root(
+      changed((d) => {
+        d.deliveryDate = '2026-12-01';
+        d.deliveryCountry = 'SE';
+      }, 'credit-note'),
+    );
+    expect(texts(cn, 'cac:Delivery/cbc:ActualDeliveryDate')).toEqual(['2026-12-01']);
+    expect(texts(cn, `cac:Delivery/${country}`)).toEqual(['SE']);
   });
 });
