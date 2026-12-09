@@ -302,6 +302,9 @@ explains each one in one line. Make each secret fresh, for example with
    - Confirm: after item 6, Operations shows no waiting pointer older than two minutes.
 5.7 (from T14R) **Reference exchange rates.** In the client project: `FX_SOURCE` (`ecb` in production, the default there and everywhere except `APP_ENV` `development` or `test`; `fixture`; `off`) and `FX_ECB_URL` (only to point at a mirror).
 
+5.6 (from T08AS15) Create TENANT_SECRETS_KEYS with pnpm secrets:key (prints k1:<base64>) and set it in the client API and worker projects only, never in the admin project. Keep a copy in the password manager: without it no connection secret can be read.
+   - Confirm: saving a secret in Settings, Connections works; the admin project has no such variable.
+
 ## 6. First migration, seed and first deployment
 
 6.1 (from S085, Claude Code) **First migration**, before the first deploy, from a computer with this
@@ -415,6 +418,10 @@ Each needs an account from item 2. The commands run from a computer with the rep
    against it; if an answer differs, fix `packages/server/src/adapters/hosting.ts`. Skipped in the
    build because no hosting account exists.
    - Confirm: the command passes and the verified name opens the workspace.
+9.8 (from T08AS12) **Live gate check from a hosted machine.** On a machine without a proxy (a deployed function or the worker host, or a computer outside a company proxy), set LIVE_EGRESS=1 and run pnpm test:live egress: it calls https://example.com through the gate and confirms that http://169.254.169.254 is refused.
+   - Confirm: the command passes.
+9.9 (from T08AS12) **Live Slack check.** Create an incoming webhook in a Slack test workspace, set LIVE_SLACK_WEBHOOK_PATH to its path (starting /services/) and run pnpm test:live slack.
+   - Confirm: the command passes and the message arrives in the channel.
 9.8 (from T11BS07) **Isolation probe on the hosted database.** After the first migration of the hosted database (item 6), set the admin project's database URLs (`PLATFORM_DATABASE_URL`, `TENANT_DATABASE_URL`, admin role) and run `pnpm isolation:probe --role admin` (`docs/RUNBOOK.md`, "Check tenant isolation on a running database"); it must exit 0.
 9.9 (from T10PS11) **Live lock-down check of the PDF renderer.** `pnpm test:live pdf` renders the
    hostile document against the real renderer. Set `LIVE_PDF_CANARY_URL` to an address you watch
@@ -546,6 +553,9 @@ Each needs an account from item 2. The commands run from a computer with the rep
    status page at `status.<domain>`, and alerts to your phone. This is the measurement the
    credits of item 12.3 rest on.
    - Confirm: stopping a test deployment turns the status page red and your phone rings.
+12.13 (from T08AS15) **Local stack and connectors.** Connector calls from a local stack go to the fake unless FAKE_EGRESS_DIR is unset.
+   - Note: `pnpm dev:stack` always sets FAKE_EGRESS_DIR (default `.tmp/egress-<target>`), so its calls never leave the machine; only an API started on its own without FAKE_EGRESS_DIR calls outside hosts.
+12.14 (from T08AS15) **Fixed outbound address.** Workflow and connector calls leave from the hosting provider's shared addresses; a customer that allow-lists caller addresses needs a fixed outbound address (a paid hosting option), not built.
    - (from T01C) Create the monitors of `tools/uptime/monitors.json` (`docs/RUNBOOK.md`, "Uptime from
      outside") and put the two heartbeat addresses (`BACKUP_HEARTBEAT_URL` and
      `BACKUP_VERIFY_HEARTBEAT_URL`) into the nightly job.

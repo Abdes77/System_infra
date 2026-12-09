@@ -42,7 +42,7 @@ export {
   type StaffRoleWrite,
   updateStaffRoleRow,
 } from './role-store.ts';
-export { adminAuthSecret, adminSecretProblem } from './secret.ts';
+export { adminAuthSecret, adminKeysProblem, adminSecretProblem } from './secret.ts';
 export { base32Bytes, base32Text, newTotpSecret, totpCode, totpSecretOf } from './totp.ts';
 export type { StaffAuth, StaffAuthDeps, StaffAuthEndpoint, StaffAuthRouter } from './types.ts';
 export {

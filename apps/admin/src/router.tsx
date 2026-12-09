@@ -1,8 +1,9 @@
 // Routes of the admin app: `/login`, then the authenticated layout with `/` (to the tenants list),
-// `/tenants`, `/tenants/<id>`, `/templates`, `/templates/<id>`, `/templates/<id>/edit`, `/upgrades`, `/operations`,
-// `/credits`, `/credits/<month>`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`.
+// `/tenants`, `/tenants/<id>`, `/templates`, `/templates/<id>`, `/templates/<id>/edit`, `/upgrades`, `/connectors`,
+// `/operations`, `/credits`, `/credits/<month>`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`.
 import { createRootRoute, createRoute, createRouter, redirect } from '@tanstack/react-router';
 import { errorCode, meQuery, queryClient } from './api';
+import { ConnectorsPage } from './routes/connectors';
 import { CreditsMonthPage } from './routes/credits/month';
 import { CreditsPage } from './routes/credits/page';
 import { OperationsPage } from './routes/operations/page';
@@ -105,6 +106,12 @@ const upgradesRoute = createRoute({
   component: UpgradesPage,
 });
 
+const connectorsRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/connectors',
+  component: ConnectorsPage,
+});
+
 const operationsRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/operations',
@@ -163,6 +170,7 @@ export const router = createRouter({
       templateRoute,
       templateEditRoute,
       upgradesRoute,
+      connectorsRoute,
       operationsRoute,
       creditsRoute,
       creditsMonthRoute,

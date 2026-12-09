@@ -1,6 +1,6 @@
 // Routes (docs/ARCHITECTURE.md section 9). On a workspace address: `/login`, `/accept-invitation`
 // (the link of an invitation email), then the authenticated layout with `/`, `/p/<pageId>`,
-// `/builder`, `/settings/members`, `/settings/organisation`, `/settings/groups`, `/settings/domain` and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
+// `/builder`, `/settings/members`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/connections` (its own lazy chunk) and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
 import { PageView } from '@erp/runtime';
 import {
   createRootRoute,
@@ -44,6 +44,11 @@ async function hasSession(): Promise<boolean> {
     throw error;
   }
 }
+
+// The Connections page is its own chunk, so the shell does not grow (K6).
+const ConnectionsPage = lazy(async () => ({
+  default: (await import('./views/settings/connections')).ConnectionsPage,
+}));
 
 const rootRoute = createRootRoute({ component: Root });
 
@@ -126,6 +131,19 @@ const domainRoute = createRoute({
   component: () => (isAppHost() ? <NotFound /> : <DomainPage />),
 });
 
+const connectionsRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/settings/connections',
+  component: () =>
+    isAppHost() ? (
+      <NotFound />
+    ) : (
+      <Suspense fallback={null}>
+        <ConnectionsPage />
+      </Suspense>
+    ),
+});
+
 const billingRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/billing',
@@ -185,6 +203,7 @@ export const router = createRouter({
       organisationRoute,
       groupsRoute,
       domainRoute,
+      connectionsRoute,
       billingRoute,
     ]),
   ]),

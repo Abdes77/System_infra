@@ -401,6 +401,36 @@ The steps are in "Export one tenant" and "Delete one tenant" above; both are don
 application under Tenants, need the permission to write tenants, and are recorded in the audit
 log. Export before every delete.
 
+## Set and rotate the tenant secrets key
+
+The secrets of connections (tokens, passwords, webhook paths) are stored sealed with a key made
+from `TENANT_SECRETS_KEYS`. Without that variable no connection secret can be read, and saving
+one fails with `secrets_unavailable`.
+
+1. Make a key: `pnpm secrets:key k2` prints `k2:<base64>`. The first time use `pnpm secrets:key`
+   (it prints `k1:<base64>`).
+2. Set `TENANT_SECRETS_KEYS` in the client API project and in the worker. To rotate, put the new
+   key first and keep the old one listed after it, comma-separated
+   (`k2:<new>,k1:<old>`): the first key seals, every listed key opens, so old boxes still open.
+   Redeploy. Keep the old key listed while any box may still be sealed with it.
+3. Never set it on the admin project: the admin API refuses to start with it set, and the hosted
+   admin function answers every call with 503 and that reason until the variable is removed.
+4. Keep a copy of every key in the password manager. A lost key means every secret sealed with it
+   must be entered again.
+
+## Stop calls to an outside host (EGRESS_BLOCKED_HOSTS)
+
+`EGRESS_BLOCKED_HOSTS` is the kill switch for outgoing calls: a comma-separated list of host
+patterns (`api.example.com`, `*.example.com`; the wildcard does not match the bare name). Add the
+host pattern in the client API project (and the worker) and redeploy; every connector call to it
+is refused with `host_blocked`, at creation and at call time. Remove it and redeploy to allow
+calls again.
+
+At the first deployment put the hosting provider's own hostnames of the deployments (for example
+the project's `*.vercel.app` names) and any internal host name in `EGRESS_BLOCKED_HOSTS`. The
+gate knows only `APP_DOMAIN`, the tenant domains and the custom domains of workspaces, so without
+this a connection could be pointed at a deployment hostname it does not know.
+
 ## Check tenant isolation on a running database
 
 The isolation probe reads the catalog of every tenant database and asks, with no tenant set and
