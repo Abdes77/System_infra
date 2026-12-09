@@ -186,7 +186,33 @@ function applyConflict(client: QueryClient, tenantId: string, error: unknown): v
   if (e.code === 'CONFLICT' && e.current) replaceRow(client, tenantId, e.current);
 }
 
-/** Record changes with an optimistic cache update; rolls back when the server refuses. */
+/** A write is repeated at most this often, and only when no HTTP answer came. */
+export const MAX_WRITE_RETRIES = 2;
+
+const NO_ANSWER_NAMES = new Set(['AbortError', 'TimeoutError', 'NetworkError']);
+
+/**
+ * True when the request ended without an HTTP answer: `fetch` rejects with a `TypeError` on a
+ * network failure and with an `AbortError` (or `TimeoutError`) on an abort. An API error (it has a
+ * `code` or a `status`) is an answer and is never repeated.
+ */
+export function endedWithoutAnswer(error: unknown): boolean {
+  if (error === null || typeof error !== 'object') return false;
+  const e = error as { code?: unknown; status?: unknown; name?: unknown };
+  if (typeof e.code === 'string' || typeof e.status === 'number') return false;
+  return error instanceof TypeError || (typeof e.name === 'string' && NO_ANSWER_NAMES.has(e.name));
+}
+
+// TanStack Query repeats the mutation function with the same variables, so the `commandId` made
+// for the action stays the same on each repeat.
+const writeRetry = (failureCount: number, error: unknown): boolean =>
+  failureCount < MAX_WRITE_RETRIES && endedWithoutAnswer(error);
+const writeRetryDelay = (failureCount: number): number => 500 * 2 ** failureCount;
+
+/**
+ * Record changes with an optimistic cache update; rolls back when the server refuses. Each user
+ * action makes one `commandId` that the write carries, so a repeat writes nothing twice.
+ */
 export function useRecordChanges(): RecordChanges {
   const { api, tenantId, userId } = useData();
   const client = useQueryClient();
@@ -205,9 +231,11 @@ export function useRecordChanges(): RecordChanges {
   const create = useMutation<
     RecordRow,
     unknown,
-    { typeId: string; id: string; values: Values },
+    { typeId: string; id: string; values: Values; commandId: string },
     MutationContext
   >({
+    retry: writeRetry,
+    retryDelay: writeRetryDelay,
     mutationFn: (v) => api.records.create(v) as Promise<RecordRow>,
     onMutate: async (v) => {
       const context = await begin(v.typeId);
@@ -233,9 +261,17 @@ export function useRecordChanges(): RecordChanges {
   const update = useMutation<
     RecordRow,
     unknown,
-    { typeId: string; id: string; expectedVersion: number; values: ValuesPatch },
+    {
+      typeId: string;
+      id: string;
+      expectedVersion: number;
+      values: ValuesPatch;
+      commandId: string;
+    },
     MutationContext
   >({
+    retry: writeRetry,
+    retryDelay: writeRetryDelay,
     mutationFn: (v) => api.records.update(v) as Promise<RecordRow>,
     onMutate: async (v) => {
       const context = await begin(v.typeId);
@@ -257,9 +293,11 @@ export function useRecordChanges(): RecordChanges {
   const remove = useMutation<
     { id: string },
     unknown,
-    { typeId: string; id: string; expectedVersion: number },
+    { typeId: string; id: string; expectedVersion: number; commandId: string },
     MutationContext
   >({
+    retry: writeRetry,
+    retryDelay: writeRetryDelay,
     mutationFn: (v) => api.records.remove(v),
     onMutate: async (v) => {
       const context = await begin(v.typeId);
@@ -277,21 +315,21 @@ export function useRecordChanges(): RecordChanges {
     () => ({
       createRecord: async (typeId, values) => {
         try {
-          return await createAsync({ typeId, id: newId(), values });
+          return await createAsync({ typeId, id: newId(), values, commandId: newId() });
         } catch (error) {
           throw toDataError(error);
         }
       },
       updateRecord: async (typeId, id, expectedVersion, values) => {
         try {
-          return await updateAsync({ typeId, id, expectedVersion, values });
+          return await updateAsync({ typeId, id, expectedVersion, values, commandId: newId() });
         } catch (error) {
           throw toDataError(error);
         }
       },
       removeRecord: async (typeId, id, expectedVersion) => {
         try {
-          await removeAsync({ typeId, id, expectedVersion });
+          await removeAsync({ typeId, id, expectedVersion, commandId: newId() });
         } catch (error) {
           throw toDataError(error);
         }

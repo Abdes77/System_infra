@@ -1,5 +1,6 @@
 // The error of a data call as a block sees it: the API error code and message, and on
-// `CONFLICT` the server's current row (docs/ARCHITECTURE.md section 9 and 10).
+// `CONFLICT` the server's current row and, when it names them, the clashing `fields` and the
+// `reason` (docs/ARCHITECTURE.md section 9 and 10; design part 03 section 4.9).
 import type { BlockDataError } from '@erp/blocks';
 import type { RecordRow } from '@erp/records/model';
 
@@ -7,11 +8,20 @@ import type { RecordRow } from '@erp/records/model';
 export class RuntimeDataError extends Error implements BlockDataError {
   readonly code: string;
   readonly current?: RecordRow;
-  constructor(code: string, message: string, current?: RecordRow) {
+  readonly fields?: string[];
+  readonly reason?: string;
+  constructor(
+    code: string,
+    message: string,
+    current?: RecordRow,
+    detail: { fields?: string[]; reason?: string } = {},
+  ) {
     super(message);
     this.name = 'RuntimeDataError';
     this.code = code;
     if (current) this.current = current;
+    if (detail.fields) this.fields = detail.fields;
+    if (detail.reason) this.reason = detail.reason;
   }
 }
 
@@ -30,9 +40,17 @@ export function toDataError(error: unknown): RuntimeDataError {
       ? (error as { message: string }).message
       : 'Request failed';
   const data = (error as { data?: unknown } | null)?.data;
-  const current =
+  const conflict =
     code === 'CONFLICT' && data && typeof data === 'object'
-      ? (data as { current?: RecordRow }).current
+      ? (data as { current?: RecordRow; fields?: unknown; reason?: unknown })
       : undefined;
-  return new RuntimeDataError(code, message, current);
+  const fields =
+    Array.isArray(conflict?.fields) && conflict.fields.every((f) => typeof f === 'string')
+      ? (conflict.fields as string[])
+      : undefined;
+  const reason = typeof conflict?.reason === 'string' ? conflict.reason : undefined;
+  return new RuntimeDataError(code, message, conflict?.current, {
+    ...(fields ? { fields } : {}),
+    ...(reason ? { reason } : {}),
+  });
 }
