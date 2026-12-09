@@ -119,3 +119,7 @@ Tier and effort are suggestions. No step changes isolation, sign-in or permissio
 Order: T14SS01 first; T14SS02 after it; T14SS03 after T14SS02 (tax accounts name the codes); T14SS04
 after T14SS02; T14SS05 after T14SS01; T14SS06 after T14SS03 to T14SS05; T14SS07 to T14SS09 last, in that
 order.
+
+## Note from T14C (9 December 2026, chain session)
+
+T14CS05 found that a country pack cannot yet name tax codes that only its layer (the EU layer) defines, because `validatePack` runs before the layer merge (recorded in docs/DECISIONS.md on claude/final-build-t14c). T14S must address it: validate after the layer merge, or let a pack reference layer codes, with a test.

@@ -1515,11 +1515,12 @@
       "groups": "L1",
       "needs": [],
       "steps_estimate": 10,
-      "state": "running",
+      "state": "paused",
       "branch": "claude/final-build-t14c",
       "session": "session_016VpDmkhiRXic2JMWoRmMWJ",
       "pr": null,
-      "priority": 2
+      "priority": 2,
+      "paused_reason": "owner paused accounting (9 Dec evening); paused at T14CS06, 5 of 10 done, head 7ed1fa8f. Resume: node autobuild/ab.mjs resume and re-enable its check-in. Notes: a pack cannot yet name tax codes only its layer defines (validatePack runs before the layer merge), T14S needs it addressed; Fable-owed T14CS06, T14CS07 and the plan-review critic (autobuild/PLAN_REVIEW.md on its branch)."
     },
     {
       "id": "T14S",
