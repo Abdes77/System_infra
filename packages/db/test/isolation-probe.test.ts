@@ -162,20 +162,24 @@ const pairs = (report: IsolationReport, id: string): string[] =>
 
 /** The connection that holds FILE_LOCK for as long as this file runs. */
 let lockHolder: postgres.Sql | undefined;
+/** Set once FILE_LOCK is held: until then the scratch objects are another run's, not this one's. */
+let locked = false;
 
 beforeAll(async () => {
   const env = unsafeDbEnv('superuser');
   lockHolder = postgres(env.CLIENT_TENANT_DATABASE_URL ?? '', { max: 1, onnotice: () => {} });
   // Waits until a run of this file elsewhere on the cluster has dropped its scratch objects.
   await lockHolder.unsafe(`select pg_advisory_lock(${FILE_LOCK})`);
+  locked = true;
   await dropScratch();
   before = await snapshot();
 });
 afterAll(async () => {
+  // A run whose wait for the lock failed must not drop the scratch objects of the run holding it.
   try {
-    await dropScratch();
+    if (locked) await dropScratch();
   } finally {
-    await lockHolder?.unsafe(`select pg_advisory_unlock(${FILE_LOCK})`);
+    if (locked) await lockHolder?.unsafe(`select pg_advisory_unlock(${FILE_LOCK})`);
     await lockHolder?.end({ timeout: 5 });
   }
 });
