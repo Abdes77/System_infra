@@ -1,9 +1,9 @@
 // The world of the isolation suite: two tenants, A (the attacker's) and B (the target), built
 // the way the product builds them. Both share one record type with its fields and one role (same
 // ids, as two tenants on one template have) and each has a record type, a field, a page, a role,
-// records, an invitation, a subscription, a signup, a logo, an org unit and a group of its own.
-// Every name, value and address of B carries B's subdomain, so any answer that holds B's data
-// shows it.
+// records, an invitation, a subscription, a signup, a logo, an `http` connection with a secret,
+// an org unit and a group of its own. Every name, value and address of B carries B's subdomain,
+// so any answer that holds B's data shows it.
 import { FEATURE_KEYS } from '@erp/config';
 import { applyDraftOps, commitVersion, getDraft, listVersions, publish } from '@erp/config/server';
 import { getTenantDb, platformApi, type TenantDb } from '@erp/db';
@@ -18,6 +18,7 @@ import {
   setUserRoles,
 } from '@erp/permissions/server';
 import { storeFile } from '../../src/adapters/files.ts';
+import { createConnection } from '../../src/connectors/index.ts';
 import { seedTenant, signInAs, type TestApp, type TestSession } from '../../src/testing.ts';
 import type { TenantIds } from '../isolation-inputs/types.ts';
 
@@ -293,6 +294,20 @@ async function buildTenant(
     planKey: PLAN,
     seats: 1,
   });
+  // An `http` connection with a secret, made the way `connections.create` makes it.
+  const connection = await createConnection(
+    db,
+    actor,
+    {
+      id: newId(),
+      key: `x_${sentinel}`,
+      name: `${sentinel} connection`,
+      connector: 'http',
+      settings: { baseUrl: `https://api.${sentinel}.example.test/v1`, auth: 'bearer' },
+      secrets: { token: `${sentinel}-token` },
+    },
+    { features: FEATURE_KEYS },
+  );
   const subscriptionId = newId();
   const memberRowId = await withConn('migrator', 'platform', async (c) => {
     await c.query(
@@ -340,6 +355,7 @@ async function buildTenant(
     recordId,
     spareRecordId,
     fileId,
+    connectionId: connection.id,
     version: Math.max(...versions.map((v) => v.version)),
     draftRev: 0,
     latestVersion: 0,
@@ -372,6 +388,7 @@ async function buildTenant(
       ids.recordId,
       ids.spareRecordId,
       ids.fileId,
+      ids.connectionId,
       draftType.id,
       ids.orgUnitId,
       ids.groupId,

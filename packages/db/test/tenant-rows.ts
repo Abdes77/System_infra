@@ -76,6 +76,28 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   config_draft_entries: (tenantId) => ({
     row: { tenant_id: tenantId, object_id: newId(), format: 2, entry: { n: 1 } },
   }),
+  integration_connections: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      key: 'test_connection',
+      name: 'Test connection',
+      connector: 'http',
+      host: 'api.example.com',
+    },
+  }),
+  connector_calls: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      connection_id: newId(),
+      source: 'test',
+      method: 'GET',
+      host: 'api.example.com',
+      path: '/items',
+      duration_ms: 12,
+    },
+  }),
   org_units: (tenantId) => ({
     row: { tenant_id: tenantId, id: newId(), kind: 'team', name: { en: 'Test unit' } },
   }),

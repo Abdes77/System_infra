@@ -9,6 +9,7 @@ export {
 } from './audit.ts';
 export {
   adminAuthSecret,
+  adminKeysProblem,
   adminSecretProblem,
   createStaffAuth,
   ensureStaffUser,
