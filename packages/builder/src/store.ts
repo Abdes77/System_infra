@@ -135,7 +135,12 @@ export function useDraftStore(source: DraftSource): DraftStore {
 
   const reload = useCallback(async () => {
     try {
-      adopt(await sourceRef.current.load());
+      const loaded = await sourceRef.current.load();
+      // A load that answers after a save is older than what the save returned (the draft's
+      // revision only grows): keeping it would make the next save stale, refused, and its edits
+      // dropped. React's development double mount starts two loads at once.
+      const held = stateRef.current;
+      if (!held || loaded.rev >= held.rev) adopt(loaded);
       setStatus('ready');
       setError(null);
     } catch (e) {

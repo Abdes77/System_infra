@@ -4,7 +4,16 @@
   "started_at": "2026-12-09T07:37:51Z",
   "runner": "016VpDmmeKKE5ia8MgBUjZjA",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TFX1S01a",
+    "phase": "review",
+    "attempt": 1,
+    "base": "95842515ab40a25d8662f7d656c1989d3be2eca6",
+    "issued": false,
+    "issued_at": "2026-12-09T09:14:47Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TFX1S01": {
       "status": "todo",
@@ -41,8 +50,11 @@
     },
     "TFX1S01a": {
       "status": "todo",
-      "attempts": 0,
-      "rescue_child": true
+      "attempts": 1,
+      "rescue_child": true,
+      "flaky_checks": [
+        "pnpm verify"
+      ]
     },
     "TFX1S01b": {
       "status": "todo",
