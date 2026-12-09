@@ -53,7 +53,7 @@ Verdicts are exactly those of `autobuild/kpi.json`. Rerun all seven measured KPI
 | K1 | Tenant isolation leaks | 0 leaks over >= 40 cases | 0 leaks: 343 cases, 0 failed; tenant tables covered 9 of 9; tenant procedures covered 35 of 35 (the extras added a table and procedures) | pass | `pnpm kpi:k1` (and `pnpm kpi:k1:selftest` to see it go red on three planted leaks) |
 | K2 | Permission correctness | 100% of >= 500 cases | 100%: 737 of 737 matrix cases pass, 0 fail | pass | `pnpm kpi:k2` |
 | K3 | Speed at volume | list p95 <= 300 ms, grouped total <= 1000 ms | list p95 26.9 ms (met); grouped total 722.2 ms (met); 2,000,000 records, page 50, with the read condition; page 1 p95 26.9 ms, page 21 p95 25.8 ms; count and money sum by status 722.2 ms, count by month 616.4 ms; the reading of step T01BS09 of track T01B (it was list p95 542.3 ms before the record index) | pass | `pnpm kpi:k3` (needs `pg_ctlcluster 16 main start`; seeds `erp_perf` once) |
-| K4 | Failed requests during an upgrade | 0 failed of >= 5000 | 0 failed of 5109 requests (60/s over 85 s; build A 798, build B 4311; latency p50 1828 ms, p95 3299 ms); the old browser session kept working after the switch; migration under load, A drained 128 open requests in 1346 ms | pass | `pnpm kpi:k4` (runs `pnpm rehearse:upgrade`) |
+| K4 | Failed requests during an upgrade | 0 failed of >= 5000 | 0 failed of 5104 requests (60/s over 85 s; build A 616, build B 4488; latency p50 44 ms, p95 1865 ms); the old browser session kept working after the switch; migration under load, A drained 128 open requests in 1453 ms; jobs: 1531 events counted, 0 lost, 0 run twice, queue empty after 2 s (the reading of step TK4S06 of track TK4) | pass | `pnpm kpi:k4` (runs `pnpm rehearse:upgrade`) |
 | K5 | Signup to usable workspace | signup <= 60 s, provisioning <= 5 s | signup 3.42 s end to end, provisioning 0.72 s (mock payment, `e2e/signup.spec.ts`); slower than at the core acceptance (2.99 s, 0.66 s), still within target | pass | `pnpm kpi:k5` |
 | K6 | Feel after first load | navigation p95 <= 150 ms, shell <= 350 kB gzip | navigation p95 95.3 ms (visited 35.9 ms over 60, hovered 95.3 ms over 20, 7 pages); shell 266.11 kB gzip (production build); the shell grew from 259.49 kB at the core acceptance (worse), still within target | pass | `pnpm kpi:k6` |
 | K7 | Saved configuration still opens | 100% of fixtures | 100%: 13 of 13 fixture cases open, 0 fail | pass | `pnpm kpi:k7` |
@@ -93,7 +93,8 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | kpi:k1 | `pnpm kpi:k1` | pass | 12.3 | K1 |
 | kpi:k2 | `pnpm kpi:k2` | pass | 5.5 | K2 |
 | kpi:k3 | `pnpm kpi:k3` | pass | 32 | K3: exits 0 and records a reading (list p95 26.9 ms, grouped total 722.2 ms); both targets are met since track T01B |
-| kpi:k4 | `pnpm kpi:k4` | pass | 91.9 | K4 (upgrade rehearsal, R51) |
+| kpi:k4 | `pnpm kpi:k4` | pass | 92.9 | K4 (upgrade rehearsal, R51): 0 failed of 5104 requests, 1531 job events, 0 lost, 0 run twice (track TK4) |
+| kpi:jobs | `pnpm kpi:jobs --gate` | pass | 312.2 | KJ1 to KJ3 (track T02A, repeated in track TK4): 0 lost and 0 twice of 2000 events with 5 kills, p95 commit to handler start 1.28 s, p95 wait 1.23 s |
 | kpi:k5 | `pnpm kpi:k5` | pass | 15.6 | K5 |
 | kpi:k6 | `pnpm kpi:k6` | pass | 33.4 | K6 |
 | kpi:k7 | `pnpm kpi:k7` | pass | 1.6 | K7 |
@@ -1166,6 +1167,73 @@ Not verified:
 - The vendor check of T14RS02 (Q14.12) came out as: the ECB's page answered 200 and links `eurofxref-daily.xml`, `eurofxref-hist-90d.xml` and `eurofxref-hist.xml`; the three names and the format were confirmed, so the "written from memory" line of design section 8 was not added to `docs/HUMAN_TODO.md`.
 - The hourly job on the hosted cron: only its guards, its process memory and the whole path on a local database are tested.
 - The ECB's terms of use for its reference rates (item 12.14).
+
+## Final build, track TK4
+
+Track TK4 finds why the upgrade rehearsal (K4) lost queued jobs about half the time, repairs the worker so that a busy tenant is drained as fast as it produces work, and repairs two tests that failed at random (`packages/db/test/ping.test.ts`, `e2e/blocks-actions.spec.ts`).
+No screen, procedure, queue value or setting changes for people using the app: the change is inside `work` of `@erp/db/queue`.
+
+| Step | Title | Outcome |
+| --- | --- | --- |
+| TK4S01 | Measure why the rehearsal loses jobs | done: five K4 runs and two job KPI runs on unchanged code; the cause is the worker's drain rate |
+| TK4S02 | Reproducing test | the first attempt failed; it was done again as TK4S02a |
+| TK4S02a | Reproducing test, second attempt | done, review applied: `packages/jobs/test/tenant-drain.test.ts` fails on the old worker and passes on the new one |
+| TK4S03 | Repair the worker | done, review applied: `work` in `packages/db/src/queue.ts` |
+| TK4S04 | QK4.5, the slow-ping test | done, review applied: `packages/db/test/ping.test.ts` waits for events, not wall-clock bounds |
+| TK4S05 | QK4.6, the list block test | done, review applied: `e2e/blocks-actions.spec.ts` waits for the `records.create` response |
+| TK4S06 | Acceptance | done: five K4 runs, `pnpm kpi:jobs`, K1, K2, verify and the browser suite |
+| TK4S07 | Documents: build report, architecture and decisions | the documents |
+
+Cause (TK4S01, unchanged code, 5 K4 runs, measured on a machine with 4 cores):
+- A busy tenant (acme) produced 10.24, 9.85, 10.64, 10.74 and 11.20 events per second over the whole load (globex 5.1 to 5.8 per second). The design figure is 12 per second; the API answered only 41 to 57 requests per second here, so fewer writes came in.
+- The worker drained acme at 5.2 to 9.6 jobs per second, which is below the production rate. pg-boss 12.41.0 waits the polling interval after every fetch, also after one that brought a job, so the 8 `interactive` loops fetch in phase once per 0.5 s, all inside one burst of 55 to 125 ms, and `groupConcurrency` 2 lets a tenant start only 2 jobs per burst. The backlog of acme grew all through the load and stood at 313 to 503 events when it stopped.
+- Draining it took 28 to 97 s; K4 waits 90 s, so it missed whenever the backlog needed more (run 4: 503 events at 5.19 per second is 97 s). Run time of a job is not the cause: p50 27 to 30 ms (`rehearsal.probe`).
+- Lost jobs by state: runs 1, 2, 3 and 5 lost none (queue empty 42.8, 28.3, 32.4 and 39.6 s after the load). Run 4 reported `lost` 120: 60 jobs, all in state `created`, all of acme, in queue `interactive` (40 `rehearsal.probe`, 20 `rehearsal.probe.b`), none `retry` or `active`; K4 counts each left-over `record.updated` event twice, but that is not the cause (nothing was miscounted: the 60 jobs never ran inside the wait). No run had a job run twice.
+- Every run had 0 failed requests.
+
+Repair (TK4S03): `work` in `packages/db/src/queue.ts` starts `localConcurrency` pg-boss workers of one fetch loop each, instead of one worker with 8 loops. A loop whose fetch brought a job calls pg-boss's in-process `notifyWorker` for its own id, so pg-boss skips the wait and fetches again as soon as the job is settled; a loop whose fetch was empty waits the polling interval as before. No LISTEN/NOTIFY (decision 016), no migration, no new option.
+- Design values changed: none. `interactive` keeps 8 at once per worker, 2 per tenant, 5 attempts, 5 s doubling to 300 s, 30 s expiry, the 20 s run limit and polling 0.5 s; `workOptionsFor` is unchanged. Only `WorkerInfo.id` now names the first of the `localConcurrency` loops.
+- Drain rate after, `packages/jobs/test/tenant-drain.test.ts`: a busy tenant producing 14.02 jobs per second was fully done 851 ms after the last commit; a backlog of 300 jobs drained at 41 jobs per second or more (before: 5.2 to 9.6 per second); an idle worker still fetches at most 8 loops times 2 per second (48 fetches in 3 s). In the builder's K4 trials the queue was empty 3 s after the load (before: 28 to 97 s).
+
+K4 (`autobuild/kpi.json`, value 0, target "0 failed of >= 5000; 0 jobs lost or run twice", pass): "0 failed of 5104 requests (60/s over 85 s; A 616, B 4488; latency p50 44 ms, p95 1865 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1453 ms; jobs: 1531 events counted, 0 lost, 0 run twice". The last five `| TK4S06 | K4 |` rows of `docs/KPI_LOG.md`, as they are:
+
+| 2026-12-09 | TK4S06 | K4 | 0 failed of 5113; old session worked; jobs 1534 events, 0 lost, 0 twice; latency p50 38 ms, p95 1703 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade; code d0e424b3598c, run 1 of 5 |
+| 2026-12-09 | TK4S06 | K4 | 0 failed of 5102; old session worked; jobs 1531 events, 0 lost, 0 twice; latency p50 47 ms, p95 1497 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade; code d0e424b3598c, run 2 of 5 |
+| 2026-12-09 | TK4S06 | K4 | 0 failed of 5111; old session worked; jobs 1534 events, 0 lost, 0 twice; latency p50 31 ms, p95 1372 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade; code d0e424b3598c, run 3 of 5 |
+| 2026-12-09 | TK4S06 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; latency p50 43 ms, p95 1851 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade; code d0e424b3598c, run 4 of 5 |
+| 2026-12-09 | TK4S06 | K4 | 0 failed of 5104; old session worked; jobs 1531 events, 0 lost, 0 twice; latency p50 44 ms, p95 1865 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade; code d0e424b3598c, run 5 of 5 |
+
+All five say "target met", 0 lost, 0 twice, queue empty after 2 or 3 s. The step report of TK4S06 lists the first set of five runs (rows before these; also all met, p50 45 to 2360 ms); the gate ran the five again and those are the rows above.
+
+Latency (QK4.4): the request latency of K4 was p50 2.2 to 12.3 s in the twelve `| TK4S03 | K4 |` rows of `docs/KPI_LOG.md` (4.4 to 12.3 s in all but the last) and 1.8 s p50 in the T14R reading; it is now p50 31 to 47 ms and p95 1372 to 1865 ms in the five rows above (the first set of five had p50 45 to 159 ms in four runs and 2360 ms in one). TK4S01's `Latency:` finding explains why: the time was spent waiting for a socket and inside the API. On unchanged code the load's p50 was 2.1 to 3.7 s before build B was built and 6.4 to 12.6 s after the switch, while the API's own p50 was only 2.0 to 3.1 s. The API process used 1.05 to 1.09 cores (one thread saturated, event-loop delay p99 19 to 28 ms), about 21 ms of CPU per request, and answered 41 to 57 requests per second against 60 offered; the 128 open sockets of the load wait for it (Little's law: 128 / 52 is about 2.5 s) and the rest queues at the load's own HTTP agent (p50 4.3 to 10.3 s for a socket after the switch). The proxy adds nothing (within 15 ms of the API). With the worker repaired, the load of about 5100 requests is answered at a p50 of tens of milliseconds; why the API now keeps up was not measured separately (TK4S06 reports only that the repaired code answers faster under the same load; the K4 trials of TK4S03 sent 5112 to 6135 requests). TK4S06 attributes the one slower run (p50 2360 ms) to a slower phase of the build running at the same time; the latency itself is not a gate of K4.
+
+Job KPIs, next to the limit of the rule (decision TK4S03: KJ1 0 lost and 0 twice; KJ2 and KJ3 meet their target and each p95 is at most the worst unchanged-code p95 of the earlier rows plus 0.25 s, so KJ2 at most 1.63 s and KJ3 at most 1.51 s):
+
+| KPI | Unchanged code (TK4S01) | TK4S06, first run | TK4S06, gate run (autobuild/kpi.json) | Limit | Verdict |
+| --- | --- | --- | --- | --- | --- |
+| KJ1 | 0 lost, 0 twice | 0 lost, 0 twice of 2000 events, 5 kills | 0 lost, 0 twice of 2000 events, 5 kills | 0 and 0 | pass |
+| KJ2 | p95 1.35 s and 1.3 s | p95 1.26 s | p95 1.28 s | 1.63 s | pass |
+| KJ3 | p95 1.08 s and 0.98 s | p95 0.76 s | p95 1.23 s | 1.51 s | pass |
+
+K1: 0 leaks (`kpi:k1` pass, `node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K4` exit 0). K2: 100%, pass. `verify` passed (385 test files, 11159 tests, 15 skipped) and `pnpm test:e2e` passed (129 passed, floor 124, 0 failed, 0 flaky).
+
+QK4.5 (TK4S04, `packages/db/test/ping.test.ts`): repaired. The slow-ping test raced wall-clock bounds (`< 2000`, `< 1000` ms) against a real 300 ms timer, and sent the next ping before `pingDb`'s cancel request, which travels on its own connection, had been served. The test now waits for two events of its relay ("answer held", "CancelRequest served") and runs the 300 ms limit on fake timers; no bound was raised and no retry added. Ten runs in a row and two runs beside four busy CPU loops all passed; with the `query.cancel()` call removed the test fails, so the cancel is proven. `pingDb` now swallows a rejected `query.cancel()` promise, which was unhandled before.
+
+QK4.6 (TK4S05, `e2e/blocks-actions.spec.ts`): repaired. The list block shows the new row before `records.create` has committed, so the test's immediate `records.list` could find nothing; the test now sets up `page.waitForResponse` for the POST to `/api/rpc/records/create` before the click, asserts the row is visible at once, awaits that response (asserted ok) and only then calls `records.list`, which must find exactly one row. `--repeat-each 10` passed (40 passed); no timeout, retry or `test.slow` was added.
+
+Flaky checks of this track (`flaky_checks` in `autobuild/state.json`): none.
+
+Not verified:
+
+- No hosted worker exists: the repair was measured against local workers only (`pnpm rehearse:upgrade`, `pnpm kpi:jobs`, `packages/jobs/test/tenant-drain.test.ts`); how it behaves on a container host with a larger database is not known.
+- The drain stand-in (`packages/jobs/src/drain.ts`), which takes jobs with `queue.fetch` one at a time, is unchanged by the new work options (it does not call `work`) and was not measured under the rehearsal's load.
+
+After merging `main` (9 December 2026; `main` brought T15T, T08A, T04, with the rehearsal's online steps run before the load and `loadDbEnv`, and TSEC1): the shared documents keep both sides; `autobuild/CHAIN_LOG.md` and `autobuild/tracks.json` take main's side; `autobuild/kpi.json` and `docs/acceptance/suites.json` keep main's readings and this track's suites were run again. No code needed a repair. K4 on the merged code, five `pnpm kpi:k4 --gate` runs in a row (`| TK4-merge | K4 |` rows of `docs/KPI_LOG.md`), all "target met", 0 failed, 0 lost, 0 twice: 5114 requests (p50 13 ms, p95 45 ms), 5109 (12 ms, 46 ms), 5107 (13 ms, 56 ms), 5104 (12 ms, 34 ms), 5103 (12 ms, 33 ms); queue empty after 2 to 3 s; the acceptance run of `kpi:k4` afterwards: 5101 requests, 0 failed, 0 lost, 0 twice, p50 12 ms, p95 32 ms. KJ1 0 lost, 0 twice of 2000 events, 5 kills; KJ2 p95 1.27 s; KJ3 p95 0.89 s (`pnpm kpi:jobs --gate`, within the limits 1.63 s and 1.51 s of decision TK4S03). K1 0 leaks (565 cases; tenant tables 21 of 21, procedures 50 of 50, jobs 1 of 1). K2 100% (6627 of 6627 matrix cases). `pnpm verify` passed (472 test files, 18994 tests, 19 skipped); `pnpm test:e2e` passed 155 of 155 (`minPassed` raised from 133 to 155).
+
+After merging `main` a second time (9 December 2026; `main` brought T01A, with migrations from `0110` on): conflicts only in `docs/acceptance/suites.json` (main's entries kept, this track's suites run again) and the `minPassed` floor of `tools/accept/suites.json` (the larger, 164, main's); `autobuild/kpi.json` keeps main's readings and was measured again. No code needed a repair. K4, five `pnpm kpi:k4 --gate` runs in a row (`| TK4-merge2 | K4 |` rows), all "target met", 0 failed, 0 lost, 0 twice: 5101 requests (p50 14 ms, p95 50 ms), 5114 (15 ms, 54 ms), 5110 (16 ms, 153 ms), 5104 (14 ms, 70 ms), 5105 (13 ms, 44 ms); queue empty after 2 s each; the acceptance run of `kpi:k4` afterwards: 5108 requests, 0 failed, 0 lost, 0 twice, p50 13 ms, p95 40 ms. KJ1 0 lost, 0 twice of 2000 events, 5 kills; KJ2 p95 1.3 s; KJ3 p95 0.72 s (within 1.63 s and 1.51 s). K1 0 leaks (789 cases; tenant tables 22 of 22, procedures 51 of 51, jobs 5 of 5). K2 100% (6627 of 6627). `pnpm verify` passed (502 test files, 20918 tests, 19 skipped). The first `pnpm test:e2e` run failed 1 of 164: `e2e/crm.spec.ts:81` (the board's keyboard drag) waited 5 s for "is over Negotiation" while the status stayed "is over Proposal", so the third arrow key was not taken. The spec alone, 6 times over (12 tests), passed every time, and the second full run passed 164 of 164. The cause is not proven; a likely one is that dnd-kit 6.3.1's `KeyboardSensor` starts listening for keys in a `setTimeout` after the lift, so an arrow key sent right after the lift was announced can come before the listener. Nothing of this track or of the merge touches the board, so it is left to the chain session (rule 7), not repaired here.
+
+After merging `main` a third time (9 December 2026; `main` brought T09C, with migrations up to `0911`): conflicts only in `autobuild/kpi.json` (main's readings kept, measured again) and `docs/KPI_LOG.md` (both sides kept); `docs/acceptance/suites.json` keeps main's entries and this track's suites were run again. No code needed a repair. K4, five `pnpm kpi:k4 --gate` runs in a row (`| TK4-merge3 | K4 |` rows), all "target met", 0 failed, 0 lost, 0 twice: 5106 requests (p50 14 ms, p95 51 ms), 5109 (14 ms, 52 ms), 5104 (13 ms, 48 ms), 5101 (15 ms, 61 ms), 5101 (16 ms, 61 ms); queue empty after 2 s each; the acceptance run of `kpi:k4` afterwards: 5110 requests, 0 failed, 0 lost, 0 twice, p50 15 ms, p95 86 ms. KJ1 0 lost, 0 twice of 2000 events, 5 kills; KJ2 p95 1.26 s; KJ3 p95 1.06 s (within 1.63 s and 1.51 s). K1 0 leaks (922 cases; tenant tables 26 of 26, procedures 65 of 65, jobs 5 of 5). K2 100% (6627 of 6627). `pnpm verify` passed (526 test files, 21378 tests, 20 skipped). The first `pnpm test:e2e` run failed 1 of 169 with the same board test, `e2e/crm.spec.ts:81`, this time on the fourth move ("is over Negotiation" stayed, "is over Won" expected); the second run passed 169 of 169 (`minPassed` raised from 164 to 169). On the merged code this test failed in 2 of 4 full browser runs, always as an arrow key that was not taken; it still waits for the chain session.
+
 ## Final build, track T15T
 
 Track T15T added `packages/tax` (`@erp/tax`): the pure code for EU VAT. It holds the list of member

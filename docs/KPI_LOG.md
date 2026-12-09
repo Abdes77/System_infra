@@ -286,6 +286,54 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | T14R-merge3 | K4 | 0 failed of 5110; old session worked; jobs 1534 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade; A/B branch run 2 of 3, alternated with origin/main 342257b (main: 166, 162, 14 jobs lost) |
 | 2026-12-08 | T14R-merge3 | K4 | 0 failed of 5111; old session worked; jobs 1534 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade; A/B branch run 3 of 3, alternated with origin/main 342257b (main: 166, 162, 14 jobs lost) |
 | 2026-12-08 | T14R-merge3 | K4 | 0 failed of 5109; old session worked; jobs 1534 events, 142 lost, 0 twice | target missed; pnpm rehearse:upgrade; final gate after the A/B against origin/main 342257b |
+| 2026-12-09 | TK4S01 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 418.1 s) |
+| 2026-12-09 | TK4S01 | KJ2 | p95 1.35 s | target met; pnpm kpi:jobs (whole run 418.1 s) |
+| 2026-12-09 | TK4S01 | KJ3 | p95 1.08 s | target met; pnpm kpi:jobs (whole run 418.1 s) |
+| 2026-12-09 | TK4S01 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 416.7 s) |
+| 2026-12-09 | TK4S01 | KJ2 | p95 1.3 s | target met; pnpm kpi:jobs (whole run 416.7 s) |
+| 2026-12-09 | TK4S01 | KJ3 | p95 0.98 s | target met; pnpm kpi:jobs (whole run 416.7 s) |
+| 2026-12-09 | TK4S01 | K4 | 0 failed of 6015; old session worked; jobs 1804 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade; before the repair |
+| 2026-12-09 | TK4S01 | K4 | 0 failed of 6187; old session worked; jobs 1856 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade; before the repair |
+| 2026-12-09 | TK4S01 | K4 | 0 failed of 5889; old session worked; jobs 1768 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade; before the repair |
+| 2026-12-09 | TK4S01 | K4 | 0 failed of 5762; old session worked; jobs 1729 events, 120 lost, 0 twice | target missed; pnpm rehearse:upgrade; before the repair |
+| 2026-12-09 | TK4S01 | K4 | 0 failed of 5522; old session worked; jobs 1657 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade; before the repair |
+| 2026-12-09 | TK4S03 | K4 | 0 failed of 6061; old session worked; jobs 1819 events, 0 lost, 0 twice; latency p50 11365 ms, p95 16242 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade; builder trial |
+| 2026-12-09 | TK4S03 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 311.6 s) |
+| 2026-12-09 | TK4S03 | KJ2 | p95 1.28 s | target met; pnpm kpi:jobs (whole run 311.6 s) |
+| 2026-12-09 | TK4S03 | KJ3 | p95 0.8 s | target met; pnpm kpi:jobs (whole run 311.6 s) |
+| 2026-12-09 | TK4S03 | K4 | 0 failed of 5830; old session worked; jobs 1750 events, 0 lost, 0 twice; latency p50 10007 ms, p95 12121 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade; builder trial |
+| 2026-12-09 | TK4S03 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 310.0 s) |
+| 2026-12-09 | TK4S03 | KJ2 | p95 1.28 s | target met; pnpm kpi:jobs (whole run 310.0 s) |
+| 2026-12-09 | TK4S03 | KJ3 | p95 1.16 s | target met; pnpm kpi:jobs (whole run 310.0 s) |
+| 2026-12-09 | TK4S03 | K4 | 0 failed of 5533; old session worked; jobs 1660 events, 0 lost, 0 twice; latency p50 6064 ms, p95 6928 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade; code 8ebfc345c2a7, run 1 of 5 |
+| 2026-12-09 | TK4S03 | K4 | 0 failed of 6135; old session worked; jobs 1840 events, 0 lost, 0 twice; latency p50 12319 ms, p95 18749 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade; code 8ebfc345c2a7, run 2 of 5 |
+| 2026-12-09 | TK4S03 | K4 | 0 failed of 5470; old session worked; jobs 1642 events, 0 lost, 0 twice; latency p50 6257 ms, p95 7477 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade; code 8ebfc345c2a7, run 3 of 5 |
+| 2026-12-09 | TK4S03 | K4 | 0 failed of 5704; old session worked; jobs 1711 events, 0 lost, 0 twice; latency p50 7853 ms, p95 10899 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade; code 8ebfc345c2a7, run 4 of 5 |
+| 2026-12-09 | TK4S03 | K4 | 0 failed of 5761; old session worked; jobs 1729 events, 0 lost, 0 twice; latency p50 8739 ms, p95 11659 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade; code 8ebfc345c2a7, run 5 of 5 |
+| 2026-12-09 | TK4S03 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 318.3 s) |
+| 2026-12-09 | TK4S03 | KJ2 | p95 1.28 s | target met; pnpm kpi:jobs (whole run 318.3 s) |
+| 2026-12-09 | TK4S03 | KJ3 | p95 1.05 s | target met; pnpm kpi:jobs (whole run 318.3 s) |
+| 2026-12-09 | TK4S03 | K4 | 0 failed of 5524; old session worked; jobs 1657 events, 0 lost, 0 twice; latency p50 6698 ms, p95 7632 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade; code b26b4b790ecc, run 1 of 5 |
+| 2026-12-09 | TK4S03 | K4 | 0 failed of 5284; old session worked; jobs 1585 events, 0 lost, 0 twice; latency p50 4359 ms, p95 6110 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade; code b26b4b790ecc, run 2 of 5 |
+| 2026-12-09 | TK4S03 | K4 | 0 failed of 5826; old session worked; jobs 1747 events, 0 lost, 0 twice; latency p50 7516 ms, p95 12471 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade; code b26b4b790ecc, run 3 of 5 |
+| 2026-12-09 | TK4S03 | K4 | 0 failed of 5525; old session worked; jobs 1657 events, 0 lost, 0 twice; latency p50 6041 ms, p95 7588 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade; code b26b4b790ecc, run 4 of 5 |
+| 2026-12-09 | TK4S03 | K4 | 0 failed of 5112; old session worked; jobs 1534 events, 0 lost, 0 twice; latency p50 2201 ms, p95 3072 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade; code b26b4b790ecc, run 5 of 5 |
+| 2026-12-09 | TK4S06 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 315.9 s) |
+| 2026-12-09 | TK4S06 | KJ2 | p95 1.26 s | target met; pnpm kpi:jobs (whole run 315.9 s) |
+| 2026-12-09 | TK4S06 | KJ3 | p95 0.76 s | target met; pnpm kpi:jobs (whole run 315.9 s) |
+| 2026-12-09 | TK4S06 | K4 | 0 failed of 5101; old session worked; jobs 1531 events, 0 lost, 0 twice; latency p50 45 ms, p95 1846 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade; code d0e424b3598c, run 1 of 5 |
+| 2026-12-09 | TK4S06 | K4 | 0 failed of 5115; old session worked; jobs 1534 events, 0 lost, 0 twice; latency p50 50 ms, p95 1668 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade; code d0e424b3598c, run 2 of 5 |
+| 2026-12-09 | TK4S06 | K4 | 0 failed of 5111; old session worked; jobs 1534 events, 0 lost, 0 twice; latency p50 126 ms, p95 2137 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade; code d0e424b3598c, run 3 of 5 |
+| 2026-12-09 | TK4S06 | K4 | 0 failed of 5108; old session worked; jobs 1533 events, 0 lost, 0 twice; latency p50 2360 ms, p95 3339 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade; code d0e424b3598c, run 4 of 5 |
+| 2026-12-09 | TK4S06 | K4 | 0 failed of 5110; old session worked; jobs 1534 events, 0 lost, 0 twice; latency p50 159 ms, p95 2351 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade; code d0e424b3598c, run 5 of 5 |
+| 2026-12-09 | TK4S06 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 312.0 s) |
+| 2026-12-09 | TK4S06 | KJ2 | p95 1.28 s | target met; pnpm kpi:jobs (whole run 312.0 s) |
+| 2026-12-09 | TK4S06 | KJ3 | p95 1.23 s | target met; pnpm kpi:jobs (whole run 312.0 s) |
+| 2026-12-09 | TK4S06 | K4 | 0 failed of 5113; old session worked; jobs 1534 events, 0 lost, 0 twice; latency p50 38 ms, p95 1703 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade; code d0e424b3598c, run 1 of 5 |
+| 2026-12-09 | TK4S06 | K4 | 0 failed of 5102; old session worked; jobs 1531 events, 0 lost, 0 twice; latency p50 47 ms, p95 1497 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade; code d0e424b3598c, run 2 of 5 |
+| 2026-12-09 | TK4S06 | K4 | 0 failed of 5111; old session worked; jobs 1534 events, 0 lost, 0 twice; latency p50 31 ms, p95 1372 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade; code d0e424b3598c, run 3 of 5 |
+| 2026-12-09 | TK4S06 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; latency p50 43 ms, p95 1851 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade; code d0e424b3598c, run 4 of 5 |
+| 2026-12-09 | TK4S06 | K4 | 0 failed of 5104; old session worked; jobs 1531 events, 0 lost, 0 twice; latency p50 44 ms, p95 1865 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade; code d0e424b3598c, run 5 of 5 |
 | 2026-12-08 | S081 | K6 | navigation p95 90.5 ms; shell 271.56 kB gzip | target met; visited p95 41.7 ms, hovered p95 90.5 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-08 | T15TS09 | KT1 | 210 fixed cases in happy-dom and in node, 5000 of 5000 generated, 94 of 94 rule cases | target met |
 | 2026-12-08 | S081 | K6 | navigation p95 65.4 ms; shell 269.09 kB gzip | target met; visited p95 30.5 ms, hovered p95 65.4 ms; browser test e2e/perf/navigation.spec.ts |
@@ -328,6 +376,24 @@ fails unless this table has a row for that KPI.
 | 2026-12-09 | T04-close | K4 | 0 failed of 5102; old session worked; jobs 1531 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
 | 2026-12-09 | TSEC1-close | K4 | 0 failed of 7267; old session worked; jobs 2180 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
 | 2026-12-09 | TSEC1-close | K4 | 0 failed of 5109; old session worked; jobs 1534 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | TK4-merge | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 302.7 s) |
+| 2026-12-09 | TK4-merge | KJ2 | p95 1.27 s | target met; pnpm kpi:jobs (whole run 302.7 s) |
+| 2026-12-09 | TK4-merge | KJ3 | p95 0.89 s | target met; pnpm kpi:jobs (whole run 302.7 s) |
+| 2026-12-09 | TK4-merge | K4 | 0 failed of 5114; old session worked; jobs 1534 events, 0 lost, 0 twice; latency p50 13 ms, p95 45 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | TK4-merge | K4 | 0 failed of 5109; old session worked; jobs 1534 events, 0 lost, 0 twice; latency p50 12 ms, p95 46 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | TK4-merge | K4 | 0 failed of 5107; old session worked; jobs 1532 events, 0 lost, 0 twice; latency p50 13 ms, p95 56 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | TK4-merge | K4 | 0 failed of 5104; old session worked; jobs 1531 events, 0 lost, 0 twice; latency p50 12 ms, p95 34 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | TK4-merge | K4 | 0 failed of 5103; old session worked; jobs 1531 events, 0 lost, 0 twice; latency p50 12 ms, p95 33 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | TK4-merge | K4 | 0 failed of 5101; old session worked; jobs 1531 events, 0 lost, 0 twice; latency p50 12 ms, p95 32 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade; acceptance suite entry |
+| 2026-12-09 | TK4-merge2 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 310.3 s) |
+| 2026-12-09 | TK4-merge2 | KJ2 | p95 1.3 s | target met; pnpm kpi:jobs (whole run 310.3 s) |
+| 2026-12-09 | TK4-merge2 | KJ3 | p95 0.72 s | target met; pnpm kpi:jobs (whole run 310.3 s) |
+| 2026-12-09 | TK4-merge2 | K4 | 0 failed of 5101; old session worked; jobs 1531 events, 0 lost, 0 twice; latency p50 14 ms, p95 50 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | TK4-merge2 | K4 | 0 failed of 5114; old session worked; jobs 1534 events, 0 lost, 0 twice; latency p50 15 ms, p95 54 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | TK4-merge2 | K4 | 0 failed of 5110; old session worked; jobs 1534 events, 0 lost, 0 twice; latency p50 16 ms, p95 153 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | TK4-merge2 | K4 | 0 failed of 5104; old session worked; jobs 1531 events, 0 lost, 0 twice; latency p50 14 ms, p95 70 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | TK4-merge2 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; latency p50 13 ms, p95 44 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | TK4-merge2 | K4 | 0 failed of 5108; old session worked; jobs 1533 events, 0 lost, 0 twice; latency p50 13 ms, p95 40 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade; acceptance suite entry |
 | 2026-12-08 | T09CS01 | K4 | 0 failed of 6184; old session worked | target met; pnpm rehearse:upgrade |
 | 2026-12-08 | T09CS01 | K4 | 0 failed of 8281; old session worked | target met; pnpm rehearse:upgrade |
 | 2026-12-08 | T09CS01 | K4 | 0 failed of 7933; old session worked | target met; pnpm rehearse:upgrade |
@@ -355,3 +421,12 @@ fails unless this table has a row for that KPI.
 | 2026-12-09 | T09CS17 | K4 | 0 failed of 7449; old session worked | target met; pnpm rehearse:upgrade |
 | 2026-12-09 | T09C-merge | K4 | 0 failed of 5104; old session worked; jobs 1531 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
 | 2026-12-09 | T09C-merge2 | K4 | 0 failed of 5100; old session worked; jobs 1531 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | TK4-merge3 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 303.3 s) |
+| 2026-12-09 | TK4-merge3 | KJ2 | p95 1.26 s | target met; pnpm kpi:jobs (whole run 303.3 s) |
+| 2026-12-09 | TK4-merge3 | KJ3 | p95 1.06 s | target met; pnpm kpi:jobs (whole run 303.3 s) |
+| 2026-12-09 | TK4-merge3 | K4 | 0 failed of 5106; old session worked; jobs 1531 events, 0 lost, 0 twice; latency p50 14 ms, p95 51 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | TK4-merge3 | K4 | 0 failed of 5109; old session worked; jobs 1534 events, 0 lost, 0 twice; latency p50 14 ms, p95 52 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | TK4-merge3 | K4 | 0 failed of 5104; old session worked; jobs 1531 events, 0 lost, 0 twice; latency p50 13 ms, p95 48 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | TK4-merge3 | K4 | 0 failed of 5101; old session worked; jobs 1531 events, 0 lost, 0 twice; latency p50 15 ms, p95 61 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | TK4-merge3 | K4 | 0 failed of 5101; old session worked; jobs 1531 events, 0 lost, 0 twice; latency p50 16 ms, p95 61 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | TK4-merge3 | K4 | 0 failed of 5110; old session worked; jobs 1534 events, 0 lost, 0 twice; latency p50 15 ms, p95 86 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade; acceptance suite entry |
