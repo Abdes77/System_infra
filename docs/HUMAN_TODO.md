@@ -93,6 +93,13 @@ order. Several items change frozen contract files: the owner gave standing conse
      collects the business tax id and requires a billing address; there is no switch. Confirm with
      `pnpm test packages/server/test/billing`. What is left for you is the Stripe settings in items 5.3
      and 12.2, and the live check in item 9.2.
+   - Note (9 December 2026): the Stripe account is registered in the United States as Vanyre Group
+     LLC, not in Sweden. The Stripe Tax setup follows the account's country: the registrations
+     and the tax behaviour to enter are those that apply to a US seller selling to your
+     customers' countries; the text above that speaks of Sweden is to be read with this in mind.
+     No code change: Checkout already asks Stripe for automatic tax. `STRIPE_SECRET_KEY` (test
+     mode) is a Vercel team shared variable for preview and development; production gets the
+     live key later (names only here).
 1.10 **Custom-domain safety** (`docs/plan/decisions/015-hostnames-custom-domains-tls.md`).
    Custom domains are in the paid plan, but three safety rules of the design are not built. Add:
    a pending request holds a name against every other tenant until it is verified or expires
@@ -586,6 +593,8 @@ runs no online steps.
    - Confirm: a test Checkout shows the expected tax line.
    - (from T01C) Do the same as in item 5.3 in live mode: Stripe Tax on, the Swedish registration
      entered and the price's tax behaviour set to "exclusive".
+   - Note (9 December 2026): the Stripe account is in the United States (Vanyre Group LLC); enter
+     the address and tax registrations of that account's country, not Sweden (see item 1.9).
 12.3 **Terms of service**, drafted by Claude, published on your website and linked from signup.
    They promise 99.9 % availability with service credits when it is missed
    (`docs/REQUIREMENTS.md` section 8, B3 and B7): they define what counts as downtime, how it is
