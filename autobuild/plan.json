@@ -810,12 +810,12 @@
     },
     {
       "id": "T02BS16",
-      "title": "The guard's messages, capped counts and the Indexed setting in the UI",
+      "title": "The figure block stays truthful with capped counts (the guard's UI is deferred)",
       "milestone": "M4",
       "kind": "build",
       "model": "sonnet",
-      "effort": "high",
-      "why": "Additive hook state, catalog texts and four block components with existing patterns and tests; sonnet at high with an opus review of the frozen hook contract and of a message that could show an id or a number.",
+      "effort": "medium",
+      "why": "After the owner's no-new-UI rule (9 December 2026) only the minimal change that keeps the existing figure truthful remains (an optional hook field, its pass-through and \"10,000+\"); the guard's messages, the note and the Indexed checkbox are deferred UI reported for UI_DEFERRED.md. Sonnet at medium against a precise brief, the frozen hook tests and the existing crm browser spec, with an opus review that nothing else in the blocks changed.",
       "depends_on": [
         "T02BS14",
         "T02BS15"
@@ -825,10 +825,11 @@
         "Q2.44"
       ],
       "checks": [
-        "pnpm test packages/blocks packages/runtime packages/builder",
+        "pnpm test packages/blocks packages/runtime",
         "node tools/checks/literal-text.mjs && node tools/checks/logical-css.mjs",
+        "node -e \"const c=require('./packages/i18n/locales/en.json');const v=c.records&&c.records.count&&c.records.count.capped;if(typeof v!=='string'||!v.includes('{count}')){console.error('records.count.capped missing');process.exit(1)}\"",
         {
-          "cmd": "pnpm test:e2e e2e/blocks-list.spec.ts e2e/blocks-board.spec.ts",
+          "cmd": "pnpm test:e2e e2e/crm.spec.ts",
           "timeout_s": 1200
         },
         "! pgrep -fa 'tools/dev/stack.mjs|tools/rehearse' | grep -v pgrep | grep -q ."
@@ -845,7 +846,10 @@
         "packages/records/src",
         "packages/api-contract",
         "packages/server",
-        "packages/db"
+        "packages/db",
+        "packages/builder",
+        "apps",
+        "e2e"
       ],
       "review": {
         "model": "opus",
@@ -854,12 +858,12 @@
     },
     {
       "id": "T02BS17",
-      "title": "Record storage on the staff tenant page",
+      "title": "The staff procedure recordStorage.tenant (its page is deferred)",
       "milestone": "M5",
       "kind": "build",
       "model": "sonnet",
       "effort": "high",
-      "why": "A staff procedure and a page section following the usage tab and procedure as exemplars, with the staff matrix walking the contract automatically; sonnet at high with an independent Fable review: it is a new staff path into one tenant's data.",
+      "why": "A staff procedure following the usage procedure as the exemplar, with the staff matrix walking the contract automatically; the page section is deferred UI (owner, 9 December 2026), so apps, e2e and the catalog are protected. Sonnet at high; it is a new staff path into one tenant's data. Its review runs on opus at high (no agent runs on Fable, owner, 9 December 2026) and is the independent review docs/REQUIREMENTS.md section 12 requires: the reviewer did not see the work.",
       "depends_on": [
         "T02BS11"
       ],
@@ -870,12 +874,7 @@
         "pnpm test packages/server-admin packages/api-contract-admin apps/admin",
         "pnpm check:contract",
         "grep -q 'recordStorage.tenant' packages/server-admin/src/audit.ts",
-        {
-          "cmd": "pnpm test:e2e e2e/admin/tenants.spec.ts",
-          "timeout_s": 1200
-        },
-        "node tools/checks/literal-text.mjs && node tools/checks/logical-css.mjs",
-        "! pgrep -fa 'tools/dev/stack.mjs|tools/rehearse' | grep -v pgrep | grep -q ."
+        "grep -q 'recordStorage' packages/api-contract-admin/src/contract.ts && test -f packages/server-admin/test/record-storage.test.ts"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -887,10 +886,13 @@
         "packages/server-admin/test/contract",
         "docs/contracts",
         "packages/records/src",
-        "packages/db"
+        "packages/db",
+        "apps",
+        "e2e",
+        "packages/i18n"
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       }
     },
@@ -985,7 +987,7 @@
       "kind": "harden",
       "model": "opus",
       "effort": "high",
-      "why": "Writing the attack cases of design section 5 so that each would really go red, retargeting the K1 self-test and reviewing the unreviewed rehearsal and timing diffs needs judgment, so opus at high; K1, K2, test:legacy and the self-test are its checks, and an independent Fable review (T02AS17 precedent) confirms no case passes vacuously.",
+      "why": "Writing the attack cases of design section 5 so that each would really go red, retargeting the K1 self-test and reviewing the unreviewed rehearsal and timing diffs needs judgment, so opus at high; K1, K2, test:legacy and the self-test are its checks, and the review confirms no case passes vacuously. Its review runs on opus at high (no agent runs on Fable, owner, 9 December 2026) and is the independent review docs/REQUIREMENTS.md section 12 requires: the reviewer did not see the work.",
       "depends_on": [
         "T02BS10",
         "T02BS17",
@@ -1038,7 +1040,7 @@
         "packages/records/src/store/get.ts"
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       }
     },
@@ -1123,9 +1125,10 @@
         "Q2.47"
       ],
       "checks": [
-        "grep -q '^## Record storage and large lists (track T02B)' docs/ARCHITECTURE.md && for w in records.counts records.index.fill QUERY_LIMIT suggestIndex exactCount 'pnpm db:storage'; do grep -qF -e \"$w\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE lacks $w\"; exit 1; }; done",
-        "for h in 'Move the records to the split tables after a release' 'Put one workspace back on the old tables' 'A list says \"too large\" or \"being prepared\"'; do grep -qF \"## $h\" docs/RUNBOOK.md || { echo \"RUNBOOK lacks $h\"; exit 1; }; done",
+        "grep -q '^## Record storage and large lists (track T02B)' docs/ARCHITECTURE.md && for w in records.counts records.index.fill QUERY_LIMIT suggestIndex exactCount 'pnpm db:storage' recordStorage.tenant; do grep -qF -e \"$w\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE lacks $w\"; exit 1; }; done",
+        "for h in 'Move the records to the split tables after a release' 'Put one workspace back on the old tables' 'A large list cannot be loaded (QUERY_LIMIT)'; do grep -qF \"## $h\" docs/RUNBOOK.md || { echo \"RUNBOOK lacks $h\"; exit 1; }; done",
         "grep -q '^## Name a record table in SQL' docs/HOWTO.md && grep -q '^## Final build, track T02B' docs/BUILD_REPORT.md",
+        "awk '/^## Final build, track T02B$/{f=1;next} /^## /{f=0} f' docs/BUILD_REPORT.md > .tmp-t02b-report.txt; grep -qF 'UI_DEFERRED.md' .tmp-t02b-report.txt && grep -qF 'recordStorage.tenant' .tmp-t02b-report.txt; s=$?; rm -f .tmp-t02b-report.txt; exit $s",
         "grep -qF 'pnpm db:storage status' docs/HUMAN_TODO.md && grep -qF 'Measure K3 on the real database host' docs/HUMAN_TODO.md",
         "node tools/checks/runbook.mjs",
         "test \"$(git diff HEAD -U0 -- docs/ARCHITECTURE.md docs/RUNBOOK.md docs/HOWTO.md docs/HUMAN_TODO.md docs/BUILD_REPORT.md | grep -c '^-[^-]')\" = 0"

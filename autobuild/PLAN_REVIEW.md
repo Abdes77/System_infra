@@ -121,3 +121,73 @@ The step numbers below are the new ones.
 
 The step outline in `autobuild/SPEC.md` predates the review; `plan.json` and the briefs are the
 current truth.
+
+## Owner rules of 9 December 2026
+
+Two owner rules arrived after the plan was made (verified on `claude/final-build`). Steps
+T02BS01 to T02BS05 are done and unchanged. `node autobuild/ab.mjs validate`: valid, 22 steps,
+0 errors, 0 warnings.
+
+**Rule 1, no new UI until the owner's mockups** (builder rule 16 on the trunk; this branch's
+`autobuild/RULES.md` does not have it and is not edited). Every remaining brief (T02BS06 to
+T02BS22) carries the rule in its own words in a section "No new UI (owner, 9 December 2026)",
+including how a builder reports a UI part as a line for the trunk's `autobuild/UI_DEFERRED.md`
+(`T02B | step | what the screen must do | the API procedures it calls`). Per step:
+
+- **T02BS06, T02BS07, T02BS08, T02BS10, T02BS12, T02BS13, T02BS18, T02BS19**: no UI planned;
+  only the rule section added (T02BS07's contract paragraph was re-worded to keep the brief
+  within 140 lines).
+- **T02BS09**: the browser suite still runs as it is; a failing browser test is repaired in the
+  product or in a helper that reads a record table, never by changing what a test asserts.
+- **T02BS11**: "the staff page shows the counts" became "the staff procedure
+  `recordStorage.tenant` returns them".
+- **T02BS14**: unchanged API (422 `QUERY_LIMIT` with `code`, `typeId`, `field`; `notice`). New
+  paragraph: the existing blocks already show their "could not be loaded" state for any API
+  error and ignore `notice`, so no existing screen breaks and no block, runtime or catalog change
+  is made; the field-naming messages are deferred (listed by T02BS16).
+- **T02BS15**: unchanged store and API; notes that the existing figure would show a capped count
+  as 10,000 and that T02BS16 makes the one change that keeps it truthful.
+- **T02BS16** (was "The guard's messages, capped counts and the Indexed setting in the UI"; now
+  "The figure block stays truthful with capped counts (the guard's UI is deferred)"): kept only
+  the minimal change an API change forces on an existing screen: optional `TotalsState.capped`,
+  its pass-through in the runtime, and the figure showing a capped count as "10,000+" (one
+  catalog key `records.count.capped`). Deferred, with four "Deferred UI" lines for the report:
+  the guard's three messages in list, board, chart and figure; the `INDEX_SUGGESTED` note; the
+  "Indexed" checkbox in the builder's field form; the hook additions (`data` on the error,
+  `notice`) and the four `records.query.*` catalog texts that only those parts use. The new e2e
+  case in `e2e/blocks-list.spec.ts` is dropped. Checks: `pnpm test packages/blocks
+  packages/runtime` (the builder is no longer touched), a check of the catalog key, and the
+  existing `e2e/crm.spec.ts` (it shows dashboard counts in the figure) in place of the list and
+  board specs, whose blocks are no longer changed; `packages/builder`, `apps` and `e2e` are
+  protected. Effort `high` to `medium` (a small step; the opus review stays).
+- **T02BS17** (was "Record storage on the staff tenant page"; now "The staff procedure
+  recordStorage.tenant (its page is deferred)"): keeps the contract, the procedure, its
+  `tenants.read` permission, `READ_ONLY_PROCEDURES`, the matrix and coverage rows and
+  `record-storage.test.ts`. Deferred, with one "Deferred UI" line: the "Record storage" section
+  on the staff tenant page, its catalog texts and its e2e case. Checks: the e2e spec, the
+  literal-text and logical-css checks and the no-server-left check dropped (no screen is built); a check
+  that the contract and the test exist added; `apps`, `e2e` and `packages/i18n` protected.
+- **T02BS20**: no UI; staff isolation case of `recordStorage.tenant` unchanged.
+- **T02BS21**: the K6 note no longer expects the shell to grow by new catalog texts; the
+  existing browser suites run as they are.
+- **T02BS22**: ARCHITECTURE names the staff procedure instead of the staff section, how today's
+  blocks show `QUERY_LIMIT`, and "10,000+" in the figure; the RUNBOOK section `## A list says
+  "too large" or "being prepared"` became `## A large list cannot be loaded (QUERY_LIMIT)`
+  (codes, flagging a field `indexed` in the configuration while the builder has no control, the
+  counts through `recordStorage.tenant`); BUILD_REPORT lists the deferred UI and names
+  `UI_DEFERRED.md`. Its checks follow (the new RUNBOOK heading, `recordStorage.tenant` in
+  ARCHITECTURE, `UI_DEFERRED.md` and `recordStorage.tenant` in the T02B section of
+  BUILD_REPORT).
+
+No step became UI only, so none was removed or merged and no `depends_on` changed.
+
+**Rule 2, no agent runs on Fable.** The reviews of T02BS07, T02BS08, T02BS17 and T02BS20 moved
+from `fable` `high` to `opus` `high`; their briefs say this is the independent review that
+`docs/REQUIREMENTS.md` section 12 requires (the reviewer did not see the work), and their `why`
+says the same. By C14, T02BS08's builder moved from `opus` `medium` to `opus` `high`, since its
+review is no longer on Fable. No remaining step builds or reviews on Fable. `plan.models` still
+lists `fable` only because the done steps T02BS01 to T02BS04 name it as their review model
+(validate refuses a model that is not listed). Deviation C1 therefore becomes: anything the
+tooling prints on `fable` for a remaining step (a retry, a rescue retry, a replan, a third
+review try) the session starts on `opus` at `high`; the third-review-on-Fable exception now
+covers no remaining step, and nothing more is owed in `autobuild/FABLE_OWED.md`.
