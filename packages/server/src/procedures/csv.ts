@@ -6,7 +6,9 @@
 // money field as two columns (`<key>` in minor units and `<key>_currency`), a multiple choice
 // as its option ids joined by `|`, rows ended by CRLF, UTF-8 without a byte order mark. An
 // `attachment` column holds the names of the record's files joined by `;`, read for the ids in the
-// value the store returned (so a hidden field never reaches it); the import ignores the column.
+// value the store returned (so a hidden field never reaches it); the import ignores the column. A
+// `multiReference` cell is the record ids joined by `;`, read back the same way and checked id by
+// id by the store. The value of a field with `autoNumber` is given by the store, never by the file.
 import { ForbiddenError, type TenantDb, ValidationError } from '@erp/db';
 import {
   ConflictError,
@@ -35,6 +37,8 @@ const PAGE = 200;
 const LIST_SEPARATOR = '|';
 /** What joins the file names of an `attachment` cell. */
 const FILE_SEPARATOR = ';';
+/** What joins the ids of a `multiReference` cell (design part 03, 4.9). */
+const REFERENCE_SEPARATOR = ';';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 // ---------- format ----------
@@ -190,7 +194,10 @@ function cellOf(column: Column, row: RecordRow, names: FileNames): string {
     return column.part === 'currency' ? value.currency : String(value.amount);
   }
   if (typeof value === 'number' || typeof value === 'boolean') return String(value);
-  if (Array.isArray(value)) return neutralise(value.join(LIST_SEPARATOR));
+  if (Array.isArray(value)) {
+    const separator = column.field.type === 'multiReference' ? REFERENCE_SEPARATOR : LIST_SEPARATOR;
+    return neutralise(value.join(separator));
+  }
   return neutralise(String(value));
 }
 
@@ -406,9 +413,10 @@ function parseCell(field: FieldDef, text: string): Values[string] | 'invalid' {
       const lower = trimmed.toLowerCase();
       return lower === 'true' ? true : lower === 'false' ? false : 'invalid';
     }
-    case 'multiChoice': {
+    case 'multiChoice':
+    case 'multiReference': {
       const ids = trimmed
-        .split(LIST_SEPARATOR)
+        .split(field.type === 'multiReference' ? REFERENCE_SEPARATOR : LIST_SEPARATOR)
         .map((s) => s.trim())
         .filter((s) => s !== '');
       return ids.length === 0 ? null : ids;
