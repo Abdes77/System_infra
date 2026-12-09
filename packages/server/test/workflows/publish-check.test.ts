@@ -2,12 +2,16 @@
 // on stacks built by hand: which workflows are checked (new, changed, re-enabled, or whose service
 // role changed; never an unchanged or disabled one, a template object the tenant did not change,
 // or staff's work), each rule (`run_as_exceeds`, `invalid_formula`, `too_many_active`), the
-// hidden-field predicate and the limit.
-import type { ConfigStack } from '@erp/config';
-import type { CoverIssue } from '@erp/permissions';
+// hidden-field predicate and the limit. T08CS09: a workflow moved from the trigger's user to a
+// role, a role removed and added again, a role condition on a field hidden from the holder
+// (`conditionIssues`), and a schema change that points an unchanged workflow's formula at what
+// the holder cannot see.
+import { type ConfigStack, changeIssues, stackIssues } from '@erp/config';
+import { buildAccessPolicy, type CoverIssue, coverIssues } from '@erp/permissions';
 import type { AccessPolicy } from '@erp/records/model';
 import { describe, expect, it } from 'vitest';
 import {
+  conditionIssues,
   hiddenFor,
   type PublishHolder,
   publishedHolder,
@@ -446,5 +450,238 @@ describe('hiddenFor', () => {
     const none = publishedHolder(EMPTY, [], USER);
     expect(hiddenFor(none)(TICKET, F.subject)).toBe(true);
     expect(none.grants.customize).toBe(false);
+  });
+});
+
+// ---------- T08CS09: every way a workflow or a role changes reaches the checks ----------
+
+describe('every way a workflow or its role changes is checked', () => {
+  it('a workflow changed from runAs trigger to a role is checked as a new one', () => {
+    const asTrigger = workflow(WF.a, bodyOf('trigger'));
+    const published = stackOf([asTrigger]);
+    expect(issues(published, stackOf([workflow(WF.a, bodyOf(ROLE.vault))]))).toEqual([
+      at(WF.a, 'run_as_exceeds'),
+    ]);
+    expect(issues(published, stackOf([workflow(WF.a, bodyOf(ROLE.ok))]))).toEqual([]);
+  });
+
+  it('a role removed and added again under the same id is checked against its new rules', () => {
+    const narrow = role(ROLE.tenant, 'x_svc', {}, ticketRead);
+    const wide = role(ROLE.tenant, 'x_svc', {}, { ...ticketRead, [VAULT]: { read: all } }, 3);
+    const uses = workflow(WF.a, bodyOf(ROLE.tenant));
+    const v1 = stackOf([narrow, uses]);
+    // In one draft: the entry of the role replaced by a wider one under the same id.
+    expect(issues(v1, stackOf([wide, uses]))).toEqual([at(WF.a, 'run_as_exceeds')]);
+    // Over two versions: v2 holds neither; v3 adds both again, the role wider.
+    const v2 = stackOf([]);
+    expect(issues(v2, stackOf([wide, uses]))).toEqual([at(WF.a, 'run_as_exceeds')]);
+    // A rollback from v3 to v1 makes the narrow role live again: covered.
+    expect(issues(stackOf([wide, uses]), v1)).toEqual([]);
+    // Added again as it was: covered.
+    expect(issues(v2, stackOf([{ ...narrow, rev: 3 }, uses]))).toEqual([]);
+  });
+});
+
+describe('the conditions of a service role name only what the holder can see', () => {
+  const eq = (fieldId: string, value: string) => ({
+    v: 1,
+    root: { op: 'eq', left: { field: fieldId }, right: { value } },
+  });
+  const onSecret = { allow: true, when: eq(F.secret, 'x') };
+  /** Reads the tickets whose secret is "x"; the secret itself hidden, as the editor's is. */
+  const bySecret = role(
+    ROLE.tenant,
+    'x_svc',
+    {},
+    {
+      [TICKET]: { read: onSecret, fields: { [F.secret]: 'hidden' } },
+    },
+  );
+  const defOf = (o: Obj) => ({
+    id: o.id as string,
+    grants: (o.body as { grants: Obj }).grants,
+    rules: (o.body as { rules: Obj }).rules,
+  });
+
+  it('run_as_exceeds for a role whose condition names a field hidden from the holder, though coverIssues passes', () => {
+    const def = defOf(bySecret);
+    // permissions.md §2.12 lets it pass: the editor reads every ticket and the role hides the field.
+    expect(coverIssues(holder(), def as never)).toEqual([]);
+    expect(conditionIssues(holder(), def as never)).toEqual([
+      { kind: 'hidden', typeId: TICKET, action: 'read', fieldId: F.secret },
+    ]);
+    const found = workflowPublishIssues({
+      holder: holder(),
+      staff: false,
+      activeLimit: 50,
+      before: EMPTY,
+      after: stackOf([bySecret, workflow(WF.a, bodyOf(ROLE.tenant))]),
+    });
+    expect(found).toEqual([
+      {
+        path: `objects.${WF.a}`,
+        code: 'run_as_exceeds',
+        message: JSON.stringify([
+          { kind: 'hidden', typeId: TICKET, action: 'read', fieldId: F.secret },
+        ]),
+      },
+    ]);
+    // The same role edited onto a published workflow: refused as well.
+    const narrow = role(ROLE.tenant, 'x_svc', {}, ticketRead);
+    const uses = workflow(WF.a, bodyOf(ROLE.tenant));
+    expect(issues(stackOf([narrow, uses]), stackOf([{ ...bySecret, rev: 2 }, uses]))).toEqual([
+      at(WF.a, 'run_as_exceeds'),
+    ]);
+    // Staff are not checked.
+    expect(
+      issues(EMPTY, stackOf([bySecret, workflow(WF.a, bodyOf(ROLE.tenant))]), { staff: true }),
+    ).toEqual([]);
+  });
+
+  it('a condition on a field the holder sees, or the very condition the holder holds, passes', () => {
+    const onSubject = role(
+      ROLE.tenant,
+      'x_svc',
+      {},
+      {
+        [TICKET]: {
+          read: { allow: true, when: eq(F.subject, 'x') },
+          update: { allow: true, when: eq(F.priority, '1') },
+          fields: { [F.secret]: 'hidden' },
+        },
+      },
+    );
+    expect(conditionIssues(holder(), defOf(onSubject) as never)).toEqual([]);
+    expect(issues(EMPTY, stackOf([onSubject, workflow(WF.a, bodyOf(ROLE.tenant))]))).toEqual([]);
+    // A holder who reads tickets by the same condition on the secret learns nothing new.
+    const same: PublishHolder = {
+      policy: buildAccessPolicy([defOf(bySecret) as never], { id: USER }),
+      grants: holder().grants,
+    };
+    expect(conditionIssues(same, defOf(bySecret) as never)).toEqual([]);
+    // One whose condition is wider (an `or` holding it) does: which of the records they see
+    // meet the role's condition is news to them.
+    const wider = role(
+      ROLE.ok,
+      'svc_ok',
+      {},
+      {
+        [TICKET]: {
+          read: { allow: true, when: eq(F.subject, 'y') },
+          fields: { [F.secret]: 'hidden' },
+        },
+      },
+    );
+    const both: PublishHolder = {
+      policy: buildAccessPolicy([defOf(bySecret), defOf(wider)] as never, { id: USER }),
+      grants: holder().grants,
+    };
+    expect(both.policy.types[TICKET]?.read.when?.root.op).toBe('or');
+    expect(conditionIssues(both, defOf(bySecret) as never)).toEqual([
+      { kind: 'hidden', typeId: TICKET, action: 'read', fieldId: F.secret },
+    ]);
+  });
+
+  it('every action, every operand, each field once; a refused condition asks nothing', () => {
+    const roleDef = {
+      id: ROLE.tenant,
+      grants: {},
+      rules: {
+        [TICKET]: {
+          read: { allow: true, when: { v: 1, root: { op: 'not', arg: eq(F.secret, 'a').root } } },
+          update: {
+            allow: true,
+            when: {
+              v: 1,
+              root: {
+                op: 'or',
+                args: [
+                  { op: 'empty', arg: { field: F.secret } },
+                  { op: 'in', left: { value: 'b' }, right: [{ field: F.secret }, { value: 'c' }] },
+                ],
+              },
+            },
+          },
+          delete: { allow: true, when: 'not an expression' },
+          fields: { [F.secret]: 'hidden' },
+        },
+        // A type the holder cannot read at all: every field it names is hidden from them.
+        [VAULT]: { read: { allow: true, when: eq(F.code, 'z') } },
+      },
+    };
+    expect(conditionIssues(holder(), roleDef as never)).toEqual([
+      { kind: 'hidden', typeId: TICKET, action: 'read', fieldId: F.secret },
+      { kind: 'hidden', typeId: TICKET, action: 'update', fieldId: F.secret },
+      { kind: 'hidden', typeId: VAULT, action: 'read', fieldId: F.code },
+    ]);
+  });
+});
+
+describe('a schema change under an unchanged workflow', () => {
+  const VAULT_SUBJECT = id(24);
+  const LINK = id(25);
+  const LINK_AGAIN = id(26);
+  const vaultSubject = field(VAULT_SUBJECT, VAULT, 'subject', 'text');
+  const link = (objectId: string, target: string, rev = 1): Obj => ({
+    ...field(objectId, TICKET, 'x_link', 'reference'),
+    rev,
+    body: {
+      typeId: TICKET,
+      type: 'reference',
+      name: { en: 'Link' },
+      order: 9,
+      targetTypeId: target,
+    },
+  });
+  /** Runs as the trigger's user when the linked record's subject is "x". */
+  const usesLink = workflow(
+    WF.a,
+    bodyOf('trigger', {
+      trigger: {
+        kind: 'record',
+        typeId: TICKET,
+        on: ['created'],
+        when: { formula: 'x_link.subject = "x"' },
+      },
+    }),
+  );
+  const published = stackOf([link(LINK, TICKET), usesLink], [vaultSubject]);
+
+  it('a reference retargeted to a type the holder cannot read: invalid_formula', () => {
+    const after = stackOf([link(LINK, VAULT, 2), usesLink], [vaultSubject]);
+    // The store takes the change: the stack has no issue and nothing permanent changed.
+    expect(stackIssues(after)).toEqual([]);
+    expect(changeIssues(published, after)).toEqual([]);
+    expect(issues(published, after)).toEqual([at(WF.a, 'invalid_formula')]);
+    // Staff are not checked; nor is a template workflow the tenant did not change.
+    expect(issues(published, after, { staff: true })).toEqual([]);
+  });
+
+  it('a field removed and another added under its key: invalid_formula', () => {
+    const after = stackOf([link(LINK_AGAIN, VAULT), usesLink], [vaultSubject]);
+    expect(stackIssues(after)).toEqual([]);
+    expect(issues(published, after)).toEqual([at(WF.a, 'invalid_formula')]);
+    // Pointing it at a type the holder reads is no news.
+    expect(
+      issues(published, stackOf([link(LINK_AGAIN, TICKET), usesLink], [vaultSubject])),
+    ).toEqual([]);
+  });
+
+  it('an unchanged workflow that already named a hidden field is not judged again', () => {
+    // Published by someone who reads the secret; this holder changes the schema elsewhere.
+    const secret = workflow(
+      WF.b,
+      bodyOf('trigger', {
+        trigger: {
+          kind: 'record',
+          typeId: TICKET,
+          on: ['created'],
+          when: { formula: 'secret = "x"' },
+        },
+      }),
+    );
+    const before = stackOf([secret], [vaultSubject]);
+    const after = stackOf([secret, link(LINK, TICKET)], [vaultSubject]);
+    expect(issues(before, after)).toEqual([]);
   });
 });

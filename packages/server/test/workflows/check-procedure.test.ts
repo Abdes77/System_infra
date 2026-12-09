@@ -402,6 +402,51 @@ describe('workflowCheck', () => {
     ).toEqual({ issues: [], features: [] });
   });
 
+  it('answers a type whose entry does not allow reading exactly as one that does not exist', () => {
+    const deny = { allow: false };
+    const types = (holder.policy as { types: Record<string, unknown> }).types;
+    /** Creates companies but may not read them: an entry for the type whose read refuses. */
+    const createOnly = {
+      policy: {
+        types: {
+          ...types,
+          [COMPANY]: {
+            read: deny,
+            create: allow,
+            update: deny,
+            delete: deny,
+            hidden: [],
+            readonly: [],
+          },
+        },
+      },
+      grants: grantsOf([]),
+    } as unknown as PublishHolder;
+    const s = newId();
+    const on = (typeId: string, fieldId: string, who: PublishHolder) =>
+      workflowCheck({
+        id: W,
+        body: recordBody({ step: s, typeId, fields: [fieldId], when: 'name = "x"' }),
+        draft: stack(),
+        holder: who,
+        features: [CORE],
+      });
+    const unreadable = on(COMPANY, COMPANY_NAME, createOnly);
+    expect(unreadable).toEqual(on(newId(), newId(), createOnly));
+    expect(unreadable.issues.map((i) => [i.path, i.code])).toEqual([
+      [`steps.${s}.when`, 'unknown_name'],
+      ['trigger.fields.0', 'missing_ref'],
+      ['trigger.typeId', 'missing_ref'],
+      ['trigger.typeId', 'trigger_needs_type'],
+    ]);
+    // With reading allowed the same body has no issue.
+    const reads = {
+      ...createOnly,
+      policy: { types: { ...types, [COMPANY]: { ...types[DEAL as string], hidden: [] } } },
+    } as unknown as PublishHolder;
+    expect(on(COMPANY, COMPANY_NAME, reads).issues).toEqual([]);
+  });
+
   it('answers a body that is not JSON-shaped with its shape issues', () => {
     expect(run(newId(), undefined).issues.length).toBeGreaterThan(0);
   });

@@ -63,6 +63,47 @@ describe('buildServicePolicy rewrites a condition on user.id (§2.11)', () => {
     expect(readOf(expr(root))).toEqual({ allow: true, when: expr(rewritten) });
   });
 
+  it('rewrites at every depth of not that parseExpr takes, in every operand position', () => {
+    const forms: ExprNode[] = [
+      own,
+      { op: 'ne', left: { var: 'user.id' }, right: { field: 'ownerId' } },
+      {
+        op: 'hasAny',
+        left: { field: 'ownerId' },
+        right: [{ value: OTHER }, { var: 'user.id' }],
+      },
+      { op: 'empty', arg: { var: 'user.id' } },
+    ];
+    /** `node` under `depth` nots, each over an `and` or `or` with `todo` when `mixed`. */
+    const under = (node: ExprNode, depth: number, mixed: boolean): ExprNode => {
+      let n = node;
+      for (let i = 0; i < depth; i++) {
+        const arg: ExprNode = mixed ? { op: i % 2 === 0 ? 'and' : 'or', args: [n, todo] } : n;
+        n = { op: 'not', arg };
+      }
+      return n;
+    };
+    let cases = 0;
+    // The deepest each shape can go while the rewritten form stays within EXPR_MAX_DEPTH.
+    for (const [mixed, deepest] of [
+      [false, 8],
+      [true, 4],
+    ] as const) {
+      for (let depth = 0; depth <= deepest; depth++) {
+        const replaced = depth % 2 === 0 ? NEVER : ALWAYS;
+        for (const form of forms) {
+          const label = `${depth} nots${mixed ? ', mixed' : ''}: ${JSON.stringify(form)}`;
+          expect(readOf(expr(under(form, depth, mixed))), label).toEqual({
+            allow: true,
+            when: expr(under(replaced, depth, mixed)),
+          });
+          cases += 1;
+        }
+      }
+    }
+    expect(cases).toBe(4 * (9 + 5));
+  });
+
   it('keeps a condition without user.id as it is', () => {
     const now: ExprNode = { op: 'lt', left: { field: 'createdAt' }, right: { var: 'now' } };
     const keep = expr({ op: 'and', args: [todo, { op: 'not', arg: now }, NEVER] });

@@ -1,8 +1,10 @@
 // What a publish or a rollback checks of the workflows it makes live (docs/design/part-08.md
 // 2.25, 2.26, 4.3; decision 012): a member cannot use a workflow to act beyond their own rights.
 // A workflow that is new or changed, or whose service role changed, must run as a role the acting
-// user holds all of (`coverIssues`, else `run_as_exceeds`), and its formulas may name only what
-// that user can see (else `invalid_formula`); and no more workflows are enabled than the limit
+// user holds all of (`coverIssues`) and whose conditions name nothing hidden from that user
+// (`conditionIssues`), else `run_as_exceeds`; its formulas may name only what that user can see
+// (else `invalid_formula`), and so may the formulas of an unchanged workflow whose names the
+// write's schema change points elsewhere; and no more workflows are enabled than the limit
 // `workflows.active` (`too_many_active`). Template objects the tenant did not change are not
 // checked, nor is staff's work: staff wrote them. Pure: no I/O; the stacks are not changed.
 import { isDeepStrictEqual } from 'node:util';
@@ -18,12 +20,15 @@ import {
 } from '@erp/config';
 import {
   buildAccessPolicy,
+  type CoverIssue,
   coverIssues,
   type Grants,
   grantsOf,
   type RoleDef,
+  RULE_ACTIONS,
 } from '@erp/permissions';
-import type { AccessPolicy } from '@erp/records/model';
+import { type Expr, type ExprNode, type Operand, parseExpr } from '@erp/records/expr';
+import type { AccessPolicy, SchemaView } from '@erp/records/model';
 
 /** The plan limit (or override) of the enabled workflows of a tenant. */
 export const WORKFLOWS_ACTIVE_KEY = 'workflows.active';
@@ -100,6 +105,77 @@ function entryIds(doc: unknown): Set<string> {
   return ids;
 }
 
+/**
+ * The user id the role's policy is built for in `conditionIssues`. Only the conditions are read,
+ * and `buildAccessPolicy` keeps them as the role states them, so the id reaches no result.
+ */
+const CONDITION_USER_ID = '00000000-0000-7000-8000-000000000000';
+
+/** Every field operand of a condition (system names included), each once, ascending. */
+function fieldsOf(expr: Expr): string[] {
+  const out = new Set<string>();
+  const operand = (o: Operand): void => {
+    if ('field' in o) out.add(o.field);
+  };
+  const stack: ExprNode[] = [expr.root];
+  while (stack.length > 0) {
+    const node = stack.pop() as ExprNode;
+    if ('args' in node) stack.push(...node.args);
+    else if (node.op === 'not') stack.push(node.arg);
+    else if (node.op === 'empty') operand(node.arg);
+    else {
+      operand(node.left);
+      for (const o of Array.isArray(node.right) ? node.right : [node.right]) operand(o);
+    }
+  }
+  return [...out].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+}
+
+/** The canonical JSON of a condition, or null for one `parseExpr` refuses. */
+const canonicalOf = (when: unknown): string | null => {
+  try {
+    return JSON.stringify(parseExpr(when));
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * The hidden-field rule (2.26) for the conditions of a service role: each field that a condition
+ * of an allowing rule of `role` names and that is hidden from the holder (`hiddenFor`), as
+ * `{ kind: 'hidden', typeId, action, fieldId }`, each once, by type, action and field. A run as
+ * the role acts on exactly the records its conditions admit, so a condition on a field hidden from
+ * the holder would let them learn its value by watching what the workflow touches; `coverIssues`
+ * (permissions.md §2.12) lets such a role pass when it hides the field too. A condition deep-equal
+ * (after `parseExpr`) to the holder's own condition for the action tells the holder nothing their
+ * own rights do not, and passes; one `parseExpr` refuses allows nothing and asks nothing.
+ */
+export function conditionIssues(holder: PublishHolder, role: RoleDef): CoverIssue[] {
+  const R = buildAccessPolicy([role], { id: CONDITION_USER_ID });
+  const hidden = hiddenFor(holder);
+  const { types, all } = holder.policy;
+  const issues: CoverIssue[] = [];
+  for (const typeId of Object.keys(R.types).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) {
+    const mine = R.types[typeId];
+    if (mine === undefined) continue;
+    const H = Object.hasOwn(types, typeId) ? types[typeId] : all;
+    for (const action of RULE_ACTIONS) {
+      const rule = mine[action];
+      if (rule?.allow !== true || rule.when === undefined) continue;
+      const canonical = canonicalOf(rule.when);
+      if (canonical === null) continue;
+      const theirs = H?.[action];
+      if (theirs?.allow === true && theirs.when !== undefined) {
+        if (canonicalOf(theirs.when) === canonical) continue;
+      }
+      for (const fieldId of fieldsOf(parseExpr(rule.when))) {
+        if (hidden(typeId, fieldId)) issues.push({ kind: 'hidden', typeId, action, fieldId });
+      }
+    }
+  }
+  return issues;
+}
+
 const roleDefOf = (role: LiveRole): RoleDef => ({
   id: role.id,
   grants: role.body.grants,
@@ -126,14 +202,38 @@ export interface WorkflowPublishInput {
   after: ConfigStack;
 }
 
+/** A formula issue of a workflow as the message of `invalid_formula` keeps it. */
+const formulaKey = (i: { path: string; code: string; from?: number; to?: number }): string =>
+  JSON.stringify([i.path, i.code, i.from ?? null, i.to ?? null]);
+
+/**
+ * The formula issues `body` has against `schema` with `hidden` that it does not have against
+ * `prevSchema` with the same `hidden`: the names of an unchanged workflow that a change of the
+ * schema (a reference retargeted, a field removed and another added under its key) made name
+ * something hidden from the holder.
+ */
+function newFormulaIssues(
+  prevSchema: SchemaView,
+  schema: SchemaView,
+  body: unknown,
+  hidden: (typeId: string, fieldId: string) => boolean,
+) {
+  const was = new Set(workflowFormulaIssues(prevSchema, body, { hidden }).map(formulaKey));
+  return workflowFormulaIssues(schema, body, { hidden }).filter((i) => !was.has(formulaKey(i)));
+}
+
 /**
  * The issues of a publish or a rollback from `before` to `after` (design 2.25, 2.26, 4.3). Each
  * live, enabled workflow of `after` that the tenant document of `after` holds (it or its service
  * role) is checked when it is not live in `before`, its body differs, or it runs as a role whose
- * grants or rules differ: `run_as_exceeds` when the holder does not hold all of that role (the
- * message is the JSON of the `coverIssues`), `invalid_formula` when a formula names what the
- * holder cannot see. Staff skip both. Then, for everyone, `too_many_active` when more workflows
- * of `after` are live and enabled (templates included) than `activeLimit`.
+ * grants or rules differ: `run_as_exceeds` when the holder does not hold all of that role or one of
+ * its conditions names a field hidden from the holder (the message is the JSON of the
+ * `coverIssues`, then the `conditionIssues`), `invalid_formula` when a formula names what the
+ * holder cannot see. Such a workflow that is unchanged is still `invalid_formula` when the schema
+ * of `after` makes one of its formulas name what the holder cannot see and that of `before` did
+ * not: the write changes what the formula means. Staff skip all of these. Then, for everyone,
+ * `too_many_active` when more workflows of `after` are live and enabled (templates included) than
+ * `activeLimit`.
  */
 export function workflowPublishIssues(input: WorkflowPublishInput): ConfigIssue[] {
   const { holder, staff, activeLimit, before, after } = input;
@@ -141,6 +241,14 @@ export function workflowPublishIssues(input: WorkflowPublishInput): ConfigIssue[
   const prev: EffectiveConfig = before === null ? { objects: [] } : effectiveConfig(before);
   const enabled = workflowsOf(next).filter((w) => w.body.enabled === true);
   const issues: ConfigIssue[] = [];
+  const formulaIssue = (path: string, found: { path: string; code: string }[]): void => {
+    if (found.length === 0) return;
+    issues.push({
+      path,
+      code: 'invalid_formula',
+      message: JSON.stringify(found.map((i) => ({ path: i.path, code: i.code }))),
+    });
+  };
 
   if (!staff) {
     const own = entryIds(after.doc);
@@ -148,6 +256,8 @@ export function workflowPublishIssues(input: WorkflowPublishInput): ConfigIssue[
     const prevRoles = byId(prev, 'role');
     const nextRoles = byId(next, 'role');
     const schema = toSchemaView(next);
+    const prevSchema = toSchemaView(prev);
+    const schemaChanged = !isDeepStrictEqual(prevSchema, schema);
     const hidden = hiddenFor(holder);
     for (const w of enabled) {
       const runAs = w.body.runAs;
@@ -160,22 +270,19 @@ export function workflowPublishIssues(input: WorkflowPublishInput): ConfigIssue[
         was === undefined ||
         !isDeepStrictEqual(was.body, w.body) ||
         (roleId !== undefined && roleDiffers(prevRoles.get(roleId), role));
-      if (!changed) continue;
       const path = `objects.${w.id}`;
+      if (!changed) {
+        if (schemaChanged) formulaIssue(path, newFormulaIssues(prevSchema, schema, w.body, hidden));
+        continue;
+      }
       if (role !== undefined) {
-        const cover = coverIssues(holder, roleDefOf(role));
-        if (cover.length > 0) {
-          issues.push({ path, code: 'run_as_exceeds', message: JSON.stringify(cover) });
+        const def = roleDefOf(role);
+        const exceeds = [...coverIssues(holder, def), ...conditionIssues(holder, def)];
+        if (exceeds.length > 0) {
+          issues.push({ path, code: 'run_as_exceeds', message: JSON.stringify(exceeds) });
         }
       }
-      const formula = workflowFormulaIssues(schema, w.body, { hidden });
-      if (formula.length > 0) {
-        issues.push({
-          path,
-          code: 'invalid_formula',
-          message: JSON.stringify(formula.map((i) => ({ path: i.path, code: i.code }))),
-        });
-      }
+      formulaIssue(path, workflowFormulaIssues(schema, w.body, { hidden }));
     }
   }
 

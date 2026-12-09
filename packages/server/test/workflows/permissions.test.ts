@@ -8,12 +8,19 @@
 // and rolling back refuse, with VALIDATION and nothing written, a workflow that runs as a role the
 // acting user does not hold all of (`run_as_exceeds`), a formula naming a field hidden from them
 // (`invalid_formula`), and more enabled workflows than `workflows.active` (`too_many_active`).
-import { applyDraftOps, getDraft, getPublished, publish } from '@erp/config/server';
+// T08CS09 adds every other way a workflow or a role reaches a published version on the API: a
+// service role whose condition names a field hidden from the publisher, a workflow moved from the
+// trigger's user to a role, one re-enabled, a role removed and added again under its id, a
+// preview header (draft and as roles) on the request, and publish and rollback in storage 2.
+import { applyDraftOps, getDraft, getPublished, listVersions, publish } from '@erp/config/server';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { grantsOf } from '@erp/permissions';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { featureIssue, WORKFLOWS_FEATURE } from '../../src/procedures/builder.ts';
+import { storageOf, toRows } from '../../../config/src/server/convert.ts';
+import { PREVIEW_HEADER, PREVIEW_ROLES_HEADER, ROLE_PREVIEW_FEATURE } from '../../src/context.ts';
+import { featureIssue, forbiddenOp, WORKFLOWS_FEATURE } from '../../src/procedures/builder.ts';
 import { testApp } from '../../src/testing.ts';
 import { WORKFLOWS_ACTIVE_KEY } from '../../src/workflows/publish-check.ts';
 import {
@@ -176,8 +183,10 @@ let off: GrantWorkspace;
 let core: GrantWorkspace;
 /** Every workflow key. */
 let all: GrantWorkspace;
-/** Every workflow key; the publish and rollback cases (2 to 5) and the limit. */
+/** Every workflow key and the preview as roles; the publish and rollback cases (2 to 5) and the limit. */
 let rights: GrantWorkspace;
+/** Every workflow key, in storage 2 (rows per object): the same cases on the other store. */
+let rows: GrantWorkspace;
 
 beforeAll(async () => {
   off = await grantWorkspace();
@@ -186,11 +195,17 @@ beforeAll(async () => {
     features: Object.fromEntries(ALL_KEYS.map((k) => [k, true])),
   });
   rights = await grantWorkspace({
+    features: Object.fromEntries([...ALL_KEYS, ROLE_PREVIEW_FEATURE].map((k) => [k, true])),
+  });
+  rows = await grantWorkspace({
     features: Object.fromEntries(ALL_KEYS.map((k) => [k, true])),
   });
-}, 300_000);
+  // The service roles the publish and rollback cases run workflows as (`rows` gets them after
+  // its move to storage 2, in its case).
+  await seedServiceRoles(rights);
+}, 400_000);
 afterAll(async () => {
-  for (const g of [off, core, all, rights]) await g?.discard();
+  for (const g of [off, core, all, rights, rows]) await g?.discard();
 });
 
 describe('case 1: who may add a workflow', () => {
@@ -199,11 +214,15 @@ describe('case 1: who may add a workflow', () => {
       await g.discard();
       await g.hold('config.edit.pages');
       for (const ops of [[addWorkflow('plain')], [addPage(), addWorkflow('plain')]]) {
+        const state = await stateOf(g);
         const res = await on(g).apply(ops);
         expect(res.status, JSON.stringify(res.data)).toBe(403);
+        expect(res.data).toMatchObject({ code: 'FORBIDDEN' });
         const after = await g.draft();
         expect(after.rev).toBe(res.before.rev);
         expect(after.doc).toEqual(res.before.doc);
+        // Nothing written: versions, the published version, audit rows and events.
+        expect(await stateOf(g), 'case 1: nothing written').toEqual(state);
       }
       // The same member adds a page alone.
       await on(g).applied([addPage()], 'a page with config.edit.pages');
@@ -403,6 +422,29 @@ describe('feature: featureIssue on documents built by hand', () => {
     expect(featureIssue(target, [update(P, pageBody)], BASE)).toBeNull();
   });
 
+  it('grant: an id whose kind changed under the draft needs config.edit.workflows as well', () => {
+    const holding = (...keys: string[]) =>
+      grantsOf([
+        { id: newId(), grants: Object.fromEntries(keys.map((k) => [k, true])), rules: {} },
+      ]);
+    const pages = holding('config.edit.pages');
+    const workflows = holding('config.edit.workflows');
+    const both = holding('config.edit.pages', 'config.edit.workflows');
+    // The page entry over the approval workflow below: each operation needs both grants.
+    for (const op of [update(W, pageBody), remove(W), restore(W)]) {
+      expect(forbiddenOp(target, [op], pages), JSON.stringify(op)).toBe(0);
+      expect(forbiddenOp(target, [op], workflows), JSON.stringify(op)).toBe(0);
+      expect(forbiddenOp(target, [op], both), JSON.stringify(op)).toBeNull();
+    }
+    // The tombstone over the schedule workflow and the tenant's own workflow: the workflow grant.
+    for (const op of [restore(S), remove(S), update(O, bodyOf('plain')), remove(O)]) {
+      expect(forbiddenOp(target, [op], pages), JSON.stringify(op)).toBe(0);
+      expect(forbiddenOp(target, [op], workflows), JSON.stringify(op)).toBeNull();
+    }
+    // `customize` implies both.
+    expect(forbiddenOp(target, [restore(W)], holding('customize'))).toBeNull();
+  });
+
   it('feature: the body an update writes decides, never what an earlier operation wrote', () => {
     const core = [...BASE, WORKFLOWS_FEATURE];
     expect(featureIssue(target, [update(O, bodyOf('webhook'))], core)).toBe(0);
@@ -436,7 +478,11 @@ const SVC = {
   amount: newId(),
   /** Holds `manageMembers`, which the mover lacks. */
   members: newId(),
+  /** Reads the deals whose amount is set, the amount hidden: a condition on what the mover cannot see. */
+  cond: newId(),
 };
+/** The deals whose amount is set. */
+const amountSet = { v: 1, root: { op: 'not', arg: { op: 'empty', arg: { field: AMOUNT } } } };
 const roleObject = (id: string, key: string, grants: object, rules: object) => ({
   id,
   kind: 'role',
@@ -512,6 +558,7 @@ function refusedWith(
   label: string,
 ) {
   expect(res.status, `${label} ${JSON.stringify(res.data)}`).toBe(422);
+  expect((res.data as { code?: string }).code, label).toBe('VALIDATION');
   const found = (res.data as { data?: { issues?: { path: string; code: string }[] } }).data?.issues;
   expect(
     found?.map((i) => [i.path, i.code]),
@@ -558,19 +605,278 @@ async function publishRefused(
   await g.discard();
 }
 
-describe('cases 2 to 5: publishing and rolling back check the rights', () => {
-  beforeAll(async () => {
-    await seedPublish(
-      rights,
-      [
-        roleObject(SVC.ok, 'x_svc_ok', {}, dealsWithoutAmount),
-        roleObject(SVC.company, 'x_svc_company', {}, { [COMPANY]: { read: allow } }),
-        roleObject(SVC.amount, 'x_svc_amount', {}, { [DEAL]: { read: allow } }),
-        roleObject(SVC.members, 'x_svc_members', { manageMembers: true }, dealsWithoutAmount),
-      ].map((object) => ({ op: 'add', object })),
+/** Publishes the service roles of `SVC` in a workspace, through the store itself. */
+function seedServiceRoles(g: GrantWorkspace): Promise<number> {
+  return seedPublish(
+    g,
+    [
+      roleObject(SVC.ok, 'x_svc_ok', {}, dealsWithoutAmount),
+      roleObject(SVC.company, 'x_svc_company', {}, { [COMPANY]: { read: allow } }),
+      roleObject(SVC.amount, 'x_svc_amount', {}, { [DEAL]: { read: allow } }),
+      roleObject(SVC.members, 'x_svc_members', { manageMembers: true }, dealsWithoutAmount),
+      roleObject(
+        SVC.cond,
+        'x_svc_cond',
+        {},
+        {
+          [DEAL]: { read: { allow: true, when: amountSet }, fields: { [AMOUNT]: 'hidden' } },
+        },
+      ),
+    ].map((object) => ({ op: 'add', object })),
+  );
+}
+
+// ---------- T08CS09: every way a workflow or a role reaches a published version ----------
+
+describe('T08CS09: every path to a published version meets the checks', () => {
+  /** Publishes as `m` the draft the call left; the answer. */
+  const publishAs = (g: GrantWorkspace, view: View, headers: Record<string, string> = {}) =>
+    g.call(
+      g.ws.mover,
+      'builder.publish',
+      { baseVersion: view.baseVersion, expectedRev: view.rev },
+      headers,
     );
+
+  it('case 2: a service role whose condition names a field hidden from the publisher: run_as_exceeds', async () => {
+    const g = rights;
+    await holdWithDeals(g, ['config.edit.workflows', 'config.publish']);
+    const op = addService(SVC.cond);
+    await publishRefused(
+      g,
+      [op],
+      [[`objects.${op.object.id}`, 'run_as_exceeds']],
+      'case 2: a condition on the amount',
+    );
+    // The admin sees the amount: the same workflow is theirs to publish.
+    await g.discard();
+    const d = await g.draft();
+    const applied = await g.call(g.ws.members.admin, 'builder.draftApply', {
+      expectedRev: d.rev,
+      ops: [op],
+    });
+    expect(applied.status, JSON.stringify(applied.data)).toBe(200);
+    const view = applied.data as View;
+    const res = await g.call(g.ws.members.admin, 'builder.publish', {
+      baseVersion: view.baseVersion,
+      expectedRev: view.rev,
+    });
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
   }, 120_000);
 
+  it('paths: a workflow moved from the trigger user to a role, and one re-enabled, are checked', async () => {
+    const g = rights;
+    await g.discard();
+    const asTrigger = addService('trigger');
+    const disabled = addService(SVC.company, { enabled: false });
+    await seedPublish(g, [asTrigger, disabled]);
+    await holdWithDeals(g, ['config.edit.workflows', 'config.publish']);
+    const toRole = { op: 'update', id: asTrigger.object.id, body: serviceBody(SVC.company) };
+    await publishRefused(
+      g,
+      [toRole],
+      [[`objects.${asTrigger.object.id}`, 'run_as_exceeds']],
+      'runAs trigger to a role',
+    );
+    const enable = { op: 'update', id: disabled.object.id, body: serviceBody(SVC.company) };
+    await publishRefused(
+      g,
+      [enable],
+      [[`objects.${disabled.object.id}`, 'run_as_exceeds']],
+      're-enabled',
+    );
+    // To a role the mover holds all of: published.
+    const covered = { op: 'update', id: asTrigger.object.id, body: serviceBody(SVC.ok) };
+    const { res } = await moverPublishes(g, [covered]);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+  }, 120_000);
+
+  it('paths: a role removed and added again under its id is checked against its new rules', async () => {
+    const g = rights;
+    await g.discard();
+    const roleId = newId();
+    const key = `x_r_${roleId.slice(-8)}`;
+    const workflow = addService(roleId);
+    await seedPublish(g, [
+      { op: 'add', object: roleObject(roleId, key, {}, dealsWithoutAmount) },
+      workflow,
+    ]);
+    await holdWithDeals(g, ['config.edit.roles', 'config.edit.workflows', 'config.publish']);
+    const wider = roleObject(
+      roleId,
+      key,
+      {},
+      { ...dealsWithoutAmount, [COMPANY]: { read: allow } },
+    );
+    // In one draft: removed, then added again wider.
+    await publishRefused(
+      g,
+      [
+        { op: 'remove', id: roleId },
+        { op: 'add', object: wider },
+      ],
+      [[`objects.${workflow.object.id}`, 'run_as_exceeds']],
+      'removed and added in one draft',
+    );
+    // Over two versions: a version without either, then both again, the role wider.
+    await seedPublish(g, [
+      { op: 'remove', id: workflow.object.id },
+      { op: 'remove', id: roleId },
+    ]);
+    await publishRefused(
+      g,
+      [{ op: 'add', object: wider }, workflow],
+      [[`objects.${workflow.object.id}`, 'run_as_exceeds']],
+      'added again in a later version',
+    );
+    // Added again as it was: covered.
+    const { res } = await moverPublishes(g, [
+      { op: 'add', object: roleObject(roleId, key, {}, dealsWithoutAmount) },
+      workflow,
+    ]);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+  }, 120_000);
+
+  it('paths: the holder is the published one, whatever preview header the request carries', async () => {
+    const g = rights;
+    await g.discard();
+    // A version with a workflow as a role the mover does not cover, then one without it.
+    const old = addService(SVC.company);
+    const withIt = await seedPublish(g, [old]);
+    await seedPublish(g, [{ op: 'remove', id: old.object.id }]);
+    await holdWithDeals(g, ['config.edit.roles', 'config.edit.workflows', 'config.publish']);
+    // The mover's draft widens their own role to read companies and adds a workflow as a role
+    // that reads companies: covered by the draft's rights, not by the published ones.
+    const limited = await getPublished(g.ws.db);
+    const own = limited?.doc.objects.find((o) => o.id === LIMITED_ROLE);
+    const ownBody = (own as { body?: { rules: Record<string, unknown> } } | undefined)?.body;
+    expect(ownBody, 'the limited role is the tenant’s').toBeDefined();
+    const widen = {
+      op: 'update',
+      id: LIMITED_ROLE,
+      body: { ...ownBody, rules: { ...ownBody?.rules, [COMPANY]: { read: allow } } },
+    };
+    const op = addService(SVC.company);
+    const d = await g.draft();
+    const applied = await g.call(g.ws.mover, 'builder.draftApply', {
+      expectedRev: d.rev,
+      ops: [widen, op],
+    });
+    expect(applied.status, JSON.stringify(applied.data)).toBe(200);
+    const view = applied.data as View;
+    try {
+      // Controls: the draft preview widens the request's policy (companies are listed with the
+      // header, not without), and the preview as roles narrows it (as a role that reads no deal,
+      // the deals are not listed), so the equal refusals below prove something.
+      const companies = { typeId: COMPANY };
+      const deals = { typeId: DEAL };
+      expect((await g.call(g.ws.mover, 'records.list', companies)).status).not.toBe(200);
+      for (const value of ['1', 'live']) {
+        const list = await g.call(g.ws.mover, 'records.list', companies, {
+          [PREVIEW_HEADER]: value,
+        });
+        expect(list.status, `${value} ${JSON.stringify(list.data)}`).toBe(200);
+      }
+      const asRoles = { [PREVIEW_HEADER]: '1', [PREVIEW_ROLES_HEADER]: SVC.company };
+      expect((await g.call(g.ws.mover, 'records.list', deals)).status).toBe(200);
+      expect((await g.call(g.ws.mover, 'records.list', deals, asRoles)).status).not.toBe(200);
+      const headerSets: Record<string, string>[] = [
+        {},
+        { [PREVIEW_HEADER]: '1' },
+        { [PREVIEW_HEADER]: 'live' },
+        asRoles,
+        { [PREVIEW_HEADER]: 'live', [PREVIEW_ROLES_HEADER]: ROLE_IDS.admin },
+      ];
+      const before = await stateOf(g);
+      for (const headers of headerSets) {
+        const label = `publish ${JSON.stringify(headers)}`;
+        refusedWith(
+          await publishAs(g, view, headers),
+          [[`objects.${op.object.id}`, 'run_as_exceeds']],
+          label,
+        );
+        expect(await stateOf(g), `${label}: nothing written`).toEqual(before);
+        const back = await g.call(g.ws.mover, 'builder.rollback', { toVersion: withIt }, headers);
+        refusedWith(back, [[`objects.${old.object.id}`, 'run_as_exceeds']], `rollback ${label}`);
+        expect(await stateOf(g), `rollback ${label}: nothing written`).toEqual(before);
+      }
+      const draft = await g.draft();
+      expect([draft.open, draft.rev]).toEqual([true, view.rev]);
+    } finally {
+      await g.discard();
+    }
+  }, 180_000);
+
+  it('paths: in storage 2, publish and rollback meet the same checks; the conversion publishes nothing', async () => {
+    const g = rows;
+    const versions = await listVersions(g.ws.db);
+    const moved = await toRows(g.ws.db);
+    expect(moved).toMatchObject({ storage: 2, moved: true, version: null });
+    expect(await storageOf(g.ws.db)).toBe(2);
+    expect(await listVersions(g.ws.db), 'the conversion writes no version').toEqual(versions);
+    await seedServiceRoles(g);
+    await holdWithDeals(g, ['config.edit.roles', 'config.edit.workflows', 'config.publish']);
+    // Case 2, and the condition on a hidden field.
+    for (const roleId of [SVC.company, SVC.amount, SVC.members, SVC.cond]) {
+      const op = addService(roleId);
+      await publishRefused(
+        g,
+        [op],
+        [[`objects.${op.object.id}`, 'run_as_exceeds']],
+        `storage 2, case 2: ${roleId}`,
+      );
+    }
+    // Case 5.
+    const hidden = addService('trigger', {
+      trigger: { kind: 'record', typeId: DEAL, on: ['created'], when: { formula: 'amount > 1' } },
+    });
+    await publishRefused(
+      g,
+      [hidden],
+      [[`objects.${hidden.object.id}`, 'invalid_formula']],
+      'storage 2, case 5',
+    );
+    // Case 3: a role of a published workflow widened.
+    const roleId = newId();
+    const key = `x_r_${roleId.slice(-8)}`;
+    const workflow = addService(roleId);
+    await seedPublish(g, [
+      { op: 'add', object: roleObject(roleId, key, {}, dealsWithoutAmount) },
+      workflow,
+    ]);
+    const widen = {
+      op: 'update',
+      id: roleId,
+      body: {
+        name: { en: 'Wider' },
+        grants: {},
+        rules: { ...dealsWithoutAmount, [COMPANY]: { read: allow } },
+      },
+    };
+    await publishRefused(
+      g,
+      [widen],
+      [[`objects.${workflow.object.id}`, 'run_as_exceeds']],
+      'storage 2, case 3',
+    );
+    // Case 4: a rollback to a version with a workflow as a role the mover does not cover.
+    const old = addService(SVC.company);
+    const withIt = await seedPublish(g, [old]);
+    await seedPublish(g, [{ op: 'remove', id: old.object.id }]);
+    const before = await stateOf(g);
+    const back = await g.call(g.ws.mover, 'builder.rollback', { toVersion: withIt });
+    refusedWith(back, [[`objects.${old.object.id}`, 'run_as_exceeds']], 'storage 2, case 4');
+    expect(await stateOf(g), 'storage 2, case 4: nothing written').toEqual(before);
+    // What the mover covers is published, and rolled back.
+    const { res } = await moverPublishes(g, [addService(SVC.ok)]);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    const undo = await g.call(g.ws.mover, 'builder.rollback', { toVersion: withIt + 1 });
+    expect(undo.status, JSON.stringify(undo.data)).toBe(200);
+    expect(await storageOf(g.ws.db)).toBe(2);
+  }, 240_000);
+});
+
+describe('cases 2 to 5: publishing and rolling back check the rights', () => {
   it('case 2: a service role beyond the publisher (a type, a hidden field, manageMembers): run_as_exceeds; no version', async () => {
     const g = rights;
     await holdWithDeals(g, ['config.edit.workflows', 'config.publish']);

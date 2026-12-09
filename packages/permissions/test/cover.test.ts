@@ -165,6 +165,20 @@ describe('coverIssues (§2.12)', () => {
     }
   });
 
+  it('action: a type the holder has no entry for (one only a draft has) is not covered, whatever else they hold', () => {
+    const DRAFT_ONLY = '0190f000-0000-7000-8000-0000000000a9';
+    const owner = roleOf(
+      2,
+      { [T]: { read: ALLOW, create: ALLOW, update: ALLOW, delete: ALLOW } },
+      { customize: true, manageMembers: true },
+    );
+    const role = roleOf(3, { [DRAFT_ONLY]: { read: ALLOW, update: TODO } });
+    expect(coverIssues(holding(owner), role)).toEqual([
+      { kind: 'action', typeId: DRAFT_ONLY, action: 'read' },
+      { kind: 'action', typeId: DRAFT_ONLY, action: 'update' },
+    ]);
+  });
+
   it('action: a holder condition that parseExpr refuses covers nothing', () => {
     const broken = { allow: true, when: { v: 2, root: onChoice('todo') } } as unknown as AccessRule;
     const holder = { policy: { types: { [T]: everything({ read: broken }) } }, grants: NO_GRANTS };
