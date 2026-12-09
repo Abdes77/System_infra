@@ -13,32 +13,32 @@
     "command": "pnpm test:e2e",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 1018.9,
-    "at": "2026-12-09T01:04:54.467Z",
+    "seconds": 1255.1,
+    "at": "2026-12-09T05:20:10.267Z",
     "counts": {
-      "passed": 133,
+      "passed": 164,
       "failed": 0,
       "flaky": 0,
       "skipped": 0,
       "didNotRun": 0
     },
-    "tail": "  ✓  120 [chromium] › e2e/signin.spec.ts:109:1 › a session on acme is not a session on globex (1.1s)\n[WebServer] stripe-mock: customer.subscription.created evt_mockd0e3f03ae8b0aaf858 -> 200\n[WebServer] stripe-mock: invoice.paid evt_mock7f6a611bf50df66ba9 -> 200\n[WebServer] stripe-mock: checkout.session.completed evt_mock2e538c211e5c0f255d -> 200\nK5_RESULT {\"signupMs\":2300,\"provisionMs\":503}\n  ✓  121 [chromium] › e2e/signup.spec.ts:27:1 › a visitor signs up, pays and arrives in a working CRM (2.4s)\n  ✓  122 [chromium] › e2e/signup.spec.ts:88:1 › a failed payment returns to the signup with a message (1.3s)\n  ✓  123 [chromium] › e2e/signup.spec.ts:103:1 › a subdomain that is already taken is refused (820ms)\n  ✓  124 [chromium] › e2e/signup.spec.ts:111:1 › the signup pages do not exist on a workspace address (442ms)\n  ✓  125 [chromium] › e2e/skeleton.spec.ts:46:1 › gallery: member signs in and the sidebar shows what the role allows (2.3s)\n  ✓  126 [chromium] › e2e/skeleton.spec.ts:81:1 › acme: sales signs in and records.list returns the ten seeded companies (1.0s)\n  ✓  127 [chromium] › e2e/skeleton.spec.ts:97:1 › acme: viewer gets the deals without the amount field (933ms)\n  ✓  128 [chromium] › e2e/skeleton.spec.ts:106:1 › a signed-in globex user calling the API on acme gets 403 (581ms)\n  ✓  129 [chromium] › e2e/smoke.spec.ts:8:1 › the API answers through the client app (5ms)\n  ✓  130 [chromium] › e2e/smoke.spec.ts:13:1 › the start page loads (463ms)\n  ✓  131 [chromium] › e2e/smoke.spec.ts:19:1 › sign-in works and me.get returns the tenant (151ms)\n  ✓  132 [chromium] › e2e/smoke.spec.ts:33:1 › a record created by an earlier run is gone (214ms)\n  ✓  133 [chromium] › e2e/support.spec.ts:102:1 › staff start a support session; the browser lands with the banner, edits an item and ends it (2.1s)\n\n  133 passed (16.9m)"
+    "tail": "[WebServer] stripe-mock: invoice.paid evt_mocke339db89c22cf21dd3 -> 200\n[WebServer] stripe-mock: checkout.session.completed evt_mocka1c94c2da91047a7bf -> 200\nK5_RESULT {\"signupMs\":2629,\"provisionMs\":474}\n  ✓  151 [chromium] › e2e/signup.spec.ts:27:1 › a visitor signs up, pays and arrives in a working CRM (2.7s)\n  ✓  152 [chromium] › e2e/signup.spec.ts:88:1 › a failed payment returns to the signup with a message (1.4s)\n  ✓  153 [chromium] › e2e/signup.spec.ts:103:1 › a subdomain that is already taken is refused (873ms)\n  ✓  154 [chromium] › e2e/signup.spec.ts:111:1 › the signup pages do not exist on a workspace address (490ms)\n  ✓  155 [chromium] › e2e/skeleton.spec.ts:46:1 › gallery: member signs in and the sidebar shows what the role allows (2.2s)\n  ✓  156 [chromium] › e2e/skeleton.spec.ts:81:1 › acme: sales signs in and records.list returns the ten seeded companies (891ms)\n  ✓  157 [chromium] › e2e/skeleton.spec.ts:97:1 › acme: viewer gets the deals without the amount field (850ms)\n  ✓  158 [chromium] › e2e/skeleton.spec.ts:106:1 › a signed-in globex user calling the API on acme gets 403 (586ms)\n  ✓  159 [chromium] › e2e/smoke.spec.ts:8:1 › the API answers through the client app (3ms)\n  ✓  160 [chromium] › e2e/smoke.spec.ts:13:1 › the start page loads (480ms)\n  ✓  161 [chromium] › e2e/smoke.spec.ts:19:1 › sign-in works and me.get returns the tenant (123ms)\n  ✓  162 [chromium] › e2e/smoke.spec.ts:33:1 › a record created by an earlier run is gone (168ms)\n[WebServer] fx.fetch { days: 5, inserted: 150 }\n  ✓  163 [chromium] › e2e/support.spec.ts:102:1 › staff start a support session; the browser lands with the banner, edits an item and ends it (3.0s)\n  ✓  164 [chromium] › e2e/support.spec.ts:221:1 › a user without manageMembers gets the not-found page on the staff access page (661ms)\n\n  164 passed (20.8m)"
   },
   {
     "id": "test:a11y",
     "command": "pnpm test:a11y",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 171.3,
-    "at": "2026-12-09T01:07:50.699Z",
+    "seconds": 247,
+    "at": "2026-12-09T03:59:49.885Z",
     "counts": {
-      "passed": 19,
+      "passed": 27,
       "failed": 0,
       "flaky": 0,
       "skipped": 0,
       "didNotRun": 0
     },
-    "tail": "  ✓   2 [chromium] › e2e/a11y/admin.spec.ts:19:1 › tenants list and tenant detail (6.8s)\n  ✓   3 [chromium] › e2e/a11y/admin.spec.ts:33:1 › template versions and the upgrade change list (8.0s)\n  ✓   4 [chromium] › e2e/a11y/admin.spec.ts:105:1 › staff roles with the role form open (3.0s)\n  ✓   5 [chromium] › e2e/a11y/admin.spec.ts:116:1 › staff users with the add form open (4.8s)\n  ✓   6 [chromium] › e2e/a11y/admin.spec.ts:127:1 › operations (3.2s)\n  ✓   7 [chromium] › e2e/a11y/calendar.spec.ts:39:1 › calendar: month, week and agenda views and the Move dialog (12.4s)\n  ✓   8 [chromium] › e2e/a11y/client.spec.ts:21:1 › login (2.2s)\n  ✓   9 [chromium] › e2e/a11y/client.spec.ts:27:1 › tenant picker (2.4s)\n  ✓  10 [chromium] › e2e/a11y/client.spec.ts:33:1 › signup, both steps (5.4s)\n  ✓  11 [chromium] › e2e/a11y/client.spec.ts:49:1 › CRM dashboard, companies list and the deals board (10.0s)\n  ✓  12 [chromium] › e2e/a11y/client.spec.ts:66:1 › a record form in a drawer, and a record detail page (7.2s)\n  ✓  13 [chromium] › e2e/a11y/client.spec.ts:86:1 › billing and members (6.8s)\n  ✓  14 [chromium] › e2e/a11y/client.spec.ts:106:1 › the builder's page editor, roles editor and version history (9.5s)\n  ✓  15 [chromium] › e2e/a11y/connections.spec.ts:12:1 › connections: list, add, edit and calls (9.1s)\n  ✓  16 [chromium] › e2e/a11y/org-units.spec.ts:21:1 › organisation, groups and the units-and-groups dialog (1.0m)\n  ✓  17 [chromium] › e2e/a11y/scan.spec.ts:17:1 › a search input with aria-expanded gives an aria-allowed-attr finding (326ms)\n  ✓  18 [chromium] › e2e/a11y/scan.spec.ts:25:1 › the same page without aria-expanded gives no finding (1.0s)\n  ✓  19 [chromium] › e2e/a11y/search.spec.ts:17:1 › the search box: a combobox whose results are a dialog, with its keys (3.8s)\n\n  19 passed (2.8m)"
+    "tail": "[WebServer] stripe-mock: customer.subscription.created evt_mock24671497bb75765bc7 -> 200\n[WebServer] stripe-mock: invoice.paid evt_mock3fce1052f3553ffae0 -> 200\n[WebServer] stripe-mock: checkout.session.completed evt_mockd9b85545ee211713c2 -> 200\n[WebServer] stripe-mock: invoice.payment_failed evt_mock1a8d0182dd932f6fc2 -> 200\n[WebServer] stripe-mock: customer.subscription.updated evt_mockd58e58dc5d2b18275f -> 200\n  ✓  15 [chromium] › e2e/a11y/client.spec.ts:139:1 › a read-only workspace with its banner, and the payment page of a shut one (34.9s)\n  ✓  16 [chromium] › e2e/a11y/connections.spec.ts:12:1 › connections: list, add, edit and calls (9.9s)\n  ✓  17 [chromium] › e2e/a11y/org-units.spec.ts:21:1 › organisation, groups and the units-and-groups dialog (1.0m)\n  ✓  18 [chromium] › e2e/a11y/role-apps.spec.ts:22:1 › upgrade review with units (3.4s)\n  ✓  19 [chromium] › e2e/a11y/role-apps.spec.ts:133:1 › page settings with the role picker open (4.3s)\n  ✓  20 [chromium] › e2e/a11y/role-apps.spec.ts:157:1 › block panel with \"Visible to roles\" (6.2s)\n  ✓  21 [chromium] › e2e/a11y/role-apps.spec.ts:179:1 › roles editor with order, home page, the seven grants and the copy dialog (6.5s)\n  ✓  22 [chromium] › e2e/a11y/role-apps.spec.ts:207:1 › preview bar with \"Live actions\" and \"View as\" open (7.0s)\n  ✓  23 [chromium] › e2e/a11y/role-apps.spec.ts:233:1 › the open modal window on the gallery tenant (3.3s)\n  ✓  24 [chromium] › e2e/a11y/role-apps.spec.ts:260:1 › the theme section on globex (3.5s)\n  ✓  25 [chromium] › e2e/a11y/scan.spec.ts:17:1 › a search input with aria-expanded gives an aria-allowed-attr finding (366ms)\n  ✓  26 [chromium] › e2e/a11y/scan.spec.ts:25:1 › the same page without aria-expanded gives no finding (1.1s)\n  ✓  27 [chromium] › e2e/a11y/search.spec.ts:17:1 › the search box: a combobox whose results are a dialog, with its keys (3.7s)\n\n  27 passed (4.0m)"
   },
   {
     "id": "test:pwa",
@@ -532,5 +532,32 @@
     "seconds": 10.3,
     "at": "2026-12-09T00:47:52.111Z",
     "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/server/test/connectors/leak.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  14 passed (14)\n   Start at  00:47:42\n   Duration  9.83s (tests 48%, import 41%, transform 11%)"
+  },
+  {
+    "id": "findings:closed:T01AS01",
+    "command": "node tools/checks/findings.mjs --closed T01AS01",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 0,
+    "at": "2026-12-09T03:33:43.632Z",
+    "tail": "findings ok: every finding of T01AS01 is closed by its test"
+  },
+  {
+    "id": "findings:closed:T01AS04",
+    "command": "node tools/checks/findings.mjs --closed T01AS04",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 0,
+    "at": "2026-12-09T03:33:43.675Z",
+    "tail": "findings ok: every finding of T01AS04 is closed by its test"
+  },
+  {
+    "id": "billing-stage:matrix",
+    "command": "pnpm test packages/server/test/billing-stage/matrix.test.ts",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 8.7,
+    "at": "2026-12-09T03:33:52.352Z",
+    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/server/test/billing-stage/matrix.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  19 passed (19)\n   Start at  03:33:44\n   Duration  7.98s (tests 79%, import 17%, transform 5%)"
   }
 ]
