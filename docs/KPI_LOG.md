@@ -363,3 +363,11 @@ fails unless this table has a row for that KPI.
 | 2026-12-09 | T13AS12 | K3 | list p95 38.5 ms; total 992.3 ms | target met; with the read condition; 2000000 records, page 50 |
 | 2026-12-09 | S066 | K5 | signup 4.55 s; provisioning 0.75 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-09 | S081 | K6 | navigation p95 107.1 ms; shell 274.02 kB gzip | target met; visited p95 50.3 ms, hovered p95 107.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-09 | S083 | K4 | 0 failed of 5116; old session worked; jobs 1535 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | S081 | K6 | navigation p95 56.1 ms; shell 291.34 kB gzip | target met; visited p95 56.1 ms, hovered p95 49.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-09 | T13AS10 | KI2 | p95 96.2 ms | target met; p95 96.2 ms, median 79.4 ms over 50 calls; 1000 ids over 10 types, every id confirmed (packages/server/test/device/open-timing.ts) |
+| 2026-12-09 | T13AS10 | KI1 | warm p95 394.8 ms | target met; warm p95 394.8 ms, warm median 326.4 ms, cold median 691.9 ms, warm/cold median 0.47 (at most 0.6); cold p95 730.5 ms; 15 warm and 15 cold runs, 50 rows, production build (e2e/perf/warm-start.spec.ts) |
+| 2026-12-09 | S083 | K4 | 0 failed of 5108; old session worked; jobs 1533 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | S081 | K6 | navigation p95 58.5 ms; shell 291.34 kB gzip | target met; visited p95 58.5 ms, hovered p95 56.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-09 | T13AS10 | KI2 | p95 86.7 ms | target met; p95 86.7 ms, median 74.8 ms over 50 calls; 1000 ids over 10 types, every id confirmed (packages/server/test/device/open-timing.ts) |
+| 2026-12-09 | T13AS10 | KI1 | warm p95 384.9 ms | target met; warm p95 384.9 ms, warm median 341.2 ms, cold median 697.4 ms, warm/cold median 0.49 (at most 0.6); cold p95 737.5 ms; 15 warm and 15 cold runs, 50 rows, production build (e2e/perf/warm-start.spec.ts) |
