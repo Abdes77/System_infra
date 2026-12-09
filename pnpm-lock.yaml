@@ -866,6 +866,9 @@ importers:
       '@erp/jobs':
         specifier: workspace:*
         version: link:../jobs
+      '@erp/money':
+        specifier: workspace:*
+        version: link:../money
       '@erp/permissions':
         specifier: workspace:*
         version: link:../permissions
