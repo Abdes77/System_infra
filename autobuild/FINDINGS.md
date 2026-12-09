@@ -13,3 +13,5 @@ that touches the code named, which repairs the cause with a test and never loose
 | 8 Dec 2026 | T14R closing | `pnpm kpi:k4` (main) | jobs lost in about half the runs on main too | repair track TK4 (priority 1) |
 | 8 Dec 2026 | T14R closing | `e2e/blocks-actions.spec.ts:61` | flaky once | the next track that touches the actions block |
 | 8 Dec 2026 | T14R closing | `packages/db/test/ping.test.ts` | timeout race | TK4 if it changes the db package, else the next track that does |
+| 9 Dec 2026 | T15T closing | KPI id `KT1` | the tax package's KT1 collides with part 32's KT1 (`autobuild/specs/TS9*/SPEC.md`) | rename part 32's before TS9B starts |
+| 9 Dec 2026 | T15T closing | `e2e/blocks-actions.spec.ts:61` (second time) | race on main: the optimistic row shows before `records.create` commits, then the test calls `records.list` | the next track touching the actions block, or a small repair track if it fails a third time |
