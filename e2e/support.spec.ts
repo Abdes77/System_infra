@@ -123,6 +123,9 @@ test('staff start a support session; the browser lands with the banner, edits an
   const id = made.data.id as string;
 
   try {
+    // The admins' mail before the session: the job queue may deliver the email of
+    // `staff_access.started` as soon as the session starts, before the page has landed.
+    const mailed = messagesTo('admin@gallery.test').length;
     // The staff member starts the session from the admin API.
     const staff = await staffSignIn();
     const started = await post(
@@ -145,14 +148,16 @@ test('staff start a support session; the browser lands with the banner, edits an
       support: { staffId: staff.staffId },
     });
 
-    // The workspace's admins are told by email once the outbox is drained.
-    const mailed = messagesTo('admin@gallery.test').length;
+    // The workspace's admins are told by email once the event is delivered (the stack's worker,
+    // or the drain of the cron route).
     await runCron();
     await expect
-      .poll(() =>
-        messagesTo('admin@gallery.test')
-          .slice(mailed)
-          .some((m) => /^Support from support signed in as/.test(m.subject)),
+      .poll(
+        () =>
+          messagesTo('admin@gallery.test')
+            .slice(mailed)
+            .some((m) => /^Support from support signed in as/.test(m.subject)),
+        { timeout: 30_000, intervals: [250] },
       )
       .toBe(true);
     const told = messagesTo('admin@gallery.test')

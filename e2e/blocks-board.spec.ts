@@ -71,7 +71,14 @@ test('board: a dragged card is in the new column, also after a reload', async ({
 
   await page.goto(`http://${GALLERY}/p/${s.pageId}`);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Board');
-  await expect(board(page).locator('[data-slot="board-column"]')).toHaveCount(3);
+  // One column per status option. Items other specs made without a status (the "Create item"
+  // button of e2e/blocks-actions.spec.ts) add the column "No value" (`data-column-id=""`) when
+  // they are on the board's first page, so the status columns are counted without it.
+  await expect(
+    board(page).locator('[data-slot="board-column"]:not([data-column-id=""])'),
+  ).toHaveCount(3);
+  for (const option of ['draft', 'open', 'closed'])
+    await expect(column(page, option)).toHaveCount(1);
   await expect(card(column(page, 'draft'), id)).toBeVisible();
   await expect(column(page, 'draft').locator('[data-slot="board-column-total"]')).toBeVisible();
 
