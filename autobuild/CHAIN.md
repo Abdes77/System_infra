@@ -323,6 +323,15 @@ is `chain_session` in `autobuild/tracks.json`. The owner reads another conversat
   its `SPEC.md` is in `autobuild/specs/`. Then start at once every track that needs nothing
   unmerged, up to `max_running` (10). Tracks that are finished and only wait for their merge
   do not count as running.
+- **Merge, from 8 December 2026, 16:00 UTC** (owner: the repository is public and GitHub's checks
+  run again; this replaces the clean-copy gate and the temporary rule of merging on a track's
+  own checks). A finished track's pull request must have its GitHub checks `verify` and `e2e`
+  green on its head commit, and its branch must contain the current `main`. Then send the
+  owner's conversation "merge request: track <id>, pull request <n>, head <sha>, GitHub checks
+  green" with the lines for the owner; it merges and answers "merged <sha>". Red checks: the
+  track repairs the cause (never by loosening a test) and pushes again. No clean-copy run and
+  no local browser suite before a merge; tracks keep their step gates. The deferred full run is
+  `main`'s run 48070982257; a failure there becomes a repair track of priority 1.
 - **Merge.** The chain session does not merge (its permission system refuses it, and the
   owner decided on 8 December 2026 that the owner's conversation merges). Track T00 is merged
   before any other track: a track that reports earlier is told "wait for T00". When a track
