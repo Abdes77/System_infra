@@ -3,8 +3,12 @@
 // filter and the count up to 100, marking read and unread (by ids and all), archiving, the test
 // notification, another user's ids changing nothing, a record the reader may not read giving a
 // neutral title without ids, `me.get` with and without the feature, and 404 without the feature.
+// Preferences (T07AS06, design 2.5, 2.7): `prefsGet` and `prefsSet` round trip, a locked kind
+// refused and unchanged, the effective value following rule 2.5, `emailEnabled` and
+// `push.enabled` per feature and VAPID keys, the grant of the two `defaults` procedures, and the
+// validation of the digest hour and the time zone.
 import { withConn } from '@erp/db/testing';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { defineNotificationKind } from '../../src/notifications/kinds.ts';
 import { commitNotify, type NotifyInput, notify } from '../../src/notifications/notify.ts';
 import { clearPeopleCache } from '../../src/notifications/people.ts';
@@ -413,5 +417,318 @@ describe('without the feature', () => {
   it('adds inbox to me.get of a tenant with the feature', async () => {
     const me = await call<Record<string, unknown>>(ws.members.viewer, 'me.get');
     expect(me.data.inbox).toEqual({ unread: expect.any(Number) });
+  });
+});
+
+// ---------- T07AS06: preferences ----------
+
+/** A kind of this file only, so its defaults and locks touch no other test. */
+const PREFS_KIND = defineNotificationKind({
+  key: 'proctest.prefs',
+  feature: 'notifications.inbox',
+  defaults: { inbox: true, email: 'digest', push: false },
+  titleKey: 'system.test.title',
+});
+/** A kind of a feature the workspace of this file lacks: never offered there. */
+const NOT_OFFERED = defineNotificationKind({
+  key: 'proctest.not_offered',
+  feature: 'notifications.push',
+  defaults: { inbox: true, email: 'off', push: false },
+  titleKey: 'system.test.title',
+});
+
+interface KindPref {
+  key: string;
+  label: string;
+  inbox: boolean;
+  email: string;
+  push: boolean;
+  locked: boolean;
+}
+interface Prefs {
+  kinds: KindPref[];
+  digestHour: number;
+  timeZone: string;
+  emailEnabled: boolean;
+  push: { enabled: boolean; publicKey: string | null };
+}
+const prefsOf = async (m: Member) => {
+  const res = await call<Prefs>(m, 'notifications.prefsGet');
+  expect(res.status, JSON.stringify(res.data)).toBe(200);
+  return res.data;
+};
+const kindOf = (kinds: KindPref[], key: string) => kinds.find((k) => k.key === key);
+const defaultsOf = async (m: Member) => {
+  const res = await call<{ kinds: KindPref[] }>(m, 'notifications.defaultsGet');
+  expect(res.status, JSON.stringify(res.data)).toBe(200);
+  return res.data.kinds;
+};
+const VAPID = ['VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT'] as const;
+
+describe('notification preferences', () => {
+  afterEach(() => {
+    for (const name of VAPID) delete process.env[name];
+  });
+
+  it('gives the kind defaults and the summary defaults to a member with no row, labelled from the catalog', async () => {
+    for (const name of VAPID) delete process.env[name];
+    const prefs = await prefsOf(ws.members.viewer);
+    expect(prefs).toMatchObject({
+      digestHour: 7,
+      timeZone: 'UTC',
+      emailEnabled: false,
+      push: { enabled: false, publicKey: null },
+    });
+    expect(kindOf(prefs.kinds, 'system.test')).toEqual({
+      key: 'system.test',
+      label: 'Test notification',
+      inbox: true,
+      email: 'off',
+      push: false,
+      locked: false,
+    });
+    expect(kindOf(prefs.kinds, PREFS_KIND.key)).toMatchObject({ label: PREFS_KIND.key });
+    expect(kindOf(prefs.kinds, NOT_OFFERED.key)).toBeUndefined();
+  });
+
+  it('round trips the caller own settings in one audited change, and touches no other member', async () => {
+    const m = ws.members.sales;
+    const set = await call(m, 'notifications.prefsSet', {
+      kinds: [{ key: PREFS_KIND.key, inbox: false }],
+      digestHour: 18,
+      timeZone: 'Europe/Paris',
+      locale: 'fr',
+    });
+    expect(set.status, JSON.stringify(set.data)).toBe(200);
+    expect(set.data).toEqual({ ok: true });
+    const prefs = await prefsOf(m);
+    expect(prefs).toMatchObject({ digestHour: 18, timeZone: 'Europe/Paris' });
+    expect(kindOf(prefs.kinds, PREFS_KIND.key)).toMatchObject({ inbox: false, locked: false });
+    // A member left out keeps its value; null clears it back to the default.
+    await call(m, 'notifications.prefsSet', { digestHour: 6 });
+    expect(await prefsOf(m)).toMatchObject({ digestHour: 6, timeZone: 'Europe/Paris' });
+    await call(m, 'notifications.prefsSet', { kinds: [{ key: PREFS_KIND.key, inbox: null }] });
+    expect(kindOf((await prefsOf(m)).kinds, PREFS_KIND.key)).toMatchObject({ inbox: true });
+    // Another member is untouched.
+    const other = await prefsOf(ws.members.limited);
+    expect(other).toMatchObject({ digestHour: 7, timeZone: 'UTC' });
+
+    const audit = await rowsOf<{ detail: unknown; object_kind: string; object_id: string }>(
+      ws.tenantId,
+      `select detail, object_kind, object_id::text as object_id from tenant.audit_log
+        where action = 'notification.prefs_set' and actor_user_id = $1::uuid order by at`,
+      [m.userId],
+    );
+    expect(audit.map((r) => r.detail)).toEqual([
+      { kinds: [PREFS_KIND.key], digestHour: 18, timeZone: 'Europe/Paris' },
+      { kinds: [], digestHour: 6 },
+      { kinds: [PREFS_KIND.key] },
+    ]);
+    expect(audit.every((r) => r.object_kind === 'notification_prefs')).toBe(true);
+    expect(audit.every((r) => r.object_id === m.userId)).toBe(true);
+    const events = await rowsOf<{ payload: unknown }>(
+      ws.tenantId,
+      `select payload from tenant.outbox where topic = 'notification.prefs_set'
+        and payload->>'digestHour' = '18'`,
+    );
+    expect(events.length).toBeGreaterThanOrEqual(1);
+    const users = await rowsOf<{ locale: string }>(
+      ws.tenantId,
+      'select locale from tenant.notification_users where user_id = $1::uuid',
+      [m.userId],
+    );
+    expect(users).toEqual([{ locale: 'fr' }]);
+  });
+
+  it('follows rule 2.5: lock, then own row, then workspace default, then kind default; a locked kind is refused and unchanged', async () => {
+    const admin = ws.members.admin;
+    const own = ws.members.limited;
+    const none = ws.mover;
+    // Own row: inbox on.
+    expect(
+      (await call(own, 'notifications.prefsSet', { kinds: [{ key: PREFS_KIND.key, inbox: true }] }))
+        .status,
+    ).toBe(200);
+    // Workspace default, not locked: inbox off. The own row wins; the member without one gets it.
+    const off = await call(admin, 'notifications.defaultsSet', {
+      kinds: [{ key: PREFS_KIND.key, inbox: false }],
+    });
+    expect(off.status, JSON.stringify(off.data)).toBe(200);
+    expect(kindOf((await prefsOf(own)).kinds, PREFS_KIND.key)).toMatchObject({ inbox: true });
+    expect(kindOf((await prefsOf(none)).kinds, PREFS_KIND.key)).toMatchObject({
+      inbox: false,
+      locked: false,
+    });
+    // Locked: the workspace default wins over the own row.
+    await call(admin, 'notifications.defaultsSet', {
+      kinds: [{ key: PREFS_KIND.key, locked: true }],
+    });
+    expect(kindOf((await prefsOf(own)).kinds, PREFS_KIND.key)).toMatchObject({
+      inbox: false,
+      locked: true,
+    });
+    expect(kindOf(await defaultsOf(admin), PREFS_KIND.key)).toMatchObject({
+      inbox: false,
+      email: 'digest',
+      push: false,
+      locked: true,
+    });
+    // A locked kind is refused, and nothing of the call is written.
+    const before = await rowsOf(
+      ws.tenantId,
+      'select * from tenant.notification_prefs where user_id = $1::uuid order by kind',
+      [own.userId],
+    );
+    const refused = await call<Refusal>(own, 'notifications.prefsSet', {
+      kinds: [
+        { key: 'system.test', push: false },
+        { key: PREFS_KIND.key, inbox: true },
+      ],
+      digestHour: 3,
+    });
+    expect(refused.status).toBe(422);
+    expect(refused.data.data?.issues).toEqual([{ path: 'kinds.1', code: 'locked' }]);
+    expect(
+      await rowsOf(
+        ws.tenantId,
+        'select * from tenant.notification_prefs where user_id = $1::uuid order by kind',
+        [own.userId],
+      ),
+    ).toEqual(before);
+    expect((await prefsOf(own)).digestHour).toBe(7);
+    // Unlocked and cleared: the own row decides again, the other member gets the kind default.
+    await call(admin, 'notifications.defaultsSet', {
+      kinds: [{ key: PREFS_KIND.key, inbox: null, locked: false }],
+    });
+    expect(kindOf((await prefsOf(own)).kinds, PREFS_KIND.key)).toMatchObject({ inbox: true });
+    expect(kindOf((await prefsOf(none)).kinds, PREFS_KIND.key)).toMatchObject({ inbox: true });
+    expect(kindOf(await defaultsOf(admin), PREFS_KIND.key)).toMatchObject({
+      inbox: true,
+      locked: false,
+    });
+    const audit = await rowsOf<{ detail: unknown; object_kind: string }>(
+      ws.tenantId,
+      `select detail, object_kind from tenant.audit_log
+        where action = 'notification.defaults_set' and actor_user_id = $1::uuid order by at`,
+      [admin.userId],
+    );
+    expect(audit.map((r) => r.detail)).toEqual([
+      { kinds: [PREFS_KIND.key] },
+      { kinds: [PREFS_KIND.key] },
+      { kinds: [PREFS_KIND.key] },
+    ]);
+    expect(audit.every((r) => r.object_kind === 'notification_defaults')).toBe(true);
+    const updatedBy = await rowsOf<{ updated_by: string }>(
+      ws.tenantId,
+      `select updated_by::text as updated_by from tenant.notification_defaults where kind = $1`,
+      [PREFS_KIND.key],
+    );
+    expect(updatedBy).toEqual([{ updated_by: admin.userId }]);
+  });
+
+  it('refuses the defaults procedures without the grant customize, and changes nothing', async () => {
+    const before = await rowsOf(
+      ws.tenantId,
+      'select * from tenant.notification_defaults order by kind',
+    );
+    for (const m of [ws.members.viewer, ws.members.sales, ws.members.limited]) {
+      const get = await call<Refusal>(m, 'notifications.defaultsGet');
+      expect(get.status, JSON.stringify(get.data)).toBe(403);
+      expect(get.data.code).toBe('FORBIDDEN');
+      const set = await call<Refusal>(m, 'notifications.defaultsSet', {
+        kinds: [{ key: PREFS_KIND.key, inbox: false, locked: true }],
+      });
+      expect(set.status, JSON.stringify(set.data)).toBe(403);
+      expect(set.data.code).toBe('FORBIDDEN');
+    }
+    expect(
+      await rowsOf(ws.tenantId, 'select * from tenant.notification_defaults order by kind'),
+    ).toEqual(before);
+    // Control: the admin holds customize.
+    expect(kindOf(await defaultsOf(ws.members.admin), 'system.test')).toMatchObject({
+      label: 'Test notification',
+      inbox: true,
+      email: 'instant',
+      push: true,
+      locked: false,
+    });
+  });
+
+  it('refuses an unknown kind, a kind named twice, a digest hour outside 0 to 23, an unknown time zone and too many kinds', async () => {
+    const m = ws.members.viewer;
+    const unknown = await call<Refusal>(m, 'notifications.prefsSet', {
+      kinds: [
+        { key: 'system.test', inbox: true },
+        { key: 'no.such_kind', inbox: true },
+        { key: NOT_OFFERED.key, inbox: true },
+        { key: 'system.test', inbox: false },
+      ],
+    });
+    expect(unknown.status).toBe(422);
+    expect(unknown.data.data?.issues).toEqual([
+      { path: 'kinds.1', code: 'unknown_kind' },
+      { path: 'kinds.2', code: 'unknown_kind' },
+      { path: 'kinds.3', code: 'duplicate' },
+    ]);
+    const zone = await call<Refusal>(m, 'notifications.prefsSet', { timeZone: 'Mars/Olympus' });
+    expect(zone.status).toBe(422);
+    expect(zone.data.data?.issues).toEqual([{ path: 'timeZone', code: 'invalid_time_zone' }]);
+    for (const input of [
+      { digestHour: 24 },
+      { digestHour: -1 },
+      { digestHour: 7.5 },
+      { timeZone: 'x'.repeat(65) },
+      { locale: 'x'.repeat(36) },
+      { kinds: Array.from({ length: 101 }, () => ({ key: 'system.test' })) },
+    ]) {
+      const res = await call(m, 'notifications.prefsSet', input);
+      expect(res.status, JSON.stringify(input)).toBe(400);
+    }
+    const badDefault = await call<Refusal>(ws.members.admin, 'notifications.defaultsSet', {
+      kinds: [{ key: 'no.such_kind', locked: true }],
+    });
+    expect(badDefault.status).toBe(422);
+    expect(badDefault.data.data?.issues).toEqual([{ path: 'kinds.0', code: 'unknown_kind' }]);
+    // Nothing was written by the refused calls.
+    expect(await prefsOf(m)).toMatchObject({ digestHour: 7, timeZone: 'UTC' });
+    // The edges are accepted.
+    expect((await call(m, 'notifications.prefsSet', { digestHour: 0 })).status).toBe(200);
+    expect((await call(m, 'notifications.prefsSet', { digestHour: 23 })).status).toBe(200);
+    expect((await prefsOf(m)).digestHour).toBe(23);
+  });
+
+  it('shows emailEnabled with notifications.email, and push enabled only with notifications.push and the VAPID keys', async () => {
+    const email = `${unique('full')}@example.test`;
+    const full = await seedTenant({ subdomain: unique('ntf'), plan: 'standard', users: [email] });
+    await switchOn(full.tenantId, [
+      'notifications.inbox',
+      'notifications.email',
+      'notifications.push',
+    ]);
+    const session = await signInAs(email, full.host);
+    const get = async () => {
+      const res = await answer<Prefs>(app.as(session, full.host).call('notifications.prefsGet'));
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      return res.data;
+    };
+    for (const name of VAPID) delete process.env[name];
+    const without = await get();
+    expect(without.emailEnabled).toBe(true);
+    expect(without.push).toEqual({ enabled: false, publicKey: null });
+    // Without the keys push is off for every kind, whatever its default.
+    expect(kindOf(without.kinds, 'system.test')).toMatchObject({ email: 'instant', push: false });
+
+    process.env.VAPID_PUBLIC_KEY = 'BPublicKeyOfTheTest';
+    process.env.VAPID_PRIVATE_KEY = 'private-key-of-the-test';
+    process.env.VAPID_SUBJECT = 'mailto:push@example.test';
+    const withKeys = await get();
+    expect(withKeys.push).toEqual({ enabled: true, publicKey: 'BPublicKeyOfTheTest' });
+    expect(kindOf(withKeys.kinds, 'system.test')).toMatchObject({ push: true });
+    expect(JSON.stringify(withKeys)).not.toContain('private-key-of-the-test');
+
+    // The keys alone do not switch push on for a tenant without notifications.push.
+    const plain = await prefsOf(ws.members.viewer);
+    expect(plain.emailEnabled).toBe(false);
+    expect(plain.push).toEqual({ enabled: false, publicKey: null });
   });
 });

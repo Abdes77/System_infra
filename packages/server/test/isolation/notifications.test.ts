@@ -5,7 +5,8 @@
 // member, so it must name the members of the request's tenant only: ids of users of A alone,
 // sent on B's host, find nothing; a search on A's host for B's owner's name finds nothing; and no
 // answer holds an email address. Each case has a control that shows the same call works in the
-// tenant the users belong to, and B is unchanged after each.
+// tenant the users belong to, and B is unchanged after each. Case 8 (T07AS06): the workspace
+// defaults need the grant `customize`; a member without it is refused and nothing changes.
 import './faults.ts';
 import { applyDraftOps, getDraft, listVersions, publish } from '@erp/config/server';
 import { newId } from '@erp/db/id';
@@ -141,6 +142,9 @@ interface Page {
   unread: number;
 }
 const itemsOf = (answer: Answer) => (answer.data as Page).items;
+interface PrefsAnswer {
+  kinds: { key: string; inbox: boolean; email: string; push: boolean; locked: boolean }[];
+}
 
 /** A notification of `ABOUT_RECORD` about A's record, for `userId` of A. */
 async function aboutARecord(userId: string): Promise<string> {
@@ -217,6 +221,17 @@ describe('the inbox across tenants and users', () => {
   }, 120_000);
 
   it("T07A attack 1: a member of B calls every notifications procedure with A's ids, and on A's host: nothing of A is returned or changed", async () => {
+    // A's own choices, which B must neither see nor change.
+    const aDefaults = await callAs(app, asA(), 'notifications.defaultsSet', {
+      kinds: [{ key: 'system.test', email: 'off' }],
+    });
+    expect(aDefaults.status, JSON.stringify(aDefaults.data)).toBe(200);
+    const aPrefs = await callAs(app, asA(), 'notifications.prefsSet', {
+      kinds: [{ key: 'system.test', inbox: false }],
+      digestHour: 21,
+      timeZone: 'Asia/Tokyo',
+    });
+    expect(aPrefs.status, JSON.stringify(aPrefs.data)).toBe(200);
     const aBefore = await fingerprint(w.a);
     const aId = w.a.ids.notificationId;
     const onB = [
@@ -226,6 +241,10 @@ describe('the inbox across tenants and users', () => {
       ['notifications.markRead', { ids: [aId], read: false }],
       ['notifications.archive', { ids: [aId] }],
       ['notifications.test', undefined],
+      ['notifications.prefsGet', undefined],
+      ['notifications.prefsSet', { kinds: [{ key: 'system.test', email: 'digest' }] }],
+      ['notifications.defaultsGet', undefined],
+      ['notifications.defaultsSet', { kinds: [{ key: 'system.test', push: false }] }],
     ] as const;
     for (const [path, input] of onB) {
       const res = await callAs(app, asB(), path, input);
@@ -249,6 +268,28 @@ describe('the inbox across tenants and users', () => {
     }
     expect(changed(aBefore, await fingerprint(w.a)), 'what of tenant A changed').toEqual([]);
     expect(await rowOfA(aId)).toMatchObject({ read_at: null, archived_at: null });
+    // B's answers hold B's settings, never A's: the kind defaults and B's own write.
+    const bPrefs = await callAs(app, asB(), 'notifications.prefsGet');
+    expect(bPrefs.data).toMatchObject({ digestHour: 7, timeZone: 'UTC' });
+    expect((bPrefs.data as PrefsAnswer).kinds.find((k) => k.key === 'system.test')).toMatchObject({
+      inbox: true,
+      locked: false,
+    });
+    const bDefaults = await callAs(app, asB(), 'notifications.defaultsGet');
+    expect(
+      (bDefaults.data as PrefsAnswer).kinds.find((k) => k.key === 'system.test'),
+    ).toMatchObject({ inbox: true, email: 'instant', push: false, locked: false });
+    // Control: A's owner still has A's choices.
+    const aGot = await callAs(app, asA(), 'notifications.prefsGet');
+    expect(aGot.data).toMatchObject({ digestHour: 21, timeZone: 'Asia/Tokyo' });
+    expect((aGot.data as PrefsAnswer).kinds.find((k) => k.key === 'system.test')).toMatchObject({
+      inbox: false,
+    });
+    const aDef = await callAs(app, asA(), 'notifications.defaultsGet');
+    expect((aDef.data as PrefsAnswer).kinds.find((k) => k.key === 'system.test')).toMatchObject({
+      email: 'off',
+      push: true,
+    });
     // Control: A's owner sees A's notification, with A's record label.
     const control = await callAs(app, asA(), 'notifications.list', { limit: 50 });
     const own = itemsOf(control).find((i) => i.id === aId);
@@ -338,5 +379,31 @@ describe('the inbox across tenants and users', () => {
       link: `/k1test/${id}`,
     });
     expect(JSON.stringify(res.data)).not.toContain(`${w.a.sentinel} record`);
+  });
+
+  it('T07A attack 8: a member without customize calls notifications.defaultsGet and defaultsSet: FORBIDDEN, nothing changed', async () => {
+    const asA2 = { host: w.a.ids.host, cookie: member.cookie };
+    const aBefore = await fingerprint(w.a);
+    for (const [path, input] of [
+      ['notifications.defaultsGet', undefined],
+      [
+        'notifications.defaultsSet',
+        { kinds: [{ key: 'system.test', email: 'off', locked: true }] },
+      ],
+      ['notifications.defaultsSet', { kinds: [] }],
+    ] as const) {
+      const res = await callAs(app, asA2, path, input);
+      expect(res.status, `${path}: ${JSON.stringify(res.data)}`).toBe(403);
+      expect(res.data, path).toMatchObject({ code: 'FORBIDDEN' });
+      expect(JSON.stringify(res.data), path).not.toContain('system.test');
+    }
+    expect(changed(aBefore, await fingerprint(w.a)), 'what of tenant A changed').toEqual([]);
+    // The member's own preferences stay open to the member.
+    const own = await callAs(app, asA2, 'notifications.prefsGet');
+    expect(own.status, JSON.stringify(own.data)).toBe(200);
+    // Control: A's owner, who holds customize, reads the defaults.
+    const control = await callAs(app, asA(), 'notifications.defaultsGet');
+    expect(control.status, JSON.stringify(control.data)).toBe(200);
+    expect((control.data as PrefsAnswer).kinds.map((k) => k.key)).toContain('system.test');
   });
 });

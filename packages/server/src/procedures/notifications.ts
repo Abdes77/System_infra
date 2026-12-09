@@ -7,10 +7,21 @@
 import { commitChange, type SqlRunner, type TenantDb, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { tenantContext } from '../middleware/context.ts';
-import { getKind } from '../notifications/kinds.ts';
+import { type EmailChannel, getKind, notificationKinds } from '../notifications/kinds.ts';
 import { commitNotify } from '../notifications/notify.ts';
-import { readUserSettings } from '../notifications/prefs.ts';
+import {
+  CHANNEL_FEATURES,
+  type ChannelSettings,
+  effectiveChannels,
+  readDefaults,
+  readUserSettings,
+  writeDefaults,
+  writePrefs,
+  writeUserSettings,
+} from '../notifications/prefs.ts';
 import { type RenderRow, renderMany } from '../notifications/render.ts';
+import { hasNotificationText, notificationText } from '../notifications/text.ts';
+import { vapidConfig } from '../notifications/vapid.ts';
 import { impl } from './base.ts';
 import { mapped } from './records.ts';
 
@@ -120,6 +131,63 @@ type ListRow = {
   subject: unknown;
   text: unknown;
 };
+
+// ---------- preferences (design 2.5, 2.7) ----------
+
+/** The kinds a tenant with `features` offers, in the order of definition. */
+const offeredKinds = (features: readonly string[]) =>
+  notificationKinds().filter((k) => features.includes(k.feature));
+
+/** The label of a kind in `lang`; the key itself for a kind the catalog has no label for. */
+const kindLabel = (key: string, lang: string): string =>
+  hasNotificationText(`${key}.label`) ? notificationText(`${key}.label`, lang) : key;
+
+/** True when `zone` is a time zone `Intl.DateTimeFormat` accepts. */
+function isTimeZone(zone: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+interface KindWrite {
+  key: string;
+  inbox?: boolean | null;
+  email?: EmailChannel | null;
+  push?: boolean | null;
+  locked?: boolean;
+}
+
+/**
+ * The issues of `kinds` before anything is read: a key no offered kind has is `unknown_kind`, a
+ * key named twice `duplicate`, each at `kinds.<i>`.
+ */
+function kindIssues(
+  kinds: readonly KindWrite[],
+  features: readonly string[],
+): { path: string; code: string }[] {
+  const offered = new Set(offeredKinds(features).map((k) => k.key));
+  const seen = new Set<string>();
+  const issues: { path: string; code: string }[] = [];
+  kinds.forEach((k, i) => {
+    if (!offered.has(k.key)) issues.push({ path: `kinds.${i}`, code: 'unknown_kind' });
+    else if (seen.has(k.key)) issues.push({ path: `kinds.${i}`, code: 'duplicate' });
+    seen.add(k.key);
+  });
+  return issues;
+}
+
+/** The `PrefWrite` rows of `kinds`: only the members the caller named. */
+const writesOf = (kinds: readonly KindWrite[]) =>
+  kinds.map((k) => ({
+    kind: k.key,
+    ...(k.inbox !== undefined ? { inbox: k.inbox } : {}),
+    ...(k.email !== undefined ? { email: k.email } : {}),
+    ...(k.push !== undefined ? { push: k.push } : {}),
+    ...(k.locked !== undefined ? { locked: k.locked } : {}),
+  }));
 
 const iso = (d: Date | null): string | null => (d ? new Date(d).toISOString() : null);
 
@@ -277,6 +345,142 @@ export const notifications = {
         { kind: 'system.test', userIds: [t.user.id], actorUserId: null },
         { features: t.features },
       );
+      return { ok: true as const };
+    }),
+  ),
+
+  prefsGet: impl.notifications.prefsGet.handler(({ context, errors }) =>
+    mapped(errors, async () => {
+      const t = tenantContext(context);
+      const kinds = offeredKinds(t.features);
+      const { settings, defaults, effective } = await t.db.read(async (tx) => {
+        const effective = new Map<string, Awaited<ReturnType<typeof effectiveChannels>>>();
+        for (const k of kinds) {
+          effective.set(k.key, await effectiveChannels(tx, [t.user.id], k.key, t.features));
+        }
+        return {
+          settings: await readUserSettings(tx, t.user.id),
+          defaults: await readDefaults(tx),
+          effective,
+        };
+      });
+      const lang = settings.locale ?? 'en';
+      const locked = new Set(defaults.filter((d) => d.locked).map((d) => d.kind));
+      const vapid = vapidConfig();
+      const pushEnabled = t.features.includes(CHANNEL_FEATURES.push) && vapid !== null;
+      return {
+        kinds: kinds.map((k) => {
+          const own = effective.get(k.key)?.get(t.user.id) ?? k.defaults;
+          return {
+            key: k.key,
+            label: kindLabel(k.key, lang),
+            inbox: own.inbox,
+            email: own.email,
+            push: own.push,
+            locked: locked.has(k.key),
+          };
+        }),
+        digestHour: settings.digestHour,
+        timeZone: settings.timeZone,
+        emailEnabled: t.features.includes(CHANNEL_FEATURES.email),
+        push: { enabled: pushEnabled, publicKey: pushEnabled ? (vapid?.publicKey ?? null) : null },
+      };
+    }),
+  ),
+
+  prefsSet: impl.notifications.prefsSet.handler(({ input, context, errors }) =>
+    mapped(errors, async () => {
+      const t = tenantContext(context);
+      const kinds = input.kinds ?? [];
+      const issues = kindIssues(kinds, t.features);
+      if (input.timeZone !== undefined && !isTimeZone(input.timeZone)) {
+        issues.push({ path: 'timeZone', code: 'invalid_time_zone' });
+      }
+      if (issues.length > 0) throw new ValidationError(issues);
+      const keys = kinds.map((k) => k.key);
+      const detail = {
+        kinds: keys,
+        ...(input.digestHour !== undefined ? { digestHour: input.digestHour } : {}),
+        ...(input.timeZone !== undefined ? { timeZone: input.timeZone } : {}),
+      };
+      await commitChange(t.db, {
+        actor: t.actor,
+        action: 'notification.prefs_set',
+        object: { kind: 'notification_prefs', id: t.user.id },
+        authorize: async () => {},
+        validate: async (tx) => {
+          // A kind the workspace locked is not the member's to change: the whole call is refused.
+          const locked = new Set(
+            (await readDefaults(tx)).filter((d) => d.locked).map((d) => d.kind),
+          );
+          const refused = kinds.flatMap((k, i) =>
+            locked.has(k.key) ? [{ path: `kinds.${i}`, code: 'locked' }] : [],
+          );
+          if (refused.length > 0) throw new ValidationError(refused);
+        },
+        apply: async (tx) => {
+          await writePrefs(tx, t.user.id, writesOf(kinds));
+          if (
+            input.digestHour !== undefined ||
+            input.timeZone !== undefined ||
+            input.locale !== undefined
+          ) {
+            await writeUserSettings(tx, t.user.id, {
+              ...(input.digestHour !== undefined ? { digestHour: input.digestHour } : {}),
+              ...(input.timeZone !== undefined ? { timeZone: input.timeZone } : {}),
+              ...(input.locale !== undefined ? { locale: input.locale } : {}),
+            });
+          }
+        },
+        audit: () => detail,
+        events: () => [{ topic: 'notification.prefs_set', payload: detail }],
+      });
+      return { ok: true as const };
+    }),
+  ),
+
+  defaultsGet: impl.notifications.defaultsGet.handler(({ context, errors }) =>
+    mapped(errors, async () => {
+      const t = tenantContext(context);
+      const { rows, locale } = await t.db.read(async (tx) => ({
+        rows: await readDefaults(tx),
+        locale: (await readUserSettings(tx, t.user.id)).locale,
+      }));
+      const byKind = new Map(rows.map((r) => [r.kind, r]));
+      const lang = locale ?? 'en';
+      return {
+        kinds: offeredKinds(t.features).map((k) => {
+          const row = byKind.get(k.key);
+          const pick = <C extends keyof ChannelSettings>(c: C) => row?.[c] ?? k.defaults[c];
+          return {
+            key: k.key,
+            label: kindLabel(k.key, lang),
+            inbox: pick('inbox') as boolean,
+            email: pick('email') as EmailChannel,
+            push: pick('push') as boolean,
+            locked: row?.locked === true,
+          };
+        }),
+      };
+    }),
+  ),
+
+  defaultsSet: impl.notifications.defaultsSet.handler(({ input, context, errors }) =>
+    mapped(errors, async () => {
+      const t = tenantContext(context);
+      const issues = kindIssues(input.kinds, t.features);
+      if (issues.length > 0) throw new ValidationError(issues);
+      const keys = input.kinds.map((k) => k.key);
+      await commitChange(t.db, {
+        actor: t.actor,
+        action: 'notification.defaults_set',
+        object: { kind: 'notification_defaults', id: t.tenant.id },
+        authorize: async () => {},
+        validate: async () => {},
+        apply: (tx) => writeDefaults(tx, t.user.id, writesOf(input.kinds)),
+        audit: () => ({ kinds: keys }),
+        events: () => [{ topic: 'notification.defaults_set', payload: { kinds: keys } }],
+      });
       return { ok: true as const };
     }),
   ),
