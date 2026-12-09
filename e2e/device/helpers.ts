@@ -9,11 +9,11 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { type BrowserContext, expect, type Page } from '@playwright/test';
 import { literal, psql } from '../../tools/db/lib.mjs';
-import { type ApiSession, api, apiSignIn, call } from '../helpers';
+import { type ApiSession, api, apiSignIn, call, tenantHost } from '../helpers';
 import { emailedCode } from '../ui';
 
-export const ACME = 'acme.localhost:3000';
-export const GALLERY = 'gallery.localhost:3000';
+export const ACME = tenantHost('acme');
+export const GALLERY = tenantHost('gallery');
 export const ADMIN_API = 'localhost:3101';
 export const FEATURE = 'device.copy';
 const db = { db: 'erp_e2e' };
