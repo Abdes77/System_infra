@@ -4,17 +4,7 @@
   "started_at": "2026-12-09T15:07:31Z",
   "runner": "016VpDmkhiRXic2JMWoRmMWJ",
   "lean": true,
-  "current": {
-    "id": "T14CS02",
-    "phase": "review",
-    "attempt": 4,
-    "base": "56486511c7c08ba08adbaa3ade9ffd3eb985f8c4",
-    "issued": false,
-    "issued_at": "2026-12-09T17:38:17Z",
-    "idle": 0,
-    "top": true,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T14CS01": {
       "status": "done",
@@ -25,13 +15,17 @@
       "review": "applied"
     },
     "T14CS02": {
-      "status": "todo",
+      "status": "done",
       "attempts": 4,
       "rescued": true,
       "retried": true,
       "flaky_checks": [
         "pnpm verify"
-      ]
+      ],
+      "done_at": "2026-12-09T18:44:07Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T14CS03": {
       "status": "todo",
@@ -79,13 +73,5 @@
     "T14CS10"
   ],
   "watchdog": "trig_01Dy5A7CZXj9pHFnNe7Jh4V5",
-  "runner_started_at": "2026-12-09T15:07:36Z",
-  "last_failure": {
-    "id": "T14CS02",
-    "phase": "build",
-    "attempt": 3,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T14CS02.md) says:\nEverything in this step is built and checked. `pnpm verify` still exits 1, and the cause is outside this step: one timing test in `packages/permissions`, which this step may not change, fails on this machine. The typecheck, lint and check stages pass. In the test stage, 21806 tests pass and only that one fails.\n\n## Done when\n\n1. `pnpm verify` exits 0: **does not hold.** I ran it three times in attempt 3 and it exited 1 each time. Logs:\n   /tmp/claude-0/s/642864870930/scratchpad/verify.log, verify2.log and verify3.log.\n   - `pnpm typecheck` (this is what proves the compile-time assertions `RateClassesMatchTax` and `TaxReasonsMatchTax` and the types), `pnpm lint` and `pnpm check` all pass.\n   - `pnpm test` ends with: `Test Files 1 failed | 554 passed | 12 skipped (567)`, `Tests 1 failed | 21806 passed | 21 skipped`.\n   - The one failure is in all three runs:\n     `FAIL |node| packages/permissions/test/org/units.test.ts > org units and their closure > keeps the closure exact through 500 random creates and moves`\n     with `TestTimeoutError: Test timed out in 30000ms`.\n   - Attempt 1 failed on this same test, twice. Attempt 2 failed on a 5-second timeout in `packages/server-admin/test/",
-    "log": null,
-    "at": "2026-12-09T17:35:33Z"
-  }
+  "runner_started_at": "2026-12-09T15:07:36Z"
 }
