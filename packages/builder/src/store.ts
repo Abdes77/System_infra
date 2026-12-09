@@ -77,14 +77,29 @@ export function describeError(error: unknown): string {
   return [message, reason, issues].filter(Boolean).join(' (') + (reason || issues ? ')' : '');
 }
 
+/** The live objects of each state, worked out once: `adopt` and the render both need them. */
+const liveCache = new WeakMap<DraftState, LiveObject[]>();
+
 /** The live objects of the stack; an unreadable document gives none (the issues say why). */
 function liveObjects(state: DraftState | null): LiveObject[] {
   if (!state) return [];
+  const known = liveCache.get(state);
+  if (known) return known;
+  let objects: LiveObject[];
   try {
-    return effectiveConfig({ layers: state.layers, doc: state.doc ?? EMPTY_DOC }).objects;
+    objects = effectiveConfig({ layers: state.layers, doc: state.doc ?? EMPTY_DOC }).objects;
   } catch {
-    return [];
+    objects = [];
   }
+  liveCache.set(state, objects);
+  return objects;
+}
+
+/** The body of every page among the live objects, by page id: what an edit starts from. */
+function pageBodies(live: LiveObject[]): Map<string, PageBody> {
+  return new Map(
+    live.flatMap((o) => (o.kind === 'page' ? [[o.id, o.body as PageBody] as const] : [])),
+  );
 }
 
 export function useDraftStore(source: DraftSource): DraftStore {
@@ -97,6 +112,7 @@ export function useDraftStore(source: DraftSource): DraftStore {
   const [held, setHeld] = useState<ReadonlySet<string>>(new Set());
 
   const stateRef = useRef<DraftState | null>(null);
+  /** The page bodies of `stateRef`'s state; only `adopt` sets it, with the state. */
   const baseRef = useRef<Map<string, PageBody>>(new Map());
   const workingRef = useRef(new Map<string, PageBody>());
   const pendingRef = useRef(new Set<string>());
@@ -109,16 +125,14 @@ export function useDraftStore(source: DraftSource): DraftStore {
   sourceRef.current = source;
 
   const live = useMemo(() => liveObjects(state), [state]);
-  baseRef.current = useMemo(
-    () =>
-      new Map(
-        live.flatMap((o) => (o.kind === 'page' ? [[o.id, o.body as PageBody] as const] : [])),
-      ),
-    [live],
-  );
 
   const adopt = useCallback((next: DraftState) => {
     stateRef.current = next;
+    // The base moves with the state at once, never at a render: a flush that ends drops the saved
+    // page from the working edits, and an edit made before React renders the new state (a click
+    // the browser delivers first, or a render of a more urgent update that skips this one) would
+    // otherwise start from the page before that save and undo it.
+    baseRef.current = pageBodies(liveObjects(next));
     setState(next);
   }, []);
 
@@ -135,7 +149,12 @@ export function useDraftStore(source: DraftSource): DraftStore {
 
   const reload = useCallback(async () => {
     try {
-      adopt(await sourceRef.current.load());
+      const loaded = await sourceRef.current.load();
+      // A load that answers after a save is older than what the save returned (the draft's
+      // revision only grows): keeping it would make the next save stale, refused, and its edits
+      // dropped. React's development double mount starts two loads at once.
+      const held = stateRef.current;
+      if (!held || loaded.rev >= held.rev) adopt(loaded);
       setStatus('ready');
       setError(null);
     } catch (e) {

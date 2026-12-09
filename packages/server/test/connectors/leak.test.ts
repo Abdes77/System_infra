@@ -26,7 +26,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { format } from 'node:util';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { unsafeDbEnv, withConn } from '@erp/db/testing';
 import type { Egress } from '@erp/egress';
 import { createTestEgress, startTestServer, type TestServer } from '@erp/egress/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -254,21 +254,36 @@ interface ScannedTable {
   control: number;
 }
 
+/** SQLSTATEs of a relation, or its schema, dropped by another file after it was listed. */
+const GONE = new Set(['42P01', '3F000']);
+
 /**
  * Every table of every schema but `tenant` (the platform's, sign-in's, the staff's), all rows:
  * how many rows each holds, the text of the rows that hold one of `roots`, and how many hold
  * one of `control` (both in lower case).
+ *
+ * Read as the local superuser (TFX1S05): other files of the run plant tables that the migrator
+ * may not read (the isolation probe's `tenant_selftest.owned`, owned by a scratch role), and the
+ * superuser reads every row of every table, whoever owns it and whatever its policy. A table
+ * another file drops between the listing and its read is no longer there to hold anything; it
+ * is passed over only once the catalog no longer has its oid.
  */
 async function otherSchemas(roots: string[], control: string[]): Promise<ScannedTable[]> {
   const scanned = new Set<string>();
+  // `withConn('client', ...)` connects with the CLIENT_* URLs, here the superuser's.
+  for (const [name, value] of Object.entries(unsafeDbEnv('superuser'))) vi.stubEnv(name, value);
   const scan = (target: 'platform' | 'tenant') =>
-    withConn('migrator', target, async (c) => {
+    withConn('client', target, async (c) => {
       const [db] = await c.query('select current_database()::text as name');
       // One database holds both, unless the test environment is the split one.
       if (scanned.has(String(db?.name))) return [];
       scanned.add(String(db?.name));
+      const [who] = await c.query('select current_setting($1)::text as superuser', [
+        'is_superuser',
+      ]);
+      expect(who?.superuser, 'the scan reads as the superuser').toBe('on');
       const tables = await c.query(
-        `select n.nspname::text as schema, c.relname::text as name
+        `select n.nspname::text as schema, c.relname::text as name, c.oid::int8::text as oid
            from pg_class c join pg_namespace n on n.oid = c.relnamespace
           where c.relkind in ('r', 'p') and n.nspname <> 'tenant'
             and n.nspname !~ '^pg_' and n.nspname <> 'information_schema'
@@ -276,7 +291,7 @@ async function otherSchemas(roots: string[], control: string[]): Promise<Scanned
       );
       const out: ScannedTable[] = [];
       for (const t of tables) {
-        const [row] = await c.query(
+        const read = c.query(
           `select count(*)::int as rows,
                   coalesce(array_agg(y.s) filter (where exists (
                     select 1 from unnest($1::text[]) as n where strpos(y.s, n) > 0)), '{}') as suspects,
@@ -286,6 +301,16 @@ async function otherSchemas(roots: string[], control: string[]): Promise<Scanned
             cross join lateral (select lower(x::text) as s offset 0) y`,
           [roots, control],
         );
+        const [row] = await read.catch(async (error: { code?: string }) => {
+          if (!GONE.has(error?.code ?? '')) throw error;
+          const [still] = await c.query(
+            'select exists (select 1 from pg_class where oid = $1::oid) as there',
+            [t.oid],
+          );
+          if (still?.there !== false) throw error;
+          return [];
+        });
+        if (!row) continue;
         out.push({
           table: `${String(db?.name)}: ${String(t.schema)}.${String(t.name)}`,
           rows: Number(row?.rows),
@@ -295,7 +320,11 @@ async function otherSchemas(roots: string[], control: string[]): Promise<Scanned
       }
       return out;
     });
-  return [...(await scan('platform')), ...(await scan('tenant'))];
+  try {
+    return [...(await scan('platform')), ...(await scan('tenant'))];
+  } finally {
+    vi.unstubAllEnvs();
+  }
 }
 
 const httpInput = (settings: Record<string, unknown>, secrets: Record<string, string>) => ({
