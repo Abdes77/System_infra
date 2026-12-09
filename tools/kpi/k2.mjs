@@ -3,10 +3,10 @@
 // matrices later parts add beside the frozen one) through the record store on both storage
 // settings and records the share of passing cases; the target is 100% of at least 500 cases.
 // With `--gate` the command exits 1 when the target is missed; without it, it exits 0 once measured.
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isMain, record, repoRoot, writeReading } from './lib.mjs';
-import { runSuite } from './suite.mjs';
+import { defaultRun, runSuite } from './suite.mjs';
 
 export const K2_SUITE = 'packages/permissions/test/contract/matrix.test.ts';
 /** The folder of the matrices outside the frozen folder: every `*.test.ts` directly in it. */
@@ -35,13 +35,31 @@ export function k2Reading({ total, passed, failed }) {
   };
 }
 
-// One run over every suite of `k2Suites`; a failing case of any of them fails the reading.
-export function measureK2({ run, root } = {}) {
-  const summary = runSuite(k2Suites(root), {
-    minCases: K2_MIN_CASES,
-    ...(run ? { run } : {}),
+// The files of a Vitest JSON report that failed with no failed case: a file that did not load
+// (an import or the building of its cases threw) or whose hooks failed. Such a file reports none
+// of its cases, so without this a broken matrix file would leave a run of the others at 100%.
+export function brokenFiles(report) {
+  return (report?.testResults ?? []).filter(
+    (file) =>
+      file.status === 'failed' &&
+      !(file.assertionResults ?? []).some((test) => test.status === 'failed'),
+  ).length;
+}
+
+// One run over every suite of `k2Suites`; a failing case of any of them fails the reading, and
+// so does a suite that failed without a case (counted as one failed case each).
+export function measureK2({ run = defaultRun, root } = {}) {
+  let broken = 0;
+  const counted = (paths, outFile) => {
+    run(paths, outFile);
+    if (existsSync(outFile)) broken = brokenFiles(JSON.parse(readFileSync(outFile, 'utf8')));
+  };
+  const summary = runSuite(k2Suites(root), { minCases: K2_MIN_CASES, run: counted });
+  return k2Reading({
+    total: summary.total + broken,
+    passed: summary.passed,
+    failed: summary.failed + broken,
   });
-  return k2Reading(summary);
 }
 
 if (isMain(import.meta.url)) {

@@ -5,7 +5,15 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { K2_MATRIX_DIR, K2_MIN_CASES, K2_SUITE, k2Reading, k2Suites, measureK2 } from '../k2.mjs';
+import {
+  brokenFiles,
+  K2_MATRIX_DIR,
+  K2_MIN_CASES,
+  K2_SUITE,
+  k2Reading,
+  k2Suites,
+  measureK2,
+} from '../k2.mjs';
 import { record } from '../lib.mjs';
 
 const report = (total: number, passed: number) => ({
@@ -108,5 +116,48 @@ describe('K2', () => {
         writeFileSync(outFile, JSON.stringify(report(1122, 1122))),
     });
     expect(record('K2', passing, ['--gate'], root).exitCode).toBe(0);
+  });
+  it('fails the gate when a suite fails without a case, such as a matrix file that does not load', () => {
+    // Vitest reports a file whose import throws as a failed file with no case: the 737 frozen
+    // cases alone would otherwise read 100%.
+    const file = (name: string, status: string, cases: string[]) => ({
+      name,
+      status,
+      assertionResults: cases.map((s) => ({ status: s })),
+    });
+    const broken = {
+      numTotalTests: 737,
+      numPassedTests: 737,
+      numFailedTests: 0,
+      testResults: [
+        file(K2_SUITE, 'passed', Array(737).fill('passed')),
+        file(`${K2_MATRIX_DIR}/part-03.test.ts`, 'failed', []),
+      ],
+    };
+    expect(brokenFiles(broken)).toBe(1);
+    const reading = measureK2({
+      run: (_paths: string[], outFile: string) => writeFileSync(outFile, JSON.stringify(broken)),
+    });
+    expect(reading).toMatchObject({
+      pass: false,
+      detail: '737 of 738 matrix cases pass, 1 fail',
+    });
+    expect(record('K2', reading, ['--gate'], root).exitCode).toBe(1);
+    // A file with a failed case is counted by its cases only, not once more as a broken file.
+    const failing = {
+      ...broken,
+      numTotalTests: 738,
+      numFailedTests: 1,
+      testResults: [
+        broken.testResults[0],
+        file(`${K2_MATRIX_DIR}/part-03.test.ts`, 'failed', ['failed']),
+      ],
+    };
+    expect(brokenFiles(failing)).toBe(0);
+    expect(
+      measureK2({
+        run: (_paths: string[], outFile: string) => writeFileSync(outFile, JSON.stringify(failing)),
+      }),
+    ).toMatchObject({ pass: false, detail: '737 of 738 matrix cases pass, 1 fail' });
   });
 });
