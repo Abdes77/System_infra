@@ -68,8 +68,15 @@
       "review": "applied"
     },
     "T15XS09": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-09T18:58:40Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "T15XS10": {
       "status": "todo",
