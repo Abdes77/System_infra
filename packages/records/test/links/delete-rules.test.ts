@@ -15,6 +15,7 @@ import {
   DELETE_RULES_LIMIT_MAX,
   isLinkTarget,
   type RecordStore,
+  type SchemaView,
   type TypePolicy,
 } from '../../src/index.ts';
 import { systemPolicy } from '../../src/system.ts';
@@ -245,6 +246,47 @@ describe.each(STORAGES)('delete rules for a pointing record on %s storage', (sto
     expect(versions).toHaveLength(1);
   });
 
+  it('a value changed without its link row after the plan was made is pruned under the lock', async () => {
+    const t = await newTarget();
+    const late = await point({ reference: t });
+    await removeTarget(t);
+    // The link row is read and the write planned as a clear; before the write locks the row the
+    // value loses the id without the store, so the link row is left behind.
+    const table = type.storage === 'json' ? 'tenant.records' : `tenant."${type.table}"`;
+    const seen: string[] = [];
+    const run = await drain(t, {
+      before: async (change) => {
+        seen.push(change.action);
+        if (seen.length > 1) return;
+        if (type.storage === 'json') {
+          await asOwner(tenant, `update ${table} set data = data - $2::text where id = $1::uuid`, [
+            late,
+            f('reference'),
+          ]);
+        } else {
+          await asOwner(tenant, `update ${table} set c_uuid = null where id = $1::uuid`, [late]);
+        }
+      },
+    });
+    // The clear found another plan under its lock and wrote nothing; the prune followed.
+    expect(seen).toEqual(['record.update', 'records.link.prune']);
+    expect(run.topics).toEqual(['records.link.pruned']);
+    expect(await storedRow(tenant, type, late)).toMatchObject({ deleted: false, version: 1 });
+    expect(await linksTo(t)).toEqual([]);
+    const audits = await asOwner<{ action: string }>(
+      tenant,
+      'select action from tenant.audit_log where object_id = $1',
+      [late],
+    );
+    expect(audits.map((r) => r.action).sort()).toEqual(['record.create', 'records.link.prune']);
+    const versions = await asOwner(
+      tenant,
+      'select version from tenant.record_versions where record_id = $1::uuid',
+      [late],
+    );
+    expect(versions).toHaveLength(1);
+  });
+
   it('a pointing record the deleting user may not edit is changed with the system actor', async () => {
     const rule = (over: Partial<TypePolicy> = {}): TypePolicy => ({
       read: { allow: true },
@@ -285,6 +327,67 @@ describe.each(STORAGES)('delete rules for a pointing record on %s storage', (sto
     expect(audits).toEqual([
       { actor_user_id: null, actor_staff_id: null, request_id: 'records.links.apply:delivery-1' },
     ]);
+  });
+
+  it('the system writes keep the search index and the record index, as update and remove do', async () => {
+    // The same schema with the `reference` fields flagged `indexed`.
+    const indexed: SchemaView = {
+      types: schema.types.map((x) => ({
+        ...x,
+        fields: x.fields.map((fd) => (fd.type === 'reference' ? { ...fd, indexed: true } : fd)),
+      })),
+    };
+    const s = createRecordStore({
+      db,
+      schema: indexed,
+      policy: systemPolicy(),
+      actor: { userId: USER, staffId: null, requestId: 'test.delete-rules' },
+    });
+    const t = await newTarget();
+    const create = async (values: Record<string, unknown>) =>
+      (await s.create(type.id, { values: byId(type, values) })).id;
+    const cleared = await create({ text: 'clearme', reference: t });
+    const cascaded = await create({ text: 'cascademe', owner: t });
+    const entriesOf = (id: string) =>
+      asOwner<{ field_id: string; v_id: string | null }>(
+        tenant,
+        `select field_id::text, v_id::text from tenant.record_index
+         where type_id = $1::uuid and record_id = $2::uuid order by field_id`,
+        [type.id, id],
+      );
+    const searchRowsOf = (id: string) =>
+      asOwner(
+        tenant,
+        'select 1 as n from tenant.search_index where type_id = $1::uuid and record_id = $2::uuid',
+        [type.id, id],
+      );
+    expect(await entriesOf(cleared)).toEqual([{ field_id: f('reference'), v_id: t }]);
+    expect(await entriesOf(cascaded)).toEqual([{ field_id: f('owner'), v_id: t }]);
+    expect(await searchRowsOf(cleared)).toHaveLength(1);
+    expect(await searchRowsOf(cascaded)).toHaveLength(1);
+    const pointingAt = async () =>
+      (
+        await s.list({
+          typeId: type.id,
+          filter: {
+            v: 1,
+            root: { op: 'eq', left: { field: f('reference') }, right: { value: t } },
+          },
+        })
+      ).rows.map((r) => r.id);
+    expect(await pointingAt()).toEqual([cleared]);
+
+    await removeTarget(t);
+    const run = await drainRules(db, indexed, { typeId: target.id, id: t });
+    expect(run.topics.sort()).toEqual(['record.deleted', 'record.updated']);
+    // Cleared: the index entry of the emptied field is gone, and so is the filter hit; the
+    // record is still found by its text.
+    expect(await entriesOf(cleared)).toEqual([]);
+    expect(await searchRowsOf(cleared)).toHaveLength(1);
+    expect(await pointingAt()).toEqual([]);
+    // Cascaded: a deleted record has no index entry and no search row.
+    expect(await entriesOf(cascaded)).toEqual([]);
+    expect(await searchRowsOf(cascaded)).toEqual([]);
   });
 
   it('changes nothing for a record that is not deleted, an unknown record or type, or a type nothing targets', async () => {

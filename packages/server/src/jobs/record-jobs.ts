@@ -42,6 +42,8 @@ export interface LinksApplyOptions {
   page?: number;
   /** The work of one run in milliseconds before it continues with `again`; default 15,000. */
   sliceMs?: number;
+  /** The clock the slice is measured with, in milliseconds; default `Date.now` (tests). */
+  clock?: () => number;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -63,7 +65,10 @@ function deletedOf(ctx: JobContext): { typeId: string; recordId: string } | null
  * until none is left, each pointing record one system write with the request id
  * `records.links.apply:<event id>`. When no `reference` or `multiReference` field targets the
  * type it ends at once. After about 15 seconds of work, or once the run is cut off, it ends with
- * `again` and the next run goes on where the rows say. A payload that names no deleted record of
+ * `again` and the next run goes on where the rows say. The time is looked at between pages, so a
+ * page is started only when one as long as the longest page of this run still ends within the
+ * slice: a run whose pages are slow ends early and is not cut off by the runner's limit, which
+ * would use up one of the event's attempts each time. A payload that names no deleted record of
  * this tenant changes nothing, and a second run of the same event finds nothing left to do.
  *
  * The writes are committed with `commitChange(ctx.db, …)`, not `ctx.commit`: `ctx.commit` records
@@ -81,7 +86,10 @@ export async function applyLinkRules(
   if (!isLinkTarget(schema, deleted.typeId)) return;
   const page = options.page ?? LINKS_APPLY_PAGE;
   const sliceMs = options.sliceMs ?? LINKS_APPLY_SLICE_MS;
-  const started = Date.now();
+  const clock = options.clock ?? Date.now;
+  const started = clock();
+  let pageStarted = started;
+  let longestPage = 0;
   const commit = <T>(change: Change<T>): Promise<T> => {
     // A run that was cut off writes nothing more; the continuation or the retry goes on.
     if (ctx.signal.aborted) return Promise.reject(new Error('records.links.apply: run cut off'));
@@ -93,7 +101,11 @@ export async function applyLinkRules(
       { ...deleted, limit: page },
     );
     if (!more) return;
-    if (ctx.signal.aborted || Date.now() - started >= sliceMs) {
+    const now = clock();
+    longestPage = Math.max(longestPage, now - pageStarted);
+    pageStarted = now;
+    // Another page only when it would still end within the slice.
+    if (ctx.signal.aborted || now - started + longestPage >= sliceMs) {
       return { again: { afterSeconds: 0 } };
     }
   }

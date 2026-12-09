@@ -1971,7 +1971,9 @@ tenant whose row is deleted has rules applied. The job `records.links.apply`
 (`packages/server/src/jobs/record-jobs.ts`; queue `bulk`, feature `core`) takes `record.deleted`,
 loads the published schema (`defaultSchemaOf`), ends at once when no link field targets the type,
 and otherwise works in pages of 200 for about 15 seconds before it continues with
-`{ again: { afterSeconds: 0 } }`; its writes go through `commitChange(ctx.db, …)` because
+`{ again: { afterSeconds: 0 } }` (a page is started only when one as long as the longest page of
+the run still ends within the 15 seconds, so slow pages end the run early instead of running into
+the runner's limit of 20 seconds); its writes go through `commitChange(ctx.db, …)` because
 `ctx.commit` would record the event done before the continuation runs (`docs/DECISIONS.md`,
 T03S07). A cascaded delete emits `record.deleted`, which starts the job for that record; a deleted
 record is never touched again, so a cycle of `cascade` fields ends. Tests:

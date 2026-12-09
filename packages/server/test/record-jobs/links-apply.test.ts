@@ -235,6 +235,44 @@ describe('the handler of records.links.apply', () => {
     expect(await versionsOf(left)).toEqual([[1, false]]);
   });
 
+  it('starts no page that would end after its slice: slow pages end the run early', async () => {
+    const t = await newTarget();
+    const pointing = await pointAt(t, 'reference', 6);
+    await store.remove(TARGET.id, t, { expectedVersion: 1 });
+    const ctx = contextOf({ typeId: TARGET.id, id: t, version: 2 });
+    // A clock on which every page takes six seconds: read once at the start, once after a page.
+    const slowPages = () => {
+      let reads = 0;
+      return () => 6_000 * reads++;
+    };
+    // Two pages are over at 12 s. A third would end at 18 s, after the slice of 15 s, and with
+    // pages only a little slower after the runner's limit of 20 s, which fails the run.
+    expect(
+      await applyLinkRules(ctx, { schemaOf, page: 2, sliceMs: 15_000, clock: slowPages() }),
+    ).toEqual({ again: { afterSeconds: 0 } });
+    const handled = (await versionsOf(pointing)).filter(([version]) => version === 2);
+    expect(handled).toHaveLength(4);
+    // The next run finishes the rest.
+    expect(
+      await applyLinkRules(ctx, { schemaOf, page: 2, sliceMs: 15_000, clock: slowPages() }),
+    ).toBeUndefined();
+    expect(await versionsOf(pointing)).toEqual(pointing.map(() => [2, false]));
+    // Quick pages go on to the end of the slice: five pages of one second, all in one run.
+    const t2 = await newTarget();
+    const many = await pointAt(t2, 'reference', 10);
+    await store.remove(TARGET.id, t2, { expectedVersion: 1 });
+    let reads = 0;
+    expect(
+      await applyLinkRules(contextOf({ typeId: TARGET.id, id: t2, version: 2 }), {
+        schemaOf,
+        page: 2,
+        sliceMs: 15_000,
+        clock: () => 1_000 * reads++,
+      }),
+    ).toBeUndefined();
+    expect(await versionsOf(many)).toEqual(many.map(() => [2, false]));
+  });
+
   it('a type that nothing targets ends at once, without a query', async () => {
     const untouchable = {
       tenantId: tenant.tenantId,
