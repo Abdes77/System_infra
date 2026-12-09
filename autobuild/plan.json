@@ -1,0 +1,363 @@
+{
+  "version": 1,
+  "project": "erp-final-TOBS",
+  "branch": "claude/final-build-tobs",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 900,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus",
+    "fable"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmoL4m1bjvZs6nWsxFP",
+  "requirements": {
+    "QOBS.1": "The reporter sends exception.values[0] with type, value and stacktrace.frames parsed from err.stack: oldest frame first, each with filename, function, lineno, colno and in_app (false in node_modules and node: internals); scrubbed as before; an unparsable line is skipped, never sent raw (extra.stack is no longer sent)",
+    "QOBS.2": "release is VERCEL_GIT_COMMIT_SHA when set and absent otherwise; server_name is never sent",
+    "QOBS.3": "The client API, the admin API, the cron route and the job runs (client worker, staff worker, cron drain) all report through the one reporter of packages/server/src/middleware/report.ts; background reports carry the error's name and frames, never its message; a test proves each path",
+    "QOBS.4": "Unit tests of the envelope: frames parsed and ordered, in_app, scrubbing, release with and without the variable, no server_name, an error without a stack",
+    "QOBS.5": "No Sentry SDK and no DSN or other secret in the repository; the reporter keeps building the envelope itself and nothing else in it changes"
+  },
+  "kpis": [
+    {
+      "id": "KOBS",
+      "name": "Error paths whose report goes through the one reporter, with stack frames where the error has a stack",
+      "target": "6 of 6: client API, admin API, cron route, a job run under registerServerJobs, a job run under registerStaffJobs, a stray worker error",
+      "how": "the tests of TOBS02 (packages/jobs/test/report.test.ts, packages/server/test/background/job-report.test.ts) and TOBS03 (packages/server/test/request-path/one-reporter.test.ts, packages/server-admin/test/report) run again in check 1 of TOBS04; the reading is written in docs/BUILD_REPORT.md (section Final build, track TOBS) only; autobuild/kpi.json is not written and K1 to K8 keep main's readings (no tenant table, procedure, migration or screen changes)",
+      "step": "TOBS04"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Frames in the envelope, and every process reports through it"
+    },
+    {
+      "id": "M2",
+      "title": "Acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TOBS01",
+      "title": "Stack frames and release in the Sentry envelope, with its unit tests and a live check",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One file and its tests against a shape the brief fixes field by field (the V8 line forms, the order, in_app, release, what is dropped), proved by unit tests and an independent envelope check, so sonnet at medium as the spec outlines; an opus review at high because the envelope leaves the system for a third party and a missed scrub would leak.",
+      "depends_on": [],
+      "covers": [
+        "QOBS.1",
+        "QOBS.2",
+        "QOBS.4",
+        "QOBS.5"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/request-path packages/server/test/security/F-12-scrub.test.ts",
+          "timeout_s": 600
+        },
+        "VERCEL_GIT_COMMIT_SHA=0123abc pnpm exec tsx --eval 'import(\"./packages/server/src/middleware/report.ts\").then(({ envelopeOf }) => { function inner() { return new Error(\"failed for a@b.co\"); } const dsn = \"https://k@h.example/1\"; const ev = JSON.parse(envelopeOf(inner(), \"r1\", dsn).split(\"\\n\")[2]); const ex = ev.exception.values[0]; const f = ex.stacktrace?.frames ?? []; const bad = []; if (f.length < 2) bad.push(\"no frames\"); if (f.at(-1)?.function !== \"inner\") bad.push(\"the newest frame (inner) is not last\"); if (!f.every((x) => typeof x.filename === \"string\" && Number.isInteger(x.lineno) && Number.isInteger(x.colno) && typeof x.in_app === \"boolean\")) bad.push(\"a frame lacks filename, lineno, colno or in_app\"); if (ev.release !== \"0123abc\") bad.push(\"release is not VERCEL_GIT_COMMIT_SHA\"); if (\"server_name\" in ev) bad.push(\"server_name is sent\"); if (ev.extra && \"stack\" in ev.extra) bad.push(\"extra.stack is still sent\"); if (JSON.stringify(ev).includes(\"a@b.co\")) bad.push(\"the address is not scrubbed\"); delete process.env.VERCEL_GIT_COMMIT_SHA; const ev2 = JSON.parse(envelopeOf(Object.assign(new Error(\"x\"), { stack: undefined }), \"r2\", dsn).split(\"\\n\")[2]); if (\"release\" in ev2) bad.push(\"release without the variable\"); if (ev2.exception.values[0].stacktrace) bad.push(\"a stacktrace for an error without a stack\"); if (bad.length) { console.error(bad.join(\"\\n\")); process.exit(1); } })'",
+        "! grep -rEn --include=package.json --exclude-dir=node_modules '\"@sentry/' packages apps package.json",
+        "! grep -rEn --exclude-dir=node_modules --exclude-dir=.git '[0-9a-f]{32}@[A-Za-z0-9.-]+\\.[a-z]{2,}' packages apps tools docs .env.example",
+        "SENTRY_DSN= pnpm test:live sentry",
+        {
+          "cmd": "pnpm test:live sentry",
+          "needs_env": [
+            "SENTRY_DSN"
+          ],
+          "timeout_s": 300
+        }
+      ],
+      "protect": [
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        ".github",
+        "packages/jobs",
+        "packages/server-admin",
+        "apps",
+        "packages/server/src/app.ts",
+        "packages/server/src/routes",
+        "packages/server/src/adapters/scrub.ts",
+        "tools",
+        "e2e"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TOBS02",
+      "title": "Job runs and stray worker errors report through the one reporter, their messages withheld",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "The decisions (what is reported, when, with which text, how a failing reporter is contained) are made in the brief, so sonnet builds it; high effort because it threads one option through the runner, the process handlers and two registration functions with tests on the scratch queue; an opus review at high because the report leaves the system with frames of code that ran inside a tenant.",
+      "depends_on": [
+        "TOBS01"
+      ],
+      "covers": [
+        "QOBS.3",
+        "QOBS.5"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/jobs/test/report.test.ts packages/jobs/test/run.test.ts packages/jobs/test/registry.test.ts packages/jobs/test/drain.test.ts packages/jobs/test/dead.test.ts packages/server/test/background/job-report.test.ts packages/server-admin/test/report",
+          "timeout_s": 900
+        },
+        "pnpm exec tsx --eval 'import(\"./packages/jobs/src/index.ts\").then(({ reportableError }) => { const bad = []; const e = new TypeError(\"value of the tenant: Alice Example\"); const r = reportableError(e, \"job demo.x failed (error): error message withheld\"); if (r.name !== \"TypeError\") bad.push(\"the name is not kept\"); if (r.message !== \"job demo.x failed (error): error message withheld\") bad.push(\"the message is not the one given\"); if (String(r.stack).includes(\"Alice\")) bad.push(\"the stack keeps the original message\"); if (!/\\n\\s+at /.test(String(r.stack))) bad.push(\"the stack lost its frames\"); const n = reportableError(\"Alice Example\", \"m\"); if (String(n.stack ?? \"\").includes(\"Alice\") || /\\n\\s+at /.test(String(n.stack ?? \"\"))) bad.push(\"a thrown non-Error gets text or frames\"); const w = Object.assign(new Error(\"Alice\"), { name: \"<b>bad name</b>\" }); if (reportableError(w, \"m\").name !== \"Error\") bad.push(\"an odd name is kept\"); if (bad.length) { console.error(bad.join(\"\\n\")); process.exit(1); } })'",
+        "! grep -rEn --include=package.json --exclude-dir=node_modules '\"@sentry/' packages apps package.json"
+      ],
+      "protect": [
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        ".github",
+        "packages/server/src/middleware/report.ts",
+        "packages/server/test/request-path/sentry-envelope.test.ts",
+        "packages/server/src/app.ts",
+        "packages/server/src/routes",
+        "packages/server-admin/src/app.ts",
+        "packages/db",
+        "apps",
+        "tools",
+        "e2e"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TOBS03",
+      "title": "The admin API and the cron route report through the one reporter; a test proves every process does",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Two small wirings (the admin app's default reporter, two catches of the cron route) and one test file against a local Sentry stand-in, all specified in the brief, so sonnet at medium; an opus review at high because the admin API is staff code and the cron route runs for every tenant.",
+      "depends_on": [
+        "TOBS01",
+        "TOBS02"
+      ],
+      "covers": [
+        "QOBS.3"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/request-path/one-reporter.test.ts packages/server-admin/test/report packages/server/test/background packages/server-admin/test/gate packages/server-admin/test/boundary packages/server-admin/test/cron",
+          "timeout_s": 900
+        },
+        "! grep -rEn --include=package.json --exclude-dir=node_modules '\"@sentry/' packages apps package.json"
+      ],
+      "protect": [
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        ".github",
+        "packages/server/src/middleware/report.ts",
+        "packages/server/test/request-path/sentry-envelope.test.ts",
+        "packages/jobs",
+        "packages/server/test/background/job-report.test.ts",
+        "packages/db",
+        "tools",
+        "e2e",
+        "packages/server-admin/test/report/jobs-report.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TOBS04",
+      "title": "Acceptance of track TOBS",
+      "milestone": "M2",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs the acceptance commands and writes the track's section of the build report; it repairs nothing (the code is protected, a failure is reported) and its checks are the acceptance commands themselves, browser suite included, so sonnet at medium without a review.",
+      "depends_on": [
+        "TOBS01",
+        "TOBS02",
+        "TOBS03"
+      ],
+      "covers": [
+        "QOBS.1",
+        "QOBS.2",
+        "QOBS.3",
+        "QOBS.4",
+        "QOBS.5"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/request-path packages/server/test/security/F-12-scrub.test.ts packages/server/test/background packages/jobs/test packages/server-admin/test/report packages/server-admin/test/gate",
+          "timeout_s": 1500
+        },
+        "VERCEL_GIT_COMMIT_SHA=0123abc pnpm exec tsx --eval 'import(\"./packages/server/src/middleware/report.ts\").then(({ envelopeOf }) => { function inner() { return new Error(\"failed for a@b.co\"); } const dsn = \"https://k@h.example/1\"; const ev = JSON.parse(envelopeOf(inner(), \"r1\", dsn).split(\"\\n\")[2]); const ex = ev.exception.values[0]; const f = ex.stacktrace?.frames ?? []; const bad = []; if (f.length < 2) bad.push(\"no frames\"); if (f.at(-1)?.function !== \"inner\") bad.push(\"the newest frame (inner) is not last\"); if (!f.every((x) => typeof x.filename === \"string\" && Number.isInteger(x.lineno) && Number.isInteger(x.colno) && typeof x.in_app === \"boolean\")) bad.push(\"a frame lacks filename, lineno, colno or in_app\"); if (ev.release !== \"0123abc\") bad.push(\"release is not VERCEL_GIT_COMMIT_SHA\"); if (\"server_name\" in ev) bad.push(\"server_name is sent\"); if (ev.extra && \"stack\" in ev.extra) bad.push(\"extra.stack is still sent\"); if (JSON.stringify(ev).includes(\"a@b.co\")) bad.push(\"the address is not scrubbed\"); delete process.env.VERCEL_GIT_COMMIT_SHA; const ev2 = JSON.parse(envelopeOf(Object.assign(new Error(\"x\"), { stack: undefined }), \"r2\", dsn).split(\"\\n\")[2]); if (\"release\" in ev2) bad.push(\"release without the variable\"); if (ev2.exception.values[0].stacktrace) bad.push(\"a stacktrace for an error without a stack\"); if (bad.length) { console.error(bad.join(\"\\n\")); process.exit(1); } })'",
+        "pnpm exec tsx --eval 'import(\"./packages/jobs/src/index.ts\").then(({ reportableError }) => { const bad = []; const e = new TypeError(\"value of the tenant: Alice Example\"); const r = reportableError(e, \"job demo.x failed (error): error message withheld\"); if (r.name !== \"TypeError\") bad.push(\"the name is not kept\"); if (r.message !== \"job demo.x failed (error): error message withheld\") bad.push(\"the message is not the one given\"); if (String(r.stack).includes(\"Alice\")) bad.push(\"the stack keeps the original message\"); if (!/\\n\\s+at /.test(String(r.stack))) bad.push(\"the stack lost its frames\"); const n = reportableError(\"Alice Example\", \"m\"); if (String(n.stack ?? \"\").includes(\"Alice\") || /\\n\\s+at /.test(String(n.stack ?? \"\"))) bad.push(\"a thrown non-Error gets text or frames\"); const w = Object.assign(new Error(\"Alice\"), { name: \"<b>bad name</b>\" }); if (reportableError(w, \"m\").name !== \"Error\") bad.push(\"an odd name is kept\"); if (bad.length) { console.error(bad.join(\"\\n\")); process.exit(1); } })'",
+        "! grep -rEn --include=package.json --exclude-dir=node_modules '\"@sentry/' packages apps package.json",
+        "! grep -rEn --exclude-dir=node_modules --exclude-dir=.git '[0-9a-f]{32}@[A-Za-z0-9.-]+\\.[a-z]{2,}' packages apps tools docs .env.example",
+        "node tools/checks/frozen.mjs --reviewed",
+        "node tools/checks/e2e-gate.mjs --reviewed",
+        {
+          "cmd": "mkdir -p .tmp; pnpm test:e2e > .tmp/tobs-e2e-gate.log 2>&1; echo \"exit=$?\" >> .tmp/tobs-e2e-gate.log; min=$(node -e 'console.log(require(\"./tools/accept/suites.json\").suites.find((s)=>s.id===\"test:e2e\").minPassed)'); tail -n 15 .tmp/tobs-e2e-gate.log; grep -qx 'exit=0' .tmp/tobs-e2e-gate.log && test \"$(sed -n 's/^ *\\([0-9][0-9]*\\) passed.*/\\1/p' .tmp/tobs-e2e-gate.log | tail -n 1)\" -ge \"$min\" && ! grep -Eq '^ *[0-9]+ (failed|flaky|skipped|did not run)' .tmp/tobs-e2e-gate.log",
+          "timeout_s": 3000
+        },
+        "test \"$(grep '^## ' docs/BUILD_REPORT.md | tail -n 1)\" = '## Final build, track TOBS' && for w in 'TOBS04' 'stack frames' 'VERCEL_GIT_COMMIT_SHA' 'Not verified' 'Left to the chain session' 'pnpm test:e2e' 'pnpm test:live sentry'; do awk '/^## Final build, track TOBS$/{s=1;print;next} s&&/^## /{exit} s' docs/BUILD_REPORT.md | tr '\\n' ' ' | tr -s ' ' | grep -qF -e \"$w\" || { echo \"docs/BUILD_REPORT.md: section Final build, track TOBS misses $w\"; exit 1; }; done",
+        "SENTRY_DSN= pnpm test:live sentry"
+      ],
+      "protect": [
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        ".github",
+        "packages",
+        "apps",
+        "tools",
+        "e2e",
+        "templates",
+        "docs/security",
+        "docs/acceptance",
+        "docs/HUMAN_TODO.md",
+        "docs/ARCHITECTURE.md",
+        "docs/RUNBOOK.md",
+        "docs/HOWTO.md",
+        ".env.example",
+        "THIRD_PARTY.md"
+      ],
+      "review": null
+    },
+    {
+      "id": "TOBS05",
+      "title": "Documents: what Sentry receives (runbook, architecture, the owner's check)",
+      "milestone": "M2",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Added lines whose content the brief gives almost word for word, with the code protected and every addition proved by a search, so sonnet at medium; an opus review at medium reads the texts against the code, because the owner reads the runbook to know what reaches Sentry.",
+      "depends_on": [
+        "TOBS01",
+        "TOBS02",
+        "TOBS03"
+      ],
+      "covers": [
+        "QOBS.1",
+        "QOBS.2",
+        "QOBS.3"
+      ],
+      "checks": [
+        "base=$(git log --reverse --format=%H --grep='^autobuild: plan for erp-final-TOBS' | head -1); git diff --numstat ${base:-HEAD} -- docs/ARCHITECTURE.md docs/RUNBOOK.md docs/HUMAN_TODO.md | awk '$2 != 0 { bad = 1 } END { exit bad }'",
+        "for w in 'stack frames' 'oldest' 'in_app' 'VERCEL_GIT_COMMIT_SHA' 'server_name' 'withheld' 'staff worker' 'cron' 'pnpm test:live sentry'; do awk '/^## Where the error reports are$/{s=1;print;next} s&&/^## /{exit} s' docs/RUNBOOK.md | tr '\\n' ' ' | tr -s ' ' | grep -qF -e \"$w\" || { echo \"docs/RUNBOOK.md: section Where the error reports are misses $w\"; exit 1; }; done",
+        "grep -Eq '^## [0-9]+\\. Error reports to Sentry \\(track TOBS\\)$' docs/ARCHITECTURE.md && h=$(grep -E '^## [0-9]+\\. Error reports to Sentry \\(track TOBS\\)$' docs/ARCHITECTURE.md) && for w in 'packages/server/src/middleware/report.ts' 'stacktrace' 'reportableError' 'configureJobs' 'VERCEL_GIT_COMMIT_SHA' 'lastAttempt' 'createAdminApp' 'cron'; do awk -v h=\"$h\" '$0==h{s=1;next} s&&/^## /{exit} s' docs/ARCHITECTURE.md | tr '\\n' ' ' | tr -s ' ' | grep -qF -e \"$w\" || { echo \"docs/ARCHITECTURE.md: the TOBS section misses $w\"; exit 1; }; done",
+        "awk '/^9\\.3 /{s=1} s&&/^9\\.4 /{exit} s' docs/HUMAN_TODO.md | tr '\\n' ' ' | grep -q '(from TOBS).*pnpm test:live sentry' ",
+        "node tools/checks/runbook.mjs"
+      ],
+      "protect": [
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        ".github",
+        "packages",
+        "apps",
+        "tools",
+        "e2e",
+        "templates",
+        "docs/security",
+        "docs/acceptance",
+        "docs/BUILD_REPORT.md",
+        ".env.example",
+        "THIRD_PARTY.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      }
+    }
+  ]
+}
