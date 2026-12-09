@@ -15,7 +15,12 @@ export { processOutbox } from './outbox.ts';
 export { type AuthDb, authDb, pingDb, platformApi } from './platform-api.ts';
 export { resolveTenant } from './resolve-tenant.ts';
 export { assertSafeDbRole } from './role-safety.ts';
-export { getTenantDb, purgeTenantData, setTransactionLimitMs } from './tenant-db.ts';
+export {
+  currentTenantStorage,
+  getTenantDb,
+  purgeTenantData,
+  setTransactionLimitMs,
+} from './tenant-db.ts';
 export {
   commitChange,
   failEvent,

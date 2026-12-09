@@ -19,11 +19,25 @@ export interface SqlRunner {
 
 // ---------- tenant context (tenancy.md §4) ----------
 
+/**
+ * Where a tenant's records live (design part-02 2.15): `legacy` the old table, `copying` the old
+ * table while the online step copies it (changed ids are noted), `split` the new table.
+ */
+export type RecordStorage = 'legacy' | 'copying' | 'split';
+/** The storage state a tenant transaction read in its prologue (§4.1). */
+export interface TenantStorage {
+  readonly records: RecordStorage;
+}
+
 export interface TenantReadTx extends SqlRunner {
   readonly tenantId: string;
+  /** The tenant's storage state, read once at the start of the transaction. */
+  readonly storage: TenantStorage;
 }
 export interface TenantWriteTx extends SqlRunner {
   readonly tenantId: string;
+  /** The tenant's storage state, read after the shared lock of a write (§4.1). */
+  readonly storage: TenantStorage;
 }
 export interface TenantDb {
   readonly tenantId: string;

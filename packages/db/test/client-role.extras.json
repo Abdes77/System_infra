@@ -16,5 +16,9 @@
   "SELECT, INSERT, UPDATE, DELETE on tenant.record_index_fields",
   "USAGE on schema jobs",
   "INSERT on jobs.due",
-  "SELECT, INSERT, UPDATE, DELETE on tenant.jobs_done"
+  "SELECT, INSERT, UPDATE, DELETE on tenant.jobs_done",
+  "USAGE on schema storage",
+  "SELECT on storage.defaults",
+  "SELECT on tenant.storage_state",
+  "INSERT on tenant.records_copy_dirty"
 ]

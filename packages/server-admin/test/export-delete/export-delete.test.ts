@@ -30,8 +30,8 @@ interface Tenant {
   ids: string[];
 }
 
-/** The derived index tables: the archive leaves them out. */
-const DERIVED = ['record_index', 'record_index_fields'];
+/** The derived index tables and the copy bookkeeping of the split: the archive leaves them out. */
+const DERIVED = ['record_index', 'record_index_fields', 'records_copy_dirty'];
 
 const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 

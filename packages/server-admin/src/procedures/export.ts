@@ -1,8 +1,9 @@
 // `tenants.export` (docs/ARCHITECTURE.md section 13): everything one tenant has, as a `.tar.gz`
 // stream. The archive holds one JSON-lines file per table of schema `tenant` (the list comes from
-// the catalog, so a table added later is included at once, except the derived index tables of
-// `DERIVED_TABLES`: they are rebuilt from the records by the fill, so an archive holds none of
-// their rows), the tenant's platform rows, its
+// the catalog, so a table added later is included at once, except the tables of `DERIVED_TABLES`:
+// the index tables are rebuilt from the records by the fill and the copy bookkeeping of the split
+// table is no tenant content, so an archive holds none of their rows), the tenant's platform
+// rows, its
 // sign-in rows (read through `../auth/tenant-data.ts`), every file as an entry of its own, and
 // `manifest.json` with the row count of each table. It is the one staff procedure that returns
 // record data, so it is audited.
@@ -94,7 +95,13 @@ const jsonLines = (rows: Row[]): Buffer =>
 const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 
 /** Tables derived from the records and rebuilt by the fill; the archive leaves both out together. */
-export const DERIVED_TABLES: readonly string[] = ['record_index', 'record_index_fields'];
+export const DERIVED_TABLES: readonly string[] = [
+  'record_index',
+  'record_index_fields',
+  // Bookkeeping of the move to the split table (design part-02 2.15), not tenant content; the
+  // admin role may not read it.
+  'records_copy_dirty',
+];
 
 /** The tenant's own tables, from the catalog: name, primary key columns, columns to write as text. */
 async function catalogTables(

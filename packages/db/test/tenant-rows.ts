@@ -116,4 +116,16 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   jobs_done: (tenantId) => ({
     row: { tenant_id: tenantId, outbox_id: newId(), job: 'test.job' },
   }),
+  // Never the key `records`: a test tenant may have that row already (design part-02 2.15).
+  storage_state: (tenantId) => ({
+    row: { tenant_id: tenantId, key: `k1.${newId()}`, value: 'test' },
+  }),
+  // `seq` is part of the key, so the row names it; far above what the identity hands out.
+  records_copy_dirty: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      seq: 1_000_000_000_000 + Math.floor(Math.random() * 1_000_000_000_000),
+      id: newId(),
+    },
+  }),
 };
