@@ -26,7 +26,7 @@ import {
   type SchemaView,
   type Values,
 } from '../contract.ts';
-import { fieldSql } from '../sql/field-sql.ts';
+import { fieldSql, hasLongText } from '../sql/field-sql.ts';
 import { compileCondition, type RowCondition } from './condition.ts';
 
 /** What every query of one store works with. */
@@ -105,7 +105,11 @@ function storedJson(f: FieldSql): string {
 
 /** The custom values of a row as one jsonb object keyed by field id (§1.4, §1.5). */
 function valuesSql(type: RecordTypeDef): string {
-  if (type.storage === 'json') return 'r.data';
+  if (type.storage === 'json') {
+    // In the split layout a long-text value is in `data_long` (a key there wins over one still in
+    // `data`); a type the caller sees without a long-text field names no `data_long` (2.20).
+    return splitLayout() && hasLongText(type) ? '(r.data || r.data_long)' : 'r.data';
+  }
   const parts = ['r.extra'];
   for (const field of type.fields) {
     if (!field.column) continue;
@@ -118,7 +122,10 @@ function valuesSql(type: RecordTypeDef): string {
   return parts.join(' || ');
 }
 
-/** The select list of a `RecordRow` over the row alias `r`. */
+/**
+ * The select list of a `RecordRow` over the row alias `r`. A read passes the type as the caller
+ * sees it (`ReadAccess.visible`), a write the whole type.
+ */
 export function rowColumns(type: RecordTypeDef): string {
   return [
     'r.id::text as id',
@@ -208,6 +215,8 @@ export interface ReadAccess {
   resolve: FieldResolver;
   /** SQL conditions over `r` for the rows the caller may read (§3.2); pushes their parameters. */
   conditions(params: unknown[]): string[];
+  /** The type as the caller sees it, without the fields hidden from them: what `rowColumns` takes. */
+  visible: RecordTypeDef;
   /** The values the caller may see: fields of the type that are not hidden (§3.4). */
   values(values: Values): Values;
 }
@@ -238,6 +247,7 @@ export function readAccessOrNull(ctx: StoreContext, type: RecordTypeDef): ReadAc
 
   const shown = new Set([...fieldIds].filter((id) => !hidden.has(id)));
   return {
+    visible,
     resolve: (ref) => fieldSql(visible, ref),
     conditions: (params) => (condition ? [condition(params)] : []),
     values: (values) => Object.fromEntries(Object.entries(values).filter(([id]) => shown.has(id))),
@@ -268,7 +278,7 @@ export async function get(
       'r.deleted_at is null',
       ...access.conditions(params),
     ];
-    const text = `select ${rowColumns(type)} from ${tableOf(type)} r where ${where.join(' and ')}`;
+    const text = `select ${rowColumns(access.visible)} from ${tableOf(type)} r where ${where.join(' and ')}`;
     return { text, params };
   });
   return raw ? toRow(type, raw, access) : null;
@@ -299,7 +309,7 @@ export async function getMany(
       'r.deleted_at is null',
       ...access.conditions(params),
     ];
-    const text = `select ${rowColumns(type)} from ${tableOf(type)} r where ${where.join(' and ')}`;
+    const text = `select ${rowColumns(access.visible)} from ${tableOf(type)} r where ${where.join(' and ')}`;
     return { text, params };
   });
   const byId = new Map(raw.map((r) => [r.id, r]));

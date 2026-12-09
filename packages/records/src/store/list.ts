@@ -296,7 +296,7 @@ export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult>
     const parts = listParts(ctx, q, type, access);
     const { params, where, atoms } = parts;
     const table = tableOf(type);
-    const columns = rowColumns(type);
+    const columns = rowColumns(access.visible);
     const order = [...atoms.map((a) => `${a.sql} ${a.dir} nulls last`), 'r.id asc'].join(', ');
     params.push(limit + 1);
     const limitRef = `$${params.length}`;
