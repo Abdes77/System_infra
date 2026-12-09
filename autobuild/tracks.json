@@ -857,7 +857,7 @@
    "groups": "F17",
    "needs": [],
    "steps_estimate": 12,
-   "state": "ready",
+   "state": "merged",
    "branch": "claude/final-build-t13a",
    "session": "session_016VpDmmd4Qbg34NjQkarVNS",
    "pr": 27,
