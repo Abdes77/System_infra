@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-09T12:38:42Z",
   "runner": "016VpDmjwhXNonvXSR6Pa7Tr",
   "lean": true,
@@ -70,7 +70,8 @@
     "T15XS04a": {
       "status": "todo",
       "attempts": 0,
-      "rescue_child": true
+      "rescue_child": true,
+      "corrected": 1
     },
     "T15XS04b": {
       "status": "todo",
@@ -96,11 +97,12 @@
   "watchdog": "trig_01MJHjf2KPjCv6EwbhVPW9jH",
   "runner_started_at": "2026-12-09T12:38:51Z",
   "last_failure": {
-    "id": "T15XS04",
+    "id": "T15XS04a",
     "phase": "build",
-    "attempt": 2,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T15XS04.md) says:\nBlocked by a frozen check, not by the writer. `toUbl` is complete: both golden files come out byte\nfor byte, and every plan check, typecheck, lint and the whole unit suite pass. `pnpm verify` still\nfails at `pnpm check` on `tools/checks/no-crm-code.mjs`. `tools/**` is under \"Do not change\", so I\ncannot fix the check in this step.\n\nWhat is wrong:\n- `tools/checks/no-crm-code.mjs` fails a source file under `packages/*/src` when the word\n  `contact` (case-insensitive, word-bounded) appears in any string literal. The check is there to\n  keep CRM vocabulary in `templates/crm`.\n- The golden file `packages/einvoice/test/golden/domestic-se.xml` (frozen, lines 54 to 56) holds\n  the UBL 2.1 aggregate `<cac:Contact><cbc:ElectronicMail>` for the buyer's e-mail (BT-58). This\n  is the Peppol BIS path for BT-43/BT-58 (`cac:Party/cac:Contact/cbc:ElectronicMail`; T15XS03\n  `Peppol pages:`), and the plan's own order check lists `Contact` inside `Party`. So the writer\n  has to emit the element name `cac:Contact`.\n- The check reports: `packages/einvoice/src/ubl.ts:117: the word \"Contact\" in a string`. This is\n  a false positive: a fixed UBL schema element name, not CRM code.\n- The only ways to pass wit",
-    "log": null,
-    "at": "2026-12-09T14:32:33Z"
-  }
+    "attempt": 1,
+    "summary": "\"pnpm verify\" exited with code 1 (twice in a row). Last output:\n…, replaying logs 6eab17cd6854e9c2\n@erp/builder:typecheck: \n@erp/builder:typecheck: > @erp/builder@0.0.0 typecheck /home/user/System_infra/packages/builder\n@erp/builder:typecheck: > tsc --noEmit\n@erp/builder:typecheck: \n@erp/client:typecheck: cache hit, replaying logs bc505428855fa66e\n@erp/admin:typecheck: cache hit, replaying logs a7ddb03d88b76c98\n@erp/client:typecheck: \n@erp/client:typecheck: > @erp/client@0.0.0 typecheck /home/user/System_infra/apps/client\n@erp/client:typecheck: > tsc --noEmit\n@erp/client:typecheck: \n@erp/admin:typecheck: \n@erp/admin:typecheck: > @erp/admin@0.0.0 typecheck /home/user/System_infra/apps/admin\n@erp/admin:typecheck: > tsc --noEmit\n@erp/admin:typecheck: \n@erp/einvoice:typecheck: \n@erp/einvoice:typecheck: > @erp/einvoice@0.0.0 typecheck /home/user/System_infra/packages/einvoice\n@erp/einvoice:typecheck: > tsc --noEmit\n@erp/einvoice:typecheck: \n@erp/einvoice:typecheck: test/golden.test.ts(9,10): error TS2305: Module '\"../src/index.ts\"' has no exported member 'toUbl'.\n@erp/einvoice:typecheck:  ELIFECYCLE  Command failed with exit code 1.\n@erp/einvoice#typecheck:  ERROR  command (/home/user/System_infra/packages/einvoice) /opt/node22/bin/pnpm run typecheck exited (1)\n\n Tasks:    24 successful, 25 total\nCached:    24 cached, 25 total\n  Time:    501ms \nFailed:    @erp/einvoice#typecheck\n\n ERROR  run failed: command  exited (1)\n ELIFECYCLE  Command failed with exit code 1.\nverify: FAILED at \"pnpm typecheck\"\n ELIFECYCLE  Command failed with exit code 1.",
+    "log": "autobuild/logs/T15XS04a.build.1.log",
+    "at": "2026-12-09T14:34:32Z"
+  },
+  "reason": "T15XS04a cannot pass pnpm verify (tree red until T15XS04b adds toUbl); needs skip_verify, plan cannot be changed while the step is issued"
 }

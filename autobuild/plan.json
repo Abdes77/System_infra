@@ -413,7 +413,7 @@
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Rescue of T15XS04: the CRM-word check rejects the fixed UBL element name the golden file needs; a one-line, folder- and text-exact exception with three selftest fixtures; an opus review at high confirms nothing else got through.",
+      "why": "Rescue of T15XS04: the CRM-word check rejects the fixed UBL element name the golden file needs; a one-line, folder- and text-exact exception with three selftest fixtures; an opus review at high confirms nothing else got through. skip_verify: the tree is red at typecheck until T15XS04b adds toUbl (golden.test.ts of the tests-first step T15XS03), so this step proves itself with check:selftest and its own checks; T15XS04b runs pnpm verify.",
       "depends_on": [
         "T15XS03"
       ],
@@ -539,7 +539,8 @@
       "review": {
         "model": "opus",
         "effort": "high"
-      }
+      },
+      "skip_verify": true
     },
     {
       "id": "T15XS04b",
