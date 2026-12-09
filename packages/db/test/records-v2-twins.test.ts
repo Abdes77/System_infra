@@ -38,8 +38,9 @@ const INDEXES = `
    where n.nspname = 'tenant' and c.relname = $1 and not i.indisprimary order by ic.relname`;
 
 // `CREATE [UNIQUE] INDEX name ON [ONLY] tenant.table USING btree (...) WHERE ...`: the part that
-// says which columns, collations and rows the index holds.
-const shape = (def: string): string => def.slice(def.indexOf(' USING '));
+// says which columns, collations and rows the index holds, and before it whether it is unique.
+const shape = (def: string): string =>
+  (def.startsWith('CREATE UNIQUE INDEX ') ? 'UNIQUE' : '') + def.slice(def.indexOf(' USING '));
 const owner = (def: string): string => def.replace('owner_id)', 'owner_id, id)');
 
 describe.each(tenantDatabases())('split record tables in tenant database $id', ({ target }) => {

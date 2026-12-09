@@ -151,10 +151,17 @@ describe.each(DBS)('schema tenant_part in tenant database $id', ({ target }) => 
                            'TRIGGER']) p
         where n.nspname = 'tenant_part' and c.relkind in ('r', 'p')
           and r.rolname in ('erp_client', 'erp_admin', 'erp_dispatch')
-          and has_table_privilege(r.oid, c.oid, p)`,
+          and has_table_privilege(r.oid, c.oid, p)
+       union all
+       select r.rolname::text, 'a column of ' || c.relname::text
+         from pg_roles r, pg_class c join pg_namespace n on n.oid = c.relnamespace
+        where n.nspname = 'tenant_part' and c.relkind in ('r', 'p')
+          and r.rolname in ('erp_client', 'erp_admin', 'erp_dispatch')
+          and has_any_column_privilege(r.oid, c.oid, 'SELECT, INSERT, UPDATE, REFERENCES')`,
     );
     expect(held).toEqual([]);
-    // Through the ACLs themselves: only the owner appears (PUBLIC is grantee 0).
+    // Through the ACLs themselves, those of single columns too: only the owner appears (PUBLIC is
+    // grantee 0).
     const acls = await catalog<{ grantee: string; what: string }>(
       `select coalesce(nullif(a.grantee, 0)::regrole::text, 'PUBLIC') as grantee,
               'schema ' || a.privilege_type as what
@@ -164,6 +171,12 @@ describe.each(DBS)('schema tenant_part in tenant database $id', ({ target }) => 
        select coalesce(nullif(a.grantee, 0)::regrole::text, 'PUBLIC'), c.relname::text
          from pg_class c join pg_namespace n on n.oid = c.relnamespace,
               aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a
+        where n.nspname = 'tenant_part'
+       union all
+       select coalesce(nullif(a.grantee, 0)::regrole::text, 'PUBLIC'),
+              c.relname::text || '.' || t.attname::text
+         from pg_attribute t join pg_class c on c.oid = t.attrelid
+         join pg_namespace n on n.oid = c.relnamespace, aclexplode(t.attacl) a
         where n.nspname = 'tenant_part'
        union all
        select coalesce(nullif(a.grantee, 0)::regrole::text, 'PUBLIC'), 'default ' || d.defaclobjtype::text
@@ -180,11 +193,11 @@ describe.each(DBS)('schema tenant_part in tenant database $id', ({ target }) => 
   });
 
   it.each(['client', 'admin', 'dispatch'] as const)(
-    'refuses %s with 42501 when it reads a part directly',
+    'refuses %s with 42501 when it reads a part directly, every part of both tables',
     async (role) => {
       const tenantId = newId();
       for (const parent of PARENTS) {
-        for (const n of [0, 17, 31]) {
+        for (const n of range(32)) {
           const text = `select count(*)::int as n from tenant_part.${parent}_p${pad(n)}`;
           const code = await inTenant(role, target, tenantId, (c) => countOrCode(c, text));
           expect(code, `${role} ${parent}_p${pad(n)}`).toBe(DENIED);
