@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is "met with exception" (the sign-in library's own tables, see below); the owner must
   confirm that exception first in `docs/HUMAN_TODO.md`.
-- Security: 16 findings, 12 closed by a test, 2 accepted, 2 open (F-01, F-02).
+- Security: 18 findings, 13 closed by a test, 2 accepted, 3 open (F-01, F-02, F-18).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -300,6 +300,8 @@ From `docs/security/findings.json`. Two are open, F-01 (high) and F-02: the owne
 | F-14 | low | `/api/files/:id` serves every stored file without a session | closed by S090 (`F-14-logo-only.test.ts`) |
 | F-15 | low | The preview tenant parameter depends on `APP_ENV` alone | closed by S090 (`F-15-preview-vercel-env.test.ts`) |
 | F-16 | low | The url field's refusal of `javascript:` links is untested | closed by S090 (`packages/blocks/test/security/F-16-url-field.test.tsx`) |
+| F-17 | high | A caller's temporary type ran inside SECURITY DEFINER functions as the owner | closed by TSEC1S04 (`packages/server/test/isolation/definer-temp-types.test.ts`) |
+| F-18 | low | PUBLIC keeps TEMP on a database the migrator does not own, and gets it back after a restore | open: second lock only: definer functions no longer run a caller's temporary type (F-17); the owner revokes it by hand (docs/HUMAN_TODO.md item 3.1) |
 
 ## Skipped live checks
 

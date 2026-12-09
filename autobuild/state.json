@@ -4,7 +4,16 @@
   "started_at": "2026-12-08T20:12:34Z",
   "runner": "016VpDmjqRzVuCS5iFbCHxwp",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TSEC1S06",
+    "phase": "review",
+    "attempt": 1,
+    "base": "8b86a741b7f10f2826748ec6466089e8f90ca545",
+    "issued": false,
+    "issued_at": "2026-12-09T00:18:12Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TSEC1S01": {
       "status": "done",
@@ -52,7 +61,7 @@
     },
     "TSEC1S06": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TSEC1S07": {
       "status": "todo",
