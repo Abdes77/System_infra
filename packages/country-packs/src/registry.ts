@@ -56,6 +56,19 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
+/**
+ * The `id` of an input when it is a string, else `null`. Reading it may throw (a proxy trap or a
+ * getter, which `validatePack` answers as `not_plain_data`): that input has no id either.
+ */
+function idOf(input: unknown): string | null {
+  try {
+    const id = typeof input === 'object' && input !== null ? (input as PackData).id : undefined;
+    return typeof id === 'string' ? id : null;
+  } catch {
+    return null;
+  }
+}
+
 function regimeOf(pack: PackData): string | null {
   const tax = pack.tax as { regime?: unknown } | undefined;
   return typeof tax?.regime === 'string' ? tax.regime : null;
@@ -145,11 +158,8 @@ export function createRegistry(packs: readonly unknown[]): PackRegistry {
   const stage1: RegistryIssue[] = [];
   const copies: PackData[] = [];
   for (const input of packs) {
-    const packId =
-      typeof input === 'object' && input !== null && typeof (input as PackData).id === 'string'
-        ? ((input as PackData).id as string)
-        : null;
     let issues = validatePack(input);
+    const packId = idOf(input);
     if (issues.length === 0) {
       try {
         const copy = structuredClone(input) as PackData;

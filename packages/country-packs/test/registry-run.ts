@@ -402,6 +402,17 @@ export function registerRegistryTests(windowType: 'object' | 'undefined'): void 
       expect(refusal([proxy])).toEqual([issue('us', '', 'not_plain_data')]);
     });
 
+    it('refuses an input whose id cannot be read with its issues, not a TypeError', () => {
+      expect(typeof window).toBe(windowType);
+      const throwing = new Proxy(us(), {
+        get() {
+          throw new Error('trap');
+        },
+      });
+      // validatePack reads property descriptors, not the trap; copying the input runs the trap.
+      expect(refusal([throwing, eu()])).toEqual([issue(null, '', 'not_plain_data')]);
+    });
+
     it('refuses an extends entry naming no pack: layer_unknown', () => {
       expect(typeof window).toBe(windowType);
       expect(refusal([seWith(['eu', 'xx']), eu()])).toEqual([
