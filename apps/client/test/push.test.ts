@@ -215,6 +215,43 @@ describe('enablePush', () => {
     expect(device.subscription).toBeNull();
   });
 
+  it('drops a subscription made with another key and subscribes again, once', async () => {
+    const old = makeSubscription();
+    device.subscription = old;
+    const registration = await navigator.serviceWorker.ready;
+    fake.calls.length = 0;
+    vi.mocked(registration.pushManager.subscribe).mockImplementationOnce(async () => {
+      fake.calls.push('subscribe');
+      throw new DOMException('another applicationServerKey', 'InvalidStateError');
+    });
+    await expect(enablePush(PUBLIC_KEY, TEXT, deps)).resolves.toBe('on');
+    expect(fake.calls).toEqual([
+      'permission',
+      'ready',
+      'update',
+      'message',
+      'subscribe',
+      'getSubscription',
+      'browser.unsubscribe',
+      'subscribe',
+      'api.subscribe',
+    ]);
+    expect(old.unsubscribe).toHaveBeenCalledOnce();
+    expect(fake.subscribe).toHaveBeenCalledOnce();
+  });
+
+  it('fails without retrying when subscribe is refused and no subscription exists', async () => {
+    const registration = await navigator.serviceWorker.ready;
+    fake.calls.length = 0;
+    vi.mocked(registration.pushManager.subscribe).mockImplementation(async () => {
+      fake.calls.push('subscribe');
+      throw new DOMException('push service unreachable', 'AbortError');
+    });
+    await expect(enablePush(PUBLIC_KEY, TEXT, deps)).resolves.toBe('failed');
+    expect(fake.calls.slice(-2)).toEqual(['subscribe', 'getSubscription']);
+    expect(fake.subscribe).not.toHaveBeenCalled();
+  });
+
   it('answers unsupported without asking anything when push is missing', async () => {
     Reflect.deleteProperty(globalThis, 'PushManager');
     Reflect.deleteProperty(window, 'PushManager');
