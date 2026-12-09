@@ -132,6 +132,15 @@ export function TenantShell() {
                 },
               ]
             : []),
+          ...(me.data.features.includes('email.domains') && me.data.grants.customize === true
+            ? [
+                {
+                  key: 'email',
+                  label: t('shell:email.menu'),
+                  onSelect: () => router.navigate({ to: '/settings/email' }),
+                },
+              ]
+            : []),
           {
             key: 'sign-out',
             label: t('auth:signOut'),
