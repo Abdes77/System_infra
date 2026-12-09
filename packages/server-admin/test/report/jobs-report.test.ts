@@ -47,12 +47,16 @@ describe('registerStaffJobs: the reporter of final job failures', () => {
   it('reports the final failure once, with frames and without the error text or the tenant', async () => {
     resetReportThrottle();
     const planted = `Planted${unique()}`;
-    const bodies: { url: string; body: string }[] = [];
+    const bodies: { url: string; method: string; body: string }[] = [];
     vi.stubEnv('SENTRY_DSN', 'https://k@sentry.test/1');
     vi.stubGlobal(
       'fetch',
-      vi.fn(async (url: unknown, init?: { body?: unknown }) => {
-        bodies.push({ url: String(url), body: String(init?.body ?? '') });
+      vi.fn(async (url: unknown, init?: { method?: unknown; body?: unknown }) => {
+        bodies.push({
+          url: String(url),
+          method: String(init?.method ?? 'GET'),
+          body: String(init?.body ?? ''),
+        });
         return new Response('{}', { status: 200 });
       }),
     );
@@ -63,7 +67,8 @@ describe('registerStaffJobs: the reporter of final job failures', () => {
       queue: 'staff',
       feature: 'admin.core',
       async handler(ctx) {
-        await plantedFailure(ctx.event?.id ?? planted, planted);
+        // The error names the tenant and a planted value of it.
+        await plantedFailure(ctx.tenantId, planted);
       },
     });
     // A staff job is queued as the admin role only.
@@ -91,6 +96,7 @@ describe('registerStaffJobs: the reporter of final job failures', () => {
     await new Promise((r) => setTimeout(r, 200));
     expect(bodies).toHaveLength(1);
     expect(bodies[0]?.url).toBe(URL_SENT);
+    expect(bodies[0]?.method).toBe('POST');
     const lines = (bodies[0]?.body ?? '').split('\n');
     const event = JSON.parse(lines[2] ?? '{}') as {
       exception: {
@@ -109,8 +115,8 @@ describe('registerStaffJobs: the reporter of final job failures', () => {
 });
 
 /** Named, so that its frame is found in the report. */
-async function plantedFailure(eventId: string, planted: string): Promise<never> {
-  throw Object.assign(new Error(`tenant ${eventId} holds ${planted}`), {
+async function plantedFailure(tenantId: string, planted: string): Promise<never> {
+  throw Object.assign(new Error(`tenant ${tenantId} holds ${planted}`), {
     name: 'PlantedError',
     detail: planted,
   });
