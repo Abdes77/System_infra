@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-09T12:38:42Z",
   "runner": "016VpDmjwhXNonvXSR6Pa7Tr",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T15XS04a",
+    "phase": "review",
+    "attempt": 1,
+    "base": "e63841902808a63acf8471a3aceb50a1f2895598",
+    "issued": false,
+    "issued_at": "2026-12-09T16:12:25Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T15XS01": {
       "status": "done",
@@ -69,7 +78,7 @@
     },
     "T15XS04a": {
       "status": "todo",
-      "attempts": 0,
+      "attempts": 1,
       "rescue_child": true,
       "corrected": 1
     },
@@ -103,6 +112,5 @@
     "summary": "\"pnpm verify\" exited with code 1 (twice in a row). Last output:\n…, replaying logs 6eab17cd6854e9c2\n@erp/builder:typecheck: \n@erp/builder:typecheck: > @erp/builder@0.0.0 typecheck /home/user/System_infra/packages/builder\n@erp/builder:typecheck: > tsc --noEmit\n@erp/builder:typecheck: \n@erp/client:typecheck: cache hit, replaying logs bc505428855fa66e\n@erp/admin:typecheck: cache hit, replaying logs a7ddb03d88b76c98\n@erp/client:typecheck: \n@erp/client:typecheck: > @erp/client@0.0.0 typecheck /home/user/System_infra/apps/client\n@erp/client:typecheck: > tsc --noEmit\n@erp/client:typecheck: \n@erp/admin:typecheck: \n@erp/admin:typecheck: > @erp/admin@0.0.0 typecheck /home/user/System_infra/apps/admin\n@erp/admin:typecheck: > tsc --noEmit\n@erp/admin:typecheck: \n@erp/einvoice:typecheck: \n@erp/einvoice:typecheck: > @erp/einvoice@0.0.0 typecheck /home/user/System_infra/packages/einvoice\n@erp/einvoice:typecheck: > tsc --noEmit\n@erp/einvoice:typecheck: \n@erp/einvoice:typecheck: test/golden.test.ts(9,10): error TS2305: Module '\"../src/index.ts\"' has no exported member 'toUbl'.\n@erp/einvoice:typecheck:  ELIFECYCLE  Command failed with exit code 1.\n@erp/einvoice#typecheck:  ERROR  command (/home/user/System_infra/packages/einvoice) /opt/node22/bin/pnpm run typecheck exited (1)\n\n Tasks:    24 successful, 25 total\nCached:    24 cached, 25 total\n  Time:    501ms \nFailed:    @erp/einvoice#typecheck\n\n ERROR  run failed: command  exited (1)\n ELIFECYCLE  Command failed with exit code 1.\nverify: FAILED at \"pnpm typecheck\"\n ELIFECYCLE  Command failed with exit code 1.",
     "log": "autobuild/logs/T15XS04a.build.1.log",
     "at": "2026-12-09T14:34:32Z"
-  },
-  "reason": "T15XS04a cannot pass pnpm verify (tree red until T15XS04b adds toUbl); needs skip_verify, plan cannot be changed while the step is issued"
+  }
 }
