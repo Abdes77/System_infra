@@ -28,28 +28,36 @@ export function PausedBanner({ paused }: { paused: EmailSettings['paused'] }) {
   );
 }
 
-function AddressForm({ settings }: { settings: EmailSettings }) {
-  const { t } = useTranslation('email');
+type AddressInput = Parameters<typeof api.emailSettings.set>[0];
+
+type SaveMutation = ReturnType<typeof useSaveAddresses>;
+
+/**
+ * The save of the addresses. It lives in the tab, not in the form: a save (or a `stale_version`
+ * refusal) reloads the settings and the form restarts from the new version, and its outcome, the
+ * "saved" notice or the refusal, must still be shown after that.
+ */
+function useSaveAddresses() {
   const client = useQueryClient();
-  const [replyTo, setReplyTo] = useState(settings.replyTo ?? '');
-  const [alertEmail, setAlertEmail] = useState(settings.alertEmail ?? '');
-  const [saved, setSaved] = useState(false);
-  const save = useMutation({
-    mutationFn: () =>
-      api.emailSettings.set({
-        replyTo: replyTo.trim() === '' ? null : replyTo.trim(),
-        alertEmail: alertEmail.trim() === '' ? null : alertEmail.trim(),
-        expectedVersion: settings.version,
-      }),
-    onSuccess: () => setSaved(true),
+  return useMutation({
+    mutationFn: (input: AddressInput) => api.emailSettings.set(input),
     // Someone else changed the settings: read them again (the form restarts from the new version).
     onSettled: (_r, error) =>
       isStale(error) || !error ? client.invalidateQueries({ queryKey: SETTINGS_KEY }) : undefined,
   });
+}
+
+function AddressForm({ settings, save }: { settings: EmailSettings; save: SaveMutation }) {
+  const { t } = useTranslation('email');
+  const [replyTo, setReplyTo] = useState(settings.replyTo ?? '');
+  const [alertEmail, setAlertEmail] = useState(settings.alertEmail ?? '');
   function submit(event: FormEvent) {
     event.preventDefault();
-    setSaved(false);
-    save.mutate();
+    save.mutate({
+      replyTo: replyTo.trim() === '' ? null : replyTo.trim(),
+      alertEmail: alertEmail.trim() === '' ? null : alertEmail.trim(),
+      expectedVersion: settings.version,
+    });
   }
   return (
     <form onSubmit={submit} className="flex flex-col gap-3" aria-label={t('settings.addresses')}>
@@ -89,8 +97,8 @@ function AddressForm({ settings }: { settings: EmailSettings }) {
         <Button type="submit" disabled={save.isPending}>
           {t('save')}
         </Button>
-        {saved ? (
-          <p role="status" className="text-sm">
+        {save.isSuccess ? (
+          <p role="status" className="text-sm" data-slot="settings-saved">
             {t('settings.saved')}
           </p>
         ) : null}
@@ -102,6 +110,7 @@ function AddressForm({ settings }: { settings: EmailSettings }) {
 export function SettingsTab() {
   const { t } = useTranslation('email');
   const query = useQuery({ queryKey: SETTINGS_KEY, queryFn: () => api.emailSettings.get() });
+  const save = useSaveAddresses();
   const test = useMutation({ mutationFn: () => api.emailSettings.sendTest({}) });
   const s = query.data;
   return (
@@ -113,7 +122,7 @@ export function SettingsTab() {
       {s ? (
         <>
           <PausedBanner paused={s.paused} />
-          <AddressForm key={s.version} settings={s} />
+          <AddressForm key={s.version} settings={s} save={save} />
           <section className="flex flex-col gap-2" aria-labelledby="email-usage-title">
             <h2 id="email-usage-title" className="text-lg font-medium">
               {t('settings.usageHeading')}

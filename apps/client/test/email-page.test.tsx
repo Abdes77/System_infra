@@ -12,7 +12,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EmailPage } from '../src/views/settings/email';
 import { problemOf } from '../src/views/settings/email/common';
 import { DmarcAdvice, DomainsTab, RecordsTable } from '../src/views/settings/email/domains';
+import { LogTab } from '../src/views/settings/email/log';
 import { SettingsTab } from '../src/views/settings/email/settings';
+import { SuppressionsTab } from '../src/views/settings/email/suppressions';
 
 const stub = vi.hoisted(() => ({
   me: {
@@ -20,6 +22,10 @@ const stub = vi.hoisted(() => ({
     grants: { customize: true } as Record<string, boolean>,
   },
   settings: vi.fn(),
+  settingsSet: vi.fn(),
+  logList: vi.fn(),
+  suppCheck: vi.fn(),
+  suppRemove: vi.fn(),
   domainsList: vi.fn(),
   domainsAdd: vi.fn(),
 }));
@@ -30,7 +36,7 @@ vi.mock('../src/api', async () => {
     errorCode: (e: unknown) => (e as { code?: string } | null)?.code,
     meQuery: () => queryOptions({ queryKey: ['me'], queryFn: async () => stub.me }),
     api: {
-      emailSettings: { get: stub.settings, set: vi.fn(), sendTest: vi.fn() },
+      emailSettings: { get: stub.settings, set: stub.settingsSet, sendTest: vi.fn() },
       emailDomains: {
         list: stub.domainsList,
         add: stub.domainsAdd,
@@ -38,8 +44,8 @@ vi.mock('../src/api', async () => {
         remove: vi.fn(),
       },
       emailSenders: { list: vi.fn(async () => ({ items: [] })) },
-      emailLog: { list: vi.fn(async () => ({ items: [], nextCursor: null })) },
-      emailSuppressions: { check: vi.fn(), remove: vi.fn() },
+      emailLog: { list: stub.logList },
+      emailSuppressions: { check: stub.suppCheck, remove: stub.suppRemove },
     },
   };
 });
@@ -76,6 +82,11 @@ beforeEach(() => {
   stub.domainsList.mockReset();
   stub.domainsAdd.mockReset();
   stub.settings.mockReset();
+  stub.settingsSet.mockReset();
+  stub.logList.mockReset();
+  stub.logList.mockResolvedValue({ items: [], nextCursor: null });
+  stub.suppCheck.mockReset();
+  stub.suppRemove.mockReset();
 });
 
 afterEach(() => {
@@ -258,5 +269,106 @@ describe('the page', () => {
     await render(<EmailPage />);
     expect(host.querySelector('#email-title')).toBeNull();
     expect(stub.domainsList).not.toHaveBeenCalled();
+  });
+});
+
+async function type(selector: string, value: string) {
+  const input = host.querySelector<HTMLInputElement>(selector);
+  expect(input).not.toBeNull();
+  await act(async () => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    setter?.call(input, value);
+    input?.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+describe('saving the addresses (review)', () => {
+  const base = {
+    replyTo: null,
+    alertEmail: null,
+    paused: null,
+    today: { external: 0, limit: 2000 },
+    held30d: 0,
+    limited30d: 0,
+  };
+
+  it('still says "saved" after the settings reload with the new version', async () => {
+    stub.settings.mockResolvedValueOnce({ ...base, version: 0 });
+    stub.settings.mockResolvedValue({ ...base, replyTo: 'help@acme.com', version: 1 });
+    stub.settingsSet.mockResolvedValue({ version: 1 });
+    await render(<SettingsTab />);
+    await type('#email-reply-to', 'help@acme.com');
+    await act(async () => host.querySelector('form')?.requestSubmit());
+    await settle();
+    expect(stub.settingsSet).toHaveBeenCalledWith({
+      replyTo: 'help@acme.com',
+      alertEmail: null,
+      expectedVersion: 0,
+    });
+    expect(stub.settings).toHaveBeenCalledTimes(2);
+    expect(host.querySelector<HTMLInputElement>('#email-reply-to')?.value).toBe('help@acme.com');
+    expect(host.querySelector('[data-slot="settings-saved"]')?.textContent).toBe(
+      'The addresses were saved.',
+    );
+  });
+
+  it('reloads on stale_version and still shows why', async () => {
+    stub.settings.mockResolvedValueOnce({ ...base, version: 0 });
+    stub.settings.mockResolvedValue({ ...base, alertEmail: 'ops@acme.com', version: 4 });
+    stub.settingsSet.mockRejectedValue({ code: 'CONFLICT', data: { reason: 'stale_version' } });
+    await render(<SettingsTab />);
+    await type('#email-reply-to', 'help@acme.com');
+    await act(async () => host.querySelector('form')?.requestSubmit());
+    await settle();
+    expect(stub.settings).toHaveBeenCalledTimes(2);
+    expect(host.querySelector<HTMLInputElement>('#email-alert')?.value).toBe('ops@acme.com');
+    expect(host.querySelector('[data-slot="email-error"]')?.getAttribute('data-problem')).toBe(
+      'stale_version',
+    );
+    expect(host.querySelector('[data-slot="settings-saved"]')).toBeNull();
+  });
+});
+
+describe('the log (review)', () => {
+  it('says it could not load, not that a change was not saved, on a plain failure', async () => {
+    stub.logList.mockRejectedValue(new Error('network'));
+    await render(<LogTab />);
+    expect(text()).toContain('This could not be loaded.');
+    expect(text()).not.toContain('The change was not saved');
+  });
+
+  it('shows the text of a refused cursor', async () => {
+    stub.logList.mockRejectedValue({
+      code: 'VALIDATION',
+      data: { issues: [{ code: 'invalid_cursor', path: ['cursor'] }] },
+    });
+    await render(<LogTab />);
+    expect(host.querySelector('[data-slot="email-error"]')?.getAttribute('data-problem')).toBe(
+      'invalid_cursor',
+    );
+  });
+});
+
+describe('suppressions (review)', () => {
+  it('clears a failed lift when another address is checked', async () => {
+    stub.suppCheck.mockResolvedValue({ suppressed: true, reason: 'bounce', at: null });
+    stub.suppRemove.mockRejectedValue({ code: 'FORBIDDEN' });
+    await render(<SuppressionsTab />);
+    await type('#email-suppression-address', 'a@x.com');
+    await act(async () => host.querySelector('form')?.requestSubmit());
+    await settle();
+    const lift = [...host.querySelectorAll('button')].find(
+      (b) => b.textContent === 'Lift the suppression',
+    );
+    await act(async () => lift?.click());
+    await settle();
+    expect(host.querySelector('[data-slot="email-error"]')?.getAttribute('data-problem')).toBe(
+      'forbidden',
+    );
+    await type('#email-suppression-address', 'b@x.com');
+    await act(async () => host.querySelector('form')?.requestSubmit());
+    await settle();
+    expect(stub.suppCheck).toHaveBeenLastCalledWith({ address: 'b@x.com' });
+    expect(host.querySelector('[data-slot="email-error"]')).toBeNull();
   });
 });

@@ -19,6 +19,8 @@ export function SuppressionsTab() {
     onMutate: () => {
       setChecked(null);
       setLifted(null);
+      // A failed lift of an earlier address is no longer the news.
+      lift.reset();
     },
     onSuccess: (answer, a) => setChecked({ address: a, answer }),
   });

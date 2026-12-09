@@ -20,7 +20,7 @@ import {
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { api } from '../../../api';
-import { ErrorNotice, formatTime, LoadFailed } from './common';
+import { ErrorNotice, formatTime, LoadFailed, problemOf } from './common';
 
 type Filters = Omit<NonNullable<Parameters<typeof api.emailLog.list>[0]>, 'cursor' | 'limit'>;
 
@@ -111,7 +111,14 @@ export function LogTab() {
         <Button type="submit">{t('log.apply')}</Button>
       </form>
 
-      {log.isError ? log.error ? <ErrorNotice error={log.error} /> : <LoadFailed /> : null}
+      {log.isError ? (
+        // A refusal the page has a text for (`invalid_cursor`, ...); any other failure to read.
+        problemOf(log.error) === 'generic' ? (
+          <LoadFailed />
+        ) : (
+          <ErrorNotice error={log.error} />
+        )
+      ) : null}
       {!items && !log.isError ? (
         <p className="text-sm text-muted-foreground">{t('loading')}</p>
       ) : null}
