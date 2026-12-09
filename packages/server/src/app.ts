@@ -9,6 +9,7 @@ import type { RoleCache } from '@erp/permissions/server';
 import type { Router } from '@orpc/server';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
+import { LOCAL_UPLOAD_PATH, MAX_ATTACHMENT_BYTES } from './adapters/object-store.ts';
 import { authRouter, type ClientAuth } from './auth/index.ts';
 import { billingChanges } from './billing/index.ts';
 import { buildCheck } from './middleware/build-check.ts';
@@ -47,6 +48,11 @@ const MAX_BODY_BYTES = 2 * 1024 * 1024;
 /** A CSV import is the one request of up to 5 MB of text (and the JSON around it). */
 const IMPORT_PATH = '/api/rpc/records/importCsv';
 const IMPORT_BODY_BYTES = 12 * 1024 * 1024;
+/** The upload of the local object store takes one attachment (routes/files-local.ts). */
+const isLocalUpload = (method: string, path: string): boolean =>
+  method === 'PUT' &&
+  path.startsWith(LOCAL_UPLOAD_PATH) &&
+  /^[^/]+$/.test(path.slice(LOCAL_UPLOAD_PATH.length));
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 /** Headers every answer of the API carries unless a handler set them (F-07). */
@@ -94,14 +100,17 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
     }
     return next();
   });
-  // No body of more than 2 MB is read (F-09).
+  // No body of more than 2 MB is read (F-09); a CSV import 12 MB, the stand-in upload 25 MB.
   const limited = (maxSize: number) =>
     bodyLimit({ maxSize, onError: (c) => tooLarge(c.get('requestId')) });
   const general = limited(MAX_BODY_BYTES);
   const csvImport = limited(IMPORT_BODY_BYTES);
-  app.use('/api/*', (c, next) =>
-    c.req.path === IMPORT_PATH ? csvImport(c, next) : general(c, next),
-  );
+  const attachment = limited(MAX_ATTACHMENT_BYTES);
+  app.use('/api/*', (c, next) => {
+    if (c.req.path === IMPORT_PATH) return csvImport(c, next);
+    if (isLocalUpload(c.req.method, c.req.path)) return attachment(c, next);
+    return general(c, next);
+  });
   app.onError((error, c) => {
     const requestId = c.get('requestId') ?? newId();
     Promise.resolve(report(error, { requestId })).catch(() => {});

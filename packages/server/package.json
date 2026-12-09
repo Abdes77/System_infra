@@ -17,6 +17,8 @@
   },
   "dependencies": {
     "@ai-sdk/anthropic": "catalog:",
+    "@aws-sdk/client-s3": "catalog:",
+    "@aws-sdk/s3-request-presigner": "catalog:",
     "@better-auth/stripe": "catalog:",
     "@erp/api-contract": "workspace:*",
     "@erp/config": "workspace:*",

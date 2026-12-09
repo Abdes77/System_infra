@@ -39,6 +39,27 @@ export {
   setMockFixtures,
 } from './model.ts';
 export {
+  contentDisposition,
+  createLocalObjectStore,
+  createS3ObjectStore,
+  INLINE_TYPES,
+  type LocalObjectStore,
+  MAX_ATTACHMENT_BYTES,
+  type ObjectRef,
+  type ObjectStat,
+  type ObjectStore,
+  ObjectStoreError,
+  type ObjectStoreErrorCode,
+  objectKey,
+  objectStore,
+  type ReadRangeInput,
+  type SignDownloadInput,
+  type SignedDownload,
+  type SignedUpload,
+  type SignUploadInput,
+  type WriteInput,
+} from './object-store.ts';
+export {
   type FakePdf,
   PdfRendererError,
   type PdfRendererErrorCode,
@@ -49,4 +70,11 @@ export {
   readFakePdfs,
   renderPdf,
 } from './pdf.ts';
+export {
+  containsEicar,
+  EICAR_TEST_STRING,
+  type ScanResult,
+  type ScanVerdict,
+  scanFile,
+} from './scan.ts';
 export { scrubSecrets } from './scrub.ts';

@@ -430,6 +430,8 @@ Each needs an account from item 2. The commands run from a computer with the rep
    - Confirm: the image builds, and `pnpm test:live pdf` passes.
 9.13 (T02A) **Log alert for the job system.** In the log tool of both hosting projects (and of the container host) set an alert on the lines `job.failed`, `tx.timeout` and `drain.run` (the last one means no worker is alive; `docs/RUNBOOK.md`, "Failed jobs" and "When no worker is alive (drain mode)"). Skipped in the build because no log tool exists.
    - Confirm: a test line with each name raises the alert.
+9.14 (from T03) **Live file store check.** Needs the S3 bucket and access key of item 2 (design part 3, section 8). Set `FILES_S3_BUCKET`, `FILES_S3_REGION`, `FILES_S3_ACCESS_KEY_ID`, `FILES_S3_SECRET_ACCESS_KEY` (and `FILES_SCAN=guardduty` once GuardDuty Malware Protection is on for the bucket), then run `pnpm test:live files`: it uploads a plain file and the EICAR test file through presigned links, waits for the scan, downloads the plain file and expects the EICAR file blocked. Skipped in the build because no bucket exists.
+   - Confirm: the command passes.
 
 ## 10. CI workflow
 
