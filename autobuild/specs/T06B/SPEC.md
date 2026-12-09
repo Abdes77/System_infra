@@ -209,3 +209,11 @@ T06BS14 come after every build step.
 
 Later tracks: T06D needs this track (design 4.4). Files where another track of part 6 also adds
 lines: design 10.7.
+
+## Rule from track T01A (9 December 2026)
+
+Migration `0126` (track T01A) restores `provision_tenant`, `signup_insert` and `domain_request`
+with the safe search path (ending in `pg_temp`) after TSEC1's `0090`. A track that changes any of
+these three functions re-creates it in a migration numbered after `0126` within its own block,
+keeps finding F-02 closed (its test stays green) and keeps the `pg_temp` rule of TSEC1's catalog
+check. Do not reuse migration number `1499` (T01A used it inside part 14's block).

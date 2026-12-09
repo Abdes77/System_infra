@@ -19,5 +19,12 @@ export {
   type ProcedureJson,
   procedurePaths,
 } from './json.ts';
-export { type ProcedureMeta, type ProcedureScope, procedure, SCOPES } from './meta.ts';
+export {
+  EFFECTS,
+  type ProcedureEffect,
+  type ProcedureMeta,
+  type ProcedureScope,
+  procedure,
+  SCOPES,
+} from './meta.ts';
 export * as schemas from './schemas/index.ts';

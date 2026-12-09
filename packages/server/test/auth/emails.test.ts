@@ -4,7 +4,12 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { emailText, invitationMessage, signInCodeMessage } from '../../src/emails/index.ts';
+import {
+  emailText,
+  invitationMessage,
+  signInCodeMessage,
+  staffAccessMessage,
+} from '../../src/emails/index.ts';
 import en from '../../src/emails/locales/en.json' with { type: 'json' };
 
 const EMAILS = fileURLToPath(new URL('../../src/emails/', import.meta.url));
@@ -57,5 +62,22 @@ describe('the templates', () => {
     expect(m.text).toContain(
       emailText('invitation.intro', 'en', { inviter: 'Ada', organization: 'Acme' }),
     );
+  });
+
+  it('render the staff-access email with the names and the time, escaped', async () => {
+    const m = await staffAccessMessage('c@example.test', {
+      staffName: 'Dana <b>Support</b>',
+      userName: 'Sam Sales',
+      userEmail: 'sam@example.test',
+      startedAt: new Date('2026-12-08T14:30:45Z'),
+      expiresAt: new Date('2026-12-08T15:30:45Z'),
+    });
+    expect(m.to).toBe('c@example.test');
+    expect(m.subject).toContain('Dana <b>Support</b>');
+    expect(m.subject).toContain('Sam Sales (sam@example.test)');
+    expect(m.text).toContain('2026-12-08 14:30 UTC');
+    expect(m.text).toContain('2026-12-08 15:30 UTC');
+    expect(m.html).not.toContain('<b>Support</b>');
+    expect(m.html).toContain('Sam Sales (sam@example.test)');
   });
 });

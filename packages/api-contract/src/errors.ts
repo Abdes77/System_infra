@@ -13,6 +13,7 @@ export const ERROR_CODES = [
   'VALIDATION',
   'CONFLICT',
   'TENANT_LOCKED',
+  'TENANT_READ_ONLY',
   'REFRESH_REQUIRED',
   'SEAT_LIMIT',
 ] as const;
@@ -41,6 +42,8 @@ export const ERRORS = {
   VALIDATION: { status: 422, message: 'Invalid input', data: validationDataSchema },
   CONFLICT: { status: 409, message: 'Changed by someone else', data: conflictDataSchema },
   TENANT_LOCKED: { status: 402, message: 'The workspace is locked' },
+  /** The workspace is read-only until its overdue payment is made: only reads answer. */
+  TENANT_READ_ONLY: { status: 402, message: 'The workspace is read-only' },
   REFRESH_REQUIRED: { status: 409, message: 'Reload required', data: refreshRequiredDataSchema },
   SEAT_LIMIT: { status: 402, message: 'No seat left', data: seatLimitDataSchema },
 } as const satisfies Record<ErrorCode, { status: number; message: string; data?: z.ZodType }>;

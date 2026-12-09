@@ -7,7 +7,12 @@ import { routerOver } from './router.ts';
 import type { AuthDeps, AuthRouter, AuthSession, ClientAuth } from './types.ts';
 
 export { AUTH_ALLOWED, AUTH_BASE_PATH, AUTH_BLOCKED, type AuthRoute } from './allow-list.ts';
-export { createHandoffSession, createSupportSession, type HandoffSession } from './handoff.ts';
+export {
+  createHandoffSession,
+  createSupportSession,
+  type HandoffSession,
+  supportSessionEnd,
+} from './handoff.ts';
 export { CODE_SECONDS, SESSION_SECONDS, SUPPORT_SESSION_SECONDS } from './instance.ts';
 export {
   countSeats,
@@ -25,6 +30,7 @@ export {
   removeMember,
   revokeInvitation,
   type UserTenant,
+  userNames,
   userTenants,
 } from './members.ts';
 export type { AuthDeps, AuthEndpoint, AuthRouter, AuthSession, ClientAuth } from './types.ts';

@@ -201,3 +201,11 @@ TS6AS05 after TS6AS01, TS6AS06 after TS6AS04 and TS6AS05, TS6AS07 after TS6AS06,
 TS6AS04, TS6AS09 after TS6AS06 and TS6AS08, TS6AS10 after TS6AS06 and TS6AS02, then TS6AS11,
 TS6AS12, TS6AS13. `docs/contracts/tenancy.md` is changed in TS6AS01, TS6AS02 and TS6AS06, each
 with its own record line.
+
+## Rule from track T01A (9 December 2026)
+
+Migration `0126` (track T01A) restores `provision_tenant`, `signup_insert` and `domain_request`
+with the safe search path (ending in `pg_temp`) after TSEC1's `0090`. A track that changes any of
+these three functions re-creates it in a migration numbered after `0126` within its own block,
+keeps finding F-02 closed (its test stays green) and keeps the `pg_temp` rule of TSEC1's catalog
+check. Do not reuse migration number `1499` (T01A used it inside part 14's block).

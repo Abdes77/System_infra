@@ -155,3 +155,11 @@ Order: TS7BS01, then TS7BS02 and TS7BS03 (independent), TS7BS04 (after TS7BS03),
 (after TS7BS04), TS7BS06 (after TS7BS02), TS7BS07 (after TS7BS02), TS7BS08 (after TS7BS03),
 TS7BS09 (after TS7BS05, TS7BS06, TS7BS07), TS7BS10, TS7BS11. `docs/contracts/tenancy.md` is
 changed in TS7BS01, TS7BS02 and TS7BS04, each with its own record line.
+
+## Rule from track T01A (9 December 2026)
+
+Migration `0126` (track T01A) restores `provision_tenant`, `signup_insert` and `domain_request`
+with the safe search path (ending in `pg_temp`) after TSEC1's `0090`. A track that changes any of
+these three functions re-creates it in a migration numbered after `0126` within its own block,
+keeps finding F-02 closed (its test stays green) and keeps the `pg_temp` rule of TSEC1's catalog
+check. Do not reuse migration number `1499` (T01A used it inside part 14's block).

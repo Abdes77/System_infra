@@ -1,8 +1,10 @@
 // F-05 (docs/security/findings.json): changes made in the Stripe billing portal never reach the
 // audit, so a support session (R22: every change audited with both identities) cannot open it,
 // even as the tenant's billing user; that user signed in by themselves still can.
+import { createHash, randomBytes } from 'node:crypto';
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createSupportSession } from '../../src/auth/index.ts';
 import { createCheckout } from '../../src/billing/index.ts';
@@ -20,6 +22,25 @@ let tenantId = '';
 let host = '';
 let ownerEmail = '';
 let ownerId = '';
+
+/**
+ * A support hand-off of a staff member for `userId` on the tenant, redeemed just now, as the staff
+ * API's `support.start` and the redeem route leave it: a support session must name one (migration
+ * 0122, T01AS23). Returns the hand-off id and the staff id.
+ */
+async function redeemedSupportHandoff(userId: string): Promise<{ id: string; staffId: string }> {
+  const handoff = { id: newId(), staffId: newId() };
+  const hash = createHash('sha256').update(randomBytes(32).toString('hex')).digest('hex');
+  await withConn('migrator', 'platform', (c) =>
+    c.query(
+      `insert into platform.handoffs
+         (id, token_hash, kind, user_id, tenant_id, staff_id, expires_at, used_at)
+       values ($1::uuid, $2, 'support', $3::uuid, $4::uuid, $5::uuid, now() + interval '1 minute', now())`,
+      [handoff.id, hash, userId, tenantId, handoff.staffId],
+    ),
+  );
+  return handoff;
+}
 
 beforeAll(async () => {
   rig = await billingRig();
@@ -54,7 +75,8 @@ afterAll(async () => {
 describe('F-05: billing.portal in a support session', () => {
   it('F-05: a support session of the billing user answers 403 and Stripe gets no portal-session request', async () => {
     expect(tenantId).not.toBe('');
-    const support = await createSupportSession(ownerId, tenantId, newId(), newId());
+    const handoff = await redeemedSupportHandoff(ownerId);
+    const support = await createSupportSession(ownerId, tenantId, handoff.id, handoff.staffId);
     const cookie = support.setCookie.split(';')[0] as string;
     const portalsBefore = rig.mock.state.portals.size;
     const res = await testApp().as({ cookie }, host).call('billing.portal');

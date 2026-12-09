@@ -8,9 +8,9 @@
 // roles (it reads roles with a delay of up to 30 s), so a later test finds sales2 as sales.
 import { randomUUID } from 'node:crypto';
 import { expect, type Page, test } from '@playwright/test';
-import { apiSignIn, call, signIn, unique } from './helpers';
+import { apiSignIn, call, signIn, tenantHost, unique } from './helpers';
 
-const ACME = 'acme.localhost:3000';
+const ACME = tenantHost('acme');
 const SALES2 = 'sales2@acme.test';
 const BUILDER_GRANTS = [
   'config.edit.pages',

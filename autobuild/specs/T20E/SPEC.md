@@ -118,3 +118,11 @@ not see the work. No step builds on Fable. Each step leaves `pnpm verify` green.
 | T20ES08 | Documents | docs | The added lines of Q20.58 | sonnet, medium | sonnet, medium | Q20.58 |
 
 Order: T20ES01, T20ES02, T20ES03, then T20ES04, T20ES05, T20ES06, T20ES07, T20ES08.
+
+## Rule from track T01A (9 December 2026)
+
+Migration `0126` (track T01A) restores `provision_tenant`, `signup_insert` and `domain_request`
+with the safe search path (ending in `pg_temp`) after TSEC1's `0090`. A track that changes any of
+these three functions re-creates it in a migration numbered after `0126` within its own block,
+keeps finding F-02 closed (its test stays green) and keeps the `pg_temp` rule of TSEC1's catalog
+check. Do not reuse migration number `1499` (T01A used it inside part 14's block).

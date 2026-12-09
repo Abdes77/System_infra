@@ -1,9 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { api, call, signIn, unique } from './helpers';
+import { api, call, signIn, tenantHost, unique } from './helpers';
 
-const HOST = 'acme.localhost:3000';
+const HOST = tenantHost('acme');
 
 test('the API answers through the client app', async () => {
   const res = await api(HOST, '/api/health');

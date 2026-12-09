@@ -13,11 +13,11 @@ import {
   type Page,
   test,
 } from '@playwright/test';
-import { api, apiSignIn, signIn } from '../helpers';
+import { api, apiSignIn, signIn, tenantHost } from '../helpers';
 
-const ACME = 'acme.localhost:3000';
+const ACME = tenantHost('acme');
 const HOME = `http://${ACME}`;
-const GLOBEX = 'globex.localhost:3000';
+const GLOBEX = tenantHost('globex');
 const APP = 'app.localhost:3000';
 const publicDir = join(import.meta.dirname, '..', '..', 'apps', 'client', 'public');
 const assetsDir = join(import.meta.dirname, '..', '..', 'apps', 'client', 'dist', 'assets');

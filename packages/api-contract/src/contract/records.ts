@@ -17,20 +17,24 @@ const csv = { feature: 'records.csv', scope: 'tenant' } as const;
 const search = { feature: 'records.search', scope: 'tenant' } as const;
 
 export const records = {
-  list: procedure(tenant).input(listQuerySchema).output(listResultSchema),
+  list: procedure({ ...tenant, effect: 'read' })
+    .input(listQuerySchema)
+    .output(listResultSchema),
   /** `null` when no readable record of the type has the id. */
-  get: procedure(tenant)
+  get: procedure({ ...tenant, effect: 'read' })
     .input(z.object({ typeId: z.string(), id: z.string() }))
     .output(recordRowSchema.nullable()),
-  totals: procedure(tenant).input(totalsQuerySchema).output(totalsResultSchema),
+  totals: procedure({ ...tenant, effect: 'read' })
+    .input(totalsQuerySchema)
+    .output(totalsResultSchema),
   /** Record id to label, for the ids of existing records. */
-  labels: procedure(tenant)
+  labels: procedure({ ...tenant, effect: 'read' })
     .input(z.object({ typeId: z.string(), ids: z.array(z.string()) }))
     .output(z.record(z.string(), z.string())),
-  create: procedure(tenant)
+  create: procedure({ ...tenant, effect: 'change' })
     .input(z.object({ typeId: z.string(), id: z.string().optional(), values: valuesPatchSchema }))
     .output(recordRowSchema),
-  update: procedure(tenant)
+  update: procedure({ ...tenant, effect: 'change' })
     .input(
       z.object({
         typeId: z.string(),
@@ -41,14 +45,14 @@ export const records = {
     )
     .output(recordRowSchema),
   /** Soft delete. */
-  remove: procedure(tenant)
+  remove: procedure({ ...tenant, effect: 'change' })
     .input(z.object({ typeId: z.string(), id: z.string(), expectedVersion: z.number().int() }))
     .output(z.object({ id: z.string() })),
   /**
    * The records the user sees as CSV text: columns are the visible fields by short key, money as
    * `<key>` (minor units) and `<key>_currency`; a value that starts like a formula is quoted.
    */
-  exportCsv: procedure(csv)
+  exportCsv: procedure({ ...csv, effect: 'read' })
     .input(
       z.object({
         typeId: z.string(),
@@ -62,7 +66,7 @@ export const records = {
    * record store. `dryRun` validates without writing. `errors` holds the first 100 row errors:
    * `row` counts the header as row 1, `field` is a short key and `message` a reason code.
    */
-  importCsv: procedure(csv)
+  importCsv: procedure({ ...csv, effect: 'change' })
     .input(
       z.object({
         typeId: z.string(),
@@ -90,7 +94,7 @@ export const records = {
    * and a record that matches only through a hidden field is left out. At most 50 rows; `limit`
    * defaults to 50.
    */
-  search: procedure(search)
+  search: procedure({ ...search, effect: 'read' })
     .input(
       z.object({
         query: z.string().max(200),

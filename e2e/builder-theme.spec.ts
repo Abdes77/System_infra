@@ -6,10 +6,10 @@
 // configuration back to the version before when the test fails half-way.
 import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
-import { type ApiSession, api, apiSignIn, call, signIn, unique } from './helpers';
+import { type ApiSession, api, apiSignIn, call, signIn, tenantHost, unique } from './helpers';
 
-const ACME = 'acme.localhost:3000';
-const GLOBEX = 'globex.localhost:3000';
+const ACME = tenantHost('acme');
+const GLOBEX = tenantHost('globex');
 const ICON = join(import.meta.dirname, '..', 'apps', 'client', 'public', 'icon-512.png');
 const COLOR = '#7c3aed';
 

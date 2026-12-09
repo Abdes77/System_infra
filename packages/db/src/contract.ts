@@ -48,7 +48,8 @@ export interface ResolveTenantOptions {
   /** A tenant subdomain from query `__tenant` or header `x-tenant`; ignored in production. */
   previewTenant?: string;
 }
-export const RESERVED_SUBDOMAINS = ['admin', 'app', 'api', 'www', 'staging'] as const;
+/** The reserved subdomains (§3); the list and its look-alike rule live in reserved-subdomains.ts. */
+export { RESERVED_SUBDOMAINS } from './reserved-subdomains.ts';
 
 // ---------- platform functions (tenancy.md §3) ----------
 
@@ -63,6 +64,20 @@ export interface TenantRuntime {
   graceUntil: Date | null;
   billingUserId: string | null;
   locked: boolean;
+}
+/**
+ * The non-payment stage of a tenant (`platform_api.billing_stage`, docs/design/part-01.md 2.5):
+ * `ok` while nothing is overdue, `past_due` before `restrictedAt`, `restricted` (read-only) before
+ * `shutAt`, then `shut`.
+ */
+export const BILLING_STAGES = ['ok', 'past_due', 'restricted', 'shut'] as const;
+export type BillingStageName = (typeof BILLING_STAGES)[number];
+export interface BillingStage {
+  stage: BillingStageName;
+  /** When the workspace becomes read-only; null while nothing is overdue. */
+  restrictedAt: Date | null;
+  /** When the workspace shuts; null while nothing is overdue. */
+  shutAt: Date | null;
 }
 export interface TemplateVersion {
   templateId: string;
@@ -100,6 +115,11 @@ export interface Handoff {
   tenantId: string;
   staffId: string | null;
 }
+/** The staff member of a `support` hand-off; `staffName` is null for one made without a name. */
+export interface HandoffStaff {
+  staffId: string;
+  staffName: string | null;
+}
 export interface UsageItem {
   tenantId: string;
   /** `YYYY-MM-DD` (UTC). */
@@ -115,6 +135,8 @@ export type FunnelEvent = 'signup_started' | 'payment_completed' | 'workspace_fi
 export interface PlatformApi {
   resolve_host(host: string): Promise<TenantRef | null>;
   tenant_runtime(tenantId: string): Promise<TenantRuntime | null>;
+  /** The tenant's non-payment stage and its two dates; `TENANT_NOT_FOUND` for an unknown tenant. */
+  billing_stage(tenantId: string): Promise<BillingStage>;
   template_version(templateId: string, version: number): Promise<TemplateVersion | null>;
   latest_template(key: string): Promise<TemplateVersion | null>;
   signup_create(input: SignupInput): Promise<Signup>;
@@ -133,6 +155,8 @@ export interface PlatformApi {
   billing_event_once(eventId: string): Promise<boolean>;
   handoff_create(userId: string, tenantId: string): Promise<HandoffTicket>;
   handoff_redeem(tokenHash: string): Promise<Handoff | null>;
+  /** The staff member of a `support` hand-off; null for a `self` one or an unknown id. */
+  handoff_staff(handoffId: string): Promise<HandoffStaff | null>;
   branding_set(tenantId: string, branding: Branding): Promise<void>;
   usage_add(batch: UsageItem[]): Promise<void>;
   funnel_track(
@@ -159,6 +183,25 @@ export interface PlatformApi {
     hostname: string | null,
     remove?: boolean,
   ): Promise<CustomDomain[]>;
+  /**
+   * Records the outcome of one check of the tenant's custom domain (docs/design/part-01.md 2.7):
+   * `checkedAt` now; `ok` clears `failingSince`, a failure sets it when it is null. Returns
+   * `failingSince` afterwards. `DOMAIN_NOT_FOUND` when the tenant has no such custom domain.
+   */
+  domain_check_record(tenantId: string, hostname: string, ok: boolean): Promise<Date | null>;
+  /**
+   * Deletes the tenant's custom domain and every session of that tenant created on that
+   * hostname; returns the number of sessions ended. `DOMAIN_NOT_FOUND` when the tenant has no
+   * such custom domain (nothing is deleted then).
+   */
+  domain_deactivate(tenantId: string, hostname: string): Promise<number>;
+  /**
+   * The tenant's custom domains that are pending, or active and checked 60 minutes ago or more
+   * (or never), or failing for 48 hours or more; oldest first.
+   */
+  domain_due(tenantId: string): Promise<DueDomain[]>;
+  /** Every custom domain of the tenant with its clocks; oldest first. */
+  domain_list(tenantId: string): Promise<ListedDomain[]>;
   /**
    * Stores reference rates of `provider` (`platform.fx_rates`) and returns how many rows it
    * inserted; a stored day and currency is never changed. `INVALID_BATCH` refuses the whole batch
@@ -199,6 +242,20 @@ export interface CustomDomain {
   verifiedAt: Date | null;
 }
 
+/** A custom domain as the rules of `domainAction` read it (`platform_api.domain_due`). */
+export interface DueDomain {
+  hostname: string;
+  status: 'pending' | 'active';
+  requestedAt: Date;
+  checkedAt: Date | null;
+  failingSince: Date | null;
+}
+
+/** A custom domain with its clocks (`platform_api.domain_list`). */
+export interface ListedDomain extends DueDomain {
+  verifiedAt: Date | null;
+}
+
 export type PlatformErrorCode =
   | 'INVALID_SUBDOMAIN'
   | 'RESERVED_SUBDOMAIN'
@@ -216,6 +273,7 @@ export type PlatformErrorCode =
   | 'RESERVED_HOSTNAME'
   | 'HOSTNAME_TAKEN'
   | 'TOO_MANY_DOMAINS'
+  | 'DOMAIN_NOT_FOUND'
   | 'UNKNOWN_PROVIDER';
 
 // ---------- write path (tenancy.md §5) ----------
@@ -413,7 +471,7 @@ export interface TestTenantOptions {
 export interface TestTenant {
   tenantId: string;
   subdomain: string;
-  /** `<subdomain>.<APP_DOMAIN>`, registered as an active `tenant_domains` row. */
+  /** `<subdomain>.<TENANT_DOMAIN or APP_DOMAIN>`, registered as an active `tenant_domains` row. */
   host: string;
   databaseId: string;
   target: DbTarget;

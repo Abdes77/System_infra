@@ -22,7 +22,7 @@ export const invitationSchema = z.object({
 export const seatsSchema = z.object({ used: z.number().int(), limit: z.number().int().nullable() });
 
 export const members = {
-  list: procedure(manage).output(
+  list: procedure({ ...manage, effect: 'read' }).output(
     z.object({
       members: z.array(memberSchema),
       invitations: z.array(invitationSchema),
@@ -30,16 +30,16 @@ export const members = {
     }),
   ),
   /** `SEAT_LIMIT` when no seat is left. */
-  invite: procedure(manage)
+  invite: procedure({ ...manage, effect: 'change' })
     .input(z.object({ email: z.string(), roleIds: z.array(z.string()) }))
     .output(invitationSchema),
-  revokeInvitation: procedure(manage)
+  revokeInvitation: procedure({ ...manage, effect: 'change' })
     .input(z.object({ invitationId: z.string() }))
     .output(z.object({ id: z.string() })),
-  remove: procedure(manage)
+  remove: procedure({ ...manage, effect: 'change' })
     .input(z.object({ userId: z.string() }))
     .output(z.object({ userId: z.string() })),
-  setRoles: procedure(manage)
+  setRoles: procedure({ ...manage, effect: 'change' })
     .input(z.object({ userId: z.string(), roleIds: z.array(z.string()) }))
     .output(z.object({ userId: z.string(), roleIds: z.array(z.string()) })),
 };
