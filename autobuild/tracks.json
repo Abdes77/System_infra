@@ -150,7 +150,7 @@
    "groups": "F9",
    "needs": [],
    "steps_estimate": 26,
-   "state": "ready",
+   "state": "merged",
    "branch": "claude/final-build-t04",
    "session": "session_016VpDmo4riS2nRANdAcTBcB",
    "pr": 21,
