@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "finished",
   "started_at": "2026-12-09T07:37:51Z",
   "runner": "016VpDmmeKKE5ia8MgBUjZjA",
   "lean": true,
@@ -110,5 +110,6 @@
   ],
   "watchdog": "trig_01CU6X6QhiUQEsZsfnhfbsJg",
   "runner_started_at": "2026-12-09T07:37:56Z",
-  "taken_over_at": "2026-12-09T19:42:31Z"
+  "taken_over_at": "2026-12-09T19:42:31Z",
+  "finished_at": "2026-12-09T21:02:59Z"
 }
