@@ -392,10 +392,12 @@ describe('every caller chooses (T09CS13, design 2.23)', () => {
   // alert to the tenant's own alert address), never to a list taken from tenant data.
   const expected: Record<string, string[]> = {
     'packages/server-admin/src/auth/instance.ts': ['platform:signInCodeMessage'],
-    'packages/server/src/auth/instance.ts': ['platform:signInCodeMessage', 'tenant:member'],
+    // The invitation left the request for the job `auth.invitation.email` (T02A, merged later).
+    'packages/server/src/auth/instance.ts': ['platform:signInCodeMessage'],
     'packages/server/src/email/daily.ts': ['platform:domainFailedMessage'],
     'packages/server/src/email/reputation.ts': ['platform:sendingPausedMessage'],
     'packages/server/src/email/settings.ts': ['tenant:member'],
+    'packages/server/src/jobs/invitation-email.ts': ['tenant:member'],
   };
 
   it('names platform: true or a tenant with its audience in every call', () => {

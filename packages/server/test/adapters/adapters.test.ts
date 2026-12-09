@@ -39,11 +39,12 @@ describe('email', () => {
     delete process.env.RESEND_API_KEY;
     process.env.FAKE_INBOX_DIR = await mkdtemp(join(tmpdir(), 'inbox-'));
     const to = `${newId()}@example.test`;
-    const message = { to, subject: 'Once', html: 'x', text: 'x' };
-    await sendEmail(message, { idempotencyKey: 'job:1' });
-    await sendEmail(message, { idempotencyKey: 'job:1' });
+    // Platform mail (T09C: every send chooses); the key rides in the message.
+    const message = { to, subject: 'Once', html: 'x', text: 'x', platform: true as const };
+    await sendEmail({ ...message, idempotencyKey: 'job:1' });
+    await sendEmail({ ...message, idempotencyKey: 'job:1' });
     expect(await readFakeInbox(to)).toHaveLength(1);
-    await sendEmail(message, { idempotencyKey: 'job:2' });
+    await sendEmail({ ...message, idempotencyKey: 'job:2' });
     await sendEmail(message);
     // File names start with the millisecond: the last one is sent in a later one.
     await new Promise((resolve) => setTimeout(resolve, 5));
@@ -62,13 +63,26 @@ describe('email', () => {
     vi.stubGlobal('fetch', fetchMock);
     process.env.RESEND_API_KEY = 'test-key-not-real';
     try {
-      const message = { to: 'a@example.test', subject: 's', html: 'h', text: 't' };
-      await sendEmail(message, { idempotencyKey: 'auth.invitation.email:1' });
+      const message = {
+        to: 'a@example.test',
+        subject: 's',
+        html: 'h',
+        text: 't',
+        platform: true as const,
+      };
+      await sendEmail({ ...message, idempotencyKey: 'auth.invitation.email:1' });
+      await sendEmail(message);
       await sendEmail(message);
       const headersOf = (n: number) =>
         new Headers((fetchMock.mock.calls[n] as unknown as [string, RequestInit])[1].headers);
       expect(headersOf(0).get('idempotency-key')).toBe('auth.invitation.email:1');
-      expect(headersOf(1).has('idempotency-key')).toBe(false);
+      // A message without a key gets one of its own (T09C, design 2.24): never another's, never
+      // the same for two messages, so Resend never takes a new message for a repeat.
+      const own = [headersOf(1).get('idempotency-key'), headersOf(2).get('idempotency-key')];
+      expect(own[0]).toMatch(/^[0-9a-f-]{36}$/);
+      expect(own[1]).toMatch(/^[0-9a-f-]{36}$/);
+      expect(own[0]).not.toBe(own[1]);
+      expect(own).not.toContain('auth.invitation.email:1');
     } finally {
       delete process.env.RESEND_API_KEY;
       vi.unstubAllGlobals();

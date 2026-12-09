@@ -10,7 +10,13 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { DbRole, DbTarget } from '../src/contract.ts';
 import { newId } from '../src/id.ts';
-import { createTestTenant, newTenantId, tenantDatabases, withConn } from '../src/testing.ts';
+import {
+  createTestTenant,
+  newTenantId,
+  tenantDatabases,
+  withConn,
+  withTempObjects,
+} from '../src/testing.ts';
 
 const MIGRATIONS = fileURLToPath(new URL('../migrations/', import.meta.url));
 const RUN = newId().replaceAll('-', '').slice(-10);
@@ -225,7 +231,9 @@ function callsOf(t: string, other: string, run: string): Record<string, Call[]> 
 }
 
 describe('the definer functions of track T09C, called with shadowed types', () => {
-  it("ignore the caller's temporary types: the log holds only the control's rows", async () => {
+  it("ignore the caller's temporary types: the log holds only the control's rows", {
+    timeout: 60_000,
+  }, async () => {
     const names = functionsOf('platform');
     const reachable = (await catalog('platform', names))
       .filter((r) => r.definer && (r.client || r.admin))
@@ -239,7 +247,9 @@ describe('the definer functions of track T09C, called with shadowed types', () =
       // A case for every reachable definer function of the track's files: a later one needs its own.
       expect(Object.keys(calls).sort(), role).toEqual([...reachable].sort());
 
-      await withConn(role, 'platform', async (c) => {
+      // TSEC1 took TEMP from the app roles; the attack plants its shadows in a session that may
+      // (withTempObjects: TEMP granted inside one transaction that is always rolled back).
+      await withTempObjects(role as 'client' | 'admin', 'platform', async (c) => {
         for (const statement of SETUP) await c.query(statement);
         const zero = Object.fromEntries(SHADOWS.map(([name]) => [name, 0]));
         expect((await c.query(HITS))[0], role).toEqual(zero);
@@ -252,10 +262,9 @@ describe('the definer functions of track T09C, called with shadowed types', () =
         const outcomes: string[] = [];
         for (const [name, list] of Object.entries(calls)) {
           for (const [text, params] of list) {
-            const outcome = await c.query(text, params).then(
-              () => 'ok',
-              (e: unknown) => String((e as { code?: unknown }).code ?? e),
-            );
+            // Each call in a savepoint: a refused one does not end the session's transaction.
+            const result = await c.attempt(text, params);
+            const outcome = result.ok ? 'ok' : result.code;
             outcomes.push(`${name}: ${outcome}`);
           }
         }
