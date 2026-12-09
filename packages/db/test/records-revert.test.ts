@@ -11,7 +11,13 @@ import { newId } from '../src/id.ts';
 import { commitChange, getTenantDb } from '../src/index.ts';
 import { recordStorageStatus, revertTenantRecords, splitRecords } from '../src/records-split.ts';
 import { setRecordStorage } from '../src/storage.ts';
-import { createTestTenant, purgeTenant, tenantDatabases, withConn } from '../src/testing.ts';
+import {
+  createTestTenant,
+  purgeTenant,
+  tenantDatabases,
+  testRecordLayout,
+  withConn,
+} from '../src/testing.ts';
 
 const F1 = newId();
 const F2 = newId();
@@ -23,7 +29,7 @@ afterAll(async () => {
   for (const id of created) await purgeTenant(id);
 }, 120_000);
 
-async function tenant(state: 'legacy' | 'split' | 'copying'): Promise<TestTenant> {
+async function tenant(state: 'legacy' | 'split' | 'copying' | null): Promise<TestTenant> {
   const t = await createTestTenant();
   created.push(t.tenantId);
   await setRecordStorage(t.tenantId, state);
@@ -376,5 +382,86 @@ describe('db:storage revert', () => {
 
     const unknown = newId();
     await expect(revertTenantRecords(unknown)).rejects.toThrow(`tenant ${unknown} not found`);
+  }, 60_000);
+
+  // The test databases' default is the run's layout (`split` for this package): a tenant without a
+  // state row follows it, like one made before the default changed that the online step has not
+  // adopted yet (T02BS07, the residual window). Its old rows v2 never got must survive the revert.
+  it.runIf(testRecordLayout() === 'split')(
+    'keeps the old rows of a tenant the online step has not adopted yet',
+    async () => {
+      const t = await tenant(null);
+      const typeId = newId();
+      const [o1, o2] = await seed(t, typeId, 2, 'old');
+      const made = newId();
+      expect(
+        await write(t, async (tx, records, index) => {
+          await tx.query(
+            `insert into ${records} (tenant_id, id, type_id, data, data_long)
+             values ($1::uuid, $2::uuid, $3::uuid, '{"n": 7}'::jsonb, $4::jsonb)`,
+            [tx.tenantId, made, typeId, JSON.stringify({ notes: LONG_A })],
+          );
+          await tx.query(
+            `insert into ${index} (tenant_id, type_id, record_id, field_id, v_num)
+             values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 7)`,
+            [tx.tenantId, typeId, made, F1],
+          );
+        }),
+      ).toBe('split');
+      const before = await tables(t);
+      expect(before.state).toBeNull();
+
+      const result = await revertTenantRecords(t.tenantId);
+      expect(result).toMatchObject({ previous: 'split', records: 1, removed: 0, indexRows: 1 });
+
+      const after = await tables(t);
+      expect(after.state).toBe('legacy');
+      expect(after.v2).toEqual(before.v2);
+      expect(after.v2Index).toEqual(before.v2Index);
+      const ids = after.old.map((r) => String(r.id));
+      expect(ids).toEqual(expect.arrayContaining([o1, o2, made]));
+      expect(ids).toHaveLength(3);
+      expect(after.old.find((r) => r.id === made)).toMatchObject({
+        version: 1,
+        data: { n: 7, notes: LONG_A },
+      });
+      expect(after.old.find((r) => r.id === o1)).toEqual(before.old.find((r) => r.id === o1));
+      // The old records keep their index rows; the new one gets its v2 row.
+      expect(after.oldIndex.map((r) => r.record_id).sort()).toEqual([o1, o2, made].sort());
+    },
+    60_000,
+  );
+
+  it('changes nothing when the revert fails halfway (one transaction)', async () => {
+    const t = await tenant('legacy');
+    const typeId = newId();
+    const [r1] = await seed(t, typeId, 2, 'old');
+    await split(t);
+    await write(t, async (tx, records) => {
+      await tx.query(
+        `update ${records} set data = data || '{"n": 50}'::jsonb, version = version + 1
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [tx.tenantId, r1],
+      );
+    });
+    const before = await tables(t);
+    // Another session holds a lock on one of the tenant's old index rows: the revert writes the
+    // records, then waits at the index past its 10 seconds and its transaction ends.
+    await withConn('migrator', t.target, async (c) => {
+      await c.query('begin');
+      try {
+        await c.query(`select set_config('app.tenant_id', $1, true)`, [t.tenantId]);
+        await c.query(
+          `select 1 from tenant.record_index where tenant_id = $1::uuid and record_id = $2::uuid
+             for update`,
+          [t.tenantId, r1],
+        );
+        await expect(revertTenantRecords(t.tenantId)).rejects.toMatchObject({ code: '55P03' });
+      } finally {
+        await c.query('rollback');
+      }
+    });
+    expect(await tables(t)).toEqual(before);
+    expect((await revertRows(t)).audit).toEqual([]);
   }, 60_000);
 });

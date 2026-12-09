@@ -940,6 +940,15 @@ const REVERT_GONE = `with gone as (
   )
   select count(*)::int as n from gone`;
 const REVERT_INDEX_CLEAR = `delete from tenant.record_index i where i.tenant_id = $1::uuid`;
+/**
+ * The old index rows of the records the split tables hold (a record row or an index row there):
+ * for a tenant not adopted yet, whose old records missing from v2 keep their own index rows.
+ */
+const REVERT_INDEX_CLEAR_HELD = `delete from tenant.record_index i
+  where i.tenant_id = $1::uuid
+    and (exists (select from tenant.records_v2 v where v.tenant_id = $1::uuid and v.id = i.record_id)
+      or exists (select from tenant.record_index_v2 j
+                  where j.tenant_id = $1::uuid and j.type_id = i.type_id and j.record_id = i.record_id))`;
 const REVERT_INDEX_FILL = `with filled as (
     insert into tenant.record_index (${listOf(INDEX_COLUMNS, '')})
     select ${listOf(INDEX_COLUMNS, 'i.')} from tenant.record_index_v2 i where i.tenant_id = $1::uuid
@@ -986,9 +995,17 @@ export async function revertTenantRecords(tenantId: string, env?: Env): Promise<
       if (now !== 'split') {
         throw new Error(`tenant ${tenantId} became ${String(now)} while the revert waited`);
       }
+      // A tenant without a state row follows a `split` default. When it was made before the
+      // default changed and the online step has not adopted it yet, its old tables still hold rows
+      // the split tables never got (T02BS07, the residual window): they are kept with their index
+      // rows. Only a state row `split` (the engine's flip or adoption, after which every old row
+      // had a v2 row) makes an old row missing from v2 a removal.
+      const adopted = row !== undefined;
       const [records] = await tx.query<{ n: number }>(REVERT_RECORDS, [tx.tenantId]);
-      const [removed] = await tx.query<{ n: number }>(REVERT_GONE, [tx.tenantId]);
-      await tx.query(REVERT_INDEX_CLEAR, [tx.tenantId]);
+      const [removed] = adopted
+        ? await tx.query<{ n: number }>(REVERT_GONE, [tx.tenantId])
+        : [{ n: 0 }];
+      await tx.query(adopted ? REVERT_INDEX_CLEAR : REVERT_INDEX_CLEAR_HELD, [tx.tenantId]);
       const [index] = await tx.query<{ n: number }>(REVERT_INDEX_FILL, [tx.tenantId]);
       await tx.query(SET_STATE, [tx.tenantId, 'legacy']);
       return {
