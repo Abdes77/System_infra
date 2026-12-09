@@ -130,4 +130,5 @@ export const totalsResultSchema = z.object({
     }),
   ),
   truncated: z.boolean(),
+  capped: z.literal(true).optional(),
 });

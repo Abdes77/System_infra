@@ -85,7 +85,11 @@ export async function main(): Promise<void> {
   const open: RecordStore = createRecordStore({ db, schema, policy: systemPolicy(), actor });
 
   // The seeded count, through the store without a condition: the data must really be there.
-  const all = await open.totals({ typeId: state.typeId, measures: [{ fn: 'count' }] });
+  const all = await open.totals({
+    typeId: state.typeId,
+    measures: [{ fn: 'count' }],
+    exactCount: true,
+  });
   const seeded = all.groups[0]?.values[0];
   if (seeded !== state.bigRecords) {
     throw new Refusal(

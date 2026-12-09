@@ -54,7 +54,11 @@ async function countRecords(tenantId: string, schema: SchemaView): Promise<numbe
   });
   let total = 0;
   for (const type of schema.types) {
-    const result = await store.totals({ typeId: type.id, measures: [{ fn: 'count' }] });
+    const result = await store.totals({
+      typeId: type.id,
+      measures: [{ fn: 'count' }],
+      exactCount: true,
+    });
     const value = result.groups[0]?.values[0];
     if (typeof value === 'number') total += value;
   }

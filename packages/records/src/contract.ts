@@ -340,6 +340,11 @@ export interface TotalsQuery {
   groupBy?: GroupBy;
   measures: Measure[];
   scope?: QueryScope;
+  /**
+   * For server code only (records.md §6.7): without it a `count` without `groupBy` stops at
+   * 10,000. The API schema has no such key, so no request can set it.
+   */
+  exactCount?: boolean;
 }
 export interface MoneyTotal {
   currency: string;
@@ -357,6 +362,11 @@ export interface TotalsResult {
   groups: TotalsGroup[];
   /** True when more than `TOTALS_GROUPS_MAX` groups exist and only the first are returned. */
   truncated: boolean;
+  /**
+   * Present (true) only on a result without `groupBy` whose every `count` value is capped at
+   * 10,000 (records.md §6.7): the number of rows is 10,000 or more.
+   */
+  capped?: true;
 }
 export interface CreateInput {
   /** A lower-case UUID made by the caller with `newId()`; made by the store when absent. */
