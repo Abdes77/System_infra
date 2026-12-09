@@ -15,6 +15,7 @@ track. Step ids `TFX1S01`…; requirement ids `QFX1.<n>`. No migration.
 | `packages/server/test/isolation-probe.test.ts` (or its path) | T01A closing | failed once |
 | `packages/server/test/connectors/leak.test.ts` | T01A closing | failed once |
 | `packages/server/test/background/cron.test.ts` | T01A closing | failed once again after T02A's repair |
+| `e2e/crm.spec.ts:81` (CRM board keyboard drag) | TK4 closing | 2 of 4 full runs; arrow key sent before the keyboard sensor listens |
 | `tools/accept/report.mjs` | TSEC1 closing | prints "no row for suite kpi:jobs" with exit 0 |
 
 `e2e/blocks-actions.spec.ts:61` belongs to track TK4 (its QK4.6); leave it to TK4 unless TK4 is

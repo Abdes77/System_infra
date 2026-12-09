@@ -37,11 +37,11 @@
    "groups": "repair: K4 jobs lost on main, found by T14R (8 December 2026)",
    "needs": [],
    "steps_estimate": 3,
-   "state": "running",
+   "state": "ready",
    "priority": 1,
    "branch": "claude/final-build-tk4",
    "session": "session_016VpDmkZ14aaWEVWjqAAbEU",
-   "pr": null,
+   "pr": 26,
    "order_before_9dec": 1
   },
   {
