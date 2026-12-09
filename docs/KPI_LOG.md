@@ -147,3 +147,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-09 | T09CS14 | K6 | navigation p95 84.1 ms; shell 275.72 kB gzip | target met; visited p95 46.4 ms, hovered p95 84.1 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-09 | T09CS14 | K3 | list p95 35.6 ms; total 949.6 ms | target met; with the read condition; 2000000 records, page 50 |
 | 2026-12-09 | T09CS14 | K5 | signup 3.47 s; provisioning 0.63 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-09 | T09CS17 | K4 | 0 failed of 6665; old session worked | target met; pnpm rehearse:upgrade |

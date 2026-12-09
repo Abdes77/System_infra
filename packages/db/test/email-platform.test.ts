@@ -55,7 +55,7 @@ describe('the email platform functions, as erp_client', () => {
       expect(r, String(r.name)).toMatchObject({
         definer: true,
         owner: 'erp_migrator',
-        config: 'search_path=pg_catalog, platform',
+        config: 'search_path=pg_catalog, platform, pg_temp',
         client: true,
         admin: true,
       });
