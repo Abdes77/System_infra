@@ -51,8 +51,10 @@ export async function staffAccessStarted(event: OutboxDelivery): Promise<void> {
         startedAt: new Date(row.started_at),
         expiresAt: new Date(row.expires_at),
       });
-      // Sent for the event's tenant: counted as its `emails_sent` (design part 11, 2.19).
-      await sendEmail({ ...message, tenantId: event.tenantId });
+      // Platform mail (design part 9, 2.23): the platform tells the admins what its own staff
+      // did; it never goes from the tenant's sender. Sent for the event's tenant: counted as its
+      // `emails_sent` (design part 11, 2.19).
+      await sendEmail({ ...message, platform: true, tenantId: event.tenantId });
     } catch (error) {
       failures.push(error);
     }

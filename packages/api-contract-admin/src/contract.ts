@@ -484,6 +484,57 @@ const usage = {
     .output(z.object({ days: z.array(usageDaySchema) })),
 };
 
+const emailDomainStatus = z.enum(['pending', 'verified', 'failed']);
+
+export const emailDomainRowSchema = z.object({
+  domain: z.string(),
+  tenantId: z.string(),
+  tenantName: z.string(),
+  status: emailDomainStatus,
+  dmarc: z.string().nullable(),
+  createdAt: z.string(),
+  verifiedAt: z.string().nullable(),
+  checkedAt: z.string().nullable(),
+  failedSince: z.string().nullable(),
+});
+export type EmailDomainRow = z.infer<typeof emailDomainRowSchema>;
+
+export const pausedTenantSchema = z.object({
+  tenantId: z.string(),
+  tenantName: z.string(),
+  pausedAt: z.string(),
+  pausedReason: z.string(),
+});
+export type PausedTenant = z.infer<typeof pausedTenantSchema>;
+
+/** Tenant mail across tenants (design part 9, 4.4): the sending domains, and who is paused. */
+const emailOps = {
+  /** Every sending domain by name; `total` counts the rows of the filter, `byStatus` all domains. */
+  domains: adminProcedure('tenants.read')
+    .input(z.object({ status: emailDomainStatus.optional(), cursor: z.string().optional() }))
+    .output(
+      z.object({
+        items: z.array(emailDomainRowSchema),
+        nextCursor: z.string().nullable(),
+        total: z.number().int(),
+        byStatus: z.object({
+          pending: z.number().int(),
+          verified: z.number().int(),
+          failed: z.number().int(),
+        }),
+      }),
+    ),
+  /** The tenants whose external mail is paused, the longest paused first. */
+  paused: adminProcedure('tenants.read').output(z.object({ items: z.array(pausedTenantSchema) })),
+  /** Pauses a tenant's external mail with the reason `staff`; the text is kept in the audit row. */
+  pause: adminProcedure('tenants.write')
+    .input(z.object({ tenantId: z.string(), reason: z.string() }))
+    .output(z.object({ ok: z.literal(true) })),
+  resume: adminProcedure('tenants.write')
+    .input(z.object({ tenantId: z.string(), reason: z.string() }))
+    .output(z.object({ ok: z.literal(true) })),
+};
+
 /**
  * One staff role as the role screens show it: `permissions` as the gate sees them (only names of
  * `STAFF_PERMISSIONS`, every name for `owner`), `version` for optimistic saves, and how many staff
@@ -752,6 +803,7 @@ export const adminContract = {
   support,
   audit,
   usage,
+  emailOps,
   connectorTypes,
   jobs,
   credits,

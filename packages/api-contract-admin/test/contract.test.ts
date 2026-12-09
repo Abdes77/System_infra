@@ -18,12 +18,13 @@ const jobFailuresInput = (
 )['~orpc'].inputSchema;
 
 describe('staff contract', () => {
-  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, audit, usage, credits, jobs and connectorTypes', () => {
+  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, audit, usage, credits, jobs, connectorTypes and emailOps', () => {
     expect(Object.keys(adminContract).sort()).toEqual(
       [
         'audit',
         'connectorTypes',
         'credits',
+        'emailOps',
         'jobs',
         'overrides',
         'staff',

@@ -8,6 +8,9 @@ import type {
   CustomDomain,
   DbRole,
   DueDomain,
+  EmailDomain,
+  EmailDomainPatch,
+  EmailPauseReason,
   FunnelEvent,
   FxRateItem,
   FxRateRow,
@@ -48,6 +51,8 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'RESERVED_HOSTNAME',
   'HOSTNAME_TAKEN',
   'TOO_MANY_DOMAINS',
+  'INVALID_DOMAIN',
+  'DOMAIN_TAKEN',
   'DOMAIN_NOT_FOUND',
   'UNKNOWN_PROVIDER',
 ]);
@@ -127,6 +132,36 @@ const domainOf = (r: Row): CustomDomain => ({
   status: r.status as CustomDomain['status'],
   verifiedAt: r.verified_at as Date | null,
 });
+
+const emailDomainOf = (r: Row): EmailDomain => ({
+  domain: r.domain as string,
+  tenantId: r.tenant_id as string,
+  status: r.status as EmailDomain['status'],
+  provider: r.provider as string,
+  providerId: r.provider_id as string | null,
+  records: r.records as EmailDomain['records'],
+  dmarc: r.dmarc as EmailDomain['dmarc'],
+  createdAt: r.created_at as Date,
+  verifiedAt: r.verified_at as Date | null,
+  checkedAt: r.checked_at as Date | null,
+  nextCheckAt: r.next_check_at as Date,
+  failedSince: r.failed_since as Date | null,
+});
+
+/** The patch of `email_domain_set` under the column names, times as ISO text (UTC). */
+function emailDomainPatch(patch: EmailDomainPatch): Record<string, Json> {
+  const time = (d: Date | null): string | null => (d === null ? null : iso(d));
+  const out: Record<string, Json> = {};
+  if (patch.status !== undefined) out.status = patch.status;
+  if (patch.providerId !== undefined) out.provider_id = patch.providerId;
+  if (patch.records !== undefined) out.records = patch.records;
+  if (patch.dmarc !== undefined) out.dmarc = patch.dmarc;
+  if (patch.verifiedAt !== undefined) out.verified_at = time(patch.verifiedAt);
+  if (patch.checkedAt !== undefined) out.checked_at = time(patch.checkedAt);
+  if (patch.nextCheckAt !== undefined) out.next_check_at = time(patch.nextCheckAt);
+  if (patch.failedSince !== undefined) out.failed_since = time(patch.failedSince);
+  return out;
+}
 
 const dueDomainOf = (r: Row): DueDomain => ({
   hostname: r.hostname as string,
@@ -350,6 +385,78 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         [tenantId, hostname, remove],
       );
       return result.map(domainOf);
+    },
+    async email_domain_add(tenantId, domain, provider) {
+      try {
+        const r = await first(
+          'select * from platform_api.email_domain_add($1::uuid, $2::text, $3::text)',
+          [tenantId, domain, provider],
+        );
+        return emailDomainOf(r as Row);
+      } catch (error) {
+        // Two tenants adding one free domain at once: the primary key refuses the second.
+        if ((error as { code?: unknown } | null)?.code === '23505') {
+          throw new PlatformApiError('DOMAIN_TAKEN');
+        }
+        throw error;
+      }
+    },
+    async email_domain_set(tenantId, domain, patch) {
+      const r = await first(
+        'select * from platform_api.email_domain_set($1::uuid, $2::text, $3::text::jsonb)',
+        [tenantId, domain, jsonText(emailDomainPatch(patch))],
+      );
+      return r ? emailDomainOf(r) : null;
+    },
+    async email_domain_remove(tenantId, domain) {
+      const r = await first(
+        'select platform_api.email_domain_remove($1::uuid, $2::text) as removed',
+        [tenantId, domain],
+      );
+      return (r as Row).removed as boolean;
+    },
+    async email_domains_of(tenantId) {
+      const result = await rows('select * from platform_api.email_domains_of($1::uuid)', [
+        tenantId,
+      ]);
+      return result.map(emailDomainOf);
+    },
+    async email_domains_due(tenantId) {
+      const result = await rows('select * from platform_api.email_domains_due($1::uuid)', [
+        tenantId,
+      ]);
+      return result.map(emailDomainOf);
+    },
+    async email_send_note(tenantId, messageId, providerId) {
+      await rows('select platform_api.email_send_note($1::uuid, $2::uuid, $3::text)', [
+        tenantId,
+        messageId,
+        providerId,
+      ]);
+    },
+    async email_send_find(providerId) {
+      const r = await first('select * from platform_api.email_send_find($1::text)', [providerId]);
+      if (!r) return null;
+      return { tenantId: r.tenant_id as string, messageId: r.message_id as string };
+    },
+    async email_tenant_info(tenantId) {
+      const r = (await first('select * from platform_api.email_tenant_info($1::uuid)', [
+        tenantId,
+      ])) as Row;
+      return {
+        name: r.name as string,
+        subdomain: r.subdomain as string,
+        pausedAt: r.paused_at as Date | null,
+        pausedReason: r.paused_reason as EmailPauseReason | null,
+        resumedAt: (r.resumed_at as Date | null) ?? null,
+      };
+    },
+    async email_tenant_pause(tenantId, reason) {
+      const r = await first(
+        'select platform_api.email_tenant_pause($1::uuid, $2::text) as paused',
+        [tenantId, reason],
+      );
+      return (r as Row).paused as boolean;
     },
     async domain_check_record(tenantId, hostname, ok) {
       const r = await first(
