@@ -240,3 +240,14 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | T14R-merge3 | K4 | 0 failed of 5110; old session worked; jobs 1534 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade; A/B branch run 2 of 3, alternated with origin/main 342257b (main: 166, 162, 14 jobs lost) |
 | 2026-12-08 | T14R-merge3 | K4 | 0 failed of 5111; old session worked; jobs 1534 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade; A/B branch run 3 of 3, alternated with origin/main 342257b (main: 166, 162, 14 jobs lost) |
 | 2026-12-08 | T14R-merge3 | K4 | 0 failed of 5109; old session worked; jobs 1534 events, 142 lost, 0 twice | target missed; pnpm rehearse:upgrade; final gate after the A/B against origin/main 342257b |
+| 2026-12-09 | TK4S01 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 418.1 s) |
+| 2026-12-09 | TK4S01 | KJ2 | p95 1.35 s | target met; pnpm kpi:jobs (whole run 418.1 s) |
+| 2026-12-09 | TK4S01 | KJ3 | p95 1.08 s | target met; pnpm kpi:jobs (whole run 418.1 s) |
+| 2026-12-09 | TK4S01 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 416.7 s) |
+| 2026-12-09 | TK4S01 | KJ2 | p95 1.3 s | target met; pnpm kpi:jobs (whole run 416.7 s) |
+| 2026-12-09 | TK4S01 | KJ3 | p95 0.98 s | target met; pnpm kpi:jobs (whole run 416.7 s) |
+| 2026-12-09 | TK4S01 | K4 | 0 failed of 6015; old session worked; jobs 1804 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade; before the repair |
+| 2026-12-09 | TK4S01 | K4 | 0 failed of 6187; old session worked; jobs 1856 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade; before the repair |
+| 2026-12-09 | TK4S01 | K4 | 0 failed of 5889; old session worked; jobs 1768 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade; before the repair |
+| 2026-12-09 | TK4S01 | K4 | 0 failed of 5762; old session worked; jobs 1729 events, 120 lost, 0 twice | target missed; pnpm rehearse:upgrade; before the repair |
+| 2026-12-09 | TK4S01 | K4 | 0 failed of 5522; old session worked; jobs 1657 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade; before the repair |

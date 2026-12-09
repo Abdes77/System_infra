@@ -3,9 +3,42 @@
   "status": "running",
   "started_at": "2026-12-09T00:28:48Z",
   "runner": "016VpDmkZ14aaWEVWjqAAbEU",
-  "lean": false,
+  "lean": true,
   "current": null,
-  "steps": {},
+  "steps": {
+    "TK4S01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-09T01:06:53Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TK4S02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TK4S03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TK4S04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TK4S05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TK4S06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TK4S07": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "TK4S01",
     "TK4S02",
