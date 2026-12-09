@@ -27,63 +27,63 @@
       "name": "Tenant isolation leaks",
       "target": "0 leaks; every tenant procedure covered, workflows.check included",
       "how": "pnpm accept:run --only kpi:k1 --strict (as pnpm kpi:k1 --gate)",
-      "step": "T08CS10"
+      "step": "T08CS10b"
     },
     {
       "id": "K2",
       "name": "Permission matrix",
       "target": "100 % of the frozen matrix, the preview matrix and workflow-principal-matrix.test.ts, each with its minimum of cases",
       "how": "pnpm accept:run --only kpi:k2 --strict (as pnpm kpi:k2 --gate)",
-      "step": "T08CS10"
+      "step": "T08CS10b"
     },
     {
       "id": "K7",
       "name": "Configuration fixtures and conversion",
       "target": "100 %, at least 67 cases (65 at the start, the new fixture and the workflow conversion case), tenant-workflows.json opens",
       "how": "pnpm accept:run --only kpi:k7 --strict",
-      "step": "T08CS10"
+      "step": "T08CS10b"
     },
     {
       "id": "K3",
       "name": "Speed at volume",
       "target": "not worse than at the start (list p95 <= 300 ms, grouped total <= 1000 ms); a reading without a ready record index is recorded as not measured",
       "how": "pnpm accept:run --only kpi:k3, index readiness read from erp_perf",
-      "step": "T08CS10"
+      "step": "T08CS10b"
     },
     {
       "id": "K4",
       "name": "Upgrade under load",
       "target": "not worse: 0 failed of >= 5000 requests",
       "how": "pnpm accept:run --only kpi:k4",
-      "step": "T08CS10"
+      "step": "T08CS10b"
     },
     {
       "id": "K5",
       "name": "Signup and provisioning",
       "target": "not worse: signup <= 60 s, provisioning <= 5 s",
       "how": "pnpm accept:run --only kpi:k5",
-      "step": "T08CS10"
+      "step": "T08CS10b"
     },
     {
       "id": "K6",
       "name": "Navigation and shell size",
       "target": "not worse: passes, shell <= 278.16 kB (start, this machine), navigation p95 <= 90.6 ms (start 69.7 ms + 30 %)",
       "how": "pnpm accept:run --only kpi:k6",
-      "step": "T08CS10"
+      "step": "T08CS10b"
     },
     {
       "id": "KP",
       "name": "Procedure cases 1 to 5 of design section 5",
       "target": "all pass",
       "how": "suite workflow-permissions of pnpm accept:run (packages/server/test/workflows/permissions.test.ts among its files)",
-      "step": "T08CS10"
+      "step": "T08CS10b"
     },
     {
       "id": "KA",
       "name": "Browser and accessibility suites",
       "target": "100 % pass, at least minPassed tests, none failed or flaky",
       "how": "pnpm accept:run --only test:e2e,test:a11y --strict; node tools/accept/run.mjs --floor",
-      "step": "T08CS10"
+      "step": "T08CS10b"
     }
   ],
   "milestones": [
@@ -734,7 +734,64 @@
       }
     },
     {
-      "id": "T08CS10",
+      "id": "T08CS10a",
+      "title": "Repair: the board browser test fails only inside the full browser suite",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Rescue of T08CS10: the acceptance run failed on e2e/blocks-board.spec.ts:68 in the full suite only (passes alone); finding an order dependency across spec files needs judgment, so opus at high, reviewed by opus at high.",
+      "depends_on": [
+        "T08CS01",
+        "T08CS02",
+        "T08CS03",
+        "T08CS04",
+        "T08CS05",
+        "T08CS06",
+        "T08CS07",
+        "T08CS08",
+        "T08CS09"
+      ],
+      "covers": [],
+      "checks": [
+        {
+          "cmd": "pnpm test:e2e",
+          "timeout_s": 2400
+        }
+      ],
+      "protect": [
+        "playwright.config.ts",
+        "tools/e2e-gate-allow.json",
+        "tools/accept",
+        "tools/checks",
+        "tools/kpi",
+        "docs/contracts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "docs/plan",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/steps",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/blocks/test/contract"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T08CS10b",
       "title": "Acceptance: run and record the track's suites and readings",
       "milestone": "M3",
       "kind": "accept",
@@ -750,7 +807,8 @@
         "T08CS06",
         "T08CS07",
         "T08CS08",
-        "T08CS09"
+        "T08CS09",
+        "T08CS10a"
       ],
       "covers": [
         "Q8.30",
@@ -775,8 +833,8 @@
         "node tools/accept/run.mjs --floor",
         "node tools/checks/frozen.mjs --reviewed",
         "node tools/checks/e2e-gate.mjs --reviewed",
-        "grep -q '^| K3 |' autobuild/reports/T08CS10.md && grep -q '^| K6 |' autobuild/reports/T08CS10.md",
-        "ready=\"$(su postgres -c \\\"psql -d erp_perf -Atc 'select count(*) filter (where ready) = count(*) and count(*) > 0 from tenant.record_index_fields'\\\" 2>/dev/null)\"; if [ \"$ready\" = t ] && [ \"${RECORD_INDEX:-}\" != off ]; then exit 0; fi; node -e \"const cp=require('child_process');const u=require('util');const now=require('./autobuild/kpi.json').K3;const was=JSON.parse(cp.execSync('git show HEAD:autobuild/kpi.json',{encoding:'utf8'})).K3;if(!u.isDeepStrictEqual(now,was)){console.error('the record index is not ready, so K3 must stay as HEAD has it');process.exit(1)}\" && grep -Eq '^\\| K3 \\|.*not measured' autobuild/reports/T08CS10.md"
+        "grep -q '^| K3 |' autobuild/reports/T08CS10b.md && grep -q '^| K6 |' autobuild/reports/T08CS10b.md",
+        "ready=\"$(su postgres -c \\\"psql -d erp_perf -Atc 'select count(*) filter (where ready) = count(*) and count(*) > 0 from tenant.record_index_fields'\\\" 2>/dev/null)\"; if [ \"$ready\" = t ] && [ \"${RECORD_INDEX:-}\" != off ]; then exit 0; fi; node -e \"const cp=require('child_process');const u=require('util');const now=require('./autobuild/kpi.json').K3;const was=JSON.parse(cp.execSync('git show HEAD:autobuild/kpi.json',{encoding:'utf8'})).K3;if(!u.isDeepStrictEqual(now,was)){console.error('the record index is not ready, so K3 must stay as HEAD has it');process.exit(1)}\" && grep -Eq '^\\| K3 \\|.*not measured' autobuild/reports/T08CS10b.md"
       ],
       "protect": [
         "packages",
