@@ -3,7 +3,7 @@
 Part 10 of `docs/plan/BUILD_ORDER.md`, the print half of work group F7 of
 `docs/plan/ROADMAP.md`. The design is `docs/design/part-10.md` (sections 2.3, 2.4, 2.6, 2.13 to
 2.21, 3, 4.2, 5 "T10A", 6, 8, 9, 10.1); it holds the exact names and this spec points at them.
-Step ids are `T10AS01` to `T10AS19`. Migration of this track: tenant `1000`; no platform
+Step ids are `T10AS01` to `T10AS15`. Migration of this track: tenant `1000`; no platform
 migration, no online step. Branch `claude/final-build-t10a`.
 Needs, merged: T10P (`@erp/print`, the renderer adapter and stand-in), T02A (jobs, queue `pdf`,
 schedules), T03 (object store, `file_objects`, `detectType`, `claimCommand`, attachments), T04
@@ -66,23 +66,27 @@ for the person who asked. *Strict* rendering refuses instead of leaving a hidden
   provides it from `print.*` with `lang` and `timeZone`, polls an output each second while it is
   in progress (at most two minutes), downloads by navigating to the link; the frozen hooks test
   is untouched.
-- **Q10.31 Blocks.** Screen definitions of the print blocks in
-  `packages/blocks/src/blocks/print/`, registered in `standard.ts`, described in
-  `docs/BLOCKS.md`; `print.document` shows the record picker, the preview in `<iframe sandbox=""
-  srcdoc>` with a title, header and footer, notices and "Download PDF"; `email.document` shows
-  subject, HTML and text; the other print blocks show placeholders; `print.button` as design 4.2
-  with a progress dialog (`role="status"`) and errors from the catalog.
-- **Q10.32 My files.** Route `/outputs` (`apps/client/src/views/outputs.tsx`) and a link in the
-  user menu: the person's outputs with state, download, and "Attach to record" after the notice
-  of decision 021.
-- **Q10.33 Builder.** In `packages/builder/src/print/`: the starters "New print template" and
-  "New e-mail template" and the "Document preview" panel as design 4.2, on the draft.
+- **Q10.31 Blocks.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the screens
+  built later: Screen definitions of the print blocks in `packages/blocks/src/blocks/print/`,
+  registered in `standard.ts`, described in `docs/BLOCKS.md`; `print.document` shows the record
+  picker, the preview in `<iframe sandbox="" srcdoc>` with a title, header and footer, notices
+  and "Download PDF"; `email.document` shows subject, HTML and text; the other print blocks show
+  placeholders; `print.button` as design 4.2 with a progress dialog (`role="status"`) and errors
+  from the catalog.
+- **Q10.32 My files.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the screens
+  built later: Route `/outputs` (`apps/client/src/views/outputs.tsx`) and a link in the user
+  menu: the person's outputs with state, download, and "Attach to record" after the notice of
+  decision 021.
+- **Q10.33 Builder.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the screens
+  built later: In `packages/builder/src/print/`: the starters "New print template" and "New
+  e-mail template" and the "Document preview" panel as design 4.2, on the draft.
 - **Q10.34 Texts and direction.** Catalog namespace `print` and the settings labels
   `records:<block type>.settings.<key>`; `ar-XB` regenerated; an Arabic document has `dir="rtl"`
   and mirrored columns; logical directions only.
-- **Q10.35 Browser proof.** `e2e/print-templates.spec.ts` (starter in the builder, publish,
-  preview, download, the PDF's text read back, a second person with a hidden field gets it
-  blank), `e2e/outputs.spec.ts` (list, download, stale after a role change, attach),
+- **Q10.35 Browser proof.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the
+  screens built later: `e2e/print-templates.spec.ts` (starter in the builder, publish, preview,
+  download, the PDF's text read back, a second person with a hidden field gets it blank),
+  `e2e/outputs.spec.ts` (list, download, stale after a role change, attach),
   `e2e/a11y/print.spec.ts` pass; `minPassed` raised.
 - **Q10.36 Isolation and permissions hold.** The eleven attack cases of design section 5 (T10A)
   and the two job cases are in the isolation suite; `packages/permissions/test/matrix/part-10a.test.ts`
@@ -97,7 +101,7 @@ for the person who asked. *Strict* rendering refuses instead of leaving a hidden
 | K4 upgrade | passes with `1000` | `pnpm kpi:k4 --gate` |
 | K6 shell | not worse (print definitions in the shell are settings only) | `pnpm kpi:k6 --gate` |
 | K3, K5, K7 | not worse | `pnpm accept:run --only kpi:k3,kpi:k5,kpi:k7` |
-| KA1 `print.render` to `done`, sample template, p95 of 10 | at most 5 s | `pnpm test packages/server/test/print/kpi.test.ts` and `pnpm test:e2e e2e/print-templates.spec.ts` |
+| KA1 `print.render` to `done`, sample template, p95 of 10 | at most 5 s | `pnpm test packages/server/test/print/kpi.test.ts` |
 
 ## What changes for people using the app
 
@@ -131,9 +135,25 @@ Changing the MVP's browser PDF.
 - If `recipientAccess` already returns the `Access`, it is used; otherwise the member `access`
   is added to its result in `packages/server/src/notifications/recipient.ts` (one line, design
   2.14).
-- If `ProcedureMeta` has no `effect` member when a step starts, T10AS16 sets it after the merge
+- If `ProcedureMeta` has no `effect` member when a step starts, T10AS12 sets it after the merge
   of `main` that brings it.
-- Decision 021 corrections of design 11 are recorded as lines in `docs/DECISIONS.md` by T10AS19.
+- Decision 021 corrections of design 11 are recorded as lines in `docs/DECISIONS.md` by T10AS15.
+
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T10AS10 | Screen definitions of the print blocks (`packages/blocks/src/blocks/print/`, `standard.ts`, `docs/BLOCKS.md`): `print.document` with record picker, sandboxed `srcdoc` preview with title, header and footer, notices, "Download PDF"; `email.document` with subject, HTML and text; placeholders for the other print blocks | `usePrint` → `print.templates`, `print.preview`, `print.render`, `print.emailPreview`, `print.outputDownload` |
+| old T10AS11 | `print.button` with a progress dialog (`role="status"`) and catalog errors; route `/outputs` (My files) with a user-menu link: outputs with state, download, "Attach to record" after the notice of decision 021 | `print.render`, `print.outputList`, `print.outputGet`, `print.outputDownload`, `print.outputAttach` |
+| old T10AS12 | Builder starters "New print template" and "New e-mail template" and the "Document preview" panel on the draft (design 4.2) | `builder.draftApply`, `print.preview`, `print.emailPreview` |
+| old T10AS14 | Browser suites `e2e/print-templates.spec.ts` (starter, publish, preview, download, PDF text read back, hidden field blank), `e2e/outputs.spec.ts`, `e2e/a11y/print.spec.ts` | as old T10AS10 to T10AS12 |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T10AS13 → T10AS10, T10AS15 → T10AS11, T10AS16 → T10AS12, T10AS17 → T10AS13, T10AS18 → T10AS14, T10AS19 → T10AS15; removed: T10AS10, T10AS11, T10AS12, T10AS14.
 
 ## Step outline
 
@@ -148,20 +168,15 @@ Changing the MVP's browser PDF.
 | T10AS07 | Attach | build | `print.outputAttach`; tests; K1 case 10. Proven by the tests | opus, medium | fable, high (permissions) | Q10.28 |
 | T10AS08 | E-mail templates | build | `email.ts`, `print.emailPreview`; tests. Proven by the tests | sonnet, high | opus, medium | Q10.29 |
 | T10AS09 | Hook and runtime | build | `BlockRuntime.print`, `usePrint`; runtime wiring; `packages/runtime/test/print.test.tsx`. Proven by the test, `pnpm test:contract` | opus, medium | opus, medium | Q10.30 |
-| T10AS10 | Screen blocks | build | `packages/blocks/src/blocks/print/**`; `print.document` and `email.document` components; registration; `docs/BLOCKS.md`; `packages/blocks/test/print/*.test.tsx`. Proven by the tests | opus, high | opus, medium | Q10.31 |
-| T10AS11 | Print button and My files | build | `print.button`; `apps/client/src/views/outputs.tsx`, route, menu link; tests. Proven by `pnpm verify` | sonnet, high | opus, medium | Q10.31, Q10.32 |
-| T10AS12 | Builder starters and preview | build | `packages/builder/src/print/{Starters,DocumentPreview}.tsx` and their two hook-in lines; tests. Proven by `pnpm verify` | opus, high | opus, medium | Q10.33 |
-| T10AS13 | Texts and direction | build | catalog keys, `pnpm i18n:test-language`; Arabic sample test in `packages/server/test/print/rtl.test.ts`. Proven by `pnpm verify` | sonnet, medium | opus, medium | Q10.34 |
-| T10AS14 | Browser suites | test | `e2e/print-templates.spec.ts`, `e2e/outputs.spec.ts`, `e2e/a11y/print.spec.ts`; `minPassed` raised. Proven by `pnpm test:e2e` | opus, medium | opus, medium | Q10.35 |
-| T10AS15 | Permission matrix | test | `packages/permissions/test/matrix/part-10a.test.ts` (at least 60 cases, both storage settings); the K2 glob if missing. Proven by `pnpm kpi:k2 --gate` | opus, high | fable, high (permissions) | Q10.36 |
-| T10AS16 | Hardening | harden | K1 cases 5, 6, 8 if not yet present; `effect` on the eight procedures; `packages/server/test/print/kpi.test.ts` (KA1); repairs. Proven by `pnpm kpi:k1 --gate`, the kpi test | opus, high | fable, high (isolation) | Q10.36 |
-| T10AS17 | Samples | build | sample templates in `tools/print/samples/` added to `pnpm print:samples` (print blocks over the e2e record types, English and Arabic). Proven by the command writing the files, `pnpm verify` | sonnet, medium | opus, medium | Q10.34 |
-| T10AS18 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6 --strict`; `pnpm accept:run --only kpi:k3,kpi:k5,kpi:k7`; `node tools/accept/run.mjs --floor`; the kpi test; the latest run of GitHub job `e2e` read | opus, medium | opus, medium | all |
-| T10AS19 | Documents | docs | Added lines only: `docs/ARCHITECTURE.md` (print templates, outputs, the job), `docs/HOWTO.md` ("How to add a print block", "How to print from a job"), `docs/RUNBOOK.md` (outputs, cleanup, renderer failures), `docs/HUMAN_TODO.md`, `docs/BUILD_REPORT.md`, `docs/DECISIONS.md` (decision 021 corrections). Proven by `pnpm verify` | sonnet, medium | opus, medium | all |
+| T10AS10 | Texts and direction | build | catalog keys, `pnpm i18n:test-language`; Arabic sample test in `packages/server/test/print/rtl.test.ts`. Proven by `pnpm verify` | sonnet, medium | opus, medium | Q10.34 |
+| T10AS11 | Permission matrix | test | `packages/permissions/test/matrix/part-10a.test.ts` (at least 60 cases, both storage settings); the K2 glob if missing. Proven by `pnpm kpi:k2 --gate` | opus, high | fable, high (permissions) | Q10.36 |
+| T10AS12 | Hardening | harden | K1 cases 5, 6, 8 if not yet present; `effect` on the eight procedures; `packages/server/test/print/kpi.test.ts` (KA1); repairs. Proven by `pnpm kpi:k1 --gate`, the kpi test | opus, high | fable, high (isolation) | Q10.36 |
+| T10AS13 | Samples | build | sample templates in `tools/print/samples/` added to `pnpm print:samples` (print blocks over the e2e record types, English and Arabic). Proven by the command writing the files, `pnpm verify` | sonnet, medium | opus, medium | Q10.34 |
+| T10AS14 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6 --strict`; `pnpm accept:run --only kpi:k3,kpi:k5,kpi:k7`; `node tools/accept/run.mjs --floor`; the kpi test; the latest run of GitHub job `e2e` read | opus, medium | opus, medium | all |
+| T10AS15 | Documents | docs | Added lines only: `docs/ARCHITECTURE.md` (print templates, outputs, the job), `docs/HOWTO.md` ("How to add a print block", "How to print from a job"), `docs/RUNBOOK.md` (outputs, cleanup, renderer failures), `docs/HUMAN_TODO.md`, `docs/BUILD_REPORT.md`, `docs/DECISIONS.md` (decision 021 corrections). Proven by `pnpm verify` | sonnet, medium | opus, medium | all |
 
 Order and dependencies: T10AS01 first. T10AS02, T10AS03 after it, in that order. T10AS04 after
 T10AS03; T10AS05 after T10AS04; T10AS06 after T10AS05; T10AS07 after T10AS06; T10AS08 after
-T10AS04. T10AS09 after T10AS06; T10AS10 after T10AS09; T10AS11 after T10AS10; T10AS12 after
-T10AS10. T10AS13 after T10AS11 and T10AS12. T10AS14 after T10AS13 and T10AS07. T10AS15 after
-T10AS06. T10AS16 after T10AS14 and T10AS15. T10AS17 after T10AS13. T10AS18, T10AS19 last, in
+T10AS04. T10AS09 after T10AS06; T10AS10 after T10AS09. T10AS11 after
+T10AS06. T10AS12 after T10AS10, T10AS07 and T10AS11. T10AS13 after T10AS10. T10AS14, T10AS15 last, in
 that order.

@@ -31,12 +31,19 @@ order. Several items change frozen contract files: the owner gave standing conse
    the check in `tools/checks/report.mjs` that expects the old wording.
    - Confirm: `pnpm test packages/db/test/contract/client-role.test.ts`, `pnpm kpi:k1` and
      `pnpm test:e2e e2e/signin.spec.ts` pass.
+   - Done in track T01A (T01AS04): migration `0101` revokes every grant on schema `auth` from
+     `erp_client`, F-01 is closed and R30 reads "met"; the residual chain through the keyed
+     functions (`sweep_tenants`, then the member, invitation and user lists, and the keyed writes
+     on the rows they name) is written in tenancy.md §1.3; whether to narrow it is still to be
+     reviewed, by the harden step T01AS23.
+   - Done in track T01A (T01AS23): the harden pass reviewed every function the client role may execute, repaired two holes (migrations `0121` to `0124`) and admitted the rest, with the narrowing it recommends for later in `docs/THREAT_MODEL.md` rows CF-1 to CF-9.
 1.2 **F-02: take the branding function away from the client role.** A new migration
    `revoke execute on function platform_api.branding_set(uuid, jsonb) from erp_client`; remove
    the entry from `packages/db/test/contract/client-role.allow.json`; name it in
    `docs/contracts/tenancy.md` §1.4.
    - Confirm: `pnpm test packages/db/test/contract/client-role.test.ts` passes and `pnpm seed`
      (local) still sets the acme logo.
+   - Done in track T01A (T01AS01): migration `0102` grants `branding_set` to `erp_admin` only, the seed sets the logo as admin, and F-02 is closed.
 1.3 **K3: add the shared index table for filtered fields** that SPEC section 3 names, so a
    filtered, sorted list of one record type with 2,000,000 records answers within 300 ms at p95
    (it was 570 ms). Also make `pnpm kpi:k3` record a reading on every run (it did three times on
@@ -65,6 +72,10 @@ order. Several items change frozen contract files: the owner gave standing conse
    - (from T12B) Decide which plans hold the feature key `org.units` (the Organisation and Groups
      pages; nobody's access changes until track T12C), and how to give it to one customer
      meanwhile (an override in the admin app). Confirm with `pnpm check`.
+   - (from T07AS15) Decide which plans hold `notifications.inbox`, `notifications.email` and
+     `notifications.push`; all three start off. Keep them off until the screens listed for T07A in
+     `autobuild/UI_DEFERRED.md` are built: the emails link to `/inbox?n=<id>` and
+     `/settings/notifications`, and no device can turn push on, before then.
 1.7 **Nothing to do for F-06 and F-13** (the one-time support link): accepted as they are.
 1.8 **A read-only stage before the full lock when a customer has not paid**
    (`docs/REQUIREMENTS.md` section 9). Today a workspace locks completely 14 days after a failed
@@ -75,6 +86,7 @@ order. Several items change frozen contract files: the owner gave standing conse
    extension. Data is kept throughout.
    - Confirm: a browser test shows a tenant past day 14 reading but not saving, and past day 30
      seeing only the payment page.
+   - Done in track T01A (T01AS05, T01AS10, T01AS22): `billing_stage` gives `restricted` from day 14 and `shut` from day 30, every procedure names an `effect`, the client shows a banner and a read-only view, staff set `shutDays` or `shutUntil`, and `e2e/nonpayment.spec.ts` shows both stages.
 1.9 **Stripe Tax on your own sales.** Your company is in Sweden and sells the subscriptions itself,
    so VAT is due from the first sale, but the built Checkout does not ask Stripe to calculate tax
    (`packages/server/src/billing/checkout.ts`). Turn on automatic tax in Checkout, collect
@@ -93,6 +105,7 @@ order. Several items change frozen contract files: the owner gave standing conse
    name under your main domain that points to Vercel, so tenants never see Vercel's own name
    (changing it later would mean every tenant edits its DNS again).
    - Confirm: `pnpm test:live hosting` (item 9.7) passes, and the new tests for the three rules pass.
+   - Done in track T01A (T01AS08, T01AS21, T01AS13): pending requests expire after 7 days, connected domains are checked hourly, admins are warned at the first failure and the domain is disconnected with its sessions after 48 hours, and `HOSTING_CNAME_TARGET` is required in production once `HOSTING_API_TOKEN` is set; the live check of item 9.7 is still yours.
 1.11 **Customer workspaces on their own domain** (`docs/REQUIREMENTS.md` section 3, D6). Today
    every address lives under one domain. Move tenant subdomains to `<tenant-domain>`
    (`acme.vanyreapp.com`), with a setting of its own beside `APP_DOMAIN`, and keep the platform's
@@ -103,6 +116,7 @@ order. Several items change frozen contract files: the owner gave standing conse
    address).
    - Confirm: `pnpm test:e2e` passes with tenants on the second domain, and the sign-in on
      `app.<domain>` hands the user to `<name>.<tenant-domain>`.
+   - Done in track T01A (T01AS06, T01AS18, T01AS11): workspaces resolve only under `TENANT_DOMAIN` (both APIs refuse to serve in production without a valid one), 439 reserved names replace the five, the online step `0100` adds every tenant's new address, and the browser suite runs on `<name>.ws.localhost`.
 1.12 **Nightly copies of every database to a second provider** (`docs/REQUIREMENTS.md` section 8,
    D10). Every night each database is copied to write-once storage at the provider named in
    `docs/plan/STACK.md` for backup copies, in another EU region, outside the database host; 30
@@ -130,6 +144,7 @@ order. Several items change frozen contract files: the owner gave standing conse
    entered and the time; in the client app they can read the list of every staff access to their
    tenant. Today the access is only in the staff audit log.
    - Confirm: a browser test starts a support sign-in and finds the email and the list entry.
+   - Done in track T01A (T01AS07, T01AS20, T01AS12): the support sign-in writes the tenant's `staff_access` row before the session exists, the tenant's admins are emailed, and `/settings/staff-access` lists every access; `e2e/support.spec.ts` finds the email and the entry.
 
 ## 2. Accounts
 
@@ -221,6 +236,8 @@ recovery codes in a safe place: if you lose your phone, that copy is how you get
    `app.<domain>` and the wildcard `*.<tenant-domain>` to the client project, `admin.<domain>`
    to the admin project. Every workspace lives at `<name>.<tenant-domain>` (item 1.11), so the
    wildcard is required.
+   (from T01A) The wildcard address `*.<tenant-domain>` goes on the client project only; `app.`
+   and `admin.` stay on `<domain>`.
 4.3 At your DNS provider add the records the host shows: an `A` or `CNAME` for `app` and `admin`
    under `<domain>`, and the wildcard `CNAME` for `*` under `<tenant-domain>`. Add Resend's records from item 2.4 as well, and a `CNAME`
    from the name chosen for `HOSTING_CNAME_TARGET` (items 1.10 and 5.5) to `cname.vercel-dns.com`.
@@ -238,6 +255,11 @@ explains each one in one line. Make each secret fresh, for example with
    `RESEND_API_KEY`, `EMAIL_FROM` (an address on your verified domain), `STRIPE_SECRET_KEY`,
    `STRIPE_WEBHOOK_SECRET` (item 5.3), `MIN_CLIENT_BUILD` (leave `0` until a release needs it),
    `SENTRY_DSN` (optional), `TENANT_STATEMENT_TIMEOUT_MS` (optional, default 10000).
+   (from T01A) The tenant-domain setting is `TENANT_DOMAIN=<tenant-domain>`. In production it must
+   differ from `APP_DOMAIN`, or every route answers 503 (`tenant-domain-invalid`).
+   - (from T07AS15) Claude, at go-live: `pnpm push:keys`, then store the keys: `VAPID_PUBLIC_KEY`,
+     `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (a `mailto:` address) in the client project and the
+     worker.
 5.2 **Admin project**: `PLATFORM_DATABASE_URL` and `TENANT_DATABASE_URL` (both the pooled
    `erp_admin` URL), `APP_DOMAIN=<domain>`, `APP_ENV=production`, `AUTH_SECRET`,
    `ADMIN_AUTH_SECRET`, `STRIPE_SECRET_KEY`, `SENTRY_DSN` (optional), and also `RESEND_API_KEY`
@@ -248,6 +270,8 @@ explains each one in one line. Make each secret fresh, for example with
    `ADMIN_AUTH_SECRET` in the admin project's environment only. The seeded users
    `owner@staff.test` and `support@staff.test` and their known test secrets are for local and
    test databases only: never run `pnpm seed` against a hosted database.
+   (from T01A) Also `TENANT_DOMAIN=<tenant-domain>` here: support sign-in links point at the
+   tenant's address, and without it the admin API answers 503 (`tenant-domain-invalid`).
    - (from T11C) Also set `BETTERSTACK_API_TOKEN` (a secret: the Better Stack API token of item
      12.12) and `BETTERSTACK_MONITOR_IDS` (the ids of the customer-facing monitors of
      `tools/uptime/monitors.json`, comma-separated) in the admin project: the service credits read
@@ -298,6 +322,8 @@ explains each one in one line. Make each secret fresh, for example with
      client project, for the `domains.custom` feature: a Vercel API token with access to that
      project. Also `HOSTING_CNAME_TARGET`, the name under your main domain that tenants point
      their DNS at (item 1.10).
+   - (from T01A) `HOSTING_CNAME_TARGET` is required once `HOSTING_API_TOKEN` is set: without it the
+     client API answers 503 (`hosting-cname-missing`) in production.
    - Confirm: the live checks of items 9.6 and 9.7 pass.
 5.6 (T02A) `DISPATCH_TENANT_DATABASE_URL` in both projects: the pooled URL of `erp_dispatch` (item 3.2); the job workers get its direct URL. Without it nothing runs the jobs of that project, and invitation emails are not sent.
    - Confirm: after item 6, Operations shows no waiting pointer older than two minutes.
@@ -312,6 +338,16 @@ explains each one in one line. Make each secret fresh, for example with
 
 5.6 (from T08AS15) Create TENANT_SECRETS_KEYS with pnpm secrets:key (prints k1:<base64>) and set it in the client API and worker projects only, never in the admin project. Keep a copy in the password manager: without it no connection secret can be read.
    - Confirm: saving a secret in Settings, Connections works; the admin project has no such variable.
+
+5.8 (from T09CS15, track T09C) **Tenant email variables.** In the client project set
+   `EMAIL_WEBHOOK_SECRET` from the webhook you create in Resend for
+   `https://app.<domain>/api/email/events` (events sent, delivered, delayed, bounced, complained).
+   Set `FALLBACK_EMAIL_DOMAIN` once the fallback domain is bought and verified in Resend,
+   `PLATFORM_NAME`, and `EMAIL_REGION=eu-west-1`. Without the webhook secret the Resend driver
+   refuses every event (401); without `FALLBACK_EMAIL_DOMAIN` a workspace without its own domain
+   sends from `EMAIL_FROM` with the name `"<workspace> via <PLATFORM_NAME>"`.
+   - Confirm: a test message from a workspace's Email page (Settings, Email) shows `delivered` in
+     its log after a minute.
 
 ## 6. First migration, seed and first deployment
 
@@ -382,6 +418,7 @@ explains each one in one line. Make each secret fresh, for example with
    - Confirm: the override is listed for that tenant only.
 8.3 Open `https://<subdomain>.<tenant-domain>`, sign in with your owner email and the code, and check
    that the CRM dashboard, companies, contacts and the deals board open.
+   (from T01A) The tenant's address is `https://<subdomain>.<tenant-domain>`, not under `<domain>`.
 
 ## 9. Live checks skipped in the build
 
@@ -407,6 +444,9 @@ Each needs an account from item 2. The commands run from a computer with the rep
    in the S039 report.
    - Confirm: the event shows under Issues in the Sentry project, with no email address, token or
      key in it.
+   - (from TOBS) Confirm: an issue shows the stack frames of our code (file and line, the frame that
+     threw at the bottom) and the release (the commit). From a machine with the DSN,
+     `SENTRY_DSN=<dsn> pnpm test:live sentry` sends one test event.
 9.4 (from S085) **Hosted deployment answers.** After the first deploy:
    `curl -i https://app.<domain>/api/health` and `curl -i https://admin.<domain>/api/health`.
    - Confirm: both answer `200`. A `503` names the database role problem to fix
@@ -482,8 +522,38 @@ Each needs an account from item 2. The commands run from a computer with the rep
    no build step can install on a phone.
    - Confirm: on both phones the home-screen name and icon are the tenant's;
      `curl -s https://<tenant>.<domain>/api/manifest.webmanifest` shows the same name.
+9.19 (from T13A) Switch `device.copy` on for tenant number one and check a warm start on a phone (open, close, open again).
+   - Confirm: the second open shows the last screen at once, then refreshes it; signing out clears it.
+
+9.19 (from T09CS15, track T09C) **Live check of a sending domain.** Needs `RESEND_API_KEY`, a domain
+   you control (`LIVE_EMAIL_DOMAIN`) and an address that receives one message (`LIVE_EMAIL_TO`).
+   Run `pnpm test:live email-domain`: it adds the domain, prints the records to create, and after
+   you created them verifies it and sends one message from `check@<domain>` to `LIVE_EMAIL_TO`,
+   then removes the domain. It waits up to 10 minutes for the records. This is the proof decision
+   020 asks before tenants rely on their own domains. Skipped in the build because no account or
+   domain exists.
+   - Confirm: the command passes and the message arrives from `check@<domain>`.
+9.20 (from T07AS15) **Live push.** Do this once the push button listed in `autobuild/UI_DEFERRED.md`
+   is built; owner rule 16 (no new screen until your mockups) means the button and the settings page
+   do not exist in this build, so nothing here can be done yet. Then: on an iPhone (after Add to Home
+   Screen) and on an Android phone, turn on notifications on the device with that button. Copy the
+   endpoint of the device's row in `tenant.push_subscriptions` (read it with the staff tools or
+   `psql`) into `LIVE_PUSH_ENDPOINT`; the three variables `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`,
+   `VAPID_SUBJECT` are set by Claude, at go-live, with the stored key (item 5.1); then
+   `pnpm test:live push` runs. Skipped in the build because the build machine has neither the
+   stored keys nor a device.
+   - Confirm: the push arrives on the phone and opening it opens the inbox.
+9.21 (from T07AS15) **Check `PUSH_HOSTS` against the push services' documentation.** Compare the list
+   in `packages/server/src/adapters/push.ts` (`fcm.googleapis.com`, `updates.push.services.mozilla.com`,
+   `*.push.apple.com`, `*.notify.windows.com`) with the current documentation of Firebase Cloud
+   Messaging, Mozilla autopush, Apple (WebKit web push) and Microsoft WNS.
+   - Confirm: every host a real subscription uses is on the list, or the list is corrected.
 
 ## 10. CI workflow
+
+(from T01A) After a release that adds an online step, Claude Code runs `pnpm db:online` against
+the hosted database (`docs/RUNBOOK.md`, "Release a new build and require clients to refresh"); CI
+runs no online steps.
 
 10.1 The workflow is already in its final place, `.github/workflows/ci.yml`; nothing has to be
    moved from `docs/ci/`. It runs `pnpm verify` and the browser suite
@@ -495,6 +565,12 @@ Each needs an account from item 2. The commands run from a computer with the rep
    never runs before the migration it needs (`docs/plan/BUILD_ORDER.md`, part 1).
    - Confirm: the Actions tab shows the `ci` workflow green on `main`, including the job that
      migrates the hosted database. Watch the first run that migrates the hosted database.
+   (from T01A) Add the secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_CLIENT_PROJECT_ID`,
+   `VERCEL_ADMIN_PROJECT_ID`. Confirm: on the first push to `main` the job `deploy` runs after
+   `migrate`, and the Vercel project shows no deployment that started before it.
+   (from T01A) The `vercel.json` property `git.deploymentEnabled` and the deploy commands
+   of job `deploy` are unverified; check them on the first push to `main`.
+   - Done in track T01A (T01AS14): the CI job `deploy` runs after `verify`, `e2e` and `migrate`, shares their release concurrency group, refuses to run when the migration did not run, and skips itself until the Vercel secrets above are set.
 10.3 (from TCIS03) GitHub stopped starting the checks on 8 December 2026 with the message
    "recent account payments have failed or your spending limit needs to be increased". In the
    billing settings of the GitHub account that owns the repository, settle the failed payment or
@@ -513,6 +589,15 @@ Each needs an account from item 2. The commands run from a computer with the rep
    handled: the test now checks `config.recordTypes` only (with a comment that page roots are
    kept as stored), and it passes. Nothing left to do.
    - Confirm: `pnpm test packages/config/test/integration` passes.
+
+11.2 (from T09CS15, track T09C) **Check the email provider's driver against Resend's documentation.**
+   Check `packages/server/src/adapters/email-provider.ts` against Resend's documentation: the
+   idempotency header, attachments, domains (create, verify, get, list, delete, region), and the
+   webhook signature. The build could not reach the documentation. `docs/DECISIONS.md` (T09CS03)
+   records the shapes and the signature scheme as confirmed against the published `resend` SDK
+   6.43.0 and `standardwebhooks` 1.4.2 (both MIT, read from the npm packages), not as kept from
+   memory; what that cannot show is the live service's own answers, which item 9.19 covers.
+   - Confirm: you compared the page and the file and wrote down any difference, or that there is none.
 
 ## 12. Before the first paying customer
 
@@ -579,6 +664,14 @@ Each needs an account from item 2. The commands run from a computer with the rep
    status page at `status.<domain>`, and alerts to your phone. This is the measurement the
    credits of item 12.3 rest on.
    - Confirm: stopping a test deployment turns the status page red and your phone rings.
+   - Status (9 December 2026): set up in Better Stack through its API, all paused until go-live:
+     monitors `client-api-health` (https://app.vanyretechnologies.com/api/health) and
+     `admin-api-health` (https://admin.vanyretechnologies.com/api/health), every 30 seconds;
+     heartbeats `nightly-copy` (24 hours, grace 3 hours) and `restore-check` (32 days); status
+     page vanyre-status.betteruptime.com with both monitors. Email alerts are on; phone alerts
+     need a paid plan. Left for you at go-live: unpause them; set `BACKUP_HEARTBEAT_URL` and
+     `BACKUP_VERIFY_HEARTBEAT_URL` from Better Stack in the hosting environment (secret, never in
+     the repository); the custom domain status.vanyretechnologies.com needs a DNS record.
 12.13 (from T08AS15) **Local stack and connectors.** Connector calls from a local stack go to the fake unless FAKE_EGRESS_DIR is unset.
    - Note: `pnpm dev:stack` always sets FAKE_EGRESS_DIR (default `.tmp/egress-<target>`), so its calls never leave the machine; only an API started on its own without FAKE_EGRESS_DIR calls outside hosts.
 12.14 (from T08AS15) **Fixed outbound address.** Workflow and connector calls leave from the hosting provider's shared addresses; a customer that allow-lists caller addresses needs a fixed outbound address (a paid hosting option), not built.
@@ -594,6 +687,7 @@ Each needs an account from item 2. The commands run from a computer with the rep
    customer in the admin app. Printing a calendar needs `records.pdf` as well.
    - Confirm: a customer with the key sees the `calendar` block on a page; one without it sees nothing.
 12.14 (from T14R) **ECB reference-rate terms.** Read the ECB's terms for its reference rates. They are published for information; the product labels them "ECB reference rate" and lets every tenant enter its own rate. Decide whether that is enough.
+12.15 (from T07AS15) **Sender of notification emails.** Notification emails use the platform's sender until part 9 adds sending from the tenant's domain. Corrected at the T07A merge of main: part 9 is merged, and notification and digest emails are now tenant mail, not platform mail. They go from the workspace's verified sender, else the fallback `"<workspace> via <PLATFORM_NAME>"` at `FALLBACK_EMAIL_DOMAIN` (`packages/server/src/email/sender.ts`). Each has its row in the workspace's email log, a suppressed address gets none (the notification ends `skipped`), and each sent one counts as the workspace's `emails_sent`. Nothing is left to decide here beyond the sender settings of part 9.
 
 12.T04-1 (from T04S26, part 4) **Plan values of part 4.** Decide the plan values of
    `config.objects`, `config.rolesPerItem`, `config.pageNodes`, `config.navDepth` and which plans
@@ -607,3 +701,13 @@ Each needs an account from item 2. The commands run from a computer with the rep
      values decided and the three feature keys on or off as decided.
 
 - [x] (Resolved at the closing of track T02A, 8 December 2026: after main was merged, the acceptance suites pass with `pnpm accept:run --only`, the a11y scans and K3 pass, and T02AS21 was built; see autobuild/archive/T02A/reports/merge-main.md and T02AS21.md.) Autobuild could not build step T02AS20b "Acceptance: run and record": its builder reported BLOCKED again after a rescue. Form: the runner has no `--only` (`grep -c -e "--only" tools/accept/run.mjs` gives 0), so the commands were run themselves, in the brief's order. Logs are in `/home/user/System_infra/.tmp/acc/`. Postgres was started with `pg_ctlcluster 16 main start` (already running). Left out because they depend on it: T02AS21. Brief: autobuild/steps/T02AS20b.md. Its partial work is saved as autobuild/failed/T02AS20b.patch (apply with "git apply").
+
+12.T09C-1 (from T09CS15, track T09C) **Ask Resend about reputation (E2).** Ask Resend whether a tenant
+   domain's sending reputation is kept apart from the others on one account (`docs/OPEN_QUESTIONS.md`,
+   E2). If not, plan the switch of `EmailProvider` to Amazon SES. Check the account's request rate
+   limit and raise it before many tenants send.
+   - Confirm: you have Resend's answer in writing, and the rate limit is raised if needed.
+12.T09C-2 (from T09CS15, track T09C) **Resend's domain count.** Resend's Scale plan holds 1,000 domains,
+   then $20 a month per 100 more: watch the count on the staff Email page; after deleting tenants
+   run `pnpm email:orphans --remove` (`docs/RUNBOOK.md`, "Orphan domains at the email provider").
+   - Confirm: the count on the staff Email page is well under the plan's domains.

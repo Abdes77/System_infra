@@ -26,7 +26,7 @@ export default defineConfig({
   reporter: [['list']],
   use: {
     trace: 'off',
-    baseURL: 'http://acme.localhost:3000',
+    baseURL: 'http://acme.ws.localhost:3000',
     launchOptions: { executablePath: '/opt/pw-browsers/chromium' },
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],

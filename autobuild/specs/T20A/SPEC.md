@@ -5,7 +5,7 @@ tracks (T20A to T20E). This track gives a tenant a portal for people outside the
 address of its own, with portal users who sign in by an emailed code. It shows them no data
 yet: roles and pages for the portal come with T20B. The design is `docs/design/part-20.md`
 (sections 2.1 to 2.8, 3.1, 4.1 to 4.4, 4.7 to 4.9, 5, 6, 8, 9, 10); it holds the exact names,
-and this spec points at its sections. Step ids `T20AS01` to `T20AS16`. Migration: tenant
+and this spec points at its sections. Step ids `T20AS01` to `T20AS13`. Migration: tenant
 `2000_portal_identities.sql`; no online step. Branch `claude/final-build-t20a`.
 
 Words: a *portal user* is a person outside the tenant who signs in to its portal; they exist
@@ -138,34 +138,32 @@ design section 10 ("Assumed about parts not built") with the code first.
   `pnpm contract:export` also writes `contracts/<date>-<build id>-portal.json`; `pnpm
   check:contract` compares the portal contract with its exports of the last 30 days and passes
   with none.
-- **Q20.15 The portal app.** `apps/portal` as design 4.7 for this track: `server/index.ts`,
-  `api/index.ts`, `vercel.json`, `vite.config.ts`, `index.html`, `src/api.ts`, routes `/signin`,
-  `/`, `/profile`, the not-found and "portal unavailable" pages, `views/shell.tsx`; theme from the
-  bootstrap; text from catalog namespace `portal`; logical directions. `tools/checks/deploy-config.mjs`
-  covers `apps/portal` (no cron entry, the two extra headers); `tools/checks/markers.mjs` also
-  builds `apps/portal` and fails on a staff marker in `apps/portal/dist`; `.dependency-cruiser.cjs`
-  gives `apps/portal` the client's rule without `@erp/builder` (and no staff package);
-  `pnpm bundle:report -- --app portal` writes `apps/portal/dist/bundle-report.json` (KP5).
-  `PORTS.portalApp` 3002, `PORTS.portalApi` 3102; `pnpm dev:stack` starts both and sets
-  `PORTAL_DOMAIN=portal.localhost:3002`; `.env.e2e` likewise; `.env.example` has `PORTAL_DOMAIN`
-  (client and portal) and the env check accepts the project name `portal`; the seed switches the
-  portal on for no tenant.
-- **Q20.16 The settings page.** `apps/client/src/views/settings/portal.tsx` (route
+- **Q20.15 The portal app.** `apps/portal` as design 4.7 for its API only: `server/index.ts`,
+  `api/index.ts`, `vercel.json`, `package.json`, `tsconfig.json`.
+  `tools/checks/deploy-config.mjs` covers `apps/portal` (no cron entry, the two extra headers).
+  `PORTS.portalApi` 3102; `pnpm dev:stack` starts it and sets `PORTAL_DOMAIN`; `.env.e2e`
+  likewise; `.env.example` has `PORTAL_DOMAIN` and the env check accepts the project name
+  `portal`; the seed switches the portal on for no tenant. The portal app's screens
+  (`vite.config.ts`, `index.html`, `src/api.ts`, routes `/signin`, `/`, `/profile`, the
+  not-found and "portal unavailable" pages, `views/shell.tsx`, theme, catalog namespace
+  `portal`, `PORTS.portalApp` 3002), the markers check and dependency rule over
+  `apps/portal/dist` and `pnpm bundle:report -- --app portal` (KP5) are deferred to
+  UI_DEFERRED.md (owner, 9 December 2026).
+- **Q20.16 The settings page.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for
+  the screens built later: `apps/client/src/views/settings/portal.tsx` (route
   `/settings/portal`, design 4.8 without roles), one link in the settings menu of
   `views/shell.tsx` shown with the feature `portal` and `manageMembers`; text from the catalog.
 - **Q20.17 Frozen clauses.** tenancy §6 gains the clause "Portal sessions" and §7 the clause
   "Portal sign-in" (design section 6, the next free numbers), §9 the three helpers
   `seedPortalUser`, `portalSignIn`, `portalApp` (in `packages/server/src/testing.ts`), each with
   its `- CONTRACT` line and the review report of its step.
-- **Q20.18 Browser suites, documents.** `e2e/portal/signin.spec.ts` (invited person signs in with
-  the code from the fake inbox, sees the home text, signs out; a wrong code; "Stay signed in"),
-  `e2e/portal/manage.spec.ts` (an admin switches the portal on, invites, disables, the portal user
-  is signed out); the portal screens and the settings page in `e2e/a11y/portal.spec.ts`.
-  Playwright's stack starts the portal (the stack's readiness also waits for port 3102). Added
-  lines only: `docs/ARCHITECTURE.md` (the portal API and app), `docs/HOWTO.md` ("add a portal
-  procedure"), `docs/THREAT_MODEL.md` (the portal principal, its sign-in, the residual timing
-  signal), `docs/RUNBOOK.md` (the portal project), `docs/HUMAN_TODO.md` (design section 8, lines
-  1 to 3, 5 and 6).
+- **Q20.18 Browser suites, documents.** Added lines only: `docs/ARCHITECTURE.md` (the portal
+  API), `docs/HOWTO.md` ("add a portal procedure"), `docs/THREAT_MODEL.md` (the portal
+  principal, its sign-in, the residual timing signal), `docs/RUNBOOK.md` (the portal project),
+  `docs/HUMAN_TODO.md` (design section 8, lines 1 to 3, 5 and 6). The browser suites
+  `e2e/portal/signin.spec.ts`, `e2e/portal/manage.spec.ts` and `e2e/a11y/portal.spec.ts` are
+  deferred to UI_DEFERRED.md (owner, 9 December 2026); the sign-in and management flows are
+  proven by the API-level tests of T20AS06 to T20AS09.
 
 ## KPIs of this track
 
@@ -177,9 +175,9 @@ design section 10 ("Assumed about parts not built") with the code first.
 | K3, K5, K6, K7 | not worse than at the start; the member shell does not grow | `pnpm kpi:k3`, `pnpm kpi:k5`, `pnpm kpi:k6`, `pnpm kpi:k7` |
 | KP1 containment | 100 % of the containment cases (member cookie on a portal host, portal cookie on a workspace host and on another tenant's portal host, member paths and `/api/auth/*` on a portal host, portal paths on a workspace host) | `pnpm test packages/server/test/portal/containment.test.ts` |
 | KP2 sign-in abuse | at most 5 tries per code, 5 codes an hour per user, 200 per tenant; 0 sessions issued in a refusal; `start` identical in status, body shape and minimum time for a known, unknown and disabled address | `pnpm test packages/server/test/portal/signin.test.ts` |
-| KP5 portal size | gzipped shell at most 250 kB; no staff marker in `apps/portal/dist` | `pnpm bundle:report -- --app portal`; `pnpm check:markers` |
-| KA browser suite | 100 % pass, none skipped, the two new files included | `pnpm test:e2e` |
-| KB accessibility | 0 serious or critical findings, the portal screens and the settings page included | `pnpm test:a11y` |
+| KP5 portal size | deferred with the portal app's screens (owner, 9 December 2026) | none in this track |
+| KA browser suite | 100 % pass, none skipped (existing files; no new screen, owner 9 December 2026) | `pnpm test:e2e` |
+| KB accessibility | 0 serious or critical findings (existing screens) | `pnpm test:a11y` |
 
 ## What changes for people using the app
 
@@ -227,6 +225,21 @@ Each is decided in the design with its reason; the owner may change those marked
 - No outbox handler and no job: emails are sent in the request (as member invitations are).
 - Expired codes and sessions are deleted at the next sign-in of the same person, not by a job.
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T20AS11 | Portal app screens `apps/portal/{vite.config.ts,index.html,src/**}`: sign-in with email then code (with "Stay signed in"), home, profile, not found, "portal unavailable"; shell; theme from the bootstrap; namespace `portal`; markers check and dependency rule over `apps/portal/dist`; `bundle:report --app portal` (KP5, gzipped shell at most 250 kB) | `portal.signin.code` (start and verify routes), `portal.signout`, `portal.me`, `portal.profileSet` |
+| old T20AS12 | Client `/settings/portal` (design 4.8 without roles) with a settings-menu link shown with feature `portal` and `manageMembers`: switch the portal on, invite, disable portal users | `portalSettings.get`, `portalSettings.set`, `portalUsers.list`, `portalUsers.invite`, `portalUsers.update` |
+| old T20AS13 | `e2e/portal/signin.spec.ts` (code from the fake inbox, home text, sign out, wrong code, "Stay signed in"), `e2e/portal/manage.spec.ts` (switch on, invite, disable, the portal user is signed out), `e2e/a11y/portal.spec.ts` | as above |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T20AS14 → T20AS11, T20AS15 → T20AS12, T20AS16 → T20AS13; removed: T20AS11, T20AS12, T20AS13.
+
 ## Step outline
 
 Tier and effort are suggestions. "Review" is the step's independent review, by an agent that did
@@ -245,16 +258,12 @@ not see the work. No step builds on Fable. Steps are ordered by what they depend
 | T20AS08 | The portal session in the request path | build | `portalRpcStage` with access `session`; `portal.me`, `portal.profileSet`; `packages/server/test/portal/containment.test.ts`; the helpers `seedPortalUser`, `portalSignIn`, `portalApp`; tenancy §6, §7 and §9 with record lines. Proven by `pnpm test packages/server/test/portal`, `pnpm test:contract`, `node tools/checks/frozen.mjs --reviewed` | opus, high | fable, high | Q20.9, Q20.17 |
 | T20AS09 | Portal settings and portal users for members | build | Feature key `portal`; `contract/portal-users.ts`; `procedures/portal-settings.ts`, `portal-users.ts`; `packages/server/test/procedures/portal-settings.test.ts`, `portal-users.test.ts`. Proven by them, `pnpm check` (feature keys) | opus, high | fable, high | Q20.10, Q20.11 |
 | T20AS10 | Isolation and the contract export | build | `tools/kpi/k1.mjs` with the portal contract; `tools/contract/current.mjs`, export and check; the isolation world; `isolation/portal.test.ts`, `isolation-inputs/portal.ts`, `portal-users.ts`; every T20A case of design 5.2. Proven by `pnpm kpi:k1 --gate`, `pnpm check:contract`, `pnpm kpi:k1:selftest` | opus, high | fable, high | Q20.13, Q20.14 |
-| T20AS11 | Portal app screens | build | `apps/portal/{vite.config.ts,index.html,src/**}` (sign-in with email then code, home, profile, not found, unavailable; shell; theme; catalog namespace `portal`), the markers check over `apps/portal/dist`, the dependency rule for `apps/portal`, `bundle:report --app portal`. Proven by `pnpm --filter @erp/portal build`, `pnpm check:markers`, `pnpm check`, `pnpm bundle:report -- --app portal` | opus, medium | opus, high | Q20.15 |
-| T20AS12 | The settings page | build | `apps/client/src/views/settings/portal.tsx`, the route, the menu link, catalog text. Proven by `pnpm typecheck`, `pnpm check`, `pnpm kpi:k6` | sonnet, high | opus, medium | Q20.16 |
-| T20AS13 | Browser suites and accessibility | test | `e2e/portal/signin.spec.ts`, `e2e/portal/manage.spec.ts`, `e2e/a11y/portal.spec.ts`; Playwright's stack with the portal. Proven by `pnpm test:e2e`, `pnpm test:a11y` | sonnet, high | opus, medium | Q20.18 |
-| T20AS14 | Harden | harden | Every T20A case of design 5.2 and every point of design 5.4 (T20A) present and passing; repairs of what earlier reviews left open; `docs/THREAT_MODEL.md` lines. The review reads the sign-in and session flow end to end. Proven by `pnpm kpi:k1 --gate`, `pnpm test packages/server/test/portal`, `node tools/checks/frozen.mjs --reviewed` | opus, high | fable, high | Q20.6 to Q20.9, Q20.13 |
-| T20AS15 | Acceptance: run and record | accept | Suites `portal:signin` and `portal:containment` in `tools/accept/suites.json`; `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,portal:signin,portal:containment --strict`; K3, K5, K6, K7 compared with the start; KP5 read | sonnet, medium | none | all |
-| T20AS16 | Documents | docs | The added lines of Q20.18 | sonnet, medium | sonnet, medium | Q20.18 |
+| T20AS11 | Harden | harden | Every T20A case of design 5.2 and every point of design 5.4 (T20A) present and passing; repairs of what earlier reviews left open; `docs/THREAT_MODEL.md` lines. The review reads the sign-in and session flow end to end. Proven by `pnpm kpi:k1 --gate`, `pnpm test packages/server/test/portal`, `node tools/checks/frozen.mjs --reviewed` | opus, high | fable, high | Q20.6 to Q20.9, Q20.13 |
+| T20AS12 | Acceptance: run and record | accept | Suites `portal:signin` and `portal:containment` in `tools/accept/suites.json`; `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,portal:signin,portal:containment --strict`; K3, K5, K6, K7 compared with the start | sonnet, medium | none | all |
+| T20AS13 | Documents | docs | The added lines of Q20.18 | sonnet, medium | sonnet, medium | Q20.18 |
 
 Order and dependencies: T20AS01, then T20AS02 and T20AS05 (independent); T20AS03 after
 T20AS02; T20AS04 after T20AS03; T20AS06 after T20AS01, T20AS03 and T20AS05; T20AS07 after
 T20AS06; T20AS08 after T20AS07; T20AS09 after T20AS01 and T20AS05 (it may run beside T20AS06 to
-T20AS08); T20AS10 after T20AS08 and T20AS09; T20AS11 after T20AS04 and T20AS08; T20AS12 after
-T20AS09; T20AS13 after T20AS11 and T20AS12; T20AS14 after T20AS10 and T20AS13; then T20AS15,
-T20AS16. `docs/contracts/tenancy.md` is changed in T20AS08 only.
+T20AS08); T20AS10 after T20AS08 and T20AS09; T20AS11 after T20AS04 and T20AS10; then T20AS12,
+T20AS13. `docs/contracts/tenancy.md` is changed in T20AS08 only.

@@ -15,7 +15,82 @@
     "linkHint": "Or open this link: {{link}}",
     "ignore": "If you do not know {{inviter}}, you can ignore this email."
   },
+  "fallback": {
+    "senderName": "{{tenant}} via {{platform}}"
+  },
+  "sendingPaused": {
+    "subject": "Email to outside addresses is paused for {{tenant}}",
+    "preview": "{{tenant}} no longer sends email to outside addresses",
+    "heading": "Email to outside addresses is paused",
+    "bounceRate": "Over the last 7 days, more than 5 % of the messages {{tenant}} sent to outside addresses could not be delivered. To protect the delivery of everyone's mail, {{tenant}} no longer sends email to outside addresses.",
+    "complaintRate": "Over the last 7 days, more than 0.1 % of the messages {{tenant}} sent to outside addresses were reported as spam by their readers. To protect the delivery of everyone's mail, {{tenant}} no longer sends email to outside addresses.",
+    "members": "Email to the members of your workspace still goes out.",
+    "resume": "Make sure your lists hold only people who expect your mail, then contact support to resume sending."
+  },
+  "testMessage": {
+    "subject": "Test message from {{tenant}}",
+    "preview": "This is a test message from {{tenant}}",
+    "heading": "Your test message",
+    "intro": "If you can read this, email from {{tenant}} reaches you. Check the sender and the reply address your mail client shows.",
+    "note": "You asked for this message in the email settings. No one else received it."
+  },
+  "domainFailed": {
+    "subject": "The sending domain {{domain}} no longer verifies",
+    "preview": "{{domain}} failed its daily check",
+    "heading": "Your sending domain failed its check",
+    "intro": "The email provider could no longer verify the DNS records of {{domain}}, the sending domain of {{tenant}}.",
+    "fallback": "Until the domain verifies again, the email of {{tenant}} goes out from the platform's fallback address instead of your own addresses.",
+    "action": "Open the email settings, check that the DNS records of the domain are still in place, and choose \"Check now\"."
+  },
+  "staffAccess": {
+    "subject": "{{staff}} from support signed in as {{user}}",
+    "preview": "{{staff}} signed in as {{user}}",
+    "heading": "Support signed in to your workspace",
+    "intro": "{{staff}} from our support team signed in as {{user}}.",
+    "window": "Started: {{start}}. The sign-in ends at the latest at {{end}}.",
+    "note": "You get this email because you manage the members of this workspace. The list of these sign-ins is in the workspace settings."
+  },
+  "domainNotice": {
+    "note": "You get this email because you manage the members of this workspace. The custom domains are in the workspace settings."
+  },
+  "domainExpired": {
+    "subject": "The request for {{hostname}} expired",
+    "preview": "{{hostname}} was not connected in time",
+    "heading": "A domain request expired",
+    "intro": "The DNS record for {{hostname}} was not found within 7 days of the request, so the request was removed.",
+    "action": "To use this domain, add it again in the workspace settings and create the DNS record it shows."
+  },
+  "domainFailing": {
+    "subject": "{{hostname}} no longer points to your workspace",
+    "preview": "The DNS check of {{hostname}} failed",
+    "heading": "A custom domain fails its check",
+    "intro": "The DNS check of {{hostname}} failed. Until it is fixed, people may not reach your workspace on this address.",
+    "action": "Check that the DNS record is in place. If the check keeps failing, the domain is disconnected at {{deadline}}."
+  },
+  "domainDeactivated": {
+    "subject": "{{hostname}} was disconnected",
+    "preview": "{{hostname}} is no longer connected",
+    "heading": "A custom domain was disconnected",
+    "intro": "The DNS check of {{hostname}} failed for 48 hours, so the domain was disconnected and everyone signed in on it was signed out.",
+    "action": "To use this domain again, add it in the workspace settings and create the DNS record it shows."
+  },
   "serviceCredit": {
     "description": "Service credit {{month}}"
+  },
+  "notification": {
+    "button": "Open in your inbox",
+    "linkHint": "Or open this link: {{link}}",
+    "reason": "You get this email because of your notification settings.",
+    "settings": "Change your notification settings"
+  },
+  "digest": {
+    "subject": "Your notifications: {{count}} new",
+    "preview": "{{count}} new notifications since your last summary",
+    "heading": "Your daily summary",
+    "intro": "New since your last summary: {{count}}.",
+    "more": "and {{count}} more",
+    "button": "Open your inbox",
+    "reason": "You get this email because your notification settings ask for a daily summary.",
+    "settings": "Change your notification settings"
   }
 }

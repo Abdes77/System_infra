@@ -1,7 +1,7 @@
 // Item 3 of the request path: the hostname decides the tenant before anything else happens.
 import { resolveTenant } from '@erp/db';
 import type { MiddlewareHandler } from 'hono';
-import { appDomain } from '../domain.ts';
+import { appDomain, tenantDomain } from '../domain.ts';
 import type { AppEnv, HostInfo, TenantInfo } from './context.ts';
 import { fail } from './errors.ts';
 
@@ -27,11 +27,13 @@ function previewTenantOf(request: Request): string | undefined {
   return value === '' ? undefined : value;
 }
 
+/** The workspace name of a hostname: the label before `.<TENANT_DOMAIN>`, else the first label. */
 function subdomainOf(hostname: string): string {
-  const domain = appDomain();
+  const name = hostname.replace(/\.$/, '');
+  const domain = tenantDomain();
   const suffix = domain ? `.${domain}` : '';
-  if (suffix && hostname.endsWith(suffix)) return hostname.slice(0, -suffix.length);
-  return hostname.split('.')[0] ?? hostname;
+  if (suffix && name.endsWith(suffix)) return name.slice(0, -suffix.length);
+  return name.split('.')[0] ?? name;
 }
 
 export function hostStage(): MiddlewareHandler<AppEnv> {
@@ -56,8 +58,8 @@ export function hostStage(): MiddlewareHandler<AppEnv> {
       };
       host = { hostname, scope: 'tenant', tenant };
     } else {
-      // `app.<domain>` has no tenant. A preview tenant that was honoured replaced the hostname,
-      // so it never falls back to the app host.
+      // `app.<APP_DOMAIN>` has no tenant (workspaces live under TENANT_DOMAIN). A preview tenant
+      // that was honoured replaced the hostname, so it never falls back to the app host.
       const domain = appDomain();
       if (!honoured && domain !== '' && hostname === `app.${domain}`) {
         host = { hostname, scope: 'app', tenant: null };

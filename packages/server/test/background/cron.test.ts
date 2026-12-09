@@ -1,15 +1,16 @@
-// The scheduled route: secret, budget and cursor, and outbox delivery once. The route walks with
-// a cursor of this file only (`CURSOR`): the other files that call the route run in parallel on
-// the same test database and would otherwise move the shared `cron.sweep` between two calls.
+// The scheduled route: secret, budget and cursor, and outbox delivery once; the outbox job drains
+// a backlog larger than one batch within the call's budget. The route walks with a cursor of this
+// file only (`CURSOR`): the other files that call the route run in parallel on the same test
+// database and would otherwise move the shared `cron.sweep` between two calls.
 // The walk reads only this file's tenants (`owned`): every active tenant of the shared database
 // would make each walk as long as what the other files left there, so the cases would race the
 // test time limit against them.
-import { commitChange, getTenantDb, platformApi } from '@erp/db';
+import { commitChange, getTenantDb, platformApi, processOutbox } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { enqueueJob } from '../../src/adapters/index.ts';
-import { type CronJob, outboxJob } from '../../src/cron.ts';
+import { type Budget, type CronJob, outboxJob } from '../../src/cron.ts';
 import { CRON_CURSOR, type CronRouteOptions, cronRoute } from '../../src/routes/cron.ts';
 import { testApp } from '../../src/testing.ts';
 
@@ -177,5 +178,79 @@ describe('the cron route', () => {
     expect(delivered.sort()).toEqual([...ids].sort());
     await run();
     expect(delivered).toHaveLength(ids.length);
+  });
+});
+
+describe('the outbox job', () => {
+  let tenant: TestTenant;
+  beforeAll(async () => {
+    tenant = await createTestTenant();
+  });
+  afterAll(async () => {
+    await purgeTenant(tenant.tenantId);
+  });
+
+  /** Empties the tenant's outbox, then writes `n` events of `topic` (oldest first). */
+  async function backlog(topic: string, n: number): Promise<void> {
+    await processOutbox({ handlers: {}, tenantId: tenant.tenantId });
+    await commitChange(getTenantDb(tenant.tenantId), {
+      actor: { userId: null, staffId: newId(), requestId: newId() },
+      action: 'test.backlog',
+      object: { kind: 'test', id: newId() },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: async () => {},
+      audit: () => ({}),
+      events: () => Array.from({ length: n }, (_, i) => ({ topic, payload: { n: i } })),
+    });
+  }
+  const budget = (expired: boolean): Budget => ({
+    remainingMs: () => (expired ? 0 : 20_000),
+    expired: () => expired,
+  });
+
+  it('delivers a backlog larger than one batch in one call', async () => {
+    await backlog('test.backlog', 7);
+    const delivered: number[] = [];
+    const job = outboxJob(
+      { 'test.backlog': async (e) => void delivered.push((e.payload as { n: number }).n) },
+      3,
+    );
+    await job.run(tenant.tenantId, budget(false));
+    expect(delivered).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    await job.run(tenant.tenantId, budget(false));
+    expect(delivered).toHaveLength(7);
+  });
+
+  it('takes no further batch once the budget is spent; the next call goes on', async () => {
+    await backlog('test.budget', 7);
+    const delivered: number[] = [];
+    const job = outboxJob(
+      { 'test.budget': async (e) => void delivered.push((e.payload as { n: number }).n) },
+      3,
+    );
+    await job.run(tenant.tenantId, budget(true));
+    expect(delivered).toEqual([0, 1, 2]);
+    await job.run(tenant.tenantId, budget(false));
+    expect(delivered).toEqual([0, 1, 2, 3, 4, 5, 6]);
+  });
+
+  it('tries a failing row once per call and stops', async () => {
+    await backlog('test.failing', 4);
+    let calls = 0;
+    const job = outboxJob(
+      {
+        'test.failing': async () => {
+          calls++;
+          throw new Error('handler failed');
+        },
+      },
+      2,
+    );
+    await job.run(tenant.tenantId, budget(false));
+    expect(calls).toBe(4);
+    const result = await processOutbox({ handlers: {}, tenantId: tenant.tenantId });
+    // The failed rows wait for their retry time, so nothing is due now.
+    expect(result).toEqual({ processed: 0, failed: 0 });
   });
 });

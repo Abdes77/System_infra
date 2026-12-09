@@ -62,6 +62,10 @@ const NEVER: [string, RegExp][] = [
   ['more than INSERT on audit_log (R33)', /^(?!INSERT ).* on tenant\.audit_log$/],
   ['EXECUTE on signup_create_staff', / on platform_api\.signup_create_staff$/],
   ['a privilege on a single column', / on \w+\.\w+\.\w+$/],
+  [
+    'any privilege on a table of schema auth, or on the schema (§1.3, F-01)',
+    / on (auth\.|schema auth$)/,
+  ],
 ];
 // Each list runs in one transaction as erp_client; its last statement must be refused.
 const REFUSED: string[][] = [
@@ -77,6 +81,13 @@ const REFUSED: string[][] = [
   ['truncate tenant.files'],
   ['set role erp_migrator'],
   [`select tenant_fn.purge_tenant('00000000-0000-7000-8000-000000000000')`],
+];
+// The same, in the platform database: the sign-in tables are reached only through the keyed
+// platform_api.auth_* functions (§1.3, F-01).
+const REFUSED_ON_PLATFORM: string[][] = [
+  ['select 1 from auth."user"'],
+  ['select 1 from auth.session'],
+  ['select 1 from auth.member'],
 ];
 
 describe('the database role erp_client', () => {
@@ -131,4 +142,20 @@ describe('the database role erp_client', () => {
       expect(code, db.id).toBe(DENIED);
     }
   });
+
+  it.each(REFUSED_ON_PLATFORM)(
+    'is refused in the platform database: %s (§1.3, F-01)',
+    async (...statements) => {
+      const code = await withConn('client', 'platform', async (c) => {
+        await c.query('begin');
+        for (const s of statements.slice(0, -1)) await c.query(s);
+        const last = c.query(statements.at(-1) ?? '');
+        return last.then(
+          () => 'accepted',
+          (e: { code?: string }) => e.code,
+        );
+      });
+      expect(code).toBe(DENIED);
+    },
+  );
 });

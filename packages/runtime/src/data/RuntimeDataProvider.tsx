@@ -1,7 +1,10 @@
 // The data layer of the runtime (docs/ARCHITECTURE.md section 9): `RuntimeDataProvider` supplies
 // `BlockRuntimeContext` and implements `useRecords`, `useRecord`, `useTotals` and `useLabels` on
 // TanStack Query, and the record changes of `useAction` (`createRecord`, `updateRecord`,
-// `removeRecord`) with an optimistic cache update. Everything lives in memory.
+// `removeRecord`) with an optimistic cache update; with `people.list` in its client also the
+// people lookup (`usePeople`, `useNames`). Everything lives in memory; a `device` boot
+// (docs/design/part-13.md 2.11) fills the client before the first render, follows it, and is
+// handed every new `me` answer (design 2.9: the feature gone, a support session, new versions).
 
 import type { TenantContract } from '@erp/api-contract';
 import {
@@ -12,6 +15,8 @@ import {
   type CsvTransfer,
   type LabelsState,
   type PageScope,
+  type PeopleLookup,
+  type PeopleState,
   type RecordState,
   type RecordsQuery,
   type RecordsState,
@@ -38,9 +43,10 @@ import {
   useRef,
   useState,
 } from 'react';
+import type { DeviceBoot } from '../device/boot.ts';
 import { clearClient, createRuntimeQueryClient, POLL_MS, registerRuntimeClient } from './cache.ts';
 import { errorCodeOf, RuntimeDataError, toDataError } from './errors.ts';
-import { labelsKey, ME_KEY, typeKey } from './keys.ts';
+import { labelsKey, ME_KEY, peopleNamesKey, peopleSearchKey, personKey, typeKey } from './keys.ts';
 import {
   applyPatch,
   changeRow,
@@ -58,6 +64,8 @@ import { listOptions, recordOptions, totalsOptions } from './queries.ts';
 export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me' | 'records'> & {
   /** The chat's questions (feature `ai.chat`); a client without it offers no chat. */
   ai?: Pick<ContractRouterClient<TenantContract>['ai'], 'ask'>;
+  /** Members by name (`people.list`); a client without it offers no people lookup. */
+  people?: Pick<ContractRouterClient<TenantContract>['people'], 'list'>;
 };
 
 /** What the page runtime (S049) adds: the actions and the page scope. */
@@ -89,6 +97,11 @@ export interface RuntimeDataProviderProps {
   extension?: RuntimeExtension;
   /** A client to use instead of a fresh one (tests read the cache through it). */
   queryClient?: QueryClient;
+  /**
+   * A start from the device copy (docs/design/part-13.md 2.11): its confirmed rows are put into
+   * the client before the first render, and it follows the client from mount to unmount.
+   */
+  device?: DeviceBoot;
 }
 
 interface DataContext {
@@ -173,6 +186,97 @@ function useLabelsImpl(typeId: string, ids: readonly string[]): LabelsState {
     labels: q.data ?? {},
   };
 }
+
+// ---------- people ----------
+
+/** People in one search answer, and the most a search may send (`people.list`). */
+const PEOPLE_LIMIT = 10;
+const PEOPLE_QUERY_MAX = 80;
+/** User ids in one `people.list` call. */
+const PEOPLE_IDS_MAX = 100;
+/** How long a search answer is fresh; the server keeps its member list as long. */
+const PEOPLE_STALE_MS = 30_000;
+
+function usePeopleList() {
+  const { api, tenantId } = useData();
+  const list = api.people?.list;
+  if (!list) throw new Error('people.list is not in the client given to RuntimeDataProvider');
+  return { list, tenantId };
+}
+
+/** Remembers each name a call answered, so that `useNames` does not ask for it again. */
+function rememberNames(
+  client: QueryClient,
+  tenantId: string,
+  people: readonly { id: string; name: string }[],
+): void {
+  for (const p of people) client.setQueryData(personKey(tenantId, p.id), p.name);
+}
+
+function usePeopleImpl(query: string): PeopleState {
+  const { list, tenantId } = usePeopleList();
+  const client = useQueryClient();
+  const text = query.trim().slice(0, PEOPLE_QUERY_MAX);
+  const q = useQuery({
+    queryKey: peopleSearchKey(tenantId, text),
+    queryFn: async () => {
+      const found = await list({ query: text, limit: PEOPLE_LIMIT });
+      rememberNames(client, tenantId, found.people);
+      return found.people;
+    },
+    enabled: text !== '',
+    staleTime: PEOPLE_STALE_MS,
+  });
+  if (text === '') return { status: 'success', people: [] };
+  return { status: mapStatus(q.status), people: q.data ?? [] };
+}
+
+function useNamesImpl(ids: readonly string[]): Record<string, string> {
+  const { list, tenantId } = usePeopleList();
+  const client = useQueryClient();
+  const wanted = [...new Set(ids)].sort();
+  // `null`: asked, and not a member; `undefined`: never asked.
+  const known = (id: string) => client.getQueryData<string | null>(personKey(tenantId, id));
+  const missing = wanted.filter((id) => known(id) === undefined);
+  const q = useQuery({
+    queryKey: peopleNamesKey(tenantId, missing),
+    queryFn: async () => {
+      const chunks: string[][] = [];
+      for (let i = 0; i < missing.length; i += PEOPLE_IDS_MAX) {
+        chunks.push(missing.slice(i, i + PEOPLE_IDS_MAX));
+      }
+      const answers = await Promise.all(chunks.map((chunk) => list({ ids: chunk })));
+      const people = answers.flatMap((a) => a.people);
+      rememberNames(client, tenantId, people);
+      const found = new Set(people.map((p) => p.id));
+      for (const id of missing) {
+        if (!found.has(id)) client.setQueryData(personKey(tenantId, id), null);
+      }
+      return Object.fromEntries(people.map((p) => [p.id, p.name])) as Record<string, string>;
+    },
+    enabled: missing.length > 0,
+    // An answered call is not repeated (its ids are known from then on); a failed one is, so
+    // that one lost request does not leave the names out until the page is opened again.
+    refetchInterval: (query) => (query.state.status === 'error' ? POLL_MS : false),
+    refetchOnWindowFocus: false,
+    // A remembered name leaves the cache after a few minutes and is asked again: until the
+    // answer is here the names of the last answer stay (never those of another tenant).
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[1] === tenantId ? previous : undefined,
+  });
+  const names: Record<string, string> = {};
+  for (const id of wanted) {
+    const remembered = known(id);
+    // `null` (asked, not a member) wins over the name an earlier answer gave.
+    const name = remembered !== undefined ? remembered : q.data?.[id];
+    if (typeof name === 'string') names[id] = name;
+  }
+  // The same object while the names are the same, so that a block's effects do not run again.
+  const signature = JSON.stringify(names);
+  return useMemo(() => JSON.parse(signature) as Record<string, string>, [signature]);
+}
+
+const peopleLookup: PeopleLookup = { usePeople: usePeopleImpl, useNames: useNamesImpl };
 
 // ---------- changes ----------
 
@@ -318,15 +422,22 @@ export function RuntimeDataProvider({
   fallback = null,
   extension,
   queryClient,
+  device,
 }: RuntimeDataProviderProps) {
-  const [owned] = useState(() => queryClient ?? createRuntimeQueryClient());
+  const [owned] = useState(() => {
+    const client = queryClient ?? createRuntimeQueryClient();
+    // Before the first render, so the first page is drawn from the confirmed copy.
+    device?.hydrate(client);
+    return client;
+  });
   useEffect(() => {
     // The cache lives and dies with the provider's client; nothing is kept elsewhere.
     return registerRuntimeClient(owned);
   }, [owned]);
+  useEffect(() => device?.attach(owned), [device, owned]);
   return (
     <QueryClientProvider client={owned}>
-      <MeGate api={api} fallback={fallback} extension={extension}>
+      <MeGate api={api} fallback={fallback} extension={extension} device={device}>
         {children}
       </MeGate>
     </QueryClientProvider>
@@ -338,11 +449,13 @@ function MeGate({
   children,
   fallback,
   extension,
+  device,
 }: {
   api: RuntimeApi;
   children: ReactNode;
   fallback: ReactNode;
   extension: RuntimeExtension | undefined;
+  device: DeviceBoot | undefined;
 }) {
   const client = useQueryClient();
   const me = useQuery({
@@ -365,6 +478,13 @@ function MeGate({
       clearClient(client, true);
     }
   }, [client, tenantId, permissionsVersion]);
+
+  // Every new `me` goes to the device boot: without the feature or in a support session its copy
+  // is wiped, under new versions the entries of the old ones are dropped.
+  const meData = me.data;
+  useEffect(() => {
+    if (device && meData) void device.follow(meData);
+  }, [device, meData]);
 
   // A refused session: nothing fetched for it may stay.
   const errorStamp = me.errorUpdatedAt;
@@ -426,12 +546,15 @@ function MeGate({
         : undefined,
     [hasChat, ask],
   );
+  // The people lookup exists when the client can call `people.list` (feature `core`).
+  const hasPeopleList = api.people?.list !== undefined;
   const runtime = useMemo<BlockRuntime | null>(
     () =>
       features
         ? {
             features,
             ...(csv ? { csv } : {}),
+            ...(hasPeopleList ? { people: peopleLookup } : {}),
             ...(hasChat
               ? {
                   useAsk() {
@@ -459,7 +582,7 @@ function MeGate({
             },
           }
         : null,
-    [features, extension, csv, hasChat, asker],
+    [features, extension, csv, hasChat, asker, hasPeopleList],
   );
 
   if (!data || !runtime) return <>{fallback}</>;

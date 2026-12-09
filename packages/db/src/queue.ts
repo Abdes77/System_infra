@@ -41,7 +41,13 @@
 //                                   `dead`).
 //   work(queue, handler)            the worker loop with the limits of design 2.5. A handler that
 //                                   throws a `JobFailure` fails the job with its code and message;
-//                                   anything else thrown fails it with code `internal`.
+//                                   anything else thrown fails it with code `internal`. It starts
+//                                   `localConcurrency` pg-boss workers of one fetch loop each. A loop
+//                                   whose fetch brought a job fetches again as soon as that job is
+//                                   settled (pg-boss's in-process `notifyWorker`, no LISTEN/NOTIFY);
+//                                   a loop whose fetch brought nothing waits the polling interval,
+//                                   so an idle worker polls as before (TK4S03). Resolves to the id
+//                                   of the first loop and the queue's options.
 //   beat(worker, { at? })           inserts or updates the row of `jobs.workers` (`seen_at` = `at` or now;
 //                                   `started_at` stays as first written).
 //   liveWorker(kind, seconds, { now?, ids? })
@@ -233,7 +239,7 @@ export interface QueueWorkOptions {
 
 /** The worker `work` started. */
 export interface WorkerInfo {
-  /** pg-boss's worker id. */
+  /** pg-boss's worker id of the first of its `localConcurrency` fetch loops. */
   id: string;
   queue: QueueName;
   options: QueueWorkOptions;
@@ -1000,22 +1006,41 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
     async work(name, handler) {
       assertQueueName(name);
       const workOptions = workOptionsFor(name);
-      const id = await boss.work<unknown, void, WorkOptions & { includeMetadata: true }>(
-        name,
-        { ...workOptions },
-        async (jobs: JobWithMetadata<unknown>[]) => {
-          for (const job of jobs) {
-            try {
-              await handler(toQueueJob(name, job), job.signal);
-            } catch (error) {
-              // pg-boss stores what is thrown; a plain `{ code, message }` is stored as it is,
-              // where an Error would bring its stack and every property along.
-              throw failureOf(error);
+      // One pg-boss worker per loop, so that each loop knows its own worker id. pg-boss's `run()`
+      // waits the polling interval after every fetch, also after one that brought a job; the 8
+      // loops of `interactive` then fetch in phase once per 0.5 s and a tenant gets at most its 2
+      // slots per 0.5 s (TK4S01). A loop that got a job marks itself notified (pg-boss's own
+      // in-process `notifyWorker`; no LISTEN/NOTIFY, decision 016), so `run()` skips that one wait
+      // and fetches again once the job is settled. A loop whose fetch was empty runs no handler and
+      // is not notified: it waits the polling interval, as an idle worker did before. The limits
+      // stay those of design 2.5: `localConcurrency` loops of one job each, `groupConcurrency`
+      // checked by every fetch, the queue's expiry and the runner's own run limit per job.
+      const loopOptions = { ...workOptions, localConcurrency: 1 };
+      const ids: string[] = [];
+      for (let loop = 0; loop < workOptions.localConcurrency; loop++) {
+        let own: string | null = null;
+        const id = await boss.work<unknown, void, WorkOptions & { includeMetadata: true }>(
+          name,
+          { ...loopOptions },
+          async (jobs: JobWithMetadata<unknown>[]) => {
+            // Called only with jobs (pg-boss skips the handler on an empty fetch). The mark lasts
+            // until this loop's next fetch, so it holds whether the job completes or fails.
+            if (own !== null && jobs.length > 0) boss.notifyWorker(own);
+            for (const job of jobs) {
+              try {
+                await handler(toQueueJob(name, job), job.signal);
+              } catch (error) {
+                // pg-boss stores what is thrown; a plain `{ code, message }` is stored as it is,
+                // where an Error would bring its stack and every property along.
+                throw failureOf(error);
+              }
             }
-          }
-        },
-      );
-      return { id, queue: name, options: workOptions };
+          },
+        );
+        own = id;
+        ids.push(id);
+      }
+      return { id: ids[0] as string, queue: name, options: workOptions };
     },
 
     async beat(worker, beatOptions = {}) {

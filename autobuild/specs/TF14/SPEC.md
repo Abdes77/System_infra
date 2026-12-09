@@ -41,8 +41,8 @@ Before planning, list what the other parts added, because the design could not s
 1. Every English catalogue: `git ls-files '*locales/en.json'`. Each is a source (Q34.9).
 2. Every sender of text to a person: `grep -rn "emailText(\|sendEmail(" packages` and the
    notification and PDF code of parts 7 and 10 (Q34.12).
-3. Every hand-made format: write the check of Q34.21 first and count its findings; cut the
-   sweep (TF14S09, TF14S10) so that no step changes more than about 60 files.
+3. Every hand-made format: write the check of Q34.21 first and count its findings; the
+   sweep of screen code is deferred with the screens (owner, 9 December 2026).
 4. `OBJECT_KINDS` in `packages/config/src/contract.ts` (Q34.22), the model adapter's interface
    (Q34.15), how staff permissions are stored after part 12 (Q34.4), whether
    `apps/admin` still has hand-written routes after part 19 (Q34.24), and the gate in front of
@@ -190,55 +190,60 @@ Client
   `/api/locales/` (KE, asserted in `pnpm test:pwa`). The `locales()` plug-ins emit only
   `en.json` and `ar-XB.json`. The development `LanguageSwitch` and `e2e/rtl.spec.ts` work
   unchanged.
-- **Q34.18 A language per user.** `LanguageMenu` (each language under its own name, a note
-  beside a machine-translated one) on the login, picker and signup pages when more than one
-  language is offered; the device remembers the choice. Signed in, the choice is saved with
+- **Q34.18 A language per user.** Signed in, a choice of language is saved with
   `languages.setMine` and applied without a reload; a choice made before sign-in is saved once
-  after it. Another user of the same tenant is not affected. A choice the tenant no longer
-  offers is ignored.
-- **Q34.19 Settings pages.** `/settings/locale` (my language, format locale, time zone, with a
-  sample number, amount and date) for every user of a tenant with `languages.multi`;
+  after it (logic in `apps/client/src/locale/`, tested without a screen). Another user of the
+  same tenant is not affected. A choice the tenant no longer offers is ignored. The
+  `LanguageMenu` (each language under its own name, a note beside a machine-translated one) on
+  the login, picker and signup pages is deferred to UI_DEFERRED.md (owner, 9 December 2026).
+- **Q34.19 Settings pages.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the
+  screens built later: `/settings/locale` (my language, format locale, time zone, with a sample
+  number, amount and date) for every user of a tenant with `languages.multi`;
   `/settings/languages` (default, offered, format locale, digits, time zone) for holders of
   `customize`; both entries in the user menu of `apps/client/src/views/shell.tsx`.
-- **Q34.20 Locale formats everywhere.** Every number, amount, date, time, list and text
-  comparison in screen code and email templates comes from `useLocale()` or a `Formats` value;
-  every label is read through the chain. `PrintContext` gains the optional `languages` and
-  `formats`. The calendar of `packages/ui` takes month names, weekday names, the first weekday
-  and the direction from the locale. Number and money inputs accept Arabic-Indic and Persian
-  digits. With the default settings every existing test passes with unchanged expectations.
-- **Q34.21 The check `locale-use`.** `tools/checks/locale-use.mjs`, an entry of
-  `tools/checks/index.json`, fails on `.toLocaleString(`, `.toLocaleDateString(`,
-  `.toLocaleTimeString(`, `Intl.` constructors and calls, `.localeCompare(` and `i18n.language`
-  in `apps/*/src`, `packages/{ui,blocks,runtime,builder}/src` and
-  `packages/server/src/emails` (tests left out). It has no way to excuse a line. Fixtures under
+- **Q34.20 Locale formats everywhere.** Every number, amount, date, time and list in email
+  templates comes from a `Formats` value; `PrintContext` gains the optional `languages` and
+  `formats` and the print renderer uses them; `useLocale()` exists for screen code. With the
+  default settings every existing test passes with unchanged expectations. The sweep of screen
+  code (the blocks, field widgets, the calendar of `packages/ui` taking names, first weekday and
+  direction from the locale, number and money inputs accepting Arabic-Indic and Persian digits,
+  the builder and the apps) is deferred to UI_DEFERRED.md (owner, 9 December 2026).
+- **Q34.21 The check `locale-use`.** `tools/checks/locale-use.mjs` fails on `.toLocaleString(`,
+  `.toLocaleDateString(`, `.toLocaleTimeString(`, `Intl.` constructors and calls,
+  `.localeCompare(` and `i18n.language`; it has no way to excuse a line; fixtures under
   `tools/checks/fixtures/locale-use/` make `pnpm check:selftest` prove each finding and a clean
-  file. It reports 0 findings (KU).
-- **Q34.22 Labels are translated in the builder.** A section `translations` (feature
-  `languages.editor`, with `builder`) built from `packages/builder/src/translations/` as
-  design 4.8: `LABEL_MEMBERS` has an entry for every kind of `OBJECT_KINDS` (a test fails
-  otherwise); `collectLabels` finds every language map of the object members and of block
-  settings (by the block's settings schema); the grid edits a target language beside a source
-  language; a save is `update` operations with whole bodies in batches of at most 200; a row
-  of a kind the user holds no grant for is read-only, and the server refuses it anyway. The
-  section and the publish dialog show, per offered language, how many labels have no text; a
-  publish is never blocked. A tenant's translation of a template label survives a template
-  upgrade that changes another language of the same label (a test with `planUpgrade`).
-- **Q34.23 Label files and the editor of one label.** Export and import of the section's rows
-  as JSON and CSV (`labelsToFile`, `fileToChanges`): an export imported again gives no change;
-  a row whose path is gone is reported, not applied. `DraftSource.languages` feeds the
-  `languages` lookup (tenant: the offered languages; a template: `en` and every platform
-  language). `LocalizedTextEditor` shows the default language first and stores the default
-  language's text under `en` when the author left English empty (`withEnglish`).
-- **Q34.24 The admin screens.** `/languages` and `/languages/$tag` in `apps/admin` as design
-  4.9: list with counts, add, publish, unpublish, machine label, versions and rollback; the
-  editor with source, namespace and filter pickers, one box per plural category of the target
-  language, review marks, "Draft the missing texts" (repeats until none is left, can be
-  stopped), export, import with a dry run, preview, publish; a "Languages" tab on a tenant.
-  If the console is built from staff blocks by then, the two screens are staff blocks in
-  `packages/blocks-staff` with the same content.
-- **Q34.25 The admin app's own language.** The admin app starts in the staff member's stored
-  language when it is published, offers `LanguageMenu` in its shell and on its login page, and
-  uses `useLocale` like the client.
+  file. It reports 0 findings in `packages/server/src/emails` and the print renderer. Its entry
+  in `tools/checks/index.json` over `apps/*/src` and `packages/{ui,blocks,runtime,builder}/src`
+  waits for the deferred sweep of screen code (UI_DEFERRED.md (owner, 9 December 2026)).
+- **Q34.22 Labels are translated in the builder.** In `packages/builder/src/translations/`
+  (logic only, design 4.8): `LABEL_MEMBERS` has an entry for every kind of `OBJECT_KINDS` (a
+  test fails otherwise); `collectLabels` finds every language map of the object members and of
+  block settings (by the block's settings schema); a save is `update` operations with whole
+  bodies in batches of at most 200; a row of a kind the user holds no grant for is read-only,
+  and the server refuses it anyway; coverage counts per offered language. A tenant's translation
+  of a template label survives a template upgrade that changes another language of the same
+  label (a test with `planUpgrade`). The section `translations` (feature `languages.editor`),
+  its grid and the count in the publish dialog are deferred to UI_DEFERRED.md (owner, 9 December
+  2026).
+- **Q34.23 Label files and the editor of one label.** `labelsToFile` and `fileToChanges` for
+  JSON and CSV: an export imported again gives no change; a row whose path is gone is reported,
+  not applied. `DraftSource.languages` feeds the `languages` lookup (tenant: the offered
+  languages; a template: `en` and every platform language); `withEnglish` stores the default
+  language's text under `en` when the author left English empty. Export and import in the
+  section and the changes to `LocalizedTextEditor` are deferred to UI_DEFERRED.md (owner, 9
+  December 2026).
+- **Q34.24 The admin screens.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for
+  the screens built later: `/languages` and `/languages/$tag` in `apps/admin` as design 4.9:
+  list with counts, add, publish, unpublish, machine label, versions and rollback; the editor
+  with source, namespace and filter pickers, one box per plural category of the target language,
+  review marks, "Draft the missing texts" (repeats until none is left, can be stopped), export,
+  import with a dry run, preview, publish; a "Languages" tab on a tenant. If the console is
+  built from staff blocks by then, the two screens are staff blocks in `packages/blocks-staff`
+  with the same content.
+- **Q34.25 The admin app's own language.** Deferred to UI_DEFERRED.md (owner, 9 December 2026);
+  kept for the screens built later: The admin app starts in the staff member's stored language
+  when it is published, offers `LanguageMenu` in its shell and on its login page, and uses
+  `useLocale` like the client.
 
 The Arabic catalogue
 
@@ -266,7 +271,8 @@ Safety and close
   by an agent that did not see the work, with the checklist of design section 5. No file under
   `packages/*/test/contract/` and no `docs/contracts/*.md` changes;
   `pnpm accept:run --only frozen:reviewed --strict` passes.
-- **Q34.30 In the browser.** `e2e/languages-added.spec.ts`, `e2e/languages-arabic.spec.ts`,
+- **Q34.30 In the browser.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the
+  screens built later: `e2e/languages-added.spec.ts`, `e2e/languages-arabic.spec.ts`,
   `e2e/languages-user.spec.ts`, `e2e/builder-translations.spec.ts` and
   `e2e/admin/languages.spec.ts` with the content of design section 9 pass in `pnpm test:e2e`;
   `e2e/a11y` scans the five new screens in `en` and `ar-XB` with no serious finding.
@@ -290,10 +296,10 @@ Safety and close
 | K3, K5, K7 | not worse than `main` | `pnpm kpi:k3`, `pnpm kpi:k5`, `pnpm kpi:k7` |
 | KA Arabic coverage of every English catalogue | 100 % of keys, every plural category | `pnpm test packages/i18n/test/shipped.test.ts` |
 | KT bad translations refused | 100 % of at least 60 | `pnpm test packages/i18n/test/catalog.test.ts` |
-| KU formats made outside the formatter | 0 | `node tools/checks/locale-use.mjs` |
-| KD unmarked built-in texts in a language added without a release | 0 | `pnpm test:e2e e2e/languages-added.spec.ts` |
+| KU formats made outside the formatter | 0 in the email templates and the print renderer (screen code waits for the deferred sweep) | `node tools/checks/locale-use.mjs` |
+| KD unmarked built-in texts in a language added without a release | 0 | `pnpm test packages/server-admin/test/languages` (the served catalogue; the browser check is deferred with the screens) |
 | KE extra requests on the first load of an English tenant | 0 | `pnpm test:pwa` |
-| Browser and accessibility suites | 100 % pass, none skipped | `pnpm test:e2e`, `pnpm test:a11y` |
+| Browser and accessibility suites | 100 % pass, none skipped (existing files; no new screen, owner 9 December 2026) | `pnpm test:e2e`, `pnpm test:a11y` |
 
 ## What changes for people using the app
 
@@ -353,6 +359,23 @@ Reasons are in design section 2.
 - Track KPIs are named KA, KT, KU, KD and KE within this track only.
 - New text is catalog text in every shipped language file; directions are logical.
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old TF14S08 (part) | `LanguageMenu` (each language under its own name, a note beside a machine-translated one) on the login, picker and signup pages; client `/settings/locale` (my language, format locale, time zone, with samples) and `/settings/languages` (default, offered, format locale, digits, time zone) with user-menu entries; the admin app starting in the staff member's stored language with `LanguageMenu` in its shell and login page | `GET /api/languages`, `branding.get`, `me.get` (`locale`), `languages.setMine`, `languages.settingsGet`, `languages.settingsSet` |
+| old TF14S09 (part), TF14S10 | Formats sweep of screen code: `fields/format.ts`, the blocks, field widgets, the calendar of `packages/ui` (names, first weekday, direction), digit input (Arabic-Indic and Persian), the builder and the apps through `useLocale()`; then `locale-use` in `tools/checks/index.json` | none (client formatting through `createFormats`) |
+| old TF14S11 (part), TF14S12 (part) | Builder section `translations` (feature `languages.editor`): grid editing a target language beside a source language, read-only rows without grant, missing-label counts in the section and the publish dialog, export and import of rows as JSON and CSV; `LocalizedTextEditor` showing the default language first | builder draft source (`update` batches of at most 200), `DraftSource.languages` |
+| old TF14S13 | Admin `/languages` and `/languages/$tag` (design 4.9): list with counts, add, publish, unpublish, machine label, versions and rollback; editor with source, namespace and filter pickers, one box per plural category, review marks, "Draft the missing texts"; the tenant's languages tab | admin `languages.list`, `add`, `publish`, `unpublish`, `rollback`, `setMachineLabel`, `versions`; `translations.rows`, `save`, `export`, `import`, `preview`, `draft`; `tenantLanguages.get`, `tenantLanguages.set` |
+| old TF14S17 | Browser suites `e2e/languages-added.spec.ts`, `e2e/languages-arabic.spec.ts`, `e2e/languages-user.spec.ts`, `e2e/builder-translations.spec.ts`, `e2e/admin/languages.spec.ts`; accessibility scans of the five new screens in `en` and `ar-XB` | as above |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): TF14S11 → TF14S10, TF14S12 → TF14S11, TF14S14 → TF14S12, TF14S15 → TF14S13, TF14S16 → TF14S14, TF14S18 → TF14S15, TF14S19 → TF14S16, TF14S20 → TF14S17; removed: TF14S10, TF14S13, TF14S17.
+
 ## Step outline
 
 Steps run in this order. "Review" is the step's independent review: `fable` marks a change to
@@ -370,24 +393,19 @@ entry to the isolation registry in the same step.
 | TF14S05 | Staff API: languages, translations, a tenant's settings | build | `packages/api-contract-admin/src/{contract,roles}.ts`, `packages/server-admin/src/procedures/{languages,translations,tenant-languages}.ts`; tests under `packages/server-admin/test/languages/`. Proven by `pnpm test packages/server-admin` | opus, high | fable, high | Q34.13, Q34.14, Q34.16 |
 | TF14S06 | Isolation and permission suites | integrate | `isolation/part-34.test.ts` (eight cases), `permissions/languages-grants.test.ts` with its entry in `tools/kpi/k2.mjs`, `packages/server-admin/test/languages/permissions.test.ts`. Reads the combined diff of TF14S02 to TF14S05. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | fable, high | Q34.27, Q34.28, Q34.29 |
 | TF14S07 | Drafts by the model | build | `translations.draft`, its fixtures, the live test, the adapter's optional larger answer cap if needed. Proven by `pnpm test packages/server-admin/test/languages` | opus, high | opus, high | Q34.15 |
-| TF14S08 | Start, gate, menus and settings pages | build | `packages/i18n/src/{init.ts,locale.tsx,language-menu.tsx}`, `apps/client/src/locale/`, `views/root.tsx`, the login, picker and signup pages, `views/settings/{locale,languages}.tsx`, routes and menu entries, `apps/admin/src/locale.ts` with its menu, the `locales()` plug-ins, the KE assertion in `e2e/pwa/pwa.spec.ts`. Proven by `pnpm test packages/i18n apps/client`, `pnpm test:pwa`, `pnpm test:e2e e2e/rtl.spec.ts` | opus, high | opus, high | Q34.17, Q34.18, Q34.19, Q34.25 |
-| TF14S09 | Formats sweep 1: `ui`, `blocks`, `runtime` | build | `tools/checks/locale-use.mjs` with fixtures (not yet in `index.json`); `fields/format.ts`, the blocks, the field widgets, `PrintContext`, the print renderer, the calendar, digit input. Proven by `pnpm test packages/blocks packages/runtime packages/ui`, `node tools/checks/locale-use.mjs` reporting 0 in the three packages | sonnet, high | opus, high | Q34.20 |
-| TF14S10 | Formats sweep 2: `builder`, the apps, the emails; the check goes live | build | The remaining findings; `locale-use` in `tools/checks/index.json`. Proven by `pnpm check`, `pnpm check:selftest`, `pnpm test:e2e` | sonnet, high | opus, high | Q34.20, Q34.21 |
-| TF14S11 | The translations section of the builder | build | `packages/builder/src/translations/{members,collect,ops,coverage,TranslationGrid,TranslationsSection}.tsx`, `sections.ts`, the count in the publish dialog; tests under `packages/builder/test/translations/`, the upgrade case. Proven by `pnpm test packages/builder` | opus, high | opus, high | Q34.22 |
-| TF14S12 | Label files, the lookup and `withEnglish` | build | `translations/file.ts`, export and import in the section, `DraftSource.languages` in the tenant and template sources, `forms/LocalizedTextEditor.tsx`. Proven by `pnpm test packages/builder` | sonnet, high | opus, high | Q34.23 |
-| TF14S13 | The admin screens | build | `apps/admin/src/routes/languages/`, `views/tenants/languages.tsx`, router and navigation entries, catalog text. Proven by `pnpm test apps/admin`, `pnpm check` | opus, high | opus, high | Q34.24 |
-| TF14S14 | Arabic: the glossary and the first half of `ui` | build | `locales/glossary/ar.json`, `locales/ar.json` for the namespaces in the first half by key count, `shipped.test.ts` (run on the namespaces present). Proven by `pnpm test packages/i18n/test/shipped.test.ts` | opus, high | opus, high | Q34.26 |
-| TF14S15 | Arabic: the second half of `ui` | build | The rest of `locales/ar.json`; `UI_CATALOGS.ar`. Proven by the same test on the whole file | opus, high | opus, high | Q34.26 |
-| TF14S16 | Arabic: every other catalogue | build | `ar.json` beside each other source, `locales/same/ar.json`, `shipped.test.ts` over every source (KA). Proven by `pnpm test packages/i18n/test/shipped.test.ts packages/server/test/languages` | opus, high | opus, high | Q34.26 |
-| TF14S17 | In the browser | integrate | The five specs and the scans of Q34.30, and repairs of what they find. Proven by `pnpm test:e2e`, `pnpm test:a11y` | opus, high | none | Q34.30 |
-| TF14S18 | Speed and size against `main` | test | Readings of K3 to K7 after the whole track and the repair if one is worse. Proven by `pnpm kpi:k4 --gate`, `pnpm kpi:k6 --gate`, `pnpm kpi:k3`, `pnpm kpi:k5`, `pnpm kpi:k7` | opus, high | none | Q34.31 |
-| TF14S19 | Acceptance run | test | The commands of "A track is finished when" (`autobuild/CHAIN.md`) and of design section 9, ending with `pnpm accept:run --only verify,test:e2e,test:a11y,test:pwa,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6 --strict` | sonnet, medium | none | all |
-| TF14S20 | Document refresh | build | The documents and lines of Q34.32. Proven by `pnpm check` | sonnet, medium | opus, high | Q34.32 |
+| TF14S08 | Start and gate | build | `packages/i18n/src/{init.ts,locale.tsx}`, `apps/client/src/locale/` (`bootLocale`, `LocaleGate`, `applyLocale`, saving a choice with `languages.setMine`), its wiring in `views/root.tsx` (no visual change), the `locales()` plug-ins, the KE assertion in `e2e/pwa/pwa.spec.ts`. Proven by `pnpm test packages/i18n apps/client`, `pnpm test:pwa`, `pnpm test:e2e e2e/rtl.spec.ts` | opus, high | opus, high | Q34.17, Q34.18 |
+| TF14S09 | The check; formats in print and emails | build | `tools/checks/locale-use.mjs` with fixtures (not yet in `index.json`); `PrintContext`, the print renderer, the email templates. Proven by `pnpm test packages/server/test/languages`, `pnpm check:selftest`, `node tools/checks/locale-use.mjs` reporting 0 in the email templates and the print renderer | sonnet, high | opus, high | Q34.20, Q34.21 |
+| TF14S10 | Translation logic of the builder | build | `packages/builder/src/translations/{members,collect,ops,coverage}.ts`; tests under `packages/builder/test/translations/`, the upgrade case. Proven by `pnpm test packages/builder` | opus, high | opus, high | Q34.22 |
+| TF14S11 | Label files, the lookup and `withEnglish` | build | `translations/file.ts`, `DraftSource.languages` in the tenant and template sources, `withEnglish`. Proven by `pnpm test packages/builder` | sonnet, high | opus, high | Q34.23 |
+| TF14S12 | Arabic: the glossary and the first half of `ui` | build | `locales/glossary/ar.json`, `locales/ar.json` for the namespaces in the first half by key count, `shipped.test.ts` (run on the namespaces present). Proven by `pnpm test packages/i18n/test/shipped.test.ts` | opus, high | opus, high | Q34.26 |
+| TF14S13 | Arabic: the second half of `ui` | build | The rest of `locales/ar.json`; `UI_CATALOGS.ar`. Proven by the same test on the whole file | opus, high | opus, high | Q34.26 |
+| TF14S14 | Arabic: every other catalogue | build | `ar.json` beside each other source, `locales/same/ar.json`, `shipped.test.ts` over every source (KA). Proven by `pnpm test packages/i18n/test/shipped.test.ts packages/server/test/languages` | opus, high | opus, high | Q34.26 |
+| TF14S15 | Speed and size against `main` | test | Readings of K3 to K7 after the whole track and the repair if one is worse. Proven by `pnpm kpi:k4 --gate`, `pnpm kpi:k6 --gate`, `pnpm kpi:k3`, `pnpm kpi:k5`, `pnpm kpi:k7` | opus, high | none | Q34.31 |
+| TF14S16 | Acceptance run | test | The commands of "A track is finished when" (`autobuild/CHAIN.md`) and of design section 9, ending with `pnpm accept:run --only verify,test:e2e,test:a11y,test:pwa,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6 --strict` | sonnet, medium | none | all |
+| TF14S17 | Document refresh | build | The documents and lines of Q34.32. Proven by `pnpm check` | sonnet, medium | opus, high | Q34.32 |
 
 Order and dependencies: TF14S02 to TF14S06 in that order after TF14S01; TF14S07 after TF14S05;
-TF14S08 after TF14S03; TF14S09 after TF14S08, TF14S10 after TF14S09; TF14S11 after TF14S08,
-TF14S12 after TF14S11; TF14S13 after TF14S07 and TF14S11 (it uses `TranslationGrid`); TF14S14
-to TF14S16 after TF14S01, in that order; TF14S17 after TF14S13 and TF14S16. The Arabic steps
+TF14S08 after TF14S03; TF14S09 after TF14S08; TF14S10 after TF14S01, TF14S11 after TF14S10; TF14S12 to TF14S14 after TF14S01, in that order. The Arabic steps
 are cut by key count: no step translates more than about 1,500 texts, so the planner adds or
 merges Arabic steps once it has counted the English catalogues. Each Arabic step's review is
 the check by an agent that did not write the text: it reads English and Arabic side by side

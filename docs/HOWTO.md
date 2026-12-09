@@ -109,6 +109,55 @@ resumable; use `forEachTenant(fn)` for each tenant's context. A number is never 
 part of the build uses its own block `<NN>00` to `<NN>99` (`autobuild/CHAIN.md`, rule 1). `0001`
 was the example and may be recorded in older databases; `pnpm db:online` leaves such a row alone.
 Run `pnpm db:online`; progress is kept in `meta.online_steps`. Release the migration first.
+CI never runs online steps: after the release that adds one, run `pnpm db:online` against the
+hosted database (`docs/RUNBOOK.md`, "Release a new build...").
+
+## Set `effect` on a new procedure
+
+Every procedure of `packages/api-contract` names an `effect` in its `meta`, beside `feature` and
+`scope`: `read` (answers without changing anything: lists, gets, search, export), `change`
+(writes tenant or platform data) or `spend` (costs money or quota, such as `ai.ask`). In the
+read-only stage of a workspace that has not paid (`restricted`, `docs/ARCHITECTURE.md` §12)
+`stageRefusal` in `packages/server/src/middleware/rpc.ts` lets only `read` through and answers
+`402 TENANT_READ_ONLY` to everything else; a procedure without `effect` counts as `change` and is
+refused there, and `packages/server/test/billing-stage/matrix.test.ts` fails on it. Mark a
+procedure `lockExempt` only when a shut workspace must still reach it (today `me` and `billing`).
+Add the new procedure's valid call to `packages/server/test/isolation-inputs/` as usual; the
+matrix then calls it in each of the four stages.
+
+## Add an auth function and key
+
+The client role holds nothing in schema `auth` (F-01); the sign-in library reaches it only through
+keyed functions (design part 1, sections 2.1 and 10). When the library needs a lookup or write it
+cannot do yet (a test fails with `AUTH_KEY_REQUIRED` or `AUTH_WRITE_NOT_ALLOWED`):
+
+1. Add a migration in your part's block with `platform_api.auth_<table>_<verb>`: `security
+   definer`, `set search_path = pg_catalog, auth, pg_temp`, owner `erp_migrator`, `revoke all ...
+   from public`, `grant execute` to `erp_client` and `erp_admin`. Follow the key rule of
+   migration `0100`: one key value (or an array of at most 200, else `AUTH_TOO_MANY_KEYS`), null
+   or empty matches nothing, lists ordered by `(created_at, id)` and paged at most 200, writes
+   limited to a writable column list (`AUTH_COLUMN_NOT_WRITABLE`), no dynamic SQL.
+2. Name the function and its key column in `AUTH_KEYS` of `packages/server/src/auth/keys.ts`;
+   `census.test.ts` requires `AUTH_KEYS` to list exactly the functions the migrations create.
+3. Add the function to `docs/contracts/tenancy.md` §1.3 and its `EXECUTE` line to
+   `packages/db/test/contract/client-role.allow.json`. Both are frozen: run `pnpm contract:record`,
+   write the record lines at the end of `docs/DECISIONS.md` and have the change independently
+   reviewed ("How to change a frozen contract"). Never grant a table of `auth` to `erp_client`.
+4. Add its valid call to `packages/server/test/isolation-inputs/platform-api.ts` and its verdict
+   to `SURFACE` in `packages/server/test/isolation/client-functions.test.ts` (with a row in
+   `docs/THREAT_MODEL.md` when it opens a new path).
+5. Run the server suites with `AUTH_CENSUS_FILE=$PWD/.tmp/census.jsonl` and merge the new lines
+   into `packages/server/test/auth/census.json`.
+
+## Build a workspace host
+
+Workspaces live under `TENANT_DOMAIN`, not `APP_DOMAIN`. Build a workspace's host as
+`` `${subdomain}.${tenantDomain()}` `` with `tenantDomain()` of `@erp/server`
+(`packages/server/src/domain.ts`; it falls back to `appDomain()` when `TENANT_DOMAIN` is unset),
+never from `APP_DOMAIN` and never by hand. `tenantDomain()` gives the name in lower case without a
+port (a URL adds scheme and port); `app.` and `admin.` stay on `appDomain()`. Locally
+`TENANT_DOMAIN` is `ws.localhost:<port>`; in browser tests use `tenantHost(name)` of
+`e2e/helpers.ts`. Emails to a tenant's admins go to `tenantAdmins(tenantId)`.
 
 ## Flag a field indexed
 
@@ -271,6 +320,8 @@ fake (`FAKE_EGRESS_DIR`) or `setEgressForTests` under `APP_ENV=test`.
 | `node tools/checks/e2e-gate.mjs --reviewed` | the review report of every entry of `tools/e2e-gate-allow.json` |
 | `pnpm contract:export`, `pnpm bundle:report` | API export; gzipped client shell size |
 | `pnpm i18n:test-language`, `pnpm test:live <name>` | regenerates `ar-XB` from `en`; one live check |
+| `pnpm email:orphans [--remove]` | lists the domains the email provider holds that no row of `platform.email_domains` holds, and with `--remove` deletes them (`docs/RUNBOOK.md`, "Orphan domains at the email provider") |
+| `pnpm test:live email-domain` | adds `LIVE_EMAIL_DOMAIN` at the provider, prints its DNS records, verifies it once they exist, sends one message to `LIVE_EMAIL_TO`, removes it; skipped without the keys |
 | `node tools/checks/findings.mjs --report [--write]` | checks `docs/BUILD_REPORT.md` against the findings file (summary line, rows, the checklist item of an open finding); `--write` rewrites the summary line, the wrong cells and the missing rows first |
 | `node tools/checks/findings.mjs --closed <step id>` | every finding of that step has `closedBy` naming a test file that contains its id |
 | `pnpm secrets:key [kid]` | prints one master key `<kid>:<base64>` for `TENANT_SECRETS_KEYS` (kid defaults to `k1`) |
@@ -469,3 +520,69 @@ feature). The run has no event; `ctx.idempotencyKey` is `<job>:<tenant id>:<sche
 2. To give it to `support` or another seeded role, where it belongs, add a migration of your part (see "Add a migration") with `array(select distinct unnest(permissions || '{<name>}'))` on that role's row of `staff.roles`, and change `STAFF_ROLES.support` (or that role's entry) in the same change, because the seed and the tests compare the row with it.
 3. Add its label and description to the catalog, in the `admin` namespace (`permissions`), in every locale.
 4. The staff matrix (`packages/server-admin/test/staff-roles/matrix.test.ts`) covers the new name by itself. Run `pnpm verify`.
+## Send email
+
+Every call of `sendEmail` (`@erp/server/adapters`) chooses whose mail it is. A call that chooses neither or both does not compile and is refused at run time.
+
+- **`platform: true`** for mail from the platform itself: sign-in codes, the owner's billing mail, staff mail and alerts. It goes from `EMAIL_FROM`, is not logged per tenant and is not held, limited or suppressed. Pass `tenantId` only to count it for a tenant's `emails_sent` meter.
+- **`tenant: { id, audience, kind, ref?, senderId? }`** for anything a workspace sends: invitations, notifications, workflow emails, invoices.
+  - `audience` is `member` (a person of the workspace; only suppression can stop it) or `external` (anyone else). It decides the trial rule (`held` while the tenant's `email.external` limit is 0), the daily limit (`email.perDay`, default 2,000) and the pause.
+  - `kind` is a short lower-case name (`invoice`, `notification`; letters, digits, `_` and `.`, at most 40). `ref` names the thing the mail is about (`{ kind: 'invoice', id }`); the log and the event `email.status` carry it.
+  - `senderId` is an id from `emailSenders.list`; without it the tenant's default sender is used, and until a domain is verified the fallback sender.
+  - Send the subject, HTML and text rendered for the person; none of them is stored.
+
+Call it from a job and pass the job's idempotency key (`idempotencyKey`): a repeat of a key answers the stored result and does not send again. Call it with no transaction open (the call sends, then writes its own row). At most 10 attachments and 10,485,760 bytes in all, else the result is `invalid`.
+
+What the result says (`EmailResult`):
+
+| `status` | Meaning |
+| --- | --- |
+| `sent` | the provider accepted it; `messageId` is the log row (null for platform mail) and `providerId` the provider's id |
+| `held` | external mail while the tenant is in a trial; not sent, not sent later |
+| `suppressed` | the address bounced, complained or was blocked by the workspace |
+| `limited` | the tenant already sent `email.perDay` external messages today (UTC) |
+| `paused` | the tenant's external sending is paused (bounce or complaint rate, or staff) |
+| `invalid` | an address, the attachments or the reply address are refused |
+
+Each refusal has its own row in the tenant's log and is returned, not thrown. `EmailSendError` is thrown when the provider failed: with `transient: true` (a 429, a 5xx, a timeout or a store failure) nothing was written, so throw it on and let the job retry with the same key; with `transient: false` the provider refused the message for good (a `failed` row is written) or the message is wrong (`invalid_message`). Follow a message with `onEvent('email.status', job)` (`{ messageId, status, kind, ref }`) or `emailMessage(db, messageId)`. Design: `docs/design/part-09.md`, section 10.1.
+
+## What the device copy stores, and how to keep a new kind of answer off it
+
+With the feature `device.copy` the browser keeps a sealed copy of some answers (design:
+`docs/design/part-13.md`). The kinds are chosen by query key in `packages/runtime/src/device/persist.ts`
+(`shapeOf`): `['me']` and `['config']`; `['records', tenant, type, 'list', params]` (its first page,
+when that has at most 100 rows); `['records', tenant, type, 'record', id]`; `['records', tenant,
+type, 'labels', ids]`. Every other key is never written: totals, search, the builder's, billing,
+and so on.
+
+- The rule: a key is stored only when `shapeOf` names it. A new kind of answer is therefore off the
+  device until you add it there, and it is not stored if you do nothing.
+- Fields: a field the server tags off the device is listed in `offDevice` per type by
+  `offDeviceFields` (`packages/server/src/device/digest.ts`), which `device.open` returns in
+  `types`. `persistQueries` removes those values before sealing and keeps no labels of such a type.
+  The tag itself is set by the part that tags fields; there is none yet on this branch.
+- To store a new kind: add its key to `shapeOf`, give its entries a version the server can
+  confirm (an id and a version listed in the sealed index and re-checked through `getMany`, which
+  is the rule of `docs/contracts/permissions.md` §5.3), keep it within 1 MB, and add a case to
+  `packages/runtime/test/device/persist.test.ts` and to the at-rest browser test
+  (`e2e/device/at-rest.spec.ts`). A value computed from other records must have its fields tagged
+  off the device first, because "same id and version" then no longer means "same value".
+- To keep a new kind off: do nothing in the browser; add a test that its key is not written.
+  To keep one field of a type off the device, tag the field.
+
+## How to add a notification kind
+
+1. Define it with `defineNotificationKind` in `packages/server/src/notifications/kinds.ts`: a key
+   (lower case, dots allowed), the feature key it needs (a new key starts off, see "Add a feature
+   key"), the default channels, and optionally `authorText` (text a person writes, for example a
+   comment) and `link` (where the notification leads when it is about no record).
+2. Add its texts to the server catalog `packages/server/src/notifications/locales/en.json`:
+   `<key>.title` (may hold `{record}`, `{actor}`, `{count}`), `<key>.title.noRecord` (shown when the
+   reader cannot see the record), `<key>.body` and `<key>.label` (the name in the settings page).
+   The test that every kind has its texts fails until they exist.
+3. Call `notify(tx, { kind, userIds, actor, typeId, recordId, subject, dedupeKey })` inside the
+   caller's own `commitChange`, or `commitNotify` when the change exists only to notify. Never insert
+   into `tenant.notifications` yourself: the check `notify-only` fails it.
+4. Set a `dedupeKey` when the same event can be reported twice (a repeated key creates nothing).
+   Keep the data to identifiers: a notification stores no title or label.
+5. Run `pnpm test packages/server/test/notifications` and `pnpm verify`.

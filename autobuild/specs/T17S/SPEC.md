@@ -6,7 +6,7 @@ the receipt takes the stock back out; orders and receipts of stock items need a 
 order's legal entity; reorder levels become suggested draft orders. The design is
 `docs/design/part-17.md` (D4, D19 to D21, sections 4.9, 5, 6, 9, 10); part 16's design
 (`docs/design/part-16.md` D5, D14, 4.5, section 10 "For part 17") defines what this track calls. Step ids
-are `T17SS01` to `T17SS12`. No migration, no online step. Branch `claude/final-build-t17s`. Needs: T17O
+are `T17SS01` to `T17SS11`. No migration, no online step. Branch `claude/final-build-t17s`. Needs: T17O
 (orders, receipts and the four neutral hooks in `packages/server/src/purchasing/stock-hooks.ts`) and T16C
 (stock moves, posting inside a caller's change, balances, reorder rules, warehouses).
 
@@ -58,10 +58,7 @@ reason `purchase`.
 - **Q17.63 Stock and purchasing agree.** KP6 of design section 9 at target; and, when T17I is merged, Σ
   `grni_base` of a fully received and fully invoiced line equals its `received_value_base`.
 - **Q17.64 Isolation, permissions, client.** K1 case 12 and K2 case 7 of design section 5; reviewer item 5
-  examined by an agent that did not see the work. The block `purchasing.suggestions`, the page "Reorder
-  suggestions", the `warehouse` role's rules (design 4.9); `e2e/purchasing-stock.spec.ts` (a receipt
-  raises the stock level, its reversal lowers it, a suggestion becomes a draft order; the page in the
-  accessibility scans).
+  examined by an agent that did not see the work. The hook functions and the `warehouse` role's rules (design 4.9). The block `purchasing.suggestions`, the page "Reorder suggestions" and `e2e/purchasing-stock.spec.ts` are deferred to UI_DEFERRED.md (owner, 9 December 2026).
 - **Q17.65 Documents.** `docs/ARCHITECTURE.md` (receipts and stock in one change, suggestions),
   `docs/BLOCKS.md`, `docs/RUNBOOK.md` (a receipt refused by stock: a locked inventory period, a warehouse not
   set up), `docs/BUILD_REPORT.md`.
@@ -75,7 +72,7 @@ reason `purchase`.
 | K1 isolation leaks | 0; the new procedures covered | `pnpm kpi:k1 --gate` |
 | K2 permission matrix | 100 % | `pnpm kpi:k2 --gate` |
 | K6 bundle | not worse than at the start | `pnpm kpi:k6 --gate` |
-| KA browser suite | 100 % pass, `e2e/purchasing-stock.spec.ts` included | `pnpm test:e2e` |
+| KA browser suite | 100 % pass (existing files; no new screen, owner 9 December 2026) | `pnpm test:e2e` |
 
 ## What changes for people using the app
 
@@ -107,9 +104,22 @@ With a `- CONTRACT` line and the review report of its step naming the file.
 - `reverseStockMove` is split, not copied (D20).
 - Suggestions only create drafts (D21).
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T17SS06 (part), T17SS07 | Block `purchasing.suggestions` and the template page "Reorder suggestions", `docs/BLOCKS.md`; `e2e/purchasing-stock.spec.ts` (a receipt raises the stock level, its reversal lowers it, a suggestion becomes a draft order); accessibility scan | `purchasing.suggestions.list` and the suggestion-to-order procedure through the `purchasing` hook |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T17SS08 → T17SS07, T17SS09 → T17SS08, T17SS10 → T17SS09, T17SS11 → T17SS10, T17SS12 → T17SS11; removed: T17SS07.
+
 ## Step outline
 
-Tier and effort are suggestions. T17SS02, T17SS03 and T17SS08 write stock and records as the system inside
+Tier and effort are suggestions. T17SS02, T17SS03 and T17SS07 write stock and records as the system inside
 another document's change, change part 16's reversal, or prove isolation and permissions; their review is
 by Fable at `high`, an agent that did not see the work. Each step leaves `pnpm verify` green.
 
@@ -120,14 +130,13 @@ by Fable at `high`, an agent that did not see the work. Each step leaves `pnpm v
 | T17SS03 | Reversals | build | `reverseMoveInChange` in part 16's `reverse.ts`, `reverseReceiptStock` body; `reverse.test.ts`; part 16's reversal tests unchanged. Proven by `pnpm test packages/server/test/inventory packages/server/test/purchasing/stock` | opus, high | fable, high | Q17.59 |
 | T17SS04 | Agreement | test | `agree.test.ts` (KP6 over a random sequence of receipts and reversals; with T17I merged, invoices and the GRNI equality). Proven by `pnpm test packages/server/test/purchasing/stock` | opus, high | opus, high | Q17.63 |
 | T17SS05 | Suggestions | build | `purchasing-stock.ts` contract member, the two handlers, `purchasing.stock`, `suggestions.test.ts`. Proven by the test | opus, high | opus, high | Q17.61 |
-| T17SS06 | Block, page, role | build | `purchasing.suggestions`, hook functions, `docs/BLOCKS.md`, the template page, the `warehouse` role's rules; tests. Proven by `pnpm test packages/blocks/test/purchasing`, the template test, `pnpm seed:templates` | sonnet, high | opus, medium | Q17.64 |
-| T17SS07 | Browser test | test | `e2e/purchasing-stock.spec.ts`; the page in the accessibility scans; `minPassed` raised. Proven by `pnpm test:e2e`, `pnpm test:a11y` | sonnet, high | opus, medium | Q17.64 |
-| T17SS08 | Isolation and permissions | test | K1 case 12, K2 case 7. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | fable, high | Q17.64 |
-| T17SS09 | Integration | integrate | Order, receipts into two warehouses (one refused), a reversal, a suggestion placed, with inventory's period locks, through the API; with T16L merged, the stock receipt's journal entry against GRNI; repairs. Proven by `pnpm verify` | opus, high | opus, high | all |
-| T17SS10 | Harden | harden | Repairs the reviews left open. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `node tools/checks/frozen.mjs --reviewed` | opus, medium | opus, medium | Q17.57 to Q17.64 |
-| T17SS11 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k6 --strict`; KP6 in the report | sonnet, medium | none | all |
-| T17SS12 | Documents | docs | The lines of Q17.65. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q17.65 |
+| T17SS06 | Hook functions and role | build | Hook functions, the `warehouse` role's rules; tests. Proven by `pnpm test packages/blocks/test/purchasing`, the template test, `pnpm seed:templates` | sonnet, high | opus, medium | Q17.64 |
+| T17SS07 | Isolation and permissions | test | K1 case 12, K2 case 7. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | fable, high | Q17.64 |
+| T17SS08 | Integration | integrate | Order, receipts into two warehouses (one refused), a reversal, a suggestion placed, with inventory's period locks, through the API; with T16L merged, the stock receipt's journal entry against GRNI; repairs. Proven by `pnpm verify` | opus, high | opus, high | all |
+| T17SS09 | Harden | harden | Repairs the reviews left open. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `node tools/checks/frozen.mjs --reviewed` | opus, medium | opus, medium | Q17.57 to Q17.64 |
+| T17SS10 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k6 --strict`; KP6 in the report | sonnet, medium | none | all |
+| T17SS11 | Documents | docs | The lines of Q17.65. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q17.65 |
 
 Order: T17SS01 first; T17SS02 after T17SS01; T17SS03 after T17SS02; T17SS04 after T17SS03; T17SS05 after
-T17SS01; T17SS06 after T17SS05; T17SS07 after T17SS06 and T17SS03; T17SS08 after T17SS05 and T17SS03; then
-T17SS09 to T17SS12 in order.
+T17SS01; T17SS06 after T17SS05; T17SS07 after T17SS05 and T17SS03; then
+T17SS08 to T17SS11 in order.

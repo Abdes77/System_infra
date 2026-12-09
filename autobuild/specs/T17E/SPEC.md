@@ -40,8 +40,7 @@ print a field the person may not see; a *job* runs outside the request (part 2).
   a strict refusal or a permanent refusal notifies the person (kind `purchasing.send_failed`) and ends; a
   transient error throws.
 - **Q17.84 Proof and client.** `packages/server/test/purchasing/send.test.ts` (a send, a repeated command, a
-  repeated delivery: one e-mail, KS; no recipient; a hidden field; a transient error retried); the "Send"
-  button in `purchasing.summary` with a recipient field; K1 case 15 and K2 case 9 of design section 5;
+  repeated delivery: one e-mail, KS; no recipient; a hidden field; a transient error retried); the send function of the purchasing hook (the "Send" button in `purchasing.summary` with a recipient field is deferred to UI_DEFERRED.md, owner 9 December 2026); K1 case 15 and K2 case 9 of design section 5;
   reviewer item 7 (the job) examined by an agent that did not see the work.
 - **Q17.85 Documents.** `docs/ARCHITECTURE.md` (sending orders), `docs/RUNBOOK.md` (an order that was not sent:
   the notification, the hidden field), `docs/BUILD_REPORT.md`.
@@ -72,6 +71,17 @@ None.
 
 - The PDF is made and sent by a job, as the person who asked, with strict printing (design D26).
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T17ES04 (part) | "Send" button with a recipient field in the `purchasing.summary` block (itself deferred with T17O) | `purchasing.send` through the purchasing hook |
+
 ## Step outline
 
 Tier and effort are suggestions. T17ES03 adds a job that reads tenant data and sends it out of the platform;
@@ -82,7 +92,7 @@ its review is by Fable at `high`, an agent that did not see the work. Each step 
 | T17ES01 | Print page | build | `purchasing_print.json`, `order_email`; a preview test. Proven by the template test, `pnpm seed:templates` | sonnet, high | opus, medium | Q17.81 |
 | T17ES02 | Send procedure | build | `send.ts` `sendOrder`, `purchasing-send.ts`, `purchasing.send`, tests. Proven by `pnpm test packages/server/test/purchasing/send.test.ts` | opus, high | opus, high | Q17.82 |
 | T17ES03 | The job | build | `purchasing.order.send` and its registration, the notification kind, K1 case 15, K2 case 9; tests (KS). Proven by the test, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | fable, high | Q17.83, Q17.84 |
-| T17ES04 | Button | build | "Send" in `purchasing.summary`, hook function, catalog keys, tests. Proven by `pnpm test packages/blocks/test/purchasing`, `pnpm kpi:k6 --gate` | sonnet, high | opus, medium | Q17.84 |
+| T17ES04 | Hook function | build | The send function of the purchasing hook, catalog keys, tests. Proven by `pnpm test packages/blocks/test/purchasing` | sonnet, high | opus, medium | Q17.84 |
 | T17ES05 | Integration and harden | integrate | An order placed and sent through the API with the stand-in sender and renderer; repairs. Proven by `pnpm verify` | opus, medium | opus, medium | all |
 | T17ES06 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k6 --strict`; KS in the report | sonnet, medium | none | all |
 | T17ES07 | Documents | docs | The lines of Q17.85. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q17.85 |

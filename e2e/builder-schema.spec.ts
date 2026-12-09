@@ -4,9 +4,9 @@
 // "Project" with two fields, a list page and a navigation item for it, publishes and creates a
 // project. The tenant is put back to the version it had.
 import { expect, type Page, test } from '@playwright/test';
-import { type ApiSession, apiSignIn, call, signIn, unique } from './helpers';
+import { type ApiSession, apiSignIn, call, signIn, tenantHost, unique } from './helpers';
 
-const ACME = 'acme.localhost:3000';
+const ACME = tenantHost('acme');
 
 type Draft = { draft: { open: boolean; rev: number } };
 type Resolved = {

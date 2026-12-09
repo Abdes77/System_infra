@@ -4,7 +4,7 @@ Part 18 of `docs/plan/BUILD_ORDER.md`, work group M5 of `docs/plan/ROADMAP.md`: 
 return for a period, filled into the boxes of the Swedish return, checked against the VAT accounts,
 and the EC sales list per buyer. The design is `docs/design/part-18.md` (D17, sections 4.1 "VAT boxes",
 4.5, 5, 8, 9); it holds the exact names and this spec points at them. Step ids are `T18VS01` to
-`T18VS11`. No migration, no online step. Branch `claude/final-build-t18v`. Needs: T18L (ledger lines
+`T18VS09`. No migration, no online step. Branch `claude/final-build-t18v`. Needs: T18L (ledger lines
 with tax codes and `vat_role`), T15K (tax codes with categories and rate classes).
 
 Words: a line's *VAT role* (`sales_base`, `sales_tax`, `purchase_base`, `purchase_tax`) is set at
@@ -41,10 +41,11 @@ without VAT. Nothing is filed: the report prepares figures.
 - **Q18.84 Proof.** `vat.test.ts` on 40 fixture ledgers whose boxes were computed by hand (KV1):
   domestic sales at the three Swedish rates, reverse charge to the EU, intra-EU goods, exports,
   exempt sales, input VAT, manual corrections with a tax code, a credit note, an entity outside Sweden.
-- **Q18.85 Blocks and page.** Hook functions `vatReport`, `ecSales` under `ledger`; blocks
-  `ledger.vatReport` (codes, boxes, the check) and `ledger.ecSales` with an entity and period bar
-  (months and quarters); feature `ledger.vat`; lazily loaded; `docs/BLOCKS.md`; template page "VAT
-  report" in "Accounting".
+- **Q18.85 Blocks and page.** Hook functions `vatReport`, `ecSales` under `ledger`; feature
+  `ledger.vat`. The blocks `ledger.vatReport` (codes, boxes, the check) and `ledger.ecSales`
+  with an entity and period bar (months and quarters), lazily loaded, `docs/BLOCKS.md`, and the
+  template page "VAT report" in "Accounting" are deferred to UI_DEFERRED.md (owner, 9 December
+  2026).
 - **Q18.86 Isolation and permissions.** K1 case 10 and K2 case 7 of design section 5.
 - **Q18.87 Documents.** `docs/ARCHITECTURE.md` (the VAT report), `docs/BLOCKS.md`, `docs/HUMAN_TODO.md`
   (the T18V line of design section 8), `docs/BUILD_REPORT.md`.
@@ -57,7 +58,7 @@ without VAT. Nothing is filed: the report prepares figures.
 | K1 isolation leaks | 0; both procedures covered | `pnpm kpi:k1 --gate` |
 | K2 permission matrix | 100 % | `pnpm kpi:k2 --gate` |
 | K6 bundle | not worse than at the start | `pnpm kpi:k6 --gate` |
-| KA browser suite | 100 % pass, `e2e/ledger-vat.spec.ts` included | `pnpm test:e2e` |
+| KA browser suite | 100 % pass (existing files; no new screen, owner 9 December 2026) | `pnpm test:e2e` |
 
 ## What changes for people using the app
 
@@ -80,6 +81,19 @@ None.
 - Box amounts in whole kronor, öre dropped toward zero.
 - The report reads through the person's own store only.
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T18VS06 (part), T18VS07, T18VS08 | Blocks `ledger.vatReport` (codes, boxes, the check) and `ledger.ecSales` with entity and period bar (months and quarters), lazy, `docs/BLOCKS.md`; template page "VAT report" in "Accounting"; `e2e/ledger-vat.spec.ts` (the page for a quarter of the seed); accessibility scans | `ledger.vat.report`, `ledger.vat.ecSales` through the `ledger` hook |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T18VS09 → T18VS07, T18VS10 → T18VS08, T18VS11 → T18VS09; removed: T18VS07, T18VS08.
+
 ## Step outline
 
 Tier and effort are suggestions. No step changes isolation, sign-in or permissions. Each step leaves
@@ -92,13 +106,11 @@ Tier and effort are suggestions. No step changes isolation, sign-in or permissio
 | T18VS03 | The EC sales list | build | `ecSales`, its handler, tests. Proven by `pnpm test packages/server/test/ledger/vat.test.ts` | opus, high | opus, medium | Q18.82, Q18.83 |
 | T18VS04 | Fixtures | test | The 40 hand-computed fixtures (KV1). Proven by `pnpm test packages/server/test/ledger/vat.test.ts` | opus, high | opus, high | Q18.84 |
 | T18VS05 | Isolation and matrix | test | K1 case 10, K2 case 7. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | opus, high | Q18.86 |
-| T18VS06 | Blocks | build | Hook functions, `ledger.vatReport`, `ledger.ecSales`, `docs/BLOCKS.md`, tests. Proven by `pnpm test packages/blocks/test/ledger`, `pnpm kpi:k6 --gate` | sonnet, high | opus, medium | Q18.85 |
-| T18VS07 | Template page | build | The page "VAT report". Proven by the template test, `pnpm seed:templates` | sonnet, medium | opus, medium | Q18.85 |
-| T18VS08 | Browser test | test | `e2e/ledger-vat.spec.ts` (the page for a quarter of the seed); accessibility scans; `minPassed` raised. Proven by `pnpm test:e2e`, `pnpm test:a11y` | sonnet, high | opus, medium | Q18.85 |
-| T18VS09 | Harden | harden | Repairs the reviews left open. Proven by `pnpm verify`, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, medium | opus, medium | Q18.80 to Q18.86 |
-| T18VS10 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k6 --strict`; KV1 in the report; `node tools/accept/run.mjs --floor` | sonnet, medium | none | all |
-| T18VS11 | Documents | docs | The lines of Q18.87. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q18.87 |
+| T18VS06 | Hook functions | build | Hook functions; tests. Proven by `pnpm test packages/blocks/test/ledger` | sonnet, high | opus, medium | Q18.85 |
+| T18VS07 | Harden | harden | Repairs the reviews left open. Proven by `pnpm verify`, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, medium | opus, medium | Q18.80 to Q18.86 |
+| T18VS08 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k6 --strict`; KV1 in the report; `node tools/accept/run.mjs --floor` | sonnet, medium | none | all |
+| T18VS09 | Documents | docs | The lines of Q18.87. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q18.87 |
 
 Order: T18VS01 first; T18VS02 after it; T18VS03 after T18VS02; T18VS04 after T18VS03; T18VS05 after
-T18VS03; T18VS06 after T18VS03; T18VS07 after T18VS06; T18VS08 after T18VS07; then T18VS09 to T18VS11
+T18VS03; T18VS06 after T18VS03; then T18VS07 to T18VS09
 in order.

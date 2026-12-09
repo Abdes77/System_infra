@@ -54,10 +54,11 @@ import. Block settings are validated in the browser (the page editor).
   given to the model are those `builder.draftGet` returns to this caller; allowed kinds come
   from `ctx.grants` (design 2.30), `workflow` only with `workflows.core`. It writes nothing. The
   daily limit, `ai_requests`, the token metrics, the route and (with part 6) the quota apply.
-- **Q13.57 The builder panel.** `packages/builder/src/assist/AssistPanel.tsx` and `validate.ts`:
-  a panel shown when `DraftSource.propose` exists, with the description box, the focus choice
-  (page, data, workflow, any; the open page passed as `pageId`), the summary, the issues, and the
-  proposed document in the builder's preview, read-only, with "Apply" and "Discard". Before
+- **Q13.57 The builder panel.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for
+  the screens built later: `packages/builder/src/assist/AssistPanel.tsx` and `validate.ts`: a
+  panel shown when `DraftSource.propose` exists, with the description box, the focus choice
+  (page, data, workflow, any; the open page passed as `pageId`), the summary, the issues, and
+  the proposed document in the builder's preview, read-only, with "Apply" and "Discard". Before
   "Apply" is enabled every proposed block node's settings pass the registry's schema; with an
   issue the panel asks once more with the issues, then shows them. "Apply" calls
   `source.apply(state, ops)`. All text in the catalog under `builder:assist.*`.
@@ -80,9 +81,10 @@ import. Block settings are validated in the browser (the page editor).
   draft), run through a builder runner (`runner.ts` gains the task) on a member with each grant
   set; `checks.ts` gains `opsApplyClean` (the operations apply without issues) and
   `kindsWithin` (no kind outside the grants). KX7 is recorded by `pnpm kpi:ai`.
-- **Q13.62 Browser tests.** `e2e/ai-builder.spec.ts`: a builder describes a page, sees the
-  proposal in the preview, applies it, and the draft holds it; "Discard" leaves the draft as it
-  was; a member with only `config.edit.pages` is offered no data or workflow focus.
+- **Q13.62 Browser tests.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the
+  screens built later: `e2e/ai-builder.spec.ts`: a builder describes a page, sees the proposal
+  in the preview, applies it, and the draft holds it; "Discard" leaves the draft as it was; a
+  member with only `config.edit.pages` is offered no data or workflow focus.
   `e2e/admin/template-assist.spec.ts` for the staff panel. Both panels in the `e2e/a11y` scans.
 - **Q13.63 No change to what is published.** No tool can publish; a test proves the draft's
   `rev` is unchanged by `aiBuilder.propose` and that the published version is unchanged by
@@ -131,6 +133,17 @@ Each is decided in the design with its reason.
 - Staff help through the same function, permission `templates.write`, not metered per tenant,
   200 calls per staff member per day (2.32).
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T13ES04 (part), T13ES05 (part), T13ES07 (part) | Builder `assist/AssistPanel.tsx` and `validate.ts`: description box, focus choice (page, data, workflow, any; open page as `pageId`), summary, issues, the proposed document read-only in the preview, "Apply" (only when every proposed block's settings pass) and "Discard"; the same panel for staff templates; `e2e/ai-builder.spec.ts`, `e2e/admin/template-assist.spec.ts`, both panels in the `e2e/a11y` scans | `aiBuilder.propose` through `DraftSource.propose`; admin `templates.aiPropose`; `builder.draftGet` |
+
 ## Step outline
 
 Tier and effort are suggestions. "Review" is the step's independent review, by an agent that did
@@ -141,10 +154,10 @@ not see the work. No step builds on Fable. Each step leaves `pnpm verify` green 
 | T13ES01 | The block catalogue | build | `tools/ai/block-catalogue.ts`, script `ai:catalogue`, `packages/server/src/ai/block-catalogue.json`, check `ai-catalogue` with fixtures. Proven by `pnpm ai:catalogue`, `pnpm check`, `pnpm check:selftest` | sonnet, high | opus, medium | Q13.54 |
 | T13ES02 | `proposeDraftOps` | build | `ai/builder-help.ts` with its tools, the kind filter, validation and repair; task `builder.propose`; `packages/server/test/ai/builder-help.test.ts` (stand-in scripts) with cases 1 and 2. Proven by `pnpm test packages/server/test/ai/builder-help.test.ts` | opus, high | fable, high | Q13.53, Q13.55 |
 | T13ES03 | `aiBuilder.propose` | build | Contract, procedure, feature key, isolation input, grant rows; cases 3 of design 5.2 and Q13.63. Proven by `pnpm test packages/server/test/ai`, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | fable, high | Q13.56, Q13.60, Q13.63 |
-| T13ES04 | The builder panel | build | `packages/builder/src/assist/*`, `DraftSource.propose`, `tenantSource`; catalog keys; `e2e/ai-builder.spec.ts`. Proven by `pnpm test packages/builder/test`, `pnpm test:e2e e2e/ai-builder.spec.ts` | opus, high | opus, high | Q13.57, Q13.58, Q13.62 |
-| T13ES05 | Staff templates | build | `templates.aiPropose`, `templates-ai.ts`, the staff audit row and daily limit, `source.ts`; staff matrix row; case 4; `e2e/admin/template-assist.spec.ts`. Proven by `pnpm test packages/server-admin/test`, `pnpm test:e2e e2e/admin/template-assist.spec.ts` | opus, medium | opus, high | Q13.59 |
+| T13ES04 | The draft source proposes | build | `DraftSource.propose`, `tenantSource` with `aiBuilder.propose` when `me.features` holds `ai.builder`; tests. Proven by `pnpm test packages/builder/test` | opus, high | opus, high | Q13.58 |
+| T13ES05 | Staff templates | build | `templates.aiPropose`, `templates-ai.ts`, the staff audit row and daily limit, `source.ts`; staff matrix row; case 4. Proven by `pnpm test packages/server-admin/test` | opus, medium | opus, high | Q13.59 |
 | T13ES06 | Evaluation cases | build | `cases/builder/*.json`, the builder runner, `opsApplyClean`, `kindsWithin`; KX7 in `tools/kpi/ai.mjs`. Proven by `pnpm kpi:ai --gate` | opus, high | opus, high | Q13.61 |
-| T13ES07 | Harden | harden | Every case of design 5.2 (T13E) present and passing; the panels in `e2e/a11y`; repairs of what earlier reviews left open. The review reads the kind filter and the procedure end to end. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `pnpm kpi:ai --gate`, `pnpm test:a11y` | opus, high | fable, high | Q13.60, Q13.62 |
+| T13ES07 | Harden | harden | Every case of design 5.2 (T13E) present and passing; repairs of what earlier reviews left open. The review reads the kind filter and the procedure end to end. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `pnpm kpi:ai --gate` | opus, high | fable, high | Q13.60 |
 | T13ES08 | Acceptance: run and record | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:ai --strict`; `node tools/accept/run.mjs --floor --raise`; `pnpm kpi:k3`, `pnpm kpi:k5`, `pnpm kpi:k6`, `pnpm kpi:k7` compared with the start | sonnet, medium | none | all |
 | T13ES09 | Documents | docs | The added lines of Q13.64 | sonnet, medium | sonnet, medium | Q13.64 |
 

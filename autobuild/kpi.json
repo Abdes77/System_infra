@@ -3,7 +3,7 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "565 cases, 0 failed; tenant tables covered 21 of 21; tenant procedures covered 50 of 50; tenant jobs covered 1 of 1"
+    "detail": "1012 cases, 0 failed; tenant tables covered 32 of 32; tenant procedures covered 79 of 79; tenant jobs covered 8 of 8"
   },
   "K2": {
     "value": 100,
@@ -21,7 +21,7 @@
     "value": 0,
     "target": "0 failed of >= 5000; 0 jobs lost or run twice",
     "pass": true,
-    "detail": "0 failed of 5109 requests (60/s over 85 s; A 398, B 4711; latency p50 16 ms, p95 113 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 1 open request(s) in 41 ms; jobs: 1534 events counted, 0 lost, 0 run twice"
+    "detail": "0 failed of 5101 requests (60/s over 85 s; A 562, B 4539; latency p50 30 ms, p95 786 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 29 open request(s) in 270 ms; jobs: 1531 events counted, 0 lost, 0 run twice"
   },
   "K5": {
     "value": 3.25,
@@ -63,18 +63,30 @@
     },
     "target": "0 lost, 0 effects twice: 2000 events x 2 jobs, worker killed 5 times",
     "pass": true,
-    "detail": "2000 events over 20 tenants, 4000 runs (2 probe jobs each); 5 kills with SIGKILL while jobs ran, each of a worker that had written effects: 7016 (51 effects), 7065 (16 effects), 7105 (32 effects), 7146 (39 effects), 7186 (40 effects); 0 lost, 0 database effects twice; all in after 254 s"
+    "detail": "2000 events over 20 tenants, 4000 runs (2 probe jobs each); 5 kills with SIGKILL while jobs ran, each of a worker that had written effects: 19499 (80 effects), 19547 (98 effects), 19588 (25 effects), 19628 (109 effects), 19669 (49 effects); 0 lost, 0 database effects twice; all in after 144 s"
   },
   "KJ2": {
-    "value": 1.33,
+    "value": 1.26,
     "target": "p95 commit to handler start <= 3 s over 500 events",
     "pass": true,
-    "detail": "p95 1.33 s, p50 0.93 s, max 1.44 s from commit to handler start over 500 events (100 ms apart, one worker)"
+    "detail": "p95 1.26 s, p50 0.76 s, max 1.45 s from commit to handler start over 500 events (100 ms apart, one worker)"
   },
   "KJ3": {
-    "value": 1.13,
+    "value": 1.06,
     "target": "p95 wait <= 5 s for another tenant's 100 events beside 2000 queued automation jobs",
     "pass": true,
-    "detail": "p95 1.13 s, p50 1.09 s, max 2.04 s wait of 100 automation jobs of one tenant (committed 1000 ms apart) while another tenant had 2000 automation jobs queued (1800 not yet started at the end)"
+    "detail": "p95 1.06 s, p50 0.86 s, max 1.61 s wait of 100 automation jobs of one tenant (committed 1000 ms apart) while another tenant had 2000 automation jobs queued (1380 not yet started at the end)"
+  },
+  "KI1": {
+    "value": 385,
+    "target": "warm p95 <= 1000 ms and warm median <= 60% of cold median (15 runs each, a list page of 50 rows, production build)",
+    "pass": true,
+    "detail": "warm p95 385 ms, warm median 329.2 ms, cold median 661.7 ms, warm/cold median 0.5 (at most 0.6); cold p95 731.9 ms; 15 warm and 15 cold runs, 50 rows, production build (e2e/perf/warm-start.spec.ts)"
+  },
+  "KI2": {
+    "value": 103.6,
+    "target": "p95 <= 250 ms for 1,000 ids over 10 types (50 calls)",
+    "pass": true,
+    "detail": "p95 103.6 ms, median 88.1 ms over 50 calls; 1000 ids over 10 types, every id confirmed (packages/server/test/device/open-timing.ts)"
   }
 }

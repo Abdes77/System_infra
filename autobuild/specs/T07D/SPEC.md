@@ -3,7 +3,7 @@
 Part 7 of `docs/plan/BUILD_ORDER.md`, second half of work group F4 of `docs/plan/ROADMAP.md`;
 decision record 017. The design is `docs/design/part-07.md` (sections 2.20 to 2.28, 3.3, 4.6 to
 4.8, 5, 6, 10.3); it holds the exact names and the wording of the frozen clauses, and this spec
-points at them. Step ids are `T07DS01` to `T07DS22`. Migrations of this track: tenant `0740` to
+points at them. Step ids are `T07DS01` to `T07DS17`. Migrations of this track: tenant `0740` to
 `0742`; no platform migration, no online step. Branch `claude/final-build-t07d`. Needs merged:
 T07B (the language and `@erp/records/formula`), T02A (jobs), T02B (record tables through
 `tableOf`, both layouts), T03 (the order inside `create` and `update`, `autoNumber`,
@@ -79,27 +79,32 @@ every record.
   caller may not see.
 - **Q7.67 Runtime.** `BlockRuntime.formulas` with `usePlans` and `useComputed`, the wrappers,
   the runtime wiring keyed by `configVersion`. The frozen hooks test is untouched.
-- **Q7.68 Forms.** The form block shows live values of `save` fields read-only, hides fields
-  whose `showWhen` is false without changing their value, shows rule messages before saving
-  when every input is visible and after a `rule_failed` refusal otherwise, and fills defaults
-  in a new record's form.
-- **Q7.69 Lists and details.** Computed fields are read-only in `list`, `detail` and `board`;
-  `read` fields come from `useComputed`; `partial`, `stale` and "being calculated" are shown
-  with catalog texts; `read` fields are not offered for sorting, filtering or grouping.
-- **Q7.70 Formula editor.** `FormulaEditor` as design 2.28: suggestions of fields and functions
-  as a combobox, the signature of the function at the cursor, the first error with its position
+- **Q7.68 Forms.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the screens
+  built later: The form block shows live values of `save` fields read-only, hides fields whose
+  `showWhen` is false without changing their value, shows rule messages before saving when every
+  input is visible and after a `rule_failed` refusal otherwise, and fills defaults in a new
+  record's form.
+- **Q7.69 Lists and details.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the
+  screens built later: Computed fields are read-only in `list`, `detail` and `board`; `read`
+  fields come from `useComputed`; `partial`, `stale` and "being calculated" are shown with
+  catalog texts; `read` fields are not offered for sorting, filtering or grouping.
+- **Q7.70 Formula editor.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the
+  screens built later: `FormulaEditor` as design 2.28: suggestions of fields and functions as a
+  combobox, the signature of the function at the cursor, the first error with its position
   marked, checking through `formulas.check` after 300 ms.
-- **Q7.71 Builder forms.** The four sections of the field form, the stored switch with its
-  confirmation, the rules editor of a record type, the status line with retry, and the
-  "Formula" tab of the condition editor that stores a version 1 condition.
+- **Q7.71 Builder forms.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the
+  screens built later: The four sections of the field form, the stored switch with its
+  confirmation, the rules editor of a record type, the status line with retry, and the "Formula"
+  tab of the condition editor that stores a version 1 condition.
 - **Q7.72 Other features see computed fields rightly.** CSV export contains stored computed
   values and CSV import drops a column mapped to a computed field with a notice; search finds
   stored text values; history shows them; page actions `createRecord` and `updateRecord` cannot
   set them.
-- **Q7.73 Browser proof.** `e2e/formulas.spec.ts` (make a field computed, see it in form and
-  list, a rule refuses with its message, a default fills, show-when hides, a number pattern
-  numbers two records, a changed formula on 3,000 records shows "being calculated" and then
-  sorts) and `e2e/a11y/formula-editor.spec.ts` pass.
+- **Q7.73 Browser proof.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the
+  screens built later: `e2e/formulas.spec.ts` (make a field computed, see it in form and list, a
+  rule refuses with its message, a default fills, show-when hides, a number pattern numbers two
+  records, a changed formula on 3,000 records shows "being calculated" and then sorts) and
+  `e2e/a11y/formula-editor.spec.ts` pass.
 - **Q7.74 Isolation and permissions hold.** The eight attack cases of design section 5 (T07D)
   and the three job cases are in the isolation suite;
   `packages/permissions/test/matrix/part-07d.test.ts` has at least 120 cases in both storage
@@ -164,6 +169,23 @@ directly). A computed `reference` field. Recalculating `read` fields (they are n
 - If an assumption of design 10.5 about T02B, T03 or T04 does not hold, the step stops and
   reports.
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T07DS14 | Form block: live read-only values of `save` fields, fields hidden by `showWhen` (value kept), rule messages before saving or after `rule_failed`, defaults filled in a new record's form | `usePlans`, `useComputed` (runtime `BlockRuntime.formulas`); record save refusal `rule_failed` |
+| old T07DS15 | `list`, `detail`, `board` blocks: computed fields read-only, `read` fields from `useComputed`, `partial`/`stale`/being-calculated shown with catalog texts, `read` fields not offered for sort, filter or group; the settings forms | `useComputed`, records list and get |
+| old T07DS16 | Builder `FormulaEditor`: field and function suggestions as a combobox, signature at the cursor, first error with its position, checking after 300 ms | `formulas.check` |
+| old T07DS17 | Builder forms: four sections of the field form, the stored switch with confirmation, rules editor of a record type, status line with retry, "Formula" tab of the condition editor storing a version 1 condition | `formulas.check`, `formulas.retry`, configuration draft save procedures |
+| old T07DS19 | Browser suites `e2e/formulas.spec.ts` and `e2e/a11y/formula-editor.spec.ts` (computed field in form and list, rule message, default, show-when, number pattern, recalculation of 3,000 records shown then sorted) | as old T07DS14 to T07DS17 |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T07DS18 → T07DS14, T07DS20 → T07DS15, T07DS21 → T07DS16, T07DS22 → T07DS17; removed: T07DS14, T07DS15, T07DS16, T07DS17, T07DS19.
+
 ## Step outline
 
 | Step | Title | Kind | Produces | Build | Review | Covers |
@@ -180,25 +202,17 @@ directly). A computed `reference` field. Recalculating `read` fields (they are n
 | T07DS10 | Stored from other records | build | Migration `0741`, Drizzle, row factory, extras line; `packages/server/src/jobs/formula-recompute.ts`; `RecordStore.recompute`; the `job` half of `formula.recalc`; `packages/server/test/jobs/formula-recompute.test.ts` (a moved line, a deleted line, a dot path over 500 targets); K1 case for the job. Proven by the test, `pnpm kpi:k1 --gate` | opus, high | fable, high (isolation) | Q7.64 |
 | T07DS11 | Number patterns | build | Migration `0742`, Drizzle, row factory, extras line; `nextPatternNumber` and the pattern parser; the `invalid_setting` cases; `packages/records/test/store/numbers.test.ts` (year and month change, per entity, two saves at once, a refused save). Proven by the test | opus, medium | opus, medium | Q7.65 |
 | T07DS12 | Procedures | build | Contract `formulas.ts`, handlers `check`, `functions`, `plans`, `status`, `retry`; isolation inputs; `packages/server/test/procedures/formulas.test.ts`; K1 cases 2 and 4. Proven by the test, `pnpm kpi:k1 --gate` | opus, high | fable, high (permissions) | Q7.66 |
-| T07DS13 | Runtime | build | `BlockRuntime.formulas`, wrappers, runtime wiring; `packages/runtime/test/formulas.test.tsx`. Proven by the test, `pnpm test:contract` | opus, medium | opus, medium | Q7.67 |
-| T07DS14 | Forms | build | `packages/blocks/src/blocks/form/formula.ts` and its use in `model.ts`, `Component.tsx`; catalog keys; `packages/blocks/test/form-formula.test.tsx`. Proven by the test | opus, high | opus, medium | Q7.68 |
-| T07DS15 | Lists and details | build | Read-only computed fields in `list`, `detail`, `board`; `useComputed` for `read` fields; the three states; the settings forms; tests. Proven by `pnpm verify` | opus, medium | opus, medium | Q7.69 |
-| T07DS16 | Formula editor | build | `packages/builder/src/forms/FormulaEditor.tsx`; catalog texts; `packages/builder/test/formula-editor.test.tsx`. Proven by the test | opus, high | opus, medium | Q7.70 |
-| T07DS17 | Builder forms | build | `schema-editor/{FormulaSection,RulesEditor}.tsx`, the lines in `FieldForm.tsx`, the status line, the "Formula" tab of `forms/ExprEditor.tsx`; tests. Proven by `pnpm verify` | opus, medium | opus, medium | Q7.71 |
-| T07DS18 | Other features | test | `packages/server/test/formulas-with-features.test.ts` (CSV export and import, search, history, page actions) and the repairs it needs. Proven by the test | opus, medium | opus, medium | Q7.72 |
-| T07DS19 | Browser suites | test | `e2e/formulas.spec.ts`, `e2e/a11y/formula-editor.spec.ts`; `minPassed` raised. Proven by `pnpm test:e2e` | opus, medium | opus, medium | Q7.73 |
-| T07DS20 | Hardening | harden | `packages/permissions/test/matrix/part-07d.test.ts`; any attack case not yet present (cases 3, 5, 7, 8); `effect` on the six procedures; `computed-kpi.test.ts`, `formula-recalc-kpi.test.ts`; repairs. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, the kpi tests, `pnpm test:legacy` | opus, high | fable, high (isolation) | Q7.74 |
-| T07DS21 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; `pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7`; `node tools/accept/run.mjs --floor`; the kpi tests; `pnpm test:legacy`; the latest run of GitHub job `e2e` read | opus, medium | opus, medium | all |
-| T07DS22 | Documents | docs | Added lines only: `docs/ARCHITECTURE.md` (modes, readiness, recalculation, where the store calls `computed.ts`), `docs/HOWTO.md` ("How to add a computed field to a template", "How to read a computed value in a block"), `docs/RUNBOOK.md` (a `failed` field, a slow recalculation, `formulas.retry`), `docs/BUILD_REPORT.md`, `docs/DECISIONS.md` (design 2.22 against `BUILD_ORDER.md`), `docs/plan/BUILD_ORDER.md` sentence of design section 11. Proven by `pnpm verify` | sonnet, medium | opus, medium | all |
+| T07DS13 | Runtime | build | `BlockRuntime.formulas` with `usePlans` and `useComputed` (the `read` fields and their `partial`, `stale` and being-calculated states as data), wrappers, runtime wiring; `packages/runtime/test/formulas.test.tsx`. Proven by the test, `pnpm test:contract` | opus, medium | opus, medium | Q7.67 |
+| T07DS14 | Other features | test | `packages/server/test/formulas-with-features.test.ts` (CSV export and import, search, history, page actions) and the repairs it needs. Proven by the test | opus, medium | opus, medium | Q7.72 |
+| T07DS15 | Hardening | harden | `packages/permissions/test/matrix/part-07d.test.ts`; any attack case not yet present (cases 3, 5, 7, 8); `effect` on the six procedures; `computed-kpi.test.ts`, `formula-recalc-kpi.test.ts`; repairs. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, the kpi tests, `pnpm test:legacy` | opus, high | fable, high (isolation) | Q7.74 |
+| T07DS16 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; `pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7`; `node tools/accept/run.mjs --floor`; the kpi tests; `pnpm test:legacy`; the latest run of GitHub job `e2e` read | opus, medium | opus, medium | all |
+| T07DS17 | Documents | docs | Added lines only: `docs/ARCHITECTURE.md` (modes, readiness, recalculation, where the store calls `computed.ts`), `docs/HOWTO.md` ("How to add a computed field to a template", "How to read a computed value in a block"), `docs/RUNBOOK.md` (a `failed` field, a slow recalculation, `formulas.retry`), `docs/BUILD_REPORT.md`, `docs/DECISIONS.md` (design 2.22 against `BUILD_ORDER.md`), `docs/plan/BUILD_ORDER.md` sentence of design section 11. Proven by `pnpm verify` | sonnet, medium | opus, medium | all |
 
 Order and dependencies: T07DS01, T07DS02, T07DS03 in that order. T07DS04 after T07DS01.
 T07DS05 after T07DS03 and T07DS04; T07DS06 and T07DS07 after T07DS05, in that order (all three
 edit `write.ts` and `computed.ts`). T07DS08 after T07DS05. T07DS09 after T07DS04. T07DS10 after
 T07DS08 and T07DS09. T07DS11 after T07DS05 and independent of T07DS06 to T07DS10 except for
-`write.ts`, so it runs after T07DS07. T07DS12 after T07DS02 and T07DS08. T07DS13 after T07DS09
-and T07DS12; T07DS14 and T07DS15 after T07DS13; T07DS16 after T07DS12; T07DS17 after T07DS16.
-The client steps T07DS13 to T07DS17 touch no server file and may run beside T07DS10 and
-T07DS11. T07DS18 after T07DS11; T07DS19 after T07DS15 and T07DS17. T07DS20, T07DS21, T07DS22
+`write.ts`, so it runs after T07DS07. T07DS12 after T07DS02 and T07DS08. T07DS13 after T07DS09 and T07DS12; the client step T07DS13 touches no server file and may run beside T07DS10 and T07DS11. T07DS14 after T07DS11. T07DS15, T07DS16, T07DS17
 last, in that order. `docs/contracts/records.md` is changed by five steps (T07DS01, 04, 05, 08,
 09) and `permissions.md` by two (T07DS03, 07), each with its own record line. The Fable reviews
 sit on the steps that change who can see or write what (inheritance, reading as the system,

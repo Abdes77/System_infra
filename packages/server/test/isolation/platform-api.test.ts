@@ -4,6 +4,7 @@
 // (packages/server/test/isolation-inputs/platform-api.ts) gives each argument and the ids to swap;
 // a function without an entry fails. A swapped call answers nothing of B, or refuses, unless the
 // contract has the function trust that id (tenancy.md §3); nothing of B changes either way.
+// A function erp_client may not execute has no entry; `branding_set` (F-02) has its own case.
 import './faults.ts';
 import { withConn } from '@erp/db/testing';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -29,8 +30,12 @@ beforeAll(async () => {
   before = await fingerprint(w.b);
 }, 180_000);
 
-const encode = (arg: PlatformArg, value: unknown): unknown =>
-  arg.type === 'jsonb' && value !== null ? JSON.stringify(value) : value;
+/** A jsonb argument as JSON text; a `uuid[]` argument as an array literal (`{a,b}`). */
+const encode = (arg: PlatformArg, value: unknown): unknown => {
+  if (arg.type === 'jsonb' && value !== null) return JSON.stringify(value);
+  if (arg.type === 'uuid[]' && Array.isArray(value)) return `{${value.join(',')}}`;
+  return value;
+};
 
 /** The rows the call answers as erp_client, or the SQLSTATE it is refused with. */
 async function callAsClient(name: string, args: PlatformArg[], values: unknown[]) {
@@ -88,4 +93,33 @@ describe('the platform functions, as erp_client', () => {
       }
     });
   }
+
+  // F-02 (tenancy.md §1.4, migration 0102): `branding_set` is granted to erp_admin only, so the
+  // catalog above does not list it and the registry has no entry. The refusal is pinned here.
+  it("platform function branding_set: erp_client with B's tenantId is refused with 42501, B's branding stays", async () => {
+    expect(catalog, 'erp_client may not execute it').not.toContain('branding_set');
+    expect(Object.keys(platformInputs)).not.toContain('branding_set');
+    const brandingOfB = async (): Promise<unknown> =>
+      (
+        await withConn('migrator', 'platform', (c) =>
+          c.query('select branding from platform.tenants where id = $1::uuid', [w.b.ids.tenantId]),
+        )
+      )[0]?.branding;
+    const was = await brandingOfB();
+    expect(was, 'the world set a logo for B (as erp_admin)').toEqual({
+      logoFileId: w.b.ids.fileId,
+    });
+    const args: PlatformArg[] = [
+      { type: 'uuid', value: (t) => t.tenantId },
+      { type: 'jsonb', value: () => ({ colors: { primary: '#123456' } }) },
+    ];
+    const answer = await callAsClient(
+      'branding_set',
+      args,
+      args.map((a) => a.value(w.b.ids)),
+    );
+    expect(answer).toEqual({ rows: [], code: '42501' });
+    expect(await brandingOfB()).toEqual(was);
+    expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
 });

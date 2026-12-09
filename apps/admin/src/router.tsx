@@ -1,11 +1,12 @@
 // Routes of the admin app: `/login`, then the authenticated layout with `/` (to the tenants list),
 // `/tenants`, `/tenants/<id>`, `/templates`, `/templates/<id>`, `/templates/<id>/edit`, `/upgrades`, `/connectors`,
-// `/operations`, `/credits`, `/credits/<month>`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`, and `/upgrades/review`.
+// `/operations`, `/credits`, `/credits/<month>`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`, `/upgrades/review` and `/email`.
 import { createRootRoute, createRoute, createRouter, redirect } from '@tanstack/react-router';
 import { errorCode, meQuery, queryClient } from './api';
 import { ConnectorsPage } from './routes/connectors';
 import { CreditsMonthPage } from './routes/credits/month';
 import { CreditsPage } from './routes/credits/page';
+import { EmailPage } from './routes/email/page';
 import { OperationsPage } from './routes/operations/page';
 import { TemplatePage } from './routes/templates/detail';
 import { EditPage } from './routes/templates/edit';
@@ -107,6 +108,12 @@ const upgradesRoute = createRoute({
   component: UpgradesPage,
 });
 
+const emailRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/email',
+  component: EmailPage,
+});
+
 const upgradeReviewRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/upgrades/review',
@@ -185,6 +192,7 @@ export const router = createRouter({
       templateRoute,
       templateEditRoute,
       upgradesRoute,
+      emailRoute,
       upgradeReviewRoute,
       connectorsRoute,
       operationsRoute,

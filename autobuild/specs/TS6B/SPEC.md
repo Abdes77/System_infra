@@ -2,7 +2,7 @@
 
 Part 30 of `docs/plan/BUILD_ORDER.md` (groups that wait for a trigger), work group S6 of
 `docs/plan/ROADMAP.md`. The design is `docs/design/part-30.md` (sections 2.9, 2.10, 2.13, 3.3,
-4.2, 5.2); it holds the exact names. Step ids `TS6BS01` to `TS6BS11`. Migration: platform
+4.2, 5.2); it holds the exact names. Step ids `TS6BS01` to `TS6BS10`. Migration: platform
 `3010`; no online step. Branch `claude/final-build-ts6b`.
 
 Words: the *registry* is `platform.databases` with the columns of track TS6A; a *target* is one
@@ -88,7 +88,8 @@ hosted URLs when its secrets exist (`.github/workflows/ci.yml`); databases are m
   `STAFF_PERMISSIONS`, held by `owner`; a staff audit row per update with before and after;
   `DATABASE_IN_USE` answered as `CONFLICT`. No answer carries a credential (a test searches every
   answer for `postgres://` and `v1.`). Staff matrix cases for both.
-- **Q30.31 Staff page.** `/databases` in `apps/admin` with the columns and the edit form of design
+- **Q30.31 Staff page.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the
+  screens built later: `/databases` in `apps/admin` with the columns and the edit form of design
   2.13, a menu entry, catalog text, logical directions; `e2e/admin/databases.spec.ts` (list,
   stop accepting new tenants, refused disable while tenants exist) and the page in the
   accessibility scan.
@@ -111,7 +112,7 @@ hosted URLs when its secrets exist (`.github/workflows/ci.yml`); databases are m
 | KDB3 migrate and gate across 12 databases | all `ok`; gate exits 1 with one behind | `pnpm test packages/db/test/migrate/all.test.ts` |
 | KDB4 a created database | `active` and safe in under 60 s (local and Neon stand-in) | `pnpm test packages/db/test/hosts` |
 | KDB10 credentials in output | 0 | `pnpm test packages/db/test/registry/no-leak.test.ts` |
-| Browser and accessibility | 100 % pass; 0 serious findings on `/databases` | `pnpm test:e2e`, `pnpm test:a11y` |
+| Browser and accessibility | 100 % pass; 0 serious findings (existing screens; no new screen, owner 9 December 2026) | `pnpm test:e2e`, `pnpm test:a11y` |
 
 ## What changes for people using the app
 
@@ -141,6 +142,19 @@ line and reviewed, and named in the step report.
   (2.10).
 - The Canadian case uses host `postgres` with an instance made by hand (2.10; owner work).
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old TS6BS09 | Admin `/databases` with the columns and edit form of design 2.13, a menu entry; `e2e/admin/databases.spec.ts` (list, stop accepting new tenants, refused disable while tenants exist); the page in the accessibility scan | admin `databases.list`, `databases.update` |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): TS6BS10 → TS6BS09, TS6BS11 → TS6BS10; removed: TS6BS09.
+
 ## Step outline
 
 Tier and effort are suggestions. "Review" is the step's independent review by an agent that
@@ -156,10 +170,8 @@ did not see the work. No step builds on Fable. Each step leaves `pnpm verify` gr
 | TS6BS06 | Other hosts and the command | build | `hosts/postgres.ts`; `tools/db/create.mjs` (`pnpm db:create`, `--remove`); resumption test (stop after each stage); KDB4. Proven by `pnpm test packages/db/test/hosts tools/db/test/create.test.ts` | opus, medium | opus, high | Q30.26, Q30.28 |
 | TS6BS07 | A created database is like `main` | test | The tenancy §1.1 and §1.2 comparisons run against a created database; `hosting.enter` there; KDB10 extended; repairs. Proven by `pnpm test packages/db/test/hosts packages/db/test/registry`, `pnpm kpi:k1 --gate` | opus, high | fable, high | Q30.29 |
 | TS6BS08 | Staff procedures | build | `packages/api-contract-admin` router `databases`, `roles.ts`, `packages/server-admin/src/procedures/databases.ts`, audit rows, staff matrix cases, `packages/server-admin/test/databases.test.ts`. Proven by `pnpm test packages/server-admin/test`, `pnpm kpi:k2 --gate` | opus, medium | opus, high | Q30.30 |
-| TS6BS09 | Staff page | build | `apps/admin/src/views/databases/list.tsx`, route, menu, catalog; `e2e/admin/databases.spec.ts`; the page in `e2e/a11y`. Proven by `pnpm test:e2e e2e/admin/databases.spec.ts`, `pnpm test:a11y` | sonnet, high | opus, medium | Q30.31 |
-| TS6BS10 | Acceptance: run and record | accept | The commands of "A track is finished when" (`autobuild/CHAIN.md`) and the KPI table above through `pnpm accept:run` with the suites this track adds to `tools/accept/suites.json` (`migrate-all`, `hosts`); K3, K5, K6, K7 read once | sonnet, medium | none | all |
-| TS6BS11 | Documents | docs | The added lines of Q30.32 | sonnet, medium | sonnet, medium | Q30.32 |
+| TS6BS09 | Acceptance: run and record | accept | The commands of "A track is finished when" (`autobuild/CHAIN.md`) and the KPI table above through `pnpm accept:run` with the suites this track adds to `tools/accept/suites.json` (`migrate-all`, `hosts`); K3, K5, K6, K7 read once | sonnet, medium | none | all |
+| TS6BS10 | Documents | docs | The added lines of Q30.32 | sonnet, medium | sonnet, medium | Q30.32 |
 
 Order: TS6BS01, TS6BS02, TS6BS03 in that order; TS6BS04 after TS6BS01; TS6BS05 and TS6BS06
-after TS6BS04 (TS6BS06 after TS6BS05); TS6BS07 after TS6BS06; TS6BS08 after TS6BS01; TS6BS09
-after TS6BS08; then TS6BS10 and TS6BS11.
+after TS6BS04 (TS6BS06 after TS6BS05); TS6BS07 after TS6BS06; TS6BS08 after TS6BS01;  then TS6BS09 and TS6BS10.

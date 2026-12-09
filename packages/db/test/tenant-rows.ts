@@ -7,6 +7,7 @@
 // whole primary key and every column without a default. Ids are fresh on every call. Values
 // are JSON; PostgreSQL casts each by its column type (`jsonb_populate_record`), so a uuid or a
 // timestamp is a string and a `bytea` is a string like '\\x0102'.
+import { createHash } from 'node:crypto';
 import type { JsonObject } from '../src/contract.ts';
 import { newId } from '../src/id.ts';
 
@@ -70,6 +71,50 @@ export const tenantRows: Record<string, TenantRowFactory> = {
     },
   }),
   config_state: (tenantId) => ({ row: { tenant_id: tenantId, published_version: 1 } }),
+  email_settings: (tenantId) => ({ row: { tenant_id: tenantId } }),
+  email_senders: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      local_part: 'info',
+      domain: 'mail.example.test',
+      display_name: 'Test sender',
+    },
+  }),
+  email_messages: (tenantId) => {
+    const id = newId();
+    return {
+      row: {
+        tenant_id: tenantId,
+        id,
+        idempotency_key: id,
+        kind: 'email.test',
+        audience: 'member',
+        recipient: 'person@example.test',
+        recipient_hash: 'a'.repeat(64),
+        status: 'sent',
+      },
+    };
+  },
+  email_suppressions: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      address_hash: newId().replaceAll('-', '') + newId().replaceAll('-', ''),
+      reason: 'manual',
+    },
+  }),
+  staff_access: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      handoff_id: newId(),
+      staff_id: newId(),
+      staff_name: 'Test staff',
+      user_id: newId(),
+      started_at: '2026-01-01T10:00:00Z',
+      expires_at: '2026-01-01T11:00:00Z',
+    },
+  }),
   config_object_revs: (tenantId) => ({
     row: { tenant_id: tenantId, object_id: newId(), from_version: 1, format: 2, entry: { n: 1 } },
   }),
@@ -122,4 +167,25 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   jobs_done: (tenantId) => ({
     row: { tenant_id: tenantId, outbox_id: newId(), job: 'test.job' },
   }),
+  notifications: (tenantId) => ({
+    row: { tenant_id: tenantId, id: newId(), user_id: newId(), kind: 'system.test' },
+  }),
+  notification_prefs: (tenantId) => ({
+    row: { tenant_id: tenantId, user_id: newId(), kind: 'system.test' },
+  }),
+  notification_defaults: (tenantId) => ({ row: { tenant_id: tenantId, kind: 'system.test' } }),
+  notification_users: (tenantId) => ({ row: { tenant_id: tenantId, user_id: newId() } }),
+  push_subscriptions: (tenantId) => {
+    const id = newId();
+    return {
+      row: {
+        tenant_id: tenantId,
+        id,
+        user_id: newId(),
+        endpoint: `https://fcm.googleapis.com/fcm/send/${id}`,
+        endpoint_hash: createHash('sha256').update(newId()).digest('hex'),
+      },
+    };
+  },
+  device_settings: (tenantId) => ({ row: { tenant_id: tenantId, mode: 'memory' } }),
 };

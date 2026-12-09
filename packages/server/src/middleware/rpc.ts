@@ -1,10 +1,10 @@
 // Items 5 to 8 of the request path for `/api/rpc/*`, driven by each procedure's `meta`:
-// scope, session and membership, tenant state (closed, locked), feature key, the access of the
+// scope, session and membership, tenant state (closed, the non-payment stage), feature key, the access of the
 // member (configuration, policy, record store) and grant, then the
 // oRPC router with the base context. Every procedure of the contract passes through here whether
 // or not a handler exists yet, so a handler written later cannot skip a step.
-import { contract, contractToJson, type ProcedureMeta } from '@erp/api-contract';
-import { getTenantDb, type TenantRuntime } from '@erp/db';
+import { contract, contractToJson, type ErrorCode, type ProcedureMeta } from '@erp/api-contract';
+import { type BillingStageName, getTenantDb } from '@erp/db';
 import type { RoleCache } from '@erp/permissions/server';
 import { ORPCError, type Router } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
@@ -12,7 +12,7 @@ import type { MiddlewareHandler } from 'hono';
 import type { ClientAuth } from '../auth/index.ts';
 import { holdsGrant, withAccess } from '../context.ts';
 import { usageOf } from '../usage.ts';
-import { type AppEnv, noGrants, type RequestContext } from './context.ts';
+import { type AppEnv, noGrants, type RequestContext, type TenantState } from './context.ts';
 import { fail } from './errors.ts';
 import type { ErrorReporter } from './report.ts';
 import { authenticate } from './session.ts';
@@ -49,10 +49,35 @@ function reportable(error: unknown): boolean {
   return !(error instanceof ORPCError) || error.status >= 500;
 }
 
+/**
+ * The one decision of the non-payment stage (docs/design/part-01.md 2.5): `shut` refuses every
+ * procedure that is not `lockExempt` with `TENANT_LOCKED`; `restricted` (read-only) refuses every
+ * procedure that is neither `lockExempt` nor `effect: 'read'` with `TENANT_READ_ONLY`. A procedure
+ * without `effect` counts as `change`. `null`: the stage allows the call.
+ */
+export function stageRefusal(
+  meta: Pick<ProcedureMeta, 'lockExempt' | 'effect'>,
+  stage: BillingStageName,
+): Extract<ErrorCode, 'TENANT_LOCKED' | 'TENANT_READ_ONLY'> | null {
+  if (meta.lockExempt) return null;
+  if (stage === 'shut') return 'TENANT_LOCKED';
+  if (stage === 'restricted' && (meta.effect ?? 'change') !== 'read') return 'TENANT_READ_ONLY';
+  return null;
+}
+
 /** The procedure path of a request: `/api/rpc/records/list` is `records/list`. */
 export function procedurePath(request: Request): string {
   const { pathname } = new URL(request.url);
   return pathname.slice(RPC_PREFIX.length).replace(/^\/+|\/+$/g, '');
+}
+
+/**
+ * Marks an answer of the API as never to be cached (design part 13, 4.1): a handler's answer and
+ * every refusal alike, unless it already says how it may be cached.
+ */
+function noStore(response: Response): Response {
+  if (!response.headers.has('cache-control')) response.headers.set('cache-control', 'no-store');
+  return response;
 }
 
 /**
@@ -94,7 +119,7 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
       },
     ],
   });
-  return async (c) => {
+  const stage: MiddlewareHandler<AppEnv> = async (c) => {
     const meta = METAS.get(procedurePath(c.req.raw));
     const host = c.get('host');
     const requestId = c.get('requestId');
@@ -134,9 +159,11 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
     }
 
     if (host.tenant) {
-      const runtime: TenantRuntime | null = await deps.runtime.get(host.tenant.id);
+      const runtime: TenantState | null = await deps.runtime.get(host.tenant.id);
       if (runtime?.status !== 'active') return fail(c, 'NOT_FOUND');
-      if (runtime.locked && !meta.lockExempt) return fail(c, 'TENANT_LOCKED');
+      // The non-payment stage, never `runtime.locked` (the frozen column of `tenant_runtime`).
+      const refused = stageRefusal(meta, runtime.billing.stage);
+      if (refused) return fail(c, refused);
       if (!runtime.features.includes(meta.feature)) return fail(c, 'NOT_FOUND');
       ctx = {
         ...ctx,
@@ -164,5 +191,9 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
     if (!matched) return fail(c, 'NOT_FOUND');
     response.headers.set('x-request-id', requestId);
     return response;
+  };
+  return async (c, next) => {
+    const response = await stage(c, next);
+    return response instanceof Response ? noStore(response) : response;
   };
 }

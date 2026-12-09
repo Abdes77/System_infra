@@ -212,7 +212,7 @@ describe('check', () => {
 describe('report checker', () => {
   const ids = (p: string, a: number, b: number) =>
     Array.from({ length: b - a + 1 }, (_, i) => `${p}${a + i}`);
-  const write = (kpiVerdict: string) => {
+  const write = (kpiVerdict: string, r30 = 'met') => {
     const kpi = Object.fromEntries(
       ids('K', 1, 8).map((k) => [k, { value: null, target: 't', pass: false, notBuilt: 'S1' }]),
     );
@@ -227,9 +227,7 @@ describe('report checker', () => {
         (k) => `| ${k} | t | - | ${k === 'K3' ? kpiVerdict : 'not built (S1)'} |`,
       ),
       '| verify | pnpm verify | pass |',
-      ...ids('R', 1, 56).map(
-        (r) => `| ${r} | cmd | ${r === 'R30' ? 'met with exception' : 'pass'} |`,
-      ),
+      ...ids('R', 1, 56).map((r) => `| ${r} | cmd | ${r === 'R30' ? r30 : 'pass'} |`),
     ];
     writeFileSync(join(root, 'docs', 'BUILD_REPORT.md'), lines.join('\n'));
     const heads = [
@@ -275,6 +273,13 @@ describe('report checker', () => {
       `${readFileSync(report, 'utf8')}\n| kpi:jobs | \`pnpm kpi:jobs --gate\` | pass | 415.4 | x |`,
     );
     expect(checkReport({ root }).join()).not.toContain('kpi:jobs');
+  });
+
+  it('fails when the R30 row says anything but "met" (F-01 is closed)', () => {
+    for (const cell of ['met with exception', 'pass', 'not met']) {
+      write('not built (S1)', cell);
+      expect(checkReport({ root }), cell).toEqual(['R30 must be reported as "met"']);
+    }
   });
 });
 

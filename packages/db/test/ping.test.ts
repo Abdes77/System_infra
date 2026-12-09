@@ -136,9 +136,13 @@ describe('pingDb', () => {
     const started = Date.now();
     await expect(pingDb('client', env, 300)).rejects.toThrow(/did not answer within 300 ms/);
     expect(Date.now() - started).toBeLessThan(2000);
+    // pingDb cancelled the query: the cancel request reached the server, which is done with it,
+    // so it can no longer cancel the next query on that backend.
+    await proxy.cancelServed();
+    // The stale answer is released, and the pool answers the next ping within its limit.
     proxy.hold(false);
     const next = Date.now();
-    await pingDb('client', env);
+    await expect(pingDb('client', env)).resolves.toBeUndefined();
     expect(Date.now() - next).toBeLessThan(1000);
   });
 

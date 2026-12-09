@@ -2,7 +2,8 @@
 // library's own limiter keeps its counts in process memory, which is per function instance on the
 // host; these counts live in the `verification` table of the instance's schema instead, so every
 // instance of the client (or staff) sign-in shares them. One statement counts a request: a row per
-// key, its value the count of the current window, reset once the window is over.
+// key, its value the count of the current window, reset once the window is over. For schema `auth`
+// the statement is the keyed function `platform_api.auth_counter_hit` (F-01).
 //
 // - `rateLimitStorage(schema, db)` is the library's `rateLimit.customStorage`: the library keys a
 //   request as `<client address>|<path>`.
@@ -11,6 +12,7 @@
 import type { SqlRunner } from '@erp/db';
 import { APIError } from 'better-auth/api';
 import { keyUuid } from './adapter.ts';
+import { recordAuthCall } from './keys.ts';
 
 /** The schemas whose `verification` table holds the counts. */
 export type RateLimitSchema = 'auth' | 'staff';
@@ -39,13 +41,17 @@ export const CODES_PER_ADDRESS: RateLimitRule = { window: 3600, max: 5 };
  */
 const UNCOUNTED = new Set(['127.0.0.1', 'no-trusted-ip']);
 
-/** The count statements, one per schema; the schema is a fixed literal, never request text. */
+/**
+ * The count statement of each schema; the schema is a fixed literal, never request text. Schema
+ * `auth` is reached only through its keyed function (F-01): `auth_counter_hit` builds the same
+ * identifier and id and runs the same upsert. Schema `staff` keeps its SQL (the staff instance).
+ */
 const COUNT_SQL: Record<RateLimitSchema, string> = {
-  auth: countSql('auth'),
+  auth: 'select count, expires_at from platform_api.auth_counter_hit($1::text, $2::int)',
   staff: countSql('staff'),
 };
 
-function countSql(schema: RateLimitSchema): string {
+function countSql(schema: 'staff'): string {
   const table = `${schema}.verification`;
   return `insert into ${table} (id, identifier, value, expires_at)
             values ($1::uuid, $2, '1', now() + make_interval(secs => $3))
@@ -68,11 +74,10 @@ export async function countRequest(
   const statement = COUNT_SQL[schema];
   if (!statement) throw new Error(`rate limit: unknown schema "${String(schema)}"`);
   const identifier = `rate-limit:${key}`;
-  const [row] = await db.query<{ count: number; expires_at: Date | string }>(statement, [
-    keyUuid(identifier),
-    identifier,
-    rule.window,
-  ]);
+  if (schema === 'auth') recordAuthCall('verification', 'countRequest', 'identifier');
+  const params =
+    schema === 'auth' ? [key, rule.window] : [keyUuid(identifier), identifier, rule.window];
+  const [row] = await db.query<{ count: number; expires_at: Date | string }>(statement, params);
   const count = Number(row?.count ?? Number.POSITIVE_INFINITY);
   const allowed = count <= rule.max;
   if (allowed) return { allowed, retryAfter: null };

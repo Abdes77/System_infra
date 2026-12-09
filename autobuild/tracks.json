@@ -2,7 +2,7 @@
  "about": "The tracks of the unattended build (autobuild/CHAIN.md). 'part' is the part of docs/plan/BUILD_ORDER.md (30 and up: groups that wait for a trigger) and also the block of migration numbers. 'needs' lists the tracks that must be merged first; the design of a part may correct it. States: waiting, prepared (its spec is in autobuild/specs/<id>/), running, ready (pull request open and green), merged.",
  "chain_session": "session_016VpDmofqeEMTHahKnhzyj4",
  "owner_session": "session_016VpDmoj9LKrAA4t9znidnm",
- "max_running": 8,
+ "max_running": 9,
  "tracks": [
   {
    "id": "TCI",
@@ -24,35 +24,9 @@
    "groups": "repair: security finding of T14R's review (8 December 2026)",
    "needs": [],
    "steps_estimate": 4,
-   "state": "merged",
-   "priority": 1,
-   "branch": "claude/final-build-tsec1",
-   "session": "session_016VpDmjqRzVuCS5iFbCHxwp",
-   "pr": 24
-  },
-  {
-   "id": "TK4",
-   "part": 0,
-   "name": "An upgrade loses no queued job (K4 on main)",
-   "groups": "repair: K4 jobs lost on main, found by T14R (8 December 2026)",
-   "needs": [],
-   "steps_estimate": 3,
-   "state": "running",
-   "priority": 1,
-   "branch": "claude/final-build-tk4",
-   "session": "session_016VpDmkZ14aaWEVWjqAAbEU",
-   "pr": null
-  },
-  {
-   "id": "TFX1",
-   "part": 0,
-   "name": "Flaky tests repaired without loosening them",
-   "groups": "repair: flaky tests (9 December 2026)",
-   "needs": [],
-   "steps_estimate": 3,
    "state": "prepared",
    "priority": 1,
-   "branch": "claude/final-build-tfx1",
+   "branch": "claude/final-build-tsec1",
    "session": null,
    "pr": null
   },
@@ -78,10 +52,10 @@
     "T00"
    ],
    "steps_estimate": 17,
-   "state": "ready",
+   "state": "running",
    "branch": "claude/final-build-t01a",
    "session": "session_016VpDmo1Y3kTKAGCpJynDpz",
-   "pr": 23,
+   "pr": null,
    "priority": 1
   },
   {
@@ -135,9 +109,9 @@
     "T01B"
    ],
    "steps_estimate": 16,
-   "state": "running",
+   "state": "prepared",
    "branch": "claude/final-build-t02b",
-   "session": "session_016VpDmpAputRprUkDGVxYx9",
+   "session": null,
    "pr": null,
    "priority": 2
   },
@@ -150,9 +124,9 @@
     "T02A"
    ],
    "steps_estimate": 27,
-   "state": "running",
+   "state": "prepared",
    "branch": "claude/final-build-t03",
-   "session": "session_016VpDmkStCzFqTyBs35gQHR",
+   "session": null,
    "pr": null,
    "priority": 2
   },
@@ -163,10 +137,10 @@
    "groups": "F9",
    "needs": [],
    "steps_estimate": 26,
-   "state": "merged",
+   "state": "running",
    "branch": "claude/final-build-t04",
    "session": "session_016VpDmo4riS2nRANdAcTBcB",
-   "pr": 21,
+   "pr": null,
    "priority": 2
   },
   {
@@ -258,9 +232,9 @@
     "T02A"
    ],
    "steps_estimate": 17,
-   "state": "running",
+   "state": "prepared",
    "branch": "claude/final-build-t07a",
-   "session": "session_016VpDmn1bV8URiEWnFQWnVf",
+   "session": null,
    "pr": null,
    "priority": 2
   },
@@ -319,10 +293,10 @@
    "groups": "F5, F8 connector registry",
    "needs": [],
    "steps_estimate": 15,
-   "state": "merged",
+   "state": "running",
    "branch": "claude/final-build-t08a",
    "session": "session_016VpDmnGB5xtZ8zUvsap7un",
-   "pr": 19,
+   "pr": null,
    "priority": 2
   },
   {
@@ -349,9 +323,9 @@
     "T08B"
    ],
    "steps_estimate": 9,
-   "state": "running",
+   "state": "prepared",
    "branch": "claude/final-build-t08c",
-   "session": "session_016VpDmn38GRo9wMv2WWXBs4",
+   "session": null,
    "pr": null,
    "priority": 2
   },
@@ -667,10 +641,10 @@
    "groups": "F12",
    "needs": [],
    "steps_estimate": 11,
-   "state": "merged",
+   "state": "running",
    "branch": "claude/final-build-t12a",
    "session": "session_016VpDmof7VeTw7BsSPL2b4u",
-   "pr": 17,
+   "pr": null,
    "priority": 4
   },
   {
@@ -680,10 +654,10 @@
    "groups": "F10",
    "needs": [],
    "steps_estimate": 10,
-   "state": "merged",
+   "state": "running",
    "branch": "claude/final-build-t12b",
    "session": "session_016VpDmoZTAz4iecFRDUjMh1",
-   "pr": 20,
+   "pr": null,
    "priority": 2
   },
   {
@@ -913,10 +887,10 @@
    "groups": "L1",
    "needs": [],
    "steps_estimate": 7,
-   "state": "merged",
+   "state": "running",
    "branch": "claude/final-build-t14r",
    "session": "session_016VpDmot9pGmYcxncEmzGPW",
-   "pr": 18,
+   "pr": null,
    "priority": 2
   },
   {
@@ -974,10 +948,10 @@
    "groups": "L2",
    "needs": [],
    "steps_estimate": 8,
-   "state": "merged",
+   "state": "running",
    "branch": "claude/final-build-t15t",
    "session": "session_016VpDmkpJ4eiEHoC14tjBMv",
-   "pr": 22,
+   "pr": null,
    "priority": 3
   },
   {
@@ -2079,9 +2053,7 @@
     "TS7E",
     "TS7F",
     "TF14",
-    "TSEC1",
-    "TK4",
-    "TFX1"
+    "TSEC1"
    ],
    "steps_estimate": 0,
    "state": "waiting",

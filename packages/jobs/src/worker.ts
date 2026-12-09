@@ -23,7 +23,8 @@ import {
 } from '@erp/db/queue';
 import { consumeDead } from './dead.ts';
 import { dispatchOnce } from './dispatch.ts';
-import { scrubMessage } from './registry.ts';
+import { configuredReporter, scrubMessage } from './registry.ts';
+import { reportableError, settleReports, throttledReport } from './report.ts';
 import { runJob } from './run.ts';
 import { runSchedules, SCHEDULE_EVERY_MS, syncSchedules } from './schedules.ts';
 
@@ -105,7 +106,10 @@ const CODE = /^[A-Za-z0-9_.-]{1,64}$/;
  * As for a failed run, the line keeps the code when it looks like one, and the message only
  * through the scrubber of failure messages (`scrubMessage`).
  */
-function logStray(step: 'unhandled' | 'uncaught', error: unknown): void {
+function logStray(
+  step: 'unhandled' | 'uncaught',
+  error: unknown,
+): { code: string | undefined; message: string } {
   const e = error as { code?: unknown; message?: unknown } | null | undefined;
   let message: string;
   try {
@@ -114,13 +118,33 @@ function logStray(step: 'unhandled' | 'uncaught', error: unknown): void {
     // A scrubber that throws must not show its input.
     message = 'error message withheld (the scrubber failed)';
   }
-  console.error(
-    `worker.error ${JSON.stringify({
-      step,
-      code: typeof e?.code === 'string' && CODE.test(e.code) ? e.code : undefined,
-      message,
-    })}`,
-  );
+  const code = typeof e?.code === 'string' && CODE.test(e.code) ? e.code : undefined;
+  console.error(`worker.error ${JSON.stringify({ step, code, message })}`);
+  return { code, message };
+}
+
+/**
+ * Writes the `worker.error` line of a stray error, then hands it to the configured reporter
+ * (TOBS02): the report holds the scrubbed message of that line, never the error's own, and the
+ * frames of its stack. Resolves when the report has settled, after 2 s at the latest.
+ */
+export async function reportStray(
+  step: 'unhandled' | 'uncaught',
+  error: unknown,
+  workerId: string,
+): Promise<void> {
+  const line = logStray(step, error);
+  try {
+    throttledReport(
+      configuredReporter(),
+      `worker:${step}:${line.code ?? 'none'}`,
+      reportableError(error, `worker ${step}: ${line.message}`),
+      { requestId: workerId },
+    );
+  } catch {
+    // Reporting never changes what the worker does next.
+  }
+  await settleReports(2000);
 }
 
 /**
@@ -361,15 +385,26 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
 
 /**
  * Process wiring of a worker entry: `SIGTERM` or `SIGINT` stops the worker and exits 0 (1 when
- * the stop failed). An unhandled rejection is logged instead of ending the process. An uncaught
- * exception ends it with exit code 1, as Node does, but with the worker's own line in place of
- * Node's print of the error: both lines hold the error's code and no text of it (`logStray`).
+ * the stop failed). An unhandled rejection is logged (and reported) instead of ending the process.
+ * An uncaught exception ends it with exit code 1, as Node does, but with the worker's own line in
+ * place of Node's print of the error: both lines hold the error's code and no text of it
+ * (`logStray`). It stops claiming first; with a reporter it waits up to 2 s for the report.
  */
 export function stopOnSignal(worker: WorkerHandle): void {
-  process.on('unhandledRejection', (error) => logStray('unhandled', error));
+  process.on('unhandledRejection', (error) => {
+    void reportStray('unhandled', error, worker.id).catch(() => {});
+  });
   process.on('uncaughtException', (error) => {
-    logStray('uncaught', error);
-    process.exit(1);
+    // Claiming stops first, before anything is awaited.
+    try {
+      void worker.stop().catch(() => {});
+    } catch {
+      // The exit below does not depend on it.
+    }
+    const reported = reportStray('uncaught', error, worker.id).catch(() => {});
+    // Without a reporter there is nothing to wait for: exit at once.
+    if (!configuredReporter()) process.exit(1);
+    else void reported.then(() => process.exit(1));
   });
   for (const signal of ['SIGTERM', 'SIGINT'] as const) {
     process.once(signal, () => {

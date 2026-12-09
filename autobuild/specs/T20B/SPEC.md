@@ -4,7 +4,7 @@ Part 20 of `docs/plan/BUILD_ORDER.md`, work group V2 of `docs/plan/ROADMAP.md`: 
 five tracks. Portal users hold portal roles and see the tenant's own pages, blocks and records
 through the same runtime and the same permission engine: "invoices whose customer is my
 company". The design is `docs/design/part-20.md` (sections 2.9 to 2.17, 4.3 to 4.5, 4.7, 4.8,
-5, 6, 9, 10); it holds the exact names. Step ids `T20BS01` to `T20BS14`. No migration, no online
+5, 6, 9, 10); it holds the exact names. Step ids `T20BS01` to `T20BS11`. No migration, no online
 step. Branch `claude/final-build-t20b`.
 
 Words: a *portal role* is a role of the tenant's configuration with `audience: 'portal'`; a
@@ -79,17 +79,20 @@ page or a navigation item without `roles` for everyone; `loadAccess` builds a me
   invite and edit dialogs.
 - **Q20.26 Blocks for the portal.** `BlockDefinition.audiences?: readonly ('members' |
   'portal')[]` in `packages/blocks/src/contract.ts`; the nine standard blocks declare
-  `['members', 'portal']`; `chat` and others keep the default. `apps/portal/src/registry.ts`
-  registers only blocks whose audiences include `portal`. A test compares the features of that
-  registry with `PORTAL_BLOCK_FEATURES`.
-- **Q20.27 The portal draws pages.** `apps/portal/src/runtime-api.ts` (design 2.16: `me.get` from
-  `portal.me` in the member shape, `records.*` and the file procedures to `portal.*`, every other
-  method rejecting `NOT_FOUND`), `AppRuntime` with the portal registry on `/p/$pageId` (drawers
-  and modals as on the client), `/` redirecting to `homePageId`, else the first navigation page,
-  else the "nothing shared" text, the navigation of `portal.config` in the shell (a top bar that
-  folds into a menu on a narrow screen). No change to `@erp/runtime` or to the hooks of
-  `@erp/blocks`.
-- **Q20.28 The builder.** With the feature `portal`: an "Audience" choice when a role is created,
+  `['members', 'portal']`; `chat` and others keep the default. A test compares the features of
+  the blocks whose audiences include `portal` with `PORTAL_BLOCK_FEATURES`. The registry of the
+  portal app (`apps/portal/src/registry.ts`) is deferred with the portal app's screens
+  (UI_DEFERRED.md, owner 9 December 2026).
+- **Q20.27 The portal draws pages.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept
+  for the screens built later: `apps/portal/src/runtime-api.ts` (design 2.16: `me.get` from
+  `portal.me` in the member shape, `records.*` and the file procedures to `portal.*`, every
+  other method rejecting `NOT_FOUND`), `AppRuntime` with the portal registry on `/p/$pageId`
+  (drawers and modals as on the client), `/` redirecting to `homePageId`, else the first
+  navigation page, else the "nothing shared" text, the navigation of `portal.config` in the
+  shell (a top bar that folds into a menu on a narrow screen). No change to `@erp/runtime` or to
+  the hooks of `@erp/blocks`.
+- **Q20.28 The builder.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the
+  screens built later: With the feature `portal`: an "Audience" choice when a role is created,
   read-only afterwards; no grants section for a portal role; the scope picker gains "The portal
   user's own record" (`id eq user.portalRecord` on the chosen type) beside "Linked through
   <reference field>"; role pickers of pages, navigation items and block nodes mark portal roles;
@@ -104,11 +107,12 @@ page or a navigation item without `roles` for everyone; `loadAccess` builds a me
   step report and `docs/KPI_LOG.md` (target 300 ms); K3 itself not worse than at the start.
 - **Q20.32 Frozen clauses.** Each clause of design section 6 marked T20B changed in the step named
   below, with its `- CONTRACT` line and the step's review report.
-- **Q20.33 Browser suites.** `e2e/portal/data.spec.ts`: two portal users linked to two
-  companies see only their own invoices, open one, create a ticket that a member then sees, and
-  never see a members-only page; `e2e/builder-portal-roles.spec.ts`: an admin creates a portal
-  role with "The portal user's own record" and a link rule, a portal page and navigation item
-  for it, publishes, invites; the portal pages in `e2e/a11y/portal.spec.ts`.
+- **Q20.33 Browser suites.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the
+  screens built later: `e2e/portal/data.spec.ts`: two portal users linked to two companies see
+  only their own invoices, open one, create a ticket that a member then sees, and never see a
+  members-only page; `e2e/builder-portal-roles.spec.ts`: an admin creates a portal role with
+  "The portal user's own record" and a link rule, a portal page and navigation item for it,
+  publishes, invites; the portal pages in `e2e/a11y/portal.spec.ts`.
 - **Q20.34 Documents.** Added lines only: `docs/ARCHITECTURE.md` (§7 and §8: audience, portal
   resolution, `loadPortalAccess`), `docs/BLOCKS.md` (`audiences`), `docs/HOWTO.md` ("make a block
   available in the portal"), `docs/THREAT_MODEL.md`.
@@ -123,8 +127,8 @@ page or a navigation item without `roles` for everyone; `loadAccess` builds a me
 | KP3 portal matrix | 100 % of at least 300 cases | `pnpm kpi:k2 --gate` |
 | KP5 portal size | gzipped shell at most 250 kB with the runtime; no `@erp/builder` file and no staff marker in `apps/portal/dist` | `pnpm bundle:report -- --app portal`; `pnpm check:markers` |
 | KP7 portal list | p95 at most 300 ms over one `via` step on the K3 data set (report only) | `node tools/perf/portal-list.mjs` |
-| KA browser suite | 100 % pass, none skipped, the two new files included | `pnpm test:e2e` |
-| KB accessibility | 0 serious or critical findings on the portal pages | `pnpm test:a11y` |
+| KA browser suite | 100 % pass, none skipped (existing files; no new screen, owner 9 December 2026) | `pnpm test:e2e` |
+| KB accessibility | 0 serious or critical findings (existing screens) | `pnpm test:a11y` |
 
 ## What changes for people using the app
 
@@ -172,6 +176,22 @@ Each is decided in the design with its reason.
 - `portal.rolesPerUser` default 20 (owner, through the limits).
 - The runtime is reused through an adapter in `apps/portal`; `@erp/runtime` is unchanged.
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T20BS06 (part) | Portal role chips for portal users on the client's portal settings page | `portalUsers.invite`, `portalUsers.update` (`roleIds`) |
+| old T20BS08 (part), T20BS09 | Portal app draws pages: `apps/portal/src/registry.ts` (blocks whose audiences include `portal`), `runtime-api.ts` (`me.get` from `portal.me`, `records.*` and file procedures to `portal.*`, others `NOT_FOUND`), `AppRuntime` on `/p/$pageId`, home redirect, navigation in the shell, "nothing shared" text | `portal.config`, `portal.me`, `portal.records.list` and the other `portal.records.*`, `portal.files.info`, `portal.files.download` |
+| old T20BS10 | Builder with feature `portal`: "Audience" choice when a role is created (read-only afterwards), no grants section for a portal role, the scope "The portal user's own record", portal roles marked in the role pickers of pages, navigation items and block nodes, notes in the page and navigation editors | `builder.draftApply` (refusals `portal_role_grant`, `audience_changed`) |
+| old T20BS11 | `e2e/portal/data.spec.ts` (two portal users see only their own invoices, a ticket a member then sees, never a members-only page), `e2e/builder-portal-roles.spec.ts`, the portal pages in `e2e/a11y/portal.spec.ts` | as above |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T20BS12 → T20BS09, T20BS13 → T20BS10, T20BS14 → T20BS11; removed: T20BS09, T20BS10, T20BS11.
+
 ## Step outline
 
 Tier and effort are suggestions. "Review" is the step's independent review, by an agent that did
@@ -184,19 +204,14 @@ not see the work. No step builds on Fable. Each step leaves `pnpm verify` green.
 | T20BS03 | Members never hold portal roles | build | `members.setRoles` and `members.invite` refuse portal roles; tests in `packages/server/test/procedures/members*.test.ts`; K1 case "portal role in `user_roles`". Proven by those tests, `pnpm kpi:k1 --gate` | opus, high | fable, high | Q20.20 |
 | T20BS04 | The portal's access | build | `loadPortalAccess`, `withPortalAccess`, `portalRpcStage` calling it, the portal `permissionsVersion`, the bootstrap through `brandingOf`; `packages/config/test/server/portal-access.test.ts`, `packages/server/test/portal/access.test.ts` (no draft, no preview header, grants false, cache key, statement count). Proven by those tests | opus, high | fable, high | Q20.23 |
 | T20BS05 | Portal data procedures | build | `portal.config`, `portal.records.*`, `portal.files.*` in the portal contract and handlers; `portal.me` filled; `packages/server/test/portal/{records,files}.test.ts`; isolation inputs and the T20B cases. Proven by those tests, `pnpm kpi:k1 --gate`, `pnpm check:contract` | opus, high | fable, high | Q20.24, Q20.30 |
-| T20BS06 | Portal roles on portal users | build | `roleIds` in `portalUsers.invite` and `update` with the checks of Q20.25; the limit key; tests in `packages/server/test/procedures/portal-users.test.ts`; the role chips on the settings page. Proven by the tests, `pnpm kpi:k1 --gate` | opus, high | fable, high | Q20.25 |
+| T20BS06 | Portal roles on portal users | build | `roleIds` in `portalUsers.invite` and `update` with the checks of Q20.25; the limit key; tests in `packages/server/test/procedures/portal-users.test.ts`. Proven by the tests, `pnpm kpi:k1 --gate` | opus, high | fable, high | Q20.25 |
 | T20BS07 | The portal matrix | test | `packages/permissions/test/matrix/portal.test.ts` and its reference model. Proven by `pnpm kpi:k2 --gate` | opus, high | opus, high | Q20.29 |
-| T20BS08 | Blocks for the portal | build | `audiences` in the block contract, the nine standard blocks, `apps/portal/src/registry.ts`, `packages/blocks/test/audiences.test.ts` with the comparison to `PORTAL_BLOCK_FEATURES`. Proven by it, `pnpm check` | sonnet, high | opus, medium | Q20.26 |
-| T20BS09 | The portal draws pages | build | `apps/portal/src/runtime-api.ts`, `/p/$pageId`, the home redirect, the navigation in the shell; `apps/portal/test/runtime-api.test.ts`. Proven by it, `pnpm --filter @erp/portal build`, `pnpm bundle:report -- --app portal`, `pnpm check:markers` | opus, high | opus, high | Q20.27 |
-| T20BS10 | The builder | build | The audience choice, the scope choice, the marks and notes of Q20.28 in `packages/builder/src/`; catalog text. Proven by `pnpm test packages/builder/test`, `pnpm kpi:k6` | opus, medium | opus, high | Q20.28 |
-| T20BS11 | Browser suites and accessibility | test | `e2e/portal/data.spec.ts`, `e2e/builder-portal-roles.spec.ts`, the portal pages in `e2e/a11y/portal.spec.ts`. Proven by `pnpm test:e2e`, `pnpm test:a11y` | sonnet, high | opus, medium | Q20.33 |
-| T20BS12 | Harden and measure | harden | Every T20B case of design 5.2 and point of design 5.4 present and passing; `tools/perf/portal-list.mjs` and its reading; `docs/THREAT_MODEL.md` lines; repairs of what earlier reviews left open. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `node tools/perf/portal-list.mjs`, `node tools/checks/frozen.mjs --reviewed` | opus, high | fable, high | Q20.20 to Q20.25, Q20.31 |
-| T20BS13 | Acceptance: run and record | accept | Suite `portal:matrix` in `tools/accept/suites.json`; `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,portal:signin,portal:containment,portal:matrix --strict`; K3, K5, K6, K7 compared with the start | sonnet, medium | none | all |
-| T20BS14 | Documents | docs | The added lines of Q20.34 | sonnet, medium | sonnet, medium | Q20.34 |
+| T20BS08 | Blocks for the portal | build | `audiences` in the block contract, the nine standard blocks, `packages/blocks/test/audiences.test.ts` with the comparison to `PORTAL_BLOCK_FEATURES`. Proven by it, `pnpm check` | sonnet, high | opus, medium | Q20.26 |
+| T20BS09 | Harden and measure | harden | Every T20B case of design 5.2 and point of design 5.4 present and passing; `tools/perf/portal-list.mjs` and its reading; `docs/THREAT_MODEL.md` lines; repairs of what earlier reviews left open. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `node tools/perf/portal-list.mjs`, `node tools/checks/frozen.mjs --reviewed` | opus, high | fable, high | Q20.20 to Q20.25, Q20.31 |
+| T20BS10 | Acceptance: run and record | accept | Suite `portal:matrix` in `tools/accept/suites.json`; `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,portal:signin,portal:containment,portal:matrix --strict`; K3, K5, K6, K7 compared with the start | sonnet, medium | none | all |
+| T20BS11 | Documents | docs | The added lines of Q20.34 | sonnet, medium | sonnet, medium | Q20.34 |
 
 Order and dependencies: T20BS01 and T20BS02 (independent); T20BS03 after T20BS01; T20BS04 after
 T20BS01 and T20BS02; T20BS05 after T20BS04; T20BS06 after T20BS01 (and T20BS03 for the shared
-refusal codes); T20BS07 after T20BS02; T20BS08 after T20BS01; T20BS09 after T20BS05 and T20BS08;
-T20BS10 after T20BS01 and T20BS02; T20BS11 after T20BS06, T20BS09 and T20BS10; T20BS12 after
-T20BS05, T20BS06, T20BS07 and T20BS11; then T20BS13, T20BS14. `docs/contracts/configuration.md` is
+refusal codes); T20BS07 after T20BS02; T20BS08 after T20BS01; T20BS09 after T20BS05, T20BS06, T20BS07 and T20BS08; then T20BS10, T20BS11. `docs/contracts/configuration.md` is
 changed in T20BS01 only, `docs/contracts/permissions.md` in T20BS02 only.

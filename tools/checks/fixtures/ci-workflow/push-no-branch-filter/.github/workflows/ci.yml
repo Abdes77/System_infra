@@ -1,6 +1,7 @@
-# CI: runs on pull requests and on pushes to `main`, in three jobs: `verify` (install, create the local
-# roles and databases, migrate, then pnpm verify; no secret), `migrate` (main only) and `e2e`
-# (the browser suite, in a job of its own).
+# CI: runs on pull requests and on pushes to `main`, in four jobs: `verify` (install, create the
+# local roles and databases, migrate, then pnpm verify; no secret), `e2e` (the browser suite, in a
+# job of its own), `migrate` (main only) and `deploy` (main only, after verify, e2e and migrate).
+# Vercel does not deploy `main` by itself (vercel.json); `deploy` does, after the migration.
 name: ci
 
 on:
@@ -106,6 +107,12 @@ jobs:
     needs: verify
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-24.04
+    outputs:
+      ran: ${{ steps.gate.outputs.run }}
+    # One release at a time: a migration and a deployment of two pushes never interleave.
+    concurrency:
+      group: release-${{ github.ref }}
+      cancel-in-progress: false
     env:
       MIGRATOR_PLATFORM_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
       MIGRATOR_TENANT_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
@@ -134,3 +141,67 @@ jobs:
       - name: Migrate the hosted database
         if: steps.gate.outputs.run == 'true'
         run: pnpm db:migrate
+
+  # Main branch only, after the migration, and only when the owner has set the Vercel secrets
+  # (docs/HUMAN_TODO.md): deploys the commit that was tested to both Vercel projects.
+  deploy:
+    needs: [verify, e2e, migrate]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: release-${{ github.ref }}
+      cancel-in-progress: false
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_CLIENT_PROJECT_ID: ${{ secrets.VERCEL_CLIENT_PROJECT_ID }}
+      VERCEL_ADMIN_PROJECT_ID: ${{ secrets.VERCEL_ADMIN_PROJECT_ID }}
+      MIGRATED: ${{ needs.migrate.outputs.ran }}
+    steps:
+      - name: Check the secrets and the migration
+        id: gate
+        run: |
+          if [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_CLIENT_PROJECT_ID" ] || [ -z "$VERCEL_ADMIN_PROJECT_ID" ]; then
+            echo "A Vercel secret is not set: deployment skipped"
+          elif [ "$MIGRATED" != "true" ]; then
+            echo "The migration did not run (needs.migrate.outputs.ran is not true): refusing to deploy before it"
+            exit 1
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.run == 'true'
+        with:
+          ref: ${{ github.sha }}
+
+      - uses: pnpm/action-setup@v4
+        if: steps.gate.outputs.run == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.gate.outputs.run == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install packages
+        if: steps.gate.outputs.run == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - name: Deploy the client app
+        if: steps.gate.outputs.run == 'true'
+        env:
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_CLIENT_PROJECT_ID }}
+        run: |
+          pnpm dlx vercel@68.9.0 pull --yes --environment=production --token="$VERCEL_TOKEN"
+          pnpm dlx vercel@68.9.0 build --prod --token="$VERCEL_TOKEN"
+          pnpm dlx vercel@68.9.0 deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+
+      - name: Deploy the admin app
+        if: steps.gate.outputs.run == 'true'
+        env:
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_ADMIN_PROJECT_ID }}
+        run: |
+          pnpm dlx vercel@68.9.0 pull --yes --environment=production --token="$VERCEL_TOKEN"
+          pnpm dlx vercel@68.9.0 build --prod --token="$VERCEL_TOKEN"
+          pnpm dlx vercel@68.9.0 deploy --prebuilt --prod --token="$VERCEL_TOKEN"

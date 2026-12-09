@@ -3,7 +3,7 @@
 Part 15 of `docs/plan/BUILD_ORDER.md`, the tenant side of the tax interface of work group L2 of
 `docs/plan/ROADMAP.md`. The design is `docs/design/part-15.md` (D11, D13, sections 3.1, 4.5, 5,
 6, 8, 9, 10 "Tax"); it holds the exact names and this spec points at them. Step ids are
-`T15KS01` to `T15KS13`. Migrations: tenant `1500_tax_codes.sql`, `1501_tax_registrations.sql`,
+`T15KS01` to `T15KS11`. Migrations: tenant `1500_tax_codes.sql`, `1501_tax_registrations.sql`,
 `1502_tax_vat_checks.sql`. No online step. Branch `claude/final-build-t15k`. Needs: T14E (legal
 entities), T15T (`@erp/tax`), T15V (the VIES adapter).
 
@@ -44,7 +44,8 @@ grant `customize`.
   `schemas/finance.ts`, `packages/server/src/procedures/finance.ts`, each listed in its `index.ts`)
   with the procedures of design 4.5 and their feature, grant, effect, input and output; feature key
   `finance.tax` in `packages/config/src/features.ts`, in no plan.
-- **Q15.35 Screen.** `apps/client/src/views/settings/tax.tsx` at `/settings/tax`, lazily loaded, in
+- **Q15.35 Screen.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the screens
+  built later: `apps/client/src/views/settings/tax.tsx` at `/settings/tax`, lazily loaded, in
   the menu only with the feature and `customize`: codes with the current rate, rate history,
   starter set per country, registrations per entity, a VAT-number check box; catalog namespace
   `tax`; logical directions; passes the accessibility scan.
@@ -63,7 +64,7 @@ grant `customize`.
 | K2 permission matrix | 100 % | `pnpm kpi:k2 --gate` |
 | K4 upgrade | 0 failed requests of at least 5,000 (three migrations) | `pnpm kpi:k4 --gate` |
 | K6 bundle | not worse than at the start | `pnpm kpi:k6 --gate` |
-| KA browser suite | 100 % pass, `e2e/finance-tax.spec.ts` included | `pnpm test:e2e` |
+| KA browser suite | 100 % pass (existing files; no new screen, owner 9 December 2026) | `pnpm test:e2e` |
 
 ## What changes for people using the app
 
@@ -91,6 +92,19 @@ With a `- CONTRACT` line and the review report of the step naming the file.
 - VIES answers kept per tenant with the requester; `unavailable` never stored (design D13).
 - At most 200 VIES calls per tenant per day unless staff raise the limit.
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T15KS07, T15KS08 | Client `/settings/tax`, lazy, menu with the feature and `customize`: codes with the current rate, rate history, starter set per country, registrations per entity, a VAT-number check box; namespace `tax`; `e2e/finance-tax.spec.ts` (install the Swedish set, change a rate from a date, add a registration, check a fixture number valid and one unavailable); accessibility scan | the `finance.tax.*` procedures of design 4 (codes, rates, starter sets, registrations, VAT-number check) |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T15KS09 → T15KS07, T15KS10 → T15KS08, T15KS11 → T15KS09, T15KS12 → T15KS10, T15KS13 → T15KS11; removed: T15KS07, T15KS08.
+
 ## Step outline
 
 Tier and effort are suggestions. Steps T15KS01, T15KS03 and T15KS04 add tenant tables and
@@ -105,14 +119,12 @@ not see the work). Each step leaves `pnpm verify` green.
 | T15KS04 | VAT checks | build | `finance/vat.ts`, the handlers, `vat.test.ts` (cache, cap, unavailable, requester), K1 case 3. Proven by the test, `pnpm kpi:k1 --gate` | opus, high | fable, high | Q15.33, Q15.36 |
 | T15KS05 | Registrations | build | Their changes and handlers, tests. Proven by `pnpm test packages/server/test/finance` | sonnet, high | opus, medium | Q15.32 |
 | T15KS06 | Permission matrix | test | `packages/permissions/test/matrix/part-15.test.ts` with case 1 for this track. Proven by `pnpm kpi:k2 --gate` | sonnet, high | opus, medium | Q15.36 |
-| T15KS07 | Tax page | build | `tax.tsx`, route, menu line, catalog `tax`. Proven by `pnpm test apps/client`, `pnpm kpi:k6 --gate` | sonnet, high | opus, medium | Q15.35 |
-| T15KS08 | Browser test | test | `e2e/finance-tax.spec.ts` (install the Swedish set, change a rate from a date, add a registration, check a fixture number valid and one unavailable); the page in the `e2e/a11y` scans; `minPassed` raised. Proven by `pnpm test:e2e`, `pnpm test:a11y` | sonnet, high | opus, medium | Q15.35 |
-| T15KS09 | Harden | harden | Repairs the reviews left open. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `node tools/checks/frozen.mjs --reviewed` | opus, high | opus, high | Q15.31 to Q15.36 |
-| T15KS10 | Integration | integrate | Codes and checks together with entities through the API (an entity, its starter set, a registration, a check with the entity as requester). Proven by `pnpm verify` | opus, medium | opus, medium | all |
-| T15KS11 | Upgrade measurement | test | `pnpm kpi:k4 --gate` with the three migrations; result in the report. | sonnet, medium | none | Q15.30 |
-| T15KS12 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6 --strict`; `node tools/accept/run.mjs --floor` | sonnet, medium | none | all |
-| T15KS13 | Documents | docs | The lines of Q15.37. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q15.37 |
+| T15KS07 | Harden | harden | Repairs the reviews left open. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `node tools/checks/frozen.mjs --reviewed` | opus, high | opus, high | Q15.31 to Q15.36 |
+| T15KS08 | Integration | integrate | Codes and checks together with entities through the API (an entity, its starter set, a registration, a check with the entity as requester). Proven by `pnpm verify` | opus, medium | opus, medium | all |
+| T15KS09 | Upgrade measurement | test | `pnpm kpi:k4 --gate` with the three migrations; result in the report. | sonnet, medium | none | Q15.30 |
+| T15KS10 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6 --strict`; `node tools/accept/run.mjs --floor` | sonnet, medium | none | all |
+| T15KS11 | Documents | docs | The lines of Q15.37. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q15.37 |
 
 Order: T15KS01, then T15KS02; T15KS03 and T15KS04 after T15KS02 in either order; T15KS05 after
-T15KS03; T15KS06 after T15KS05; T15KS07 after T15KS05; T15KS08 after T15KS07; then T15KS09 to
-T15KS13 in order.
+T15KS03; T15KS06 after T15KS05; then T15KS07 to
+T15KS11 in order.

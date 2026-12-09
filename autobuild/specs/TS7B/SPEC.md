@@ -55,9 +55,10 @@ domains to one project (`HOSTING_PROJECT_ID`); the cron's `jobs` list
   statements on the North American database; the North American run handles only its tenants.
 - **Q31.45 Signup with a region.** `signup.regions` (feature `core`, scope `app`, effect `read`)
   and `signup.start`'s `region` (`VALIDATION` code `region_closed`); the staff tenant creation
-  takes `region`; the signup page shows the radio group when two regions or more are open, catalog
-  texts in every catalog language, `start`/`end` layout; `e2e/a11y` covers the page with two
-  regions open.
+  takes `region`; the catalog texts of the region names in every catalog language. The radio
+  group on the signup page (shown when two regions or more are open, `start`/`end` layout) and
+  its `e2e/a11y` scan with two regions open are deferred to UI_DEFERRED.md (owner, 9 December
+  2026).
 - **Q31.46 Hostnames on the region's project.** `hostingFor(region)` with
   `HOSTING_PROJECT_ID_<REGION>`; provisioning of a tenant whose serving region is not `eu`
   attaches `<subdomain>.<tenant domain>` to that project; custom domains and their re-check use
@@ -71,8 +72,7 @@ domains to one project (`HOSTING_PROJECT_ID`); the cron's `jobs` list
   `HOSTING_PROJECT_ID_<REGION>` with which project needs each.
 - **Q31.48 Local regions and the browser.** `tools/dev/region-router.mjs`; `pnpm dev:stack
   --regions` (router, EU API, North American API, stopped on exit); a Playwright project
-  `regions` run by `pnpm test:e2e`; `e2e/regions/signup-na.spec.ts`: with `na` open, a signup in
-  North America ends in a workspace served by the North American process, a record created there
+  `regions` run by `pnpm test:e2e`; `e2e/regions/signup-na.spec.ts`: with `na` open, a signup in North America (started through `signup.start` with `region`, since the radio group is deferred) ends in a workspace served by the North American process, a record created there
   is in `erp_reg_na`, and the EU process answers `404` for that host (KRG3).
 - **Q31.49 Isolation.** The six cases of design 5.4 in
   `packages/server/test/isolation/regions.test.ts` (titles `regions: …`, KRG2); K1 0 leaks, the
@@ -132,6 +132,17 @@ Expected to pass unchanged: every test of `tools/contract-frozen.json`.
 - Loops use `sweep_region_tenants`; `sweep_tenants` stays for staff code (2.19).
 - One `AUTH_SECRET` for every region (2.20).
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old TS7BS06 (part) | Radio group of regions on the signup page when two regions or more are open; its `e2e/a11y` scan | `signup.regions`, `signup.start` (`region`) |
+
 ## Step outline
 
 Tier and effort are suggestions. "Review" is the step's independent review by an agent that did
@@ -144,7 +155,7 @@ not see the work. No step builds on Fable. Each step leaves `pnpm verify` green.
 | TS7BS03 | Regions in code, local target, operator command | build | `regions.ts`, `loadDbEnv` change, target `regions` in `env.ts`, `tools/db/lib.mjs`, `pnpm db:setup`; `hosts/regions.ts` `na`; `tools/regions/set.mjs`; `packages/db/test/regions/agree.test.ts`, `env.test.ts`. Proven by `pnpm db:setup`, those tests | opus, medium | opus, medium | Q31.42 |
 | TS7BS04 | The guard | build | Host-stage refusal, `WrongRegionError`, `withCrossRegion`, `region.misrouted`; `packages/server/test/regions/guard.test.ts`, the source test for `withCrossRegion`; tenancy §4.1 with a record line. Proven by those tests, `pnpm test:contract` | opus, high | fable, high | Q31.43 |
 | TS7BS05 | Loops per region | build | `sweep.ts`; every loop converted; database loops filtered; `tools/checks/region-sweeps.mjs` with fixtures in `pnpm check`; `packages/server/test/regions/loops.test.ts` (statement counter). Proven by that test, `pnpm check` | opus, high | opus, high | Q31.44 |
-| TS7BS06 | Signup with a region | build | `signup.regions`, `signup.start` region, staff creation region; the signup page and catalog; `packages/server/test/signup/region.test.ts`; the a11y scan of the page. Proven by that test, `pnpm test:a11y` | sonnet, high | opus, medium | Q31.45 |
+| TS7BS06 | Signup with a region | build | `signup.regions`, `signup.start` region, staff creation region; catalog texts; `packages/server/test/signup/region.test.ts`. Proven by that test | sonnet, high | opus, medium | Q31.45 |
 | TS7BS07 | Hostnames on the region's project | build | `hostingFor(region)`; provisioning, custom domains and re-check by region; `packages/server/test/regions/hosting.test.ts`. Proven by that test | sonnet, high | opus, medium | Q31.46 |
 | TS7BS08 | The North American deployment | build | `deploy` job entry, `ci-workflow.mjs`, `deploy-config.mjs` and fixtures; `targets.json` `client-na`; `.env.example`. Proven by `pnpm check` | sonnet, medium | opus, medium | Q31.47 |
 | TS7BS09 | Local regions and the browser suite | build | `region-router.mjs`, `dev:stack --regions`, Playwright project `regions`, `e2e/regions/signup-na.spec.ts`. Proven by `pnpm test:e2e --project regions`; every started server stopped | opus, high | opus, medium | Q31.48 |
@@ -155,3 +166,11 @@ Order: TS7BS01, then TS7BS02 and TS7BS03 (independent), TS7BS04 (after TS7BS03),
 (after TS7BS04), TS7BS06 (after TS7BS02), TS7BS07 (after TS7BS02), TS7BS08 (after TS7BS03),
 TS7BS09 (after TS7BS05, TS7BS06, TS7BS07), TS7BS10, TS7BS11. `docs/contracts/tenancy.md` is
 changed in TS7BS01, TS7BS02 and TS7BS04, each with its own record line.
+
+## Rule from track T01A (9 December 2026)
+
+Migration `0126` (track T01A) restores `provision_tenant`, `signup_insert` and `domain_request`
+with the safe search path (ending in `pg_temp`) after TSEC1's `0090`. A track that changes any of
+these three functions re-creates it in a migration numbered after `0126` within its own block,
+keeps finding F-02 closed (its test stays green) and keeps the `pg_temp` rule of TSEC1's catalog
+check. Do not reuse migration number `1499` (T01A used it inside part 14's block).

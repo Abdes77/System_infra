@@ -3,9 +3,9 @@
 // reload; the keyboard moves a card too; a user without the right to update cannot drag; a click
 // on a card opens it in the drawer. Each test creates its own items with `unique()` titles.
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { call, signIn, unique } from './helpers';
+import { call, signIn, tenantHost, unique } from './helpers';
 
-const GALLERY = 'gallery.localhost:3000';
+const GALLERY = tenantHost('gallery');
 
 type Field = { id: string; key: string };
 type Setup = { pageId: string; typeId: string; field: (key: string) => string };
@@ -114,6 +114,17 @@ test('board: the keyboard lifts a card, moves it to the next column and drops it
   await dragKey(page, 'ArrowRight', 'is over Open.');
   await dragKey(page, 'ArrowRight', 'is over Closed.');
   await dragKey(page, 'ArrowLeft', 'is over Open.');
+  // The announcement can come before the dragged card has reached the column: drop only once
+  // the card in the drag overlay stands over the middle of the Open column.
+  await expect
+    .poll(async () => {
+      const over = await page.locator('[data-slot="board-card-overlay"]').boundingBox();
+      const target = await column(page, 'open').boundingBox();
+      if (!over || !target) return false;
+      const middle = over.x + over.width / 2;
+      return middle > target.x && middle < target.x + target.width;
+    })
+    .toBe(true);
   await page.keyboard.press('Space');
   await expect(card(column(page, 'open'), id)).toBeVisible();
   await expect.poll(() => statusOf(page, id, s)).toBe('open');

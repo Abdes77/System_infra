@@ -3,15 +3,22 @@
 // An error the function raises (`raise exception '<CODE>'`) becomes a PlatformApiError.
 import postgres from 'postgres';
 import type {
+  BillingStage,
   Branding,
   CustomDomain,
   DbRole,
+  DueDomain,
+  EmailDomain,
+  EmailDomainPatch,
+  EmailPauseReason,
   FunnelEvent,
   FxRateItem,
   FxRateRow,
   Handoff,
+  HandoffStaff,
   HandoffTicket,
   Json,
+  ListedDomain,
   PlatformApi,
   PlatformErrorCode,
   Row,
@@ -44,6 +51,9 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'RESERVED_HOSTNAME',
   'HOSTNAME_TAKEN',
   'TOO_MANY_DOMAINS',
+  'INVALID_DOMAIN',
+  'DOMAIN_TAKEN',
+  'DOMAIN_NOT_FOUND',
   'UNKNOWN_PROVIDER',
 ]);
 
@@ -98,15 +108,18 @@ export async function pingDb(
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
       timedOut = true;
+      // Reject first: cancelling a query that is still queued settles it at once with a cancel
+      // error of its own, which would otherwise win the race.
+      reject(new Error(`the database did not answer within ${limitMs} ms`));
       if (conn && query) {
         const reserved = conn;
-        // The cancel travels on its own connection; whether it fails is not the caller's concern.
+        // The cancel travels on its own connection; whether it fails, now or later, is not the
+        // caller's concern (an unhandled rejection of it would crash the process).
         const cancelled = query.cancel().catch(() => {});
         void Promise.allSettled([cancelled, query]).then(() => reserved.release());
       } else {
         void lease.cancel().catch(() => {});
       }
-      reject(new Error(`the database did not answer within ${limitMs} ms`));
     }, limitMs);
   });
   try {
@@ -144,6 +157,44 @@ const domainOf = (r: Row): CustomDomain => ({
   hostname: r.hostname as string,
   status: r.status as CustomDomain['status'],
   verifiedAt: r.verified_at as Date | null,
+});
+
+const emailDomainOf = (r: Row): EmailDomain => ({
+  domain: r.domain as string,
+  tenantId: r.tenant_id as string,
+  status: r.status as EmailDomain['status'],
+  provider: r.provider as string,
+  providerId: r.provider_id as string | null,
+  records: r.records as EmailDomain['records'],
+  dmarc: r.dmarc as EmailDomain['dmarc'],
+  createdAt: r.created_at as Date,
+  verifiedAt: r.verified_at as Date | null,
+  checkedAt: r.checked_at as Date | null,
+  nextCheckAt: r.next_check_at as Date,
+  failedSince: r.failed_since as Date | null,
+});
+
+/** The patch of `email_domain_set` under the column names, times as ISO text (UTC). */
+function emailDomainPatch(patch: EmailDomainPatch): Record<string, Json> {
+  const time = (d: Date | null): string | null => (d === null ? null : iso(d));
+  const out: Record<string, Json> = {};
+  if (patch.status !== undefined) out.status = patch.status;
+  if (patch.providerId !== undefined) out.provider_id = patch.providerId;
+  if (patch.records !== undefined) out.records = patch.records;
+  if (patch.dmarc !== undefined) out.dmarc = patch.dmarc;
+  if (patch.verifiedAt !== undefined) out.verified_at = time(patch.verifiedAt);
+  if (patch.checkedAt !== undefined) out.checked_at = time(patch.checkedAt);
+  if (patch.nextCheckAt !== undefined) out.next_check_at = time(patch.nextCheckAt);
+  if (patch.failedSince !== undefined) out.failed_since = time(patch.failedSince);
+  return out;
+}
+
+const dueDomainOf = (r: Row): DueDomain => ({
+  hostname: r.hostname as string,
+  status: r.status as DueDomain['status'],
+  requestedAt: r.requested_at as Date,
+  checkedAt: r.checked_at as Date | null,
+  failingSince: r.failing_since as Date | null,
 });
 
 const templateOf = (r: Row): TemplateVersion => ({
@@ -214,6 +265,17 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         locked: r.locked as boolean,
       };
       return runtime;
+    },
+    async billing_stage(tenantId) {
+      const r = (await first('select * from platform_api.billing_stage($1::uuid)', [
+        tenantId,
+      ])) as Row;
+      const stage: BillingStage = {
+        stage: r.stage as BillingStage['stage'],
+        restrictedAt: r.restricted_at as Date | null,
+        shutAt: r.shut_at as Date | null,
+      };
+      return stage;
     },
     async template_version(templateId, version) {
       const r = await first('select * from platform_api.template_version($1::uuid, $2::int)', [
@@ -289,6 +351,15 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       };
       return handoff;
     },
+    async handoff_staff(handoffId) {
+      const r = await first('select * from platform_api.handoff_staff($1::uuid)', [handoffId]);
+      if (!r) return null;
+      const staff: HandoffStaff = {
+        staffId: r.staff_id as string,
+        staffName: r.staff_name as string | null,
+      };
+      return staff;
+    },
     async branding_set(tenantId, branding) {
       await rows('select platform_api.branding_set($1::uuid, $2::text::jsonb)', [
         tenantId,
@@ -340,6 +411,102 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         [tenantId, hostname, remove],
       );
       return result.map(domainOf);
+    },
+    async email_domain_add(tenantId, domain, provider) {
+      try {
+        const r = await first(
+          'select * from platform_api.email_domain_add($1::uuid, $2::text, $3::text)',
+          [tenantId, domain, provider],
+        );
+        return emailDomainOf(r as Row);
+      } catch (error) {
+        // Two tenants adding one free domain at once: the primary key refuses the second.
+        if ((error as { code?: unknown } | null)?.code === '23505') {
+          throw new PlatformApiError('DOMAIN_TAKEN');
+        }
+        throw error;
+      }
+    },
+    async email_domain_set(tenantId, domain, patch) {
+      const r = await first(
+        'select * from platform_api.email_domain_set($1::uuid, $2::text, $3::text::jsonb)',
+        [tenantId, domain, jsonText(emailDomainPatch(patch))],
+      );
+      return r ? emailDomainOf(r) : null;
+    },
+    async email_domain_remove(tenantId, domain) {
+      const r = await first(
+        'select platform_api.email_domain_remove($1::uuid, $2::text) as removed',
+        [tenantId, domain],
+      );
+      return (r as Row).removed as boolean;
+    },
+    async email_domains_of(tenantId) {
+      const result = await rows('select * from platform_api.email_domains_of($1::uuid)', [
+        tenantId,
+      ]);
+      return result.map(emailDomainOf);
+    },
+    async email_domains_due(tenantId) {
+      const result = await rows('select * from platform_api.email_domains_due($1::uuid)', [
+        tenantId,
+      ]);
+      return result.map(emailDomainOf);
+    },
+    async email_send_note(tenantId, messageId, providerId) {
+      await rows('select platform_api.email_send_note($1::uuid, $2::uuid, $3::text)', [
+        tenantId,
+        messageId,
+        providerId,
+      ]);
+    },
+    async email_send_find(providerId) {
+      const r = await first('select * from platform_api.email_send_find($1::text)', [providerId]);
+      if (!r) return null;
+      return { tenantId: r.tenant_id as string, messageId: r.message_id as string };
+    },
+    async email_tenant_info(tenantId) {
+      const r = (await first('select * from platform_api.email_tenant_info($1::uuid)', [
+        tenantId,
+      ])) as Row;
+      return {
+        name: r.name as string,
+        subdomain: r.subdomain as string,
+        pausedAt: r.paused_at as Date | null,
+        pausedReason: r.paused_reason as EmailPauseReason | null,
+        resumedAt: (r.resumed_at as Date | null) ?? null,
+      };
+    },
+    async email_tenant_pause(tenantId, reason) {
+      const r = await first(
+        'select platform_api.email_tenant_pause($1::uuid, $2::text) as paused',
+        [tenantId, reason],
+      );
+      return (r as Row).paused as boolean;
+    },
+    async domain_check_record(tenantId, hostname, ok) {
+      const r = await first(
+        'select platform_api.domain_check_record($1::uuid, $2::text, $3::boolean) as failing_since',
+        [tenantId, hostname, ok],
+      );
+      return ((r as Row).failing_since as Date | null) ?? null;
+    },
+    async domain_deactivate(tenantId, hostname) {
+      const r = await first('select platform_api.domain_deactivate($1::uuid, $2::text) as ended', [
+        tenantId,
+        hostname,
+      ]);
+      return Number((r as Row).ended);
+    },
+    async domain_due(tenantId) {
+      const result = await rows('select * from platform_api.domain_due($1::uuid)', [tenantId]);
+      return result.map(dueDomainOf);
+    },
+    async domain_list(tenantId) {
+      const result = await rows('select * from platform_api.domain_list($1::uuid)', [tenantId]);
+      return result.map(
+        (r): ListedDomain => ({ ...dueDomainOf(r), verifiedAt: r.verified_at as Date | null }),
+      );
     },
     async fx_rates_put(provider, batch: FxRateItem[]) {
       const r = await first(

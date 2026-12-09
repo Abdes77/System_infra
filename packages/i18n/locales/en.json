@@ -104,6 +104,20 @@
         "failed": "The invitation could not be accepted. It may have expired, been revoked, or been sent to another address."
       }
     },
+    "staffAccess": {
+      "link": "See when support signed in to this workspace",
+      "title": "Staff sign-ins",
+      "intro": "Every time a member of our support staff signed in as one of your users, newest first.",
+      "loading": "Loading staff sign-ins…",
+      "loadFailed": "The staff sign-ins could not be loaded. Try again.",
+      "none": "No staff member has signed in to this workspace.",
+      "staff": "Staff member",
+      "user": "Signed in as",
+      "started": "Started",
+      "ended": "Ended",
+      "deletedUser": "Deleted user",
+      "loadMore": "Load more"
+    },
     "organisation": {
       "menu": "Organisation",
       "title": "Organisation",
@@ -241,6 +255,9 @@
       "verified": "{{hostname}} is verified and now answers for this workspace.",
       "notYet": "The DNS record is not visible yet. Changes can take a while to spread; try again later. We also check by ourselves.",
       "removed": "{{hostname}} was removed.",
+      "expiresAt": "This request expires on {{date}}. Create the DNS record and verify before then.",
+      "failingTitle": "The DNS check fails",
+      "failing": "The DNS record has not been found since {{since}}. If it is still missing, this domain is disconnected on {{until}}.",
       "errors": {
         "invalid": "That is not a valid domain name.",
         "reserved": "That domain belongs to the platform. Use your own domain.",
@@ -255,6 +272,9 @@
       "title": "Support session",
       "text": "Staff support is using this workspace as {{name}}. Every change is recorded with both identities. The session ends at {{time}}.",
       "end": "End session"
+    },
+    "email": {
+      "menu": "Email"
     }
   },
   "records": {
@@ -269,6 +289,13 @@
       "clear": "Clear",
       "loading": "Loading…",
       "noMatches": "No matches"
+    },
+    "user": {
+      "search": "Search people…",
+      "clear": "Clear person",
+      "noMatches": "No people match",
+      "loading": "Loading…",
+      "unknown": "Former member"
     },
     "issue": {
       "invalid_type": "This value has the wrong kind.",
@@ -483,7 +510,8 @@
         "dailyLimit": "The daily limit of questions for this workspace is used up. Try again tomorrow.",
         "stepLimit": "The question needed too many steps. Ask something narrower.",
         "forbidden": "You may not ask questions here.",
-        "locked": "This workspace is locked."
+        "locked": "This workspace is locked.",
+        "readOnly": "This workspace is read-only until the payment is made. Questions cannot be asked now."
       },
       "settings": {
         "title": "Title",
@@ -1016,6 +1044,13 @@
       "statusFailed": "We could not check your signup. Go back and try again.",
       "backToSignup": "Back to signup"
     },
+    "readOnly": {
+      "title": "This workspace is read-only",
+      "text": "The last payment failed, so changes cannot be saved. You can still read everything. On {{date}} the workspace closes until the payment is made.",
+      "payerYou": "You are the person responsible for the payment.",
+      "action": "Go to billing",
+      "refused": "Nothing was saved: this workspace is read-only until the payment is made."
+    },
     "alert": {
       "title": "Your last payment failed",
       "text_one": "Update your payment details within {{count}} day, or this workspace will be locked.",
@@ -1044,6 +1079,55 @@
     "tenants": "Tenants",
     "templates": "Templates",
     "upgrades": "Upgrades",
+    "email": {
+      "nav": "Email",
+      "title": "Email",
+      "domains": "Sending domains",
+      "counts": "{{total}} domains: {{pending}} pending, {{verified}} verified, {{failed}} failed",
+      "filter": "Status",
+      "allStatuses": "All statuses",
+      "status": {
+        "pending": "Pending",
+        "verified": "Verified",
+        "failed": "Failed"
+      },
+      "domain": "Domain",
+      "tenant": "Tenant",
+      "statusColumn": "Status",
+      "dmarc": "DMARC",
+      "dmarcValue": {
+        "missing": "Missing",
+        "none": "None",
+        "quarantine": "Quarantine",
+        "reject": "Reject",
+        "invalid": "Invalid"
+      },
+      "created": "Added",
+      "checked": "Last checked",
+      "failedSince": "Failing since",
+      "noDomains": "No sending domains.",
+      "previous": "Previous page",
+      "next": "Next page",
+      "loadFailed": "This could not be loaded. Try again.",
+      "paused": "Paused tenants",
+      "pausedAt": "Paused on",
+      "pausedReason": "Why",
+      "actions": "Actions",
+      "noPaused": "No tenant is paused.",
+      "reason": {
+        "label": "Reason",
+        "staff": "Staff",
+        "bounce_rate": "Bounce rate",
+        "complaint_rate": "Complaint rate"
+      },
+      "resume": "Resume",
+      "resumeFor": "Resume external email of {{name}}",
+      "resumeTitle": "Resume email of {{name}}",
+      "resumeDescription": "The tenant's external email goes out again. Say why; the reason is kept in the audit log.",
+      "confirmResume": "Resume email",
+      "cancel": "Cancel",
+      "resumeFailed": "The tenant could not be resumed. Try again."
+    },
     "credits": "Service credits",
     "operations": {
       "nav": "Operations",
@@ -1455,8 +1539,26 @@
       "states": {
         "ok": "Paid",
         "grace": "Overdue, in the grace period",
+        "restricted": "Read-only",
+        "shut": "Shut",
         "locked": "Locked"
       },
+      "stage": "Stage",
+      "stages": {
+        "ok": "Paid",
+        "past_due": "Overdue, in the grace period",
+        "restricted": "Read-only",
+        "shut": "Shut"
+      },
+      "restrictedAt": "Read-only from",
+      "shutAt": "Shut date",
+      "shutDays": "Shut after (days)",
+      "shutUntil": "Fixed shut date",
+      "shutDaysInput": "Shut after (days)",
+      "saveShutDays": "Save the shut period",
+      "shutUntilInput": "Fixed shut date",
+      "saveShutUntil": "Set the shut date",
+      "clearShutUntil": "Remove the fixed shut date",
       "pastDueSince": "Overdue since",
       "lockAt": "Lock date",
       "daysLeft": "Days left",
@@ -2066,5 +2168,217 @@
       "WEEKDAY": "Returns the day of the week of a date, 1 for Monday to 7 for Sunday.",
       "YEAR": "Returns the year of a date."
     }
+  },
+  "email": {
+    "title": "Email",
+    "intro": "Send your workspace's mail from your own domain. Verify a domain, add the addresses mail may come from, and read what was sent.",
+    "loading": "Loading…",
+    "loadFailed": "This could not be loaded. Try again.",
+    "cancel": "Cancel",
+    "save": "Save",
+    "tabs": {
+      "domains": "Domains",
+      "senders": "Senders",
+      "settings": "Settings",
+      "log": "Log",
+      "suppressions": "Suppressions"
+    },
+    "copy": {
+      "button": "Copy",
+      "done": "Copied",
+      "failed": "Could not copy. Select the text and copy it by hand."
+    },
+    "domains": {
+      "intro": "Add your domain, create the DNS records shown at your DNS provider, then choose Check now. Records can take a while to spread; we also check by ourselves.",
+      "addHeading": "Add a domain",
+      "domain": "Domain",
+      "domainHelp": "For example example.com",
+      "add": "Add domain",
+      "listHeading": "Your domains ({{count}} of {{limit}})",
+      "none": "No sending domain yet.",
+      "status": {
+        "pending": "Waiting for the DNS records",
+        "verified": "Verified",
+        "failed": "Failed",
+        "missing": "Domain missing"
+      },
+      "checkNow": "Check now",
+      "remove": "Remove",
+      "checkedAt": "Last checked {{time}}",
+      "neverChecked": "Not checked yet.",
+      "noRecords": "The provider has not given any records yet. Choose Check now.",
+      "recordsHeading": "DNS records to create for {{domain}}",
+      "recordType": "Type",
+      "recordName": "Name",
+      "recordValue": "Value",
+      "recordPriority": "Priority",
+      "recordStatus": "Status",
+      "recordCopy": "Copy",
+      "copyRecord": "Copy the value of the {{type}} record {{name}}",
+      "added": "{{domain}} was added. Create the DNS records, then choose Check now.",
+      "verified": "{{domain}} is verified. Mail can now go from its addresses.",
+      "notYet": "{{domain}} is not verified yet. Check that every record exists, then try again later.",
+      "removed": "{{domain}} was removed, with its senders.",
+      "removeTitle": "Remove {{domain}}?",
+      "removeText": "Its senders are removed too. Mail falls back to the platform's address."
+    },
+    "dmarc": {
+      "heading": "DMARC",
+      "unchecked": "DMARC has not been checked yet. Choose Check now.",
+      "missing": "No DMARC record was found for {{domain}}. Publishing one helps receivers trust your mail. Start by only monitoring.",
+      "recordName": "Create a TXT record at _dmarc.{{domain}} with this value:",
+      "copy": "Copy the suggested DMARC value",
+      "none": "Your DMARC policy only monitors. Once your mail is delivered cleanly, consider moving to p=quarantine.",
+      "quarantine": "Your DMARC policy is enforcing. Nothing to change.",
+      "reject": "Your DMARC policy is enforcing. Nothing to change.",
+      "invalid": "A DMARC record exists but cannot be read. Fix it so that it starts with v=DMARC1 and has a valid p= tag."
+    },
+    "senders": {
+      "intro": "The addresses your mail can come from. Only an address on a verified domain sends. The default sender is used when nothing else is named.",
+      "addHeading": "Add a sender",
+      "noVerifiedDomain": "No domain is verified yet. Verify a domain first.",
+      "localPart": "Address before the @",
+      "domain": "Domain",
+      "pickDomain": "Choose a verified domain",
+      "displayName": "Display name",
+      "replyTo": "Reply address (optional)",
+      "isDefault": "Use as the default sender",
+      "add": "Add sender",
+      "listHeading": "Your senders",
+      "none": "No sender yet.",
+      "address": "Address",
+      "default": "Default",
+      "domainStatus": "Domain",
+      "actions": "Actions",
+      "yes": "Yes",
+      "no": "No",
+      "edit": "Edit",
+      "remove": "Remove",
+      "editTitle": "Edit {{address}}",
+      "editText": "Change the name, the reply address or whether this is the default sender.",
+      "removeTitle": "Remove {{address}}?",
+      "removeText": "Mail is no longer sent from this address.",
+      "created": "{{address}} was added.",
+      "saved": "The sender was saved.",
+      "removed": "The sender was removed."
+    },
+    "settings": {
+      "addresses": "Addresses",
+      "replyTo": "Reply address",
+      "replyToHelp": "Replies to the workspace's mail go here. Leave empty for none.",
+      "alertEmail": "Alert address",
+      "alertEmailHelp": "We write here when a domain stops verifying or sending is paused. Leave empty for none.",
+      "saved": "The addresses were saved.",
+      "pausedTitle": "Mail to people outside your team is paused",
+      "pausedText": "Reason: {{reason}}. Paused since {{time}}. Mail to your own members still goes out.",
+      "pausedReasons": {
+        "bounce_rate": "too many messages bounced",
+        "complaint_rate": "too many recipients complained",
+        "staff": "paused by the platform's staff"
+      },
+      "usageHeading": "Sending",
+      "today": "Messages to people outside your team today",
+      "todayValue": "{{count}} of {{limit}}",
+      "held": "Held in the last 30 days (trial workspace)",
+      "limited": "Refused in the last 30 days (daily limit)",
+      "testHeading": "Send a test",
+      "testText": "Sends a test message to your own address from the usual sender.",
+      "sendTest": "Send test",
+      "testResult": {
+        "sent": "The test message was sent.",
+        "held": "Held: a trial workspace does not send to outsiders.",
+        "suppressed": "Not sent: your address is suppressed.",
+        "limited": "Not sent: the daily limit is reached.",
+        "paused": "Not sent: sending is paused.",
+        "invalid": "Not sent: the address is not valid."
+      }
+    },
+    "log": {
+      "intro": "Messages of the last 90 days, newest first. The log keeps no subject and no text.",
+      "heading": "Message log",
+      "filters": "Filter the log",
+      "status": "Status",
+      "anyStatus": "Any status",
+      "statuses": {
+        "sent": "Sent",
+        "delayed": "Delayed",
+        "delivered": "Delivered",
+        "bounced": "Bounced",
+        "complained": "Complained",
+        "failed": "Failed",
+        "held": "Held (trial)",
+        "suppressed": "Suppressed",
+        "limited": "Over the daily limit",
+        "paused": "Paused",
+        "invalid": "Invalid"
+      },
+      "vias": {
+        "own": "Your domain",
+        "fallback": "Platform address"
+      },
+      "kind": "Kind",
+      "recipient": "Recipient (exact address)",
+      "apply": "Apply filters",
+      "none": "No messages match.",
+      "time": "Time",
+      "sender": "From",
+      "via": "Sent from",
+      "error": "Error",
+      "more": "Load more"
+    },
+    "suppressions": {
+      "intro": "Mail is not sent to an address that bounced or complained. Check an address, and lift the suppression when it is safe.",
+      "heading": "Check an address",
+      "address": "Email address",
+      "check": "Check address",
+      "suppressed": "{{address}} is suppressed ({{reason}}) since {{time}}.",
+      "notSuppressed": "{{address}} is not suppressed.",
+      "reasons": {
+        "bounce": "it bounced",
+        "complaint": "the person complained",
+        "manual": "added by hand"
+      },
+      "remove": "Lift the suppression",
+      "removed": "The suppression was lifted.",
+      "notRemoved": "The address was not suppressed."
+    },
+    "errors": {
+      "invalid_domain": "That is not a valid domain name.",
+      "reserved_domain": "That domain belongs to the platform. Use your own domain.",
+      "too_many_domains": "This workspace has the most domains it may have. Remove one first.",
+      "trial_no_domain": "A trial workspace cannot add a sending domain. Choose a plan first.",
+      "provider_error": "The email provider could not be reached. Try again in a moment.",
+      "rate_limited": "Too many tries. Wait a while and try again.",
+      "domain_not_verified": "Choose a domain that is verified.",
+      "invalid_local_part": "The part before the @ is not valid. Use letters, digits and . _ - only.",
+      "invalid_display_name": "The display name must have 1 to 80 characters.",
+      "invalid_address": "That is not a valid email address.",
+      "invalid_id": "The request was not valid. Try again.",
+      "id_taken": "The request was not valid. Try again.",
+      "invalid_cursor": "The list could not continue. Apply the filters again.",
+      "domain_taken": "That domain is already in use.",
+      "address_taken": "That address is already a sender.",
+      "stale_version": "The settings were changed by someone else. They were loaded again; check them and save again.",
+      "not_found": "That item no longer exists.",
+      "forbidden": "You are not allowed to do that.",
+      "generic": "The change was not saved. Try again."
+    }
+  },
+  "device": {
+    "menu": "Data on devices",
+    "title": "Data on devices",
+    "intro": "Choose whether the browsers of this workspace keep anything between visits.",
+    "loading": "Loading the setting…",
+    "loadFailed": "The setting could not be loaded. Try again.",
+    "choices": "What this workspace's devices keep",
+    "copy": "Keep a copy for a fast start",
+    "copyHelp": "Each browser keeps a sealed copy of what its user has seen, so the next visit shows the last screen at once. The copy opens only after the server has confirmed the session, and it is removed when the user signs out or loses access.",
+    "nothing": "Keep nothing on devices",
+    "nothingHelp": "Nothing is kept in the browsers of this workspace between visits. Use this for shared or high-security machines. Copies already kept are removed.",
+    "save": "Save",
+    "saving": "Saving…",
+    "savedCopy": "Saved. This workspace's devices keep a copy for a fast start.",
+    "savedNothing": "Saved. This workspace's devices keep nothing, and the copy in this browser was removed.",
+    "saveFailed": "The setting could not be saved. Try again."
   }
 }

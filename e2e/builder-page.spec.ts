@@ -3,9 +3,9 @@
 // sees it in the preview; sales, in another browser context, does not see it until the admin
 // publishes, then sees it after a reload. The tenant is put back to the version it had.
 import { expect, test } from '@playwright/test';
-import { type ApiSession, apiSignIn, call, signIn, unique } from './helpers';
+import { type ApiSession, apiSignIn, call, signIn, tenantHost, unique } from './helpers';
 
-const ACME = 'acme.localhost:3000';
+const ACME = tenantHost('acme');
 
 type Node = { id: string; type: string; settings: { text?: { en?: string } }; children?: Node[] };
 type Draft = {

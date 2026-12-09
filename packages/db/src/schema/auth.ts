@@ -48,6 +48,8 @@ export const session = authSchema.table(
     tenantId: uuid('tenant_id'),
     supportStaffId: uuid('support_staff_id'),
     handoffId: uuid('handoff_id'),
+    /** The address the session was issued on; null for sessions older than migration 0100. */
+    host: text('host'),
   },
   (t) => [index('session_user_id_idx').on(t.userId)],
 );
