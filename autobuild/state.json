@@ -4,16 +4,7 @@
   "started_at": "2026-12-09T06:36:59Z",
   "runner": "016VpDmn38GRo9wMv2WWXBs4",
   "lean": true,
-  "current": {
-    "id": "T08CS11",
-    "phase": "review",
-    "attempt": 1,
-    "base": "09b1866684956ae8808f1162deeed1608b6d0e3b",
-    "issued": false,
-    "issued_at": "2026-12-09T21:30:10Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T08CS01": {
       "status": "done",
@@ -97,8 +88,12 @@
       "rescued": true
     },
     "T08CS11": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-09T22:09:13Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "T08CS10a": {
       "status": "done",
