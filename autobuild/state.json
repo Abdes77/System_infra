@@ -16,7 +16,8 @@
     },
     "TK4S02": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "rescued": true
     },
     "TK4S03": {
       "status": "todo",
@@ -37,11 +38,16 @@
     "TK4S07": {
       "status": "todo",
       "attempts": 0
+    },
+    "TK4S02a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
     "TK4S01",
-    "TK4S02",
+    "TK4S02a",
     "TK4S03",
     "TK4S04",
     "TK4S05",
@@ -49,5 +55,13 @@
     "TK4S07"
   ],
   "watchdog": "trig_01P4nhYGeBraAsAPiemZw2KU",
-  "runner_started_at": "2026-12-09T00:28:53Z"
+  "runner_started_at": "2026-12-09T00:28:53Z",
+  "last_failure": {
+    "id": "TK4S02",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TK4S02.md) says:\n# TK4S02: the reproducing test (a busy tenant drained in time, the others served, idle unchanged)\n\nI wrote both files, and on the unchanged code the test fails with an `AssertionError`. Every\n\"Done when\" item holds except one. `pnpm test --exclude '**/tenant-drain.test.ts'` cannot exit 0:\nvitest 5.1.2 ignores `--exclude` in this repository's `projects` configuration, so the command\nstill runs the new file, and that file fails by design. The rest of the suite passes. The reason\nand a working replacement for the check are under \"Blocked\" below.\n\nTest: The test is in `packages/jobs/test/tenant-drain.test.ts` and its fixture is\n`packages/jobs/test/fixtures/tenant-drain.ts`. All rates and the run time come from TK4S01's report\n(the same values are in its `| TK4S01 |` rows):\n- **Busy tenant:** 14 events/s = 1.25 × acme's highest measured rate of 11.2/s (TK4S01\n  \"Production rate:\", run 5). It produces for 20 s: 281 open-loop commits, one `commitChange` per\n  event.\n- **Second tenant:** 7.3 events/s = 1.25 × globex's highest rate of 5.84/s. That is lower than the\n  busy tenant's rate. It produces for the same 20 s: 147 commits.\n- **Handler:** each one works 30 ms, the top of TK4S01's `reh",
+    "log": null,
+    "at": "2026-12-09T01:31:26Z"
+  }
 }

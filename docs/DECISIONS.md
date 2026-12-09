@@ -1053,3 +1053,7 @@ Answers to `docs/HUMAN_TODO.md` section 1. The work each one causes is listed th
 - T14RS01 (second review): `1401_money_fx_rates_qualified_types.sql` re-creates `fx_rates_put` and `fx_rates_on` with every type name written `pg_catalog.<type>` and keeps `search_path = pg_catalog, platform`. The usual cure, `pg_temp` last in the `search_path`, was not taken: `docs/contracts/tenancy.md` §3 and the step's gate fix that exact value. Reason: the temporary schema is searched first for type names too, so a caller's `pg_temp.date` with its own cast function ran that function as `erp_migrator` inside `fx_rates_put`.
 - T14RS01 (second review): the rate pattern of `fx_rates_put` writes the decimal point as `[.]`; with `\.` a caller who set `standard_conforming_strings = off` got `1e3`, `0x10` and `1_5` accepted. The rule itself is unchanged.
 - T14RS01 (second review): the other `platform_api` functions the client role may run (20, from `0003`, `0005` and `0007`) have the same bare type names under the same `search_path` and are not changed here: they belong to other steps, their `search_path` is frozen in tenancy.md §3, and migration numbers 14xx are for part 14 only. Proven for `usage_add` (the caller's cast function ran); it needs its own step (`autobuild/reports/T14RS01.fable-review.md`).
+
+## Final build, track TK4
+
+- TK4: TK4S02's check `pnpm test --exclude` replaced by a JSON-reporter check that the only failing file is the reproducing test; vitest 5.1.2 ignores CLI --exclude with projects, so the check was wrong as written (not weakened).

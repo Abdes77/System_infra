@@ -79,7 +79,7 @@
       "kind": "test",
       "model": "opus",
       "effort": "high",
-      "why": "Deciding from database timings, pg-boss's worker loop and the rehearsal's counting whether the worker, the rehearsal or K4's counting loses the jobs is judgment no command proves, so opus at high; it changes no code (verify is skipped, a check proves the tree is clean), and its numbers are checked by the reviewer of TK4S02, which turns them into the frozen test, so no review of its own (coordinator decision D3).",
+      "why": "Deciding from database timings, pg-boss's worker loop and the rehearsal's counting whether the worker, the rehearsal or K4's counting loses the jobs is judgment no command proves, so opus at high; it changes no code (verify is skipped, a check proves the tree is clean), and its numbers are checked by the reviewer of TK4S02a (which replaced TK4S02), which turns them into the frozen test, so no review of its own (coordinator decision D3).",
       "depends_on": [],
       "covers": [
         "QK4.1",
@@ -144,13 +144,13 @@
       ]
     },
     {
-      "id": "TK4S02",
+      "id": "TK4S02a",
       "title": "Reproducing test: a busy tenant drained in time, the others served, idle unchanged",
       "milestone": "M1",
       "kind": "test",
       "model": "opus",
       "effort": "high",
-      "why": "Turning TK4S01's numbers into three phases of a test that fails today, can be passed inside design 2.5 and binds the repair is the judgment that decides the track, so opus at high; verify is skipped because the test fails by design until TK4S03, and pnpm check plus the rest of the suite run instead; an opus review at high checks the feasibility arithmetic and the match with TK4S01's rows before TK4S03 is bound to the test.",
+      "why": "Turning TK4S01's numbers into three phases of a test that fails today, can be passed inside design 2.5 and binds the repair is the judgment that decides the track, so opus at high; verify is skipped because the test fails by design until TK4S03, and pnpm check plus the whole suite run instead, which must fail in the reproducing test only (JSON reporter; vitest 5.1.2 ignores CLI --exclude with projects); an opus review at high checks the feasibility arithmetic and the match with TK4S01's rows before TK4S03 is bound to the test. Replaces TK4S02 after rescue: it starts from TK4S02's patch of the two test files.",
       "depends_on": [
         "TK4S01"
       ],
@@ -165,14 +165,14 @@
           "timeout_s": 900
         },
         {
-          "cmd": "node tools/db/ensure.mjs >/dev/null && pnpm test --exclude '**/tenant-drain.test.ts'",
+          "cmd": "node tools/db/ensure.mjs >/dev/null && mkdir -p .tmp && rm -f .tmp/tk4s02a-suite.json && { pnpm test --reporter=default --reporter=json --outputFile.json=.tmp/tk4s02a-suite.json >.tmp/tk4s02a-suite.log 2>&1; tail -n 25 .tmp/tk4s02a-suite.log; ! grep -q 'Unhandled Error' .tmp/tk4s02a-suite.log; } && node -e \"const r=require('./.tmp/tk4s02a-suite.json');const t='/packages/jobs/test/tenant-drain.test.ts';const own=r.testResults.filter(f=>f.name.endsWith(t));const bad=r.testResults.filter(f=>f.status!=='passed'&&!f.name.endsWith(t)).map(f=>f.name);const ownFailed=own.flatMap(f=>f.assertionResults||[]).filter(a=>a.status==='failed').length;if(own.length!==1)bad.push('tenant-drain.test.ts did not run');if(r.numFailedTests!==ownFailed)bad.push((r.numFailedTests-ownFailed)+' failed tests outside tenant-drain.test.ts');if(bad.length){console.error('failing besides the reproducing test:',bad);process.exit(1)}console.log('only tenant-drain.test.ts may fail: ok ('+r.testResults.length+' files)')\"",
           "timeout_s": 900
         },
         {
           "cmd": "node tools/db/ensure.mjs >/dev/null; out=$(timeout 120 pnpm test packages/jobs/test/tenant-drain.test.ts 2>&1); s=$?; echo \"$out\" | tail -n 40; test $s -ne 0 && test $s -ne 124 && echo \"$out\" | grep -q 'AssertionError'",
           "timeout_s": 300
         },
-        "for l in 'Test:' 'Feasibility:'; do grep -q \"^$l\" autobuild/reports/TK4S02.md || { echo \"report lacks $l\"; exit 1; }; done",
+        "for l in 'Test:' 'Feasibility:'; do grep -q \"^$l\" autobuild/reports/TK4S02a.md || { echo \"report lacks $l\"; exit 1; }; done",
         "test -z \"$(git status --porcelain -- apps packages tools e2e templates package.json pnpm-lock.yaml .env.example | grep -v -E ' packages/jobs/test/(tenant-drain\\.test\\.ts|fixtures/tenant-drain\\.ts)$')\""
       ],
       "review": {
@@ -245,14 +245,14 @@
       "effort": "high",
       "why": "A change to how the worker claims and runs tenant-grouped jobs under pg-boss's group limits and the exactly-once record needs judgment against the measured cause, so opus at high; the reproducing test is frozen for it and its checks run the job KPIs, three browser specs and K4 five times in a row on the same code, so a failed gate returns the repair to its builder; the review is independent and on fable at high because the step touches the claim path of the queue (tenant isolation of the queue, docs/REQUIREMENTS.md section 12), a subtle error loses or doubles jobs (data loss), and any change to how K4 counts needs an independent review.",
       "depends_on": [
-        "TK4S02"
+        "TK4S02a"
       ],
       "covers": [
         "QK4.2",
         "QK4.3"
       ],
       "checks": [
-        "test -f packages/jobs/test/tenant-drain.test.ts && test -f packages/jobs/test/fixtures/tenant-drain.ts && git diff --quiet HEAD -- packages/jobs/test/tenant-drain.test.ts packages/jobs/test/fixtures/tenant-drain.ts && test -z \"$(git log --format=%s 100c0d98d27c831fc57cf39e3f9598953f51ea99..HEAD -- packages/jobs/test/tenant-drain.test.ts packages/jobs/test/fixtures/tenant-drain.ts | grep -v '^TK4S02: ')\"",
+        "test -f packages/jobs/test/tenant-drain.test.ts && test -f packages/jobs/test/fixtures/tenant-drain.ts && git diff --quiet HEAD -- packages/jobs/test/tenant-drain.test.ts packages/jobs/test/fixtures/tenant-drain.ts && test -z \"$(git log --format=%s 100c0d98d27c831fc57cf39e3f9598953f51ea99..HEAD -- packages/jobs/test/tenant-drain.test.ts packages/jobs/test/fixtures/tenant-drain.ts | grep -v '^TK4S02a: ')\"",
         {
           "cmd": "for i in 1 2 3; do out=$(timeout 120 pnpm test packages/jobs/test/tenant-drain.test.ts 2>&1); s=$?; echo \"$out\" | tail -n 12; test $s -eq 0 || exit 1; echo \"$out\" | grep -qE 'Tests +[1-9][0-9]* passed' || exit 1; if echo \"$out\" | grep -qE 'skipped|todo'; then exit 1; fi; done",
           "timeout_s": 600
@@ -404,7 +404,7 @@
         "QK4.5"
       ],
       "checks": [
-        "test -f packages/jobs/test/tenant-drain.test.ts && test -f packages/jobs/test/fixtures/tenant-drain.ts && git diff --quiet HEAD -- packages/jobs/test/tenant-drain.test.ts packages/jobs/test/fixtures/tenant-drain.ts && test -z \"$(git log --format=%s 100c0d98d27c831fc57cf39e3f9598953f51ea99..HEAD -- packages/jobs/test/tenant-drain.test.ts packages/jobs/test/fixtures/tenant-drain.ts | grep -v '^TK4S02: ')\"",
+        "test -f packages/jobs/test/tenant-drain.test.ts && test -f packages/jobs/test/fixtures/tenant-drain.ts && git diff --quiet HEAD -- packages/jobs/test/tenant-drain.test.ts packages/jobs/test/fixtures/tenant-drain.ts && test -z \"$(git log --format=%s 100c0d98d27c831fc57cf39e3f9598953f51ea99..HEAD -- packages/jobs/test/tenant-drain.test.ts packages/jobs/test/fixtures/tenant-drain.ts | grep -v '^TK4S02a: ')\"",
         {
           "cmd": "if [ -n \"$(git diff --name-only 100c0d98d27c831fc57cf39e3f9598953f51ea99 HEAD -- packages/db)\" ]; then P=$({ git diff 100c0d98d27c831fc57cf39e3f9598953f51ea99 -- packages/db; git ls-files -o --exclude-standard -- packages/db | LC_ALL=C sort | xargs -r sha256sum; } | sha256sum | cut -c1-12); M=.tmp/tk4s04-ping-failed-$P; test ! -e \"$M\" || { echo 'a ping run already failed on this code'; exit 1; }; for i in 1 2 3 4 5 6 7 8 9 10; do pnpm test packages/db/test/ping.test.ts || { mkdir -p .tmp; touch \"$M\"; exit 1; }; done; ! grep -nE '\\bretry\\b|repeats' packages/db/test/ping.test.ts && grep -q '^QK4.5: repaired' autobuild/reports/TK4S04.md; else git diff --quiet HEAD -- packages/db && grep -q '^QK4.5: not repaired' autobuild/reports/TK4S04.md; fi",
           "timeout_s": 1200
@@ -570,7 +570,7 @@
         "QK4.6"
       ],
       "checks": [
-        "test -f packages/jobs/test/tenant-drain.test.ts && test -f packages/jobs/test/fixtures/tenant-drain.ts && git diff --quiet HEAD -- packages/jobs/test/tenant-drain.test.ts packages/jobs/test/fixtures/tenant-drain.ts && test -z \"$(git log --format=%s 100c0d98d27c831fc57cf39e3f9598953f51ea99..HEAD -- packages/jobs/test/tenant-drain.test.ts packages/jobs/test/fixtures/tenant-drain.ts | grep -v '^TK4S02: ')\"",
+        "test -f packages/jobs/test/tenant-drain.test.ts && test -f packages/jobs/test/fixtures/tenant-drain.ts && git diff --quiet HEAD -- packages/jobs/test/tenant-drain.test.ts packages/jobs/test/fixtures/tenant-drain.ts && test -z \"$(git log --format=%s 100c0d98d27c831fc57cf39e3f9598953f51ea99..HEAD -- packages/jobs/test/tenant-drain.test.ts packages/jobs/test/fixtures/tenant-drain.ts | grep -v '^TK4S02a: ')\"",
         {
           "cmd": "K4_STEP=TK4S06 KJ_STEP=TK4S06 pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:jobs --strict",
           "timeout_s": 5400
