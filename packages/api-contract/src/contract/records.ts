@@ -17,6 +17,7 @@ const tenant = { feature: 'core', scope: 'tenant' } as const;
 const csv = { feature: 'records.csv', scope: 'tenant' } as const;
 const search = { feature: 'records.search', scope: 'tenant' } as const;
 const history = { feature: 'records.history', scope: 'tenant' } as const;
+const customize = { feature: 'builder', scope: 'tenant', grant: 'customize' } as const;
 
 export const records = {
   list: procedure(tenant).input(listQuerySchema).output(listResultSchema),
@@ -136,4 +137,33 @@ export const records = {
       }),
     )
     .output(historyPageSchema),
+  /**
+   * For the fields of the type that the published configuration marks `unique`: whether the
+   * mark is enforced (design D10). `none`: no check has started; `building`: the job writes the
+   * keys of the existing records and every save is checked; `active`: enforced; `failed`:
+   * duplicates were found, nothing is enforced. `duplicates` counts them; `sample` holds only
+   * ids of records the caller may read, never a value. An unknown type is `NOT_FOUND`.
+   */
+  uniqueStatus: procedure(customize)
+    .input(z.object({ typeId: z.string() }))
+    .output(
+      z.object({
+        fields: z.array(
+          z.object({
+            fieldId: z.string(),
+            state: z.enum(['none', 'building', 'active', 'failed']),
+            duplicates: z.number().int(),
+            sample: z.array(z.string()),
+          }),
+        ),
+      }),
+    ),
+  /**
+   * Asks for the check of a unique field again: the state becomes `building` (cursor, count and
+   * sample cleared) and the job `records.unique.build` is queued. Deletes nothing itself. A field
+   * the published configuration does not mark `unique` is `VALIDATION` at path `fieldId`.
+   */
+  uniqueRecheck: procedure(customize)
+    .input(z.object({ fieldId: z.string() }))
+    .output(z.object({ state: z.literal('building') })),
 };

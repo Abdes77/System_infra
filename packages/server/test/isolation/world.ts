@@ -44,7 +44,13 @@ export interface World {
   dual: { userId: string; email: string; onA: TestSession };
   /** A user who is no member of B, signed in on B's host. */
   outsider: TestSession;
-  shared: { sharedTypeId: string; nameFieldId: string; refFieldId: string; roleId: string };
+  shared: {
+    sharedTypeId: string;
+    nameFieldId: string;
+    uniqueFieldId: string;
+    refFieldId: string;
+    roleId: string;
+  };
 }
 
 /** The plan `isolation` with every tenant feature key (keys added later are added here too), never `admin.core` or `staff`. */
@@ -92,6 +98,19 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
         key: 'x_name',
         rev: 1,
         body: { typeId: shared.sharedTypeId, type: 'text', name: en('Name'), order: 10 },
+      },
+      {
+        id: shared.uniqueFieldId,
+        kind: 'field',
+        key: 'x_code',
+        rev: 1,
+        body: {
+          typeId: shared.sharedTypeId,
+          type: 'text',
+          name: en('Code'),
+          order: 15,
+          unique: true,
+        },
       },
       {
         id: shared.refFieldId,
@@ -312,6 +331,7 @@ async function buildTenant(
     signupId: signup.id,
     sharedTypeId: shared.sharedTypeId,
     nameFieldId: shared.nameFieldId,
+    uniqueFieldId: shared.uniqueFieldId,
     typeId: own.typeId,
     fieldId: own.fieldId,
     pageId: own.pageId,
@@ -380,6 +400,7 @@ export async function createWorld(app: TestApp): Promise<World> {
   const shared = {
     sharedTypeId: newId(),
     nameFieldId: newId(),
+    uniqueFieldId: newId(),
     refFieldId: newId(),
     roleId: newId(),
   };

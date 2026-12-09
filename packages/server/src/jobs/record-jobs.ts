@@ -12,12 +12,14 @@ import {
   type JobContext,
   type JobResult,
   jobByName,
+  jobEvent,
   onEvent,
 } from '@erp/jobs';
 import {
   applyDeleteRules,
   buildUniqueKeys,
   isLinkTarget,
+  reconcileFieldSettings,
   type SchemaView,
   UNIQUE_BUILD_JOB,
 } from '@erp/records';
@@ -186,9 +188,64 @@ export async function buildUniqueField(
   }
 }
 
+export const FIELDS_RECONCILE_JOB = 'records.fields.reconcile';
+
+export interface FieldsReconcileOptions {
+  /** The published schema of a tenant; default `defaultSchemaOf`. */
+  schemaOf?: (tenantId: string) => Promise<SchemaView>;
+}
+
+/** The field ids a `reconcileFieldSettings` plan starts or stops, whatever else it holds. */
+function plannedFields(plan: unknown): string[] {
+  if (typeof plan !== 'object' || plan === null) return [];
+  const { started, stopped } = plan as { started?: unknown; stopped?: unknown };
+  const ids: string[] = [];
+  if (Array.isArray(started)) {
+    for (const s of started) {
+      const id = (s as { fieldId?: unknown } | null)?.fieldId;
+      if (typeof id === 'string') ids.push(id);
+    }
+  }
+  if (Array.isArray(stopped)) for (const id of stopped) if (typeof id === 'string') ids.push(id);
+  return ids;
+}
+
+/**
+ * The handler of `records.fields.reconcile` (design part 03, D10 and 4.6), started by every
+ * `config.published` (publish, rollback and upgrade): loads the published schema and calls
+ * `reconcileFieldSettings`. Each field it starts or stops gets a `records.unique.build { fieldId }`
+ * job in the events of the same change, so the state row and the queued build are one commit, and
+ * that commit also records this event done (`ctx.commit`). The event's payload (`version`,
+ * `source`) is not read: the published schema of the moment is what counts, and a second run
+ * finds nothing that differs, so it commits nothing and queues nothing.
+ */
+export async function reconcileFields(
+  ctx: JobContext,
+  options: FieldsReconcileOptions = {},
+): Promise<void> {
+  const schema = await (options.schemaOf ?? defaultSchemaOf)(ctx.tenantId);
+  await reconcileFieldSettings({
+    db: ctx.db,
+    schema,
+    requestId: ctx.idempotencyKey,
+    commit: <T>(change: Change<T>): Promise<T> =>
+      ctx.commit({
+        ...change,
+        events: (plan: T) => [
+          ...change.events(plan),
+          ...plannedFields(plan).map((fieldId) => jobEvent(UNIQUE_BUILD_JOB, { fieldId })),
+        ],
+      }),
+  });
+}
+
 /** Defines the record jobs and their schedules, unless this process knows them already. */
 export function registerRecordJobs(
-  options: { links?: LinksApplyOptions; unique?: UniqueBuildOptions } = {},
+  options: {
+    links?: LinksApplyOptions;
+    unique?: UniqueBuildOptions;
+    fields?: FieldsReconcileOptions;
+  } = {},
 ): void {
   if (!jobByName(COMMANDS_SWEEP_JOB)) {
     const job = defineJob({
@@ -216,5 +273,14 @@ export function registerRecordJobs(
       feature: 'core',
       handler: (ctx) => buildUniqueField(ctx, options.unique),
     });
+  }
+  if (!jobByName(FIELDS_RECONCILE_JOB)) {
+    const job = defineJob({
+      name: FIELDS_RECONCILE_JOB,
+      queue: 'bulk',
+      feature: 'core',
+      handler: (ctx) => reconcileFields(ctx, options.fields),
+    });
+    onEvent('config.published', job);
   }
 }

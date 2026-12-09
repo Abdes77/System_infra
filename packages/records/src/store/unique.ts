@@ -60,7 +60,7 @@ export type UniqueState = 'building' | 'active' | 'failed';
 type Changes = Record<string, [FieldValue | null, FieldValue | null]>;
 
 /** A field whose `unique` asks for keys: the option set on a type that may carry it. */
-const wantsKeys = (field: FieldDef): boolean =>
+export const wantsKeys = (field: FieldDef): boolean =>
   field.unique === true && UNIQUE_TYPES.has(field.type);
 
 /**

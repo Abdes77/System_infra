@@ -60,4 +60,5 @@ export {
   type UniqueState,
   uniqueCanonical,
   uniqueHash,
+  wantsKeys,
 } from './store/unique.ts';

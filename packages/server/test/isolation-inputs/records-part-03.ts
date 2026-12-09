@@ -8,4 +8,14 @@ export const procedures: ProcedureInputs = {
     input: (t) => ({ typeId: t.sharedTypeId, id: t.recordId, limit: 25 }),
     swap: { recordId: 'recordId', sharedTypeId: 'typeId' },
   },
+  // `uniqueStatus` names the type: B's own type is no type of A. `uniqueRecheck` names the field:
+  // B's own field is no unique field of A (the shared field has the same id in both tenants).
+  'records.uniqueStatus': {
+    input: (t) => ({ typeId: t.sharedTypeId }),
+    swap: { sharedTypeId: 'typeId' },
+  },
+  'records.uniqueRecheck': {
+    input: (t) => ({ fieldId: t.uniqueFieldId }),
+    swap: { uniqueFieldId: 'fieldId' },
+  },
 };

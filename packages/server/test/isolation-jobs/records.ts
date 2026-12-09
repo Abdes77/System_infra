@@ -13,6 +13,12 @@
 // `job.records.unique.build { fieldId }`: here naming A's fields (one of A alone, one of the
 // shared type), and the same naming B's field (B's shared field has the same id as A's) and C's
 // ids. The job reads the state row and keys of the field in the tenant it runs for only.
+//
+// `records.fields.reconcile` takes `config.published { version, source }` of tenant A, which every
+// publish, rollback and upgrade emits: here A's version, and the same event naming B's version
+// (B has versions A does not have) and C's ids. The job reads no id of the event: it compares the
+// published schema of the tenant it runs for with that tenant's state rows, so B's and C's rows
+// stay as they are.
 import type { JobInputs } from './types.ts';
 
 export const jobs: JobInputs = {
@@ -39,6 +45,14 @@ export const jobs: JobInputs = {
       { topic: 'job.records.unique.build', payload: { fieldId: b.fieldId } },
       { topic: 'job.records.unique.build', payload: { fieldId: b.nameFieldId } },
       { topic: 'job.records.unique.build', payload: { fieldId: c.ownerId } },
+    ],
+  },
+  'records.fields.reconcile': {
+    events: ({ a, b, c }) => [
+      { topic: 'config.published', payload: { version: a.version, source: 'publish' } },
+      { topic: 'config.published', payload: { version: b.version, source: 'rollback' } },
+      { topic: 'config.published', payload: { version: b.latestVersion, source: 'upgrade' } },
+      { topic: 'config.published', payload: { version: 1, source: c.tenantId } },
     ],
   },
 };

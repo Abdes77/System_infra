@@ -835,6 +835,8 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `records` (feature `records.csv`) | `exportCsv`, `importCsv` |
 | `records` (feature `records.search`) | `search` (`query`, `typeIds?`, `limit?`; at most 50 rows, each through `getMany`, matches tested again on the visible fields) |
 | `records` (feature `records.history`) | `history` (`typeId`, `id`, `cursor?`, `limit?`; the versions of a readable record newest first, each cut to the fields the user may see now, records.md §6.13) |
+| `records` (feature `builder`, grant `customize`) | `uniqueStatus` (`typeId`; for each field of the type that the published configuration marks `unique`: `state` `none`/`building`/`active`/`failed`, `duplicates`, `sample` cut to the record ids the caller may read through `store.getMany`) |
+| `records` (feature `builder`, grant `customize`) | `uniqueRecheck` (`fieldId`; resets the state row to `building` and queues `records.unique.build` in one `commitChange`, event `records.unique.recheck`; `VALIDATION` path `fieldId` for a field that is not unique) |
 | `ai` (feature `ai.chat`) | `ask` |
 | `domains` (feature `domains.custom`, grant `customize`) | `list`, `request`, `verify`, `remove` |
 | `members` (grant `manageMembers`) | `list`, `invite`, `revokeInvitation`, `remove`, `setRoles` |
@@ -1981,3 +1983,11 @@ record is never touched again, so a cycle of `cascade` fields ends. Tests:
 `packages/records/test/history/system-writes.test.ts`,
 `packages/server/test/record-jobs/links-apply.test.ts`, and the case
 `tenant job records.links.apply: …` from `packages/server/test/isolation-jobs/records.ts`.
+
+The job `records.fields.reconcile` (`packages/server/src/jobs/record-jobs.ts`; queue `bulk`, feature
+`core`) takes `config.published` (publish, rollback and upgrade), loads the published schema
+(`defaultSchemaOf`) and calls `reconcileFieldSettings`; the `jobEvent` of `records.unique.build` for
+each field it starts or stops is added to the events of the same `ctx.commit` change, so the state
+row and the queued build are one transaction, and a second run finds no difference and queues
+nothing. T03S10 adds numbering to it. Tests: `packages/server/test/record-jobs/fields-reconcile.test.ts`,
+`packages/server/test/procedures/records-unique.test.ts`.
