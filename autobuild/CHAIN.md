@@ -218,6 +218,9 @@ All of these hold on the track's branch after `main` was merged into it, read fr
 - K1: 0 isolation leaks, every tenant table and every tenant procedure covered. K2: 100 % of
   the permission matrix. Both are run again by every track that touches tenant data, sign-in
   or permissions.
+- A K3 reading taken without a ready record index (the K3 data set's indexed fields not all
+  `ready`, or `RECORD_INDEX=off`) is recorded as "not measured", never as a reading (owner's
+  conversation, 9 December 2026).
 - K3 (list page p95 at most 300 ms, grouped total at most 1,000 ms at 2,000,000 records in one
   tenant among 1,000 tenants), K4 (0 failed requests of at least 5,000 during an upgrade), K5,
   K6, K7: not worse than on `main`, and at target for the track whose spec says so. K4 is run
@@ -228,6 +231,27 @@ All of these hold on the track's branch after `main` was merged into it, read fr
   and `node tools/checks/e2e-gate.mjs --reviewed` exits 0 (every recorded exception of the
   browser suite has its review report).
 - No step is blocked, and no security finding of the track is open at high.
+
+## No new UI until the owner's mockups (owner, 9 December 2026)
+
+New features are built as data, logic, API procedures and background work, proven by API-level
+and unit tests; no new screen, page, block's visual part or layout. Existing screens keep working
+and their tests stay as they are. Every screen a track would have built goes to
+`autobuild/UI_DEFERRED.md`; tracks that are only UI wait at the end (priority 5). Builder rule 16
+of `autobuild/RULES.md`.
+
+## Fable reviews wait for the owner (owner, 9 December 2026)
+
+Until the owner's conversation says the Fable pass may run, no agent is started on `fable`: no
+Fable review step, no Fable second look, no catch-up track (`TFR…`). Wherever a plan, a brief or
+this file names `fable`, the step runs on `opus` at `high` instead, and the build goes on. The
+reviews the rules require before a merge still happen on Opus at `high`, by an agent that did not
+see the work: the independent review of every change to tenant isolation, sign-in or permissions
+(`docs/REQUIREMENTS.md` section 12) and of every frozen-contract change. Each review that would
+have run on Fable gets one line in the track's `autobuild/FABLE_OWED.md` (step, what Fable was
+to do, the commits) and, at closing, in the trunk's `autobuild/FABLE_OWED.md` (one list for the
+whole build: track, step, why). The Fable pass over that list runs only when the owner says so.
+The section below ("When Fable is at its usage limit") still describes how a line is written.
 
 ## When Fable is at its usage limit
 

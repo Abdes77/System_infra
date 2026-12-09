@@ -39,7 +39,8 @@ Notes from the chain session:
    they are>.
 3. Steps are ordered by what they depend on. Fable is kept for the few steps that need it (the
    independent review of a change to tenant isolation, sign-in or permissions; a design step
-   with a real open fork). No step builds on Fable.
+   with a real open fork). No step builds on Fable. Until the owner says otherwise (9 December 2026), every review step
+   is planned on `opus` at `high` and listed for a later Fable pass.
 4. After track T02A is merged, the isolation suite (K1) requires a case for every job: each
    entry you add to `outboxHandlers` or each job you register needs its case.
 5. Other designers may be writing other parts at the same time. Write only your own files:
@@ -68,5 +69,11 @@ Notes from the chain session:
    AGPL, GPL, LGPL, SSPL, fair-code or business-source project; n8n's nodes may be read to learn
    which API calls a connector needs, never copied. Write in the step report what was searched
    and what was used.
+
+9. No new UI until the owner's mockups (owner, 9 December 2026): specs plan data, logic, API
+   procedures and background work, proven by API-level and unit tests; no step builds a screen,
+   page, block's visual part or layout. Each screen the feature will need is described (what it
+   must do, which procedures it calls) in a section "Screens for later" of the spec, and goes to
+   `autobuild/UI_DEFERRED.md`.
 
 Return the summary the brief asks for (at most 15 lines).

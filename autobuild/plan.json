@@ -33,12 +33,12 @@
     "Q3.19": "Daily per tenant: stale uploads become failed; unattached after 24 hours and detached after 30 days lose their bytes",
     "Q3.20": "storeFile and readFile keep their signatures; new logos go to the object store when there is one; old logo URLs keep answering; pnpm files:move-logos",
     "Q3.21": "storage_bytes metric; the staff export holds every stored file's bytes; tenant deletion removes every object first",
-    "Q3.22": "Client data layer: one commandId per action with at most two retries without an HTTP answer; BlockDataError fields and reason; useRecordHistory and files",
-    "Q3.23": "The form shows a merged save and resolves per-field conflicts; a blocked delete shows a catalog message",
-    "Q3.24": "Input and value widgets for multiReference and attachment, filter editor, print and CSV; autoNumber fields read-only; attachment widgets lazy",
-    "Q3.25": "Blocks recordHistory, recordRelated and fileAttachments with their feature keys, catalog texts, logical directions and docs/BLOCKS.md",
-    "Q3.26": "The schema editor offers the two types, the delete rule, unique values with their state and check again, and automatic numbering",
-    "Q3.27": "e2e/records-merge, records-history, records-relations and files-attachments specs pass in pnpm test:e2e",
+    "Q3.22": "Client data layer: one commandId per action with at most two retries without an HTTP answer; BlockDataError fields and reason (owner rule 16: the useRecordHistory and file-transfer hooks are deferred with their screens, autobuild/UI_DEFERRED.md)",
+    "Q3.23": "The existing form keeps working with merged saves, with a CONFLICT that carries fields and with a required numbered field (owner rule 16: the per-field conflict choice and the blocked-delete message are deferred, autobuild/UI_DEFERRED.md)",
+    "Q3.24": "CSV moves multiReference ids (import validated, round trip) and attachment file names; an autoNumber column is ignored on import (owner rule 16: the input, value and filter widgets and the lazy attachment widgets are deferred, autobuild/UI_DEFERRED.md)",
+    "Q3.25": "The reads the blocks recordHistory, recordRelated and fileAttachments need work through the API: records.history, records.list with eq and hasAny, records.totals, files.info and files.download (owner rule 16: the three blocks are deferred, autobuild/UI_DEFERRED.md)",
+    "Q3.26": "The existing schema and condition editors keep working with the two types and the three options set through the API; hasAny/hasAll on multiReference and attachment convert both ways (owner rule 16: the new editor controls are deferred, autobuild/UI_DEFERRED.md)",
+    "Q3.27": "pnpm test:e2e passes with every existing spec unchanged (owner rule 16: no new browser spec; the records-merge, records-history, records-relations and files-attachments specs are deferred, autobuild/UI_DEFERRED.md)",
     "Q3.28": "K1: 0 leaks with cases for the seven tables, the eight procedures, the new jobs and the eleven attack cases of design section 5",
     "Q3.29": "K2: packages/permissions/test/matrix/part-03.test.ts with at least 120 cases on both storages, measured by tools/kpi/k2.mjs; 100 %",
     "Q3.30": "Every step that changes tenant isolation or permissions is reviewed by an independent agent with the checklist of design section 5",
@@ -127,8 +127,8 @@
     {
       "id": "KE",
       "name": "Browser suite",
-      "target": "100 % pass, none skipped, minPassed raised",
-      "how": "pnpm test:e2e through pnpm accept:run --only ... --strict",
+      "target": "100 % pass, none skipped; every existing spec unchanged (no new browser spec under owner rule 16, so minPassed stays)",
+      "how": "pnpm test:e2e through pnpm accept:run --only ... --strict, and node tools/accept/run.mjs --floor",
       "step": "T03S31"
     }
   ],
@@ -147,7 +147,7 @@
     },
     {
       "id": "M4",
-      "title": "The client"
+      "title": "The client data layer and the existing screens (no new UI: owner rule 16)"
     },
     {
       "id": "M5",
@@ -977,7 +977,7 @@
           "cmd": "pnpm kpi:k2 --gate",
           "timeout_s": 900
         },
-        "node -e \"const d=require('./autobuild/kpi.json').K2.detail||'';const m=/([0-9]+) of ([0-9]+) matrix cases/.exec(d);if(!m||Number(m[2])<857){console.error(d);process.exit(1)}\"",
+        "node -e \"const d=require('./autobuild/kpi.json').K2.detail||'';const m=/([0-9]+) of ([0-9]+) matrix cases/.exec(d);if(!m||Number(m[2])<=1122){console.error(d);process.exit(1)}\"",
         "node tools/checks/findings.mjs --inventory",
         "grep -q 't/<tenant' docs/THREAT_MODEL.md",
         "grep -q 'Plan changes needed:' autobuild/reports/T03S21.md"
@@ -1001,58 +1001,24 @@
     },
     {
       "id": "T03S22",
-      "title": "Client data layer and block hooks: commandId, retry, conflict fields, history and file transfer",
+      "title": "Client data layer: commandId, retry and conflict fields",
       "milestone": "M4",
       "kind": "build",
-      "model": "opus",
+      "model": "sonnet",
       "effort": "high",
-      "why": "A retry rule where a wrong predicate double-applies writes, import boundaries and an upload flow; opus, with an opus review of the retry predicate.",
+      "why": "Narrowed by owner rule 16 to the retry predicate and two error members against a precise brief and existing TanStack retry; sonnet, with the opus review of the retry predicate.",
       "depends_on": [
         "T03S03",
         "T03S04",
-        "T03S05",
-        "T03S15",
-        "T03S17"
+        "T03S05"
       ],
       "covers": [
         "Q3.22"
       ],
       "checks": [
         "pnpm test packages/blocks packages/runtime",
-        "pnpm check:imports"
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "protect": [
-        "packages/blocks/test/contract",
-        "packages/config/test/contract",
-        "packages/db/test/contract",
-        "packages/permissions/test/contract",
-        "packages/records/test/contract",
-        "packages/server/test/contract",
-        "packages/server-admin/test/contract",
-        "docs/contracts"
-      ]
-    },
-    {
-      "id": "T03S23",
-      "title": "Form block: merged saves and per-field conflict choice",
-      "milestone": "M4",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "A per-field resolution flow in an existing form with state the user sees, which needs judgment; opus review.",
-      "depends_on": [
-        "T03S22"
-      ],
-      "covers": [
-        "Q3.23"
-      ],
-      "checks": [
-        "pnpm test packages/blocks/test/form",
-        "pnpm check:literal-text && pnpm check:logical-css"
+        "pnpm check:imports",
+        "grep -q 'UI deferred:' autobuild/reports/T03S22.md"
       ],
       "review": {
         "model": "opus",
@@ -1071,64 +1037,23 @@
     },
     {
       "id": "T03S24",
-      "title": "multiReference widgets, filter editor, CSV ids and numbered fields",
+      "title": "CSV ids of multiReference, and the related-record reads through the API",
       "milestone": "M4",
       "kind": "build",
       "model": "sonnet",
       "effort": "high",
-      "why": "Follows the existing reference and multiChoice widgets and CSV columns exactly; sonnet with opus review.",
+      "why": "Narrowed by owner rule 16 to the CSV cell rules beside the multiChoice case and one API-level test; sonnet with opus review.",
       "depends_on": [
         "T03S02",
-        "T03S22"
-      ],
-      "covers": [
-        "Q3.24"
-      ],
-      "checks": [
-        "pnpm test packages/blocks packages/server/test/csv packages/print",
-        "pnpm check:literal-text && pnpm check:logical-css"
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "protect": [
-        "packages/blocks/test/contract",
-        "packages/config/test/contract",
-        "packages/db/test/contract",
-        "packages/permissions/test/contract",
-        "packages/records/test/contract",
-        "packages/server/test/contract",
-        "packages/server-admin/test/contract",
-        "docs/contracts"
-      ]
-    },
-    {
-      "id": "T03S25",
-      "title": "Attachment widgets (lazy) and the block fileAttachments",
-      "milestone": "M4",
-      "kind": "build",
-      "model": "sonnet",
-      "effort": "high",
-      "why": "Upload widgets over the hook of T03S22 following the block recipe, with K6 as the check on lazy loading; sonnet with opus review.",
-      "depends_on": [
-        "T03S17",
-        "T03S22",
-        "T03S24"
+        "T03S06"
       ],
       "covers": [
         "Q3.24",
         "Q3.25"
       ],
       "checks": [
-        "pnpm test packages/blocks packages/print",
-        "pnpm check:literal-text && pnpm check:logical-css",
-        {
-          "cmd": "K6_STEP=T03S25 pnpm kpi:k6 --gate",
-          "timeout_s": 1200
-        },
-        "node -e \"const v=require('./autobuild/kpi.json').K6.value;if(!v||v.shellKb>274.09){console.error(JSON.stringify(v));process.exit(1)}\"",
-        "! pgrep -fa 'tools/dev/stack.mjs|apps/worker/src/main.ts|apps/admin/server/worker.ts|tools/rehearse' | grep -v pgrep | grep -q ."
+        "pnpm test packages/server/test/csv packages/server/test/procedures/records-related.test.ts",
+        "grep -q 'UI deferred:' autobuild/reports/T03S24.md"
       ],
       "review": {
         "model": "opus",
@@ -1146,23 +1071,34 @@
       ]
     },
     {
-      "id": "T03S26",
-      "title": "Blocks recordHistory and recordRelated",
+      "id": "T03S33",
+      "title": "Existing screens with the new record store, and the whole browser suite",
       "milestone": "M4",
-      "kind": "build",
-      "model": "sonnet",
+      "kind": "integrate",
+      "model": "opus",
       "effort": "high",
-      "why": "Two blocks over existing hooks following the block recipe; sonnet with opus review.",
+      "why": "Judging which existing screens the new server behaviour breaks and repairing them without adding UI, then running the whole browser suite, needs judgment; opus, with an opus review.",
       "depends_on": [
+        "T03S04",
+        "T03S10",
         "T03S22"
       ],
       "covers": [
-        "Q3.25"
+        "Q3.23",
+        "Q3.24",
+        "Q3.26",
+        "Q3.27"
       ],
       "checks": [
-        "pnpm test packages/blocks",
-        "pnpm check:literal-text && pnpm check:logical-css",
-        "grep -q \"key: 'records.relations'\" packages/config/src/features.ts && ! grep -q 'records.relations' tools/seed/platform.mjs"
+        "pnpm test packages/blocks/test/form packages/builder packages/runtime",
+        {
+          "cmd": "pnpm test:e2e",
+          "timeout_s": 2400
+        },
+        "node tools/checks/e2e-gate.mjs",
+        "test -z \"$(git status --short e2e playwright.config.ts tools/e2e-gate-allow.json)\"",
+        "! pgrep -fa 'tools/dev/stack.mjs|apps/worker/src/main.ts|apps/admin/server/worker.ts|tools/rehearse' | grep -v pgrep | grep -q .",
+        "grep -q 'Plan changes needed:' autobuild/reports/T03S33.md && grep -q 'UI deferred:' autobuild/reports/T03S33.md"
       ],
       "review": {
         "model": "opus",
@@ -1176,125 +1112,10 @@
         "packages/records/test/contract",
         "packages/server/test/contract",
         "packages/server-admin/test/contract",
-        "docs/contracts"
-      ]
-    },
-    {
-      "id": "T03S27",
-      "title": "Schema editor and condition editor: the two types, delete rule, unique values, numbering",
-      "milestone": "M4",
-      "kind": "build",
-      "model": "sonnet",
-      "effort": "high",
-      "why": "Form controls over options fixed in T03S02 and the procedures of T03S09; sonnet with opus review.",
-      "depends_on": [
-        "T03S02",
-        "T03S09"
-      ],
-      "covers": [
-        "Q3.26"
-      ],
-      "checks": [
-        "pnpm test packages/builder",
-        "pnpm check:literal-text && pnpm check:logical-css"
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "protect": [
-        "packages/blocks/test/contract",
-        "packages/config/test/contract",
-        "packages/db/test/contract",
-        "packages/permissions/test/contract",
-        "packages/records/test/contract",
-        "packages/server/test/contract",
-        "packages/server-admin/test/contract",
-        "docs/contracts"
-      ]
-    },
-    {
-      "id": "T03S28",
-      "title": "In the browser: merge, history and relations, and the repairs they need",
-      "milestone": "M4",
-      "kind": "integrate",
-      "model": "opus",
-      "effort": "high",
-      "why": "Runs client and server together for the first time and repairs the seams; the browser suite proves it, and Fable reviews independently only repairs that touch isolation or permissions.",
-      "depends_on": [
-        "T03S07",
-        "T03S23",
-        "T03S24",
-        "T03S26",
-        "T03S27"
-      ],
-      "covers": [
-        "Q3.27",
-        "Q3.30"
-      ],
-      "checks": [
-        {
-          "cmd": "pnpm test:e2e e2e/records-merge.spec.ts e2e/records-history.spec.ts e2e/records-relations.spec.ts",
-          "timeout_s": 1800
-        },
-        "node tools/checks/e2e-gate.mjs",
-        "! pgrep -fa 'tools/dev/stack.mjs|apps/worker/src/main.ts|apps/admin/server/worker.ts|tools/rehearse' | grep -v pgrep | grep -q .",
-        "grep -q 'Plan changes needed:' autobuild/reports/T03S28.md"
-      ],
-      "review": {
-        "model": "fable",
-        "effort": "high"
-      },
-      "protect": [
-        "packages/blocks/test/contract",
-        "packages/config/test/contract",
-        "packages/db/test/contract",
-        "packages/permissions/test/contract",
-        "packages/records/test/contract",
-        "packages/server/test/contract",
-        "packages/server-admin/test/contract",
-        "docs/contracts"
-      ]
-    },
-    {
-      "id": "T03S29",
-      "title": "In the browser: attachments upload, scan and open, and the repairs they need",
-      "milestone": "M4",
-      "kind": "integrate",
-      "model": "opus",
-      "effort": "high",
-      "why": "Upload, the scan job and the signed link run together only here; the browser suite proves it, and Fable reviews independently only repairs that touch isolation or permissions.",
-      "depends_on": [
-        "T03S21",
-        "T03S25",
-        "T03S28"
-      ],
-      "covers": [
-        "Q3.27",
-        "Q3.30"
-      ],
-      "checks": [
-        {
-          "cmd": "pnpm test:e2e e2e/files-attachments.spec.ts",
-          "timeout_s": 1800
-        },
-        "node tools/checks/e2e-gate.mjs",
-        "! pgrep -fa 'tools/dev/stack.mjs|apps/worker/src/main.ts|apps/admin/server/worker.ts|tools/rehearse' | grep -v pgrep | grep -q .",
-        "grep -q 'Plan changes needed:' autobuild/reports/T03S29.md"
-      ],
-      "review": {
-        "model": "fable",
-        "effort": "high"
-      },
-      "protect": [
-        "packages/blocks/test/contract",
-        "packages/config/test/contract",
-        "packages/db/test/contract",
-        "packages/permissions/test/contract",
-        "packages/records/test/contract",
-        "packages/server/test/contract",
-        "packages/server-admin/test/contract",
-        "docs/contracts"
+        "docs/contracts",
+        "e2e",
+        "playwright.config.ts",
+        "tools/e2e-gate-allow.json"
       ]
     },
     {
@@ -1306,8 +1127,9 @@
       "effort": "high",
       "why": "A repair, if a reading got worse, needs diagnosis; Fable reviews independently only repairs that touch isolation or permissions.",
       "depends_on": [
-        "T03S28",
-        "T03S29"
+        "T03S21",
+        "T03S24",
+        "T03S33"
       ],
       "covers": [
         "Q3.32",
@@ -1423,15 +1245,16 @@
         "T03S31"
       ],
       "covers": [
+        "Q3.25",
         "Q3.33"
       ],
       "checks": [
         "grep -q 'Records, second pass (track T03)' docs/ARCHITECTURE.md && for w in record_versions record_links record_unique_keys record_counters command_log file_objects claimCommand objectStore scanFile records.links.apply records.unique.build records.number.fill files.scan; do grep -qF -e \"$w\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE lacks $w\"; exit 1; }; done",
         "grep -q '^## Final build, track T03' docs/BUILD_REPORT.md && for n in $(seq 1 33); do grep -q \"^| Q3\\.$n |\" docs/BUILD_REPORT.md || { echo \"no row Q3.$n\"; exit 1; }; done",
         "test \"$(grep -c '(from T03)' docs/HUMAN_TODO.md)\" -ge 9 && grep -F '(from T03)' docs/HUMAN_TODO.md | grep -q 'files:move-logos' && grep -F '(from T03)' docs/HUMAN_TODO.md | grep -q 'connect-src'",
-        "for b in recordHistory recordRelated fileAttachments; do grep -q \"$b\" docs/BLOCKS.md || exit 1; done",
+        "grep -q 'autobuild/UI_DEFERRED.md' docs/BUILD_REPORT.md && grep -q 'autobuild/UI_DEFERRED.md' docs/ARCHITECTURE.md",
         "grep -q '^## Mark a field unique, numbered or with a delete rule' docs/HOWTO.md && grep -q '^## Store a file of a new kind' docs/HOWTO.md && grep -q '^## Move old logos to the object store' docs/RUNBOOK.md && grep -q '^## A unique field that failed its check' docs/RUNBOOK.md",
-        "test \"$(git diff HEAD -U0 -- docs/ARCHITECTURE.md docs/HOWTO.md docs/HUMAN_TODO.md docs/BUILD_REPORT.md docs/DECISIONS.md docs/RUNBOOK.md | grep -v '^--- ' | grep -c '^-')\" -eq 0",
+        "test \"$(git diff HEAD -U0 -- docs/ARCHITECTURE.md docs/HOWTO.md docs/HUMAN_TODO.md docs/BUILD_REPORT.md docs/DECISIONS.md docs/RUNBOOK.md docs/BLOCKS.md | grep -v '^--- ' | grep -c '^-')\" -eq 0",
         "node -e \"const {execSync}=require('child_process');const s=require('./package.json').scripts;const d=execSync('git diff HEAD -U0 -- docs',{encoding:'utf8'});const bad=new Set();for(const l of d.split('\\n')){if(!l.startsWith('+')||l.startsWith('+++'))continue;for(const m of l.matchAll(/\\x60pnpm ([a-z][a-z0-9:-]*)/g)){if(!(m[1] in s)&&!['install','exec','dlx','run'].includes(m[1]))bad.add(m[1])}}if(bad.size){console.error('no such script: '+[...bad].join(', '));process.exit(1)}\""
       ],
       "review": {
@@ -1456,7 +1279,9 @@
         "docs/README.md",
         "docs/design",
         "docs/plan",
-        "docs/REQUIREMENTS.md"
+        "docs/REQUIREMENTS.md",
+        "docs/BLOCKS.md",
+        "autobuild/UI_DEFERRED.md"
       ]
     }
   ]
