@@ -13,6 +13,7 @@ Rules every test in `e2e/` follows. Run them with `pnpm test:e2e [files]`. `e2e/
   never with a reload.
 - A keyboard drag on the board: wait for each announcement (`getByRole('status')`) before the
   next key; the drag library listens for arrow keys only from the task after the lift.
+- A save that the page then edits again (the builder's draft): wait for the save's answer and for the page to show it before the next edit, never a pause (track TFX1).
 - Role changes are made on `sales2@acme.test` only; every other seeded user keeps its role.
 - `signIn(page, email, host)` leaves the session in the browser; `call(page, host, 'me.get')`.
 - Hosts look like `acme.localhost:3000`; the sign-in code arrives in the fake inbox.
