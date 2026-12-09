@@ -281,6 +281,16 @@ explains each one in one line. Make each secret fresh, for example with
      their DNS at (item 1.10).
    - Confirm: the live checks of items 9.6 and 9.7 pass.
 
+5.6 (from T09CS15, track T09C) **Tenant email variables.** In the client project set
+   `EMAIL_WEBHOOK_SECRET` from the webhook you create in Resend for
+   `https://app.<domain>/api/email/events` (events sent, delivered, delayed, bounced, complained).
+   Set `FALLBACK_EMAIL_DOMAIN` once the fallback domain is bought and verified in Resend,
+   `PLATFORM_NAME`, and `EMAIL_REGION=eu-west-1`. Without the webhook secret the Resend driver
+   refuses every event (401); without `FALLBACK_EMAIL_DOMAIN` a workspace without its own domain
+   sends from `EMAIL_FROM` with the name `"<workspace> via <PLATFORM_NAME>"`.
+   - Confirm: a test message from a workspace's Email page (Settings, Email) shows `delivered` in
+     its log after a minute.
+
 ## 6. First migration, seed and first deployment
 
 6.1 (from S085, Claude Code) **First migration**, before the first deploy, from a computer with this
@@ -405,6 +415,15 @@ Each needs an account from item 2. The commands run from a computer with the rep
    version (the flags were written from memory and compared only with the 8.x configuration page).
    - Confirm: the image builds, and `pnpm test:live pdf` passes.
 
+9.13 (from T09CS15, track T09C) **Live check of a sending domain.** Needs `RESEND_API_KEY`, a domain
+   you control (`LIVE_EMAIL_DOMAIN`) and an address that receives one message (`LIVE_EMAIL_TO`).
+   Run `pnpm test:live email-domain`: it adds the domain, prints the records to create, and after
+   you created them verifies it and sends one message from `check@<domain>` to `LIVE_EMAIL_TO`,
+   then removes the domain. It waits up to 10 minutes for the records. This is the proof decision
+   020 asks before tenants rely on their own domains. Skipped in the build because no account or
+   domain exists.
+   - Confirm: the command passes and the message arrives from `check@<domain>`.
+
 ## 10. CI workflow
 
 10.1 The workflow is already in its final place, `.github/workflows/ci.yml`; nothing has to be
@@ -435,6 +454,15 @@ Each needs an account from item 2. The commands run from a computer with the rep
    handled: the test now checks `config.recordTypes` only (with a comment that page roots are
    kept as stored), and it passes. Nothing left to do.
    - Confirm: `pnpm test packages/config/test/integration` passes.
+
+11.2 (from T09CS15, track T09C) **Check the email provider's driver against Resend's documentation.**
+   Check `packages/server/src/adapters/email-provider.ts` against Resend's documentation: the
+   idempotency header, attachments, domains (create, verify, get, list, delete, region), and the
+   webhook signature. The build could not reach the documentation. `docs/DECISIONS.md` (T09CS03)
+   records the shapes and the signature scheme as confirmed against the published `resend` SDK
+   6.43.0 and `standardwebhooks` 1.4.2 (both MIT, read from the npm packages), not as kept from
+   memory; what that cannot show is the live service's own answers, which item 9.13 covers.
+   - Confirm: you compared the page and the file and wrote down any difference, or that there is none.
 
 ## 12. Before the first paying customer
 
@@ -500,3 +528,13 @@ Each needs an account from item 2. The commands run from a computer with the rep
    - (from T01C) Create the monitors of `tools/uptime/monitors.json` (`docs/RUNBOOK.md`, "Uptime from
      outside") and put the two heartbeat addresses (`BACKUP_HEARTBEAT_URL` and
      `BACKUP_VERIFY_HEARTBEAT_URL`) into the nightly job.
+
+12.13 (from T09CS15, track T09C) **Ask Resend about reputation (E2).** Ask Resend whether a tenant
+   domain's sending reputation is kept apart from the others on one account (`docs/OPEN_QUESTIONS.md`,
+   E2). If not, plan the switch of `EmailProvider` to Amazon SES. Check the account's request rate
+   limit and raise it before many tenants send.
+   - Confirm: you have Resend's answer in writing, and the rate limit is raised if needed.
+12.14 (from T09CS15, track T09C) **Resend's domain count.** Resend's Scale plan holds 1,000 domains,
+   then $20 a month per 100 more: watch the count on the staff Email page; after deleting tenants
+   run `pnpm email:orphans --remove` (`docs/RUNBOOK.md`, "Orphan domains at the email provider").
+   - Confirm: the count on the staff Email page is well under the plan's domains.
