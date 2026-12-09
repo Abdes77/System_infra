@@ -142,3 +142,6 @@ fails unless this table has a row for that KPI.
 | 2026-12-09 | T13AS10 | KI2 | p95 90.6 ms | target met; p95 90.6 ms, median 72.8 ms over 50 calls; 1000 ids over 10 types, every id confirmed (packages/server/test/device/open-timing.ts) |
 | 2026-12-09 | T13AS10 | KI1 | warm p95 348.1 ms | target met; warm p95 348.1 ms, warm median 275.9 ms, cold median 624.4 ms, warm/cold median 0.44 (at most 0.6); cold p95 668.2 ms; 15 warm and 15 cold runs, 50 rows, production build (e2e/perf/warm-start.spec.ts) |
 | 2026-12-09 | S081 | K6 | navigation p95 77 ms; shell 273.93 kB gzip | target met; visited p95 33 ms, hovered p95 77 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-09 | T13AS10 | KI2 | p95 68.2 ms | target met; p95 68.2 ms, median 60.8 ms over 50 calls; 1000 ids over 10 types, every id confirmed (packages/server/test/device/open-timing.ts) |
+| 2026-12-09 | T13AS10 | KI1 | warm p95 252.9 ms | target met; warm p95 252.9 ms, warm median 223.9 ms, cold median 575.5 ms, warm/cold median 0.39 (at most 0.6); cold p95 634.2 ms; 15 warm and 15 cold runs, 50 rows, production build (e2e/perf/warm-start.spec.ts) |
+| 2026-12-09 | S081 | K6 | navigation p95 75.2 ms; shell 273.92 kB gzip | target met; visited p95 31 ms, hovered p95 75.2 ms; browser test e2e/perf/navigation.spec.ts |

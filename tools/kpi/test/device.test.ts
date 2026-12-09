@@ -79,6 +79,13 @@ describe('KI1', () => {
     expect(reading.detail).toContain('warm/cold median 0.61');
   });
 
+  it('judges the exact ratio of the medians, not the rounded one', () => {
+    // 60.4 % rounds to 0.6 but is above the limit.
+    const reading = ki1Reading(ki1({ medianMs: 60.4, p95Ms: 70 }, { medianMs: 100 }));
+    expect(reading).toMatchObject({ value: 70, pass: false });
+    expect(reading.detail).toContain('warm/cold median 0.6 ');
+  });
+
   it('refuses a page that is not 50 rows, or too few runs', () => {
     expect(ki1Refusal(ki1())).toBeNull();
     expect(ki1Refusal(ki1({}, {}, 30))).toMatch(/30 rows, not 50/);

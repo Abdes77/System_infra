@@ -98,8 +98,10 @@ const round = (n, places = 2) => Math.round(n * 10 ** places) / 10 ** places;
 
 /** The KI1 reading: the warm p95; the ratio of the medians is part of the verdict. */
 export function ki1Reading(r) {
-  const ratio = round(r.warm.medianMs / r.cold.medianMs);
-  const pass = r.warm.p95Ms <= KI1_WARM_P95_MAX_MS && ratio <= KI1_RATIO_MAX;
+  // Judged on the exact ratio; the rounded one is only shown (0.604 is a miss, not 0.6).
+  const exact = r.warm.medianMs / r.cold.medianMs;
+  const ratio = round(exact);
+  const pass = r.warm.p95Ms <= KI1_WARM_P95_MAX_MS && exact <= KI1_RATIO_MAX;
   return {
     value: r.warm.p95Ms,
     target: KI1_TARGET,
