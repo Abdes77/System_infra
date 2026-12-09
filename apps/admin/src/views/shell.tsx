@@ -1,4 +1,4 @@
-// The authenticated layout of the admin app: the sidebar (Tenants, Templates, Upgrades), the user
+// The authenticated layout of the admin app: the sidebar (Tenants, Templates, Upgrades, Email), the user
 // menu with sign-out, and the content area.
 import { LanguageSwitch, useTranslation } from '@erp/i18n';
 import { AppShell } from '@erp/ui';
@@ -38,6 +38,7 @@ export function StaffShell() {
               href: '/upgrades',
               active: section('/upgrades'),
             },
+            { key: 'email', label: t('email.nav'), href: '/email', active: section('/email') },
           ],
         },
       ]}

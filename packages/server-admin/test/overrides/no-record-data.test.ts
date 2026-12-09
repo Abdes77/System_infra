@@ -128,6 +128,10 @@ describe('no record data in a staff answer', () => {
       'overrides.setGrace': { tenantId, graceDays: 14 },
       'audit.list': { tenantId },
       'usage.daily': { tenantId, from: '2020-01-01', to: '2030-01-01' },
+      'emailOps.domains': {},
+      'emailOps.paused': {},
+      'emailOps.pause': { tenantId, reason: `sentinel test` },
+      'emailOps.resume': { tenantId, reason: `sentinel test` },
       'support.start': { tenantId, userId: member.members[0]?.userId, reason: 'sentinel test' },
     };
     // A procedure added to the contract must be listed here.

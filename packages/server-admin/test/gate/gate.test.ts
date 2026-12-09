@@ -119,6 +119,10 @@ describe('the gate', () => {
     const app = adminTestApp({ session: session('owner') });
     expect([...withHandler].sort()).toEqual([
       'audit.list',
+      'emailOps.domains',
+      'emailOps.pause',
+      'emailOps.paused',
+      'emailOps.resume',
       'overrides.get',
       'overrides.setFeature',
       'overrides.setGrace',

@@ -6,6 +6,7 @@ import type { Router } from '@orpc/server';
 import { auditList } from './audit.ts';
 import { type AdminContext, impl } from './base.ts';
 import { tenantsDelete } from './delete.ts';
+import { emailOpsDomains, emailOpsPause, emailOpsPaused, emailOpsResume } from './email.ts';
 import { tenantsExport } from './export.ts';
 import {
   overridesGet,
@@ -84,6 +85,12 @@ export const implemented: Tree = {
   support: { start: supportStart },
   audit: { list: auditList },
   usage: { daily: usageDaily },
+  emailOps: {
+    domains: emailOpsDomains,
+    paused: emailOpsPaused,
+    pause: emailOpsPause,
+    resume: emailOpsResume,
+  },
 };
 
 type Implementer = {
