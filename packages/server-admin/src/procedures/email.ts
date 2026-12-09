@@ -2,7 +2,7 @@
 // external mail is paused, and staff pause and resume. Everything is read and written on the admin
 // role (`platform.email_domains`, `platform.email_tenant_state`, `platform.tenants`): domain names,
 // statuses and tenant names only, never a message, an address or a record. `pause` and `resume`
-// each run in one transaction with their `platform.staff_audit` row (the reason is in its input).
+// each run in one transaction with their `platform.staff_audit` row (the reason is in its detail).
 import { authDb } from '@erp/db';
 import { impl } from './base.ts';
 
@@ -19,12 +19,16 @@ const invalid = (errors: unknown, path: string, code: string): never => {
 const iso = (value: unknown): string | null =>
   value === null || value === undefined ? null : new Date(value as string | Date).toISOString();
 
+/** The characters of a stored domain (`email_domains_domain_check`), at most its 253. */
+const CURSOR_TEXT = /^[a-z0-9.-]{1,253}$/;
+
 /** The cursor of a page: base64url of the last domain, which is the order key. */
 const encodeCursor = (domain: string): string => Buffer.from(domain, 'utf8').toString('base64url');
 function decodeCursor(cursor: string): string | null {
   if (!/^[A-Za-z0-9_-]+$/.test(cursor)) return null;
   const text = Buffer.from(cursor, 'base64url').toString('utf8');
-  return text !== '' && encodeCursor(text) === cursor ? text : null;
+  // Only what a domain can hold: other text (a NUL byte, which the database refuses) is no cursor.
+  return CURSOR_TEXT.test(text) && encodeCursor(text) === cursor ? text : null;
 }
 
 type DomainRow = {
@@ -107,15 +111,17 @@ export const emailOpsPaused = impl.emailOps.paused.handler(async () => {
   };
 });
 
-function checkInput(errors: unknown, input: { tenantId: string; reason: string }): void {
+/** Checks the input and answers the reason, trimmed. */
+function checkInput(errors: unknown, input: { tenantId: string; reason: string }): string {
   if (!UUID.test(input.tenantId)) invalid(errors, 'tenantId', 'invalid_id');
   const reason = input.reason.trim();
   if (reason === '') invalid(errors, 'reason', 'required');
   if (reason.length > REASON_MAX) invalid(errors, 'reason', 'too_long');
+  return reason;
 }
 
 export const emailOpsPause = impl.emailOps.pause.handler(async ({ input, context, errors }) => {
-  checkInput(errors, input);
+  const reason = checkInput(errors, input);
   await authDb('admin').transaction(async (tx) => {
     const [tenant] = await tx.query('select 1 from platform.tenants where id = $1::uuid', [
       input.tenantId,
@@ -132,13 +138,14 @@ export const emailOpsPause = impl.emailOps.pause.handler(async ({ input, context
         where s.paused_at is null`,
       [input.tenantId],
     );
-    await context.audit.record(tx);
+    // The input summary of the audit row cuts a text at 200 characters: the detail keeps all of it.
+    await context.audit.record(tx, { detail: { reason } });
   });
   return { ok: true as const };
 });
 
 export const emailOpsResume = impl.emailOps.resume.handler(async ({ input, context, errors }) => {
-  checkInput(errors, input);
+  const reason = checkInput(errors, input);
   await authDb('admin').transaction(async (tx) => {
     const [tenant] = await tx.query('select 1 from platform.tenants where id = $1::uuid', [
       input.tenantId,
@@ -150,7 +157,8 @@ export const emailOpsResume = impl.emailOps.resume.handler(async ({ input, conte
         where tenant_id = $1::uuid and paused_at is not null`,
       [input.tenantId, context.staff.staffId],
     );
-    await context.audit.record(tx);
+    // The input summary of the audit row cuts a text at 200 characters: the detail keeps all of it.
+    await context.audit.record(tx, { detail: { reason } });
   });
   return { ok: true as const };
 });

@@ -150,12 +150,25 @@ describe('emailOps.domains', () => {
     expect((await allDomains('verified')).map((d) => d.domain)).toContain(domainName('beta'));
     expect((await allDomains('failed')).map((d) => d.domain)).not.toContain(domainName('beta'));
 
-    const all = await domainsOf();
+    // Other test files add and remove domains in this database meanwhile: the filtered answer is
+    // compared with an unfiltered one only when the counts stood still around it.
+    let all = await domainsOf();
+    let verified = await domainsOf({ status: 'verified' });
+    let after = await domainsOf();
+    for (
+      let i = 0;
+      i < 20 && JSON.stringify(after.byStatus) !== JSON.stringify(all.byStatus);
+      i++
+    ) {
+      all = after;
+      verified = await domainsOf({ status: 'verified' });
+      after = await domainsOf();
+    }
+    expect(after.byStatus).toEqual(all.byStatus);
     expect(all.total).toBe(all.byStatus.pending + all.byStatus.verified + all.byStatus.failed);
     expect(all.byStatus.pending).toBeGreaterThanOrEqual(1);
     expect(all.byStatus.verified).toBeGreaterThanOrEqual(1);
     expect(all.byStatus.failed).toBeGreaterThanOrEqual(1);
-    const verified = await domainsOf({ status: 'verified' });
     expect(verified.total).toBe(verified.byStatus.verified);
     expect(verified.byStatus).toEqual(all.byStatus);
   });
@@ -191,6 +204,18 @@ describe('emailOps.domains', () => {
   it('refuses a malformed cursor and an unknown status', async () => {
     const bad = await call('emailOps.domains', { cursor: '***' });
     expect(bad.status).toBe(422);
+    // Well-formed base64url of text no domain holds: a NUL byte, upper case, an over-long name.
+    for (const text of ['\u0000', 'a\u0000b.example.test', 'UPPER.example.test', 'a'.repeat(254)]) {
+      const cursor = Buffer.from(text, 'utf8').toString('base64url');
+      const res = await call('emailOps.domains', { cursor });
+      expect(res.status, JSON.stringify(text.slice(0, 20))).toBe(422);
+      expect(JSON.stringify(res.data)).toContain('invalid_cursor');
+    }
+    // A cursor past the last domain is a valid, empty page.
+    const past = await domainsOf({
+      cursor: Buffer.from('zzzzzzzz.zz', 'utf8').toString('base64url'),
+    });
+    expect(past.nextCursor).toBeNull();
     const status = await call('emailOps.domains', { status: 'bogus' });
     expect(status.status).toBe(400);
   });
@@ -260,6 +285,26 @@ describe('pause and resume', () => {
     ]);
     expect(JSON.stringify(audit[0]?.detail)).toContain('spam report');
     expect(JSON.stringify(audit[2]?.detail)).toContain('fixed');
+  });
+
+  it('keeps the whole reason in the audit row, however long', async () => {
+    // The input summary of an audit row cuts a text at 200 characters; the reason may hold 500.
+    const t = await tenant('r');
+    const why = `${'long reason '.repeat(40)}end-of-pause`;
+    const back = `${'resume reason '.repeat(34)}end-of-resume`;
+    expect(why.length).toBeGreaterThan(200);
+    expect(why.length).toBeLessThanOrEqual(500);
+    expect(back.length).toBeLessThanOrEqual(500);
+    expect(
+      (await call('emailOps.pause', { tenantId: t.tenantId, reason: `  ${why} ` })).status,
+    ).toBe(200);
+    expect((await call('emailOps.resume', { tenantId: t.tenantId, reason: back })).status).toBe(
+      200,
+    );
+    const audit = await staffAuditRows(owner.staffId, `tenant:${t.tenantId}`);
+    expect(audit.map((r) => r.action)).toEqual(['emailOps.pause', 'emailOps.resume']);
+    expect(JSON.parse(String(audit[0]?.detail)).reason).toBe(why);
+    expect(JSON.parse(String(audit[1]?.detail)).reason).toBe(back);
   });
 
   it('pauses a tenant the system paused, and a resumed tenant can be paused again', async () => {

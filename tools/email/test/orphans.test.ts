@@ -7,7 +7,7 @@ import { newId } from '../../../packages/db/src/id.ts';
 import { purgeTenant, withConn } from '../../../packages/db/src/testing.ts';
 import { fakeEmailProvider } from '../../../packages/server/src/adapters/email-provider.ts';
 import { seedTenant } from '../../../packages/server/src/testing.ts';
-import { runOrphans } from '../orphans.mjs';
+import { adminPlatformUrl, isPlatformDomain, platformDomains, runOrphans } from '../orphans.mjs';
 
 const RUN = newId().replaceAll('-', '').slice(-10);
 const name = (label: string) => `${label}-${RUN}.example.test`;
@@ -92,6 +92,125 @@ describe('email:orphans', () => {
     expect(result).toMatchObject({ removed: 1, failed: 1 });
     expect(lines).toContain(`failed ${name('bad-one')}: email: Resend answered 500`);
     expect(lines).toContain(`removed ${name('bad-two')}`);
+  });
+
+  it("never lists or removes the platform's own sending domains", async () => {
+    const env = {
+      ...process.env,
+      APP_DOMAIN: `app.${name('platform')}:3000`,
+      FALLBACK_EMAIL_DOMAIN: name('Fallback'),
+      EMAIL_FROM: `Platform <no-reply@send.${name('corp')}>`,
+    };
+    const own = [
+      `app.${name('platform')}`, // APP_DOMAIN itself
+      name('platform'), // the domain APP_DOMAIN lies under
+      name('fallback'), // FALLBACK_EMAIL_DOMAIN
+      `bounce.${name('fallback')}`, // a name under it, which no workspace may add
+      `SEND.${name('corp')}`.toUpperCase(), // the domain of EMAIL_FROM, in the provider's spelling
+    ];
+    const orphan = name('really-orphan');
+    const provider = fakeEmailProvider({ domains: [own[0], own[1], orphan, ...own.slice(2)] });
+    const lines: string[] = [];
+    const result = await runOrphans({
+      provider,
+      argv: ['--remove'],
+      log: (l) => lines.push(l),
+      env,
+    });
+    expect(result).toEqual({ orphans: [orphan], removed: 1, failed: 0 });
+    expect(lines).toEqual([
+      orphan,
+      ...own.map((d) => `kept ${d} (the platform's own)`),
+      'orphans: 1',
+      `removed ${orphan}`,
+      'removed: 1',
+    ]);
+    expect((await provider.listDomains()).map((d) => d.domain)).toEqual(own);
+  });
+
+  it("knows the platform's own names from the environment", () => {
+    expect(
+      platformDomains({
+        APP_DOMAIN: ' App.Example.com:8443 ',
+        FALLBACK_EMAIL_DOMAIN: 'mail.example.net.',
+        EMAIL_FROM: '"Acme" <hello@Send.Example.org>',
+      }),
+    ).toEqual(['app.example.com', 'mail.example.net', 'send.example.org']);
+    expect(platformDomains({ EMAIL_FROM: 'plain@example.org' })).toEqual(['example.org']);
+    expect(platformDomains({})).toEqual([]);
+    const names = ['app.example.com'];
+    expect(isPlatformDomain('app.example.com', names)).toBe(true);
+    expect(isPlatformDomain('x.app.example.com', names)).toBe(true);
+    expect(isPlatformDomain('example.com', names)).toBe(true);
+    expect(isPlatformDomain('notapp.example.com', names)).toBe(false);
+    expect(isPlatformDomain('myapp.example.com.evil.test', names)).toBe(false);
+    expect(isPlatformDomain('ple.com', names)).toBe(false);
+    expect(isPlatformDomain('example.org', [])).toBe(false);
+  });
+
+  it('refuses --remove at a live provider while EMAIL_FROM is unset, and removes nothing', async () => {
+    const base = fakeEmailProvider({ domains: [name('live-one')] });
+    let removals = 0;
+    const live = {
+      ...base,
+      name: 'resend' as const,
+      removeDomain: async (id: string) => {
+        removals += 1;
+        return base.removeDomain(id);
+      },
+    };
+    const env = { ...process.env, EMAIL_FROM: '  ' };
+    await expect(
+      runOrphans({ provider: live, argv: ['--remove'], log: () => {}, env }),
+    ).rejects.toThrow(/EMAIL_FROM/);
+    expect(removals).toBe(0);
+    // Listing alone needs no EMAIL_FROM, and with it set the removal runs.
+    const listed = await runOrphans({ provider: live, argv: [], log: () => {}, env });
+    expect(listed.orphans).toEqual([name('live-one')]);
+    const removed = await runOrphans({
+      provider: live,
+      argv: ['--remove'],
+      log: () => {},
+      env: { ...process.env, EMAIL_FROM: 'no-reply@platform.example.org' },
+    });
+    expect(removed).toEqual({ orphans: [name('live-one')], removed: 1, failed: 0 });
+    expect(removals).toBe(1);
+  });
+
+  it('counts a domain whose row arrives while the provider is listed as held', async () => {
+    // A workspace adds a domain while the tool runs: its row is written before the provider
+    // registers it, so a listing that names it is followed by a read that finds its row.
+    const racing = name('racing');
+    const base = fakeEmailProvider({ domains: [racing, name('race-orphan')] });
+    const provider = {
+      ...base,
+      listDomains: async () => {
+        await withConn('migrator', 'platform', (c) =>
+          c.query(
+            `insert into platform.email_domains (domain, tenant_id, provider)
+             values ($1, $2::uuid, 'fake') on conflict (domain) do nothing`,
+            [racing, tenantId],
+          ),
+        );
+        return base.listDomains();
+      },
+    };
+    const result = await runOrphans({ provider, argv: ['--remove'], log: () => {} });
+    expect(result).toEqual({ orphans: [name('race-orphan')], removed: 1, failed: 0 });
+    expect((await base.listDomains()).map((d) => d.domain)).toEqual([racing]);
+  });
+
+  it("reads a live provider's rows only from the database the environment names", () => {
+    const live = { ...fakeEmailProvider(), name: 'resend' as const };
+    const urls = {
+      ADMIN_PLATFORM_DATABASE_URL: 'postgres://admin@db.example.test/platform',
+      ADMIN_TENANT_DATABASE_URL: 'postgres://admin@db.example.test/tenant',
+    };
+    expect(adminPlatformUrl(live, urls)).toBe(urls.ADMIN_PLATFORM_DATABASE_URL);
+    // No URL: an error, never the local dev database (every domain would look orphaned).
+    expect(() => adminPlatformUrl(live, {})).toThrow(/ADMIN_PLATFORM_DATABASE_URL/);
+    // The fake holds no real domain: it keeps the local default of every command.
+    expect(adminPlatformUrl(fakeEmailProvider(), {})).toContain('localhost:5432/erp_dev');
   });
 
   it('refuses an unknown argument', async () => {
