@@ -803,6 +803,24 @@ the row's `stripe_txn_id`.
 **A tenant that was deleted** keeps its credit rows (`platform.service_credits` has no foreign
 key and the app cannot delete from it); they are the owner's financial record.
 
+## Temporary objects are off for the app roles
+
+This keeps a database session of the app from creating temporary types or tables, which
+could take the place of a name inside a function that runs with the owner's rights (track TSEC1,
+`docs/ARCHITECTURE.md` section 21).
+
+**Check.** Connected as `erp_client`, `select has_database_privilege(current_user,
+current_database(), 'TEMP')` answers `f`.
+
+**Repair.** Connected as the role that owns the database (at a hosted provider the project's
+owner role, not `erp_migrator`), run `REVOKE TEMPORARY ON DATABASE <database name> FROM PUBLIC;`
+on each database, platform and tenant.
+
+**When to run it again.** After "Come back at another host from the nightly copy" and after any
+restore into a new database: the privilege belongs to the database, not to a copy of its
+content. Migration `0095_revoke_temp_from_public.sql` does it by itself only where `erp_migrator`
+owns the database. `pnpm isolation:probe` does not read it yet (finding F-18).
+
 ## Create the first staff owner, and recover staff access
 
 Use this once on a new hosted database, and again if no active staff user holds `staff.manage` any more (everyone with it was disabled or lost it). Set the hosted environment variables of `docs/HUMAN_TODO.md` item 7.1, then run:

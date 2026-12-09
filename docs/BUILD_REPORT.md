@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 16 findings, 14 closed by a test, 2 accepted, none open.
+- Security: 18 findings, 15 closed by a test, 2 accepted, 1 open (F-18).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -296,7 +296,7 @@ steps had no review in the plan.
 
 ## Security findings
 
-From `docs/security/findings.json`. None is open: F-01 (high), which the owner decided on 7 December 2026 to fix before launch, was closed by T01AS04 (checklist item 1.1); F-02 was closed by T01AS01 (checklist item 1.2).
+From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner sets by hand (`docs/HUMAN_TODO.md` item 3.1). F-01 (high), which the owner decided on 7 December 2026 to fix before launch, was closed by T01AS04 (checklist item 1.1); F-02 was closed by T01AS01 (checklist item 1.2).
 
 | Finding | Severity | Title | State |
 | --- | --- | --- | --- |
@@ -316,6 +316,8 @@ From `docs/security/findings.json`. None is open: F-01 (high), which the owner d
 | F-14 | low | `/api/files/:id` serves every stored file without a session | closed by S090 (`F-14-logo-only.test.ts`) |
 | F-15 | low | The preview tenant parameter depends on `APP_ENV` alone | closed by S090 (`F-15-preview-vercel-env.test.ts`) |
 | F-16 | low | The url field's refusal of `javascript:` links is untested | closed by S090 (`packages/blocks/test/security/F-16-url-field.test.tsx`) |
+| F-17 | high | A caller's temporary type ran inside SECURITY DEFINER functions as the owner | closed by TSEC1S04 (`packages/server/test/isolation/definer-temp-types.test.ts`) |
+| F-18 | low | PUBLIC keeps TEMP on a database the migrator does not own, and gets it back after a restore | open: second lock only: definer functions no longer run a caller's temporary type (F-17); the owner revokes it by hand (docs/HUMAN_TODO.md item 3.1) |
 
 ## Skipped live checks
 
@@ -1345,3 +1347,49 @@ T04S12; the K6 bound in T04S24 (repaired by its review, above).
 6. **Live, by the owner:** the online steps on real tenants (`docs/HUMAN_TODO.md` item 6.T04-1),
    `MIN_CLIENT_BUILD` with the release (5.T04-1), installing the app on an Android phone and an
    iPhone (9.T04-1), and the plan values of the four limits and three feature keys (12.T04-1).
+
+## Final build, track TSEC1
+
+Track TSEC1 closed a hole that T14R's independent review found: a signed-in user's session could make a temporary type, and a `SECURITY DEFINER` function then ran as the owner of every platform table and used that type. Every function with a fixed search path now ends it with `pg_temp` and names its types with their schema (23 platform functions, 2 tenant functions); a catalog test (`packages/db/test/security/definer-functions.test.ts`) and a case of the isolation suite ("definer functions ignore the caller's temporary types") hold it there, and the case goes red when the old `platform_api.usage_add` is put back. `TEMP` is revoked from `PUBLIC` on the app databases (migration `0095`), because no role needs it; tests that need a temporary object use `withTempObjects`. Nothing visible changed in the app.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TSEC1S01 | Test helper withTempObjects: an app role's session that may create temporary objects and leaves nothing behind | done |
+| TSEC1S02 | The attack as a test: definer functions ignore the caller's temporary types | done |
+| TSEC1S03 | Catalog check, written first: the two rules as a test that later functions cannot escape | done |
+| TSEC1S04 | Every function with a fixed search path ends it with pg_temp and names its types with their schema; frozen clause tenancy §3 recorded | done |
+| TSEC1S05 | TEMP on the app databases: decided, and revoked from PUBLIC if no role needs it | done |
+| TSEC1S06 | Security register: the finding is F-17, closed by TSEC1S04; what is left of TEMP is F-18 | done |
+| TSEC1S07 | Documents: the security section, how to add a definer function, the runbook | done |
+| TSEC1S08 | Acceptance of track TSEC1 | done |
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | exit 0, 10510 tests passed, 9 December 2026 |
+| `pnpm test:e2e` | exit 0, 120 passed, none failed, flaky or skipped, 9 December 2026 (a first run had 119 passed and 1 failed, `e2e/blocks-actions.spec.ts:61`, a record not found in the list; a full second run passed it) |
+| `pnpm kpi:k1 --gate` | exit 0, 9 December 2026 |
+| `pnpm kpi:k2 --gate` | exit 0, 9 December 2026 |
+| `K4_STEP=TSEC1S08 pnpm kpi:k4 --gate` | exit 0, 9 December 2026 |
+| `pnpm test packages/db/test/security` | exit 0, 84 passed, 9 December 2026 |
+| `pnpm test:split packages/db/test packages/server/test/isolation/definer-temp-types.test.ts` | exit 0, 507 passed, 9 December 2026 |
+| `pnpm test:contract packages/server/test/isolation/definer-temp-types.test.ts` | exit 0, 6 passed, 9 December 2026 |
+| gate check 5 (old `platform_api.usage_add` put back in a copy) | exit 0, the case fails naming the function, 9 December 2026 |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0, 9 December 2026 |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0, 9 December 2026 |
+| `node tools/checks/findings.mjs --schema` | exit 0, 9 December 2026 |
+
+Isolation (K1 reading): 0 leaks over 400 cases, the case "definer functions ignore the caller's temporary types" included.
+
+Permission matrix (K2 reading): 737 of 737.
+
+Upgrade under load (K4 reading): 0 failed of 7564 requests (60/s over 183 s), the old browser session kept working, A drained 128 open requests in 2008 ms, jobs 2269 events counted, 0 lost, 0 run twice; target met.
+
+Functions that are definer or set a search path without pg_temp last, or with an unqualified type: 0 of 23 (platform) and 0 of 2 (tenant) (from `autobuild/reports/TSEC1S04.md` and a run of the catalog test, which passes).
+
+Not verified: the hosted databases (the owner runs the statement of `docs/HUMAN_TODO.md` item 3.1 where `erp_migrator` does not own the database, and on any database made from a template or a restore); GitHub's checks of the track's pull request.
+
+Left to the chain session: T14R's `fx_rates_put` and `fx_rates_on` (migrations `1400`, `1401`) still have the path `pg_catalog, platform`; when T14R meets this track the catalog test names them, and they need one more file in part 14's block with `pg_temp` last. T14R's tests that create temporary objects as an app role (`packages/db/test/platform/fx-rates.test.ts`, via `withConn('client', …)`) must use `withTempObjects` after the merge of `main`; run the search of `autobuild/reports/TSEC1S05.md` again over `packages/**/test`. A database made with `create database … template …` or by a restore has `TEMP` for `PUBLIC` again (`tools/rehearse/recovery.mjs`, `tools/rehearse/restore.mjs`, `tools/kpi/k1-selftest.mjs`; local only) until the item 3.1 statement is run; `pnpm isolation:probe` does not read this privilege (finding F-18, open). The header comment of `packages/db/migrations/tenant/0090_functions_search_path_pg_temp.sql` could say plainly that it is defence in depth for the tenant functions. The §9 row of `withTempObjects` does not mention that `dispatch` has no platform connection. The sentence "Two are open, F-01 and F-02 …" in the security document is incomplete now that F-18 is open. `node tools/checks/report.mjs` failed before this track with `no row for suite kpi:jobs`; it was not run in this step, so the chain session checks whether it still does.
+
+Merge of `main` at the track's closing (9 December 2026): the shared documents keep both sides; `autobuild/kpi.json` keeps main's readings, then K1 and K4 were measured again. The catalog test named T14R's `platform_api.fx_rates_put` and `fx_rates_on` (path `pg_catalog, platform`): `packages/db/migrations/platform/1402_fx_rates_search_path_pg_temp.sql` re-creates them with `pg_temp` last, bodies and grants of `1401`. The two cases of `packages/db/test/platform/fx-rates.test.ts` that make temporary objects as `erp_client` use `withTempObjects`; the attack case knows T14R's argument type `date`. No frozen file changed in the merge; F-17 and F-18 were free on main. After the merge: `pnpm verify` exit 0 (17913 tests passed); `pnpm test:split packages/db/test` exit 0 (591 passed); `pnpm kpi:k1 --gate` exit 0 (0 leaks over 535 cases); `pnpm kpi:k2 --gate` exit 0 (737 of 737); `K4_STEP=TSEC1-close pnpm kpi:k4 --gate` exit 0 (0 failed of 7267 requests, jobs 2180 events, 0 lost, 0 run twice); `pnpm test:e2e` exit 0 (133 passed, none failed or flaky); `node tools/checks/frozen.mjs --reviewed`, `node tools/checks/e2e-gate.mjs --reviewed` and `node tools/checks/findings.mjs --schema` exit 0. Migration `1402` changes two functions the client and the admin role may call: it needs the independent review of `CLAUDE.md` (it only adds `pg_temp` to their path).
+
+Second merge of `main` at the track's closing (9 December 2026, track T04 merged on main): the shared documents keep both sides (`docs/ARCHITECTURE.md`, `docs/BUILD_REPORT.md`, `docs/DECISIONS.md`: main's T04 section, then this track's; `docs/KPI_LOG.md`: every row); `autobuild/kpi.json` keeps main's readings, then K1 and K4 were measured again. T04 adds two tenant migrations (`0400`, `0401`) with tables only: no function, no fixed search path, no temporary object, so nothing needed repair; the catalog test and the attack case pass unchanged. `pnpm contract:record` had nothing to record; `minPassed` is 133 on both sides; F-17 and F-18 are still free on main. After the merge: `pnpm verify` exit 0 (18989 tests passed); `pnpm test:split packages/db/test` exit 0 (593 passed); `pnpm kpi:k1 --gate` exit 0 (0 leaks over 565 cases); `pnpm kpi:k2 --gate` exit 0 (6627 of 6627, frozen matrix 737); `K4_STEP=TSEC1-close pnpm kpi:k4 --gate` exit 0 (0 failed of 5109 requests, jobs 1534 events, 0 lost, 0 run twice); `node tools/checks/frozen.mjs --reviewed`, `node tools/checks/e2e-gate.mjs --reviewed` and `node tools/checks/findings.mjs --schema` exit 0; `pnpm test:e2e` exit 0 (155 passed, none failed or flaky). Earlier full browser runs of the same code each had one failure in a test this track does not touch, and each passed when run alone: `e2e/builder-page.spec.ts:30` once (the draft's first block was not the new text block within 5 s) and `e2e/blocks-board.spec.ts:68` twice (a fourth column "No value" on the board); written down for the chain session, not repaired here.

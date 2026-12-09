@@ -117,3 +117,14 @@ export interface PlatformEntry {
   trusted?: IdKind[];
 }
 export type PlatformInputs = Record<string, PlatformEntry>;
+
+/**
+ * One `SECURITY DEFINER` function that `erp_client` may not execute (an admin-only one, or one
+ * of a tenant database), keyed `<schema>.<function>`: the arguments the attack case of
+ * definer-temp-types.test.ts calls it with. Client functions of `platform_api` stay in
+ * `functions` (platform-api.ts).
+ */
+export interface DefinerEntry {
+  args: PlatformArg[];
+}
+export type DefinerInputs = Record<string, DefinerEntry>;

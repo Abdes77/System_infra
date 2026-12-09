@@ -18,6 +18,19 @@
    "priority": 1
   },
   {
+   "id": "TSEC1",
+   "part": 0,
+   "name": "Definer functions cannot run the caller's temporary types",
+   "groups": "repair: security finding of T14R's review (8 December 2026)",
+   "needs": [],
+   "steps_estimate": 4,
+   "state": "prepared",
+   "priority": 1,
+   "branch": "claude/final-build-tsec1",
+   "session": null,
+   "pr": null
+  },
+  {
    "id": "T00",
    "part": 0,
    "name": "Checks every later part depends on",
@@ -80,7 +93,7 @@
    "groups": "S2",
    "needs": [],
    "steps_estimate": 16,
-   "state": "ready",
+   "state": "merged",
    "branch": "claude/final-build-t02a",
    "session": "session_016VpDmmjxQ6JeqrQG57m2JP",
    "pr": 16,
@@ -115,7 +128,7 @@
    "branch": "claude/final-build-t03",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "T04",
@@ -364,7 +377,7 @@
    "branch": "claude/final-build-t09d",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "T09C",
@@ -396,7 +409,7 @@
    "branch": "claude/final-build-t09a",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "T09E",
@@ -415,7 +428,7 @@
    "branch": "claude/final-build-t09e",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "T09B",
@@ -430,7 +443,7 @@
    "branch": "claude/final-build-t09b",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "T09F",
@@ -449,7 +462,7 @@
    "branch": "claude/final-build-t09f",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "T10P",
@@ -791,7 +804,7 @@
    "branch": "claude/final-build-t13b",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "T13C",
@@ -804,7 +817,7 @@
    "branch": "claude/final-build-t13c",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "T13D",
@@ -819,7 +832,7 @@
    "branch": "claude/final-build-t13d",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "T13E",
@@ -836,7 +849,7 @@
    "branch": "claude/final-build-t13e",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "T13F",
@@ -852,7 +865,7 @@
    "branch": "claude/final-build-t13f",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "T14P",
@@ -935,9 +948,9 @@
    "groups": "L2",
    "needs": [],
    "steps_estimate": 8,
-   "state": "prepared",
+   "state": "running",
    "branch": "claude/final-build-t15t",
-   "session": null,
+   "session": "session_016VpDmkpJ4eiEHoC14tjBMv",
    "pr": null,
    "priority": 3
   },
@@ -952,7 +965,7 @@
    "branch": "claude/final-build-t15x",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "T15V",
@@ -965,7 +978,7 @@
    "branch": "claude/final-build-t15v",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "T15K",
@@ -982,7 +995,7 @@
    "branch": "claude/final-build-t15k",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "T15D",
@@ -997,7 +1010,7 @@
    "branch": "claude/final-build-t15d",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "T15I",
@@ -1014,7 +1027,7 @@
    "branch": "claude/final-build-t15i",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "T15S",
@@ -1032,7 +1045,7 @@
    "branch": "claude/final-build-t15s",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "T15W",
@@ -1048,7 +1061,7 @@
    "branch": "claude/final-build-t15w",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "T15Q",
@@ -1064,7 +1077,7 @@
    "branch": "claude/final-build-t15q",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "T16V",
@@ -2039,7 +2052,8 @@
     "TS7B",
     "TS7E",
     "TS7F",
-    "TF14"
+    "TF14",
+    "TSEC1"
    ],
    "steps_estimate": 0,
    "state": "waiting",

@@ -174,5 +174,27 @@
     "test": "A url field with the values `javascript:alert(1)`, ` javascript:alert(1)` and `data:text/html,x` renders no `a` element and shows the text; `https://x.test` still renders a link with rel noopener noreferrer.",
     "step": "S090",
     "closedBy": "packages/blocks/test/security/F-16-url-field.test.tsx"
+  },
+  {
+    "id": "F-17",
+    "title": "A caller's temporary type ran inside SECURITY DEFINER functions as the owner",
+    "severity": "high",
+    "boundary": "Client database role to definer functions",
+    "where": "packages/db/migrations/platform/0003_platform_api.sql, packages/db/migrations/platform/0005_billing.sql, packages/db/migrations/platform/0007_custom_domains.sql, packages/db/migrations/tenant/0003_purge_tenant.sql",
+    "fix": "PostgreSQL searches the caller's temporary schema (pg_temp) first for type names unless the search path of a function names pg_temp; the client roles may create temporary objects, so a client session could create a temporary type named like a built-in one (date, jsonb, ...) whose cast or domain check then ran inside a SECURITY DEFINER function as its owner, erp_migrator, which owns every platform table. Migration 0090_functions_search_path_pg_temp.sql, in both databases, re-creates every definer function with the same signature, body and grants under two rules: the search path ends with pg_temp (set search_path = pg_catalog, platform, pg_temp, or the tenant database's own schemas with pg_temp last), and every type name in a body is schema-qualified (pg_catalog.<type>).",
+    "test": "For each app role, a shadow type of both forms (a type named like a built-in one with a cast, and a domain with a check) is created in the role's temporary schema, every definer function the role may execute is called with valid and malformed arguments, and no shadow is run as another role; the catalog test packages/db/test/security/definer-functions.test.ts keeps every definer function on a search path that ends with pg_temp and free of unqualified type names.",
+    "step": "TSEC1S04",
+    "closedBy": "packages/server/test/isolation/definer-temp-types.test.ts"
+  },
+  {
+    "id": "F-18",
+    "title": "PUBLIC keeps TEMP on a database the migrator does not own, and gets it back after a restore",
+    "severity": "low",
+    "boundary": "Client database role to definer functions",
+    "where": "packages/db/migrations/platform/0095_revoke_temp_from_public.sql, packages/db/migrations/tenant/0095_revoke_temp_from_public.sql, packages/db/src/isolation-probe.ts",
+    "fix": "The privilege belongs to the database, not to its content, so migration 0095 cannot revoke it where erp_migrator is not the owner, and a restored or copied database has it again while the migration is recorded as applied. Nothing reads it on a running database. A later step adds has_database_privilege(<role>, current_database(), 'TEMP') to pnpm isolation:probe beside create_database.",
+    "test": "The probe reports an app role that holds TEMP.",
+    "step": "open",
+    "reason": "second lock only: definer functions no longer run a caller's temporary type (F-17); the owner revokes it by hand (docs/HUMAN_TODO.md item 3.1)"
   }
 ]
