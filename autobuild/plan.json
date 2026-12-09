@@ -1,0 +1,497 @@
+{
+ "version": 1,
+ "project": "erp-final-TFX1",
+ "branch": "claude/final-build-tfx1",
+ "verify": "pnpm verify",
+ "verify_timeout_s": 900,
+ "max_attempts": 4,
+ "models": [
+  "haiku",
+  "sonnet",
+  "opus",
+  "fable"
+ ],
+ "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmmeKKE5ia8MgBUjZjA",
+ "requirements": {
+  "QFX1.1": "Each flaky test (blocks-board.spec.ts :68 and :88, builder-page.spec.ts :30, ping.test.ts, isolation-probe.test.ts, connectors/leak.test.ts, background/cron.test.ts) is made deterministic by its cause: it waits for the event it raced against, never a longer timeout, a fixed sleep, a retry, skip or fixme; each passes 20 runs in a row, recorded in the step report",
+  "QFX1.2": "Permissions units.test.ts is made fast by cutting what makes it slow, keeping every case and assertion and its unchanged 30 s limit: its 500-operation case runs under 15 s in a full pnpm test run",
+  "QFX1.3": "tools/checks/report.mjs no longer reports \"no row for suite kpi:jobs\": the build report has the row the check looks for, and a test covers it; no check is loosened",
+  "QFX1.4": "Nothing else changes: a real product bug a test reveals is repaired with a test and named in the report; no migration"
+ },
+ "kpis": [
+  {
+   "id": "KFX1",
+   "name": "Repaired tests, runs in a row",
+   "target": "20 of 20 for each repaired test",
+   "how": "Playwright --repeat-each 20 for the board and builder-page files, a loop of 20 pnpm test runs for each vitest file; run in TFX1S01 to TFX1S03 and again in TFX1S05",
+   "step": "TFX1S05"
+  },
+  {
+   "id": "KFX2",
+   "name": "units.test.ts 500-operation case in a full pnpm test run",
+   "target": "under 15 s (half of the unchanged 30 s limit)",
+   "how": "pnpm test --reporter=json, the duration of the case read from the JSON (TFX1S02, again in TFX1S05)",
+   "step": "TFX1S05"
+  },
+  {
+   "id": "KFX3",
+   "name": "pnpm verify and pnpm test:e2e",
+   "target": "exit 0, the browser suite at least its minPassed floor with 0 failed, flaky or skipped",
+   "how": "the commands, in TFX1S05",
+   "step": "TFX1S05"
+  },
+  {
+   "id": "K1",
+   "name": "Isolation leaks",
+   "target": "0 (unchanged)",
+   "how": "pnpm kpi:k1 --gate in TFX1S03 and TFX1S05",
+   "step": "TFX1S05"
+  },
+  {
+   "id": "K2",
+   "name": "Permission matrix",
+   "target": "100 % (unchanged)",
+   "how": "pnpm kpi:k2 --gate in TFX1S02 and TFX1S05",
+   "step": "TFX1S05"
+  }
+ ],
+ "milestones": [
+  {
+   "id": "M1",
+   "title": "The flaky tests repaired, each by its cause"
+  },
+  {
+   "id": "M2",
+   "title": "Acceptance and documents"
+  }
+ ],
+ "steps": [
+  {
+   "id": "TFX1S01",
+   "title": "Board and builder-page browser tests made deterministic (board :68 first: it turned main red)",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "medium",
+   "why": "Finding what a browser test races against needs judgment but the brief names the tests, the evidence and the allowed waits, so opus at medium as the spec outlines; the 20-run proof and the no-loosening search are checks, and an opus review at high (an agent that did not see the work) judges whether each wait is a real event and not a disguised delay.",
+   "depends_on": [],
+   "covers": [
+    "QFX1.1",
+    "QFX1.4"
+   ],
+   "checks": [
+    "base=$(git log --reverse --format=%H --grep='^autobuild: plan for erp-final-TFX1' | head -1); base=${base:-HEAD}; if git diff -U0 $base -- ':(glob)e2e/**/*.ts' | grep -E '^\\+[^+]' | grep -E 'waitForTimeout|setTimeout|sleep|\\.fixme|\\.skip\\b|\\.only\\b|\\.fail\\(|\\.slow\\(|retries|retry|toPass\\(|setDefaultTimeout|timeout:'; then echo 'TFX1: an added line above in e2e/ waits a fixed time, waits longer, retries or skips (QFX1.1)'; exit 1; fi",
+    {
+     "cmd": "mkdir -p .tmp; pnpm test:e2e e2e/blocks-board.spec.ts e2e/builder-page.spec.ts --repeat-each 20 > .tmp/tfx1-e2e-repeat.log 2>&1; s=$?; tail -n 8 .tmp/tfx1-e2e-repeat.log; test $s -eq 0 && ! grep -Eq '^ *[0-9]+ (failed|flaky|skipped|did not run)' .tmp/tfx1-e2e-repeat.log",
+     "timeout_s": 3000
+    }
+   ],
+   "protect": [
+    "playwright.config.ts",
+    "vitest.config.ts",
+    "package.json",
+    "pnpm-lock.yaml",
+    "tools/e2e-gate-allow.json",
+    "tools/checks",
+    "tools/e2e",
+    "packages/db/migrations",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/server/test/contract",
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/records/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts",
+    "tools/contract-baseline.json",
+    "tools/contract-frozen.json",
+    "tools/contract-pending.json",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/README.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/FINDINGS.md",
+    ".github",
+    "packages/db",
+    "packages/permissions",
+    "packages/server/test",
+    "tools/accept",
+    "docs/acceptance",
+    "docs/BUILD_REPORT.md",
+    "e2e/README.md"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "TFX1S02",
+   "title": "ping.test.ts race removed; permissions units.test.ts made fast within its 30 s limit",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Two database-bound tests with the targets and the unchanged limits pinned by checks (20-run loops, the duration in a full run, the source facts); opus as the spec outlines, but at high rather than medium because the planning measurement showed units.test.ts at 15 to 21 s alone on an idle machine after other suites had run (3.2 s on the first run), so the cause is a database performance diagnosis, not a test tweak; a cut in the org unit store is permissions product code, so an opus review at high by an agent that did not see the work is required (it would be fable at high; on opus per the owner's rule of 9 December, the track session owes the line in FABLE_OWED.md).",
+   "depends_on": [],
+   "covers": [
+    "QFX1.1",
+    "QFX1.2",
+    "QFX1.4"
+   ],
+   "checks": [
+    "base=$(git log --reverse --format=%H --grep='^autobuild: plan for erp-final-TFX1' | head -1); base=${base:-HEAD}; if git diff -U0 $base -- ':(glob)packages/**/test/**' ':(glob)tools/**/test/**' | grep -E '^\\+[^+]' | grep -E '\\.(skip|only|todo|fails|skipIf|runIf)\\b|retry|testTimeout|hookTimeout|setConfig|timeout:|setTimeout\\(|(^|[^_a-z])sleep\\(' | grep -vE '^\\+[[:space:]]*timeout: 30_000,$'; then echo 'TFX1: an added line above in a test skips, retries, waits a fixed time or sets a time limit (QFX1.1, QFX1.2)'; exit 1; fi",
+    "f=packages/permissions/test/org/units.test.ts; test \"$(grep -c 'timeout: 30_000' $f)\" = 1 && grep -q 'const OPERATIONS = 500;' $f && grep -q 'const SEED = 0x12b502;' $f && grep -qF \"it('keeps the closure exact through 500 random creates and moves'\" $f && g=packages/db/test/ping.test.ts && grep -qF 'did not answer within 300 ms' $g && grep -qF 'toBeLessThan(2000)' $g && grep -qF 'toBeLessThan(1000)' $g || { echo 'TFX1S02: the 30 s limit, the 500 operations, the seed, the case title or the bounds of ping.test.ts changed (QFX1.1, QFX1.2)'; exit 1; }",
+    {
+     "cmd": "mkdir -p .tmp; for i in $(seq 1 20); do pnpm test packages/db/test/ping.test.ts > .tmp/tfx1-ping.log 2>&1 || { tail -n 40 .tmp/tfx1-ping.log; echo \"packages/db/test/ping.test.ts failed on run $i of 20\"; exit 1; }; done; echo 'packages/db/test/ping.test.ts: 20 runs in a row passed'",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "mkdir -p .tmp; for i in $(seq 1 20); do rm -f .tmp/tfx1-units.json; pnpm test packages/permissions/test/org/units.test.ts --reporter=json --outputFile=.tmp/tfx1-units.json > /dev/null 2>&1; node -e 'const r = require(\"./.tmp/tfx1-units.json\"); const a = r.testResults.flatMap((f) => f.assertionResults); const c = a.find((x) => x.title === \"keeps the closure exact through 500 random creates and moves\"); const bad = a.filter((x) => x.status !== \"passed\"); if (a.length < 46 || bad.length || !c || !(c.duration < 15000)) { console.error(\"units.test.ts: \" + a.length + \" cases (at least 46 required), \" + bad.length + \" not passed, the 500-operation case \" + (c ? Math.round(c.duration) + \" ms\" : \"missing\") + \" (under 15000 ms required)\"); process.exit(1); }' || { echo \"run $i of 20\"; exit 1; }; done; echo 'units.test.ts: 20 runs in a row passed, each 500-operation case under 15 s'",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp; rm -f .tmp/tfx1-all.json; pnpm test --reporter=json --outputFile=.tmp/tfx1-all.json > /dev/null 2>&1; node -e 'const r = require(\"./.tmp/tfx1-all.json\"); const f = r.testResults.find((x) => x.name.endsWith(\"packages/permissions/test/org/units.test.ts\")); const c = f && f.assertionResults.find((x) => x.title === \"keeps the closure exact through 500 random creates and moves\"); if (!c || c.status !== \"passed\" || !(c.duration < 15000)) { console.error(\"in the full pnpm test run the 500-operation case of units.test.ts \" + (c ? c.status + \" in \" + Math.round(c.duration) + \" ms\" : \"is missing\") + \" (passed in under 15000 ms required)\"); process.exit(1); } console.log(\"full pnpm test run: the 500-operation case of units.test.ts took \" + Math.round(c.duration) + \" ms\");'",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "pnpm kpi:k2 --gate",
+     "timeout_s": 1500
+    }
+   ],
+   "protect": [
+    "playwright.config.ts",
+    "vitest.config.ts",
+    "package.json",
+    "pnpm-lock.yaml",
+    "tools/e2e-gate-allow.json",
+    "tools/checks",
+    "tools/e2e",
+    "packages/db/migrations",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/server/test/contract",
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/records/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts",
+    "tools/contract-baseline.json",
+    "tools/contract-frozen.json",
+    "tools/contract-pending.json",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/README.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/FINDINGS.md",
+    ".github",
+    "e2e",
+    "packages/server/test",
+    "tools/accept",
+    "docs/acceptance",
+    "docs/BUILD_REPORT.md"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "TFX1S03",
+   "title": "isolation-probe, connectors/leak and background/cron server tests made deterministic",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Three tests in two packages that failed once each with no output kept, so the cause must be found from the code and from runs under the parallel load where they failed; one is the isolation probe and one the secret-leak suite, where a wrong repair could hide a real leak, so opus at high, with an opus review at high by an agent that did not see the work (fable at high is owed for it, per the owner's rule of 9 December); the spec's outline did not assign these tests, so they are a step of their own.",
+   "depends_on": [],
+   "covers": [
+    "QFX1.1",
+    "QFX1.4"
+   ],
+   "checks": [
+    "base=$(git log --reverse --format=%H --grep='^autobuild: plan for erp-final-TFX1' | head -1); base=${base:-HEAD}; if git diff -U0 $base -- ':(glob)packages/**/test/**' ':(glob)tools/**/test/**' | grep -E '^\\+[^+]' | grep -E '\\.(skip|only|todo|fails|skipIf|runIf)\\b|retry|testTimeout|hookTimeout|setConfig|timeout:|setTimeout\\(|(^|[^_a-z])sleep\\(' | grep -vE '^\\+[[:space:]]*timeout: 30_000,$'; then echo 'TFX1: an added line above in a test skips, retries, waits a fixed time or sets a time limit (QFX1.1, QFX1.2)'; exit 1; fi",
+    {
+     "cmd": "mkdir -p .tmp; for i in $(seq 1 20); do pnpm test packages/db/test/isolation-probe.test.ts > .tmp/tfx1-isolation-probe.log 2>&1 || { tail -n 40 .tmp/tfx1-isolation-probe.log; echo \"packages/db/test/isolation-probe.test.ts failed on run $i of 20\"; exit 1; }; done; echo 'packages/db/test/isolation-probe.test.ts: 20 runs in a row passed'",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "mkdir -p .tmp; for i in $(seq 1 20); do pnpm test packages/server/test/connectors/leak.test.ts > .tmp/tfx1-leak.log 2>&1 || { tail -n 40 .tmp/tfx1-leak.log; echo \"packages/server/test/connectors/leak.test.ts failed on run $i of 20\"; exit 1; }; done; echo 'packages/server/test/connectors/leak.test.ts: 20 runs in a row passed'",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "mkdir -p .tmp; for i in $(seq 1 20); do pnpm test packages/server/test/background/cron.test.ts > .tmp/tfx1-cron.log 2>&1 || { tail -n 40 .tmp/tfx1-cron.log; echo \"packages/server/test/background/cron.test.ts failed on run $i of 20\"; exit 1; }; done; echo 'packages/server/test/background/cron.test.ts: 20 runs in a row passed'",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+     "timeout_s": 1500
+    }
+   ],
+   "protect": [
+    "playwright.config.ts",
+    "vitest.config.ts",
+    "package.json",
+    "pnpm-lock.yaml",
+    "tools/e2e-gate-allow.json",
+    "tools/checks",
+    "tools/e2e",
+    "packages/db/migrations",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/server/test/contract",
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/records/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts",
+    "tools/contract-baseline.json",
+    "tools/contract-frozen.json",
+    "tools/contract-pending.json",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/README.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/FINDINGS.md",
+    ".github",
+    "e2e",
+    "packages/permissions",
+    "packages/db/test/ping.test.ts",
+    "tools/accept",
+    "docs/acceptance",
+    "docs/BUILD_REPORT.md"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   }
+  },
+  {
+   "id": "TFX1S04",
+   "title": "report.mjs: the build report gets its kpi:jobs suite row, and a test holds every suite row",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "The cause is known (a missing row, the checker is right), the brief gives the row's source and the two test cases, the checker itself is protected and the check commands prove the result, so sonnet at medium without a review.",
+   "depends_on": [],
+   "covers": [
+    "QFX1.3",
+    "QFX1.4"
+   ],
+   "checks": [
+    "node tools/checks/report.mjs && node tools/checks/report.mjs --extras",
+    {
+     "cmd": "pnpm test tools/accept/test",
+     "timeout_s": 600
+    },
+    "base=$(git log --reverse --format=%H --grep='^autobuild: plan for erp-final-TFX1' | head -1); base=${base:-HEAD}; git diff --numstat $base -- docs/BUILD_REPORT.md | awk '$2 != 0 { bad = 1 } END { exit bad }' && grep -c '^| kpi:jobs | `pnpm kpi:jobs --gate` | pass |' docs/BUILD_REPORT.md | grep -qx 1 && grep -q 'kpi:jobs' tools/accept/test/accept.test.ts"
+   ],
+   "protect": [
+    "playwright.config.ts",
+    "vitest.config.ts",
+    "package.json",
+    "pnpm-lock.yaml",
+    "tools/e2e-gate-allow.json",
+    "tools/checks",
+    "tools/e2e",
+    "packages/db/migrations",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/server/test/contract",
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/records/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts",
+    "tools/contract-baseline.json",
+    "tools/contract-frozen.json",
+    "tools/contract-pending.json",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/README.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/FINDINGS.md",
+    ".github",
+    "e2e",
+    "packages",
+    "apps",
+    "tools/accept/run.mjs",
+    "tools/accept/suites.json",
+    "tools/kpi",
+    "docs/acceptance"
+   ],
+   "review": null
+  },
+  {
+   "id": "TFX1S05",
+   "title": "Acceptance of track TFX1: verify, the browser suite, every 20-run proof, K1 and K2",
+   "milestone": "M2",
+   "kind": "accept",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "Runs the acceptance commands and records their results; it repairs nothing (a failure is reported, the code is protected) and its checks are the acceptance commands themselves, so sonnet at medium without a review.",
+   "depends_on": [
+    "TFX1S01",
+    "TFX1S02",
+    "TFX1S03",
+    "TFX1S04"
+   ],
+   "covers": [
+    "QFX1.1",
+    "QFX1.2",
+    "QFX1.3",
+    "QFX1.4"
+   ],
+   "checks": [
+    "base=$(git log --reverse --format=%H --grep='^autobuild: plan for erp-final-TFX1' | head -1); base=${base:-HEAD}; if git diff -U0 $base -- ':(glob)e2e/**/*.ts' | grep -E '^\\+[^+]' | grep -E 'waitForTimeout|setTimeout|sleep|\\.fixme|\\.skip\\b|\\.only\\b|\\.fail\\(|\\.slow\\(|retries|retry|toPass\\(|setDefaultTimeout|timeout:'; then echo 'TFX1: an added line above in e2e/ waits a fixed time, waits longer, retries or skips (QFX1.1)'; exit 1; fi",
+    "base=$(git log --reverse --format=%H --grep='^autobuild: plan for erp-final-TFX1' | head -1); base=${base:-HEAD}; if git diff -U0 $base -- ':(glob)packages/**/test/**' ':(glob)tools/**/test/**' | grep -E '^\\+[^+]' | grep -E '\\.(skip|only|todo|fails|skipIf|runIf)\\b|retry|testTimeout|hookTimeout|setConfig|timeout:|setTimeout\\(|(^|[^_a-z])sleep\\(' | grep -vE '^\\+[[:space:]]*timeout: 30_000,$'; then echo 'TFX1: an added line above in a test skips, retries, waits a fixed time or sets a time limit (QFX1.1, QFX1.2)'; exit 1; fi",
+    "f=packages/permissions/test/org/units.test.ts; test \"$(grep -c 'timeout: 30_000' $f)\" = 1 && grep -q 'const OPERATIONS = 500;' $f && grep -q 'const SEED = 0x12b502;' $f && grep -qF \"it('keeps the closure exact through 500 random creates and moves'\" $f && g=packages/db/test/ping.test.ts && grep -qF 'did not answer within 300 ms' $g && grep -qF 'toBeLessThan(2000)' $g && grep -qF 'toBeLessThan(1000)' $g || { echo 'TFX1S02: the 30 s limit, the 500 operations, the seed, the case title or the bounds of ping.test.ts changed (QFX1.1, QFX1.2)'; exit 1; }",
+    "base=$(git log --reverse --format=%H --grep='^autobuild: plan for erp-final-TFX1' | head -1); base=${base:-HEAD}; test -z \"$(git diff --name-only --diff-filter=A $base -- packages/db/migrations)\" || { echo 'TFX1 adds no migration'; exit 1; } && node tools/checks/report.mjs && node tools/checks/report.mjs --extras && node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed",
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate && pnpm kpi:k2 --gate",
+     "timeout_s": 2400
+    },
+    {
+     "cmd": "mkdir -p .tmp; for i in $(seq 1 20); do pnpm test packages/db/test/ping.test.ts > .tmp/tfx1-ping.log 2>&1 || { tail -n 40 .tmp/tfx1-ping.log; echo \"packages/db/test/ping.test.ts failed on run $i of 20\"; exit 1; }; done; echo 'packages/db/test/ping.test.ts: 20 runs in a row passed'; mkdir -p .tmp; for i in $(seq 1 20); do rm -f .tmp/tfx1-units.json; pnpm test packages/permissions/test/org/units.test.ts --reporter=json --outputFile=.tmp/tfx1-units.json > /dev/null 2>&1; node -e 'const r = require(\"./.tmp/tfx1-units.json\"); const a = r.testResults.flatMap((f) => f.assertionResults); const c = a.find((x) => x.title === \"keeps the closure exact through 500 random creates and moves\"); const bad = a.filter((x) => x.status !== \"passed\"); if (a.length < 46 || bad.length || !c || !(c.duration < 15000)) { console.error(\"units.test.ts: \" + a.length + \" cases (at least 46 required), \" + bad.length + \" not passed, the 500-operation case \" + (c ? Math.round(c.duration) + \" ms\" : \"missing\") + \" (under 15000 ms required)\"); process.exit(1); }' || { echo \"run $i of 20\"; exit 1; }; done; echo 'units.test.ts: 20 runs in a row passed, each 500-operation case under 15 s'; mkdir -p .tmp; rm -f .tmp/tfx1-all.json; pnpm test --reporter=json --outputFile=.tmp/tfx1-all.json > /dev/null 2>&1; node -e 'const r = require(\"./.tmp/tfx1-all.json\"); const f = r.testResults.find((x) => x.name.endsWith(\"packages/permissions/test/org/units.test.ts\")); const c = f && f.assertionResults.find((x) => x.title === \"keeps the closure exact through 500 random creates and moves\"); if (!c || c.status !== \"passed\" || !(c.duration < 15000)) { console.error(\"in the full pnpm test run the 500-operation case of units.test.ts \" + (c ? c.status + \" in \" + Math.round(c.duration) + \" ms\" : \"is missing\") + \" (passed in under 15000 ms required)\"); process.exit(1); } console.log(\"full pnpm test run: the 500-operation case of units.test.ts took \" + Math.round(c.duration) + \" ms\");'",
+     "timeout_s": 2400
+    },
+    {
+     "cmd": "mkdir -p .tmp; for i in $(seq 1 20); do pnpm test packages/db/test/isolation-probe.test.ts > .tmp/tfx1-isolation-probe.log 2>&1 || { tail -n 40 .tmp/tfx1-isolation-probe.log; echo \"packages/db/test/isolation-probe.test.ts failed on run $i of 20\"; exit 1; }; done; echo 'packages/db/test/isolation-probe.test.ts: 20 runs in a row passed' && mkdir -p .tmp; for i in $(seq 1 20); do pnpm test packages/server/test/connectors/leak.test.ts > .tmp/tfx1-leak.log 2>&1 || { tail -n 40 .tmp/tfx1-leak.log; echo \"packages/server/test/connectors/leak.test.ts failed on run $i of 20\"; exit 1; }; done; echo 'packages/server/test/connectors/leak.test.ts: 20 runs in a row passed' && mkdir -p .tmp; for i in $(seq 1 20); do pnpm test packages/server/test/background/cron.test.ts > .tmp/tfx1-cron.log 2>&1 || { tail -n 40 .tmp/tfx1-cron.log; echo \"packages/server/test/background/cron.test.ts failed on run $i of 20\"; exit 1; }; done; echo 'packages/server/test/background/cron.test.ts: 20 runs in a row passed'",
+     "timeout_s": 2400
+    },
+    {
+     "cmd": "mkdir -p .tmp; pnpm test:e2e e2e/blocks-board.spec.ts e2e/builder-page.spec.ts --repeat-each 20 > .tmp/tfx1-e2e-repeat.log 2>&1; s=$?; tail -n 8 .tmp/tfx1-e2e-repeat.log; test $s -eq 0 && ! grep -Eq '^ *[0-9]+ (failed|flaky|skipped|did not run)' .tmp/tfx1-e2e-repeat.log",
+     "timeout_s": 3000
+    },
+    {
+     "cmd": "mkdir -p .tmp; pnpm test:e2e > .tmp/tfx1-e2e-gate.log 2>&1; echo \"exit=$?\" >> .tmp/tfx1-e2e-gate.log; min=$(node -e 'console.log(require(\"./tools/accept/suites.json\").suites.find((s)=>s.id===\"test:e2e\").minPassed)'); tail -n 15 .tmp/tfx1-e2e-gate.log; grep -qx 'exit=0' .tmp/tfx1-e2e-gate.log && test \"$(sed -n 's/^ *\\([0-9][0-9]*\\) passed.*/\\1/p' .tmp/tfx1-e2e-gate.log | tail -n 1)\" -ge \"$min\" && ! grep -Eq '^ *[0-9]+ (failed|flaky|skipped|did not run)' .tmp/tfx1-e2e-gate.log",
+     "timeout_s": 3000
+    }
+   ],
+   "protect": [
+    "playwright.config.ts",
+    "vitest.config.ts",
+    "package.json",
+    "pnpm-lock.yaml",
+    "tools/e2e-gate-allow.json",
+    "tools/checks",
+    "tools/e2e",
+    "packages/db/migrations",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/server/test/contract",
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/records/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts",
+    "tools/contract-baseline.json",
+    "tools/contract-frozen.json",
+    "tools/contract-pending.json",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/README.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/FINDINGS.md",
+    ".github",
+    "e2e",
+    "packages",
+    "apps",
+    "templates",
+    "tools",
+    "docs/acceptance",
+    "docs/BUILD_REPORT.md",
+    "docs/ARCHITECTURE.md",
+    "docs/HOWTO.md",
+    "docs/RUNBOOK.md",
+    "docs/HUMAN_TODO.md"
+   ],
+   "review": null
+  },
+  {
+   "id": "TFX1S06",
+   "title": "Documents: the track's section in the build report and the waiting rules in e2e/README.md",
+   "milestone": "M2",
+   "kind": "docs",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "Added lines whose content comes from the reports of TFX1S01 to TFX1S05, with the code protected and each addition proved by a search and by the report check, so sonnet at medium without a review; it runs after the acceptance step, as the chain's rule for a track's last steps asks.",
+   "depends_on": [
+    "TFX1S05"
+   ],
+   "covers": [
+    "QFX1.1",
+    "QFX1.2",
+    "QFX1.3"
+   ],
+   "checks": [
+    "base=$(git log --reverse --format=%H --grep='^autobuild: plan for erp-final-TFX1' | head -1); base=${base:-HEAD}; git diff --numstat $base -- docs/BUILD_REPORT.md docs/ARCHITECTURE.md docs/HOWTO.md docs/RUNBOOK.md docs/KPI_LOG.md e2e/README.md | awk '$2 != 0 { bad = 1 } END { exit bad }'",
+    "test \"$(grep '^## ' docs/BUILD_REPORT.md | tail -n 1)\" = '## Final build, track TFX1' && for w in 'TFX1S05' 'blocks-board.spec.ts' 'builder-page.spec.ts' 'ping.test.ts' 'units.test.ts' 'isolation-probe.test.ts' 'leak.test.ts' 'cron.test.ts' 'kpi:jobs' '20 runs in a row' 'Not verified' 'Left to the chain session'; do awk '/^## Final build, track TFX1$/{s=1} s' docs/BUILD_REPORT.md | tr '\\n' ' ' | tr -s ' ' | grep -qF -e \"$w\" || { echo \"docs/BUILD_REPORT.md: missing $w\"; exit 1; }; done",
+    "base=$(git log --reverse --format=%H --grep='^autobuild: plan for erp-final-TFX1' | head -1); base=${base:-HEAD}; git diff -U0 $base -- e2e/README.md | grep -E '^\\+[^+]' | grep -q 'TFX1'",
+    "node tools/checks/report.mjs && node tools/checks/report.mjs --extras && node tools/checks/findings.mjs --report"
+   ],
+   "protect": [
+    "playwright.config.ts",
+    "vitest.config.ts",
+    "package.json",
+    "pnpm-lock.yaml",
+    "tools/e2e-gate-allow.json",
+    "tools/checks",
+    "tools/e2e",
+    "packages/db/migrations",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/server/test/contract",
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/records/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts",
+    "tools/contract-baseline.json",
+    "tools/contract-frozen.json",
+    "tools/contract-pending.json",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/README.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/FINDINGS.md",
+    ".github",
+    "e2e/blocks-board.spec.ts",
+    "e2e/builder-page.spec.ts",
+    "e2e/helpers.ts",
+    "packages",
+    "apps",
+    "templates",
+    "tools",
+    "docs/acceptance",
+    "docs/HUMAN_TODO.md"
+   ],
+   "review": null
+  }
+ ]
+}
