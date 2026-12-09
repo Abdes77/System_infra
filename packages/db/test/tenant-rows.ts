@@ -70,6 +70,38 @@ export const tenantRows: Record<string, TenantRowFactory> = {
     },
   }),
   config_state: (tenantId) => ({ row: { tenant_id: tenantId, published_version: 1 } }),
+  email_settings: (tenantId) => ({ row: { tenant_id: tenantId } }),
+  email_senders: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      local_part: 'info',
+      domain: 'mail.example.test',
+      display_name: 'Test sender',
+    },
+  }),
+  email_messages: (tenantId) => {
+    const id = newId();
+    return {
+      row: {
+        tenant_id: tenantId,
+        id,
+        idempotency_key: id,
+        kind: 'email.test',
+        audience: 'member',
+        recipient: 'person@example.test',
+        recipient_hash: 'a'.repeat(64),
+        status: 'sent',
+      },
+    };
+  },
+  email_suppressions: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      address_hash: newId().replaceAll('-', '') + newId().replaceAll('-', ''),
+      reason: 'manual',
+    },
+  }),
   staff_access: (tenantId) => ({
     row: {
       tenant_id: tenantId,

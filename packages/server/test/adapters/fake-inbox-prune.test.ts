@@ -34,10 +34,11 @@ describe('readFakeInbox', () => {
     const dir = await mkdtemp(join(tmpdir(), 'inbox-prune-'));
     process.env.FAKE_INBOX_DIR = dir;
     const to = `${newId()}@example.test`;
-    await sendEmail({ to, subject: 'old', html: 'old', text: 'old' });
+    await sendEmail({ to, subject: 'old', html: 'old', text: 'old', platform: true });
     await new Promise((r) => setTimeout(r, 5));
-    await sendEmail({ to, subject: 'new', html: 'new', text: 'new' });
-    const [oldest] = (await readdir(dir)).sort();
+    await sendEmail({ to, subject: 'new', html: 'new', text: 'new', platform: true });
+    // The messages only: the fake provider keeps its idempotency markers in `.keys` beside them.
+    const [oldest] = (await readdir(dir)).filter((n) => n.endsWith('.json')).sort();
     vanish.add(join(dir, oldest as string));
 
     const box = await readFakeInbox(to);

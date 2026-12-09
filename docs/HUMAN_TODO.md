@@ -332,6 +332,16 @@ explains each one in one line. Make each secret fresh, for example with
 5.6 (from T08AS15) Create TENANT_SECRETS_KEYS with pnpm secrets:key (prints k1:<base64>) and set it in the client API and worker projects only, never in the admin project. Keep a copy in the password manager: without it no connection secret can be read.
    - Confirm: saving a secret in Settings, Connections works; the admin project has no such variable.
 
+5.8 (from T09CS15, track T09C) **Tenant email variables.** In the client project set
+   `EMAIL_WEBHOOK_SECRET` from the webhook you create in Resend for
+   `https://app.<domain>/api/email/events` (events sent, delivered, delayed, bounced, complained).
+   Set `FALLBACK_EMAIL_DOMAIN` once the fallback domain is bought and verified in Resend,
+   `PLATFORM_NAME`, and `EMAIL_REGION=eu-west-1`. Without the webhook secret the Resend driver
+   refuses every event (401); without `FALLBACK_EMAIL_DOMAIN` a workspace without its own domain
+   sends from `EMAIL_FROM` with the name `"<workspace> via <PLATFORM_NAME>"`.
+   - Confirm: a test message from a workspace's Email page (Settings, Email) shows `delivered` in
+     its log after a minute.
+
 ## 6. First migration, seed and first deployment
 
 6.1 (from S085, Claude Code) **First migration**, before the first deploy, from a computer with this
@@ -505,6 +515,15 @@ Each needs an account from item 2. The commands run from a computer with the rep
 9.19 (from T13A) Switch `device.copy` on for tenant number one and check a warm start on a phone (open, close, open again).
    - Confirm: the second open shows the last screen at once, then refreshes it; signing out clears it.
 
+9.19 (from T09CS15, track T09C) **Live check of a sending domain.** Needs `RESEND_API_KEY`, a domain
+   you control (`LIVE_EMAIL_DOMAIN`) and an address that receives one message (`LIVE_EMAIL_TO`).
+   Run `pnpm test:live email-domain`: it adds the domain, prints the records to create, and after
+   you created them verifies it and sends one message from `check@<domain>` to `LIVE_EMAIL_TO`,
+   then removes the domain. It waits up to 10 minutes for the records. This is the proof decision
+   020 asks before tenants rely on their own domains. Skipped in the build because no account or
+   domain exists.
+   - Confirm: the command passes and the message arrives from `check@<domain>`.
+
 ## 10. CI workflow
 
 (from T01A) After a release that adds an online step, Claude Code runs `pnpm db:online` against
@@ -545,6 +564,15 @@ runs no online steps.
    handled: the test now checks `config.recordTypes` only (with a comment that page roots are
    kept as stored), and it passes. Nothing left to do.
    - Confirm: `pnpm test packages/config/test/integration` passes.
+
+11.2 (from T09CS15, track T09C) **Check the email provider's driver against Resend's documentation.**
+   Check `packages/server/src/adapters/email-provider.ts` against Resend's documentation: the
+   idempotency header, attachments, domains (create, verify, get, list, delete, region), and the
+   webhook signature. The build could not reach the documentation. `docs/DECISIONS.md` (T09CS03)
+   records the shapes and the signature scheme as confirmed against the published `resend` SDK
+   6.43.0 and `standardwebhooks` 1.4.2 (both MIT, read from the npm packages), not as kept from
+   memory; what that cannot show is the live service's own answers, which item 9.19 covers.
+   - Confirm: you compared the page and the file and wrote down any difference, or that there is none.
 
 ## 12. Before the first paying customer
 
@@ -639,3 +667,13 @@ runs no online steps.
      values decided and the three feature keys on or off as decided.
 
 - [x] (Resolved at the closing of track T02A, 8 December 2026: after main was merged, the acceptance suites pass with `pnpm accept:run --only`, the a11y scans and K3 pass, and T02AS21 was built; see autobuild/archive/T02A/reports/merge-main.md and T02AS21.md.) Autobuild could not build step T02AS20b "Acceptance: run and record": its builder reported BLOCKED again after a rescue. Form: the runner has no `--only` (`grep -c -e "--only" tools/accept/run.mjs` gives 0), so the commands were run themselves, in the brief's order. Logs are in `/home/user/System_infra/.tmp/acc/`. Postgres was started with `pg_ctlcluster 16 main start` (already running). Left out because they depend on it: T02AS21. Brief: autobuild/steps/T02AS20b.md. Its partial work is saved as autobuild/failed/T02AS20b.patch (apply with "git apply").
+
+12.T09C-1 (from T09CS15, track T09C) **Ask Resend about reputation (E2).** Ask Resend whether a tenant
+   domain's sending reputation is kept apart from the others on one account (`docs/OPEN_QUESTIONS.md`,
+   E2). If not, plan the switch of `EmailProvider` to Amazon SES. Check the account's request rate
+   limit and raise it before many tenants send.
+   - Confirm: you have Resend's answer in writing, and the rate limit is raised if needed.
+12.T09C-2 (from T09CS15, track T09C) **Resend's domain count.** Resend's Scale plan holds 1,000 domains,
+   then $20 a month per 100 more: watch the count on the staff Email page; after deleting tenants
+   run `pnpm email:orphans --remove` (`docs/RUNBOOK.md`, "Orphan domains at the email provider").
+   - Confirm: the count on the staff Email page is well under the plan's domains.

@@ -44,6 +44,7 @@ export async function ensureStandardPlan(): Promise<void> {
         k !== 'ai.chat' &&
         k !== 'domains.custom' &&
         k !== 'records.search' &&
+        k !== 'email.domains' &&
         k !== 'builder.role_preview' &&
         k !== 'builder.role_apps' &&
         k !== 'builder.theme' &&

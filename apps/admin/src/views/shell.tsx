@@ -1,4 +1,4 @@
-// The authenticated layout of the admin app: the sidebar (Tenants, Templates, Upgrades, Connectors,
+// The authenticated layout of the admin app: the sidebar (Tenants, Templates, Upgrades, Email, Connectors,
 // Operations for roles that hold `jobs.read`, Service credits for roles that hold `credits.read`, and
 // Staff for staff holding `staff.manage`), the user menu with sign-out, and the content area. Staff
 // roles are rows that staff edit, so a role may hold neither `jobs.read` nor `credits.read`.
@@ -41,6 +41,7 @@ export function StaffShell() {
               href: '/upgrades',
               active: section('/upgrades'),
             },
+            { key: 'email', label: t('email.nav'), href: '/email', active: section('/email') },
             {
               key: 'connectors',
               label: t('connectors'),

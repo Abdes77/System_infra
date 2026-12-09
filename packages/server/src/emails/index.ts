@@ -1,7 +1,12 @@
 // The product's emails: React Email templates whose texts come from emailText().
 import { createElement, type ReactElement } from 'react';
 import { render, toPlainText } from 'react-email';
-import type { EmailMessage } from '../adapters/email.ts';
+import type { EmailContent } from '../adapters/email.ts';
+import {
+  DomainFailedEmail,
+  type DomainFailedEmailProps,
+  domainFailedSubject,
+} from './domain-failed.tsx';
 import {
   DomainNoticeEmail,
   type DomainNoticeEmailProps,
@@ -9,30 +14,39 @@ import {
   domainNoticeSubject,
 } from './domain-notice.tsx';
 import { InvitationEmail, type InvitationEmailProps, invitationSubject } from './invitation.tsx';
+import {
+  SendingPausedEmail,
+  type SendingPausedEmailProps,
+  sendingPausedSubject,
+} from './sending-paused.tsx';
 import { SignInCodeEmail, type SignInCodeEmailProps, signInCodeSubject } from './sign-in-code.tsx';
 import {
   StaffAccessEmail,
   type StaffAccessEmailProps,
   staffAccessSubject,
 } from './staff-access.tsx';
+import { TestEmail, type TestEmailProps, testSubject } from './test-message.tsx';
 
 export { serviceCreditText } from './service-credit.tsx';
 export { emailText } from './text.ts';
 export type {
+  DomainFailedEmailProps,
   DomainNoticeEmailProps,
   DomainNoticeKind,
   InvitationEmailProps,
+  SendingPausedEmailProps,
   SignInCodeEmailProps,
   StaffAccessEmailProps,
+  TestEmailProps,
 };
 
-async function message(to: string, subject: string, element: ReactElement) {
+async function message(to: string, subject: string, element: ReactElement): Promise<EmailContent> {
   const html = await render(element);
   return { to, subject, html, text: toPlainText(html) };
 }
 
 /** The sign-in code email, ready for `sendEmail`. */
-export function signInCodeMessage(to: string, props: SignInCodeEmailProps): Promise<EmailMessage> {
+export function signInCodeMessage(to: string, props: SignInCodeEmailProps): Promise<EmailContent> {
   return message(
     to,
     signInCodeSubject(props.code, props.lang),
@@ -41,7 +55,7 @@ export function signInCodeMessage(to: string, props: SignInCodeEmailProps): Prom
 }
 
 /** The invitation email, ready for `sendEmail`. */
-export function invitationMessage(to: string, props: InvitationEmailProps): Promise<EmailMessage> {
+export function invitationMessage(to: string, props: InvitationEmailProps): Promise<EmailContent> {
   return message(
     to,
     invitationSubject(props.inviter, props.organization, props.lang),
@@ -49,11 +63,40 @@ export function invitationMessage(to: string, props: InvitationEmailProps): Prom
   );
 }
 
+/** The alert that a tenant's mail to outside addresses was paused, ready for `sendEmail`. */
+export function sendingPausedMessage(
+  to: string,
+  props: SendingPausedEmailProps,
+): Promise<EmailContent> {
+  return message(
+    to,
+    sendingPausedSubject(props.tenant, props.lang),
+    createElement(SendingPausedEmail, props),
+  );
+}
+
+/** The alert that a verified sending domain failed its daily re-check, ready for `sendEmail`. */
+export function domainFailedMessage(
+  to: string,
+  props: DomainFailedEmailProps,
+): Promise<EmailContent> {
+  return message(
+    to,
+    domainFailedSubject(props.domain, props.lang),
+    createElement(DomainFailedEmail, props),
+  );
+}
+
+/** The test message of the email settings, ready for `sendEmail`. */
+export function testMessage(to: string, props: TestEmailProps): Promise<EmailContent> {
+  return message(to, testSubject(props.tenant, props.lang), createElement(TestEmail, props));
+}
+
 /** The staff-access email (a staff member signed in as a user), ready for `sendEmail`. */
 export function staffAccessMessage(
   to: string,
   props: StaffAccessEmailProps,
-): Promise<EmailMessage> {
+): Promise<EmailContent> {
   return message(to, staffAccessSubject(props), createElement(StaffAccessEmail, props));
 }
 
@@ -61,6 +104,6 @@ export function staffAccessMessage(
 export function domainNoticeMessage(
   to: string,
   props: DomainNoticeEmailProps,
-): Promise<EmailMessage> {
+): Promise<EmailContent> {
   return message(to, domainNoticeSubject(props), createElement(DomainNoticeEmail, props));
 }

@@ -3,6 +3,7 @@
 import { FEATURE_KEYS } from '@erp/config';
 import { createTestTenant, withConn } from '@erp/db/testing';
 import { readFakeInbox } from './adapters/email.ts';
+import { type ProviderEventStatus, signFakeEvent } from './adapters/email-provider.ts';
 import { type AppDeps, createApp } from './app.ts';
 import {
   AUTH_BASE_PATH,
@@ -13,6 +14,7 @@ import {
   provisionOrganization,
 } from './auth/index.ts';
 import { instanceOf } from './auth/instance.ts';
+import { EMAIL_EVENTS_PATH } from './routes/email-events.ts';
 
 export interface SeedTenantInput {
   /** Unique per call. */
@@ -55,6 +57,7 @@ export interface TestApp {
 }
 
 /** The staff feature `admin.core` and the tenant entitlement `staff` belong to no test plan. */
+// `email.domains` is left out like `domains.custom`: a test switches it on through an override.
 // A test plan is small on purpose: the product's plan `standard` has the six extras (`editor.visual`, `records.csv`, `records.pdf`, `ai.chat`, `domains.custom`, `records.search`), a helper plan does not; nor does it have `org.units`, which no plan has.
 // A feature added later starts off, so a test plan does not have it (`calendar.view`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `connectors.*`, `device.copy`).
 const TENANT_FEATURES = FEATURE_KEYS.filter(
@@ -66,6 +69,7 @@ const TENANT_FEATURES = FEATURE_KEYS.filter(
     key !== 'ai.chat' &&
     key !== 'domains.custom' &&
     key !== 'records.search' &&
+    key !== 'email.domains' &&
     key !== 'builder.role_preview' &&
     key !== 'builder.role_apps' &&
     key !== 'builder.theme' &&
@@ -208,4 +212,65 @@ export function testApp(deps?: AppDeps): TestApp {
       };
     },
   };
+}
+
+/** Resend's event type of each delivery status (`email-provider.ts`, `parseEvent`). */
+const EVENT_TYPE: Readonly<Record<ProviderEventStatus, string>> = {
+  sent: 'email.sent',
+  delayed: 'email.delivery_delayed',
+  delivered: 'email.delivered',
+  bounced: 'email.bounced',
+  complained: 'email.complained',
+};
+
+export interface FakeEmailEventOptions {
+  /** The app posted to; default one `testApp()` with every route. */
+  app?: TestApp;
+  /** Signs with this `whsec_` secret instead of the fake's (EMAIL_WEBHOOK_SECRET, else the public one). */
+  secret?: string;
+  /** Signs with a timestamp this many seconds in the past. */
+  ageSeconds?: number;
+  /** Posts a body that differs from the signed one by a trailing space (still the same event). */
+  changeBody?: boolean;
+  /** Posts without the three signature headers. */
+  unsigned?: boolean;
+  /** The event type instead of the status's (an unknown type, say). */
+  type?: string;
+}
+
+let eventApp: TestApp | undefined;
+
+/**
+ * Posts the provider's delivery event of `status` for the message `providerId` to
+ * `POST /api/email/events` of a test app, signed like the fake provider signs (T09CS03's
+ * `signFakeEvent`). The options make it a forgery: another secret, an old timestamp, a changed
+ * body, no signature.
+ */
+export async function postFakeEmailEvent(
+  status: ProviderEventStatus,
+  providerId: string,
+  options: FakeEmailEventOptions = {},
+): Promise<Response> {
+  const at = new Date();
+  const body = JSON.stringify({
+    type: options.type ?? EVENT_TYPE[status],
+    created_at: at.toISOString(),
+    data: { email_id: providerId, created_at: at.toISOString() },
+  });
+  const nowSeconds = Math.floor(at.getTime() / 1000) - (options.ageSeconds ?? 0);
+  const signature = options.unsigned
+    ? {}
+    : options.secret === undefined
+      ? signFakeEvent(body, undefined, nowSeconds)
+      : signFakeEvent(body, options.secret, nowSeconds);
+  const posted = options.changeBody ? `${body} ` : body;
+  if (!options.app && !eventApp) eventApp = testApp();
+  const app = options.app ?? (eventApp as TestApp);
+  return app.fetch(
+    new Request(`https://app.${process.env.APP_DOMAIN ?? 'erp.test'}${EMAIL_EVENTS_PATH}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...signature },
+      body: posted,
+    }),
+  );
 }

@@ -68,7 +68,7 @@ describe('the sign-in code email', () => {
     expect(options).toBeUndefined();
     const inbox = await email.readFakeInbox(to);
     expect(inbox).toHaveLength(1);
-    expect(inbox[0]?.tenantId).toBeUndefined();
+    expect(inbox[0]?.tenantId).toBeNull();
   });
 });
 

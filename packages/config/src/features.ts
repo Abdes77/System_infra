@@ -98,6 +98,11 @@ export const FEATURES = [
     description:
       'Org units (branches, departments, teams) and groups of members, with their settings pages; off unless granted',
   },
+  {
+    key: 'email.domains',
+    description:
+      "Email from the workspace's own domain: sending domains, senders, email settings, the email log and suppressions; off unless granted",
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

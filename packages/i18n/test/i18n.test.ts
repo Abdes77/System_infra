@@ -30,6 +30,7 @@ describe('catalogs', () => {
       'connectors',
       'calendar',
       'formula',
+      'email',
       'device',
     ]);
   });

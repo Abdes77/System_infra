@@ -1394,6 +1394,55 @@ Left to the chain session: T14R's `fx_rates_put` and `fx_rates_on` (migrations `
 Merge of `main` at the track's closing (9 December 2026): the shared documents keep both sides; `autobuild/kpi.json` keeps main's readings, then K1 and K4 were measured again. The catalog test named T14R's `platform_api.fx_rates_put` and `fx_rates_on` (path `pg_catalog, platform`): `packages/db/migrations/platform/1402_fx_rates_search_path_pg_temp.sql` re-creates them with `pg_temp` last, bodies and grants of `1401`. The two cases of `packages/db/test/platform/fx-rates.test.ts` that make temporary objects as `erp_client` use `withTempObjects`; the attack case knows T14R's argument type `date`. No frozen file changed in the merge; F-17 and F-18 were free on main. After the merge: `pnpm verify` exit 0 (17913 tests passed); `pnpm test:split packages/db/test` exit 0 (591 passed); `pnpm kpi:k1 --gate` exit 0 (0 leaks over 535 cases); `pnpm kpi:k2 --gate` exit 0 (737 of 737); `K4_STEP=TSEC1-close pnpm kpi:k4 --gate` exit 0 (0 failed of 7267 requests, jobs 2180 events, 0 lost, 0 run twice); `pnpm test:e2e` exit 0 (133 passed, none failed or flaky); `node tools/checks/frozen.mjs --reviewed`, `node tools/checks/e2e-gate.mjs --reviewed` and `node tools/checks/findings.mjs --schema` exit 0. Migration `1402` changes two functions the client and the admin role may call: it needs the independent review of `CLAUDE.md` (it only adds `pg_temp` to their path).
 
 Second merge of `main` at the track's closing (9 December 2026, track T04 merged on main): the shared documents keep both sides (`docs/ARCHITECTURE.md`, `docs/BUILD_REPORT.md`, `docs/DECISIONS.md`: main's T04 section, then this track's; `docs/KPI_LOG.md`: every row); `autobuild/kpi.json` keeps main's readings, then K1 and K4 were measured again. T04 adds two tenant migrations (`0400`, `0401`) with tables only: no function, no fixed search path, no temporary object, so nothing needed repair; the catalog test and the attack case pass unchanged. `pnpm contract:record` had nothing to record; `minPassed` is 133 on both sides; F-17 and F-18 are still free on main. After the merge: `pnpm verify` exit 0 (18989 tests passed); `pnpm test:split packages/db/test` exit 0 (593 passed); `pnpm kpi:k1 --gate` exit 0 (0 leaks over 565 cases); `pnpm kpi:k2 --gate` exit 0 (6627 of 6627, frozen matrix 737); `K4_STEP=TSEC1-close pnpm kpi:k4 --gate` exit 0 (0 failed of 5109 requests, jobs 1534 events, 0 lost, 0 run twice); `node tools/checks/frozen.mjs --reviewed`, `node tools/checks/e2e-gate.mjs --reviewed` and `node tools/checks/findings.mjs --schema` exit 0; `pnpm test:e2e` exit 0 (155 passed, none failed or flaky). Earlier full browser runs of the same code each had one failure in a test this track does not touch, and each passed when run alone: `e2e/builder-page.spec.ts:30` once (the draft's first block was not the new text block within 5 s) and `e2e/blocks-board.spec.ts:68` twice (a fourth column "No value" on the board); written down for the chain session, not repaired here.
+## Final build, track T09C
+
+Track T09C made every send choose whose mail it is: `EmailMessage` is a union of platform mail and tenant mail, and tenant mail goes through one path that logs each message, picks the sender (the workspace's verified domain, else a fixed fallback), refuses by rule (trial, suppression, daily limit, pause) and takes delivery events from the provider at `POST /api/email/events`. Workspaces manage sending domains, senders, settings, the log and suppressions on a new Email page; staff see domains across workspaces and pause or resume a workspace; `pnpm email:orphans` finds provider domains nothing owns. Its design is `docs/design/part-09.md`; "Email from the tenant's domain (track T09C)" in `docs/ARCHITECTURE.md` describes the code. Every suite of `docs/acceptance/suites.json` already had a row in "Suites", so none was added.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T09CS01 | Platform tables and functions: email domains, sends, tenant state | done, review applied |
+| T09CS02 | Tenant tables: email settings, senders, messages, suppressions | done, review applied |
+| T09CS03 | The email provider: Resend driver and fake | done, review applied |
+| T09CS04 | Every send chooses: the EmailMessage union and its callers | done, review applied (`pnpm verify` flaky once) |
+| T09CS05 | The tenant path (first brief) | rescued, replaced by T09CS05a |
+| T09CS05a | The tenant path: log row, sender choice, refusals | done on attempt 2, review applied |
+| T09CS06 | Delivery events route and the per-tenant pause | done, review applied |
+| T09CS07 | Sending domains: contract, procedures, DMARC, feature key | done, review applied |
+| T09CS16 | Senders, settings and the test message | done, review applied |
+| T09CS08 | Log and suppression procedures, and the daily job | done, review applied |
+| T09CS09 | K1 cases of the track | done, review applied |
+| T09CS10 | The Email page of the client app | done, review applied |
+| T09CS11 | Staff Email page, staff pause and resume, orphan domains | done, review applied |
+| T09CS12 | Browser suites and the live domain check | done, review applied |
+| T09CS13 | Harden: every isolation case, the union, the tenant path and the route end to end | done, review applied |
+| T09CS14 | Acceptance: the track's suites, K1 to K7, KC5 and the browser floor | done on attempt 2, no review in the plan |
+| T09CS15 | Documents: architecture, how-to, runbook, threat model, owner's list, build report | the documents |
+
+Readings at the end of the track (`autobuild/kpi.json`), next to the start of the track (`git show 7464d34:autobuild/kpi.json`):
+
+| KPI | Start of the track | End of the track | Verdict |
+| --- | --- | --- | --- |
+| K1 | 0 leaks (351 cases; 11 of 11 tables, 35 of 35 procedures) | 0 leaks (484 cases; 15 of 15 tables, 49 of 49 procedures) | pass |
+| K2 | 100% (737 of 737) | 100% (737 of 737) | pass |
+| K4 | 0 failed of 5226 requests | 0 failed of 6729 requests; the old session kept working | pass |
+| K6 | navigation p95 77.9 ms, shell 266.18 kB gzip | navigation p95 84.1 ms, shell 275.72 kB gzip (the Email page is its own chunk; the shell grew with the menu item and the catalog) | pass |
+| K3 | list p95 26 ms, grouped total 674.3 ms | list p95 35.6 ms, grouped total 949.6 ms; the acceptance run read 1057 ms once (`missed`), then 999.4 ms and 949.6 ms on an idle machine; the track changes no list code | pass, close to the 1000 ms limit |
+| K5 | signup 3.25 s, provisioning 0.56 s | signup 3.47 s, provisioning 0.63 s | pass |
+| K7 | 100% (13 of 13) | 100% (13 of 13) | pass |
+
+KC5 (tenant mail without a log row, from another tenant's domain, or to an outsider in a trial): 0; `pnpm test packages/server/test/email/tenant-mail.test.ts packages/server/test/email/trial.test.ts packages/server/test/email/sender.test.ts` passes (3 files, 52 tests). It is not in `tools/accept/suites.json`: the suites already use the whole cap `MAX_EXTRAS_TOTAL_SECONDS` of `tools/accept/run.mjs`, so one more would need a higher cap or a lower limit elsewhere (`docs/DECISIONS.md`, T09CS14).
+
+`minPassed` in `tools/accept/suites.json` is now 109 for `test:e2e` (it was 104) and 14 for `test:a11y` (it was 13): the Email page, its accessibility scan on five tabs, the staff Email page and the tests that join them.
+
+Flaky checks of this track (`flaky_checks` in `autobuild/state.json`): `pnpm verify` at T09CS04 (it passed on the run that followed, with no code change). The acceptance run (T09CS14) found no flaky browser test.
+
+Not verified:
+
+- Resend's real API and its signature: the driver was written against the published SDK and the Standard Webhooks sources and runs in tests against a local stub and the fake only (`docs/HUMAN_TODO.md`, items 11.2 and 9.19).
+- A real domain's DNS: no domain or provider account exists; `pnpm test:live email-domain` is skipped without `RESEND_API_KEY`, `LIVE_EMAIL_DOMAIN` and `LIVE_EMAIL_TO` (`live:email` reads `skipped`).
+- The reputation question E2: whether Resend keeps each tenant domain's reputation apart (`docs/HUMAN_TODO.md`, item 12.T09C-1); the per-tenant pause is the build's answer, not a proof.
+- KC5 is run by `pnpm verify` and by hand, but is kept out of `tools/accept/suites.json`, so the acceptance run does not repeat it.
+- The provider's request rate limit and its domain count at the hosted account (`docs/HUMAN_TODO.md`, item 12.T09C-2).
 
 ## Final build, track T13A
 

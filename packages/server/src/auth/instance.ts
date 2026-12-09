@@ -224,6 +224,7 @@ function build(deps: AuthDeps) {
     (async ({ email, code, tenantId }: { email: string; code: string; tenantId: string | null }) =>
       sendEmail({
         ...(await signInCodeMessage(email, { code, minutes: CODE_SECONDS / 60 })),
+        platform: true,
         // Counted as `emails_sent` of the host's tenant; none on app.<domain>.
         ...(tenantId ? { tenantId } : {}),
       }));
