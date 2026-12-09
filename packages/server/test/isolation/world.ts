@@ -417,7 +417,12 @@ export async function refresh(t: Tenant): Promise<void> {
     await c.query('commit');
     return rows;
   });
-  t.ids.recordVersion = Number(row?.version ?? 1);
+  // The record exists from the build on (removal is soft): no row means the table of the run's
+  // layout is not the tenant's, and a version guessed from nothing would prove nothing.
+  if (!row) {
+    throw new Error(`refresh: ${testRecordTable()} holds no row ${t.ids.recordId} of tenant A`);
+  }
+  t.ids.recordVersion = Number(row.version);
   const unit = (await listOrgUnits(t.db)).find((u) => u.id === t.ids.orgUnitId);
   const group = (await listGroups(t.db)).find((g) => g.id === t.ids.groupId);
   t.ids.orgUnitVersion = unit?.version ?? 1;

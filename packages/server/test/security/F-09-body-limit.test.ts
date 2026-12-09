@@ -5,7 +5,7 @@ import { withConn } from '@erp/db/testing';
 import { testRecordTable } from '@erp/records/testing';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { testApp } from '../../src/testing.ts';
-import { crmWorkspace, DEAL, NAME, type Workspace } from '../procedures/support.ts';
+import { crmWorkspace, DEAL, NAME, STAGE, type Workspace } from '../procedures/support.ts';
 
 const LIMIT = 2 * 1024 * 1024;
 let ws: Workspace;
@@ -44,6 +44,20 @@ function jsonOfSize(size: number, wrap: (text: string) => unknown): string {
 const create = (text: string) => ({ json: { typeId: DEAL, values: { [NAME]: text } } });
 
 describe('F-09: request bodies are limited to 2 MB', () => {
+  it('the record count reads the table the store writes (else an unchanged count proves nothing)', async () => {
+    const before = await records();
+    const res = await app.fetch(
+      post(
+        '/api/rpc/records/create',
+        JSON.stringify({
+          json: { typeId: DEAL, values: { [NAME]: 'F-09 deal', [STAGE]: 'lead' } },
+        }),
+      ),
+    );
+    expect(res.status).toBe(200);
+    expect(await records()).toBe((before ?? 0) + 1);
+  });
+
   it('F-09: 2 MB plus one byte to records/create and to sign-in answers 413 and no handler runs', async () => {
     const before = await records();
     const big = jsonOfSize(LIMIT + 1, create);

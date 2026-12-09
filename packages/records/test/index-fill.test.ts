@@ -203,6 +203,8 @@ describe('the fill on json storage', () => {
          from ${testRecordTable()} where type_id = $1::uuid`,
       [base.id],
     );
+    // Every seeded record is in the table read: an empty read would make every record live.
+    expect(rows).toHaveLength(ids.length);
     for (const r of rows) {
       if (r.deleted) dead.add(r.id);
       else if (r.n === null) valueless.add(r.id);

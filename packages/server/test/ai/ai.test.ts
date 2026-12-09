@@ -274,6 +274,8 @@ describe('record text is data', () => {
       await c.query('rollback');
       return rows[0];
     });
+    // The deal above is in the table read: an equal count of an empty table would prove nothing.
+    expect(before?.records).toBeGreaterThan(0);
     const res = await okAsk(ws.members.viewer, 'Summarize the deals');
     expect(res.stopped).toBe('done');
     const results = lastResults();

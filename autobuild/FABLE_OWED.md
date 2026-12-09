@@ -5,3 +5,4 @@ Owner rule of 9 December 2026 (autobuild/CHAIN.md, "Fable reviews wait for the o
 | Step | What Fable was to do | Commits | Done |
 | --- | --- | --- | --- |
 | T02BS03 | Independent review (isolation: the store seam decides which tenant table a statement reaches; also touches permissions/src/server/org.ts) | 929f09d..030fff2 | open |
+| T02BS04 | Independent review (isolation tests converted to split; frozen tenancy.md and contract support.ts changed) | b09dbe9..87cb040 | open |
