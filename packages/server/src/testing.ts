@@ -72,10 +72,18 @@ const TENANT_FEATURES = FEATURE_KEYS.filter(
     key !== 'org.units',
 );
 
-/** The plan, created with every current tenant feature key when it is missing. */
+/**
+ * The plan, created with every current tenant feature key when it is missing. A plan row with no
+ * feature at all counts as missing too: on a fresh database another test file may have inserted
+ * the bare row first (`insert into platform.plans ... on conflict do nothing`), and a tenant on it
+ * would have no feature (every procedure 404). A plan with features of its own keeps them.
+ */
 async function ensurePlan(plan: string): Promise<void> {
   await withConn('migrator', 'platform', async (c) => {
-    const [found] = await c.query('select 1 from platform.plans where key = $1', [plan]);
+    const [found] = await c.query(
+      'select 1 from platform.plan_features where plan_key = $1 limit 1',
+      [plan],
+    );
     if (found) return;
     await c.query('begin');
     try {
