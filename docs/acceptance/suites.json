@@ -559,5 +559,14 @@
     "seconds": 8.7,
     "at": "2026-12-09T03:33:52.352Z",
     "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/server/test/billing-stage/matrix.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  19 passed (19)\n   Start at  03:33:44\n   Duration  7.98s (tests 79%, import 17%, transform 5%)"
+  },
+  {
+    "id": "kpi:device",
+    "command": "pnpm kpi:device --gate",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 130.3,
+    "at": "2026-12-09T10:44:42.994Z",
+    "tail": "[WebServer] transforming...\n[WebServer] ✓ 2 modules transformed.\n[WebServer] rendering chunks...\n[WebServer] computing gzip size...\n[WebServer] apps/client/dist/sw.mjs  1.16 kB │ gzip: 0.63 kB\n[WebServer] \n[WebServer] ✓ built in 33ms\n[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n[WebServer]   - import \"./tailwind\" without a file extension (vite.config.ts:7:26). Add the file extension\n[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[WebServer] client app (production build) listening on 3000\n\nRunning 1 test using 1 worker\n\n[WebServer] dev:stack ready (e2e): http://acme.ws.localhost:3000  admin http://localhost:3001\nKI1_RESULT {\"rows\":50,\"cold\":{\"runs\":15,\"medianMs\":661.7,\"p95Ms\":731.9,\"maxMs\":731.9},\"warm\":{\"runs\":15,\"medianMs\":329.2,\"p95Ms\":385,\"maxMs\":385}}\n  ✓  1 [chromium] › e2e/perf/warm-start.spec.ts:108:1 › warm start of a list page of 50 rows: warm and cold runs (1.1m)\n\n  1 passed (1.7m)\nkpi:device: KI1 target met; warm p95 385 ms, warm median 329.2 ms, cold median 661.7 ms, warm/cold median 0.5 (at most 0.6); cold p95 731.9 ms; 15 warm and 15 cold runs, 50 rows, production build (e2e/perf/warm-start.spec.ts)"
   }
 ]

@@ -509,3 +509,21 @@ export const jobsDone = tenantSchema.table(
   },
   (t) => [primaryKey({ columns: [t.tenantId, t.outboxId, t.job] })],
 );
+
+/**
+ * The tenant's own switch for the device copy (docs/design/part-13.md §2.8): `device` or
+ * `memory`; no row means `device`. `updatedBy` is null for the system.
+ */
+export const deviceSettings = tenantSchema.table(
+  'device_settings',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    mode: text('mode').notNull().default('device'),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId] }),
+    check('device_settings_mode_check', sql`${t.mode} in ('device', 'memory')`),
+  ],
+);

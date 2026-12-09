@@ -2356,5 +2356,22 @@
       "forbidden": "You are not allowed to do that.",
       "generic": "The change was not saved. Try again."
     }
+  },
+  "device": {
+    "menu": "Data on devices",
+    "title": "Data on devices",
+    "intro": "Choose whether the browsers of this workspace keep anything between visits.",
+    "loading": "Loading the setting…",
+    "loadFailed": "The setting could not be loaded. Try again.",
+    "choices": "What this workspace's devices keep",
+    "copy": "Keep a copy for a fast start",
+    "copyHelp": "Each browser keeps a sealed copy of what its user has seen, so the next visit shows the last screen at once. The copy opens only after the server has confirmed the session, and it is removed when the user signs out or loses access.",
+    "nothing": "Keep nothing on devices",
+    "nothingHelp": "Nothing is kept in the browsers of this workspace between visits. Use this for shared or high-security machines. Copies already kept are removed.",
+    "save": "Save",
+    "saving": "Saving…",
+    "savedCopy": "Saved. This workspace's devices keep a copy for a fast start.",
+    "savedNothing": "Saved. This workspace's devices keep nothing, and the copy in this browser was removed.",
+    "saveFailed": "The setting could not be saved. Try again."
   }
 }
