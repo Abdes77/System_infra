@@ -2,10 +2,10 @@
 // month, week and agenda views and with the "Move to…" dialog open, each in the default language
 // and in the right-to-left test language. See e2e/a11y/scan.ts.
 import { expect, test } from '@playwright/test';
-import { call, signIn, unique } from '../helpers';
+import { call, signIn, tenantHost, unique } from '../helpers';
 import { scanBoth } from './scan';
 
-const GALLERY = 'gallery.localhost:3000';
+const GALLERY = tenantHost('gallery');
 const ZONE = 'Asia/Tokyo';
 const DAY_MS = 86_400_000;
 

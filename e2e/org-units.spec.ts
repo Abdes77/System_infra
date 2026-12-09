@@ -3,10 +3,10 @@
 // archives one. The workspace is moved to a plan of its own with `withPlan`.
 import { expect, type Page, test } from '@playwright/test';
 import { scan } from './a11y/scan';
-import { call, signIn, unique } from './helpers';
+import { call, signIn, tenantHost, unique } from './helpers';
 import { withPlan } from './plan';
 
-const GLOBEX = 'globex.localhost:3000';
+const GLOBEX = tenantHost('globex');
 
 const row = (page: Page, name: string) => page.locator(`[data-unit="${name}"]`);
 
