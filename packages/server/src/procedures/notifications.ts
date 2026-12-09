@@ -4,8 +4,22 @@
 // another tenant, changes and returns nothing. Titles are built for the caller when the list is
 // read, through the caller's record store (`renderMany`); a record the caller may not read gives
 // a neutral title and null `typeId`, `recordId` and `link`.
-import { commitChange, type SqlRunner, type TenantDb, ValidationError } from '@erp/db';
+//
+// `test` is capped per user (T07AS14): it makes the platform send the caller an email and a push,
+// so a member may ask for at most `TEST_NOTIFICATIONS_PER_HOUR` an hour, counted with the
+// sign-in library's request counter before anything is written. `markRead` with `all` names no
+// ids in its event (`{ all, read, count }`), so one call over 10,000 rows writes no list of
+// 10,000 ids into one outbox payload; with `ids` (at most 100) the event lists the changed ids.
+import {
+  authDb,
+  commitChange,
+  type Json,
+  type SqlRunner,
+  type TenantDb,
+  ValidationError,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
+import { countRequest } from '../auth/rate-limit.ts';
 import { tenantContext } from '../middleware/context.ts';
 import { type EmailChannel, getKind, notificationKinds } from '../notifications/kinds.ts';
 import { commitNotify } from '../notifications/notify.ts';
@@ -35,6 +49,27 @@ type Tx = SqlRunner & { readonly tenantId: string };
 const NOTIFICATIONS_LIMIT_DEFAULT = 25;
 /** The unread count stops here (the contract's `NOTIFICATIONS_UNREAD_MAX`). */
 const NOTIFICATIONS_UNREAD_MAX = 100;
+
+/** The most `notifications.test` calls of one user in `TEST_WINDOW_SECONDS`. */
+export const TEST_NOTIFICATIONS_PER_HOUR = 5;
+const TEST_WINDOW_SECONDS = 3600;
+
+/**
+ * Counts one `notifications.test` call of `userId` in `tenantId`; false when the user has used
+ * up the hour's calls (the counter of `auth/rate-limit.ts`, as `countDaily` of `ai.ts` uses it).
+ */
+export async function countTestCall(tenantId: string, userId: string): Promise<boolean> {
+  const decision = await countRequest(
+    authDb(),
+    'auth',
+    `notifications-test:${tenantId}:${userId}`,
+    {
+      window: TEST_WINDOW_SECONDS,
+      max: TEST_NOTIFICATIONS_PER_HOUR,
+    },
+  );
+  return decision.allowed;
+}
 
 /** The uuids among `ids`, lower case, each once; any other text matches no row. */
 const uuidsOf = (ids: readonly string[]): string[] => [
@@ -301,7 +336,11 @@ export const notifications = {
           return rows.map((r) => r.id);
         },
         audit: (r) => ({ count: r.length }),
-        events: (r) => [{ topic: 'notification.read', payload: { ids: r } }],
+        // With `all` the changed rows can be many thousands: the event counts them, names none.
+        events: (r) => {
+          const payload: Json = all ? { all: true, read: input.read, count: r.length } : { ids: r };
+          return [{ topic: 'notification.read', payload }];
+        },
       });
       return { changed: changedIds.length };
     }),
@@ -338,6 +377,10 @@ export const notifications = {
   test: impl.notifications.test.handler(({ context, errors }) =>
     mapped(errors, async () => {
       const t = tenantContext(context);
+      // Counted before anything is written: over the cap nothing is created and nothing is sent.
+      if (!(await countTestCall(t.tenant.id, t.user.id))) {
+        throw new ValidationError([{ path: 'test', code: 'rate_limit' }]);
+      }
       // For the caller only, as the system: the actor is never notified.
       await commitNotify(
         t.db,

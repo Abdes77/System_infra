@@ -16,31 +16,38 @@
 // member cannot remove another member's device; an endpoint the server may not call (`http:`, a
 // host off `PUSH_HOSTS`, a host resolving to a private address) is refused and stores nothing; a
 // support session cannot register a device for the user it is looking at.
+// Hardening (T07AS14): case 1 also calls `people.list` with A's ids and every procedure with A's
+// session on B's host; case 2 also reads A2's `me.get` count; case 9 runs `notifications.deliver`,
+// `notifications.digest` and `notifications.cleanup` for A with B's notification ids in their
+// payloads, directly and through the runner: nothing of B is read, sent or changed.
 import './faults.ts';
 import { createHash } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { applyDraftOps, getDraft, listVersions, publish } from '@erp/config/server';
-import { commitChange } from '@erp/db';
+import { commitChange, type Json } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import type { JobContext } from '@erp/jobs';
+import { enqueueJob, type JobContext } from '@erp/jobs';
 import { closeJobsHarness, runJobsUntilIdle } from '@erp/jobs/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFakeInbox } from '../../src/adapters/email.ts';
-import { setPushLookup } from '../../src/adapters/push.ts';
+import { readFakePushes, setPushLookup } from '../../src/adapters/push.ts';
 import { createSupportSession } from '../../src/auth/index.ts';
+import { isMember, listTenantMembers, tenantMember } from '../../src/auth/members.ts';
 import { registerServerJobs } from '../../src/index.ts';
+import { cleanupRun } from '../../src/jobs/notifications-cleanup.ts';
+import { deliverNotification } from '../../src/jobs/notifications-deliver.ts';
 import { digestRun } from '../../src/jobs/notifications-digest.ts';
 import { defineNotificationKind } from '../../src/notifications/kinds.ts';
 import { commitNotify, NOTIFICATIONS_DELIVER_JOB } from '../../src/notifications/notify.ts';
-import { clearPeopleCache } from '../../src/notifications/people.ts';
+import { clearPeopleCache, listPeople } from '../../src/notifications/people.ts';
 import { recipientAccess } from '../../src/notifications/recipient.ts';
-import { signInAs, type TestSession, testApp } from '../../src/testing.ts';
+import { seedTenant, signInAs, type TestSession, testApp } from '../../src/testing.ts';
 import { type Answer, callAs, REFUSED } from './api.ts';
-import { changed, createWorld, fingerprint, leaksOf, type World } from './world.ts';
+import { changed, createWorld, fingerprint, leaksOf, PLAN, type World } from './world.ts';
 
 vi.mock('../../src/middleware/session.ts', async (importOriginal) =>
   (await import('./faults.ts')).sessionModule(await importOriginal()),
@@ -256,7 +263,7 @@ describe('the inbox across tenants and users', () => {
     spare = await signInAs(`spare.${w.a.sentinel}@example.test`, w.a.ids.host);
   }, 120_000);
 
-  it("T07A attack 1: a member of B calls every notifications and push procedure with A's ids, and on A's host: nothing of A is returned or changed", async () => {
+  it("T07A attack 1: a member of B calls every notifications, push and people procedure with A's ids, and on A's host; A's session on B's host: nothing of A is returned or changed", async () => {
     // A's own choices, which B must neither see nor change.
     const aDefaults = await callAs(app, asA(), 'notifications.defaultsSet', {
       kinds: [{ key: 'system.test', email: 'off' }],
@@ -284,6 +291,8 @@ describe('the inbox across tenants and users', () => {
       ['notifications.defaultsSet', { kinds: [{ key: 'system.test', push: false }] }],
       ['push.subscribe', { endpoint: aEndpoint }],
       ['push.unsubscribe', { endpoint: aEndpoint }],
+      ['people.list', { ids: [w.a.ids.ownerId, w.a.ids.memberId, w.a.ids.spareId] }],
+      ['people.list', { query: w.a.sentinel }],
     ] as const;
     for (const [path, input] of onB) {
       const res = await callAs(app, asB(), path, input);
@@ -292,6 +301,7 @@ describe('the inbox across tenants and users', () => {
       if (path === 'notifications.markRead' || path === 'notifications.archive') {
         expect(res.data, path).toEqual({ changed: 0 });
       }
+      if (path === 'people.list') expect(res.data, path).toEqual({ people: [] });
     }
     // B's own list holds B's notification and nothing of A.
     const bList = await callAs(app, asB(), 'notifications.list', { limit: 50 });
@@ -305,6 +315,16 @@ describe('the inbox across tenants and users', () => {
       expect(REFUSED, `${path} on A's host: ${res.status}`).toContain(res.status);
       expect(leaksOf(res.data, w.a, [aId, aEndpoint]), path).toEqual([]);
     }
+    // A's session on B's host: refused, nothing of A or of B in the answer, B unchanged.
+    const bBefore = await fingerprint(w.b);
+    const aOnB = { host: w.b.ids.host, cookie: w.a.owner.cookie };
+    for (const [path, input] of onB) {
+      const res = await callAs(app, aOnB, path, input);
+      expect(REFUSED, `${path} with A's session on B's host: ${res.status}`).toContain(res.status);
+      expect(leaksOf(res.data, w.a, [aId, aEndpoint]), path).toEqual([]);
+      expect(leaksOf(res.data, w.b), path).toEqual([]);
+    }
+    expect(changed(bBefore, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
     expect(changed(aBefore, await fingerprint(w.a)), 'what of tenant A changed').toEqual([]);
     expect(await pushRowsOf(w.a.ids.tenantId, aEndpoint)).toEqual([
       { id: w.a.ids.pushSubscriptionId, user_id: w.a.ids.ownerId },
@@ -342,6 +362,7 @@ describe('the inbox across tenants and users', () => {
   });
 
   it("T07A attack 2: user A2 marks and archives A1's notifications: changed 0, A1's rows unchanged, A2's list never holds them", async () => {
+    const bBefore = await fingerprint(w.b);
     const a1 = w.a.ids.notificationId;
     const asA2 = { host: w.a.ids.host, cookie: member.cookie };
     for (const [path, input] of [
@@ -364,12 +385,26 @@ describe('the inbox across tenants and users', () => {
       expect(itemsOf(list).map((i) => i.id)).not.toContain(a1);
       expect(JSON.stringify(list.data)).not.toContain(a1);
     }
+    // A2's `me.get` counts A2's rows only: after `all`, none, however many A1 has unread.
+    const unreadOf = async (as: { host: string; cookie: string }) => {
+      const me = await callAs(app, as, 'me.get');
+      expect(me.status, JSON.stringify(me.data)).toBe(200);
+      return (me.data as { inbox?: { unread: number } }).inbox?.unread;
+    };
+    expect(await unreadOf(asA2)).toBe(0);
+    const a1Before = (await unreadOf(asA())) as number;
+    expect(a1Before).toBeGreaterThan(0);
+    await aboutARecord(w.a.ids.ownerId);
+    expect(await unreadOf(asA2)).toBe(0);
+    expect(await unreadOf(asA())).toBe(Math.min(100, a1Before + 1));
     // Control: A1 (the owner) still has it, unread.
     const control = await callAs(app, asA(), 'notifications.list', { filter: 'unread', limit: 50 });
     expect(itemsOf(control).map((i) => i.id)).toContain(a1);
+    expect(changed(bBefore, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
   });
 
   it('T07A attack 6: a notification about a record the reader may not read has no label in the title and null typeId, recordId and link', async () => {
+    const bBefore = await fingerprint(w.b);
     const id = await aboutARecord(w.a.ids.spareId);
     const res = await callAs(
       app,
@@ -401,9 +436,12 @@ describe('the inbox across tenants and users', () => {
         link: `/k1test/${ownerId}`,
       }),
     );
+    expect(leaksOf(control.data, w.b)).toEqual([]);
+    expect(changed(bBefore, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
   });
 
   it("T07A attack 7: a notification whose record's label field is hidden for the reader has no label; the ids stay, the record being readable", async () => {
+    const bBefore = await fingerprint(w.b);
     const id = await aboutARecord(w.a.ids.memberId);
     const asA2 = { host: w.a.ids.host, cookie: member.cookie };
     // The member reads the record, without its name.
@@ -423,11 +461,14 @@ describe('the inbox across tenants and users', () => {
       link: `/k1test/${id}`,
     });
     expect(JSON.stringify(res.data)).not.toContain(`${w.a.sentinel} record`);
+    expect(leaksOf(res.data, w.b)).toEqual([]);
+    expect(changed(bBefore, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
   });
 
   it('T07A attack 8: a member without customize calls notifications.defaultsGet and defaultsSet: FORBIDDEN, nothing changed', async () => {
     const asA2 = { host: w.a.ids.host, cookie: member.cookie };
     const aBefore = await fingerprint(w.a);
+    const bBefore = await fingerprint(w.b);
     for (const [path, input] of [
       ['notifications.defaultsGet', undefined],
       [
@@ -449,6 +490,7 @@ describe('the inbox across tenants and users', () => {
     const control = await callAs(app, asA(), 'notifications.defaultsGet');
     expect(control.status, JSON.stringify(control.data)).toBe(200);
     expect((control.data as PrefsAnswer).kinds.map((k) => k.key)).toContain('system.test');
+    expect(changed(bBefore, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
   });
 });
 
@@ -731,4 +773,273 @@ describe('push subscriptions across users', () => {
     expect((await callAs(app, asSupport, 'me.get')).status).toBe(200);
     expect(changed(bBefore, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
   });
+});
+
+// ---------- T07AS14: the three jobs with B's ids ----------
+
+/** A run of `job` for tenant A as the runner gives it, with `payload` as its event's payload. */
+const jobContextOfA = (job: string, payload: { [key: string]: Json }): JobContext => ({
+  job,
+  tenantId: w.a.ids.tenantId,
+  attempt: 1,
+  lastAttempt: false,
+  signal: new AbortController().signal,
+  db: w.a.db,
+  actor: { userId: null, staffId: null, requestId: `k1-${job}` },
+  event: { id: newId(), topic: `job.${job}`, payload, createdAt: new Date() },
+  idempotencyKey: `${job}:${newId()}`,
+  commit: (change) => commitChange(w.a.db, change),
+});
+
+/** A notification row as stored, read as the table owner. */
+const notificationRow = (tenantId: string, id: string) =>
+  withConn('migrator', 'tenant', async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    const [row] = await c.query(
+      `select user_id::text as user_id, email_state, push_state, read_at, archived_at
+         from tenant.notifications where id = $1::uuid`,
+      [id],
+    );
+    await c.query('commit');
+    return row;
+  });
+
+/** Writes `sql` (with `$1` the tenant id) in one change of the system actor in `db`'s tenant. */
+const seedIn = (db: World['a']['db'], sql: string, params: unknown[] = []) =>
+  commitChange(db, {
+    actor: seedActor,
+    action: 'k1test.seed',
+    object: { kind: 'test', id: newId() },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: (tx) => tx.query(sql, [tx.tenantId, ...params]),
+    audit: () => ({}),
+    events: () => [{ topic: 'k1test.noise', payload: {} }],
+  });
+
+/** Makes `userIds` due for a summary at any hour of today (digest hour 0 in UTC, none sent). */
+const dueToday = (db: World['a']['db'], userIds: string[]) =>
+  seedIn(
+    db,
+    `insert into tenant.notification_users (tenant_id, user_id, digest_hour, time_zone)
+     select $1::uuid, u, 0, 'UTC' from unnest($2::uuid[]) as u
+     on conflict (tenant_id, user_id) do update
+       set digest_hour = 0, time_zone = 'UTC', last_digest_on = null`,
+    [userIds],
+  );
+
+/** A notification of `userId` created `days` ago (a row only a direct insert can age); its id. */
+const agedNotification = async (db: World['a']['db'], userId: string, days: number) => {
+  const id = newId();
+  await seedIn(
+    db,
+    `insert into tenant.notifications (tenant_id, id, user_id, kind, created_at)
+     values ($1::uuid, $2::uuid, $3::uuid, 'system.test', now() - make_interval(days => $4))`,
+    [id, userId, days],
+  );
+  return id;
+};
+
+/** A kind that mails and pushes at once (A's workspace turned `system.test`'s email off in case 1). */
+const MAILED_PUSHED = defineNotificationKind({
+  key: 'k1test.mailed_pushed',
+  feature: 'notifications.inbox',
+  defaults: { inbox: true, email: 'instant', push: true },
+  titleKey: 'system.test.title',
+});
+
+describe('the notification jobs across tenants', () => {
+  afterAll(async () => {
+    await closeJobsHarness();
+    await withConn('dispatch', 'tenant', async (c) => {
+      await c.query('delete from jobs.failures where tenant_id = $1::uuid', [w.a.ids.tenantId]);
+      await c.query('delete from jobs.due where tenant_id = $1::uuid', [w.a.ids.tenantId]);
+    });
+  }, 30_000);
+
+  it("T07A attack 9: notifications.deliver, notifications.digest and notifications.cleanup run for A with B's notification ids: B's rows unchanged, nothing of B mailed or pushed", async () => {
+    // A fresh fake inbox: every message in it was sent by this case's runs.
+    process.env.FAKE_INBOX_DIR = mkdtempSync(join(tmpdir(), 'inbox-k1-notification-jobs-'));
+    delete process.env.RESEND_API_KEY;
+    registerServerJobs();
+    const memberEmail = `member.${w.a.sentinel}@example.test`;
+    const bMemberEmail = `member.${w.b.sentinel}@example.test`;
+
+    // B holds work for every job: its world notification (email and push queued), a summary due
+    // today, a notification 300 days old and the row of someone who is no member of B.
+    const bDigest = (
+      await commitNotify(w.b.db, seedActor, {
+        kind: DIGESTED.key,
+        userIds: [w.b.ids.ownerId],
+        actorUserId: null,
+        typeId: w.b.ids.sharedTypeId,
+        recordId: w.b.ids.recordId,
+        text: { title: { en: '{record} changed' } },
+      })
+    ).ids[0] as string;
+    await dueToday(w.b.db, [w.b.ids.ownerId, w.b.ids.memberId]);
+    const bOld = await agedNotification(w.b.db, w.b.ids.ownerId, 300);
+    const bFormer = await agedNotification(w.b.db, newId(), 1);
+    const bIds = [w.b.ids.notificationId, bDigest, bOld, bFormer];
+    const bRows = await Promise.all(bIds.map((id) => notificationRow(w.b.ids.tenantId, id)));
+    expect(bRows[0]).toMatchObject({ email_state: 'queued', push_state: 'queued' });
+    expect(bRows[1]).toMatchObject({ email_state: 'digest' });
+    const bPushesBefore = (await readFakePushes(w.b.ids.pushEndpoint)).length;
+    const bBefore = await fingerprint(w.b);
+
+    // Each job run directly for A, with each of B's notification ids in its payload.
+    const aBefore = await fingerprint(w.a);
+    for (const id of bIds) {
+      const ctx = jobContextOfA('notifications.deliver', { notificationId: id });
+      expect(await deliverNotification(ctx), id).toBeUndefined();
+    }
+    // The deliver runs found nothing in A, so they wrote nothing there either.
+    expect(changed(aBefore, await fingerprint(w.a)), 'what of tenant A changed').toEqual([]);
+    for (const id of bIds) {
+      const payload = { notificationId: id };
+      await digestRun(jobContextOfA('notifications.digest', payload), { now: new Date() });
+      await cleanupRun(jobContextOfA('notifications.cleanup', payload), { now: new Date() });
+    }
+    // And through the runner: A's events naming B's ids.
+    await commitChange(w.a.db, {
+      actor: seedActor,
+      action: 'k1test.forge',
+      object: { kind: 'test', id: newId() },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: async (tx) => {
+        for (const id of bIds) {
+          await enqueueJob(tx, 'notifications.deliver', { notificationId: id });
+          await enqueueJob(tx, 'notifications.digest', { notificationId: id });
+          await enqueueJob(tx, 'notifications.cleanup', { notificationId: id });
+        }
+      },
+      audit: () => ({}),
+      events: () => [{ topic: 'k1test.noise', payload: {} }],
+    });
+    const forged = await runJobsUntilIdle({ tenantIds: [w.a.ids.tenantId] });
+    expect(forged.every((r) => r.tenantId === w.a.ids.tenantId)).toBe(true);
+    expect(forged.map((r) => r.outcome).filter((o) => o !== 'done')).toEqual([]);
+
+    // Nothing of B changed, mailed or pushed.
+    expect(changed(bBefore, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+    expect(await Promise.all(bIds.map((id) => notificationRow(w.b.ids.tenantId, id)))).toEqual(
+      bRows,
+    );
+    expect(await readFakeInbox(w.b.ownerEmail)).toEqual([]);
+    expect(await readFakeInbox(bMemberEmail)).toEqual([]);
+    expect(await readFakePushes(w.b.ids.pushEndpoint)).toHaveLength(bPushesBefore);
+    for (const email of [w.a.ownerEmail, memberEmail]) {
+      expect(leaksOf(await readFakeInbox(email), w.b), email).toEqual([]);
+    }
+
+    // Control: the same three jobs do their work on A's own rows.
+    const aPushesBefore = (await readFakePushes(w.a.ids.pushEndpoint)).length;
+    const aNow = (
+      await commitNotify(w.a.db, seedActor, {
+        kind: MAILED_PUSHED.key,
+        userIds: [w.a.ids.ownerId],
+        actorUserId: null,
+      })
+    ).ids[0] as string;
+    const aDigest = (
+      await commitNotify(w.a.db, seedActor, {
+        kind: DIGESTED.key,
+        userIds: [w.a.ids.memberId],
+        actorUserId: null,
+        text: { title: { en: `${w.a.sentinel} summary item` } },
+      })
+    ).ids[0] as string;
+    await dueToday(w.a.db, [w.a.ids.memberId]);
+    const aOld = await agedNotification(w.a.db, w.a.ids.ownerId, 300);
+    expect(
+      await deliverNotification(jobContextOfA('notifications.deliver', { notificationId: aNow })),
+    ).toBeUndefined();
+    expect(await notificationRow(w.a.ids.tenantId, aNow)).toMatchObject({
+      email_state: 'sent',
+      push_state: 'sent',
+    });
+    expect(await mailOf(w.a.ownerEmail, aNow)).toHaveLength(1);
+    expect((await readFakePushes(w.a.ids.pushEndpoint)).length).toBe(aPushesBefore + 1);
+    await digestRun(jobContextOfA('notifications.digest', {}), { now: new Date() });
+    expect(await notificationRow(w.a.ids.tenantId, aDigest)).toMatchObject({
+      email_state: 'sent',
+    });
+    expect(await mailOf(memberEmail, aDigest)).toHaveLength(1);
+    await cleanupRun(jobContextOfA('notifications.cleanup', {}), { now: new Date() });
+    expect(await notificationRow(w.a.ids.tenantId, aOld)).toBeUndefined();
+    await runJobsUntilIdle({ tenantIds: [w.a.ids.tenantId] });
+    for (const email of [w.a.ownerEmail, memberEmail]) {
+      expect(leaksOf(await readFakeInbox(email), w.b), email).toEqual([]);
+    }
+    expect(await readFakeInbox(w.b.ownerEmail)).toEqual([]);
+    expect(await readFakePushes(w.b.ids.pushEndpoint)).toHaveLength(bPushesBefore);
+    expect(changed(bBefore, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  }, 180_000);
+});
+
+// ---------- T07AS14: the member list of the sign-in library, read in pages ----------
+
+describe('the member list of a large tenant', () => {
+  it('members.ts: listTenantMembers of a tenant of 251 members reads every member once, oldest first, and none of another tenant', async () => {
+    // T07AS08's review made `listTenantMembers` read the library in pages of 100 keyed on the
+    // member id; the people lookup, the cleanup and the staff tenant detail rely on it whole.
+    const bBefore = await fingerprint(w.b);
+    const mark = `big${newId().replaceAll('-', '').slice(-10)}`;
+    const ownerEmail = `owner.${mark}@example.test`;
+    const big = await seedTenant({ subdomain: mark, plan: PLAN, users: [ownerEmail] });
+    const ownerId = big.users[ownerEmail] as string;
+    // 250 members whose member ids run against their joining order (the newest id joined first),
+    // so a list kept in id order, or cut after a page, shows.
+    const joined = Array.from({ length: 250 }, () => newId());
+    await withConn('migrator', 'platform', async (c) => {
+      for (const [i, userId] of joined.entries()) {
+        await c.query(
+          `insert into auth."user" (id, name, email, email_verified) values ($1::uuid, $2, $3, true)`,
+          [userId, `Big ${mark} ${String(i).padStart(3, '0')}`, `m${i}.${mark}@example.test`],
+        );
+      }
+      const memberIds = joined.map(() => newId()).reverse();
+      for (const [i, userId] of joined.entries()) {
+        await c.query(
+          `insert into auth.member (id, organization_id, user_id, role, created_at)
+           values ($1::uuid, $2::uuid, $3::uuid, 'member', now() + make_interval(secs => $4))`,
+          [memberIds[i], big.tenantId, userId, i + 1],
+        );
+      }
+    });
+    const members = await listTenantMembers(big.tenantId);
+    const ids = members.map((m) => m.userId);
+    expect(ids).toHaveLength(251);
+    expect(new Set(ids).size).toBe(251);
+    expect(ids).toEqual([ownerId, ...joined]);
+    expect(members[250]).toMatchObject({
+      name: `Big ${mark} 249`,
+      email: `m249.${mark}@example.test`,
+    });
+    // Nothing of the world's tenants, though B's users are members elsewhere.
+    for (const t of [w.a, w.b]) {
+      for (const id of [t.ids.ownerId, t.ids.memberId, t.ids.spareId]) {
+        expect(ids).not.toContain(id);
+      }
+    }
+    expect(leaksOf(members, w.b)).toEqual([]);
+    // Every caller gets what it got before, now for every member.
+    const last = joined[249] as string;
+    clearPeopleCache();
+    expect(await listPeople(big.tenantId, { ids: [last, w.b.ids.ownerId] })).toEqual([
+      { id: last, name: `Big ${mark} 249` },
+    ]);
+    expect(await listPeople(big.tenantId, { query: `Big ${mark} 24`, limit: 20 })).toHaveLength(10);
+    expect(await isMember(big.tenantId, last)).toBe(true);
+    expect(await isMember(big.tenantId, w.b.ids.ownerId)).toBe(false);
+    expect(await tenantMember(big.tenantId, last)).toMatchObject({ userId: last });
+    expect(await tenantMember(big.tenantId, w.b.ids.ownerId)).toBeNull();
+    // The world's tenants still list their own members only.
+    const bMembers = (await listTenantMembers(w.b.ids.tenantId)).map((m) => m.userId);
+    expect(bMembers).toContain(w.b.ids.ownerId);
+    expect(bMembers.some((id) => ids.includes(id))).toBe(false);
+    expect(changed(bBefore, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  }, 120_000);
 });

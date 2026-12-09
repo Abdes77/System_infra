@@ -7,11 +7,14 @@
 // refused and unchanged, the effective value following rule 2.5, `emailEnabled` and
 // `push.enabled` per feature and VAPID keys, the grant of the two `defaults` procedures, and the
 // validation of the digest hour and the time zone.
+// Hardening (T07AS14): `notifications.test` is capped per user and hour, refused before anything
+// is written; `markRead` with `all` puts a count, never the list of ids, into its event.
 import { withConn } from '@erp/db/testing';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { defineNotificationKind } from '../../src/notifications/kinds.ts';
 import { commitNotify, type NotifyInput, notify } from '../../src/notifications/notify.ts';
 import { clearPeopleCache } from '../../src/notifications/people.ts';
+import { TEST_NOTIFICATIONS_PER_HOUR } from '../../src/procedures/notifications.ts';
 import { seedTenant, signInAs, testApp } from '../../src/testing.ts';
 import { inChange, rowsOf } from '../notifications/support.ts';
 import { unique } from '../request-path/support.ts';
@@ -730,5 +733,106 @@ describe('notification preferences', () => {
     const plain = await prefsOf(ws.members.viewer);
     expect(plain.emailEnabled).toBe(false);
     expect(plain.push).toEqual({ enabled: false, publicKey: null });
+  });
+});
+
+// ---------- T07AS14: the cap of notifications.test and the event of markRead all ----------
+
+describe('T07AS14 hardening', () => {
+  /** The `system.test` rows and `notification.created` audit rows of `userId`. */
+  const madeFor = async (userId: string) => {
+    const [rows] = await rowsOf<{ n: number }>(
+      ws.tenantId,
+      `select count(*)::int as n from tenant.notifications
+        where user_id = $1::uuid and kind = 'system.test'`,
+      [userId],
+    );
+    const [audit] = await rowsOf<{ n: number }>(
+      ws.tenantId,
+      `select count(*)::int as n from tenant.audit_log
+        where action = 'notification.created' and actor_user_id = $1::uuid`,
+      [userId],
+    );
+    return { rows: rows?.n ?? 0, audit: audit?.n ?? 0 };
+  };
+
+  it('T07AS14: notifications.test is capped per user', async () => {
+    const m = ws.members.limited;
+    const other = ws.members.admin;
+    const before = await madeFor(m.userId);
+    for (let i = 0; i < TEST_NOTIFICATIONS_PER_HOUR; i += 1) {
+      const res = await call(m, 'notifications.test');
+      expect(res.status, `call ${i + 1}: ${JSON.stringify(res.data)}`).toBe(200);
+      expect(res.data).toEqual({ ok: true });
+    }
+    expect(await madeFor(m.userId)).toEqual({
+      rows: before.rows + TEST_NOTIFICATIONS_PER_HOUR,
+      audit: before.audit + TEST_NOTIFICATIONS_PER_HOUR,
+    });
+    // The next call of the hour is refused before anything is written.
+    for (let i = 0; i < 2; i += 1) {
+      const refused = await call<Refusal>(m, 'notifications.test');
+      expect(refused.status, JSON.stringify(refused.data)).toBe(422);
+      expect(refused.data.code).toBe('VALIDATION');
+      expect(refused.data.data?.issues).toEqual([{ path: 'test', code: 'rate_limit' }]);
+    }
+    expect(await madeFor(m.userId)).toEqual({
+      rows: before.rows + TEST_NOTIFICATIONS_PER_HOUR,
+      audit: before.audit + TEST_NOTIFICATIONS_PER_HOUR,
+    });
+    // Another user of the same tenant is counted on their own.
+    const otherBefore = await madeFor(other.userId);
+    const res = await call(other, 'notifications.test');
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect((await madeFor(other.userId)).rows).toBe(otherBefore.rows + 1);
+  });
+
+  it('T07AS14: markRead all keeps the event payload bounded', async () => {
+    const m = ws.members.viewer;
+    /** The `notification.read` events of this tenant with `all`, oldest first. */
+    const allEvents = () =>
+      rowsOf<{ payload: Record<string, unknown> }>(
+        ws.tenantId,
+        `select payload from tenant.outbox
+          where topic = 'notification.read' and payload ? 'all' order by created_at, id`,
+      );
+    // Start from nothing unread, then 150 unread rows.
+    await call(m, 'notifications.markRead', { all: true, read: true });
+    const ids = await sendMany(m.userId, 150);
+    expect((await list(m)).data.unread).toBe(100);
+    const seen = (await allEvents()).length;
+    const res = await call<{ changed: number }>(m, 'notifications.markRead', {
+      all: true,
+      read: true,
+    });
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(res.data).toEqual({ changed: 150 });
+    const added = (await allEvents()).slice(seen);
+    expect(added.map((e) => e.payload)).toEqual([{ all: true, read: true, count: 150 }]);
+    expect(added[0]?.payload).not.toHaveProperty('ids');
+    // The audit row still counts the rows.
+    const [audit] = await rowsOf<{ detail: unknown }>(
+      ws.tenantId,
+      `select detail from tenant.audit_log
+        where action = 'notification.read' and actor_user_id = $1::uuid
+        order by at desc limit 1`,
+      [m.userId],
+    );
+    expect(audit?.detail).toEqual({ count: 150 });
+    // With ids, the event still lists the changed ids.
+    const two = ids.slice(0, 2);
+    const back = await call<{ changed: number }>(m, 'notifications.markRead', {
+      ids: two,
+      read: false,
+    });
+    expect(back.data).toEqual({ changed: 2 });
+    const listed = await rowsOf<{ payload: { ids: string[] } }>(
+      ws.tenantId,
+      `select payload from tenant.outbox
+        where topic = 'notification.read' and payload->'ids' ?& $1::text[]`,
+      [two],
+    );
+    expect(listed.map((e) => [...e.payload.ids].sort())).toEqual([[...two].sort()]);
+    expect((await list(m)).data.unread).toBe(2);
   });
 });
