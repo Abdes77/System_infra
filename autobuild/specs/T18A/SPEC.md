@@ -5,7 +5,7 @@ credit notes, payments and voided payments of part 15 become ledger entries by t
 exchange differences booked; tax codes are mapped to VAT accounts; documents that could not be posted
 wait in a list with Retry and Skip. The design is `docs/design/part-18.md` (D15 to D18, sections 3.2,
 4.3, 5, 6, 8, 9, 10 "Automatic posting"); it holds the exact names and this spec points at them. Step
-ids are `T18AS01` to `T18AS18`. Migrations: tenant `1810_ledger_tax_accounts.sql`,
+ids are `T18AS01` to `T18AS17`. Migrations: tenant `1810_ledger_tax_accounts.sql`,
 `1811_ledger_postings.sql`. No online step. Branch `claude/final-build-t18a`. Needs: T18L (the ledger
 core), T15I (invoices, payments and their events).
 
@@ -54,10 +54,11 @@ the entity's base currency. *Admin* means a member holding the grant `customize`
   rights of design 4.3.
 - **Q18.48 System importers.** permissions.md §6.1, §6.2 and `system-importers.allow.json` with
   `packages/server/src/ledger/autopost.ts` and the three source files, with a record line.
-- **Q18.49 Template and blocks.** `product.json` gains `revenue_account`; block `ledger.postingState` on
-  the "Invoice" page; page "Unposted documents" with block `ledger.postings`; hook functions under the
-  `ledger` member; blocks registered with feature `ledger.autopost`, lazily loaded, in `docs/BLOCKS.md`;
-  the settings page gains "Tax accounts".
+- **Q18.49 Template and blocks.** `product.json` gains `revenue_account`; hook functions under
+  the `ledger` member. The block `ledger.postingState` on the "Invoice" page, the page "Unposted
+  documents" with block `ledger.postings` (feature `ledger.autopost`, lazy, `docs/BLOCKS.md`)
+  and "Tax accounts" on the settings page are deferred to UI_DEFERRED.md (owner, 9 December
+  2026).
 - **Q18.50 Completeness.** `complete.test.ts` as design section 9 (KA1, KA2).
 - **Q18.51 Isolation and permissions.** K1 cases 6 to 8 (the job and the sweep included) and K2 case 5 of
   design section 5; reviewer item 4 examined by an agent that did not see the work.
@@ -76,7 +77,7 @@ the entity's base currency. *Admin* means a member holding the grant `customize`
 | K2 permission matrix | 100 % | `pnpm kpi:k2 --gate` |
 | K4 upgrade | 0 failed requests of at least 5,000 | `pnpm kpi:k4 --gate` |
 | K6 bundle | not worse than at the start | `pnpm kpi:k6 --gate` |
-| KA browser suite | 100 % pass, `e2e/ledger-autopost.spec.ts` included | `pnpm test:e2e` |
+| KA browser suite | 100 % pass (existing files; no new screen, owner 9 December 2026) | `pnpm test:e2e` |
 
 ## What changes for people using the app
 
@@ -104,6 +105,20 @@ Each with a `- CONTRACT` line and the review report of its step naming the file.
 - Exchange differences when a payment or credit closes an invoice (design D18).
 - Sources before `autopost_from` are skipped (design D15).
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T18AS10 (part), T18AS11 (part) | Block `ledger.postingState` on the "Invoice" page; page "Unposted documents" with block `ledger.postings` (feature `ledger.autopost`, lazy, `docs/BLOCKS.md`); "Tax accounts" section on the ledger settings page | `ledger.postings.list`, `ledger.postNow`, `ledger.taxAccounts.list` and its save, through the `ledger` hook |
+| old T18AS13 | `e2e/ledger-autopost.spec.ts` (an invoice posted and its entry; a payment; an unmapped role fails, mapped, retried); accessibility scans | as above |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T18AS14 → T18AS13, T18AS15 → T18AS14, T18AS16 → T18AS15, T18AS17 → T18AS16, T18AS18 → T18AS17; removed: T18AS13.
+
 ## Step outline
 
 Tier and effort are suggestions. T18AS04, T18AS06 and T18AS12 read records as the system for another
@@ -121,17 +136,15 @@ see the work. Each step leaves `pnpm verify` green.
 | T18AS07 | The sweep | build | The schedule and its tests. Proven by `pnpm test packages/server/test/ledger/autopost/sweep.test.ts` | sonnet, high | opus, medium | Q18.46 |
 | T18AS08 | Procedures | build | Every procedure of design 4.3 with its rights; tests. Proven by `pnpm test packages/server/test/ledger/autopost` | opus, high | opus, high | Q18.47 |
 | T18AS09 | Completeness | test | `complete.test.ts` (KA1, KA2) with `verifyBalances`. Proven by the test | opus, high | opus, high | Q18.50 |
-| T18AS10 | Template | build | `revenue_account` on `product`, the block node on "Invoice", the page "Unposted documents". Proven by the template test, `pnpm seed:templates` | sonnet, high | opus, medium | Q18.49 |
-| T18AS11 | Blocks and settings section | build | `ledger.postingState`, `ledger.postings`, the hook functions, "Tax accounts" on the settings page, `docs/BLOCKS.md`. Proven by `pnpm test packages/blocks/test/ledger`, `pnpm kpi:k6 --gate` | sonnet, high | opus, medium | Q18.49 |
+| T18AS10 | Template | build | `revenue_account` on `product`. Proven by the template test, `pnpm seed:templates` | sonnet, high | opus, medium | Q18.49 |
+| T18AS11 | Hook functions | build | The hook functions; tests. Proven by `pnpm test packages/blocks/test/ledger` | sonnet, high | opus, medium | Q18.49 |
 | T18AS12 | Isolation and matrix | test | K1 cases 6 to 8 and K2 case 5. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | fable, high | Q18.51 |
-| T18AS13 | Browser test | test | `e2e/ledger-autopost.spec.ts` (an invoice posted, its entry; a payment; an unmapped role fails, mapped, retried); accessibility scans; `minPassed` raised. Proven by `pnpm test:e2e`, `pnpm test:a11y` | sonnet, high | opus, medium | Q18.49 |
-| T18AS14 | Integration | integrate | Invoices from part 15 through to the trial balance figures of `ledgerSums`; repairs. Proven by `pnpm verify` | opus, high | opus, high | all |
-| T18AS15 | Harden | harden | Repairs the reviews left open. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `node tools/checks/frozen.mjs --reviewed` | opus, high | opus, high | Q18.40 to Q18.51 |
-| T18AS16 | Upgrade measurement | test | `pnpm kpi:k4 --gate` with the two migrations; result in the report | sonnet, medium | none | Q18.40 |
-| T18AS17 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6 --strict`; KA1, KA2 in the report; `node tools/accept/run.mjs --floor` | sonnet, medium | none | all |
-| T18AS18 | Documents | docs | The lines of Q18.52. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q18.52 |
+| T18AS13 | Integration | integrate | Invoices from part 15 through to the trial balance figures of `ledgerSums`; repairs. Proven by `pnpm verify` | opus, high | opus, high | all |
+| T18AS14 | Harden | harden | Repairs the reviews left open. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `node tools/checks/frozen.mjs --reviewed` | opus, high | opus, high | Q18.40 to Q18.51 |
+| T18AS15 | Upgrade measurement | test | `pnpm kpi:k4 --gate` with the two migrations; result in the report | sonnet, medium | none | Q18.40 |
+| T18AS16 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6 --strict`; KA1, KA2 in the report; `node tools/accept/run.mjs --floor` | sonnet, medium | none | all |
+| T18AS17 | Documents | docs | The lines of Q18.52. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q18.52 |
 
 Order: T18AS01 and T18AS02 first (either order); T18AS03 after both; T18AS04 and T18AS05 after
 T18AS03; T18AS06 after T18AS04 and T18AS05; T18AS07 and T18AS08 after T18AS06; T18AS09 after
-T18AS08; T18AS10 after T18AS02; T18AS11 after T18AS08 and T18AS10; T18AS12 after T18AS08; T18AS13
-after T18AS11; then T18AS14 to T18AS18 in order.
+T18AS08; T18AS10 after T18AS02; T18AS11 after T18AS08 and T18AS10; T18AS12 after T18AS08; then T18AS13 to T18AS17 in order.

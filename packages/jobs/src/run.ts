@@ -26,6 +26,7 @@ import {
   SETTLE_JOB,
 } from '@erp/db/queue';
 import {
+  configuredReporter,
   type JobContext,
   type JobDef,
   type JobResult,
@@ -33,6 +34,7 @@ import {
   scrubMessage,
   subscribersOf,
 } from './registry.ts';
+import { reportableError, throttledReport } from './report.ts';
 
 /** The time limit of one run (design 2.5); pg-boss's expiry of 30 s is the backstop. */
 export const RUN_LIMIT_MS = 20_000;
@@ -78,7 +80,9 @@ class DoneElsewhere extends Error {
 type Decision =
   | { kind: 'done' | 'skipped' }
   | { kind: 'again'; afterSeconds: number; data: QueueJobData; def: JobDef }
-  | { kind: 'failed'; code: string; message: string };
+  // `error` is the thrown value, kept in memory only for the report of a final failure: it is
+  // never passed to the queue, to `failureOf` or to a log line.
+  | { kind: 'failed'; code: string; message: string; error?: unknown };
 
 interface EventRow {
   id: string;
@@ -319,7 +323,7 @@ export async function runJob(fetched: QueueJob, options: RunJobOptions): Promise
           // does a run that found the job done for its event by another run.
           error instanceof TenantNotFoundError || error instanceof DoneElsewhere
             ? { kind: 'skipped' }
-            : { kind: 'failed', ...failureOf(error) },
+            : { kind: 'failed', ...failureOf(error), error },
       )
     : {
         kind: 'failed',
@@ -355,6 +359,21 @@ export async function runJob(fetched: QueueJob, options: RunJobOptions): Promise
       })}`,
     );
     await queue.fail(fetched.queue, fetched.id, { code: d.code, message: d.message });
+    if (fetched.lastAttempt) {
+      // Not awaited: a slow reporter must not hold the job past its expiry. The report holds
+      // the name and frames of the error and the scrubbed message of the line above, no tenant.
+      try {
+        const job = data?.job ?? '(unknown)';
+        throttledReport(
+          configuredReporter(),
+          `job:${job}:${d.code}`,
+          reportableError(d.error, `job ${job} failed (${d.code}): ${d.message}`),
+          { requestId: fetched.id },
+        );
+      } catch {
+        // Reporting never changes what became of the job.
+      }
+    }
     return 'failed';
   }
   await queue.complete(fetched.queue, fetched.id);

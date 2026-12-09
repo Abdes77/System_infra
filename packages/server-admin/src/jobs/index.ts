@@ -2,12 +2,12 @@
 // `staff.<…>`, on queue `staff`, run by the staff worker as `erp_admin` and queued with
 // `enqueueJob` from staff code only. One file per job goes beside this one and is listed below.
 import { configureJobs } from '@erp/jobs';
-import { withholdJobMessage } from '@erp/server';
+import { reportError, withholdJobMessage } from '@erp/server';
 
 /**
- * Registers the staff jobs (none yet) and sets the scrubber of failure messages, the product's:
- * no text of an error is kept. Safe to repeat.
+ * Registers the staff jobs (none yet) and sets the product's scrubber of failure messages and its one error
+ * reporter, so no text of an error is kept or sent. Safe to repeat.
  */
 export function registerStaffJobs(): void {
-  configureJobs({ scrub: withholdJobMessage });
+  configureJobs({ scrub: withholdJobMessage, report: reportError });
 }

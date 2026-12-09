@@ -46,10 +46,11 @@ it add lines to `meta.ts` (T01A `effect`, T06C `quota`), `contract/records.ts` (
 - **Q9.6 Served.** `GET /api/v1/openapi.json` (route module, stage `open`) answers the committed
   document with `cache-control: public, max-age=300` on every host.
 - **Q9.7 Feature key.** `api.keys` in `packages/config/src/features.ts`, off by default.
-- **Q9.8 The reference page.** `/settings/api/reference` (design 4.1), lazy route, shown with
-  `api.keys` and grant `manageMembers`: every operation with input and output field tables, errors,
-  how to send the key, rate-limit headers, the versioning rule, a copyable `curl` example. Text
-  from catalog namespace `api`; `start`/`end` layout; it passes the accessibility scan; a settings
+- **Q9.8 The reference page.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the
+  screens built later: `/settings/api/reference` (design 4.1), lazy route, shown with `api.keys`
+  and grant `manageMembers`: every operation with input and output field tables, errors, how to
+  send the key, rate-limit headers, the versioning rule, a copyable `curl` example. Text from
+  catalog namespace `api`; `start`/`end` layout; it passes the accessibility scan; a settings
   menu item "API".
 - **Q9.9 Documents.** `docs/API.md` (design 4.1); added lines in `docs/ARCHITECTURE.md` section
   10 (the mark, the document, the 365-day rule), `docs/HOWTO.md` ("Make a procedure public":
@@ -94,6 +95,17 @@ Each is decided in the design with its reason.
 - Routes fixed as `POST /<group>/<name>`, the document committed and checked (2.5).
 - Public procedures kept 365 days by the existing contract check (2.6).
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T09DS04 | `/settings/api/reference` (design 4.1), lazy, with `api.keys` and grant `manageMembers`: every operation with input and output field tables, errors, how to send the key, rate-limit headers, versioning rule, copyable `curl` example; settings menu item "API"; namespace `api` in every locale folder; browser and accessibility tests | the OpenAPI document served by `routes/openapi.ts` |
+
 ## Step outline
 
 Tier and effort are suggestions. "Review" is the step's independent review by an agent that did
@@ -104,7 +116,7 @@ not see the work. No step builds on Fable. Each step leaves `pnpm verify` green.
 | T09DS01 | The mark and the rule | build | `meta.ts` member; marks on the eight `records` procedures; `src/public.ts` and `test/public.test.ts`; `tools/checks/public-api.mjs` (scope, grant, lock rule), index entry, fixtures; feature key `api.keys`. Proven by `pnpm test packages/api-contract`, `pnpm check`, `pnpm check:selftest` | sonnet, high | opus, medium | Q9.1, Q9.2, Q9.7 |
 | T09DS02 | The generated document | build | Catalog pins of `@orpc/openapi`, `@orpc/zod` (documentation checked if reachable; licences); `tools/api/openapi.mjs` and `pnpm api:openapi`; `packages/api-contract/openapi/v1.json`; the document and path rules of `public-api` with fixtures; `.route()` where needed. Proven by `pnpm api:openapi`, `pnpm check`, `pnpm check:selftest` | opus, high | opus, medium | Q9.3, Q9.4 |
 | T09DS03 | Kept for a year | build | `tools/contract/export.mjs` `-public` file; `tools/checks/contract.mjs` 365-day rule and "lost the mark" rule; fixtures. Proven by `pnpm check:contract`, `pnpm check:selftest` | opus, medium | opus, medium | Q9.5 |
-| T09DS04 | Served and shown | build | `packages/server/src/routes/openapi.ts` and its line; `test/routes/openapi.test.ts`; `apps/client/src/views/settings/api-reference.tsx`, route, menu item, namespace `api` in every locale folder; `e2e/api-reference.spec.ts`, `e2e/a11y/api-reference.spec.ts`. Proven by `pnpm test packages/server/test/routes`, `pnpm test:e2e`, `pnpm test:a11y`, `pnpm kpi:k6` | sonnet, high | opus, medium | Q9.6, Q9.8 |
+| T09DS04 | Served | build | `packages/server/src/routes/openapi.ts` and its line; `test/routes/openapi.test.ts`. Proven by `pnpm test packages/server/test/routes` | sonnet, high | opus, medium | Q9.6 |
 | T09DS05 | Acceptance: run and record | accept | The commands of "A track is finished when" (`autobuild/CHAIN.md`) through `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k6 --strict`; K3, K5, K7 read once | sonnet, medium | none | all |
 | T09DS06 | Documents | docs | The added lines of Q9.9 and `docs/API.md` | sonnet, medium | sonnet, medium | Q9.9 |
 

@@ -3,7 +3,7 @@
 Part 15 of `docs/plan/BUILD_ORDER.md`, the issuing half of work group M2 (and the stored PDFs of
 L2) of `docs/plan/ROADMAP.md`. The design is `docs/design/part-15.md` (D10, D17 to D19, sections
 3.4, 4.7, 5, 6, 8, 9, 10 "Issuing"); it holds the exact names and this spec points at them.
-Step ids are `T15SS01` to `T15SS17`. Migrations: tenant `1530_invoicing_deliveries.sql`,
+Step ids are `T15SS01` to `T15SS15`. Migrations: tenant `1530_invoicing_deliveries.sql`,
 `1531_einvoice_senders.sql`. No online step. Branch `claude/final-build-t15s`. Needs: T15I
 (invoices), T10A (print templates and server PDFs), T09C (e-mail from the tenant's domain), T15X
 (`@erp/einvoice`); T15V comes through T15I.
@@ -39,8 +39,7 @@ entity registered with the Peppol access point.
   with a record line.
 - **Q15.81 Print and e-mail templates.** `templates/crm/objects/invoicing_print.json` (the legal
   print template and the e-mail template of design 4.7; the title follows `kind`; exemption texts
-  and payment details printed); the node `invoicing.delivery` on the "Invoice" page; the template
-  stays sound and `print.preview` lists no strict problem for the `admin` and `finance` roles.
+  and payment details printed); the template stays sound and `print.preview` lists no strict problem for the `admin` and `finance` roles.
 - **Q15.82 The e-invoice model.** `packages/server/src/invoicing/einvoice-model.ts`
   `buildEInvoice` (design 4.7), with the `usedFieldIds` complete; permissions.md §6.1, §6.2 and the
   allow list with this importer and a record line; every sample of T15X's golden set reproduced
@@ -60,10 +59,11 @@ entity registered with the Peppol access point.
   schedule `invoicing.peppol.poll` every 300 s, at once without a pending delivery, at most 50 per
   run.
 - **Q15.87 Peppol senders and lookup.** `invoicing.peppol.senders.list`, `.register`,
-  `invoicing.peppol.lookup`; feature key `invoicing.peppol`, in no plan; the section on the
-  invoicing settings page.
-- **Q15.88 Block.** `invoicing.delivery` (files, render state, deliveries, send by e-mail or
-  Peppol), registered, lazily loaded, in `docs/BLOCKS.md`; hook members added to `invoicing`.
+  `invoicing.peppol.lookup`; feature key `invoicing.peppol`, in no plan (the section on the invoicing settings page is deferred to UI_DEFERRED.md, owner 9 December 2026).
+- **Q15.88 Block.** Hook members added to `invoicing` (files, render state, deliveries, send by
+  e-mail or Peppol). The block `invoicing.delivery` (registered, lazily loaded, in
+  `docs/BLOCKS.md`) and its node on the "Invoice" page are deferred to UI_DEFERRED.md (owner, 9
+  December 2026).
 - **Q15.89 Isolation and permissions.** K1 cases 12 and 13 (a case per job) and K2 case 7 of design
   section 5; reviewer item 7 examined by an agent that did not see the work.
 - **Q15.90 Documents.** `docs/ARCHITECTURE.md` (issuing and sending), `docs/BLOCKS.md`,
@@ -81,7 +81,7 @@ entity registered with the Peppol access point.
 | K2 permission matrix | 100 % | `pnpm kpi:k2 --gate` |
 | K4 upgrade | 0 failed requests of at least 5,000 | `pnpm kpi:k4 --gate` |
 | K6 bundle | not worse than at the start | `pnpm kpi:k6 --gate` |
-| KA browser suite | 100 % pass, `e2e/invoicing-send.spec.ts` included | `pnpm test:e2e` |
+| KA browser suite | 100 % pass (existing files; no new screen, owner 9 December 2026) | `pnpm test:e2e` |
 
 ## What changes for people using the app
 
@@ -111,9 +111,23 @@ Each with a `- CONTRACT` line and the review report of its step naming the file.
 - Storecove behind the adapter; e-mail and Peppol as two channels of one send (design D18, D19).
 - Peppol status by polling every five minutes (design D19).
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T15SS08 (part), T15SS09 | Block `invoicing.delivery` (files, render state, deliveries, send by e-mail or Peppol), registered, lazy, `docs/BLOCKS.md`, its node on the "Invoice" page; the Peppol section of the invoicing settings page | `invoicing.documents.files`, `invoicing.documents.render`, `invoicing.documents.send`, `invoicing.peppol.senders.list`, `.register`, `invoicing.peppol.lookup` |
+| old T15SS11 | `e2e/invoicing-send.spec.ts` (post, see both files, download the PDF, send by e-mail to the stand-in, register a fixture sender, send by Peppol, see delivered); the block in the accessibility scans | as above |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T15SS10 → T15SS09, T15SS12 → T15SS10, T15SS13 → T15SS11, T15SS14 → T15SS12, T15SS15 → T15SS13, T15SS16 → T15SS14, T15SS17 → T15SS15; removed: T15SS09, T15SS11.
+
 ## Step outline
 
-Tier and effort are suggestions. T15SS01, T15SS03, T15SS04, T15SS05 and T15SS10 read records as
+Tier and effort are suggestions. T15SS01, T15SS03, T15SS04, T15SS05 and T15SS09 read records as
 the system or decide who may download and send; their review is by Fable at `high`, an agent that
 did not see the work. Each step leaves `pnpm verify` green.
 
@@ -126,18 +140,15 @@ did not see the work. Each step leaves `pnpm verify` green.
 | T15SS05 | Files and download | build | The two procedures and tests (the used-field rule, `export`). Proven by `pnpm test packages/server/test/invoicing/files.test.ts` | opus, high | fable, high | Q15.84 |
 | T15SS06 | E-mail sending | build | `invoicing.documents.send` (`email`), job `invoicing.send`, deliveries, `invoicing.delivery.email`, tests. Proven by `pnpm test packages/server/test/invoicing/send.test.ts` | opus, high | opus, high | Q15.85, Q15.86 |
 | T15SS07 | Peppol | build | Senders, lookup, the `peppol` channel, the poll, the feature key, tests with the fixture. Proven by `pnpm test packages/server/test/invoicing/peppol.test.ts` | opus, high | opus, high | Q15.85 to Q15.87 |
-| T15SS08 | Block and settings section | build | `invoicing.delivery`, hook members, the Peppol section of the settings page, `docs/BLOCKS.md`. Proven by `pnpm test packages/blocks/test/invoicing`, `pnpm kpi:k6 --gate` | sonnet, high | opus, medium | Q15.87, Q15.88 |
-| T15SS09 | Page node | build | `invoicing.delivery` on the "Invoice" page. Proven by the template test | sonnet, medium | sonnet, medium | Q15.81 |
-| T15SS10 | Isolation and matrix | test | K1 cases 12 and 13, K2 case 7. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | fable, high | Q15.89 |
-| T15SS11 | Browser test | test | `e2e/invoicing-send.spec.ts` (post, see both files, download the PDF, send by e-mail to the stand-in, register a fixture sender, send by Peppol, see delivered); the block in the accessibility scans; `minPassed` raised. Proven by `pnpm test:e2e`, `pnpm test:a11y` | sonnet, high | opus, medium | Q15.88 |
-| T15SS12 | Integration | integrate | Post, render, send through both channels with T15I's flow; repairs. Proven by `pnpm verify` | opus, high | opus, high | all |
-| T15SS13 | Harden | harden | Repairs the reviews left open. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `node tools/checks/frozen.mjs --reviewed` | opus, high | opus, high | Q15.80 to Q15.89 |
-| T15SS14 | Samples for the owner | build | `pnpm print:samples` (T10A's tool) gains a posted invoice and credit note; their PDFs written where T10A writes samples. Proven by running it | sonnet, medium | sonnet, medium | Q15.81 |
-| T15SS15 | Upgrade measurement | test | `pnpm kpi:k4 --gate` with the two migrations; result in the report | sonnet, medium | none | Q15.80 |
-| T15SS16 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6 --strict`; KS1, KS2 in the report; `node tools/accept/run.mjs --floor` | sonnet, medium | none | all |
-| T15SS17 | Documents | docs | The lines of Q15.90. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q15.90 |
+| T15SS08 | Hook members | build | The `invoicing` hook members for files, render state, deliveries and sending; tests. Proven by `pnpm test packages/blocks/test/invoicing` | sonnet, high | opus, medium | Q15.87, Q15.88 |
+| T15SS09 | Isolation and matrix | test | K1 cases 12 and 13, K2 case 7. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | fable, high | Q15.89 |
+| T15SS10 | Integration | integrate | Post, render, send through both channels with T15I's flow; repairs. Proven by `pnpm verify` | opus, high | opus, high | all |
+| T15SS11 | Harden | harden | Repairs the reviews left open. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `node tools/checks/frozen.mjs --reviewed` | opus, high | opus, high | Q15.80 to Q15.89 |
+| T15SS12 | Samples for the owner | build | `pnpm print:samples` (T10A's tool) gains a posted invoice and credit note; their PDFs written where T10A writes samples. Proven by running it | sonnet, medium | sonnet, medium | Q15.81 |
+| T15SS13 | Upgrade measurement | test | `pnpm kpi:k4 --gate` with the two migrations; result in the report | sonnet, medium | none | Q15.80 |
+| T15SS14 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6 --strict`; KS1, KS2 in the report; `node tools/accept/run.mjs --floor` | sonnet, medium | none | all |
+| T15SS15 | Documents | docs | The lines of Q15.90. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q15.90 |
 
 Order: T15SS01 and T15SS02 first; T15SS03 after T15SS01; T15SS04 after T15SS02 and T15SS03;
-T15SS05 after T15SS04; T15SS06 after T15SS05; T15SS07 after T15SS06; T15SS08 after T15SS07;
-T15SS09 after T15SS08; T15SS10 after T15SS07; T15SS11 after T15SS09; then T15SS12 to T15SS17 in
+T15SS05 after T15SS04; T15SS06 after T15SS05; T15SS07 after T15SS06; T15SS08 after T15SS07; T15SS09 after T15SS07; then T15SS10 to T15SS15 in
 order.

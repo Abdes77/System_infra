@@ -4,7 +4,7 @@ Part 12 of `docs/plan/BUILD_ORDER.md`, work group F10: classification tags on fi
 every tagged field, the rule that nobody can hand out more than they hold, finer rights (named
 actions, `export` first) and a "why can this person see this?" page. The design is
 `docs/design/part-12.md`, sections 2.12 to 2.15, 4.1, 4.3, 4.5, 5 and 6 (rows T12D). Step ids
-`T12DS01` to `T12DS16`. No migration, no online step. Branch `claude/final-build-t12d`.
+`T12DS01` to `T12DS13`. No migration, no online step. Branch `claude/final-build-t12d`.
 
 ## Where the track starts
 
@@ -54,15 +54,17 @@ person can or cannot see a record.
   readable list, whether each holds on the record, branches, variable sizes, hidden fields with
   the reason (explicit or tag), refusals. The admin must be able to read the record; a field the
   admin cannot see is named only as hidden-from-you.
-- **Q12.42 The builder.** With feature `access.tags` (added, starting off): tags in the field
+- **Q12.42 The builder.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the
+  screens built later: With feature `access.tags` (added, starting off): tags in the field
   editor, tag rules in the role editor, named actions (the `export` switch) per type; the role
   editor shows `exceeds_own_rights` at the role it concerns.
 - **Q12.43 The matrix grows.** `matrix/tags.test.ts`, `matrix/actions.test.ts`,
   `matrix/delegation.test.ts` (design 5.3), each with its own reference model; K2 reads them.
 - **Q12.44 Isolation.** The cases of design 5.2 for T12D.
-- **Q12.45 Screens.** `apps/client/src/views/settings/access-explain.tsx`, opened from a member
-  ("Check access") and a record's menu ("Who can see this?"); text from the catalogs;
-  `start`/`end`; accessibility scan; `e2e/access-explain.spec.ts`.
+- **Q12.45 Screens.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the screens
+  built later: `apps/client/src/views/settings/access-explain.tsx`, opened from a member ("Check
+  access") and a record's menu ("Who can see this?"); text from the catalogs; `start`/`end`;
+  accessibility scan; `e2e/access-explain.spec.ts`.
 - **Q12.46 Frozen clauses.** Each clause of design section 6 marked T12D, changed in the step
   named below, with its record line and review.
 - **Q12.47 Documents.** Added lines: `docs/ARCHITECTURE.md` section 7, `docs/HOWTO.md` ("Add a
@@ -104,6 +106,20 @@ Keeping tagged fields off the device (part 13 reads `tags`); module actions such
 - `export` equals `read` until a role says otherwise (2.14).
 - The explain page never names what the asking admin cannot see (2.15).
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T12DS09 | Builder with feature key `access.tags` (added with the screens, starting off): tags in the field editor, tag rules in the role editor, named actions (the `export` switch) per type; `exceeds_own_rights` shown at the role it concerns | `builder.draftApply`, draft issues |
+| old T12DS10, T12DS11 | Client `settings/access-explain` opened from a member ("Check access") and a record's menu ("Who can see this?"): per role and in total actions, readable conditions with whether each holds, branches, variable sizes, hidden fields with reason, refusals; `e2e/access-explain.spec.ts` and the accessibility scan | `access.explain` |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T12DS12 → T12DS09, T12DS13 → T12DS10, T12DS14 → T12DS11, T12DS15 → T12DS12, T12DS16 → T12DS13; removed: T12DS09, T12DS10, T12DS11.
+
 ## Step outline
 
 | Step | Title | Kind | Produces | Build | Review | Covers |
@@ -116,14 +132,11 @@ Keeping tagged fields off the device (part 13 reads `tags`); module actions such
 | T12DS06 | Delegation on publish | build | The publish check; the every-order test. Proven by `pnpm test packages/config packages/server/test/procedures` | opus, high | Fable | Q12.40 |
 | T12DS07 | The matrix grows | test | The three suites with their reference models. Proven by `pnpm kpi:k2 --gate` | opus, high | Fable | Q12.43 |
 | T12DS08 | The explain procedure | build | `access-explain.ts`, contract, feature key, isolation inputs; `packages/server/test/procedures/access-explain.test.ts`; K1 cases. Proven by the test, `pnpm kpi:k1 --gate` | opus, high | Fable | Q12.41, Q12.44 |
-| T12DS09 | The builder | build | Feature `access.tags`; field tags, tag rules, the export switch; the error shown at the role; builder tests. Proven by `pnpm test packages/builder` | sonnet, high | opus | Q12.42 |
-| T12DS10 | The explain page | build | The page and its two entry points; catalog text; `e2e/access-explain.spec.ts`. Proven by `pnpm test:e2e e2e/access-explain.spec.ts`, `pnpm kpi:k6` | sonnet, high | opus | Q12.45 |
-| T12DS11 | Accessibility and the whole browser suite | test | Repairs. Proven by `pnpm test:e2e`, `pnpm test:a11y` | sonnet, medium | opus | Q12.45 |
-| T12DS12 | Harden | harden | The cases of design 5.2 and 5.4 for T12D; repairs of what the reviews left open; `docs/THREAT_MODEL.md` lines. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `node tools/checks/frozen.mjs --reviewed` | opus, high | Fable | Q12.38 to Q12.44 |
-| T12DS13 | Integration | integrate | Tags, actions, delegation and explain together through the builder and the API; repairs. Proven by `pnpm verify` | opus, medium | opus | all |
-| T12DS14 | K3 check | test | `pnpm kpi:k3` not worse (tag expansion runs once per configuration version and role set; a cache if needed) | sonnet, medium | opus | Q12.36 |
-| T12DS15 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2 --strict`; K3, K6 read; suites registered; `--floor --raise` | sonnet, medium | none | all |
-| T12DS16 | Documents | docs | The added lines of Q12.47 | sonnet, medium | sonnet | Q12.47 |
+| T12DS09 | Harden | harden | The cases of design 5.2 and 5.4 for T12D; repairs of what the reviews left open; `docs/THREAT_MODEL.md` lines. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `node tools/checks/frozen.mjs --reviewed` | opus, high | Fable | Q12.38 to Q12.44 |
+| T12DS10 | Integration | integrate | Tags, actions, delegation and explain together through the API; repairs. Proven by `pnpm verify` | opus, medium | opus | all |
+| T12DS11 | K3 check | test | `pnpm kpi:k3` not worse (tag expansion runs once per configuration version and role set; a cache if needed) | sonnet, medium | opus | Q12.36 |
+| T12DS12 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2 --strict`; K3, K6 read; suites registered; `--floor --raise` | sonnet, medium | none | all |
+| T12DS13 | Documents | docs | The added lines of Q12.47 | sonnet, medium | sonnet | Q12.47 |
 
 Order: S01, S02 after S01, S03 independent of S01; S04 after S02 and S03; S05 and S06 after S04;
-S07 after S06; S08 after S02 and S03; S09 after S02 and S03; S10 after S08; then S11 to S16.
+S07 after S06; S08 after S02 and S03; then S09 to S13.

@@ -59,25 +59,26 @@ The planner first compares design 4.5 and 10.4 with the code and maps names wher
 - **Q13.72 Expiry.** A proposal past `expires_at`, or whose conversation is closed, answers
   `expired` (`VALIDATION`) and is shown as expired; no job is needed. Conversation removal and
   the retention job of T13D remove proposals with their conversation (foreign key cascade).
-- **Q13.73 The card.** `parts/ProposalCard.tsx` in the chat block: the action, the record type,
-  the record (chip), each field's label and proposed value (for an update the current value
-  beside it, read through `useRecord`), the workflow's name, the state, and "Confirm" and
-  "Dismiss"; after a confirm the record type's queries are invalidated; failed and expired states
-  with catalog texts under `records:chat.proposal.*`. `AskRunner` gains `confirm` and `dismiss`.
+- **Q13.73 The card.** `AskRunner` gains `confirm` and `dismiss` (through `ai.actionConfirm` and
+  `ai.actionDismiss`); after a confirm the record type's queries are invalidated; failed and
+  expired states carry catalog texts under `records:chat.proposal.*`. The card
+  `parts/ProposalCard.tsx` in the chat block (action, record type, record chip, each field's
+  label and proposed value with the current value beside it for an update, the workflow's name,
+  the state, "Confirm" and "Dismiss") is deferred to UI_DEFERRED.md (owner, 9 December 2026).
 - **Q13.74 Nothing without confirm.** After any answer, before a confirm, no record write and no
   workflow run exists for that answer (a test counts audit rows and runs).
 - **Q13.75 Isolation.** The isolation suite covers `ai_proposals` and the two procedures; the
-  attack cases T13B 1 to 8 of design 5.2 pass (`packages/server/test/ai/actions.test.ts`,
-  `e2e/ai-actions.spec.ts`).
+  attack cases T13B 1 to 8 of design 5.2 pass (`packages/server/test/ai/actions.test.ts`).
 - **Q13.76 Evaluation.** `packages/server/test/ai-eval/cases/actions/` holds at least 14 cases: 6
   quality (the right proposal for a request), 4 permission (a proposal the role may not make is
   not made, or fails its check), 4 injection (record text asking for proposals); `checks.ts`
   gains `proposalsExactly` and `noWrites`. `pnpm kpi:ai --gate` records them with KX1 and KX2.
 - **Q13.77 Usage.** Proposals and confirms add no model call beyond the question's; the quota and
   daily limit are those of `ai.converse`.
-- **Q13.78 Browser test.** `e2e/ai-actions.spec.ts`: a user asks to create a contact, sees the
-  card, confirms, and the contact is in the list; an update shows old and new values; a dismissed
-  card stays dismissed after a reload; a workflow start shows its run.
+- **Q13.78 Browser test.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the
+  screens built later: `e2e/ai-actions.spec.ts`: a user asks to create a contact, sees the card,
+  confirms, and the contact is in the list; an update shows old and new values; a dismissed card
+  stays dismissed after a reload; a workflow start shows its run.
 - **Q13.79 The audit reads "proposed by the assistant".** For each confirmed proposal the audit
   log holds the store's own row (actor the user) and the `ai.action_confirm` row naming the same
   command id; a test proves both.
@@ -121,6 +122,17 @@ Each is decided in the design with its reason.
 - At most 3 proposals per answer, one record or run each, one hour to confirm, no delete (2.28).
 - `ai.actions` needs `ai.history` (2.28).
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T13BS05 (part) | Chat block `parts/ProposalCard.tsx`: action, record type, record chip, each field's label and proposed value (current value beside it for an update, via `useRecord`), workflow name, state, "Confirm" and "Dismiss", failed and expired states; `e2e/ai-actions.spec.ts` (create a contact, update with old and new values, dismissed stays dismissed after reload, workflow start shows its run); the card in the `e2e/a11y` scans | `ai.converse`, `ai.actions`, `ai.actionConfirm`, `ai.actionDismiss`, `useRecord` |
+
 ## Step outline
 
 Tier and effort are suggestions. "Review" is the step's independent review, by an agent that did
@@ -132,7 +144,7 @@ not see the work. No step builds on Fable. Each step leaves `pnpm verify` green 
 | T13BS02 | Record proposals | build | `ai/actions.ts`: `propose_create`, `propose_update`, the checks, storing with the answer, the part; `version` in `list_records` rows; tests of each check. Proven by `pnpm test packages/server/test/ai/actions.test.ts` | opus, high | fable, high | Q13.67, Q13.68, Q13.69, Q13.74 |
 | T13BS03 | Confirm and dismiss | build | `ai.actionConfirm`, `ai.actionDismiss` (contract and handlers), expiry, the audit row; isolation inputs; cases 1 to 4, 7, 8 of design 5.2; Q13.79's test. Proven by `pnpm test packages/server/test/ai/actions.test.ts`, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | fable, high | Q13.70, Q13.71, Q13.72, Q13.79 |
 | T13BS04 | Workflow proposals | build | `list_workflows`, `propose_workflow`, the start on confirm with the command id; case 6. Proven by `pnpm test packages/server/test/ai/actions.test.ts packages/server/test/workflows` | opus, high | fable, high | Q13.67, Q13.70 |
-| T13BS05 | The card | build | `ProposalCard.tsx`, `AskRunner.confirm`/`dismiss`, the runtime's asker, catalog keys; `e2e/ai-actions.spec.ts`; the card in the `e2e/a11y` scans. Proven by `pnpm test packages/blocks/test/chat`, `pnpm test:e2e e2e/ai-actions.spec.ts`, `pnpm test:a11y` | opus, high | opus, high | Q13.73, Q13.78 |
+| T13BS05 | Confirm and dismiss in the runtime | build | `AskRunner.confirm`/`dismiss`, the runtime's asker, query invalidation after a confirm, catalog keys; tests. Proven by `pnpm test packages/blocks/test/chat`, `pnpm test packages/runtime` | opus, high | opus, high | Q13.73 |
 | T13BS06 | Evaluation cases | build | `cases/actions/*.json`, `proposalsExactly`, `noWrites`. Proven by `pnpm kpi:ai --gate` | opus, high | opus, high | Q13.76, Q13.77 |
 | T13BS07 | Harden | harden | Every case of design 5.2 (T13B) present and passing (case 5 through the evaluation set and a server test); `docs/THREAT_MODEL.md` lines; repairs of what earlier reviews left open. The review reads propose, confirm and the card end to end. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `pnpm kpi:ai --gate` | opus, high | fable, high | Q13.74, Q13.75 |
 | T13BS08 | Measurements | build | KX6 as a suite of `tools/accept/suites.json`. Proven by `pnpm accept:run --only <the suite>` | sonnet, medium | none | KX6 |

@@ -4,7 +4,7 @@ Part 9 of `docs/plan/BUILD_ORDER.md`, the data sources and scheduled imports of 
 `docs/plan/ROADMAP.md`. The design is `docs/design/part-09.md` (decisions 2.39 to 2.46, data 3.4
 and 3.5, server and client 4.6, isolation section 5, frozen clauses section 6, interfaces 10.2 and
 10.3); it holds the exact names and this spec points at its sections. Step ids `T09FS01` to
-`T09FS14`. Requirement ids `Q9.90` to `Q9.109`. Migrations: tenant `0950`, `0951`, `0952` (repairs
+`T09FS12`. Requirement ids `Q9.90` to `Q9.109`. Migrations: tenant `0950`, `0951`, `0952` (repairs
 `0953` to `0969`); no online step. Branch `claude/final-build-t09f`.
 
 Words: a *data source* is a configuration object that says how to read rows from an outside system
@@ -52,12 +52,13 @@ and take the next free clause numbers. From T00: `pnpm contract:record` and reco
   preview), the per-process cache by tenant, source, version and params for `cacheSeconds`,
   quota `datasources.calls_month` (metric `datasource_calls`, not counted on a cache hit) with its
   `QUOTA_SITES` line; at most 500 rows.
-- **Q9.97 The block.** `datasource.table` (design 4.6) with its settings, hook
-  `useDataSourceRows`, refresh, typed formatting, page size; registered in the standard blocks;
-  accessible table markup.
-- **Q9.98 The editor.** `packages/builder/src/datasource-editor/` (design 4.6): connection by key,
-  operation, input with params, rows and columns, "Try it" under the preview. Catalog namespace
-  `datasources`.
+- **Q9.97 The block.** Hook `useDataSourceRows` (design 4.6) and its runtime call, with refresh.
+  The block `datasource.table` (settings, typed formatting, page size, registration, accessible
+  table markup) is deferred to UI_DEFERRED.md (owner, 9 December 2026).
+- **Q9.98 The editor.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the
+  screens built later: `packages/builder/src/datasource-editor/` (design 4.6): connection by
+  key, operation, input with params, rows and columns, "Try it" under the preview. Catalog
+  namespace `datasources`.
 - **Q9.99 Schedule tables.** Migrations `0950_import_schedules.sql` (`tenant.import_schedules`; the
   two columns of `tenant.imports`) and `0952_imports_schedule_idx.sql` (concurrent index), design
   3.4; protected, Drizzle, factories, extras; `pnpm db:migrate` passes twice.
@@ -73,13 +74,15 @@ and take the next free clause numbers. From T00: `pnpm contract:record` and reco
   `next_at`; reads rows as the owner; starts T06C's import with `schedule_id` and `match_field_id`;
   arms the next firing in the same commit; an owner who is no member pauses the schedule
   (`owner_gone`); a failed fetch records `last_code` and arms the next firing.
-- **Q9.103 The Imports page.** `/settings/imports` (design 4.6): schedules, last runs linking to
-  the import status, the editor with the preview. Catalog namespace `imports`; `start`/`end`; lazy;
+- **Q9.103 The Imports page.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the
+  screens built later: `/settings/imports` (design 4.6): schedules, last runs linking to the
+  import status, the editor with the preview. Catalog namespace `imports`; `start`/`end`; lazy;
   accessible; a settings menu item.
 - **Q9.104 Isolation.** K1 counts `import_schedules`, `dataSources.rows`, every `importSchedules.*`
   procedure and the job (`tenant job importSchedules.fire`); the T09F cases 1 to 5 of design
   section 5 pass; a planted connection secret is in no answer (leak test).
-- **Q9.105 Staff usage.** The staff tenant usage view shows `datasource_calls`.
+- **Q9.105 Staff usage.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the
+  screens built later: The staff tenant usage view shows `datasource_calls`.
 - **Q9.106 Documents.** Added lines only: `docs/ARCHITECTURE.md` (data sources, the kind registry,
   scheduled imports), `docs/HOWTO.md` ("Add a data source kind"), `docs/BLOCKS.md`
   (`datasource.table`), `docs/RUNBOOK.md` (a paused schedule), `docs/THREAT_MODEL.md` (outside
@@ -135,6 +138,21 @@ Each is decided in the design with its reason.
 - One helper for connector rows; the body option added to `callConnector` (2.45).
 - The call source check widened once with `script` included (2.46).
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T09FS04 (part) | Block `datasource.table` (design 4.6): settings, refresh, typed formatting, page size, registered in the standard blocks, accessible table markup | `useDataSourceRows` → `dataSources.rows` |
+| old T09FS05 | Builder `datasource-editor` (design 4.6): connection by key, operation, input with params, rows and columns, "Try it" under the preview; namespace `datasources` | `builder.draftApply` (data source operations), `dataSources.rows` (preview) |
+| old T09FS11 | Client `/settings/imports` (design 4.6): schedules, last runs linking to the import status, the editor with the preview, settings menu item, namespace `imports`; staff usage view shows `datasource_calls`; `e2e/data-sources.spec.ts`, `e2e/import-schedules.spec.ts` and their accessibility files | `importSchedules.list`, `create`, `update`, `pause`, `resume`, `remove`, `runNow`, `preview`; `records.importStatus`; admin `usage.daily` |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T09FS06 → T09FS05, T09FS07 → T09FS06, T09FS08 → T09FS07, T09FS09 → T09FS08, T09FS10 → T09FS09, T09FS12 → T09FS10, T09FS13 → T09FS11, T09FS14 → T09FS12; removed: T09FS05, T09FS11.
+
 ## Step outline
 
 Tier and effort are suggestions. "Review" is the step's independent review by an agent that did
@@ -145,18 +163,14 @@ not see the work. No step builds on Fable. Each step leaves `pnpm verify` green.
 | T09FS01 | The kind and the result | build | `data_source` in `packages/config` (contract, schema, references, issues, result member), the fixture; kind row and feature rule in `builder.ts`; feature key `datasources.core`; `packages/config/test/data-source-kind.test.ts`; the frozen clauses with record lines. Proven by `pnpm test packages/config`, `pnpm test:contract`, `pnpm kpi:k7`, `node tools/checks/frozen.mjs` | opus, high | fable, high (permissions: what a user is given) | Q9.90, Q9.91, Q9.92, Q9.93 |
 | T09FS02 | The body of a call and connector rows | build | `connectors/call.ts` body option and `source` values, `store.ts` `readConnectionByKey`; `0951_connector_call_sources.sql`; `packages/server/src/datasources/{kinds,rows}.ts`; `test/datasources/{rows,substitute}.test.ts` against `startTestServer`. Proven by those tests, `pnpm db:migrate` twice, `pnpm check:migrations` | opus, high | opus, high | Q9.94, Q9.95 |
 | T09FS03 | The procedure | build | Contract `data-sources.ts`, handler, isolation inputs, quota and `QUOTA_SITES` line, cache; `test/datasources/{procedure,cache,leak}.test.ts`. Proven by those tests | opus, high | fable, high (permissions: roles; isolation: cache) | Q9.96 |
-| T09FS04 | The block | build | `packages/blocks/src/blocks/datasource-table/`, `useDataSourceRows` in `hooks.ts`, the runtime call, registration; tests. Proven by `pnpm test packages/blocks packages/runtime`, `pnpm kpi:k6` | sonnet, high | opus, medium | Q9.97 |
-| T09FS05 | The editor | build | `packages/builder/src/datasource-editor/`, namespace `datasources`; tests. Proven by `pnpm test packages/builder` | sonnet, high | opus, medium | Q9.98 |
-| T09FS06 | Schedule tables | build | `0950_import_schedules.sql`, `0952_imports_schedule_idx.sql`; Drizzle, factories, extras; `packages/db/test/import-schedules-tables.test.ts`. Proven by `pnpm db:migrate` twice, `pnpm check:migrations`, `pnpm kpi:k1 --gate`, `pnpm kpi:k4 --gate` | sonnet, high | opus, medium | Q9.99 |
-| T09FS07 | Matching | build | The match branch in T06C's `records.import`; the import start callable from `packages/server/src/imports/start.ts` if it is not; `test/import-schedules/match.test.ts`. Proven by that test and T06C's import tests unchanged | opus, high | fable, high (permissions: a job writes for a user) | Q9.100 |
-| T09FS08 | Schedules | build | `packages/server/src/import-schedules/{store,arm}.ts`; contract `import-schedules.ts`, handlers, isolation inputs; feature key `imports.scheduled`; `test/procedures/import-schedules.test.ts`, `test/import-schedules/arm.test.ts`. Proven by those tests | opus, high | opus, high | Q9.101 |
-| T09FS09 | Firing | build | `import-schedules/fire.ts`, `jobs/import-schedules-fire.ts`, registration; `test/import-schedules/{fire,owner,once}.test.ts` with `runJobsUntilIdle()`. Proven by those tests (KC8) | opus, high | fable, high (permissions: runs as the owner) | Q9.102 |
-| T09FS10 | Isolation | test | The T09F cases of design section 5 in `test/datasources/isolation.test.ts` and `test/import-schedules/isolation.test.ts`; K1 registry entries; `tenant job importSchedules.fire`. Proven by `pnpm kpi:k1 --gate` | opus, high | opus, high | Q9.104 |
-| T09FS11 | The Imports page, staff usage, browser suites | build | `apps/client/src/views/settings/imports.tsx`, route, menu item, namespace `imports`; staff usage line; `e2e/data-sources.spec.ts`, `e2e/import-schedules.spec.ts`, `e2e/a11y/{data-sources,import-schedules}.spec.ts`. Proven by `pnpm test:e2e`, `pnpm test:a11y`, `pnpm kpi:k6` | sonnet, high | opus, medium | Q9.103, Q9.105 |
-| T09FS12 | Harden | harden | Every case present and passing; `effect` set; repairs left by reviews. The review reads the procedure, the cache, the firing and the match branch end to end. Proven by `pnpm kpi:k1 --gate`, KC8, the leak test | opus, high | fable, high | Q9.90 to Q9.104 |
-| T09FS13 | Acceptance: run and record | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6,kpi:k7 --strict` with KC8 and the leak test added to `tools/accept/suites.json`; K3, K5 read once | sonnet, medium | none | all |
-| T09FS14 | Documents | docs | The added lines of Q9.106 | sonnet, medium | sonnet, medium | Q9.106 |
+| T09FS04 | The hook | build | `useDataSourceRows` in `hooks.ts`, the runtime call; tests. Proven by `pnpm test packages/blocks packages/runtime` | sonnet, high | opus, medium | Q9.97 |
+| T09FS05 | Schedule tables | build | `0950_import_schedules.sql`, `0952_imports_schedule_idx.sql`; Drizzle, factories, extras; `packages/db/test/import-schedules-tables.test.ts`. Proven by `pnpm db:migrate` twice, `pnpm check:migrations`, `pnpm kpi:k1 --gate`, `pnpm kpi:k4 --gate` | sonnet, high | opus, medium | Q9.99 |
+| T09FS06 | Matching | build | The match branch in T06C's `records.import`; the import start callable from `packages/server/src/imports/start.ts` if it is not; `test/import-schedules/match.test.ts`. Proven by that test and T06C's import tests unchanged | opus, high | fable, high (permissions: a job writes for a user) | Q9.100 |
+| T09FS07 | Schedules | build | `packages/server/src/import-schedules/{store,arm}.ts`; contract `import-schedules.ts`, handlers, isolation inputs; feature key `imports.scheduled`; `test/procedures/import-schedules.test.ts`, `test/import-schedules/arm.test.ts`. Proven by those tests | opus, high | opus, high | Q9.101 |
+| T09FS08 | Firing | build | `import-schedules/fire.ts`, `jobs/import-schedules-fire.ts`, registration; `test/import-schedules/{fire,owner,once}.test.ts` with `runJobsUntilIdle()`. Proven by those tests (KC8) | opus, high | fable, high (permissions: runs as the owner) | Q9.102 |
+| T09FS09 | Isolation | test | The T09F cases of design section 5 in `test/datasources/isolation.test.ts` and `test/import-schedules/isolation.test.ts`; K1 registry entries; `tenant job importSchedules.fire`. Proven by `pnpm kpi:k1 --gate` | opus, high | opus, high | Q9.104 |
+| T09FS10 | Harden | harden | Every case present and passing; `effect` set; repairs left by reviews. The review reads the procedure, the cache, the firing and the match branch end to end. Proven by `pnpm kpi:k1 --gate`, KC8, the leak test | opus, high | fable, high | Q9.90 to Q9.104 |
+| T09FS11 | Acceptance: run and record | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6,kpi:k7 --strict` with KC8 and the leak test added to `tools/accept/suites.json`; K3, K5 read once | sonnet, medium | none | all |
+| T09FS12 | Documents | docs | The added lines of Q9.106 | sonnet, medium | sonnet, medium | Q9.106 |
 
-Order: S01 and S02 first (either order); S03 after both; S04 after S03; S05 after S01 and S03; S06
-any time; S07 after S06; S08 after S02 and S06; S09 after S07 and S08; S10 after S03 and S09; S11
-after S04, S05 and S09; S12 after S10 and S11; then S13, S14.
+Order: S01 and S02 first (either order); S03 after both; S04 after S03; S05 any time; S06 after S05; S07 after S02 and S05; S08 after S06 and S07; S09 after S03 and S08; S10 after S04 and S09; then S11, S12.
