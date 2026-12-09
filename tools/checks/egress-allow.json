@@ -24,6 +24,10 @@
     "reason": "ECB reference rates: GET of the public rate files from the fixed host www.ecb.europa.eu (or the operator's FX_ECB_URL, environment), no key and no tenant data; no tenant setting chooses the host; redirects only to the same origin"
   },
   {
+    "file": "packages/server/src/adapters/vies.ts",
+    "reason": "VIES (EU VAT number check, track T15V): POST to the fixed Commission host ec.europa.eu, or the operator's VIES_URL (environment), with the VAT number asked and the requester's VAT number, no key; no tenant setting chooses the host; redirects are refused"
+  },
+  {
     "file": "packages/server/src/testing.ts",
     "reason": "calls the app in process, no network (its fetch is a local function that calls app.fetch)"
   },
