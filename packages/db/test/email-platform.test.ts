@@ -345,6 +345,7 @@ describe('the email platform functions, as erp_client', () => {
       subdomain: a.subdomain,
       pausedAt: null,
       pausedReason: null,
+      resumedAt: null,
     });
     expect(await failure(pa().email_tenant_info(newTenantId()))).toBe('TENANT_NOT_FOUND');
   });
@@ -367,6 +368,11 @@ describe('the email platform functions, as erp_client', () => {
       [a.tenantId],
       'admin',
     );
+    // The resume is answered, so the rate check counts only what was sent after it (T09CS13).
+    const resumed = await pa().email_tenant_info(a.tenantId);
+    expect(resumed.pausedAt).toBeNull();
+    expect(resumed.resumedAt).toBeInstanceOf(Date);
+    expect((await pa().email_tenant_info(b.tenantId)).resumedAt).toBeNull();
     expect(await pa().email_tenant_pause(a.tenantId, 'staff')).toBe(true);
     expect((await pa().email_tenant_info(a.tenantId)).pausedReason).toBe('staff');
 

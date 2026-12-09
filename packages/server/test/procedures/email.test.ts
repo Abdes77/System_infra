@@ -3,6 +3,7 @@
 // FORBIDDEN), and each answer the procedures give: the item, `VALIDATION` with its code on path
 // `domain`, `CONFLICT` `domain_taken`, `NOT_FOUND` for a domain the tenant does not hold. The
 // provider is the fake (no RESEND_API_KEY) except where a provider error is wanted.
+import { contract, type ProcedureMeta } from '@erp/api-contract';
 import { withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { appDomain } from '../../src/domain.ts';
@@ -540,6 +541,39 @@ describe('emailSuppressions', () => {
         expect(r.data).toMatchObject({
           data: { issues: [{ path: 'address', code: 'invalid_address' }] },
         });
+      }
+    }
+  });
+});
+
+describe('every email procedure names the feature and the grant (T09CS13)', () => {
+  it('the five email groups: feature email.domains, scope tenant, grant customize', () => {
+    const groups = Object.entries(contract).filter(([name]) => name.startsWith('email'));
+    expect(groups.map(([name]) => name).sort()).toEqual([
+      'emailDomains',
+      'emailLog',
+      'emailSenders',
+      'emailSettings',
+      'emailSuppressions',
+    ]);
+    const metas = groups.flatMap(([group, procedures]) =>
+      Object.entries(procedures as Record<string, { '~orpc': { meta: ProcedureMeta } }>).map(
+        ([name, p]) => [`${group}.${name}`, p['~orpc'].meta] as const,
+      ),
+    );
+    expect(metas).toHaveLength(14);
+    for (const [path, meta] of metas) {
+      expect(meta, path).toEqual({ feature: 'email.domains', scope: 'tenant', grant: 'customize' });
+    }
+  });
+});
+
+describe('staff email procedures stay in the staff contract (T09CS13)', () => {
+  it('the tenant contract has no emailOps group and no pause or resume procedure', () => {
+    expect(Object.keys(contract)).not.toContain('emailOps');
+    for (const [group, procedures] of Object.entries(contract)) {
+      for (const name of Object.keys(procedures as object)) {
+        expect(['pause', 'resume'], `${group}.${name}`).not.toContain(name);
       }
     }
   });

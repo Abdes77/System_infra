@@ -91,6 +91,17 @@ export async function sendEmail(
   message: EmailMessage,
   options: SendEmailOptions = {},
 ): Promise<EmailResult> {
+  // The type refuses a message that chooses neither or both; a caller that got past it (a cast,
+  // a plain JavaScript caller, a message built from request input) is refused here too, before
+  // anything is sent, so tenant mail can never go as platform mail by default.
+  const chooses = Boolean(message.tenant) !== (message.platform === true);
+  if (!chooses || (message.tenant && message.platform !== undefined)) {
+    throw new EmailSendError(
+      'email: a message must be platform mail or tenant mail',
+      false,
+      'invalid_message',
+    );
+  }
   // Tenant mail takes the tenant path: its row, its sender, its refusals, and its meter only
   // for a message it sent (design 2.24, 2.25, 2.29).
   if (message.tenant) {

@@ -184,7 +184,7 @@ export interface PlatformApi {
   email_send_note(tenantId: string, messageId: string, providerId: string): Promise<void>;
   /** The tenant and message of a provider's message id; null for an unknown id. */
   email_send_find(providerId: string): Promise<EmailSend | null>;
-  /** The tenant's name, subdomain and mail pause. `TENANT_NOT_FOUND`. */
+  /** The tenant's name, subdomain, mail pause and last resume. `TENANT_NOT_FOUND`. */
   email_tenant_info(tenantId: string): Promise<EmailTenantInfo>;
   /**
    * Pauses the tenant's external mail unless it is paused already (the first pause stays).
@@ -237,6 +237,8 @@ export interface EmailTenantInfo {
   subdomain: string;
   pausedAt: Date | null;
   pausedReason: EmailPauseReason | null;
+  /** When staff last resumed the tenant's external mail; null when never. */
+  resumedAt: Date | null;
 }
 
 /** A custom domain of a tenant (`platform.tenant_domains`, kind `custom`). */

@@ -65,24 +65,26 @@ const DEFAULT_PLATFORM_NAME = 'ERP';
 
 /**
  * True for a plausible single address: at most 254 characters, exactly one `@` with text on
- * both sides, and no space, angle bracket, line break or other control character.
+ * both sides, and no space, angle bracket, line break or other control character (C0, C1 with
+ * U+0085 NEXT LINE, and the Unicode line and paragraph separators).
  */
 export function plausibleAddress(value: unknown): value is string {
   if (typeof value !== 'string' || value.length === 0 || value.length > 254) return false;
   // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are refused
-  if (/[\s<>\u0000-\u001f\u007f]/.test(value)) return false;
+  if (/[\s<>\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(value)) return false;
   const at = value.indexOf('@');
   return at > 0 && at === value.lastIndexOf('@') && at < value.length - 1;
 }
 
 /**
  * A name safe inside a quoted display name: no quotes, angle brackets, backslashes, line breaks
- * or other control characters, spaces collapsed, at most `max` characters.
+ * (CR, LF, U+0085 NEXT LINE, the Unicode line and paragraph separators) or other control
+ * characters (C0 and C1), spaces collapsed, at most `max` characters.
  */
 export function cleanName(name: string, max: number): string {
   const plain = name
     // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are removed
-    .replace(/["<>\\\u0000-\u001f\u007f\u2028\u2029]/g, ' ')
+    .replace(/["<>\\\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
   return Array.from(plain).slice(0, max).join('').trim();

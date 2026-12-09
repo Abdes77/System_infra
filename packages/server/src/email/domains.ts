@@ -241,26 +241,29 @@ export async function addEmailDomain(
     await audit(tenantId, actor, 'email_domain.add', { domain: name, provider: provider.name });
     return emailDomainView(stored);
   } catch (error) {
-    // The row goes again, and the provider's domain with it when it was registered.
-    await platformApi().email_domain_remove(tenantId, name);
+    // The row goes again, and the provider's domain with it when it was registered. A failure
+    // of this clean-up is logged and never replaces the error that caused it.
+    try {
+      await platformApi().email_domain_remove(tenantId, name);
+    } catch (cleanup) {
+      console.error('email: the new domain row could not be removed', scrubError(cleanup));
+    }
     if (providerId) await removeAtProvider(provider, providerId);
     throw error;
   }
 }
 
-/** The `email_domain.verify` audit rows (one per check) of a domain within the last hour. */
-async function checksInLastHour(tenantId: string, name: string): Promise<number> {
-  // The audit log is append-only for the API's database role (tenancy.md §5.3: insert only), so
-  // the count reads the event each check writes in the same transaction as its audit row.
-  return getTenantDb(tenantId).read(async (tx) => {
-    const [row] = await tx.query<{ n: number }>(
-      `select count(*)::int as n from tenant.outbox
-        where tenant_id = $1::uuid and topic = 'email_domain.verify'
-          and payload->>'domain' = $2 and created_at > now() - interval '1 hour'`,
-      [tx.tenantId, name],
-    );
-    return row?.n ?? 0;
-  });
+/** The key of the lock that lets one check of a tenant's domain run at a time. */
+const checkLockKey = (tenantId: string, name: string): string =>
+  `email_domain.check:${tenantId}:${name}`;
+
+/** Thrown inside the check's change when the domain was removed meanwhile: rolls back. */
+class DomainGone extends Error {}
+
+/** What one check wrote: its audit detail, and the domain as it now is (null: provider error). */
+interface CheckOutcome {
+  detail: { domain: string } & Record<string, Json>;
+  view: EmailDomainView | null;
 }
 
 /**
@@ -268,6 +271,11 @@ async function checksInLastHour(tenantId: string, name: string): Promise<number>
  * checks DMARC; null when the tenant holds no such domain. At most 20 checks an hour per domain
  * (`rate_limited`); each check writes `email_domain.verify` with its result, a provider error
  * (`provider_error`) included.
+ *
+ * The count and the check's own audit row are one `commitChange`, which first takes a
+ * transaction lock of the tenant's domain (`pg_try_advisory_xact_lock`): checks of one domain
+ * that arrive at the same time cannot all read the same count and all pass the limit; the one
+ * that finds the lock taken is `rate_limited` at once rather than waiting for a connection.
  */
 export async function checkEmailDomain(
   tenantId: string,
@@ -278,44 +286,75 @@ export async function checkEmailDomain(
   const name = normaliseEmailDomain(domain);
   const found = await heldDomain(tenantId, name);
   if (!found) return null;
-  if ((await checksInLastHour(tenantId, name)) >= CHECKS_PER_HOUR) {
-    throw new EmailDomainRefused('rate_limited');
-  }
   const provider = deps.provider ?? emailProvider();
-  let answer: Awaited<ReturnType<EmailProvider['getDomain']>>;
+  let outcome: CheckOutcome;
   try {
-    if (!found.providerId) throw new Error('email: the domain has no provider id');
-    await provider.verifyDomain(found.providerId);
-    answer = await provider.getDomain(found.providerId);
+    outcome = await commitChange(getTenantDb(tenantId), {
+      actor,
+      action: 'email_domain.verify',
+      object: { kind: 'email_domain', id: name },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: async (tx): Promise<CheckOutcome> => {
+        const [lock] = await tx.query<{ locked: boolean }>(
+          `select pg_try_advisory_xact_lock(hashtextextended($1, 0)) as locked`,
+          [checkLockKey(tx.tenantId, name)],
+        );
+        if (!lock?.locked) throw new EmailDomainRefused('rate_limited');
+        // The audit log is append-only for the API's database role (tenancy.md §5.3: insert
+        // only), so the count reads the event each check writes in the same transaction as its
+        // audit row.
+        const [count] = await tx.query<{ n: number }>(
+          `select count(*)::int as n from tenant.outbox
+            where tenant_id = $1::uuid and topic = 'email_domain.verify'
+              and payload->>'domain' = $2 and created_at > now() - interval '1 hour'`,
+          [tx.tenantId, name],
+        );
+        if ((count?.n ?? 0) >= CHECKS_PER_HOUR) throw new EmailDomainRefused('rate_limited');
+        let answer: Awaited<ReturnType<EmailProvider['getDomain']>>;
+        try {
+          if (!found.providerId) throw new Error('email: the domain has no provider id');
+          await provider.verifyDomain(found.providerId);
+          answer = await provider.getDomain(found.providerId);
+        } catch (error) {
+          console.error('email: the provider could not check a domain', scrubError(error));
+          return { detail: { domain: name, result: 'provider_error' }, view: null };
+        }
+        const dmarc = await checkDmarc(
+          name,
+          deps.resolveTxt ? { resolveTxt: deps.resolveTxt } : {},
+        );
+        const now = new Date();
+        const verified = answer.status === 'verified';
+        const updated = await platformApi().email_domain_set(tenantId, name, {
+          status: answer.status,
+          records: recordsJson(answer.records),
+          dmarc,
+          checkedAt: now,
+          nextCheckAt: new Date(now.getTime() + (verified ? DAY_MS : HOUR_MS)),
+          ...(verified && !found.verifiedAt ? { verifiedAt: now } : {}),
+          ...(answer.status === 'failed'
+            ? { failedSince: found.failedSince ?? now }
+            : found.failedSince
+              ? { failedSince: null }
+              : {}),
+        });
+        // Removed by another request meanwhile: the tenant no longer holds it.
+        if (!updated) throw new DomainGone();
+        return {
+          detail: { domain: name, result: answer.status, dmarc },
+          view: emailDomainView(updated),
+        };
+      },
+      audit: (result) => result.detail,
+      events: (result) => [{ topic: 'email_domain.verify', payload: result.detail }],
+    });
   } catch (error) {
-    console.error('email: the provider could not check a domain', scrubError(error));
-    await audit(tenantId, actor, 'email_domain.verify', { domain: name, result: 'provider_error' });
-    throw new EmailDomainRefused('provider_error');
+    if (error instanceof DomainGone) return null;
+    throw error;
   }
-  const dmarc = await checkDmarc(name, deps.resolveTxt ? { resolveTxt: deps.resolveTxt } : {});
-  const now = new Date();
-  const verified = answer.status === 'verified';
-  const updated = await platformApi().email_domain_set(tenantId, name, {
-    status: answer.status,
-    records: recordsJson(answer.records),
-    dmarc,
-    checkedAt: now,
-    nextCheckAt: new Date(now.getTime() + (verified ? DAY_MS : HOUR_MS)),
-    ...(verified && !found.verifiedAt ? { verifiedAt: now } : {}),
-    ...(answer.status === 'failed'
-      ? { failedSince: found.failedSince ?? now }
-      : found.failedSince
-        ? { failedSince: null }
-        : {}),
-  });
-  // Removed by another request meanwhile: the tenant no longer holds it.
-  if (!updated) return null;
-  await audit(tenantId, actor, 'email_domain.verify', {
-    domain: name,
-    result: answer.status,
-    dmarc,
-  });
-  return emailDomainView(updated);
+  if (!outcome.view) throw new EmailDomainRefused('provider_error');
+  return outcome.view;
 }
 
 /** `removeDomain` at the provider, best effort: a failure is logged, never thrown. */

@@ -70,8 +70,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const LOCAL_PART = /^[a-z0-9]([a-z0-9._+-]{0,62}[a-z0-9])?$/;
 /** The longest display name (the column's check). */
 export const SENDER_NAME_MAX = 80;
+/** C0 and C1 control characters (U+0085 NEXT LINE among them) and the Unicode line separators. */
 // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are refused
-const CONTROL = /[\u0000-\u001f\u007f]/;
+const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
 
 /** True for a sender id the table takes: a UUID in any case is read as lower case. */
 export const senderIdOf = (id: unknown): string | null =>

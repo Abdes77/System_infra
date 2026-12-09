@@ -410,6 +410,7 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         subdomain: r.subdomain as string,
         pausedAt: r.paused_at as Date | null,
         pausedReason: r.paused_reason as EmailPauseReason | null,
+        resumedAt: (r.resumed_at as Date | null) ?? null,
       };
     },
     async email_tenant_pause(tenantId, reason) {

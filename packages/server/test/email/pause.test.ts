@@ -46,18 +46,24 @@ let bounces: T;
 let complaints: T;
 let old: T;
 let other: T;
+let members: T;
+let resumed: T;
 
 beforeAll(async () => {
-  [few, bounces, complaints, old, other] = await Promise.all([
+  [few, bounces, complaints, old, other, members, resumed] = await Promise.all([
     tenant('pfew'),
     tenant('pbnc'),
     tenant('pcmp'),
     tenant('pold'),
     tenant('poth'),
+    tenant('pmem'),
+    tenant('pres'),
   ]);
 }, 60_000);
 afterAll(async () => {
-  for (const t of [few, bounces, complaints, old, other]) await dropTenant(t?.tenantId);
+  for (const t of [few, bounces, complaints, old, other, members, resumed]) {
+    await dropTenant(t?.tenantId);
+  }
 });
 beforeEach(freshEnv);
 afterEach(restoreEnv);
@@ -67,6 +73,7 @@ async function fill(
   tenantId: string,
   counts: { delivered?: number; bounced?: number; complained?: number },
   daysAgo = 0,
+  audience: 'external' | 'member' = 'external',
 ): Promise<void> {
   const statuses = [
     ...Array<string>(counts.delivered ?? 0).fill('delivered'),
@@ -81,10 +88,10 @@ async function fill(
         `insert into tenant.email_messages
            (tenant_id, id, idempotency_key, kind, audience, recipient, recipient_hash, status,
             created_at, status_at)
-         select $1::uuid, id, id::text, 'workflow', 'external', 'filled@example.test', 'h',
+         select $1::uuid, id, id::text, 'workflow', $5, 'filled@example.test', 'h',
                 status, now() - make_interval(days => $4::int), now()
            from unnest($2::uuid[], $3::text[]) as f(id, status)`,
-        [tenantId, ids, statuses, daysAgo],
+        [tenantId, ids, statuses, daysAgo, audience],
       ),
     true,
   );
@@ -232,5 +239,50 @@ describe('the pause', () => {
       tenant: { id: other.tenantId, audience: 'external', kind: 'workflow' },
     });
     expect(result.status).toBe('sent');
+  });
+
+  it('mail to members is never counted, however much of it bounced (T09CS13)', async () => {
+    await fill(members.tenantId, { delivered: 50, bounced: 150, complained: 20 }, 0, 'member');
+    await fill(members.tenantId, { delivered: 99 });
+    const providerId = await sentExternal(members.tenantId);
+    expect((await postFakeEmailEvent('delivered', providerId)).status).toBe(204);
+    expect((await pauseOf(members.tenantId)).at).toBeNull();
+    // A member message that bounces runs the check, which still counts only the external ones.
+    const member = await sendEmail({
+      ...content(address()),
+      tenant: { id: members.tenantId, audience: 'member', kind: 'notification' },
+    });
+    if (member.status !== 'sent' || !member.providerId) throw new Error(member.status);
+    expect((await postFakeEmailEvent('bounced', member.providerId)).status).toBe(204);
+    expect((await pauseOf(members.tenantId)).at).toBeNull();
+    expect(pauses.filter((p) => p.tenantId === members.tenantId)).toEqual([]);
+  });
+
+  it('after a staff resume only the messages sent since count (T09CS13, review of T09CS06)', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    await fill(resumed.tenantId, { delivered: 94, bounced: 5 }, 1);
+    const first = await sentExternal(resumed.tenantId);
+    expect((await postFakeEmailEvent('bounced', first)).status).toBe(204);
+    expect((await pauseOf(resumed.tenantId)).reason).toBe('bounce_rate');
+    // Staff resume (what `emailOps.resume` writes).
+    await withConn('admin', 'platform', (c) =>
+      c.query(
+        `update platform.email_tenant_state
+            set paused_at = null, resumed_at = now(), updated_at = now()
+          where tenant_id = $1::uuid`,
+        [resumed.tenantId],
+      ),
+    );
+    // The next bounce does not undo the resume: the 101 messages before it are not counted.
+    const next = await sentExternal(resumed.tenantId);
+    expect((await postFakeEmailEvent('bounced', next)).status).toBe(204);
+    expect((await pauseOf(resumed.tenantId)).at).toBeNull();
+    // 100 messages after the resume with too many bounces pause the tenant again.
+    await fill(resumed.tenantId, { delivered: 93, bounced: 5 });
+    const last = await sentExternal(resumed.tenantId);
+    expect((await postFakeEmailEvent('bounced', last)).status).toBe(204);
+    const again = await pauseOf(resumed.tenantId);
+    expect(again.at).not.toBeNull();
+    expect(again.reason).toBe('bounce_rate');
   });
 });

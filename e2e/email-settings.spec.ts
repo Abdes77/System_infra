@@ -7,6 +7,9 @@ import { removeEmailDomain, VERIFIED_DOMAIN, withEmailFeature } from './email';
 import { call, signIn } from './helpers';
 import { messagesTo } from './ui';
 
+/** The sender's row, its address matched literally (the dots are no wildcards). */
+const SENDER_ROW = new RegExp(`invoices@${VERIFIED_DOMAIN}`.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+
 const ACME = 'acme.localhost:3000';
 const ADMIN = 'admin@acme.test';
 
@@ -49,7 +52,7 @@ test('the administrator verifies a domain, adds a sender and sends a test from i
       await page.getByLabel('Display name', { exact: true }).fill('Acme Invoices');
       await page.getByRole('checkbox', { name: 'Use as the default sender' }).click();
       await page.getByRole('button', { name: 'Add sender' }).click();
-      const sender = page.getByRole('row', { name: new RegExp(`invoices@${VERIFIED_DOMAIN}`) });
+      const sender = page.getByRole('row', { name: SENDER_ROW });
       await expect(sender).toBeVisible();
       await expect(sender.getByRole('cell', { name: 'Yes', exact: true })).toBeVisible();
 
@@ -63,7 +66,7 @@ test('the administrator verifies a domain, adds a sender and sends a test from i
       await page.getByRole('tab', { name: 'Log' }).click();
       const logged = page
         .getByRole('table', { name: 'Message log' })
-        .getByRole('row', { name: new RegExp(`invoices@${VERIFIED_DOMAIN}`) });
+        .getByRole('row', { name: SENDER_ROW });
       await expect(logged).toBeVisible();
       await expect(logged.getByRole('cell', { name: 'Sent', exact: true })).toBeVisible();
       await expect(logged.getByRole('cell', { name: 'Your domain', exact: true })).toBeVisible();

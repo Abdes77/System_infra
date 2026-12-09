@@ -308,6 +308,92 @@ describe('check', () => {
   }, 60_000);
 });
 
+describe('the limit of checks cannot be bypassed (T09CS13)', () => {
+  it('counts every spelling of a domain as that domain: letter case, spaces and a final dot', async () => {
+    const name = fresh('spell');
+    await addEmailDomain(a, actor, name);
+    const spellings = [name.toUpperCase(), `${name}.`, ` ${name} `, `${name.toUpperCase()}.`];
+    for (let i = 0; i < CHECKS_PER_HOUR; i++) {
+      const spelling = spellings[i % spellings.length] as string;
+      expect((await checkEmailDomain(a, actor, spelling))?.domain, spelling).toBe(name);
+    }
+    for (const spelling of [name, ...spellings]) {
+      expect(await refusal(() => checkEmailDomain(a, actor, spelling)), spelling).toBe(
+        'rate_limited',
+      );
+    }
+    const verifies = (await auditOf(a, name)).filter((r) => r.action === 'email_domain.verify');
+    expect(verifies).toHaveLength(CHECKS_PER_HOUR);
+    await removeEmailDomain(a, actor, name);
+  }, 60_000);
+
+  it('checks of one domain sent at the same time never pass the limit together', async () => {
+    const name = fresh('race');
+    await addEmailDomain(a, actor, name);
+    // Each check waits a little at the provider, so the checks overlap.
+    const slow = providerWith({
+      async getDomain(providerId) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return fakeEmailProvider().getDomain(providerId);
+      },
+    });
+    const settle = (n: number) =>
+      Promise.allSettled(
+        Array.from({ length: n }, () => checkEmailDomain(a, actor, name, { provider: slow })),
+      );
+    let done = 0;
+    for (let round = 0; round < 3; round++) {
+      const results = await settle(CHECKS_PER_HOUR + 5);
+      for (const r of results) {
+        if (r.status === 'fulfilled') {
+          expect(r.value?.domain).toBe(name);
+          done += 1;
+        } else {
+          expect(r.reason).toBeInstanceOf(EmailDomainRefused);
+          expect((r.reason as EmailDomainRefused).code).toBe('rate_limited');
+        }
+      }
+    }
+    const verifies = (await auditOf(a, name)).filter((r) => r.action === 'email_domain.verify');
+    expect(done).toBeGreaterThan(0);
+    expect(done).toBeLessThanOrEqual(CHECKS_PER_HOUR);
+    expect(verifies).toHaveLength(done);
+    // Once the hour's checks are used up, one at a time is refused too.
+    while (
+      (await auditOf(a, name)).filter((r) => r.action === 'email_domain.verify').length <
+      CHECKS_PER_HOUR
+    ) {
+      await checkEmailDomain(a, actor, name);
+    }
+    expect(await refusal(() => checkEmailDomain(a, actor, name))).toBe('rate_limited');
+    await removeEmailDomain(a, actor, name);
+  }, 120_000);
+});
+
+describe('the reserved names in any spelling of the environment (T09CS13)', () => {
+  it('APP_DOMAIN with capitals and a port, FALLBACK_EMAIL_DOMAIN with capitals and a final dot', async () => {
+    const saved = process.env.APP_DOMAIN;
+    try {
+      process.env.APP_DOMAIN = ` App.Reserved-${RUN}.TEST:8443 `;
+      process.env.FALLBACK_EMAIL_DOMAIN = ` Mail.Fallback-${RUN}.Test. `;
+      for (const name of [
+        `app.reserved-${RUN}.test`,
+        `MAIL.APP.RESERVED-${RUN}.TEST.`,
+        `mail.fallback-${RUN}.test`,
+        `X.Mail.Fallback-${RUN}.TEST`,
+      ]) {
+        expect(isReservedEmailDomain(name), name).toBe(true);
+        expect(await refusal(() => addEmailDomain(a, actor, name)), name).toBe('reserved_domain');
+      }
+      expect(isReservedEmailDomain(`reserved-${RUN}.test`)).toBe(false);
+      expect(isReservedEmailDomain(`fallback-${RUN}.test`)).toBe(false);
+    } finally {
+      if (saved === undefined) delete process.env.APP_DOMAIN;
+      else process.env.APP_DOMAIN = saved;
+    }
+  });
+});
+
 describe('remove', () => {
   it("deletes the domain's senders with it, audits, and removes it at the provider", async () => {
     const name = fresh();

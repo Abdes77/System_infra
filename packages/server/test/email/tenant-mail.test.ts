@@ -639,7 +639,14 @@ describe('a crash between the send and the row', () => {
     const idempotencyKey = newId();
     const message = { ...content(to), tenant: external(a.tenantId), idempotencyKey };
     crash.next = true;
-    await expect(sendEmail(message, { usage })).rejects.toThrow('injected crash after the send');
+    // Thrown as a transient EmailSendError with the crash as its cause (T09CS13): every exit of
+    // the tenant path is a row or a transient error with none.
+    await expect(sendEmail(message, { usage })).rejects.toMatchObject({
+      name: 'EmailSendError',
+      transient: true,
+      code: 'unavailable',
+      cause: expect.objectContaining({ message: 'injected crash after the send' }),
+    });
     expect(await readFakeInbox(to)).toHaveLength(1);
     expect(
       (await messageRows(a.tenantId)).filter((r) => r.idempotency_key === idempotencyKey),

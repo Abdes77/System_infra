@@ -2,10 +2,10 @@
 // EMAIL_FROM through `emailProvider()`, a provider's refusal is an `EmailSendError` that says
 // whether a retry can help, and the type cases that make TypeScript refuse a send that does not
 // choose stay in place.
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { newId } from '@erp/db/id';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -337,5 +337,98 @@ describe('the type cases', () => {
     expect(file).toContain('return sendEmail({ ...content });');
     expect(file).toContain('return sendEmail({ ...content, platform: true, tenant: member });');
     expect(file).toContain("return sendEmail({ ...content, tenant: { id: 't', kind: 'k' } });");
+  });
+});
+
+describe('a message that does not choose, at run time (T09CS13)', () => {
+  it('is refused before anything is sent: neither, both, or a platform member that is not true', async () => {
+    const to = `${newId()}@example.test`;
+    const tenantMail = { id: newId(), audience: 'member', kind: 'invitation' };
+    const unchosen: unknown[] = [
+      { ...content(to) },
+      { ...content(to), platform: true, tenant: tenantMail },
+      { ...content(to), platform: false, tenant: tenantMail },
+      { ...content(to), platform: false },
+      { ...content(to), platform: 'true' },
+      { ...content(to), tenant: null },
+      { ...content(to), tenant: null, tenantId: newId() },
+    ];
+    for (const message of unchosen) {
+      await expect(sendEmail(message as never), JSON.stringify(message)).rejects.toMatchObject({
+        name: 'EmailSendError',
+        transient: false,
+        code: 'invalid_message',
+      });
+    }
+    expect(await readFakeInbox(to)).toEqual([]);
+  });
+});
+
+/** The source files of the repository that may call `sendEmail` (no tests, no packages). */
+function sourceFiles(dir: string): string[] {
+  const out: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (['node_modules', 'dist', 'test', 'tests', 'e2e', '.tmp'].includes(entry.name)) continue;
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...sourceFiles(path));
+    else if (/\.(ts|tsx|mjs|js)$/.test(entry.name) && !/\.test\./.test(entry.name)) out.push(path);
+  }
+  return out;
+}
+
+/** The text of the call that starts at `open` (the index of its opening parenthesis). */
+function callText(text: string, open: number): string {
+  let depth = 0;
+  for (let i = open; i < text.length; i++) {
+    if (text[i] === '(') depth += 1;
+    else if (text[i] === ')' && --depth === 0) return text.slice(open, i + 1);
+  }
+  return text.slice(open);
+}
+
+describe('every caller chooses (T09CS13, design 2.23)', () => {
+  // Each call of `sendEmail` outside the tests, by file, with its choice. A new caller is added
+  // here with its choice; platform mail goes only with a platform message (a sign-in code, an
+  // alert to the tenant's own alert address), never to a list taken from tenant data.
+  const expected: Record<string, string[]> = {
+    'packages/server-admin/src/auth/instance.ts': ['platform:signInCodeMessage'],
+    'packages/server/src/auth/instance.ts': ['platform:signInCodeMessage', 'tenant:member'],
+    'packages/server/src/email/daily.ts': ['platform:domainFailedMessage'],
+    'packages/server/src/email/reputation.ts': ['platform:sendingPausedMessage'],
+    'packages/server/src/email/settings.ts': ['tenant:member'],
+  };
+
+  it('names platform: true or a tenant with its audience in every call', () => {
+    const root = join(here, '../../../..');
+    const found: Record<string, string[]> = {};
+    for (const top of ['packages', 'apps', 'tools']) {
+      for (const file of sourceFiles(join(root, top))) {
+        const name = relative(root, file);
+        if (name === 'packages/server/src/adapters/email.type-cases.ts') continue;
+        const text = readFileSync(file, 'utf8');
+        for (const match of text.matchAll(/\bsendEmail\(/g)) {
+          const lineStart = text.lastIndexOf('\n', match.index) + 1;
+          const line = text.slice(lineStart, match.index).trim();
+          // Comments and the definition itself are not calls.
+          if (line.startsWith('//') || line.startsWith('*') || line.endsWith('function')) continue;
+          const call = callText(text, (match.index as number) + 'sendEmail'.length);
+          const platform = /\bplatform:\s*true\b/.test(call);
+          const tenant = /\btenant:\s*\{/.test(call);
+          expect(platform !== tenant, `${name}: ${call.slice(0, 200)}`).toBe(true);
+          let choice: string;
+          if (platform) {
+            // The message builder: inside the call, or the last one just before it.
+            const near = text.slice(Math.max(0, (match.index as number) - 800), match.index) + call;
+            const builder = [...near.matchAll(/\b(\w+Message)\(/g)].at(-1)?.[1] ?? 'unknown';
+            choice = `platform:${builder}`;
+          } else {
+            const audience = call.match(/audience:\s*'(member|external)'/)?.[1] ?? 'unknown';
+            choice = `tenant:${audience}`;
+          }
+          found[name] = [...(found[name] ?? []), choice];
+        }
+      }
+    }
+    expect(found).toEqual(expected);
   });
 });

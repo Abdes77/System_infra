@@ -1,6 +1,7 @@
 // A tenant's reputation is kept apart by pausing that tenant (design part 9, 2.31). After a new
 // bounce or complaint the events route counts the tenant's external messages of the last 7 days
-// that have a final status; with at least 100, a bounce share above 5 % or a complaint share
+// that have a final status (only those created after staff last resumed the tenant, so a resume
+// is not undone by the messages that caused the pause); with at least 100, a bounce share above 5 % or a complaint share
 // above 0.1 % pauses the tenant's external mail (`email_tenant_pause`) and, only when this call
 // paused it, emails the alert address of the tenant's email settings as platform mail. Mail to
 // members goes on: the tenant path refuses only external mail of a paused tenant.
@@ -53,6 +54,9 @@ export interface RateCheck {
  * failed alert is logged, not thrown: the pause stands either way.
  */
 export async function checkSendingRate(tenantId: string): Promise<RateCheck> {
+  const api = platformApi();
+  // The window starts 7 days ago, or at the last staff resume when that is later.
+  const { resumedAt } = await api.email_tenant_info(tenantId);
   const db = getTenantDb(tenantId);
   const { counts, alertEmail } = await db.read(async (tx) => {
     const [row] = await tx.query<{ total: number; bounced: number; complained: number }>(
@@ -62,8 +66,9 @@ export async function checkSendingRate(tenantId: string): Promise<RateCheck> {
          from tenant.email_messages
         where tenant_id = $1::uuid and audience = 'external'
           and created_at >= now() - make_interval(days => $2::int)
+          and ($4::timestamptz is null or created_at > $4::timestamptz)
           and status = any($3::text[])`,
-      [tx.tenantId, RATE_WINDOW_DAYS, [...FINAL_STATUSES]],
+      [tx.tenantId, RATE_WINDOW_DAYS, [...FINAL_STATUSES], resumedAt],
     );
     const [settings] = await tx.query<{ alert_email: string | null }>(
       `select alert_email from tenant.email_settings where tenant_id = $1::uuid`,
@@ -80,7 +85,6 @@ export async function checkSendingRate(tenantId: string): Promise<RateCheck> {
   });
   const reason = rateVerdict(counts);
   if (!reason) return { counts, reason, paused: false, alerted: false };
-  const api = platformApi();
   const paused = await api.email_tenant_pause(tenantId, reason);
   if (!paused) return { counts, reason, paused, alerted: false };
   console.info(`email: paused tenant=${tenantId} reason=${reason}`);

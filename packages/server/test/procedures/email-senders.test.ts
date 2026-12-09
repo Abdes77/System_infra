@@ -219,6 +219,12 @@ describe('senders', () => {
       [{ localPart: '' }, 'localPart', 'invalid_local_part'],
       [{ displayName: '  ' }, 'displayName', 'invalid_display_name'],
       [{ displayName: 'x'.repeat(81) }, 'displayName', 'invalid_display_name'],
+      // A line break of any kind (T09CS13): CR LF, U+0085 NEXT LINE, the Unicode separators.
+      [{ displayName: 'Acme\r\nBcc: x@evil.test' }, 'displayName', 'invalid_display_name'],
+      [{ displayName: 'Acme\u0085Bcc' }, 'displayName', 'invalid_display_name'],
+      [{ displayName: 'Acme\u2028Bcc' }, 'displayName', 'invalid_display_name'],
+      [{ displayName: 'Acme\u2029Bcc' }, 'displayName', 'invalid_display_name'],
+      [{ replyTo: 'r@acme.test\u0085' }, 'replyTo', 'invalid_address'],
       [{ replyTo: 'not an address' }, 'replyTo', 'invalid_address'],
       [{ id: 'nope' }, 'id', 'invalid_id'],
     ];

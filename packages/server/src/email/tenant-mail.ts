@@ -356,11 +356,30 @@ async function platformState(tenantId: string) {
  * Sends one message for `message.tenant.id`, or refuses it, and writes its one row. Resolves the
  * outcome (a repeat of a key: the first outcome); throws `EmailSendError` when the provider
  * failed (`transient`: retry with the same key, no row written) or refused it for good (its
- * `failed` row is written), and for a repeat of a key whose row is `failed`.
+ * `failed` row is written), and for a repeat of a key whose row is `failed`. Anything else that
+ * fails on the way (a database or platform read, the row's write) is thrown as a transient
+ * `EmailSendError` (`unavailable`), so every exit is a row, a transient error with no row, or one
+ * of the permanent refusals of a message no row can name (`invalid_message`, `tenant_not_found`).
  */
 export async function sendTenantMail(
   message: TenantMessage,
   options: SendTenantMailOptions = {},
+): Promise<EmailResult> {
+  try {
+    return await sendOrRefuse(message, options);
+  } catch (error) {
+    if (error instanceof EmailSendError) throw error;
+    console.error(`email: tenant_path_failed ${scrubError(error)}`);
+    throw new EmailSendError('email: the tenant path could not finish', true, 'unavailable', {
+      cause: error,
+    });
+  }
+}
+
+/** The tenant path itself; `sendTenantMail` gives its unexpected failures one shape. */
+async function sendOrRefuse(
+  message: TenantMessage,
+  options: SendTenantMailOptions,
 ): Promise<EmailResult> {
   checkShape(message);
   const { tenant } = message;

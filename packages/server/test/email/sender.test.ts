@@ -211,6 +211,68 @@ describe('the reply address', () => {
   });
 });
 
+describe('no name can inject a header (T09CS13, design 2.25)', () => {
+  // Quotes, angle brackets, backslashes, CR, LF, the C1 controls with U+0085 NEXT LINE, and the
+  // Unicode line and paragraph separators.
+  const hostile = `A"cme\\ <x@evil.test>\r\nBcc: all@evil.test\u0085To: b@evil.test\u2028C\u2029D\u000bE\u000cF\u009bG`;
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are looked for
+  const breaks = /["<>\\\r\n\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
+
+  it("cleans an own sender's display name as it goes into from", () => {
+    const own = sender({ id: 'own', isDefault: true, displayName: hostile });
+    const chosen = chooseSender(
+      { ...base, senders: [own], domains: [domain('acme.test', 'verified')] },
+      env,
+    );
+    expect(chosen.via).toBe('own');
+    expect(chosen.from.endsWith('" <hello@acme.test>')).toBe(true);
+    const name = chosen.from.slice(1, -'" <hello@acme.test>'.length);
+    expect(name).not.toMatch(breaks);
+    expect(chosen.from.match(/"/g)).toHaveLength(2);
+    expect(chosen.from.match(/</g)).toHaveLength(1);
+  });
+
+  it('cleans the tenant name of the fallback and the platform name the same way', () => {
+    const chosen = chooseSender(
+      { ...base, tenantName: hostile, senders: [], domains: [] },
+      { ...env, platformName: hostile },
+    );
+    expect(chosen.via).toBe('fallback');
+    const name = chosen.from.slice(1, chosen.from.indexOf('" <'));
+    expect(name).not.toMatch(breaks);
+    expect(chosen.from.match(/"/g)).toHaveLength(2);
+    expect(chosen.from.match(/</g)).toHaveLength(1);
+  });
+
+  it('cleanName removes every line break and control character, U+0085 included', () => {
+    for (const c of ['\r', '\n', '\u000b', '\u000c', '\u0085', '\u009b', '\u2028', '\u2029']) {
+      expect(cleanName(`a${c}b`, 60), JSON.stringify(c)).toBe('a b');
+    }
+  });
+
+  it('a reply address with a Unicode line break is not plausible, so it is never used', () => {
+    for (const bad of ['a@b.test\u0085', 'a\u2028@b.test', 'a@b\u2029.test', 'a\u009b@b.test']) {
+      expect(plausibleAddress(bad), JSON.stringify(bad)).toBe(false);
+    }
+    const own = sender({
+      id: 'own',
+      isDefault: true,
+      replyTo: 'r@acme.test\u0085Bcc: x@evil.test',
+    });
+    const chosen = chooseSender(
+      {
+        ...base,
+        senders: [own],
+        domains: [domain('acme.test', 'verified')],
+        replyTo: 'm@acme.test\u2028',
+        settingsReplyTo: 'settings@acme.test',
+      },
+      env,
+    );
+    expect(chosen.replyTo).toBe('settings@acme.test');
+  });
+});
+
 describe('plausibleAddress and control characters', () => {
   it('refuses an address with any control character', () => {
     for (const bad of ['a\u0000@b.test', 'a@b\u0007.test', 'a@b.test\u007f', 'a\t@b.test']) {
