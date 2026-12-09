@@ -65,8 +65,14 @@ test('a button creates a record that appears in the list at once', async ({ page
   const block = main(page).locator('[data-slot="list-block"]');
   await expect(block).toBeVisible();
   await expect(block.getByText(title)).toHaveCount(0);
+  // The list shows the created row before the server answers, so wait for the create's own answer
+  // before reading the server.
+  const created = page.waitForResponse(
+    (r) => r.url().endsWith('/api/rpc/records/create') && r.request().method() === 'POST',
+  );
   await main(page).getByRole('button', { name: 'Create item' }).click();
   await expect(block.getByText(title)).toBeVisible();
+  expect((await created).ok()).toBe(true);
   const found = await call(page, GALLERY, 'records.list', {
     typeId: s.itemTypeId,
     filter: { v: 1, root: { op: 'eq', left: { field: s.title }, right: { value: title } } },
