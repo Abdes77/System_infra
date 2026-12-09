@@ -142,6 +142,21 @@ describe('pingDb', () => {
     expect(Date.now() - next).toBeLessThan(1000);
   });
 
+  it('rejects when no connection is ready within the limit, and the pool answers the next ping', async () => {
+    const proxy = await relay();
+    const env = envFor(proxy.url);
+    // The server's answers are held from the start: the ping's connection never gets ready, so
+    // the ping is still waiting for its connection when the limit passes.
+    proxy.hold(true);
+    const started = Date.now();
+    await expect(pingDb('client', env, 300)).rejects.toThrow(/did not answer within 300 ms/);
+    expect(Date.now() - started).toBeLessThan(2000);
+    proxy.hold(false);
+    const next = Date.now();
+    await expect(pingDb('client', env)).resolves.toBeUndefined();
+    expect(Date.now() - next).toBeLessThan(1000);
+  });
+
   it('keeps a timed-out ping off its connection until the server has served the cancel', async () => {
     const proxy = await relay();
     const env = envFor(proxy.url);
