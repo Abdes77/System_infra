@@ -407,4 +407,73 @@ describe.each(STORAGES)('repeat-safe writes on %s storage', (storage) => {
     ).toBeInstanceOf(ForbiddenError);
     expect(await trace(row.id)).toMatchObject({ versions: [1], audits: 1 });
   });
+
+  it('a record id that names no record is NotFoundError with a commandId too, and claims nothing', async () => {
+    // Without a `commandId` these are `NotFoundError`; the claim must not change that.
+    for (const bad of ['', 'not-a-uuid', newId().toUpperCase()]) {
+      const commandId = newId();
+      expect(
+        await errorOf(() => mine().update(type.id, bad, { expectedVersion: 1, values: {} })),
+        bad,
+      ).toBeInstanceOf(NotFoundError);
+      expect(
+        await errorOf(() =>
+          mine().update(type.id, bad, { expectedVersion: 1, values: {}, commandId }),
+        ),
+        bad,
+      ).toBeInstanceOf(NotFoundError);
+      expect(
+        await errorOf(() => mine().remove(type.id, bad, { expectedVersion: 1, commandId })),
+        bad,
+      ).toBeInstanceOf(NotFoundError);
+      expect(await commandRows(commandId)).toEqual([]);
+    }
+  });
+
+  it('a commandId another tenant used is new here: it writes here and returns nothing of the other', async () => {
+    const elsewhere = await createTestTenant();
+    try {
+      const there = createRecordStore({
+        db: getTenantDb(elsewhere.tenantId),
+        schema: sampleSchema(),
+        policy: policyOf(),
+        actor: { userId: USER, staffId: null, requestId: 'test.commands' },
+      });
+      const secret = `Elsewhere${newId().slice(-8)}`;
+      const commandId = newId();
+      const theirRow = await there.create(type.id, { values: { [f('text')]: secret }, commandId });
+      // The same user id, action and type: only the tenant differs.
+      const before = await recordsOfType();
+      const ours = await mine().create(type.id, { values: { [f('text')]: 'Here' }, commandId });
+      expect(ours.id).not.toBe(theirRow.id);
+      expect(ours.values[f('text')]).toBe('Here');
+      expect(JSON.stringify(ours)).not.toContain(secret);
+      expect(await recordsOfType()).toBe((before ?? 0) + 1);
+      // Each tenant holds its own claim, and each replay answers with its own record.
+      expect((await commandRows(commandId)).map((r) => r.result)).toEqual([
+        { typeId: type.id, id: ours.id, version: 1 },
+      ]);
+      expect(await mine().create(type.id, { values: {}, commandId })).toEqual(ours);
+      expect(await there.create(type.id, { values: {}, commandId })).toEqual(theirRow);
+      // An update of our record with their record's id finds nothing here.
+      const updateId = newId();
+      await there.update(type.id, theirRow.id, {
+        expectedVersion: 1,
+        values: { [f('number')]: 7 },
+        commandId: updateId,
+      });
+      expect(
+        await errorOf(() =>
+          mine().update(type.id, theirRow.id, {
+            expectedVersion: 1,
+            values: { [f('number')]: 7 },
+            commandId: updateId,
+          }),
+        ),
+      ).toBeInstanceOf(NotFoundError);
+      expect(await commandRows(updateId)).toEqual([]);
+    } finally {
+      await purgeTenant(elsewhere.tenantId);
+    }
+  });
 });

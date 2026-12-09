@@ -63,10 +63,13 @@ export async function withCommand<T, R>(
   const commandId = input.commandId;
   if (commandId === undefined) return answer.done(await commitChange(ctx.db, change));
   const valid = typeof commandId === 'string' && UUID.test(commandId);
+  // An object without an id (a record id that is empty or no string) names no record: nothing is
+  // claimed for it, and the write's own `authorize` refuses it as it does without a `commandId`.
+  const named = typeof answer.object.id === 'string' && answer.object.id !== '';
   const wrapped: Change<T> = {
     ...change,
     authorize: async (tx) => {
-      if (valid) {
+      if (valid && named) {
         const claim = await claimCommand(tx, {
           commandId,
           actor: ctx.actor,
@@ -90,6 +93,8 @@ export async function withCommand<T, R>(
       throw new ValidationError([issue]);
     },
     apply: async (tx) => {
+      // Never reached without a claim: a write on an object without an id is refused before.
+      if (!named) throw new Error('withCommand: a write without an object id cannot be claimed');
       const written = await change.apply(tx);
       await completeCommand(tx, commandId, answer.ids(written));
       return written;

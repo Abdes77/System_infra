@@ -4,16 +4,7 @@
   "started_at": "2026-12-08T22:05:54Z",
   "runner": "016VpDmkStCzFqTyBs35gQHR",
   "lean": true,
-  "current": {
-    "id": "T03S05",
-    "phase": "review",
-    "attempt": 2,
-    "base": "f3ebeb8eb27610cbd50eb04761572af8691f5705",
-    "issued": false,
-    "issued_at": "2026-12-09T01:20:35Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T03S01": {
       "status": "done",
@@ -48,8 +39,12 @@
       "review": "applied"
     },
     "T03S05": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-09T01:59:34Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T03S06": {
       "status": "todo",
@@ -195,13 +190,5 @@
     "T03S32"
   ],
   "watchdog": "trig_01Ck2coqnQa5yKeVjW5Xb2ze",
-  "runner_started_at": "2026-12-08T22:06:00Z",
-  "last_failure": {
-    "id": "T03S05",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"pnpm verify\" exited with code 1 (twice in a row). Last output:\n…aude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  |node| packages/records/test/merge/merge.test.ts > merging concurrent saves on json storage > 200 pairs of concurrent saves: no accepted change is lost, each field ends with the last accepted value\nTestTimeoutError: Test timed out in 5000ms.\nIf this is a long-running test, pass a timeout value as the last argument or configure it globally with \"testTimeout\".\n ❯ packages/records/test/merge/merge.test.ts:478:3\n    476|   };\n    477|\n    478|   it('200 pairs of concurrent saves: no accepted change is lost, each …\n       |   ^\n    479|     const random = generator(storage === 'json' ? 20261209 : 9021262);\n    480|     const pick = <T>(list: T[]): T => list[Math.floor(random() * list.…\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n\n\n Test Files  1 failed | 380 passed | 7 skipped (388)\n      Tests  1 failed | 11083 passed | 13 skipped (11097)\n   Start at  01:15:54\n   Duration  280.42s (tests 76%, import 20%, environment 3%, transform 1%)\n\n ELIFECYCLE  Test failed. See above for more details.\nverify: FAILED at \"pnpm test\"\n ELIFECYCLE  Command failed with exit code 1.",
-    "log": "autobuild/logs/T03S05.build.1.log",
-    "at": "2026-12-09T01:20:35Z"
-  }
+  "runner_started_at": "2026-12-08T22:06:00Z"
 }
