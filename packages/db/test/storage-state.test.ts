@@ -4,7 +4,7 @@
 // guard triggers on `tenant.records` and `tenant.record_index` note or refuse writes by state; the
 // app roles cannot write a state or read the noted ids. No case asserts the default of the shared
 // test database: a later step changes it, so a tenant without a row is compared with it.
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type {
   Change,
   DbRole,
@@ -15,7 +15,13 @@ import type {
   TestTenant,
 } from '../src/contract.ts';
 import { newId } from '../src/id.ts';
-import { commitChange, currentTenantStorage, getTenantDb } from '../src/index.ts';
+import {
+  commitChange,
+  currentTenantStorage,
+  getTenantDb,
+  setTransactionLimitMs,
+  TransactionTimeoutError,
+} from '../src/index.ts';
 import { recordStorageDefault, setRecordStorage } from '../src/storage.ts';
 import { createTestTenant, purgeTenant, tenantDatabases, withConn } from '../src/testing.ts';
 import { DENIED, inTenant } from './contract/support.ts';
@@ -29,6 +35,11 @@ const LOCKS = `select l.mode, l.granted from pg_locks l
   where l.locktype = 'advisory' and l.pid = $1 and l.objsubid = 1
     and l.classid::bigint = (($2::bigint >> 32) & 4294967295)
     and l.objid::bigint = ($2::bigint & 4294967295)`;
+// The backends that wait for an advisory lock on one 64-bit key.
+const WAITING = `select count(*)::int as n from pg_locks l
+  where l.locktype = 'advisory' and not l.granted and l.objsubid = 1
+    and l.classid::bigint = (($1::bigint >> 32) & 4294967295)
+    and l.objid::bigint = ($1::bigint & 4294967295)`;
 const ADVISORY = `select count(*)::int as n from pg_locks
   where locktype = 'advisory' and pid = $1`;
 
@@ -197,6 +208,27 @@ describe('the storage state of a tenant transaction (§4.1, design 2.15)', () =>
     expect(inB).toEqual(['copying', true, true]);
   });
 
+  it('a transaction of another tenant started inside one has its own value, and never the outer one', async () => {
+    const a = await tenant();
+    const b = await tenant();
+    await setRecordStorage(a.tenantId, 'copying');
+    await setRecordStorage(b.tenantId, 'split');
+    let lateInner: Promise<unknown> = Promise.resolve();
+    const seen = await getTenantDb(a.tenantId).read(async (outer) => {
+      const before = currentTenantStorage() === outer.storage;
+      const inner = await getTenantDb(b.tenantId).read(async (tx) => {
+        // Runs once B's transaction has ended, while A's is still open.
+        lateInner = new Promise((r) => setTimeout(() => r(attempt(currentTenantStorage)), 30));
+        return [tx.storage.records, currentTenantStorage() === tx.storage];
+      });
+      const late = await lateInner;
+      return { before, inner, late, after: currentTenantStorage() === outer.storage };
+    });
+    expect(seen).toMatchObject({ before: true, inner: ['split', true], after: true });
+    // What B's transaction started does not fall back to A's state.
+    expect(seen.late).toBeInstanceOf(Error);
+  });
+
   it('is kept in one store on globalThis, which a second copy of the package reads too', async () => {
     const t = await tenant();
     await setRecordStorage(t.tenantId, 'split');
@@ -263,6 +295,102 @@ describe('the shared records lock of a write (§4.1, design 2.15)', () => {
       return row?.n;
     });
     expect(held).toBe(0);
+  });
+
+  describe('a write that waits for the lock', () => {
+    const saved = {
+      limit: process.env.TENANT_TX_LIMIT_MS,
+      statement: process.env.TENANT_STATEMENT_TIMEOUT_MS,
+    };
+    afterEach(() => {
+      setTransactionLimitMs(5000);
+      for (const [name, value] of [
+        ['TENANT_TX_LIMIT_MS', saved.limit],
+        ['TENANT_STATEMENT_TIMEOUT_MS', saved.statement],
+      ] as const) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    });
+
+    /** What a client write gets while the migrator holds the lock exclusively, within 4 s. */
+    const blockedWrite = () =>
+      withConn('migrator', t.target, async (c) => {
+        await c.query('begin');
+        await c.query('select pg_advisory_xact_lock($1::bigint)', [key]);
+        let ran = false;
+        const writing = errorOf(
+          commitChange(
+            getTenantDb(t.tenantId, 'client'),
+            change(async () => {
+              ran = true;
+            }),
+          ),
+        );
+        // The write does wait for this lock before it ends.
+        let waited = false;
+        for (let round = 0; round < 100 && !waited; round++) {
+          const [row] = await c.query<{ n: number }>(WAITING, [key]);
+          waited = row?.n === 1;
+          if (!waited) await new Promise((r) => setTimeout(r, 10));
+        }
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const failure = await Promise.race([
+          writing,
+          new Promise<'still waiting'>((resolve) => {
+            timer = setTimeout(() => resolve('still waiting'), 4000);
+          }),
+        ]);
+        clearTimeout(timer);
+        // Nothing of the write is left waiting for the lock of this tenant.
+        const waiting = await c.query<{ n: number }>(WAITING, [key]);
+        await c.query('rollback');
+        await writing;
+        return { failure, ran, waited, waiting: waiting[0]?.n };
+      });
+
+    it('ends at the deadline of its transaction with TransactionTimeoutError', async () => {
+      delete process.env.TENANT_TX_LIMIT_MS;
+      delete process.env.TENANT_STATEMENT_TIMEOUT_MS;
+      setTransactionLimitMs(300);
+      const { failure, ran, waited, waiting } = await blockedWrite();
+      expect(waited).toBe(true);
+      expect(failure).toBeInstanceOf(TransactionTimeoutError);
+      expect(ran).toBe(false);
+      expect(waiting).toBe(0);
+    });
+
+    it('ends at the statement timeout of the server when the limit is off', async () => {
+      // The server's backstop (design 2.10) covers the wait: the timeout is set in the statement
+      // before the one that takes the lock.
+      process.env.TENANT_TX_LIMIT_MS = '0';
+      process.env.TENANT_STATEMENT_TIMEOUT_MS = '300';
+      const { failure, ran, waited, waiting } = await blockedWrite();
+      expect(waited).toBe(true);
+      expect(failure === 'accepted' || failure === 'still waiting' ? failure : failure.code).toBe(
+        '57014',
+      );
+      expect(ran).toBe(false);
+      expect(waiting).toBe(0);
+    });
+
+    it('goes on once the lock is free, with its tenant and its limits set', async () => {
+      delete process.env.TENANT_TX_LIMIT_MS;
+      process.env.TENANT_STATEMENT_TIMEOUT_MS = '700';
+      setTransactionLimitMs(4000);
+      let seen: unknown;
+      await commitChange(
+        getTenantDb(t.tenantId, 'client'),
+        change(async (tx) => {
+          [seen] = await tx.query(
+            `select current_setting('app.tenant_id', true) as tenant,
+                    current_setting('statement_timeout') as statement,
+                    current_setting('idle_in_transaction_session_timeout') as idle`,
+          );
+        }),
+      );
+      expect(seen).toEqual({ tenant: t.tenantId, statement: '700ms', idle: '6s' });
+    });
   });
 
   it('the state of a write is read after the lock: a state committed while it waited is seen', async () => {
@@ -508,6 +636,23 @@ describe('the guard triggers on tenant.records and tenant.record_index (design p
     );
     expect(left).toEqual([{ records: 0, entries: 0, states: 0 }]);
   });
+
+  it('purgeTenant of a copying tenant works and leaves no noted id', async () => {
+    const t = await createTestTenant();
+    await setRecordStorage(t.tenantId, 'copying');
+    await seed(t, [newId(), newId()]);
+    expect((await noted(t)).length).toBeGreaterThan(0);
+    await purgeTenant(t.tenantId);
+    const left = await inTenant('migrator', t.target, t.tenantId, (c) =>
+      c.query(
+        `select (select count(*) from tenant.records)::int as records,
+                (select count(*) from tenant.record_index)::int as entries,
+                (select count(*) from tenant.records_copy_dirty)::int as noted,
+                (select count(*) from tenant.storage_state)::int as states`,
+      ),
+    );
+    expect(left).toEqual([{ records: 0, entries: 0, noted: 0, states: 0 }]);
+  });
 });
 
 describe('what the app roles may do with the state tables', () => {
@@ -548,6 +693,10 @@ describe('what the app roles may do with the state tables', () => {
         `select count(*) from tenant.records_copy_dirty where tenant_id = $1::uuid`,
         `delete from tenant.records_copy_dirty where tenant_id = $1::uuid`,
         `update tenant.records_copy_dirty set id = id where tenant_id = $1::uuid`,
+        // Not through the insert it may do, and not through the sequence of `seq`.
+        `insert into tenant.records_copy_dirty (tenant_id, id) values ($1::uuid, $1::uuid) returning id`,
+        `select last_value from tenant.records_copy_dirty_seq_seq where $1::text is not null`,
+        `select nextval('tenant.records_copy_dirty_seq_seq') where $1::text is not null`,
       ];
       for (const text of refused) {
         const failure = await errorOf(

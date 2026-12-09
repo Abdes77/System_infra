@@ -288,16 +288,10 @@ async function inTenantTransaction<T>(
           return rows.map((row) => ({ ...row })) as unknown as R[];
         };
         const run = async (): Promise<T> => {
-          // The setting ends with the transaction, so the pooled connection keeps no tenant.
-          await query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
-          // The second statement, after the tenant is set. A costly query ends with SQLSTATE
-          // 57014 instead of holding the connection (F-10), within the limit; with a limit the
-          // server also ends a transaction left idle past it (the backstops of design 2.10).
-          // Like the tenant, both end with the transaction. Migrations are not limited.
-          // A write of an app role takes the tenant's shared records lock here and reads the
-          // storage state in a third statement: a statement's snapshot is taken before it waits
-          // for the lock, so only a later one sees a state committed meanwhile. Every other
-          // transaction reads the state in this statement.
+          // The time limits. A costly query ends with SQLSTATE 57014 instead of holding the
+          // connection (F-10), within the limit; with a limit the server also ends a transaction
+          // left idle past it (the backstops of design 2.10). Like the tenant, both end with the
+          // transaction, so the pooled connection keeps no tenant. Migrations are not limited.
           const settings: string[] = [];
           const params: string[] = [];
           if (role !== 'migrator') {
@@ -315,13 +309,20 @@ async function inTenantTransaction<T>(
           const locks = role !== 'migrator' && mode === 'read write';
           let stateRow: Row | undefined;
           if (locks) {
-            params.push(tenantId);
-            await query(
-              `select ${[...settings, sharedRecordsLock(params.length)].join(', ')}`,
-              params,
-            );
+            // A write of an app role takes the tenant's shared records lock in its second
+            // statement and reads the storage state in a third: a statement's snapshot is taken
+            // before it waits for the lock, so only a later one sees a state committed meanwhile.
+            // Its limits are set with the tenant, in the first statement: the server arms the
+            // statement timeout when a statement starts, so a timeout set beside the lock would
+            // leave the wait for the lock without the server's backstop.
+            const setTenant = `set_config('app.tenant_id', $${params.length + 1}, true)`;
+            await query(`select ${[setTenant, ...settings].join(', ')}`, [...params, tenantId]);
+            await query(`select ${sharedRecordsLock(1)}`, [tenantId]);
             [stateRow] = await query(`select ${STORAGE_COLUMNS}`);
           } else {
+            // Every other transaction reads the state in its second statement, after the tenant
+            // is set, beside its limits.
+            await query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
             [stateRow] = await query(`select ${[...settings, STORAGE_COLUMNS].join(', ')}`, params);
           }
           const storage = storageOf(stateRow);
