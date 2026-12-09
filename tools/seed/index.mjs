@@ -175,7 +175,8 @@ async function main() {
       planKey: PLAN,
       seats: SEATS,
     });
-    return (await provision(signup.id, { domain: tenantHostDomain(), configStorage: storage })).tenantId;
+    return (await provision(signup.id, { domain: tenantHostDomain(), configStorage: storage }))
+      .tenantId;
   }
 
   async function ensureConfig(tenantId, ownerId) {
