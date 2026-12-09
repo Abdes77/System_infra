@@ -1062,6 +1062,8 @@ Compatibility (S078): `pnpm contract:export` writes `contracts/<date>-<buildId>.
 `pnpm check:contract` fails when the current contract removes or renames a procedure or
 field, or adds a required input, relative to any export of the last 30 days.
 
+Track T07A adds three feature keys, `notifications.inbox`, `notifications.email` and `notifications.push`: all off, in no plan until the owner decides (`docs/HUMAN_TODO.md`, T07AS15). The rows of `notifications`, `people` and `push` above were added by the procedure steps; section 21 describes them.
+
 ## 11. Sign-in, sessions, hand-off
 
 - Client instance (`packages/server/src/auth`): Better Auth with the email-code,
@@ -1742,6 +1744,8 @@ For an address that is a staff user already (the recovery of `docs/RUNBOOK.md`),
 
 Since the merge of `main` into the track: migration `1201_staff_roles_main_permissions.sql` adds `credits.read`, `credits.manage`, `jobs.read` and `jobs.manage` to the `owner` row and `credits.read` and `jobs.read` to the `support` row of a database made before them (only added, only where missing, an edited `support` keeps its edit and gets the two names, a custom role is never touched). The sidebar of the admin app (`apps/admin/src/views/shell.tsx`) offers Operations only with `jobs.read`, Service credits only with `credits.read` and Staff only with `staff.manage`, because a role is now any mix of names; the pages themselves still answer "not allowed" to a direct address.
 
+Track T07A (push, section 21): `VAPID_PUBLIC_KEY` (client and worker; the public key, base64url), `VAPID_PRIVATE_KEY` (client and worker; secret) and `VAPID_SUBJECT` (client and worker; a `mailto:` address) together switch push on, and `pnpm push:keys` makes the pair; `FAKE_PUSH_DIR` (none: local and tests) is the folder of the fake push service; `LIVE_PUSH_ENDPOINT` (none: the live check `pnpm test:live push` only) is an endpoint copied from a real device.
+
 ## 19. Print engine and PDF renderer
 
 Track T10P (design: `docs/design/part-10.md`). It adds server-side PDF without changing the browser PDF of the MVP (`records.pdf`).
@@ -2142,3 +2146,107 @@ Each is a line of `docs/DECISIONS.md` under "Final build, track T02A".
   checks that the case ran.
 - **Not measured on a host.** KJ1 to KJ3 and K4 ran with real worker processes on one machine,
   not at a container host; no container host exists yet (`docs/HUMAN_TODO.md`, item 2.10).
+
+## 21. Notifications and the inbox (track T07A)
+
+Track T07A built the server side of notifications: tables, kinds, preferences, the one writer
+`notify()`, the people lookup, the reader's text, three jobs (instant email, daily summary,
+cleanup) and push. Design: `docs/design/part-07.md` sections 2.3 to 2.11, 3.1, 4.1 and 4.2. The
+screens are not built (see "Screens deferred" below). Every part sits behind one of three feature
+keys, `notifications.inbox`, `notifications.email` and `notifications.push`, all off by default.
+
+### 21.1 Tables
+
+Five tenant tables, each with a primary key that starts with `tenant_id` and protected with
+`tenant_fn.protect`: migration `0700_notifications.sql` makes `tenant.notifications` with
+`notifications_inbox_idx`, `notifications_unread_idx`, the unique `notifications_dedupe_idx`,
+`notifications_digest_idx` and `notifications_age_idx`; `0701_notification_settings.sql` makes
+`tenant.notification_prefs` (per user and kind), `tenant.notification_defaults` (per kind, with
+`locked`) and `tenant.notification_users` (digest hour, time zone, language, the day of the last
+summary); `0702_push_subscriptions.sql` makes `tenant.push_subscriptions` with the unique
+`push_subscriptions_endpoint_key` (on the endpoint's hash) and `push_subscriptions_user_idx`. The
+checks are named constraints (`notifications_kind_len` and the like). A notification stores
+identifiers only (kind, recipient, actor, record type and id, subject, `dedupeKey`, channel states),
+never a title, a body or a record label.
+
+### 21.2 `notify()`, kinds and text
+
+- **One writer.** `notify(tx, input)` in `packages/server/src/notifications/notify.ts` is the only
+  code that inserts into `tenant.notifications`; the check `notify-only`
+  (`tools/checks/notify-only.mjs`, with fixtures in `pnpm check:selftest`) fails any other insert.
+  It runs inside the caller's `commitChange`; `commitNotify` is a `commitChange` made only to
+  notify and returns `{ created, ids }`; `archiveNotifications` archives the rows of a record or
+  kind. It creates nothing for a tenant without the kind's feature, drops the actor and repeated
+  recipients (at most 200), and a repeated `dedupeKey` creates nothing. It queues the job
+  `notifications.deliver` for every row with a channel to deliver.
+- **Kinds.** `defineNotificationKind` (`notifications/kinds.ts`) registers a kind: key, feature,
+  default channels, `authorText`, `link`. `system.test` is the built-in kind behind
+  `notifications.test`.
+- **Text.** The texts the server builds live in the server catalog
+  `packages/server/src/notifications/locales/en.json` (a flat map; `<key>.title`,
+  `.title.noRecord`, `.body`, `.label`), read through `notificationText` (English when a language
+  lacks a key). They are not in `packages/i18n` because `packages/server` may not import it.
+- **Preferences and rule 2.5.** `effectiveChannels` (`notifications/prefs.ts`) decides per channel:
+  a locked tenant default wins only for the channels it sets; otherwise the user's row; otherwise
+  the tenant default; otherwise the kind's own default. A channel whose feature the tenant lacks is
+  off. Procedures `prefsGet`, `prefsSet` (the caller's own rows), `defaultsGet`, `defaultsSet`
+  (grant `customize`).
+
+### 21.3 People lookup
+
+`listPeople(tenantId, query)` (`notifications/people.ts`) answers `id` and `name` of the tenant's
+active members only, matching the start of any word after folding case and accents, cached 30 s
+per tenant. The procedure is `people.list` (any member). `BlockRuntime.people` carries it to
+blocks, `usePeople(query)` and `usePeopleNames(ids)` are the hooks; the `user` field uses them (a
+person picker, `UserPicker.tsx`).
+
+### 21.4 Showing a notification to its reader
+
+`renderNotification` (`notifications/render.ts`) builds title and body at the moment of reading,
+for the reader's language and permissions: the record's label only when the reader can read the
+record and its label field, else the `.noRecord` text and no link. That is why a notification
+stores identifiers only: a stored title would keep text the reader may no longer see, or never
+could. `notifications.list` (cursor, filters), `markRead` (`ids` or `all`), `archive` and `test`
+(five calls per user and hour) are the procedures. `me.get` has the member `inbox.unread` (counted
+up to 100), the number the bell is to show; the shell already polls `me.get`.
+
+### 21.5 Recipient access
+
+`recipientAccess(db, tenantId, userId)` (`notifications/recipient.ts`) gives a job the same
+access object a request of that user would have, or null when the person is no longer an active
+member or the tenant is not active. It shares one function with `withAccess` (`accessFor`), so the
+two cannot drift: the rule that decides what a person may read lives once.
+
+### 21.6 Jobs
+
+| Job | Queue | Schedule | Feature | What it does |
+| --- | --- | --- | --- | --- |
+| `notifications.deliver` | `interactive` | none (queued by `notify` per notification) | the channel's own | sends the instant email and the push of one notification |
+| `notifications.digest` | `interactive` | hourly | `notifications.email` | one summary email per user once their local hour is at or after `digest_hour` and `last_digest_on` is before their local date |
+| `notifications.cleanup` | `bulk` | daily | `notifications.inbox` | deletes notifications older than 180 days, push subscriptions that failed 10 times or more, and rows of former members, at most 1,000 rows per run in one `ctx.commit` (`again` while the slice is full) |
+
+The email's crash rule (deliver): a plain-commit claim moves `email_state` from `queued` to
+`sending` and stamps `email_at`; the send happens outside any transaction with the idempotency key
+`ctx.idempotencyKey`; then one final `ctx.commit` records `sent`, `failed` or `skipped`, only over
+its own claim. A run that finds `sending` younger than 10 minutes ends `again`; an older `sending`
+is claimed again and sent with the same key. Digest rows end `sent`, `skipped` or `failed`.
+
+### 21.7 Push
+
+`packages/server/src/adapters/push.ts`: `sendPush(endpoint)` posts a request with no body and a
+VAPID header made on `node:crypto` (`vapidHeader`; no `web-push` package). An endpoint is stored
+and used only on a host of `PUSH_HOSTS` whose addresses are public (`pushAllowed`); the fake
+service writes to `FAKE_PUSH_DIR`. Push carries no content: the device shows a neutral text it
+stored when the user turned push on. VAPID keys come from `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`
+and `VAPID_SUBJECT` (`vapidConfig`); without all three push is off. `pnpm push:keys` makes a pair.
+Procedures `push.subscribe` and `push.unsubscribe`. The client side: the worker's `push` and
+`notificationclick` listeners in `apps/client/src/pwa/sw-push.ts` (registered by `sw.ts`) and
+`enablePush` and `disablePush` in `apps/client/src/pwa/push.ts`, which take the API client from the
+caller; the shell calls `disablePush` at sign-out (T07AS12).
+
+### 21.8 Screens deferred (owner rule 16)
+
+The bell, the page `/inbox`, `/settings/notifications`, `/settings/notification-defaults` and the
+push button are not built: owner rule 16 allows no new screen until the owner's mockups. They are
+listed, with the procedures each calls, in `autobuild/UI_DEFERRED.md`. The three feature keys stay
+off until they exist.

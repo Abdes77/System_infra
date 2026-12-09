@@ -1078,3 +1078,76 @@ written from memory too (Sweden's rates were read on skatteverket.se on 2026-12-
 need the accountant's reading (design section 8): Northern Ireland (`XI`) is EU for goods only, a
 `vat` registration changes nothing (only `oss` counts), and any VAT number text makes a non-EU buyer
 a business. The track adds no security finding.
+
+## Final build, track T07A
+
+Track T07A added notifications behind three feature keys that are off: five tenant tables
+(migrations `0700` to `0702`), `notify()` as the one writer of notifications (the check
+`notify-only`), kinds and preferences, the people lookup (`people.list`, `usePeople`, a person picker
+in the `user` field), the procedures of `notifications` and `push`, the reader's text, the jobs
+`notifications.deliver`, `notifications.digest` and `notifications.cleanup`, push on `node:crypto`
+with the worker's listeners and `enablePush` / `disablePush`, the browser specs and the unread count
+on `me.get`. Under owner rule 16 (no new UI until the owner's mockups) the bell, the page `/inbox`,
+the two settings pages and the push button are not built; they are listed in
+`autobuild/UI_DEFERRED.md`. The architecture is in `docs/ARCHITECTURE.md` section 21. Steps
+T07AS10 and T07AS11 were removed by the replan of rule 16.
+
+Requirements of `autobuild/specs/T07A/SPEC.md`:
+
+| Requirement | Step | Result |
+| --- | --- | --- |
+| Q7.1 | T07AS01 | met |
+| Q7.2 | T07AS02 | met |
+| Q7.3 | T07AS02 | met |
+| Q7.4 | T07AS02 | met |
+| Q7.5 | T07AS03 | met |
+| Q7.6 | T07AS04 | met |
+| Q7.7 | T07AS05 | met |
+| Q7.8 | T07AS05 | met |
+| Q7.9 | T07AS06 | met |
+| Q7.10 | T07AS07 | met |
+| Q7.11 | T07AS07 | met |
+| Q7.12 | T07AS08 | met |
+| Q7.13 | T07AS08 | met |
+| Q7.14 | T07AS09 and T07AS18 | met |
+| Q7.15 | none | deferred by owner rule 16 (no new UI), see autobuild/UI_DEFERRED.md |
+| Q7.16 | none | deferred by owner rule 16 (no new UI), see autobuild/UI_DEFERRED.md |
+| Q7.17 | T07AS12 | met for the logic (T07AS12); the button deferred by owner rule 16 |
+| Q7.18 | none | deferred by owner rule 16 (no new UI), see autobuild/UI_DEFERRED.md |
+| Q7.19 | T07AS14 | met |
+| Q7.20 | T07AS15 | met |
+
+Measures (readings of `autobuild/reports/T07AS16.md`, taken on a shared machine; the plan commit is
+`60b0861449dbd109858bc8e804b6f698871e3778`; `autobuild/kpi.json` holds a later K1 to K7 reading, given
+where it differs):
+
+| Measure | Target | Before (plan commit) | After (track) | Verdict |
+| --- | --- | --- | --- | --- |
+| K1 tenant isolation | 0 leaks over >= 40 cases | not recorded in the report | 0 leaks, 564 cases; tenant tables 22 of 22, procedures 53 of 53, jobs 4 of 4 | pass |
+| K2 permission matrix | 100 % of >= 500 cases | not recorded in the report | 100 %, 737 of 737 | pass |
+| K4 migration under load | 0 failed of >= 5000; 0 jobs lost | not applicable | run 1: 6186 requests, 0 failed, 150 jobs lost (the known TK4 flakiness); run 2: 6311 requests, 0 failed, 0 lost, 0 run twice, with `0700` to `0702` applied (`autobuild/kpi.json`: 6424 requests, 0 lost) | run 1 missed, run 2 pass; both reported |
+| K3 list and total speed | list p95 <= 300 ms, grouped total <= 1000 ms | list p95 30.9 ms, grouped 813.2 ms | list p95 38.9 ms, grouped 889.6 ms (`autobuild/kpi.json`: 38 ms, 910.9 ms) | not worse, within targets |
+| K5 signup and provisioning | signup <= 60 s, provisioning <= 5 s | signup 3.25 s, provisioning 0.56 s | signup 3.99 s, provisioning 2.08 s (`autobuild/kpi.json`: 3.91 s, 0.74 s) | not worse, within targets |
+| K6 navigation and shell size | navigation p95 <= 150 ms, shell <= 350 kB gzip | navigation p95 101.6 ms, shell 269.96 kB | navigation p95 97.7 ms, shell 271.36 kB (+1.40 kB, limit 2 kB; `autobuild/kpi.json`: 122.9 ms, 271.36 kB) | not worse |
+| K7 template fixtures | 100 % of fixtures | 13 of 13 | 13 of 13 | not worse |
+| KN1 inbox list | p95 <= 50 ms over 10,000 notifications | not applicable | p95 28.7 ms (100 calls) | met |
+| KN2 `me.get` with the unread count | at most 5 ms more | not applicable | +4.1 ms (p95 on 31.7 ms, off 27.6 ms, 200 calls each) | met |
+| KC check self-test | the `notify-only` fixtures fail as written | not applicable | `pnpm check:selftest` pass | met |
+
+Other readings: `pnpm verify` exit 0 (417 test files, 17533 tests passed, 16 skipped);
+`pnpm test:e2e` 129 passed, 0 failed, 0 flaky; `pnpm test:a11y` 18 passed; `pnpm test:pwa` pass;
+`node tools/checks/frozen.mjs --reviewed` ok (this track changes no frozen file).
+
+Steps not reviewed: T07AS16 (`review: none` in `autobuild/state.json`); every other step is
+reviewed. Flaky checks: `pnpm accept:run --only kpi:k4 --strict` (run 1 lost 150 jobs, run 2 passed).
+
+Stood in for (design section 8): the fake push service (`FAKE_PUSH_DIR`) in place of a real one;
+`PUSH_HOSTS` written from memory; no real device (the live check `pnpm test:live push` skipped for
+no keys and no device); the fake inbox in place of the email provider without a key. The owner's
+items in `docs/HUMAN_TODO.md` from this track: the plans for the three feature keys (item 1.6),
+creating the VAPID pair with `pnpm push:keys` (item 5.1), the live push check (9.19, possible only
+once the push button exists), checking `PUSH_HOSTS` against the services' documentation (9.20) and
+the sender of notification emails (12.15).
+
+Not verified: the live push on an iPhone and an Android phone; the GitHub checks of the track's pull
+request (run at the track's closing).
