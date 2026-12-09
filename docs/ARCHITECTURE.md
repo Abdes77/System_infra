@@ -2018,3 +2018,28 @@ the same reason the recheck takes the row of `tenant.config_state` `for share` i
 compares the published version with the one it read the schema from; a publish that landed in
 between makes it read again (three times at most). Test from a real publish to a refused save:
 `packages/server/test/record-jobs/publish-unique.test.ts`.
+
+### 20.17 The scan job and the daily file sweep (track T03, step T03S16)
+
+`packages/server/src/jobs/file-jobs.ts`, `registerFileJobs()` in `registerServerJobs()`, feature
+`core`. `files.scan { fileId }` (queue `interactive`, queued by `files.uploadComplete` and by the
+sweep) reads the row in one read; a file that is not a `scanning` attachment of the run's tenant
+ends the run. `scanFile` is asked outside any transaction. `clean` or `infected`: one `ctx.commit`
+(`file.scan`, event `files.scanned { fileId, status }`) sets status, `scanned_at`, `scan_detail`;
+the update asks for `status = 'scanning'`, so a verdict already written rolls the change back and
+the run ends. `pending`: nothing is written and the run ends with `again`, after 5, 15, 60, then
+300 seconds counted from the event's `createdAt` (`scanDelaySeconds`); a file `scanning` 24 hours
+after `created_at` becomes `failed` the same way. For `infected` and `failed` the status is
+written first (it already blocks claims and links), then the object is removed, then a second
+change (`file.bytes.remove`, event `files.swept`) sets `deleted_at`.
+`files.sweep` (queue `bulk`, schedule every 86,400 seconds) runs its rules in order, in pages of
+200, each page one `commitChange(ctx.db, …)` behind a `ctx.signal` check, with `again` after a
+slice of 15 seconds: `expired` (`uploading` over 24 hours to `failed`), `scan_timed_out`
+(`scanning` over 24 hours to `failed`, event `files.scanned`), `bytes_left` (`infected` or
+`failed`, older than an hour, `deleted_at` null: bytes removed, then `deleted_at`), `unattached`
+(no record within 24 hours) and `detached` (`detached_at` over 30 days ago): `deleted_at` first,
+then the bytes; `scan_lost` (`scanning` over an hour, not asked again within the hour: a new
+`files.scan`, and `scanned_at` set as the time it was asked again). Every rule asks for
+`kind = 'attachment'`, so logos are never touched. Tests: `packages/server/test/files/scan-job.test.ts`,
+`sweep-job.test.ts`, and the cases `tenant job files.scan: …` and `tenant job files.sweep: …` from
+`packages/server/test/isolation-jobs/files.ts`.

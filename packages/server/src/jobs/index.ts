@@ -4,6 +4,7 @@
 // docs/contracts/tenancy.md §5.4, so a handler written before or after the queue runs unchanged.
 import { configureJobs, registerOutboxHandlers } from '@erp/jobs';
 import { outboxHandlers } from '../cron.ts';
+import { registerFileJobs } from './file-jobs.ts';
 import { registerInvitationEmailJob } from './invitation-email.ts';
 import { registerRecordJobs } from './record-jobs.ts';
 
@@ -30,5 +31,6 @@ export function registerServerJobs(): void {
   configureJobs({ scrub: withholdJobMessage });
   registerInvitationEmailJob();
   registerRecordJobs();
+  registerFileJobs();
   registerOutboxHandlers(outboxHandlers);
 }
