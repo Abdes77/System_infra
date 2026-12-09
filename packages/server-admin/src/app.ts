@@ -11,18 +11,25 @@
 import { assertSafeDbRole, pingDb, UnsafeDbRoleError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { dispatchConfigured } from '@erp/db/queue';
-import { type DrainOptions, drainOnce } from '@erp/jobs';
+import {
+  type DrainOptions,
+  drainOnce,
+  reportableError,
+  settleReports,
+  throttledReport,
+} from '@erp/jobs';
 import {
   type CronDrainSummary,
   DRAIN_BUDGET_MS,
   domainSettingsProblem,
   domainSettingsResponse,
   givenSecret,
+  reportError,
   secretMatches,
   TENANT_DOMAIN_INVALID,
 } from '@erp/server';
-import { scrubSecrets } from '@erp/server/adapters';
-import type { Router } from '@orpc/server';
+import { scrubError, scrubSecrets } from '@erp/server/adapters';
+import { ORPCError, type Router } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
@@ -65,8 +72,13 @@ export interface AdminDeps {
   router?: Router<never, AdminContext>;
   /** Asks the database on every health call (`select 1`); default: `pingDb('admin')`. */
   ping?: () => Promise<void>;
-  /** Called for an error no handler answered; default: the console. */
-  reportError?: (error: unknown, info: { requestId: string }) => void;
+  /**
+   * Called for an error no handler answered (and for an error of a staff procedure that is not a
+   * 4xx answer); default: a console line, then `reportError` of `@erp/server` (Sentry with
+   * SENTRY_DSN, nothing without). Typed like `ErrorReporter` but any return value is allowed:
+   * only a promise is looked at, and a rejection or a throw is swallowed.
+   */
+  reportError?: (error: unknown, info: { requestId: string }) => unknown;
   /** Test seams of the cron route's drain: a scratch queue, the test's tenants and heartbeats. */
   cronDrainSeams?: Pick<
     DrainOptions,
@@ -141,13 +153,15 @@ const connectionKey = (): string =>
 
 export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
   const app = new Hono<AdminEnv>();
-  const report =
+  const report: (error: unknown, info: { requestId: string }) => unknown =
     deps.reportError ??
-    ((error: unknown, info: { requestId: string }) =>
+    ((error, info) => {
       console.error(
         info.requestId,
         scrubSecrets(String((error as Error | undefined)?.stack ?? error)),
-      ));
+      );
+      return reportError(error, info);
+    });
 
   // 1. request id and error mapping.
   app.use('/api/*', async (c, next) => {
@@ -188,7 +202,7 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
   app.onError((error, c) => {
     const requestId = c.get('requestId') ?? newId();
     try {
-      report(error, { requestId });
+      void Promise.resolve(report(error, { requestId })).catch(() => {});
     } catch {}
     return adminInternalError(requestId);
   });
@@ -258,11 +272,16 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
         });
         drain = { ran: r.ran, jobs: r.jobs, failed: r.failed };
       } catch (error) {
-        try {
-          report(error, { requestId });
-        } catch {}
+        console.error('admin cron: drain failed', scrubError(error));
+        throttledReport(
+          (e, info) => Promise.resolve(report(e, info)).then(() => undefined),
+          'admin-cron:drain',
+          reportableError(error, 'admin cron: drain failed'),
+          { requestId },
+        );
       }
     }
+    await settleReports();
     return c.json({ drain });
   });
 
@@ -271,7 +290,26 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
   app.all(`${STAFF_AUTH_BASE_PATH}/*`, (c) => signIn.fetch(c.req.raw));
 
   // 4 and 5. the gate, then the oRPC router with the staff audit.
-  const handler = new RPCHandler(deps.router ?? procedures);
+  // The oRPC handler answers an error of a procedure itself, so `onError` never sees it: the
+  // interceptor hands it to the reporter first (not awaited, a failing reporter changes no
+  // answer). A contract error below status 500 is an answer, not a failure.
+  const handler = new RPCHandler(deps.router ?? procedures, {
+    interceptors: [
+      async (options) => {
+        try {
+          return await options.next();
+        } catch (error) {
+          if (!(error instanceof ORPCError) || error.status >= 500) {
+            try {
+              const { requestId } = options.context as AdminContext;
+              void Promise.resolve(report(error, { requestId })).catch(() => {});
+            } catch {}
+          }
+          throw error;
+        }
+      },
+    ],
+  });
   const readSession: StaffSessionReader =
     deps.getStaffSession ?? ((request) => getStaffSession(request, deps.staffAuth));
   const write = deps.audit ?? staffAudit;
