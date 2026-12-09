@@ -859,11 +859,12 @@ export function checkInvoice(doc: EInvoice): RuleIssue[] {
     }
     if (cat !== null) {
       const p = PREFIX[cat];
-      const reason = text(r.exemptionCode) !== null || text(r.exemptionText) !== null;
+      const hasCode = text(r.exemptionCode) !== null;
+      const reason = hasCode || text(r.exemptionText) !== null;
       if ((cat === 'S' || cat === 'Z') && reason) {
         rowIssues.add(
           `${p}-10`,
-          at('exemptionCode'),
+          at(hasCode ? 'exemptionCode' : 'exemptionText'),
           `VAT breakdown row ${n} (${NAME[cat]}) has an exemption reason (BT-120, BT-121); it must have none.`,
         );
       }

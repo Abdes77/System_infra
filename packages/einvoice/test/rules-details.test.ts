@@ -30,7 +30,16 @@ describe('checkInvoice details', () => {
     expect(issues.map((i) => [i.rule, i.path])).toEqual([
       ['BR-02', 'number'],
       ['BR-23', 'lines[2].unitCode'],
-      ['BR-S-10', 'taxRows[1].exemptionCode'],
+      ['BR-S-10', 'taxRows[1].exemptionText'],
+    ]);
+  });
+
+  it('points a forbidden exemption reason at the member that holds it', () => {
+    const withCode = copy('domestic-se', (d) => {
+      (d.taxRows[0] as EInvoice['taxRows'][number]).exemptionCode = 'VATEX-EU-AE';
+    });
+    expect(checkInvoice(withCode).map((i) => [i.rule, i.path])).toEqual([
+      ['BR-S-10', 'taxRows[0].exemptionCode'],
     ]);
   });
 
