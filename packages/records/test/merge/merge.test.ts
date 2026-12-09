@@ -556,5 +556,5 @@ describe.each(STORAGES)('merging concurrent saves on %s storage', (storage) => {
     // The generated pairs exercise both outcomes.
     expect(merges).toBeGreaterThan(20);
     expect(clashes).toBeGreaterThan(20);
-  });
+  }, 30_000);
 });

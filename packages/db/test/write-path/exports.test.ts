@@ -28,7 +28,11 @@ const opensTransactions = /\.begin\(|\.unsafe\(|\bpostgres\(|\.reserve\(/;
 const ENTRY_FUNCTIONS = [
   'assertSafeDbRole',
   'authDb',
+  // The repeat-safe helper (T03S05): two add fixed statements to a given transaction, the sweep
+  // writes only through commitChange.
+  'claimCommand',
   'commitChange',
+  'completeCommand',
   'currentDbRole',
   'failEvent',
   'getTenantDb',
@@ -44,6 +48,7 @@ const ENTRY_FUNCTIONS = [
   'setDbRole',
   'setTransactionLimitMs',
   'settleEvents',
+  'sweepCommands',
   'writeEvent',
   'writePointer',
 ];

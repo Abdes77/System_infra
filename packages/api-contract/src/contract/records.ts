@@ -29,8 +29,19 @@ export const records = {
   labels: procedure(tenant)
     .input(z.object({ typeId: z.string(), ids: z.array(z.string()) }))
     .output(z.record(z.string(), z.string())),
+  /**
+   * `commandId` (on `create`, `update`, `remove`): a UUID the client makes per user action; the
+   * same one sent again writes nothing and answers as the first call would now (records.md §6.14).
+   */
   create: procedure(tenant)
-    .input(z.object({ typeId: z.string(), id: z.string().optional(), values: valuesPatchSchema }))
+    .input(
+      z.object({
+        typeId: z.string(),
+        id: z.string().optional(),
+        values: valuesPatchSchema,
+        commandId: z.string().uuid().optional(),
+      }),
+    )
     .output(recordRowSchema),
   update: procedure(tenant)
     .input(
@@ -39,12 +50,20 @@ export const records = {
         id: z.string(),
         expectedVersion: z.number().int(),
         values: valuesPatchSchema,
+        commandId: z.string().uuid().optional(),
       }),
     )
     .output(recordRowSchema),
   /** Soft delete. */
   remove: procedure(tenant)
-    .input(z.object({ typeId: z.string(), id: z.string(), expectedVersion: z.number().int() }))
+    .input(
+      z.object({
+        typeId: z.string(),
+        id: z.string(),
+        expectedVersion: z.number().int(),
+        commandId: z.string().uuid().optional(),
+      }),
+    )
     .output(z.object({ id: z.string() })),
   /**
    * The records the user sees as CSV text: columns are the visible fields by short key, money as

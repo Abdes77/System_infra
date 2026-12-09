@@ -367,14 +367,23 @@ export interface CreateInput {
   /** A lower-case UUID made by the caller with `newId()`; made by the store when absent. */
   id?: string;
   values: ValuesPatch;
+  /**
+   * A lower-case UUID made by the client per user action (records.md §6.14): the same id again,
+   * from the same user for the same action and object, writes nothing and answers as the first.
+   */
+  commandId?: string;
 }
 export interface UpdateInput {
   expectedVersion: number;
   /** A patch: a key sets the field, `null` clears it, an absent field stays. */
   values: ValuesPatch;
+  /** As `CreateInput.commandId` (records.md §6.14). */
+  commandId?: string;
 }
 export interface RemoveInput {
   expectedVersion: number;
+  /** As `CreateInput.commandId` (records.md §6.14). */
+  commandId?: string;
 }
 /** `history`: the default and largest number of entries of a page (records.md §6.13). */
 export const HISTORY_LIMIT_DEFAULT = 25;

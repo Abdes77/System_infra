@@ -1933,3 +1933,19 @@ Each is a line of `docs/DECISIONS.md` under "Final build, track T02A".
   checks that the case ran.
 - **Not measured on a host.** KJ1 to KJ3 and K4 ran with real worker processes on one machine,
   not at a container host; no container host exists yet (`docs/HUMAN_TODO.md`, item 2.10).
+
+### 20.15 Repeat-safe saves and the daily command sweep (track T03, step T03S05)
+
+`records.create`, `records.update` and `records.remove` take an optional `commandId`
+(records.md §6.14). The store's `withCommand` (`packages/records/src/store/commands.ts`) claims it
+first in `authorize` with `claimCommand` of `@erp/db` (`packages/db/src/command-log.ts`, an
+`insert ... on conflict do nothing` into `tenant.command_log`) and stores `{ typeId, id, version }`
+with `completeCommand` at the end of `apply`; a replay throws an internal error that rolls the
+transaction back and is answered by `get` (create, update) or with the id (remove). The job
+`records.commands.sweep` (`packages/server/src/jobs/record-jobs.ts`, `registerRecordJobs()`;
+queue `bulk`, feature `core`) runs from the schedule of the same name every 86,400 seconds and
+calls `sweepCommands(ctx.db, 14, ctx.commit)`: rows older than 14 days, 5,000 per `Change`
+(`command_log.sweep`, event `command_log.swept`). Tests: `packages/db/test/command-log.test.ts`,
+`packages/records/test/commands/`, `packages/server/test/record-jobs/`,
+`packages/server/test/procedures/records-commands.test.ts`, and the case
+`tenant job records.commands.sweep: …` from `packages/server/test/isolation-jobs/records.ts`.

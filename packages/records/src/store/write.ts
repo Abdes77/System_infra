@@ -2,9 +2,10 @@
 // one `Change` passed to `commitChange`: `authorize` asks the policy, `validate` checks the input,
 // `apply` writes the row, `audit` lists the changed field ids with old and new values and
 // `events` emits the record event. A refusal at any stage leaves no row, audit entry or event.
+// With a `commandId` the change is committed through `withCommand` (§6.14): sent again, it is
+// answered without a second write.
 import {
   type Change,
-  commitChange,
   ForbiddenError,
   type Json,
   type TenantWriteTx,
@@ -34,7 +35,9 @@ import {
   type WriteAction,
   writeAccessOrNull,
 } from './access.ts';
+import { withCommand } from './commands.ts';
 import {
+  get,
   type ReadAccess,
   readAccessOrNull,
   rowColumns,
@@ -111,6 +114,27 @@ function splitValues(type: RecordTypeDef, values: ValuesPatch) {
 }
 
 const asJson = (changes: Changes): Json => changes as unknown as Json;
+
+/**
+ * The answer to a create or update sent again (records.md §6.14): the record as `get` finds it
+ * for the caller now; `NotFoundError` when there is none or the caller may not read it now.
+ */
+async function readAgain(
+  ctx: StoreContext,
+  type: RecordTypeDef,
+  id: string | undefined,
+): Promise<RecordRow> {
+  const row = id !== undefined && readAccessOrNull(ctx, type) ? await get(ctx, type.id, id) : null;
+  if (!row) throw new NotFoundError('record not found');
+  return row;
+}
+
+/** The identifiers of a write, as the command log keeps them. */
+const idsOf = (type: RecordTypeDef, w: Written) => ({
+  typeId: type.id,
+  id: w.row.id,
+  version: w.row.version,
+});
 
 /**
  * The row of a record that exists and that the caller may read (permissions.md §4.3), locked for
@@ -253,7 +277,10 @@ export async function create(
       const changes: Changes = {};
       for (const [field, value] of Object.entries(values)) changes[field] = [null, value];
       const row = toRow(type, raw, allowed);
-      await writeVersion(tx, callerVersion(ctx, type, id, row.version, 'create', changes));
+      await writeVersion(tx, {
+        ...callerVersion(ctx, type, id, row.version, 'create', changes),
+        commandId: input.commandId ?? null,
+      });
       // The changes are listed in stored form; the row is what the caller may see.
       return { row, changes };
     },
@@ -265,7 +292,14 @@ export async function create(
       },
     ],
   };
-  return (await commitChange(ctx.db, change)).row;
+  // The store makes the record id, so a create's command is for the type; the stored result
+  // names the record a replay reads.
+  return withCommand(ctx, input, change, {
+    object: { kind: 'type', id: type.id },
+    ids: (w) => idsOf(type, w),
+    done: (w) => w.row,
+    again: (stored) => readAgain(ctx, type, stored?.id),
+  });
 }
 
 /**
@@ -385,7 +419,10 @@ export async function update(
         if (!sameValue(was, value)) changes[field] = [was, value];
       }
       const row = step.row(raw);
-      const version = callerVersion(ctx, type, id, row.version, 'update', changes);
+      const version = {
+        ...callerVersion(ctx, type, id, row.version, 'update', changes),
+        commandId: input.commandId ?? null,
+      };
       // A merged save records the version it was based on.
       await writeVersion(tx, plan.merged ? { ...version, baseVersion: exp } : version);
       return { row, changes };
@@ -398,7 +435,12 @@ export async function update(
       },
     ],
   };
-  return (await commitChange(ctx.db, change)).row;
+  return withCommand(ctx, input, change, {
+    object: { kind: 'record', id },
+    ids: (w) => idsOf(type, w),
+    done: (w) => w.row,
+    again: () => readAgain(ctx, type, id),
+  });
 }
 
 /**
@@ -439,7 +481,10 @@ export async function remove(
       // A soft-deleted record has no index entries.
       await maintainIndex(tx, type, id);
       const row = step.row(raw);
-      await writeVersion(tx, callerVersion(ctx, type, id, row.version, 'delete', {}));
+      await writeVersion(tx, {
+        ...callerVersion(ctx, type, id, row.version, 'delete', {}),
+        commandId: input.commandId ?? null,
+      });
       return { row, changes: {} };
     },
     audit: (w) => ({ typeId: type.id, version: w.row.version, changes: {} }),
@@ -450,5 +495,11 @@ export async function remove(
       },
     ],
   };
-  await commitChange(ctx.db, change);
+  // A remove sent again is answered with the id the caller already holds.
+  await withCommand(ctx, input, change, {
+    object: { kind: 'record', id },
+    ids: (w) => idsOf(type, w),
+    done: () => undefined,
+    again: async () => undefined,
+  });
 }

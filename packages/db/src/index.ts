@@ -1,6 +1,18 @@
 // @erp/db. This file holds the contract of docs/contracts/tenancy.md: implementations live in
 // their own files and are re-exported from here.
 
+export {
+  type ClaimResult,
+  COMMAND_ID,
+  COMMAND_LOG_DAYS,
+  COMMAND_SWEEP_BATCH,
+  type CommandClaim,
+  type CommandObject,
+  type CommandResult,
+  claimCommand,
+  completeCommand,
+  sweepCommands,
+} from './command-log.ts';
 export * from './contract.ts';
 
 export { currentDbRole, setDbRole } from './db-role.ts';

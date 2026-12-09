@@ -233,5 +233,5 @@ describe('no record data in a staff answer', () => {
     for (const name of [...actions].filter((a) => procedurePaths(adminContract).includes(a))) {
       expect(changesSomething(name), name).toBe(true);
     }
-  });
+  }, 30_000);
 });

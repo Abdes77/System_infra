@@ -56,9 +56,8 @@ export const records = {
   ),
   remove: impl.records.remove.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
-      await tenantContext(context).store.remove(input.typeId, input.id, {
-        expectedVersion: input.expectedVersion,
-      });
+      const { typeId, id, ...rest } = input;
+      await tenantContext(context).store.remove(typeId, id, rest);
       return { id: input.id };
     }),
   ),
