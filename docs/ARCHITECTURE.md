@@ -2221,7 +2221,7 @@ two cannot drift: the rule that decides what a person may read lives once.
 
 | Job | Queue | Schedule | Feature | What it does |
 | --- | --- | --- | --- | --- |
-| `notifications.deliver` | `interactive` | none (queued by `notify` per notification) | the channel's own | sends the instant email and the push of one notification |
+| `notifications.deliver` | `interactive` | none (queued by `notify` per notification) | `notifications.inbox` (each channel also needs its own key, `notifications.email` or `notifications.push`) | sends the instant email and the push of one notification |
 | `notifications.digest` | `interactive` | hourly | `notifications.email` | one summary email per user once their local hour is at or after `digest_hour` and `last_digest_on` is before their local date |
 | `notifications.cleanup` | `bulk` | daily | `notifications.inbox` | deletes notifications older than 180 days, push subscriptions that failed 10 times or more, and rows of former members, at most 1,000 rows per run in one `ctx.commit` (`again` while the slice is full) |
 
