@@ -122,9 +122,9 @@
     "T01B"
    ],
    "steps_estimate": 16,
-   "state": "prepared",
+   "state": "running",
    "branch": "claude/final-build-t02b",
-   "session": null,
+   "session": "session_016VpDmpAputRprUkDGVxYx9",
    "pr": null,
    "priority": 2
   },
