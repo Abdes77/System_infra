@@ -419,6 +419,12 @@
       "command": "pnpm test packages/workflow",
       "step": "T08BS07",
       "timeout": 60
+    },
+    {
+      "id": "rehearse:split",
+      "command": "pnpm rehearse:split",
+      "step": "T02BS10",
+      "timeout": 3600
     }
   ]
 }

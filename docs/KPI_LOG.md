@@ -260,3 +260,7 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | S081 | K6 | navigation p95 65.4 ms; shell 269.09 kB gzip | target met; visited p95 30.5 ms, hovered p95 65.4 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-08 | S081 | K6 | navigation p95 101.6 ms; shell 269.96 kB gzip | target met; visited p95 59.2 ms, hovered p95 101.6 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-09 | S081 | K6 | navigation p95 69.7 ms; shell 271.56 kB gzip | target met; visited p95 29.7 ms, hovered p95 69.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-09 | T02BS10 | KS1 | 0 failed of 14537, 9621 after the last flip; 3 of 3 tenants split, 0 repaired; 0 of 1486 records differ; longest lock 18 ms | target met; pnpm rehearse:split |
+| 2026-12-09 | T02BS10 | K4 | 0 failed of 8346; old session worked; jobs 2503 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | T02BS10 | KS1 | 0 failed of 14347, 9522 after the last flip; 3 of 3 tenants split, 0 repaired; 0 of 1477 records differ; longest lock 16 ms | target met; pnpm rehearse:split |
+| 2026-12-09 | T02BS10 | K4 | 0 failed of 7202; old session worked; jobs 2161 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |

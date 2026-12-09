@@ -28,6 +28,19 @@
 //
 // Exits 0 when the script ran to the end, whatever the failure count; 1 when a step of the
 // rehearsal itself failed (no result line then).
+//
+// `--split` (`pnpm rehearse:split`, KPI KS1, docs/design/part-02.md section 9 "K4 for the
+// switch"): the move from the old record tables to the split ones, the way it happens at a
+// release. Step 1 sets `storage.defaults` (key `records`) to `legacy` as the migrator before the
+// seed, so the seed lands in `tenant.records`. After step 6 `pnpm db:online --target rehearsal`
+// runs as a child while the load goes on; its `records-split:` lines are kept and the load marks
+// the time of each tenant line (the flip). The load then stops after at least MIN_REQUESTS
+// requests, at least 1,000 after the last flip, and once it has answers for more than 1,000
+// records. Then, for every tenant the load used, as the migrator with the tenant set, each
+// record's live row of `tenant.records_v2` is compared with the last answer the API gave for it
+// (`compareRecords` of tools/rehearse/lib.mjs). Prints `KS1_RESULT {...}` after `K4_RESULT`,
+// appends a KS1 row to docs/KPI_LOG.md (step tag `KS1_STEP`, else the current step, else
+// `manual`) and exits 1 unless every KS1 target is met (`ks1Verdict`).
 import { fork, spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -36,7 +49,18 @@ import { fileURLToPath } from 'node:url';
 import { buildId, buildTimestamp } from '../build/build-id.mjs';
 import { literal, psql } from '../db/lib.mjs';
 import { freePorts, root } from '../dev/lib.mjs';
-import { codeFor, hostRequest, inboxFor, sleep } from './lib.mjs';
+import { logRow, stepTag } from '../kpi/k3.mjs';
+import {
+  codeFor,
+  compareRecords,
+  hostRequest,
+  inboxFor,
+  KS1,
+  ks1Row,
+  ks1Verdict,
+  parseSplitLine,
+  sleep,
+} from './lib.mjs';
 
 export const DATABASE = 'erp_rehearsal';
 export const MIN_REQUESTS = 5000;
@@ -61,6 +85,10 @@ export const TOPICS = ['record.created', 'record.updated'];
 /** How long a worker may take to stop after SIGTERM, and the queue to empty after the load. */
 const WORKER_STOP_MS = 30_000;
 const SETTLE_MS = 90_000;
+/** `pnpm rehearse:split`: the switch to the split record tables under load (KS1). */
+const SPLIT = process.argv.includes('--split');
+/** Records with an answer the load must have, beyond KS1's minimum, before it stops. */
+const SEEN_MARGIN = 100;
 
 const PASSWORDS = {
   client: 'erp_client_local',
@@ -79,6 +107,12 @@ export function rehearsalDbEnv() {
   // The queue's role reaches the tenant database only (tenancy.md §1.8): no platform URL.
   out.DISPATCH_TENANT_DATABASE_URL = `postgres://erp_dispatch:erp_dispatch_local@localhost:5432/${DATABASE}`;
   return out;
+}
+
+/** One statement on the rehearsal database as the migrator (row-level security applies). */
+function asMigrator(query) {
+  const url = `postgres://erp_migrator:${PASSWORDS.migrator}@localhost:5432/${DATABASE}`;
+  return psql(query, { db: url });
 }
 
 const env = {
@@ -348,18 +382,28 @@ async function startLoad() {
     label: 'Rehearsal',
   };
   const child = track(fork(join(root, 'tools/rehearse/load.mjs'), [JSON.stringify(options)]));
-  const state = { total: 0, failed: 0, done: null };
+  const state = { total: 0, failed: 0, seen: 0, done: null };
+  const marks = [];
   await new Promise((resolve, reject) => {
     child.on('message', (m) => {
       if (m?.type === 'ready') resolve();
       else if (m?.type === 'error') reject(new Error(`load: ${m.message}`));
-      else if (m?.type === 'progress') Object.assign(state, { total: m.total, failed: m.failed });
+      else if (m?.type === 'progress') {
+        Object.assign(state, { total: m.total, failed: m.failed, seen: m.seen ?? 0 });
+      } else if (m?.type === 'marked') marks.shift()?.(m.total);
       else if (m?.type === 'done') state.done = m.stats;
     });
     child.once('exit', (code) => reject(new Error(`the load stopped (${code})`)));
   });
   return {
     state,
+    /** The number of requests the load has answered now. */
+    mark(name) {
+      return new Promise((resolve) => {
+        marks.push(resolve);
+        child.send({ type: 'mark', name });
+      });
+    },
     async stop() {
       child.send({ type: 'stop' });
       await exited(child);
@@ -367,6 +411,89 @@ async function startLoad() {
       return state.done;
     },
   };
+}
+
+/**
+ * `pnpm db:online --target rehearsal` as a child, while the load goes on. Resolves to the tenant
+ * lines of `0250_records_split` (`parseSplitLine`) and the load's count at the last of them;
+ * rejects when the command fails.
+ */
+function runOnline(load) {
+  return new Promise((resolve, reject) => {
+    const child = track(
+      spawn('pnpm', ['db:online', '--target', 'rehearsal'], {
+        cwd: root,
+        env,
+        stdio: ['ignore', 'pipe', 'inherit'],
+      }),
+    );
+    const tenants = [];
+    const marks = [];
+    createInterface({ input: child.stdout }).on('line', (line) => {
+      log(`db:online: ${line}`);
+      const t = parseSplitLine(line);
+      if (t) {
+        tenants.push(t);
+        marks.push(load.mark('flip'));
+      }
+    });
+    child.on('error', reject);
+    child.on('close', async (code) => {
+      if (code !== 0) {
+        reject(new Error(`"pnpm db:online --target rehearsal" failed (${code})`));
+        return;
+      }
+      const totals = await Promise.all(marks);
+      resolve({ tenants, flipTotal: totals.at(-1) ?? null });
+    });
+  });
+}
+
+/** Every tenant of the rehearsal database and its effective record layout. */
+function storageStates() {
+  const ids = sql('select id::text from platform.tenants order by id').split('\n').filter(Boolean);
+  const fallback = sql(`select value from storage.defaults where key = 'records'`);
+  const rows = JSON.parse(
+    sql(`select coalesce(json_object_agg(tenant_id::text, value), '{}'::json)
+           from tenant.storage_state where key = 'records'`),
+  );
+  return Object.fromEntries(ids.map((id) => [id, rows[id] ?? fallback]));
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The live rows of `tenant.records_v2` of the records the load saw, read as the migrator with the
+ * tenant set: a Map of `<tenantId> <id>` to `{ version, values }` (`data || data_long`).
+ */
+function liveRows(known) {
+  const rows = new Map();
+  const byTenant = new Map();
+  for (const k of known) {
+    if (!UUID.test(k.tenantId) || !UUID.test(k.id)) continue;
+    if (!byTenant.has(k.tenantId)) byTenant.set(k.tenantId, []);
+    byTenant.get(k.tenantId).push(k.id);
+  }
+  for (const [tenantId, ids] of byTenant) {
+    for (let i = 0; i < ids.length; i += 200) {
+      const list = ids
+        .slice(i, i + 200)
+        .map(literal)
+        .join(', ');
+      const out = asMigrator(`begin;
+        set local app.tenant_id = ${literal(tenantId)};
+        select coalesce(json_agg(json_build_object(
+            'id', id::text, 'version', version, 'values', data || data_long)), '[]'::json)
+          from tenant.records_v2
+         where tenant_id = ${literal(tenantId)}::uuid and deleted_at is null
+           and id = any(array[${list}]::uuid[]);
+        commit;`);
+      for (const r of JSON.parse(out)) {
+        rows.set(`${tenantId} ${r.id}`, { version: r.version, values: r.values });
+      }
+    }
+  }
+  return rows;
 }
 
 /** The main script of a build's start page (its name changes with the build id). */
@@ -511,6 +638,14 @@ async function rehearse() {
   psql(`drop database if exists ${DATABASE} with (force)`);
   psql(`create database ${DATABASE} owner erp_migrator`);
   run('pnpm', ['db:migrate', '--target', 'rehearsal']);
+  if (SPLIT) {
+    asMigrator(
+      `update storage.defaults set value = 'legacy', updated_at = now() where key = 'records'`,
+    );
+    const value = sql(`select value from storage.defaults where key = 'records'`);
+    if (value !== 'legacy') throw new Error(`storage.defaults says "${value}", not legacy`);
+    log('records default set to legacy before the seed');
+  }
   run('pnpm', ['seed', '--target', 'rehearsal']);
   rmSync(WORK, { recursive: true, force: true });
   mkdirSync(INBOX, { recursive: true });
@@ -571,8 +706,28 @@ async function rehearse() {
   await session.close();
   const oldSession = old.edited && old.board && old.sameDocument && old.script === session.scriptA;
 
-  // 7. The load stops after at least MIN_REQUESTS requests.
-  await waitFor('the load', async () => load.state.total >= MIN_REQUESTS + RATE, 30 * 60_000);
+  // --split: every tenant moved to the split tables while the load goes on.
+  let online = null;
+  if (SPLIT) {
+    const t = Date.now();
+    online = await runOnline(load);
+    log(
+      `db:online moved ${online.tenants.length} tenant(s) in ${Date.now() - t} ms at ${since()} ` +
+        `(last flip after ${online.flipTotal ?? '?'} requests)`,
+    );
+  }
+
+  // 7. The load stops after at least MIN_REQUESTS requests (--split: also at least 1,000 after
+  // the last flip, and answers for more records than KS1 compares at least).
+  await waitFor(
+    'the load',
+    async () =>
+      load.state.total >= MIN_REQUESTS + RATE &&
+      (!SPLIT ||
+        (load.state.total - (online.flipTotal ?? load.state.total) >= KS1.minAfterFlip + RATE &&
+          load.state.seen >= KS1.minCompared + SEEN_MARGIN)),
+    30 * 60_000,
+  );
   const stats = await load.stop();
   const t8 = Date.now();
   const left = await settled();
@@ -617,6 +772,48 @@ async function rehearse() {
   );
   for (const f of stats.failures.slice(0, 10)) log(`failed: ${JSON.stringify(f)}`);
   console.log(`K4_RESULT ${JSON.stringify(result)}`);
+  if (SPLIT) return splitResult(stats, online);
+  return 0;
+}
+
+/** --split: the comparison, the `KS1_RESULT` line and the log row; resolves to the exit code. */
+function splitResult(stats, online) {
+  const tenantOf = {};
+  for (const host of new Set(stats.records.map((r) => r.host))) {
+    const sub = host.split('.')[0];
+    tenantOf[host] = sql(`select id::text from platform.tenants where subdomain = ${literal(sub)}`);
+  }
+  const known = stats.records.map((r) => ({ ...r, tenantId: tenantOf[r.host] }));
+  const comparison = compareRecords(known, liveRows(known));
+  const states = storageStates();
+  const ids = Object.keys(states);
+  const flipTotal = online.flipTotal;
+  const result = {
+    requests: stats.total,
+    failed: stats.failed,
+    afterFlip: flipTotal === null ? 0 : stats.total - flipTotal,
+    repaired: online.tenants.reduce((n, t) => n + t.repaired, 0),
+    tenants: ids.length,
+    split: ids.filter((id) => states[id] === 'split').length,
+    compared: comparison.compared,
+    mismatched: comparison.mismatched,
+    longestLockMs: online.tenants.reduce((n, t) => Math.max(n, t.lockMs), 0),
+    moved: online.tenants.length,
+    comparedByTenant: comparison.byTenant,
+    wroteTo: [...new Set(Object.values(tenantOf))],
+  };
+  if (online.tenants.length === 0) result.longestLockMs = null;
+  const verdict = ks1Verdict(result);
+  for (const m of comparison.mismatches) log(`mismatch: ${JSON.stringify(m)}`);
+  for (const [id, value] of Object.entries(states)) {
+    if (value !== 'split') log(`tenant ${id} is ${value}, not split`);
+  }
+  console.log(`KS1_RESULT ${JSON.stringify(result)}`);
+  const date = new Date().toISOString().slice(0, 10);
+  const tag = stepTag(root, { K3_STEP: process.env.KS1_STEP });
+  logRow(root, ks1Row(date, tag, result, verdict));
+  log(`KS1: target ${verdict.pass ? 'met' : `missed (${verdict.reasons.join('; ')})`}`);
+  return verdict.pass ? 0 : 1;
 }
 
 function stopAll() {
@@ -631,7 +828,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     });
   }
   rehearse().then(
-    () => process.exit(0),
+    (code) => process.exit(code),
     (error) => {
       console.error(`rehearse: ${error instanceof Error ? error.stack : error}`);
       stopAll();

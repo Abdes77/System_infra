@@ -60,6 +60,7 @@
     "perf:seed": "tsx tools/perf/seed.ts",
     "perf:fleet-seed": "tsx tools/perf/fleet-seed.ts",
     "rehearse:upgrade": "node tools/rehearse/upgrade.mjs",
+    "rehearse:split": "node tools/rehearse/upgrade.mjs --split",
     "rehearse:restore": "tsx tools/rehearse/restore.mjs",
     "backup:run": "node tools/backup/run.mjs",
     "backup:restore": "node tools/backup/restore.mjs",
