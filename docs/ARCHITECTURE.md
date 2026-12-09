@@ -608,6 +608,13 @@ takes only ids from it and gets the rows, the filter, the read conditions and th
   `0101_launch_record_index_fill` (`packages/db/online`, work in `tools/records/index-fill.ts`)
   does both passes for every tenant with no cap, for the first release, and can be stopped and
   run again.
+- Who fills, since T02BS13 (replaces the scheduled job of the line above, whose file is gone). The
+  job `records.index.fill` (`packages/server/src/jobs/records-index-fill.ts`, queue `bulk`,
+  feature `core`) is started by the event `config.published` and by the schedule
+  `records.index.fill` every 3,600 seconds. A run loads the published schema, runs pass 1 and
+  fills for 5 seconds (always at least one page); it returns `again` after 60 seconds while the
+  60-second rule holds every open field, `again` at once while fields remain, and nothing when
+  every flagged field is ready. The cron route no longer fills.
 - Reads. `planList` (`packages/records/src/store/index-plan.ts`) chooses the plan of one `list`
   call from the filter, the sort, the cursor and the set of ready fields; only a field that is
   flagged in the current configuration and has a ready state row counts. `lookup`: the first

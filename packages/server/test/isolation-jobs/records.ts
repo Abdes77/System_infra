@@ -4,9 +4,17 @@
 // it produced is A's table, which holds B's own type id when B's records were read, and whose
 // counts must equal A's live records counted apart (so B's records of the type with the same id
 // in every tenant would show as a wrong count).
+//
+// `records.index.fill` is started by `config.published`. Its run for A reads A's published schema
+// only (the payload is not read): the events naming B's version (a version A does not have) and
+// C's tenant start runs for A all the same, and each is seen in A's state rows and entries. Had a
+// run loaded B's or C's schema, A would hold a state row naming B's own type or field, which
+// `produced` returns; every state row must name a type of A's own published schema, and every
+// entry of A a record of A.
 import { getTenantDb } from '@erp/db';
 import { withConn } from '@erp/db/testing';
 import { recordTablesOf } from '@erp/records/testing';
+import { defaultSchemaOf } from '../../src/usage-sweep.ts';
 import type { JobInputs } from './types.ts';
 
 /** Plain SQL as the migrator with tenant `tenantId` set; read only. */
@@ -56,6 +64,44 @@ export const jobs: JobInputs = {
         throw new Error("A's record_counts hold no row, or a row of another tenant");
       }
       return rows;
+    },
+  },
+  'records.index.fill': {
+    events: ({ a, b, c }) => [
+      { topic: 'config.published', payload: { version: a.version, source: 'publish' } },
+      { topic: 'config.published', payload: { version: b.version, source: 'publish' } },
+      {
+        topic: 'config.published',
+        payload: { version: 1, source: 'publish', tenantId: c.tenantId },
+      },
+    ],
+    produced: async ({ a }) => {
+      const fields = await asMigrator(
+        a.tenantId,
+        `select tenant_id::text as tenant_id, type_id::text as type_id,
+                field_id::text as field_id, ready
+           from tenant.record_index_fields order by type_id, field_id`,
+      );
+      const { records, index } = await recordTablesOf(getTenantDb(a.tenantId));
+      const entries = await asMigrator(
+        a.tenantId,
+        `select i.tenant_id::text as tenant_id, i.type_id::text as type_id,
+                i.field_id::text as field_id, count(*)::text as n,
+                count(*) filter (where not exists (
+                  select 1 from ${records} r
+                   where r.tenant_id = i.tenant_id and r.type_id = i.type_id
+                     and r.id = i.record_id))::text as orphans
+           from ${index} i group by 1, 2, 3 order by 2, 3`,
+      );
+      const schema = await defaultSchemaOf(a.tenantId);
+      const ownTypes = new Set(schema.types.map((t) => t.id));
+      if (fields.some((f) => f.tenant_id !== a.tenantId || !ownTypes.has(String(f.type_id)))) {
+        throw new Error("A's record_index_fields hold a row of another tenant's type");
+      }
+      if (entries.some((e) => e.tenant_id !== a.tenantId || e.orphans !== '0')) {
+        throw new Error("A's index holds an entry of a record that is not A's");
+      }
+      return { fields, entries };
     },
   },
 };
