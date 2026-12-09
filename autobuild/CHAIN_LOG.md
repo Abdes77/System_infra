@@ -142,3 +142,4 @@ recovery) and T07B (the formula language). Nothing is merged yet. The coordinati
 build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-09T14:15Z country packs re-cut (fc611c1b): +T14C T14S T14U T14K T15J T15P T15U T15N T15R T17N, T17V removed, accounting P2 steps 278 -> 368
 - 2026-12-09T14:16Z TOBS merged 2a59d62 (PR 28); main merged into claude/final-build
+- 2026-12-09T14:37Z T15X paused (waits for TAB1 ab.mjs fix, owner's conversation chose b); T14C started (session_016VpDmkhiRXic2JMWoRmMWJ); TAB1 fix agent working
