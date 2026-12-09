@@ -231,7 +231,18 @@
     },
     "T03S33": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "rescued": true
+    },
+    "T03S33a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
+    },
+    "T03S33b": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -258,11 +269,20 @@
     "T03S21",
     "T03S22",
     "T03S24",
-    "T03S33",
+    "T03S33a",
+    "T03S33b",
     "T03S30",
     "T03S31",
     "T03S32"
   ],
   "watchdog": "trig_01Ck2coqnQa5yKeVjW5Xb2ze",
-  "runner_started_at": "2026-12-08T22:06:00Z"
+  "runner_started_at": "2026-12-08T22:06:00Z",
+  "last_failure": {
+    "id": "T03S33",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T03S33.md) says:\n# T03S33 · Existing screens with the new record store, and the whole browser suite\n\nEvery \"Done when\" item holds except `pnpm test:e2e`. One existing spec,\n`e2e/blocks-actions.spec.ts:61` (\"a button creates a record that appears in the list at once\"),\nfails in both full runs: 123 passed, 1 failed. The cause is a race inside the spec, not a product\ndefect. The spec is frozen for this step (`e2e/**`), so I did not edit it (rule 3). Details and the\nproposed correction are under \"What is wrong with the spec\" below.\n\n## Done when\n\n- **`pnpm verify` exits 0.** I ran it in the background with its output in `.tmp/verify.log`. It\n  ends with `Test Files 420 passed | 8 skipped (428)`, `Tests 12136 passed | 14 skipped (12150)`,\n  `verify: ok`, `EXIT 0`. This run was after the last code change. The temporary diagnostics I\n  describe below were added later and removed, and `git diff packages/server` is empty.\n- **`pnpm test packages/blocks/test/form packages/builder packages/runtime` passes.** Output in\n  `.tmp/unit.log`: `Test Files 36 passed (36)`, `Tests 382 passed (382)`, exit 0. The same files\n  pass again inside `pnpm verify` after a lint-only reformat. The new tests:\n  - `packages/blocks",
+    "log": null,
+    "at": "2026-12-09T18:32:53Z"
+  }
 }

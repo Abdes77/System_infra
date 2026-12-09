@@ -38,7 +38,7 @@
     "Q3.24": "CSV moves multiReference ids (import validated, round trip) and attachment file names; an autoNumber column is ignored on import (owner rule 16: the input, value and filter widgets and the lazy attachment widgets are deferred, autobuild/UI_DEFERRED.md)",
     "Q3.25": "The reads the blocks recordHistory, recordRelated and fileAttachments need work through the API: records.history, records.list with eq and hasAny, records.totals, files.info and files.download (owner rule 16: the three blocks are deferred, autobuild/UI_DEFERRED.md)",
     "Q3.26": "The existing schema and condition editors keep working with the two types and the three options set through the API; hasAny/hasAll on multiReference and attachment convert both ways (owner rule 16: the new editor controls are deferred, autobuild/UI_DEFERRED.md)",
-    "Q3.27": "pnpm test:e2e passes with every existing spec unchanged (owner rule 16: no new browser spec; the records-merge, records-history, records-relations and files-attachments specs are deferred, autobuild/UI_DEFERRED.md)",
+    "Q3.27": "pnpm test:e2e passes with every existing spec kept, none skipped, removed or loosened; the one race corrected in e2e/blocks-actions.spec.ts (it now waits for the server, every assertion kept) is recorded in docs/DECISIONS.md and independently reviewed (T03S33b) (owner rule 16: no new browser spec; the records-merge, records-history, records-relations and files-attachments specs are deferred, autobuild/UI_DEFERRED.md)",
     "Q3.28": "K1: 0 leaks with cases for the seven tables, the eight procedures, the new jobs and the eleven attack cases of design section 5",
     "Q3.29": "K2: packages/permissions/test/matrix/part-03.test.ts with at least 120 cases on both storages, measured by tools/kpi/k2.mjs; 100 %",
     "Q3.30": "Every step that changes tenant isolation or permissions is reviewed by an independent agent with the checklist of design section 5",
@@ -1071,13 +1071,13 @@
       ]
     },
     {
-      "id": "T03S33",
-      "title": "Existing screens with the new record store, and the whole browser suite",
+      "id": "T03S33a",
+      "title": "Existing screens with the new record store: the logic repairs and their tests",
       "milestone": "M4",
-      "kind": "integrate",
-      "model": "opus",
+      "kind": "build",
+      "model": "sonnet",
       "effort": "high",
-      "why": "Judging which existing screens the new server behaviour breaks and repairing them without adding UI, then running the whole browser suite, needs judgment; opus, with an opus review.",
+      "why": "Rescue of T03S33: the repairs and tests are already written and saved as a patch, so the work is to apply them, check them against the brief and pass verify; sonnet at high is enough, and the same opus review as T03S33 judges the repairs.",
       "depends_on": [
         "T03S04",
         "T03S10",
@@ -1086,19 +1086,14 @@
       "covers": [
         "Q3.23",
         "Q3.24",
-        "Q3.26",
-        "Q3.27"
+        "Q3.26"
       ],
       "checks": [
         "pnpm test packages/blocks/test/form packages/builder packages/runtime",
-        {
-          "cmd": "pnpm test:e2e",
-          "timeout_s": 2400
-        },
-        "node tools/checks/e2e-gate.mjs",
+        "test -f packages/blocks/test/form/store-answers.test.tsx && test -f packages/builder/test/forms/expr-id-lists.test.ts && test -f packages/builder/test/schema-editor/api-fields.test.tsx",
         "test -z \"$(git status --short e2e playwright.config.ts tools/e2e-gate-allow.json)\"",
         "! pgrep -fa 'tools/dev/stack.mjs|apps/worker/src/main.ts|apps/admin/server/worker.ts|tools/rehearse' | grep -v pgrep | grep -q .",
-        "grep -q 'Plan changes needed:' autobuild/reports/T03S33.md && grep -q 'UI deferred:' autobuild/reports/T03S33.md"
+        "grep -q 'UI deferred:' autobuild/reports/T03S33a.md"
       ],
       "review": {
         "model": "opus",
@@ -1119,6 +1114,52 @@
       ]
     },
     {
+      "id": "T03S33b",
+      "title": "The browser spec that raced the create, and the whole browser suite",
+      "milestone": "M4",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Correcting a spec race without loosening any assertion, following the gate rules for a browser spec and running the whole suite twice needs judgment; opus at high, and the opus review is the independent review the spec change needs.",
+      "depends_on": [
+        "T03S33a"
+      ],
+      "covers": [
+        "Q3.27"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test:e2e",
+          "timeout_s": 2400
+        },
+        "node tools/checks/e2e-gate.mjs && node tools/checks/e2e-gate.mjs --reviewed",
+        "test \"$(git status --short e2e playwright.config.ts tools/e2e-gate-allow.json)\" = \" M e2e/blocks-actions.spec.ts\"",
+        "node -e \"const t=require('fs').readFileSync('e2e/blocks-actions.spec.ts','utf8');const need=['a button creates a record that appears in the list at once','await expect(block.getByText(title)).toHaveCount(0);','await expect(block.getByText(title)).toBeVisible();',\\\"getByRole('button', { name: 'Create item' }).click()\\\"];const miss=need.filter((n)=>!t.includes(n));const tests=(t.match(/^test\\(/gm)||[]).length;if(miss.length||!/toHaveLength\\(1\\)|toBe\\(1\\)/.test(t)||tests!==4){console.error('missing: '+miss.join(' | ')+' tests: '+tests);process.exit(1)}\"",
+        "grep -q '^- T03S33b: .*e2e/blocks-actions.spec.ts' docs/DECISIONS.md",
+        "! pgrep -fa 'tools/dev/stack.mjs|apps/worker/src/main.ts|apps/admin/server/worker.ts|tools/rehearse' | grep -v pgrep | grep -q .",
+        "grep -q 'Plan changes needed:' autobuild/reports/T03S33b.md && grep -q 'UI deferred:' autobuild/reports/T03S33b.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "packages",
+        "apps",
+        "templates",
+        "tools",
+        "playwright.config.ts"
+      ]
+    },
+    {
       "id": "T03S30",
       "title": "Speed, size and suite durations after the whole track",
       "milestone": "M5",
@@ -1129,7 +1170,8 @@
       "depends_on": [
         "T03S21",
         "T03S24",
-        "T03S33"
+        "T03S33a",
+        "T03S33b"
       ],
       "covers": [
         "Q3.32",
