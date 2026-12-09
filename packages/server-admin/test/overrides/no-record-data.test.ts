@@ -83,6 +83,8 @@ describe('no record data in a staff answer', () => {
     expect(JSON.stringify(listed.data)).toContain(SENTINEL);
   });
 
+  // About sixty staff calls one after another, some of which create, upgrade or delete a
+  // tenant: under the full parallel run they need more than the default 5 seconds.
   it('every staff procedure but the export answers without the sentinel', async () => {
     const tenantId = ws.tenantId;
     const crm = (await staff.call('templates.list', {}, owner.cookie)).data as {
@@ -234,5 +236,5 @@ describe('no record data in a staff answer', () => {
     for (const name of [...actions].filter((a) => procedurePaths(adminContract).includes(a))) {
       expect(changesSomething(name), name).toBe(true);
     }
-  });
+  }, 60_000);
 });

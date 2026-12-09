@@ -192,6 +192,7 @@ async function tenantJobProblems(name: string, entry: JobEntry): Promise<string[
   const was = { b: await fingerprint(w.b), c: await fingerprint(asTenant(c)) };
   const role: DbRole = name.startsWith('staff.') ? 'admin' : 'client';
   const tenantA = w.a.ids.tenantId;
+  await entry.prepare?.(ids);
   for (const event of entry.events(ids)) {
     await writeEventOf(tenantA, event.topic, event.payload, role);
   }

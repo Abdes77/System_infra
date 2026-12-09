@@ -26,7 +26,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { format } from 'node:util';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { SCRATCH_QUEUE_PREFIX, withConn } from '@erp/db/testing';
 import type { Egress } from '@erp/egress';
 import { createTestEgress, startTestServer, type TestServer } from '@erp/egress/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -276,16 +276,26 @@ async function otherSchemas(roots: string[], control: string[]): Promise<Scanned
       );
       const out: ScannedTable[] = [];
       for (const t of tables) {
-        const [row] = await c.query(
-          `select count(*)::int as rows,
+        const read = await c
+          .query(
+            `select count(*)::int as rows,
                   coalesce(array_agg(y.s) filter (where exists (
                     select 1 from unnest($1::text[]) as n where strpos(y.s, n) > 0)), '{}') as suspects,
                   count(*) filter (where exists (
                     select 1 from unnest($2::text[]) as n where strpos(y.s, n) > 0))::int as control
              from "${String(t.schema)}"."${String(t.name)}" x
             cross join lateral (select lower(x::text) as s offset 0) y`,
-          [roots, control],
-        );
+            [roots, control],
+          )
+          .catch((err: unknown) => {
+            // A scratch queue of another test file (`pgboss_t_*`, `scratchQueue()`) may be
+            // dropped by that file between the listing and this read: a table that no longer
+            // exists holds nothing to find. Any other error, or any other schema, still fails.
+            if (droppedScratch(String(t.schema), err)) return null;
+            throw err;
+          });
+        if (read === null) continue;
+        const [row] = read;
         out.push({
           table: `${String(db?.name)}: ${String(t.schema)}.${String(t.name)}`,
           rows: Number(row?.rows),
@@ -296,6 +306,12 @@ async function otherSchemas(roots: string[], control: string[]): Promise<Scanned
       return out;
     });
   return [...(await scan('platform')), ...(await scan('tenant'))];
+}
+
+/** True when `err` says a table of a scratch queue schema was dropped while it was scanned. */
+function droppedScratch(schema: string, err: unknown): boolean {
+  const code = (err as { code?: unknown } | null)?.code;
+  return schema.startsWith(SCRATCH_QUEUE_PREFIX) && (code === '42P01' || code === '3F000');
 }
 
 const httpInput = (settings: Record<string, unknown>, secrets: Record<string, string>) => ({
@@ -428,6 +444,17 @@ describe('KW2 secret leakage', () => {
   /** Connections whose outside system fails, redirects, answers too much or refuses the socket. */
   const flight = { fail500: '', unauthorized: '', redirect: '', big: '', down: '' };
   const slack = { id: '' };
+
+  it('the scan skips only a scratch queue table dropped while it is read', () => {
+    const missing = { code: '42P01' };
+    expect(droppedScratch('pgboss_t_1796837690_3705dfca', missing)).toBe(true);
+    expect(droppedScratch('pgboss_t_1796837690_3705dfca', { code: '3F000' })).toBe(true);
+    // Every other schema, and every other error, still fails the scan.
+    expect(droppedScratch('pgboss', missing)).toBe(false);
+    expect(droppedScratch('platform', missing)).toBe(false);
+    expect(droppedScratch('pgboss_t_1796837690_3705dfca', { code: '42501' })).toBe(false);
+    expect(droppedScratch('pgboss_t_1796837690_3705dfca', new Error('boom'))).toBe(false);
+  });
 
   it('plants the secrets through create and update, and the gate sends them', async () => {
     ids.bearer = await created(

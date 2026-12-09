@@ -5,12 +5,15 @@
 // counts must equal A's live records counted apart (so B's records of the type with the same id
 // in every tenant would show as a wrong count).
 //
-// `records.index.fill` is started by `config.published`. Its run for A reads A's published schema
-// only (the payload is not read): the events naming B's version (a version A does not have) and
-// C's tenant start runs for A all the same, and each is seen in A's state rows and entries. Had a
-// run loaded B's or C's schema, A would hold a state row naming B's own type or field, which
-// `produced` returns; every state row must name a type of A's own published schema, and every
-// entry of A a record of A.
+// `records.index.fill` is started by `config.published`. `prepare` first publishes A's own field
+// flagged `indexed`, so a run for A has an effect: the field's state row (the 60-second rule then
+// holds the fill, so a run ends `again`). Its run for A reads A's published schema only (the
+// payload is not read): the events naming B's version (a version A does not have) and C's tenant
+// start runs for A all the same. A run that loaded B's version or another tenant's schema would
+// fail or leave A without its own field's state row; one that wrote through B's or C's handle
+// would change B or C. `produced` returns A's state rows and entries: A's own field must have its
+// row, every row must name a type of A's own published schema, and every entry of A a record of A.
+import { applyDraftOps, getDraft, publish } from '@erp/config/server';
 import { getTenantDb } from '@erp/db';
 import { withConn } from '@erp/db/testing';
 import { recordTablesOf } from '@erp/records/testing';
@@ -67,6 +70,21 @@ export const jobs: JobInputs = {
     },
   },
   'records.index.fill': {
+    prepare: async ({ a }) => {
+      const db = getTenantDb(a.tenantId);
+      const actor = { userId: null, staffId: null, requestId: 'k1-records-index-fill' };
+      const draft = await getDraft(db);
+      const field = draft?.doc.objects.find((o) => o.id === a.fieldId);
+      if (!draft || !field)
+        throw new Error("records.index.fill: A's own field is not in the draft");
+      const after = await applyDraftOps(db, actor, {
+        expectedRev: draft.rev,
+        ops: [{ op: 'update', id: field.id, body: { ...field.body, indexed: true } }],
+      });
+      await publish(db, actor, { baseVersion: after.baseVersion, expectedRev: after.rev });
+    },
+    // The state row is new, so the 60-second rule holds the fill: a run asks to run again later.
+    outcomes: ['done', 'again'],
     events: ({ a, b, c }) => [
       { topic: 'config.published', payload: { version: a.version, source: 'publish' } },
       { topic: 'config.published', payload: { version: b.version, source: 'publish' } },
@@ -95,6 +113,9 @@ export const jobs: JobInputs = {
       );
       const schema = await defaultSchemaOf(a.tenantId);
       const ownTypes = new Set(schema.types.map((t) => t.id));
+      if (!fields.some((f) => f.type_id === a.typeId && f.field_id === a.fieldId)) {
+        throw new Error("A's own flagged field has no state row: no run for A ensured A's schema");
+      }
       if (fields.some((f) => f.tenant_id !== a.tenantId || !ownTypes.has(String(f.type_id)))) {
         throw new Error("A's record_index_fields hold a row of another tenant's type");
       }
