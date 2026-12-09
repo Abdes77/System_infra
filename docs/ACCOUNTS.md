@@ -20,7 +20,7 @@ rest of the setup itself. Values are never written in this repository (it is pub
 | --- | --- | --- |
 | Neon (database) | `NEON_API_KEY` | Project `vanyre-erp` (`restless-cell-39913324`), org Vanyre Group, Frankfurt (`aws-eu-central-1`), PostgreSQL 16, free plan; empty: no roles, migrations or data yet |
 | Resend (email) | `RESEND_API_KEY` | Full access; no sending domain yet (waits for the domains) |
-| Stripe (payments) | `STRIPE_SECRET_KEY` | Test mode only. Account `Vanyre Group LLC`, registered in the **US** (not Sweden: tax settings follow the account's country) |
+| Stripe (payments) | `STRIPE_SECRET_KEY` | Test-mode key stored. Account `Vanyre Group LLC`, registered in the **US** (not Sweden: tax settings follow the account's country); already verified by Stripe (charges and payouts enabled), so no identity step is left |
 | Render (job workers, PDF renderer) | `RENDER_API_KEY` | Workspace "Vanyre Group's workspace"; nothing created yet (paid services need the owner's yes) |
 | Sentry (errors) | `SENTRY_DSN` | Project `vanyre-group/vanyre-server`, EU region; a test error arrived. Also in the cloud environment as `VANYRE_SENTRY_DSN` |
 | Better Stack (uptime) | `BETTERSTACK_API_TOKEN` | Created, all **paused** until go-live: monitors `client-api-health` and `admin-api-health` (every 30 s), heartbeats `nightly-copy` and `restore-check`, status page `vanyre-status.betteruptime.com`. Free plan: email alerts, no phone push |
@@ -32,8 +32,8 @@ rest of the setup itself. Values are never written in this repository (it is pub
   `VANYRE_AWS_ACCESS_KEY_ID` and `VANYRE_AWS_SECRET_ACCESS_KEY`.
 - **Spending approval**: Vercel Pro ($20 a month) and the domains `vanyretechnologies.com` and
   `vanyreapp.com` (bought through Vercel). Nothing is bought without the owner's yes in chat.
-- **Stripe live mode**: only the owner can verify the business's identity, before the first real
-  payment.
+- **Stripe live key** (`sk_live_…`): only when the first real customer is to pay; the account is
+  already verified.
 
 ## Rules for build sessions
 
