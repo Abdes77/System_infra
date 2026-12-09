@@ -116,11 +116,31 @@ interface InvitationLookup {
 /**
  * An invitation is accepted on the host of the workspace it invites to. A session is bound to the
  * tenant of its host (tenancy.md §6), so a session of another tenant's host (or of app.<domain>)
- * must not change this workspace's members: refused before the library accepts anything. A
- * workspace in the read-only or shut stage (`billing_stage`, docs/design/part-01.md 4.2) takes no
- * new member either: a new member changes the bill.
+ * must not change this workspace's members: refused before the library accepts anything. Both
+ * halves are tested here. The session was issued for the tenant of this host (§6.2, as the RPC
+ * path tests it: 401, so the page asks for a sign-in on this address): the library's own session
+ * check knows nothing of hosts, and without this a cookie carried over from another address (a
+ * support session of the same person in another workspace, a session of app.<domain>) joined
+ * its user here. And the invitation is of that tenant (403). A workspace in the read-only or shut
+ * stage (`billing_stage`, docs/design/part-01.md 4.2) takes no new member either: a new member
+ * changes the bill.
+ *
+ * `sessionTenant` gives the tenant the request's session was issued for (null on app.<domain>),
+ * or undefined without a session: the library then answers 401 itself.
  */
-async function refuseForeignInvitation(ctx: HookContext & InvitationLookup): Promise<void> {
+async function refuseForeignInvitation(
+  ctx: HookContext & InvitationLookup,
+  sessionTenant: (ctx: HookContext) => Promise<string | null | undefined>,
+): Promise<void> {
+  const requestHost = hostOf(ctx);
+  if (requestHost !== null) {
+    const issuedFor = await sessionTenant(ctx);
+    if (issuedFor !== undefined && issuedFor !== (await tenantOfHost(requestHost))) {
+      throw new APIError('UNAUTHORIZED', {
+        message: 'the session was issued for another address',
+      });
+    }
+  }
   const invitationId = (ctx.body as { invitationId?: unknown } | undefined)?.invitationId;
   // The id is looked up exactly as the library will look it up (the same adapter, which reads a
   // uuid in any letter case and finds nothing for another text). A narrower test here would let
@@ -148,6 +168,23 @@ async function refuseForeignInvitation(ctx: HookContext & InvitationLookup): Pro
 function originOf(request: Request | undefined): string {
   if (request) return new URL(request.url).origin;
   return `${secureCookies() ? 'https' : 'http'}://app.${appDomain()}`;
+}
+
+/**
+ * The origin an invitation link opens: an address of the invited workspace. An invitation is
+ * accepted only there (`refuseForeignInvitation`), and the client app has its page
+ * `/accept-invitation` on a workspace address only. The library has a request only for a route
+ * call, and its invitation route is blocked: `members.invite` creates the invitation from server
+ * code, so the address is the host of the call that made it (the inviter's own request, kept in
+ * the request scope). A host is taken only when it resolves to this workspace, so no header can
+ * put another address into the email; a port is kept only on a local stack (plain HTTP on the
+ * port of the local client app). Otherwise, as before, `app.<APP_DOMAIN>`.
+ */
+async function invitationOrigin(request: Request | undefined, tenantId: string): Promise<string> {
+  const host = hostOf({ request, headers: requestScope.getStore()?.headers });
+  if (!host || (await tenantOfHost(host)) !== tenantId) return originOf(undefined);
+  if (request) return new URL(request.url).origin;
+  return secureCookies() ? `https://${normaliseHost(host)}` : `http://${host.trim().toLowerCase()}`;
 }
 
 function build(deps: AuthDeps) {
@@ -183,6 +220,20 @@ function build(deps: AuthDeps) {
       staffId: found?.session?.supportStaffId ?? null,
       requestId: headers?.get('x-request-id') || newId(),
     };
+  }
+
+  /**
+   * The tenant the session of a request was issued for (null on app.<domain>); undefined when
+   * the request carries no session. Read as `getSession` of ./index.ts reads it, never refreshed.
+   */
+  async function sessionTenantOf(ctx: HookContext): Promise<string | null | undefined> {
+    const headers = new Headers(ctx.headers ?? ctx.request?.headers);
+    if (!headers.get('cookie') || !self.instance) return undefined;
+    if (ctx.request) headers.set('host', new URL(ctx.request.url).host);
+    type Found = { session?: { tenantId?: string | null } } | null;
+    const input = { headers, query: { disableRefresh: true } } as never;
+    const found = (await self.instance.api.getSession(input)) as Found;
+    return found?.session ? (found.session.tenantId ?? null) : undefined;
   }
 
   const sendCode =
@@ -295,7 +346,10 @@ function build(deps: AuthDeps) {
           await sweepExpiredVerifications(limitsDb);
         }
         if (ctx.path === ACCEPT_INVITATION_PATH) {
-          await refuseForeignInvitation(ctx as unknown as HookContext & InvitationLookup);
+          await refuseForeignInvitation(
+            ctx as unknown as HookContext & InvitationLookup,
+            sessionTenantOf,
+          );
           return;
         }
         if (ctx.path !== STRIPE_WEBHOOK_PATH) return;
@@ -357,7 +411,8 @@ function build(deps: AuthDeps) {
             });
             return;
           }
-          const link = `${originOf(request)}/accept-invitation?id=${encodeURIComponent(data.id)}`;
+          const origin = await invitationOrigin(request, data.organization.id);
+          const link = `${origin}/accept-invitation?id=${encodeURIComponent(data.id)}`;
           const inviter = data.inviter.user.name || data.inviter.user.email;
           await sendEmail(
             await invitationMessage(data.email, {
