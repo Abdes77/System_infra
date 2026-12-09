@@ -1785,6 +1785,18 @@ all with policy `exclusive` (`QUEUE_POLICY`):
 
 "Per tenant" is pg-boss's `groupConcurrency`, a fairness control, not an exact limit.
 
+- **How a worker fetches while work is waiting (track TK4).** `work` starts `localConcurrency`
+  pg-boss workers of one fetch loop each (for `interactive` 8 loops, each with `localConcurrency`
+  1) and no longer one worker with several loops. pg-boss waits the polling interval after every
+  fetch, also after one that brought a job, so the loops of one worker fetched in phase once per
+  polling interval and a tenant got at most its `groupConcurrency` jobs per burst (5.2 to 9.6 jobs
+  per second against 9.9 to 11.2 produced, TK4S01). A loop whose fetch brought a job now calls
+  pg-boss's in-process `notifyWorker` with its own id and fetches again as soon as that job is
+  settled; a loop whose fetch brought nothing waits the polling interval. There is no LISTEN/NOTIFY
+  (decision 016), no new option and no changed value: the limits of the table (running at once,
+  per tenant, attempts, delays, expiry, polling) are as before, and an idle worker polls as before.
+  `WorkerInfo.id` is the id of the first loop.
+
 - **Retries.** A run that throws is failed with `{ code, message }` only (`cleanFailure`: the
   code checked, the message through the scrubber set by `configureJobs` (`scrubMessage`) and
   cut at 500 characters); one log line `job.failed {"job","queue","tenantId","code","attempt"}`.
