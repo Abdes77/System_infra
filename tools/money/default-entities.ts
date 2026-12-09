@@ -9,7 +9,8 @@
 // recorded in the step's state as `{ tenantId, reason }` in `failed`, listed in the last output
 // lines with the repair command below, and does not stop the others; a later run of the step
 // (or a run resumed after a stop) first retries the tenants of `failed` and removes each that
-// succeeds. Closed tenants are not visited (`sweep_tenants` returns active tenants only).
+// succeeds. Closed tenants are not visited (`sweep_tenants` returns active tenants only), and a
+// tenant of `failed` closed or deleted since is dropped from the list without a write.
 //
 // The repair command, for one tenant by hand (for example a failed or reopened tenant):
 //
@@ -94,9 +95,18 @@ export async function ensureDefaultEntities(
     }
   };
 
-  // First the tenants an earlier run could not do; each that succeeds leaves the list.
+  // First the tenants an earlier run could not do; each that succeeds leaves the list. The pass
+  // visits active tenants only, so a tenant closed or deleted since it failed leaves the list
+  // without a write (a reopened tenant is repaired with the command below).
   const again = [...failed.keys()];
   for (const tenantId of again) {
+    const runtime = await ctx.platform.tenant_runtime(tenantId).catch(() => undefined);
+    if (runtime === null || (runtime !== undefined && runtime.status !== 'active')) {
+      failed.delete(tenantId);
+      await save();
+      log(`default entity: ${tenantId} is no longer active, left alone`);
+      continue;
+    }
     if (await one(tenantId)) retried += 1;
   }
   const seen = new Set(again);

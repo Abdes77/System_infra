@@ -13,6 +13,7 @@ import type { Json, OnlineStep, OnlineStepContext } from '../../../db/src/contra
 import { loadSteps, runOnline } from '../../../db/src/online.ts';
 import { platformApi } from '../../../db/src/platform-api.ts';
 import { tenantDbFor } from '../../../db/src/tenant-db.ts';
+import { withConn } from '../../../db/src/testing.ts';
 import { scratch } from '../../../db/test/migrate/support.ts';
 import { entitiesOf, entityAuditOf, insertPlainMain, TEST_ACTOR, tenants } from './support.ts';
 
@@ -171,6 +172,31 @@ describe('online step 1415_money_default_entity', () => {
       expect((await entitiesOf(id)).filter((e) => e.is_default)).toHaveLength(1);
       expect(await entityAuditOf(id)).toHaveLength(1);
     }
+  }, 60_000);
+
+  it('drops a failed tenant closed since from `failed` without writing to it', async () => {
+    const [closed] = (await made.create(1)) as [string];
+    const kept = { state: { failed: [{ tenantId: closed, reason: 'earlier failure' }] } as Json };
+    await withConn('migrator', 'platform', (c) =>
+      c.query("update platform.tenants set status = 'closed' where id = $1", [closed]),
+    );
+    const calls: string[] = [];
+    const ensure: EnsureFn = async (db, actor, init) => {
+      calls.push(db.tenantId);
+      return ensureDefaultEntity(db, actor, init);
+    };
+    const lines: string[] = [];
+    // The pass visits only active tenants, so it never reaches the closed one.
+    const summary = await ensureDefaultEntities(contextFor([], kept).ctx, {
+      ensure,
+      log: (l) => lines.push(l),
+    });
+    expect(calls).toEqual([]);
+    expect(summary).toEqual({ ensured: 0, retried: 0, failed: [] });
+    expect(kept.state).toEqual({ failed: [] });
+    expect(lines[0]).toBe(`default entity: ${closed} is no longer active, left alone`);
+    expect(await entitiesOf(closed)).toEqual([]);
+    expect(await entityAuditOf(closed)).toEqual([]);
   }, 60_000);
 
   describe('through runOnline', () => {

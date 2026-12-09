@@ -362,3 +362,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-09 | T14ES03 | K4 | 0 failed of 5103; old session worked; jobs 1531 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
 | 2026-12-09 | T14ES03 | K5 | signup 5.45 s; provisioning 0.92 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-09 | T14ES03 | K4 | 0 failed of 5109; old session worked; jobs 1534 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | T14ES03 | K5 | signup 4.7 s; provisioning 0.83 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-09 | T14ES03 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
