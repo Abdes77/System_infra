@@ -41,7 +41,8 @@
    "priority": 1,
    "branch": "claude/final-build-tk4",
    "session": "session_016VpDmkZ14aaWEVWjqAAbEU",
-   "pr": null
+   "pr": null,
+   "order_before_9dec": 1
   },
   {
    "id": "TFX1",
@@ -54,7 +55,8 @@
    "priority": 1,
    "branch": "claude/final-build-tfx1",
    "session": "session_016VpDmmeKKE5ia8MgBUjZjA",
-   "pr": null
+   "pr": null,
+   "order_before_9dec": 1
   },
   {
    "id": "T00",
@@ -139,7 +141,8 @@
    "branch": "claude/final-build-t02b",
    "session": "session_016VpDmpAputRprUkDGVxYx9",
    "pr": null,
-   "priority": 2
+   "priority": 1,
+   "order_before_9dec": 2
   },
   {
    "id": "T03",
@@ -154,7 +157,8 @@
    "branch": "claude/final-build-t03",
    "session": "session_016VpDmkStCzFqTyBs35gQHR",
    "pr": null,
-   "priority": 2
+   "priority": 1,
+   "order_before_9dec": 2
   },
   {
    "id": "T04",
@@ -182,7 +186,8 @@
    "branch": "claude/final-build-t05",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 5,
+   "order_before_9dec": 3
   },
   {
    "id": "T06A",
@@ -198,7 +203,8 @@
    "branch": "claude/final-build-t06a",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 5,
+   "order_before_9dec": 3
   },
   {
    "id": "T06B",
@@ -215,7 +221,8 @@
    "branch": "claude/final-build-t06b",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 5,
+   "order_before_9dec": 3
   },
   {
    "id": "T06C",
@@ -231,7 +238,8 @@
    "branch": "claude/final-build-t06c",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 5,
+   "order_before_9dec": 3
   },
   {
    "id": "T06D",
@@ -247,7 +255,8 @@
    "branch": "claude/final-build-t06d",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 5,
+   "order_before_9dec": 3
   },
   {
    "id": "T07A",
@@ -262,7 +271,8 @@
    "branch": "claude/final-build-t07a",
    "session": "session_016VpDmn1bV8URiEWnFQWnVf",
    "pr": null,
-   "priority": 2
+   "priority": 2,
+   "order_before_9dec": 2
   },
   {
    "id": "T07B",
@@ -291,7 +301,8 @@
    "branch": "claude/final-build-t07c",
    "session": null,
    "pr": null,
-   "priority": 2
+   "priority": 2,
+   "order_before_9dec": 2
   },
   {
    "id": "T07D",
@@ -310,7 +321,8 @@
    "branch": "claude/final-build-t07d",
    "session": null,
    "pr": null,
-   "priority": 2
+   "priority": 2,
+   "order_before_9dec": 2
   },
   {
    "id": "T08A",
@@ -353,7 +365,8 @@
    "branch": "claude/final-build-t08c",
    "session": "session_016VpDmn38GRo9wMv2WWXBs4",
    "pr": null,
-   "priority": 2
+   "priority": 2,
+   "order_before_9dec": 2
   },
   {
    "id": "T08D",
@@ -370,7 +383,8 @@
    "branch": "claude/final-build-t08d",
    "session": null,
    "pr": null,
-   "priority": 2
+   "priority": 2,
+   "order_before_9dec": 2
   },
   {
    "id": "T08E",
@@ -390,7 +404,8 @@
    "branch": "claude/final-build-t08e",
    "session": null,
    "pr": null,
-   "priority": 2
+   "priority": 2,
+   "order_before_9dec": 2
   },
   {
    "id": "T09D",
@@ -403,7 +418,8 @@
    "branch": "claude/final-build-t09d",
    "session": null,
    "pr": null,
-   "priority": 2
+   "priority": 4,
+   "order_before_9dec": 2
   },
   {
    "id": "T09C",
@@ -416,7 +432,8 @@
    "branch": "claude/final-build-t09c",
    "session": "session_016VpDmojoXGBGzkT5c6jvvU",
    "pr": null,
-   "priority": 3
+   "priority": 2,
+   "order_before_9dec": 3
   },
   {
    "id": "T09A",
@@ -435,7 +452,8 @@
    "branch": "claude/final-build-t09a",
    "session": null,
    "pr": null,
-   "priority": 2
+   "priority": 4,
+   "order_before_9dec": 2
   },
   {
    "id": "T09E",
@@ -454,7 +472,8 @@
    "branch": "claude/final-build-t09e",
    "session": null,
    "pr": null,
-   "priority": 2
+   "priority": 4,
+   "order_before_9dec": 2
   },
   {
    "id": "T09B",
@@ -469,7 +488,8 @@
    "branch": "claude/final-build-t09b",
    "session": null,
    "pr": null,
-   "priority": 2
+   "priority": 4,
+   "order_before_9dec": 2
   },
   {
    "id": "T09F",
@@ -488,7 +508,8 @@
    "branch": "claude/final-build-t09f",
    "session": null,
    "pr": null,
-   "priority": 2
+   "priority": 4,
+   "order_before_9dec": 2
   },
   {
    "id": "T10P",
@@ -521,7 +542,8 @@
    "branch": "claude/final-build-t10a",
    "session": null,
    "pr": null,
-   "priority": 2
+   "priority": 2,
+   "order_before_9dec": 2
   },
   {
    "id": "T10B",
@@ -537,7 +559,8 @@
    "branch": "claude/final-build-t10b",
    "session": null,
    "pr": null,
-   "priority": 2
+   "priority": 2,
+   "order_before_9dec": 2
   },
   {
    "id": "T10C",
@@ -568,7 +591,8 @@
    "branch": "claude/final-build-t10d",
    "session": null,
    "pr": null,
-   "priority": 2
+   "priority": 2,
+   "order_before_9dec": 2
   },
   {
    "id": "T11A",
@@ -583,7 +607,8 @@
    "branch": "claude/final-build-t11a",
    "session": null,
    "pr": null,
-   "priority": 4
+   "priority": 6,
+   "order_before_9dec": 4
   },
   {
    "id": "T11B",
@@ -626,7 +651,8 @@
    "branch": "claude/final-build-t11d",
    "session": null,
    "pr": null,
-   "priority": 4
+   "priority": 6,
+   "order_before_9dec": 4
   },
   {
    "id": "T11E",
@@ -641,7 +667,8 @@
    "branch": "claude/final-build-t11e",
    "session": null,
    "pr": null,
-   "priority": 4
+   "priority": 6,
+   "order_before_9dec": 4
   },
   {
    "id": "T11F",
@@ -658,7 +685,8 @@
    "branch": "claude/final-build-t11f",
    "session": null,
    "pr": null,
-   "priority": 4
+   "priority": 6,
+   "order_before_9dec": 4
   },
   {
    "id": "T12A",
@@ -702,7 +730,8 @@
    "branch": "claude/final-build-t12c",
    "session": null,
    "pr": null,
-   "priority": 2
+   "priority": 2,
+   "order_before_9dec": 2
   },
   {
    "id": "T12D",
@@ -718,7 +747,8 @@
    "branch": "claude/final-build-t12d",
    "session": null,
    "pr": null,
-   "priority": 2
+   "priority": 2,
+   "order_before_9dec": 2
   },
   {
    "id": "T12E",
@@ -734,7 +764,8 @@
    "branch": "claude/final-build-t12e",
    "session": null,
    "pr": null,
-   "priority": 2
+   "priority": 4,
+   "order_before_9dec": 2
   },
   {
    "id": "T12F",
@@ -749,7 +780,8 @@
    "branch": "claude/final-build-t12f",
    "session": null,
    "pr": null,
-   "priority": 2
+   "priority": 4,
+   "order_before_9dec": 2
   },
   {
    "id": "T12G",
@@ -768,7 +800,8 @@
    "branch": "claude/final-build-t12g",
    "session": null,
    "pr": null,
-   "priority": 4
+   "priority": 6,
+   "order_before_9dec": 4
   },
   {
    "id": "T12H",
@@ -785,7 +818,8 @@
    "branch": "claude/final-build-t12h",
    "session": null,
    "pr": null,
-   "priority": 4
+   "priority": 6,
+   "order_before_9dec": 4
   },
   {
    "id": "T12I",
@@ -801,7 +835,8 @@
    "branch": "claude/final-build-t12i",
    "session": null,
    "pr": null,
-   "priority": 4
+   "priority": 6,
+   "order_before_9dec": 4
   },
   {
    "id": "T13A",
@@ -814,7 +849,8 @@
    "branch": "claude/final-build-t13a",
    "session": "session_016VpDmmd4Qbg34NjQkarVNS",
    "pr": null,
-   "priority": 3
+   "priority": 5,
+   "order_before_9dec": 3
   },
   {
    "id": "T13B",
@@ -830,7 +866,8 @@
    "branch": "claude/final-build-t13b",
    "session": null,
    "pr": null,
-   "priority": 2
+   "priority": 4,
+   "order_before_9dec": 2
   },
   {
    "id": "T13C",
@@ -843,7 +880,8 @@
    "branch": "claude/final-build-t13c",
    "session": null,
    "pr": null,
-   "priority": 2
+   "priority": 4,
+   "order_before_9dec": 2
   },
   {
    "id": "T13D",
@@ -858,7 +896,8 @@
    "branch": "claude/final-build-t13d",
    "session": null,
    "pr": null,
-   "priority": 2
+   "priority": 4,
+   "order_before_9dec": 2
   },
   {
    "id": "T13E",
@@ -875,7 +914,8 @@
    "branch": "claude/final-build-t13e",
    "session": null,
    "pr": null,
-   "priority": 2
+   "priority": 4,
+   "order_before_9dec": 2
   },
   {
    "id": "T13F",
@@ -891,7 +931,8 @@
    "branch": "claude/final-build-t13f",
    "session": null,
    "pr": null,
-   "priority": 2
+   "priority": 4,
+   "order_before_9dec": 2
   },
   {
    "id": "T14P",
@@ -933,7 +974,8 @@
    "branch": "claude/final-build-t14e",
    "session": null,
    "pr": null,
-   "priority": 2
+   "priority": 2,
+   "order_before_9dec": 2
   },
   {
    "id": "T14F",
@@ -949,7 +991,8 @@
    "branch": "claude/final-build-t14f",
    "session": null,
    "pr": null,
-   "priority": 2
+   "priority": 2,
+   "order_before_9dec": 2
   },
   {
    "id": "T14N",
@@ -965,7 +1008,8 @@
    "branch": "claude/final-build-t14n",
    "session": null,
    "pr": null,
-   "priority": 2
+   "priority": 2,
+   "order_before_9dec": 2
   },
   {
    "id": "T15T",
@@ -991,7 +1035,8 @@
    "branch": "claude/final-build-t15x",
    "session": null,
    "pr": null,
-   "priority": 2
+   "priority": 2,
+   "order_before_9dec": 2
   },
   {
    "id": "T15V",
@@ -1004,7 +1049,8 @@
    "branch": "claude/final-build-t15v",
    "session": null,
    "pr": null,
-   "priority": 2
+   "priority": 2,
+   "order_before_9dec": 2
   },
   {
    "id": "T15K",
@@ -1021,7 +1067,8 @@
    "branch": "claude/final-build-t15k",
    "session": null,
    "pr": null,
-   "priority": 2
+   "priority": 2,
+   "order_before_9dec": 2
   },
   {
    "id": "T15D",
@@ -1036,7 +1083,8 @@
    "branch": "claude/final-build-t15d",
    "session": null,
    "pr": null,
-   "priority": 2
+   "priority": 2,
+   "order_before_9dec": 2
   },
   {
    "id": "T15I",
@@ -1053,7 +1101,8 @@
    "branch": "claude/final-build-t15i",
    "session": null,
    "pr": null,
-   "priority": 2
+   "priority": 2,
+   "order_before_9dec": 2
   },
   {
    "id": "T15S",
@@ -1071,7 +1120,8 @@
    "branch": "claude/final-build-t15s",
    "session": null,
    "pr": null,
-   "priority": 2
+   "priority": 2,
+   "order_before_9dec": 2
   },
   {
    "id": "T15W",
@@ -1087,7 +1137,8 @@
    "branch": "claude/final-build-t15w",
    "session": null,
    "pr": null,
-   "priority": 2
+   "priority": 2,
+   "order_before_9dec": 2
   },
   {
    "id": "T15Q",
@@ -1103,7 +1154,8 @@
    "branch": "claude/final-build-t15q",
    "session": null,
    "pr": null,
-   "priority": 2
+   "priority": 2,
+   "order_before_9dec": 2
   },
   {
    "id": "T16V",
@@ -1116,7 +1168,8 @@
    "branch": "claude/final-build-t16v",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 5,
+   "order_before_9dec": 3
   },
   {
    "id": "T16C",
@@ -1132,7 +1185,8 @@
    "branch": "claude/final-build-t16c",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 5,
+   "order_before_9dec": 3
   },
   {
    "id": "T16I",
@@ -1147,7 +1201,8 @@
    "branch": "claude/final-build-t16i",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 5,
+   "order_before_9dec": 3
   },
   {
    "id": "T16W",
@@ -1163,7 +1218,8 @@
    "branch": "claude/final-build-t16w",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 5,
+   "order_before_9dec": 3
   },
   {
    "id": "T16L",
@@ -1179,7 +1235,8 @@
    "branch": "claude/final-build-t16l",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 5,
+   "order_before_9dec": 3
   },
   {
    "id": "T17P",
@@ -1192,7 +1249,8 @@
    "branch": "claude/final-build-t17p",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 2,
+   "order_before_9dec": 3
   },
   {
    "id": "T17O",
@@ -1208,7 +1266,8 @@
    "branch": "claude/final-build-t17o",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 2,
+   "order_before_9dec": 3
   },
   {
    "id": "T17I",
@@ -1223,7 +1282,8 @@
    "branch": "claude/final-build-t17i",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 2,
+   "order_before_9dec": 3
   },
   {
    "id": "T17S",
@@ -1239,7 +1299,8 @@
    "branch": "claude/final-build-t17s",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 5,
+   "order_before_9dec": 3
   },
   {
    "id": "T17L",
@@ -1255,7 +1316,8 @@
    "branch": "claude/final-build-t17l",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 2,
+   "order_before_9dec": 3
   },
   {
    "id": "T17V",
@@ -1271,7 +1333,8 @@
    "branch": "claude/final-build-t17v",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 2,
+   "order_before_9dec": 3
   },
   {
    "id": "T17W",
@@ -1287,7 +1350,8 @@
    "branch": "claude/final-build-t17w",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 5,
+   "order_before_9dec": 3
   },
   {
    "id": "T17E",
@@ -1304,7 +1368,8 @@
    "branch": "claude/final-build-t17e",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 5,
+   "order_before_9dec": 3
   },
   {
    "id": "T18P",
@@ -1317,7 +1382,8 @@
    "branch": "claude/final-build-t18p",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 2,
+   "order_before_9dec": 3
   },
   {
    "id": "T18L",
@@ -1334,7 +1400,8 @@
    "branch": "claude/final-build-t18l",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 2,
+   "order_before_9dec": 3
   },
   {
    "id": "T18A",
@@ -1350,7 +1417,8 @@
    "branch": "claude/final-build-t18a",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 2,
+   "order_before_9dec": 3
   },
   {
    "id": "T18R",
@@ -1365,7 +1433,8 @@
    "branch": "claude/final-build-t18r",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 2,
+   "order_before_9dec": 3
   },
   {
    "id": "T18V",
@@ -1381,7 +1450,8 @@
    "branch": "claude/final-build-t18v",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 2,
+   "order_before_9dec": 3
   },
   {
    "id": "T18S",
@@ -1396,7 +1466,8 @@
    "branch": "claude/final-build-t18s",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 2,
+   "order_before_9dec": 3
   },
   {
    "id": "T18W",
@@ -1412,7 +1483,8 @@
    "branch": "claude/final-build-t18w",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 2,
+   "order_before_9dec": 3
   },
   {
    "id": "T18X",
@@ -1429,7 +1501,8 @@
    "branch": "claude/final-build-t18x",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 2,
+   "order_before_9dec": 3
   },
   {
    "id": "T19A",
@@ -1442,7 +1515,8 @@
    "branch": "claude/final-build-t19a",
    "session": null,
    "pr": null,
-   "priority": 4
+   "priority": 6,
+   "order_before_9dec": 4
   },
   {
    "id": "T19B",
@@ -1460,7 +1534,8 @@
    "branch": "claude/final-build-t19b",
    "session": null,
    "pr": null,
-   "priority": 4
+   "priority": 6,
+   "order_before_9dec": 4
   },
   {
    "id": "T19C",
@@ -1478,7 +1553,8 @@
    "branch": "claude/final-build-t19c",
    "session": null,
    "pr": null,
-   "priority": 4
+   "priority": 6,
+   "order_before_9dec": 4
   },
   {
    "id": "T19S",
@@ -1497,7 +1573,8 @@
    "branch": "claude/final-build-t19s",
    "session": null,
    "pr": null,
-   "priority": 4
+   "priority": 6,
+   "order_before_9dec": 4
   },
   {
    "id": "T19W",
@@ -1514,7 +1591,8 @@
    "branch": "claude/final-build-t19w",
    "session": null,
    "pr": null,
-   "priority": 4
+   "priority": 6,
+   "order_before_9dec": 4
   },
   {
    "id": "T20A",
@@ -1527,7 +1605,8 @@
    "branch": "claude/final-build-t20a",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 5,
+   "order_before_9dec": 3
   },
   {
    "id": "T20B",
@@ -1543,7 +1622,8 @@
    "branch": "claude/final-build-t20b",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 5,
+   "order_before_9dec": 3
   },
   {
    "id": "T20C",
@@ -1559,7 +1639,8 @@
    "branch": "claude/final-build-t20c",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 5,
+   "order_before_9dec": 3
   },
   {
    "id": "T20D",
@@ -1575,7 +1656,8 @@
    "branch": "claude/final-build-t20d",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 5,
+   "order_before_9dec": 3
   },
   {
    "id": "T20E",
@@ -1591,7 +1673,8 @@
    "branch": "claude/final-build-t20e",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 5,
+   "order_before_9dec": 3
   },
   {
    "id": "T21A",
@@ -1604,7 +1687,8 @@
    "branch": "claude/final-build-t21a",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 5,
+   "order_before_9dec": 3
   },
   {
    "id": "T21B",
@@ -1617,7 +1701,8 @@
    "branch": "claude/final-build-t21b",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 5,
+   "order_before_9dec": 3
   },
   {
    "id": "T21C",
@@ -1636,7 +1721,8 @@
    "branch": "claude/final-build-t21c",
    "session": null,
    "pr": null,
-   "priority": 3
+   "priority": 5,
+   "order_before_9dec": 3
   },
   {
    "id": "TS9A",
@@ -1649,7 +1735,8 @@
    "branch": "claude/final-build-ts9a",
    "session": null,
    "pr": null,
-   "priority": 4
+   "priority": 6,
+   "order_before_9dec": 4
   },
   {
    "id": "TS9M",
@@ -1662,7 +1749,8 @@
    "branch": "claude/final-build-ts9m",
    "session": null,
    "pr": null,
-   "priority": 4
+   "priority": 6,
+   "order_before_9dec": 4
   },
   {
    "id": "TS9B",
@@ -1679,7 +1767,8 @@
    "branch": "claude/final-build-ts9b",
    "session": null,
    "pr": null,
-   "priority": 4
+   "priority": 6,
+   "order_before_9dec": 4
   },
   {
    "id": "TS9C",
@@ -1696,7 +1785,8 @@
    "branch": "claude/final-build-ts9c",
    "session": null,
    "pr": null,
-   "priority": 4
+   "priority": 6,
+   "order_before_9dec": 4
   },
   {
    "id": "TS10A",
@@ -1709,7 +1799,8 @@
    "branch": "claude/final-build-ts10a",
    "session": null,
    "pr": null,
-   "priority": 4
+   "priority": 6,
+   "order_before_9dec": 4
   },
   {
    "id": "TS10S",
@@ -1724,7 +1815,8 @@
    "branch": "claude/final-build-ts10s",
    "session": null,
    "pr": null,
-   "priority": 4
+   "priority": 6,
+   "order_before_9dec": 4
   },
   {
    "id": "TS10B",
@@ -1740,7 +1832,8 @@
    "branch": "claude/final-build-ts10b",
    "session": null,
    "pr": null,
-   "priority": 4
+   "priority": 6,
+   "order_before_9dec": 4
   },
   {
    "id": "TS6A",
@@ -1753,7 +1846,8 @@
    "branch": "claude/final-build-ts6a",
    "session": null,
    "pr": null,
-   "priority": 4
+   "priority": 6,
+   "order_before_9dec": 4
   },
   {
    "id": "TS6B",
@@ -1768,7 +1862,8 @@
    "branch": "claude/final-build-ts6b",
    "session": null,
    "pr": null,
-   "priority": 4
+   "priority": 6,
+   "order_before_9dec": 4
   },
   {
    "id": "TS6C",
@@ -1785,7 +1880,8 @@
    "branch": "claude/final-build-ts6c",
    "session": null,
    "pr": null,
-   "priority": 4
+   "priority": 6,
+   "order_before_9dec": 4
   },
   {
    "id": "TS6D",
@@ -1804,7 +1900,8 @@
    "branch": "claude/final-build-ts6d",
    "session": null,
    "pr": null,
-   "priority": 4
+   "priority": 6,
+   "order_before_9dec": 4
   },
   {
    "id": "TS6E",
@@ -1821,7 +1918,8 @@
    "branch": "claude/final-build-ts6e",
    "session": null,
    "pr": null,
-   "priority": 4
+   "priority": 6,
+   "order_before_9dec": 4
   },
   {
    "id": "TS7A",
@@ -1834,7 +1932,8 @@
    "branch": "claude/final-build-ts7a",
    "session": null,
    "pr": null,
-   "priority": 4
+   "priority": 6,
+   "order_before_9dec": 4
   },
   {
    "id": "TS7D",
@@ -1847,7 +1946,8 @@
    "branch": "claude/final-build-ts7d",
    "session": null,
    "pr": null,
-   "priority": 4
+   "priority": 6,
+   "order_before_9dec": 4
   },
   {
    "id": "TS7C",
@@ -1866,7 +1966,8 @@
    "branch": "claude/final-build-ts7c",
    "session": null,
    "pr": null,
-   "priority": 4
+   "priority": 6,
+   "order_before_9dec": 4
   },
   {
    "id": "TS7B",
@@ -1884,7 +1985,8 @@
    "branch": "claude/final-build-ts7b",
    "session": null,
    "pr": null,
-   "priority": 4
+   "priority": 6,
+   "order_before_9dec": 4
   },
   {
    "id": "TS7E",
@@ -1900,7 +2002,8 @@
    "branch": "claude/final-build-ts7e",
    "session": null,
    "pr": null,
-   "priority": 4
+   "priority": 6,
+   "order_before_9dec": 4
   },
   {
    "id": "TS7F",
@@ -1918,7 +2021,8 @@
    "branch": "claude/final-build-ts7f",
    "session": null,
    "pr": null,
-   "priority": 4
+   "priority": 6,
+   "order_before_9dec": 4
   },
   {
    "id": "TF14",
@@ -1949,7 +2053,8 @@
    "branch": "claude/final-build-tf14",
    "session": null,
    "pr": null,
-   "priority": 4
+   "priority": 6,
+   "order_before_9dec": 4
   },
   {
    "id": "TCH",
@@ -2085,11 +2190,12 @@
    ],
    "steps_estimate": 0,
    "state": "waiting",
-   "priority": 4,
+   "priority": 9,
    "branch": "claude/final-build-tch",
    "session": null,
    "pr": null,
-   "note": "Designed as a port of that repository only when every other track is merged; never if the build is paused first."
+   "note": "Designed as a port of that repository only when every other track is merged; never if the build is paused first.",
+   "order_before_9dec": 4
   }
  ]
 }
