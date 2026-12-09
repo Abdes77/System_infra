@@ -70,10 +70,19 @@ export interface EmailDomainDeps {
   provider?: EmailProvider;
   /** Default: the fake without RESEND_API_KEY, else `node:dns/promises`. */
   resolveTxt?: TxtResolver;
+  /** How long the provider may take to answer one check; default `CHECK_PROVIDER_TIMEOUT_MS`. */
+  providerTimeoutMs?: number;
 }
 
 /** At most this many checks of one domain in an hour. */
 export const CHECKS_PER_HOUR = 20;
+/**
+ * How long the provider may take to answer one check. The check's tenant transaction is open
+ * meanwhile, on a connection of the pool that every tenant of the database shares, and the
+ * provider's client sets no time limit of its own: a provider that hangs must not keep that
+ * connection, so after this long the check ends as `provider_error`.
+ */
+export const CHECK_PROVIDER_TIMEOUT_MS = 10_000;
 /** A pending or failed domain is checked again after an hour, a verified one after a day. */
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -253,6 +262,19 @@ export async function addEmailDomain(
   }
 }
 
+/** `work`, or a rejection once `ms` have passed; the work itself is no longer waited for. */
+async function within<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('email: the provider did not answer in time')), ms);
+  });
+  try {
+    return await Promise.race([work, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** The key of the lock that lets one check of a tenant's domain run at a time. */
 const checkLockKey = (tenantId: string, name: string): string =>
   `email_domain.check:${tenantId}:${name}`;
@@ -275,7 +297,9 @@ interface CheckOutcome {
  * The count and the check's own audit row are one `commitChange`, which first takes a
  * transaction lock of the tenant's domain (`pg_try_advisory_xact_lock`): checks of one domain
  * that arrive at the same time cannot all read the same count and all pass the limit; the one
- * that finds the lock taken is `rate_limited` at once rather than waiting for a connection.
+ * that finds the lock taken is `rate_limited` at once rather than waiting for a connection. The
+ * provider gets `CHECK_PROVIDER_TIMEOUT_MS` to answer (then `provider_error`), so the open
+ * transaction never waits on a provider that hangs.
  */
 export async function checkEmailDomain(
   tenantId: string,
@@ -313,9 +337,15 @@ export async function checkEmailDomain(
         if ((count?.n ?? 0) >= CHECKS_PER_HOUR) throw new EmailDomainRefused('rate_limited');
         let answer: Awaited<ReturnType<EmailProvider['getDomain']>>;
         try {
-          if (!found.providerId) throw new Error('email: the domain has no provider id');
-          await provider.verifyDomain(found.providerId);
-          answer = await provider.getDomain(found.providerId);
+          const providerId = found.providerId;
+          if (!providerId) throw new Error('email: the domain has no provider id');
+          answer = await within(
+            (async () => {
+              await provider.verifyDomain(providerId);
+              return provider.getDomain(providerId);
+            })(),
+            deps.providerTimeoutMs ?? CHECK_PROVIDER_TIMEOUT_MS,
+          );
         } catch (error) {
           console.error('email: the provider could not check a domain', scrubError(error));
           return { detail: { domain: name, result: 'provider_error' }, view: null };

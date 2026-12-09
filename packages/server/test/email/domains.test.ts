@@ -8,6 +8,7 @@ import { type EmailProvider, fakeEmailProvider } from '../../src/adapters/email-
 import { appDomain } from '../../src/domain.ts';
 import {
   addEmailDomain,
+  CHECK_PROVIDER_TIMEOUT_MS,
   CHECKS_PER_HOUR,
   checkEmailDomain,
   EmailDomainConflict,
@@ -287,6 +288,42 @@ describe('check', () => {
       detail: { domain: name, result: 'provider_error' },
     });
     await removeEmailDomain(a, actor, name);
+  });
+
+  it('a provider that never answers ends the check as provider_error and frees its transaction (T09CS13 review)', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const name = fresh('hang');
+    await addEmailDomain(a, actor, name);
+    // The provider's client sets no time limit: a call that hangs would keep the check's tenant
+    // transaction, and its pooled connection, for as long as it hangs.
+    let asked = 0;
+    const hanging = providerWith({
+      verifyDomain: () => {
+        asked += 1;
+        return new Promise<void>(() => {});
+      },
+    });
+    const started = Date.now();
+    const first = refusal(() =>
+      checkEmailDomain(a, actor, name, { provider: hanging, providerTimeoutMs: 300 }),
+    );
+    // While it waits it holds the domain's lock: a second check is refused at once.
+    while (asked === 0) await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(await refusal(() => checkEmailDomain(a, actor, name))).toBe('rate_limited');
+    expect(await first).toBe('provider_error');
+    expect(Date.now() - started).toBeLessThan(4000);
+    expect((await auditOf(a, name)).at(-1)).toMatchObject({
+      action: 'email_domain.verify',
+      detail: { domain: name, result: 'provider_error' },
+    });
+    // The transaction ended and the lock with it: the next check runs, and the domain is as it was.
+    expect((await checkEmailDomain(a, actor, name))?.status).toBe('pending');
+    await removeEmailDomain(a, actor, name);
+  });
+
+  it('the provider gets at most ten seconds by default', () => {
+    expect(CHECK_PROVIDER_TIMEOUT_MS).toBeGreaterThan(0);
+    expect(CHECK_PROVIDER_TIMEOUT_MS).toBeLessThanOrEqual(10_000);
   });
 
   it(`allows ${CHECKS_PER_HOUR} checks an hour per domain; the 21st is rate_limited`, async () => {
