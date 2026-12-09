@@ -6,9 +6,14 @@
 // On both storage settings; each case has a tenant of its own.
 import { getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant } from '@erp/db/testing';
+import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import { afterEach, describe, expect, it } from 'vitest';
-import { buildUniqueKeys, reconcileFieldSettings, UNIQUE_PAGE_MAX } from '../../src/index.ts';
+import {
+  buildUniqueKeys,
+  reconcileFieldSettings,
+  UNIQUE_PAGE_MAX,
+  uniqueHash,
+} from '../../src/index.ts';
 import {
   asOwner,
   byId,
@@ -182,6 +187,77 @@ describe.each(STORAGES)('the build of unique keys on %s storage', (storage) => {
     expect(await keysOf(tenant, text)).toEqual([...ids, taker.id].sort());
     const e = await errorOf(() => s.create(type.id, { values: byId(type, { text: 'New' }) }));
     expect(isNotUnique(e, [text])).toBe(true);
+  }, 60_000);
+
+  it('a record that changed or was deleted while its page ran is no duplicate', async () => {
+    const texts = ['first', 'held', 'moved', 'gone'];
+    const { tenant, db, ids } = await world(texts);
+    const textOf = (id: string) => texts[ids.indexOf(id)] as string;
+    await reconcileFieldSettings({ db, schema: unique });
+    const [, held, moved, gone] = [...ids].sort() as [string, string, string, string];
+    // The first page (which keeps the saves of the type waiting) ends after one record.
+    expect(await buildUniqueKeys({ db, schema: unique }, { fieldId: text, limit: 1 })).toEqual({
+      state: 'building',
+      more: true,
+    });
+    const s = storeOf(db, unique);
+    const takers: string[] = [];
+    await withConn('admin', tenant.target, async (c) => {
+      // An open transaction holds the key of the page's first record, so the page has read its
+      // records and waits before it writes a key.
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [tenant.tenantId]);
+      await c.query(
+        `insert into tenant.record_unique_keys (tenant_id, field_id, value_hash, type_id, record_id)
+         values ($1::uuid, $2::uuid, $3::text, $4::uuid, $5::uuid)`,
+        [tenant.tenantId, text, uniqueHash({ type: 'text' }, textOf(held)), type.id, held],
+      );
+      const [{ xid } = { xid: '' }] = await c.query<{ xid: string }>(
+        `select pg_current_xact_id()::xid::text as xid`,
+      );
+      const page = buildUniqueKeys({ db, schema: unique }, { fieldId: text, limit: 10 });
+      let waiting = false;
+      for (let n = 0; n < 200 && !waiting; n++) {
+        const rows = await asOwner(
+          tenant,
+          `select 1 from pg_locks
+           where locktype = 'transactionid' and transactionid::text = $1 and not granted`,
+          [xid],
+        );
+        waiting = rows.length > 0;
+        if (!waiting) await new Promise((r) => setTimeout(r, 50));
+      }
+      expect(waiting).toBe(true);
+      // Meanwhile one record of the page gives its value away and another is deleted, and a
+      // new record takes each value.
+      await s.update(type.id, moved, {
+        expectedVersion: 1,
+        values: byId(type, { text: 'elsewhere' }),
+      });
+      await s.remove(type.id, gone, { expectedVersion: 1 });
+      for (const id of [moved, gone]) {
+        const taker = await s.create(type.id, {
+          values: byId(type, { text: textOf(id).toUpperCase() }),
+        });
+        takers.push(taker.id);
+      }
+      await c.query('rollback');
+      expect(await page).toEqual({ state: 'active', more: false });
+    });
+    expect(await stateOf(tenant, text)).toMatchObject({
+      state: 'active',
+      duplicates: 0,
+      sample: [],
+    });
+    // Each value is held once: by the record that took it.
+    for (const [i, id] of [moved, gone].entries()) {
+      const e = await errorOf(() =>
+        s.create(type.id, { values: byId(type, { text: textOf(id) }) }),
+      );
+      expect(isNotUnique(e, [text])).toBe(true);
+      expect((await keysOf(tenant, text)).includes(takers[i] as string)).toBe(true);
+    }
+    expect((await keysOf(tenant, text)).includes(gone)).toBe(false);
   }, 60_000);
 
   it('checks its input: the page size, and a field id that is no UUID', async () => {

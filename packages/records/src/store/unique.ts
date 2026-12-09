@@ -16,6 +16,9 @@
 // a save that read the state before the field became `building` has committed before the build
 // reads the records. Every change of one field's state or keys by a job or a reconcile takes the
 // field's lock (`fieldLock`), so a page that deletes keys never runs beside one that builds them.
+// A build page reads its records once and then tries their keys one by one, beside the saves of
+// that time: before it counts a duplicate it reads the record again, so a record that changed or
+// was deleted while the page ran, and whose value another record took, does not fail the field.
 import { createHash } from 'node:crypto';
 import {
   type Change,
@@ -424,6 +427,9 @@ async function buildPage(
     if (hash === null) continue;
     const claim = await claimKey(tx, type, field, row.id, hash);
     if (claim.ok) continue;
+    // The page read its records before it tried their keys: a record that gave the value away
+    // or was deleted since (its save or delete kept the keys itself) is no duplicate.
+    if (!(await holds(tx, type, field, row.id, hash))) continue;
     duplicates++;
     if (claim.holder !== '') note(claim.holder);
     note(row.id);
