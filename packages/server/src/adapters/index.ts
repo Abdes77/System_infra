@@ -6,6 +6,18 @@ export {
   readFakeEgress,
 } from './egress.ts';
 export {
+  EINVOICE_DEFAULT_TIMEOUT_MS,
+  EINVOICE_MAX_BYTES,
+  type EInvoiceAdapter,
+  type EInvoiceAdapterOptions,
+  EInvoiceError,
+  type EInvoiceErrorCode,
+  einvoiceAdapter,
+  resetEInvoiceFixture,
+  type SenderInput,
+  STORECOVE_DEFAULT_URL,
+} from './einvoice.ts';
+export {
   type EmailContent,
   type EmailMessage,
   type EmailResult,
@@ -89,3 +101,13 @@ export {
   renderPdf,
 } from './pdf.ts';
 export { scrubSecrets } from './scrub.ts';
+export {
+  VIES_DEFAULT_MAX_BYTES,
+  VIES_DEFAULT_TIMEOUT_MS,
+  VIES_DEFAULT_URL,
+  type ViesAdapter,
+  type ViesAdapterOptions,
+  type ViesAnswer,
+  type ViesQuery,
+  viesAdapter,
+} from './vies.ts';

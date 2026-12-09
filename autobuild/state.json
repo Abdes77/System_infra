@@ -50,8 +50,23 @@
       "review": "applied"
     },
     "T15VS06": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "skipped_checks": [
+        {
+          "cmd": "pnpm test:live einvoice",
+          "missing": [
+            "STORECOVE_API_KEY"
+          ]
+        }
+      ],
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-09T20:37:34Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "T15VS07": {
       "status": "todo",
