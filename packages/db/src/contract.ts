@@ -213,6 +213,90 @@ export interface PlatformApi {
    * currency; none when nothing is stored on or before it. `UNKNOWN_PROVIDER`.
    */
   fx_rates_on(provider: 'ecb', day: string): Promise<FxRateRow[]>;
+  /**
+   * Adds a pending sending domain to an active tenant (`platform.email_domains`) and returns it.
+   * `INVALID_DOMAIN` (not a lower-case DNS name), `DOMAIN_TAKEN` (a tenant, this one included,
+   * holds it), `TOO_MANY_DOMAINS` (5 per tenant), `TENANT_NOT_FOUND`. The platform's own domains
+   * are the caller's to refuse.
+   */
+  email_domain_add(tenantId: string, domain: string, provider: string): Promise<EmailDomain>;
+  /**
+   * Sets the members of `patch` on the tenant's own domain and returns it; another tenant's or
+   * an unknown domain: null, nothing changes.
+   */
+  email_domain_set(
+    tenantId: string,
+    domain: string,
+    patch: EmailDomainPatch,
+  ): Promise<EmailDomain | null>;
+  /** Deletes the tenant's own domain: true when it was there. */
+  email_domain_remove(tenantId: string, domain: string): Promise<boolean>;
+  /** The tenant's sending domains, by name. */
+  email_domains_of(tenantId: string): Promise<EmailDomain[]>;
+  /** The tenant's sending domains whose next check is due (`nextCheckAt` not in the future). */
+  email_domains_due(tenantId: string): Promise<EmailDomain[]>;
+  /**
+   * Notes the provider's id of a message the tenant sent (a repeated provider id is ignored),
+   * then deletes at most 100 notes of any tenant older than 30 days.
+   */
+  email_send_note(tenantId: string, messageId: string, providerId: string): Promise<void>;
+  /** The tenant and message of a provider's message id; null for an unknown id. */
+  email_send_find(providerId: string): Promise<EmailSend | null>;
+  /** The tenant's name, subdomain, mail pause and last resume. `TENANT_NOT_FOUND`. */
+  email_tenant_info(tenantId: string): Promise<EmailTenantInfo>;
+  /**
+   * Pauses the tenant's external mail unless it is paused already (the first pause stays).
+   * True only when this call paused it, so the caller alerts once.
+   */
+  email_tenant_pause(tenantId: string, reason: EmailPauseReason): Promise<boolean>;
+}
+
+/** A sending domain of a tenant (`platform.email_domains`). */
+export interface EmailDomain {
+  domain: string;
+  tenantId: string;
+  status: 'pending' | 'verified' | 'failed';
+  /** The email provider that registered it (`resend`, say). */
+  provider: string;
+  /** The provider's id of the domain. */
+  providerId: string | null;
+  /** The DNS records the provider asks for, as it gave them. */
+  records: Json[];
+  dmarc: 'missing' | 'none' | 'quarantine' | 'reject' | 'invalid' | null;
+  createdAt: Date;
+  verifiedAt: Date | null;
+  checkedAt: Date | null;
+  nextCheckAt: Date;
+  failedSince: Date | null;
+}
+/** What `email_domain_set` may change; an absent member stays as it is. */
+export type EmailDomainPatch = Partial<
+  Pick<
+    EmailDomain,
+    | 'status'
+    | 'providerId'
+    | 'records'
+    | 'dmarc'
+    | 'verifiedAt'
+    | 'checkedAt'
+    | 'nextCheckAt'
+    | 'failedSince'
+  >
+>;
+/** A row of `platform.email_sends`, as `email_send_find` answers it. */
+export interface EmailSend {
+  tenantId: string;
+  messageId: string;
+}
+export type EmailPauseReason = 'bounce_rate' | 'complaint_rate' | 'staff';
+/** The row of `email_tenant_info`. */
+export interface EmailTenantInfo {
+  name: string;
+  subdomain: string;
+  pausedAt: Date | null;
+  pausedReason: EmailPauseReason | null;
+  /** When staff last resumed the tenant's external mail; null when never. */
+  resumedAt: Date | null;
 }
 
 /** One reference rate to store: 1 base currency = `rate` `currency` on `day`. */
@@ -273,6 +357,8 @@ export type PlatformErrorCode =
   | 'RESERVED_HOSTNAME'
   | 'HOSTNAME_TAKEN'
   | 'TOO_MANY_DOMAINS'
+  | 'INVALID_DOMAIN'
+  | 'DOMAIN_TAKEN'
   | 'DOMAIN_NOT_FOUND'
   | 'UNKNOWN_PROVIDER';
 

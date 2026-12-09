@@ -311,7 +311,8 @@ describe('auth.invitation.email', () => {
       expect(String(init?.body)).toContain(`/accept-invitation?id=${id}`);
       keys.add(new Headers(init?.headers).get('idempotency-key'));
     }
-    expect([...keys]).toEqual([`${INVITATION_EMAIL_JOB}:${ran[0]?.ref}`]);
+    // Tenant mail (T09C) gives the provider the job's key under the tenant's id.
+    expect([...keys]).toEqual([`${t.tenantId}:${INVITATION_EMAIL_JOB}:${ran[0]?.ref}`]);
 
     expect(logged.some((line) => line.startsWith('job.failed '))).toBe(true);
     expect(logged.join('\n')).not.toContain(email);
@@ -356,11 +357,12 @@ describe('auth.invitation.email', () => {
 describe('sendEmail with an idempotency key', () => {
   it('writes one file per key in the fake inbox', async () => {
     const to = `${unique('key')}@example.test`;
-    const message = { to, subject: 'Once', html: '<b>x</b>', text: 'x' };
-    await sendEmail(message, { idempotencyKey: `k:${to}` });
-    await sendEmail(message, { idempotencyKey: `k:${to}` });
+    // Platform mail (T09C: every send chooses); the key now rides in the message.
+    const message = { to, subject: 'Once', html: '<b>x</b>', text: 'x', platform: true as const };
+    await sendEmail({ ...message, idempotencyKey: `k:${to}` });
+    await sendEmail({ ...message, idempotencyKey: `k:${to}` });
     expect(await readFakeInbox(to)).toHaveLength(1);
-    await sendEmail(message, { idempotencyKey: `k2:${to}` });
+    await sendEmail({ ...message, idempotencyKey: `k2:${to}` });
     await sendEmail(message);
     expect(await readFakeInbox(to)).toHaveLength(3);
   });

@@ -15,6 +15,33 @@
     "linkHint": "Or open this link: {{link}}",
     "ignore": "If you do not know {{inviter}}, you can ignore this email."
   },
+  "fallback": {
+    "senderName": "{{tenant}} via {{platform}}"
+  },
+  "sendingPaused": {
+    "subject": "Email to outside addresses is paused for {{tenant}}",
+    "preview": "{{tenant}} no longer sends email to outside addresses",
+    "heading": "Email to outside addresses is paused",
+    "bounceRate": "Over the last 7 days, more than 5 % of the messages {{tenant}} sent to outside addresses could not be delivered. To protect the delivery of everyone's mail, {{tenant}} no longer sends email to outside addresses.",
+    "complaintRate": "Over the last 7 days, more than 0.1 % of the messages {{tenant}} sent to outside addresses were reported as spam by their readers. To protect the delivery of everyone's mail, {{tenant}} no longer sends email to outside addresses.",
+    "members": "Email to the members of your workspace still goes out.",
+    "resume": "Make sure your lists hold only people who expect your mail, then contact support to resume sending."
+  },
+  "testMessage": {
+    "subject": "Test message from {{tenant}}",
+    "preview": "This is a test message from {{tenant}}",
+    "heading": "Your test message",
+    "intro": "If you can read this, email from {{tenant}} reaches you. Check the sender and the reply address your mail client shows.",
+    "note": "You asked for this message in the email settings. No one else received it."
+  },
+  "domainFailed": {
+    "subject": "The sending domain {{domain}} no longer verifies",
+    "preview": "{{domain}} failed its daily check",
+    "heading": "Your sending domain failed its check",
+    "intro": "The email provider could no longer verify the DNS records of {{domain}}, the sending domain of {{tenant}}.",
+    "fallback": "Until the domain verifies again, the email of {{tenant}} goes out from the platform's fallback address instead of your own addresses.",
+    "action": "Open the email settings, check that the DNS records of the domain are still in place, and choose \"Check now\"."
+  },
   "staffAccess": {
     "subject": "{{staff}} from support signed in as {{user}}",
     "preview": "{{staff}} signed in as {{user}}",

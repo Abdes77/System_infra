@@ -441,7 +441,7 @@
    "groups": "F15",
    "needs": [],
    "steps_estimate": 15,
-   "state": "ready",
+   "state": "merged",
    "branch": "claude/final-build-t09c",
    "session": "session_016VpDmojoXGBGzkT5c6jvvU",
    "pr": 25,

@@ -855,3 +855,30 @@ The Neon project exists, empty (created 9 December 2026): `vanyre-erp` (id `rest
 organisation Vanyre Group, region `aws-eu-central-1`, PostgreSQL 16, free plan. No roles,
 migrations or data yet; build sessions do not touch it. Setting it up (roles, `pnpm db:migrate`
 against it) is the owner's step at go-live (`docs/HUMAN_TODO.md`).
+## Resume a workspace's paused email
+
+A workspace's external mail (anything to people outside it) pauses by itself when, in the last 7 days, at least 100 of its external messages reached a final status and more than 5 % bounced or more than 0.1 % were complaints. Mail to its own members keeps going. The workspace's alert address gets an email, and the Email page of the workspace shows a banner. Staff can also pause one by hand.
+
+1. In the admin app, open Email (`/email`). Under the paused workspaces find the name and the reason (`bounce_rate`, `complaint_rate` or `staff`).
+2. Read the log to see why: sign in as the workspace's user (see "Sign in as a customer's user"), open Settings, Email, Log, and filter by status `bounced` or `complained`. Look for a list with old or mistyped addresses, or mail the recipients did not expect. The log keeps recipient, sender, kind and status, never a subject or text. Bounced and complained addresses are suppressed already.
+3. Talk to the customer. Resume only when the cause is gone.
+4. On the staff Email page choose Resume for that workspace and write the reason; it is kept in the staff audit. The count restarts: only messages sent after the resume count towards the next pause.
+5. If the same workspace pauses again, keep it paused and ask Resend whether its domain's reputation is kept apart from the others (`docs/HUMAN_TODO.md`, item 12.T09C-1).
+
+## A sending domain that fails
+
+A workspace can send tenant mail from its own domain once the domain is verified. If a verified domain stops verifying (a DNS record was removed, the provider reports it failed), the daily check marks it `failed`, mail from that workspace goes from the fallback sender (`"<workspace> via <platform name>"`) at once, the workspace's alert address gets an email, and the Domains tab of its Email page shows the domain as failed. Mail is not lost and nothing is held. A pending domain that stays unverified for 7 days also becomes `failed`.
+
+1. On the staff Email page filter the domains by `failed` to see which ones and for which workspace.
+2. Ask the customer to open Settings, Email, Domains. The page shows the records they must have in DNS (DKIM, the return path for SPF, the MX for bounces) and DMARC advice. Compare them with the DNS of the domain, for example `dig TXT resend._domainkey.<domain>` and `dig TXT _dmarc.<domain>`.
+3. After the records are fixed, "Check now" on the Domains tab (20 checks an hour per domain) asks the provider to verify again; a verified domain is used again from the next message. A `failed` domain is not asked by the daily check again, so "Check now" is needed.
+4. If the provider says failed while the records are right, check the domain at the provider's dashboard; remove the domain and add it again if it stays stuck.
+
+## Orphan domains at the email provider
+
+Every sending domain of a workspace exists twice: a row in `platform.email_domains` and a domain at the email provider (Resend). Deleting a workspace deletes the row and tries to delete the provider's domain; if that failed the provider keeps a domain that nothing owns, and it counts against the provider's domain limit (`docs/HUMAN_TODO.md`, item 12.T09C-2).
+
+1. Set `RESEND_API_KEY` and the platform database address in the shell, as for the other tools.
+2. Run `pnpm email:orphans`. It prints each domain the provider holds that no row holds, then `orphans: N`. The platform's own sending domains (the ones of `APP_DOMAIN` and `FALLBACK_EMAIL_DOMAIN`) are never listed.
+3. Read the list. When every name belongs to a deleted workspace, run `pnpm email:orphans --remove`. It prints `removed ...` for each and `removed: N`, and exits 1 when a removal failed; run it again.
+4. Do this after deleting workspaces, and when the count on the staff Email page nears the provider's limit.

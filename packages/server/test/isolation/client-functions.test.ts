@@ -113,6 +113,17 @@ const SURFACE: Record<string, Surface> = {
   handoff_staff: at('CF-8'),
   fx_rates_put: at('CF-8'),
   fx_rates_on: at('CF-8'),
+  // CF-8 too: the tenant mail of track T09C (migrations 0910 to 0915; pg_temp last since 0914),
+  // keyed by tenant like the custom domains: sending domains, noted sends, the mail pause.
+  email_domain_add: at('CF-8'),
+  email_domain_set: at('CF-8'),
+  email_domain_remove: at('CF-8'),
+  email_domains_of: at('CF-8'),
+  email_domains_due: at('CF-8'),
+  email_send_note: at('CF-8'),
+  email_send_find: at('CF-8'),
+  email_tenant_info: at('CF-8'),
+  email_tenant_pause: at('CF-8'),
 };
 
 /** The functions of `platform_api` and `platform`: settings, owner, body and who may run them. */
@@ -865,6 +876,7 @@ describe('the chain, as erp_client, from no id at all', () => {
   it('CF-8 admitted: B’s domains and stage are read; a hand-off id that is no hand-off names no staff member; the reference rates are read and an empty batch stores nothing', async () => {
     await rolledBack(async (q) => {
       expect((await q(callText('domain_list', ['uuid']), [w.b.ids.tenantId])).code).toBeNull();
+      expect((await q(callText('email_domains_of', ['uuid']), [w.b.ids.tenantId])).code).toBeNull();
       expect(
         (await q(callText('fx_rates_on', ['text', 'date']), ['ecb', '2026-01-02'])).code,
       ).toBeNull();

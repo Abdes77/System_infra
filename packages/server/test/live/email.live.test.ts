@@ -13,8 +13,9 @@ describe.skipIf(!ready)('live email', () => {
         subject: 'ERP live email check',
         html: '<p>Live check from the adapter test.</p>',
         text: 'Live check from the adapter test.',
+        platform: true,
       }),
-    ).resolves.toBeUndefined();
+    ).resolves.toMatchObject({ status: 'sent', messageId: null });
     expect(true).toBe(true);
   });
 });
