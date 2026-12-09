@@ -306,10 +306,10 @@
    "groups": "F5, F8 connector registry",
    "needs": [],
    "steps_estimate": 15,
-   "state": "running",
+   "state": "ready",
    "branch": "claude/final-build-t08a",
    "session": "session_016VpDmnGB5xtZ8zUvsap7un",
-   "pr": null,
+   "pr": 19,
    "priority": 2
   },
   {
