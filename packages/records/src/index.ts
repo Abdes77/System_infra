@@ -36,12 +36,14 @@ export {
 } from './store/links.ts';
 export {
   assignNumbers,
+  dropNumbered,
   type FillNumbersInput,
   type FillNumbersResult,
   fillNumbers,
   formatNumber,
   NUMBER_FILL_JOB,
   NUMBER_PAGE_MAX,
+  withoutNumberedRequired,
 } from './store/numbering.ts';
 export {
   matchesQuery,

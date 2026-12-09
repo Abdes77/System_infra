@@ -8,12 +8,14 @@
 import { ForbiddenError, ValidationError } from '@erp/db';
 import {
   ConflictError,
+  dropNumbered,
   type FieldDef,
   type Money,
   NotFoundError,
   type RecordRow,
   type RecordTypeDef,
   type TypePolicy,
+  withoutNumberedRequired,
 } from '@erp/records';
 import { validateValues } from '@erp/records/model';
 import { tenantContext } from '../middleware/context.ts';
@@ -379,10 +381,12 @@ function rowErrors(error: unknown, keyOf: ReadonlyMap<string, string>): Cell[] {
 
 /**
  * What a dry run can tell without writing: the permissions that do not depend on a record, and
- * the validation of the values exactly as the store applies it (locked fields dropped first).
- * Conditions on a record (own records only) are judged by the store on the real run.
+ * the validation of the values exactly as the store applies it (locked fields dropped first, and
+ * the value of a field with `autoNumber`, which the store gives and never requires of the caller:
+ * records.md §6.8). Conditions on a record (own records only) are judged by the store on the real
+ * run.
  */
-function dryCheck(
+export function dryCheck(
   type: RecordTypeDef,
   rule: TypePolicy | undefined,
   locked: ReadonlySet<string>,
@@ -392,8 +396,11 @@ function dryCheck(
 ): void {
   const action = exists ? 'update' : 'create';
   if (rule?.[action].allow !== true) throw new ForbiddenError();
-  const open = Object.fromEntries(Object.entries(values).filter(([f]) => !locked.has(f)));
-  const { issues } = validateValues(type, open, action);
+  const open = dropNumbered(
+    type,
+    Object.fromEntries(Object.entries(values).filter(([f]) => !locked.has(f))),
+  );
+  const { issues } = validateValues(exists ? type : withoutNumberedRequired(type), open, action);
   if (issues.length > 0) throw new ValidationError(issues);
   if (!exists && id !== undefined && !UUID.test(id)) {
     throw new ValidationError([{ path: 'id', code: 'invalid_id' }]);

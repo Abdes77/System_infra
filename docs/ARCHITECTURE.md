@@ -2002,8 +2002,12 @@ the fills in its events (a create between the publish and the reconcile does not
 records). The job `records.number.fill { fieldId }` (queue `bulk`, feature `core`) calls
 `fillNumbers` in pages of 200: records without a value, oldest first, one system write each (audit
 row, event `record.updated`, history row `cause.kind = 'number'`, the after-write steps of
-`update`), `again` when its 15 second slice ends. Tests: `packages/records/test/numbering/`,
-`packages/server/test/record-jobs/number-fill.test.ts`.
+`update`), `again` when its 15 second slice ends. A numbered field is never required of the
+caller: `create` neither reports it missing nor refuses a caller whose policy locks or hides it
+(the rule of permissions.md §4.2 is for fields the caller has to give), and the dry run of
+`records.importCsv` (`dryCheck`) validates a row the same way. Tests:
+`packages/records/test/numbering/`, `packages/server/test/record-jobs/number-fill.test.ts`,
+`packages/server/test/csv/csv-dry-numbered.test.ts`.
 
 `records.uniqueStatus` and `records.uniqueRecheck` judge a field by the published configuration,
 which they load themselves (`packages/server/src/procedures/records-unique.ts`): the schema of a

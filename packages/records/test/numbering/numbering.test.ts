@@ -4,7 +4,7 @@
 // oldest first, in pages, each with a history row `cause.kind = 'number'`. On both storage
 // settings: the numbered fields are the column-backed `text` field (table storage) and `serial`,
 // which lives in `extra` or `data`. Each case has a tenant of its own.
-import { getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
+import { ForbiddenError, getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -197,6 +197,64 @@ describe.each(STORAGES)('automatic numbers on %s storage', (storage) => {
     expect(odd.values[serial]).toBe('S-00002');
   });
 
+  it('numbers a required field the caller may not write or may not see', async () => {
+    const { db } = await world();
+    const schema = schemaWith({ serial: { prefix: 'L-' }, required: true });
+    const as = (over: { hidden?: string[]; readonly?: string[] }): RecordStore =>
+      createRecordStore({
+        db,
+        schema,
+        policy: {
+          types: {
+            [type.id]: {
+              read: { allow: true },
+              create: { allow: true },
+              update: { allow: true },
+              delete: { allow: true },
+              hidden: over.hidden ?? [],
+              readonly: over.readonly ?? [],
+            },
+          },
+        },
+        actor: { userId: newId(), staffId: null, requestId: 'test.numbering' },
+      });
+    // Read-only for the caller: the store gives the number, so the create is not refused, and a
+    // sent value is dropped as before.
+    const readonly = await as({ readonly: [serial] }).create(type.id, {
+      values: { [serial]: 'mine', [text]: 'a' },
+    });
+    expect(readonly.values).toMatchObject({ [serial]: 'L-00001', [text]: 'a' });
+    // Hidden from the caller: numbered all the same, and the number is not returned.
+    const hidden = await as({ hidden: [serial] }).create(type.id, { values: { [text]: 'b' } });
+    expect(hidden.values).toEqual({ [text]: 'b' });
+    expect((await storeOf(db, schema).get(type.id, hidden.id))?.values[serial]).toBe('L-00002');
+    // A required field that is not numbered still refuses the create of a caller who cannot give it.
+    const strict: SchemaView = {
+      types: schema.types.map((t) => ({
+        ...t,
+        fields: t.fields.map((f) => (f.key === 'text' ? { ...f, required: true } : f)),
+      })),
+    };
+    const refused = createRecordStore({
+      db,
+      schema: strict,
+      policy: {
+        types: {
+          [type.id]: {
+            read: { allow: true },
+            create: { allow: true },
+            update: { allow: true },
+            delete: { allow: true },
+            hidden: [],
+            readonly: [text, serial],
+          },
+        },
+      },
+      actor: { userId: newId(), staffId: null, requestId: 'test.numbering' },
+    });
+    await expect(refused.create(type.id, { values: {} })).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
   it('a create that is refused gives its number back', async () => {
     const { tenant, db } = await world();
     const store = storeOf(db, schemaWith({ serial: {} }));
@@ -340,6 +398,34 @@ describe.each(STORAGES)('automatic numbers on %s storage', (storage) => {
       ]);
       expect(await serialOf(db, fresh.id)).toBe('F-001');
     });
+
+    it('two fills and creates at the same time give every record one number of its own', async () => {
+      const { tenant, db } = await world();
+      const ids = await seed(db, 12);
+      const store = storeOf(db, numbered);
+      const fill = async () => {
+        for (;;) {
+          const r = await fillNumbers(ctxOf(db), { fieldId: serial, limit: 5 });
+          if (!r.more && r.handled === 0) return;
+        }
+      };
+      const [created] = await Promise.all([
+        Promise.all(Array.from({ length: 12 }, () => store.create(type.id, { values: {} }))),
+        fill(),
+        fill(),
+      ]);
+      await fill();
+      const old = await Promise.all(ids.map((id) => serialOf(db, id)));
+      const all = [...old, ...created.map((r) => r.values[serial])] as string[];
+      expect([...all].sort()).toEqual(
+        Array.from({ length: 24 }, (_, i) => `F-${String(i + 1).padStart(3, '0')}`),
+      );
+      // Oldest first: the old records are numbered in the order they were created.
+      expect([...old].sort()).toEqual(old);
+      expect(await counters(tenant)).toEqual({ [serial]: 25 });
+      // One system write per old record, however many fills ran.
+      expect(await writes(tenant)).toBe(12);
+    }, 60_000);
 
     it('a record numbered or deleted meanwhile is left alone', async () => {
       const { db } = await world();

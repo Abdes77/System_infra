@@ -204,7 +204,10 @@ export async function create(
     object: { kind: 'record', id },
     authorize: async () => {
       const allowed = writeAccess(ctx, type, 'create');
-      if (type.fields.some((f) => f.required && allowed.locked.has(f.id))) {
+      // A numbered field is never required of the caller (records.md §6.8): the store gives its
+      // value, so a caller who may not write or see it can still create the record.
+      const mustGive = withoutNumberedRequired(type).fields;
+      if (mustGive.some((f) => f.required && allowed.locked.has(f.id))) {
         throw new ForbiddenError();
       }
       access = allowed;

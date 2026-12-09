@@ -292,8 +292,9 @@ function plannedJobs(plan: unknown): { job: string; fieldId: string }[] {
  * job in the events of the same change, so the state row and the queued build are one commit, and
  * that commit also records this event done (`ctx.commit`). Every field with `autoNumber` gets a
  * `records.number.fill { fieldId }` the same way, on every publish (design D11). The event's payload (`version`,
- * `source`) is not read: the published schema of the moment is what counts, and a second run
- * finds nothing that differs, so it commits nothing and queues nothing.
+ * `source`) is not read: the published schema of the moment is what counts. A second run of the
+ * same event is ended by the runner, which finds the event recorded done; for a schema without
+ * `autoNumber` it also finds nothing that differs, so it commits nothing and queues nothing.
  */
 export async function reconcileFields(
   ctx: JobContext,
