@@ -110,7 +110,8 @@ export function cleanFileName(name: string): string {
   const chars = Array.from(trimmed);
   if (chars.length <= MAX_FILE_NAME) return trimmed;
   const ext = extensionOf(trimmed);
-  const tail = ext ? Array.from(`.${trimmed.slice(trimmed.length - ext.length)}`) : [];
+  // The extension as written (lower-casing may change its length, as `İ` does).
+  const tail = ext ? Array.from(trimmed.slice(trimmed.lastIndexOf('.'))) : [];
   if (tail.length >= MAX_FILE_NAME) return chars.slice(0, MAX_FILE_NAME).join('');
   const stem = chars.slice(0, chars.length - tail.length).slice(0, MAX_FILE_NAME - tail.length);
   return `${stem.join('').replace(/[\s.]+$/g, '')}${tail.join('')}`;

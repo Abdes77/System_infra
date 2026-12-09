@@ -234,5 +234,9 @@ describe('cleanFileName', () => {
     const emoji = cleanFileName(`${'😀'.repeat(300)}.txt`);
     expect(Array.from(emoji)).toHaveLength(MAX_FILE_NAME);
     expect(emoji.endsWith('😀.txt')).toBe(true);
+    // An extension whose lower case is longer than itself is kept as written.
+    const dotted = cleanFileName(`${'a'.repeat(300)}.İ`);
+    expect(Array.from(dotted)).toHaveLength(MAX_FILE_NAME);
+    expect(dotted.endsWith('a.İ')).toBe(true);
   });
 });
