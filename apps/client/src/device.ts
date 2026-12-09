@@ -55,6 +55,11 @@ let stopBackground: (() => void) | null = null;
 /** True once the tenant's mode is watched (page shown, the 15-minute timer). */
 let watching = false;
 let rechecking = false;
+/**
+ * Counts the stops (`memory`, a refusal, "keep nothing" saved): a background open begun before
+ * one is not used.
+ */
+let stopped = 0;
 
 function setBoot(boot: DeviceBoot): void {
   current = boot;
@@ -79,6 +84,7 @@ async function releaseBoot(again: boolean): Promise<void> {
 
 /** `memory`, or a refusal, while the app is open: every profile goes and nothing is written. */
 async function stopCopy(): Promise<void> {
+  stopped += 1;
   stopBackground?.();
   stopBackground = null;
   await releaseBoot(false);
@@ -331,12 +337,18 @@ function followWithoutCopy(client: QueryClient, held = true): void {
 }
 
 async function openInBackground(client: QueryClient): Promise<void> {
+  const generation = stopped;
   const boot = await within(
     (async () => bootWithoutCopy(await api.device.open({ storeId: null, index: null })))(),
     BACKGROUND_LIMIT_MS,
     null,
   );
   if (!boot) return;
+  // The copy was stopped while `device.open` was on its way: nothing is written for this page.
+  if (stopped !== generation) {
+    await boot.wipe().catch(() => undefined);
+    return;
+  }
   // The user may have signed out or changed meanwhile: the profile is only for this `me`, and
   // none is left behind for a session that is gone.
   const me = client.getQueryData<Me>(ME_KEY);

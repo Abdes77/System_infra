@@ -140,6 +140,13 @@ describe('warmApp', () => {
     expect(asked(small)).toEqual(['p0', 'p1']);
   });
 
+  it('gives no place to a home page that does not open', async () => {
+    const api = fakeApi();
+    // p9 is the home page but no navigation item or page action reaches it.
+    await warm(configOf(ids(10), ids(9), 'p9'), api);
+    expect(asked(api)).toEqual(['p0', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7']);
+  });
+
   it('warms one page at a time: the next starts when the client is no longer fetching', async () => {
     const api = fakeApi();
     const first = deferred<{ rows: never[]; nextCursor: null }>();

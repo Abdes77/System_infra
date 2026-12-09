@@ -47,7 +47,8 @@ function targetsOf(rt: RuntimeShared, max: number): string[] {
   ];
   const out: string[] = [];
   for (const id of wanted) {
-    if (!id || id === open || out.includes(id)) continue;
+    // A page that does not open is not prefetched, so it takes none of the `max` places.
+    if (!id || id === open || out.includes(id) || !rt.openable.has(id)) continue;
     out.push(id);
     if (out.length >= max) break;
   }
