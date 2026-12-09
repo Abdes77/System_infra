@@ -46,8 +46,10 @@ async function relay(): Promise<{
   const cancelDone = signal();
   const pending: { socket: Socket; data: Buffer }[] = [];
   const sockets: Socket[] = [];
-  const server: Server = createServer((client) => {
-    const upstream = connect(target.port, target.host);
+  // Half-open on both sides: postgres.js sends a cancel with `end()`, and the relay must pass
+  // that end on and wait for the server's own end, instead of closing the server side itself.
+  const server: Server = createServer({ allowHalfOpen: true }, (client) => {
+    const upstream = connect({ port: target.port, host: target.host, allowHalfOpen: true });
     sockets.push(client, upstream);
     let first = true;
     let isCancel = false;
@@ -65,11 +67,15 @@ async function relay(): Promise<{
       } else client.write(d);
     });
     for (const s of [client, upstream]) s.on('error', () => {});
-    client.on('close', () => upstream.destroy());
-    upstream.on('close', () => {
+    client.on('end', () => upstream.end());
+    upstream.on('end', () => {
+      // The server ended the cancel connection itself, which it does only after it has
+      // signalled the backend.
       if (isCancel) cancelDone.fire();
-      client.destroy();
+      client.end();
     });
+    client.on('close', () => upstream.destroy());
+    upstream.on('close', () => client.destroy());
   });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
   cleanups.push(() => {
