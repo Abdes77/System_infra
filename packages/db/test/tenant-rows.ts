@@ -138,4 +138,12 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       id: newId(),
     },
   }),
+  record_counts: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      type_id: newId(),
+      live_count: 3,
+      counted_at: '2026-12-09T10:00:00.000Z',
+    },
+  }),
 };

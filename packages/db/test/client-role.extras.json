@@ -22,5 +22,6 @@
   "USAGE on schema storage",
   "SELECT on storage.defaults",
   "SELECT on tenant.storage_state",
-  "INSERT on tenant.records_copy_dirty"
+  "INSERT on tenant.records_copy_dirty",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.record_counts"
 ]

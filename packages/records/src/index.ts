@@ -11,6 +11,7 @@ export {
   fillRecordIndex,
   type IndexFieldRef,
 } from './index-fill.ts';
+export { countLiveByType, type LiveCount } from './store/counts.ts';
 export { createRecordStore } from './store/index.ts';
 export {
   type IndexPlanChoice,
