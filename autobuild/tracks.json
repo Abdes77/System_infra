@@ -1043,13 +1043,12 @@
       "groups": "M2",
       "needs": [],
       "steps_estimate": 9,
-      "state": "paused",
+      "state": "running",
       "branch": "claude/final-build-t15x",
       "session": "session_016VpDmjwhXNonvXSR6Pa7Tr",
       "pr": null,
       "priority": 2,
-      "order_before_9dec": 2,
-      "paused_reason": "waits for TAB1 (ab.mjs replan of an unpassed rescue child) to reach main; then merge main and resume"
+      "order_before_9dec": 2
     },
     {
       "id": "T15V",
