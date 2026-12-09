@@ -982,9 +982,9 @@
     "T14R"
    ],
    "steps_estimate": 12,
-   "state": "prepared",
+   "state": "running",
    "branch": "claude/final-build-t14e",
-   "session": null,
+   "session": "session_016VpDmnpGNjY4VCBc1GwcH7",
    "pr": null,
    "priority": 2,
    "order_before_9dec": 2
