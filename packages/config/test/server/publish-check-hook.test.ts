@@ -167,6 +167,29 @@ describe.each([1, 2] as const)('the publish check in storage %i', (storage) => {
     expect(r.seen).toEqual([]);
   });
 
+  it('publish: the check runs after DraftView.issues', async () => {
+    const t = await tenantWith(customized(), [P1], storage);
+    const r = recorder(newId(), true);
+    // A field of a record type nobody has: the draft is stored, with an issue of §4.2.
+    const orphan = {
+      op: 'add',
+      object: {
+        id: id('c05'),
+        kind: 'field',
+        key: 'x_fc05',
+        body: { typeId: id('999'), type: 'text', name: { en: 'Fc05' }, order: 99 },
+      },
+    } as DraftOp;
+    const view = await applyDraftOps(t.db, userActor, { expectedRev: 0, ops: [orphan] });
+    expect(view.issues.length).toBeGreaterThan(0);
+    const before = await snapshot(t);
+    const refused = publish(t.db, userActor, { baseVersion: 1, expectedRev: view.rev }, r.check);
+    await expect(refused).rejects.not.toBeInstanceOf(Refused);
+    await expect(refused).rejects.toMatchObject({ issues: view.issues });
+    expect(r.seen).toEqual([]);
+    expect(await snapshot(t)).toEqual(before);
+  });
+
   it('rollback: the check sees the published and the target stacks; a throw writes nothing', async () => {
     const t = await tenantWith(customized(), [P1], storage);
     const user = newId();

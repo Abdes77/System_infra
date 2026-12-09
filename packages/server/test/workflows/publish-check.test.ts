@@ -290,6 +290,20 @@ describe('invalid_formula: formulas name only what the holder can see', () => {
       trigger: { kind: 'record', typeId: VAULT, on: ['created'], when: { formula: 'code = "x"' } },
     });
     expect(issues(EMPTY, stackOf([workflow(WF.a, body)]))).toEqual([at(WF.a, 'invalid_formula')]);
+    // The system names of that type are hidden as well; on a readable type they are not.
+    const system = (typeId: string) =>
+      bodyOf('trigger', {
+        trigger: {
+          kind: 'record',
+          typeId,
+          on: ['created'],
+          when: { formula: 'NOT(ISBLANK(created_by))' },
+        },
+      });
+    expect(issues(EMPTY, stackOf([workflow(WF.b, system(VAULT))]))).toEqual([
+      at(WF.b, 'invalid_formula'),
+    ]);
+    expect(issues(EMPTY, stackOf([workflow(WF.b, system(TICKET))]))).toEqual([]);
   });
 
   it('both rules on one workflow, in order; unchanged ones are not checked again', () => {
