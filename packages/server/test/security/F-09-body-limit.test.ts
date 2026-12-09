@@ -2,6 +2,7 @@
 // runs; 100 kB still reaches the handler. The admin app is tested in
 // packages/server-admin/test/security/F-07-08-09-admin-api.test.ts.
 import { withConn } from '@erp/db/testing';
+import { testRecordTable } from '@erp/records/testing';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { testApp } from '../../src/testing.ts';
 import { crmWorkspace, DEAL, NAME, type Workspace } from '../procedures/support.ts';
@@ -19,7 +20,7 @@ const records = () =>
     await c.query('begin');
     await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
     const rows = await c.query(
-      `select (select count(*) from tenant.records where type_id = $1::uuid)::int as n`,
+      `select (select count(*) from ${testRecordTable()} where type_id = $1::uuid)::int as n`,
       [DEAL],
     );
     await c.query('rollback');

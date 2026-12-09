@@ -17,6 +17,7 @@ import {
   setMembership,
   setUserRoles,
 } from '@erp/permissions/server';
+import { testRecordTable } from '@erp/records/testing';
 import { storeFile } from '../../src/adapters/files.ts';
 import { createConnection } from '../../src/connectors/index.ts';
 import { seedTenant, signInAs, type TestApp, type TestSession } from '../../src/testing.ts';
@@ -410,7 +411,7 @@ export async function refresh(t: Tenant): Promise<void> {
   const [row] = await withConn('migrator', 'tenant', async (c) => {
     await c.query('begin');
     await c.query(`select set_config('app.tenant_id', $1, true)`, [t.ids.tenantId]);
-    const rows = await c.query('select version from tenant.records where id = $1::uuid', [
+    const rows = await c.query(`select version from ${testRecordTable()} where id = $1::uuid`, [
       t.ids.recordId,
     ]);
     await c.query('commit');

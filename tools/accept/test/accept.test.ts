@@ -155,7 +155,7 @@ describe('runAll', () => {
 describe('check', () => {
   it('passes for the real list, whose limits fit', () => {
     const list = loadList(repoRoot);
-    expect(totalSeconds(list, false)).toBeLessThanOrEqual(12600);
+    expect(totalSeconds(list, false)).toBeLessThanOrEqual(14400);
   });
 
   it('has extras entries for S093 to S099 and fails --extras without a core or extras entry', async () => {
@@ -164,7 +164,7 @@ describe('check', () => {
     expect(new Set(extra.map((s: Suite) => s.step))).toEqual(
       new Set(['S093', 'S094', 'S095', 'S096', 'S097', 'S098', 'S099']),
     );
-    expect(totalSeconds(list, true)).toBeLessThanOrEqual(16200);
+    expect(totalSeconds(list, true)).toBeLessThanOrEqual(18000);
     state({ S1: 'done' });
     const small = {
       kpiSteps: {},
@@ -204,7 +204,7 @@ describe('check', () => {
       JSON.stringify([{ id: 'a', result: 'weird' }]),
     );
     expect(check({ root, list })[0]).toContain('weird');
-    list.suites[0].timeout = 13000;
+    list.suites[0].timeout = 15000;
     expect(check({ root, list }).join()).toContain('add up to');
   });
 });

@@ -37,7 +37,13 @@ import {
   setIndexPlanLimits,
 } from '../src/store/index-plan.ts';
 import { systemPolicy } from '../src/system.ts';
-import { insertRawRecord, recordTablesOf, sampleSchema } from '../src/testing.ts';
+import {
+  insertRawRecord,
+  recordTablesOf,
+  sampleSchema,
+  testIndexTable,
+  testRecordTable,
+} from '../src/testing.ts';
 import table from './contract/store-cases.json';
 import { valuesById, withIds } from './contract/support.ts';
 
@@ -205,7 +211,7 @@ function indexStatements(
     if (column === null) throw new Error(`${key} is not a field the index keeps`);
     const value = indexValueSql(type, field);
     out.push([
-      `insert into tenant.record_index (tenant_id, type_id, record_id, field_id, ${column})
+      `insert into ${testIndexTable()} (tenant_id, type_id, record_id, field_id, ${column})
        select r.tenant_id, r.type_id, r.id, $3::uuid, ${value} from ${table} r
         where r.tenant_id = $1::uuid and r.type_id = $2::uuid and r.deleted_at is null
           and ${value} is not null and (${only})
@@ -232,7 +238,7 @@ async function tableIn(db: TenantDb, type: RecordTypeDef): Promise<string> {
 /** Updates the planner statistics of the record and index tables (as their owner). */
 function analyze(): Promise<unknown> {
   return withConn('migrator', 'tenant', (c) =>
-    c.query('analyze tenant.records, tenant.rt_sample, tenant.record_index'),
+    c.query(`analyze ${testRecordTable()}, tenant.rt_sample, ${testIndexTable()}`),
   );
 }
 
@@ -611,7 +617,7 @@ describe.each(STORAGES)('plans agree on a seeded %s type', (storage) => {
       `select (select count(*)::int from ${table} where type_id = $1) as total,
               (select count(*)::int from ${table}
                 where type_id = $1 and deleted_at is null) as live,
-              (select count(*)::int from tenant.record_index where type_id = $1) as entries,
+              (select count(*)::int from ${testIndexTable()} where type_id = $1) as entries,
               (select count(*)::int from tenant.record_index_fields
                 where type_id = $1 and ready) as ready`,
       [type.id],
@@ -627,7 +633,7 @@ describe.each(STORAGES)('plans agree on a seeded %s type', (storage) => {
       `select (select count(*)::int from ${table} r
                 where r.type_id = $1 and r.deleted_at is null
                   and ${indexValueSql(type, user)} is not null) as "withValue",
-              (select count(*)::int from tenant.record_index
+              (select count(*)::int from ${testIndexTable()}
                 where type_id = $1 and field_id = $2) as entries`,
       [type.id, user.id],
     );
@@ -939,7 +945,7 @@ describe.each(STORAGES)('the frozen read cases of store-cases.json on %s storage
       .reduce((n, r) => n + SUPPORTED_KEYS.filter((k) => Object.hasOwn(r.values, k)).length, 0);
     const [got] = await read<{ entries: number; ready: number }>(
       tenant.tenantId,
-      `select (select count(*)::int from tenant.record_index where type_id = $1) as entries,
+      `select (select count(*)::int from ${testIndexTable()} where type_id = $1) as entries,
               (select count(*)::int from tenant.record_index_fields
                 where type_id = $1 and ready) as ready`,
       [type.id],
@@ -982,7 +988,7 @@ describe.each(STORAGES)('insertRawRecord with SAMPLE_FORCE_INDEXED=1 on %s stora
     read<{ field_id: string; v: string }>(
       tenant.tenantId,
       `select field_id::text, coalesce(v_num::text, v_date::text, v_time::text, v_text, v_id::text) as v
-         from tenant.record_index where type_id = $1 and record_id = $2 order by field_id`,
+         from ${testIndexTable()} where type_id = $1 and record_id = $2 order by field_id`,
       [type.id, recordId],
     );
   const stateRows = async () =>

@@ -119,10 +119,19 @@ async function fillTenant(tenantId: string): Promise<{ fileId: string; ids: stri
   return { fileId, ids };
 }
 
-async function makeTenant(label: string, emails: string[]): Promise<Tenant> {
+/**
+ * A tenant with one row in every tenant table, pinned to `layout` whatever the layout of the run:
+ * the cases below name the table of each layout and the stale rows of the other.
+ */
+async function makeTenant(
+  label: string,
+  emails: string[],
+  layout: 'legacy' | 'split' = 'legacy',
+): Promise<Tenant> {
   const subdomain = unique(label);
   const seeded = await seedTenant({ subdomain, plan: 'standard', users: emails });
   const { tenantId } = seeded;
+  await setRecordStorage(tenantId, layout);
   const stripeCustomerId = `cus_${unique(label)}`;
   const stripeSubscriptionId = `sub_${unique(label)}`;
   const subscriptionId = newId();
@@ -304,8 +313,7 @@ describe('tenant export and deletion', () => {
   });
 
   it('archives the record table of the tenant’s layout only: records_v2 for a split tenant', async () => {
-    const c = await makeTenant('xc', [`${unique('c')}@example.test`]);
-    await setRecordStorage(c.tenantId, 'split');
+    const c = await makeTenant('xc', [`${unique('c')}@example.test`], 'split');
     const idsOf = (table: 'records' | 'records_v2', tenantId: string) =>
       withConn('migrator', TARGET, async (conn) => {
         await conn.query('begin');

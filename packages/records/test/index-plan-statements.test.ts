@@ -26,7 +26,13 @@ import {
   setIndexPlanLimits,
 } from '../src/store/index-plan.ts';
 import { systemPolicy } from '../src/system.ts';
-import { insertRawRecord, recordTablesOf, sampleSchema } from '../src/testing.ts';
+import {
+  insertRawRecord,
+  recordTablesOf,
+  sampleSchema,
+  testIndexTable,
+  testRecordTable,
+} from '../src/testing.ts';
 import { STORAGES, sampleType, valuesById } from './contract/support.ts';
 
 const COUNT = 240;
@@ -113,9 +119,9 @@ function pageParts(scan: string): { where: string; order: string; limit: string 
   return { where: m[1] as string, order: m[2] as string, limit: m[3] as string };
 }
 
-/** Every `tenant.record_index` part of an attempt names tenant, type, field and `<col> is not null`. */
+/** Every index-table part of an attempt names tenant, type, field and `<col> is not null`. */
 function expectIndexConditions(s: Sent, tenantId: string, type: RecordTypeDef): void {
-  const parts = s.text.split('from tenant.record_index i where ').slice(1);
+  const parts = s.text.split(`from ${testIndexTable()} i where `).slice(1);
   expect(parts.length, 'the attempt reads the index').toBeGreaterThan(0);
   const fieldIds = new Set(type.fields.map((f) => f.id));
   for (const part of parts) {
@@ -131,6 +137,19 @@ function expectIndexConditions(s: Sent, tenantId: string, type: RecordTypeDef): 
 }
 
 /** The index names of the plan of `s`, run as `erp_admin` with sequential scans discouraged. */
+/**
+ * The name an index has on `tenant.record_index`: a plan on `record_index_v2` names the index of
+ * one of its 32 parts (`record_index_v2_p07_tenant_id_type_id_field_id_v_num_record_idx`), which
+ * is the part's copy of `record_index_v_num_idx`.
+ */
+function logicalIndex(name: string): string {
+  const m =
+    /^record_index_v2_p\d\d_(?:tenant_id_type_id_field_id_(v_[a-z]+)_rec[a-z_]*|(pkey))$/.exec(
+      name,
+    );
+  return m ? `record_index_${m[1] ?? m[2]}${m[1] ? '_idx' : ''}` : name;
+}
+
 async function indexesOf(tenantId: string, s: Sent): Promise<string[]> {
   return withConn('admin', 'tenant', async (c) => {
     await c.query('begin');
@@ -142,7 +161,9 @@ async function indexesOf(tenantId: string, s: Sent): Promise<string[]> {
         s.params,
       );
       const plan = JSON.stringify(row?.['QUERY PLAN']);
-      return [...plan.matchAll(/"Index Name":"([a-z_]+)"/g)].map((m) => m[1] as string);
+      return [...plan.matchAll(/"Index Name":"([a-z0-9_]+)"/g)].map((m) =>
+        logicalIndex(m[1] as string),
+      );
     } finally {
       await c.query('rollback');
     }
@@ -256,7 +277,7 @@ describe.each(STORAGES)('the statements of list on %s storage', (storage) => {
     // Fresh planner statistics, as a table of real size has: with none, PostgreSQL guesses one
     // row per scan and any index looks as cheap as another.
     await withConn('migrator', 'tenant', (c) =>
-      c.query('analyze tenant.records, tenant.rt_sample, tenant.record_index'),
+      c.query(`analyze ${testRecordTable()}, tenant.rt_sample, ${testIndexTable()}`),
     );
   }, 60_000);
   afterAll(async () => {

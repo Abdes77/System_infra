@@ -136,6 +136,8 @@ Only tests import them. `@erp/db/testing` (`packages/db/src/testing.ts`):
 | `poolProbe(databaseId, text, role?)` | S010 | Test seam: one statement on a connection from the pool `getTenantDb` uses, outside a transaction, no tenant set. |
 | `unsafeDbEnv(kind)` | S010 | Environment that connects an API entry as the superuser or the owner. |
 
+With `RECORDS_TEST_LAYOUT=legacy`, `createTestTenant` writes the tenant's state row `legacy`, else `split`; the test global setup sets `storage.defaults` of the test databases the same way.
+
 The test global setup (`tools/db/global-setup.mjs`) closes the active tenants older than five minutes in the test platform database (`erp_test`, or `erp_test_platform` under `pnpm test:split`), so tests that walk every active tenant stay fast; `purgeTenant` and `createTestTenant` are unchanged.
 
 `@erp/server/testing` (`packages/server/src/testing.ts`):

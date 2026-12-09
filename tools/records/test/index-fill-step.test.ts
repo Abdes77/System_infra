@@ -13,7 +13,11 @@ import { loadSteps } from '../../../packages/db/src/online.ts';
 import { createTestTenant, purgeTenant, withConn } from '../../../packages/db/src/testing.ts';
 import type { RecordTypeDef, SchemaView } from '../../../packages/records/src/index.ts';
 import { indexValueSql } from '../../../packages/records/src/store/index-entries.ts';
-import { insertRawRecord, recordTablesOf } from '../../../packages/records/src/testing.ts';
+import {
+  insertRawRecord,
+  recordTablesOf,
+  testIndexTable,
+} from '../../../packages/records/src/testing.ts';
 import { fillRecordIndexStep } from '../index-fill.ts';
 
 vi.stubEnv('SAMPLE_FORCE_INDEXED', '');
@@ -124,7 +128,7 @@ async function entries(s: Seeded): Promise<Record<string, string[]>> {
     const rows = await read<{ line: string }>(
       s.tenantId,
       `select record_id::text || ':' || coalesce(v_num::text, v_text) as line
-         from tenant.record_index where field_id = $1::uuid order by 1`,
+         from ${testIndexTable()} where field_id = $1::uuid order by 1`,
       [fieldId],
     );
     out[fieldId] = rows.map((r) => r.line);

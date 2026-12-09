@@ -5,7 +5,7 @@
 import { getTenantDb, platformApi, type TenantDb } from '@erp/db';
 import { createTestTenant, purgeTenant, type TestTenant, withConn } from '@erp/db/testing';
 import type { RecordTypeDef, SchemaView } from '@erp/records';
-import { insertRawRecord, sampleSchema } from '@erp/records/testing';
+import { insertRawRecord, sampleSchema, testIndexTable } from '@erp/records/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type Budget, type CronJob, jobs } from '../../src/cron.ts';
 import {
@@ -81,7 +81,7 @@ const entryCount = async (tenantId: string, fieldId: string) =>
     (
       await read<{ n: string }>(
         tenantId,
-        'select count(*)::text as n from tenant.record_index where field_id = $1::uuid',
+        `select count(*)::text as n from ${testIndexTable()} where field_id = $1::uuid`,
         [fieldId],
       )
     )[0]?.n,

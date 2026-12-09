@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createRecordStore, type RecordStore, type RecordTypeDef } from '../src/index.ts';
 import { INDEX_FIELD_TYPES, indexColumnOf, indexValueSql } from '../src/store/index-entries.ts';
 import { systemPolicy } from '../src/system.ts';
-import { recordTablesOf, sampleSchema } from '../src/testing.ts';
+import { recordTablesOf, sampleSchema, testIndexTable } from '../src/testing.ts';
 
 const STORAGES = ['json', 'table'] as const;
 const USER = newId();
@@ -104,7 +104,7 @@ describe.each(STORAGES)('index entries on %s storage', (storage) => {
       q(
         `select field_id::text, v_num::text, v_date::text, v_time::text, v_text, v_id::text,
                 num_nonnulls(v_num, v_date, v_time, v_text, v_id) as set
-           from tenant.record_index
+           from ${testIndexTable()}
           where type_id = $1::uuid and record_id = $2::uuid`,
         [base.id, recordId],
       ),

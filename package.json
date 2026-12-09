@@ -15,6 +15,7 @@
     "test:split": "ERP_TEST_ENV=split vitest run",
     "test:contract": "ERP_CONTRACT=1 vitest run",
     "test:contract:indexed": "SAMPLE_FORCE_INDEXED=1 ERP_CONTRACT=1 vitest run",
+    "test:legacy": "RECORDS_TEST_LAYOUT=legacy ERP_CONTRACT=1 vitest run packages/records packages/permissions/test/contract packages/server/test/isolation",
     "test:collect": "node tools/test/collect.mjs",
     "db:setup": "node tools/db/setup.mjs",
     "db:migrate": "tsx packages/db/src/migrate.ts",

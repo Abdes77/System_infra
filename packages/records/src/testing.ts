@@ -73,6 +73,19 @@ const NAME_RE = /^[a-z][a-z0-9_]{0,62}$/;
 const json = (value: unknown) => JSON.stringify(value);
 const stamp = (value: string) => new Date(value).toISOString();
 
+const legacyRun = (): boolean => process.env.RECORDS_TEST_LAYOUT === 'legacy';
+
+/**
+ * The table of the `json` types in the layout of this test run: `tenant.records_v2` unless
+ * `RECORDS_TEST_LAYOUT=legacy`. For test SQL outside a tenant transaction; with a handle use
+ * `recordTablesOf(db)`, which follows the tenant's own state.
+ */
+export const testRecordTable = (): string => (legacyRun() ? 'tenant.records' : 'tenant.records_v2');
+
+/** The index table in the layout of this test run (see `testRecordTable`). */
+export const testIndexTable = (): string =>
+  legacyRun() ? 'tenant.record_index' : 'tenant.record_index_v2';
+
 /**
  * The record tables of the tenant of `db` as its storage state names them now: the table of the
  * `json` types and the index table (`tenant.records` and `tenant.record_index` in `legacy` and

@@ -18,7 +18,13 @@ import {
 } from '../src/index.ts';
 import { indexColumnOf, indexValueSql, maintainIndex } from '../src/store/index-entries.ts';
 import { systemPolicy } from '../src/system.ts';
-import { insertRawRecord, recordTablesOf, sampleSchema } from '../src/testing.ts';
+import {
+  insertRawRecord,
+  recordTablesOf,
+  sampleSchema,
+  testIndexTable,
+  testRecordTable,
+} from '../src/testing.ts';
 
 const STORAGES = ['json', 'table'] as const;
 const ACTOR = { userId: newId(), staffId: null, requestId: 'test.index-fill' };
@@ -121,7 +127,7 @@ async function entriesOf(
     tenantId,
     `select record_id::text, ${column}::text as v,
             num_nonnulls(v_num, v_date, v_time, v_text, v_id) as set
-       from tenant.record_index where type_id = $1::uuid and field_id = $2::uuid`,
+       from ${testIndexTable()} where type_id = $1::uuid and field_id = $2::uuid`,
     [type.id, field.id],
   );
   for (const row of rows) expect(Number(row.set)).toBe(1);
@@ -194,7 +200,7 @@ describe('the fill on json storage', () => {
       tenant.tenantId,
       `select id::text, deleted_at is not null as deleted,
               data->>'${idOf(base, 'number')}' as n
-         from tenant.records where type_id = $1::uuid`,
+         from ${testRecordTable()} where type_id = $1::uuid`,
       [base.id],
     );
     for (const r of rows) {
@@ -250,15 +256,16 @@ describe('the fill on json storage', () => {
     for (const s of stale) {
       await rawWrite(
         db,
-        `insert into tenant.record_index (tenant_id, type_id, record_id, field_id, v_num)
+        `insert into ${testIndexTable()} (tenant_id, type_id, record_id, field_id, v_num)
          values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5)`,
         [tenant.tenantId, base.id, s.id, field.id, s.v],
       );
     }
-    await rawWrite(db, 'delete from tenant.records where tenant_id = $1::uuid and id = $2::uuid', [
-      tenant.tenantId,
-      gone,
-    ]);
+    await rawWrite(
+      db,
+      `delete from ${testRecordTable()} where tenant_id = $1::uuid and id = $2::uuid`,
+      [tenant.tenantId, gone],
+    );
     live = live.filter((id) => id !== gone);
 
     const calls: FillResult[] = [];
@@ -314,7 +321,7 @@ describe('the fill on json storage', () => {
   it('the entries equal what maintainIndex writes', async () => {
     const filled = await entriesOf(tenant.tenantId, base, 'number');
     // Rewrite every entry of the type through the write path and compare.
-    await rawWrite(db, 'delete from tenant.record_index where type_id = $1::uuid', [base.id]);
+    await rawWrite(db, `delete from ${testIndexTable()} where type_id = $1::uuid`, [base.id]);
     await commitChange(db, {
       actor: ACTOR,
       action: 'test.index_fill',

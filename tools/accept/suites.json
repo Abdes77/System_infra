@@ -43,6 +43,12 @@
       "timeout": 600
     },
     {
+      "id": "test:legacy",
+      "command": "pnpm test:legacy",
+      "step": "T02BS04",
+      "timeout": 1800
+    },
+    {
       "id": "check:selftest",
       "command": "pnpm check:selftest",
       "step": "S003",
