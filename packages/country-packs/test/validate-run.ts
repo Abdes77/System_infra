@@ -76,5 +76,26 @@ export function registerValidateTests(windowType: 'object' | 'undefined'): void 
         expect(sorted(validatePack(frozen))).toEqual(sorted(issues));
       }
     });
+
+    it('walks what the plain-data check read, not a proxy that answers reads differently', () => {
+      expect(typeof window).toBe(windowType);
+      const valid = VALIDATE_CASES.find((c) => c.issues.length === 0);
+      expect(valid).toBeDefined();
+      const data = JSON.parse(JSON.stringify(valid?.data)) as Record<string, unknown>;
+      // Descriptors show the valid pack; a plain read throws or answers a function.
+      const throwing = new Proxy(data, {
+        get() {
+          throw new Error('read');
+        },
+      });
+      const lying = new Proxy(data, {
+        get() {
+          return () => null;
+        },
+      });
+      expect(validatePack(throwing)).toEqual([]);
+      expect(validatePack(lying)).toEqual([]);
+      expect(validatePack({ tax: throwing }).length).toBeGreaterThan(0);
+    });
   });
 }

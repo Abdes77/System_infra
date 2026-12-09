@@ -230,38 +230,45 @@ export function validatePack(data: unknown): PackIssue[] {
     seen.add(key);
     out.push({ path, code });
   };
-  plainIssues(data, '', new Set<object>(), add);
+  // The walk reads the plain copy, never `data` itself: an exotic object (a proxy) could answer the
+  // walk differently from the plain-data check, or throw.
+  const copy = plainIssues(data, '', new Set<object>(), add);
   if (out.length > 0) return out;
-  walkPack(data, add);
+  walkPack(copy, add);
   return out;
 }
 
 // ---------------------------------------------------------------------------------------------
 // Plain data
 
-function plainIssues(value: unknown, path: string, stack: Set<object>, add: Add): void {
+/**
+ * Adds a `not_plain_data` issue for every part of `value` that is not plain data, and returns a
+ * plain copy of it (each member read once, through its descriptor) for the walk.
+ */
+function plainIssues(value: unknown, path: string, stack: Set<object>, add: Add): unknown {
   const type = typeof value;
-  if (type === 'string' || type === 'boolean') return;
+  if (type === 'string' || type === 'boolean') return value;
   if (type === 'number') {
     if (!Number.isFinite(value)) add(path, 'not_plain_data');
-    return;
+    return value;
   }
   if (type !== 'object') {
     add(path, 'not_plain_data');
-    return;
+    return null;
   }
-  if (value === null) return;
+  if (value === null) return null;
   const obj = value as object;
   if (stack.has(obj)) {
     add(path, 'not_plain_data');
-    return;
+    return null;
   }
   stack.add(obj);
   try {
     if (Array.isArray(obj)) {
+      const copy: unknown[] = [];
       if (Object.getPrototypeOf(obj) !== Array.prototype) {
         add(path, 'not_plain_data');
-        return;
+        return copy;
       }
       const length = obj.length;
       for (const key of Reflect.ownKeys(obj)) {
@@ -270,15 +277,18 @@ function plainIssues(value: unknown, path: string, stack: Set<object>, add: Add)
       }
       for (let i = 0; i < length; i++) {
         const d = Object.getOwnPropertyDescriptor(obj, String(i));
-        if (d === undefined || !('value' in d) || !d.enumerable) add(at(path, i), 'not_plain_data');
-        else plainIssues(d.value, at(path, i), stack, add);
+        if (d === undefined || !('value' in d) || !d.enumerable) {
+          add(at(path, i), 'not_plain_data');
+          copy.push(null);
+        } else copy.push(plainIssues(d.value, at(path, i), stack, add));
       }
-      return;
+      return copy;
     }
+    const copy: Rec = {};
     const proto = Object.getPrototypeOf(obj);
     if (proto !== Object.prototype && proto !== null) {
       add(path, 'not_plain_data');
-      return;
+      return copy;
     }
     for (const key of Reflect.ownKeys(obj)) {
       if (typeof key === 'symbol') {
@@ -286,13 +296,23 @@ function plainIssues(value: unknown, path: string, stack: Set<object>, add: Add)
         continue;
       }
       const d = Object.getOwnPropertyDescriptor(obj, key);
-      if (d === undefined || !('value' in d) || !d.enumerable)
+      if (d === undefined || !('value' in d) || !d.enumerable) {
         add(dot(path, key), 'not_plain_data');
-      else plainIssues(d.value, dot(path, key), stack, add);
+        continue;
+      }
+      // defineProperty, so that an own `__proto__` member stays an ordinary member of the copy.
+      Object.defineProperty(copy, key, {
+        value: plainIssues(d.value, dot(path, key), stack, add),
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
     }
+    return copy;
   } catch {
     // A proxy trap that throws, or nesting beyond the call stack: not plain data either way.
     add(path, 'not_plain_data');
+    return null;
   } finally {
     stack.delete(obj);
   }
