@@ -5,7 +5,7 @@
 // value for the first and keep the second; "Apply" sends exactly that, and afterwards the tenant's
 // page has the template's text and still has the tenant's block.
 import { expect, type Page, test } from '@playwright/test';
-import { apiSignIn, call, unique } from '../helpers';
+import { apiSignIn, call, tenantHost, unique } from '../helpers';
 import { ADMIN, signInStaff } from './helpers';
 
 type Node = { id: string; type: string; settings?: { text?: { en?: string } }; children?: Node[] };
@@ -61,7 +61,7 @@ test('staff review one tenant unit by unit: take the template for one, keep the 
   const templateId: string = crm.id;
 
   // --- The tenant changes the first text of the dashboard (the top block) and the last one.
-  const owner = await apiSignIn(email, `${subdomain}.localhost:3000`);
+  const owner = await apiSignIn(email, tenantHost(subdomain));
   const start = (await owner.call('builder.draftGet')).data;
   const layerObjects: PageObject[] = start.layers.flatMap(
     (l: { doc: { objects: PageObject[] } }) => l.doc.objects,
@@ -189,7 +189,7 @@ test('an untouched review applies with no choices', async ({ page }: { page: Pag
   const templateId: string = (await call(page, ADMIN, 'templates.list')).data.templates.find(
     (t: { key: string }) => t.key === 'crm',
   ).id;
-  const owner = await apiSignIn(email, `${subdomain}.localhost:3000`);
+  const owner = await apiSignIn(email, tenantHost(subdomain));
   const start = (await owner.call('builder.draftGet')).data;
   const objects: PageObject[] = start.layers.flatMap(
     (l: { doc: { objects: PageObject[] } }) => l.doc.objects,
