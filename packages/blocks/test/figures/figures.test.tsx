@@ -12,6 +12,7 @@ import {
 import { chartBlock } from '../../src/blocks/chart/definition.ts';
 import { chartData } from '../../src/blocks/chart/query.ts';
 import { figureBlock } from '../../src/blocks/figure/definition.ts';
+import { formatNumber } from '../../src/fields/format.ts';
 import { i18n, type Mounted, mount } from '../contract/helpers.tsx';
 import { listRuntime, PRICE, QTY, STATUS, TYPE, wait } from '../list/helpers.tsx';
 
@@ -136,10 +137,17 @@ describe('figure block', () => {
           node('figure', { typeId: TYPE, measure: { fn: 'count' } }),
           capped({ capped: true }),
         );
-        expect(value()).toMatch(/^⟦.*\+⟧$/);
+        expect(value()).toBe(`⟦${formatNumber(10000, 'ar-XB')}+⟧`);
       } finally {
         await i18n.changeLanguage('en');
       }
+    });
+    it('uses the compact format when the block asks for it', async () => {
+      await show(
+        node('figure', { typeId: TYPE, measure: { fn: 'count' }, format: 'compact' }),
+        capped({ capped: true }),
+      );
+      expect(value()).toBe('10K+');
     });
     it('shows a count without capped as before', async () => {
       await show(node('figure', { typeId: TYPE, measure: { fn: 'count' } }), capped());
