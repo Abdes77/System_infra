@@ -259,3 +259,10 @@ Order: S01, S02, S03 in that order. S04, S05, S06, S08 after S03 (S05 after S04:
 needs a writing step). S07 after S06 (notifications). S09 and S10 after S03. S11 after S04 and
 S07. S12 after S11. S13 after S03. S14 after S07; S15 after S10 and S11. S16 after S08 and S10.
 S17 after S12, S14, S15. S18 after S16 and S17. Then S19, S20.
+
+## Added by the chain session (9 December 2026, owner's conversation)
+
+- **Done when, in addition:** the decoded basic-auth value that `callConnector` echoes in its
+  output (finding of track T08A, recorded in `docs/DECISIONS.md`) is removed before any
+  procedure or workflow run returns `callConnector` output; a test proves no credential, encoded
+  or decoded, appears in any output, log or run record.

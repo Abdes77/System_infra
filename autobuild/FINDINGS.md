@@ -15,3 +15,6 @@ that touches the code named, which repairs the cause with a test and never loose
 | 8 Dec 2026 | T14R closing | `packages/db/test/ping.test.ts` | timeout race | TK4 if it changes the db package, else the next track that does |
 | 9 Dec 2026 | T15T closing | KPI id `KT1` | the tax package's KT1 collides with part 32's KT1 (`autobuild/specs/TS9*/SPEC.md`) | rename part 32's before TS9B starts |
 | 9 Dec 2026 | T15T closing | `e2e/blocks-actions.spec.ts:61` (second time) | race on main: the optimistic row shows before `records.create` commits, then the test calls `records.list` | the next track touching the actions block, or a small repair track if it fails a third time |
+| 9 Dec 2026 | T08A closing | `callConnector` output | decoded basic-auth value echoed | T08E (a Done-when in its spec) |
+| 9 Dec 2026 | T08A closing | procedure error reporting (T08AS16) | the reporting gap recorded in DECISIONS | the next track that changes the request path |
+| 9 Dec 2026 | T08A closing | `pnpm kpi:k3` | 622.6 ms taken before T01B's index was in the branch; settled: not a regression | rule: a K3 reading without a ready record index is recorded as "not measured" |

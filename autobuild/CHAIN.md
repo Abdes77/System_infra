@@ -218,6 +218,9 @@ All of these hold on the track's branch after `main` was merged into it, read fr
 - K1: 0 isolation leaks, every tenant table and every tenant procedure covered. K2: 100 % of
   the permission matrix. Both are run again by every track that touches tenant data, sign-in
   or permissions.
+- A K3 reading taken without a ready record index (the K3 data set's indexed fields not all
+  `ready`, or `RECORD_INDEX=off`) is recorded as "not measured", never as a reading (owner's
+  conversation, 9 December 2026).
 - K3 (list page p95 at most 300 ms, grouped total at most 1,000 ms at 2,000,000 records in one
   tenant among 1,000 tenants), K4 (0 failed requests of at least 5,000 during an upgrade), K5,
   K6, K7: not worse than on `main`, and at target for the track whose spec says so. K4 is run

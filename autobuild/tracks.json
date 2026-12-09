@@ -306,7 +306,7 @@
    "groups": "F5, F8 connector registry",
    "needs": [],
    "steps_estimate": 15,
-   "state": "ready",
+   "state": "merged",
    "branch": "claude/final-build-t08a",
    "session": "session_016VpDmnGB5xtZ8zUvsap7un",
    "pr": 19,
