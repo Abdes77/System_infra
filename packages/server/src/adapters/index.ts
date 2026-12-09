@@ -8,6 +8,7 @@ export {
 export {
   FILE_TYPES,
   MAX_FILE_BYTES,
+  OBJECT_FILE_KINDS,
   readFile,
   type StoredFile,
   type StoreFileInput,

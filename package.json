@@ -20,6 +20,7 @@
     "db:migrate": "tsx packages/db/src/migrate.ts",
     "db:online": "tsx packages/db/src/online.ts",
     "jobs:rebuild": "tsx tools/jobs/rebuild.ts",
+    "files:move-logos": "tsx tools/files/move-logos.ts",
     "isolation:probe": "tsx tools/isolation/probe.mjs",
     "build": "turbo run build",
     "check:licences": "node tools/checks/licences.mjs",

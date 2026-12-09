@@ -1,6 +1,7 @@
 // F-14 (docs/security/findings.json): /api/files/:id serves only files of kind 'logo'; any other
 // kind answers 404, with or without a member's cookie.
-import { getTenantDb } from '@erp/db';
+import { commitChange, getTenantDb } from '@erp/db';
+import { newId } from '@erp/db/id';
 import { describe, expect, it } from 'vitest';
 import { storeFile } from '../../src/adapters/index.ts';
 import { testApp } from '../../src/testing.ts';
@@ -39,5 +40,43 @@ describe('F-14: only logos are public', () => {
       expect(res.headers.get('x-content-type-options')).toBe('nosniff');
       expect(new Uint8Array(await res.arrayBuffer())).toEqual(PNG);
     }
+  });
+});
+
+describe('F-14 with logos in the object store (T03S18)', () => {
+  it("F-14: an attachment id of file_objects (any status) is 404 on /api/files/:id and a logo of another tenant's host is 404", async () => {
+    const ws = await crmWorkspace();
+    const other = await crmWorkspace();
+    const app = testApp();
+    const get = (host: string, id: string) =>
+      app.fetch(new Request(`https://${host}/api/files/${id}`));
+    for (const status of ['clean', 'scanning', 'infected']) {
+      const id = newId();
+      await commitChange(ws.db, {
+        actor,
+        action: 'test.file_objects.insert',
+        object: { kind: 'file', id },
+        authorize: async () => {},
+        validate: async () => {},
+        apply: async (tx) => {
+          await tx.query(
+            `insert into tenant.file_objects (tenant_id, id, kind, name, content_type, size, status)
+             values ($1::uuid, $2::uuid, 'attachment', 'a.png', 'image/png', 11, $3)`,
+            [tx.tenantId, id, status],
+          );
+          return id;
+        },
+        audit: () => ({ status }),
+        events: () => [{ topic: 'test.file_objects.inserted', payload: { id } }],
+      });
+      expect((await get(ws.host, id)).status).toBe(404);
+    }
+    const logo = await storeFile(getTenantDb(other.tenantId), actor, {
+      kind: 'logo',
+      contentType: 'image/png',
+      bytes: PNG,
+    });
+    expect((await get(other.host, logo)).status).toBe(200);
+    expect((await get(ws.host, logo)).status).toBe(404);
   });
 });
