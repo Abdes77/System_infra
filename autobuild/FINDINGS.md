@@ -27,3 +27,7 @@ that touches the code named, which repairs the cause with a test and never loose
 | 9 Dec 2026 | T01A closing | flaky once: `isolation-probe.test.ts`, `connectors/leak.test.ts`, `background/cron.test.ts`, `e2e/blocks-actions.spec.ts` | seen once each | TFX1 (add to its list) and TK4 (blocks-actions) |
 | 9 Dec 2026 | TK4 closing | `e2e/crm.spec.ts:81` | CRM board keyboard drag fails in 2 of 4 full runs | TFX1 |
 | 9 Dec 2026 | TK4 closing | `packages/db/test/ping.test.ts`, `e2e/blocks-actions.spec.ts:61` | made deterministic | repaired by TK4 |
+| 9 Dec 2026 | T13A closing | `pnpm kpi:k3` grouped total | 992 ms of 1,000 (one run 1,075 ms) on unchanged query code | watch: the next track that runs K3 reports it; if it misses on a ready index, a repair track |
+| 9 Dec 2026 | T13A closing | browser suite time | 1,905 of 2,100 s | the next track adding browser tests keeps within the limit |
+| 9 Dec 2026 | T13A closing | client `members.tsx`, Welcome page | read data through the runtime's query client instead of the block hooks | the next track touching those screens (no new UI: repair only if a change needs it) |
+| 9 Dec 2026 | T13A closing | `docs/HUMAN_TODO.md` | two items numbered 9.19 (T13A and T09C) | chain session renumbers when both are in main |

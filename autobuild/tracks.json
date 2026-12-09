@@ -857,10 +857,10 @@
    "groups": "F17",
    "needs": [],
    "steps_estimate": 12,
-   "state": "running",
+   "state": "ready",
    "branch": "claude/final-build-t13a",
    "session": "session_016VpDmmd4Qbg34NjQkarVNS",
-   "pr": null,
+   "pr": 27,
    "priority": 5,
    "order_before_9dec": 3
   },
