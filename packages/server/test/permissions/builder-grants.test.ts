@@ -29,6 +29,25 @@ const freshBody: Record<ObjectKind, () => unknown> = {
   }),
   role: () => ({ name: { en: 'Extra' }, grants: {}, rules: {} }),
   theme: () => ({ appName: 'Extra', colors: { primary: '#123456' } }),
+  // Part 8: a record trigger and one notify step, so the body needs only `workflows.core`.
+  workflow: () => {
+    const step = newId();
+    return {
+      name: { en: 'Extra' },
+      enabled: true,
+      trigger: { kind: 'record', typeId: DEAL, on: ['created'] },
+      runAs: { kind: 'trigger' },
+      start: step,
+      steps: [
+        {
+          id: step,
+          type: 'notify',
+          to: { roles: [ROLE_IDS.viewer] },
+          title: { en: '{record} was created' },
+        },
+      ],
+    };
+  },
 };
 /**
  * An object of each kind in the template layer under the tenant's draft. The seeded CRM template
@@ -93,13 +112,14 @@ describe('grantOfKind', () => {
     expect(grantOfKind('record_type')).toBe('config.edit.data');
     expect(grantOfKind('field')).toBe('config.edit.data');
     expect(grantOfKind('role')).toBe('config.edit.roles');
-    for (const kind of ['workflow', '', 'customize', 'toString', '__proto__']) {
+    expect(grantOfKind('workflow')).toBe('config.edit.workflows');
+    for (const kind of ['', 'customize', 'toString', '__proto__', 'Workflow']) {
       expect(grantOfKind(kind), kind).toBeNull();
     }
     for (const kind of OBJECT_KINDS) expect(grantOfKind(kind), kind).not.toBeNull();
   });
 
-  it('maps every kind of format 2 to its grant, so a new kind without a grant fails here', () => {
+  it('maps every kind of format 2 (with the workflow of part 8) to its grant, so a new kind without a grant fails here', () => {
     const expected: Record<ObjectKind, GrantKey> = {
       record_type: 'config.edit.data',
       field: 'config.edit.data',
@@ -107,6 +127,7 @@ describe('grantOfKind', () => {
       page: 'config.edit.pages',
       role: 'config.edit.roles',
       theme: 'config.edit.pages',
+      workflow: 'config.edit.workflows',
     };
     expect([...OBJECT_KINDS].sort()).toEqual(Object.keys(expected).sort());
     for (const kind of OBJECT_KINDS) {

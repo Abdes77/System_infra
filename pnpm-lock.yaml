@@ -635,6 +635,9 @@ importers:
       '@erp/records':
         specifier: workspace:*
         version: link:../records
+      '@erp/workflow':
+        specifier: workspace:*
+        version: link:../workflow
       zod:
         specifier: 'catalog:'
         version: 4.6.7

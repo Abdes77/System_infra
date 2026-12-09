@@ -10,6 +10,7 @@ import {
   PARAM_TYPES,
   type ResolvedNavItem,
   VERSION_SOURCES,
+  workflowObjectBodySchema,
 } from '@erp/config';
 import { GRANT_KEYS } from '@erp/permissions';
 import { z } from 'zod';
@@ -147,12 +148,22 @@ export const themeBodySchema = z.object({
     .object({ s192: z.string(), s512: z.string(), maskable512: z.string().optional() })
     .optional(),
 });
+/**
+ * Part 8 (configuration.md §2.10): the body of a workflow, the strict schema `@erp/config` takes
+ * from `@erp/workflow` (this package may not import that one).
+ */
+export const workflowBodySchema = workflowObjectBodySchema;
+/**
+ * The first form that accepts a body gives it. The workflow's strict form comes before the
+ * theme's, whose members are all optional and would strip a workflow body to `{}`.
+ */
 export const objectBodySchema = z.union([
   recordTypeBodySchema,
   fieldBodySchema,
   navItemBodySchema,
   pageBodySchema,
   roleBodySchema,
+  workflowBodySchema,
   themeBodySchema,
 ]);
 
@@ -168,6 +179,7 @@ const kinds = {
   page: pageBodySchema,
   role: roleBodySchema,
   theme: themeBodySchema,
+  workflow: workflowBodySchema,
 } as const;
 const live = <K extends keyof typeof kinds>(kind: K) =>
   z.object({
@@ -188,6 +200,7 @@ export const liveObjectSchema = z.discriminatedUnion('kind', [
   live('page'),
   live('role'),
   live('theme'),
+  live('workflow'),
 ]);
 export const tombstoneSchema = z.object({
   id: z.string(),
@@ -213,6 +226,7 @@ export const newObjectSchema = z.discriminatedUnion('kind', [
   fresh('page'),
   fresh('role'),
   fresh('theme'),
+  fresh('workflow'),
 ]);
 export const draftOpSchema = z.union([
   z.object({ op: z.literal('add'), object: newObjectSchema }),

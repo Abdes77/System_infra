@@ -53,6 +53,9 @@ export function grantOfKind(kind: string): GrantKey | null {
       return 'config.edit.data';
     case 'role':
       return 'config.edit.roles';
+    // Part 8 (configuration.md §7.3); T08CS06 adds the feature rule of the kind.
+    case 'workflow':
+      return 'config.edit.workflows';
     default:
       return null;
   }

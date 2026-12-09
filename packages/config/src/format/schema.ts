@@ -5,6 +5,7 @@
 
 import { GRANT_KEYS } from '@erp/permissions';
 import { FIELD_TYPE_KEYS } from '@erp/records/model';
+import { workflowBodySchema } from '@erp/workflow';
 import { z } from 'zod';
 import {
   EVENT_PATTERN,
@@ -17,6 +18,7 @@ import {
   PAGE_PARAMS_MAX,
   PAGE_VARS_MAX,
   TEXT_MAX,
+  type WorkflowBody,
 } from '../contract.ts';
 
 const isPlain = (x: unknown): x is Record<string, unknown> =>
@@ -223,6 +225,14 @@ export const themeBodySchema = z.strictObject({
     .optional(),
 });
 
+/**
+ * §2.10: the body of a workflow (part 8), `workflowBodySchema` of `@erp/workflow`. Exported from
+ * the package index so that a package that may not import `@erp/workflow` (`@erp/api-contract`)
+ * checks the same shape. Typed with its input too: the schema has no transform, so what it accepts
+ * is a `WorkflowBody` (the API's input types are read from it).
+ */
+export const workflowObjectBodySchema = workflowBodySchema as z.ZodType<WorkflowBody, WorkflowBody>;
+
 /** The bodies of the kinds that are checked by one schema alone; a page also walks its tree. */
 export const bodySchemas = {
   record_type: recordTypeBodySchema,
@@ -230,6 +240,7 @@ export const bodySchemas = {
   nav_item: navItemBodySchema,
   role: roleBodySchema,
   theme: themeBodySchema,
+  workflow: workflowObjectBodySchema,
 } as const;
 
 // ---------- the entry and the document (§1.1, §1.2) ----------

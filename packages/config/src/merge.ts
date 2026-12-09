@@ -171,6 +171,16 @@ const MEMBERS: Record<ObjectKind, Record<string, Member>> = {
     logoFileId: 'whole',
     icons: 'whole',
   },
+  // Part 8: every top-level member of a workflow is one unit for now; T08CS03 refines `steps`.
+  workflow: {
+    name: 'whole',
+    description: 'whole',
+    enabled: 'whole',
+    trigger: 'whole',
+    runAs: 'whole',
+    start: 'whole',
+    steps: 'whole',
+  },
 };
 const COLOR_KEYS: readonly string[] = ['primary', 'accent'];
 const ACTIONS: readonly string[] = RULE_ACTIONS;

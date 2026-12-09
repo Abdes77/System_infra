@@ -248,6 +248,106 @@ function option(rng: Rng, taken: Set<string>): Obj {
   return { id, label: text(rng) };
 }
 
+// ---------- workflows (part 8): shapes `workflowBodySchema` accepts ----------
+
+const TIME_ZONES = ['UTC', 'Europe/Stockholm', 'America/New_York', 'Asia/Tokyo'];
+const INPUT_NAMES = ['email', 'amount', 'title', 'due'];
+const FORMULAS = ['amount > 10', '"Hello"', 'owner', 'TODAY()', 'title & "!"', ''];
+const formula = (rng: Rng): Obj => ({ formula: rng.pick(FORMULAS) });
+/** The unit paths of a workflow: each top-level member whole. */
+const WORKFLOW_MEMBERS = [
+  '/name',
+  '/description',
+  '/enabled',
+  '/trigger',
+  '/runAs',
+  '/start',
+  '/steps',
+];
+
+function wfTrigger(rng: Rng): Obj {
+  switch (rng.int(4)) {
+    case 0:
+      return {
+        kind: 'record',
+        typeId: rng.id(),
+        on: rng.pick([['created'], ['updated'], ['created', 'updated'], ['deleted']]),
+        ...(rng.chance(0.4) ? { fields: [rng.id()] } : {}),
+        ...(rng.chance(0.4) ? { when: formula(rng) } : {}),
+      };
+    case 1: {
+      const every = rng.pick(['hour', 'day', 'week', 'month']);
+      return {
+        kind: 'schedule',
+        every,
+        minute: rng.int(60),
+        ...(every === 'hour' ? {} : { hour: rng.int(24) }),
+        ...(every === 'week' ? { weekday: 1 + rng.int(7) } : {}),
+        ...(every === 'month' ? { monthDay: 1 + rng.int(28) } : {}),
+        timeZone: rng.pick(TIME_ZONES),
+      };
+    }
+    case 2:
+      return {
+        kind: 'button',
+        ...(rng.chance(0.6) ? { typeId: rng.id() } : {}),
+        ...(rng.chance(0.5) ? { roles: roleList(rng) } : {}),
+      };
+    default:
+      return {
+        kind: 'webhook',
+        inputs: INPUT_NAMES.filter(() => rng.chance(0.4)).map((name) => ({
+          name,
+          type: rng.pick(['text', 'number', 'boolean', 'date']),
+        })),
+      };
+  }
+}
+const wfRunAs = (rng: Rng): Obj =>
+  rng.chance(0.5) ? { kind: 'trigger' } : { kind: 'role', roleId: rng.id() };
+function wfStep(rng: Rng): Obj {
+  const head = { id: rng.id(), ...(rng.chance(0.3) ? { name: text(rng) } : {}) };
+  const next = rng.chance(0.4) ? { next: rng.id() } : {};
+  switch (rng.int(4)) {
+    case 0:
+      return { ...head, ...next, type: 'notify', to: { roles: roleList(rng) }, title: text(rng) };
+    case 1:
+      return { ...head, ...next, type: 'wait', hours: 1 + rng.int(48) };
+    case 2:
+      return {
+        ...head,
+        ...next,
+        type: 'createRecord',
+        typeId: rng.id(),
+        values: { [rng.id()]: formula(rng) },
+      };
+    default:
+      return {
+        ...head,
+        type: 'condition',
+        when: formula(rng),
+        ...(rng.chance(0.5) ? { else: rng.id() } : {}),
+      };
+  }
+}
+const wfSteps = (rng: Rng): Obj[] => Array.from({ length: rng.int(4) }, () => wfStep(rng));
+
+function editWorkflow(rng: Rng, b: Obj): void {
+  const r = rng.int(7);
+  if (r === 0) editText(rng, b.name as Obj);
+  else if (r === 1) toggle(rng, b, 'description', () => text(rng));
+  else if (r === 2) b.enabled = !b.enabled;
+  else if (r === 3) b.trigger = wfTrigger(rng);
+  else if (r === 4) b.runAs = wfRunAs(rng);
+  else if (r === 5) toggle(rng, b, 'start', () => rng.id());
+  else {
+    const steps = [...(b.steps as Obj[])];
+    if (steps.length > 0 && rng.chance(0.4)) steps.splice(rng.int(steps.length), 1);
+    else steps.push(wfStep(rng));
+    b.steps = steps;
+  }
+}
+
 /** A body of the kind that the format accepts. */
 export function genBody(kind: ObjectKind, rng: Rng): Obj {
   switch (kind) {
@@ -326,6 +426,18 @@ export function genBody(kind: ObjectKind, rng: Rng): Obj {
               },
             }
           : {}),
+      };
+    }
+    case 'workflow': {
+      const steps = wfSteps(rng);
+      return {
+        name: text(rng),
+        ...(rng.chance(0.4) ? { description: text(rng) } : {}),
+        enabled: rng.chance(0.5),
+        trigger: wfTrigger(rng),
+        runAs: wfRunAs(rng),
+        ...(rng.chance(0.7) ? { start: (steps[0]?.id as string | undefined) ?? rng.id() } : {}),
+        steps,
       };
     }
   }
@@ -630,6 +742,9 @@ export function edit(kind: ObjectKind, body: Obj, rng: Rng, steps = 3, focus = N
       case 'theme':
         editTheme(rng, b);
         break;
+      case 'workflow':
+        editWorkflow(rng, b);
+        break;
     }
   }
   return b;
@@ -688,6 +803,8 @@ function unitPath(kind: ObjectKind, rng: Rng, base: Obj): string {
         '/logoFileId',
         '/icons',
       ]);
+    case 'workflow':
+      return rng.pick(WORKFLOW_MEMBERS);
   }
 }
 
@@ -1012,6 +1129,8 @@ export const TABLE_ROWS: Record<ObjectKind, string[]> = {
     '/order',
   ],
   theme: ['/appName', '/shortName', '/colors/primary', '/colors/accent', '/logoFileId', '/icons'],
+  // Part 8: every top-level member of a workflow is one unit (T08CS03 refines `/steps`).
+  workflow: WORKFLOW_MEMBERS,
 };
 
 // ---------- L1: what only a whole member can say ----------

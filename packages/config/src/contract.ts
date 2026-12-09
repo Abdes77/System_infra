@@ -18,13 +18,23 @@ export {
 
 import type { Expr, Operand } from '@erp/records/expr';
 import type { FieldTypeKey, StorageKind } from '@erp/records/model';
+import type { WorkflowBody } from '@erp/workflow';
 import type { ConfigLimits } from './limits.ts';
 
 // ---------- documents and objects (configuration.md §1) ----------
 
 /** The format every document is written in; older ones are migrated when read (§11). */
 export const CONFIG_SCHEMA_VERSION = 2;
-export const OBJECT_KINDS = ['record_type', 'field', 'nav_item', 'page', 'role', 'theme'] as const;
+/** `workflow` since part 8 (§1.2, §2.10): format 2 gained the kind without a new version. */
+export const OBJECT_KINDS = [
+  'record_type',
+  'field',
+  'nav_item',
+  'page',
+  'role',
+  'theme',
+  'workflow',
+] as const;
 export type ObjectKind = (typeof OBJECT_KINDS)[number];
 
 /** Ids of objects, block nodes and references: a lower-case UUID. */
@@ -197,6 +207,12 @@ export interface ThemeBody {
   icons?: { s192: string; s512: string; maskable512?: string };
 }
 
+/**
+ * Part 8 (§2.10): a workflow is a configuration object; its body is `WorkflowBody` of
+ * `@erp/workflow`, the format of `docs/WORKFLOWS.md`, shape checked by `workflowBodySchema`.
+ */
+export type { WorkflowBody } from '@erp/workflow';
+
 export interface ObjectBodies {
   record_type: RecordTypeBody;
   field: FieldBody;
@@ -204,6 +220,7 @@ export interface ObjectBodies {
   page: PageBody;
   role: RoleBody;
   theme: ThemeBody;
+  workflow: WorkflowBody;
 }
 export type ObjectBody = ObjectBodies[ObjectKind];
 

@@ -3,6 +3,7 @@
 import { RULE_ACTIONS } from '@erp/permissions';
 import type { Expr, ExprNode, Operand } from '@erp/records/expr';
 import { SYSTEM_FIELDS } from '@erp/records/model';
+import { workflowRefs } from '@erp/workflow';
 import type {
   Action,
   BlockNode,
@@ -11,6 +12,7 @@ import type {
   ObjectKind,
   PageBody,
   RoleBody,
+  WorkflowBody,
 } from '../contract.ts';
 import { byCodeUnit, isPatchEntry } from './issues.ts';
 
@@ -96,6 +98,32 @@ function roleRefs(body: RoleBody, refs: Ref[], conditions: string[]): void {
 }
 
 /**
+ * §4.3, part 8: what `workflowRefs` of `@erp/workflow` lists of the kinds `record_type`, `field`
+ * (of the record type in its `typeId`) and `role`. Users and connections are tenant data, not
+ * references of the configuration.
+ */
+function workflowObjectRefs(body: WorkflowBody, refs: Ref[]): void {
+  for (const ref of workflowRefs(body)) {
+    switch (ref.kind) {
+      case 'record_type':
+      case 'role':
+        refs.push({ id: ref.id, kind: ref.kind });
+        break;
+      case 'field':
+        refs.push(
+          ref.typeId === undefined
+            ? { id: ref.id, kind: 'field' }
+            : { id: ref.id, kind: 'field', inType: ref.typeId },
+        );
+        break;
+      case 'user':
+      case 'connection':
+        break;
+    }
+  }
+}
+
+/**
  * What a live object names (§4.3): `refs` are checked by `missing_ref`; `conditions` are the
  * field operands of the conditions of a role, which `invalid_condition` judges instead.
  */
@@ -118,6 +146,9 @@ export function refsOf(object: LiveObject): { refs: Ref[]; conditions: string[] 
       break;
     case 'role':
       roleRefs(object.body, refs, conditions);
+      break;
+    case 'workflow':
+      workflowObjectRefs(object.body, refs);
       break;
     case 'record_type':
     case 'theme':
