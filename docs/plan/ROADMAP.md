@@ -640,6 +640,7 @@ Work that needs no code but is on the path to paying and to large customers. Cla
 | A test copy ("sandbox") of a tenant's app | Useful for tier 3, not essential | Draft, preview and rollback (R15); tenant export (R20) |
 | Tenant-written scripts or block types | Would need a browser-side sandbox and a review process | Deliberately not planned: tenants do not write scripts (`docs/REQUIREMENTS.md` section 4) |
 | Native mobile apps | Excluded by the requirements (`docs/REQUIREMENTS.md` section 2) | The installable web app (R25) |
+| Channels and lead bot (part 36): an email inbox, SMS, WhatsApp, Facebook Messenger, Instagram, website chat, the lead-qualifying bot, handoff to a person, calendar booking and CRM connectors | The owner's decision of 8 December 2026: added last, after every other part, and not built if the build is paused first | Ported from the owner's repository Abdes77/Customer-Support (branch `claude/autobuild`, commit 5e75fe3), adapted to this platform's rules; designed as a port when every other track is merged |
 
 ---
 

@@ -1,0 +1,24 @@
+{
+  "about": "A button on a record type, for two roles; the button record is the trigger record.",
+  "body": {
+    "name": { "en": "Example workflow" },
+    "enabled": true,
+    "trigger": {
+      "kind": "button",
+      "typeId": "10000000-0000-4000-8000-000000000001",
+      "roles": ["30000000-0000-4000-8000-000000000001", "30000000-0000-4000-8000-000000000002"]
+    },
+    "runAs": { "kind": "trigger" },
+    "start": "00000000-0000-4000-8000-000000000001",
+    "steps": [
+      {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "type": "notify",
+        "to": { "roles": ["30000000-0000-4000-8000-000000000001"] },
+        "title": { "en": "{actor} pressed the button on {record}" },
+        "record": "trigger"
+      }
+    ]
+  },
+  "issues": []
+}

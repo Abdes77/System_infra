@@ -91,6 +91,12 @@ test('board: the keyboard lifts a card, moves it to the next column and drops it
   const s = await setup(page, 'admin@gallery.test');
   const id = await createItem(page, s, unique('keys'), 'draft');
   await page.goto(`http://${GALLERY}/p/${s.pageId}`);
+  // The column totals arrive after the cards and change the layout; a drag started before that
+  // can end over the wrong column.
+  await expect(card(column(page, 'draft'), id)).toBeVisible();
+  const totals = board(page).locator('[data-slot="board-column-total"]');
+  await expect(totals.first()).toBeVisible();
+  await expect(totals.filter({ hasText: '…' })).toHaveCount(0);
 
   await card(column(page, 'draft'), id).focus();
   await dragKey(page, 'Space', 'is over Draft.');

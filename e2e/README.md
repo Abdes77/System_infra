@@ -21,7 +21,7 @@ Rules every test in `e2e/` follows. Run them with `pnpm test:e2e [files]`. `e2e/
 | --- | --- | --- |
 | acme (CRM, logo and colours) | `acme.ws.localhost:3000` | `admin@acme.test` (admin), `sales@acme.test` (sales), `viewer@acme.test` (viewer), `sales2@acme.test` (sales, for role changes) |
 | globex (CRM) | `globex.ws.localhost:3000` | `admin@globex.test`, `sales@globex.test`, `viewer@globex.test` |
-| gallery (CRM + `item`, 30 items) | `gallery.ws.localhost:3000` | `admin@gallery.test` (admin), `member@gallery.test` (member) |
+| gallery (CRM + `item`, 30 items, has `calendar.view`) | `gallery.ws.localhost:3000` | `admin@gallery.test` (admin), `member@gallery.test` (member) |
 | acme and globex | both hosts | `multi@demo.test` (viewer in both) |
 
 Ten records per record type in acme and globex. The gallery has one page per file in

@@ -1,11 +1,43 @@
-// pnpm seed:platform: FEATURES in platform.features and the plan `standard` with core and builder,
-// and the staff roles owner and support, the same after a second run.
+// pnpm seed:platform: FEATURES in platform.features; the plan `standard` with core, builder and the
+// six extras (and never `staff`); a plan that exists already keeps its name and gets the missing
+// features; the staff roles owner and support are inserted when missing and never reset; the same
+// after a second run.
 import { describe, expect, it } from 'vitest';
 import { STAFF_ROLES } from '../../packages/api-contract-admin/src/roles.ts';
 import { FEATURES } from '../../packages/config/src/features.ts';
 import { loadDbEnv } from '../../packages/db/src/env.ts';
 import { connect } from '../../packages/db/src/migrate.ts';
-import { STANDARD_PLAN, seedPlatform } from './platform.mjs';
+import { withConn } from '../../packages/db/src/testing.ts';
+import { STAFF_ROLE_NAMES, STANDARD_PLAN, seedPlatform, seedStaffRoles } from './platform.mjs';
+
+const EIGHT = [
+  'core',
+  'builder',
+  'editor.visual',
+  'records.csv',
+  'ai.chat',
+  'domains.custom',
+  'records.pdf',
+  'records.search',
+];
+
+const planKey = (prefix: string) =>
+  `${prefix}${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`;
+
+async function featuresOfPlan(sql: ReturnType<typeof connect>, key: string): Promise<string[]> {
+  const rows = await sql.unsafe(
+    'select feature_key from platform.plan_features where plan_key = $1 order by feature_key',
+    [key],
+  );
+  return rows.map((r) => r.feature_key as string);
+}
+
+async function dropPlan(key: string): Promise<void> {
+  await withConn('migrator', 'platform', async (c) => {
+    await c.query('delete from platform.plan_features where plan_key = $1', [key]);
+    await c.query('delete from platform.plans where key = $1', [key]);
+  });
+}
 
 describe('seed:platform', () => {
   it('copies FEATURES and creates the standard plan, idempotently', async () => {
@@ -27,18 +59,150 @@ describe('seed:platform', () => {
         STANDARD_PLAN.key,
       ]);
       expect(plan).toHaveLength(1);
-      const planFeatures = await sql.unsafe(
-        'select feature_key from platform.plan_features where plan_key = $1 order by feature_key',
-        [STANDARD_PLAN.key],
+      expect(await featuresOfPlan(sql, STANDARD_PLAN.key)).toEqual([...EIGHT].sort());
+      const roles = await sql.unsafe(
+        'select key, permissions from staff.roles where key = any($1) order by key',
+        [Object.keys(STAFF_ROLES)],
       );
-      expect(planFeatures.map((r) => r.feature_key)).toEqual(['builder', 'core']);
-      const roles = await sql.unsafe('select key, permissions from staff.roles order by key');
       expect(roles.map((r) => ({ key: r.key, permissions: [...r.permissions].sort() }))).toEqual(
         Object.entries(STAFF_ROLES)
           .map(([key, permissions]) => ({ key, permissions: [...permissions].sort() }))
           .sort((a, b) => (a.key < b.key ? -1 : 1)),
       );
     } finally {
+      await sql.end({ timeout: 5 });
+    }
+  });
+
+  it('STANDARD_PLAN is plan standard with the eight features in order, none of them staff', () => {
+    expect(STANDARD_PLAN.key).toBe('standard');
+    expect(STANDARD_PLAN.features).toEqual(EIGHT);
+    expect(STANDARD_PLAN.features).not.toContain('staff');
+  });
+
+  it('gives a plan that does not exist exactly the eight features', async () => {
+    const sql = connect(loadDbEnv('admin', process.env).platformUrl);
+    const key = planKey('fresh');
+    try {
+      await seedPlatform(sql, { key, name: 'Fresh', features: STANDARD_PLAN.features });
+      expect(await featuresOfPlan(sql, key)).toEqual([...EIGHT].sort());
+      const [row] = await sql.unsafe('select name from platform.plans where key = $1', [key]);
+      expect(row?.name).toBe('Fresh');
+    } finally {
+      await sql.end({ timeout: 5 });
+      await dropPlan(key);
+    }
+  });
+
+  it('adds the missing features to a plan seeded before and keeps its name; a second run changes nothing', async () => {
+    const sql = connect(loadDbEnv('admin', process.env).platformUrl);
+    const key = planKey('before');
+    try {
+      await sql.unsafe('insert into platform.plans (key, name) values ($1, $2)', [key, 'Old name']);
+      for (const f of ['core', 'builder']) {
+        await sql.unsafe(
+          'insert into platform.plan_features (plan_key, feature_key) values ($1, $2)',
+          [key, f],
+        );
+      }
+      const plan = { key, name: 'New name', features: STANDARD_PLAN.features };
+      await seedPlatform(sql, plan);
+      expect(await featuresOfPlan(sql, key)).toEqual([...EIGHT].sort());
+      const [row] = await sql.unsafe('select name from platform.plans where key = $1', [key]);
+      expect(row?.name).toBe('Old name');
+      await seedPlatform(sql, plan);
+      expect(await featuresOfPlan(sql, key)).toEqual([...EIGHT].sort());
+      const [again] = await sql.unsafe('select name from platform.plans where key = $1', [key]);
+      expect(again?.name).toBe('Old name');
+    } finally {
+      await sql.end({ timeout: 5 });
+      await dropPlan(key);
+    }
+  });
+
+  it('leaves plan standard with exactly the eight after the default call, and no plan has staff', async () => {
+    const sql = connect(loadDbEnv('admin', process.env).platformUrl);
+    const key = planKey('nostaff');
+    try {
+      await seedPlatform(sql);
+      expect(await featuresOfPlan(sql, STANDARD_PLAN.key)).toEqual([...EIGHT].sort());
+      await seedPlatform(sql, { key, name: 'No staff', features: STANDARD_PLAN.features });
+      for (const k of [STANDARD_PLAN.key, key]) {
+        expect(await featuresOfPlan(sql, k)).not.toContain('staff');
+      }
+    } finally {
+      await sql.end({ timeout: 5 });
+      await dropPlan(key);
+    }
+  });
+
+  it('seedStaffRoles inserts a missing role once and never resets an edit', async () => {
+    const sql = connect(loadDbEnv('admin', process.env).platformUrl);
+    const key = `seedtest_${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`;
+    const stop = new Error('rollback');
+    try {
+      // An edit of `support` survives the seed (rolled back at the end).
+      await sql
+        .begin(async (tx) => {
+          await tx.unsafe(`set local lock_timeout = '5s'`);
+          await tx.unsafe(
+            `update staff.roles set permissions = '{usage.read}' where key = 'support'`,
+          );
+          await seedStaffRoles(tx);
+          const [row] = await tx.unsafe(
+            `select permissions from staff.roles where key = 'support'`,
+          );
+          expect(row?.permissions).toEqual(['usage.read']);
+          throw stop;
+        })
+        .catch((e) => {
+          if (e !== stop) throw e;
+        });
+
+      // A role of its own key is inserted once and not reset by a second call after an edit.
+      const mine = { [key]: ['tenants.read'] };
+      await seedStaffRoles(sql, mine);
+      await sql.unsafe(`update staff.roles set permissions = '{audit.read}' where key = $1`, [key]);
+      await seedStaffRoles(sql, mine);
+      const rows = await sql.unsafe('select permissions from staff.roles where key = $1', [key]);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.permissions).toEqual(['audit.read']);
+    } finally {
+      await sql.unsafe('delete from staff.roles where key = $1', [key]);
+      await sql.end({ timeout: 5 });
+    }
+  });
+
+  // After migration 1200 the seed only ever inserts a role that staff removed (`support`; `owner`
+  // cannot be removed). Such a row must not come back without a name: the role procedures refuse
+  // an empty name, and the users of `staff.roles` show it.
+  it('seedStaffRoles names the role it inserts: the seeded name, else the key, and never renames', async () => {
+    const sql = connect(loadDbEnv('admin', process.env).platformUrl);
+    const named = `seedtest_${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`;
+    const plain = `seedtest_${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`;
+    try {
+      // The names the seed gives are the ones migration 1200 gave the committed rows.
+      expect(Object.keys(STAFF_ROLE_NAMES).sort()).toEqual(Object.keys(STAFF_ROLES).sort());
+      const seeded = await sql.unsafe(
+        'select key, name from staff.roles where key = any($1) order by key',
+        [Object.keys(STAFF_ROLES)],
+      );
+      expect(Object.fromEntries(seeded.map((r) => [r.key, r.name]))).toEqual(STAFF_ROLE_NAMES);
+
+      const roles = { [named]: ['tenants.read'], [plain]: ['usage.read'] };
+      await seedStaffRoles(sql, roles, { [named]: 'Seed test' });
+      const nameOf = async (key: string) =>
+        (await sql.unsafe('select name from staff.roles where key = $1', [key]))[0]?.name;
+      expect(await nameOf(named)).toBe('Seed test');
+      expect(await nameOf(plain)).toBe(plain);
+
+      // A second call with another name changes nothing: the row exists.
+      await sql.unsafe(`update staff.roles set name = 'Renamed by staff' where key = $1`, [named]);
+      await seedStaffRoles(sql, roles, { [named]: 'Seed test', [plain]: 'Late name' });
+      expect(await nameOf(named)).toBe('Renamed by staff');
+      expect(await nameOf(plain)).toBe(plain);
+    } finally {
+      await sql.unsafe('delete from staff.roles where key = any($1)', [[named, plain]]);
       await sql.end({ timeout: 5 });
     }
   });

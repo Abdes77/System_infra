@@ -53,6 +53,7 @@ test('a visitor signs up, pays and arrives in a working CRM', async ({ page }) =
 
   // The fake Checkout page of tools/stripe-mock.
   await expect(page.getByRole('button', { name: 'Pay' })).toBeVisible();
+  await expect(page.locator('[data-slot="tax"]')).toBeVisible();
   const paidAt = Date.now();
   await page.getByRole('button', { name: 'Pay' }).click();
 

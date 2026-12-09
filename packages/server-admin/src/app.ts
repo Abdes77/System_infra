@@ -2,13 +2,25 @@
 //   1 request id and error mapping; with domain settings unfit for production
 //     (`domainSettingsProblem`, item 1.11) every route answers 503 and nothing else runs
 //   2 health (the domain settings, the database role is safe)
+//   2b the scheduled call /api/internal/cron: opened by CRON_SECRET only, never by a session; it
+//      drains queue `staff` as `erp_admin` while no staff worker is alive (design 2.7)
 //   3 staff sign-in at /api/auth (auth/, allow-listed routes only)
 //   4 the staff session (getStaffSession) and the permission gate (gate.ts)
 //   5 the oRPC router (procedures/), with the staff audit of every procedure that changes
 //     something (audit.ts)
-import { assertSafeDbRole, UnsafeDbRoleError } from '@erp/db';
+import { assertSafeDbRole, pingDb, UnsafeDbRoleError } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { domainSettingsProblem, domainSettingsResponse, TENANT_DOMAIN_INVALID } from '@erp/server';
+import { dispatchConfigured } from '@erp/db/queue';
+import { type DrainOptions, drainOnce } from '@erp/jobs';
+import {
+  type CronDrainSummary,
+  DRAIN_BUDGET_MS,
+  domainSettingsProblem,
+  domainSettingsResponse,
+  givenSecret,
+  secretMatches,
+  TENANT_DOMAIN_INVALID,
+} from '@erp/server';
 import { scrubSecrets } from '@erp/server/adapters';
 import type { Router } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
@@ -30,11 +42,12 @@ import {
   type RolePermissionReader,
   RPC_PREFIX,
   type StaffSessionReader,
-  seededRolePermissions,
 } from './gate.ts';
+import { registerStaffJobs } from './jobs/index.ts';
 import type { AdminContext } from './procedures/base.ts';
 import { exportResponse } from './procedures/export.ts';
 import { procedures } from './procedures/index.ts';
+import { tableRolePermissions } from './staff-roles.ts';
 
 export interface AdminDeps {
   /** The staff session of a request; default: `getStaffSession` of the staff instance. */
@@ -43,21 +56,42 @@ export interface AdminDeps {
   staffAuth?: StaffAuth;
   /** Writes an audit row; default: `staffAudit` (platform.staff_audit). */
   audit?: StaffAuditWriter;
-  /** The permissions of a role; default: the seeded roles of `@erp/api-contract-admin`. */
+  /**
+   * The permissions of a role; default: `tableRolePermissions()`, the rows of `staff.roles` (one
+   * reader per app, the cache behind it is per process).
+   */
   rolePermissions?: RolePermissionReader;
   /** The handlers of the oRPC router; default: `procedures`. */
   router?: Router<never, AdminContext>;
+  /** Asks the database on every health call (`select 1`); default: `pingDb('admin')`. */
+  ping?: () => Promise<void>;
   /** Called for an error no handler answered; default: the console. */
   reportError?: (error: unknown, info: { requestId: string }) => void;
+  /** Test seams of the cron route's drain: a scratch queue, the test's tenants and heartbeats. */
+  cronDrainSeams?: Pick<
+    DrainOptions,
+    'now' | 'workerIds' | 'schema' | 'databaseIds' | 'tenantIds' | 'superviseIntervalSeconds'
+  >;
 }
 
 export const HEALTH_TTL_MS = 60_000;
 
-/** The input of an oRPC request (`{ json: input }`), read from a copy of its body. */
+/**
+ * The input of an oRPC request (`{ json: input }`), read from a copy of its body. oRPC also reads
+ * a `multipart/form-data` body, whose `data` field holds the same text: the audit reads it too, so
+ * the row of a change names its input and target however the call was sent.
+ */
 async function inputOf(request: Request): Promise<unknown> {
   if (request.method === 'GET' || request.method === 'HEAD') return undefined;
   try {
-    const body = (await request.clone().json()) as { json?: unknown } | null;
+    const copy = request.clone();
+    let body: { json?: unknown } | null;
+    if (/^multipart\/form-data/i.test(request.headers.get('content-type') ?? '')) {
+      const data = (await copy.formData()).get('data');
+      body = typeof data === 'string' ? (JSON.parse(data) as { json?: unknown } | null) : null;
+    } else {
+      body = (await copy.json()) as { json?: unknown } | null;
+    }
     return body?.json;
   } catch {
     return undefined;
@@ -160,8 +194,22 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
   });
   app.notFound((c) => adminErrorResponse('NOT_FOUND', c.get('requestId')));
 
-  // 2. health: the admin role must not see across tenants (assertSafeDbRole), cached for 60 s.
+  // 2. health: the admin role must not see across tenants (assertSafeDbRole), cached for 60 s;
+  // the database is asked (`select 1`) on every call, and calls that overlap share one ping.
+  const ping = deps.ping ?? (() => pingDb('admin'));
   let cached: { key: string; at: number; outcome: Outcome } | undefined;
+  let inFlight: Promise<void> | undefined;
+  const sharedPing = (): Promise<void> => {
+    if (!inFlight) {
+      const p = Promise.resolve()
+        .then(ping)
+        .finally(() => {
+          if (inFlight === p) inFlight = undefined;
+        });
+      inFlight = p;
+    }
+    return inFlight;
+  };
   app.get('/api/health', async (c) => {
     if (domainSettingsProblem() !== null) {
       return c.json({ ok: false, reason: TENANT_DOMAIN_INVALID }, 503);
@@ -179,7 +227,43 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
         cached = { key, at: Date.now(), outcome: { ok: false, reason: error.reason } };
       }
     }
-    return c.json(cached.outcome, cached.outcome.ok ? 200 : 503);
+    // An unsafe role answers its own reason; no ping is made.
+    if (!cached.outcome.ok) return c.json(cached.outcome, 503);
+    try {
+      await sharedPing();
+    } catch {
+      return c.json({ ok: false, reason: 'database-unavailable' }, 503);
+    }
+    return c.json(cached.outcome, 200);
+  });
+
+  // 2b. the scheduled call: the secret opens it, nothing else does. It reads no cookie and no
+  // session and is mounted before the sign-in and the gate, which it does not pass through.
+  app.on(['GET', 'POST'], '/api/internal/cron', async (c) => {
+    const requestId = c.get('requestId');
+    if (!secretMatches(givenSecret((name) => c.req.header(name)))) {
+      return adminErrorResponse('UNAUTHENTICATED', requestId);
+    }
+    let drain: CronDrainSummary = { ran: false, jobs: 0, failed: 0 };
+    if (dispatchConfigured()) {
+      try {
+        registerStaffJobs();
+        const r = await drainOnce({
+          ...deps.cronDrainSeams,
+          budgetMs: DRAIN_BUDGET_MS,
+          role: 'admin',
+          kind: 'staff',
+          queues: ['staff'],
+          dispatch: false,
+        });
+        drain = { ran: r.ran, jobs: r.jobs, failed: r.failed };
+      } catch (error) {
+        try {
+          report(error, { requestId });
+        } catch {}
+      }
+    }
+    return c.json({ drain });
   });
 
   // 3. staff sign-in: only the allow-listed routes reach the library, the rest answer 404.
@@ -195,7 +279,7 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
     `${RPC_PREFIX}/*`,
     gateStage({
       getStaffSession: readSession,
-      rolePermissions: deps.rolePermissions ?? seededRolePermissions,
+      rolePermissions: deps.rolePermissions ?? tableRolePermissions(),
     }),
     async (c) => {
       const requestId = c.get('requestId');

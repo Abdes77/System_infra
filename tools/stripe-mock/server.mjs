@@ -7,8 +7,19 @@
 // Stripe API (form-encoded requests, JSON answers, Stripe's object shapes):
 //   GET  /v1/prices?lookup_keys[]=&active=&limit=   GET /v1/prices/:id
 //   POST /v1/checkout/sessions                       GET /v1/checkout/sessions/:id
-//   GET  /v1/subscriptions/:id                       GET|POST /v1/customers/:id
+//   GET  /v1/subscriptions/:id                       POST /v1/customers   GET|POST /v1/customers/:id
 //   POST /v1/billing_portal/sessions
+// Invoices and credit balance (the service credits of T11C):
+//   GET  /v1/invoices?customer=&status=&created[gte]=&created[lt]=&limit=&starting_after=
+//        newest first, `limit` 10 (at most 100), `has_more`; an unknown `customer` answers 404
+//        `resource_missing`. Every invoice is kept, those of "Pay" and renewals too.
+//   POST /v1/customers/:id/balance_transactions (amount, currency, description, metadata[...])
+//   GET  /v1/customers/:id/balance_transactions?limit=&starting_after=   newest first
+//        moves `customer.balance` (negative = credit); the first sets `customer.currency`, another
+//        currency answers 400; an `Idempotency-Key` header replays the first answer for the same
+//        parameters and answers 400 `idempotency_error` for other parameters.
+//   A renewal invoice of a customer with a balance below 0 uses it (`starting_balance`,
+//   `amount_due`, `ending_balance`); with balance 0 the invoice is the same as without credit.
 // Pages for the browser:
 //   GET /checkout/:id         the fake Checkout page with the buttons "Pay" and "Fail"
 //   GET /portal/:id           the fake billing portal: change the seat count, return
@@ -17,6 +28,13 @@
 //   POST /mock/subscriptions/:id/invoice {outcome}     renewal: "paid" or "failed"
 //   POST /mock/subscriptions/:id/cancel                cancellation (customer.subscription.deleted)
 //   GET  /mock/events                                  the events sent so far
+//   POST /mock/invoices {customer, currency, amount_excluding_tax, tax?, status?='paid',
+//                        created?=now, period_days?=30}   plants one invoice, answers it
+//
+// Tax: a session with `automatic_tax[enabled]=true` gets a stand-in tax of MOCK_TAX_RATE of the
+// subtotal (price exclusive of tax) in `total_details.amount_tax`. Like Stripe, the stand-in
+// refuses `customer` together with `customer_email`, `customer_update` without `customer`, and
+// automatic tax for a `customer` without an address unless `customer_update[address]=auto`.
 //
 // Webhooks are built from the recorded event fixtures in ./fixtures (the object of the event is
 // replaced by the stand-in's own state), signed like Stripe signs them (`Stripe-Signature:
@@ -35,6 +53,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_PORT = 12111;
 /** The webhook secret shared with packages/server/src/billing/stripe.ts when none is set. */
 export const DEFAULT_WEBHOOK_SECRET = 'whsec_erp_local_stripe_mock';
+/** Swedish VAT, the stand-in's tax rate; prices are exclusive of tax. */
+export const MOCK_TAX_RATE = 0.25;
 export const API_VERSION = '2026-11-18.endive';
 const DAY = 24 * 60 * 60;
 const PERIOD = 30 * DAY;
@@ -53,6 +73,16 @@ export function fixture(type) {
   if (!FIXTURE_TYPES.includes(type)) throw new Error(`stripe-mock: no fixture for ${type}`);
   return JSON.parse(readFileSync(join(here, 'fixtures', `${type}.json`), 'utf8'));
 }
+
+/** The stand-in address `pay` enters when Checkout collects one. */
+const MOCK_ADDRESS = {
+  city: 'Stockholm',
+  country: 'SE',
+  line1: 'Drottninggatan 1',
+  line2: null,
+  postal_code: '111 51',
+  state: null,
+};
 
 const clone = (value) => structuredClone(value);
 const now = () => Math.floor(Date.now() / 1000);
@@ -137,6 +167,12 @@ export async function startStripeMock(options = {}) {
     sessions: new Map(),
     subscriptions: new Map(),
     portals: new Map(),
+    /** Every invoice, in the order it was made (credit routes: invoices, balance, idempotency). */
+    invoices: new Map(),
+    /** Balance transactions by customer id, in the order they were made. */
+    balanceTransactions: new Map(),
+    /** Idempotency keys: `{ fingerprint, answer }` of the first request that used each. */
+    idempotency: new Map(),
     /** Every event sent: `{ id, type, status }` (status: the webhook's HTTP answer or null). */
     events: [],
   };
@@ -208,6 +244,8 @@ export async function startStripeMock(options = {}) {
       amount_remaining: paid ? 0 : amount,
       subtotal: amount,
       total: amount,
+      total_excluding_tax: amount,
+      total_taxes: [],
       period_start: item.current_period_start,
       period_end: item.current_period_start,
     });
@@ -223,6 +261,217 @@ export async function startStripeMock(options = {}) {
     line.pricing.price_details = { price: item.price.id, product: item.price.product };
     invoice.lines.url = `/v1/invoices/${invoice.id}/lines`;
     sub.latest_invoice = invoice.id;
+    state.invoices.set(invoice.id, invoice);
+    return invoice;
+  }
+
+  // ---- Credit balance, invoices list and planting (service credits) ----
+
+  const missing = (message, param) =>
+    Object.assign(new Error(message), {
+      status: 404,
+      code: 'resource_missing',
+      param,
+      type: 'invalid_request_error',
+    });
+
+  /** A renewal invoice of a customer with a balance below 0 uses it, as Stripe does at finalization. */
+  function useBalance(invoice) {
+    const customer = state.customers.get(invoice.customer);
+    if (!customer || !(customer.balance < 0) || invoice.amount_due <= 0) return;
+    const used = Math.min(-customer.balance, invoice.amount_due);
+    const starting = customer.balance;
+    customer.balance += used;
+    invoice.starting_balance = starting;
+    invoice.ending_balance = customer.balance;
+    invoice.amount_due -= used;
+    if (invoice.amount_paid > 0) invoice.amount_paid = invoice.amount_due;
+    else invoice.amount_remaining = invoice.amount_due;
+    recordBalance(customer, {
+      amount: used,
+      currency: invoice.currency,
+      description: null,
+      metadata: {},
+      type: 'applied_to_invoice',
+      invoice: invoice.id,
+    });
+  }
+
+  function recordBalance(customer, fields) {
+    customer.currency ??= fields.currency;
+    const entry = {
+      id: mockId('cbtxn'),
+      object: 'customer_balance_transaction',
+      amount: fields.amount,
+      created: now(),
+      credit_note: null,
+      currency: fields.currency,
+      customer: customer.id,
+      description: fields.description ?? null,
+      ending_balance: customer.balance,
+      invoice: fields.invoice ?? null,
+      livemode: false,
+      metadata: fields.metadata ?? {},
+      type: fields.type ?? 'adjustment',
+    };
+    const list = state.balanceTransactions.get(customer.id) ?? [];
+    list.push(entry);
+    state.balanceTransactions.set(customer.id, list);
+    return entry;
+  }
+
+  function customerOf(id) {
+    const customer = state.customers.get(id);
+    if (!customer) throw missing(`No such customer: '${id}'`, 'customer');
+    return customer;
+  }
+
+  /** Stripe's list paging: newest first (equal times: the later made first), `limit`, `starting_after`. */
+  function listPage(items, params, url, label) {
+    let limit = 10;
+    if (params.limit !== undefined) {
+      limit = Number(params.limit);
+      if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+        throw badRequest('Invalid limit: it must be an integer between 1 and 100.', 'limit');
+      }
+    }
+    const sorted = items
+      .map((item, i) => ({ item, i }))
+      .sort((a, b) => b.item.created - a.item.created || b.i - a.i);
+    let start = 0;
+    if (params.starting_after !== undefined) {
+      const at = sorted.findIndex((e) => e.item.id === params.starting_after);
+      if (at < 0) throw missing(`No such ${label}: '${params.starting_after}'`, 'starting_after');
+      start = at + 1;
+    }
+    const data = sorted.slice(start, start + limit).map((e) => e.item);
+    return { object: 'list', data, has_more: start + limit < sorted.length, url };
+  }
+
+  function listInvoices(params) {
+    if (params.customer !== undefined) customerOf(params.customer);
+    const created = params.created ?? {};
+    const bound = (name) => (created[name] === undefined ? null : Number(created[name]));
+    const [gte, gt, lte, lt] = ['gte', 'gt', 'lte', 'lt'].map(bound);
+    const items = [...state.invoices.values()].filter(
+      (inv) =>
+        (params.customer === undefined || inv.customer === params.customer) &&
+        (params.status === undefined || inv.status === params.status) &&
+        (gte === null || inv.created >= gte) &&
+        (gt === null || inv.created > gt) &&
+        (lte === null || inv.created <= lte) &&
+        (lt === null || inv.created < lt),
+    );
+    return listPage(items, params, '/v1/invoices', 'invoice');
+  }
+
+  /** The same key with the same parameters answers the first answer; other parameters: 400. */
+  function idempotent(req, params, path, make) {
+    const key = req.headers['idempotency-key'];
+    if (!key) return make();
+    const fingerprint = JSON.stringify([req.method, path, params]);
+    const known = state.idempotency.get(key);
+    if (known) {
+      if (known.fingerprint === fingerprint) return known.answer;
+      throw Object.assign(
+        new Error(
+          `Keys for idempotent requests can only be used with the same parameters they were first used with. Try using a key other than '${key}' if you meant to execute a different request.`,
+        ),
+        { status: 400, type: 'idempotency_error' },
+      );
+    }
+    const answer = make();
+    state.idempotency.set(key, { fingerprint, answer: clone(answer) });
+    return answer;
+  }
+
+  function createBalanceTransaction(customerId, params) {
+    const customer = customerOf(customerId);
+    const amount = Number(params.amount);
+    if (params.amount === undefined || !Number.isInteger(amount)) {
+      throw badRequest('Invalid integer: amount', 'amount');
+    }
+    const currency = String(params.currency ?? '').toLowerCase();
+    if (!currency) throw badRequest('Missing required param: currency.', 'currency');
+    if (customer.currency && customer.currency !== currency) {
+      throw badRequest(
+        `You cannot combine currencies on a single customer. This customer has had a transaction in ${customer.currency}, but you are trying to use ${currency}.`,
+        'currency',
+      );
+    }
+    customer.balance += amount;
+    return recordBalance(customer, {
+      amount,
+      currency,
+      description: params.description,
+      metadata: params.metadata ? { ...params.metadata } : {},
+    });
+  }
+
+  /** Plants an invoice (POST /mock/invoices): one line whose period covers `period_days`. */
+  function plantInvoice(input) {
+    const customer = customerOf(input.customer);
+    const currency = String(input.currency ?? '').toLowerCase();
+    const excluding = input.amount_excluding_tax;
+    const tax = input.tax ?? 0;
+    if (!currency) throw badRequest('Missing required param: currency.', 'currency');
+    if (!Number.isInteger(excluding) || !Number.isInteger(tax) || excluding < 0 || tax < 0) {
+      throw badRequest('amount_excluding_tax and tax must be integers of at least 0.');
+    }
+    const status = input.status ?? 'paid';
+    if (!['draft', 'open', 'paid', 'uncollectible', 'void'].includes(status)) {
+      throw badRequest(`Invalid status: ${status}`, 'status');
+    }
+    const created = input.created ?? now();
+    const days = input.period_days ?? 30;
+    const total = excluding + tax;
+    const paid = status === 'paid';
+    const invoice = clone(fixture('invoice.paid').data.object);
+    const id = mockId('in');
+    const line = {
+      id: mockId('il'),
+      object: 'line_item',
+      amount: excluding,
+      currency,
+      description: null,
+      parent: null,
+      period: { start: created, end: created + days * DAY },
+      pricing: null,
+      quantity: 1,
+    };
+    Object.assign(invoice, {
+      id,
+      created,
+      currency,
+      customer: customer.id,
+      customer_email: customer.email ?? null,
+      status,
+      billing_reason: 'manual',
+      amount_due: total,
+      amount_paid: paid ? total : 0,
+      amount_remaining: paid ? 0 : total,
+      subtotal: excluding,
+      total,
+      total_excluding_tax: excluding,
+      total_taxes:
+        tax > 0
+          ? [
+              {
+                amount: tax,
+                tax_behavior: 'exclusive',
+                tax_rate_details: null,
+                taxability_reason: 'standard_rated',
+                taxable_amount: excluding,
+                type: 'tax_rate_details',
+              },
+            ]
+          : [],
+      period_start: line.period.start,
+      period_end: line.period.end,
+      parent: null,
+      lines: { object: 'list', data: [line], has_more: false, url: `/v1/invoices/${id}/lines` },
+    });
+    state.invoices.set(id, invoice);
     return invoice;
   }
 
@@ -232,16 +481,30 @@ export async function startStripeMock(options = {}) {
     if (!session) throw Object.assign(new Error('no such session'), { status: 404 });
     if (session.status === 'complete') return session;
     const created = now();
-    const customer = {
-      id: mockId('cus'),
-      object: 'customer',
-      created,
-      email: session.customer_email,
-      livemode: false,
-      metadata: {},
-      name: null,
-    };
-    state.customers.set(customer.id, customer);
+    // The address Checkout collects when it is required (the stand-in always "enters" this one).
+    const collected =
+      session.billing_address_collection === 'required' || session.automatic_tax?.enabled
+        ? { ...MOCK_ADDRESS }
+        : null;
+    let customer = session.customer ? state.customers.get(session.customer) : undefined;
+    if (customer) {
+      const update = session._customer_update ?? {};
+      if (update.address === 'auto' && collected) customer.address = { ...collected };
+    } else {
+      customer = {
+        id: mockId('cus'),
+        object: 'customer',
+        created,
+        address: collected ? { ...collected } : null,
+        email: session.customer_email,
+        livemode: false,
+        metadata: {},
+        name: null,
+        balance: 0,
+        currency: null,
+      };
+      state.customers.set(customer.id, customer);
+    }
     const line = session._line_items[0];
     const sub = clone(fixture('customer.subscription.created').data.object);
     const subId = mockId('sub');
@@ -281,7 +544,8 @@ export async function startStripeMock(options = {}) {
       invoice: invoice.id,
       customer_details: {
         ...session.customer_details,
-        email: session.customer_email,
+        address: collected ? { ...collected } : null,
+        email: customer.email ?? session.customer_email,
       },
       url: null,
     });
@@ -305,6 +569,7 @@ export async function startStripeMock(options = {}) {
     const sub = subscriptionOf(subId);
     const failed = outcome === 'failed';
     const invoice = invoiceFor(sub, failed ? 'invoice.payment_failed' : 'invoice.paid');
+    useBalance(invoice);
     const status = failed ? 'past_due' : 'active';
     const previous = sub.status === status ? null : { status: sub.status };
     sub.status = status;
@@ -356,19 +621,55 @@ export async function startStripeMock(options = {}) {
       throw badRequest('quantity must be at least 1', 'line_items[0][quantity]');
     }
     if (!params.success_url) throw badRequest('Missing required param: success_url.');
+    const flag = (v) => v === true || v === 'true';
+    const tax = flag(params.automatic_tax?.enabled);
+    let customer = null;
+    if (params.customer !== undefined) {
+      customer = state.customers.get(params.customer);
+      if (!customer) throw badRequest(`No such customer: '${params.customer}'`, 'customer');
+      if (params.customer_email !== undefined) {
+        throw badRequest(
+          'You may only specify one of these parameters: customer, customer_email.',
+          'customer_email',
+        );
+      }
+    }
+    const update = params.customer_update;
+    if (update !== undefined && !customer) {
+      throw badRequest(
+        'You can only pass `customer_update` when you also pass `customer`.',
+        'customer_update',
+      );
+    }
+    if (tax && customer && !customer.address && update?.address !== 'auto') {
+      throw badRequest(
+        'Automatic tax calculation in Checkout requires a valid address on the Customer. Add a valid address to the Customer or set `customer_update[address]` to `auto` to save the address collected in Checkout.',
+        'customer',
+      );
+    }
     const session = clone(fixture('checkout.session.completed').data.object);
     const id = `cs_test_${randomBytes(12).toString('hex')}`;
     const amount = (price.unit_amount ?? 0) * lines[0].quantity;
+    const amountTax = tax ? Math.round(amount * MOCK_TAX_RATE) : 0;
     Object.assign(session, {
       id,
       created: now(),
       expires_at: now() + DAY,
       amount_subtotal: amount,
-      amount_total: amount,
+      amount_total: amount + amountTax,
+      automatic_tax: {
+        enabled: tax,
+        liability: null,
+        provider: null,
+        status: tax ? 'complete' : null,
+      },
+      billing_address_collection: params.billing_address_collection ?? null,
+      tax_id_collection: { enabled: flag(params.tax_id_collection?.enabled), required: 'never' },
+      total_details: { amount_discount: 0, amount_shipping: 0, amount_tax: amountTax },
       cancel_url: params.cancel_url ?? null,
       success_url: params.success_url,
       client_reference_id: params.client_reference_id ?? null,
-      customer: null,
+      customer: customer?.id ?? null,
       customer_email: params.customer_email ?? null,
       customer_details: null,
       invoice: null,
@@ -379,6 +680,7 @@ export async function startStripeMock(options = {}) {
       status: 'open',
       subscription: null,
       url: `${base}/checkout/${id}`,
+      _customer_update: update ? { ...update } : null,
       _line_items: lines,
       _subscription_metadata: params.subscription_data?.metadata ?? {},
     });
@@ -445,6 +747,38 @@ export async function startStripeMock(options = {}) {
       const sub = state.subscriptions.get(m[1]);
       if (sub) return json(res, 200, sub);
     }
+    if (req.method === 'POST' && path === '/v1/customers') {
+      const customer = {
+        id: mockId('cus'),
+        object: 'customer',
+        created: now(),
+        address: params.address ? { ...params.address } : null,
+        email: params.email ?? null,
+        livemode: false,
+        metadata: params.metadata ? { ...params.metadata } : {},
+        name: params.name ?? null,
+        balance: 0,
+        currency: null,
+      };
+      state.customers.set(customer.id, customer);
+      return json(res, 200, customer);
+    }
+    if (req.method === 'GET' && path === '/v1/invoices') {
+      return json(res, 200, listInvoices(params));
+    }
+    m = path.match(/^\/v1\/customers\/([^/]+)\/balance_transactions$/);
+    if (m && req.method === 'POST') {
+      const answer = idempotent(req, params, path, () => createBalanceTransaction(m[1], params));
+      return json(res, 200, answer);
+    }
+    if (m && req.method === 'GET') {
+      customerOf(m[1]);
+      return json(
+        res,
+        200,
+        listPage(state.balanceTransactions.get(m[1]) ?? [], params, path, 'balance transaction'),
+      );
+    }
     m = path.match(/^\/v1\/customers\/([^/]+)$/);
     if (m) {
       const customer = state.customers.get(m[1]);
@@ -485,12 +819,16 @@ export async function startStripeMock(options = {}) {
   function checkoutPage(session) {
     const line = session._line_items[0];
     const price = state.prices.get(line.price);
-    const total = ((price.unit_amount * line.quantity) / 100).toFixed(2);
+    const money = (minor) => (minor / 100).toFixed(2);
+    const code = esc(price.currency.toUpperCase());
+    const taxAmount = session.total_details?.amount_tax ?? 0;
+    const total = money(session.amount_total);
     return page(
       'Checkout',
       `<h1>Checkout</h1>
 <p>${esc(price.nickname ?? price.id)}: ${line.quantity} × ${(price.unit_amount / 100).toFixed(2)} ${esc(price.currency.toUpperCase())} per ${esc(price.recurring.interval)}</p>
-<p>Total today: <strong>${total} ${esc(price.currency.toUpperCase())}</strong></p>
+<p data-slot="tax">Tax (${session.automatic_tax?.enabled ? `${MOCK_TAX_RATE * 100}% VAT` : 'none'}): ${money(taxAmount)} ${code}</p>
+<p>Total today: <strong>${total} ${code}</strong></p>
 <p>${esc(session.customer_email ?? '')}</p>
 <div class="row">
   <form method="post" action="/checkout/${esc(session.id)}/pay"><button type="submit">Pay</button></form>
@@ -557,6 +895,10 @@ export async function startStripeMock(options = {}) {
       if (m[2] === 'invoice') return json(res, 200, await renew(m[1], input.outcome));
       return json(res, 200, await cancel(m[1]));
     }
+    if (path === '/mock/invoices') {
+      if (req.method !== 'POST') return json(res, 405, { error: { message: 'POST only' } });
+      return json(res, 200, plantInvoice(body ? JSON.parse(body) : {}));
+    }
     if (req.method === 'GET' && path === '/mock/events') return json(res, 200, state.events);
     if (req.method === 'GET' && path === '/health') return json(res, 200, { ok: true });
     return html(res, 404, page('Not found', '<h1>Not found</h1>'));
@@ -578,6 +920,7 @@ export async function startStripeMock(options = {}) {
         json(res, status, {
           error: {
             type: error.type ?? (status === 500 ? 'api_error' : 'invalid_request_error'),
+            ...(error.code ? { code: error.code } : {}),
             message: error.message,
             ...(error.param ? { param: error.param } : {}),
           },

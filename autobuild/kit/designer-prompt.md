@@ -1,6 +1,6 @@
 # Prompt for the designer of a part
 
-Start the designer as one background subagent on `fable` at `high`, with this prompt and the
+Start the designer as one background subagent on `opus` at `high` (owner, 8 December 2026), with this prompt and the
 blanks filled in from `autobuild/tracks.json`, `docs/plan/BUILD_ORDER.md` and the designs
 already written.
 
@@ -48,5 +48,25 @@ Notes from the chain session:
 6. Where you write a vendor detail from memory, the spec tells the step's builder to check the
    vendor's documentation if it can be reached, and otherwise to keep the stand-in and add the
    line to `docs/HUMAN_TODO.md`.
+
+7. Cut out, as tracks of their own, every piece of your part that needs nothing that is not
+   yet merged into main (today main holds the MVP and track T00): a package that stands alone,
+   a tool, a staff page, a check, a stand-in. Such a track starts today. Say for every track
+   exactly what it needs; never write a need that is only convenient.
+
+8. Existing code (owner, 8 December 2026). Where a piece is not specific to this product,
+   the spec names the npm package or the source to use if you know one, and says:
+   Before writing a piece that is not specific to this product (a parser, a protocol client, a
+   file format, a date or money routine, a connector to a public API, a UI widget), look for
+   existing code that already does it: first an installed npm package, then a maintained package
+   on the npm registry, then files on GitHub. Use it when its licence is MIT, Apache-2.0, BSD,
+   ISC, Unlicense or PostgreSQL (MPL-2.0 for development tools only), it is maintained, and it
+   fits the design. An installed package needs nothing more (`pnpm check:licences` covers it). A
+   copied file gets a row in `THIRD_PARTY.md`: file, source URL, commit, licence, changes made;
+   keep the source's copyright notice in the file. Never copy from n8n (its Sustainable Use
+   License is not allowed), nor from the projects `docs/SPEC.md` section 4 names, nor from any
+   AGPL, GPL, LGPL, SSPL, fair-code or business-source project; n8n's nodes may be read to learn
+   which API calls a connector needs, never copied. Write in the step report what was searched
+   and what was used.
 
 Return the summary the brief asks for (at most 15 lines).

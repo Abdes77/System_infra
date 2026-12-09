@@ -9,5 +9,17 @@
   "EXECUTE on platform_api.domain_check_record",
   "EXECUTE on platform_api.domain_deactivate",
   "EXECUTE on platform_api.domain_due",
-  "EXECUTE on platform_api.domain_list"
+  "EXECUTE on platform_api.domain_list",
+  "EXECUTE on platform_api.fx_rates_put",
+  "EXECUTE on platform_api.fx_rates_on",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.org_units",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.org_unit_closure",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.user_org_units",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.user_groups",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.user_group_members",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.record_index",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.record_index_fields",
+  "USAGE on schema jobs",
+  "INSERT on jobs.due",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.jobs_done"
 ]

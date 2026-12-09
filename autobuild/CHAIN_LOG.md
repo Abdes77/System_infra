@@ -2,6 +2,109 @@
 
 Newest first. Each entry is what was sent to the owner's conversation.
 
+## 8 December 2026, 16:10 UTC
+
+The account's weekly usage limit stopped every session from about 13:50 to 16:00 UTC; the
+tracks resume through their hourly check-ins. As the rule says after a second stop, at most
+nine tracks now run at once (was ten). The repository is public and GitHub's checks run again:
+a track is merged when its pull request's GitHub checks are green against the current main.
+If the build were paused now, main would also hold fast lists (T01B), the tenant list (T11B),
+the formula language (T07B), the workflow format (T08B), the print engine (T10P), the calendar
+block and form defaults (T10C) and the money package (T14P).
+
+## 8 December 2026, 11:30 UTC
+
+T11B (tenant list for thousands of tenants, two usage meters, isolation probe) and T01B (fast
+lists: list page 31.5 ms against 300 ms) are in main, merged by the owner's conversation on
+each track's own checks (GitHub's checks are off until the billing is fixed; the skipped
+checks are listed in autobuild/DEFERRED_CI.md).
+
+## 8 December 2026, 11:20 UTC
+
+The owner asked to stop the chain's clean-copy runs to save usage and to merge on each track's
+own checks. The runs are stopped. The lower merge rule could not be written: the chain
+session's safety check refused it, and a refused action is not retried. Until the owner fixes
+GitHub's billing, allows the clean-copy runs again, or puts the rule in place, no merge request
+is sent; finished tracks (T11B, T01B) wait, the running tracks keep building.
+
+## 8 December 2026, 11:15 UTC
+
+If the build were paused now, main would give: the MVP (CRM with the builder, sign-up and
+payment, isolation and permission checks), launch items of T01C (plan extras, tax at checkout,
+nightly copies to a second provider, rehearsed recovery), the checks of T00, GitHub cost repair,
+the formula language (T07B) and the workflow format (T08B, not yet usable on its own). Not yet:
+fast lists (T01B) and the tenant list (T11B), finished and waiting for their merge; the launch
+items of T01A (sign-in and tenancy), still building.
+
+## 8 December 2026, 11:05 UTC
+
+T08B is in main: the format in which workflows are written and checked (the base of the
+workflow editor and engine; nothing visible yet). T11B (pull request 9) and T01B (pull request
+8) are finished and not yet merged; each takes in the newest main before its check.
+
+## 8 December 2026, 10:25 UTC
+
+T07B is in main: the formula language behind formulas, computed fields, validation rules and
+conditional display (same answer in browser and server, 10,000 cases, 0 differences). Every
+part is now designed: 122 tracks, about 1,460 steps left. Next in line to merge: T01B (list
+page p95 31.5 ms against 300 ms), then T11B (tenant list, meters, isolation probe).
+
+## 8 December 2026, 07:15 UTC
+
+The account's five-hour usage limit stopped all work from about 06:05 to 06:30 UTC (ten
+tracks and four designers). The tracks resume through their hourly check-ins; the four
+designs (parts 16, 18, S7, S9) were restarted. Parts 8 to 15 and 19 to 21 and S6 are
+designed; 17 tracks are ready to start as places free. If the limit stops the build again,
+the number of tracks running at once is lowered by one.
+
+## 8 December 2026, 05:55 UTC
+
+T01C is in main: plan extras, tax at checkout, nightly copies of every database to a second
+provider, and a rehearsed recovery (a copy restored to working sign-in in 4.3 s). Not verified:
+the live Stripe and backup checks (no keys; docs/HUMAN_TODO.md). Parts 8 to 14 and 20 are
+designed on Opus; ten tracks are building and ten more are ready for the next free places;
+parts 15, 19, 21 and S6 are being designed.
+
+## 8 December 2026, 05:20 UTC
+
+The first tracks freed by the owner's "more builds at the same time" have started: T10P (the
+print engine that turns pages into PDFs) and T10C (a calendar block and default values in
+forms), both cut out of part 10 (reports, print and CRM depth), which is now designed as five
+tracks. Seven tracks are building; three designers (parts 8, 11, 12) and a fourth (part 14)
+are writing the next parts.
+
+## 8 December 2026, 05:10 UTC
+
+The repair track TCI is in main: GitHub now checks only pull requests and main, so the GitHub
+allowance is not used up by every push again. Nothing changes for people using the app. The
+owner decided the build goes on alone: the owner's conversation merges after the chain
+session's check on a clean copy. Up to ten tracks may now run; four designers (Opus) are
+writing parts 8, 10, 11 and 12. T01C (pull request #5) is being checked on a clean copy.
+
+## 8 December 2026, 04:45 UTC
+
+Repair track TCI is finished, pull request #6: GitHub will run its checks only on pull
+requests and on pushes to main, no longer on every push of every track, which is what used
+up the GitHub allowance. Everything passes on the track's own machine. Like #5 (T01C), it
+can only show green on GitHub once the owner has fixed the GitHub billing. Then: merge #6
+first, then #5.
+
+## 8 December 2026, 03:30 UTC
+
+GitHub stopped running the build's checks (since about 03:00 UTC): "recent account payments
+have failed or your spending limit needs to be increased". The owner must fix the payment or
+raise the Actions spending limit; until then no pull request can be green. Track T01C (plan
+extras, tax, nightly copies, recovery) is finished, pull request #5: everything passes on the
+track's own machine, restore to sign-in in 4.3 s; red on GitHub only for the billing reason.
+Not verified: live Stripe and live backup checks (no keys; docs/HUMAN_TODO.md).
+
+## 8 December 2026, 01:15 UTC
+
+Track T00 is in main (you merged pull request #4). Two tracks that were waiting for it have
+started: T01A (launch items: sign-in and tenancy) and T01B (launch items: record index and
+list speed). Six tracks are now running. From now on the chain session does not merge: it
+reports each ready pull request to your conversation, and you decide how it is merged.
+
 ## 8 December 2026, 01:10 UTC
 
 Track T00 (the checks every other track is measured with) is finished: 13 of 13 steps, all

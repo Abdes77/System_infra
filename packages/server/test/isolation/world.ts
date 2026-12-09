@@ -1,14 +1,22 @@
 // The world of the isolation suite: two tenants, A (the attacker's) and B (the target), built
 // the way the product builds them. Both share one record type with its fields and one role (same
 // ids, as two tenants on one template have) and each has a record type, a field, a page, a role,
-// records, an invitation, a subscription, a signup, a logo and a staff access row of its own. Every name, value and
-// address of B carries B's subdomain, so any answer that holds B's data shows it.
+// records, an invitation, a subscription, a signup, a logo, a staff access row, an org unit and a
+// group of its own. Every name, value and address of B carries B's subdomain, so any answer that
+// holds B's data shows it.
 import { FEATURE_KEYS } from '@erp/config';
 import { applyDraftOps, commitVersion, getDraft, listVersions, publish } from '@erp/config/server';
 import { commitChange, getTenantDb, platformApi, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import { setUserRoles } from '@erp/permissions/server';
+import {
+  listGroups,
+  listOrgUnits,
+  saveGroup,
+  saveOrgUnit,
+  setMembership,
+  setUserRoles,
+} from '@erp/permissions/server';
 import { storeFile } from '../../src/adapters/files.ts';
 import { seedTenant, signInAs, type TestApp, type TestSession } from '../../src/testing.ts';
 import type { TenantIds } from '../isolation-inputs/types.ts';
@@ -47,9 +55,9 @@ export interface World {
   shared: { sharedTypeId: string; nameFieldId: string; refFieldId: string; roleId: string };
 }
 
-/** The plan `isolation` with every tenant feature key (keys added later are added here too). */
+/** The plan `isolation` with every tenant feature key (keys added later are added here too), never `admin.core` or `staff`. */
 async function ensurePlan(): Promise<void> {
-  const features = FEATURE_KEYS.filter((key) => key !== 'admin.core');
+  const features = FEATURE_KEYS.filter((key) => key !== 'admin.core' && key !== 'staff');
   await withConn('migrator', 'platform', async (c) => {
     await c.query(
       'insert into platform.plans (key, name) values ($1, $1) on conflict (key) do nothing',
@@ -339,6 +347,19 @@ async function buildTenant(
     events: (result) => [{ topic: 'staff_access.started', payload: result }],
   });
 
+  // An org unit and a group of the tenant alone (the group's key is the same in every tenant),
+  // with the member in both.
+  const unit = await saveOrgUnit(db, actor, {
+    parentId: null,
+    kind: 'branch',
+    code: sentinel,
+    name: en(`${sentinel} unit`),
+  });
+  const group = await saveGroup(db, actor, { key: 'k1_group', name: en(`${sentinel} group`) });
+  await setMembership(db, actor, user(email('member')), [{ orgUnitId: unit.id, isPrimary: true }], {
+    groupIds: [group.id],
+  });
+
   const versions = await listVersions(db);
   const ids: TenantIds = {
     tenantId: seeded.tenantId,
@@ -369,6 +390,10 @@ async function buildTenant(
     draftRev: 0,
     latestVersion: 0,
     recordVersion: 0,
+    orgUnitId: unit.id,
+    orgUnitVersion: unit.version,
+    groupId: group.id,
+    groupVersion: group.version,
   };
   const tenant: Tenant = {
     ids,
@@ -397,6 +422,8 @@ async function buildTenant(
       ids.fileId,
       ids.staffAccessId,
       draftType.id,
+      ids.orgUnitId,
+      ids.groupId,
     ],
     draftTypeId: draftType.id,
   };
@@ -404,7 +431,10 @@ async function buildTenant(
   return { tenant, draftTypeId: draftType.id, dualId: user(plan.dualEmail) };
 }
 
-/** Reads the live values of a tenant again: draft rev, newest version, the record's version. */
+/**
+ * Reads the live values of a tenant again: draft rev, newest version, the versions of the
+ * record, the org unit and the group.
+ */
 export async function refresh(t: Tenant): Promise<void> {
   const draft = await getDraft(t.db);
   const versions = await listVersions(t.db);
@@ -420,6 +450,10 @@ export async function refresh(t: Tenant): Promise<void> {
     return rows;
   });
   t.ids.recordVersion = Number(row?.version ?? 1);
+  const unit = (await listOrgUnits(t.db)).find((u) => u.id === t.ids.orgUnitId);
+  const group = (await listGroups(t.db)).find((g) => g.id === t.ids.groupId);
+  t.ids.orgUnitVersion = unit?.version ?? 1;
+  t.ids.groupVersion = group?.version ?? 1;
 }
 
 /** Builds the world: A with one published version, B with three, both with an open draft. */

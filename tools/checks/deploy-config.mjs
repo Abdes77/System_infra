@@ -1,7 +1,8 @@
 // Verifies the hosting configuration (R54): apps/client/vercel.json and apps/admin/vercel.json
 // parse, name region fra1, rewrite every other path to index.html, keep index.html and the
 // service worker out of the cache, cache hashed assets as immutable, and send /api/* to the one
-// function; the client one has the cron entry. Fixtures pass a folder as the first argument.
+// function; each has exactly one cron entry, every minute on /api/internal/cron (the admin API's
+// drains queue `staff` while no staff worker is alive, docs/design/part-02.md section 2.7). Fixtures pass a folder as the first argument.
 import { existsSync } from 'node:fs';
 import { finish, read, repoRoot } from './lib.mjs';
 
@@ -52,9 +53,8 @@ for (const app of ['client', 'admin']) {
     errors.push(`${file}: hashed assets are not immutable`);
   const crons = Array.isArray(config.crons) ? config.crons : [];
   const hasCron = crons.some((c) => c.path === '/api/internal/cron' && c.schedule === '* * * * *');
-  if (app === 'client' && !hasCron)
-    errors.push(`${file} has no every-minute cron for /api/internal/cron`);
-  if (app === 'admin' && crons.length > 0) errors.push(`${file} must not have a cron entry`);
+  if (!hasCron) errors.push(`${file} has no every-minute cron for /api/internal/cron`);
+  if (crons.length > 1) errors.push(`${file} must have only the every-minute cron entry`);
 }
 
 finish('deploy-config', errors, 'both vercel.json files are complete');

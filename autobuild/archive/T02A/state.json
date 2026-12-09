@@ -1,0 +1,237 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-07T21:27:36Z",
+  "runner": "016VpDmmjxQ6JeqrQG57m2JP",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "T02AS01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-07T21:37:12Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
+    },
+    "T02AS02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-07T22:01:30Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T02AS03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-07T22:23:07Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T02AS04": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-07T23:02:29Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T02AS05": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-07T23:26:59Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T02AS06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-07T23:49:36Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T02AS07": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-08T00:25:03Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T02AS08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T00:56:24Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T02AS09": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm verify",
+        "if grep -q -e '--only' tools/accept/run.mjs; then pnpm test:e2e; else pnpm test:e2e e2e/*.spec.ts e2e/admin e2e/extras; fi"
+      ],
+      "done_at": "2026-12-08T02:15:20Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T02AS10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T02:36:50Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "T02AS11": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "if grep -q -e '--only' tools/accept/run.mjs; then pnpm test:e2e; else pnpm test:e2e e2e/*.spec.ts e2e/admin e2e/extras; fi"
+      ],
+      "done_at": "2026-12-08T04:57:27Z",
+      "model": "opus",
+      "effort": "xhigh",
+      "review": "applied"
+    },
+    "T02AS12": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T05:41:06Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T02AS13": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T07:33:26Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T02AS14": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T08:05:02Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T02AS15": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T08:35:27Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T02AS16": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T09:03:14Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T02AS17": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T09:43:38Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T02AS18": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T10:56:29Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T02AS19": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T11:28:38Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T02AS20": {
+      "status": "todo",
+      "attempts": 1,
+      "rescued": true
+    },
+    "T02AS21": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on T02AS20b, which was not built"
+    },
+    "T02AS20a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-08T12:36:04Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T02AS20b": {
+      "status": "blocked",
+      "attempts": 1,
+      "rescue_child": true,
+      "partial_work": "autobuild/failed/T02AS20b.patch",
+      "reason": "its builder reported BLOCKED again after a rescue. Form: the runner has no `--only` (`grep -c -e \"--only\" tools/accept/run.mjs` gives 0), so the commands were run themselves, in the brief's order. Logs are in `/home/user/System_infra/.tmp/acc/`. Postgres was started with `pg_ctlcluster 16 main start` (already running).",
+      "blocked_at": "2026-12-08T13:07:05Z"
+    }
+  },
+  "known": [
+    "T02AS01",
+    "T02AS02",
+    "T02AS03",
+    "T02AS04",
+    "T02AS05",
+    "T02AS06",
+    "T02AS07",
+    "T02AS08",
+    "T02AS09",
+    "T02AS10",
+    "T02AS11",
+    "T02AS12",
+    "T02AS13",
+    "T02AS14",
+    "T02AS15",
+    "T02AS16",
+    "T02AS17",
+    "T02AS18",
+    "T02AS19",
+    "T02AS20a",
+    "T02AS20b",
+    "T02AS21"
+  ],
+  "watchdog": "trig_01NNahKnhj5nek9mmXQ5MBBw",
+  "runner_started_at": "2026-12-07T21:27:41Z",
+  "last_failure": {
+    "id": "T02AS20b",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T02AS20b.md) says:\nForm: the runner has no `--only` (`grep -c -e \"--only\" tools/accept/run.mjs` gives 0), so the commands were run themselves, in the brief's order. Logs are in `/home/user/System_infra/.tmp/acc/`. Postgres was started with `pg_ctlcluster 16 main start` (already running).\n\n## Command table\n\n| Command | Exit | Seconds | Reading |\n|---|---|---|---|\n| `pnpm verify` | 0 | 254 | - |\n| `pnpm test:e2e e2e/*.spec.ts e2e/admin e2e/extras` | 0 | 563 | - |\n| `pnpm check:selftest` | 0 | 8 | - |\n| `pnpm kpi:k1` | 0 | 17 | K1 0 leaks, detail \"367 cases, 0 failed; tenant tables covered 10 of 10; tenant procedures covered 35 of 35; tenant jobs covered 1 of 1\" |\n| `pnpm kpi:k2` | 0 | 6 | K2 100 %, \"737 of 737 matrix cases pass, 0 fail\" |\n| `K4_STEP=T02AS20b pnpm kpi:k4` | 0 | 145 | K4 0 failed of 6365 requests; 0 jobs lost or run twice |\n| `KJ_STEP=T02AS20b pnpm kpi:jobs --gate` | 0 | 420 | KJ1 true (0 lost, 0 twice), KJ2 p95 1.38 s true, KJ3 p95 1.02 s true |\n| `node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K4` | 0 | 0 | \"autobuild/kpi.json ok\" |\n| `pnpm test:a11y` (first run) | 1 | 59 | 7 passed, 4 failed: `client.spec.ts` lines 49, 66, 86, 106 (the four client scans) |\n| `pnpm test:a11y` (",
+    "log": null,
+    "at": "2026-12-08T13:07:05Z"
+  },
+  "finished_at": "2026-12-08T13:07:11Z"
+}

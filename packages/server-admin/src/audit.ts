@@ -16,6 +16,8 @@ import { newId } from '@erp/db/id';
  */
 export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'staff.me',
+  'staffRoles.list',
+  'staffUsers.list',
   'tenants.list',
   'tenants.get',
   'tenants.plans',
@@ -30,6 +32,11 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'overrides.get',
   'audit.list',
   'usage.daily',
+  'credits.months',
+  'credits.month',
+  'credits.schedule',
+  'jobs.overview',
+  'jobs.failures',
 ]);
 
 /** True when the procedure (dotted path, `tenants.create`) changes something and is audited. */
@@ -39,7 +46,8 @@ export const changesSomething = (procedure: string): boolean =>
 export interface StaffAuditEntry {
   /** The row id, one per request: writing the same id twice leaves one row. */
   id: string;
-  staffId: string;
+  /** Null for work no staff member started (the monthly run of the service credits). */
+  staffId: string | null;
   /** The dotted procedure path, stored as `action`. */
   procedure: string;
   target: string | null;
@@ -50,9 +58,37 @@ export interface StaffAuditEntry {
   detail?: Record<string, unknown>;
 }
 
+/** What stands in an audit row for a character the database cannot store (U+FFFD). */
+const UNSTORABLE = '\uFFFD';
+/** Half a surrogate pair: a high half without its low half after it, or a low half on its own. */
+const HALF_PAIR = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+
+/**
+ * Text as a `text` column can hold it: a NUL character and half a surrogate pair become U+FFFD.
+ * PostgreSQL refuses the first, and the driver would silently rewrite the second.
+ */
+export function storableText(text: string): string {
+  return text.replace(HALF_PAIR, UNSTORABLE).replaceAll('\u0000', UNSTORABLE);
+}
+
+/**
+ * JSON text as `jsonb` can hold it. `jsonb` refuses the escapes `\u0000` and half a surrogate pair
+ * (`\ud800` to `\udfff`; `JSON.stringify` writes a whole pair as the character itself), and a
+ * refused row would leave a change that already committed without its audit row. Staff choose the
+ * input, also fields the contract does not know, and the cut of a long text can halve a pair, so
+ * every such escape, in a key or a value, becomes U+FFFD. The pattern reads each escape from its
+ * backslash, so the text `\\u0000` (an escaped backslash, then `u0000`) is kept.
+ */
+export function storableJson(json: string): string {
+  return json.replace(/\\(?:u(?:0000|[dD][89a-fA-F][0-9a-fA-F]{2})|[\s\S])/g, (found) =>
+    found.length === 6 ? UNSTORABLE : found,
+  );
+}
+
 /**
  * Writes one audit row on `conn` (default: the admin role's platform connection); a row with the
- * same id already there is kept and nothing is written.
+ * same id already there is kept and nothing is written. Whatever the input held, the row can be
+ * stored (`storableText`, `storableJson`): an input must never be able to stop its own audit row.
  */
 export async function staffAudit(entry: StaffAuditEntry, conn?: SqlRunner): Promise<void> {
   const db = conn ?? authDb('admin');
@@ -64,8 +100,10 @@ export async function staffAudit(entry: StaffAuditEntry, conn?: SqlRunner): Prom
       entry.id,
       entry.staffId,
       entry.procedure,
-      entry.target,
-      JSON.stringify({ input: entry.input, requestId: entry.requestId, ...entry.detail }),
+      entry.target === null ? null : storableText(entry.target),
+      storableJson(
+        JSON.stringify({ input: entry.input, requestId: entry.requestId, ...entry.detail }),
+      ),
     ],
   );
 }
@@ -105,7 +143,10 @@ export function summarizeInput(input: unknown): Record<string, unknown> | null {
   return out;
 }
 
-/** What a procedure acts on, from its input: `tenant:<id>`, `template:<id>`, `tenants:<a,b>`. */
+/**
+ * What a procedure acts on, from its input: `tenant:<id>`, `template:<id>`, `tenants:<a,b>`,
+ * `staff:<id>`.
+ */
 export function targetOf(input: unknown): string | null {
   if (input === null || typeof input !== 'object') return null;
   const i = input as Record<string, unknown>;
@@ -113,6 +154,7 @@ export function targetOf(input: unknown): string | null {
   if (typeof i.templateId === 'string') return `template:${i.templateId}`;
   if (Array.isArray(i.tenantIds)) return `tenants:${i.tenantIds.map(String).join(',')}`;
   if (typeof i.subdomain === 'string') return `subdomain:${i.subdomain}`;
+  if (typeof i.staffId === 'string') return `staff:${i.staffId}`;
   if (typeof i.key === 'string') return `key:${i.key}`;
   return null;
 }

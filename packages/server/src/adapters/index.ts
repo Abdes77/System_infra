@@ -1,4 +1,10 @@
-export { type EmailMessage, readFakeInbox, type StoredEmail, sendEmail } from './email.ts';
+export {
+  type EmailMessage,
+  readFakeInbox,
+  type SendEmailOptions,
+  type StoredEmail,
+  sendEmail,
+} from './email.ts';
 export {
   FILE_TYPES,
   MAX_FILE_BYTES,
@@ -7,6 +13,16 @@ export {
   type StoreFileInput,
   storeFile,
 } from './files.ts';
+export {
+  FX_DEFAULT_ECB_URL,
+  FX_DEFAULT_MAX_BYTES,
+  FX_DEFAULT_TIMEOUT_MS,
+  type FxAdapter,
+  type FxAdapterOptions,
+  type FxDay,
+  fxAdapter,
+  parseEcbXml,
+} from './fx.ts';
 export {
   addDomain,
   checkDomain,
@@ -32,4 +48,15 @@ export {
   type ModelTurn,
   setMockFixtures,
 } from './model.ts';
+export {
+  type FakePdf,
+  PdfRendererError,
+  type PdfRendererErrorCode,
+  type PdfRendererMode,
+  pdfRendererMode,
+  type RenderPdfInput,
+  type RenderPdfResult,
+  readFakePdfs,
+  renderPdf,
+} from './pdf.ts';
 export { scrubSecrets } from './scrub.ts';

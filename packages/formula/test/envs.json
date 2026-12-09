@@ -1,0 +1,698 @@
+{
+  "deal": {
+    "typeId": "0190a5e1-0000-7000-8000-000000000001",
+    "fields": {
+      "title": {
+        "id": "0190a5e2-0000-7000-8000-000000000101",
+        "type": "text",
+        "filterOps": ["eq", "ne", "in", "contains", "startsWith", "empty"]
+      },
+      "notes": {
+        "id": "0190a5e2-0000-7000-8000-000000000102",
+        "type": "text",
+        "filterOps": ["contains", "startsWith", "empty"]
+      },
+      "email": {
+        "id": "0190a5e2-0000-7000-8000-000000000103",
+        "type": "text",
+        "filterOps": ["eq", "ne", "in", "contains", "startsWith", "empty"]
+      },
+      "phone": {
+        "id": "0190a5e2-0000-7000-8000-000000000104",
+        "type": "text",
+        "filterOps": ["eq", "ne", "in", "contains", "startsWith", "empty"]
+      },
+      "website": {
+        "id": "0190a5e2-0000-7000-8000-000000000105",
+        "type": "text",
+        "filterOps": ["eq", "ne", "in", "contains", "startsWith", "empty"]
+      },
+      "quantity": {
+        "id": "0190a5e2-0000-7000-8000-000000000106",
+        "type": "number",
+        "filterOps": ["eq", "ne", "lt", "lte", "gt", "gte", "in", "empty"]
+      },
+      "discount": {
+        "id": "0190a5e2-0000-7000-8000-000000000107",
+        "type": "number",
+        "filterOps": ["eq", "ne", "lt", "lte", "gt", "gte", "in", "empty"]
+      },
+      "unit_price": {
+        "id": "0190a5e2-0000-7000-8000-000000000108",
+        "type": "money",
+        "filterOps": ["eq", "ne", "lt", "lte", "gt", "gte", "empty"]
+      },
+      "budget": {
+        "id": "0190a5e2-0000-7000-8000-000000000109",
+        "type": "money",
+        "filterOps": ["eq", "ne", "lt", "lte", "gt", "gte", "empty"]
+      },
+      "active": {
+        "id": "0190a5e2-0000-7000-8000-000000000110",
+        "type": "boolean",
+        "filterOps": ["eq", "ne", "empty"]
+      },
+      "close_date": {
+        "id": "0190a5e2-0000-7000-8000-000000000111",
+        "type": "date",
+        "filterOps": ["eq", "ne", "lt", "lte", "gt", "gte", "in", "empty"]
+      },
+      "due_date": {
+        "id": "0190a5e2-0000-7000-8000-000000000112",
+        "type": "date",
+        "filterOps": ["eq", "ne", "lt", "lte", "gt", "gte", "in", "empty"]
+      },
+      "starts_at": {
+        "id": "0190a5e2-0000-7000-8000-000000000113",
+        "type": "dateTime",
+        "filterOps": ["eq", "ne", "lt", "lte", "gt", "gte", "in", "empty"]
+      },
+      "ends_at": {
+        "id": "0190a5e2-0000-7000-8000-000000000114",
+        "type": "dateTime",
+        "filterOps": ["eq", "ne", "lt", "lte", "gt", "gte", "in", "empty"]
+      },
+      "stage": {
+        "id": "0190a5e2-0000-7000-8000-000000000115",
+        "type": {
+          "choice": "0190a5e2-0000-7000-8000-000000000115"
+        },
+        "options": [
+          {
+            "id": "open",
+            "labels": ["Open", "Ouvert"]
+          },
+          {
+            "id": "won",
+            "labels": ["Won", "Gagné"]
+          },
+          {
+            "id": "lost",
+            "labels": ["Lost", "Perdu"]
+          },
+          {
+            "id": "hold",
+            "labels": []
+          }
+        ],
+        "filterOps": ["eq", "ne", "in", "empty"]
+      },
+      "priority": {
+        "id": "0190a5e2-0000-7000-8000-000000000116",
+        "type": {
+          "choice": "0190a5e2-0000-7000-8000-000000000116"
+        },
+        "options": [
+          {
+            "id": "low",
+            "labels": ["Low", "Basse"]
+          },
+          {
+            "id": "normal",
+            "labels": ["Normal", "Normale"]
+          },
+          {
+            "id": "high",
+            "labels": ["High", "Haute"]
+          },
+          {
+            "id": "urgent",
+            "labels": ["Urgent", "Haute"]
+          }
+        ],
+        "filterOps": ["eq", "ne", "in", "empty"]
+      },
+      "tags": {
+        "id": "0190a5e2-0000-7000-8000-000000000117",
+        "type": {
+          "list": {
+            "choice": "0190a5e2-0000-7000-8000-000000000117"
+          }
+        },
+        "options": [
+          {
+            "id": "vip",
+            "labels": ["VIP"]
+          },
+          {
+            "id": "new",
+            "labels": ["New", "Nouveau"]
+          },
+          {
+            "id": "partner",
+            "labels": ["Partner", "Partenaire"]
+          }
+        ],
+        "filterOps": ["hasAny", "hasAll", "empty"]
+      },
+      "customer": {
+        "id": "0190a5e2-0000-7000-8000-000000000118",
+        "type": {
+          "record": "0190a5e1-0000-7000-8000-000000000002"
+        },
+        "target": "customer",
+        "filterOps": ["eq", "ne", "in", "empty"]
+      },
+      "assignee": {
+        "id": "0190a5e2-0000-7000-8000-000000000119",
+        "type": "user",
+        "filterOps": ["eq", "ne", "in", "empty"]
+      },
+      "partners": {
+        "id": "0190a5e2-0000-7000-8000-000000000120",
+        "type": {
+          "list": {
+            "record": "0190a5e1-0000-7000-8000-000000000002"
+          }
+        }
+      },
+      "contract": {
+        "id": "0190a5e2-0000-7000-8000-000000000121",
+        "type": "text",
+        "unusable": true
+      },
+      "line_total": {
+        "id": "0190a5e2-0000-7000-8000-000000000122",
+        "type": "money",
+        "filterOps": ["eq", "ne", "lt", "lte", "gt", "gte", "empty"],
+        "computed": "save"
+      },
+      "score": {
+        "id": "0190a5e2-0000-7000-8000-000000000123",
+        "type": "number",
+        "computed": "read"
+      },
+      "id": {
+        "id": "id",
+        "type": {
+          "record": "0190a5e1-0000-7000-8000-000000000001"
+        },
+        "filterOps": ["eq", "ne", "in", "empty"]
+      },
+      "owner": {
+        "id": "ownerId",
+        "type": "user",
+        "filterOps": ["eq", "ne", "in", "empty"]
+      },
+      "created_at": {
+        "id": "createdAt",
+        "type": "dateTime",
+        "filterOps": ["eq", "ne", "lt", "lte", "gt", "gte", "in", "empty"]
+      },
+      "created_by": {
+        "id": "createdBy",
+        "type": "user",
+        "filterOps": ["eq", "ne", "in", "empty"]
+      },
+      "updated_at": {
+        "id": "updatedAt",
+        "type": "dateTime",
+        "filterOps": ["eq", "ne", "lt", "lte", "gt", "gte", "in", "empty"]
+      },
+      "updated_by": {
+        "id": "updatedBy",
+        "type": "user",
+        "filterOps": ["eq", "ne", "in", "empty"]
+      }
+    },
+    "reverse": {
+      "task": {
+        "typeId": "0190a5e1-0000-7000-8000-000000000005",
+        "fieldId": "0190a5e2-0000-7000-8000-000000000507",
+        "env": "task"
+      },
+      "handover_by_from_deal": {
+        "typeId": "0190a5e1-0000-7000-8000-000000000006",
+        "fieldId": "0190a5e2-0000-7000-8000-000000000601",
+        "env": "handover"
+      },
+      "handover_by_to_deal": {
+        "typeId": "0190a5e1-0000-7000-8000-000000000006",
+        "fieldId": "0190a5e2-0000-7000-8000-000000000602",
+        "env": "handover"
+      }
+    },
+    "vars": {
+      "old": {
+        "record": "deal"
+      },
+      "threshold": "number",
+      "cutoff": "date"
+    }
+  },
+  "customer": {
+    "typeId": "0190a5e1-0000-7000-8000-000000000002",
+    "fields": {
+      "name": {
+        "id": "0190a5e2-0000-7000-8000-000000000201",
+        "type": "text",
+        "filterOps": ["eq", "ne", "in", "contains", "startsWith", "empty"]
+      },
+      "country": {
+        "id": "0190a5e2-0000-7000-8000-000000000202",
+        "type": "text",
+        "filterOps": ["eq", "ne", "in", "contains", "startsWith", "empty"]
+      },
+      "segment": {
+        "id": "0190a5e2-0000-7000-8000-000000000203",
+        "type": {
+          "choice": "0190a5e2-0000-7000-8000-000000000203"
+        },
+        "options": [
+          {
+            "id": "retail",
+            "labels": ["Retail", "Détail"]
+          },
+          {
+            "id": "wholesale",
+            "labels": ["Wholesale", "Gros"]
+          }
+        ],
+        "filterOps": ["eq", "ne", "in", "empty"]
+      },
+      "credit_limit": {
+        "id": "0190a5e2-0000-7000-8000-000000000204",
+        "type": "money",
+        "filterOps": ["eq", "ne", "lt", "lte", "gt", "gte", "empty"]
+      },
+      "vip": {
+        "id": "0190a5e2-0000-7000-8000-000000000205",
+        "type": "boolean",
+        "filterOps": ["eq", "ne", "empty"]
+      },
+      "region": {
+        "id": "0190a5e2-0000-7000-8000-000000000206",
+        "type": {
+          "record": "0190a5e1-0000-7000-8000-000000000003"
+        },
+        "target": "region",
+        "filterOps": ["eq", "ne", "in", "empty"]
+      },
+      "account_manager": {
+        "id": "0190a5e2-0000-7000-8000-000000000207",
+        "type": "user",
+        "filterOps": ["eq", "ne", "in", "empty"]
+      },
+      "logo": {
+        "id": "0190a5e2-0000-7000-8000-000000000208",
+        "type": "text",
+        "unusable": true
+      },
+      "id": {
+        "id": "id",
+        "type": {
+          "record": "0190a5e1-0000-7000-8000-000000000002"
+        },
+        "filterOps": ["eq", "ne", "in", "empty"]
+      },
+      "owner": {
+        "id": "ownerId",
+        "type": "user",
+        "filterOps": ["eq", "ne", "in", "empty"]
+      },
+      "created_at": {
+        "id": "createdAt",
+        "type": "dateTime",
+        "filterOps": ["eq", "ne", "lt", "lte", "gt", "gte", "in", "empty"]
+      },
+      "created_by": {
+        "id": "createdBy",
+        "type": "user",
+        "filterOps": ["eq", "ne", "in", "empty"]
+      },
+      "updated_at": {
+        "id": "updatedAt",
+        "type": "dateTime",
+        "filterOps": ["eq", "ne", "lt", "lte", "gt", "gte", "in", "empty"]
+      },
+      "updated_by": {
+        "id": "updatedBy",
+        "type": "user",
+        "filterOps": ["eq", "ne", "in", "empty"]
+      }
+    },
+    "reverse": {
+      "deal": {
+        "typeId": "0190a5e1-0000-7000-8000-000000000001",
+        "fieldId": "0190a5e2-0000-7000-8000-000000000118",
+        "env": "deal"
+      }
+    }
+  },
+  "region": {
+    "typeId": "0190a5e1-0000-7000-8000-000000000003",
+    "fields": {
+      "name": {
+        "id": "0190a5e2-0000-7000-8000-000000000301",
+        "type": "text",
+        "filterOps": ["eq", "ne", "in", "contains", "startsWith", "empty"]
+      },
+      "code": {
+        "id": "0190a5e2-0000-7000-8000-000000000302",
+        "type": "text",
+        "filterOps": ["eq", "ne", "in", "contains", "startsWith", "empty"]
+      },
+      "country": {
+        "id": "0190a5e2-0000-7000-8000-000000000303",
+        "type": {
+          "record": "0190a5e1-0000-7000-8000-000000000004"
+        },
+        "target": "country",
+        "filterOps": ["eq", "ne", "in", "empty"]
+      },
+      "id": {
+        "id": "id",
+        "type": {
+          "record": "0190a5e1-0000-7000-8000-000000000003"
+        },
+        "filterOps": ["eq", "ne", "in", "empty"]
+      },
+      "owner": {
+        "id": "ownerId",
+        "type": "user",
+        "filterOps": ["eq", "ne", "in", "empty"]
+      },
+      "created_at": {
+        "id": "createdAt",
+        "type": "dateTime",
+        "filterOps": ["eq", "ne", "lt", "lte", "gt", "gte", "in", "empty"]
+      },
+      "created_by": {
+        "id": "createdBy",
+        "type": "user",
+        "filterOps": ["eq", "ne", "in", "empty"]
+      },
+      "updated_at": {
+        "id": "updatedAt",
+        "type": "dateTime",
+        "filterOps": ["eq", "ne", "lt", "lte", "gt", "gte", "in", "empty"]
+      },
+      "updated_by": {
+        "id": "updatedBy",
+        "type": "user",
+        "filterOps": ["eq", "ne", "in", "empty"]
+      }
+    }
+  },
+  "country": {
+    "typeId": "0190a5e1-0000-7000-8000-000000000004",
+    "fields": {
+      "name": {
+        "id": "0190a5e2-0000-7000-8000-000000000401",
+        "type": "text",
+        "filterOps": ["eq", "ne", "in", "contains", "startsWith", "empty"]
+      },
+      "iso": {
+        "id": "0190a5e2-0000-7000-8000-000000000402",
+        "type": "text",
+        "filterOps": ["eq", "ne", "in", "contains", "startsWith", "empty"]
+      },
+      "id": {
+        "id": "id",
+        "type": {
+          "record": "0190a5e1-0000-7000-8000-000000000004"
+        },
+        "filterOps": ["eq", "ne", "in", "empty"]
+      },
+      "owner": {
+        "id": "ownerId",
+        "type": "user",
+        "filterOps": ["eq", "ne", "in", "empty"]
+      },
+      "created_at": {
+        "id": "createdAt",
+        "type": "dateTime",
+        "filterOps": ["eq", "ne", "lt", "lte", "gt", "gte", "in", "empty"]
+      },
+      "created_by": {
+        "id": "createdBy",
+        "type": "user",
+        "filterOps": ["eq", "ne", "in", "empty"]
+      },
+      "updated_at": {
+        "id": "updatedAt",
+        "type": "dateTime",
+        "filterOps": ["eq", "ne", "lt", "lte", "gt", "gte", "in", "empty"]
+      },
+      "updated_by": {
+        "id": "updatedBy",
+        "type": "user",
+        "filterOps": ["eq", "ne", "in", "empty"]
+      }
+    }
+  },
+  "task": {
+    "typeId": "0190a5e1-0000-7000-8000-000000000005",
+    "fields": {
+      "title": {
+        "id": "0190a5e2-0000-7000-8000-000000000501",
+        "type": "text",
+        "filterOps": ["eq", "ne", "in", "contains", "startsWith", "empty"]
+      },
+      "status": {
+        "id": "0190a5e2-0000-7000-8000-000000000502",
+        "type": {
+          "choice": "0190a5e2-0000-7000-8000-000000000502"
+        },
+        "options": [
+          {
+            "id": "open",
+            "labels": ["Open"]
+          },
+          {
+            "id": "done",
+            "labels": ["Done"]
+          }
+        ],
+        "filterOps": ["eq", "ne", "in", "empty"]
+      },
+      "hours": {
+        "id": "0190a5e2-0000-7000-8000-000000000503",
+        "type": "number",
+        "filterOps": ["eq", "ne", "lt", "lte", "gt", "gte", "in", "empty"]
+      },
+      "cost": {
+        "id": "0190a5e2-0000-7000-8000-000000000504",
+        "type": "money",
+        "filterOps": ["eq", "ne", "lt", "lte", "gt", "gte", "empty"]
+      },
+      "due": {
+        "id": "0190a5e2-0000-7000-8000-000000000505",
+        "type": "date",
+        "filterOps": ["eq", "ne", "lt", "lte", "gt", "gte", "in", "empty"]
+      },
+      "done": {
+        "id": "0190a5e2-0000-7000-8000-000000000506",
+        "type": "boolean",
+        "filterOps": ["eq", "ne", "empty"]
+      },
+      "deal": {
+        "id": "0190a5e2-0000-7000-8000-000000000507",
+        "type": {
+          "record": "0190a5e1-0000-7000-8000-000000000001"
+        },
+        "target": "deal",
+        "filterOps": ["eq", "ne", "in", "empty"]
+      },
+      "id": {
+        "id": "id",
+        "type": {
+          "record": "0190a5e1-0000-7000-8000-000000000005"
+        },
+        "filterOps": ["eq", "ne", "in", "empty"]
+      },
+      "owner": {
+        "id": "ownerId",
+        "type": "user",
+        "filterOps": ["eq", "ne", "in", "empty"]
+      },
+      "created_at": {
+        "id": "createdAt",
+        "type": "dateTime",
+        "filterOps": ["eq", "ne", "lt", "lte", "gt", "gte", "in", "empty"]
+      },
+      "created_by": {
+        "id": "createdBy",
+        "type": "user",
+        "filterOps": ["eq", "ne", "in", "empty"]
+      },
+      "updated_at": {
+        "id": "updatedAt",
+        "type": "dateTime",
+        "filterOps": ["eq", "ne", "lt", "lte", "gt", "gte", "in", "empty"]
+      },
+      "updated_by": {
+        "id": "updatedBy",
+        "type": "user",
+        "filterOps": ["eq", "ne", "in", "empty"]
+      }
+    }
+  },
+  "handover": {
+    "typeId": "0190a5e1-0000-7000-8000-000000000006",
+    "fields": {
+      "from_deal": {
+        "id": "0190a5e2-0000-7000-8000-000000000601",
+        "type": {
+          "record": "0190a5e1-0000-7000-8000-000000000001"
+        },
+        "target": "deal",
+        "filterOps": ["eq", "ne", "in", "empty"]
+      },
+      "to_deal": {
+        "id": "0190a5e2-0000-7000-8000-000000000602",
+        "type": {
+          "record": "0190a5e1-0000-7000-8000-000000000001"
+        },
+        "target": "deal",
+        "filterOps": ["eq", "ne", "in", "empty"]
+      },
+      "value": {
+        "id": "0190a5e2-0000-7000-8000-000000000603",
+        "type": "money",
+        "filterOps": ["eq", "ne", "lt", "lte", "gt", "gte", "empty"]
+      },
+      "id": {
+        "id": "id",
+        "type": {
+          "record": "0190a5e1-0000-7000-8000-000000000006"
+        },
+        "filterOps": ["eq", "ne", "in", "empty"]
+      },
+      "owner": {
+        "id": "ownerId",
+        "type": "user",
+        "filterOps": ["eq", "ne", "in", "empty"]
+      },
+      "created_at": {
+        "id": "createdAt",
+        "type": "dateTime",
+        "filterOps": ["eq", "ne", "lt", "lte", "gt", "gte", "in", "empty"]
+      },
+      "created_by": {
+        "id": "createdBy",
+        "type": "user",
+        "filterOps": ["eq", "ne", "in", "empty"]
+      },
+      "updated_at": {
+        "id": "updatedAt",
+        "type": "dateTime",
+        "filterOps": ["eq", "ne", "lt", "lte", "gt", "gte", "in", "empty"]
+      },
+      "updated_by": {
+        "id": "updatedBy",
+        "type": "user",
+        "filterOps": ["eq", "ne", "in", "empty"]
+      }
+    }
+  },
+  "contact": {
+    "typeId": "0190a5e1-0000-7000-8000-000000000007",
+    "fields": {
+      "title": {
+        "id": "0190a5e2-0000-7000-8000-000000000701",
+        "type": "text",
+        "filterOps": ["eq", "ne", "in", "contains", "startsWith", "empty"]
+      },
+      "email": {
+        "id": "0190a5e2-0000-7000-8000-000000000702",
+        "type": "text",
+        "filterOps": ["eq", "ne", "in", "contains", "startsWith", "empty"]
+      },
+      "id": {
+        "id": "id",
+        "type": {
+          "record": "0190a5e1-0000-7000-8000-000000000007"
+        },
+        "filterOps": ["eq", "ne", "in", "empty"]
+      },
+      "owner": {
+        "id": "ownerId",
+        "type": "user",
+        "filterOps": ["eq", "ne", "in", "empty"]
+      },
+      "created_at": {
+        "id": "createdAt",
+        "type": "dateTime",
+        "filterOps": ["eq", "ne", "lt", "lte", "gt", "gte", "in", "empty"]
+      },
+      "created_by": {
+        "id": "createdBy",
+        "type": "user",
+        "filterOps": ["eq", "ne", "in", "empty"]
+      },
+      "updated_at": {
+        "id": "updatedAt",
+        "type": "dateTime",
+        "filterOps": ["eq", "ne", "lt", "lte", "gt", "gte", "in", "empty"]
+      },
+      "updated_by": {
+        "id": "updatedBy",
+        "type": "user",
+        "filterOps": ["eq", "ne", "in", "empty"]
+      }
+    },
+    "reverse": {
+      "note": {
+        "typeId": "0190a5e1-0000-7000-8000-000000000008",
+        "fieldId": "0190a5e2-0000-7000-8000-000000000802",
+        "env": "note"
+      }
+    },
+    "vars": {
+      "title": "number",
+      "owner": "number",
+      "note": "text"
+    }
+  },
+  "note": {
+    "typeId": "0190a5e1-0000-7000-8000-000000000008",
+    "fields": {
+      "body": {
+        "id": "0190a5e2-0000-7000-8000-000000000801",
+        "type": "text",
+        "filterOps": ["eq", "ne", "in", "contains", "startsWith", "empty"]
+      },
+      "contact": {
+        "id": "0190a5e2-0000-7000-8000-000000000802",
+        "type": {
+          "record": "0190a5e1-0000-7000-8000-000000000007"
+        },
+        "target": "contact",
+        "filterOps": ["eq", "ne", "in", "empty"]
+      },
+      "id": {
+        "id": "id",
+        "type": {
+          "record": "0190a5e1-0000-7000-8000-000000000008"
+        },
+        "filterOps": ["eq", "ne", "in", "empty"]
+      },
+      "owner": {
+        "id": "ownerId",
+        "type": "user",
+        "filterOps": ["eq", "ne", "in", "empty"]
+      },
+      "created_at": {
+        "id": "createdAt",
+        "type": "dateTime",
+        "filterOps": ["eq", "ne", "lt", "lte", "gt", "gte", "in", "empty"]
+      },
+      "created_by": {
+        "id": "createdBy",
+        "type": "user",
+        "filterOps": ["eq", "ne", "in", "empty"]
+      },
+      "updated_at": {
+        "id": "updatedAt",
+        "type": "dateTime",
+        "filterOps": ["eq", "ne", "lt", "lte", "gt", "gte", "in", "empty"]
+      },
+      "updated_by": {
+        "id": "updatedBy",
+        "type": "user",
+        "filterOps": ["eq", "ne", "in", "empty"]
+      }
+    }
+  }
+}

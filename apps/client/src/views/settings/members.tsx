@@ -25,13 +25,17 @@ import {
 } from '@erp/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, lazy, Suspense, useState } from 'react';
 import { api, configQuery, errorCode, meQuery } from '../../api';
 import { NotFound } from '../not-found';
+import { orgDeps } from './org-deps';
 
 type Listing = Awaited<ReturnType<typeof api.members.list>>;
 type Member = Listing['members'][number];
 type Role = { id: string; name: LocalizedText };
+
+// The dialog "Units and groups" is its own chunk and only loaded for a workspace with `org.units`.
+const MemberOrg = lazy(() => import('./member-org'));
 
 const KEY = ['members'] as const;
 const membersQuery = () => ({ queryKey: KEY, queryFn: () => api.members.list() });
@@ -133,6 +137,7 @@ export function MembersPage() {
   const [editing, setEditing] = useState<Member | null>(null);
   const [editRoles, setEditRoles] = useState<string[]>([]);
   const [removing, setRemoving] = useState<Member | null>(null);
+  const [orgFor, setOrgFor] = useState<Member | null>(null);
 
   const invite = useChange(
     (v: { email: string; roleIds: string[] }) => api.members.invite(v),
@@ -327,6 +332,20 @@ export function MembersPage() {
                         >
                           {t('members.changeRoles')}
                         </Button>
+                        {me.data?.features.includes('org.units') ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            aria-label={t('memberOrg.openFor', { name: m.name || m.email })}
+                            onClick={() => {
+                              setNotice(null);
+                              setOrgFor(m);
+                            }}
+                          >
+                            {t('memberOrg.open')}
+                          </Button>
+                        ) : null}
                         {own ? null : (
                           <Button
                             type="button"
@@ -428,6 +447,18 @@ export function MembersPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {orgFor ? (
+        <Suspense fallback={null}>
+          <MemberOrg
+            deps={orgDeps}
+            key={orgFor.userId}
+            userId={orgFor.userId}
+            name={orgFor.name || orgFor.email}
+            onClose={() => setOrgFor(null)}
+          />
+        </Suspense>
+      ) : null}
 
       <Dialog open={removing !== null} onOpenChange={(open) => (open ? null : setRemoving(null))}>
         <DialogContent closeLabel={t('common:close')}>

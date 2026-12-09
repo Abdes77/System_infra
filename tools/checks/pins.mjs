@@ -50,6 +50,8 @@ const allowedMajor = {
   '@ai-sdk/anthropic': '4',
   // The PostgreSQL driver of packages/db (Unlicense; S007, docs/DECISIONS.md).
   postgres: '4',
+  // The job queue inside PostgreSQL (decision 016, T02AS01; MIT, needs Node 22.12).
+  'pg-boss': '12',
   '@react-pdf/renderer': '4',
   // Not named in SPEC section 4: companions of the stack, kept on the major their host needs.
   // Accessibility scan of `pnpm test:a11y` (S080); MPL-2.0, development only.
@@ -75,6 +77,19 @@ const allowedMajor = {
   'tw-animate-css': '1',
   // Draws the authenticator enrolment QR code of the admin app (S071; MIT, no dependencies).
   'qrcode-generator': '2',
+  // The zip of the spreadsheet writer of @erp/print (T10PS05; MIT, no dependencies).
+  fflate: '0.8',
+  // Reads the text and pages of rendered PDFs in the browser suite e2e/print (T10PS09; Apache-2.0, development only).
+  'pdfjs-dist': '6',
+  // Parser library of packages/formula, only its /parse entry imports it (T07B, design 2.12; Apache-2.0).
+  chevrotain: '13',
+  // Exact decimals of packages/formula (T07B, design 2.15; MIT).
+  'big.js': '7',
+  // Types of big.js, which ships none (T07B; MIT, development only).
+  '@types/big.js': '7',
+  // The s3 driver of the nightly copy, tools/backup/s3.mjs (T01CS09; Apache-2.0, development only).
+  '@aws-sdk/client-s3': '3',
+  '@aws-sdk/lib-storage': '3',
 };
 
 const errors = [];

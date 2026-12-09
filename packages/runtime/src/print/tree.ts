@@ -11,6 +11,7 @@ import {
   type PrintNode,
   type Scope,
 } from '@erp/blocks';
+import type { ResolvedRecordType } from '@erp/config';
 import { type Expr, evaluate } from '@erp/records/expr';
 
 export interface PrintWalk {
@@ -18,6 +19,8 @@ export interface PrintWalk {
   /** The tenant's feature keys; a block whose feature is missing is left out. */
   features: readonly string[];
   scope: Scope;
+  /** The record types the user sees; a block that types a range by its fields needs them. */
+  recordTypes?: readonly ResolvedRecordType[];
 }
 
 function shows(expr: Expr | undefined, scope: Scope): boolean {
@@ -55,7 +58,7 @@ export function printNeeds(root: BlockNode, walk: PrintWalk): DataNeed[] {
     const r = resolveNode(node, walk);
     if (r?.def.print && r.def.data) {
       try {
-        for (const need of r.def.data(r.settings, walk.scope)) {
+        for (const need of r.def.data(r.settings, walk.scope, walk.recordTypes)) {
           out.set(JSON.stringify(need), need);
         }
       } catch {

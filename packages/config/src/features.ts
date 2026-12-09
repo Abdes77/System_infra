@@ -51,6 +51,21 @@ export const FEATURES = [
     description:
       'Search across all record types from the app shell; shows only the records and fields a user may see; off unless granted',
   },
+  {
+    key: 'calendar.view',
+    description:
+      'Calendar block: records of up to three record types by a date field in a month, week or agenda view; off unless granted',
+  },
+  {
+    key: 'staff',
+    description:
+      "Tenant entitlement for the platform owner's own workspace; no plan has it, it is switched on by an override only",
+  },
+  {
+    key: 'org.units',
+    description:
+      'Org units (branches, departments, teams) and groups of members, with their settings pages; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

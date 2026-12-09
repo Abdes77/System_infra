@@ -9,6 +9,8 @@ import type {
   DbRole,
   DueDomain,
   FunnelEvent,
+  FxRateItem,
+  FxRateRow,
   Handoff,
   HandoffStaff,
   HandoffTicket,
@@ -26,7 +28,7 @@ import type {
   UsageItem,
 } from './contract.ts';
 import { PlatformApiError } from './contract.ts';
-import { currentDbRole } from './db-role.ts';
+import { assertNotDispatch, currentDbRole } from './db-role.ts';
 import { commandEnv, type Env, loadDbEnv } from './env.ts';
 
 const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
@@ -47,6 +49,7 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'HOSTNAME_TAKEN',
   'TOO_MANY_DOMAINS',
   'DOMAIN_NOT_FOUND',
+  'UNKNOWN_PROVIDER',
 ]);
 
 type Sql = ReturnType<typeof postgres>;
@@ -54,6 +57,7 @@ const pools = new Map<string, Sql>();
 
 /** One small pool per platform URL; the connections close themselves when idle. */
 function poolOf(role: DbRole, env?: Env): Sql {
+  assertNotDispatch(role, 'platform database');
   const { platformUrl } = loadDbEnv(role, commandEnv(undefined, env));
   let sql = pools.get(platformUrl);
   if (!sql) {
@@ -61,6 +65,38 @@ function poolOf(role: DbRole, env?: Env): Sql {
     pools.set(platformUrl, sql);
   }
   return sql;
+}
+
+/** How long `pingDb` waits for an answer, in milliseconds. */
+export const PING_LIMIT_MS = 5000;
+
+/**
+ * `select 1` on the pooled platform connection of `role`; it reads no table. It rejects when the
+ * database does not answer within `limitMs` (5 s), and the query is then cancelled, so a slow
+ * database cannot fill the pool with waiting pings.
+ */
+export async function pingDb(
+  role: DbRole = 'client',
+  env?: Env,
+  limitMs: number = PING_LIMIT_MS,
+): Promise<void> {
+  const query = poolOf(role, env).unsafe('select 1');
+  // Whatever happens to the query after the race is settled is not an unhandled rejection.
+  query.catch(() => {});
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      try {
+        query.cancel();
+      } catch {}
+      reject(new Error(`the database did not answer within ${limitMs} ms`));
+    }, limitMs);
+  });
+  try {
+    await Promise.race([query, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 const iso = (d: Date): string => d.toISOString();
@@ -126,6 +162,7 @@ const SIGNUP_ARGS = '$1::uuid, $2::text, $3::uuid, $4::text, $5::text, $6::text,
  * the process role is read at each call, so an object made before `setDbRole` follows it.
  */
 export function platformApi(role?: DbRole, env?: Env): PlatformApi {
+  if (role !== undefined) assertNotDispatch(role, 'platformApi');
   async function rows(text: string, params: unknown[] = []): Promise<Row[]> {
     try {
       const result = await poolOf(role ?? currentDbRole(), env).unsafe(text, params as never[]);
@@ -338,6 +375,27 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         (r): ListedDomain => ({ ...dueDomainOf(r), verifiedAt: r.verified_at as Date | null }),
       );
     },
+    async fx_rates_put(provider, batch: FxRateItem[]) {
+      const r = await first(
+        'select platform_api.fx_rates_put($1::text, $2::text::jsonb) as added',
+        [provider, jsonText(batch)],
+      );
+      return Number((r as Row).added);
+    },
+    async fx_rates_on(provider, day): Promise<FxRateRow[]> {
+      // The day as text, so it never becomes a JavaScript Date; rates stay strings end to end.
+      const result = await rows(
+        `select f.day::text as day, f.base, f.currency, f.rate
+           from platform_api.fx_rates_on($1::text, $2::date) f`,
+        [provider, day],
+      );
+      return result.map((r) => ({
+        day: r.day as string,
+        base: r.base as string,
+        currency: r.currency as string,
+        rate: r.rate as string,
+      }));
+    },
   };
 }
 
@@ -366,6 +424,7 @@ function sqlRunner(sql: Sql | postgres.TransactionSql): SqlRunner {
  * the client role holds only the verbs of docs/contracts/tenancy.md §1.3 there.
  */
 export function authDb(role?: DbRole, env?: Env): AuthDb {
+  if (role !== undefined) assertNotDispatch(role, 'authDb');
   const pick = (): Sql => poolOf(role ?? currentDbRole(), env);
   return {
     query: (text, params) => sqlRunner(pick()).query(text, params),

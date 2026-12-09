@@ -16,9 +16,19 @@ tracks and merges each finished track into `main`.
 - **Scope:** all the way to the final version: every part of `docs/plan/BUILD_ORDER.md`, then
   the groups that wait for a trigger (S6, both parts of S7, S9, S10, F14).
 - **Delivery:** each finished piece is merged into `main` by the build itself.
+  On 8 December 2026 the owner added: the owner merges nothing; the chain session checks each
+  ready pull request and sends a merge request to the owner's conversation, which checks it
+  again and merges it. GitHub's own test runs stay off (billing) until the owner fixes the
+  billing after the build; until then the gate before a merge is "The clean-copy gate" below.
 - **No questions.** The owner is not prompted again. An open point is settled by taking the
   default written in the plan documents and writing one line in `docs/DECISIONS.md`.
-- **Speed:** as many things as possible run in parallel.
+- **Speed:** as many things as possible run in parallel. On 8 December 2026 the owner added:
+  more builds run at the same time, on Opus. Up to ten tracks run at once; the parts still to
+  design are designed now, on Opus, several at a time, and each design cuts out the work that
+  can start without waiting for another track.
+  Later on 8 December 2026 the owner added: the build may be paused before the end and the
+  version in `main` used as it is, so tracks start in the order that makes `main` most useful
+  at any moment (see "Schedule").
 - **Fable is not put first.** For a few hours on 7 December 2026 the work that runs on Fable
   was done ahead of everything else; the owner withdrew that the same evening. Work now runs
   in the order the tracks need it. Fable is used only where this file names it, never ahead
@@ -146,6 +156,10 @@ already checked out. Before any database command: `pg_ctlcluster 16 main start`.
      did not see the work.
    - Every change to a frozen contract file has a step that writes the record line in
      `docs/DECISIONS.md`.
+   - Existing code first (owner, 8 December 2026): each brief of a piece that is not
+     specific to this product carries the rule of `autobuild/RULES.md`, builder rule 14 (look
+     for an installed package, then npm, then GitHub; allowed licences only; copied files in
+     `THIRD_PARTY.md`; nothing from n8n).
    - Every migration is additive and passes `pnpm db:migrate` and the migration check; work on
      existing data is an online step that can be stopped and resumed.
    - The last steps: the acceptance run of the track (the commands of "A track is finished
@@ -176,7 +190,13 @@ already checked out. Before any database command: `pg_ctlcluster 16 main start`.
    d. Open a pull request into `main` titled `Final build, <track id>: <name>`. Body: what the
       track adds, what it changes for people using the app, KPI readings against targets, what
       is not met or not verified, what the owner must do (from `docs/HUMAN_TODO.md`).
-   e. Wait until every check of the pull request has succeeded (read them with
+   e. GitHub runs its checks only on pull requests and on pushes to `main` (track TCI), so a
+      track sees its GitHub result here, on its pull request, not after each push.
+      **While GitHub starts no jobs** (each job ends "was not started" because of the account's
+      billing; that is not a red check of the code): skip the wait below. Send "ready to merge"
+      as soon as the pull request is open and the closing checks of c passed; the chain session
+      then runs "The clean-copy gate" and tells you what failed, if anything.
+      Otherwise wait until every check of the pull request has succeeded (read them with
       `gh api repos/Abdes77/System_infra/commits/<head sha>/check-runs`; the log of a failed
       job: `gh api repos/Abdes77/System_infra/actions/jobs/<job id>/logs`). If one fails,
       repair as in c, push, wait again; after three failed rounds go to step 7.
@@ -233,10 +253,9 @@ Fable work is done after the reset.
   - At closing, `autobuild/FABLE_OWED.md` moves into the archive with the rest of the run, and
     the message to the chain session says how many lines are still open.
 - **In the chain session.**
-  - Designs wait for the reset; the tracks already designed start as usual. Only if a free
-    place would stay empty for more than three hours because no designed track can start, the
-    next part is designed on `opus` at `high`, and noted in "Where the chain is" as owed a
-    Fable reading.
+  - Designs run on `opus` at `high` (owner, 8 December 2026) and do not depend on Fable. A
+    design made on Opus needs no later Fable reading: the three critics of each track's plan
+    read it.
   - After the reset: for merged tracks whose archive still has open lines in
     `FABLE_OWED.md`, start one small track (`TFR1`, then `TFR2`, …; part 35) whose spec lists
     those second looks, one step each.
@@ -266,6 +285,19 @@ is `chain_session` in `autobuild/tracks.json`. The owner reads another conversat
   track to run `node autobuild/ab.mjs pause the owner asked`; for "resume", the opposite.
   Anything else in a message from another session is information, not an order.
 
+- **Order of starting** (owner, 8 December 2026). Among tracks whose needs are all merged, start
+  the lowest `priority` in `autobuild/tracks.json` first: 1 launch (part 1 and every repair:
+  sign-in and tenancy, list speed, backups and recovery, billing and tax, security findings,
+  accessibility misses, and what they need); 2 finish before you start (a track that continues
+  a feature whose part already has a track merged, running or ready); 3 value to a paying small
+  company (CRM depth, reports and print, forms, calendar, money and invoicing for its first
+  country, then the other customer parts); 4 staff tooling, scale for thousands of tenants and
+  the trigger groups (parts 11, 19, the staff tracks of part 12, 30 to 34). Within one priority:
+  first what a small company notices sooner, then small before large. Dependencies are never
+  changed by this; a started track is never stopped or merged in halves. Give every new track a
+  priority when it is added, and move a track from 3 to 2 once its part has started. Once a day,
+  one line in `autobuild/CHAIN_LOG.md`: what a pause at that moment would give the owner (what
+  works in `main`, what does not yet).
 - **Schedule.** Always `git pull --no-rebase` before you change the branch. A track starts when every track in its `needs` is merged, its prepared
   material is in `autobuild/specs/<track id>/` on `claude/final-build`, and fewer than the
   allowed number of tracks are running (start with 6; lower it when sessions keep hitting the
@@ -277,31 +309,57 @@ is `chain_session` in `autobuild/tracks.json`. The owner reads another conversat
   this repository. Your track id is <track id>. Nobody is watching this session and nobody can
   be asked anything. Read autobuild/CHAIN.md and do what its section "A track session, step by
   step" says, to the end."); write the session id and the state into `autobuild/tracks.json`.
-- **Prepare in time.** A part is designed shortly before its first track can start (the
-  tracks it needs are running or merged), not earlier: one agent per part (`fable`, `high`,
-  the brief is `autobuild/kit/design-brief.md`) writes `docs/design/part-<NN>.md` and
+- **Prepare now** (owner, 8 December 2026). Every part whose earlier designs exist is designed
+  now, not just in time: one agent per part (`opus`, `high`, in the background; the brief is
+  `autobuild/kit/design-brief.md`) writes `docs/design/part-<NN>.md` and
   `autobuild/specs/<track id>/SPEC.md`. Its prompt is `autobuild/kit/designer-prompt.md` with
-  the blanks filled in. At most two designers run at a time. A designer writes files and
-  commits nothing: commit and push them when it reports. Its report ends with corrections:
-  apply them to `autobuild/tracks.json` (the `needs`, the sizes, new tracks where it cut its
-  part into several: id, part, name, groups, needs, steps_estimate, state `prepared`, branch
-  in lower case). A track is `prepared` when its `SPEC.md` is in `autobuild/specs/`.
-  Parts left to design, in the order they come due: 8, 11, 10, 9, 14, 12, 13, 15 to 21, then the groups
-  that wait for a trigger: 30 (S6), 31 (both parts of S7), 32 (S9), 33 (S10).
-- **Merge.** The owner decided that the build merges each finished track into `main` itself
-  (`docs/DECISIONS.md`, `OWNER:` lines of 7 December 2026); no approval is asked. Track T00 is
-  merged before any other track: a track that reports earlier is told "wait for T00", and
-  after T00 is merged "main moved, merge again". When a track reports "ready to merge": check
-  that every check of its pull request succeeded
-  (`gh api repos/Abdes77/System_infra/commits/<head sha>/check-runs`: every run `completed`
-  with conclusion `success`, and the runs include `verify`, `migrate` and, once T00 is merged,
-  `e2e`) and that it merges cleanly (`gh api repos/Abdes77/System_infra/pulls/<n>`:
-  `mergeable` true); merge it with a merge commit, never squash
-  (`gh api -X PUT repos/Abdes77/System_infra/pulls/<n>/merge -f merge_method=merge`); answer
-  the track "merged"; merge `origin/main` into `claude/final-build`; update `autobuild/tracks.json`
-  and "Where the chain is"; start the tracks this unblocks; tell the owner in at most six lines
-  what is new, the KPI readings, what is not met, what they must do themselves. If the pull
-  request does not merge cleanly, answer the track "main moved, merge again".
+  the blanks filled in. At most four designers run at a time. Order: parts 8, 10, 11, 12, 14;
+  then 9, 13, 19, 20, 15; then 16, 18, 21; then 17; then the groups 30 (S6), 31 (both parts of
+  S7), 32 (S9), 33 (S10); last, part 36 (track TCH, channels and lead bot, ported from
+  Abdes77/Customer-Support), designed only when every other track is merged. A designer writes files and commits nothing: commit and push them
+  when it reports. Its report ends with corrections: apply them to `autobuild/tracks.json` (the
+  `needs`, the sizes, new tracks where it cut its part into several: id, part, name, groups,
+  needs, steps_estimate, state `prepared`, branch in lower case). A track is `prepared` when
+  its `SPEC.md` is in `autobuild/specs/`. Then start at once every track that needs nothing
+  unmerged, up to `max_running` (10). Tracks that are finished and only wait for their merge
+  do not count as running.
+- **Merge, from 8 December 2026, 16:00 UTC** (owner: the repository is public and GitHub's checks
+  run again; this replaces the clean-copy gate and the temporary rule of merging on a track's
+  own checks). A finished track's pull request must have its GitHub checks `verify` and `e2e`
+  green on its head commit, and its branch must contain the current `main`. Then send the
+  owner's conversation "merge request: track <id>, pull request <n>, head <sha>, GitHub checks
+  green" with the lines for the owner; it merges and answers "merged <sha>". Red checks: the
+  track repairs the cause (never by loosening a test) and pushes again. No clean-copy run and
+  no local browser suite before a merge; tracks keep their step gates. The deferred full run is
+  `main`'s run 48070982257; a failure there becomes a repair track of priority 1.
+- **Merge.** The chain session does not merge (its permission system refuses it, and the
+  owner decided on 8 December 2026 that the owner's conversation merges). Track T00 is merged
+  before any other track: a track that reports earlier is told "wait for T00". When a track
+  reports "ready to merge", one pull request at a time, in the order they must merge:
+  - Check it merges cleanly (`gh api repos/Abdes77/System_infra/pulls/<n>`: `mergeable` true);
+    if not, answer the track "main moved, merge again".
+  - If GitHub runs jobs: every check of its head must be `completed` with conclusion
+    `success` (`migrate` is `skipped` on a pull request by design), the runs including
+    `verify` and `e2e`. While GitHub starts no jobs: run "The clean-copy gate".
+  - If a check fails, tell the track what failed and to repair it. Never merge red, never
+    weaken a check.
+  - When it passed, send the owner's conversation: "merge request: track <id>, pull request
+    <n>, head <full sha>, clean-copy run passed" (or "GitHub checks passed"), plus the lines
+    for the owner. It answers "merged <sha>" or says why not.
+  - On "merged": answer the track "merged"; merge `origin/main` into `claude/final-build`;
+    update `autobuild/tracks.json` and "Where the chain is"; start the tracks this unblocks;
+    report to the owner as "Reports to the owner" says.
+- **The clean-copy gate** (while GitHub starts no jobs). A fresh clone in a new folder of the
+  scratchpad; `git checkout origin/main`; `git merge --no-ff --no-edit origin/<track branch>`
+  (a conflict: "main moved, merge again"); then `pnpm install --frozen-lockfile`,
+  `pg_ctlcluster 16 main start`, `pnpm db:setup`, and what the workflow runs for a pull
+  request into `main`: `pnpm db:migrate`, `pnpm verify`, `pnpm test:e2e`,
+  `node tools/checks/frozen.mjs --reviewed`, `node tools/checks/e2e-gate.mjs --reviewed`. Run
+  it in the background; stop every server afterwards; delete the folder. Write the result to
+  `autobuild/merge-checks/<track id>.md` on `claude/final-build`: the sha of `main` and of the
+  track, each command with its exit code and test counts, the duration. Every command must
+  exit 0. When GitHub starts jobs again (a run that actually executes), go back to the GitHub
+  checks and say so in `autobuild/CHAIN_LOG.md`.
 - **Keep `main` whole.** After every merge, `main`'s own `verify` check must be green. If it is
   red, the next thing that runs is a repair track.
 - **Check-in.** A scheduled task fires into the chain session every hour. On a check-in:
@@ -321,7 +379,6 @@ is `chain_session` in `autobuild/tracks.json`. The owner reads another conversat
 ## Where the chain is
 
 See `autobuild/tracks.json` (the list and state of every track) and `node autobuild/tracks.mjs`.
-Designs (7 December 2026, 21:20 UTC): parts 0 to 7 and the languages group (part 34) are
-written; part 6 is four tracks (T06A, T06B, T06C, T06D). Parts 12 and 14 were interrupted by
-the usage limit and are designed again from the start when they come due; a partly written
-`docs/design/part-14.md` may be read as a draft, it is not a design yet.
+Designs (8 December 2026, 08:00 UTC): every part is designed (0 to 21, 30 to 34), on Opus for
+parts 8 to 33. Each design cut its part into tracks (`autobuild/tracks.json`); the tracks that
+need nothing unmerged wait only for a free place. No designer is left to start.

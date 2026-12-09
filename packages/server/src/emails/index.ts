@@ -16,6 +16,7 @@ import {
   staffAccessSubject,
 } from './staff-access.tsx';
 
+export { serviceCreditText } from './service-credit.tsx';
 export { emailText } from './text.ts';
 export type {
   DomainNoticeEmailProps,

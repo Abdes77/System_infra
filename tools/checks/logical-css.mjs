@@ -43,11 +43,18 @@ const files = sourceFiles(root, {
 for (const rel of files) {
   const text = read(root, rel);
   const isStyleFile = /\.(css|scss|html)$/.test(rel);
-  const rules = [...classRules, ...(isStyleFile ? cssProps : jsProps)];
+  // @erp/print writes CSS for printed pages inside TypeScript strings: its sources are held to
+  // the CSS-property rules too (the style-file rules and the JS ones both apply).
+  const isPrintCss = rel.startsWith('packages/print/src/');
+  const rules = [
+    ...classRules,
+    ...(isStyleFile || isPrintCss ? cssProps : []),
+    ...(isStyleFile ? [] : jsProps),
+  ];
   for (const r of rules) {
     for (const m of text.matchAll(r.re)) errors.push(`${rel}:${lineOf(text, m.index)}: ${r.name}`);
   }
-  if (!isStyleFile) {
+  if (!isStyleFile && !isPrintCss) {
     for (const m of text.matchAll(styleLine)) {
       const lineStart = text.lastIndexOf('\n', m.index) + 1;
       const line = text.slice(lineStart, text.indexOf('\n', m.index) + 1 || text.length);

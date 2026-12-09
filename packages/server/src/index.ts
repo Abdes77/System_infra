@@ -1,3 +1,5 @@
+import type { stripeClient } from './billing/index.ts';
+
 export { type AppDeps, createApp } from './app.ts';
 export {
   DEFAULT_GRACE_DAYS,
@@ -7,6 +9,7 @@ export {
   type StageInput,
   stageOf,
 } from './billing/grace.ts';
+export { createStripeClient, customerOfTenant, stripeClient } from './billing/index.ts';
 export {
   appDomain,
   domainSettingsProblem,
@@ -14,6 +17,7 @@ export {
   TENANT_DOMAIN_INVALID,
   tenantDomain,
 } from './domain.ts';
+export { JOB_MESSAGE_WITHHELD, registerServerJobs, withholdJobMessage } from './jobs/index.ts';
 export type {
   AppEnv,
   HostInfo,
@@ -31,5 +35,15 @@ export {
   type ProvisionRefusal,
   provision,
 } from './provision.ts';
+export {
+  type CronDrain,
+  type CronDrainSummary,
+  DRAIN_BUDGET_MS,
+  givenSecret,
+  secretMatches,
+} from './routes/cron.ts';
 export type { RouteModule } from './routes/index.ts';
 export { routes } from './routes/index.ts';
+
+/** The Stripe client of the product (`@erp/server-admin` uses this type: it has no `stripe` dependency). */
+export type StripeClient = ReturnType<typeof stripeClient>;

@@ -1,26 +1,32 @@
-// Fails when one of the sixteen fixed folders is missing or an extra app or package exists.
+// Fails when one of the fixed folders is missing or an extra app or package exists.
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = process.argv[2] ?? join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const expected = {
-  apps: ['client', 'admin'],
+  apps: ['client', 'admin', 'worker'],
   packages: [
     'ui',
     'i18n',
     'db',
+    'jobs',
     'records',
     'permissions',
     'config',
+    'workflow',
     'blocks',
     'blocks-staff',
     'runtime',
     'builder',
+    'print',
     'api-contract',
     'api-contract-admin',
     'server',
     'server-admin',
+    'formula',
+    'money',
+    'tax',
   ],
 };
 
@@ -42,4 +48,4 @@ if (errors.length) {
   console.error(`layout check failed:\n${errors.map((e) => `  ${e}`).join('\n')}`);
   process.exit(1);
 }
-console.log('layout ok: 2 apps, 14 packages');
+console.log(`layout ok: ${expected.apps.length} apps, ${expected.packages.length} packages`);

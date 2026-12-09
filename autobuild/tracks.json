@@ -2,8 +2,21 @@
  "about": "The tracks of the unattended build (autobuild/CHAIN.md). 'part' is the part of docs/plan/BUILD_ORDER.md (30 and up: groups that wait for a trigger) and also the block of migration numbers. 'needs' lists the tracks that must be merged first; the design of a part may correct it. States: waiting, prepared (its spec is in autobuild/specs/<id>/), running, ready (pull request open and green), merged.",
  "chain_session": "session_016VpDmofqeEMTHahKnhzyj4",
  "owner_session": "session_016VpDmoj9LKrAA4t9znidnm",
- "max_running": 6,
+ "max_running": 9,
  "tracks": [
+  {
+   "id": "TCI",
+   "part": 0,
+   "name": "GitHub checks on pull requests and main only",
+   "groups": "repair: CI cost (owner's conversation, 8 December 2026)",
+   "needs": [],
+   "steps_estimate": 3,
+   "state": "merged",
+   "branch": "claude/final-build-tci",
+   "session": "session_016VpDmoLHQcFNdrHPA3aRHz",
+   "pr": 6,
+   "priority": 1
+  },
   {
    "id": "T00",
    "part": 0,
@@ -14,7 +27,8 @@
    "state": "merged",
    "branch": "claude/final-build-t00",
    "session": "session_016VpDmnpaytmWTaCv9btUtN",
-   "pr": 4
+   "pr": 4,
+   "priority": 1
   },
   {
    "id": "T01A",
@@ -25,10 +39,11 @@
     "T00"
    ],
    "steps_estimate": 17,
-   "state": "prepared",
+   "state": "running",
    "branch": "claude/final-build-t01a",
-   "session": null,
-   "pr": null
+   "session": "session_016VpDmo1Y3kTKAGCpJynDpz",
+   "pr": null,
+   "priority": 1
   },
   {
    "id": "T01B",
@@ -39,10 +54,11 @@
     "T00"
    ],
    "steps_estimate": 7,
-   "state": "prepared",
+   "state": "merged",
    "branch": "claude/final-build-t01b",
-   "session": null,
-   "pr": null
+   "session": "session_016VpDmp3MxjSUAjy2HZUv2g",
+   "pr": 8,
+   "priority": 1
   },
   {
    "id": "T01C",
@@ -51,10 +67,11 @@
    "groups": "docs/HUMAN_TODO.md items 1.5, 1.7, 1.10, 1.11, 1.13 (uptime from outside)",
    "needs": [],
    "steps_estimate": 8,
-   "state": "running",
+   "state": "merged",
    "branch": "claude/final-build-t01c",
    "session": "session_016VpDmkHWPj5cc48GyDobLS",
-   "pr": null
+   "pr": 5,
+   "priority": 1
   },
   {
    "id": "T02A",
@@ -63,10 +80,11 @@
    "groups": "S2",
    "needs": [],
    "steps_estimate": 16,
-   "state": "running",
+   "state": "ready",
    "branch": "claude/final-build-t02a",
    "session": "session_016VpDmmjxQ6JeqrQG57m2JP",
-   "pr": null
+   "pr": 16,
+   "priority": 2
   },
   {
    "id": "T02B",
@@ -81,7 +99,8 @@
    "state": "prepared",
    "branch": "claude/final-build-t02b",
    "session": null,
-   "pr": null
+   "pr": null,
+   "priority": 2
   },
   {
    "id": "T03",
@@ -95,7 +114,8 @@
    "state": "prepared",
    "branch": "claude/final-build-t03",
    "session": null,
-   "pr": null
+   "pr": null,
+   "priority": 3
   },
   {
    "id": "T04",
@@ -107,7 +127,8 @@
    "state": "running",
    "branch": "claude/final-build-t04",
    "session": "session_016VpDmo4riS2nRANdAcTBcB",
-   "pr": null
+   "pr": null,
+   "priority": 2
   },
   {
    "id": "T05",
@@ -121,7 +142,8 @@
    "state": "prepared",
    "branch": "claude/final-build-t05",
    "session": null,
-   "pr": null
+   "pr": null,
+   "priority": 3
   },
   {
    "id": "T06A",
@@ -136,7 +158,8 @@
    "state": "prepared",
    "branch": "claude/final-build-t06a",
    "session": null,
-   "pr": null
+   "pr": null,
+   "priority": 3
   },
   {
    "id": "T06B",
@@ -152,7 +175,8 @@
    "state": "prepared",
    "branch": "claude/final-build-t06b",
    "session": null,
-   "pr": null
+   "pr": null,
+   "priority": 3
   },
   {
    "id": "T06C",
@@ -167,7 +191,8 @@
    "state": "prepared",
    "branch": "claude/final-build-t06c",
    "session": null,
-   "pr": null
+   "pr": null,
+   "priority": 3
   },
   {
    "id": "T06D",
@@ -182,7 +207,8 @@
    "state": "prepared",
    "branch": "claude/final-build-t06d",
    "session": null,
-   "pr": null
+   "pr": null,
+   "priority": 3
   },
   {
    "id": "T07A",
@@ -196,7 +222,8 @@
    "state": "prepared",
    "branch": "claude/final-build-t07a",
    "session": null,
-   "pr": null
+   "pr": null,
+   "priority": 2
   },
   {
    "id": "T07B",
@@ -205,10 +232,11 @@
    "groups": "F4: the formula language as a package of its own, and its record adapter",
    "needs": [],
    "steps_estimate": 14,
-   "state": "running",
+   "state": "merged",
    "branch": "claude/final-build-t07b",
    "session": "session_016VpDmoRrHNvCxSyTS3Zmef",
-   "pr": null
+   "pr": 7,
+   "priority": 1
   },
   {
    "id": "T07C",
@@ -223,7 +251,8 @@
    "state": "prepared",
    "branch": "claude/final-build-t07c",
    "session": null,
-   "pr": null
+   "pr": null,
+   "priority": 2
   },
   {
    "id": "T07D",
@@ -241,321 +270,1616 @@
    "state": "prepared",
    "branch": "claude/final-build-t07d",
    "session": null,
-   "pr": null
+   "pr": null,
+   "priority": 2
   },
   {
-   "id": "T08",
+   "id": "T08A",
    "part": 8,
-   "name": "Workflows, the gate for outgoing calls, connectors",
-   "groups": "F5 with the connector registry of F8",
+   "name": "Gate for outgoing calls and connectors",
+   "groups": "F5, F8 connector registry",
+   "needs": [],
+   "steps_estimate": 15,
+   "state": "running",
+   "branch": "claude/final-build-t08a",
+   "session": "session_016VpDmnGB5xtZ8zUvsap7un",
+   "pr": null,
+   "priority": 2
+  },
+  {
+   "id": "T08B",
+   "part": 8,
+   "name": "Workflow format",
+   "groups": "F5, F8 connector registry",
+   "needs": [],
+   "steps_estimate": 8,
+   "state": "merged",
+   "branch": "claude/final-build-t08b",
+   "session": "session_016VpDmpSevVqP8RKqhiP91h",
+   "pr": 10,
+   "priority": 1
+  },
+  {
+   "id": "T08C",
+   "part": 8,
+   "name": "Workflows in the configuration",
+   "groups": "F5, F8 connector registry",
    "needs": [
-    "T07A",
-    "T07B"
+    "T04",
+    "T07B",
+    "T08B"
    ],
-   "steps_estimate": 22,
-   "state": "waiting",
-   "branch": "claude/final-build-t08",
+   "steps_estimate": 9,
+   "state": "prepared",
+   "branch": "claude/final-build-t08c",
    "session": null,
-   "pr": null
+   "pr": null,
+   "priority": 2
+  },
+  {
+   "id": "T08D",
+   "part": 8,
+   "name": "Workflow editor",
+   "groups": "F5, F8 connector registry",
+   "needs": [
+    "T08C",
+    "T08A",
+    "T07A"
+   ],
+   "steps_estimate": 11,
+   "state": "prepared",
+   "branch": "claude/final-build-t08d",
+   "session": null,
+   "pr": null,
+   "priority": 2
+  },
+  {
+   "id": "T08E",
+   "part": 8,
+   "name": "Workflow engine",
+   "groups": "F5, F8 connector registry",
+   "needs": [
+    "T02A",
+    "T03",
+    "T07A",
+    "T08A",
+    "T08C",
+    "T08D"
+   ],
+   "steps_estimate": 20,
+   "state": "prepared",
+   "branch": "claude/final-build-t08e",
+   "session": null,
+   "pr": null,
+   "priority": 2
+  },
+  {
+   "id": "T09D",
+   "part": 9,
+   "name": "API reference and versioning",
+   "groups": "F6",
+   "needs": [],
+   "steps_estimate": 6,
+   "state": "prepared",
+   "branch": "claude/final-build-t09d",
+   "session": null,
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T09C",
+   "part": 9,
+   "name": "Email from the tenant's domain",
+   "groups": "F15",
+   "needs": [],
+   "steps_estimate": 15,
+   "state": "running",
+   "branch": "claude/final-build-t09c",
+   "session": "session_016VpDmojoXGBGzkT5c6jvvU",
+   "pr": null,
+   "priority": 3
   },
   {
    "id": "T09A",
    "part": 9,
-   "name": "Public API, webhooks, email from the tenant's domain",
-   "groups": "F6, F15",
+   "name": "API keys and the public API",
+   "groups": "F6",
    "needs": [
     "T02A",
-    "T06C"
+    "T05",
+    "T06C",
+    "T08C",
+    "T09D"
    ],
-   "steps_estimate": 10,
-   "state": "waiting",
+   "steps_estimate": 13,
+   "state": "prepared",
    "branch": "claude/final-build-t09a",
    "session": null,
-   "pr": null
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T09E",
+   "part": 9,
+   "name": "Outgoing webhooks",
+   "groups": "F6",
+   "needs": [
+    "T02A",
+    "T05",
+    "T06C",
+    "T08A",
+    "T08C"
+   ],
+   "steps_estimate": 10,
+   "state": "prepared",
+   "branch": "claude/final-build-t09e",
+   "session": null,
+   "pr": null,
+   "priority": 3
   },
   {
    "id": "T09B",
    "part": 9,
-   "name": "Query builder and scheduled imports",
-   "groups": "the rest of F8",
+   "name": "Saved views and the query builder",
+   "groups": "F8",
    "needs": [
-    "T08"
-   ],
-   "steps_estimate": 5,
-   "state": "waiting",
-   "branch": "claude/final-build-t09b",
-   "session": null,
-   "pr": null
-  },
-  {
-   "id": "T10",
-   "part": 10,
-   "name": "Reports, print and CRM depth",
-   "groups": "F7, M1",
-   "needs": [
-    "T02A",
-    "T07A",
-    "T07B",
-    "T07C"
-   ],
-   "steps_estimate": 17,
-   "state": "waiting",
-   "branch": "claude/final-build-t10",
-   "session": null,
-   "pr": null
-  },
-  {
-   "id": "T11",
-   "part": 11,
-   "name": "Running hundreds of tenants",
-   "groups": "S5, S8",
-   "needs": [
-    "T02A",
-    "T03"
-   ],
-   "steps_estimate": 10,
-   "state": "waiting",
-   "branch": "claude/final-build-t11",
-   "session": null,
-   "pr": null
-  },
-  {
-   "id": "T12",
-   "part": 12,
-   "name": "Large customers",
-   "groups": "F10, F12",
-   "needs": [
-    "T03",
-    "T05",
     "T04"
    ],
-   "steps_estimate": 21,
-   "state": "waiting",
-   "branch": "claude/final-build-t12",
+   "steps_estimate": 9,
+   "state": "prepared",
+   "branch": "claude/final-build-t09b",
    "session": null,
-   "pr": null
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T09F",
+   "part": 9,
+   "name": "Data sources and scheduled imports",
+   "groups": "F8",
+   "needs": [
+    "T02A",
+    "T04",
+    "T06C",
+    "T08A",
+    "T08B"
+   ],
+   "steps_estimate": 14,
+   "state": "prepared",
+   "branch": "claude/final-build-t09f",
+   "session": null,
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T10P",
+   "part": 10,
+   "name": "Print engine and renderer",
+   "groups": "F7",
+   "needs": [],
+   "steps_estimate": 11,
+   "state": "merged",
+   "branch": "claude/final-build-t10p",
+   "session": "session_016VpDmjh8vd6wnTLqAEjYZf",
+   "pr": 12,
+   "priority": 2
+  },
+  {
+   "id": "T10A",
+   "part": 10,
+   "name": "Print templates and server PDFs",
+   "groups": "F7",
+   "needs": [
+    "T10P",
+    "T02A",
+    "T03",
+    "T04",
+    "T07A",
+    "T07B"
+   ],
+   "steps_estimate": 19,
+   "state": "prepared",
+   "branch": "claude/final-build-t10a",
+   "session": null,
+   "pr": null,
+   "priority": 2
+  },
+  {
+   "id": "T10B",
+   "part": 10,
+   "name": "Report pages and exports",
+   "groups": "F7",
+   "needs": [
+    "T10A",
+    "T02B"
+   ],
+   "steps_estimate": 15,
+   "state": "prepared",
+   "branch": "claude/final-build-t10b",
+   "session": null,
+   "pr": null,
+   "priority": 2
+  },
+  {
+   "id": "T10C",
+   "part": 10,
+   "name": "Calendar block and form defaults",
+   "groups": "M1",
+   "needs": [],
+   "steps_estimate": 8,
+   "state": "merged",
+   "branch": "claude/final-build-t10c",
+   "session": "session_016VpDmmNZHBT3nXKzv2hjs1",
+   "pr": 14,
+   "priority": 2
+  },
+  {
+   "id": "T10D",
+   "part": 10,
+   "name": "CRM depth",
+   "groups": "M1",
+   "needs": [
+    "T10A",
+    "T10C",
+    "T07C",
+    "T07D"
+   ],
+   "steps_estimate": 12,
+   "state": "prepared",
+   "branch": "claude/final-build-t10d",
+   "session": null,
+   "pr": null,
+   "priority": 2
+  },
+  {
+   "id": "T11A",
+   "part": 11,
+   "name": "Dated audit log and outbox",
+   "groups": "S5",
+   "needs": [
+    "T02A"
+   ],
+   "steps_estimate": 10,
+   "state": "prepared",
+   "branch": "claude/final-build-t11a",
+   "session": null,
+   "pr": null,
+   "priority": 4
+  },
+  {
+   "id": "T11B",
+   "part": 11,
+   "name": "Tenant list, meters, isolation probe",
+   "groups": "S8",
+   "needs": [],
+   "steps_estimate": 6,
+   "state": "merged",
+   "branch": "claude/final-build-t11b",
+   "session": "session_016VpDmkYL7m4QPmftzNjaGy",
+   "pr": 9,
+   "priority": 4
+  },
+  {
+   "id": "T11C",
+   "part": 11,
+   "name": "Service credits",
+   "groups": "S8",
+   "needs": [],
+   "steps_estimate": 6,
+   "state": "merged",
+   "branch": "claude/final-build-t11c",
+   "session": "session_016VpDmngGR5RW5Vuf2tC3Kv",
+   "pr": 15,
+   "priority": 4
+  },
+  {
+   "id": "T11D",
+   "part": 11,
+   "name": "Health, alerts, hourly isolation check",
+   "groups": "S8",
+   "needs": [
+    "T02A",
+    "T11B",
+    "T11C"
+   ],
+   "steps_estimate": 9,
+   "state": "prepared",
+   "branch": "claude/final-build-t11d",
+   "session": null,
+   "pr": null,
+   "priority": 4
+  },
+  {
+   "id": "T11E",
+   "part": 11,
+   "name": "Rollouts in waves and change sets",
+   "groups": "S8",
+   "needs": [
+    "T11D"
+   ],
+   "steps_estimate": 9,
+   "state": "prepared",
+   "branch": "claude/final-build-t11e",
+   "session": null,
+   "pr": null,
+   "priority": 4
+  },
+  {
+   "id": "T11F",
+   "part": 11,
+   "name": "Deletion, export, archive, retention",
+   "groups": "S5",
+   "needs": [
+    "T03",
+    "T11A",
+    "T11D"
+   ],
+   "steps_estimate": 15,
+   "state": "prepared",
+   "branch": "claude/final-build-t11f",
+   "session": null,
+   "pr": null,
+   "priority": 4
+  },
+  {
+   "id": "T12A",
+   "part": 12,
+   "name": "Staff roles as data",
+   "groups": "F12",
+   "needs": [],
+   "steps_estimate": 11,
+   "state": "running",
+   "branch": "claude/final-build-t12a",
+   "session": "session_016VpDmof7VeTw7BsSPL2b4u",
+   "pr": null,
+   "priority": 4
+  },
+  {
+   "id": "T12B",
+   "part": 12,
+   "name": "Org units and groups",
+   "groups": "F10",
+   "needs": [],
+   "steps_estimate": 10,
+   "state": "running",
+   "branch": "claude/final-build-t12b",
+   "session": "session_016VpDmoZTAz4iecFRDUjMh1",
+   "pr": null,
+   "priority": 2
+  },
+  {
+   "id": "T12C",
+   "part": 12,
+   "name": "Rules by unit, group and link; roles without a cap",
+   "groups": "F10",
+   "needs": [
+    "T01B",
+    "T03",
+    "T04",
+    "T12B"
+   ],
+   "steps_estimate": 19,
+   "state": "prepared",
+   "branch": "claude/final-build-t12c",
+   "session": null,
+   "pr": null,
+   "priority": 2
+  },
+  {
+   "id": "T12D",
+   "part": 12,
+   "name": "Field tags, delegation rule, named actions, explain page",
+   "groups": "F10",
+   "needs": [
+    "T07D",
+    "T12C"
+   ],
+   "steps_estimate": 16,
+   "state": "prepared",
+   "branch": "claude/final-build-t12d",
+   "session": null,
+   "pr": null,
+   "priority": 2
+  },
+  {
+   "id": "T12E",
+   "part": 12,
+   "name": "Company sign-on and directory provisioning",
+   "groups": "F10",
+   "needs": [
+    "T05",
+    "T12B"
+   ],
+   "steps_estimate": 22,
+   "state": "prepared",
+   "branch": "claude/final-build-t12e",
+   "session": null,
+   "pr": null,
+   "priority": 2
+  },
+  {
+   "id": "T12F",
+   "part": 12,
+   "name": "Network allow-lists",
+   "groups": "F10",
+   "needs": [
+    "T05"
+   ],
+   "steps_estimate": 7,
+   "state": "prepared",
+   "branch": "claude/final-build-t12f",
+   "session": null,
+   "pr": null,
+   "priority": 2
+  },
+  {
+   "id": "T12G",
+   "part": 12,
+   "name": "Staff access grants and the tenant's audit log",
+   "groups": "F12",
+   "needs": [
+    "T01A",
+    "T04",
+    "T05",
+    "T11A",
+    "T12A"
+   ],
+   "steps_estimate": 17,
+   "state": "prepared",
+   "branch": "claude/final-build-t12g",
+   "session": null,
+   "pr": null,
+   "priority": 4
+  },
+  {
+   "id": "T12H",
+   "part": 12,
+   "name": "The staff API loses its reach into tenant data",
+   "groups": "F12",
+   "needs": [
+    "T11E",
+    "T11F",
+    "T12G"
+   ],
+   "steps_estimate": 13,
+   "state": "prepared",
+   "branch": "claude/final-build-t12h",
+   "session": null,
+   "pr": null,
+   "priority": 4
+  },
+  {
+   "id": "T12I",
+   "part": 12,
+   "name": "Audit chain, erasure and export of one person, retention",
+   "groups": "F12",
+   "needs": [
+    "T12D",
+    "T12H"
+   ],
+   "steps_estimate": 17,
+   "state": "prepared",
+   "branch": "claude/final-build-t12i",
+   "session": null,
+   "pr": null,
+   "priority": 4
   },
   {
    "id": "T13A",
    "part": 13,
    "name": "Instant start",
    "groups": "F17",
-   "needs": [
-    "T03",
-    "T06A"
-   ],
-   "steps_estimate": 5,
-   "state": "waiting",
+   "needs": [],
+   "steps_estimate": 12,
+   "state": "running",
    "branch": "claude/final-build-t13a",
-   "session": null,
-   "pr": null
+   "session": "session_016VpDmmd4Qbg34NjQkarVNS",
+   "pr": null,
+   "priority": 3
   },
   {
    "id": "T13B",
    "part": 13,
-   "name": "AI that acts",
+   "name": "AI actions: proposals the person confirms",
    "groups": "F13",
    "needs": [
-    "T03",
-    "T08"
-   ],
-   "steps_estimate": 7,
-   "state": "waiting",
-   "branch": "claude/final-build-t13b",
-   "session": null,
-   "pr": null
-  },
-  {
-   "id": "T14",
-   "part": 14,
-   "name": "Money foundations",
-   "groups": "L1",
-   "needs": [
-    "T03"
-   ],
-   "steps_estimate": 6,
-   "state": "waiting",
-   "branch": "claude/final-build-t14",
-   "session": null,
-   "pr": null
-  },
-  {
-   "id": "T15",
-   "part": 15,
-   "name": "Invoicing",
-   "groups": "L2, M2",
-   "needs": [
-    "T14",
-    "T08",
-    "T10",
-    "T09A",
-    "T07D"
-   ],
-   "steps_estimate": 30,
-   "state": "waiting",
-   "branch": "claude/final-build-t15",
-   "session": null,
-   "pr": null
-  },
-  {
-   "id": "T16",
-   "part": 16,
-   "name": "Inventory and warehouses",
-   "groups": "M3",
-   "needs": [
-    "T15",
-    "T12"
-   ],
-   "steps_estimate": 19,
-   "state": "waiting",
-   "branch": "claude/final-build-t16",
-   "session": null,
-   "pr": null
-  },
-  {
-   "id": "T17",
-   "part": 17,
-   "name": "Purchasing",
-   "groups": "M4",
-   "needs": [
-    "T16"
-   ],
-   "steps_estimate": 11,
-   "state": "waiting",
-   "branch": "claude/final-build-t17",
-   "session": null,
-   "pr": null
-  },
-  {
-   "id": "T18",
-   "part": 18,
-   "name": "Accounting",
-   "groups": "M5",
-   "needs": [
-    "T15"
-   ],
-   "steps_estimate": 26,
-   "state": "waiting",
-   "branch": "claude/final-build-t18",
-   "session": null,
-   "pr": null
-  },
-  {
-   "id": "T19",
-   "part": 19,
-   "name": "Staff scripts and the staff workspace",
-   "groups": "F18",
-   "needs": [
-    "T08",
-    "T09A",
-    "T09B",
-    "T12"
-   ],
-   "steps_estimate": 11,
-   "state": "waiting",
-   "branch": "claude/final-build-t19",
-   "session": null,
-   "pr": null
-  },
-  {
-   "id": "T20",
-   "part": 20,
-   "name": "Portals",
-   "groups": "V2",
-   "needs": [
-    "T12",
-    "T06C"
-   ],
-   "steps_estimate": 11,
-   "state": "waiting",
-   "branch": "claude/final-build-t20",
-   "session": null,
-   "pr": null
-  },
-  {
-   "id": "T21",
-   "part": 21,
-   "name": "Offline use",
-   "groups": "V1",
-   "needs": [
-    "T13A"
-   ],
-   "steps_estimate": 15,
-   "state": "waiting",
-   "branch": "claude/final-build-t21",
-   "session": null,
-   "pr": null
-  },
-  {
-   "id": "TS9",
-   "part": 32,
-   "name": "Pre-computed totals and a reporting copy",
-   "groups": "S9",
-   "needs": [
-    "T02B"
-   ],
-   "steps_estimate": 6,
-   "state": "waiting",
-   "branch": "claude/final-build-ts9",
-   "session": null,
-   "pr": null
-  },
-  {
-   "id": "TS10",
-   "part": 33,
-   "name": "Very large record types move to their own table",
-   "groups": "S10",
-   "needs": [
-    "T02B"
-   ],
-   "steps_estimate": 6,
-   "state": "waiting",
-   "branch": "claude/final-build-ts10",
-   "session": null,
-   "pr": null
-  },
-  {
-   "id": "TS6",
-   "part": 30,
-   "name": "Several databases and dedicated databases",
-   "groups": "S6",
-   "needs": [
-    "T06A"
+    "T13D",
+    "T08E"
    ],
    "steps_estimate": 10,
-   "state": "waiting",
-   "branch": "claude/final-build-ts6",
+   "state": "prepared",
+   "branch": "claude/final-build-t13b",
    "session": null,
-   "pr": null
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T13C",
+   "part": 13,
+   "name": "AI model adapter, routes, model per task, evaluation set",
+   "groups": "F13",
+   "needs": [],
+   "steps_estimate": 10,
+   "state": "prepared",
+   "branch": "claude/final-build-t13c",
+   "session": null,
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T13D",
+   "part": 13,
+   "name": "Stored AI conversations and answer components",
+   "groups": "F13",
+   "needs": [
+    "T13C"
+   ],
+   "steps_estimate": 11,
+   "state": "prepared",
+   "branch": "claude/final-build-t13d",
+   "session": null,
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T13E",
+   "part": 13,
+   "name": "AI help for builders, tenant and staff templates",
+   "groups": "F13",
+   "needs": [
+    "T13C",
+    "T04",
+    "T08C"
+   ],
+   "steps_estimate": 9,
+   "state": "prepared",
+   "branch": "claude/final-build-t13e",
+   "session": null,
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T13F",
+   "part": 13,
+   "name": "AI step in workflows",
+   "groups": "F13",
+   "needs": [
+    "T13C",
+    "T08E"
+   ],
+   "steps_estimate": 6,
+   "state": "prepared",
+   "branch": "claude/final-build-t13f",
+   "session": null,
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T14P",
+   "part": 14,
+   "name": "Money package (digits, conversion, fiscal years)",
+   "groups": "L1",
+   "needs": [],
+   "steps_estimate": 6,
+   "state": "merged",
+   "branch": "claude/final-build-t14p",
+   "session": "session_016VpDmnE3LgmkieTwqstkY3",
+   "pr": 13,
+   "priority": 2
+  },
+  {
+   "id": "T14R",
+   "part": 14,
+   "name": "Exchange rates",
+   "groups": "L1",
+   "needs": [],
+   "steps_estimate": 7,
+   "state": "running",
+   "branch": "claude/final-build-t14r",
+   "session": "session_016VpDmot9pGmYcxncEmzGPW",
+   "pr": null,
+   "priority": 2
+  },
+  {
+   "id": "T14E",
+   "part": 14,
+   "name": "Legal entities and currencies",
+   "groups": "L1",
+   "needs": [
+    "T14P",
+    "T14R"
+   ],
+   "steps_estimate": 16,
+   "state": "prepared",
+   "branch": "claude/final-build-t14e",
+   "session": null,
+   "pr": null,
+   "priority": 2
+  },
+  {
+   "id": "T14F",
+   "part": 14,
+   "name": "Records point at a legal entity",
+   "groups": "L1",
+   "needs": [
+    "T03",
+    "T14E"
+   ],
+   "steps_estimate": 8,
+   "state": "prepared",
+   "branch": "claude/final-build-t14f",
+   "session": null,
+   "pr": null,
+   "priority": 2
+  },
+  {
+   "id": "T14N",
+   "part": 14,
+   "name": "Numbering per entity and year",
+   "groups": "L1",
+   "needs": [
+    "T07D",
+    "T14F"
+   ],
+   "steps_estimate": 7,
+   "state": "prepared",
+   "branch": "claude/final-build-t14n",
+   "session": null,
+   "pr": null,
+   "priority": 2
+  },
+  {
+   "id": "T15T",
+   "part": 15,
+   "name": "Tax package (EU VAT rules, document calculation)",
+   "groups": "L2",
+   "needs": [],
+   "steps_estimate": 8,
+   "state": "prepared",
+   "branch": "claude/final-build-t15t",
+   "session": null,
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T15X",
+   "part": 15,
+   "name": "E-invoice package (EN 16931, Peppol UBL)",
+   "groups": "M2",
+   "needs": [],
+   "steps_estimate": 9,
+   "state": "prepared",
+   "branch": "claude/final-build-t15x",
+   "session": null,
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T15V",
+   "part": 15,
+   "name": "VAT-number check and Peppol access point adapters",
+   "groups": "M2",
+   "needs": [],
+   "steps_estimate": 9,
+   "state": "prepared",
+   "branch": "claude/final-build-t15v",
+   "session": null,
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T15K",
+   "part": 15,
+   "name": "Tax setup in a workspace",
+   "groups": "L2",
+   "needs": [
+    "T14E",
+    "T15T",
+    "T15V"
+   ],
+   "steps_estimate": 13,
+   "state": "prepared",
+   "branch": "claude/final-build-t15k",
+   "session": null,
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T15D",
+   "part": 15,
+   "name": "Document foundations: typed tables, guards, numbers at posting, period locks",
+   "groups": "L2",
+   "needs": [
+    "T14N"
+   ],
+   "steps_estimate": 19,
+   "state": "prepared",
+   "branch": "claude/final-build-t15d",
+   "session": null,
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T15I",
+   "part": 15,
+   "name": "Invoices: posting, credit notes, payments",
+   "groups": "M2",
+   "needs": [
+    "T15D",
+    "T15K",
+    "T12D"
+   ],
+   "steps_estimate": 21,
+   "state": "prepared",
+   "branch": "claude/final-build-t15i",
+   "session": null,
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T15S",
+   "part": 15,
+   "name": "Issuing and sending invoices (PDF/A-3, e-mail, Peppol)",
+   "groups": "M2",
+   "needs": [
+    "T15I",
+    "T10A",
+    "T09C",
+    "T15X"
+   ],
+   "steps_estimate": 17,
+   "state": "prepared",
+   "branch": "claude/final-build-t15s",
+   "session": null,
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T15W",
+   "part": 15,
+   "name": "Invoices in workflows",
+   "groups": "M2",
+   "needs": [
+    "T15I",
+    "T08E"
+   ],
+   "steps_estimate": 6,
+   "state": "prepared",
+   "branch": "claude/final-build-t15w",
+   "session": null,
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T15Q",
+   "part": 15,
+   "name": "A quote becomes an invoice",
+   "groups": "M2",
+   "needs": [
+    "T15I",
+    "T10D"
+   ],
+   "steps_estimate": 5,
+   "state": "prepared",
+   "branch": "claude/final-build-t15q",
+   "session": null,
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T16V",
+   "part": 16,
+   "name": "Stock valuation package",
+   "groups": "M3",
+   "needs": [],
+   "steps_estimate": 8,
+   "state": "prepared",
+   "branch": "claude/final-build-t16v",
+   "session": null,
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T16C",
+   "part": 16,
+   "name": "Stock moves, ledger, balances and warehouses",
+   "groups": "M3",
+   "needs": [
+    "T15I",
+    "T16V"
+   ],
+   "steps_estimate": 25,
+   "state": "prepared",
+   "branch": "claude/final-build-t16c",
+   "session": null,
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T16I",
+   "part": 16,
+   "name": "Invoices take goods out of stock",
+   "groups": "M3",
+   "needs": [
+    "T16C"
+   ],
+   "steps_estimate": 10,
+   "state": "prepared",
+   "branch": "claude/final-build-t16i",
+   "session": null,
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T16W",
+   "part": 16,
+   "name": "Low-stock alerts in workflows",
+   "groups": "M3",
+   "needs": [
+    "T16C",
+    "T08E"
+   ],
+   "steps_estimate": 6,
+   "state": "prepared",
+   "branch": "claude/final-build-t16w",
+   "session": null,
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T16L",
+   "part": 16,
+   "name": "Stock postings to the general ledger",
+   "groups": "M3",
+   "needs": [
+    "T16C",
+    "T18A"
+   ],
+   "steps_estimate": 6,
+   "state": "prepared",
+   "branch": "claude/final-build-t16l",
+   "session": null,
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T17P",
+   "part": 17,
+   "name": "Purchasing package (quantities, three-way matching)",
+   "groups": "M4",
+   "needs": [],
+   "steps_estimate": 9,
+   "state": "prepared",
+   "branch": "claude/final-build-t17p",
+   "session": null,
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T17O",
+   "part": 17,
+   "name": "Purchase orders and goods receipts",
+   "groups": "M4",
+   "needs": [
+    "T15I",
+    "T17P"
+   ],
+   "steps_estimate": 24,
+   "state": "prepared",
+   "branch": "claude/final-build-t17o",
+   "session": null,
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T17I",
+   "part": 17,
+   "name": "Supplier invoices and payments",
+   "groups": "M4",
+   "needs": [
+    "T17O"
+   ],
+   "steps_estimate": 26,
+   "state": "prepared",
+   "branch": "claude/final-build-t17i",
+   "session": null,
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T17S",
+   "part": 17,
+   "name": "Purchasing and stock",
+   "groups": "M4",
+   "needs": [
+    "T17O",
+    "T16C"
+   ],
+   "steps_estimate": 12,
+   "state": "prepared",
+   "branch": "claude/final-build-t17s",
+   "session": null,
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T17L",
+   "part": 17,
+   "name": "Purchases in the general ledger",
+   "groups": "M4",
+   "needs": [
+    "T17I",
+    "T18A"
+   ],
+   "steps_estimate": 9,
+   "state": "prepared",
+   "branch": "claude/final-build-t17l",
+   "session": null,
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T17V",
+   "part": 17,
+   "name": "Purchase boxes of the Swedish VAT return",
+   "groups": "M4",
+   "needs": [
+    "T17I",
+    "T18V"
+   ],
+   "steps_estimate": 6,
+   "state": "prepared",
+   "branch": "claude/final-build-t17v",
+   "session": null,
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T17W",
+   "part": 17,
+   "name": "Purchasing in workflows",
+   "groups": "M4",
+   "needs": [
+    "T17I",
+    "T08E"
+   ],
+   "steps_estimate": 6,
+   "state": "prepared",
+   "branch": "claude/final-build-t17w",
+   "session": null,
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T17E",
+   "part": 17,
+   "name": "Purchase orders printed and sent by e-mail",
+   "groups": "M4",
+   "needs": [
+    "T17O",
+    "T10A",
+    "T09C"
+   ],
+   "steps_estimate": 7,
+   "state": "prepared",
+   "branch": "claude/final-build-t17e",
+   "session": null,
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T18P",
+   "part": 18,
+   "name": "Ledger package (accounts, starter charts, entry checks)",
+   "groups": "M5",
+   "needs": [],
+   "steps_estimate": 13,
+   "state": "prepared",
+   "branch": "claude/final-build-t18p",
+   "session": null,
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T18L",
+   "part": 18,
+   "name": "Ledger core: accounts, journal entries, balances",
+   "groups": "M5",
+   "needs": [
+    "T15D",
+    "T12D",
+    "T18P"
+   ],
+   "steps_estimate": 27,
+   "state": "prepared",
+   "branch": "claude/final-build-t18l",
+   "session": null,
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T18A",
+   "part": 18,
+   "name": "Automatic posting of invoices and payments",
+   "groups": "M5",
+   "needs": [
+    "T18L",
+    "T15I"
+   ],
+   "steps_estimate": 18,
+   "state": "prepared",
+   "branch": "claude/final-build-t18a",
+   "session": null,
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T18R",
+   "part": 18,
+   "name": "Financial reports",
+   "groups": "M5",
+   "needs": [
+    "T18L"
+   ],
+   "steps_estimate": 15,
+   "state": "prepared",
+   "branch": "claude/final-build-t18r",
+   "session": null,
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T18V",
+   "part": 18,
+   "name": "VAT report and EC sales list",
+   "groups": "M5",
+   "needs": [
+    "T18L",
+    "T15K"
+   ],
+   "steps_estimate": 11,
+   "state": "prepared",
+   "branch": "claude/final-build-t18v",
+   "session": null,
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T18S",
+   "part": 18,
+   "name": "SIE 4 export and import",
+   "groups": "M5",
+   "needs": [
+    "T18L"
+   ],
+   "steps_estimate": 12,
+   "state": "prepared",
+   "branch": "claude/final-build-t18s",
+   "session": null,
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T18W",
+   "part": 18,
+   "name": "Journal entries in workflows",
+   "groups": "M5",
+   "needs": [
+    "T18L",
+    "T08E"
+   ],
+   "steps_estimate": 6,
+   "state": "prepared",
+   "branch": "claude/final-build-t18w",
+   "session": null,
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T18X",
+   "part": 18,
+   "name": "Ledger reports exported to PDF and spreadsheet",
+   "groups": "M5",
+   "needs": [
+    "T18R",
+    "T18V",
+    "T10B"
+   ],
+   "steps_estimate": 6,
+   "state": "prepared",
+   "branch": "claude/final-build-t18x",
+   "session": null,
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T19A",
+   "part": 19,
+   "name": "Script sandbox, runtime and compiler",
+   "groups": "F18",
+   "needs": [],
+   "steps_estimate": 13,
+   "state": "prepared",
+   "branch": "claude/final-build-t19a",
+   "session": null,
+   "pr": null,
+   "priority": 4
+  },
+  {
+   "id": "T19B",
+   "part": 19,
+   "name": "Staff side of scripts: versions, approval, kill switches",
+   "groups": "F18",
+   "needs": [
+    "T19A",
+    "T12H",
+    "T08A",
+    "T08C"
+   ],
+   "steps_estimate": 14,
+   "state": "prepared",
+   "branch": "claude/final-build-t19b",
+   "session": null,
+   "pr": null,
+   "priority": 4
+  },
+  {
+   "id": "T19C",
+   "part": 19,
+   "name": "Running scripts in the tenant",
+   "groups": "F18",
+   "needs": [
+    "T19B",
+    "T08E",
+    "T09A",
+    "T09F"
+   ],
+   "steps_estimate": 15,
+   "state": "prepared",
+   "branch": "claude/final-build-t19c",
+   "session": null,
+   "pr": null,
+   "priority": 4
+  },
+  {
+   "id": "T19S",
+   "part": 19,
+   "name": "Console layout per staff role",
+   "groups": "F18",
+   "needs": [
+    "T19B",
+    "T12I",
+    "T06B",
+    "T09A",
+    "T09C"
+   ],
+   "steps_estimate": 16,
+   "state": "prepared",
+   "branch": "claude/final-build-t19s",
+   "session": null,
+   "pr": null,
+   "priority": 4
+  },
+  {
+   "id": "T19W",
+   "part": 19,
+   "name": "Staff workspace app for tenant number one",
+   "groups": "F18",
+   "needs": [
+    "T01A",
+    "T01C",
+    "T04"
+   ],
+   "steps_estimate": 9,
+   "state": "prepared",
+   "branch": "claude/final-build-t19w",
+   "session": null,
+   "pr": null,
+   "priority": 4
+  },
+  {
+   "id": "T20A",
+   "part": 20,
+   "name": "Portal sign-in and address",
+   "groups": "V2",
+   "needs": [],
+   "steps_estimate": 16,
+   "state": "prepared",
+   "branch": "claude/final-build-t20a",
+   "session": null,
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T20B",
+   "part": 20,
+   "name": "Portal roles and data",
+   "groups": "V2",
+   "needs": [
+    "T20A",
+    "T12D"
+   ],
+   "steps_estimate": 14,
+   "state": "prepared",
+   "branch": "claude/final-build-t20b",
+   "session": null,
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T20C",
+   "part": 20,
+   "name": "Portal fair use",
+   "groups": "V2",
+   "needs": [
+    "T20A",
+    "T06C"
+   ],
+   "steps_estimate": 6,
+   "state": "prepared",
+   "branch": "claude/final-build-t20c",
+   "session": null,
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T20D",
+   "part": 20,
+   "name": "Public links",
+   "groups": "V2",
+   "needs": [
+    "T20B",
+    "T20C"
+   ],
+   "steps_estimate": 10,
+   "state": "prepared",
+   "branch": "claude/final-build-t20d",
+   "session": null,
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T20E",
+   "part": 20,
+   "name": "Portal on the tenant's own domain",
+   "groups": "V2",
+   "needs": [
+    "T20A",
+    "T01A"
+   ],
+   "steps_estimate": 8,
+   "state": "prepared",
+   "branch": "claude/final-build-t20e",
+   "session": null,
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T21A",
+   "part": 21,
+   "name": "Offline queue engine",
+   "groups": "V1",
+   "needs": [],
+   "steps_estimate": 11,
+   "state": "prepared",
+   "branch": "claude/final-build-t21a",
+   "session": null,
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T21B",
+   "part": 21,
+   "name": "Offline settings and device grants",
+   "groups": "V1",
+   "needs": [],
+   "steps_estimate": 8,
+   "state": "prepared",
+   "branch": "claude/final-build-t21b",
+   "session": null,
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "T21C",
+   "part": 21,
+   "name": "Offline use in the app",
+   "groups": "V1",
+   "needs": [
+    "T13A",
+    "T03",
+    "T06A",
+    "T21A",
+    "T21B"
+   ],
+   "steps_estimate": 17,
+   "state": "prepared",
+   "branch": "claude/final-build-t21c",
+   "session": null,
+   "pr": null,
+   "priority": 3
+  },
+  {
+   "id": "TS9A",
+   "part": 32,
+   "name": "Reporting copy for heavy reads",
+   "groups": "S9",
+   "needs": [],
+   "steps_estimate": 9,
+   "state": "prepared",
+   "branch": "claude/final-build-ts9a",
+   "session": null,
+   "pr": null,
+   "priority": 4
+  },
+  {
+   "id": "TS9M",
+   "part": 32,
+   "name": "Totals matcher and planner",
+   "groups": "S9",
+   "needs": [],
+   "steps_estimate": 7,
+   "state": "prepared",
+   "branch": "claude/final-build-ts9m",
+   "session": null,
+   "pr": null,
+   "priority": 4
+  },
+  {
+   "id": "TS9B",
+   "part": 32,
+   "name": "Stored totals in the record store",
+   "groups": "S9",
+   "needs": [
+    "TS9M",
+    "T02B",
+    "T06A"
+   ],
+   "steps_estimate": 18,
+   "state": "prepared",
+   "branch": "claude/final-build-ts9b",
+   "session": null,
+   "pr": null,
+   "priority": 4
+  },
+  {
+   "id": "TS9C",
+   "part": 32,
+   "name": "Report pages on stored totals, exports from the reporting copy",
+   "groups": "S9",
+   "needs": [
+    "TS9A",
+    "TS9B",
+    "T10B"
+   ],
+   "steps_estimate": 8,
+   "state": "prepared",
+   "branch": "claude/final-build-ts9c",
+   "session": null,
+   "pr": null,
+   "priority": 4
+  },
+  {
+   "id": "TS10A",
+   "part": 33,
+   "name": "Generated tables for large record types",
+   "groups": "S10",
+   "needs": [],
+   "steps_estimate": 11,
+   "state": "prepared",
+   "branch": "claude/final-build-ts10a",
+   "session": null,
+   "pr": null,
+   "priority": 4
+  },
+  {
+   "id": "TS10S",
+   "part": 33,
+   "name": "Staff page for record type moves",
+   "groups": "S10",
+   "needs": [
+    "TS10A"
+   ],
+   "steps_estimate": 6,
+   "state": "prepared",
+   "branch": "claude/final-build-ts10s",
+   "session": null,
+   "pr": null,
+   "priority": 4
+  },
+  {
+   "id": "TS10B",
+   "part": 33,
+   "name": "Moving a large record type to its own table",
+   "groups": "S10",
+   "needs": [
+    "T02B",
+    "TS10S"
+   ],
+   "steps_estimate": 19,
+   "state": "prepared",
+   "branch": "claude/final-build-ts10b",
+   "session": null,
+   "pr": null,
+   "priority": 4
+  },
+  {
+   "id": "TS6A",
+   "part": 30,
+   "name": "Database registry, credentials, placement of new tenants",
+   "groups": "S6",
+   "needs": [],
+   "steps_estimate": 13,
+   "state": "prepared",
+   "branch": "claude/final-build-ts6a",
+   "session": null,
+   "pr": null,
+   "priority": 4
+  },
+  {
+   "id": "TS6B",
+   "part": 30,
+   "name": "Databases created or registered, migrations on every database",
+   "groups": "S6",
+   "needs": [
+    "TS6A"
+   ],
+   "steps_estimate": 11,
+   "state": "prepared",
+   "branch": "claude/final-build-ts6b",
+   "session": null,
+   "pr": null,
+   "priority": 4
+  },
+  {
+   "id": "TS6C",
+   "part": 30,
+   "name": "Workers, copies and capacity follow the registry",
+   "groups": "S6",
+   "needs": [
+    "TS6A",
+    "T02A",
+    "T01C"
+   ],
+   "steps_estimate": 8,
+   "state": "prepared",
+   "branch": "claude/final-build-ts6c",
+   "session": null,
+   "pr": null,
+   "priority": 4
+  },
+  {
+   "id": "TS6D",
+   "part": 30,
+   "name": "Moving a tenant while it keeps working",
+   "groups": "S6",
+   "needs": [
+    "TS6A",
+    "T02A",
+    "T06A",
+    "T11A",
+    "T11F"
+   ],
+   "steps_estimate": 18,
+   "state": "prepared",
+   "branch": "claude/final-build-ts6d",
+   "session": null,
+   "pr": null,
+   "priority": 4
+  },
+  {
+   "id": "TS6E",
+   "part": 30,
+   "name": "Restoring one tenant side by side",
+   "groups": "S6",
+   "needs": [
+    "TS6B",
+    "TS6D",
+    "T11F"
+   ],
+   "steps_estimate": 10,
+   "state": "prepared",
+   "branch": "claude/final-build-ts6e",
+   "session": null,
+   "pr": null,
+   "priority": 4
   },
   {
    "id": "TS7A",
    "part": 31,
-   "name": "Standby copy in a second region",
+   "name": "Standby engine, switch-over, rehearsal",
    "groups": "S7, standby part",
-   "needs": [
-    "T02A",
-    "T01C"
-   ],
-   "steps_estimate": 3,
-   "state": "waiting",
+   "needs": [],
+   "steps_estimate": 13,
+   "state": "prepared",
    "branch": "claude/final-build-ts7a",
    "session": null,
-   "pr": null
+   "pr": null,
+   "priority": 4
+  },
+  {
+   "id": "TS7D",
+   "part": 31,
+   "name": "Signed messages between control plane and regions",
+   "groups": "S7, North American part",
+   "needs": [],
+   "steps_estimate": 4,
+   "state": "prepared",
+   "branch": "claude/final-build-ts7d",
+   "session": null,
+   "pr": null,
+   "priority": 4
+  },
+  {
+   "id": "TS7C",
+   "part": 31,
+   "name": "Standby for every registry database; worker and files join the switch-over",
+   "groups": "S7, standby part",
+   "needs": [
+    "TS7A",
+    "TS6A",
+    "TS6B",
+    "T02A",
+    "T03"
+   ],
+   "steps_estimate": 7,
+   "state": "prepared",
+   "branch": "claude/final-build-ts7c",
+   "session": null,
+   "pr": null,
+   "priority": 4
   },
   {
    "id": "TS7B",
    "part": 31,
-   "name": "Second region: North America",
+   "name": "North America: regions, signup choice, region guard",
    "groups": "S7, North American part",
    "needs": [
-    "TS6"
+    "TS6A",
+    "TS6B",
+    "T01A",
+    "TS7A"
    ],
-   "steps_estimate": 8,
-   "state": "waiting",
+   "steps_estimate": 11,
+   "state": "prepared",
    "branch": "claude/final-build-ts7b",
    "session": null,
-   "pr": null
+   "pr": null,
+   "priority": 4
+  },
+  {
+   "id": "TS7E",
+   "part": 31,
+   "name": "Control plane split from the regions",
+   "groups": "S7, North American part",
+   "needs": [
+    "TS7B",
+    "TS7D"
+   ],
+   "steps_estimate": 13,
+   "state": "prepared",
+   "branch": "claude/final-build-ts7e",
+   "session": null,
+   "pr": null,
+   "priority": 4
+  },
+  {
+   "id": "TS7F",
+   "part": 31,
+   "name": "Moving a tenant between regions; export and deletion per region",
+   "groups": "S7, North American part",
+   "needs": [
+    "TS7E",
+    "TS6D",
+    "T03",
+    "T11F"
+   ],
+   "steps_estimate": 6,
+   "state": "prepared",
+   "branch": "claude/final-build-ts7f",
+   "session": null,
+   "pr": null,
+   "priority": 4
   },
   {
    "id": "TF14",
@@ -566,17 +1890,164 @@
     "T04",
     "T05",
     "T07A",
-    "T12",
-    "T13B",
-    "T19",
+    "T13C",
     "T07C",
-    "T07D"
+    "T07D",
+    "T12A",
+    "T12I",
+    "T09B",
+    "T09C",
+    "T09D",
+    "T09E",
+    "T20A",
+    "T19B",
+    "T19C",
+    "T19S",
+    "T19W"
    ],
    "steps_estimate": 20,
    "state": "prepared",
    "branch": "claude/final-build-tf14",
    "session": null,
-   "pr": null
+   "pr": null,
+   "priority": 4
+  },
+  {
+   "id": "TCH",
+   "part": 36,
+   "name": "Channels and lead bot, ported from Abdes77/Customer-Support (branch claude/autobuild, commit 5e75fe3)",
+   "groups": "channels, lead bot, handoff, calendar booking, CRM connectors",
+   "needs": [
+    "TCI",
+    "T00",
+    "T01A",
+    "T01B",
+    "T01C",
+    "T02A",
+    "T02B",
+    "T03",
+    "T04",
+    "T05",
+    "T06A",
+    "T06B",
+    "T06C",
+    "T06D",
+    "T07A",
+    "T07B",
+    "T07C",
+    "T07D",
+    "T08A",
+    "T08B",
+    "T08C",
+    "T08D",
+    "T08E",
+    "T09D",
+    "T09C",
+    "T09A",
+    "T09E",
+    "T09B",
+    "T09F",
+    "T10P",
+    "T10A",
+    "T10B",
+    "T10C",
+    "T10D",
+    "T11A",
+    "T11B",
+    "T11C",
+    "T11D",
+    "T11E",
+    "T11F",
+    "T12A",
+    "T12B",
+    "T12C",
+    "T12D",
+    "T12E",
+    "T12F",
+    "T12G",
+    "T12H",
+    "T12I",
+    "T13A",
+    "T13B",
+    "T13C",
+    "T13D",
+    "T13E",
+    "T13F",
+    "T14P",
+    "T14R",
+    "T14E",
+    "T14F",
+    "T14N",
+    "T15T",
+    "T15X",
+    "T15V",
+    "T15K",
+    "T15D",
+    "T15I",
+    "T15S",
+    "T15W",
+    "T15Q",
+    "T16V",
+    "T16C",
+    "T16I",
+    "T16W",
+    "T16L",
+    "T17P",
+    "T17O",
+    "T17I",
+    "T17S",
+    "T17L",
+    "T17V",
+    "T17W",
+    "T17E",
+    "T18P",
+    "T18L",
+    "T18A",
+    "T18R",
+    "T18V",
+    "T18S",
+    "T18W",
+    "T18X",
+    "T19A",
+    "T19B",
+    "T19C",
+    "T19S",
+    "T19W",
+    "T20A",
+    "T20B",
+    "T20C",
+    "T20D",
+    "T20E",
+    "T21A",
+    "T21B",
+    "T21C",
+    "TS9A",
+    "TS9M",
+    "TS9B",
+    "TS9C",
+    "TS10A",
+    "TS10S",
+    "TS10B",
+    "TS6A",
+    "TS6B",
+    "TS6C",
+    "TS6D",
+    "TS6E",
+    "TS7A",
+    "TS7D",
+    "TS7C",
+    "TS7B",
+    "TS7E",
+    "TS7F",
+    "TF14"
+   ],
+   "steps_estimate": 0,
+   "state": "waiting",
+   "priority": 4,
+   "branch": "claude/final-build-tch",
+   "session": null,
+   "pr": null,
+   "note": "Designed as a port of that repository only when every other track is merged; never if the build is paused first."
   }
  ]
 }

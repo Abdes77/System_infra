@@ -1,16 +1,21 @@
 // The scheduled route: secret, budget and cursor, and outbox delivery once; the outbox job drains
-// a backlog larger than one batch within the call's budget.
+// a backlog larger than one batch within the call's budget. The route walks with a cursor of this
+// file only (`CURSOR`): the other files that call the route run in parallel on the same test
+// database and would otherwise move the shared `cron.sweep` between two calls.
 import { commitChange, getTenantDb, platformApi, processOutbox } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { enqueueJob } from '../../src/adapters/index.ts';
 import { type Budget, type CronJob, outboxJob } from '../../src/cron.ts';
-import { CRON_CURSOR, cronRoute } from '../../src/routes/cron.ts';
+import { CRON_CURSOR, type CronRouteOptions, cronRoute } from '../../src/routes/cron.ts';
 import { testApp } from '../../src/testing.ts';
 
 const SECRET = 'cron-secret-for-tests';
 const APP_HOST = `app.${process.env.APP_DOMAIN ?? 'erp.test'}`;
+const CURSOR = `${CRON_CURSOR}.test-cron-${newId()}`;
+/** The route on this file's own cursor. */
+const route = (options: CronRouteOptions) => cronRoute({ cursor: CURSOR, ...options });
 
 const call = (app: ReturnType<typeof testApp>, secret?: string) =>
   app.fetch(
@@ -48,7 +53,9 @@ function recordingJob(visits: string[], clock: { t: number }, stepMs: number): C
 describe('the cron route', () => {
   it('refuses a missing or wrong secret', async () => {
     const visits: string[] = [];
-    const app = testApp({ routes: [cronRoute({ jobs: [recordingJob(visits, { t: 0 }, 0)] })] });
+    const app = testApp({
+      routes: [route({ drain: false, jobs: [recordingJob(visits, { t: 0 }, 0)] })],
+    });
     expect((await call(app)).status).toBe(401);
     expect((await call(app, 'wrong')).status).toBe(401);
     expect((await call(app, `${SECRET}x`)).status).toBe(401);
@@ -64,14 +71,15 @@ describe('the cron route', () => {
     // Every tenant costs 10 ms of a 25 ms budget: a call stops after a few tenants.
     const app = testApp({
       routes: [
-        cronRoute({
+        route({
+          drain: false,
           jobs: [recordingJob(visits, clock, 10)],
           budgetMs: 25,
           now: () => clock.t,
         }),
       ],
     });
-    await platformApi('migrator').job_cursor_set(CRON_CURSOR, '');
+    await platformApi('migrator').job_cursor_set(CURSOR, '');
     let calls = 0;
     let seen = 0;
     for (;;) {
@@ -87,7 +95,7 @@ describe('the cron route', () => {
     expect(calls).toBeGreaterThanOrEqual(2);
     expect([...visits].sort()).toEqual(tenants.map((t) => t.tenantId).sort());
     // The walk finished, so the cursor is back at the start.
-    expect(await platformApi().job_cursor_get(CRON_CURSOR)).toBeFalsy();
+    expect(await platformApi().job_cursor_get(CURSOR)).toBeFalsy();
   });
 
   it('a second call delivers nothing twice', async () => {
@@ -117,9 +125,9 @@ describe('the cron route', () => {
         }),
       );
     }
-    const app = testApp({ routes: [cronRoute({ jobs: [job] })] });
+    const app = testApp({ routes: [route({ drain: false, jobs: [job] })] });
     const run = async () => {
-      await platformApi('migrator').job_cursor_set(CRON_CURSOR, '');
+      await platformApi('migrator').job_cursor_set(CURSOR, '');
       const body = (await (await call(app, SECRET)).json()) as { done: boolean };
       expect(body.done).toBe(true);
     };

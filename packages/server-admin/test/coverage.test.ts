@@ -102,7 +102,10 @@ describe('support is held to its permissions', () => {
     const refused = new Set(outsideSupport.map((p) => p.meta.permission));
     expect([...refused].sort()).toEqual([
       'config.edit',
+      'credits.manage',
+      'jobs.manage',
       'plans.write',
+      'staff.manage',
       'templates.write',
       'tenants.write',
       'upgrades.run',

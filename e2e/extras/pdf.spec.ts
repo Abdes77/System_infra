@@ -1,10 +1,12 @@
 // The PDF of one record (step S098), on the company page of acme (which has `records.pdf` by
-// override) and of globex (which has not). The file is made in the browser through the print
+// override) and of globex put on a plan with only `core` and `builder` for the one test that needs
+// a workspace without the feature (the seeded plan has PDF). The file is made in the browser through the print
 // renderer of the blocks, so it says what the detail block shows: the company's name and the
 // labels of the fields the user sees. Nothing is created, so nothing needs removing.
 import { expect, type Page, test } from '@playwright/test';
 import { pdfText } from '../../packages/blocks/test/print/pdfText';
 import { call, signIn, tenantHost } from '../helpers';
+import { withPlan } from '../plan';
 
 const ACME = tenantHost('acme');
 const GLOBEX = tenantHost('globex');
@@ -69,6 +71,9 @@ test('a viewer may download it too, from what the viewer sees', async ({ page })
 test('a workspace without the feature has no PDF button', async ({ page }) => {
   test.setTimeout(150_000);
   await openCompany(page, 'admin@globex.test', GLOBEX);
-  await expect(page.locator('[data-slot="detail-block"]').first()).toBeVisible();
-  await expect(page.locator('[data-slot="detail-pdf"]')).toHaveCount(0);
+  await withPlan(page, GLOBEX, ['core', 'builder'], async () => {
+    await page.reload();
+    await expect(page.locator('[data-slot="detail-block"]').first()).toBeVisible();
+    await expect(page.locator('[data-slot="detail-pdf"]')).toHaveCount(0);
+  });
 });

@@ -1,8 +1,10 @@
 // Verifies the CI workflow: docs/ci/ci.yml when that file exists (the version waiting to be
 // moved), else .github/workflows/ci.yml. Job `verify` runs the install, database setup, migrate
 // and verify commands, starts no browser and checks that frozen-contract changes and browser-test
-// exceptions are reviewed; job `e2e` runs the browser suite on its own; job `deploy` needs verify, e2e and migrate, shares
-// a concurrency group with `migrate` and reads the output of `migrate`. Fixtures pass a folder
+// exceptions are reviewed; job `e2e` runs the browser suite on its own; job `deploy` needs verify,
+// e2e and migrate, shares a concurrency group with `migrate` and reads the output of `migrate`.
+// The workflow starts on pull requests into any branch and on pushes to main only: `push` has
+// exactly `branches: [main]` under it and `pull_request` has no branch filter. Fixtures pass a folder
 // holding the workflow as the first argument.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -61,10 +63,72 @@ if (!found) {
     }
   }
 
-  for (const trigger of ['push', 'pull_request']) {
-    if (!header.some((l) => new RegExp(`^\\s+${trigger}:`).test(l))) {
-      errors.push(`${found} has no ${trigger} trigger`);
+  // The trigger section: the lines under the top-level line `on:` up to the next top-level line.
+  // Trigger keys are its least indented lines; the block of a key is every following line
+  // indented deeper. Empty lines are ignored. An inline section (`on: push`) has no keys.
+  const indent = (l) => /^ */.exec(l)[0].length;
+  const onAt = header.findIndex((l) => /^on:\s*$/.test(l));
+  const triggers = {};
+  // A second top-level `on` key (also quoted) is a shape the check cannot read: a parser that
+  // keeps the last key would see triggers the check never looked at.
+  if (header.filter((l) => /^(on|'on'|"on")\s*:/.test(l)).length > 1) {
+    errors.push(`${found}: the workflow has more than one top-level "on" key`);
+  }
+  if (onAt >= 0) {
+    const section = [];
+    for (const l of header.slice(onAt + 1)) {
+      if (l.trim() === '') continue;
+      if (indent(l) === 0) break;
+      section.push(l);
     }
+    const keyIndent = section.length > 0 ? indent(section[0]) : 0;
+    let block = null;
+    for (const l of section) {
+      if (indent(l) > keyIndent && block) {
+        block.push(l);
+        continue;
+      }
+      const m = indent(l) === keyIndent ? /^ +([A-Za-z0-9_-]+):(.*)$/.exec(l) : null;
+      if (!m) {
+        errors.push(
+          `${found}: the trigger section has a line the check cannot read: "${l.trim()}"`,
+        );
+        block = null;
+        continue;
+      }
+      const [, key, rest] = m;
+      if (key in triggers) {
+        errors.push(`${found}: the trigger section names "${key}" twice`);
+      }
+      block = [];
+      triggers[key] = { rest: rest.trim(), block };
+    }
+  }
+
+  for (const trigger of ['push', 'pull_request']) {
+    if (!triggers[trigger]) {
+      errors.push(`${found} has no ${trigger} trigger`);
+    } else if (triggers[trigger].rest !== '') {
+      errors.push(
+        `${found}: the trigger section has a line the check cannot read: "${trigger}:${triggers[trigger].rest}"`,
+      );
+    }
+  }
+  const branchesKey = /^\s+branches\s*:/;
+  const push = triggers.push;
+  if (push && push.rest === '') {
+    if (!push.block.some((l) => branchesKey.test(l))) {
+      errors.push(`${found}: the push trigger has no "branches" filter`);
+    } else if (
+      push.block.length !== 1 ||
+      !/^\s+branches:\s*\[\s*(main|'main'|"main")\s*\]\s*$/.test(push.block[0])
+    ) {
+      errors.push(`${found}: the push trigger must be limited to main (only "branches: [main]")`);
+    }
+  }
+  const pullRequest = triggers.pull_request;
+  if (pullRequest?.block.some((l) => /^\s+branches(-ignore)?\s*:/.test(l))) {
+    errors.push(`${found}: the pull_request trigger must have no branch filter`);
   }
 
   const verify = jobs.verify;

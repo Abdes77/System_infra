@@ -1,0 +1,656 @@
+[
+  {
+    "name": "purposes: computed allows rollups and relations",
+    "formula": "SUM(task.cost) + customer.credit_limit",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000118": "0190a5e4-0000-7000-8000-0000000000c1"
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "5120.4",
+        "currency": "EUR"
+      }
+    },
+    "options": {
+      "expect": "money",
+      "allow": {
+        "volatile": true,
+        "cross": true,
+        "rollup": true
+      },
+      "moneyRound": true
+    },
+    "ctx": {
+      "rollups": [
+        {
+          "money": "120.4",
+          "currency": "EUR"
+        }
+      ],
+      "via": {
+        "customer.credit_limit": {
+          "money": "5000",
+          "currency": "EUR"
+        }
+      }
+    }
+  },
+  {
+    "name": "purposes: computed refuses unrounded money",
+    "formula": "budget * 1.1",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "money_needs_round",
+          "from": 0,
+          "to": 12,
+          "span": "budget * 1.1"
+        }
+      ]
+    },
+    "options": {
+      "expect": "money",
+      "allow": {
+        "volatile": true,
+        "cross": true,
+        "rollup": true
+      },
+      "moneyRound": true
+    }
+  },
+  {
+    "name": "purposes: computed refuses another result type",
+    "formula": "title",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "result_type",
+          "from": 0,
+          "to": 5,
+          "span": "title"
+        }
+      ]
+    },
+    "options": {
+      "expect": "money",
+      "allow": {
+        "volatile": true,
+        "cross": true,
+        "rollup": true
+      },
+      "moneyRound": true
+    }
+  },
+  {
+    "name": "purposes: computed allows volatile values",
+    "formula": "TODAY() - close_date",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-14"
+      }
+    },
+    "expected": {
+      "type": "duration",
+      "value": {
+        "ms": "86400000"
+      }
+    },
+    "options": {
+      "expect": "duration",
+      "allow": {
+        "volatile": true,
+        "cross": true,
+        "rollup": true
+      },
+      "moneyRound": true
+    }
+  },
+  {
+    "name": "purposes: default allows volatile values",
+    "formula": "TODAY() + DAYS(30)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "type": "date",
+      "value": {
+        "date": "2026-04-14"
+      }
+    },
+    "options": {
+      "expect": "date",
+      "allow": {
+        "volatile": true,
+        "cross": false,
+        "rollup": false
+      },
+      "moneyRound": true
+    }
+  },
+  {
+    "name": "purposes: default allows own fields",
+    "formula": "IFBLANK(budget, line_total)",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000122": {
+        "money": "20.5",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "20.5",
+        "currency": "EUR"
+      }
+    },
+    "options": {
+      "expect": "money",
+      "allow": {
+        "volatile": true,
+        "cross": false,
+        "rollup": false
+      },
+      "moneyRound": true
+    }
+  },
+  {
+    "name": "purposes: default refuses a relation",
+    "formula": "customer.name",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "not_allowed_here",
+          "from": 0,
+          "to": 13,
+          "span": "customer.name"
+        }
+      ]
+    },
+    "options": {
+      "expect": "text",
+      "allow": {
+        "volatile": true,
+        "cross": false,
+        "rollup": false
+      },
+      "moneyRound": true
+    }
+  },
+  {
+    "name": "purposes: default refuses a rollup",
+    "formula": "COUNT(task)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "not_allowed_here",
+          "from": 0,
+          "to": 11,
+          "span": "COUNT(task)"
+        }
+      ]
+    },
+    "options": {
+      "expect": "number",
+      "allow": {
+        "volatile": true,
+        "cross": false,
+        "rollup": false
+      },
+      "moneyRound": true
+    }
+  },
+  {
+    "name": "purposes: default refuses a record variable",
+    "formula": "old.title",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "not_allowed_here",
+          "from": 0,
+          "to": 9,
+          "span": "old.title"
+        }
+      ]
+    },
+    "options": {
+      "expect": "text",
+      "allow": {
+        "volatile": true,
+        "cross": false,
+        "rollup": false
+      },
+      "moneyRound": true
+    }
+  },
+  {
+    "name": "purposes: default refuses unrounded money",
+    "formula": "budget / 3",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "money_needs_round",
+          "from": 0,
+          "to": 10,
+          "span": "budget / 3"
+        }
+      ]
+    },
+    "options": {
+      "expect": "money",
+      "allow": {
+        "volatile": true,
+        "cross": false,
+        "rollup": false
+      },
+      "moneyRound": true
+    }
+  },
+  {
+    "name": "purposes: showWhen allows own fields and volatile values",
+    "formula": "stage = \"Won\" AND close_date < TODAY()",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000115": "won",
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-01"
+      }
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    },
+    "options": {
+      "expect": "boolean",
+      "allow": {
+        "volatile": true,
+        "cross": false,
+        "rollup": false
+      }
+    }
+  },
+  {
+    "name": "purposes: showWhen allows a value variable",
+    "formula": "quantity > threshold",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000106": {
+        "num": "12"
+      }
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    },
+    "options": {
+      "expect": "boolean",
+      "allow": {
+        "volatile": true,
+        "cross": false,
+        "rollup": false
+      }
+    },
+    "ctx": {
+      "vars": {
+        "threshold": {
+          "num": "10"
+        }
+      }
+    }
+  },
+  {
+    "name": "purposes: showWhen refuses a relation",
+    "formula": "customer.vip",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "not_allowed_here",
+          "from": 0,
+          "to": 12,
+          "span": "customer.vip"
+        }
+      ]
+    },
+    "options": {
+      "expect": "boolean",
+      "allow": {
+        "volatile": true,
+        "cross": false,
+        "rollup": false
+      }
+    }
+  },
+  {
+    "name": "purposes: showWhen refuses a rollup",
+    "formula": "COUNT(task) > 0",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "not_allowed_here",
+          "from": 0,
+          "to": 11,
+          "span": "COUNT(task)"
+        }
+      ]
+    },
+    "options": {
+      "expect": "boolean",
+      "allow": {
+        "volatile": true,
+        "cross": false,
+        "rollup": false
+      }
+    }
+  },
+  {
+    "name": "purposes: showWhen refuses a non-boolean result",
+    "formula": "title",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "result_type",
+          "from": 0,
+          "to": 5,
+          "span": "title"
+        }
+      ]
+    },
+    "options": {
+      "expect": "boolean",
+      "allow": {
+        "volatile": true,
+        "cross": false,
+        "rollup": false
+      }
+    }
+  },
+  {
+    "name": "purposes: rule allows rollups",
+    "formula": "COUNT(task WHERE status = \"Open\") = 0 OR stage <> \"Won\"",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000115": "won"
+    },
+    "expected": {
+      "type": "boolean",
+      "value": false
+    },
+    "options": {
+      "expect": "boolean",
+      "allow": {
+        "volatile": true,
+        "cross": true,
+        "rollup": true
+      }
+    },
+    "ctx": {
+      "rollups": [
+        {
+          "num": "2"
+        }
+      ]
+    }
+  },
+  {
+    "name": "purposes: rule allows relations and variables",
+    "formula": "old.stage <> stage AND customer.vip",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000115": "lost",
+      "0190a5e2-0000-7000-8000-000000000118": "0190a5e4-0000-7000-8000-0000000000c1"
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    },
+    "options": {
+      "expect": "boolean",
+      "allow": {
+        "volatile": true,
+        "cross": true,
+        "rollup": true
+      }
+    },
+    "ctx": {
+      "vars": {
+        "old": {
+          "stage": "won"
+        }
+      },
+      "via": {
+        "customer.vip": true
+      }
+    }
+  },
+  {
+    "name": "purposes: rule accepts unrounded money in a boolean",
+    "formula": "budget * 1.1 <= customer.credit_limit",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      },
+      "0190a5e2-0000-7000-8000-000000000118": "0190a5e4-0000-7000-8000-0000000000c1"
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    },
+    "options": {
+      "expect": "boolean",
+      "allow": {
+        "volatile": true,
+        "cross": true,
+        "rollup": true
+      }
+    },
+    "ctx": {
+      "via": {
+        "customer.credit_limit": {
+          "money": "5000",
+          "currency": "EUR"
+        }
+      }
+    }
+  },
+  {
+    "name": "purposes: rule refuses a non-boolean result",
+    "formula": "quantity",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "result_type",
+          "from": 0,
+          "to": 8,
+          "span": "quantity"
+        }
+      ]
+    },
+    "options": {
+      "expect": "boolean",
+      "allow": {
+        "volatile": true,
+        "cross": true,
+        "rollup": true
+      }
+    }
+  },
+  {
+    "name": "purposes: condition allows relations, variables and volatile values",
+    "formula": "old.stage <> stage AND customer.vip AND close_date <= TODAY()",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000115": "lost",
+      "0190a5e2-0000-7000-8000-000000000118": "0190a5e4-0000-7000-8000-0000000000c1",
+      "0190a5e2-0000-7000-8000-000000000111": {
+        "date": "2026-03-15"
+      }
+    },
+    "expected": {
+      "type": "boolean",
+      "value": true
+    },
+    "options": {
+      "expect": "boolean",
+      "allow": {
+        "volatile": true,
+        "cross": true,
+        "rollup": false
+      }
+    },
+    "ctx": {
+      "vars": {
+        "old": {
+          "stage": "won"
+        }
+      },
+      "via": {
+        "customer.vip": true
+      }
+    }
+  },
+  {
+    "name": "purposes: condition refuses a rollup",
+    "formula": "COUNT(task) > 0",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "not_allowed_here",
+          "from": 0,
+          "to": 11,
+          "span": "COUNT(task)"
+        }
+      ]
+    },
+    "options": {
+      "expect": "boolean",
+      "allow": {
+        "volatile": true,
+        "cross": true,
+        "rollup": false
+      }
+    }
+  },
+  {
+    "name": "purposes: condition refuses a non-boolean result",
+    "formula": "customer.name",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "result_type",
+          "from": 0,
+          "to": 13,
+          "span": "customer.name"
+        }
+      ]
+    },
+    "options": {
+      "expect": "boolean",
+      "allow": {
+        "volatile": true,
+        "cross": true,
+        "rollup": false
+      }
+    }
+  },
+  {
+    "name": "purposes: value allows any result",
+    "formula": "customer.name & \" / \" & title",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000101": "Deal Alpha",
+      "0190a5e2-0000-7000-8000-000000000118": "0190a5e4-0000-7000-8000-0000000000c1"
+    },
+    "expected": {
+      "type": "text",
+      "value": "Acme GmbH / Deal Alpha"
+    },
+    "options": {
+      "allow": {
+        "volatile": true,
+        "cross": true,
+        "rollup": false
+      }
+    },
+    "ctx": {
+      "via": {
+        "customer.name": "Acme GmbH"
+      }
+    }
+  },
+  {
+    "name": "purposes: value allows unrounded money",
+    "formula": "budget * 1.1",
+    "env": "deal",
+    "record": {
+      "0190a5e2-0000-7000-8000-000000000109": {
+        "money": "1050",
+        "currency": "EUR"
+      }
+    },
+    "expected": {
+      "type": "money",
+      "value": {
+        "money": "1155",
+        "currency": "EUR"
+      }
+    },
+    "options": {
+      "allow": {
+        "volatile": true,
+        "cross": true,
+        "rollup": false
+      }
+    }
+  },
+  {
+    "name": "purposes: value refuses a rollup",
+    "formula": "SUM(task.hours)",
+    "env": "deal",
+    "record": null,
+    "expected": {
+      "issues": [
+        {
+          "code": "not_allowed_here",
+          "from": 0,
+          "to": 15,
+          "span": "SUM(task.hours)"
+        }
+      ]
+    },
+    "options": {
+      "allow": {
+        "volatile": true,
+        "cross": true,
+        "rollup": false
+      }
+    }
+  }
+]

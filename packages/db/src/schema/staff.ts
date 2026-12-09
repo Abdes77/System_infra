@@ -13,6 +13,14 @@ const at = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' 
 export const roles = staffSchema.table('roles', {
   key: text('key').primaryKey(),
   permissions: text('permissions').array().notNull().default([]),
+  /** The name staff see; migration 1200 sets `Owner` and `Support`. */
+  name: text('name').notNull().default(''),
+  description: text('description').notNull().default(''),
+  /** Counts saves; a save names the version it read (optimistic check). */
+  version: integer('version').notNull().default(1),
+  updatedAt: at('updated_at').notNull().defaultNow(),
+  /** The staff user who saved last (`staff.user.id`); null for a seeded row. */
+  updatedBy: uuid('updated_by'),
 });
 
 export const user = staffSchema.table(

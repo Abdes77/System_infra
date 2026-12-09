@@ -69,6 +69,13 @@ const SAMPLES: Record<string, Settings> = {
   },
   button: { label: { en: 'Go' }, style: 'primary' },
   chat: { title: { en: 'Ask' }, placeholder: { en: 'Hint' } },
+  // The test lookups have no date field; the schema checks only that the start is a field id.
+  calendar: {
+    sources: [{ typeId: TYPE, startFieldId: QTY, titleFieldId: TITLE, colorFieldId: STATUS }],
+    view: 'month',
+    weekStart: 'locale',
+    allowMove: true,
+  },
 };
 
 /** What a person does to one block's form, and the value the settings then hold. */
@@ -114,6 +121,10 @@ const EDITS: Record<string, (host: HTMLElement) => Promise<(s: Settings) => unkn
     await setValue(byLabel(h, 'Text in en'), 'Ask me');
     return (s) => s.title;
   },
+  calendar: async (h) => {
+    await setValue(byLabel(h, 'View'), 'week');
+    return (s) => s.view;
+  },
 };
 const EXPECTED: Record<string, unknown> = {
   list: 50,
@@ -126,6 +137,7 @@ const EXPECTED: Record<string, unknown> = {
   tabs: 'active',
   button: 'outline',
   chat: { en: 'Ask me' },
+  calendar: 'week',
 };
 
 interface Seen {

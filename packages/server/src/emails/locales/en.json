@@ -46,5 +46,8 @@
     "heading": "A custom domain was disconnected",
     "intro": "The DNS check of {{hostname}} failed for 48 hours, so the domain was disconnected and everyone signed in on it was signed out.",
     "action": "To use this domain again, add it in the workspace settings and create the DNS record it shows."
+  },
+  "serviceCredit": {
+    "description": "Service credit {{month}}"
   }
 }
