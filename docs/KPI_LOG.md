@@ -276,3 +276,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-08 | T04-close | K4 | 0 failed of 5647; old session worked; jobs 1694 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
 | 2026-12-08 | T04-close | K4 | 0 failed of 5112; old session worked; jobs 1534 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
 | 2026-12-09 | T04-close | K4 | 0 failed of 5103; old session worked; jobs 1531 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | T04-close | K4 | 0 failed of 5115; old session worked; jobs 1534 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
