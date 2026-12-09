@@ -1,6 +1,6 @@
 // A list of issues in the form of configuration.md §4: each pair of path and code once, sorted by
 // path, then code (compared by code unit, as `<` does). Browser-safe.
-import type { ConfigIssue, ConfigIssueCode } from '../contract.ts';
+import type { ConfigIssue, ConfigIssueCode, PatchEntry } from '../contract.ts';
 
 export class IssueList {
   private readonly seen = new Map<string, ConfigIssue>();
@@ -23,6 +23,16 @@ export class IssueList {
 
 export const isPlain = (x: unknown): x is Record<string, unknown> =>
   typeof x === 'object' && x !== null && !Array.isArray(x);
+
+/**
+ * Whether an entry of a document is a patch entry (configuration.md §1.2): it has `patch`, no
+ * `body` and is no tombstone. Only a tenant document as stored holds one.
+ */
+export const isPatchEntry = (entry: unknown): entry is PatchEntry =>
+  isPlain(entry) &&
+  Object.hasOwn(entry, 'patch') &&
+  !Object.hasOwn(entry, 'body') &&
+  entry.removed === undefined;
 
 /** Strings compared by code unit. */
 export const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);

@@ -13,7 +13,7 @@ import { RuntimeDataError, toDataError, useRecordChanges } from '../data/index.t
 import { ME_KEY, recordKey } from '../data/keys.ts';
 import { downloadBlob, makePagePdf, pdfFilename } from '../print/printPage.ts';
 import { type OpenPage, PageCtx, useRuntime } from './context.tsx';
-import { drawerHref, pageHref } from './location.ts';
+import { drawerHref, modalHref, pageHref } from './location.ts';
 
 /** The variables of a page as they start: `initial`, else null. */
 export function initialVars(vars: readonly PageVariable[]): Record<string, ScopeValue> {
@@ -78,6 +78,7 @@ export function OpenPageProvider({
       scope: () => ({ ...scope, now: new Date().toISOString() }),
       openPage: (pageId, p) => navigate(pageHref(pageId, p)),
       openDrawer: (pageId, p) => navigate(drawerHref(location, pageId, p)),
+      openModal: (pageId, p) => navigate(modalHref(location, pageId, p)),
       setVariable,
       changes,
       currentVersion: async (typeId, id) => {

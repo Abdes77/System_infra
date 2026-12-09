@@ -1,7 +1,7 @@
 // Frozen contract test: docs/contracts/configuration.md §1, §2, §3.5, §3.6, §4, §11.2 and §11.3
 // (R38, R39). The format of one document (`parseConfigDoc`), the rules on a whole stack
 // (`stackIssues`), permanence (`changeIssues`) and the pure readers, as tables of edits on the
-// fixtures of packages/config/fixtures/v1.
+// fixtures of packages/config/fixtures/v1, which format 2 reads with only `schemaVersion` changed.
 import { describe, expect, it } from 'vitest';
 import {
   type ConfigDoc,
@@ -58,6 +58,16 @@ const over = (n: string, kind: string, key: string, b: unknown, layer = CRM) => 
   ...own(n, kind, key, b),
   base: { layer, rev: 1 },
 });
+/** A patch entry (format 2, §1.2): an override stored as the units it changes. */
+const patched = (n: string, kind: string, key: string, patch: unknown, layer = CRM) => ({
+  id: id(n),
+  kind,
+  key,
+  rev: 1,
+  base: { layer, rev: 1 },
+  patch,
+});
+const NAME_PATCH = { set: { '/name/en': 'Memo' } };
 const tomb = (n: string, kind: string, key: string) => {
   const { body: _body, ...rest } = over(n, kind, key, null);
   return { ...rest, removed: true };
@@ -82,6 +92,17 @@ const when = (field: string) => ({
   root: { op: 'eq', left: { field: id(field) }, right: { value: 'x' } },
 });
 
+/** An edit that adds an entry to the document. */
+const append = (o: unknown): Edit => ['$.objects.+', o];
+/** A theme body with every member (§2.9). */
+const THEME = {
+  appName: 'Acme',
+  shortName: 'A',
+  colors: { primary: '#1d4ed8', accent: '#f59e0b' },
+  logoFileId: id('e81'),
+  icons: { s192: id('e82'), s512: id('e83'), maskable512: id('e84') },
+};
+
 function issuesOf(fn: () => unknown): Issue[] | string {
   try {
     fn();
@@ -102,11 +123,12 @@ const PARSE: [string, string, Edit[], Issue[]][] = [
   ['2000 objects', '§1.1', [['$.objects', manyTypes(2000)]], []],
   ['schemaVersion missing', '§4.1 R39', [['$.schemaVersion', DEL]], [{ path: 'schemaVersion', code: 'invalid_shape' }]],
   ['schemaVersion not an integer', '§4.1', [['$.schemaVersion', 1.5]], [{ path: 'schemaVersion', code: 'invalid_shape' }]],
-  ['schemaVersion of no known format', '§11.2 R39', [['$.schemaVersion', 2]], [{ path: 'schemaVersion', code: 'unsupported_version' }]],
+  ['schemaVersion of no known format', '§11.2 R39', [['$.schemaVersion', 3]], [{ path: 'schemaVersion', code: 'unsupported_version' }]],
+  ['schemaVersion 2', '§11.2', [['$.schemaVersion', 2]], []],
   ['schemaVersion 0', '§11.2', [['$.schemaVersion', 0], ['$.objects', 5]], [{ path: 'schemaVersion', code: 'unsupported_version' }]],
   ['another member', '§1.1', [['$.about', 'x']], [{ path: 'objects', code: 'invalid_shape' }]],
   ['objects not an array', '§4.1', [['$.objects', {}]], [{ path: 'objects', code: 'invalid_shape' }]],
-  ['2001 objects', '§1.1', [['$.objects', manyTypes(2001)]], [{ path: 'objects', code: 'too_large' }]],
+  ['2001 objects (a fair-use limit, not a format rule)', '§1.1 §6.7', [['$.objects', manyTypes(2001)]], []],
   ['an entry that is no object', '§4.1', [['$.objects.3', 7]], [{ path: 'objects.3', code: 'invalid_id' }]],
   ['an id in upper case', '§1.3', [['$.objects.0.id', id('101').toUpperCase()], ['$.objects.0.key', 'Bad']], [{ path: 'objects.0', code: 'invalid_id' }]],
   ['an id twice', '§1.3', [['$.objects.1.id', '@101'], ['$.objects.1.key', 'Bad']], [at('101', 'duplicate_id')]],
@@ -124,6 +146,7 @@ const PARSE: [string, string, Edit[], Issue[]][] = [
   ['an order that is no number', '§2.3', [['206.body.order', '5']], [at('206', 'invalid_shape')]],
   ['an icon out of pattern', '§2.4', [['301.body.icon', 'Home']], [at('301', 'invalid_shape')]],
   ['an empty role list', '§2.4', [['304.body.roles', []]], [at('304', 'invalid_shape')]],
+  ['a list of 21 roles (a fair-use limit, not a format rule)', '§2.4 §6.7', [['304.body.roles', Array.from({ length: 21 }, (_, i) => id(`b${i.toString(16)}`))]], []],
   ['a role twice in a list', '§2.4', [['304.body.roles', [id('501'), id('501')]]], [at('304', 'invalid_shape')]],
   ['a feature out of pattern', '§2.5', [['404.body.feature', 'Builder']], [at('404', 'invalid_shape')]],
   ['a param name out of pattern', '§2.5', [['403.body.params.0.name', '1id']], [at('403', 'invalid_shape')]],
@@ -137,7 +160,7 @@ const PARSE: [string, string, Edit[], Issue[]][] = [
   ['children and slots on one node', '§2.6', [['403.body.root.children', []]], [at('403', 'invalid_shape')]],
   ['a slot name out of pattern', '§2.6', [['403.body.root.slots.Main', []]], [at('403', 'invalid_shape')]],
   ['an event name out of pattern', '§2.6', [['401.body.root.on', { Click: { do: 'openPage', pageId: id('402') } }]], [at('401', 'invalid_shape')]],
-  ['a page of 501 nodes', '§2.6', [['401.body.root', wide(501)]], [at('401', 'too_large')]],
+  ['a page of 501 nodes (a fair-use limit, not a format rule)', '§2.6 §6.7', [['401.body.root', wide(501)]], []],
   ['a page 13 deep', '§2.6', [['401.body.root', chain(13)]], [at('401', 'too_large')]],
   ['an unknown action', '§2.7 R40', [['402.body.root.children.1.on.click.do', 'runScript']], [at('402', 'invalid_shape')]],
   ['an action with another member', '§2.7', [['402.body.root.children.0.on.rowClick.typeId', '@102']], [at('402', 'invalid_shape')]],
@@ -148,14 +171,47 @@ const PARSE: [string, string, Edit[], Issue[]][] = [
   ['a grant that is no boolean', '§2.8', [['501.body.grants.customize', 'yes']], [at('501', 'invalid_shape')]],
   ['an unknown rule action', '§2.8', [['502.body.rules.@101.export', { allow: true }]], [at('502', 'invalid_shape')]],
   ['an unknown field mode', '§2.8', [['502.body.rules.@102.fields.@203', 'secret']], [at('502', 'invalid_shape')]],
+  ['a theme with every member', '§2.9', [append(own('e01', 'theme', 'theme', THEME))], []],
+  ['an empty theme', '§2.9', [append(own('e01', 'theme', 'theme', {}))], []],
+  ['a theme with another member', '§2.9', [append(own('e01', 'theme', 'theme', { ...THEME, font: 'serif' }))], [at('e01', 'invalid_shape')]],
+  ['a theme colour out of pattern', '§2.9', [append(own('e01', 'theme', 'theme', { colors: { primary: '#1D4ED8' } }))], [at('e01', 'invalid_shape')]],
+  ['a theme colour of three digits', '§2.9', [append(own('e01', 'theme', 'theme', { colors: { accent: '#fff' } }))], [at('e01', 'invalid_shape')]],
+  ['theme colours with another member', '§2.9', [append(own('e01', 'theme', 'theme', { colors: { primary: '#1d4ed8', text: '#000000' } }))], [at('e01', 'invalid_shape')]],
+  ['an app name of 61 characters', '§2.9', [append(own('e01', 'theme', 'theme', { appName: 'x'.repeat(61) }))], [at('e01', 'invalid_shape')]],
+  ['an empty app name', '§2.9', [append(own('e01', 'theme', 'theme', { appName: '' }))], [at('e01', 'invalid_shape')]],
+  ['a short name of 13 characters', '§2.9', [append(own('e01', 'theme', 'theme', { shortName: 'x'.repeat(13) }))], [at('e01', 'invalid_shape')]],
+  ['a logo id in upper case', '§2.9', [append(own('e01', 'theme', 'theme', { logoFileId: id('e81').toUpperCase() }))], [at('e01', 'invalid_shape')]],
+  ['icons without s512', '§2.9', [append(own('e01', 'theme', 'theme', { icons: { s192: id('e82') } }))], [at('e01', 'invalid_shape')]],
+  ['icons with another member', '§2.9', [append(own('e01', 'theme', 'theme', { icons: { ...THEME.icons, s1024: id('e85') } }))], [at('e01', 'invalid_shape')]],
+  ['roles on block nodes', '§2.6', [['403.body.root.roles', [id('501')]], ['403.body.root.slots.notes.0.roles', [id('501'), id('502')]]], []],
+  ['an empty role list on a node', '§2.6', [['403.body.root.slots.notes.0.roles', []]], [at('403', 'invalid_shape')]],
+  ['a role twice on a node', '§2.6', [['403.body.root.slots.notes.0.roles', [id('501'), id('501')]]], [at('403', 'invalid_shape')]],
+  ['node roles that are no ids', '§2.6', [['401.body.root.roles', ['admin']]], [at('401', 'invalid_shape')]],
+  ['an openModal action', '§2.7', [['401.body.root.on', { click: { do: 'openModal', pageId: id('403'), params: { id: { value: 'x' } } } }]], []],
+  ['openModal with another member', '§2.7', [['401.body.root.on', { click: { do: 'openModal', pageId: id('403'), typeId: id('102') } }]], [at('401', 'invalid_shape')]],
+  ['openModal without a page', '§2.7', [['401.body.root.on', { click: { do: 'openModal' } }]], [at('401', 'invalid_shape')]],
+  ['a role with a home page and an order', '§2.8', [['501.body.homePageId', '@404'], ['501.body.order', -2.5]], []],
+  ['a home page that is no id', '§2.8', [['501.body.homePageId', 'settings']], [at('501', 'invalid_shape')]],
+  ['a role order that is no number', '§2.8', [['502.body.order', '1']], [at('502', 'invalid_shape')]],
+  ['a role order that is not finite', '§2.8', [['502.body.order', Number.POSITIVE_INFINITY]], [at('502', 'invalid_shape')]],
   ['two issues, sorted by path', '§4', [['301.body.icon', 'Home'], ['202.key', 'Title']], [at('202', 'invalid_key'), at('301', 'invalid_shape')]],
+  ['a patch entry', '§1.2 §4.1', [append(patched('a21', 'field', 'notes', NAME_PATCH))], []],
+  ['a patch entry of a page with node changes', '§1.2 §4.1', [append(patched('a22', 'page', 'home', { set: { '/title/en': 'Start' }, nodes: { [id('7a1')]: { add: { type: 'text', v: 1, settings: {} }, place: { parent: id('601'), after: null } } } }))], []],
+  ['a patch without base', '§1.2 §4.1', [append({ ...patched('a21', 'field', 'notes', NAME_PATCH), base: undefined })], [at('a21', 'invalid_shape')]],
+  ['a patch and a body', '§1.2 §4.1', [append({ ...patched('a21', 'field', 'notes', NAME_PATCH), body: body('206') })], [at('a21', 'invalid_shape')]],
+  ['a tombstone with a patch', '§1.2 §4.1', [append({ ...tomb('a21', 'field', 'notes'), patch: NAME_PATCH })], [at('a21', 'invalid_shape')]],
+  ['a patch the shape check refuses: nodes of a field', '§1.2 §4.1', [append(patched('a21', 'field', 'notes', { nodes: {} }))], [at('a21', 'invalid_shape')]],
+  ['a patch the shape check refuses: a unit the kind does not have', '§1.2 §4.1', [append(patched('a21', 'nav_item', 'home', { set: { '/colour': 'red' } }))], [at('a21', 'invalid_shape')]],
+  ['a patch that is no object', '§1.2 §4.1', [append(patched('a21', 'field', 'notes', [NAME_PATCH]))], [at('a21', 'invalid_shape')]],
 ];
 
 describe('parseConfigDoc (§4.1, §11.3)', () => {
   it.each(PARSE)('%s (%s)', (_name, _clause, edits, expected) => {
     const input = edited(docOf('crm-template-v1'), edits);
     const copy = structuredClone(input);
-    if (expected.length === 0) expect(parseConfigDoc(input)).toEqual(input);
+    // The base is a format-1 document: it is read with only `schemaVersion` changed (§11.2).
+    if (expected.length === 0)
+      expect(parseConfigDoc(input)).toEqual({ ...(input as object), schemaVersion: 2 });
     else expect(issuesOf(() => parseConfigDoc(input))).toEqual(expected);
     expect(input).toEqual(copy);
   });
@@ -165,11 +221,20 @@ describe('parseConfigDoc (§4.1, §11.3)', () => {
     ]);
   });
   it('migrateConfigDoc returns a current document as it is and refuses an unknown version (§11.2, R39)', () => {
-    const doc = docOf('crm-template-v1');
-    expect(migrateConfigDoc(Object.freeze(doc))).toEqual(docOf('crm-template-v1'));
-    expect(issuesOf(() => migrateConfigDoc({ schemaVersion: 9, objects: [] }))).toEqual([
-      { path: 'schemaVersion', code: 'unsupported_version' },
-    ]);
+    const current = fixture('apps-template-v1', 'v2').doc;
+    expect(current.schemaVersion).toBe(2);
+    expect(migrateConfigDoc(Object.freeze(current))).toEqual(fixture('apps-template-v1', 'v2').doc);
+    for (const version of [3, 9]) {
+      expect(issuesOf(() => migrateConfigDoc({ schemaVersion: version, objects: [] }))).toEqual([
+        { path: 'schemaVersion', code: 'unsupported_version' },
+      ]);
+    }
+  });
+  it('migrateConfigDoc reads a format-1 document with only schemaVersion changed (§11.2, R39)', () => {
+    const doc = Object.freeze(docOf('crm-template-v1'));
+    const migrated = migrateConfigDoc(doc);
+    expect(migrated).toEqual({ ...docOf('crm-template-v1'), schemaVersion: 2 });
+    expect(doc.schemaVersion).toBe(1);
   });
 });
 
@@ -194,6 +259,11 @@ const page = (roles?: string[], on?: unknown) => ({
   root: { ...text('7a0'), ...(on ? { on: { click: on } } : {}) },
 });
 const role = (rules: unknown) => ({ name: { en: 'R' }, grants: {}, rules });
+/** A page whose root's child is shown only to `roles` (§2.6). */
+const blockRoles = (roles: string[]) => ({
+  ...page(),
+  root: { ...text('7a0'), children: [{ ...text('7a1'), roles: roles.map(id) }] },
+});
 
 // §4.2: a whole stack, through stackIssues.
 // biome-ignore format: a case table, one case per line
@@ -224,8 +294,25 @@ const STACK: [string, string, string, Edit[], Issue[]][] = [
   ['a removed page a template item names', '§4.5 §4.3', 'tenant-empty', [add(tomb('402', 'page', 'deal_list'))], [at('303', 'missing_ref')]],
   ['an orphan override and an orphan tombstone', '§3.3', 'tenant-empty', [add(over('9f1', 'page', 'old', page())), add(tomb('9f2', 'field', 'gone'))], []],
   ['navigation in a cycle', '§4.2', 'tenant-empty', [add(own('a11', 'nav_item', 'x_a', { label: { en: 'A' }, order: 1, parentId: id('a12') })), add(own('a12', 'nav_item', 'x_b', { label: { en: 'B' }, order: 1, parentId: id('a11') }))], [at('a11', 'invalid_nesting'), at('a12', 'invalid_nesting')]],
-  ['navigation five levels deep', '§4.2 R12', 'nested-nav-template', [add(own('1206', 'nav_item', 'deeper', { label: { en: 'D' }, order: 1, parentId: id('1204'), pageId: id('1301') }))], [at('1206', 'invalid_nesting')]],
+  ['navigation five levels deep (a fair-use limit, not a format rule)', '§4.2 §6.7', 'nested-nav-template', [add(own('1206', 'nav_item', 'deeper', { label: { en: 'D' }, order: 1, parentId: id('1204'), pageId: id('1301') }))], []],
+  ['block roles that name roles', '§4.3', 'tenant-empty', [add(own('b09', 'page', 'x_p', blockRoles(['501', '502'])))], []],
+  ['block roles that name a record type', '§4.3', 'tenant-empty', [add(own('b09', 'page', 'x_p', blockRoles(['501', '101'])))], [at('b09', 'missing_ref')]],
+  ['openModal of a page', '§4.3', 'tenant-empty', [add(own('b09', 'page', 'x_p', page(undefined, { do: 'openModal', pageId: id('403') })))], []],
+  ['openModal of no page', '§4.3', 'tenant-empty', [add(own('b09', 'page', 'x_p', page(undefined, { do: 'openModal', pageId: id('101') })))], [at('b09', 'missing_ref')]],
+  ['a home page', '§4.3', 'tenant-empty', [add(own('c01', 'role', 'x_r', { ...role({}), homePageId: id('401'), order: 3 }))], []],
+  ['a home page that is a navigation item', '§4.3', 'tenant-empty', [add(own('c01', 'role', 'x_r', { ...role({}), homePageId: id('301') }))], [at('c01', 'missing_ref')]],
+  ['one theme', '§4.2', 'tenant-empty', [add(own('e01', 'theme', 'x_theme', THEME))], []],
+  ['three themes', '§4.2', 'tenant-empty', [add(own('e03', 'theme', 'x_c', {})), add(own('e01', 'theme', 'x_a', {})), add(own('e02', 'theme', 'x_b', {}))], [at('e02', 'duplicate_theme'), at('e03', 'duplicate_theme')]],
   ['a rule condition on a field of another type', '§4.2', 'tenant-empty', [add(own('c01', 'role', 'x_r', role({ [id('102')]: { read: { allow: true, when: when('201') } } })))], [at('c01', 'invalid_condition')]],
+  ['a patch entry over a template object', '§1.2 §3.2 §3.3', 'tenant-empty', [add(patched('206', 'field', 'notes', NAME_PATCH))], []],
+  ['a patch entry in a template', '§3.4', 'crm-template-v1', [['206.patch', NAME_PATCH], ['206.body', DEL], ['206.base', { layer: CRM, rev: 1 }]], [at('206', 'invalid_base'), at('206', 'stale_patch')]],
+  ['a patch entry without base over a template object', '§3.3', 'tenant-empty', [add({ ...patched('206', 'field', 'notes', NAME_PATCH), base: { layer: NAV, rev: 1 } })], [at('206', 'invalid_base')]],
+  ['a patch entry of another kind than the object below', '§4.2 §4.4', 'tenant-empty', [add(patched('206', 'nav_item', 'notes', { set: { '/order': 3 } }))], [at('206', 'kind_changed')]],
+  ['a patch entry with another key', '§4.2 §4.4', 'tenant-empty', [add(patched('206', 'field', 'memo', NAME_PATCH))], [at('206', 'key_changed')]],
+  ['a patch that changes a field type', '§4.2 §4.4', 'tenant-empty', [add(patched('206', 'field', 'notes', { set: { '/type': 'text' } }))], [at('206', 'type_changed')]],
+  ['a patch entry over no live object', '§3.2 §4.2', 'tenant-empty', [add(patched('9f3', 'field', 'gone', NAME_PATCH))], [at('9f3', 'stale_patch')]],
+  ['a patch with a unit that does not apply', '§3.2 §4.2', 'tenant-empty', [add(patched('401', 'page', 'home', { nodes: { [id('7ff')]: { type: 'chart' } } }))], [at('401', 'stale_patch')]],
+  ['a patch whose result fails the format of its kind', '§3.2 §4.2', 'tenant-empty', [add(patched('206', 'field', 'notes', { set: { '/name/en': '' } }))], [at('206', 'stale_patch')]],
 ];
 
 describe('stackIssues (§4.2, §4.3)', () => {
@@ -258,7 +345,39 @@ describe('changeIssues (§4.4, R35)', () => {
 });
 
 describe('the readers of a stack (§3.5, §3.6, §4.3)', () => {
+  it('referencedIds names block roles, the page of openModal and a home page, and nothing of a theme (§4.3)', () => {
+    const p = blockRoles(['502']);
+    const modal = {
+      ...p,
+      root: { ...p.root, on: { click: { do: 'openModal', pageId: id('403') } } },
+    };
+    expect(referencedIds(own('b09', 'page', 'x_p', modal) as never)).toEqual([
+      id('403'),
+      id('502'),
+    ]);
+    const home = { ...role({}), homePageId: id('401') };
+    expect(referencedIds(own('c01', 'role', 'x_r', home) as never)).toEqual([id('401')]);
+    expect(referencedIds(own('e01', 'theme', 'x_t', THEME) as never)).toEqual([]);
+  });
   const customized = stackOf('tenant-customized', []);
+  it('effectiveConfig: a patch entry patches the body below; one that does not apply leaves it unpatched (§3.2)', () => {
+    const notes = docOf('crm-template-v1').objects.find((o) => o.id === id('206'));
+    const live = (patch: unknown) =>
+      effectiveConfig(
+        stackOf('tenant-empty', [add(patched('206', 'field', 'notes', patch))]),
+      ).objects.find((o) => o.id === id('206'));
+    expect(live(NAME_PATCH)).toEqual({
+      ...notes,
+      base: { layer: CRM, rev: 1 },
+      body: { ...(notes?.body as object), name: { en: 'Memo', de: 'Notizen' } },
+    });
+    expect(live({ set: { '/name/en': '' } })).toEqual(notes);
+    expect(live({ set: { '/order': 7 }, unset: ['/name/de'] })?.body).toEqual({
+      ...(notes?.body as object),
+      name: { en: 'Notes' },
+      order: 7,
+    });
+  });
   it('effectiveConfig: live objects by kind, then id; overrides whole, tombstones hide (§3.2, §3.5, R38)', () => {
     const effective = effectiveConfig(customized);
     const ids = '101 102 201 202 203 204 205 206 a01 302 303 304 401 402 403 404 501 502';

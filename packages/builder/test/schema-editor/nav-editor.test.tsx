@@ -1,7 +1,7 @@
 // The navigation editor on a memory source: every action is one `draftApply`, template items
 // become overrides, and what is added shows in the tree.
 import { afterEach, describe, expect, it } from 'vitest';
-import { click, type Mounted, setValue } from '../forms/helpers.tsx';
+import { chooseRole, click, type Mounted, pickerOf, setValue } from '../forms/helpers.tsx';
 import {
   buttonText,
   byName,
@@ -105,8 +105,7 @@ describe('navigation editor', () => {
     await click(byName(host, 'Change Home'));
     const panel = host.querySelector('[data-slot="nav-item-settings"]') as HTMLElement;
     await setValue(panel.querySelector('input[aria-label="Text in en"]'), 'Start');
-    const sales = [...panel.querySelectorAll('label')].find((l) => l.textContent === 'Sales');
-    await click(sales?.querySelector('input'));
+    await chooseRole(pickerOf(panel, 'Only for these roles'), 'sal', 'sales');
     await click(buttonText(panel, 'Save'));
     await settle();
     expect(live(source).find((o) => o.id === NAV_HOME)).toMatchObject({

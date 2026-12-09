@@ -70,16 +70,26 @@ export interface Tenant extends TestTenant {
   db: TenantDb;
 }
 const created: string[] = [];
-/** A tenant with its platform rows and, unless `doc` is null, version 1 on `pins`. */
+/**
+ * A tenant with its platform rows and, unless `doc` is null, version 1 on `pins`, stored in
+ * `storage` (1 whole documents, 2 rows per object).
+ */
 export async function tenantWith(
   doc: ConfigDoc | null,
   pins: Pin[] = [{ templateId: CRM, version: 1 }],
+  storage: 1 | 2 = 1,
 ): Promise<Tenant> {
   const tenant = await createTestTenant();
   created.push(tenant.tenantId);
   const db = getTenantDb(tenant.tenantId);
   if (doc) {
-    await commitVersion(db, staffActor, { source: 'provision', expectedVersion: null, pins, doc });
+    await commitVersion(db, staffActor, {
+      source: 'provision',
+      expectedVersion: null,
+      pins,
+      doc,
+      storage,
+    });
   }
   return { ...tenant, db };
 }

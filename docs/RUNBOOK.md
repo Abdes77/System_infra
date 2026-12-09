@@ -99,6 +99,52 @@ rerun fails on the existing name. Recover: `drop index concurrently platform.ten
 (or `platform.tenants_name_idx`), then `pnpm db:migrate` again. Until both exist the staff tenant
 list still works, only slower.
 
+### The configuration storage steps (0400 and 0401)
+
+`pnpm db:online` moves every tenant's configuration to rows (step `0400_config_object_rows`)
+and then stores its own changes to template objects as changes (step `0401_config_overrides`).
+Nothing a user sees changes. Each tenant is one transaction; a tenant that fails is left as it
+was and named in the last lines of the output (`config rows: FAILED ...`, `config patches:
+FAILED ...` or `SKIPPED ...`). Once its cause is repaired, run it for that tenant alone:
+
+```
+pnpm exec tsx tools/config/storage.ts --to-rows --tenant <id>
+pnpm exec tsx tools/config/storage.ts --to-patches --tenant <id>
+```
+
+To confirm every tenant is done (both change nothing and exit 1 naming the tenants that are not):
+`pnpm exec tsx tools/config/storage.ts --check rows` and `--check patches`. The way back for one
+tenant is `rollback` to the version before the conversion, or `--to-documents [--tenant <id>]`.
+
+Part 4's release, in this order (added by T04S26):
+
+1. Run the migrations (above): `0400_config_objects.sql` and `0401_config_state_storage.sql` add
+   two tables and one column and change no row.
+2. Deploy the build of part 4 (next section). It reads and writes both forms, so every tenant
+   keeps working while it is still in the old form.
+3. Then run `pnpm db:online` with the same direct addresses. It runs
+   `0400_config_object_rows` and then `0401_config_overrides`, one short transaction per tenant.
+4. Read the last lines. `config rows: <n> tenant(s) moved to storage 2, <n> left alone, <n>
+   failed` and `config patches: <n> tenant(s) converted, <n> left alone, <n> skipped, <n>
+   failed` are the totals. Each tenant named on a `FAILED` or `SKIPPED` line keeps working in
+   the old form: nothing of it was written. `SKIPPED` means it is still in storage 1 (move it
+   with `--to-rows` first). `pnpm db:online` still ends with exit 0 and marks the step
+   finished, so it does not retry them: do that by hand (item 5). A run that was stopped
+   midway continues where it stopped when you start it again.
+5. Move or convert one tenant afterwards, once the cause on its line is repaired:
+   `pnpm exec tsx tools/config/storage.ts --to-rows --tenant <id>`, then
+   `pnpm exec tsx tools/config/storage.ts --to-patches --tenant <id>`.
+6. See where every tenant stands: `pnpm exec tsx tools/config/storage.ts --check rows` and
+   `pnpm exec tsx tools/config/storage.ts --check patches`. Each changes nothing and prints
+   one line: the tenants that are not done, with exit 1, or that every tenant is done, with
+   exit 0.
+
+The way back, for one tenant or all: `pnpm exec tsx tools/config/storage.ts --to-documents
+[--tenant <id>]`. It brings the tenant back to storage 1 by writing one new version with the
+full document; every override is written as a whole body. Older versions are not changed and
+stay readable, so a later rollback still works. Run `--to-rows` and `--to-patches` to go
+forward again. Every command needs the migrator's direct addresses, like `pnpm db:online`.
+
 ## Switch the record index off, and fill it
 
 The record index (`tenant.record_index`, `docs/ARCHITECTURE.md` section 6) makes large filtered,
@@ -143,6 +189,9 @@ not ready and whose `fill_after` does not move: check that the scheduled job run
 4. To force everyone onto the new build, set `MIN_CLIENT_BUILD` in the client project to the id
    of the new build and redeploy that project. Pages of an older build then get a "refresh
    required" answer and show a refresh prompt. Set it back to `0` to stop requiring anything.
+5. Part 4 (track T04): its release sets `MIN_CLIENT_BUILD` to its own build id once, so every
+   open page loads the build that knows the action `openModal` (one refresh prompt for
+   everyone; `docs/HUMAN_TODO.md` item 5.T04-1).
 
 ## Extend a tenant's grace period
 

@@ -1,0 +1,8 @@
+{
+  "about": "The empty tenant document of format 2 on the apps template.",
+  "on": ["apps-template-v1.json"],
+  "doc": {
+    "schemaVersion": 2,
+    "objects": []
+  }
+}

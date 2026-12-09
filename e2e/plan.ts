@@ -2,6 +2,9 @@
 // tenant of a host to a plan of its own with exactly the given features, runs the test body, and
 // puts the tenant back (the same pattern as `builder-gates.spec.ts`). The server reads a tenant's
 // plan with a delay of up to 30 s, so both moves wait until `me.get` shows the new feature list.
+// A feature override of the tenant (the seed gives globex `builder.role_preview`,
+// `builder.role_apps` and `builder.theme` that way) would add to the plan's list, so the
+// tenant's feature overrides are set aside for the run and put back afterwards.
 import { expect, type Page } from '@playwright/test';
 import { literal, psql } from '../tools/db/lib.mjs';
 import { call, unique } from './helpers';
@@ -23,8 +26,8 @@ async function waitForFeatures(page: Page, host: string, features: string[]): Pr
 
 /**
  * Runs `run` while the tenant of `host` is on a new plan with exactly `features`. `page` must be
- * signed in on `host`. Afterwards the tenant is back on its plan, the new plan is gone, and
- * `me.get` lists the old features again.
+ * signed in on `host`. Afterwards the tenant is back on its plan with its feature overrides, the
+ * new plan is gone, and `me.get` lists the old features again.
  */
 export async function withPlan(
   page: Page,
@@ -37,10 +40,15 @@ export async function withPlan(
   const previous = psql(`select plan_key from platform.tenants where id = ${tenant}`, db);
   expect(previous).not.toBe('');
   const before = await featuresOf(page, host);
+  const overrides = psql(
+    `select features::text from platform.tenant_overrides where tenant_id = ${tenant}`,
+    db,
+  );
   const plan = unique('plan');
   try {
     psql(
-      `insert into platform.plans (key, name) values (${literal(plan)}, 'Fixture');
+      `update platform.tenant_overrides set features = '{}'::jsonb where tenant_id = ${tenant};
+       insert into platform.plans (key, name) values (${literal(plan)}, 'Fixture');
        ${features
          .map(
            (f) =>
@@ -55,6 +63,7 @@ export async function withPlan(
   } finally {
     psql(
       `update platform.tenants set plan_key = ${literal(previous)} where id = ${tenant};
+       ${overrides === '' ? '' : `update platform.tenant_overrides set features = ${literal(overrides)}::jsonb where tenant_id = ${tenant};`}
        delete from platform.plan_features where plan_key = ${literal(plan)};
        delete from platform.plans where key = ${literal(plan)};`,
       db,

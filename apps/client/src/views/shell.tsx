@@ -10,6 +10,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { api, brandingQuery, configQuery, meQuery, queryClient, signOut } from '../api';
 import { LockedLayout } from './billing/billing';
 import { BillingAlert } from './billing/billing-alert';
+import { canOpenBuilder } from './builder-access';
 import { showSwitch } from './login';
 import { SearchBox } from './search';
 import { SupportBanner } from './support-banner';
@@ -105,7 +106,7 @@ export function TenantShell() {
         }
         user={{ name: me.data.user.name || me.data.user.email, email: me.data.user.email }}
         userMenu={[
-          ...(me.data.features.includes('builder') && me.data.grants.customize === true
+          ...(me.data.features.includes('builder') && canOpenBuilder(me.data.grants)
             ? [
                 {
                   key: 'builder',

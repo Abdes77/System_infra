@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type DraftReads, draftWithLayers } from '../../src/procedures/builder.ts';
 import { seedTenant, signInAs, testApp } from '../../src/testing.ts';
 import { seedPlan, unique } from '../request-path/support.ts';
-import { answer, crmWorkspace, DEAL, type Member, type Workspace } from './support.ts';
+import { answer, crmWorkspace, DEAL, type Member, objectOf, type Workspace } from './support.ts';
 
 interface View {
   open: boolean;
@@ -300,5 +300,88 @@ describe('the layers of draftGet', () => {
       loadConfigInput: async () => stack([pinA]),
     };
     await expect(draftWithLayers(tenantDb, stale)).rejects.toThrow(/kept changing/);
+  });
+});
+
+describe('the fair-use limits come from the plan and the override of the request (T04S12)', () => {
+  const dashboard = objectOf('nav_item', 'nav_dashboard');
+  const limitsOf = (limits: Record<string, number> | null) =>
+    withConn('migrator', 'platform', (c) =>
+      limits === null
+        ? c.query('delete from platform.tenant_overrides where tenant_id = $1', [ws.tenantId])
+        : c.query(
+            `insert into platform.tenant_overrides (tenant_id, limits) values ($1, $2::text::jsonb)
+             on conflict (tenant_id) do update set limits = excluded.limits`,
+            [ws.tenantId, JSON.stringify(limits)],
+          ),
+    );
+  const under = () => ({
+    op: 'add' as const,
+    object: {
+      id: newId(),
+      kind: 'nav_item' as const,
+      key: 'x_under_dashboard',
+      body: { label: { en: 'Under' }, order: 1, parentId: dashboard.id },
+    },
+  });
+  afterAll(async () => {
+    await limitsOf(null);
+    await discardIfOpen();
+  });
+
+  it('shows and applies the override, never a limit stated in the request', async () => {
+    await discardIfOpen();
+    await limitsOf({ 'config.navDepth': 1, 'config.rolesPerItem': 2 });
+    // A fresh app: the runtime of the tenant (plan and override) is cached per app.
+    const fresh = testApp().as(admin().session, ws.host);
+    const shown = await answer<{ draft: View & { limits: unknown } }>(
+      fresh.call('builder.draftGet'),
+    );
+    expect(shown.data.draft.limits).toEqual({
+      objects: 5000,
+      rolesPerItem: 2,
+      pageNodes: 2000,
+      navDepth: 1,
+    });
+    const rev = shown.data.draft.rev;
+
+    const deep = await fresh.call('builder.draftApply', {
+      expectedRev: rev,
+      ops: [under()],
+      limits: { navDepth: 50 },
+    });
+    expect(deep.status).toBe(422);
+    expect(deep.data).toMatchObject({
+      code: 'VALIDATION',
+      data: { issues: [{ path: 'ops.0', code: 'too_large' }] },
+    });
+    expect(JSON.stringify(deep.data)).toContain('config.navDepth');
+
+    // The template's item names three roles: an override of it writes a list over the limit.
+    const roles = await fresh.call('builder.draftApply', {
+      expectedRev: rev,
+      ops: [{ op: 'update', id: dashboard.id, body: dashboard.body }],
+    });
+    expect(roles.status).toBe(422);
+    expect(JSON.stringify(roles.data)).toContain('config.rolesPerItem');
+
+    // A sales member has no grant to edit: refused for that before any limit is looked at.
+    const sales = testApp().as(ws.members.sales.session, ws.host);
+    expect(
+      (await sales.call('builder.draftApply', { expectedRev: rev, ops: [under()] })).status,
+    ).toBe(403);
+
+    // Raised by the override, the same write goes through, and every answer shows the limits.
+    await limitsOf({ 'config.navDepth': 3, 'config.rolesPerItem': 2 });
+    const raised = testApp().as(admin().session, ws.host);
+    const applied = await answer<View & { limits: { navDepth: number } }>(
+      raised.call('builder.draftApply', { expectedRev: rev, ops: [under()] }),
+    );
+    expect(applied.data.limits.navDepth).toBe(3);
+    const discarded = await answer<View & { limits: { navDepth: number } }>(
+      raised.call('builder.draftDiscard', { expectedRev: applied.data.rev }),
+    );
+    expect(discarded.data.open).toBe(false);
+    expect(discarded.data.limits.navDepth).toBe(3);
   });
 });

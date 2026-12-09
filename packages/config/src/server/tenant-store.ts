@@ -34,17 +34,19 @@ import type {
   ApplyDraftOpsInput,
   CommitVersionInput,
   DiscardDraftInput,
+  DraftOpsCheck,
   DraftView,
   PublishedConfig,
   PublishInput,
   RollbackInput,
   VersionInfo,
 } from './contract.ts';
+import { ConfigStorageMoved, readVersionDoc, type TenantTx } from './version-doc.ts';
 
 // ---------- rows ----------
 
 const ISO = `'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'`;
-const STATE_COLUMNS = `published_version, draft, draft_pins, draft_base_version, draft_rev,
+const STATE_COLUMNS = `published_version, storage, draft, draft_pins, draft_base_version, draft_rev,
   draft_updated_by::text as draft_updated_by,
   to_char(draft_updated_at at time zone 'UTC', ${ISO}) as draft_updated_at`;
 const VERSION_COLUMNS = `version, source, note, pins, created_by::text as created_by,
@@ -52,6 +54,8 @@ const VERSION_COLUMNS = `version, source, note, pins, created_by::text as create
 
 interface State {
   publishedVersion: number;
+  /** `config_state.storage`: 1 documents (this store), 2 rows (`object-store.ts`). */
+  storage: number;
   draft: ConfigDoc | null;
   draftPins: Pin[] | null;
   draftBaseVersion: number | null;
@@ -66,6 +70,7 @@ const jsonOrNull = <T>(value: unknown): T | null => (value == null ? null : json
 function stateOf(row: Record<string, unknown>): State {
   return {
     publishedVersion: Number(row.published_version),
+    storage: Number(row.storage),
     draft: jsonOrNull<ConfigDoc>(row.draft),
     draftPins: jsonOrNull<Pin[]>(row.draft_pins),
     draftBaseVersion: row.draft_base_version == null ? null : Number(row.draft_base_version),
@@ -93,13 +98,17 @@ async function loadState(q: SqlRunner, lock = false): Promise<State | null> {
   return rows[0] ? stateOf(rows[0]) : null;
 }
 
-async function loadVersion(q: SqlRunner, version: number): Promise<PublishedConfig | null> {
+/** A version with its document, read through `readVersionDoc` (either form, per version). */
+async function loadVersion(q: TenantTx, version: number): Promise<PublishedConfig | null> {
   const rows = await q.query(
-    `select ${VERSION_COLUMNS}, doc from tenant.config_versions where version = $1`,
+    `select ${VERSION_COLUMNS} from tenant.config_versions where version = $1`,
     [version],
   );
   const row = rows[0];
-  return row ? { ...infoOf(row), doc: parseConfigDoc(json(row.doc)) } : null;
+  if (!row) return null;
+  const doc = await readVersionDoc(q, version);
+  if (!doc) return null;
+  return { ...infoOf(row), doc };
 }
 
 // ---------- template layers ----------
@@ -196,12 +205,15 @@ export function getPublished(db: TenantDb): Promise<PublishedConfig | null> {
 
 /** configuration.md §7.10: every version, newest first, without documents. */
 export function listVersions(db: TenantDb): Promise<VersionInfo[]> {
-  return db.read(async (tx) => {
-    const rows = await tx.query(
-      `select ${VERSION_COLUMNS} from tenant.config_versions order by version desc`,
-    );
-    return rows.map(infoOf);
-  });
+  return db.read(versionsOf);
+}
+
+/** Every version, newest first, without documents, in a transaction of the tenant. */
+async function versionsOf(tx: SqlRunner): Promise<VersionInfo[]> {
+  const rows = await tx.query(
+    `select ${VERSION_COLUMNS} from tenant.config_versions order by version desc`,
+  );
+  return rows.map(infoOf);
 }
 
 /** configuration.md §7.11: the draft, or the published version as a draft that is not open. */
@@ -233,16 +245,22 @@ interface Locked {
   published: PublishedConfig;
 }
 
-/** Locks the state row and reads the published version. Null before the first version. */
-async function lock(tx: SqlRunner): Promise<Locked | null> {
+/**
+ * Locks the state row and reads the published version. Null before the first version. A tenant
+ * in another storage is refused with `ConfigStorageMoved` under the lock, before anything is
+ * written, so this store never writes the rows of storage 2 (the dispatcher, store.ts, then
+ * calls the other store).
+ */
+async function lock(tx: TenantTx): Promise<Locked | null> {
   const state = await loadState(tx, true);
   if (!state) return null;
+  if (state.storage !== 1) throw new ConfigStorageMoved(state.storage);
   const published = await loadVersion(tx, state.publishedVersion);
   if (!published) throw new Error(`config version ${state.publishedVersion} is missing`);
   return { state, published };
 }
 
-async function locked(tx: SqlRunner): Promise<Locked> {
+async function locked(tx: TenantTx): Promise<Locked> {
   const found = await lock(tx);
   if (!found) throw conflict('not_provisioned');
   return found;
@@ -297,11 +315,16 @@ const published = (version: number, source: VersionSource) => [
   { topic: 'config.published', payload: { version, source } },
 ];
 
-/** configuration.md §7.12. */
+/**
+ * configuration.md §7.12. `check`, when given, sees the draft the operations are applied to,
+ * under the lock and after `expectedRev` matched, and refuses them by throwing (the caller's
+ * per-operation permission check); what it throws reaches the caller unchanged.
+ */
 export function applyDraftOps(
   db: TenantDb,
   actor: Actor,
   input: ApplyDraftOpsInput,
+  check?: DraftOpsCheck,
 ): Promise<DraftView> {
   let next: { doc: ConfigDoc; pins: Pin[]; layers: ConfigLayer[] } | undefined;
   let current: Locked | undefined;
@@ -316,9 +339,16 @@ export function applyDraftOps(
       if (input.expectedRev !== state.draftRev) throw conflict('draft_rev');
       const shown = shownOf(state, current.published);
       const layers = await layersOf(shown.pins);
+      check?.({ doc: shown.doc, layers }, input.ops);
       try {
         const doc = applyOps(
-          { owner: 'tenant', layers, base: current.published.doc, doc: shown.doc },
+          {
+            owner: 'tenant',
+            layers,
+            base: current.published.doc,
+            doc: shown.doc,
+            ...(input.limits !== undefined ? { limits: input.limits } : {}),
+          },
           input.ops,
         );
         next = { doc, pins: shown.pins, layers };
@@ -576,3 +606,26 @@ export function commitVersion(
   };
   return commitChange(db, change);
 }
+
+// What `object-store.ts` (storage 2) and the dispatcher (`store.ts`) share with this store.
+export type { Locked, Shown, State };
+export {
+  checkNote,
+  conflict,
+  draftChanged,
+  infoOf,
+  invalid,
+  issuesOf,
+  layerOf,
+  loadVersion,
+  noAuthorize,
+  noteOf,
+  object as configObject,
+  published as publishedEvents,
+  STATE_COLUMNS,
+  shownOf,
+  stateOf,
+  VERSION_COLUMNS,
+  versionsOf,
+  viewOf,
+};

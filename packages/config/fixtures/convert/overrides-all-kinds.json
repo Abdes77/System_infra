@@ -1,0 +1,309 @@
+{
+  "about": "Overrides of all five kinds (record type, field, navigation item, page, role); the page override changed again.",
+  "on": ["crm-template-v1.json"],
+  "versions": [
+    {
+      "pins": [
+        {
+          "templateId": "0190f100-0000-7000-8000-00000000a001",
+          "version": 1
+        }
+      ],
+      "source": "provision",
+      "doc": {
+        "schemaVersion": 1,
+        "objects": []
+      }
+    },
+    {
+      "pins": [
+        {
+          "templateId": "0190f100-0000-7000-8000-00000000a001",
+          "version": 1
+        }
+      ],
+      "source": "publish",
+      "doc": {
+        "schemaVersion": 1,
+        "objects": [
+          {
+            "id": "0190f100-0000-7000-8000-000000000102",
+            "kind": "record_type",
+            "key": "deal",
+            "rev": 1,
+            "base": {
+              "layer": "0190f100-0000-7000-8000-00000000a001",
+              "rev": 1
+            },
+            "body": {
+              "name": {
+                "en": "Opportunity"
+              },
+              "pluralName": {
+                "en": "Opportunities"
+              },
+              "storage": "json",
+              "labelFieldId": "0190f100-0000-7000-8000-000000000202"
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-000000000203",
+            "kind": "field",
+            "key": "amount",
+            "rev": 1,
+            "base": {
+              "layer": "0190f100-0000-7000-8000-00000000a001",
+              "rev": 1
+            },
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "money",
+              "name": {
+                "en": "Value"
+              },
+              "order": 20
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-000000000302",
+            "kind": "nav_item",
+            "key": "sales",
+            "rev": 1,
+            "base": {
+              "layer": "0190f100-0000-7000-8000-00000000a001",
+              "rev": 1
+            },
+            "body": {
+              "label": {
+                "en": "Selling"
+              },
+              "order": 20,
+              "icon": "briefcase"
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-000000000401",
+            "kind": "page",
+            "key": "home",
+            "rev": 1,
+            "base": {
+              "layer": "0190f100-0000-7000-8000-00000000a001",
+              "rev": 1
+            },
+            "body": {
+              "title": {
+                "en": "Start"
+              },
+              "params": [],
+              "vars": [],
+              "root": {
+                "id": "0190f100-0000-7000-8000-000000000601",
+                "type": "text",
+                "v": 1,
+                "settings": {
+                  "text": {
+                    "en": "Welcome"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-000000000502",
+            "kind": "role",
+            "key": "sales",
+            "rev": 1,
+            "base": {
+              "layer": "0190f100-0000-7000-8000-00000000a001",
+              "rev": 1
+            },
+            "body": {
+              "name": {
+                "en": "Sellers"
+              },
+              "grants": {},
+              "rules": {
+                "0190f100-0000-7000-8000-000000000101": {
+                  "read": {
+                    "allow": true
+                  }
+                },
+                "0190f100-0000-7000-8000-000000000102": {
+                  "read": {
+                    "allow": true
+                  },
+                  "create": {
+                    "allow": true
+                  },
+                  "update": {
+                    "allow": true,
+                    "when": {
+                      "v": 1,
+                      "root": {
+                        "op": "eq",
+                        "left": {
+                          "field": "ownerId"
+                        },
+                        "right": {
+                          "var": "user.id"
+                        }
+                      }
+                    }
+                  },
+                  "fields": {
+                    "0190f100-0000-7000-8000-000000000203": "readonly"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "pins": [
+        {
+          "templateId": "0190f100-0000-7000-8000-00000000a001",
+          "version": 1
+        }
+      ],
+      "source": "publish",
+      "doc": {
+        "schemaVersion": 1,
+        "objects": [
+          {
+            "id": "0190f100-0000-7000-8000-000000000102",
+            "kind": "record_type",
+            "key": "deal",
+            "rev": 1,
+            "base": {
+              "layer": "0190f100-0000-7000-8000-00000000a001",
+              "rev": 1
+            },
+            "body": {
+              "name": {
+                "en": "Opportunity"
+              },
+              "pluralName": {
+                "en": "Opportunities"
+              },
+              "storage": "json",
+              "labelFieldId": "0190f100-0000-7000-8000-000000000202"
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-000000000203",
+            "kind": "field",
+            "key": "amount",
+            "rev": 1,
+            "base": {
+              "layer": "0190f100-0000-7000-8000-00000000a001",
+              "rev": 1
+            },
+            "body": {
+              "typeId": "0190f100-0000-7000-8000-000000000102",
+              "type": "money",
+              "name": {
+                "en": "Value"
+              },
+              "order": 20
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-000000000302",
+            "kind": "nav_item",
+            "key": "sales",
+            "rev": 1,
+            "base": {
+              "layer": "0190f100-0000-7000-8000-00000000a001",
+              "rev": 1
+            },
+            "body": {
+              "label": {
+                "en": "Selling"
+              },
+              "order": 20,
+              "icon": "briefcase"
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-000000000401",
+            "kind": "page",
+            "key": "home",
+            "rev": 2,
+            "base": {
+              "layer": "0190f100-0000-7000-8000-00000000a001",
+              "rev": 1
+            },
+            "body": {
+              "title": {
+                "en": "Welcome"
+              },
+              "params": [],
+              "vars": [],
+              "root": {
+                "id": "0190f100-0000-7000-8000-000000000601",
+                "type": "text",
+                "v": 1,
+                "settings": {
+                  "text": {
+                    "en": "Welcome"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "id": "0190f100-0000-7000-8000-000000000502",
+            "kind": "role",
+            "key": "sales",
+            "rev": 1,
+            "base": {
+              "layer": "0190f100-0000-7000-8000-00000000a001",
+              "rev": 1
+            },
+            "body": {
+              "name": {
+                "en": "Sellers"
+              },
+              "grants": {},
+              "rules": {
+                "0190f100-0000-7000-8000-000000000101": {
+                  "read": {
+                    "allow": true
+                  }
+                },
+                "0190f100-0000-7000-8000-000000000102": {
+                  "read": {
+                    "allow": true
+                  },
+                  "create": {
+                    "allow": true
+                  },
+                  "update": {
+                    "allow": true,
+                    "when": {
+                      "v": 1,
+                      "root": {
+                        "op": "eq",
+                        "left": {
+                          "field": "ownerId"
+                        },
+                        "right": {
+                          "var": "user.id"
+                        }
+                      }
+                    }
+                  },
+                  "fields": {
+                    "0190f100-0000-7000-8000-000000000203": "readonly"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

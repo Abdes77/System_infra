@@ -162,7 +162,15 @@ describe('a tenant without a configuration', () => {
     const me = await answer<Me>(client.call('me.get'));
     expect(me.status).toBe(200);
     expect(me.data).toMatchObject({ roles: [], configVersion: 0 });
-    expect(me.data.grants).toEqual({ customize: false, manageMembers: false });
+    expect(me.data.grants).toEqual({
+      customize: false,
+      manageMembers: false,
+      'config.edit.pages': false,
+      'config.edit.data': false,
+      'config.edit.workflows': false,
+      'config.edit.roles': false,
+      'config.publish': false,
+    });
     const res = await answer<{ version: number; config: { recordTypes: unknown[] } }>(
       client.call('config.resolved'),
     );

@@ -2,4 +2,4 @@
 // (docs/contracts/permissions.md §1, §2). Pure and safe for the browser.
 export * from './contract.ts';
 export * from './org.ts';
-export { buildAccessPolicy, grantsOf } from './policy.ts';
+export { buildAccessPolicy, grantsOf, intersectPolicies, readOnlyPolicy } from './policy.ts';

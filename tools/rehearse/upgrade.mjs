@@ -1,7 +1,12 @@
 // pnpm rehearse:upgrade: a release goes out while people work (SPEC R51, KPI K4).
 //
-//  1. Database `erp_rehearsal` is rebuilt (dropped, migrated, seeded); build A of the current tree
-//     is made and its API and files are put behind the switch proxy (tools/rehearse/proxy.mjs).
+//  1. Database `erp_rehearsal` is rebuilt (dropped, migrated, seeded with its tenants in the old
+//     form, storage 1: `pnpm seed --storage 1`); in acme and in globex a whole-body override of a
+//     page and of a role is published through the store (tools/rehearse/overrides.ts); the
+//     online steps of earlier releases (every step before 0400: 0002, 0101) run to their end, as
+//     the release before left them (tools/rehearse/online-earlier.ts); build A of the current
+//     tree is made and its API and files are put behind the switch proxy
+//     (tools/rehearse/proxy.mjs).
 //  2. The load (tools/rehearse/load.mjs) starts: mixed reads and writes as three seeded users,
 //     at LOAD_RATE requests per second, until the end.
 //  3. A browser session opens on build A and visits the dashboard only.
@@ -9,8 +14,16 @@
 //     is applied with `pnpm db:migrate`.
 //  5. Build B (a later build id) is made and its API started; the proxy switches to B; A is sent
 //     SIGTERM, answers its open requests and stops.
-//  6. The old browser session edits a record and opens the deals board, a block it had not loaded.
-//  7. Once the load made at least MIN_REQUESTS requests it stops; the totals are printed, with the
+//  6. The online steps, under load: `pnpm db:online --target rehearsal` runs to its end, with
+//     0400 (configurations to rows, storage 2) and 0401 (whole-body overrides to patches); the
+//     steps of earlier releases are done since step 1 and skipped (their waits, such as the 60
+//     seconds of 0101, would only keep the load going and grow the job backlog it leaves). The
+//     rehearsal fails when a step failed, a tenant was reported as failed or skipped
+//     (tools/rehearse/online.mjs), or afterwards a tenant is not in storage 2 with its overrides
+//     as patches (`tools/config/storage.ts --check rows` and `--check patches`, and
+//     `tools/rehearse/overrides.ts --verify`).
+//  7. The old browser session edits a record and opens the deals board, a block it had not loaded.
+//  8. Once the load made at least MIN_REQUESTS requests it stops; the totals are printed, with the
 //     line `K4_RESULT {...}` for tools/kpi/k4.mjs.
 //
 // Workers (T02AS19): beside each API runs a worker of the same build (tools/rehearse/worker.ts,
@@ -37,6 +50,7 @@ import { buildId, buildTimestamp } from '../build/build-id.mjs';
 import { literal, psql } from '../db/lib.mjs';
 import { freePorts, root } from '../dev/lib.mjs';
 import { codeFor, hostRequest, inboxFor, sleep } from './lib.mjs';
+import { earlierSteps, onlineProblems, readOnlineSteps } from './online.mjs';
 
 export const DATABASE = 'erp_rehearsal';
 export const MIN_REQUESTS = 5000;
@@ -120,6 +134,19 @@ export function nextBuildId(previous, now = new Date()) {
     Number(stamp.slice(13, 15)) + 1,
   );
   return `${buildTimestamp(new Date(at))}${id.slice(id.indexOf('-'))}`;
+}
+
+/**
+ * As `run`, without blocking this process: the load's progress messages keep arriving while
+ * the command runs, so the requests made meanwhile are counted.
+ */
+async function runAsync(command, args) {
+  const child = spawn(command, args, { cwd: root, env, stdio: 'inherit' });
+  const status = await new Promise((resolve) => {
+    child.once('error', () => resolve(-1));
+    child.once('exit', (code) => resolve(code));
+  });
+  if (status !== 0) throw new Error(`"${command} ${args.join(' ')}" failed (${status})`);
 }
 
 const children = new Set();
@@ -511,7 +538,22 @@ async function rehearse() {
   psql(`drop database if exists ${DATABASE} with (force)`);
   psql(`create database ${DATABASE} owner erp_migrator`);
   run('pnpm', ['db:migrate', '--target', 'rehearsal']);
-  run('pnpm', ['seed', '--target', 'rehearsal']);
+  run('pnpm', ['seed', '--target', 'rehearsal', '--storage', '1']);
+  run('pnpm', ['exec', 'tsx', 'tools/rehearse/overrides.ts', '--publish', '--target', 'rehearsal']);
+  run('pnpm', ['exec', 'tsx', 'tools/rehearse/online-earlier.ts', '--target', 'rehearsal']);
+  {
+    const rows = readOnlineSteps(DATABASE);
+    const earlier = earlierSteps(rows.map((r) => r.id));
+    const problems = onlineProblems(rows, earlier);
+    if (problems.length > 0) {
+      throw new Error(
+        `the online steps of earlier releases did not finish: ${problems.join('; ')}`,
+      );
+    }
+    if (rows.some((r) => !earlier.includes(r.id))) {
+      throw new Error('a step of this release ran before the load');
+    }
+  }
   rmSync(WORK, { recursive: true, force: true });
   mkdirSync(INBOX, { recursive: true });
 
@@ -566,12 +608,45 @@ async function rehearse() {
   const page = await hostRequest(PORT, HOST, '/');
   const scriptB = mainScriptOf(page.text);
 
-  // 6. The old browser session.
+  // 6. The online steps, while the load runs on build B.
+  const t6 = Date.now();
+  const totalBeforeOnline = load.state.total;
+  await runAsync('pnpm', ['db:online', '--target', 'rehearsal']);
+  const problems = onlineProblems(readOnlineSteps(DATABASE));
+  if (problems.length > 0) {
+    throw new Error(`the online steps did not finish every tenant: ${problems.join('; ')}`);
+  }
+  for (const check of ['rows', 'patches']) {
+    await runAsync('pnpm', [
+      'exec',
+      'tsx',
+      'tools/config/storage.ts',
+      '--check',
+      check,
+      '--target',
+      'rehearsal',
+    ]);
+  }
+  await runAsync('pnpm', [
+    'exec',
+    'tsx',
+    'tools/rehearse/overrides.ts',
+    '--verify',
+    '--target',
+    'rehearsal',
+  ]);
+  const onlineMs = Date.now() - t6;
+  const duringOnline = load.state.total - totalBeforeOnline;
+  log(
+    `online steps 0400 and 0401 ran in ${onlineMs} ms under load (${duringOnline} request(s) meanwhile) at ${since()}`,
+  );
+
+  // 7. The old browser session.
   const old = await session.after();
   await session.close();
   const oldSession = old.edited && old.board && old.sameDocument && old.script === session.scriptA;
 
-  // 7. The load stops after at least MIN_REQUESTS requests.
+  // 8. The load stops after at least MIN_REQUESTS requests.
   await waitFor('the load', async () => load.state.total >= MIN_REQUESTS + RATE, 30 * 60_000);
   const stats = await load.stop();
   const t8 = Date.now();
@@ -603,6 +678,11 @@ async function rehearse() {
     openOnAAtSwitch: openOnA,
     drainMs,
     migrationMs,
+    online: {
+      ms: onlineMs,
+      requests: duringOnline,
+      steps: ['0400_config_object_rows', '0401_config_overrides'],
+    },
     builds: { A: ids.A, B: ids.B },
     jobs,
     workers: { beatB, stopA, stopAMs: stoppedA.ms },

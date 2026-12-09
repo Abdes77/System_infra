@@ -3,6 +3,7 @@ import type { stripeClient } from './billing/index.ts';
 export { type AppDeps, createApp } from './app.ts';
 export { DEFAULT_GRACE_DAYS, daysLeft, lockAtOf } from './billing/grace.ts';
 export { createStripeClient, customerOfTenant, stripeClient } from './billing/index.ts';
+export { brandingOf, type TenantBranding } from './branding.ts';
 export { JOB_MESSAGE_WITHHELD, registerServerJobs, withholdJobMessage } from './jobs/index.ts';
 export type {
   AppEnv,

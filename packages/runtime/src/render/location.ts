@@ -1,6 +1,6 @@
 // Where pages live in the address (docs/ARCHITECTURE.md §9): a page is `/p/<pageId>` with its
 // parameters in the query string; a drawer is the query parameter `drawer=<pageId>` with its own
-// parameters as `drawer.<name>`. Values are read by the type the page declares; a value that does
+// parameters as `drawer.<name>`; a modal window is `modal=<pageId>` with `modal.<name>`. Values are read by the type the page declares; a value that does
 // not fit its type counts as null, as an unfit `page.<name>` does in an expression.
 import type { PageParam, ParamType } from '@erp/config';
 import type { ScopeValue } from '@erp/records/expr';
@@ -14,6 +14,11 @@ export interface RuntimeLocation {
 export const DRAWER_PARAM = 'drawer';
 /** The prefix of the drawer page's parameters in the query string. */
 export const DRAWER_PARAM_PREFIX = 'drawer.';
+
+/** The query parameter that names the page shown in the modal window. */
+export const MODAL_PARAM = 'modal';
+/** The prefix of the modal page's parameters in the query string. */
+export const MODAL_PARAM_PREFIX = 'modal.';
 
 const PAGE_PATH = /^\/p\/([^/]+)\/?$/;
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -111,23 +116,46 @@ export function pageHref(
   return hrefOf(`/p/${encodeURIComponent(pageId)}`, query);
 }
 
+/** The address without the query parts of `param` and its parameters; the rest is kept as is. */
+function withoutPart(location: RuntimeLocation, param: string, prefix: string): URLSearchParams {
+  const query = new URLSearchParams();
+  for (const [key, value] of location.query) {
+    if (key === param || key.startsWith(prefix)) continue;
+    query.append(key, value);
+  }
+  return query;
+}
+
 /**
- * The current address with the drawer replaced: `pageId` null closes it. The open page and its
- * parameters stay as they are.
+ * The current address with the drawer replaced: `pageId` null closes it. The open page, its
+ * parameters and the modal part stay as they are.
  */
 export function drawerHref(
   location: RuntimeLocation,
   pageId: string | null,
   params: Readonly<Record<string, ScopeValue>> = {},
 ): string {
-  const query = new URLSearchParams();
-  for (const [key, value] of location.query) {
-    if (key === DRAWER_PARAM || key.startsWith(DRAWER_PARAM_PREFIX)) continue;
-    query.append(key, value);
-  }
+  const query = withoutPart(location, DRAWER_PARAM, DRAWER_PARAM_PREFIX);
   if (pageId !== null) {
     query.set(DRAWER_PARAM, pageId);
     appendParams(query, params, DRAWER_PARAM_PREFIX);
+  }
+  return hrefOf(location.pathname, query);
+}
+
+/**
+ * The current address with the modal window replaced: `pageId` null closes it. The open page, its
+ * parameters and the drawer part stay as they are.
+ */
+export function modalHref(
+  location: RuntimeLocation,
+  pageId: string | null,
+  params: Readonly<Record<string, ScopeValue>> = {},
+): string {
+  const query = withoutPart(location, MODAL_PARAM, MODAL_PARAM_PREFIX);
+  if (pageId !== null) {
+    query.set(MODAL_PARAM, pageId);
+    appendParams(query, params, MODAL_PARAM_PREFIX);
   }
   return hrefOf(location.pathname, query);
 }

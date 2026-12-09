@@ -449,6 +449,68 @@ describe('the tenant configuration edited by staff', () => {
     expect((discard.data as { open: boolean }).open).toBe(false);
   });
 
+  it('lets staff change objects of every kind, which the tenant handler judges by grant', async () => {
+    const start = (await call('tenantConfig.draftGet', { tenantId: ws.tenantId })).data as {
+      draft: { rev: number };
+    };
+    const id = () => newId();
+    const ops = [
+      field('x_staff_kinds'),
+      {
+        op: 'add',
+        object: {
+          id: id(),
+          kind: 'record_type',
+          key: 'x_staff_type',
+          body: { name: { en: 'T' }, pluralName: { en: 'Ts' }, storage: 'json' },
+        },
+      },
+      {
+        op: 'add',
+        object: {
+          id: id(),
+          kind: 'nav_item',
+          key: 'x_staff_nav',
+          body: { label: { en: 'N' }, order: 1 },
+        },
+      },
+      {
+        op: 'add',
+        object: {
+          id: id(),
+          kind: 'page',
+          key: 'x_staff_page',
+          body: {
+            title: { en: 'P' },
+            params: [],
+            vars: [],
+            root: { id: id(), type: 'text', v: 1, settings: {} },
+          },
+        },
+      },
+      {
+        op: 'add',
+        object: {
+          id: id(),
+          kind: 'role',
+          key: 'x_staff_role',
+          body: { name: { en: 'R' }, grants: {}, rules: {} },
+        },
+      },
+    ];
+    const applied = await call('tenantConfig.draftApply', {
+      tenantId: ws.tenantId,
+      expectedRev: start.draft.rev,
+      ops,
+    });
+    expect(applied.status, JSON.stringify(applied.data)).toBe(200);
+    const discard = await call('tenantConfig.draftDiscard', {
+      tenantId: ws.tenantId,
+      expectedRev: (applied.data as { rev: number }).rev,
+    });
+    expect(discard.status, JSON.stringify(discard.data)).toBe(200);
+  });
+
   it('works for a tenant whose plan lacks the builder, and refuses a bad op and an unknown tenant', async () => {
     await setFeature(ws.tenantId, 'builder', false);
     const draft = await call('tenantConfig.draftGet', { tenantId: ws.tenantId });
