@@ -9,6 +9,7 @@ import './faults.ts';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { startStripeMock } from '../../../../tools/stripe-mock/server.mjs';
 import { testApp } from '../../src/testing.ts';
+import { ensureStandardPlan } from '../billing/support.ts';
 import { type Answer, callAs, REFUSED, sentIds } from './api.ts';
 import { entryOf, procedureInputs, tenantProcedures } from './registry.ts';
 import {
@@ -38,6 +39,9 @@ beforeAll(async () => {
   // `signup.start` opens a Checkout session: the Stripe stand-in on a free port answers it.
   stripe = await startStripeMock({ port: 0, deliver: async () => ({ status: 200 }) });
   process.env.STRIPE_MOCK_URL = stripe.url;
+  // `signup.start` asks for plan `standard`: a database none of the other files has seeded yet
+  // (a fresh split database) would refuse it as an unknown plan.
+  await ensureStandardPlan();
   w = await createWorld(app);
   before = await fingerprint(w.b);
 }, 180_000);

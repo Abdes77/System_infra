@@ -132,3 +132,18 @@ fails unless this table has a row for that KPI.
 | 2026-12-09 | T09CS10 | K6 | navigation p95 83 ms; shell 275.72 kB gzip | target met; visited p95 34.3 ms, hovered p95 83 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-09 | T09CS10 | K6 | navigation p95 84.6 ms; shell 275.72 kB gzip | target met; visited p95 37.2 ms, hovered p95 84.6 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-09 | T09CS10 | K6 | navigation p95 73.6 ms; shell 275.72 kB gzip | target met; visited p95 29.1 ms, hovered p95 73.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-09 | T09CS14 | K4 | 0 failed of 5227; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | T09CS14 | K6 | navigation p95 82.9 ms; shell 275.72 kB gzip | target met; visited p95 30.7 ms, hovered p95 82.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-09 | T09CS14 | K4 | 0 failed of 5111; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | T09CS14 | K6 | navigation p95 67.2 ms; shell 275.72 kB gzip | target met; visited p95 29.8 ms, hovered p95 67.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-09 | T09CS14 | K3 | list p95 42.1 ms; total 992.1 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-09 | T09CS14 | K5 | signup 5.23 s; provisioning 0.66 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-09 | T09CS14 | K4 | 0 failed of 7143; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | T09CS14 | K6 | navigation p95 93.1 ms; shell 275.72 kB gzip | target met; visited p95 43.5 ms, hovered p95 93.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-09 | T09CS14 | K3 | list p95 45 ms; total 1057 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-09 | T09CS14 | K5 | signup 3.58 s; provisioning 0.71 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-09 | T09CS14 | K3 | list p95 43.6 ms; total 999.4 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-09 | T09CS14 | K4 | 0 failed of 6729; old session worked | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | T09CS14 | K6 | navigation p95 84.1 ms; shell 275.72 kB gzip | target met; visited p95 46.4 ms, hovered p95 84.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-09 | T09CS14 | K3 | list p95 35.6 ms; total 949.6 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-09 | T09CS14 | K5 | signup 3.47 s; provisioning 0.63 s | target met; mock payment; browser test e2e/signup.spec.ts |

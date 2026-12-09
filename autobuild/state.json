@@ -119,8 +119,12 @@
       "review": "applied"
     },
     "T09CS14": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-09T05:14:51Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
     },
     "T09CS15": {
       "status": "todo",
