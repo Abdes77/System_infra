@@ -1043,9 +1043,9 @@
    "groups": "M2",
    "needs": [],
    "steps_estimate": 9,
-   "state": "prepared",
+   "state": "running",
    "branch": "claude/final-build-t15x",
-   "session": null,
+   "session": "session_016VpDmjwhXNonvXSR6Pa7Tr",
    "pr": null,
    "priority": 2,
    "order_before_9dec": 2
