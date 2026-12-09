@@ -860,6 +860,24 @@ describe('einvoice adapter, Storecove source, against a local stand-in', () => {
     }
   });
 
+  it('stand-in: send never returns a submission guid that holds the key (an echo)', async () => {
+    for (const guid of [KEY, `x-${KEY}-y`]) {
+      main.requests.length = 0;
+      main.answer = json(200, { guid });
+      const error = await failure(() => sendNow(adapter()));
+      expect(error.code).toBe('bad_answer');
+      expect(error.transient).toBe(false);
+      expectNoKey(error);
+      expect(main.requests).toHaveLength(1);
+    }
+    // A guid that is only a part of the key is an ordinary id.
+    main.requests.length = 0;
+    main.answer = json(200, { guid: '7f3a9c41' });
+    expect(await sendNow(adapter())).toEqual({ providerId: '7f3a9c41' });
+    expect(main.requests).toHaveLength(1);
+    expect(other.requests).toHaveLength(0);
+  });
+
   it('stand-in: status maps each provider state', async () => {
     const cases: [unknown, { state: string; detail?: string; at?: string }][] = [
       [{ status: 'delivered' }, { state: 'delivered' }],

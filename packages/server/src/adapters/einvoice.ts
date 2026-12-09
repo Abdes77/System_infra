@@ -61,7 +61,7 @@
 //    now takes `parse` false, which the 2021 file said it did not yet, is from memory). The
 //    idempotencyGuid is a UUID-shaped SHA-256 of `providerRef + "\0" + idempotencyKey` (one shared
 //    Storecove account serves every tenant, so the key alone could collide). Answer read: `guid`
-//    (confirmed) — the providerId.
+//    (confirmed) — the providerId; a guid that holds the key is `bad_answer` (T15VS05 review).
 // 4. status: GET /document_submissions/{guid}/evidence/sending (the path and the evidence types
 //    `sending` and `clearing` are in the 2026 package; its answer is not: "Storecove status path
 //    unconfirmed", docs/DECISIONS.md). Answer read, from the 2021 schema of the older
@@ -601,6 +601,11 @@ function storecoveAdapter(
       const guid = isObject(answer) ? answer.guid : undefined;
       if (typeof guid !== 'string' || !GUID.test(guid)) {
         throw badAnswer('POST', '/document_submissions', 'has no submission guid');
+      }
+      // A provider that echoes the credential as the guid must not get it into an answer (the
+      // providerId is stored and shown): T15VS05 review.
+      if (guid.includes(key)) {
+        throw badAnswer('POST', '/document_submissions', 'has a submission guid holding the key');
       }
       return { providerId: guid };
     },
