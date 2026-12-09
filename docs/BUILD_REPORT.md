@@ -1485,13 +1485,13 @@ Error reports reached the owner's Sentry project with the stack only as text in 
 | `node tools/checks/e2e-gate.mjs --reviewed` | exit 0, 9 December 2026 |
 | `pnpm kpi:k1 --gate` | exit 0, 9 December 2026 |
 | `SENTRY_DSN= pnpm test:live sentry` | exit 0, the case skipped, 9 December 2026 |
-| `pnpm test:e2e` | run by the gate of TOBS05 and at closing |
+| `pnpm test:e2e` | run by the gate of TOBS05; at closing, after `main` was merged: exit 0, 184 passed, 9 December 2026 |
 
 Error paths that report through the one reporter: 6 of 6
 
 Read from the six test files (sentry-envelope, report, job-report, jobs-report, one-reporter, api-report), all passed in command 1.
 
-Isolation (K1 reading, pnpm kpi:k1 --gate): 0 leaks over 789 cases. K2 to K8 keep `main`'s readings.
+Isolation (K1 reading, pnpm kpi:k1 --gate): 0 leaks over 789 cases. At closing, after `main` was merged: 0 leaks over 935 cases (27 of 27 tenant tables, 68 of 68 procedures, 5 of 5 jobs); `pnpm verify` exit 0. K2 to K8 keep `main`'s readings.
 
 Not verified: an event in the real Sentry project. This machine has no DSN and cannot reach Sentry; the owner runs `pnpm test:live sentry` with `SENTRY_DSN` (`docs/HUMAN_TODO.md` item 9.3, after TOBS06). The `release` on hosts outside Vercel: the workers send none. GitHub's checks of the pull request.
 
