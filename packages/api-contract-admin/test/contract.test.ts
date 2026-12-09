@@ -18,14 +18,17 @@ const jobFailuresInput = (
 )['~orpc'].inputSchema;
 
 describe('staff contract', () => {
-  it('has the groups staff, tenants, templates, upgrades, tenantConfig, overrides, support, audit, usage, credits and jobs', () => {
+  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, audit, usage, credits, jobs and connectorTypes', () => {
     expect(Object.keys(adminContract).sort()).toEqual(
       [
         'audit',
+        'connectorTypes',
         'credits',
         'jobs',
         'overrides',
         'staff',
+        'staffRoles',
+        'staffUsers',
         'support',
         'templates',
         'tenantConfig',
@@ -35,6 +38,17 @@ describe('staff contract', () => {
       ].sort(),
     );
     expect(procedurePaths(adminContract)).toContain('staff.me');
+    expect(procedurePaths(adminContract)).toEqual(
+      expect.arrayContaining(['staffRoles.list', 'staffRoles.save', 'staffRoles.remove']),
+    );
+    expect(procedurePaths(adminContract)).toEqual(
+      expect.arrayContaining([
+        'staffUsers.list',
+        'staffUsers.add',
+        'staffUsers.setRole',
+        'staffUsers.setDisabled',
+      ]),
+    );
   });
 
   it('contractToJson describes every procedure with its meta, and is stable', () => {
@@ -45,6 +59,18 @@ describe('staff contract', () => {
       expect(p.meta).toEqual({ feature: 'admin.core', permission: expect.any(String) });
     }
     expect(JSON.stringify(contractToJson(adminContract))).toBe(JSON.stringify(json));
+  });
+
+  it('the staffUsers procedures all need staff.manage', () => {
+    const json = contractToJson(adminContract);
+    const users = json.procedures.filter((p) => p.path.startsWith('staffUsers.'));
+    expect(users.map((p) => p.path).sort()).toEqual([
+      'staffUsers.add',
+      'staffUsers.list',
+      'staffUsers.setDisabled',
+      'staffUsers.setRole',
+    ]);
+    for (const p of users) expect(p.meta, p.path).toMatchObject({ permission: 'staff.manage' });
   });
 
   it('every procedure names admin.core and a permission of the seeded roles', () => {

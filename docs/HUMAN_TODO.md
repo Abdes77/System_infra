@@ -62,6 +62,9 @@ order. Several items change frozen contract files: the owner gave standing conse
    - (from T01C) Built in step T01CS01: `STANDARD_PLAN` in `tools/seed/platform.mjs` holds `core`,
      `builder` and the six extras, and `pnpm seed:platform` adds any that are missing. Confirm with
      `pnpm test tools/seed` and `pnpm test:e2e e2e/extras`; what is left for you is item 8.1.
+   - (from T12B) Decide which plans hold the feature key `org.units` (the Organisation and Groups
+     pages; nobody's access changes until track T12C), and how to give it to one customer
+     meanwhile (an override in the admin app). Confirm with `pnpm check`.
 1.7 **Nothing to do for F-06 and F-13** (the one-time support link): accepted as they are.
 1.8 **A read-only stage before the full lock when a customer has not paid**
    (`docs/REQUIREMENTS.md` section 9). Today a workspace locks completely 14 days after a failed
@@ -298,6 +301,10 @@ explains each one in one line. Make each secret fresh, for example with
    - Confirm: the live checks of items 9.6 and 9.7 pass.
 5.6 (T02A) `DISPATCH_TENANT_DATABASE_URL` in both projects: the pooled URL of `erp_dispatch` (item 3.2); the job workers get its direct URL. Without it nothing runs the jobs of that project, and invitation emails are not sent.
    - Confirm: after item 6, Operations shows no waiting pointer older than two minutes.
+5.7 (from T14R) **Reference exchange rates.** In the client project: `FX_SOURCE` (`ecb` in production, the default there and everywhere except `APP_ENV` `development` or `test`; `fixture`; `off`) and `FX_ECB_URL` (only to point at a mirror).
+
+5.6 (from T08AS15) Create TENANT_SECRETS_KEYS with pnpm secrets:key (prints k1:<base64>) and set it in the client API and worker projects only, never in the admin project. Keep a copy in the password manager: without it no connection secret can be read.
+   - Confirm: saving a secret in Settings, Connections works; the admin project has no such variable.
 
 ## 6. First migration, seed and first deployment
 
@@ -324,27 +331,29 @@ explains each one in one line. Make each secret fresh, for example with
 
 ## 7. Create the first staff owner and enrol the authenticator
 
-7.1 (Claude Code, once) There is no screen or packaged command to create the very first staff user
-   on a hosted database. Claude Code runs this one-off with your email and name, as `erp_admin`,
-   with the same `ADMIN_AUTH_SECRET` as the admin project (it encrypts the authenticator data):
+7.1 (Claude Code, once) Claude Code creates the very first staff user on a hosted database with
+   the packaged command, with your email and name, as `erp_admin`, with the same
+   `ADMIN_AUTH_SECRET` as the admin project (it encrypts the authenticator data):
 
    ```sh
    PLATFORM_DATABASE_URL='<erp_admin URL>' TENANT_DATABASE_URL='<erp_admin URL>' \
    ADMIN_PLATFORM_DATABASE_URL='<erp_admin URL>' ADMIN_TENANT_DATABASE_URL='<erp_admin URL>' \
    APP_ENV=production APP_DOMAIN='<domain>' AUTH_SECRET='<admin project AUTH_SECRET>' \
    ADMIN_AUTH_SECRET='<admin project ADMIN_AUTH_SECRET>' \
-   pnpm exec tsx -e "import('./packages/server-admin/src/auth/index.ts').then(async (s) => { console.log(await s.ensureStaffUser({ email: 'you@yourcompany.com', name: 'Your name', roleKey: 'owner', totpSecret: null })); process.exit(0); })"
+   pnpm staff:owner -- --email you@yourcompany.com --name 'Your name'
    ```
 
-   It prints the new staff user's id; running it again changes nothing. This uses the same
-   function as the local seed but was not run against a hosted database in the build.
+   It prints the new staff user's id and the database host it wrote to, and leaves a `staff:owner`
+   row in `platform.staff_audit`. It refuses when an owner exists already (`--another` adds one;
+   `docs/RUNBOOK.md`). It was not run against a hosted database in the build.
 7.2 Enrol your authenticator: open `https://admin.<domain>`, enter your email, then the six-digit
    code from the email. A staff user without an authenticator is asked to enrol one at the first
    sign-in: scan the code with an authenticator app (for example Google Authenticator, 1Password)
    and type the six digits it shows.
    - Confirm: sign out, sign in again with the email code and the authenticator code, and the
      Tenants screen opens. Staff sessions last 12 hours.
-7.3 Optional: create one `support` staff user for a colleague the same way (`roleKey: 'support'`).
+7.3 Optional: further staff users and roles are made in the admin app under Staff (`/staff/users`,
+   `/staff/roles`), for example one `support` user for a colleague.
 
 ## 8. Create tenant number one for your own company
 
@@ -410,6 +419,10 @@ Each needs an account from item 2. The commands run from a computer with the rep
    against it; if an answer differs, fix `packages/server/src/adapters/hosting.ts`. Skipped in the
    build because no hosting account exists.
    - Confirm: the command passes and the verified name opens the workspace.
+9.8 (from T08AS12) **Live gate check from a hosted machine.** On a machine without a proxy (a deployed function or the worker host, or a computer outside a company proxy), set LIVE_EGRESS=1 and run pnpm test:live egress: it calls https://example.com through the gate and confirms that http://169.254.169.254 is refused.
+   - Confirm: the command passes.
+9.9 (from T08AS12) **Live Slack check.** Create an incoming webhook in a Slack test workspace, set LIVE_SLACK_WEBHOOK_PATH to its path (starting /services/) and run pnpm test:live slack.
+   - Confirm: the command passes and the message arrives in the channel.
 9.8 (from T11BS07) **Isolation probe on the hosted database.** After the first migration of the hosted database (item 6), set the admin project's database URLs (`PLATFORM_DATABASE_URL`, `TENANT_DATABASE_URL`, admin role) and run `pnpm isolation:probe --role admin` (`docs/RUNBOOK.md`, "Check tenant isolation on a running database"); it must exit 0.
 9.9 (from T10PS11) **Live lock-down check of the PDF renderer.** `pnpm test:live pdf` renders the
    hostile document against the real renderer. Set `LIVE_PDF_CANARY_URL` to an address you watch
@@ -429,6 +442,21 @@ Each needs an account from item 2. The commands run from a computer with the rep
    - Confirm: the image builds, and `pnpm test:live pdf` passes.
 9.13 (T02A) **Log alert for the job system.** In the log tool of both hosting projects (and of the container host) set an alert on the lines `job.failed`, `tx.timeout` and `drain.run` (the last one means no worker is alive; `docs/RUNBOOK.md`, "Failed jobs" and "When no worker is alive (drain mode)"). Skipped in the build because no log tool exists.
    - Confirm: a test line with each name raises the alert.
+9.14 (from T14R) **Live exchange-rate check.** Run `FX_SOURCE=ecb pnpm test:live fx` from the hosting region. If it fails, the ECB file names or format changed: correct `packages/server/src/adapters/fx.ts`. Skipped in the build's own run because it needs the network of the hosting region.
+   - Confirm: the command passes.
+9.15 (from T14R) **Load the rate history.** After the first deployment, run `FX_SOURCE=ecb pnpm fx:load --history` once if rates older than 90 days are wanted (with the migrator's direct URL, item 3.2).
+9.16 (from T15TS03) **Starter tax rates.** Compare the starter rates in `packages/tax/src/starter.ts`
+   (read on `STARTER_CHECKED_ON`, 2026-12-08) with Skatteverket and the European Commission's VAT
+   rates table; add a dated rate where a change applies. Sweden's rates were read on
+   skatteverket.se; every other state's rate and start day were written from memory.
+   - Confirm: each rate and start day matches, or the differences are corrected in `starter.ts`.
+9.17 (from T15TS02) **VAT-number shapes.** Compare the shapes in `packages/tax/src/vat-number.ts` with
+   the VIES page on VAT number formats.
+   - Confirm: every state's shape matches the page, or the differences are corrected in `vat-number.ts`.
+9.18 (from T15TS03) **Exemption identifiers.** Compare the `VATEX-EU-...` identifiers of
+   `EXEMPTION_CODES` in `packages/tax/src/categories.ts` with the EN 16931 VATEX code list of the
+   European Commission (CEF eInvoicing); they were written from memory.
+   - Confirm: every identifier is on the list, or the differences are corrected in `categories.ts`.
 
 ## 10. CI workflow
 
@@ -526,6 +554,9 @@ Each needs an account from item 2. The commands run from a computer with the rep
    status page at `status.<domain>`, and alerts to your phone. This is the measurement the
    credits of item 12.3 rest on.
    - Confirm: stopping a test deployment turns the status page red and your phone rings.
+12.13 (from T08AS15) **Local stack and connectors.** Connector calls from a local stack go to the fake unless FAKE_EGRESS_DIR is unset.
+   - Note: `pnpm dev:stack` always sets FAKE_EGRESS_DIR (default `.tmp/egress-<target>`), so its calls never leave the machine; only an API started on its own without FAKE_EGRESS_DIR calls outside hosts.
+12.14 (from T08AS15) **Fixed outbound address.** Workflow and connector calls leave from the hosting provider's shared addresses; a customer that allow-lists caller addresses needs a fixed outbound address (a paid hosting option), not built.
    - (from T01C) Create the monitors of `tools/uptime/monitors.json` (`docs/RUNBOOK.md`, "Uptime from
      outside") and put the two heartbeat addresses (`BACKUP_HEARTBEAT_URL` and
      `BACKUP_VERIFY_HEARTBEAT_URL`) into the nightly job.
@@ -537,5 +568,6 @@ Each needs an account from item 2. The commands run from a computer with the rep
    give it to customers, add the key `calendar.view` to the standard plan, or grant it to one
    customer in the admin app. Printing a calendar needs `records.pdf` as well.
    - Confirm: a customer with the key sees the `calendar` block on a page; one without it sees nothing.
+12.14 (from T14R) **ECB reference-rate terms.** Read the ECB's terms for its reference rates. They are published for information; the product labels them "ECB reference rate" and lets every tenant enter its own rate. Decide whether that is enough.
 
 - [x] (Resolved at the closing of track T02A, 8 December 2026: after main was merged, the acceptance suites pass with `pnpm accept:run --only`, the a11y scans and K3 pass, and T02AS21 was built; see autobuild/archive/T02A/reports/merge-main.md and T02AS21.md.) Autobuild could not build step T02AS20b "Acceptance: run and record": its builder reported BLOCKED again after a rescue. Form: the runner has no `--only` (`grep -c -e "--only" tools/accept/run.mjs` gives 0), so the commands were run themselves, in the brief's order. Logs are in `/home/user/System_infra/.tmp/acc/`. Postgres was started with `pg_ctlcluster 16 main start` (already running). Left out because they depend on it: T02AS21. Brief: autobuild/steps/T02AS20b.md. Its partial work is saved as autobuild/failed/T02AS20b.patch (apply with "git apply").

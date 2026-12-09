@@ -21,20 +21,20 @@
       "command": "pnpm test:e2e",
       "step": "S044",
       "timeout": 1500,
-      "minPassed": 114
+      "minPassed": 133
     },
     {
       "id": "test:a11y",
       "command": "pnpm test:a11y",
       "step": "S080",
       "timeout": 600,
-      "minPassed": 14
+      "minPassed": 19
     },
     {
       "id": "test:pwa",
       "command": "pnpm test:pwa",
       "step": "S077",
-      "timeout": 600
+      "timeout": 540
     },
     {
       "id": "test:split",
@@ -59,6 +59,18 @@
       "command": "pnpm rehearse:recovery",
       "step": "T01CS04",
       "timeout": 150
+    },
+    {
+      "id": "staff-roles",
+      "command": "pnpm test packages/server-admin/test/staff-roles packages/server-admin/test/staff-integration tools/staff/test",
+      "step": "T12AS06",
+      "timeout": 30
+    },
+    {
+      "id": "test:org-closure",
+      "command": "pnpm test packages/permissions/test/org/units.test.ts",
+      "step": "T12BS02",
+      "timeout": 60
     },
     {
       "id": "kpi:k1",
@@ -99,14 +111,14 @@
       "id": "kpi:k6",
       "command": "pnpm kpi:k6",
       "step": "S081",
-      "timeout": 900,
+      "timeout": 720,
       "kpi": "K6"
     },
     {
       "id": "kpi:k7",
       "command": "pnpm kpi:k7",
       "step": "S029",
-      "timeout": 240,
+      "timeout": 210,
       "kpi": "K7"
     },
     {
@@ -145,6 +157,18 @@
       "command": "node tools/checks/e2e-gate.mjs --reviewed",
       "step": "P00S07",
       "timeout": 60
+    },
+    {
+      "id": "egress:attacks",
+      "command": "pnpm test packages/egress/test/attacks.test.ts",
+      "step": "T08AS03",
+      "timeout": 90
+    },
+    {
+      "id": "connectors:leak",
+      "command": "pnpm test packages/server/test/connectors/leak.test.ts",
+      "step": "T08AS16",
+      "timeout": 90
     },
     {
       "id": "findings:schema",

@@ -1,5 +1,7 @@
-// The authenticated layout of the admin app: the sidebar (Tenants, Templates, Upgrades, Operations, and Service credits for roles that hold `credits.read`), the user
-// menu with sign-out, and the content area.
+// The authenticated layout of the admin app: the sidebar (Tenants, Templates, Upgrades, Connectors,
+// Operations for roles that hold `jobs.read`, Service credits for roles that hold `credits.read`, and
+// Staff for staff holding `staff.manage`), the user menu with sign-out, and the content area. Staff
+// roles are rows that staff edit, so a role may hold neither `jobs.read` nor `credits.read`.
 import { LanguageSwitch, useTranslation } from '@erp/i18n';
 import { AppShell } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
@@ -12,6 +14,7 @@ export function StaffShell() {
   const me = useQuery(meQuery());
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   if (!me.data) return null;
+  const canManageStaff = me.data.permissions.includes('staff.manage');
   const section = (path: string) => pathname === path || pathname.startsWith(`${path}/`);
   return (
     <AppShell
@@ -39,11 +42,21 @@ export function StaffShell() {
               active: section('/upgrades'),
             },
             {
-              key: 'operations',
-              label: t('operations.nav'),
-              href: '/operations',
-              active: section('/operations'),
+              key: 'connectors',
+              label: t('connectors'),
+              href: '/connectors',
+              active: section('/connectors'),
             },
+            ...(me.data.permissions.includes('jobs.read')
+              ? [
+                  {
+                    key: 'operations',
+                    label: t('operations.nav'),
+                    href: '/operations',
+                    active: section('/operations'),
+                  },
+                ]
+              : []),
             ...(me.data.permissions.includes('credits.read')
               ? [
                   {
@@ -53,6 +66,9 @@ export function StaffShell() {
                     active: section('/credits'),
                   },
                 ]
+              : []),
+            ...(canManageStaff
+              ? [{ key: 'staff', label: t('staff'), href: '/staff', active: section('/staff') }]
               : []),
           ],
         },

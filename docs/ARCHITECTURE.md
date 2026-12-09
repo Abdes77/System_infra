@@ -38,6 +38,7 @@ listed is forbidden and `pnpm check:imports` (dependency-cruiser) fails on it.
 db            -> (none)
 i18n          -> (none)            ui -> i18n
 money         -> (none)
+tax           -> (none)
 workflow      -> (none)
 records       -> db
 permissions   -> records (only /expr and /model), db (only from permissions/server)
@@ -90,6 +91,9 @@ Further rules, each enforced by a check in `pnpm verify`:
 - `packages/money` imports nothing and has no dependency; `records`, `config`, `blocks`,
   `runtime`, `builder` and `server` may import it (any part of it), no other package
   (`.dependency-cruiser.cjs`, track T14P); no package imports it yet (track T14E is the first).
+- `packages/tax` imports nothing and has no dependency; `server`, `blocks`, `runtime` and `builder` may
+  import it (any part of it), no other package (`.dependency-cruiser.cjs`, track T15T); no package
+  imports it yet (tracks T15K and T15I are the first).
 
 ## 3. Databases, schemas and roles
 
@@ -207,6 +211,7 @@ Since track TSEC1 the path ends with `pg_temp` and every type name in a body car
 | `sweep_tenants(after, limit)` | ids of active tenants, for scheduled jobs |
 | `job_cursor_get(name)`, `job_cursor_set(name, cursor)` | where a scheduled job continues |
 | `domain_request(tenant_id, hostname)`, `domain_activate(tenant_id, hostname, remove = false)` | a tenant's custom domains (S097): add a pending `custom` row; activate it (after the app verified its DNS) or delete it; the answer lists the tenant's custom domains (`hostname` null only lists) |
+| `fx_rates_put(provider, batch)`, `fx_rates_on(provider, day)` | reference exchange rates (track T14R): store a batch of published rates (`INVALID_BATCH`); read the rates of the latest stored day not after a day (`UNKNOWN_PROVIDER`) |
 
 ### Tenant tables (`tenant`)
 
@@ -223,6 +228,12 @@ catalog and fails on any table in `tenant` that differs.
 `config_state` are added by the records and configuration steps, each protected in its own
 migration file.
 
+`packages/db/migrations/tenant/1200_org_units.sql` (track T12B) adds `org_units`, `org_unit_closure`,
+`user_org_units`, `user_groups` and `user_group_members`. The closure holds a row for every unit
+and itself (`depth` 0) and one for each unit and each of its ancestors (`depth` 1 and more). These
+five tables have no foreign keys: the code checks the ids, so a kind or a table can change without
+a migration.
+
 | Table | Columns after `tenant_id` |
 | --- | --- |
 | `records` | `id`, `type_id`, `owner_id`, `created_at`, `created_by`, `updated_at`, `updated_by`, `version int`, `deleted_at`, `data jsonb` |
@@ -231,6 +242,11 @@ migration file.
 | `config_state` | `published_version`, `draft jsonb`, `draft_pins jsonb`, `draft_base_version`, `draft_rev int`, `draft_updated_by`, `draft_updated_at` |
 | `search_index` | `type_id`, `record_id`, `tsv tsvector` (`simple`; extra `records.search`, kept by the record store in the record's own change; a copy of record data, read only through `getMany`, permissions.md §5.2) |
 | `user_roles` | `user_id`, `role_id` |
+| `org_units` | `id`, `parent_id`, `kind`, `code` (unique per tenant when set), `name jsonb`, `archived_at`, `version int`, `created_at`, `updated_at` |
+| `org_unit_closure` | `ancestor_id`, `descendant_id`, `depth int` (primary key `tenant_id`, `ancestor_id`, `descendant_id`) |
+| `user_org_units` | `user_id`, `org_unit_id`, `is_primary bool` (at most one per user), `include_below bool` (default true) |
+| `user_groups` | `id`, `key` (unique per tenant), `name jsonb`, `archived_at`, `version int`, `created_at`, `updated_at` |
+| `user_group_members` | `group_id`, `user_id` |
 | `audit_log` | `id`, `at`, `actor_user_id`, `actor_staff_id`, `action`, `object_kind`, `object_id`, `detail jsonb`, `request_id` |
 | `outbox` | `id`, `topic`, `payload jsonb`, `created_at`, `available_at`, `attempts`, `processed_at` |
 | `files` | `id`, `kind`, `content_type`, `size`, `bytes bytea` (at most 524288 bytes, a check constraint), `created_at` |
@@ -245,6 +261,104 @@ are emptied whatever their order.
 `newId()` from `@erp/db/id` returns a UUID version 7 and uses only Web Crypto, so the browser
 creates record ids. Money is `{ amount: <integer minor units>, currency: 'EUR' }`. Date-times
 are `timestamptz` in UTC, serialized as ISO strings ending in `Z`. Dates are `YYYY-MM-DD`.
+
+### Exchange rates (track T14R)
+
+Reference rates are what a rate provider published, public data kept once for the whole
+installation, never per tenant. The design is `docs/design/part-14.md` (3.1, 4.1); this section
+is what the code does.
+
+**Table.** `platform.fx_rates` (migration `packages/db/migrations/platform/1400_money_fx_rates.sql`):
+`provider` (`text`, only `ecb`), `day` (`date`, the day the provider published for), `base` (`EUR`
+for `ecb`), `currency` (three capitals, not the base), `rate` (`numeric(24,12)`, above 0; 1 `base`
+= `rate` `currency`) and `fetched_at` (`timestamptz`, default `now()`). The primary key is
+`(provider, day, currency)`. No app role holds a privilege on the table: the migration takes back
+what `0001` gives `erp_admin` by default and grants nothing to `erp_client`. Only the two
+functions below reach it, and `erp_client` and `erp_admin` may execute them (extras lines in
+`packages/db/test/client-role.extras.json`; K1 has an entry for each).
+
+**Functions.** `platform_api.fx_rates_put(p_provider, p_batch jsonb) returns integer` takes an
+array of `{ "day": "YYYY-MM-DD", "currency": "USD", "rate": "1.0876" }`, every value a JSON
+string, and returns the number of rows inserted. It refuses the whole batch with `INVALID_BATCH`,
+and writes nothing, when: the provider is null or not `ecb` (compared exactly); the batch is not
+an array or holds more than 5,000 items; an item is not an object of exactly the three string
+keys; a day is malformed, not a real date, after today, a Saturday or a Sunday, or more than 120
+days before today ("today" is the UTC date, whatever the session time zone); a currency is not
+three capitals or is the base; a rate does not match `^[0-9]{1,12}(\.[0-9]{1,12})?$` or is not
+above 0; or a rate differs by more than 50 % from the latest stored rate of the same provider
+and currency on an earlier day at most 10 days before it (the items of the same call stored
+before count). Every item is checked before any is written, then the items are stored in day
+order. It only inserts (`on conflict do nothing`): a stored `(provider, day, currency)` is never
+updated or deleted by it. `platform_api.fx_rates_on(p_provider, p_day date)` returns the rows
+(`day`, `base`, `currency`, `rate` as text without trailing zeros) of the latest stored day not
+after `p_day`, none when nothing is stored, and refuses a null or other provider with
+`UNKNOWN_PROVIDER`. `PlatformApi` has `fx_rates_put(provider, batch)` and
+`fx_rates_on(provider, day)`. Rates are decimal strings from the feed through the function and
+the column to the answer; they never pass through a JavaScript number.
+
+Migration `packages/db/migrations/platform/1401_money_fx_rates_qualified_types.sql` re-creates both
+functions with the same rules and two protections against the caller's own session. Every type
+name in the bodies is written `pg_catalog.<type>` (declarations and casts): the caller's temporary
+schema is searched first for a type name as for a table name, so a bare `date` could be a type
+of the caller whose cast function would then run as the functions' owner. The decimal point of
+the rate pattern is `[.]`, not `\.`, so `standard_conforming_strings = off` does not turn it into
+"any character". `packages/db/test/platform/fx-rates.test.ts` proves both and refuses a body with
+a bare type name or a backslash.
+
+**Adapter.** `packages/server/src/adapters/fx.ts` is the only place that knows where rates come
+from. `fxAdapter(env, options)` returns an object with `provider: 'ecb'` and `latest()`,
+`recent()` and `history()` (days newest first, each `{ day, rates: [{ currency, rate }] }`), or
+`null`. `FX_SOURCE` chooses: `ecb` (the ECB's files `eurofxref-daily.xml`,
+`eurofxref-hist-90d.xml` and `eurofxref-hist.xml` under `FX_ECB_URL`, default
+`https://www.ecb.europa.eu/stats/eurofxref/`), `fixture` or `off` (`null`); another value throws.
+Unset or empty is `fixture` only when `APP_ENV` is `development` or `test`, and `ecb` everywhere
+else, so a hosted deployment never stores made-up rates. A download takes at most 10 s (the
+whole download), at most 20 MB of body, follows redirects only within the same origin and at
+most five times, and refuses any answer but 200; its errors carry no body and no query.
+`parseEcbXml(text)` reads a file with two regular expressions (no XML package, no entity
+expansion) and throws on anything it cannot trust: a day that is not a date or appears twice, a
+currency that is not a code, a rate that is not a positive decimal, an element that is not a
+rate, a day with fewer than 20 currencies, a file with no day. The fixture is a fixed test set
+of 30 codes with fixed rates (not a claim about the ECB's list), on the five weekdays before the
+UTC day of the clock; it makes no network call and is used only when `APP_ENV` is `development`
+or `test` and `FX_SOURCE` is empty, or `FX_SOURCE=fixture` is set.
+
+**Job.** `packages/server/src/money/fx-fetch.ts` adds the cron entry `money-rates-fetch` to
+`jobs` in `cron.ts`. The route calls every job once per tenant per minute; this job ignores the
+tenant and returns at once, in this order, when: this process started a fetch less than five
+minutes ago; the process remembers that the cursor `money.rates.fetch` held the current UTC hour
+(`YYYY-MM-DDTHH`; then no database call is made for the rest of the hour); the budget has less
+than 12,000 ms left; the adapter is `null` (an invalid `FX_SOURCE` is logged `fx.fetch_failed`
+at most once an hour per process); or another run of the process holds the claim (a claim older
+than five minutes is ignored); then one read of the cursor, whose answer is remembered. A run
+that gets past sets the cursor to the current hour before any download (a failure leaves the next
+hour to try again), reads `latest()` when the latest stored day is at most four days back and
+`recent()` otherwise, keeps the days of the last 120 days, and calls `fx_rates_put` once per day,
+oldest first, never a batch across days and never a split day. A feed rate that differs from the
+stored rate of the same day is left out and logged `fx.mismatch` (`day`, `currency`, `stored`,
+`feed`). A day the function refuses with `INVALID_BATCH` is logged `fx.fetch_failed` with its
+day, and the later days are still stored; a day the function would refuse by its shape alone
+(more than 5,000 rates, a currency or rate that is not a string) is not sent and is logged the
+same way. A successful run logs `fx.fetch` (`days`, `inserted`); any other error ends the run, is
+logged `fx.fetch_failed` without secrets, and the route is never failed by it.
+
+**Loader.** `pnpm fx:load` (`tools/fx/load.ts`) is the one way to write what the function never
+does: history older than 120 days and the correction of a stored day. It runs as `erp_migrator`
+with the connection settings of `pnpm db:migrate`. `--history` inserts every missing day of the
+full history and changes no stored row; `--replace <YYYY-MM-DD>` deletes the rows of that day and
+inserts the feed's rates of that day in one transaction; with `--allow-empty` a day the feed does
+not hold is deleted and nothing inserted (without it that case changes nothing and exits 1);
+`--target <dev|test|split|e2e|perf|rehearsal>` names a local database set. The fixture is written
+only with `--target`; without it `FX_SOURCE=fixture` (or the local default) exits 1, so made-up
+rates cannot reach a database named by URL. Its download limit is 120 s. Exit codes: 0 done, 1
+refused or failed, 2 usage.
+
+**Live check.** `FX_SOURCE=ecb pnpm test:live fx` (`packages/server/test/live/fx.live.test.ts`,
+run only when `ERP_LIVE=1`, which `pnpm test:live` sets) downloads the real files and checks that
+they still parse (`docs/HUMAN_TODO.md`, section 9).
+
+Tenants never read `platform.fx_rates`. Track T14E reads rates only through `fx_rates_on`, and
+tenants' own rates are tenant data.
 
 ## 4. Tenant context and request path
 
@@ -599,6 +713,80 @@ names). The package is not used by the app yet.
   the slow decimal-string reference in `reference.ts`; `rates`, `pick`, `totals`, `fiscal`,
   `currencies` and `imports` have their own test files.
 
+## 6c. Tax library (track T15T)
+
+The design is `docs/design/part-15.md` (D11: rules are code, rates are tenant data; D14: exact
+arithmetic and EN 16931 rounding; section 4.1: the names). The package is not used by the app yet.
+`packages/tax` (`@erp/tax`) is pure and browser-safe (no clock, no I/O, no Node module), has
+`"sideEffects": false`, one entry (`exports` has only `"."`, file `src/index.ts`) and no
+dependency. All money is whole minor units of one currency; all arithmetic is in `BigInt`; VAT is
+computed per category and rate on the sum of the lines' nets (EN 16931 rule BR-CO-17). `src/index.ts`
+exports by name, never `export *`, seventeen values and ten types: the values are `EU_COUNTRIES`,
+`EXEMPTION_CODES`, `STARTER_CHECKED_ON`, `TAX_CATEGORIES`, `TaxCalcError`, `calculateDocument`,
+`categoryNeedsExemption`, `countryOfVatPrefix`, `determineTax`, `isEuCountry`, `lineNet`,
+`normalizeVatNumber`, `starterCodes`, `swedishOrgNumberOk`, `toDecimalString`, `vatNumberShapeOk` and
+`vatPrefixOf`; the types are `TaxCategory`, `RateClass`, `LanguageMap`, `VatNumberResult`,
+`StarterCode`, `TaxCodeInfo`, `DetermineInput`, `DetermineResult`, `CalcLine` and `Calculation`.
+
+- `types.ts`: `TaxCategory` (`S Z E AE K G O L M`), `RateClass` (`standard`, `reduced`, `reduced2`,
+  `super_reduced`, `parking`, `zero`, `none`) and `LanguageMap` (language tag to text, `en` always
+  present); types only.
+- `countries.ts`: `EU_COUNTRIES` (the 27 member states, ISO codes, sorted, frozen; Greece is `GR`),
+  `isEuCountry(code)` (true only for an upper-case member state; `XI` is false), `vatPrefixOf(country)`
+  (`GR` gives `EL`, `XI` gives `XI`, else the code for a member state, else `null`) and
+  `countryOfVatPrefix(prefix)` (`EL` gives `GR`, `XI` gives `XI`; `GR` and unknown prefixes `null`).
+- `vat-number.ts`: `vatNumberShapeOk(country, number)` (one regular expression per member state and
+  `XI`, for the number without its prefix; false for anything else), `normalizeVatNumber(text,
+  country?)` (white space, dots and hyphens removed, ASCII upper case, prefix split off, shape
+  checked; a `GR` prefix in the text is read as Greece, whose `country` is `GR` and whose `full`
+  starts `EL`; a given country wins over leading letters; answers `{ ok: true, country, number,
+  full }` or `{ ok: false, code }` with `invalid_format` or
+  `unknown_country`; a given lower-case, `EL` or `null` country is `unknown_country`) and
+  `swedishOrgNumberOk(text)` (ten digits, spaces and one hyphen allowed, Luhn check digit).
+  `VatNumberResult` is the answer type. The helper `asciiUpper` stays inside the file.
+- `categories.ts`: `TAX_CATEGORIES` (nine, in the order `S Z E AE K G O L M`), `EXEMPTION_CODES` (61
+  `VATEX-EU-...` identifiers of the EN 16931 list, written from memory, no text copied) and
+  `categoryNeedsExemption(category)` (true for `E AE K G O`).
+- `starter.ts`: `StarterCode` (`code`, `name: LanguageMap`, `category`, `rateClass`, optional
+  `exemptionCode` and `exemptionText`, `rates: { validFrom, rate }[]`), `STARTER_CHECKED_ON` (the day
+  the rates were read) and `starterCodes(country)` (a new array of new objects on every call; `[]`
+  for anything but a member state). Sweden has `S25`, `S12`, `S6`, `Z`, `E`, `AE`, `K`, `G`, `O` with
+  Swedish and English names and legal texts; every other state has its standard rate (`S<rate>`, a
+  point written `_`, so `S25_5`) and `AE`, `K`, `G`, `O`, with English names only. A rate unchanged
+  since before 2000 starts on `2000-01-01`. Sources (`Sources:` of the T15TS09 report): Sweden's
+  rates were read on skatteverket.se on 2026-12-08; every other state's rate and start day, the
+  VAT-number shapes and the exemption identifiers are written from memory (the VIES page, the
+  Commission's rates page and the CEF list could not be read), so `docs/HUMAN_TODO.md` items 9.16
+  to 9.18 ask for a comparison. For T15K: starter code names repeat across states (`S21`, `AE`,
+  `K`, `G`, `O`) while codes are unique per tenant, so installing a second state's set qualifies a
+  taken code with the country (for example `DE_S19`).
+- `determine.ts`: `TaxCodeInfo`, `DetermineInput`, `DetermineResult` (design 4.1) and
+  `determineTax(input)`, the rules of D11 in order: a chosen non-`S` code is kept (`AE` and `K`
+  need a buyer number that `vatValid` says is valid: `buyer_vat_required`, `vat_number_unchecked`,
+  `vat_number_invalid`); a missing or same buyer country is domestic; two different member states
+  with a buyer number (refused as `vat_number_invalid` when it carries the seller's own prefix or
+  `vatValid` is `false`, `vat_number_unchecked` unless it is `true`) give `K` (goods) or `AE`
+  (services) from `find` on the seller's country, else `no_code_for_category`; without a number the seller's code, or with an `oss` registration the
+  buyer country's code of the same rate class (`no_code_for_country`); a buyer outside the EU gets
+  `G` (goods), `O` (services with any VAT number text) or the seller's code. Northern Ireland (`XI`)
+  is EU for goods only; only `vatValid === true` counts as valid; a malformed country throws
+  `RangeError`, a missing part of the input `TypeError`; the input is never changed.
+- `calculate.ts`: `CalcLine`, `Calculation`, `TaxCalcError` (`code` `too_precise`, `out_of_range` or
+  `empty`, and `line`, the index or `null`), `toDecimalString(n, maxDigits)` (plain decimal text of a
+  finite number, `null` when it has more digits than `maxDigits` or `maxDigits` is not a whole
+  number of zero or more), `lineNet(line)` (quantity x unit price x (100 - discount) / 100 rounded
+  half away from zero; at most six decimals in a quantity, four in a discount and a rate) and
+  `calculateDocument(lines)` (line nets, breakdown ordered by category in code-unit order then
+  rate as a number, `netTotal`, `taxTotal`, `total`; rates are normalized, so `'25'` and `'25.00'`
+  are one row; never `-0`). The type `TaxCalcErrorCode` stays out of `index.ts`.
+- Tests (KT1): `calc.test.ts` (the `browser` project, happy-dom) and `calc.node.test.ts`
+  (`// @vitest-environment node`) run the same 210 fixed cases of `calc-cases.ts` in both
+  environments; `calc-table.test.ts` checks the table against the reference without importing the
+  code; `calc-generated.test.ts` runs 5,000 generated documents (seed 150401) against the slow
+  decimal-string reference `calc-reference.ts`; `determine.test.ts` runs the rule table
+  `determine-cases.ts` (94 cases); `vat-number`, `countries`, `categories`, `starter`, `edge` and
+  `imports` have their own test files.
+
 ## 7. Permissions
 
 Pinned by `docs/contracts/permissions.md`.
@@ -641,6 +829,19 @@ Pinned by `docs/contracts/permissions.md`.
   package that imports `@erp/db`). `setUserRoles` clears no cache; a role change therefore
   reaches every answer within 30 s and a signed-in user's screen within 60 s. `me.get` returns
   a `permissionsVersion` hash; when it changes the client clears its data cache.
+- Org units and groups (track T12B): the browser-safe `@erp/permissions`
+  (`packages/permissions/src/org.ts`: `ORG_UNIT_KINDS` and the types) and `@erp/permissions/server`
+  (`listOrgUnits`, `saveOrgUnit`, `getMembership`, `setMembership`, `listGroups`, `saveGroup`,
+  `setGroupMembers`, `removeOrgMember`; `setMembership` may save the user's groups in the same
+  change; `listGroups` gives member ids only on request). Each write is one `commitChange` with its
+  event `org_unit.changed`, `org_membership.changed` or `user_group.changed`; the closure is kept
+  under a per-tenant advisory lock. `getUserAttributes(db, userId)` gives a user's units, units
+  below, groups, colleagues and primary unit, each list stopping at 10,001 entries;
+  `createAttributeCache` caches it like the role cache (30 s, at most 10 000 entries). Nothing in
+  a policy reads these attributes until T12C. The procedures `org.*`
+  (`packages/api-contract/src/contract/org.ts`) sit behind the feature key `org.units`: the lists
+  answer any member, the rest need the grant `manageMembers`. The pages are
+  `/settings/organisation` and `/settings/groups`.
 
 ## 8. Configuration
 
@@ -839,8 +1040,11 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `ai` (feature `ai.chat`) | `ask` |
 | `domains` (feature `domains.custom`, grant `customize`) | `list`, `request`, `verify`, `remove` |
 | `members` (grant `manageMembers`) | `list`, `invite`, `revokeInvitation`, `remove`, `setRoles` |
+| `org` (feature `org.units`) | `unitsList`, `groupsList` (any member; `memberIds` only for `manageMembers`) |
+| `org` (feature `org.units`, grant `manageMembers`) | `unitSave`, `membershipGet`, `membershipSet`, `groupSave`, `groupMembersSet` |
 | `builder` (feature `builder`, grant `customize`) | `draftGet`, `draftApply`, `draftDiscard`, `publish`, `versions`, `rollback` |
 | `billing` (lock-exempt) | `status`, `portal` |
+| `connections` (feature `connectors.core`, grant `customize`) | `types`, `list`, `create`, `update`, `remove`, `test`, `calls` |
 
 The contract is `packages/api-contract` (`contract`, `contractToJson`); every other procedure
 uses feature `core`. Handlers live in `packages/server/src/procedures/<group>.ts` and are
@@ -1348,6 +1552,7 @@ runs at a host yet: the bucket and the job are created by Claude Code from the f
 | `pnpm test:a11y` | only the accessibility scans of `e2e/a11y` |
 | `pnpm test:pwa`, `pnpm test:perf` | the installable-app tests (`e2e/pwa`) and the K6 navigation timing (`e2e/perf`), each on a production build of the client app (`pnpm preview:client`, through `pnpm dev:stack --client preview`) |
 | `pnpm db:setup`, `pnpm db:migrate`, `pnpm db:online`, `pnpm seed` | local roles and databases; migrations; online steps; templates, plans and a demo tenant |
+| `pnpm fx:load --history \| --replace <YYYY-MM-DD> [--allow-empty] [--target <t>]` | loads reference rates older than the hourly job takes, or repairs one stored day, as `erp_migrator` (see "Exchange rates (track T14R)"; `docs/RUNBOOK.md`, "Exchange rates: the hourly fetch and repairs") |
 | `pnpm dev:stack [--target <t>] [--no-seed] [--client preview]` | client and admin apps with their APIs on `*.localhost` (ports 3000, 3001, 3100, 3101) and the Stripe stand-in (12111) |
 | `pnpm preview:client` | builds the client app for production and serves it with `/api` sent to the client API |
 | `pnpm kpi:k1` … `pnpm kpi:k7`, `pnpm kpi` | one KPI reading each; all of them |
@@ -1363,6 +1568,7 @@ runs at a host yet: the bucket and the job are created by Claude Code from the f
 | `pnpm contract:record` | rebuilds the frozen-contract manifest `tools/contract-frozen.json` from the files on disk (also from a missing or conflicted one) and prints the record line, or after a real merge the merge line, for each changed frozen file; it never writes `docs/DECISIONS.md` |
 | `pnpm contract:export`, `pnpm bundle:report` | API export (section 14); gzipped client shell size |
 | `pnpm i18n:test-language`, `pnpm test:live <name>` | regenerates `ar-XB` from `en`; one live check (`packages/*/test/live/<name>.live.test.ts`) with the variables of the environment |
+| `pnpm secrets:key [kid]`, `pnpm test:live egress`, `pnpm test:live slack` | prints one master key `<kid>:<base64 of 32 bytes>` for `TENANT_SECRETS_KEYS` (kid defaults to `k1`); the two live checks of the gate and of Slack, skipped without `LIVE_EGRESS=1` or `LIVE_SLACK_WEBHOOK_PATH` (`docs/HUMAN_TODO.md`, section 9) |
 | `pnpm backup:run` | the nightly copy (track T01C): every database of `BACKUP_DATABASES` into `BACKUP_STORE`, then the heartbeat (section 15) |
 | `pnpm backup:verify [--log]` | the restore check: the latest copy of each database into `BACKUP_SCRATCH_URL`, compared with its sidecar |
 | `pnpm backup:restore --to <url> [--date] [--name]` | puts the latest copy of a database into an empty database at another host |
@@ -1489,6 +1695,141 @@ Application: `APP_DOMAIN`, `APP_ENV`, `PORT`, `BUILD_ID` (empty: the build makes
 `SAMPLE_FORCE_INDEXED`, `ERP_TEST_ENV`, `ERP_CONTRACT`, `LOAD_RATE`, `REHEARSAL_PORT`,
 `K3_STEP` … `K6_STEP`, `K4_NOTE`. The browser suites read `.env.e2e`, the split tests
 `.env.test.split`. Secrets exist only in the environment; none is needed by `pnpm verify`.
+Track T08A (section "Outgoing calls and connectors"): `TENANT_SECRETS_KEYS` (client API and worker, never admin),
+`EGRESS_BLOCKED_HOSTS` (comma list of host patterns no connector may call), `FAKE_EGRESS_DIR`
+(none: a folder where connector calls land instead of leaving the platform), and for the live
+checks only `LIVE_EGRESS` and `LIVE_SLACK_WEBHOOK_PATH`.
+
+## Outgoing calls and connectors (track T08A)
+
+Read from the code; where `docs/design/part-08.md` differs, the code is what is described.
+
+### The gate: `@erp/egress`
+
+`packages/egress` is the one gate for outgoing calls that a tenant's configuration can cause. It
+is server-only and uses Node built-ins only (`node:net`, `node:dns`, `node:https`, `node:crypto`,
+`node:url`). `.dependency-cruiser.cjs` lets only `packages/server` import it (`apps/client` and
+`apps/admin` may not, and the staff packages import neither `connectors/secret-box`, `call`,
+`store` nor `adapters/egress` of `packages/server`). Its `exports` are `.` and `./testing`; the
+index exports `checkUrl`, `validatePolicy`, `isPrivateName`, `hostMatches`, `addressClass`,
+`isPublicAddress`, `egressFromEnv`, `redactSecrets` and `EgressError` with its codes.
+
+`request(req, policy)` runs these checks in order, and on every redirect hop again:
+
+1. Scheme (https only), no credentials in the URL, no IP literal (decimal, octal, hex and short
+   spellings included), port (443 unless the policy lists others), the host not in the block list
+   (`EGRESS_BLOCKED_HOSTS` and the built-in private-name rule, `isPrivateName`: a single-label name,
+   `localhost` and names under `local`, `internal`, `intranet`, `lan`, `corp`, `home`, `home.arpa`,
+   `localdomain`, all refused before any lookup), not a platform host (`self_host`: `APP_DOMAIN`,
+   the tenant domains and the workspace custom domains), and in the policy's exact host list
+   (`host_not_allowed`). These need no network and are what `check` and `connections.create` run.
+2. One lookup (`dns.promises.lookup`, `all: true`); every answer must be a public address
+   (`ranges.ts`: all special-purpose IPv4 and IPv6 ranges, with the embedded IPv4 of mapped, NAT64
+   and 6to4 forms checked), else `dns_failed` or `address_not_public`.
+3. Secret placeholders `{{secret:<name>}}` are injected only now, after every host and address check;
+   the URL is parsed again and must keep scheme, host, port and user info; header values are checked
+   for CR/LF; `host`, `connection`, `transfer-encoding`, `upgrade` and `te` cannot be set.
+4. The socket is opened with `https.request` whose `lookup` can return only the checked address (the
+   pinned address), `servername` is the host, and each call has its own `https.Agent` (no keep-alive)
+   destroyed at the end. A proxy variable in the environment is never used, and certificates are
+   verified whatever `NODE_TLS_REJECT_UNAUTHORIZED` says.
+5. Redirects: followed only when the policy allows (at most 5), each hop through steps 1 to 4;
+   headers that held a placeholder are dropped when a hop changes host.
+6. Limits: request body 262 144 bytes, response 1 048 576 bytes by default, timeout 10 000 ms by
+   default (at most 15 000), whole call under one deadline. Codes: `body_too_large`,
+   `response_too_large`, `timeout`, `connect_failed`, `tls`, `too_many_redirects`.
+7. The response (body and header values) is redacted for every injected secret in each form it
+   can come back in: as sent (its UTF-8 bytes and, for a header value, its single bytes),
+   `encodeURI`, `encodeURIComponent`, escaped as a JSON string (also with `\/`) and, for a value
+   that went into the URL, as the URL serializer wrote it in a path and in a query (cut at `#`,
+   tabs removed). Not covered: other rewritings by the far side (case, base64, HTML entities,
+   `\uXXXX`, compression). The search is one pass in linear time (`replace.ts`), whatever the
+   values and the body are. Error messages carry only the code; call records keep placeholders and
+   no query, and on a redirected hop a value the server wrote into the location is taken out of
+   the record again (a placeholder in the path, `[secret]` in the host).
+
+`@erp/egress/testing` (`createTestEgress`, which accepts loopback addresses only) is for test code.
+Check `egress-only` (`tools/checks/egress-only.mjs`) fails on a global `fetch`, `WebSocket`,
+`EventSource`, an import of `http`, `https`, `net`, `tls`, `dgram`, `child_process` or of `undici`,
+`axios` and the like in server code, on an import of `@erp/egress/testing` outside test code, on any
+import into `packages/egress/src`, and on `setEgressForTests` outside test code, except in the files
+of `tools/checks/egress-allow.json` (each with a reason and an existing file: today the Resend,
+Vercel domains, Sentry, PDF renderer and ECB reference-rate adapters, the Better Stack uptime source
+of service credits and the two in-process test clients). Test code is what stands
+in the test folder of a package or an app (`packages/<name>/test/`, `apps/<name>/e2e/`); a folder or
+a file named like a test inside `src`, `server` or `api` is read as source, because production code
+beside it can import it.
+
+### The adapter and the fake
+
+`packages/server/src/adapters/egress.ts` exports `egress()`, the process's gate from
+`egressFromEnv` (it reads `EGRESS_BLOCKED_HOSTS`; an invalid pattern stops the start). With
+`FAKE_EGRESS_DIR` set (browser suites; `pnpm dev:stack` always sets it, default `.tmp/egress-<target>`) the fake
+runs the same `check` without the `EGRESS_BLOCKED_HOSTS` list (it never leaves the platform), writes one
+JSON file per call (`{ request with placeholders, policy }`, secret names only) and answers from
+`<FAKE_EGRESS_DIR>/responses.json` (entries keyed `<host><path>` or `<host>`; no entry answers
+`200 {}`); nothing leaves the platform. `setEgressForTests` works only with `APP_ENV=test`.
+
+### The connector registry
+
+`packages/server/src/connectors/` holds `defineConnector` and `getConnector`/`connectorTypes`
+(`registry.ts`), each connector declaring `feature`, `settings`, `secrets`, `operations` (with `build`
+and `output`), `test`, and optionally `deriveSecrets`, which adds derived secret names to the opened
+ones (an opened value is never replaced). `policyFor` gives every connector `ports: [443]` and its
+exact hosts; an operation may tighten the timeout and sizes but never widen `hosts` or `ports`.
+Built in (`types/index.ts`): `http` (feature `connectors.http`: a fixed `baseUrl`, `auth` none,
+bearer, basic or header, secrets `token`, `username`, `password`, one `request` operation) and
+`slack` (feature `connectors.slack`: secret `webhookPath`, `deriveSecrets` gives `webhookTail`, the
+request goes to `https://hooks.slack.com/services/{{secret:webhookTail}}`). The management feature
+is `connectors.core` (`packages/config/src/features.ts`); all three keys are new and start off. OAuth
+is not supported. Connector texts are in namespace `connectors` (`locales/en.json`, `text.ts`).
+
+### Connections and call records
+
+Two tenant tables, both with `tenant_id` first in the primary key and `tenant_fn.protect`
+(migrations `0800_integration_connections.sql`, `0801_connector_calls.sql`):
+`integration_connections` (key, connector type, host, non-secret `settings` jsonb up to 8 192 bytes,
+`secret_box`) and `connector_calls` (who caused it: `source` `test` or `workflow`, `run_id`,
+`step_run_id`; method, host, path with placeholders and no query, status, `error_code`, duration and
+byte counts). `callConnector(db, actor, input)` (`call.ts`) reads once and closes the transaction
+before calling the gate, opens the secrets, builds the request with the caller's idempotency key,
+calls `egress()`, records the call and returns the declared output only. Refusals before a request is
+built (`connection_missing`, `connection_disabled`, `connector_off`, `secrets_unavailable`,
+`invalid_input`) write no call record.
+
+### The secret box
+
+`secret-box.ts` seals a map of secret names to values: AES-256-GCM, a fresh 12-byte iv, a 16-byte tag,
+key derived per tenant with HKDF-SHA256 (salt `erp-tenant-secrets-v1`, info the tenant id) from a
+master key of `TENANT_SECRETS_KEYS` (`<kid>:<base64 of 32 bytes>`, comma-separated; the first seals,
+all open), additional data `<tenant>:<owner>` so a box copied to another tenant or row does not
+open. A box that does not open gives one message and no content. Without the variable nothing is
+sealed or opened (`secrets_unavailable`). The key is set on the client API and the worker only: the
+admin API refuses to start with it set (`packages/server-admin/src/auth/secret.ts`), and
+`tools/dev/stack.mjs` gives it to the client API alone. The hosted admin function never runs that
+start: `hostedFetch` (`apps/admin/server/index.ts`, served by `apps/admin/api/index.ts`) answers
+every call with 503 and the reason while the variable is set.
+
+The owner of a connection's box is `boxOwner` (`store.ts`): the connection id, its connector, its
+host and its settings in a fixed order. `createConnection` and `updateConnection` seal for the host
+they store; `callConnector` opens for the host the request is built for. A row whose base URL, host,
+connector or way of sending was changed by anything else (a writer of the table who holds no key:
+the staff side, the migrator, a restored copy) keeps a box that opens nowhere, so the call answers
+`secrets_unavailable` and its secrets are sent to no other place. An update that changes the
+settings and keeps the secrets (the path of the base URL) opens the box and seals it again; a box
+that does not open for the row as it stands refuses that update (`secrets_unavailable`).
+
+### Procedures and pages
+
+Seven procedures `connections.types`, `list`, `create`, `update`, `remove`, `test` and `calls` (section
+10), feature `connectors.core`, scope tenant, grant `customize`. Reads go through `getTenantDb` and
+writes through `commitChange`; `list` returns secret names and whether each is set, never a value;
+secrets are write-only; an update that moves the host or changes `auth` or `authHeader` must give or
+clear every secret again (`secrets_required`); `test` is limited to 10 per connection per hour. The
+client page `/settings/connections` (its own lazy chunk) lists, creates, edits, tests and shows the
+calls; the admin page `/connectors` lists the approved connector types read-only
+(`connectorTypes.list`, permission `tenants.read`).
+
 `RECORD_INDEX` (both client and server-admin; `off` forces the plan without the record index).
 
 Track T11C adds three variables for the admin project only: `UPTIME_SOURCE` (`file:<path>` to a
@@ -1505,9 +1846,36 @@ database), `BACKUP_HEARTBEAT_URL`, `BACKUP_VERIFY_HEARTBEAT_URL` (the two uptime
 --log`). Each is marked "none" in `.env.example`. The job's AWS credentials come from its role,
 not from a variable of this repository.
 
+Reference rates (client project): `FX_SOURCE` (`ecb`, `fixture` or `off`; empty means `fixture` when `APP_ENV` is `development` or `test`, `ecb` otherwise) and `FX_ECB_URL` (only to point at a mirror). Tools only: `ERP_LIVE` (set by `pnpm test:live`).
+
 The PDF renderer settings: `PDF_RENDERER_URL` (an http or https address of the renderer, `fake`, or empty), `PDF_RENDERER_AUTH` (secret; basic authentication as `user:password`), `FAKE_PDF_DIR` (where the fake keeps documents; tests) and `LIVE_PDF_CANARY_URL` (only `pnpm test:live pdf`).
 
 Track T02A adds `DISPATCH_TENANT_DATABASE_URL` (the pooled URL of role `erp_dispatch`; the workers use its direct URL; `DISPATCH_TENANT_DATABASE_URL_<ID>` for each further tenant database; client and admin projects and the workers) and `TENANT_TX_LIMIT_MS` (optional: the tenant transaction limit in milliseconds, `0` off; section 20.10). Both are in `.env.example`; the job workers and the drain pass are described in section 20.
+
+### Staff roles are rows (track T12A)
+
+`STAFF_PERMISSIONS` (`packages/api-contract-admin/src/roles.ts`) is the vocabulary: the names above (with `credits.read` and `credits.manage` of track T11C and `jobs.read` and `jobs.manage` of track T02A) and `staff.manage`. Roles are rows of `staff.roles` (`key`, `name`, `description`, `permissions`, `version`, `updated_at`, `updated_by`; migration `1200_staff_roles_data.sql`). This replaces the sentence above that says the gate reads `STAFF_ROLES`: `STAFF_ROLES` now only lists the roles as first inserted (`owner` with every name, `support`), and `pnpm seed:platform` inserts the roles that are missing and never changes a row, so an edited role survives the seed.
+
+The gate reads the rows with `tableRolePermissions()` (`packages/server-admin/src/staff-roles.ts`): only names of `STAFF_PERMISSIONS` count, an unknown role gets nothing, and `owner` gets every name whatever its row holds. The answer is cached for `STAFF_ROLE_CACHE_MS` (30 seconds); `clearStaffRoleCache()` empties the cache. A role change therefore reaches a signed-in staff member within 30 seconds.
+
+| Procedures | Permission |
+| --- | --- |
+| `staffRoles.list`, `save`, `remove` | `staff.manage` |
+| `staffUsers.list`, `add`, `setRole`, `setDisabled` | `staff.manage` |
+
+Refusals (the `staffRoles.save`, `staffRoles.remove`, `staffUsers.add`, `staffUsers.setRole` and `staffUsers.setDisabled` handlers): `exceeds_own_rights` (a staff member may only give, take or touch what they hold themselves, also for the person's current role), `owner_fixed` (`owner` is never edited or removed), `own_account` (nobody changes their own role or disabled state), `last_manager` (the change would leave no active user with `staff.manage`), `in_use` (a role that users hold is not removed), `key_taken`, `invalid_key`, `unknown_permission`, `unknown_role` and `email_taken`.
+
+Every staff change takes one advisory lock first (`lockStaffChanges`, `auth/managers.ts`) and reads the editor's rights fresh from the table (`editorRights`), not from the gate's cache, so two changes made at the same moment are decided one after the other. `pnpm staff:owner` takes the same lock and waits while a staff change is in progress. In the same transaction: a `setRole` ends the person's staff sessions, and also their support access (tenant sessions they opened, support hand-offs nobody redeemed yet) when the new role lacks `support.signin`; a disable ends both; a role edit that takes `support.signin` away ends the support access of every holder of the role (their staff sessions stay, and the gate sees the new permissions within 30 seconds).
+
+The lock serialises only inside a read committed transaction, which is what `authDb(...).transaction` opens. `lockStaffChanges` throws when it is called outside a transaction (the lock would be gone when its statement ends) or under repeatable read or serializable (the reads after the wait would not see the change it waited for).
+
+Code: `packages/server-admin/src/staff-roles.ts` (gate reader), `staff-rules.ts` (pure rules), `auth/managers.ts` (lock, editor rights, manager count), `auth/role-store.ts` and `auth/user-store.ts` (the SQL of the role and user procedures; the gate's query is in `auth/role-rows.ts`), `procedures/staff-roles.ts` and `procedures/staff-users.ts`. Screens of the admin app: `/staff/roles` and `/staff/users`.
+
+The first staff owner on a database is made with `pnpm staff:owner -- --email … --name …` (`tools/staff/owner.mjs`): its transaction takes `lockStaffChanges`, counts the active owners, has `ensureStaffUser` write the user on that same transaction (its optional third argument; without it `ensureStaffUser` opens a transaction of its own, as the seed and tests use it) and then writes one `staff:owner` row of `platform.staff_audit`. The user row, the end of the person's sessions and the audit row are therefore one commit: nothing of a run shows before all of it does, and a run that fails leaves nothing. It refuses when an owner exists unless `--another` is given (`docs/RUNBOOK.md`).
+
+For an address that is a staff user already (the recovery of `docs/RUNBOOK.md`), the same transaction ends that person's staff sessions after `ensureStaffUser` returned, as a `setRole` does: a session opened under the earlier role does not go on as an owner's, not even between the write of the user and the end of the sessions, because both commit together (`packages/server-admin/test/staff-integration/owner-commit.test.ts`). The command works on one database only: it refuses an environment that names another platform database or secret than the one `ensureStaffUser` writes with, and an `ADMIN_PLATFORM_DATABASE_URL` that the fallback to the dev databases would replace (`PLATFORM_DATABASE_URL` not set).
+
+Since the merge of `main` into the track: migration `1201_staff_roles_main_permissions.sql` adds `credits.read`, `credits.manage`, `jobs.read` and `jobs.manage` to the `owner` row and `credits.read` and `jobs.read` to the `support` row of a database made before them (only added, only where missing, an edited `support` keeps its edit and gets the two names, a custom role is never touched). The sidebar of the admin app (`apps/admin/src/views/shell.tsx`) offers Operations only with `jobs.read`, Service credits only with `credits.read` and Staff only with `staff.manage`, because a role is now any mix of names; the pages themselves still answer "not allowed" to a direct address.
 
 ## 19. Print engine and PDF renderer
 

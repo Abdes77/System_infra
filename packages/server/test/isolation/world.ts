@@ -1,15 +1,24 @@
 // The world of the isolation suite: two tenants, A (the attacker's) and B (the target), built
 // the way the product builds them. Both share one record type with its fields and one role (same
 // ids, as two tenants on one template have) and each has a record type, a field, a page, a role,
-// records, an invitation, a subscription, a signup and a logo of its own. Every name, value and
-// address of B carries B's subdomain, so any answer that holds B's data shows it.
+// records, an invitation, a subscription, a signup, a logo, an `http` connection with a secret,
+// an org unit and a group of its own. Every name, value and address of B carries B's subdomain,
+// so any answer that holds B's data shows it.
 import { FEATURE_KEYS } from '@erp/config';
 import { applyDraftOps, commitVersion, getDraft, listVersions, publish } from '@erp/config/server';
 import { getTenantDb, platformApi, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import { setUserRoles } from '@erp/permissions/server';
+import {
+  listGroups,
+  listOrgUnits,
+  saveGroup,
+  saveOrgUnit,
+  setMembership,
+  setUserRoles,
+} from '@erp/permissions/server';
 import { storeFile } from '../../src/adapters/files.ts';
+import { createConnection } from '../../src/connectors/index.ts';
 import { seedTenant, signInAs, type TestApp, type TestSession } from '../../src/testing.ts';
 import type { TenantIds } from '../isolation-inputs/types.ts';
 
@@ -284,6 +293,20 @@ async function buildTenant(
     planKey: PLAN,
     seats: 1,
   });
+  // An `http` connection with a secret, made the way `connections.create` makes it.
+  const connection = await createConnection(
+    db,
+    actor,
+    {
+      id: newId(),
+      key: `x_${sentinel}`,
+      name: `${sentinel} connection`,
+      connector: 'http',
+      settings: { baseUrl: `https://api.${sentinel}.example.test/v1`, auth: 'bearer' },
+      secrets: { token: `${sentinel}-token` },
+    },
+    { features: FEATURE_KEYS },
+  );
   const subscriptionId = newId();
   const memberRowId = await withConn('migrator', 'platform', async (c) => {
     await c.query(
@@ -296,6 +319,18 @@ async function buildTenant(
       [seeded.tenantId, user(email('member'))],
     );
     return String(row?.id);
+  });
+  // An org unit and a group of the tenant alone (the group's key is the same in every tenant),
+  // with the member in both.
+  const unit = await saveOrgUnit(db, actor, {
+    parentId: null,
+    kind: 'branch',
+    code: sentinel,
+    name: en(`${sentinel} unit`),
+  });
+  const group = await saveGroup(db, actor, { key: 'k1_group', name: en(`${sentinel} group`) });
+  await setMembership(db, actor, user(email('member')), [{ orgUnitId: unit.id, isPrimary: true }], {
+    groupIds: [group.id],
   });
 
   const versions = await listVersions(db);
@@ -319,10 +354,15 @@ async function buildTenant(
     recordId,
     spareRecordId,
     fileId,
+    connectionId: connection.id,
     version: Math.max(...versions.map((v) => v.version)),
     draftRev: 0,
     latestVersion: 0,
     recordVersion: 0,
+    orgUnitId: unit.id,
+    orgUnitVersion: unit.version,
+    groupId: group.id,
+    groupVersion: group.version,
   };
   const tenant: Tenant = {
     ids,
@@ -347,7 +387,10 @@ async function buildTenant(
       ids.recordId,
       ids.spareRecordId,
       ids.fileId,
+      ids.connectionId,
       draftType.id,
+      ids.orgUnitId,
+      ids.groupId,
     ],
     draftTypeId: draftType.id,
   };
@@ -355,7 +398,10 @@ async function buildTenant(
   return { tenant, draftTypeId: draftType.id, dualId: user(plan.dualEmail) };
 }
 
-/** Reads the live values of a tenant again: draft rev, newest version, the record's version. */
+/**
+ * Reads the live values of a tenant again: draft rev, newest version, the versions of the
+ * record, the org unit and the group.
+ */
 export async function refresh(t: Tenant): Promise<void> {
   const draft = await getDraft(t.db);
   const versions = await listVersions(t.db);
@@ -371,6 +417,10 @@ export async function refresh(t: Tenant): Promise<void> {
     return rows;
   });
   t.ids.recordVersion = Number(row?.version ?? 1);
+  const unit = (await listOrgUnits(t.db)).find((u) => u.id === t.ids.orgUnitId);
+  const group = (await listGroups(t.db)).find((g) => g.id === t.ids.groupId);
+  t.ids.orgUnitVersion = unit?.version ?? 1;
+  t.ids.groupVersion = group?.version ?? 1;
 }
 
 /** Builds the world: A with one published version, B with three, both with an open draft. */

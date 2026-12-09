@@ -62,10 +62,26 @@ export function opsBetween(base, want) {
   return ops;
 }
 
-/** Seeds one template folder on `conn`; returns what happened. */
+/**
+ * Seeds one template folder on `conn`; returns what happened. Seeds of the same template key
+ * run one at a time: the seed reads the template and its newest version, then writes in several
+ * transactions, so two seeds side by side (test files on a fresh database, two deploys) would
+ * each add every object to the one draft and the second would be refused (`duplicate_id`). A
+ * session advisory lock on `conn` keeps the whole read-and-write sequence to one seed.
+ */
 export async function seedTemplate(conn, actor, folder) {
   const t = readTemplate(folder);
   const want = parseConfigDoc(t.doc);
+  const lock = `platform.templates:seed:${t.key}`;
+  await conn.query('select pg_advisory_lock(hashtextextended($1, 0))', [lock]);
+  try {
+    return await seedLocked(conn, actor, t, want);
+  } finally {
+    await conn.query('select pg_advisory_unlock(hashtextextended($1, 0))', [lock]);
+  }
+}
+
+async function seedLocked(conn, actor, t, want) {
   const found = await conn.query('select id::text as id from platform.templates where key = $1', [
     t.key,
   ]);

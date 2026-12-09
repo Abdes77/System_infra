@@ -1,7 +1,10 @@
 // Item 1 of the request path: request id, error mapping, reporting only with SENTRY_DSN.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { envelopeOf, envelopeUrl, reportError } from '../../src/middleware/report.ts';
-import { testApp } from '../../src/testing.ts';
+import { impl } from '../../src/procedures/base.ts';
+import { procedures } from '../../src/procedures/index.ts';
+import { seedTenant, testApp } from '../../src/testing.ts';
+import { unique } from './support.ts';
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -31,6 +34,70 @@ describe('request id and error mapping (item 1)', () => {
     expect(res.headers.get('x-request-id')).toBe('req-12345678');
     expect(await res.text()).not.toContain('boom');
     expect(reported.map((r) => r.requestId)).toEqual(['req-12345678']);
+  });
+
+  it('an error thrown inside a procedure handler is a 500 and is reported once (T08AS13)', async () => {
+    const reported: { error: unknown; requestId: string }[] = [];
+    let mode: 'throw' | 'not_found' | 'answer' = 'throw';
+    const router = {
+      ...procedures,
+      branding: {
+        get: impl.branding.get.handler(({ errors }) => {
+          if (mode === 'throw') throw new Error('handler broke');
+          if (mode === 'not_found') throw errors.NOT_FOUND();
+          return { name: 'x', logoUrl: null };
+        }),
+      },
+    };
+    const tenant = await seedTenant({
+      subdomain: unique('t'),
+      plan: 'standard',
+      users: [`${unique('owner')}@example.test`],
+    });
+    const app = testApp({
+      router: router as never,
+      reportError: (error, info) => void reported.push({ error, requestId: info.requestId }),
+    });
+    const call = () =>
+      app.fetch(
+        new Request(`https://${tenant.host}/api/rpc/branding/get`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-request-id': 'req-rpc-0001' },
+          body: '{}',
+        }),
+      );
+
+    const broken = await call();
+    expect(broken.status).toBe(500);
+    expect(broken.headers.get('x-request-id')).toBe('req-rpc-0001');
+    expect(await broken.text()).not.toContain('handler broke');
+    expect(reported.map((r) => r.requestId)).toEqual(['req-rpc-0001']);
+    expect(reported[0]?.error).toBeInstanceOf(Error);
+    expect(String((reported[0]?.error as Error | undefined)?.message)).toBe('handler broke');
+
+    // A contract error is an answer, not a failure: not reported.
+    mode = 'not_found';
+    expect((await call()).status).toBe(404);
+    mode = 'answer';
+    expect((await call()).status).toBe(200);
+    expect(reported).toHaveLength(1);
+
+    // A reporter that fails changes no answer.
+    mode = 'throw';
+    const failing = testApp({
+      router: router as never,
+      reportError: () => {
+        throw new Error('reporter down');
+      },
+    });
+    const res = await failing.fetch(
+      new Request(`https://${tenant.host}/api/rpc/branding/get`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: '{}',
+      }),
+    );
+    expect(res.status).toBe(500);
   });
 
   it('a request id that is not well formed is replaced', async () => {

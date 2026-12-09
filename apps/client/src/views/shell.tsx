@@ -22,7 +22,7 @@ registerStandardBlocks(registry);
 const ME_POLL_MS = 30_000;
 
 export function TenantShell() {
-  const { t } = useTranslation(['shell', 'auth']);
+  const { t } = useTranslation(['shell', 'auth', 'connectors']);
   const router = useRouter();
   const me = useQuery({ ...meQuery(), refetchInterval: ME_POLL_MS });
   // A locked workspace answers 402 to everything but billing and `me.get`: nothing else is asked.
@@ -123,12 +123,35 @@ export function TenantShell() {
                 },
               ]
             : []),
+          ...(me.data.features.includes('org.units') && me.data.grants.manageMembers === true
+            ? [
+                {
+                  key: 'organisation',
+                  label: t('shell:organisation.menu'),
+                  onSelect: () => router.navigate({ to: '/settings/organisation' }),
+                },
+                {
+                  key: 'groups',
+                  label: t('shell:userGroups.menu'),
+                  onSelect: () => router.navigate({ to: '/settings/groups' }),
+                },
+              ]
+            : []),
           ...(me.data.features.includes('domains.custom') && me.data.grants.customize === true
             ? [
                 {
                   key: 'domain',
                   label: t('shell:domain.menu'),
                   onSelect: () => router.navigate({ to: '/settings/domain' }),
+                },
+              ]
+            : []),
+          ...(me.data.features.includes('connectors.core') && me.data.grants.customize === true
+            ? [
+                {
+                  key: 'connections',
+                  label: t('connectors:menu'),
+                  onSelect: () => router.navigate({ to: '/settings/connections' }),
                 },
               ]
             : []),

@@ -160,6 +160,8 @@ no worker is alive (drain mode)"), and checks pending custom domains; once a day
 records for usage. Signs of a stop: usage numbers stop at an old date, and custom domains stay
 pending after their DNS records are in place.
 
+The same call also fetches the reference exchange rates once an hour ("Exchange rates: the hourly fetch and repairs", below).
+
 1. In Vercel, open the client project, then Settings, then Cron Jobs, and look at the last run
    and its log.
 2. Check that `CRON_SECRET` is set in the project and that the job sends it.
@@ -284,6 +286,51 @@ request id is in the `x-request-id` header of the answer and in the Vercel logs:
 the project, then Logs, and search for it. The staff audit log in the admin app shows who did
 what.
 
+## Exchange rates: the hourly fetch and repairs
+
+The scheduled job ("When the scheduled job stops") fetches the European Central Bank's reference rates once an
+hour, for the whole installation and not per tenant, and stores the days it does not have in
+`platform.fx_rates`. It writes three log lines, which show in the Vercel logs of the client
+project: `fx.fetch` (`days`, `inserted`) after a run,
+`fx.mismatch` (`day`, `currency`, `stored`, `feed`) when the ECB now gives a different rate
+than the one stored for that day (the stored rate is kept and the new one is left out), and
+`fx.fetch_failed` when a run or a day failed. Design: `docs/design/part-14.md` (4.1).
+
+Two variables in the client project (`.env.example`):
+
+- `FX_SOURCE`: `ecb` reads the ECB's public files; `fixture` stores fixed made-up rates without
+  the network; `off` fetches nothing. Empty means `ecb` everywhere except `APP_ENV` `development`
+  or `test`, where it means `fixture`. A hosted deployment therefore never needs it set.
+- `FX_ECB_URL`: the folder of the ECB's files, only to point at a mirror.
+
+A day the database function refuses (a rate more than 50 % away from the stored rate of the days
+before, a weekend day, or any other fault of that day) is logged `fx.fetch_failed` with its day;
+the other days of the same run are still stored.
+
+**The fetch fails for days.** Rates do not appear for several days, or `fx.fetch_failed` keeps
+coming.
+
+1. Read the `fx.fetch_failed` lines: the error says whether the download failed, the file could
+   not be read, or a day was refused.
+2. Check that the ECB answers from the hosting region: `FX_SOURCE=ecb pnpm test:live fx`. If it
+   fails, the file names or the format changed (`docs/HUMAN_TODO.md`, item 9.14).
+3. Fill the gap by hand with the migrator's direct URL (never the pooled one):
+   `FX_SOURCE=ecb pnpm fx:load --history`. It inserts every missing day of the full history and
+   changes no stored row. Once the newest stored day is more than four days old, the next hourly
+   run also catches up on its own, through the ECB's 90-day file.
+
+**One wrong day.** To correct a stored day, run `FX_SOURCE=ecb pnpm fx:load --replace <YYYY-MM-DD>`:
+it deletes the rows of that day and inserts the ECB's rates for it, in one transaction. For a
+row planted for a day the ECB did not publish (a holiday), the feed has nothing to put in its
+place: `FX_SOURCE=ecb pnpm fx:load --replace <YYYY-MM-DD> --allow-empty` deletes the day and
+inserts nothing. A wrong rate that stands in the way of later days (the fetch refuses them with
+`fx.fetch_failed`) is repaired the same way, then `--history` fills what was refused.
+
+The loader runs as `erp_migrator` and reads its connection from the same variables as
+`pnpm db:migrate`: give it the direct URL, never the pooled one. It refuses `FX_SOURCE=fixture`
+unless `--target <set>` names a local database. Tenants' own rates are tenant data and are not
+touched by any of this.
+
 ## First deployment
 
 Nothing is deployed by the build; this is what you do once. The long form with every variable is
@@ -353,6 +400,36 @@ before, so history is kept. Rehearse with `pnpm rehearse:upgrade`.
 The steps are in "Export one tenant" and "Delete one tenant" above; both are done in the staff
 application under Tenants, need the permission to write tenants, and are recorded in the audit
 log. Export before every delete.
+
+## Set and rotate the tenant secrets key
+
+The secrets of connections (tokens, passwords, webhook paths) are stored sealed with a key made
+from `TENANT_SECRETS_KEYS`. Without that variable no connection secret can be read, and saving
+one fails with `secrets_unavailable`.
+
+1. Make a key: `pnpm secrets:key k2` prints `k2:<base64>`. The first time use `pnpm secrets:key`
+   (it prints `k1:<base64>`).
+2. Set `TENANT_SECRETS_KEYS` in the client API project and in the worker. To rotate, put the new
+   key first and keep the old one listed after it, comma-separated
+   (`k2:<new>,k1:<old>`): the first key seals, every listed key opens, so old boxes still open.
+   Redeploy. Keep the old key listed while any box may still be sealed with it.
+3. Never set it on the admin project: the admin API refuses to start with it set, and the hosted
+   admin function answers every call with 503 and that reason until the variable is removed.
+4. Keep a copy of every key in the password manager. A lost key means every secret sealed with it
+   must be entered again.
+
+## Stop calls to an outside host (EGRESS_BLOCKED_HOSTS)
+
+`EGRESS_BLOCKED_HOSTS` is the kill switch for outgoing calls: a comma-separated list of host
+patterns (`api.example.com`, `*.example.com`; the wildcard does not match the bare name). Add the
+host pattern in the client API project (and the worker) and redeploy; every connector call to it
+is refused with `host_blocked`, at creation and at call time. Remove it and redeploy to allow
+calls again.
+
+At the first deployment put the hosting provider's own hostnames of the deployments (for example
+the project's `*.vercel.app` names) and any internal host name in `EGRESS_BLOCKED_HOSTS`. The
+gate knows only `APP_DOMAIN`, the tenant domains and the custom domains of workspaces, so without
+this a connection could be pointed at a deployment hostname it does not know.
 
 ## Check tenant isolation on a running database
 
@@ -667,3 +744,19 @@ on each database, platform and tenant.
 restore into a new database: the privilege belongs to the database, not to a copy of its
 content. Migration `0095_revoke_temp_from_public.sql` does it by itself only where `erp_migrator`
 owns the database. `pnpm isolation:probe` does not read it yet (finding F-18).
+
+## Create the first staff owner, and recover staff access
+
+Use this once on a new hosted database, and again if no active staff user holds `staff.manage` any more (everyone with it was disabled or lost it). Set the hosted environment variables of `docs/HUMAN_TODO.md` item 7.1, then run:
+
+```sh
+pnpm staff:owner -- --email you@yourcompany.com --name "Your name"
+```
+
+The command takes the staff change lock (`lockStaffChanges`) and waits while a staff change is in progress. It refuses with exit 1 when an active owner exists. It prints the staff id, the admin address and the database host and name it wrote to: check that host before you trust the result. Each run leaves one `staff:owner` row in `platform.staff_audit`. The authenticator is set up at the first sign-in to the admin app.
+
+To recover when nobody holds `staff.manage`, run the same command with `--another`. Warning: `--another` on an address that already exists removes that person's enrolled authenticator, so they enrol again at their next sign-in.
+
+The command also ends that person's staff sessions, so they sign in again. Set `PLATFORM_DATABASE_URL` as item 7.1 shows: with only `ADMIN_PLATFORM_DATABASE_URL` set the command refuses, because it would otherwise write to the local dev databases.
+
+After that, manage staff in the admin app under Staff: roles at `/staff/roles`, users at `/staff/users`.

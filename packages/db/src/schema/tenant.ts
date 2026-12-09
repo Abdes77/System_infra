@@ -17,6 +17,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
 
@@ -188,6 +189,156 @@ export const configState = tenantSchema.table(
       sql`(${t.draft} is null) = (${t.draftPins} is null) and (${t.draft} is null) = (${t.draftBaseVersion} is null)`,
     ),
     check('config_state_rev_min', sql`${t.draftRev} >= 0`),
+  ],
+);
+
+/** Connections to outside services (docs/design/part-08.md §3.1, 0800_integration_connections). */
+export const integrationConnections = tenantSchema.table(
+  'integration_connections',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    key: text('key').notNull(),
+    name: text('name').notNull(),
+    connector: text('connector').notNull(),
+    host: text('host').notNull(),
+    settings: jsonb('settings').notNull().default({}),
+    secretBox: jsonb('secret_box'),
+    secretNames: text('secret_names').array().notNull().default(sql`'{}'::text[]`),
+    status: text('status').notNull().default('active'),
+    version: integer('version').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    createdBy: uuid('created_by'),
+    updatedBy: uuid('updated_by'),
+    lastTestAt: at('last_test_at'),
+    lastTestOk: boolean('last_test_ok'),
+    lastTestCode: text('last_test_code'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('integration_connections_key_pattern', sql`${t.key} ~ '^[a-z][a-z0-9_]{0,39}$'`),
+    check('integration_connections_name_length', sql`char_length(${t.name}) between 1 and 100`),
+    check('integration_connections_connector_length', sql`char_length(${t.connector}) <= 60`),
+    check('integration_connections_host_length', sql`char_length(${t.host}) <= 253`),
+    check('integration_connections_settings_object', sql`jsonb_typeof(${t.settings}) = 'object'`),
+    check('integration_connections_settings_size', sql`octet_length(${t.settings}::text) <= 8192`),
+    check('integration_connections_status_check', sql`${t.status} in ('active', 'disabled')`),
+    check('integration_connections_version_min', sql`${t.version} >= 1`),
+    uniqueIndex('integration_connections_key_idx').on(t.tenantId, t.key),
+  ],
+);
+
+/** One row per call a connection made (docs/design/part-08.md §3.1, 0801_connector_calls). */
+export const connectorCalls = tenantSchema.table(
+  'connector_calls',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    connectionId: uuid('connection_id').notNull(),
+    source: text('source').notNull(),
+    runId: uuid('run_id'),
+    stepRunId: uuid('step_run_id'),
+    method: text('method').notNull(),
+    host: text('host').notNull(),
+    path: text('path').notNull(),
+    status: integer('status'),
+    errorCode: text('error_code'),
+    durationMs: integer('duration_ms').notNull(),
+    requestBytes: integer('request_bytes').notNull().default(0),
+    responseBytes: integer('response_bytes').notNull().default(0),
+    at: at('at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('connector_calls_source_check', sql`${t.source} in ('test', 'workflow')`),
+    check('connector_calls_path_length', sql`char_length(${t.path}) <= 500`),
+    index('connector_calls_connection_idx').on(t.tenantId, t.connectionId, t.at.desc()),
+    index('connector_calls_at_idx').on(t.tenantId, t.at),
+    index('connector_calls_run_idx').on(t.tenantId, t.runId).where(sql`${t.runId} is not null`),
+  ],
+);
+
+// Org units and user groups (part 12, migration 1200_org_units).
+export const orgUnits = tenantSchema.table(
+  'org_units',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    parentId: uuid('parent_id'),
+    kind: text('kind').notNull(),
+    code: text('code'),
+    name: jsonb('name').notNull(),
+    archivedAt: at('archived_at'),
+    version: integer('version').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    uniqueIndex('org_units_code_key').on(t.tenantId, t.code).where(sql`${t.code} is not null`),
+    index('org_units_parent_idx').on(t.tenantId, t.parentId),
+  ],
+);
+
+export const orgUnitClosure = tenantSchema.table(
+  'org_unit_closure',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    ancestorId: uuid('ancestor_id').notNull(),
+    descendantId: uuid('descendant_id').notNull(),
+    depth: integer('depth').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.ancestorId, t.descendantId] }),
+    index('org_unit_closure_desc_idx').on(t.tenantId, t.descendantId),
+  ],
+);
+
+export const userOrgUnits = tenantSchema.table(
+  'user_org_units',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    orgUnitId: uuid('org_unit_id').notNull(),
+    isPrimary: boolean('is_primary').notNull().default(false),
+    includeBelow: boolean('include_below').notNull().default(true),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.userId, t.orgUnitId] }),
+    uniqueIndex('user_org_units_primary_key').on(t.tenantId, t.userId).where(sql`${t.isPrimary}`),
+    index('user_org_units_unit_idx').on(t.tenantId, t.orgUnitId),
+  ],
+);
+
+export const userGroups = tenantSchema.table(
+  'user_groups',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    key: text('key').notNull(),
+    name: jsonb('name').notNull(),
+    archivedAt: at('archived_at'),
+    version: integer('version').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    uniqueIndex('user_groups_key').on(t.tenantId, t.key),
+  ],
+);
+
+export const userGroupMembers = tenantSchema.table(
+  'user_group_members',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    groupId: uuid('group_id').notNull(),
+    userId: uuid('user_id').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.groupId, t.userId] }),
+    index('user_group_members_user_idx').on(t.tenantId, t.userId),
   ],
 );
 
