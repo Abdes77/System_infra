@@ -9,6 +9,7 @@ import { domains } from './domains.ts';
 import { me } from './me.ts';
 import { members } from './members.ts';
 import { org } from './org.ts';
+import { people } from './people.ts';
 import { records } from './records.ts';
 import { searchProcedures } from './search.ts';
 import { signup } from './signup.ts';
@@ -26,6 +27,7 @@ export const procedures = {
   records: { ...records, ...csvProcedures, ...searchProcedures },
   members,
   org,
+  people,
   signup,
   tenants,
 };

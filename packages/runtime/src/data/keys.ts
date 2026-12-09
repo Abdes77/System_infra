@@ -32,3 +32,17 @@ export const totalsKey = (tenantId: string, q: TotalsQuery) =>
 
 export const labelsKey = (tenantId: string, typeId: string, ids: readonly string[]) =>
   [...typeKey(tenantId, typeId), 'labels', [...new Set(ids)].sort()] as const;
+
+// People (`people.list`): `['people', tenantId, ...]`, so a tenant switch never reads the
+// previous tenant's names.
+export const peopleKey = (tenantId: string) => ['people', tenantId] as const;
+
+export const peopleSearchKey = (tenantId: string, query: string) =>
+  [...peopleKey(tenantId), 'search', query] as const;
+
+export const peopleNamesKey = (tenantId: string, ids: readonly string[]) =>
+  [...peopleKey(tenantId), 'names', [...new Set(ids)].sort()] as const;
+
+/** The name of one user id as `people.list` gave it, or null when they are not a member. */
+export const personKey = (tenantId: string, id: string) =>
+  [...peopleKey(tenantId), 'person', id] as const;
