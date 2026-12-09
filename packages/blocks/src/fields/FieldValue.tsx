@@ -1,7 +1,7 @@
 // The display of one stored value, whatever the field type.
 import { text as pickText, useTranslation } from '@erp/i18n';
 import type { FieldValue as StoredValue } from '@erp/records/model';
-import { useLabels } from '../hooks.ts';
+import { hasPeople, useLabels, usePeopleNames } from '../hooks.ts';
 import {
   formatDate,
   formatDateTime,
@@ -21,6 +21,12 @@ function ReferenceValue({ typeId, id }: { typeId: string; id: string }) {
   return <span>{labels[id] ?? id}</span>;
 }
 
+function UserValue({ id }: { id: string }) {
+  const { t } = useTranslation('records');
+  const names = usePeopleNames([id]);
+  return <>{names[id] || t('user.unknown')}</>;
+}
+
 function isMoney(v: unknown): v is { amount: number; currency: string } {
   return typeof v === 'object' && v !== null && !Array.isArray(v) && 'amount' in v;
 }
@@ -28,6 +34,7 @@ function isMoney(v: unknown): v is { amount: number; currency: string } {
 export function FieldValue({ field, value }: FieldValueProps) {
   const { t, i18n } = useTranslation('records');
   const lang = i18n.language;
+  const people = hasPeople();
   const attrs = { 'data-slot': 'field-value', 'data-type': field.type };
   if (value === null || value === undefined || (Array.isArray(value) && value.length === 0)) {
     return (
@@ -105,6 +112,12 @@ export function FieldValue({ field, value }: FieldValueProps) {
         </span>
       );
     case 'user':
+      if (people)
+        return (
+          <span {...attrs}>
+            <UserValue id={String(value)} />
+          </span>
+        );
       return (
         <span {...attrs} dir="ltr">
           {String(value)}
