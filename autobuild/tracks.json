@@ -44,6 +44,19 @@
    "pr": null
   },
   {
+   "id": "TFX1",
+   "part": 0,
+   "name": "Flaky tests repaired without loosening them",
+   "groups": "repair: flaky tests (9 December 2026)",
+   "needs": [],
+   "steps_estimate": 3,
+   "state": "prepared",
+   "priority": 1,
+   "branch": "claude/final-build-tfx1",
+   "session": null,
+   "pr": null
+  },
+  {
    "id": "T00",
    "part": 0,
    "name": "Checks every later part depends on",
@@ -2067,7 +2080,8 @@
     "TS7F",
     "TF14",
     "TSEC1",
-    "TK4"
+    "TK4",
+    "TFX1"
    ],
    "steps_estimate": 0,
    "state": "waiting",
