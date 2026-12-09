@@ -4,7 +4,9 @@
 //     form, storage 1: `pnpm seed --storage 1`); in acme and in globex a whole-body override of a
 //     page and of a role is published through the store (tools/rehearse/overrides.ts); the
 //     online steps of earlier releases (every step before 0400: 0002, 0101) run to their end, as
-//     the release before left them (tools/rehearse/online-earlier.ts); build A of the current
+//     the release before left them (tools/rehearse/online-earlier.ts); the seeded tenants' rows
+//     of `tenant.legal_entities` (provisioning made one default entity each) are deleted as the
+//     superuser, so that step 1415 has every tenant to do under load; build A of the current
 //     tree is made and its API and files are put behind the switch proxy
 //     (tools/rehearse/proxy.mjs).
 //  2. The load (tools/rehearse/load.mjs) starts: mixed reads and writes as three seeded users,
@@ -15,13 +17,14 @@
 //  5. Build B (a later build id) is made and its API started; the proxy switches to B; A is sent
 //     SIGTERM, answers its open requests and stops.
 //  6. The online steps, under load: `pnpm db:online --target rehearsal` runs to its end, with
-//     0400 (configurations to rows, storage 2) and 0401 (whole-body overrides to patches); the
-//     steps of earlier releases are done since step 1 and skipped (their waits, such as the 60
+//     0400 (configurations to rows, storage 2), 0401 (whole-body overrides to patches) and 1415
+//     (every tenant's default legal entity); the steps of earlier releases are done since step 1
+//     and skipped (their waits, such as the 60
 //     seconds of 0101, would only keep the load going and grow the job backlog it leaves). The
 //     rehearsal fails when a step failed, a tenant was reported as failed or skipped
 //     (tools/rehearse/online.mjs), or afterwards a tenant is not in storage 2 with its overrides
 //     as patches (`tools/config/storage.ts --check rows` and `--check patches`, and
-//     `tools/rehearse/overrides.ts --verify`).
+//     `tools/rehearse/overrides.ts --verify`), or an active tenant has no default entity.
 //  7. The old browser session edits a record and opens the deals board, a block it had not loaded.
 //  8. Once the load made at least MIN_REQUESTS requests it stops; the totals are printed, with the
 //     line `K4_RESULT {...}` for tools/kpi/k4.mjs.
@@ -50,7 +53,7 @@ import { buildId, buildTimestamp } from '../build/build-id.mjs';
 import { literal, psql } from '../db/lib.mjs';
 import { freePorts, root } from '../dev/lib.mjs';
 import { codeFor, hostRequest, inboxFor, sleep } from './lib.mjs';
-import { earlierSteps, onlineProblems, readOnlineSteps } from './online.mjs';
+import { earlierSteps, onlineProblems, REQUIRED_STEPS, readOnlineSteps } from './online.mjs';
 
 export const DATABASE = 'erp_rehearsal';
 export const MIN_REQUESTS = 5000;
@@ -554,6 +557,13 @@ async function rehearse() {
       throw new Error('a step of this release ran before the load');
     }
   }
+  // The seed provisions, so every tenant has its default entity already: without them step 1415
+  // does real work under load. Only this rehearsal database's rows, as the superuser.
+  const entitiesDeleted = Number(
+    sql('with gone as (delete from tenant.legal_entities returning 1) select count(*) from gone'),
+  );
+  log(`deleted the ${entitiesDeleted} seeded legal entity row(s) for step 1415`);
+  if (entitiesDeleted === 0) throw new Error('the seed made no legal entity to delete');
   rmSync(WORK, { recursive: true, force: true });
   mkdirSync(INBOX, { recursive: true });
 
@@ -616,6 +626,18 @@ async function rehearse() {
   if (problems.length > 0) {
     throw new Error(`the online steps did not finish every tenant: ${problems.join('; ')}`);
   }
+  {
+    // Two queries, never one joining the platform and tenant schemas.
+    const lines = (text) => text.split('\n').filter(Boolean);
+    const active = lines(sql(`select id from platform.tenants where status = 'active'`));
+    const withDefault = new Set(
+      lines(sql('select tenant_id from tenant.legal_entities where is_default')),
+    );
+    const missing = active.filter((id) => !withDefault.has(id));
+    if (missing.length > 0) {
+      throw new Error(`active tenants without a default entity: ${missing.join(', ')}`);
+    }
+  }
   for (const check of ['rows', 'patches']) {
     await runAsync('pnpm', [
       'exec',
@@ -638,7 +660,7 @@ async function rehearse() {
   const onlineMs = Date.now() - t6;
   const duringOnline = load.state.total - totalBeforeOnline;
   log(
-    `online steps 0400 and 0401 ran in ${onlineMs} ms under load (${duringOnline} request(s) meanwhile) at ${since()}`,
+    `online steps 0400, 0401 and 1415 ran in ${onlineMs} ms under load (${duringOnline} request(s) meanwhile) at ${since()}`,
   );
 
   // 7. The old browser session.
@@ -681,7 +703,8 @@ async function rehearse() {
     online: {
       ms: onlineMs,
       requests: duringOnline,
-      steps: ['0400_config_object_rows', '0401_config_overrides'],
+      steps: [...REQUIRED_STEPS],
+      entitiesDeleted,
     },
     builds: { A: ids.A, B: ids.B },
     jobs,

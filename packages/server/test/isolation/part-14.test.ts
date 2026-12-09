@@ -1,4 +1,6 @@
-// K1, part 14 (docs/design/part-14.md section 5). Case 3 (the last describe): the three money
+// K1, part 14 (docs/design/part-14.md section 5). Case 9 (at the very end): the online step
+// 1415_money_default_entity, run for fresh tenants A and B, writes one entity per tenant in its own
+// tenant, and nothing on a second run. Case 3 (the describe before it): the three money
 // tables have row factories and the table-driven suite lists them. Case 2 (at the end): the cron job
 // `money-rates-fetch`, run with tenant A's id, writes nothing of A or B and nothing that names a
 // tenant. Case 1: the reference rates, as the client
@@ -10,8 +12,11 @@
 import './faults.ts';
 import { readFileSync } from 'node:fs';
 import { type FxRateItem, type PlatformApi, PlatformApiError, platformApi } from '@erp/db';
-import { withConn } from '@erp/db/testing';
+import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { OnlineStepContext } from '../../../db/src/contract.ts';
+import { loadSteps } from '../../../db/src/online.ts';
+import { tenantDbFor } from '../../../db/src/tenant-db.ts';
 import { fxAdapter } from '../../src/adapters/fx.ts';
 import { fxFetchJob, fxFetchMemory } from '../../src/money/fx-fetch.ts';
 import { testApp } from '../../src/testing.ts';
@@ -26,6 +31,7 @@ import {
   fxValidItem,
   shiftDay,
 } from '../isolation-inputs/money.ts';
+import { entitiesOf, entityAuditOf, entityOutboxOf } from '../online/support.ts';
 import { tenantRows } from './registry.ts';
 import { changed, createWorld, fingerprint, leaksOf, type World } from './world.ts';
 
@@ -209,4 +215,75 @@ describe('part 14: the money tables of the tenant database', () => {
     expect(suite).toContain("n.nspname = 'tenant'");
     expect(suite).toContain('tenantRows[name]');
   });
+});
+
+describe('part 14: the online step of the default entity', () => {
+  const made: string[] = [];
+  afterAll(async () => {
+    for (const id of made.splice(0)) await purgeTenant(id);
+  });
+
+  it('part 14 case 9: the online step writes one entity per tenant, each with its own tenant id; a second run writes nothing', async () => {
+    for (let i = 0; i < 2; i++) made.push((await createTestTenant()).tenantId);
+    const [a, b] = [...made].sort() as [string, string];
+    const step = (await loadSteps()).find((s) => s.id === '1415_money_default_entity');
+    if (!step) throw new Error('the step 1415_money_default_entity is missing');
+    const states: unknown[] = [];
+    const context = (): OnlineStepContext => ({
+      state: null,
+      async saveState(state) {
+        states.push(state);
+      },
+      platform: platformApi('migrator'),
+      env: process.env,
+      async forEachTenant(fn) {
+        for (const id of [a, b]) await fn(tenantDbFor(id, 'migrator'), id);
+      },
+    });
+    /** Everything of the step in a tenant, read as the migrator inside that tenant. */
+    const written = async (tenantId: string) => ({
+      entities: await entitiesOf(tenantId),
+      audit: await entityAuditOf(tenantId),
+      outbox: await entityOutboxOf(tenantId),
+    });
+
+    const log = console.log;
+    console.log = () => {};
+    try {
+      await step.run(context());
+      const first = { a: await written(a), b: await written(b) };
+      for (const [tenantId, other, w] of [
+        [a, b, first.a],
+        [b, a, first.b],
+      ] as const) {
+        expect(w.entities, 'one entity, in its own tenant').toEqual([
+          expect.objectContaining({ tenant_id: tenantId, code: 'MAIN', is_default: true }),
+        ]);
+        const entityId = w.entities[0]?.id;
+        expect(w.audit).toEqual([
+          {
+            tenant_id: tenantId,
+            action: 'money.entity.create',
+            object_id: entityId,
+            request_id: 'online:1415_money_default_entity',
+          },
+        ]);
+        expect(w.outbox).toEqual([
+          { tenant_id: tenantId, topic: 'money.entity.created', payload: { id: entityId } },
+        ]);
+        expect(JSON.stringify(w), 'nothing names the other tenant').not.toContain(other);
+      }
+      expect(first.a.entities[0]?.id).not.toBe(first.b.entities[0]?.id);
+      expect(JSON.stringify(first.a)).not.toContain(String(first.b.entities[0]?.id));
+      expect(JSON.stringify(first.b)).not.toContain(String(first.a.entities[0]?.id));
+      expect(states, 'no tenant failed').toEqual([]);
+
+      await step.run(context());
+      expect({ a: await written(a), b: await written(b) }, 'a second run writes nothing').toEqual(
+        first,
+      );
+    } finally {
+      console.log = log;
+    }
+  }, 60_000);
 });

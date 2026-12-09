@@ -1,11 +1,19 @@
 // The online steps in the upgrade rehearsal (docs/design/part-04.md 9, K4): what
 // `pnpm db:online --target rehearsal` left in `meta.online_steps` of the rehearsal database, read
-// as plain lines, and whether the two steps of the configuration storage ran to their end with
-// no tenant failed or skipped. The rehearsal stops without a `K4_RESULT` line when they did not.
+// as plain lines, and whether the steps of this release (the two of the configuration storage
+// and the default legal entity of part 14) ran to their end with no tenant failed or skipped.
+// The rehearsal stops without a `K4_RESULT` line when they did not.
 import { psql } from '../db/lib.mjs';
 
-/** The steps the rehearsal requires: rows per object (0400), overrides as patches (0401). */
-export const REQUIRED_STEPS = ['0400_config_object_rows', '0401_config_overrides'];
+/**
+ * The steps the rehearsal requires: rows per object (0400), overrides as patches (0401), every
+ * tenant's default legal entity (1415).
+ */
+export const REQUIRED_STEPS = [
+  '0400_config_object_rows',
+  '0401_config_overrides',
+  '1415_money_default_entity',
+];
 
 /**
  * The steps of earlier releases: the ids, in file order, that come before the first of
