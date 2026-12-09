@@ -4,16 +4,7 @@
   "started_at": "2026-12-09T06:36:59Z",
   "runner": "016VpDmn38GRo9wMv2WWXBs4",
   "lean": true,
-  "current": {
-    "id": "T08CS02",
-    "phase": "review",
-    "attempt": 1,
-    "base": "39f371347ad2c4210c6a36c392b32b5c92980b3c",
-    "issued": false,
-    "issued_at": "2026-12-09T07:59:15Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T08CS01": {
       "status": "done",
@@ -24,9 +15,13 @@
       "review": "applied"
     },
     "T08CS02": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
-      "rescued": true
+      "rescued": true,
+      "done_at": "2026-12-09T08:33:24Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "T08CS03": {
       "status": "todo",
@@ -79,13 +74,5 @@
     "T08CS11"
   ],
   "watchdog": "trig_01S1DRjhV2MYfbqGbJAoyJHv",
-  "runner_started_at": "2026-12-09T06:37:05Z",
-  "last_failure": {
-    "id": "T08CS02",
-    "phase": "build",
-    "attempt": 3,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T08CS02.md) says:\n## Why blocked\n\nThe plan entry of this step (`autobuild/plan.json`, step T08CS02, `protect`) lists the whole\nfolder `tools`. The brief, under \"Owns\", gives this step `tools/contract-frozen.json`, and the\nstep has to change it: the step edits the frozen file `docs/contracts/configuration.md` (§2.7,\n§4.3, as the brief asks), and `docs/HOWTO.md` \"How to change a frozen contract\" requires\n`pnpm contract:record`, which rewrites `tools/contract-frozen.json` with the new SHA-256 of that\nfile. Without the manifest update `pnpm check` (the frozen check) fails with\n`docs/contracts/configuration.md differs from the manifest`, so `pnpm verify` cannot exit 0. With\nit, the orchestrator's guard sees a change under the protected path `tools` and fails the\nattempt (attempt 1 most likely failed that way; attempt 2 edited `autobuild/plan.json` to get\nround it, which was undone).\n\nWhat is wrong and the fix: the `protect` list of T08CS02 in `autobuild/plan.json` should not\ncover `tools/contract-frozen.json`. Replace the entry `\"tools\"` with the sub-folders that hold\nchecks and tooling (`\"tools/checks\"`, `\"tools/kpi\"`, `\"tools/accept\"`, `\"tools/bundle\"`,\n`\"tools/contract\"`, `\"tools/db\"`, or whichever th",
-    "log": null,
-    "at": "2026-12-09T07:59:05Z"
-  }
+  "runner_started_at": "2026-12-09T06:37:05Z"
 }
