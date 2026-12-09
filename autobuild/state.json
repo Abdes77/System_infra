@@ -165,7 +165,8 @@
     },
     "T02BS18": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "rescued": true
     },
     "T02BS19": {
       "status": "todo",
@@ -182,6 +183,16 @@
     "T02BS22": {
       "status": "todo",
       "attempts": 0
+    },
+    "T02BS18a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
+    },
+    "T02BS18b": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -202,12 +213,21 @@
     "T02BS15",
     "T02BS16",
     "T02BS17",
-    "T02BS18",
+    "T02BS18a",
+    "T02BS18b",
     "T02BS19",
     "T02BS20",
     "T02BS21",
     "T02BS22"
   ],
   "watchdog": "trig_017NGc64Xc2tJsBX4C9k7MNh",
-  "runner_started_at": "2026-12-09T03:25:44Z"
+  "runner_started_at": "2026-12-09T03:25:44Z",
+  "last_failure": {
+    "id": "T02BS18",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T02BS18.md) says:\n# T02BS18 · K3 through the split, and KS2\n\nEverything in the brief is built and K3 passes in the split layout. One \"Done when\" item does not\nhold: **the KS2 row says `target missed`**. The split of the 2,000,000-record tenant takes 32 to\n33 minutes against a 20-minute target. The cause is a quadratic plan in the split engine,\n`packages/db/src/records-split.ts`, which is under \"Do not change\" for this step. The details are\nunder \"What blocks\" below.\n\n## Done when\n\n1. **`pnpm verify` exits 0.** I ran it after the last change: `verify: ok`, `EXIT 0`\n   (`Test Files 441 passed | 10 skipped (451)`, `Tests 18109 passed | 19 skipped`).\n   I also ran `pnpm test:legacy` for both layouts after the store repair: `Test Files 52 passed\n   (52)`, `Tests 2800 passed (2800)`, exit 0.\n2. **`pnpm test tools/perf tools/kpi` passes.** Result: `Test Files 17 passed (17)`,\n   `Tests 121 passed (121)`. The tests that cover each item:\n   - KS2 row from a sample `db:online` output, and no row without the big tenant's line:\n     `tools/kpi/test/k3-split.test.ts`, \"the KS2 row\" (met, missed past 20 min or past 500 ms,\n     null without the line).\n   - The reset of `--resplit`: `tools/perf/test/resplit.test.t",
+    "log": null,
+    "at": "2026-12-09T23:55:37Z"
+  }
 }

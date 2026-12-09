@@ -51,7 +51,7 @@
       "name": "List and total at 2,000,000 records, split layout",
       "target": "list p95 <= 300 ms, grouped total <= 1,000 ms; a reading without a ready record index is not measured",
       "how": "K3_STEP=<step> pnpm kpi:k3 --gate after pnpm perf:seed; writes autobuild/kpi.json and docs/KPI_LOG.md",
-      "step": "T02BS18"
+      "step": "T02BS18b"
     },
     {
       "id": "K4",
@@ -72,7 +72,7 @@
       "name": "Split of 2,000,000 records of one tenant",
       "target": "at most 20 minutes; longest exclusive lock at most 500 ms",
       "how": "pnpm kpi:k3 reads the records-split log line of the first db:online after pnpm perf:seed and appends a KS2 row to docs/KPI_LOG.md",
-      "step": "T02BS18"
+      "step": "T02BS18b"
     },
     {
       "id": "KS3",
@@ -897,18 +897,71 @@
       }
     },
     {
-      "id": "T02BS18",
+      "id": "T02BS18a",
+      "title": "The split engine's copy batch stays linear",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "T02BS18 measured KS2 at 32-33 min because the copy batch of records-split.ts plans a merge join that scans and sorts the tenant's whole records_v2 part per batch; rewriting its final select and proving the plan with a test that is red on the old statement needs judgment about the planner and the version rule but the shape is known, so opus at high; it changes how the migrator copies tenant data, so its opus high review is the independent review docs/REQUIREMENTS.md section 12 requires (the reviewer did not see the work).",
+      "depends_on": [
+        "T02BS07",
+        "T02BS08"
+      ],
+      "covers": [
+        "Q2.36"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/db/test/records-split.test.ts packages/db/test/records-revert.test.ts packages/db/test/tenant/for-each-tenant.test.ts packages/records/test/records-split-store.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test:split packages/db/test/records-split.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test packages/db/test/records-split-plan.test.ts",
+          "timeout_s": 900
+        },
+        "pnpm check:imports",
+        "grep -q \"records-split: tenant \" packages/db/src/records-split.ts && grep -q 'record_storage.flip' packages/db/src/records-split.ts"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/db/src/tenant-db.ts",
+        "packages/records/src",
+        "packages/permissions",
+        "tools"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T02BS18b",
       "title": "K3 through the split, and KS2",
       "milestone": "M5",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "The K3 tooling must split the seeded data with the real step, measure in the split layout, record KS2 and refuse to record a reading without a ready index (owner, 9 December 2026); if the split layout misses the target the cause must be found in plans, so opus at high, with an opus review of the not-measured rule.",
+      "why": "Second attempt of T02BS18 on the engine fixed by T02BS18a: re-apply the blocked attempt's patch (resplit, not-measured path, KS2 row, totals repair), then measure K3 and KS2 again with a real split; judging what of the patch still applies and finding the cause in plans if a reading misses needs opus at high, with an opus review of the not-measured rule; at most one retry on the same model before rescue (PLAN_REVIEW C8).",
       "depends_on": [
         "T02BS09",
         "T02BS12",
         "T02BS14",
-        "T02BS15"
+        "T02BS15",
+        "T02BS18a"
       ],
       "covers": [
         "Q2.40"
@@ -917,11 +970,11 @@
         "pnpm test tools/perf tools/kpi",
         "grep -q 'resplit' tools/perf/seed.ts",
         {
-          "cmd": "mkdir -p .tmp; K3_STEP=T02BS18 pnpm kpi:k3 --gate > .tmp/k3-gate.log 2>&1 || { tail -60 .tmp/k3-gate.log; exit 1; }",
+          "cmd": "mkdir -p .tmp; K3_STEP=T02BS18b pnpm kpi:k3 --gate > .tmp/k3-gate.log 2>&1 || { tail -60 .tmp/k3-gate.log; exit 1; }",
           "timeout_s": 7200
         },
         "node tools/kpi/validate.mjs --pass K3",
-        "node tools/checks/kpi-log.mjs KS2 && grep -E '\\| KS2 \\|' docs/KPI_LOG.md | tail -1 | grep -q 'target met'",
+        "node tools/checks/kpi-log.mjs KS2 && grep -E '\\| KS2 \\|' docs/KPI_LOG.md | tail -1 | grep -q 'T02BS18b' && grep -E '\\| KS2 \\|' docs/KPI_LOG.md | tail -1 | grep -q 'target met'",
         "grep -q 'LIST_P95_MAX_MS = 300;' tools/kpi/k3.mjs && grep -q 'TOTAL_MAX_MS = 1000;' tools/kpi/k3.mjs"
       ],
       "protect": [
@@ -993,7 +1046,7 @@
         "T02BS17",
         "T02BS13",
         "T02BS16",
-        "T02BS18",
+        "T02BS18b",
         "T02BS19"
       ],
       "covers": [
