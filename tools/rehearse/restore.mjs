@@ -106,7 +106,7 @@ function readTar(buffer) {
  * Derived index tables (rebuilt by the fill) and the copy bookkeeping of the split table: the
  * export leaves them out.
  */
-const DERIVED = ['record_index', 'record_index_fields', 'records_copy_dirty'];
+const DERIVED = ['record_index', 'record_index_v2', 'record_index_fields', 'records_copy_dirty'];
 
 const PLATFORM_COLUMN = {
   tenants: 'id',

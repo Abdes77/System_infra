@@ -97,6 +97,7 @@ const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 /** Tables derived from the records and rebuilt by the fill; the archive leaves both out together. */
 export const DERIVED_TABLES: readonly string[] = [
   'record_index',
+  'record_index_v2',
   'record_index_fields',
   // Bookkeeping of the move to the split table (design part-02 2.15), not tenant content; the
   // admin role may not read it.

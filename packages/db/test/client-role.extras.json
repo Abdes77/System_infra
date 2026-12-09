@@ -14,6 +14,8 @@
   "SELECT, INSERT, UPDATE, DELETE on tenant.user_group_members",
   "SELECT, INSERT, UPDATE, DELETE on tenant.record_index",
   "SELECT, INSERT, UPDATE, DELETE on tenant.record_index_fields",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.records_v2",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.record_index_v2",
   "USAGE on schema jobs",
   "INSERT on jobs.due",
   "SELECT, INSERT, UPDATE, DELETE on tenant.jobs_done",

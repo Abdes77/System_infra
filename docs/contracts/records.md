@@ -25,6 +25,8 @@ Pins R35 to R37, and the record side of R7, R8, R23 and R43. Types and constants
   );
   ```
 
+  `records_v2` holds every record of a json type of a tenant whose storage state is `split`; `records` holds them for a tenant in `legacy` or `copying`. `records_v2` has the same columns plus `data_long jsonb not null default '{}'` (check `records_v2_data_long_object`), and is split into 32 parts by a hash of `tenant_id`; the parts (`tenant_part.records_v2_p00` to `_p31`) are in schema `tenant_part`, on which the app roles hold nothing.
+
 - **1.2** `rt_sample` is the one typed table: the same ten system columns in the same order, one column per column kind (§2.1), and `extra`:
 
   ```sql
@@ -54,10 +56,12 @@ Pins R35 to R37, and the record side of R7, R8, R23 and R43. Types and constants
   create index <t>_owner_idx on tenant.<t> (tenant_id, type_id, owner_id) where deleted_at is null;
   ```
 
+  `records_v2` has three indexes, each `where deleted_at is null`: `records_v2_type_idx (tenant_id, type_id, id)`, `records_v2_owner_idx (tenant_id, type_id, owner_id, id)` and `records_v2_created_idx (tenant_id, type_id, created_at, id)`. They stay.
+
 - **1.4** `json` storage (R35): the custom values of a record are one JSON object in `data`, keyed by the permanent field id, never by a short key or a name. A value has the stored form of §2.1. A field without a value has no key; JSON `null` is never stored.
 - **1.5** `table` storage (R36): the type names its table (`RecordTypeDef.table`, today only `rt_sample`; typed tables are created by migrations only). A field that names a `column` is stored there; a `money` field uses `<column>` for the amount and `<column>_currency` for the code; a field without a `column` is stored in `extra`, exactly as §1.4 stores it in `data`. A field without a value is SQL `NULL` in its column.
 - **1.6** System values are real columns in both tables (R35): `type_id`, `owner_id`, `created_at`, `created_by`, `updated_at`, `updated_by`, `version`, `deleted_at`. Times are `timestamptz`, written at millisecond precision so that a `RecordRow` gives them back exactly. Deletion is soft: `deleted_at` is set and the row stays (§6.10).
-- **1.7** Both tables follow tenancy.md §2: `tenant_id` first in the primary key, `select tenant_fn.protect('tenant.<t>')` in the creating migration, the default grants of a tenant data table for both app roles.
+- **1.7** Both tables follow tenancy.md §2: `tenant_id` first in the primary key, `select tenant_fn.protect('tenant.<t>')` in the creating migration, the default grants of a tenant data table for both app roles. `records_v2` and every one of its parts are protected too (`tenant_fn.protect` on the parent and on each part, in the creating migration); the parts get no grant to any app role.
 
 ## 2. Field types (`@erp/records/model`)
 

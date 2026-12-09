@@ -31,7 +31,7 @@ interface Tenant {
 }
 
 /** The derived index tables and the copy bookkeeping of the split: the archive leaves them out. */
-const DERIVED = ['record_index', 'record_index_fields', 'records_copy_dirty'];
+const DERIVED = ['record_index', 'record_index_v2', 'record_index_fields', 'records_copy_dirty'];
 
 const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 
