@@ -14,6 +14,7 @@ const folders = [
   'packages/config',
   'packages/db',
   'packages/egress',
+  'packages/einvoice',
   'packages/formula',
   'packages/i18n',
   'packages/jobs',
@@ -49,6 +50,7 @@ const T = (name, opts = any) => [p(name), opts];
 const allowed = {
   'packages/db': [],
   'packages/egress': [],
+  'packages/einvoice': [],
   'packages/formula': [],
   'packages/i18n': [],
   'packages/money': [],
@@ -117,6 +119,7 @@ const allowed = {
     T('money'),
     T('workflow'),
     T('egress'),
+    T('einvoice'),
     T('tax'),
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
@@ -145,7 +148,7 @@ const staff = [
   'apps/admin',
 ];
 // No app imports the worker entry, nor a server-only package (browser code).
-const serverOnly = ['apps/worker', 'packages/egress'];
+const serverOnly = ['apps/worker', 'packages/egress', 'packages/einvoice'];
 for (const f of folders) {
   if (f === 'apps/client') {
     allowed[f] = folders
