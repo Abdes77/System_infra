@@ -4,14 +4,7 @@
   "started_at": "2026-12-09T07:37:51Z",
   "runner": "016VpDmmeKKE5ia8MgBUjZjA",
   "lean": true,
-  "current": {
-    "id": "TFX1S07",
-    "phase": "build",
-    "attempt": 1,
-    "base": "7043b0986b00577f828326656522559f78836937",
-    "issued": false,
-    "issued_at": "2026-12-09T19:42:05Z"
-  },
+  "current": null,
   "steps": {
     "TFX1S01": {
       "status": "todo",
@@ -59,8 +52,12 @@
       "review": "none"
     },
     "TFX1S07": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-09T20:48:04Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "TFX1S08": {
       "status": "todo",
@@ -107,7 +104,7 @@
     "TFX1S07",
     "TFX1S08"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01CU6X6QhiUQEsZsfnhfbsJg",
   "runner_started_at": "2026-12-09T07:37:56Z",
   "taken_over_at": "2026-12-09T19:42:31Z"
 }
