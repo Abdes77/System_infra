@@ -8,6 +8,12 @@
 // cannot say (an empty `on`, `children: []`, an empty `colors` or `fields`, an option list that is
 // there but empty), `diffBody` writes the smallest member that can: the root, `/options`,
 // `/colors` or `/rules/<typeId>` whole, so that a patch always gives back the body it came from.
+//
+// The steps of a workflow (design part 8, 4.3) are units by step id: `/steps/<id>` is the step's
+// existence and the whole step. Their order means nothing to the tree, but a patch gives back the
+// exact body: a step is changed where it stands, a new one goes after the steps that are there (in
+// id order), and where the common steps stand in another order, or a new step stands before an old
+// one, `diffBody` writes `/steps` whole.
 import { GRANT_KEYS, RULE_ACTIONS } from '@erp/permissions';
 import {
   BLOCK_TYPE_PATTERN,
@@ -127,7 +133,7 @@ function unmoved(a: readonly string[], b: readonly string[]): Set<string> {
 // ---------- unit paths (3.2, the unit table) ----------
 
 /** How a member of a body is merged. */
-type Member = 'whole' | 'text' | 'grants' | 'colors' | 'rules' | 'options' | 'root';
+type Member = 'whole' | 'text' | 'grants' | 'colors' | 'rules' | 'options' | 'root' | 'steps';
 const MEMBERS: Record<ObjectKind, Record<string, Member>> = {
   record_type: {
     name: 'text',
@@ -171,7 +177,7 @@ const MEMBERS: Record<ObjectKind, Record<string, Member>> = {
     logoFileId: 'whole',
     icons: 'whole',
   },
-  // Part 8: every top-level member of a workflow is one unit for now; T08CS03 refines `steps`.
+  // Part 8, 4.3: every top-level member of a workflow is one unit, but `steps`: one per step id.
   workflow: {
     name: 'whole',
     description: 'whole',
@@ -179,7 +185,7 @@ const MEMBERS: Record<ObjectKind, Record<string, Member>> = {
     trigger: 'whole',
     runAs: 'whole',
     start: 'whole',
-    steps: 'whole',
+    steps: 'steps',
   },
 };
 const COLOR_KEYS: readonly string[] = ['primary', 'accent'];
@@ -197,11 +203,13 @@ type PathRef =
   | { at: 'key'; member: string; key: string; drop: boolean }
   | { at: 'rule'; typeId: string }
   | { at: 'ruleKey'; typeId: string; key: string }
-  | { at: 'ruleField'; typeId: string; fieldId: string };
+  | { at: 'ruleField'; typeId: string; fieldId: string }
+  | { at: 'step'; id: string };
 
 /**
  * A unit path of the kind. `strict` (the shape check): only the units of the table, with
- * language tags, grant keys, colour names, rule actions and lower-case UUIDs where they belong.
+ * language tags, grant keys, colour names, rule actions and lower-case UUIDs (rules, step ids)
+ * where they belong.
  * Otherwise any member of a body is one unit too, so that `diffBody` can always say a change.
  */
 function parsePath(kind: ObjectKind, path: unknown, strict: boolean): PathRef | null {
@@ -239,6 +247,8 @@ function parsePath(kind: ObjectKind, path: unknown, strict: boolean): PathRef | 
         return { at: 'ruleField', typeId: a, fieldId: c };
       }
       return null;
+    case 'steps':
+      return rest.length === 1 && (!strict || ID_PATTERN.test(a)) ? { at: 'step', id: a } : null;
     default:
       return null;
   }
@@ -256,7 +266,38 @@ function getPath(body: unknown, ref: PathRef): unknown {
       return own(own(own(body, 'rules'), ref.typeId), ref.key);
     case 'ruleField':
       return own(own(own(own(body, 'rules'), ref.typeId), 'fields'), ref.fieldId);
+    case 'step':
+      return stepIn(own(body, 'steps'), ref.id);
   }
+}
+
+/** The step of a list with the id (the first, should there be two); undefined when none. */
+function stepIn(steps: unknown, id: string): Obj | undefined {
+  if (!Array.isArray(steps)) return undefined;
+  return steps.find((s): s is Obj => isPlain(s) && own(s, 'id') === id);
+}
+
+/**
+ * Writes a step: a step that is there is replaced where it stands, a new one goes after the steps
+ * that are there; undefined removes it. A value that is not a step with that id is not written.
+ */
+function writeStep(body: Obj, id: string, value: unknown): boolean {
+  let steps = own(body, 'steps');
+  if (steps === undefined) {
+    if (value === undefined) return true;
+    steps = [];
+    put(body, 'steps', steps);
+  }
+  if (!Array.isArray(steps)) return false;
+  const at = steps.findIndex((s) => isPlain(s) && own(s, 'id') === id);
+  if (value === undefined) {
+    if (at >= 0) steps.splice(at, 1);
+    return true;
+  }
+  if (!isPlain(value) || own(value, 'id') !== id) return false;
+  if (at >= 0) steps[at] = clone(value);
+  else steps.push(clone(value));
+  return true;
 }
 
 /** Writes `value` at `key` of the object member `member`, which is made when missing. */
@@ -294,6 +335,8 @@ function setPath(body: Obj, ref: PathRef, value: unknown): boolean {
       const rule = own(own(body, 'rules'), ref.typeId);
       return isPlain(rule) && writeIn(rule, 'fields', ref.fieldId, value, true);
     }
+    case 'step':
+      return writeStep(body, ref.id, value);
   }
 }
 
@@ -1137,6 +1180,28 @@ function diffTree(before: Obj, after: Obj, out: Draft): void {
   }
 }
 
+/** The steps of a list by id, when every step has an id of its own (a lower-case UUID). */
+function stepsById(list: unknown): Map<string, Obj> | null {
+  if (!Array.isArray(list)) return null;
+  const byId = new Map<string, Obj>();
+  for (const step of list) {
+    const id = own(step, 'id');
+    if (!isPlain(step) || typeof id !== 'string' || !ID_PATTERN.test(id) || byId.has(id)) {
+      return null;
+    }
+    byId.set(id, step);
+  }
+  return byId;
+}
+
+/** A step added or changed is written whole, a step removed is unset; the order is left to `diffBody`. */
+function diffSteps(before: Obj[], after: Obj[], out: Draft): void {
+  const b = stepsById(before) as Map<string, Obj>;
+  const a = stepsById(after) as Map<string, Obj>;
+  for (const [id, step] of a) if (!same(b.get(id), step)) out.path(`/steps/${id}`, step);
+  for (const id of b.keys()) if (!a.has(id)) out.path(`/steps/${id}`, undefined);
+}
+
 function diffMember(kind: ObjectKind, member: string, before: Obj, after: Obj, out: Draft): void {
   const b = own(before, member);
   const a = own(after, member);
@@ -1167,6 +1232,12 @@ function diffMember(kind: ObjectKind, member: string, before: Obj, after: Obj, o
     case 'root':
       if (isPlain(b) && isPlain(a) && typeof b.id === 'string' && b.id === a.id) {
         diffTree(b, a, out);
+        return;
+      }
+      break;
+    case 'steps':
+      if (stepsById(b) && stepsById(a)) {
+        diffSteps(b as Obj[], a as Obj[], out);
         return;
       }
       break;
@@ -1305,6 +1376,15 @@ class Bodies {
       if (ref && (ref.at === 'ruleKey' || ref.at === 'ruleField')) {
         const rule = (body: Obj) => own(own(body, 'rules'), ref.typeId);
         if (isPlain(rule(this.from)) && !isPlain(rule(this.to))) return 'gone';
+      }
+      // A step the tenant changed that the template removed; a step both removed is `both`.
+      if (
+        ref?.at === 'step' &&
+        this.value('tenant', unit) !== undefined &&
+        this.value('from', unit) !== undefined &&
+        this.value('to', unit) === undefined
+      ) {
+        return 'gone';
       }
       return changed() ? 'both' : 'tenant';
     }
@@ -1824,8 +1904,9 @@ function isOptionPatch(op: unknown): boolean {
 
 /**
  * The shape of a patch of `kind` (3.2): exactly the members of `ObjectPatch`, `NodePatch` and
- * `OptionPatch`, unit paths that exist for the kind, block node and object ids as lower-case
- * UUIDs (option ids are any string, as in a field body), values that are JSON.
+ * `OptionPatch`, unit paths that exist for the kind, block node, step and object ids as lower-case
+ * UUIDs (option ids are any string, as in a field body), values that are JSON; the value of a
+ * `/steps/<id>` is an object whose `id` is that id.
  */
 export function isObjectPatch(kind: ObjectKind, value: unknown): value is ObjectPatch {
   if (!OBJECT_KINDS.includes(kind) || !isPlain(value)) return false;
@@ -1834,7 +1915,10 @@ export function isObjectPatch(kind: ObjectKind, value: unknown): value is Object
   if (set !== undefined) {
     if (!isPlain(set)) return false;
     for (const [path, v] of Object.entries(set)) {
-      if (!parsePath(kind, path, true) || !isJson(v)) return false;
+      const ref = parsePath(kind, path, true);
+      if (!ref || !isJson(v)) return false;
+      // A step is written whole, with the id its path names.
+      if (ref.at === 'step' && !(isPlain(v) && own(v, 'id') === ref.id)) return false;
     }
   }
   if (unset !== undefined && !isStrings(unset, (p) => parsePath(kind, p, true) !== null))

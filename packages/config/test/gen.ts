@@ -75,10 +75,12 @@ export function canon(v: unknown): string {
   return v === undefined ? 'undefined' : JSON.stringify(v);
 }
 
-/** The value at a JSON pointer. */
+/** The value at a JSON pointer; in a list, a segment names the item with that `id` (a step). */
 export function atPointer(body: unknown, path: string): unknown {
   let at = body;
-  for (const seg of path.split('/').slice(1)) at = own(at, seg);
+  for (const seg of path.split('/').slice(1)) {
+    at = Array.isArray(at) ? at.find((x) => own(x, 'id') === seg) : own(at, seg);
+  }
   return at;
 }
 
@@ -248,22 +250,27 @@ function option(rng: Rng, taken: Set<string>): Obj {
   return { id, label: text(rng) };
 }
 
-// ---------- workflows (part 8): shapes `workflowBodySchema` accepts ----------
+// ---------- workflows (part 8): valid trees `workflowBodySchema` accepts ----------
+//
+// A body is a tree, as in packages/workflow/test/gen.ts: `start` names the first step and every
+// other step hangs on one member (`next`, `approved`, `rejected`) of one step. No formula is
+// written and `runAs` is always a role, so what a stack check says of a body depends on each unit
+// alone. A tenant's edit (no focus) may change anything and keeps the tree valid; the template's
+// edit (a focus from `focusOf`) changes the content of any step, but changes the tree only where
+// the tenant did not: then an upgrade, which takes each step whole from one side, is a valid tree
+// too. With `conflicts` the template may also remove a step the tenant changed (`gone`).
 
 const TIME_ZONES = ['UTC', 'Europe/Stockholm', 'America/New_York', 'Asia/Tokyo'];
 const INPUT_NAMES = ['email', 'amount', 'title', 'due'];
-const FORMULAS = ['amount > 10', '"Hello"', 'owner', 'TODAY()', 'title & "!"', ''];
-const formula = (rng: Rng): Obj => ({ formula: rng.pick(FORMULAS) });
-/** The unit paths of a workflow: each top-level member whole. */
-const WORKFLOW_MEMBERS = [
-  '/name',
-  '/description',
-  '/enabled',
-  '/trigger',
-  '/runAs',
-  '/start',
-  '/steps',
-];
+/** The unit paths of a workflow written whole: every top-level member but `steps`. */
+const WORKFLOW_MEMBERS = ['/name', '/description', '/enabled', '/trigger', '/runAs', '/start'];
+/** The members of a step type that name the next steps. */
+const BRANCHES: Record<string, string[]> = {
+  notify: ['next'],
+  wait: ['next'],
+  approval: ['approved', 'rejected'],
+};
+const STEP_KINDS = Object.keys(BRANCHES);
 
 function wfTrigger(rng: Rng): Obj {
   switch (rng.int(4)) {
@@ -273,7 +280,6 @@ function wfTrigger(rng: Rng): Obj {
         typeId: rng.id(),
         on: rng.pick([['created'], ['updated'], ['created', 'updated'], ['deleted']]),
         ...(rng.chance(0.4) ? { fields: [rng.id()] } : {}),
-        ...(rng.chance(0.4) ? { when: formula(rng) } : {}),
       };
     case 1: {
       const every = rng.pick(['hour', 'day', 'week', 'month']);
@@ -303,49 +309,162 @@ function wfTrigger(rng: Rng): Obj {
       };
   }
 }
-const wfRunAs = (rng: Rng): Obj =>
-  rng.chance(0.5) ? { kind: 'trigger' } : { kind: 'role', roleId: rng.id() };
-function wfStep(rng: Rng): Obj {
-  const head = { id: rng.id(), ...(rng.chance(0.3) ? { name: text(rng) } : {}) };
-  const next = rng.chance(0.4) ? { next: rng.id() } : {};
-  switch (rng.int(4)) {
-    case 0:
-      return { ...head, ...next, type: 'notify', to: { roles: roleList(rng) }, title: text(rng) };
-    case 1:
-      return { ...head, ...next, type: 'wait', hours: 1 + rng.int(48) };
-    case 2:
+const wfRunAs = (rng: Rng): Obj => ({ kind: 'role', roleId: rng.id() });
+
+/** What a step of the type holds besides its id, name and the steps it names. */
+function wfContent(rng: Rng, type: string): Obj {
+  switch (type) {
+    case 'notify':
       return {
-        ...head,
-        ...next,
-        type: 'createRecord',
-        typeId: rng.id(),
-        values: { [rng.id()]: formula(rng) },
+        type,
+        to: { roles: roleList(rng) },
+        title: text(rng),
+        ...(rng.chance(0.4) ? { body: text(rng) } : {}),
       };
+    case 'wait':
+      return { type, hours: 1 + rng.int(48) };
     default:
       return {
-        ...head,
-        type: 'condition',
-        when: formula(rng),
-        ...(rng.chance(0.5) ? { else: rng.id() } : {}),
+        type,
+        approvers: { roles: roleList(rng) },
+        mode: rng.pick(['any', 'all']),
+        title: text(rng),
+        ...(rng.chance(0.4) ? { dueHours: 1 + rng.int(72) } : {}),
       };
   }
 }
-const wfSteps = (rng: Rng): Obj[] => Array.from({ length: rng.int(4) }, () => wfStep(rng));
+const wfStep = (rng: Rng, type = rng.pick(STEP_KINDS)): Obj => ({
+  id: rng.id(),
+  ...(rng.chance(0.3) ? { name: text(rng) } : {}),
+  ...wfContent(rng, type),
+});
+/** The steps a step names. */
+const targetsOf = (step: Obj): string[] =>
+  (BRANCHES[step.type as string] ?? [])
+    .map((m) => step[m])
+    .filter((t): t is string => typeof t === 'string');
+/** The step and member that name `id`. */
+function parentOf(steps: Obj[], id: string): { step: Obj; member: string } | undefined {
+  for (const step of steps) {
+    for (const member of BRANCHES[step.type as string] ?? []) {
+      if (step[member] === id) return { step, member };
+    }
+  }
+  return undefined;
+}
+/** Puts a step in the list: mostly last, sometimes anywhere (`/steps` is then written whole). */
+function insertStep(rng: Rng, steps: Obj[], step: Obj): void {
+  if (rng.chance(0.85)) steps.push(step);
+  else steps.splice(rng.int(steps.length + 1), 0, step);
+}
+/** Ids a template edit may not change the tree at (the steps the tenant touched); none for a tenant. */
+type Mine = (id: string) => boolean;
 
-function editWorkflow(rng: Rng, b: Obj): void {
-  const r = rng.int(7);
+/** A new step on a free member of a step that is not the tenant's. */
+function addLeaf(rng: Rng, b: Obj, mine: Mine): void {
+  const steps = b.steps as Obj[];
+  const free = steps.flatMap((step) =>
+    mine(step.id as string)
+      ? []
+      : (BRANCHES[step.type as string] ?? [])
+          .filter((m) => step[m] === undefined)
+          .map((member) => ({ step, member })),
+  );
+  if (free.length === 0 || steps.length >= 30) return;
+  const { step, member } = rng.pick(free);
+  const leaf = wfStep(rng);
+  step[member] = leaf.id;
+  insertStep(rng, steps, leaf);
+}
+/** Removes a step that names no step, other than the first, with the member that names it. */
+function removeLeaf(rng: Rng, b: Obj, mine: Mine, wanted: string[]): void {
+  const steps = b.steps as Obj[];
+  const leaves = steps.filter((step) => {
+    const id = step.id as string;
+    const parent = parentOf(steps, id);
+    return (
+      id !== b.start &&
+      targetsOf(step).length === 0 &&
+      parent !== undefined &&
+      !mine(id) &&
+      !mine(parent.step.id as string)
+    );
+  });
+  const preferred = leaves.filter((l) => wanted.includes(l.id as string));
+  const pool = preferred.length > 0 && rng.chance(0.8) ? preferred : leaves;
+  if (pool.length === 0) return;
+  const leaf = rng.pick(pool);
+  const parent = parentOf(steps, leaf.id as string);
+  if (parent) delete parent.step[parent.member];
+  steps.splice(steps.indexOf(leaf), 1);
+}
+/** A new first step that goes on to the one that was first: `/start` changes. */
+function insertFirst(rng: Rng, b: Obj): void {
+  const first = { ...wfStep(rng, rng.pick(['notify', 'wait'])), next: b.start };
+  b.start = first.id;
+  insertStep(rng, b.steps as Obj[], first);
+}
+/** Removes the first step when it names exactly one step, which becomes the first. */
+function removeFirst(b: Obj, mine: Mine): void {
+  const steps = b.steps as Obj[];
+  const first = steps.find((s) => s.id === b.start);
+  const targets = first ? targetsOf(first) : [];
+  if (!first || targets.length !== 1 || mine(first.id as string)) return;
+  b.start = targets[0];
+  steps.splice(steps.indexOf(first), 1);
+}
+/** New content for a step: its id, type and the steps it names stay. */
+function changeStep(rng: Rng, b: Obj, wanted: string[]): void {
+  const steps = b.steps as Obj[];
+  const id = prefer(
+    rng,
+    steps.map((s) => s.id as string),
+    wanted,
+  ) as string;
+  const at = steps.findIndex((s) => s.id === id);
+  const step = steps[at] as Obj;
+  const kept: Obj = {};
+  for (const m of BRANCHES[step.type as string] ?? []) if (step[m] !== undefined) kept[m] = step[m];
+  const name = rng.chance(0.5) ? step.name : rng.chance(0.5) ? text(rng) : undefined;
+  steps[at] = {
+    id,
+    ...(name === undefined ? {} : { name }),
+    ...wfContent(rng, step.type as string),
+    ...kept,
+  };
+}
+/** Two steps change places in the list: only `/steps` whole can say it. */
+function swapSteps(rng: Rng, b: Obj): void {
+  const steps = b.steps as Obj[];
+  if (steps.length < 2) return;
+  const i = rng.int(steps.length);
+  const j = (i + 1 + rng.int(steps.length - 1)) % steps.length;
+  [steps[i], steps[j]] = [steps[j] as Obj, steps[i] as Obj];
+}
+
+function editWorkflow(rng: Rng, b: Obj, focus: Focus): void {
+  b.steps = [...(b.steps as Obj[])];
+  const template = focus.template;
+  const touched = new Set(focus.steps);
+  // The template changes the tree only where the tenant did not (unless `conflicts`).
+  const mine: Mine = (id) => template && !focus.conflicts && touched.has(id);
+  const tree = !template || focus.conflicts || !focus.wholeSteps;
+  const first = !template || focus.conflicts || (!focus.start && !focus.wholeSteps);
+  const r = rng.int(12);
   if (r === 0) editText(rng, b.name as Obj);
   else if (r === 1) toggle(rng, b, 'description', () => text(rng));
   else if (r === 2) b.enabled = !b.enabled;
   else if (r === 3) b.trigger = wfTrigger(rng);
   else if (r === 4) b.runAs = wfRunAs(rng);
-  else if (r === 5) toggle(rng, b, 'start', () => rng.id());
-  else {
-    const steps = [...(b.steps as Obj[])];
-    if (steps.length > 0 && rng.chance(0.4)) steps.splice(rng.int(steps.length), 1);
-    else steps.push(wfStep(rng));
-    b.steps = steps;
-  }
+  else if (r === 5 || r === 6) changeStep(rng, b, focus.steps);
+  else if (r === 7 && tree) addLeaf(rng, b, mine);
+  else if (r === 8 && tree) removeLeaf(rng, b, mine, focus.conflicts ? focus.steps : []);
+  else if (r === 9 && first) {
+    if (rng.chance(0.6)) insertFirst(rng, b);
+    else removeFirst(b, mine);
+  } else if (r === 10) swapSteps(rng, b);
+  else if (template && focus.conflicts && tree) removeLeaf(rng, b, mine, focus.steps);
+  else changeStep(rng, b, focus.steps);
 }
 
 /** A body of the kind that the format accepts. */
@@ -429,16 +548,18 @@ export function genBody(kind: ObjectKind, rng: Rng): Obj {
       };
     }
     case 'workflow': {
-      const steps = wfSteps(rng);
-      return {
+      const first = wfStep(rng);
+      const b: Obj = {
         name: text(rng),
         ...(rng.chance(0.4) ? { description: text(rng) } : {}),
         enabled: rng.chance(0.5),
         trigger: wfTrigger(rng),
         runAs: wfRunAs(rng),
-        ...(rng.chance(0.7) ? { start: (steps[0]?.id as string | undefined) ?? rng.id() } : {}),
-        steps,
+        start: first.id,
+        steps: [first],
       };
+      for (let n = rng.int(6); n > 0; n--) addLeaf(rng, b, () => false);
+      return b;
     }
   }
 }
@@ -450,20 +571,48 @@ export interface Focus {
   nodes: string[];
   options: string[];
   rules: string[];
+  /** Workflows: the steps the first edit touched; whether it wrote `/start`, or `/steps` whole. */
+  steps: string[];
+  start: boolean;
+  wholeSteps: boolean;
+  /** The second edit is the template's (set by `focusOf`). */
+  template: boolean;
+  /** The template may also change the tree where the tenant did (a workflow step can be `gone`). */
+  conflicts?: boolean;
 }
-const NO_FOCUS: Focus = { nodes: [], options: [], rules: [] };
+const NO_FOCUS: Focus = {
+  nodes: [],
+  options: [],
+  rules: [],
+  steps: [],
+  start: false,
+  wholeSteps: false,
+  template: false,
+};
 
 /** The ids a patch touches, for a template edit that meets the tenant's. */
 export function focusOf(patch: ObjectPatch | null): Focus {
-  if (!patch) return NO_FOCUS;
+  if (!patch) return { ...NO_FOCUS, template: true };
   const nodes = new Set(Object.keys(patch.nodes ?? {}));
   for (const np of Object.values(patch.nodes ?? {})) if (np?.place) nodes.add(np.place.parent);
   const rules = new Set<string>();
-  for (const p of [...Object.keys(patch.set ?? {}), ...(patch.unset ?? [])]) {
+  const steps = new Set<string>();
+  const paths = [...Object.keys(patch.set ?? {}), ...(patch.unset ?? [])];
+  for (const p of paths) {
     const m = /^\/rules\/([^/]+)/.exec(p);
     if (m) rules.add(m[1] as string);
+    const s = /^\/steps\/([^/]+)$/.exec(p);
+    if (s) steps.add(s[1] as string);
   }
-  return { nodes: [...nodes], options: Object.keys(patch.options ?? {}), rules: [...rules] };
+  return {
+    nodes: [...nodes],
+    options: Object.keys(patch.options ?? {}),
+    rules: [...rules],
+    steps: [...steps],
+    start: paths.includes('/start'),
+    wholeSteps: paths.includes('/steps'),
+    template: true,
+  };
 }
 
 function editText(rng: Rng, t: Obj): void {
@@ -743,7 +892,7 @@ export function edit(kind: ObjectKind, body: Obj, rng: Rng, steps = 3, focus = N
         editTheme(rng, b);
         break;
       case 'workflow':
-        editWorkflow(rng, b);
+        editWorkflow(rng, b, focus);
         break;
     }
   }
@@ -803,16 +952,29 @@ function unitPath(kind: ObjectKind, rng: Rng, base: Obj): string {
         '/logoFileId',
         '/icons',
       ]);
-    case 'workflow':
-      return rng.pick(WORKFLOW_MEMBERS);
+    case 'workflow': {
+      if (rng.chance(0.4)) return rng.pick([...WORKFLOW_MEMBERS, '/steps']);
+      const ids = Array.isArray(base.steps) ? (base.steps as Obj[]).map((x) => String(x.id)) : [];
+      return `/steps/${ids.length > 0 && rng.chance(0.7) ? rng.pick(ids) : rng.id()}`;
+    }
   }
+}
+
+/** A value for a unit path: a step with the id of its path, or any JSON value. */
+function unitValue(kind: ObjectKind, rng: Rng, path: string): unknown {
+  const step = kind === 'workflow' ? /^\/steps\/([^/]+)$/.exec(path) : null;
+  if (!step) return value(rng);
+  return rng.chance(0.7) ? { ...wfStep(rng), id: step[1] } : { id: step[1], odd: value(rng) };
 }
 
 /** A patch that passes the shape check and points at what is (and is not) in `base`. */
 export function randomPatch(kind: ObjectKind, rng: Rng, base: Obj): ObjectPatch {
   const p: Obj = {};
   const set: Obj = {};
-  for (let i = rng.int(4); i > 0; i--) set[unitPath(kind, rng, base)] = value(rng);
+  for (let i = rng.int(4); i > 0; i--) {
+    const path = unitPath(kind, rng, base);
+    set[path] = unitValue(kind, rng, path);
+  }
   if (Object.keys(set).length > 0) p.set = set;
   if (rng.chance(0.5))
     p.unset = Array.from({ length: 1 + rng.int(2) }, () => unitPath(kind, rng, base));
@@ -905,6 +1067,8 @@ export function oddBases(kind: ObjectKind, rng: Rng, patch: ObjectPatch): unknow
     { root: { id: b, slots: { all: [{ id: a, children: [] }] }, children: [] } },
     { options: [1, null, { id: 'o1' }, { id: 'o1', label: 5 }, { label: {} }], name: {} },
     { rules: { [rng.id()]: 5 }, grants: 'x', colors: { primary: 1 } },
+    { steps: 5, start: [] },
+    { steps: [1, null, { id: a }, { id: a, type: 'wait' }, [], { next: b }] },
     { ...genBody(kind, rng), extra: { deep: [1, 2, 3] } },
   ];
 }
@@ -948,6 +1112,12 @@ export function unitNames(patch: ObjectPatch | null): string[] {
 export function footprint(base: Obj, patch: ObjectPatch): Set<string> {
   const out = new Set<string>();
   for (const p of [...Object.keys(patch.set ?? {}), ...(patch.unset ?? [])]) out.add(`path:${p}`);
+  // A new step goes after the steps that are there: two patches that add steps share the end.
+  const stepIds = new Set(Array.isArray(base.steps) ? base.steps.map((x) => own(x, 'id')) : []);
+  for (const p of Object.keys(patch.set ?? {})) {
+    const m = /^\/steps\/([^/]+)$/.exec(p);
+    if (m && !stepIds.has(m[1])) out.add('steps:end');
+  }
   const tree = indexTree(base.root);
   for (const [id, np] of Object.entries(patch.nodes ?? {})) {
     if (np === null || np.add || np.place) out.add(`node:${id}`);
@@ -1033,7 +1203,12 @@ export function rowsOf(kind: ObjectKind, base: Obj, patch: ObjectPatch | null): 
         );
       else out.add(segs.length === 3 ? '/rules/T/action' : '/rules/T/fields/F');
     } else if (kind === 'role' && member === 'grants') out.add('/grants/key');
-    else if (kind === 'page' && path === '/root') {
+    else if (kind === 'workflow' && member === 'steps' && segs.length === 2) {
+      const was = (Array.isArray(base.steps) ? base.steps : []).some(
+        (x) => own(x, 'id') === segs[1],
+      );
+      out.add(isSet ? (was ? 'step:change' : 'step:add') : 'step:remove');
+    } else if (kind === 'page' && path === '/root') {
       const same = own(patch.set?.['/root'], 'id') === own(base.root, 'id');
       out.add(same ? '/root:whole' : '/root:replaced');
     } else if (text.has(member) && segs.length === 2)
@@ -1129,8 +1304,9 @@ export const TABLE_ROWS: Record<ObjectKind, string[]> = {
     '/order',
   ],
   theme: ['/appName', '/shortName', '/colors/primary', '/colors/accent', '/logoFileId', '/icons'],
-  // Part 8: every top-level member of a workflow is one unit (T08CS03 refines `/steps`).
-  workflow: WORKFLOW_MEMBERS,
+  // Part 8, 4.3: every top-level member is one unit, a step is one by its id; steps that stand
+  // in another order are written whole (`/steps`).
+  workflow: [...WORKFLOW_MEMBERS, '/steps', 'step:add', 'step:remove', 'step:change'],
 };
 
 // ---------- L1: what only a whole member can say ----------
@@ -1204,6 +1380,22 @@ export function sayable(kind: ObjectKind, base: Obj, edited: Obj): boolean {
           !(emptyObj(was.fields) || emptyObj(rule.fields))
         );
       });
+    case 'workflow': {
+      // The units say a step changed where it stands, a step removed, and new steps after the
+      // others in id order; not another order of the steps both bodies have.
+      const [a, b] = [base.steps, edited.steps];
+      if (!Array.isArray(a) || !Array.isArray(b)) return canon(a) === canon(b);
+      const was = new Set(a.map((x) => own(x, 'id')));
+      const kept = b.filter((x) => was.has(own(x, 'id'))).map((x) => own(x, 'id'));
+      const now = new Set(kept);
+      const order = a.map((x) => own(x, 'id')).filter((id) => now.has(id));
+      const added = b.slice(kept.length).map((x) => own(x, 'id') as string);
+      return (
+        canon(kept) === canon(order) &&
+        b.slice(0, kept.length).every((x) => was.has(own(x, 'id'))) &&
+        added.every((id, i) => i === 0 || (added[i - 1] as string) < id)
+      );
+    }
     default:
       return true;
   }
@@ -1218,6 +1410,7 @@ export function wholeMembers(kind: ObjectKind, base: Obj, patch: ObjectPatch | n
       return own(patch.set?.['/root'], 'id') === own(base.root, 'id');
     if (kind === 'field' && p === '/options') return true;
     if (kind === 'theme' && p === '/colors') return true;
+    if (kind === 'workflow' && p === '/steps') return true;
     if (kind === 'role' && /^\/rules\/[^/]+$/.test(p)) {
       const typeId = p.split('/')[2] as string;
       return isObj(own(base.rules, typeId)) && isObj(own(patch.set, p));

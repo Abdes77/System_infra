@@ -44,7 +44,8 @@ const CASES = FULL ? 2000 : 200;
 const SEED = 0x0f9a_2026;
 const LAWS = ['L1', 'L2', 'L3', 'L4', 'L5'] as const;
 /**
- * The statuses an upgrade must reach for each kind; only nodes, options and rules can be gone.
+ * The statuses an upgrade must reach for each kind; only nodes, options, rules and workflow steps
+ * can be gone.
  * `both: v` is a node whose `v` the template changed while the tenant changed its settings.
  */
 const STATUSES: Record<ObjectKind, string[]> = {
@@ -54,7 +55,7 @@ const STATUSES: Record<ObjectKind, string[]> = {
   page: ['tenant', 'both', 'gone', 'both: v'],
   role: ['tenant', 'both', 'gone'],
   theme: ['tenant', 'both'],
-  workflow: ['tenant', 'both'],
+  workflow: ['tenant', 'both', 'gone'],
 };
 
 const body = (b: Obj) => b as unknown as ObjectBody;
@@ -125,9 +126,10 @@ function runKind(kind: ObjectKind): { rows: Set<string>; statuses: Set<string> }
         break;
       }
     }
-    // L4: the template's change is a second, independent edit that leans on what the tenant touched.
+    // L4: the template's change is a second, independent edit that leans on what the tenant
+    // touched; it may also remove a workflow step the tenant changed (`conflicts`: status `gone`).
     if (patch && count.L4 < CASES) {
-      const template = deepFreeze(edit(kind, base, rng, 3, focusOf(patch)));
+      const template = deepFreeze(edit(kind, base, rng, 3, { ...focusOf(patch), conflicts: true }));
       if (i < 100) valid(kind, template);
       const rebased = rebasePatch(kind, body(base), body(template), patch);
       const merged = applyPatch(kind, body(template), rebased.patch);
