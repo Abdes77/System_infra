@@ -37,70 +37,70 @@
       "name": "Isolation leaks",
       "target": "0 in both layouts; every tenant table, procedure and job covered; the seven T02B attack cases present",
       "how": "pnpm kpi:k1 --gate (split layout) and pnpm test:legacy (legacy layout)",
-      "step": "T02BS19"
+      "step": "T02BS20"
     },
     {
       "id": "K2",
       "name": "Permission matrix",
       "target": "100 % in both layouts",
       "how": "pnpm kpi:k2 --gate (split layout) and pnpm test:legacy, which runs the matrix in the legacy layout",
-      "step": "T02BS19"
+      "step": "T02BS20"
     },
     {
       "id": "K3",
       "name": "List and total at 2,000,000 records, split layout",
       "target": "list p95 <= 300 ms, grouped total <= 1,000 ms; a reading without a ready record index is not measured",
       "how": "K3_STEP=<step> pnpm kpi:k3 --gate after pnpm perf:seed; writes autobuild/kpi.json and docs/KPI_LOG.md",
-      "step": "T02BS17"
+      "step": "T02BS18"
     },
     {
       "id": "K4",
       "name": "Upgrade under load",
-      "target": "0 failed of at least 5,000 requests",
-      "how": "pnpm kpi:k4 (the standard upgrade rehearsal); the jobs part is reported, not this track's",
-      "step": "T02BS09"
+      "target": "0 failed of at least 5,000 requests; jobs: 0 run twice, at most 166 lost (main's worst recent reading; repair track TK4)",
+      "how": "pnpm kpi:k4 (the standard upgrade rehearsal), checked from the K4 detail in autobuild/kpi.json",
+      "step": "T02BS10"
     },
     {
       "id": "KS1",
       "name": "The switch under load",
-      "target": "0 failed of at least 5,000 requests, at least 1,000 after the last flip, 0 repaired rows, every tenant split, records_v2 equal to the API answers",
+      "target": "0 failed of at least 5,000 requests, at least 1,000 after the last flip, 0 repaired rows, every tenant split, at least 1,000 records compared and equal to the API answers, longest lock <= 500 ms",
       "how": "pnpm rehearse:split prints KS1_RESULT and appends a KS1 row to docs/KPI_LOG.md",
-      "step": "T02BS09"
+      "step": "T02BS10"
     },
     {
       "id": "KS2",
       "name": "Split of 2,000,000 records of one tenant",
       "target": "at most 20 minutes; longest exclusive lock at most 500 ms",
       "how": "pnpm kpi:k3 reads the records-split log line of the first db:online after pnpm perf:seed and appends a KS2 row to docs/KPI_LOG.md",
-      "step": "T02BS17"
+      "step": "T02BS18"
     },
     {
       "id": "KS3",
       "name": "The guard",
       "target": "refusal within 100 ms; stop within 2.5 s",
-      "how": "pnpm test packages/records/test/guard",
-      "step": "T02BS13"
+      "how": "ERP_SLOW_TESTS=1 pnpm test packages/records/test/guard (suite records:slow)",
+      "step": "T02BS14"
     },
     {
       "id": "KS4",
       "name": "Cost of a save with 0, 3 and 6 indexed fields",
       "target": "recorded, no target",
       "how": "pnpm perf:writes appends KS4 rows (legacy and split) to docs/KPI_LOG.md",
-      "step": "T02BS18"
+      "step": "T02BS19"
     },
     {
       "id": "K5-K7",
       "name": "Signup, feel, saved configuration",
-      "target": "not worse than at the start (K5 3.25 s, K6 69.7 ms and 271.56 kB, K7 100 %): each passes its target",
+      "target": "not worse than at the start (K5 3.25 s / 0.56 s, K6 69.7 ms / 271.56 kB, K7 100 %): K5 signup <= 4.5 s and provisioning <= 1.0 s, K6 navigation p95 <= 100 ms and shell <= 280 kB, K7 100 %",
       "how": "pnpm kpi:k5, pnpm kpi:k6, pnpm kpi:k7; node tools/kpi/validate.mjs --pass K5 --pass K6 --pass K7",
-      "step": "T02BS20"
+      "step": "T02BS21"
     },
     {
       "id": "E2E",
       "name": "Browser suite",
       "target": "100 % pass, none skipped",
       "how": "pnpm test:e2e inside pnpm accept:run --strict",
-      "step": "T02BS20"
+      "step": "T02BS21"
     }
   ],
   "milestones": [
@@ -142,9 +142,10 @@
       "checks": [
         "pnpm db:setup && pnpm db:migrate && pnpm db:migrate",
         "pnpm check:migrations",
-        "pnpm test packages/db/test/storage-state.test.ts packages/db/test/contract packages/db/test/tenant packages/server/test/isolation/tables.test.ts",
+        "pnpm test packages/db/test/storage-state.test.ts packages/db/test/contract packages/db/test/tenant packages/server/test/isolation/tables.test.ts packages/server-admin/test/export-delete",
         "pnpm test:split packages/db/test/storage-state.test.ts",
         "grep -rq 'pg_advisory_xact_lock_shared' packages/db/src && grep -rqF \"Symbol.for('erp.db.tenantStorage')\" packages/db/src",
+        "grep -q 'records_copy_dirty' packages/server-admin/src/procedures/export.ts",
         "h=$(sha256sum docs/contracts/tenancy.md | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `docs/contracts/tenancy.md`' | grep -qF 'review: autobuild/reports/T02BS01.review.md'"
       ],
       "protect": [
@@ -171,9 +172,9 @@
       "title": "The split tables records_v2 and record_index_v2",
       "milestone": "M1",
       "kind": "build",
-      "model": "opus",
+      "model": "sonnet",
       "effort": "high",
-      "why": "New tables and a new schema for tenant data, with 64 protected parts and a frozen test extended: opus at high writes them from the exact column and index lists, twin and partition tests prove them, and an independent Fable review checks that nothing reaches a part without its policy.",
+      "why": "The column, index and grant lists are written out in the brief and the design, and twin, partition and catalog tests prove each one, so sonnet at high builds them; new tables and a new schema for tenant data still get an independent Fable review that nothing reaches a part without its policy.",
       "depends_on": [
         "T02BS01"
       ],
@@ -184,7 +185,7 @@
       "checks": [
         "pnpm db:migrate && pnpm db:migrate",
         "pnpm check:migrations",
-        "pnpm test packages/db/test/partitions.test.ts packages/db/test/records-v2-twins.test.ts packages/db/test/contract packages/db/test/isolation-probe.test.ts packages/records/test/contract/storage-layout.test.ts packages/server/test/isolation/tables.test.ts",
+        "pnpm test packages/db/test/partitions.test.ts packages/db/test/records-v2-twins.test.ts packages/db/test/contract packages/db/test/tenant packages/db/test/isolation-probe.test.ts packages/records/test/contract/storage-layout.test.ts packages/server/test/isolation/tables.test.ts packages/server-admin/test/export-delete",
         "pnpm test:split packages/db/test/partitions.test.ts",
         "h=$(sha256sum docs/contracts/records.md | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `docs/contracts/records.md`' | grep -qF 'review: autobuild/reports/T02BS02.review.md'",
         "h=$(sha256sum packages/records/test/contract/storage-layout.test.ts | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `packages/records/test/contract/storage-layout.test.ts`' | grep -qF 'review: autobuild/reports/T02BS02.review.md'"
@@ -218,22 +219,61 @@
     },
     {
       "id": "T02BS03",
-      "title": "The record store on both layouts",
+      "title": "The record store on both layouts (the seam)",
       "milestone": "M1",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Moving every record statement inside its transaction without changing refusal order, and switching all suites to the split layout, needs judgment across the store and its tests: opus at high, proven by both layouts of the contract suites and a two-tenant test, with an independent Fable review because the seam decides which tenant data a statement reaches and a frozen test changes.",
+      "why": "Moving every record statement inside its transaction without changing the refusal order needs judgment across the whole store: opus at high, proven by a two-tenant test on pinned layouts and the unchanged suites, with an independent Fable review because the seam decides which tenant data a statement reaches.",
       "depends_on": [
         "T02BS01",
         "T02BS02"
       ],
       "covers": [
-        "Q2.34",
+        "Q2.34"
+      ],
+      "checks": [
+        "pnpm test packages/records/test/layouts.test.ts packages/server-admin/test/export-delete tools/records",
+        "test -z \"$(grep -rnE '(from|into|update|join) tenant\\.record(s|_index)\\b' packages/records/src)\"",
+        "grep -q 'export function indexTableOf' packages/records/src/store/get.ts && grep -q 'export function jsonRecordTable' packages/records/src/store/get.ts",
+        "h=$(sha256sum docs/contracts/records.md | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `docs/contracts/records.md`' | grep -qF 'review: autobuild/reports/T02BS03.review.md'"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/tenancy.md",
+        "packages/db",
+        "tools/db/global-setup.mjs"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T02BS04",
+      "title": "New databases and the test suites move to the split layout",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Mechanical but wide: a one-statement migration, test helpers and the conversion of a known list of tests, every one proven by running the suites in both layouts, so sonnet at high; it converts isolation tests and a frozen test, so an independent Fable review checks that no converted case lost its strength.",
+      "depends_on": [
+        "T02BS03"
+      ],
+      "covers": [
+        "Q2.30",
         "Q2.38"
       ],
       "checks": [
-        "pnpm db:migrate",
+        "pnpm db:migrate && pnpm check:migrations",
         {
           "cmd": "pnpm test:legacy",
           "timeout_s": 1800
@@ -242,12 +282,12 @@
           "cmd": "pnpm test:contract:indexed packages/records/test/contract packages/permissions/test/contract && RECORDS_TEST_LAYOUT=legacy pnpm test:contract:indexed packages/records/test/contract packages/permissions/test/contract",
           "timeout_s": 1200
         },
-        "pnpm test packages/records/test/layouts.test.ts",
-        "test -z \"$(grep -rnE '(from|into|update|join) tenant\\.record(s|_index)\\b' packages/records/src)\"",
-        "grep -q '\"test:legacy\"' package.json && grep -q '\"test:legacy\"' tools/accept/suites.json",
-        "h=$(sha256sum docs/contracts/records.md | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `docs/contracts/records.md`' | grep -qF 'review: autobuild/reports/T02BS03.review.md'",
-        "h=$(sha256sum docs/contracts/tenancy.md | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `docs/contracts/tenancy.md`' | grep -qF 'review: autobuild/reports/T02BS03.review.md'",
-        "h=$(sha256sum packages/records/test/contract/support.ts | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `packages/records/test/contract/support.ts`' | grep -qF 'review: autobuild/reports/T02BS03.review.md'"
+        "pnpm test packages/db/test/storage-default.test.ts tools/perf/test/seed-entries.test.ts",
+        "test -z \"$(grep -rnE 'tenant\\.record(s|_index)\\b' packages/server/test)\"",
+        "grep -q '\"test:legacy\"' package.json && grep -q '\"test:legacy\"' tools/accept/suites.json && grep -q '^RECORDS_TEST_LAYOUT=' .env.example",
+        "node tools/checks/env-example.mjs",
+        "h=$(sha256sum docs/contracts/tenancy.md | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `docs/contracts/tenancy.md`' | grep -qF 'review: autobuild/reports/T02BS04.review.md'",
+        "h=$(sha256sum packages/records/test/contract/support.ts | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `packages/records/test/contract/support.ts`' | grep -qF 'review: autobuild/reports/T02BS04.review.md'"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -267,7 +307,10 @@
         "packages/records/test/contract/store-write.test.ts",
         "docs/contracts/configuration.md",
         "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "packages/records/src/store",
         "packages/db/src/tenant-db.ts",
+        "packages/db/src/storage.ts",
         "packages/db/migrations/tenant/0250_records_storage_state.sql",
         "packages/db/migrations/tenant/0251_records_v2.sql",
         "packages/db/migrations/tenant/0252_record_index_v2.sql"
@@ -278,15 +321,15 @@
       }
     },
     {
-      "id": "T02BS04",
+      "id": "T02BS05",
       "title": "Long text in data_long",
       "milestone": "M1",
       "kind": "build",
       "model": "sonnet",
       "effort": "high",
-      "why": "A precise rule in three known places (fieldSql, rowColumns, the writes) proven by the frozen store suites in both layouts and a dedicated test, so sonnet at high; an opus review looks for the stale or lost value the rule invites (a value cleared while it still sits in data).",
+      "why": "A precise rule in known places (fieldSql, rowColumns with the visible type, the writes) proven by the frozen store suites in both layouts and a dedicated test, with no frozen test changed, so sonnet at high; an opus review looks for the stale or lost value the rule invites (a value cleared while it still sits in data).",
       "depends_on": [
-        "T02BS03"
+        "T02BS04"
       ],
       "covers": [
         "Q2.35"
@@ -294,7 +337,7 @@
       "checks": [
         "pnpm test packages/records/test/long-text.test.ts packages/records/test/contract",
         "RECORDS_TEST_LAYOUT=legacy pnpm test packages/records/test/contract packages/records/test/long-text.test.ts",
-        "h=$(sha256sum docs/contracts/records.md | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `docs/contracts/records.md`' | grep -qF 'review: autobuild/reports/T02BS04.review.md'"
+        "h=$(sha256sum docs/contracts/records.md | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `docs/contracts/records.md`' | grep -qF 'review: autobuild/reports/T02BS05.review.md'"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -315,15 +358,15 @@
       }
     },
     {
-      "id": "T02BS05",
+      "id": "T02BS06",
       "title": "The check record-tables",
       "milestone": "M1",
       "kind": "build",
       "model": "haiku",
       "effort": "medium",
-      "why": "A static check copied from the shape of no-crm-code with the patterns, allowed places and fixtures fully given in the brief; its own fixtures and pnpm check prove it, and the integrate step T02BS08 reviews its diff, so haiku at medium without a review.",
+      "why": "A static check copied from the shape of no-crm-code with the patterns, allowed places and fixtures fully given in the brief; its fixtures, a unit test of the allowed places and pnpm check prove it, and the integrate step T02BS09 reads its diff, so haiku at medium without a review.",
       "depends_on": [
-        "T02BS03"
+        "T02BS04"
       ],
       "covers": [
         "Q2.34"
@@ -335,8 +378,9 @@
           "cmd": "pnpm check:selftest",
           "timeout_s": 600
         },
+        "pnpm test tools/checks/test/record-tables.test.ts",
         "grep -q '\"record-tables\"' tools/checks/index.json && grep -q '\"check:record-tables\"' package.json",
-        "test -d tools/checks/fixtures/record-tables/server-src && test -d tools/checks/fixtures/record-tables/sql"
+        "for c in server-src index-v2 db-src sql tools-src mixed; do test -d tools/checks/fixtures/record-tables/$c || { echo \"no fixture $c\"; exit 1; }; done"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -355,16 +399,16 @@
       "review": null
     },
     {
-      "id": "T02BS06",
+      "id": "T02BS07",
       "title": "The online step 0250_records_split",
       "milestone": "M1",
       "kind": "build",
       "model": "opus",
-      "effort": "high",
-      "why": "A resumable copy engine with a catch-up, a short exclusive flip and races against live writers is state-machine work with a clear spec and tests, so opus at high; it copies tenant data as the migrator, so an independent Fable review examines every statement, the version rule and each stop point.",
+      "effort": "xhigh",
+      "why": "A resumable copy engine with catch-up passes, a short exclusive flip, per-database defaults and races against live writers is the riskiest code of the track and is copied into every deployment, so opus at xhigh (half the price of Fable at that effort; Fable builds nothing); it copies tenant data as the migrator, so an independent Fable review examines every statement, the version rule and each stop point.",
       "depends_on": [
-        "T02BS03",
-        "T02BS04"
+        "T02BS04",
+        "T02BS05"
       ],
       "covers": [
         "Q2.36"
@@ -374,10 +418,14 @@
           "cmd": "pnpm test packages/db/test/records-split.test.ts packages/db/test/tenant/for-each-tenant.test.ts packages/records/test/records-split-store.test.ts",
           "timeout_s": 1200
         },
+        {
+          "cmd": "pnpm test:split packages/db/test/records-split.test.ts",
+          "timeout_s": 1200
+        },
         "pnpm check:imports",
         "pnpm db:migrate --target dev && pnpm db:online --target dev && pnpm db:online --target dev",
-        "test -f packages/db/online/0250_records_split.ts && grep -q \"records-split: tenant \" packages/db/src/records-split.ts",
-        "h=$(sha256sum docs/contracts/tenancy.md | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `docs/contracts/tenancy.md`' | grep -qF 'review: autobuild/reports/T02BS06.review.md'"
+        "test -f packages/db/online/0250_records_split.ts && grep -q \"records-split: tenant \" packages/db/src/records-split.ts && grep -q 'record_storage.flip' packages/db/src/records-split.ts",
+        "h=$(sha256sum docs/contracts/tenancy.md | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `docs/contracts/tenancy.md`' | grep -qF 'review: autobuild/reports/T02BS07.review.md'"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -400,22 +448,22 @@
       }
     },
     {
-      "id": "T02BS07",
+      "id": "T02BS08",
       "title": "pnpm db:storage: status and revert",
       "milestone": "M1",
       "kind": "build",
       "model": "opus",
       "effort": "medium",
-      "why": "A small command and a one-transaction revert on top of the engine of T02BS06, proven by a split-write-revert test; medium effort suffices with the engine in place, and since the revert copies a tenant back as the migrator it gets an independent Fable review.",
+      "why": "A small command and a one-transaction revert on top of the engine of T02BS07, proven by a split-write-revert-resplit test; medium effort suffices with the engine in place, and since the revert copies a tenant back as the migrator it gets an independent Fable review.",
       "depends_on": [
-        "T02BS06"
+        "T02BS07"
       ],
       "covers": [
         "Q2.37"
       ],
       "checks": [
         "pnpm test packages/db/test/records-revert.test.ts tools/db/storage.test.ts",
-        "pnpm db:storage status --target dev | grep -q '^default '",
+        "pnpm db:storage status --target dev | grep -q 'default '",
         "pnpm db:storage revert --tenant not-a-uuid --target dev; test $? -eq 1"
       ],
       "protect": [
@@ -438,18 +486,18 @@
       }
     },
     {
-      "id": "T02BS08",
+      "id": "T02BS09",
       "title": "Integrate the two layouts: browser suite, a real move, the architecture section",
       "milestone": "M1",
       "kind": "integrate",
       "model": "opus",
       "effort": "high",
-      "why": "The first run of the whole product on the split tables and a real move of seeded data find seams no single step saw; fixing them and writing the architecture from the code needs judgment, so opus at high; it reads the unreviewed diff of T02BS05 itself, and its own commands prove it.",
+      "why": "The first run of the whole product on the split tables and a real move of seeded data find seams no single step saw; fixing them and writing the architecture from the code needs judgment, so opus at high; it has no review, so every file reviewed for isolation is protected for it and such repairs go to Plan changes needed; it reads the unreviewed diff of T02BS06 itself.",
       "depends_on": [
-        "T02BS04",
         "T02BS05",
         "T02BS06",
-        "T02BS07"
+        "T02BS07",
+        "T02BS08"
       ],
       "covers": [
         "Q2.36",
@@ -464,7 +512,10 @@
           "cmd": "pnpm test:legacy && pnpm test:split packages/records packages/db",
           "timeout_s": 2400
         },
-        "pnpm db:online --target dev && pnpm db:storage status --target dev > .tmp-storage-status.txt; s=$?; out=$(cat .tmp-storage-status.txt); rm -f .tmp-storage-status.txt; test $s -eq 0 && echo \"$out\" | grep -q '^default split' && echo \"$out\" | grep -q '^legacy 0' && echo \"$out\" | grep -q '^copying 0'",
+        {
+          "cmd": "runuser -u postgres -- psql -X -q -c 'drop database if exists erp_dev with (force)' && runuser -u postgres -- psql -X -q -c 'create database erp_dev owner erp_migrator' && pnpm db:migrate --target dev && PGPASSWORD=erp_migrator_local psql -X -q -h localhost -U erp_migrator -d erp_dev -c \"update storage.defaults set value = 'legacy' where key = 'records'\" && pnpm seed --target dev && test \"$(runuser -u postgres -- psql -X -At -d erp_dev -c 'select count(*) from tenant.records')\" -gt 0 && pnpm db:online --target dev && pnpm db:storage status --target dev > .tmp-storage-status.txt; s=$?; out=$(cat .tmp-storage-status.txt); rm -f .tmp-storage-status.txt; test $s -eq 0 && echo \"$out\" | grep -q 'default split' && echo \"$out\" | grep -q '^legacy 0' && echo \"$out\" | grep -q '^copying 0' && test \"$(runuser -u postgres -- psql -X -At -d erp_dev -c 'select count(*) from tenant.records_v2 where deleted_at is null')\" = \"$(runuser -u postgres -- psql -X -At -d erp_dev -c 'select count(*) from tenant.records where deleted_at is null')\"",
+          "timeout_s": 1200
+        },
         "grep -q '^## Record storage and large lists (track T02B)' docs/ARCHITECTURE.md",
         "test \"$(git diff HEAD -U0 -- docs/ARCHITECTURE.md | grep -c '^-[^-]')\" = 0",
         "! pgrep -fa 'tools/dev/stack.mjs|tools/rehearse' | grep -v pgrep | grep -q ."
@@ -480,21 +531,28 @@
         "docs/contracts",
         "packages/db/src/tenant-db.ts",
         "packages/db/src/records-split.ts",
+        "packages/db/src/storage.ts",
+        "packages/db/src/testing.ts",
+        "packages/db/src/online.ts",
+        "packages/db/online",
         "packages/db/migrations",
+        "packages/records/src/store/get.ts",
+        "packages/records/src/testing.ts",
+        "packages/server/test/isolation",
         "autobuild/steps"
       ],
       "review": null
     },
     {
-      "id": "T02BS09",
+      "id": "T02BS10",
       "title": "The switch rehearsed under load (KS1)",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
       "effort": "medium",
-      "why": "Extending a working rehearsal with a split run, a comparison and a pass rule is moderate tooling work with a clear spec; the rehearsal itself is the check (it fails on any failed request, repair or mismatch), so opus at medium without a review; T02BS19 reviews its diff.",
+      "why": "Extending a working rehearsal with a split run, a comparison and a pass rule is moderate tooling work with a clear spec; the rehearsal itself is the check (it fails on any failed request, repair or mismatch), so opus at medium without a review; T02BS20 reviews its diff.",
       "depends_on": [
-        "T02BS08"
+        "T02BS09"
       ],
       "covers": [
         "Q2.39"
@@ -502,15 +560,15 @@
       "checks": [
         "pnpm test tools/rehearse",
         {
-          "cmd": "KS1_STEP=T02BS09 pnpm rehearse:split",
+          "cmd": "KS1_STEP=T02BS10 pnpm rehearse:split",
           "timeout_s": 3600
         },
         "node tools/checks/kpi-log.mjs KS1",
         {
-          "cmd": "K4_STEP=T02BS09 pnpm kpi:k4 && node -e \"const k=require('./autobuild/kpi.json').K4;const m=/^0 failed of (\\d+)/.exec(k.detail||'');if(!m||Number(m[1])<5000){console.error(JSON.stringify(k));process.exit(1)}\"",
+          "cmd": "K4_STEP=T02BS10 pnpm kpi:k4 && node -e \"const k=require('./autobuild/kpi.json').K4;const d=k.detail||'';const m=/^0 failed of (\\d+)/.exec(d);const tw=/(\\d+) run twice/.exec(d);const lo=/(\\d+) lost/.exec(d);if(!m||Number(m[1])<5000||!tw||Number(tw[1])!==0||!lo||Number(lo[1])>166){console.error(JSON.stringify(k));process.exit(1)}\"",
           "timeout_s": 2400
         },
-        "grep -q '\"rehearse:split\"' tools/accept/suites.json && grep -q '\"rehearse:split\"' package.json",
+        "grep -q '\"rehearse:split\"' tools/accept/suites.json && grep -q '\"rehearse:split\"' package.json && grep -q '^KS1_STEP=' .env.example && grep -q 'TK4' docs/DECISIONS.md",
         "! pgrep -fa 'tools/dev/stack.mjs|tools/rehearse' | grep -v pgrep | grep -q ."
       ],
       "protect": [
@@ -524,12 +582,13 @@
         "docs/contracts",
         "packages",
         "apps",
-        "tools/kpi/k4.mjs"
+        "tools/kpi/k4.mjs",
+        "tools/kpi/lib.mjs"
       ],
       "review": null
     },
     {
-      "id": "T02BS10",
+      "id": "T02BS11",
       "title": "Record counts: the table and the job records.counts",
       "milestone": "M3",
       "kind": "build",
@@ -537,7 +596,7 @@
       "effort": "medium",
       "why": "A migration, one store function and the first scheduled job of the product, each with an exemplar to follow and tests that prove the counts and the isolation case; opus at medium for the first use of defineSchedule, with an opus review.",
       "depends_on": [
-        "T02BS03"
+        "T02BS04"
       ],
       "covers": [
         "Q2.41"
@@ -567,7 +626,7 @@
       }
     },
     {
-      "id": "T02BS11",
+      "id": "T02BS12",
       "title": "The index serves ranges and text",
       "milestone": "M3",
       "kind": "build",
@@ -575,7 +634,7 @@
       "effort": "high",
       "why": "Extending the lookup plan and the indexable types without ever changing a result needs judgment at the edges (open ranges, values longer than 200 characters, collation), so opus at high; the off-versus-on comparison suite in both layouts proves it and an opus review hunts the edge cases.",
       "depends_on": [
-        "T02BS03"
+        "T02BS04"
       ],
       "covers": [
         "Q2.42"
@@ -591,7 +650,7 @@
         },
         "pnpm test:contract:indexed packages/records/test/contract packages/permissions/test/contract",
         "pnpm test packages/server/test/csv tools/records tools/perf",
-        "h=$(sha256sum docs/contracts/records.md | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `docs/contracts/records.md`' | grep -qF 'review: autobuild/reports/T02BS11.review.md'"
+        "h=$(sha256sum docs/contracts/records.md | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `docs/contracts/records.md`' | grep -qF 'review: autobuild/reports/T02BS12.review.md'"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -612,16 +671,16 @@
       }
     },
     {
-      "id": "T02BS12",
+      "id": "T02BS13",
       "title": "The index fill runs on the job queue",
       "milestone": "M3",
       "kind": "build",
       "model": "opus",
       "effort": "medium",
-      "why": "Moving an existing fill onto the queue with again, an event and a schedule follows the job rules of T02A and the sibling job of T02BS10; opus at medium, with tests in worker and drain mode, both layouts and 100,000 records, and an opus review.",
+      "why": "Moving an existing fill onto the queue with again, an event and a schedule follows the job rules of T02A and the sibling job of T02BS11; opus at medium, with tests in worker and drain mode, both layouts and 100,000 records, and an opus review.",
       "depends_on": [
-        "T02BS10",
-        "T02BS11"
+        "T02BS11",
+        "T02BS12"
       ],
       "covers": [
         "Q2.45"
@@ -630,9 +689,14 @@
         "pnpm test packages/server/test/background packages/server/test/isolation/jobs.test.ts",
         "RECORDS_TEST_LAYOUT=legacy pnpm test packages/server/test/background/records-index-fill.test.ts",
         {
-          "cmd": "pnpm test packages/server/test/background/records-index-fill-volume.test.ts",
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/server/test/background/records-index-fill-volume.slow.test.ts",
           "timeout_s": 900
         },
+        {
+          "cmd": "pnpm test:legacy",
+          "timeout_s": 1800
+        },
+        "grep -q '^ERP_SLOW_TESTS=' .env.example && grep -q 'slow.test' vitest.config.ts && grep -q 'packages/server/test/background/records-' package.json",
         "! grep -q 'recordIndexFillJob()' packages/server/src/cron.ts"
       ],
       "protect": [
@@ -654,7 +718,7 @@
       }
     },
     {
-      "id": "T02BS13",
+      "id": "T02BS14",
       "title": "The guard on large lists and totals",
       "milestone": "M4",
       "kind": "build",
@@ -662,65 +726,25 @@
       "effort": "high",
       "why": "The guard touches list and totals, a new error through the API and a frozen clause, with timing targets (refusal within 100 ms, stop within 2.5 s) and a rule that no count or hidden field leaks: opus at high, guard tests in both layouts, and an opus review of the leak and limit edges.",
       "depends_on": [
-        "T02BS10",
-        "T02BS11"
+        "T02BS11",
+        "T02BS12"
       ],
       "covers": [
         "Q2.43"
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/records/test/guard",
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/records/test/guard",
           "timeout_s": 900
         },
         {
-          "cmd": "RECORDS_TEST_LAYOUT=legacy pnpm test packages/records/test/guard",
+          "cmd": "RECORDS_TEST_LAYOUT=legacy ERP_SLOW_TESTS=1 pnpm test packages/records/test/guard",
           "timeout_s": 900
         },
+        "grep -q '\"records:slow\"' tools/accept/suites.json",
         "pnpm test packages/server/test/procedures/records.test.ts packages/api-contract",
         "pnpm check:contract",
         "pnpm test:contract packages/records/test/contract packages/permissions/test/contract",
-        "h=$(sha256sum docs/contracts/records.md | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `docs/contracts/records.md`' | grep -qF 'review: autobuild/reports/T02BS13.review.md'"
-      ],
-      "protect": [
-        "packages/blocks/test/contract",
-        "packages/config/test/contract",
-        "packages/db/test/contract",
-        "packages/permissions/test/contract",
-        "packages/records/test/contract",
-        "packages/server/test/contract",
-        "packages/server-admin/test/contract",
-        "docs/contracts/configuration.md",
-        "docs/contracts/permissions.md",
-        "docs/contracts/tenancy.md",
-        "packages/blocks",
-        "packages/runtime",
-        "packages/db"
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      }
-    },
-    {
-      "id": "T02BS14",
-      "title": "Capped count",
-      "milestone": "M4",
-      "kind": "build",
-      "model": "sonnet",
-      "effort": "high",
-      "why": "One rule in totals, an optional result field and an internal option passed at three named callers; sonnet at high against a precise brief and tests, with an opus review for a caller that silently gets 10,000.",
-      "depends_on": [
-        "T02BS13"
-      ],
-      "covers": [
-        "Q2.44"
-      ],
-      "checks": [
-        "pnpm test packages/records/test/capped-count.test.ts",
-        "RECORDS_TEST_LAYOUT=legacy pnpm test packages/records/test/capped-count.test.ts",
-        "pnpm test packages/records packages/api-contract packages/server/test/background/usage.test.ts",
-        "pnpm check:contract",
         "h=$(sha256sum docs/contracts/records.md | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `docs/contracts/records.md`' | grep -qF 'review: autobuild/reports/T02BS14.review.md'"
       ],
       "protect": [
@@ -745,15 +769,56 @@
     },
     {
       "id": "T02BS15",
-      "title": "The blocks show the guard and capped counts",
+      "title": "Capped count",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "One rule in totals, an optional result field and an internal option passed at three named callers; sonnet at high against a precise brief and tests, with an opus review for a caller that silently gets 10,000.",
+      "depends_on": [
+        "T02BS14"
+      ],
+      "covers": [
+        "Q2.44"
+      ],
+      "checks": [
+        "pnpm test packages/records/test/capped-count.test.ts",
+        "RECORDS_TEST_LAYOUT=legacy pnpm test packages/records/test/capped-count.test.ts",
+        "pnpm test packages/records packages/api-contract packages/server/test/background/usage.test.ts",
+        "pnpm check:contract",
+        "h=$(sha256sum docs/contracts/records.md | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `docs/contracts/records.md`' | grep -qF 'review: autobuild/reports/T02BS15.review.md'"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/tenancy.md",
+        "packages/blocks",
+        "packages/runtime",
+        "packages/db"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T02BS16",
+      "title": "The guard's messages, capped counts and the Indexed setting in the UI",
       "milestone": "M4",
       "kind": "build",
       "model": "sonnet",
       "effort": "high",
       "why": "Additive hook state, catalog texts and four block components with existing patterns and tests; sonnet at high with an opus review of the frozen hook contract and of a message that could show an id or a number.",
       "depends_on": [
-        "T02BS13",
-        "T02BS14"
+        "T02BS14",
+        "T02BS15"
       ],
       "covers": [
         "Q2.43",
@@ -788,15 +853,15 @@
       }
     },
     {
-      "id": "T02BS16",
+      "id": "T02BS17",
       "title": "Record storage on the staff tenant page",
       "milestone": "M5",
       "kind": "build",
       "model": "sonnet",
       "effort": "high",
-      "why": "A staff procedure and a page section following the usage tab and procedure as exemplars, with the staff matrix walking the contract automatically; sonnet at high with an opus review of the tenant read and the permission.",
+      "why": "A staff procedure and a page section following the usage tab and procedure as exemplars, with the staff matrix walking the contract automatically; sonnet at high with an independent Fable review: it is a new staff path into one tenant's data.",
       "depends_on": [
-        "T02BS10"
+        "T02BS11"
       ],
       "covers": [
         "Q2.41"
@@ -804,6 +869,7 @@
       "checks": [
         "pnpm test packages/server-admin packages/api-contract-admin apps/admin",
         "pnpm check:contract",
+        "grep -q 'recordStorage.tenant' packages/server-admin/src/audit.ts",
         {
           "cmd": "pnpm test:e2e e2e/admin/tenants.spec.ts",
           "timeout_s": 1200
@@ -824,12 +890,12 @@
         "packages/db"
       ],
       "review": {
-        "model": "opus",
+        "model": "fable",
         "effort": "high"
       }
     },
     {
-      "id": "T02BS17",
+      "id": "T02BS18",
       "title": "K3 through the split, and KS2",
       "milestone": "M5",
       "kind": "build",
@@ -837,18 +903,19 @@
       "effort": "high",
       "why": "The K3 tooling must split the seeded data with the real step, measure in the split layout, record KS2 and refuse to record a reading without a ready index (owner, 9 December 2026); if the split layout misses the target the cause must be found in plans, so opus at high, with an opus review of the not-measured rule.",
       "depends_on": [
-        "T02BS08",
-        "T02BS11",
-        "T02BS13",
-        "T02BS14"
+        "T02BS09",
+        "T02BS12",
+        "T02BS14",
+        "T02BS15"
       ],
       "covers": [
         "Q2.40"
       ],
       "checks": [
         "pnpm test tools/perf tools/kpi",
+        "grep -q 'resplit' tools/perf/seed.ts",
         {
-          "cmd": "mkdir -p .tmp; K3_STEP=T02BS17 pnpm kpi:k3 --gate > .tmp/k3-gate.log 2>&1 || { tail -60 .tmp/k3-gate.log; exit 1; }",
+          "cmd": "mkdir -p .tmp; K3_STEP=T02BS18 pnpm kpi:k3 --gate > .tmp/k3-gate.log 2>&1 || { tail -60 .tmp/k3-gate.log; exit 1; }",
           "timeout_s": 7200
         },
         "node tools/kpi/validate.mjs --pass K3",
@@ -875,23 +942,24 @@
       }
     },
     {
-      "id": "T02BS18",
+      "id": "T02BS19",
       "title": "The cost of a save with indexed fields (KS4)",
       "milestone": "M5",
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "A timing harness on the pattern of the K3 harness, recorded with no target; its run and its unit test prove it, so sonnet at medium without a review (T02BS19 reviews its diff).",
+      "why": "A timing harness on the pattern of the K3 harness, recorded with no target; its run and its unit test prove it, so sonnet at medium without a review (T02BS20 reviews its diff).",
       "depends_on": [
-        "T02BS11"
+        "T02BS12"
       ],
       "covers": [
         "Q2.47"
       ],
       "checks": [
         "pnpm test tools/perf/test/writes.test.ts",
+        "grep -q '^KS4_STEP=' .env.example && node tools/checks/env-example.mjs",
         {
-          "cmd": "KS4_STEP=T02BS18 pnpm perf:writes",
+          "cmd": "KS4_STEP=T02BS19 pnpm perf:writes",
           "timeout_s": 1800
         },
         "node tools/checks/kpi-log.mjs KS4 && grep -E '\\| KS4 \\|' docs/KPI_LOG.md | tail -2 | grep -q 'split'"
@@ -911,20 +979,20 @@
       "review": null
     },
     {
-      "id": "T02BS19",
+      "id": "T02BS20",
       "title": "Isolation hardening of the track",
       "milestone": "M5",
       "kind": "harden",
       "model": "opus",
       "effort": "high",
-      "why": "Writing the attack cases of design section 5 so that each would really go red, retargeting the K1 self-test and reviewing the unreviewed rehearsal and timing diffs needs judgment, so opus at high; K1, K2, test:legacy and the self-test are its checks, and an opus review confirms no case passes vacuously.",
+      "why": "Writing the attack cases of design section 5 so that each would really go red, retargeting the K1 self-test and reviewing the unreviewed rehearsal and timing diffs needs judgment, so opus at high; K1, K2, test:legacy and the self-test are its checks, and an independent Fable review (T02AS17 precedent) confirms no case passes vacuously.",
       "depends_on": [
-        "T02BS09",
-        "T02BS16",
-        "T02BS12",
-        "T02BS15",
+        "T02BS10",
         "T02BS17",
-        "T02BS18"
+        "T02BS13",
+        "T02BS16",
+        "T02BS18",
+        "T02BS19"
       ],
       "covers": [
         "Q2.46"
@@ -963,39 +1031,43 @@
         "docs/contracts",
         "tools/kpi/k1.mjs",
         "tools/kpi/lib.mjs",
-        "tools/kpi/validate.mjs"
+        "tools/kpi/validate.mjs",
+        "packages/db/src/tenant-db.ts",
+        "packages/db/src/records-split.ts",
+        "packages/db/migrations",
+        "packages/records/src/store/get.ts"
       ],
       "review": {
-        "model": "opus",
+        "model": "fable",
         "effort": "high"
       }
     },
     {
-      "id": "T02BS20",
+      "id": "T02BS21",
       "title": "Acceptance: run and record",
       "milestone": "M5",
       "kind": "accept",
-      "model": "sonnet",
+      "model": "haiku",
       "effort": "medium",
-      "why": "Running a fixed list of commands and recording their readings, with judgment only for a flaky command and the K4 jobs reading; every path it could repair is protected and the gate repeats each command, so sonnet at medium without a review.",
+      "why": "Running a fixed list of commands in a fixed order and recording their readings is mechanical; every path it could repair is protected, the gate repeats each command, and a red command is a rescue decision for the session, so haiku at medium without a review.",
       "depends_on": [
-        "T02BS19"
+        "T02BS20"
       ],
       "covers": [],
       "checks": [
         {
-          "cmd": "K4_STEP=T02BS20 KS1_STEP=T02BS20 K3_STEP=T02BS20 pnpm accept:run --only verify,test:e2e,test:legacy,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k3,rehearse:split --strict",
-          "timeout_s": 14400
+          "cmd": "pnpm perf:seed --resplit",
+          "timeout_s": 1200
         },
         {
-          "cmd": "K4_STEP=T02BS20 pnpm kpi:k4 && node -e \"const k=require('./autobuild/kpi.json').K4;const m=/^0 failed of (\\d+)/.exec(k.detail||'');if(!m||Number(m[1])<5000){console.error(JSON.stringify(k));process.exit(1)}\"",
+          "cmd": "K4_STEP=T02BS21 KS1_STEP=T02BS21 K3_STEP=T02BS21 pnpm accept:run --only verify,test:e2e,test:legacy,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k3,rehearse:split,records:slow --strict",
+          "timeout_s": 18000
+        },
+        {
+          "cmd": "K4_STEP=T02BS21 pnpm kpi:k4 && node -e \"const k=require('./autobuild/kpi.json').K4;const d=k.detail||'';const m=/^0 failed of (\\d+)/.exec(d);const tw=/(\\d+) run twice/.exec(d);const lo=/(\\d+) lost/.exec(d);if(!m||Number(m[1])<5000||!tw||Number(tw[1])!==0||!lo||Number(lo[1])>166){console.error(JSON.stringify(k));process.exit(1)}\"",
           "timeout_s": 2400
         },
-        {
-          "cmd": "pnpm test packages/records/test/guard",
-          "timeout_s": 900
-        },
-        "node tools/checks/kpi-log.mjs KS1 && node tools/checks/kpi-log.mjs KS2 && node tools/checks/kpi-log.mjs KS4",
+        "node tools/checks/kpi-log.mjs KS1 && node tools/checks/kpi-log.mjs KS2 && node tools/checks/kpi-log.mjs KS4 && grep -E '\\| KS2 \\|' docs/KPI_LOG.md | tail -1 | grep -q 'target met'",
         {
           "cmd": "pnpm kpi:k5",
           "timeout_s": 900
@@ -1008,6 +1080,7 @@
           "cmd": "pnpm kpi:k7",
           "timeout_s": 600
         },
+        "node -e \"const k=require('./autobuild/kpi.json');const p=/provisioning ([0-9.]+) s/.exec(k.K5.detail||'');const bad=[];if(!(k.K5.value<=4.5))bad.push('K5 signup');if(!p||Number(p[1])>1.0)bad.push('K5 provisioning');if(!(k.K6.value&&k.K6.value.navP95Ms<=100&&k.K6.value.shellKb<=280))bad.push('K6');if(k.K7.value!==100)bad.push('K7');if(bad.length){console.error('worse than the start: '+bad.join(', '));process.exit(1)}\"",
         "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K3 --pass K5 --pass K6 --pass K7",
         "node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed",
         "! pgrep -fa 'tools/dev/stack.mjs|tools/rehearse' | grep -v pgrep | grep -q ."
@@ -1036,7 +1109,7 @@
       "review": null
     },
     {
-      "id": "T02BS21",
+      "id": "T02BS22",
       "title": "Documents describe what is now built",
       "milestone": "M5",
       "kind": "accept",
@@ -1044,7 +1117,7 @@
       "effort": "high",
       "why": "Writing added sections from the code and the step reports into five shared documents is careful prose against a precise list; sonnet at high, proven by heading and keyword checks, the runbook check and a no-deleted-lines check.",
       "depends_on": [
-        "T02BS20"
+        "T02BS21"
       ],
       "covers": [
         "Q2.47"
