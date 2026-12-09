@@ -3,11 +3,16 @@ import { createElement, type ReactElement } from 'react';
 import { render, toPlainText } from 'react-email';
 import type { EmailMessage } from '../adapters/email.ts';
 import { InvitationEmail, type InvitationEmailProps, invitationSubject } from './invitation.tsx';
+import {
+  NotificationEmail,
+  type NotificationEmailProps,
+  notificationSubject,
+} from './notification.tsx';
 import { SignInCodeEmail, type SignInCodeEmailProps, signInCodeSubject } from './sign-in-code.tsx';
 
 export { serviceCreditText } from './service-credit.tsx';
 export { emailText } from './text.ts';
-export type { InvitationEmailProps, SignInCodeEmailProps };
+export type { InvitationEmailProps, NotificationEmailProps, SignInCodeEmailProps };
 
 async function message(to: string, subject: string, element: ReactElement) {
   const html = await render(element);
@@ -30,4 +35,12 @@ export function invitationMessage(to: string, props: InvitationEmailProps): Prom
     invitationSubject(props.inviter, props.organization, props.lang),
     createElement(InvitationEmail, props),
   );
+}
+
+/** The email of one notification, ready for `sendEmail`; its subject is the rendered title. */
+export function notificationMessage(
+  to: string,
+  props: NotificationEmailProps,
+): Promise<EmailMessage> {
+  return message(to, notificationSubject(props.title), createElement(NotificationEmail, props));
 }

@@ -238,6 +238,33 @@ export async function isMember(
 }
 
 /**
+ * The member of the tenant with this user id, read now from the library's own store (no cache),
+ * or null: also for a user of another tenant, and for another spelling of the id. Server code
+ * that acts for a member without their session (a notification's recipient); it needs none.
+ */
+export async function tenantMember(
+  tenantId: string,
+  userId: string,
+  auth?: ClientAuth,
+): Promise<MemberRow | null> {
+  const { adapter } = await instanceOf(auth ?? createAuth()).$context;
+  const member = await adapter.findOne<{ id: string; userId: string; createdAt: Date | string }>({
+    model: 'member',
+    where: [
+      { field: 'organizationId', value: tenantId },
+      { field: 'userId', value: userId },
+    ],
+  });
+  // As `findMember`: only the id as the product gave it out names the member.
+  if (!member || member.userId !== userId) return null;
+  const user = await adapter.findOne<{ id: string; name?: string | null; email?: string | null }>({
+    model: 'user',
+    where: [{ field: 'id', value: userId }],
+  });
+  return memberRow({ ...member, user: user ?? undefined });
+}
+
+/**
  * The invitations a tenant created in the last 24 hours, whatever their status (F-11): revoking
  * one does not give its place back.
  */

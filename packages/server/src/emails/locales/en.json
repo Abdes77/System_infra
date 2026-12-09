@@ -17,5 +17,11 @@
   },
   "serviceCredit": {
     "description": "Service credit {{month}}"
+  },
+  "notification": {
+    "button": "Open in your inbox",
+    "linkHint": "Or open this link: {{link}}",
+    "reason": "You get this email because of your notification settings.",
+    "settings": "Change your notification settings"
   }
 }

@@ -2,7 +2,9 @@
 // the job runs on the queued topic `job.notifications.deliver`. A's event names A's notification
 // (the valid event); the others name B's notification and C's tenant in its place. The job
 // reads the notification of the payload in A only, so B's and C's ids find nothing and nothing
-// of B or C changes.
+// of B or C changes. What it produced is the fake inbox of A's owner, the recipient of A's
+// notification: the email is built under A's owner's record store and holds nothing of B or C.
+import { readFakeInbox } from '../../src/adapters/email.ts';
 import type { JobInputs } from './types.ts';
 
 const TOPIC = 'job.notifications.deliver';
@@ -14,5 +16,6 @@ export const jobs: JobInputs = {
       { topic: TOPIC, payload: { notificationId: b.notificationId } },
       { topic: TOPIC, payload: { notificationId: c.tenantId } },
     ],
+    produced: ({ a }) => readFakeInbox(`owner.${a.subdomain}@example.test`),
   },
 };

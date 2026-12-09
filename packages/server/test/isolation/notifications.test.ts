@@ -7,15 +7,25 @@
 // answer holds an email address. Each case has a control that shows the same call works in the
 // tenant the users belong to, and B is unchanged after each. Case 8 (T07AS06): the workspace
 // defaults need the grant `customize`; a member without it is refused and nothing changes.
+// Cases 6 (email) and 10 (T07AS07): the email of `notifications.deliver` is built under the
+// recipient's record store, so it names no record the recipient may not read; someone who is no
+// longer a member is no recipient (`recipientAccess` null) and their email is `skipped`.
 import './faults.ts';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { applyDraftOps, getDraft, listVersions, publish } from '@erp/config/server';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { closeJobsHarness, runJobsUntilIdle } from '@erp/jobs/testing';
 import { setUserRoles } from '@erp/permissions/server';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { readFakeInbox } from '../../src/adapters/email.ts';
+import { registerServerJobs } from '../../src/index.ts';
 import { defineNotificationKind } from '../../src/notifications/kinds.ts';
-import { commitNotify } from '../../src/notifications/notify.ts';
+import { commitNotify, NOTIFICATIONS_DELIVER_JOB } from '../../src/notifications/notify.ts';
 import { clearPeopleCache } from '../../src/notifications/people.ts';
+import { recipientAccess } from '../../src/notifications/recipient.ts';
 import { signInAs, type TestSession, testApp } from '../../src/testing.ts';
 import { type Answer, callAs, REFUSED } from './api.ts';
 import { changed, createWorld, fingerprint, leaksOf, type World } from './world.ts';
@@ -406,4 +416,126 @@ describe('the inbox across tenants and users', () => {
     expect(control.status, JSON.stringify(control.data)).toBe(200);
     expect((control.data as PrefsAnswer).kinds.map((k) => k.key)).toContain('system.test');
   });
+});
+
+// ---------- T07AS07: the notification email ----------
+
+/** A kind that mails at once, whose author title names the record. */
+const MAILED = defineNotificationKind({
+  key: 'k1test.mailed',
+  feature: 'notifications.inbox',
+  defaults: { inbox: true, email: 'instant', push: false },
+  titleKey: 'system.test.title',
+  authorText: true,
+});
+
+/** A notification of `MAILED` about A's record, for `userId` of A. */
+async function mailedAboutA(userId: string): Promise<string> {
+  const made = await commitNotify(w.a.db, seedActor, {
+    kind: MAILED.key,
+    userIds: [userId],
+    actorUserId: null,
+    typeId: w.a.ids.sharedTypeId,
+    recordId: w.a.ids.recordId,
+    text: { title: { en: '{record} changed' } },
+  });
+  expect(made.created).toBe(1);
+  return made.ids[0] as string;
+}
+
+/** Runs A's jobs; every run of `notifications.deliver` must end `done`. */
+async function runDeliveryOfA(): Promise<void> {
+  const ran = await runJobsUntilIdle({ tenantIds: [w.a.ids.tenantId] });
+  expect(ran.every((r) => r.tenantId === w.a.ids.tenantId)).toBe(true);
+  const delivered = ran.filter((r) => r.job === NOTIFICATIONS_DELIVER_JOB);
+  expect(delivered.length).toBeGreaterThan(0);
+  expect(delivered.map((r) => r.outcome).filter((o) => o !== 'done')).toEqual([]);
+}
+
+/** The messages of `email` that hold the inbox link of notification `id`. */
+const mailOf = async (email: string, id: string) =>
+  (await readFakeInbox(email)).filter((m) => m.text.includes(`/inbox?n=${id}`));
+
+const emailStateOfA = async (id: string) => {
+  const rows = await withConn('migrator', 'tenant', async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [w.a.ids.tenantId]);
+    const found = await c.query(
+      'select email_state from tenant.notifications where id = $1::uuid',
+      [id],
+    );
+    await c.query('commit');
+    return found;
+  });
+  return rows[0]?.email_state;
+};
+
+describe('the notification email across users', () => {
+  const spareEmail = () => `spare.${w.a.sentinel}@example.test`;
+
+  beforeAll(() => {
+    process.env.FAKE_INBOX_DIR = mkdtempSync(join(tmpdir(), 'inbox-k1-notifications-'));
+    delete process.env.RESEND_API_KEY;
+    registerServerJobs();
+  });
+
+  afterAll(async () => {
+    await closeJobsHarness();
+    await withConn('dispatch', 'tenant', async (c) => {
+      await c.query('delete from jobs.failures where tenant_id = $1::uuid', [w.a.ids.tenantId]);
+      await c.query('delete from jobs.due where tenant_id = $1::uuid', [w.a.ids.tenantId]);
+    });
+  }, 30_000);
+
+  it('T07A attack 6 (email): the email of a notification about a record the recipient may not read holds no label and no record id', async () => {
+    // The spare user's role reads nothing of the shared type; the owner reads the record.
+    const bBefore = await fingerprint(w.b);
+    const id = await mailedAboutA(w.a.ids.spareId);
+    const control = await mailedAboutA(w.a.ids.ownerId);
+    await runDeliveryOfA();
+    expect(await emailStateOfA(id)).toBe('sent');
+    const mail = await mailOf(spareEmail(), id);
+    expect(mail).toHaveLength(1);
+    expect(mail[0]?.subject).toBe('This is a test notification');
+    const text = JSON.stringify(mail);
+    expect(text).not.toContain(`${w.a.sentinel} record`);
+    expect(text).not.toContain(w.a.ids.recordId);
+    expect(text).not.toContain(w.a.ids.sharedTypeId);
+    expect(leaksOf(mail, w.b)).toEqual([]);
+    // Control: the owner's email names the record.
+    const own = await mailOf(w.a.ownerEmail, control);
+    expect(own).toHaveLength(1);
+    expect(own[0]?.subject).toBe(`${w.a.sentinel} record changed`);
+    expect(leaksOf(own, w.b)).toEqual([]);
+    expect(changed(bBefore, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  }, 120_000);
+
+  it('T07A attack 10: a removed member: recipientAccess is null and the email is skipped', async () => {
+    const bBefore = await fingerprint(w.b);
+    const id = await mailedAboutA(w.a.ids.spareId);
+    const control = await mailedAboutA(w.a.ids.ownerId);
+    await withConn('migrator', 'platform', (c) =>
+      c.query('delete from auth.member where organization_id = $1::uuid and user_id = $2::uuid', [
+        w.a.ids.tenantId,
+        w.a.ids.spareId,
+      ]),
+    );
+    expect(
+      await recipientAccess(w.a.db, w.a.ids.tenantId, w.a.ids.spareId, 'k1-notifications'),
+    ).toBeNull();
+    // A user of B is no recipient in A either.
+    expect(
+      await recipientAccess(w.a.db, w.a.ids.tenantId, w.b.ids.ownerId, 'k1-notifications'),
+    ).toBeNull();
+    await runDeliveryOfA();
+    expect(await emailStateOfA(id)).toBe('skipped');
+    expect(await mailOf(spareEmail(), id)).toEqual([]);
+    // Control: the owner, still a member, is a recipient and gets the email.
+    expect(
+      await recipientAccess(w.a.db, w.a.ids.tenantId, w.a.ids.ownerId, 'k1-notifications'),
+    ).not.toBeNull();
+    expect(await emailStateOfA(control)).toBe('sent');
+    expect(await mailOf(w.a.ownerEmail, control)).toHaveLength(1);
+    expect(changed(bBefore, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  }, 120_000);
 });
