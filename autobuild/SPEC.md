@@ -10,6 +10,7 @@ track. Step ids `TFX1S01`…; requirement ids `QFX1.<n>`. No migration.
 | `e2e/blocks-board.spec.ts:88` | T10C closing | failed once, passed in every later run |
 | `e2e/blocks-board.spec.ts:68` | TSEC1 closing | failed once |
 | `e2e/builder-page.spec.ts:30` | TSEC1 closing | failed once |
+| `e2e/crm.spec.ts:81` | TK4 closing | failed in 2 of 4 full browser runs, passed alone 12 of 12 (added by the replan of 9 December, step TFX1S01b) |
 | `packages/db/test/ping.test.ts` | T14R closing | timeout race |
 | permissions `units.test.ts` | TSEC1 closing | runs 28.8 s of its 30 s limit |
 | `packages/server/test/isolation-probe.test.ts` (or its path) | T01A closing | failed once |

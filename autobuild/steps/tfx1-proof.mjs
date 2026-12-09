@@ -45,6 +45,7 @@ const LEAK = 'packages/server/test/connectors/leak.test.ts';
 const CRON = 'packages/server/test/background/cron.test.ts';
 const BOARD = 'e2e/blocks-board.spec.ts';
 const BUILDER = 'e2e/builder-page.spec.ts';
+const CRM = 'e2e/crm.spec.ts';
 
 const STEPS = {
   TFX1S01: {
@@ -55,7 +56,7 @@ const STEPS = {
     kept: [BOARD, BUILDER],
   },
   // TFX1S01 was replaced by replan: TFX1S01a restores and proves its :68 and :30 repairs,
-  // TFX1S01b takes :88 alone.
+  // TFX1S01b takes :88 (and, since a later replan, CRM board :81).
   TFX1S01a: {
     allow: [BOARD, BUILDER, 'e2e/helpers.ts', 'packages/blocks/src/blocks/board/**',
       'packages/blocks/test/board/**', 'packages/builder/src/**', 'packages/builder/test/**',
@@ -63,12 +64,21 @@ const STEPS = {
     deny: [LEAK, CRON],
     kept: [BOARD, BUILDER],
   },
+  // TFX1S01b: the two keyboard drags of the board block, board :88 and CRM board :81.
   TFX1S01b: {
-    allow: [BOARD, 'e2e/helpers.ts', 'packages/blocks/src/blocks/board/**', 'packages/blocks/src/hooks.ts',
+    allow: [BOARD, CRM, 'e2e/helpers.ts', 'packages/blocks/src/blocks/board/**', 'packages/blocks/src/hooks.ts',
       'packages/blocks/test/board/**', 'packages/server/src/**', 'packages/server/test/**',
       'packages/records/src/**', 'packages/records/test/**'],
     deny: [LEAK, CRON],
-    kept: [BOARD],
+    kept: [BOARD, CRM],
+  },
+  // TFX1S01c (after TFX1S01b; their paths do not overlap) applies the fix TFX1S01a's third review
+  // parked (autobuild/failed/TFX1S01a.review3.patch): the builder's draft store moves the page base
+  // with the state; builder-page :30 proven again.
+  TFX1S01c: {
+    allow: [BUILDER, 'packages/builder/src/**', 'packages/builder/test/**'],
+    deny: [LEAK, CRON, BOARD, CRM, 'e2e/helpers.ts'],
+    kept: [BUILDER, 'packages/builder/test/store/stale-load.test.tsx', 'packages/builder/test/store/edit-after-save.test.tsx'],
   },
   TFX1S02: {
     allow: [PING, 'packages/db/test/ping-*.test.ts', 'packages/db/src/platform-api.ts'],

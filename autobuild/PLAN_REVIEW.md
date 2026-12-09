@@ -73,6 +73,11 @@ findings below; `node autobuild/ab.mjs validate` is valid with 0 errors.
   acceptance run; TFX1S08's checks include the report check.
 - Milestone M1 has six steps and no `integrate` step: the repairs are independent of each other,
   and TFX1S07 runs them all together (every proof under load, verify, the browser suite, K1, K2).
+- Replan (9 December, after TFX1S01a): M1 now has eight steps (TFX1S01c added), still without an
+  `integrate` step for the same reason. TFX1S01b's brief is over 140 lines because it now holds two
+  tests of one cause family (the board block's keyboard drags, crm :81 and board :88) in two
+  parts, each with its own report line and check; splitting them would make two agents read the
+  same sensor code and leads, and crm :81's cause is :88's first lead.
 
 ## Deviations from the spec's step outline
 
