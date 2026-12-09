@@ -86,8 +86,14 @@ export interface Workspace {
   pin: Pin;
 }
 
-/** A tenant provisioned on the seeded CRM template, with one member per role, on plan `plan`. */
-export async function crmWorkspace(plan = 'standard'): Promise<Workspace> {
+/**
+ * A tenant provisioned on the seeded CRM template, with one member per role, on plan `plan`;
+ * `extra` objects of the tenant's own are published with the role `limited`.
+ */
+export async function crmWorkspace(
+  plan = 'standard',
+  extra: ConfigObject[] = [],
+): Promise<Workspace> {
   // Another test file may be seeding the same template at this moment; the second try finds it.
   const seed = () =>
     withConn('admin', 'platform', (conn) =>
@@ -108,7 +114,7 @@ export async function crmWorkspace(plan = 'standard'): Promise<Workspace> {
     source: 'provision',
     expectedVersion: null,
     pins: [pin],
-    doc: { schemaVersion: 1, objects: [limitedRole] },
+    doc: { schemaVersion: 1, objects: [limitedRole, ...extra] },
   });
   const roleOf: Record<RoleName | 'mover', string> = {
     ...ROLE_IDS,

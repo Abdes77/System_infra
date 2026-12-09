@@ -477,6 +477,19 @@ export class ConflictError extends Error {
   }
 }
 
+/**
+ * records.md §6.10, §6.11: a `remove` refused because a live record points at the record through a
+ * field with `onDelete: 'block'`. It names nothing of the pointing record, which the caller may not
+ * be allowed to see.
+ */
+export class ReferencedError extends Error {
+  readonly code = 'REFERENCED';
+  constructor(message = 'another record points at this record') {
+    super(message);
+    this.name = 'ReferencedError';
+  }
+}
+
 // ---------- test helpers of @erp/records/testing (records.md §7) ----------
 
 /** System values of a row written by `insertRawRecord`; each has the default of §7.2. */

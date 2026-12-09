@@ -22,6 +22,7 @@ export {
   recordIndexOff,
   resetIndexPlanCounts,
 } from './store/index-plan.ts';
+export { blockedBy, removeLinks, syncLinks } from './store/links.ts';
 export {
   matchesQuery,
   QUERY_WORDS_MAX,

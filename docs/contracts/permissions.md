@@ -50,6 +50,7 @@ Every check runs inside the one `commitChange` of the write (R33): a refused wri
   2. `ValidationError` (records.md §6.9, §6.10), after the keys of §4.1 were dropped;
   3. a version mismatch → `ConflictError`; for `update` an older `expectedVersion` is merged instead when no field clashes (records.md §6.9), and the clash is judged on the patch after the keys of §4.1 were dropped;
   4. `update` only: `update.when` false on the **new** row (the stored row with the patch applied; after a merge, the merged row) → `ForbiddenError`, and the stored row stays as it was. A user can therefore not move a record out of what they may update.
+  5. `remove` only, after the version check: a record that is not deleted points at the record through a field with `onDelete: 'block'` → `ReferencedError` (records.md §6.10). Every pointing record counts, whether or not the caller may read it, and the error names none of them.
 
   `remove` checks `delete` against the stored row only. This refines the order of records.md §6.11 and is the same order for `systemPolicy()`.
 - **4.4** Conflict replies (R23). `ConflictError.current` is the stored row as `get` returns it to this caller at that moment: without `H`. §4.3 guarantees the caller may read that row. A conflict reply may carry `fields` (records.md §6.11); they are fields the caller sent that were not in `L`, so never a hidden or read-only field.

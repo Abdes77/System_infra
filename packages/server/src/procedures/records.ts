@@ -1,7 +1,7 @@
 // `records`: each procedure is one method of the record store, which holds all enforcement
 // (permissions.md). The handlers only map the store's errors to the codes of `@erp/api-contract`.
 import { ForbiddenError, ValidationError } from '@erp/db';
-import { ConflictError, ExprError, NotFoundError } from '@erp/records';
+import { ConflictError, ExprError, NotFoundError, ReferencedError } from '@erp/records';
 import { tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
 
@@ -18,6 +18,10 @@ export async function mapped<T>(
       const { current, fields } = error;
       throw raise.CONFLICT?.({ data: fields ? { current, fields } : { current } });
     }
+    // A delete that a `block` field refuses: a conflict with the data, naming nothing of the
+    // pointing record (records.md §6.10).
+    if (error instanceof ReferencedError)
+      throw raise.CONFLICT?.({ data: { reason: 'referenced' } });
     if (error instanceof NotFoundError) throw raise.NOT_FOUND?.();
     if (error instanceof ForbiddenError) throw raise.FORBIDDEN?.();
     if (error instanceof ValidationError)

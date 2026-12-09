@@ -22,6 +22,7 @@ import {
   NotFoundError,
   type RecordRow,
   type RecordTypeDef,
+  ReferencedError,
   type RemoveInput,
   type UpdateInput,
   type Values,
@@ -49,6 +50,7 @@ import {
 } from './get.ts';
 import { callerVersion, changedSince, writeVersion } from './history.ts';
 import { maintainIndex } from './index-entries.ts';
+import { blockedBy, removeLinks, syncLinks } from './links.ts';
 import { mergePlan, needsHistory, sameValue } from './merge.ts';
 import { removeSearchIndex, syncSearchIndex } from './search.ts';
 
@@ -276,6 +278,8 @@ export async function create(
       await maintainIndex(tx, type, id);
       const changes: Changes = {};
       for (const [field, value] of Object.entries(values)) changes[field] = [null, value];
+      // The link rows of the reference values (design D7).
+      await syncLinks(tx, type, id, changes);
       const row = toRow(type, raw, allowed);
       await writeVersion(tx, {
         ...callerVersion(ctx, type, id, row.version, 'create', changes),
@@ -418,6 +422,7 @@ export async function update(
         const was = old[field] ?? null;
         if (!sameValue(was, value)) changes[field] = [was, value];
       }
+      await syncLinks(tx, type, id, changes);
       const row = step.row(raw);
       const version = {
         ...callerVersion(ctx, type, id, row.version, 'update', changes),
@@ -445,7 +450,7 @@ export async function update(
 
 /**
  * records.md §6.10: a soft delete under the version rule of `update`; the `delete` rule is checked
- * against the stored row only (permissions.md §4.3).
+ * against the stored row only (permissions.md §4.3); `ReferencedError` after the version check.
  */
 export async function remove(
   ctx: StoreContext,
@@ -477,6 +482,11 @@ export async function remove(
         ],
         [ctx.actor.userId],
       );
+      // After the version check (records.md §6.11): a live record that points at this one through
+      // a field with `onDelete: 'block'` refuses the delete, whoever may see it (design D9); the
+      // refusal rolls the write back. Then the record's own links are released.
+      if (await blockedBy(tx, ctx.schema, type, id)) throw new ReferencedError();
+      await removeLinks(tx, id);
       await removeSearchIndex(tx, type.id, id);
       // A soft-deleted record has no index entries.
       await maintainIndex(tx, type, id);
