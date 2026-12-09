@@ -2,6 +2,18 @@
 
 Newest first. Each entry is what was sent to the owner's conversation.
 
+## 9 December 2026, 06:00 UTC
+
+The security repair TSEC1 is in main: no database function that runs with its owner's rights
+can be made to run a signed-in user's code any more, and a check keeps it so. Also merged
+since the last entry: T14R (exchange rates), T15T (tax package), T08A (gate for outgoing calls),
+T04 (one app per role). The owner must revoke TEMP on the hosted databases once they exist
+(HUMAN_TODO 3.1). Running: TK4 (upgrade loses no job), T01A (closing), T02B, T03, T07A, T08C,
+T09C, T13A. If paused now, main holds the launch items of T01B and T01C, the job worker, the
+formula language, one app per role, print engine, calendar, staff roles, branches and
+departments, money and tax packages, exchange rates, the outgoing-call gate and the security
+repair; sign-in and tenancy (T01A) is not yet in.
+
 ## 8 December 2026, 22:15 UTC
 
 The five-hour usage limit stopped the tracks again from about 21:00 to 21:50 UTC (third stop
