@@ -8,3 +8,4 @@ Owner rule of 9 December 2026 (autobuild/CHAIN.md, "Fable reviews wait for the o
 | T02BS04 | Independent review (isolation tests converted to split; frozen tenancy.md and contract support.ts changed) | b09dbe9..87cb040 | open |
 | T02BS07 | Independent review (isolation: the migrator copies tenant data between tables; frozen tenancy.md §8) | 37ab4cb..0b80cdb | open |
 | T02BS08 | Independent review (isolation: revert copies one tenant back under the exclusive lock) | 6e6f2ad..53a3779 | open |
+| T02BS17 | Independent review (permissions: new staff path into one tenant data, tenants.read) | 32b7f6e..0a6e52b | open |
