@@ -8,3 +8,8 @@ that touches the code named, which repairs the cause with a test and never loose
 | 8 Dec 2026 | T14P closing | `packages/server/test/background/cron.test.ts` | failed once, then passed 3 of 3; timing-dependent | T02A (job worker), 13:25 UTC; repaired by T02A (cursor per test file) |
 | 8 Dec 2026 | T10C closing | `e2e/blocks-board.spec.ts:88` | failed once in one run, passed in every later run | the next track that touches the board block (`packages/blocks/src/blocks/board/`); none running now |
 | 8 Dec 2026 | owner's conversation, T11C merge | `pnpm kpi:k3` | K3 on main after T01B (31.5 ms) not re-read with the code now in main | T02A read it after merging main cafa3ee: list p95 30.9 ms, grouped 813.2 ms (confirmed) |
+| 8 Dec 2026 | T12A closing | `pnpm kpi:k3` | T12A read K3 list p95 542 ms on main where T02A read 30.9 ms the same hour; the reading depends on the machine or on whether the record index was filled | settled 20:40 UTC: T12A never ran K3; its 542 ms was T00's stale reading from before the index. Fresh run on main a06f002, twice: 44.7 / 42.2 ms list p95, 968 / 932 ms grouped; index used (all fields ready; 524 ms only with RECORD_INDEX=off). No bug |
+| 8 Dec 2026 | T12A closing | staff support sessions | `support.start` takes no staff lock; the tenant redeem route does not re-check the staff member (medium, in THREAT_MODEL) | T12G |
+| 8 Dec 2026 | T14R closing | `pnpm kpi:k4` (main) | jobs lost in about half the runs on main too | repair track TK4 (priority 1) |
+| 8 Dec 2026 | T14R closing | `e2e/blocks-actions.spec.ts:61` | flaky once | the next track that touches the actions block |
+| 8 Dec 2026 | T14R closing | `packages/db/test/ping.test.ts` | timeout race | TK4 if it changes the db package, else the next track that does |
