@@ -4,16 +4,7 @@
   "started_at": "2026-12-09T00:28:48Z",
   "runner": "016VpDmkZ14aaWEVWjqAAbEU",
   "lean": true,
-  "current": {
-    "id": "TK4S03",
-    "phase": "review",
-    "attempt": 2,
-    "base": "a8fa8f84d958b1a228276f4c054eef382c6edfb3",
-    "issued": false,
-    "issued_at": "2026-12-09T02:37:41Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TK4S01": {
       "status": "done",
@@ -29,8 +20,12 @@
       "rescued": true
     },
     "TK4S03": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-09T03:56:31Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TK4S04": {
       "status": "todo",
@@ -68,13 +63,5 @@
     "TK4S07"
   ],
   "watchdog": "trig_01P4nhYGeBraAsAPiemZw2KU",
-  "runner_started_at": "2026-12-09T00:28:53Z",
-  "last_failure": {
-    "id": "TK4S03",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"if git diff --quiet 100c0d98d27c831fc57cf39e3f9598953f51ea99 -- tools/rehearse/upgrade.mjs tools/rehearse/worker.ts tools/rehearse/test/jobs.test.ts && test -z \"$(git ls-files -o --exclude-standard -- tools/rehearse)\"; then :; else grep -qE '^- TK4S03: K4 counting changed:' docs/DECISIONS.md; fi && d=$(git diff --numstat 100c0d98d27c831fc57cf39e3f9598953f51ea99 -- tools/kpi/test/k4.test.ts | awk '{print $2}'); test -z \"$d\" || test \"$d\" = 0\" exited with code 1 (twice in a row). Last output:\n",
-    "log": "autobuild/logs/TK4S03.build.1.log",
-    "at": "2026-12-09T02:37:41Z"
-  }
+  "runner_started_at": "2026-12-09T00:28:53Z"
 }

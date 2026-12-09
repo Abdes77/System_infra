@@ -264,3 +264,11 @@ fails unless this table has a row for that KPI.
 | 2026-12-09 | TK4S03 | K4 | 0 failed of 5470; old session worked; jobs 1642 events, 0 lost, 0 twice; latency p50 6257 ms, p95 7477 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade; code 8ebfc345c2a7, run 3 of 5 |
 | 2026-12-09 | TK4S03 | K4 | 0 failed of 5704; old session worked; jobs 1711 events, 0 lost, 0 twice; latency p50 7853 ms, p95 10899 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade; code 8ebfc345c2a7, run 4 of 5 |
 | 2026-12-09 | TK4S03 | K4 | 0 failed of 5761; old session worked; jobs 1729 events, 0 lost, 0 twice; latency p50 8739 ms, p95 11659 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade; code 8ebfc345c2a7, run 5 of 5 |
+| 2026-12-09 | TK4S03 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 318.3 s) |
+| 2026-12-09 | TK4S03 | KJ2 | p95 1.28 s | target met; pnpm kpi:jobs (whole run 318.3 s) |
+| 2026-12-09 | TK4S03 | KJ3 | p95 1.05 s | target met; pnpm kpi:jobs (whole run 318.3 s) |
+| 2026-12-09 | TK4S03 | K4 | 0 failed of 5524; old session worked; jobs 1657 events, 0 lost, 0 twice; latency p50 6698 ms, p95 7632 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade; code b26b4b790ecc, run 1 of 5 |
+| 2026-12-09 | TK4S03 | K4 | 0 failed of 5284; old session worked; jobs 1585 events, 0 lost, 0 twice; latency p50 4359 ms, p95 6110 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade; code b26b4b790ecc, run 2 of 5 |
+| 2026-12-09 | TK4S03 | K4 | 0 failed of 5826; old session worked; jobs 1747 events, 0 lost, 0 twice; latency p50 7516 ms, p95 12471 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade; code b26b4b790ecc, run 3 of 5 |
+| 2026-12-09 | TK4S03 | K4 | 0 failed of 5525; old session worked; jobs 1657 events, 0 lost, 0 twice; latency p50 6041 ms, p95 7588 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade; code b26b4b790ecc, run 4 of 5 |
+| 2026-12-09 | TK4S03 | K4 | 0 failed of 5112; old session worked; jobs 1534 events, 0 lost, 0 twice; latency p50 2201 ms, p95 3072 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade; code b26b4b790ecc, run 5 of 5 |

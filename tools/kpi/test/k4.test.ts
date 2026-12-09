@@ -76,4 +76,33 @@ describe('K4', () => {
       k4.k4Row({ ...ok, jobs: { ...jobs, settleMs: 0 } }, k4Reading(ok), { date: 'd', step: 's' }),
     ).toContain('queue empty after 0 s');
   });
+
+  it('does not call a queue empty that still held pointers or jobs when the wait ran out', () => {
+    // The rehearsal waits at most 90 s; `left` is what was still due or queued after the wait.
+    const at = { date: '2026-12-09', step: 'TK4S03' };
+    const stuck = {
+      ...ok,
+      latencyMs: { p50: 8400, p95: 11_200 },
+      jobs: {
+        events: 1729,
+        lost: 120,
+        twice: 0,
+        settleMs: 90_412,
+        left: { pointers: 2, jobs: 60 },
+      },
+    };
+    const row = k4.k4Row(stuck, k4Reading(stuck), at);
+    expect(row).toBe(
+      '| 2026-12-09 | TK4S03 | K4 | 0 failed of 5400; old session worked; jobs 1729 events, ' +
+        '120 lost, 0 twice; latency p50 8400 ms, p95 11200 ms; queue not empty after 91 s ' +
+        '(62 left) | target missed; pnpm rehearse:upgrade |',
+    );
+    // No emptying time is named, so a check that reads `queue empty after <n> s` finds none.
+    expect(row).not.toMatch(/queue empty after/);
+    // A queue that emptied, with or without `left` in the result, keeps the row as it was.
+    const emptied = { ...ok, jobs: { ...jobs, settleMs: 2100, left: { pointers: 0, jobs: 0 } } };
+    expect(k4.k4Row(emptied, k4Reading(emptied), at)).toContain('; queue empty after 3 s |');
+    const noLeft = { ...ok, jobs: { ...jobs, settleMs: 2100 } };
+    expect(k4.k4Row(noLeft, k4Reading(noLeft), at)).toContain('; queue empty after 3 s |');
+  });
 });

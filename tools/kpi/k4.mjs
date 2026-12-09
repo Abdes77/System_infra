@@ -66,6 +66,9 @@ const shown = (n) => (typeof n === 'number' && Number.isFinite(n) ? String(Math.
  * The row `measureK4` appends to docs/KPI_LOG.md. Besides the reading it names the request
  * latency (`latencyMs`) and how long the queue took to empty after the load stopped
  * (`jobs.settleMs`, in whole seconds rounded up), so a slow run shows before it misses (TK4S03).
+ * The rehearsal waits a limited time for the queue; when that wait ran out with pointers or jobs
+ * left (`jobs.left`), `settleMs` is the length of the wait and not an emptying time, so the row
+ * says `queue not empty after <n> s (<k> left)` instead.
  */
 export function k4Row(result, reading, { date, step, note = '' }) {
   const latency = `latency p50 ${shown(result.latencyMs?.p50)} ms, p95 ${shown(result.latencyMs?.p95)} ms`;
@@ -74,10 +77,13 @@ export function k4Row(result, reading, { date, step, note = '' }) {
     typeof settleMs === 'number' && Number.isFinite(settleMs)
       ? String(Math.ceil(settleMs / 1000))
       : '?';
+  const left = (Number(result.jobs?.left?.pointers) || 0) + (Number(result.jobs?.left?.jobs) || 0);
+  const queue =
+    left > 0 ? `queue not empty after ${empty} s (${left} left)` : `queue empty after ${empty} s`;
   return (
     `| ${date} | ${step} | K4 | ${result.failed} failed of ${result.total}; old session ${result.oldSession ? 'worked' : 'failed'}; ` +
     `jobs ${result.jobs.events} events, ${result.jobs.lost} lost, ${result.jobs.twice} twice; ` +
-    `${latency}; queue empty after ${empty} s | ` +
+    `${latency}; ${queue} | ` +
     `${reading.pass ? 'target met' : 'target missed'}; pnpm rehearse:upgrade${note ? `; ${note}` : ''} |`
   );
 }
