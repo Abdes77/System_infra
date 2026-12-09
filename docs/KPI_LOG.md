@@ -398,3 +398,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-09 | S081 | K6 | navigation p95 58.5 ms; shell 291.34 kB gzip | target met; visited p95 58.5 ms, hovered p95 56.4 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-09 | T13AS10 | KI2 | p95 86.7 ms | target met; p95 86.7 ms, median 74.8 ms over 50 calls; 1000 ids over 10 types, every id confirmed (packages/server/test/device/open-timing.ts) |
 | 2026-12-09 | T13AS10 | KI1 | warm p95 384.9 ms | target met; warm p95 384.9 ms, warm median 341.2 ms, cold median 697.4 ms, warm/cold median 0.49 (at most 0.6); cold p95 737.5 ms; 15 warm and 15 cold runs, 50 rows, production build (e2e/perf/warm-start.spec.ts) |
+| 2026-12-09 | T13AS10 | KI2 | p95 103.6 ms | target met; p95 103.6 ms, median 88.1 ms over 50 calls; 1000 ids over 10 types, every id confirmed (packages/server/test/device/open-timing.ts) |
+| 2026-12-09 | T13AS10 | KI1 | warm p95 385 ms | target met; warm p95 385 ms, warm median 329.2 ms, cold median 661.7 ms, warm/cold median 0.5 (at most 0.6); cold p95 731.9 ms; 15 warm and 15 cold runs, 50 rows, production build (e2e/perf/warm-start.spec.ts) |
