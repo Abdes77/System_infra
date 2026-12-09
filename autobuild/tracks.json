@@ -24,11 +24,11 @@
    "groups": "repair: security finding of T14R's review (8 December 2026)",
    "needs": [],
    "steps_estimate": 4,
-   "state": "running",
+   "state": "ready",
    "priority": 1,
    "branch": "claude/final-build-tsec1",
    "session": "session_016VpDmjqRzVuCS5iFbCHxwp",
-   "pr": null
+   "pr": 24
   },
   {
    "id": "TK4",

@@ -18,3 +18,7 @@ that touches the code named, which repairs the cause with a test and never loose
 | 9 Dec 2026 | T08A closing | `callConnector` output | decoded basic-auth value echoed | T08E (a Done-when in its spec) |
 | 9 Dec 2026 | T08A closing | procedure error reporting (T08AS16) | the reporting gap recorded in DECISIONS | the next track that changes the request path |
 | 9 Dec 2026 | T08A closing | `pnpm kpi:k3` | 622.6 ms taken before T01B's index was in the branch; settled: not a regression | rule: a K3 reading without a ready record index is recorded as "not measured" |
+| 9 Dec 2026 | TSEC1 closing | `e2e/builder-page.spec.ts:30` | flaky once | the next track touching the builder page |
+| 9 Dec 2026 | TSEC1 closing | `e2e/blocks-board.spec.ts:68` | flaky once (board block, second board flake) | the next track touching the board block |
+| 9 Dec 2026 | TSEC1 closing | permissions `units.test.ts` | runs 28.8 s of its 30 s limit | the next track touching permissions: make it faster, never raise the limit |
+| 9 Dec 2026 | TSEC1 closing | `report.mjs` | prints "no row for suite kpi:jobs" (exit 0) | the next track touching tools/accept |
