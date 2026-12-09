@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { DbRole } from '../src/contract.ts';
 import { newId } from '../src/id.ts';
-import { withConn } from '../src/testing.ts';
+import { withConn, withTempObjects } from '../src/testing.ts';
 
 type Row = Record<string, unknown>;
 
@@ -192,10 +192,29 @@ describe('the keyed functions of the sign-in tables (F-01, part 1a)', () => {
       ),
     ];
     type Outcome = { rows: Row[]; code: string | null; message: string | null };
-    /** Runs the statements on one connection as erp_client, after the shadowing objects or not. */
+    /**
+     * Runs the statements on one connection as erp_client, after the shadowing objects or not.
+     * The database grants no TEMP to the app roles (migration 0095), so the shadowed session is a
+     * `withTempObjects` one: TEMP in its own transaction only, each statement in a savepoint, and
+     * everything rolled back at the end.
+     */
     async function asClient(shadowed: boolean, statements: string[]): Promise<Outcome[]> {
+      if (shadowed) {
+        return withTempObjects('client', 'platform', async (c) => {
+          for (const text of SHADOW) await c.query(text);
+          const out: Outcome[] = [];
+          for (const text of statements) {
+            const r = await c.attempt(text);
+            out.push(
+              r.ok
+                ? { rows: r.rows as Row[], code: null, message: null }
+                : { rows: [], code: r.code, message: r.message },
+            );
+          }
+          return out;
+        });
+      }
       return withConn('client', 'platform', async (c) => {
-        if (shadowed) for (const text of SHADOW) await c.query(text);
         const out: Outcome[] = [];
         for (const text of statements) {
           out.push(
@@ -213,7 +232,9 @@ describe('the keyed functions of the sign-in tables (F-01, part 1a)', () => {
       });
     }
 
-    it('the caller can create them, and its own cast finds them (the premise)', async () => {
+    it('the caller may not create them in the database (0095); where it may, its own cast finds them (the premise)', async () => {
+      const [refused] = await asClient(false, [SHADOW[0] as string]);
+      expect(refused?.code).toBe('42501');
       const [own] = await asClient(true, [`select 'x'::text`]);
       expect(own?.message).toBe('SHADOWED: ran as erp_client');
     });
@@ -238,15 +259,20 @@ describe('the keyed functions of the sign-in tables (F-01, part 1a)', () => {
       const code = { id: newId(), identifier: key, value: 'v', expires_at: at(HOUR) };
       const lit = (v: unknown): string => `'${String(v).replace(/'/g, "''")}'`;
       const json = (v: unknown): string => `${lit(JSON.stringify(v))}::pg_catalog.jsonb`;
-      const [byEmail, inserted, updated, refused, listed, hit, deleted] = await asClient(true, [
-        `select * from platform_api.auth_user_by_email(${lit(a.email)})`,
-        `select * from platform_api.auth_verification_insert(${json(code)})`,
-        `select * from platform_api.auth_verification_update(${lit(code.id)}, ${json({ value: 'w' })})`,
-        `select * from platform_api.auth_user_update(${lit(a.id)}, ${json({ email: 'x@example.test' })})`,
-        `select * from platform_api.auth_verification_by_identifier(${lit(key)}, 200, 0)`,
-        `select * from platform_api.auth_counter_hit(${lit(key)}, 60)`,
-        `select * from platform_api.auth_verification_delete(array[${lit(code.id)}]::pg_catalog._uuid)`,
-      ]);
+      const [byEmail, inserted, updated, refused, listed, hit, deleted, counter] = await asClient(
+        true,
+        [
+          `select * from platform_api.auth_user_by_email(${lit(a.email)})`,
+          `select * from platform_api.auth_verification_insert(${json(code)})`,
+          `select * from platform_api.auth_verification_update(${lit(code.id)}, ${json({ value: 'w' })})`,
+          `select * from platform_api.auth_user_update(${lit(a.id)}, ${json({ email: 'x@example.test' })})`,
+          `select * from platform_api.auth_verification_by_identifier(${lit(key)}, 200, 0)`,
+          `select * from platform_api.auth_counter_hit(${lit(key)}, 60)`,
+          `select * from platform_api.auth_verification_delete(array[${lit(code.id)}]::pg_catalog._uuid)`,
+          // The counter row, read in the same session (its transaction is rolled back at the end).
+          `select * from platform_api.auth_verification_by_identifier(${lit(`rate-limit:${key}`)}, 200, 0)`,
+        ],
+      );
       const row = (o: Outcome | undefined, name: string): Row => (o?.rows[0]?.[name] ?? {}) as Row;
       expect(row(byEmail, 'auth_user_by_email').id, byEmail?.message ?? '').toBe(a.id);
       expect(row(inserted, 'auth_verification_insert').id, inserted?.message ?? '').toBe(code.id);
@@ -258,10 +284,11 @@ describe('the keyed functions of the sign-in tables (F-01, part 1a)', () => {
       expect(hit?.rows[0]?.count, hit?.message ?? '').toBe(1);
       expect(row(deleted, 'auth_verification_delete').id, deleted?.message ?? '').toBe(code.id);
       expect(
-        await sql('select id::text from auth.verification where identifier = $1', [
-          `rate-limit:${key}`,
-        ]),
-      ).toEqual([{ id: keyUuid(`rate-limit:${key}`) }]);
+        counter?.rows.map(
+          (r) => (r.auth_verification_by_identifier as Row | undefined)?.id ?? r.id,
+        ),
+        counter?.message ?? '',
+      ).toEqual([keyUuid(`rate-limit:${key}`)]);
     });
   });
 

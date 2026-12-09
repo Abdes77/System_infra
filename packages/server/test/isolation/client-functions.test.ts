@@ -10,7 +10,7 @@
 import './faults.ts';
 import { createHash, randomBytes } from 'node:crypto';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { withConn, withTempObjects } from '@erp/db/testing';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { testApp } from '../../src/testing.ts';
 import type { PlatformArg } from '../isolation-inputs/types.ts';
@@ -180,6 +180,24 @@ async function rolledBack<T>(fn: (q: Query) => Promise<T>, setup: string[] = [])
   });
 }
 
+/**
+ * As `rolledBack`, in a `withTempObjects` session of erp_client: the database no longer grants
+ * TEMP to the app roles (migration 0095, finding F-18), so the session that plants the caller's
+ * temporary objects gets it in its own transaction only, which is rolled back at the end.
+ */
+async function rolledBackWithTemp<T>(fn: (q: Query) => Promise<T>, setup: string[]): Promise<T> {
+  return withTempObjects('client', 'platform', async (c) => {
+    for (const text of setup) await c.query(text);
+    const q: Query = async (text, params = []) => {
+      const out = await c.attempt(text, params);
+      return out.ok
+        ? { rows: out.rows as Row[], code: null, message: null }
+        : { rows: [], code: out.code, message: out.message };
+    };
+    return fn(q);
+  });
+}
+
 /** `platform_api.<name>(…)` with parameters cast to the built-in types of pg_catalog. */
 const callText = (name: string, types: string[]): string =>
   `select * from platform_api.${name}(${types.map((t, i) => `$${i + 1}::pg_catalog.${t}`).join(', ')})`;
@@ -337,8 +355,11 @@ describe('the client role’s function surface (CF-1)', () => {
       date: 'date',
     };
 
-    it('CF-1: the caller can create them, and its own casts find them (the premise)', async () => {
-      const [typed] = await rolledBack(
+    it('CF-1: erp_client may not create them in the database (0095), and where it may, its own casts find them (the premise)', async () => {
+      // The second lock (0095): without a grant of TEMP the first of them is refused.
+      const refused = await rolledBack(async (q) => [await q(shadow[0] as string)]);
+      expect(refused[0]?.code).toBe('42501');
+      const [typed] = await rolledBackWithTemp(
         async (q) => [
           await q(
             `select n.nspname::text as t from pg_catalog.pg_type t
@@ -364,14 +385,13 @@ describe('the client role’s function surface (CF-1)', () => {
           params: entry.args.map((a) => encode(a, a.value(w.a.ids))),
         };
       });
-      const run = (setup: string[]) =>
-        rolledBack(async (q) => {
-          const out: Outcome[] = [];
-          for (const call of calls) out.push(await q(call.text, call.params));
-          return out;
-        }, setup);
-      const plain = await run([]);
-      const shadowed = await run(shadow);
+      const all = async (q: Query) => {
+        const out: Outcome[] = [];
+        for (const call of calls) out.push(await q(call.text, call.params));
+        return out;
+      };
+      const plain = await rolledBack(all);
+      const shadowed = await rolledBackWithTemp(all, shadow);
       const ranAsOwner = shadowed
         .map((o, i) => ({ name: calls[i]?.name, message: o.message }))
         .filter((o) => /SHADOWED/.test(String(o.message)));
@@ -386,12 +406,12 @@ describe('the client role’s function surface (CF-1)', () => {
 
   it('CF-1: no rule of a function weakens under the caller’s standard_conforming_strings (migration 0124)', async () => {
     // PL/pgSQL reads the strings of a body when it runs, with the caller's setting: a backslash
-    // in a pattern is then an escape. The one body that still holds one, `usage_add`, only
-    // refuses under the other setting (checked below); a new one must be looked at here.
+    // in a pattern is then an escape. Since 0090 (track TSEC1) no body the client may run holds
+    // one (`usage_add` writes `[[:digit:]]`); a new one must be looked at here.
     const withBackslash = catalog
       .filter((f) => f.schema === 'platform_api' && f.client && f.body.includes('\\'))
       .map((f) => f.name);
-    expect(withBackslash).toEqual(['usage_add']);
+    expect(withBackslash).toEqual([]);
     const hostname = `cf-${newId().slice(-12)}.example.test`;
     const day = [{ tenantId: w.a.ids.tenantId, day: '2026-12-08', metric: 'cf.probe', value: 1 }];
     await rolledBack(async (q) => {
@@ -412,10 +432,8 @@ describe('the client role’s function surface (CF-1)', () => {
         [w.a.ids.tenantId, hostname],
       );
       expect([taken?.hostname, taken?.status]).toEqual([hostname, 'pending']);
-      // `usage_add` refuses a valid day under the setting: it never admits more.
-      expect(await refusalOf(q, 'usage_add', ['jsonb'], [JSON.stringify(day)])).toBe(
-        'INVALID_BATCH',
-      );
+      // `usage_add` takes a valid day under the setting as well: its rule no longer depends on it.
+      expect((await q(callText('usage_add', ['jsonb']), [JSON.stringify(day)])).code).toBeNull();
     });
     // The same day is taken under the default setting.
     await rolledBack(async (q) => {

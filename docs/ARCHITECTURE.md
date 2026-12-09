@@ -1675,7 +1675,9 @@ projects. Section 20.9 describes the drain; `docs/THREAT_MODEL.md` has the row.
   `0107_launch_auth_functions_org`, `0108_launch_auth_functions_keys` and
   `0120_launch_auth_functions_search_path`; the repair migrations of the harden pass
   `0121_launch_platform_api_search_path`, `0122_launch_session_handoff_link`,
-  `0123_launch_handoff_session_once` and `0124_launch_domain_request_hostname`; tenant
+  `0123_launch_handoff_session_once` and `0124_launch_domain_request_hostname`; after merging
+  track TSEC1, `0126_launch_definer_types` (type names of T01A's definer functions qualified,
+  and T01A's versions kept on a database that got TSEC1's `0090` after them); tenant
   `0110_launch_staff_access`; and the online step `0100_launch_tenant_domain_hosts` (needs
   `APP_DOMAIN` and `TENANT_DOMAIN` in the shell; `tools/domains/backfill.ts`). `0105` stops with
   `RESERVED_SUBDOMAIN_IN_USE` while a tenant holds a newly reserved name. CI runs no online step:
