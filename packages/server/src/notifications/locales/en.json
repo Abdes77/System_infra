@@ -2,5 +2,7 @@
   "system.test.title": "This is a test notification",
   "system.test.title.noRecord": "This is a test notification",
   "system.test.body": "Notifications reach you in the inbox, by email and on your devices, as you chose in your settings.",
-  "system.test.label": "Test notification"
+  "system.test.label": "Test notification",
+  "unknown.title": "You have a notification",
+  "actor.unknown": "Someone"
 }

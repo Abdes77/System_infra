@@ -1027,7 +1027,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 
 | Group | Procedures |
 | --- | --- |
-| `me` (lock-exempt) | `get` (user, tenant, roles, grants, features, `permissionsVersion`, `configVersion`, `billingAlert`, `locked`, `support`) |
+| `me` (lock-exempt) | `get` (user, tenant, roles, grants, features, `permissionsVersion`, `configVersion`, `billingAlert`, `locked`, `support`, `inbox`) |
 | `tenants` (scope `app`) | `mine`, `handoff` (`mine` lists `id`, `name`, `subdomain` and `host` of each active workspace of the user) |
 | `signup` (scope `app`) | `start`, `status` |
 | `branding` (scope `public`) | `get` (`name`, `logoUrl`; the colours come from `GET /api/branding/colors`, §4) |
@@ -1042,6 +1042,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `org` (feature `org.units`, grant `manageMembers`) | `unitSave`, `membershipGet`, `membershipSet`, `groupSave`, `groupMembersSet` |
 | `builder` (feature `builder`, grant `customize`) | `draftGet`, `draftApply`, `draftDiscard`, `publish`, `versions`, `rollback` |
 | `people` | `list` (any member; `id` and `name` of the tenant's members only, never an email or a role; `query`, `ids` or the plain list, cached 30 s per tenant) |
+| `notifications` (feature `notifications.inbox`) | `list`, `markRead`, `archive`, `test` (the caller's own rows only; titles built for the reader under the reader's permissions; `list` newest first with an opaque cursor and `unread` up to 100) |
 | `billing` (lock-exempt) | `status`, `portal` |
 
 The contract is `packages/api-contract` (`contract`, `contractToJson`); every other procedure

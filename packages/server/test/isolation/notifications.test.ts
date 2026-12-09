@@ -1,14 +1,22 @@
-// K1, notifications (docs/design/part-07.md 5, T07A). Case 3: `people.list` is open to every
+// K1, notifications (docs/design/part-07.md 5, T07A). Cases 1, 2, 6 and 7 (T07AS05): the inbox
+// procedures answer and change only the caller's own rows of the request's tenant, and the text of
+// a notification is built for its reader, so a record the reader may not read, or whose label is
+// hidden for the reader, puts no label in the title. Case 3: `people.list` is open to every
 // member, so it must name the members of the request's tenant only: ids of users of A alone,
 // sent on B's host, find nothing; a search on A's host for B's owner's name finds nothing; and no
 // answer holds an email address. Each case has a control that shows the same call works in the
 // tenant the users belong to, and B is unchanged after each.
 import './faults.ts';
+import { applyDraftOps, getDraft, listVersions, publish } from '@erp/config/server';
+import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { setUserRoles } from '@erp/permissions/server';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { defineNotificationKind } from '../../src/notifications/kinds.ts';
+import { commitNotify } from '../../src/notifications/notify.ts';
 import { clearPeopleCache } from '../../src/notifications/people.ts';
-import { testApp } from '../../src/testing.ts';
-import { type Answer, callAs } from './api.ts';
+import { signInAs, type TestSession, testApp } from '../../src/testing.ts';
+import { type Answer, callAs, REFUSED } from './api.ts';
 import { changed, createWorld, fingerprint, leaksOf, type World } from './world.ts';
 
 vi.mock('../../src/middleware/session.ts', async (importOriginal) =>
@@ -103,5 +111,232 @@ describe('people across tenants', () => {
     });
     expectNoEmail(res);
     await expectBUnchanged();
+  });
+});
+
+// ---------- T07AS05: the inbox procedures ----------
+
+/** A kind whose title names the record, with a link of its own (part 8's notify step). */
+const ABOUT_RECORD = defineNotificationKind({
+  key: 'k1test.about_record',
+  feature: 'notifications.inbox',
+  defaults: { inbox: true, email: 'off', push: false },
+  titleKey: 'system.test.title',
+  authorText: true,
+  link: (n) => `/k1test/${n.id}`,
+});
+const seedActor = { userId: null, staffId: null, requestId: 'k1-notifications' };
+
+interface Item {
+  id: string;
+  title: string;
+  body: string | null;
+  typeId: string | null;
+  recordId: string | null;
+  link: string | null;
+}
+interface Page {
+  items: Item[];
+  nextCursor: string | null;
+  unread: number;
+}
+const itemsOf = (answer: Answer) => (answer.data as Page).items;
+
+/** A notification of `ABOUT_RECORD` about A's record, for `userId` of A. */
+async function aboutARecord(userId: string): Promise<string> {
+  const made = await commitNotify(w.a.db, seedActor, {
+    kind: ABOUT_RECORD.key,
+    userIds: [userId],
+    actorUserId: null,
+    typeId: w.a.ids.sharedTypeId,
+    recordId: w.a.ids.recordId,
+    text: { title: { en: '{record} changed' } },
+  });
+  expect(made.created).toBe(1);
+  return made.ids[0] as string;
+}
+
+/** A's notification row as stored. */
+const rowOfA = async (id: string) => {
+  const rows = await withConn('migrator', 'tenant', async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [w.a.ids.tenantId]);
+    const found = await c.query(
+      'select user_id::text as user_id, read_at, archived_at from tenant.notifications where id = $1::uuid',
+      [id],
+    );
+    await c.query('commit');
+    return found;
+  });
+  return rows[0];
+};
+
+describe('the inbox across tenants and users', () => {
+  /** A's member (A2), whose roles hide the label field of the shared type. */
+  let member: TestSession;
+  /** A's spare user, whose roles read nothing of the shared type. */
+  let spare: TestSession;
+
+  beforeAll(async () => {
+    // A role of A that reads the shared type with its label field hidden.
+    const hiddenLabel = newId();
+    const draft = await getDraft(w.a.db);
+    const view = await applyDraftOps(w.a.db, seedActor, {
+      expectedRev: draft?.rev ?? 0,
+      ops: [
+        {
+          op: 'add',
+          object: {
+            id: hiddenLabel,
+            kind: 'role',
+            key: 'x_hidden_label',
+            body: {
+              name: { en: 'Hidden label' },
+              grants: {},
+              rules: {
+                [w.a.ids.sharedTypeId]: {
+                  read: { allow: true },
+                  fields: { [w.a.ids.nameFieldId]: 'hidden' },
+                },
+              },
+            },
+          },
+        },
+      ],
+    });
+    const versions = await listVersions(w.a.db);
+    await publish(w.a.db, seedActor, {
+      baseVersion: Math.max(...versions.map((v) => v.version)),
+      expectedRev: view.rev,
+    });
+    await setUserRoles(w.a.db, seedActor, w.a.ids.memberId, [hiddenLabel]);
+    // A's own role reads nothing.
+    await setUserRoles(w.a.db, seedActor, w.a.ids.spareId, [w.a.ids.roleId]);
+    member = await signInAs(`member.${w.a.sentinel}@example.test`, w.a.ids.host);
+    spare = await signInAs(`spare.${w.a.sentinel}@example.test`, w.a.ids.host);
+  }, 120_000);
+
+  it("T07A attack 1: a member of B calls every notifications procedure with A's ids, and on A's host: nothing of A is returned or changed", async () => {
+    const aBefore = await fingerprint(w.a);
+    const aId = w.a.ids.notificationId;
+    const onB = [
+      ['notifications.list', {}],
+      ['notifications.list', { filter: 'unread' }],
+      ['notifications.markRead', { ids: [aId], read: true }],
+      ['notifications.markRead', { ids: [aId], read: false }],
+      ['notifications.archive', { ids: [aId] }],
+      ['notifications.test', undefined],
+    ] as const;
+    for (const [path, input] of onB) {
+      const res = await callAs(app, asB(), path, input);
+      expect(res.status, `${path}: ${JSON.stringify(res.data)}`).toBe(200);
+      expect(leaksOf(res.data, w.a, [aId]), path).toEqual([]);
+      if (path === 'notifications.markRead' || path === 'notifications.archive') {
+        expect(res.data, path).toEqual({ changed: 0 });
+      }
+    }
+    // B's own list holds B's notification and nothing of A.
+    const bList = await callAs(app, asB(), 'notifications.list', { limit: 50 });
+    const bIds = itemsOf(bList).map((i) => i.id);
+    expect(bIds).toContain(w.b.ids.notificationId);
+    expect(bIds).not.toContain(aId);
+    // B's session on A's host: refused, nothing of A.
+    const bOnA = { host: w.a.ids.host, cookie: w.b.owner.cookie };
+    for (const [path, input] of onB) {
+      const res = await callAs(app, bOnA, path, input);
+      expect(REFUSED, `${path} on A's host: ${res.status}`).toContain(res.status);
+      expect(leaksOf(res.data, w.a, [aId]), path).toEqual([]);
+    }
+    expect(changed(aBefore, await fingerprint(w.a)), 'what of tenant A changed').toEqual([]);
+    expect(await rowOfA(aId)).toMatchObject({ read_at: null, archived_at: null });
+    // Control: A's owner sees A's notification, with A's record label.
+    const control = await callAs(app, asA(), 'notifications.list', { limit: 50 });
+    const own = itemsOf(control).find((i) => i.id === aId);
+    expect(own).toMatchObject({ typeId: w.a.ids.sharedTypeId, recordId: w.a.ids.recordId });
+    expect(leaksOf(control.data, w.b)).toEqual([]);
+  });
+
+  it("T07A attack 2: user A2 marks and archives A1's notifications: changed 0, A1's rows unchanged, A2's list never holds them", async () => {
+    const a1 = w.a.ids.notificationId;
+    const asA2 = { host: w.a.ids.host, cookie: member.cookie };
+    for (const [path, input] of [
+      ['notifications.markRead', { ids: [a1], read: true }],
+      ['notifications.markRead', { ids: [a1], read: false }],
+      ['notifications.archive', { ids: [a1] }],
+    ] as const) {
+      const res = await callAs(app, asA2, path, input);
+      expect(res.status, `${path}: ${JSON.stringify(res.data)}`).toBe(200);
+      expect(res.data, path).toEqual({ changed: 0 });
+    }
+    // `all` of A2 changes only A2's rows.
+    const all = await callAs(app, asA2, 'notifications.markRead', { all: true, read: true });
+    expect(all.status).toBe(200);
+    const row = await rowOfA(a1);
+    expect(row).toMatchObject({ user_id: w.a.ids.ownerId, read_at: null, archived_at: null });
+    for (const filter of ['all', 'unread'] as const) {
+      const list = await callAs(app, asA2, 'notifications.list', { filter, limit: 50 });
+      expect(list.status).toBe(200);
+      expect(itemsOf(list).map((i) => i.id)).not.toContain(a1);
+      expect(JSON.stringify(list.data)).not.toContain(a1);
+    }
+    // Control: A1 (the owner) still has it, unread.
+    const control = await callAs(app, asA(), 'notifications.list', { filter: 'unread', limit: 50 });
+    expect(itemsOf(control).map((i) => i.id)).toContain(a1);
+  });
+
+  it('T07A attack 6: a notification about a record the reader may not read has no label in the title and null typeId, recordId and link', async () => {
+    const id = await aboutARecord(w.a.ids.spareId);
+    const res = await callAs(
+      app,
+      { host: w.a.ids.host, cookie: spare.cookie },
+      'notifications.list',
+      {
+        limit: 50,
+      },
+    );
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    const item = itemsOf(res).find((i) => i.id === id);
+    expect(item).toMatchObject({
+      title: 'This is a test notification',
+      typeId: null,
+      recordId: null,
+      link: null,
+    });
+    const text = JSON.stringify(res.data);
+    expect(text).not.toContain(`${w.a.sentinel} record`);
+    expect(text).not.toContain(w.a.ids.recordId);
+    // Control: the owner, who may read it, gets the label, the ids and the link.
+    const ownerId = await aboutARecord(w.a.ids.ownerId);
+    const control = await callAs(app, asA(), 'notifications.list', { limit: 50 });
+    expect(itemsOf(control).find((i) => i.id === ownerId)).toEqual(
+      expect.objectContaining({
+        title: `${w.a.sentinel} record changed`,
+        typeId: w.a.ids.sharedTypeId,
+        recordId: w.a.ids.recordId,
+        link: `/k1test/${ownerId}`,
+      }),
+    );
+  });
+
+  it("T07A attack 7: a notification whose record's label field is hidden for the reader has no label; the ids stay, the record being readable", async () => {
+    const id = await aboutARecord(w.a.ids.memberId);
+    const asA2 = { host: w.a.ids.host, cookie: member.cookie };
+    // The member reads the record, without its name.
+    const got = await callAs(app, asA2, 'records.get', {
+      typeId: w.a.ids.sharedTypeId,
+      id: w.a.ids.recordId,
+    });
+    expect(got.status, JSON.stringify(got.data)).toBe(200);
+    expect(JSON.stringify(got.data)).not.toContain(`${w.a.sentinel} record`);
+    const res = await callAs(app, asA2, 'notifications.list', { limit: 50 });
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    const item = itemsOf(res).find((i) => i.id === id);
+    expect(item).toMatchObject({
+      title: 'This is a test notification',
+      typeId: w.a.ids.sharedTypeId,
+      recordId: w.a.ids.recordId,
+      link: `/k1test/${id}`,
+    });
+    expect(JSON.stringify(res.data)).not.toContain(`${w.a.sentinel} record`);
   });
 });

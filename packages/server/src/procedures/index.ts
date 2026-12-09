@@ -8,6 +8,7 @@ import { csvProcedures } from './csv.ts';
 import { domains } from './domains.ts';
 import { me } from './me.ts';
 import { members } from './members.ts';
+import { notifications } from './notifications.ts';
 import { org } from './org.ts';
 import { people } from './people.ts';
 import { records } from './records.ts';
@@ -28,6 +29,7 @@ export const procedures = {
   members,
   org,
   people,
+  notifications,
   signup,
   tenants,
 };

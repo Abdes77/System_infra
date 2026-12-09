@@ -58,6 +58,8 @@ export interface TenantIds {
   groupId: string;
   /** Read again before every call: the `version` of `groupId`. */
   groupVersion: number;
+  /** A `system.test` notification of the owner about `recordId` (its label carries the sentinel). */
+  notificationId: string;
 }
 export type IdKind = keyof TenantIds;
 

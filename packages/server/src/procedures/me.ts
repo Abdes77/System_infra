@@ -4,6 +4,7 @@ import { daysLeft, lockAtOf } from '../billing/index.ts';
 import { permissionsVersion } from '../context.ts';
 import { tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
+import { inboxOf } from './notifications.ts';
 
 /** Tenants whose first opening this process has already recorded (`funnel_track` records it once). */
 const opened = new Set<string>();
@@ -23,7 +24,7 @@ const iso = (d: Date): string => d.toISOString();
 
 export const me = {
   get: impl.me.get.handler(async ({ context }) => {
-    const { tenant, user, session, runtime, features, config, configVersion } =
+    const { tenant, user, session, runtime, features, config, configVersion, db } =
       tenantContext(context);
     await trackFirstOpen(tenant.id);
     let billingAlert: { pastDueSince: string; lockAt: string | null; daysLeft: number } | null =
@@ -49,6 +50,8 @@ export const me = {
       support: session.supportStaffId
         ? { staffId: session.supportStaffId, expiresAt: iso(session.expiresAt) }
         : null,
+      // Only with the feature: tenants without it answer as before (2.9).
+      ...(features.includes('notifications.inbox') ? { inbox: await inboxOf(db, user.id) } : {}),
     };
   }),
 };

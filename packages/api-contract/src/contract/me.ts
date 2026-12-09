@@ -27,6 +27,8 @@ export const meSchema = z.object({
   locked: z.boolean(),
   /** Set when the session is a support sign-in by staff. */
   support: z.object({ staffId: z.string(), expiresAt: z.string() }).nullable(),
+  /** With the feature `notifications.inbox`: the caller's unread notifications, counted up to 100. */
+  inbox: z.object({ unread: z.number().int() }).optional(),
 });
 
 export const me = {

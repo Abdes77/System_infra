@@ -1,7 +1,8 @@
 // The world of the isolation suite: two tenants, A (the attacker's) and B (the target), built
 // the way the product builds them. Both share one record type with its fields and one role (same
 // ids, as two tenants on one template have) and each has a record type, a field, a page, a role,
-// records, an invitation, a subscription, a signup, a logo, an org unit and a group of its own.
+// records, an invitation, a subscription, a signup, a logo, an org unit, a group and a
+// notification of its own.
 // Every name, value and address of B carries B's subdomain, so any answer that holds B's data
 // shows it.
 import { FEATURE_KEYS } from '@erp/config';
@@ -18,6 +19,7 @@ import {
   setUserRoles,
 } from '@erp/permissions/server';
 import { storeFile } from '../../src/adapters/files.ts';
+import { commitNotify } from '../../src/notifications/notify.ts';
 import { seedTenant, signInAs, type TestApp, type TestSession } from '../../src/testing.ts';
 import type { TenantIds } from '../isolation-inputs/types.ts';
 
@@ -318,6 +320,19 @@ async function buildTenant(
     groupIds: [group.id],
   });
 
+  // A notification of the owner about the tenant's own record, whose label carries the sentinel.
+  const notified = await commitNotify(db, actor, {
+    kind: 'system.test',
+    userIds: [user(ownerEmail)],
+    actorUserId: null,
+    typeId: shared.sharedTypeId,
+    recordId,
+  });
+  const [notificationId] = notified.ids;
+  if (notified.created !== 1 || !notificationId) {
+    throw new Error('world: commitNotify created no notification for the owner');
+  }
+
   const versions = await listVersions(db);
   const ids: TenantIds = {
     tenantId: seeded.tenantId,
@@ -347,6 +362,7 @@ async function buildTenant(
     orgUnitVersion: unit.version,
     groupId: group.id,
     groupVersion: group.version,
+    notificationId,
   };
   const tenant: Tenant = {
     ids,
@@ -374,6 +390,7 @@ async function buildTenant(
       draftType.id,
       ids.orgUnitId,
       ids.groupId,
+      ids.notificationId,
     ],
     draftTypeId: draftType.id,
   };
