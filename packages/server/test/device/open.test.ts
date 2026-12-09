@@ -704,6 +704,9 @@ describe('the attack cases of design 5.2 (T13A)', () => {
     // A preview request, whether the header is honoured (admin) or not (viewer).
     memory(await opened(a.members.admin.session, a.host, undefined, { [PREVIEW_HEADER]: '1' }));
     memory(await opened(a.members.viewer.session, a.host, undefined, { [PREVIEW_HEADER]: '1' }));
+    // A preview with live actions (main's second value of the header, configuration.md §8.3).
+    memory(await opened(a.members.admin.session, a.host, undefined, { [PREVIEW_HEADER]: 'live' }));
+    memory(await opened(a.members.viewer.session, a.host, undefined, { [PREVIEW_HEADER]: 'live' }));
     // A tenant without the feature: not found.
     const missing = await open(plain.members.admin.session, plain.host, {
       storeId: null,

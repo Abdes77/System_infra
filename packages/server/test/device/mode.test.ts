@@ -3,7 +3,7 @@
 // `device`. The setting is read through the tenant database (`getTenantDb`).
 import { commitChange } from '@erp/db';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { PREVIEW_HEADER } from '../../src/context.ts';
+import { PREVIEW_HEADER, PREVIEW_ROLES_HEADER } from '../../src/context.ts';
 import { deviceMode, readDeviceSetting } from '../../src/device/mode.ts';
 import type { TenantContext } from '../../src/middleware/context.ts';
 import { crmWorkspace, type Workspace } from '../procedures/support.ts';
@@ -56,6 +56,18 @@ describe('deviceMode', () => {
   it('is memory for a request with the preview header, honoured or not', async () => {
     expect(await deviceMode(ctxOf(plain, { headers: { [PREVIEW_HEADER]: '1' } }))).toBe('memory');
     expect(await deviceMode(ctxOf(plain, { headers: { [PREVIEW_HEADER]: '0' } }))).toBe('device');
+  });
+
+  it('is memory for a preview with live actions, and for a preview as roles', async () => {
+    // Main's second preview value (configuration.md §8.3, merged after T13A): still a preview.
+    expect(await deviceMode(ctxOf(plain, { headers: { [PREVIEW_HEADER]: 'live' } }))).toBe(
+      'memory',
+    );
+    const asRoles = {
+      [PREVIEW_HEADER]: '1',
+      [PREVIEW_ROLES_HEADER]: '0190f300-0000-7000-8000-00000000bbbb',
+    };
+    expect(await deviceMode(ctxOf(plain, { headers: asRoles }))).toBe('memory');
   });
 
   it('is memory for a tenant whose setting is memory', async () => {
