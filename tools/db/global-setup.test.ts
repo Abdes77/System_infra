@@ -72,7 +72,7 @@ describe('pruneFakeInbox', () => {
 
     expect((await readdir(dir)).filter((n) => n.endsWith('.json'))).toHaveLength(1);
     expect(await readdir(join(dir, '.keys'))).toHaveLength(1);
-    expect(await emailProvider().send(message('key-new'))).toEqual(first);
+    expect(await emailProvider().send(message('key-new'))).toEqual({ ...first, repeated: true });
     expect((await readdir(dir)).filter((n) => n.endsWith('.json'))).toHaveLength(1);
   });
 

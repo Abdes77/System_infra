@@ -24,7 +24,7 @@ import {
   type ProviderDomainRecord,
 } from '../adapters/email-provider.ts';
 import { scrubError } from '../adapters/scrub.ts';
-import { appDomain } from '../domain.ts';
+import { appDomain, tenantDomain } from '../domain.ts';
 import { checkDmarc, type DmarcVerdict, type TxtResolver } from './dmarc.ts';
 import { emailLimit } from './limits.ts';
 
@@ -100,11 +100,15 @@ export const validEmailDomain = (domain: string): boolean =>
   domain.length > 0 && domain.length <= MAX_DOMAIN && DOMAIN.test(domain);
 
 /**
- * The platform's own domains, which no workspace may send from: `APP_DOMAIN` without port, and
- * `FALLBACK_EMAIL_DOMAIN` when set; each in lower case without a final dot.
+ * The platform's own domains, which no workspace may send from (design part 9, the row of
+ * `email_domain_add`): `APP_DOMAIN`, `TENANT_DOMAIN` (the workspaces' `<name>.<TENANT_DOMAIN>`,
+ * track T01A) and `FALLBACK_EMAIL_DOMAIN` when set; each in lower case without a port or a final
+ * dot. (The design's `FILES_DOMAIN` is no setting of the product yet.)
  */
 export function reservedEmailDomains(): string[] {
-  const names = [appDomain(), process.env.FALLBACK_EMAIL_DOMAIN ?? ''].map(normaliseEmailDomain);
+  const names = [appDomain(), tenantDomain(), process.env.FALLBACK_EMAIL_DOMAIN ?? ''].map(
+    normaliseEmailDomain,
+  );
   return [...new Set(names.filter((n) => n !== ''))];
 }
 

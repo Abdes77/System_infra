@@ -431,6 +431,27 @@ describe('the reserved names in any spelling of the environment (T09CS13)', () =
   });
 });
 
+describe('the domains T01A added to the platform (merge review of T09C)', () => {
+  it('refuses TENANT_DOMAIN, with capitals and a port, and what lies under it', async () => {
+    const saved = process.env.TENANT_DOMAIN;
+    try {
+      process.env.TENANT_DOMAIN = ` Ws-${RUN}.TEST:3000 `;
+      for (const name of [
+        `ws-${RUN}.test`,
+        `globex.ws-${RUN}.test`,
+        `MAIL.GLOBEX.WS-${RUN}.TEST.`,
+      ]) {
+        expect(isReservedEmailDomain(name), name).toBe(true);
+        expect(await refusal(() => addEmailDomain(a, actor, name)), name).toBe('reserved_domain');
+      }
+      expect(isReservedEmailDomain(`notws-${RUN}.test`)).toBe(false);
+    } finally {
+      if (saved === undefined) delete process.env.TENANT_DOMAIN;
+      else process.env.TENANT_DOMAIN = saved;
+    }
+  });
+});
+
 describe('remove', () => {
   it("deletes the domain's senders with it, audits, and removes it at the provider", async () => {
     const name = fresh();

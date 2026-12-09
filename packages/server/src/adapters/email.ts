@@ -107,8 +107,11 @@ export async function sendEmail(
   if (message.tenant) {
     return sendTenantMail(message, options.usage ? { usage: options.usage } : {});
   }
-  const providerId = await deliver(message);
-  if (message.tenantId) await countSent(message.tenantId, options.usage ?? defaultUsageWriter);
+  const { providerId, repeated } = await deliver(message);
+  // A repeat of a key the provider already sent sends nothing and counts nothing.
+  if (message.tenantId && !repeated) {
+    await countSent(message.tenantId, options.usage ?? defaultUsageWriter);
+  }
   return { status: 'sent', messageId: null, providerId };
 }
 
@@ -122,10 +125,12 @@ export async function countSent(tenantId: string, write: UsageWriter): Promise<v
   }
 }
 
-/** Sends from EMAIL_FROM with no tags; the provider's id of the message. */
-async function deliver(message: EmailMessage): Promise<string | null> {
+/** Sends from EMAIL_FROM with no tags; the provider's id, and whether it was a repeat of the key. */
+async function deliver(
+  message: EmailMessage,
+): Promise<{ providerId: string | null; repeated: boolean }> {
   try {
-    const { providerId } = await emailProvider().send({
+    const { providerId, repeated } = await emailProvider().send({
       from: process.env.EMAIL_FROM || DEFAULT_FROM,
       to: message.to,
       ...(message.replyTo ? { replyTo: message.replyTo } : {}),
@@ -137,7 +142,7 @@ async function deliver(message: EmailMessage): Promise<string | null> {
       idempotencyKey: message.idempotencyKey || newId(),
       tags: {},
     });
-    return providerId;
+    return { providerId, repeated: repeated === true };
   } catch (error) {
     throw sendError(error);
   }

@@ -65,6 +65,19 @@ describe('emails_sent', () => {
     expect(await sentOf(t.tenantId, day)).toBe(before + 2);
   });
 
+  it('a repeat of an idempotency key the fake inbox already sent counts nothing', async () => {
+    const usage = vi.fn(async (_batch: UsageItem[]) => {});
+    const to = `${newId()}@example.test`;
+    const keyed = { ...message(to), tenantId: t.tenantId, idempotencyKey: `usage:${to}` };
+    await sendEmail(keyed, { usage });
+    await sendEmail(keyed, { usage });
+    expect(await readFakeInbox(to)).toHaveLength(1);
+    expect(usage).toHaveBeenCalledTimes(1);
+    await sendEmail({ ...keyed, idempotencyKey: `usage2:${to}` }, { usage });
+    expect(await readFakeInbox(to)).toHaveLength(2);
+    expect(usage).toHaveBeenCalledTimes(2);
+  });
+
   it('a message without a tenantId writes nothing', async () => {
     const usage = vi.fn(async (_batch: UsageItem[]) => {});
     const to = `${newId()}@example.test`;

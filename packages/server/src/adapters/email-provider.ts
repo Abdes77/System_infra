@@ -44,8 +44,12 @@ export type ProviderEventStatus = 'sent' | 'delayed' | 'delivered' | 'bounced' |
 
 export interface EmailProvider {
   name: 'resend' | 'fake';
-  /** `providerId` is null when the provider answered without an id. */
-  send(m: ProviderMessage): Promise<{ providerId: string | null }>;
+  /**
+   * `providerId` is null when the provider answered without an id. `repeated` is true when the
+   * provider is known to have sent nothing because it already holds the message of this key (the
+   * fake; Resend answers a repeat as it answered the first call and never sets it).
+   */
+  send(m: ProviderMessage): Promise<{ providerId: string | null; repeated?: boolean }>;
   createDomain(
     domain: string,
     opts: { region: string },
@@ -469,7 +473,7 @@ export function fakeEmailProvider(options: FakeProviderOptions = {}): EmailProvi
       const id = randomUUID();
       if (m.idempotencyKey) {
         const earlier = await claimKey(dir, m.idempotencyKey, id);
-        if (earlier) return { providerId: earlier };
+        if (earlier) return { providerId: earlier, repeated: true };
       }
       const stored = {
         id,
