@@ -205,6 +205,11 @@ describe('the K3 totals statements', () => {
     // reads them through an index, skips a parallel plan below 8 MB of table, and when starting
     // workers costs more than the rows. Without those choices, as for K3's tenant, both
     // statements are parallel safe and get the three workers of the totals settings.
+    // K3's scan reads its pages from the OS cache and is bound by the work per row (TK3S01), so
+    // the stand-in also prices a page read at 0: the shared test table can hold hundreds of
+    // pages left empty by other files' tenants, with statistics (an ANALYZE by another file)
+    // that count only a few live rows, and then reading those pages would outweigh the rows
+    // (`pnpm test:legacy`, where every tenant's rows are in the one `tenant.records`).
     for (const { text, params } of [statusSql, monthSql]) {
       const plan = await db.read(async (tx) => {
         await readSettings(tx, { hashGroups: true });
@@ -212,7 +217,8 @@ describe('the K3 totals statements', () => {
           `select set_config('enable_indexscan', 'off', true), ` +
             `set_config('enable_bitmapscan', 'off', true), ` +
             `set_config('min_parallel_table_scan_size', '0', true), ` +
-            `set_config('parallel_setup_cost', '0', true)`,
+            `set_config('parallel_setup_cost', '0', true), ` +
+            `set_config('seq_page_cost', '0', true)`,
         );
         const [row] = await tx.query<{ 'QUERY PLAN': unknown }>(
           `explain (format json) ${text}`,
