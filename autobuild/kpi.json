@@ -12,16 +12,16 @@
     "detail": "1339 of 1339 matrix cases pass, 0 fail"
   },
   "K3": {
-    "value": 42,
+    "value": 35.7,
     "target": "list p95 <= 300 ms, grouped total <= 1000 ms",
     "pass": true,
-    "detail": "list p95 42 ms, grouped total 827.5 ms (2000000 records, page 50; with the read condition; page 1 p95 42 ms; page 21 p95 40.7 ms; count and money sum by status 827.5 ms; count by month 749.9 ms)"
+    "detail": "list p95 35.7 ms, grouped total 885.7 ms (2000000 records, page 50; with the read condition; page 1 p95 31.8 ms; page 21 p95 35.7 ms; count and money sum by status 877 ms; count by month 885.7 ms)"
   },
   "K4": {
     "value": 0,
     "target": "0 failed of >= 5000; 0 jobs lost or run twice",
     "pass": true,
-    "detail": "0 failed of 7574 requests (60/s over 163 s; A 4815, B 2759; latency p50 22209 ms, p95 37398 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1981 ms; jobs: 2272 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 130 rows, 0301_record_links 218 rows"
+    "detail": "0 failed of 7644 requests (60/s over 154 s; A 5183, B 2461; latency p50 13730 ms, p95 27324 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1851 ms; jobs: 2293 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 130 rows, 0301_record_links 218 rows"
   },
   "K5": {
     "value": 3.25,
@@ -31,12 +31,12 @@
   },
   "K6": {
     "value": {
-      "navP95Ms": 98.5,
+      "navP95Ms": 82.3,
       "shellKb": 269.83
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 98.5 ms (visited 39.5 ms over 60, hovered 98.5 ms over 20, 7 pages); shell 269.83 kB gzip (production build)"
+    "detail": "navigation p95 82.3 ms (visited 40.3 ms over 60, hovered 82.3 ms over 20, 7 pages); shell 269.83 kB gzip (production build)"
   },
   "K7": {
     "value": 100,

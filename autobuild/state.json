@@ -4,16 +4,7 @@
   "started_at": "2026-12-08T22:05:54Z",
   "runner": "016VpDmkStCzFqTyBs35gQHR",
   "lean": true,
-  "current": {
-    "id": "T03S30a",
-    "phase": "review",
-    "attempt": 2,
-    "base": "4848cacf3d04d4d89db0cbe8127f7abdcd1a1809",
-    "issued": false,
-    "issued_at": "2026-12-10T00:20:41Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T03S01": {
       "status": "done",
@@ -263,13 +254,17 @@
       "review": "dropped"
     },
     "T03S30a": {
-      "status": "todo",
+      "status": "done",
       "attempts": 2,
       "rescue_child": true,
       "flaky_checks": [
         "pnpm verify",
         "K3_STEP=T03S30a pnpm kpi:k3"
-      ]
+      ],
+      "done_at": "2026-12-10T01:29:06Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
@@ -303,13 +298,5 @@
     "T03S32"
   ],
   "watchdog": "trig_01Ck2coqnQa5yKeVjW5Xb2ze",
-  "runner_started_at": "2026-12-08T22:06:00Z",
-  "last_failure": {
-    "id": "T03S30a",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"K4_STEP=T03S30a pnpm kpi:k4 --gate\" exited with code 1 (twice in a row). Last output:\n…ild\":{\"A\":5141,\"B\":1779},\"byOp\":{\"list\":{\"total\":2076,\"failed\":0},\"get\":{\"total\":1385,\"failed\":0},\"create\":{\"total\":693,\"failed\":0},\"me\":{\"total\":693,\"failed\":0},\"update\":{\"total\":1383,\"failed\":0},\"config\":{\"total\":690,\"failed\":0}},\"beforeSwitch\":4973,\"openOnAAtSwitch\":128,\"drainMs\":1460,\"migrationMs\":534,\"online\":{\"rows\":{\"0300_record_versions\":130,\"0301_record_links\":218},\"ms\":81879,\"preT03\":{\"versions\":130,\"links\":218}},\"builds\":{\"A\":\"20261210T001655Z-4848cac\",\"B\":\"20261210T001834Z-4848cac\"},\"jobs\":{\"events\":2077,\"lost\":2,\"twice\":0,\"lostBy\":{\"updatedWithoutProbe\":0,\"createdWithoutProbeB\":1,\"unprocessed\":1},\"created\":{\"afterBeatB\":192,\"bothAlive\":15,\"bothAliveReachedB\":14},\"settleMs\":90505,\"left\":{\"pointers\":0,\"jobs\":2}},\"workers\":{\"beatB\":\"2026-12-10 00:18:37.457171+00\",\"stopA\":\"2026-12-10 00:18:39.415316+00\",\"stopAMs\":84},\"scripts\":{\"A\":\"/assets/index-Cf9yy1qd.js\",\"B\":\"/assets/index-DqDy3eEB.js\"},\"old\":{\"edited\":true,\"board\":true,\"sameDocument\":true,\"errors\":[],\"script\":\"/assets/index-Cf9yy1qd.js\",\"refreshPrompt\":0},\"failures\":[]}\nK4: 0 failed of 6920 requests (60/s over 128 s; A 5141, B 1779; latency p50 8097 ms, p95 13831 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1460 ms; jobs: 2077 events counted, 2 lost, 0 run twice; online steps under load: 0300_record_versions 130 rows, 0301_record_links 218 rows; target missed\n ELIFECYCLE  Command failed with exit code 1.",
-    "log": "autobuild/logs/T03S30a.build.1.log",
-    "at": "2026-12-10T00:20:41Z"
-  }
+  "runner_started_at": "2026-12-08T22:06:00Z"
 }

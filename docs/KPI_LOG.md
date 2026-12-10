@@ -224,3 +224,7 @@ fails unless this table has a row for that KPI.
 | 2026-12-10 | T03S30a | K3 vs base | branch median total 820.8 ms, base 834.5 ms (ratio 0.984); list p95 median 40.3 ms | not worse than c01fc3d4; 7 rounds each; absolute 1000 ms met |
 | 2026-12-10 | T03S30a | K4 | 0 failed of 7574; old session worked; jobs 2272 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows | target met; pnpm rehearse:upgrade |
 | 2026-12-10 | T03S30a | K6 | navigation p95 98.5 ms; shell 269.83 kB gzip | target met; visited p95 39.5 ms, hovered p95 98.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | T03S30a | K3 | list p95 35.7 ms; total 885.7 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | T03S30a | K3 vs base | branch median total 827.4 ms, base 828.1 ms (ratio 0.999); list p95 median 34.8 ms | not worse than c01fc3d4; 7 rounds each; absolute 1000 ms met |
+| 2026-12-10 | T03S30a | K4 | 0 failed of 7644; old session worked; jobs 2293 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows | target met; pnpm rehearse:upgrade |
+| 2026-12-10 | T03S30a | K6 | navigation p95 82.3 ms; shell 269.83 kB gzip | target met; visited p95 40.3 ms, hovered p95 82.3 ms; browser test e2e/perf/navigation.spec.ts |
