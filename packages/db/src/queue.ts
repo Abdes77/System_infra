@@ -763,6 +763,9 @@ interface DueRow {
   created_at: Date;
 }
 
+// The claim locks what its update needs (`for no key update`: `seq` stays), so two claims never
+// take one pointer, and a pointer another transaction holds `for key share` (kept from deletion,
+// as the stats test of queue-tables.test.ts does) is still claimed, not skipped.
 const CLAIM_DUE = `update jobs.due d
      set run_at = now() + make_interval(secs => ${CLAIM_SECONDS}), tries = d.tries + 1
    where d.seq in (
@@ -770,7 +773,7 @@ const CLAIM_DUE = `update jobs.due d
       where run_at <= now() and ($2::uuid[] is null or tenant_id = any($2::uuid[]))
       order by run_at, seq
       limit $1
-      for update skip locked)
+      for no key update skip locked)
   returning d.seq::text as seq, d.tenant_id::text as tenant_id, d.outbox_id::text as outbox_id,
             d.topic, d.run_at, d.tries, d.created_at`;
 

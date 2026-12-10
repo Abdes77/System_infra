@@ -473,6 +473,25 @@ describe('pointers of jobs.due as erp_dispatch', () => {
     expect(await queue.deleteDue([])).toBe(0);
   });
 
+  it('a pointer another transaction keeps from deletion (for key share) is still claimed, and is deleted once that transaction ends', async () => {
+    await commitChange(getTenantDb(tenant.tenantId), testChange(randomUUID()));
+    const only = { tenantIds: [tenant.tenantId] };
+    await withConn('dispatch', 'tenant', async (hold) => {
+      await hold.query('begin');
+      const held = await hold.query<{ seq: string }>(
+        'select seq::text as seq from jobs.due where tenant_id = $1::uuid for key share',
+        [tenant.tenantId],
+      );
+      expect(held).toHaveLength(1);
+      const claimed = await queue.claimDue(500, only);
+      expect(claimed.map((p) => p.seq)).toEqual([held[0]?.seq]);
+      // The delete waits for `hold`.
+      const deleted = queue.deleteDue([held[0]?.seq as string]);
+      await hold.query('commit');
+      expect(await deleted).toBe(1);
+    });
+  });
+
   it('claimDue takes 1 to 500 pointers and only UUID tenant ids', async () => {
     await expect(queue.claimDue(0)).rejects.toThrow(TypeError);
     await expect(queue.claimDue(501)).rejects.toThrow(TypeError);

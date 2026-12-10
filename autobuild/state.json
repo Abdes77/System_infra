@@ -3,9 +3,39 @@
   "status": "running",
   "started_at": "2026-12-09T23:51:23Z",
   "runner": "016VpDmpDPTrdiuhBGoYeFcM",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "TFX2S01",
+    "phase": "review",
+    "attempt": 1,
+    "base": "7044e3f8876a816ddac93f0c5e3fa90708642c9a",
+    "issued": false,
+    "issued_at": "2026-12-09T23:51:30Z",
+    "idle": 0,
+    "review_try": 1
+  },
+  "steps": {
+    "TFX2S01": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TFX2S02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TFX2S03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TFX2S04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TFX2S05": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "TFX2S01",
     "TFX2S02",
