@@ -2242,7 +2242,7 @@
       "state": "running",
       "priority": 2,
       "branch": "claude/final-build-tinb",
-      "session": null,
+      "session": "session_016VpDmk2Grp1JcSFiJThQwz",
       "pr": null
     },
     {
