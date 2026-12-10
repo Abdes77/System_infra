@@ -111,6 +111,8 @@ describe('tenant.print_outputs', () => {
     ['a 65-character time zone', { time_zone: 't'.repeat(65) }],
     ['a 61-character error', { error: 'e'.repeat(61) }],
     ['vars over 2,000 bytes', { vars: { a: 'x'.repeat(2000) } }],
+    // 1,005 characters but 2,001 bytes: the check counts bytes (octet_length), not characters.
+    ['vars of 2,001 bytes in fewer characters', { vars: { a: '\u00e9'.repeat(996) } }],
   ];
   it.each(refused)('refuses %s', async (_label, over) => {
     const codes = await asClient((c) => tryInsert(c, base(over)));
@@ -155,13 +157,19 @@ describe('tenant.print_outputs', () => {
   it('has the two indexes of the design', async () => {
     for (const { target } of tenantDatabases()) {
       const rows = await withConn('client', target, (c) =>
-        c.query<{ indexname: string }>(
-          `select indexname::text as indexname from pg_indexes
+        c.query<{ indexname: string; indexdef: string }>(
+          `select indexname::text as indexname, indexdef from pg_indexes
             where schemaname = 'tenant' and tablename = 'print_outputs'`,
         ),
       );
       expect(rows.map((r) => r.indexname)).toEqual(
         expect.arrayContaining(['print_outputs_user_idx', 'print_outputs_expiry_idx']),
+      );
+      const def = (name: string) => rows.find((r) => r.indexname === name)?.indexdef ?? '';
+      expect(def('print_outputs_user_idx')).toContain('(tenant_id, user_id, created_at DESC, id)');
+      expect(def('print_outputs_expiry_idx')).toContain('(tenant_id, expires_at)');
+      expect(def('print_outputs_expiry_idx')).toMatch(
+        /WHERE \(\(state = 'done'::text\) AND \(attached_at IS NULL\)\)/,
       );
     }
   });
