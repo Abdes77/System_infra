@@ -5,7 +5,7 @@ Part 36 of `docs/plan/BUILD_ORDER.md` (split from track TCH by the owner on 10 D
 design is `docs/design/part-36.md`, section "Unified inbox (TINB), 10 December 2026" (sections 3
 to 11 hold the exact names; this spec points at them). The port list, dependencies and conflicts
 are in `autobuild/designs/tinb.md`. Step ids `TINBS01` to `TINBS16`. Migrations: tenant `3600` to
-`3605`, platform `3600`; numbers up to `3609` are this track's; no online step. Branch
+`3606`, platform `3600`; numbers up to `3609` are this track's; no online step. Branch
 `claude/final-build-tinb`. Priority 2.
 
 Needs, all merged on `main`: T00 (checks, KPI gates, frozen guard), T02A (job worker: `defineJob`,
@@ -20,6 +20,12 @@ Words: a *channel* is one connected account of a tenant (a mailbox, a test accou
 WhatsApp number, a page, a widget). A *route* maps a channel's account id at the provider to the
 tenant and channel. To *stage* a message is to keep the checked inbound message in a row until the
 job writes its records. The *binding* is the ids of the record types and fields the inbox writes.
+
+Lead-centred (owner, 10 December 2026, later the same day; `docs/DECISIONS.md` line "the inbox
+page shows leads, not conversations"; design section 13): every conversation belongs to one lead
+(the person), channel identities resolve to the lead, and the API lists leads by their latest
+message and returns one lead's cross-channel timeline. Requirements QINB.90 to QINB.96 below add
+this to the existing steps; no step is renumbered.
 
 ## Where the track starts
 
@@ -151,6 +157,39 @@ job writes its records. The *binding* is the ids of the record types and fields 
   and branch, the commit, licence "owner's own code", the changes made); every new npm package is
   at an exact version at least two weeks old, in the catalog, and passes `pnpm check:licences`.
 
+### Lead-centred additions (design section 13)
+
+- **QINB.90 Lead record type.** `templates/crm/objects/lead.json` with the fixed ids and the
+  fields of design 13 L1 (TINB4 adds its qualification fields later); `inbox_conversation` gains
+  the required reference `lead` (`...036111`, indexed, `onDelete: block`); rights in `roles.json`
+  as `deal`'s; the binding (QINB.3) includes the lead type and its keys. Step TINBS02.
+- **QINB.91 Lead tables.** Tenant migration `3606_inbox_leads.sql`: `lead_id`, `lead_type_id` on
+  `tenant.inbox_identities`; `tenant.inbox_identity_keys` and `tenant.inbox_lead_state` as design
+  13 L2 and L3 (protected, Drizzle, row factories, `client-role.extras.json`). Step TINBS01 (or
+  the first step after it that is not yet done when this line is read).
+- **QINB.92 Resolution.** `packages/server/src/inbox/leads-resolve.ts`: `resolveLead(db, channel,
+  identity, keys)` as design 13 L2: keys normalized (email lower case; phone E.164 with
+  `libphonenumber-js`, MIT, pinned); one lead found → it; none → a new lead record through the
+  system store with ids first and `commandId`; several → the most recently active and a
+  `multiple_leads` line in the step's report (the suggestion table is TINB4's). Keys come only
+  from what the channel proves (the email channel's sender address; the test channel's `email` and
+  `phone` fields). Every conversation created by the ingest carries its lead. Step TINBS07.
+- **QINB.93 Lead state.** The ingest raises `inbox_lead_state.unread_count` and updates the lead
+  record's `channels`, `last_message_at`, `last_message_preview`, `last_channel`; a member's send
+  sets unread to 0. Step TINBS07 (ingest) and TINBS09 (send).
+- **QINB.94 Lead procedures.** `inbox.leads.list`, `inbox.leads.timeline`, `inbox.leads.markRead`
+  and the changed input of `inbox.messages.send` (`leadId`, optional `conversationId` or `channel`)
+  exactly as design 13 L4: records only through `ctx.store`, operational state only for ids the
+  store returned, conversations the caller cannot read left out of the timeline without a sign,
+  keyset paging on `(sent_at, id)`. Step TINBS11.
+- **QINB.95 Lead isolation.** Attack cases added to `isolation/inbox.test.ts`: `inbox.leads.timeline`
+  with a lead of tenant B → `NOT_FOUND`; a lead of A the member cannot read → `NOT_FOUND`; a
+  timeline never holds a message of a conversation the member cannot read nor of another lead;
+  `resolveLead` never finds a lead of another tenant whatever the keys; `unreadCount` returned only
+  for listed ids. `part-36.test.ts` covers the lead type. Step TINBS13; examined by TINBS14.
+- **QINB.96 Lead screens deferred.** The inbox page lists leads (platform icons, preview, unread);
+  opening one shows its cross-channel timeline; rows in "Screens for later". Step TINBS16.
+
 ## KPIs of this track
 
 | KPI | Target | Command |
@@ -162,6 +201,7 @@ job writes its records. The *binding* is the ids of the record types and fields 
 | KINB1 ingest | 600 test-channel messages over 3 tenants (one replayed twice): 0 lost, 0 duplicates, 0 in a wrong tenant; webhook answer p95 at most 150 ms; webhook to stored record p95 at most 5 s with the job harness | `pnpm test packages/server/test/inbox/kpi.test.ts` |
 | KINB2 email | 200 fixture messages over the fake IMAP server, polled with a forced restart and a UIDVALIDITY change: 0 lost, 0 duplicates; the 30 auto-reply and bulk fixtures all `skipped` | `pnpm test packages/server/test/inbox/email/poll.test.ts` |
 | KINB3 send | 100 replies with a failure forced after each part: 0 parts sent twice, 0 lost | `pnpm test packages/server/test/inbox/send/job.test.ts` |
+| KINB12 leads | 3 tenants, 300 people writing on 2 channels each with a shared email or phone: every person has exactly one lead; `inbox.leads.list` first page of 50 over 10,000 leads p95 at most 300 ms; a timeline page over 2,000 messages p95 at most 300 ms | `pnpm test packages/server/test/inbox/leads-kpi.test.ts` |
 | Browser suite | 0 new tests; the 2,100 s cap untouched | `git diff --stat origin/main -- e2e` empty |
 
 ## What changes for people using the app
@@ -220,8 +260,8 @@ go to `autobuild/UI_DEFERRED.md`; the procedures they call are built by this tra
 | --- | --- | --- | --- |
 | TINB | TINBS11 | Inbox settings: show whether the inbox is bound, the issues by key, a "Bind" button | `inbox.settings.get`, `inbox.settings.bind` |
 | TINB | TINBS11 | Channels page: list channels with kind, status, last error; add, edit, pause, remove a mailbox (IMAP and SMTP host, port, user, password write-only) or a test channel; "Test connection" with the result code | `inbox.channels.list`, `.create`, `.update`, `.remove`, `.test` |
-| TINB | TINBS11 | Conversation list: filter by status, channel, assignee; newest first; unread marker; paging | `inbox.conversations.list` |
-| TINB | TINBS11 | Conversation view: messages in order with direction, author and delivery state; a reply box; status and assignee controls; "Retry" on a failed message | `inbox.conversations.get`, `.setStatus`, `.assign`, `inbox.messages.list`, `.send`, `.retry` |
+| TINB | TINBS11 | Inbox page (owner, 10 December 2026): leads, not conversations, newest message first; each lead with the icons of every platform it used, the latest message, the unread count; filters by channel, assignee, unread; paging | `inbox.leads.list` |
+| TINB | TINBS11 | Lead view: the lead's conversations on all platforms as one timeline (each message with its platform icon, direction, author, delivery state); a reply box that answers on the latest platform or a chosen one; mark read; status and assignee of each conversation; "Retry" on a failed message | `inbox.leads.timeline`, `inbox.leads.markRead`, `inbox.messages.send`, `.retry`, `inbox.conversations.setStatus`, `.assign` |
 | TINB | TINBS11 | Test channel console: send a message as a customer and see the answer | `inbox.test.receive`, `inbox.messages.list` |
 
 ## Step outline
