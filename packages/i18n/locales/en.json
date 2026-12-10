@@ -2532,10 +2532,15 @@
     },
     "notice": {
       "error": "{{count}} blocks could not be printed and were left out.",
+      "error_one": "{{count}} block could not be printed and was left out.",
       "empty": "{{count}} blocks had nothing to print and were left out.",
+      "empty_one": "{{count}} block had nothing to print and was left out.",
       "migrate": "{{count}} blocks are out of date and were left out.",
+      "migrate_one": "{{count}} block is out of date and was left out.",
       "placement": "{{count}} blocks stand where they cannot be printed and were left out.",
-      "truncated": "{{count}} lists were cut at their row limit."
+      "placement_one": "{{count}} block stands where it cannot be printed and was left out.",
+      "truncated": "{{count}} lists were cut at their row limit.",
+      "truncated_one": "{{count}} list was cut at its row limit."
     },
     "download": "Download PDF",
     "attach": "Attach to record",

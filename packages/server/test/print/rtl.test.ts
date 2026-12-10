@@ -18,6 +18,7 @@ import {
 } from './support.ts';
 
 const PARENT = newId();
+const SIGNED = newId();
 const SHEET = newId();
 
 const sheet = printBlock(
@@ -43,7 +44,7 @@ const sheet = printBlock(
         sort: [{ field: NAME, dir: 'asc' }],
       }),
       printBlock('print.fields', {
-        fields: [{ fieldId: NAME }, { fieldId: AMOUNT }],
+        fields: [{ fieldId: NAME }, { fieldId: AMOUNT }, { fieldId: SIGNED }],
         columns: 2,
       }),
     ],
@@ -71,12 +72,18 @@ const build = (lang: string) =>
 beforeAll(async () => {
   ws = await printWorkspace([
     dealField(PARENT, 'x_rtl_parent', { type: 'reference', targetTypeId: DEAL, onDelete: 'clear' }),
+    dealField(SIGNED, 'x_rtl_signed', { type: 'date' }),
     pageWithRoot(SHEET, 'x_rtl_sheet', sheet, 'Sheet'),
   ]);
   admin = await accessOf(ws, ws.members.admin.userId);
   const money = (amount: number) => ({ amount, currency: 'EUR' });
   const deal = await admin.store.create(DEAL, {
-    values: { [NAME]: 'Parent', [STAGE]: 'lead', [AMOUNT]: money(1234567) },
+    values: {
+      [NAME]: 'Parent',
+      [STAGE]: 'lead',
+      [AMOUNT]: money(1234567),
+      [SIGNED]: '2026-12-10',
+    },
   });
   dealId = deal.id;
   await admin.store.create(DEAL, {
@@ -128,5 +135,7 @@ describe('a document in Arabic', () => {
     expect(ar).toContain(formatMoney(money, 'ar'));
     expect(en).toContain(formatMoney(money, 'en'));
     expect(formatDate('2026-12-10', 'ar')).not.toBe(formatDate('2026-12-10', 'en'));
+    expect(ar).toContain(formatDate('2026-12-10', 'ar'));
+    expect(en).toContain(formatDate('2026-12-10', 'en'));
   });
 });
