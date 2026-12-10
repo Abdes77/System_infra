@@ -273,3 +273,7 @@ fails unless this table has a row for that KPI.
 | 2026-12-10 | T02BS18b | K3 | list p95 41.8 ms; total 617.9 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-10 | T02BS18b | K3 | list p95 41.4 ms; total 579.5 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-10 | T02BS18b | K3 | list p95 42.6 ms; total 644.3 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | T02BS19 | KS4 | legacy: 0 fields p50 6.5 ms / p95 9.8 ms; 3 fields p50 6.9 ms / p95 9.4 ms; 6 fields p50 8.2 ms / p95 12.2 ms | recorded, no target |
+| 2026-12-10 | T02BS19 | KS4 | split: 0 fields p50 12 ms / p95 16.7 ms; 3 fields p50 12.5 ms / p95 18.7 ms; 6 fields p50 11.6 ms / p95 16.6 ms | recorded, no target |
+| 2026-12-10 | T02BS19 | KS4 | legacy: 0 fields p50 6.8 ms / p95 10.2 ms; 3 fields p50 8.7 ms / p95 11.5 ms; 6 fields p50 7.3 ms / p95 10.6 ms | recorded, no target |
+| 2026-12-10 | T02BS19 | KS4 | split: 0 fields p50 11.4 ms / p95 14.2 ms; 3 fields p50 11.7 ms / p95 15.9 ms; 6 fields p50 15.6 ms / p95 21.3 ms | recorded, no target |
