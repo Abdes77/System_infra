@@ -260,13 +260,22 @@ export const CHANGES = {
     field: 'account',
   },
   'relink to the open account': { values: { account: 'open' }, field: 'account' },
+  // The `multiReference` field alone: the new row is judged through its new link rows
+  // (permissions.md §4.3 step 4).
+  'keep only the closed account': { values: { accounts: ['closed'] }, field: 'accounts' },
+  'keep only the open account': { values: { accounts: ['open'] }, field: 'accounts' },
 } as const satisfies Record<string, { values: KeyValues; field: string }>;
 export type ChangeKey = keyof typeof CHANGES;
 /** Every record is updated with `number`; these records get the other changes too. */
 const MORE_CHANGES: Partial<Record<RecordKey, ChangeKey[]>> = {
   'own, in my unit': ['move to another unit', 'relink to the closed account'],
   'two units below mine': ['move to another unit', 'relink to the open account'],
+  'below a unit held without the units below': ['keep only the open account'],
   'in the unit held without the units below': ['move below my unit'],
+  "a group colleague's, in another unit": [
+    'keep only the closed account',
+    'keep only the open account',
+  ],
   'in the unit above': ['relink to the closed account'],
 };
 

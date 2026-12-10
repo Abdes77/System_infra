@@ -9,7 +9,7 @@
     "value": 100,
     "target": "100% of >= 500 cases",
     "pass": true,
-    "detail": "11581 of 11581 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, matrix folder 3966)"
+    "detail": "11821 of 11821 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, matrix folder 4206)"
   },
   "K3": {
     "value": 37.1,
