@@ -94,6 +94,16 @@ export interface TenantIds {
   pushEndpoint: string;
   /** The id of that push subscription. */
   pushSubscriptionId: string;
+  /** A published workflow of this tenant alone: a button on `sharedTypeId`, one `notify` step. */
+  workflowId: string;
+  /** A run of `workflowId` (the owner's click on `recordId`), status `running`. */
+  runId: string;
+  /** The one step run of `runId`, status `queued` until the job `workflows.step` runs it. */
+  stepRunId: string;
+  /** An open approval of `runId` (step run `stepRunId`); the owner is its one assignee. */
+  approvalId: string;
+  /** An incoming-call hook of `workflowId`. */
+  hookId: string;
 }
 export type IdKind = keyof TenantIds;
 

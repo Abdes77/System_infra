@@ -16,6 +16,7 @@ export const NAMESPACES = [
   'formula',
   'email',
   'device',
+  'workflows',
 ] as const;
 
 export type InitOptions = {

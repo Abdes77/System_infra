@@ -10,12 +10,22 @@
 // answers `duplicate`), the definition row of its body by hash, `runs` + 1 of today's usage, the
 // first step run and its job. With `tx` everything is written into that transaction (a job's
 // `ctx.commit`); with `tx: null` `startRun` commits its own change (`workflow.run.start`).
+// `cancelRun` and `retryRun` (T08ES03) end a run and start its failed step again.
 import { createHash } from 'node:crypto';
-import { commitChange, type Json, type TenantDb, type TenantWriteTx } from '@erp/db';
+import {
+  type Actor,
+  commitChange,
+  type Json,
+  type TenantDb,
+  type TenantWriteTx,
+  ValidationError,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
-import { enqueueJob } from '@erp/jobs';
+import { cancelJob, enqueueJob } from '@erp/jobs';
+import { NotFoundError } from '@erp/records';
 import { canonicalJson, type WorkflowBody, workflowFeatureUnits } from '@erp/workflow';
 import { type RuntimeReader, runtimeReader } from '../middleware/tenant-state.ts';
+import { queueStepRun } from './advance.ts';
 import { workflowLimitsOf } from './limits.ts';
 import { publishedConfig } from './principal.ts';
 import { addUsage, monthUsage, type UsageCounts } from './usage.ts';
@@ -129,6 +139,55 @@ export function runRowOf(r: Record<string, unknown>): RunRow {
     finishedAt: r.finished_at ? new Date(r.finished_at as string | Date) : null,
   };
 }
+
+/** A row of `tenant.workflow_step_runs`, as the engine reads it. */
+export interface StepRunRow {
+  id: string;
+  runId: string;
+  stepId: string;
+  seq: number;
+  status: 'queued' | 'running' | 'waiting' | 'done' | 'failed' | 'skipped' | 'cancelled';
+  commandId: string;
+  outboxId: string | null;
+  wakeAt: Date | null;
+  emailState: 'none' | 'sending' | 'sent' | null;
+  output: Record<string, Json>;
+  errorCode: string | null;
+  errorDetail: string | null;
+  startedAt: Date | null;
+  finishedAt: Date | null;
+}
+
+/** The columns of `tenant.workflow_step_runs` in `StepRunRow` order, for a `select`. */
+export const STEP_RUN_COLUMNS =
+  'id, run_id, step_id, seq, status, command_id, outbox_id, wake_at, email_state, output, ' +
+  'error_code, error_detail, started_at, finished_at';
+
+/** A `StepRunRow` from a row selected with `STEP_RUN_COLUMNS`. */
+export function stepRunRowOf(r: Record<string, unknown>): StepRunRow {
+  const time = (v: unknown): Date | null => (v ? new Date(v as string | Date) : null);
+  return {
+    id: r.id as string,
+    runId: r.run_id as string,
+    stepId: r.step_id as string,
+    seq: Number(r.seq),
+    status: r.status as StepRunRow['status'],
+    commandId: r.command_id as string,
+    outboxId: (r.outbox_id as string | null) ?? null,
+    wakeAt: time(r.wake_at),
+    emailState: (r.email_state as StepRunRow['emailState']) ?? null,
+    output: (r.output as Record<string, Json>) ?? {},
+    errorCode: (r.error_code as string | null) ?? null,
+    errorDetail: (r.error_detail as string | null) ?? null,
+    startedAt: time(r.started_at),
+    finishedAt: time(r.finished_at),
+  };
+}
+
+/** The statuses of a run that is over: nothing moves it any more (but `retryRun` of `failed`). */
+export const RUN_ENDED: readonly RunRow['status'][] = ['done', 'failed', 'cancelled'];
+/** The statuses of a step run that is not over. */
+export const STEP_RUN_OPEN: readonly StepRunRow['status'][] = ['queued', 'running', 'waiting'];
 
 /** The sha256 hex of the canonical JSON of a body: the key of its definition row (2.32). */
 export function definitionHash(body: unknown): string {
@@ -355,4 +414,115 @@ export async function startRun(
     if (error instanceof DuplicateRun) return { skipped: 'duplicate' };
     throw error;
   }
+}
+
+/** The run `runId` of the transaction's tenant, locked for this transaction; null when none. */
+async function lockedRun(tx: TenantWriteTx, runId: string): Promise<RunRow | null> {
+  if (!UUID.test(runId)) return null;
+  const [row] = await tx.query(
+    `select ${RUN_COLUMNS} from tenant.workflow_runs
+      where tenant_id = $1::uuid and id = $2::uuid for update`,
+    [tx.tenantId, runId],
+  );
+  return row ? runRowOf(row) : null;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Ends the open run `runId` as `cancelled` (2.32 `workflows.cancel`), in one change (audit action
+ * and event `workflow.run.cancel`, identifiers only): its open step runs (`queued`, `running`,
+ * `waiting`) become `cancelled` and their queued jobs are taken back (`cancelJob` of `outbox_id`),
+ * its open approvals become `cancelled` with their escalation jobs taken back. An unknown run is
+ * `NotFoundError`; a run that is over (`done`, `failed`, `cancelled`) is `ValidationError` with
+ * code `not_open`. Who may cancel is the caller's check.
+ */
+export async function cancelRun(db: TenantDb, actor: Actor, runId: string): Promise<void> {
+  await commitChange(db, {
+    actor,
+    action: 'workflow.run.cancel',
+    object: { kind: 'workflow_run', id: runId },
+    authorize: noCheck,
+    validate: noCheck,
+    async apply(tx) {
+      const run = await lockedRun(tx, runId);
+      if (!run) throw new NotFoundError('unknown workflow run');
+      if (RUN_ENDED.includes(run.status)) {
+        throw new ValidationError([{ path: 'runId', code: 'not_open' }]);
+      }
+      const steps = await tx.query<{ outbox_id: string | null }>(
+        `update tenant.workflow_step_runs
+            set status = 'cancelled', finished_at = now()
+          where tenant_id = $1::uuid and run_id = $2::uuid
+            and status in ('queued', 'running', 'waiting')
+        returning outbox_id::text as outbox_id`,
+        [tx.tenantId, run.id],
+      );
+      const approvals = await tx.query<{ escalate_outbox_id: string | null }>(
+        `update tenant.workflow_approvals
+            set state = 'cancelled', decided_at = now()
+          where tenant_id = $1::uuid and run_id = $2::uuid and state = 'open'
+        returning escalate_outbox_id::text as escalate_outbox_id`,
+        [tx.tenantId, run.id],
+      );
+      const jobs = [
+        ...steps.map((s) => s.outbox_id),
+        ...approvals.map((a) => a.escalate_outbox_id),
+      ];
+      for (const outboxId of jobs) if (outboxId) await cancelJob(tx, outboxId);
+      await tx.query(
+        `update tenant.workflow_runs
+            set status = 'cancelled', finished_at = now(), updated_at = now()
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [tx.tenantId, run.id],
+      );
+      return { runId: run.id, workflowId: run.workflowId };
+    },
+    audit: (r) => r,
+    events: (r) => [{ topic: 'workflow.run.cancel', payload: r }],
+  });
+}
+
+/**
+ * Starts the failed step of the failed run `runId` again (2.42 `workflows.retry`), in one change
+ * (audit action and event `workflow.run.retry`, identifiers only): the run is `running` again
+ * without its error and its end, and the step it failed at gets a new step run (the next `seq`)
+ * with a new `command_id` and its job, made by the step-run creation of `advanceRun`. An unknown
+ * run is `NotFoundError`; a run that is not `failed` is `ValidationError` with code `not_failed`.
+ * Who may retry is the caller's check.
+ */
+export async function retryRun(db: TenantDb, actor: Actor, runId: string): Promise<void> {
+  await commitChange(db, {
+    actor,
+    action: 'workflow.run.retry',
+    object: { kind: 'workflow_run', id: runId },
+    authorize: noCheck,
+    validate: noCheck,
+    async apply(tx) {
+      const run = await lockedRun(tx, runId);
+      if (!run) throw new NotFoundError('unknown workflow run');
+      if (run.status !== 'failed') {
+        throw new ValidationError([{ path: 'runId', code: 'not_failed' }]);
+      }
+      const [failed] = await tx.query<{ step_id: string }>(
+        `select step_id::text as step_id from tenant.workflow_step_runs
+          where tenant_id = $1::uuid and run_id = $2::uuid and status = 'failed'
+          order by seq desc limit 1`,
+        [tx.tenantId, run.id],
+      );
+      const stepId = failed?.step_id ?? run.errorStepId;
+      if (!stepId) throw new ValidationError([{ path: 'runId', code: 'not_failed' }]);
+      await tx.query(
+        `update tenant.workflow_runs
+            set status = 'running', error_code = null, error_step_id = null, finished_at = null,
+                updated_at = now()
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [tx.tenantId, run.id],
+      );
+      const stepRunId = await queueStepRun(tx, run.id, stepId);
+      return { runId: run.id, workflowId: run.workflowId, stepRunId };
+    },
+    audit: (r) => r,
+    events: (r) => [{ topic: 'workflow.run.retry', payload: r }],
+  });
 }

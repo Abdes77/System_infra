@@ -2385,5 +2385,30 @@
     "savedCopy": "Saved. This workspace's devices keep a copy for a fast start.",
     "savedNothing": "Saved. This workspace's devices keep nothing, and the copy in this browser was removed.",
     "saveFailed": "The setting could not be saved. Try again."
+  },
+  "workflows": {
+    "errors": {
+      "principal_gone": "The person this workflow runs as is no longer a member of the workspace.",
+      "role_gone": "The role this workflow runs as no longer exists.",
+      "definition_stale": "A field or record type this workflow uses was removed after the run started.",
+      "feature_off": "A feature this step needs is switched off for the workspace.",
+      "step_limit": "The run stopped after 200 steps.",
+      "retries_exhausted": "The step failed five times in a row and was given up.",
+      "forbidden": "The workflow is not allowed to do what this step asks.",
+      "not_found": "A record this step needs does not exist or cannot be read by the workflow.",
+      "invalid_formula": "A formula of this step could not be worked out.",
+      "step_unknown": "This kind of step cannot run yet.",
+      "too_large": "The step produced more data than a run may keep."
+    },
+    "status": {
+      "queued": "Queued",
+      "running": "Running",
+      "waiting": "Waiting",
+      "paused": "Paused",
+      "done": "Done",
+      "failed": "Failed",
+      "skipped": "Skipped",
+      "cancelled": "Cancelled"
+    }
   }
 }

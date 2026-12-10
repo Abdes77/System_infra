@@ -8,7 +8,11 @@
 // resolving to a public address. Every name, value and address of B carries B's subdomain, so any
 // answer that holds B's data shows it. Each tenant's owner also has three attachments no record
 // holds (T03S21): an unfinished upload, one completed whose scan was never queued, and a clean one
-// two days old that the daily sweep would remove.
+// two days old that the daily sweep would remove. Each tenant also has a published workflow of its
+// own (a button on the shared type, run as the person who clicks, one `notify` step) and, written
+// with the row factories of packages/db/test/tenant-rows.ts, its definition row, a run with one
+// queued step run, an open approval of that run with the owner as its assignee, an incoming-call
+// hook and a schedule row of the workflow (T08ES03).
 import { createHash } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -26,13 +30,17 @@ import {
   setMembership,
   setUserRoles,
 } from '@erp/permissions/server';
+import { canonicalJson } from '@erp/workflow';
 import { generateVapidKeys } from '../../../../tools/push/keys.mjs';
+import { insertSql } from '../../../db/test/contract/support.ts';
+import { tenantRows } from '../../../db/test/tenant-rows.ts';
 import { storeFile } from '../../src/adapters/files.ts';
 import { setPushLookup } from '../../src/adapters/push.ts';
 import { createConnection } from '../../src/connectors/index.ts';
 import { commitNotify } from '../../src/notifications/notify.ts';
 import { subscribePush } from '../../src/notifications/push-subscriptions.ts';
 import { seedTenant, signInAs, type TestApp, type TestSession } from '../../src/testing.ts';
+import { definitionHash } from '../../src/workflows/runs.ts';
 import type { TenantIds } from '../isolation-inputs/types.ts';
 
 export const APP_DOMAIN = process.env.APP_DOMAIN ?? 'erp.test';
@@ -103,6 +111,25 @@ async function ensurePlan(): Promise<void> {
       );
     }
   });
+}
+
+/** The body of the tenant's own workflow: a button on the shared type, one `notify` step. */
+function workflowBody(shared: World['shared'], own: Record<string, string>, sentinel: string) {
+  return {
+    name: en(`${sentinel} workflow`),
+    enabled: true,
+    trigger: { kind: 'button', typeId: shared.sharedTypeId },
+    runAs: { kind: 'trigger' },
+    start: own.stepId,
+    steps: [
+      {
+        id: own.stepId,
+        type: 'notify',
+        to: { roles: [shared.roleId] },
+        title: en(`${sentinel} notice`),
+      },
+    ],
+  };
 }
 
 /** The objects of a tenant's first configuration: the shared ones and its own. */
@@ -257,8 +284,29 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
           root: { id: newId(), type: 'text', v: 1, settings: { text: en(`${sentinel} text`) } },
         },
       },
+      {
+        id: own.workflowId,
+        kind: 'workflow',
+        key: 'x_own_workflow',
+        rev: 1,
+        body: workflowBody(shared, own, sentinel),
+      },
     ],
   };
+}
+
+/** The workflow rows of a tenant (T08ES03), each from its row factory with the world's ids. */
+async function seedWorkflowRows(
+  tenantId: string,
+  rows: { table: string; values: Record<string, unknown> }[],
+): Promise<void> {
+  for (const { table, values } of rows) {
+    const factory = tenantRows[table];
+    if (!factory) throw new Error(`world: no row factory of tenant.${table}`);
+    const row = { ...factory(tenantId).row, ...values, tenant_id: tenantId };
+    const { text, params } = insertSql(table, row as Parameters<typeof insertSql>[1]);
+    await asTableOwner(tenantId, text, params);
+  }
 }
 
 /** A record type of the tenant alone, added to its draft. */
@@ -417,7 +465,14 @@ async function buildTenant(
       [seeded.tenantId, user(ownerEmail)],
     ),
   );
-  const own = { typeId: newId(), fieldId: newId(), roleId: newId(), pageId: newId() };
+  const own = {
+    typeId: newId(),
+    fieldId: newId(),
+    roleId: newId(),
+    pageId: newId(),
+    workflowId: newId(),
+    stepId: newId(),
+  };
   await commitVersion(db, actor, {
     source: 'provision',
     expectedVersion: null,
@@ -626,6 +681,57 @@ async function buildTenant(
   const subscribed = await subscribePush(db, actor, user(ownerEmail), pushEndpoint, 'k1-world');
 
   const versions = await listVersions(db);
+  // The workflow's rows: its definition, a run of the owner's click on the record with one queued
+  // step run, an open approval of that run (the owner its assignee), a hook and a schedule row.
+  const body = workflowBody(shared, own, sentinel);
+  const defHash = definitionHash(body);
+  const wf = { runId: newId(), stepRunId: newId(), approvalId: newId(), hookId: newId() };
+  const ownerId = user(ownerEmail);
+  await seedWorkflowRows(seeded.tenantId, [
+    {
+      table: 'workflow_definitions',
+      values: { workflow_id: own.workflowId, hash: defHash, body: JSON.parse(canonicalJson(body)) },
+    },
+    {
+      table: 'workflow_runs',
+      values: {
+        id: wf.runId,
+        workflow_id: own.workflowId,
+        def_hash: defHash,
+        config_version: Math.max(...versions.map((v) => v.version)),
+        trigger_kind: 'button',
+        trigger_key: `btn:${newId()}`,
+        type_id: shared.sharedTypeId,
+        record_id: recordId,
+        started_by: ownerId,
+        principal_kind: 'user',
+        principal_user_id: ownerId,
+        status: 'running',
+      },
+    },
+    {
+      table: 'workflow_step_runs',
+      values: { id: wf.stepRunId, run_id: wf.runId, step_id: own.stepId, seq: 1, status: 'queued' },
+    },
+    {
+      table: 'workflow_approvals',
+      values: {
+        id: wf.approvalId,
+        run_id: wf.runId,
+        step_run_id: wf.stepRunId,
+        workflow_id: own.workflowId,
+        type_id: shared.sharedTypeId,
+        record_id: recordId,
+        title: en(`${sentinel} approval`),
+      },
+    },
+    {
+      table: 'workflow_approval_assignees',
+      values: { approval_id: wf.approvalId, user_id: ownerId },
+    },
+    { table: 'workflow_hooks', values: { id: wf.hookId, workflow_id: own.workflowId } },
+    { table: 'workflow_schedules', values: { workflow_id: own.workflowId } },
+  ]);
   const ids: TenantIds = {
     tenantId: seeded.tenantId,
     host: seeded.host,
@@ -670,6 +776,11 @@ async function buildTenant(
     notificationId,
     pushEndpoint,
     pushSubscriptionId: subscribed.id,
+    workflowId: own.workflowId,
+    runId: wf.runId,
+    stepRunId: wf.stepRunId,
+    approvalId: wf.approvalId,
+    hookId: wf.hookId,
   };
   const tenant: Tenant = {
     ids,
@@ -709,6 +820,11 @@ async function buildTenant(
       ids.notificationId,
       ids.pushEndpoint,
       ids.pushSubscriptionId,
+      ids.workflowId,
+      ids.runId,
+      ids.stepRunId,
+      ids.approvalId,
+      ids.hookId,
     ],
     draftTypeId: draftType.id,
   };

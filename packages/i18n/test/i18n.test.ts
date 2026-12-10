@@ -32,6 +32,7 @@ describe('catalogs', () => {
       'formula',
       'email',
       'device',
+      'workflows',
     ]);
   });
   it('ar-XB is up to date (run pnpm i18n:test-language)', () => {
