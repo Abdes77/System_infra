@@ -4,16 +4,7 @@
   "started_at": "2026-12-10T07:05:33Z",
   "runner": "016VpDmm2BBNPfXKZfKytJ4V",
   "lean": true,
-  "current": {
-    "id": "T12CS12",
-    "phase": "review",
-    "attempt": 2,
-    "base": "12e1ad2fe8d1d01369086fdc9353880c14717c06",
-    "issued": false,
-    "issued_at": "2026-12-10T20:30:04Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T12CS01": {
       "status": "done",
@@ -110,8 +101,12 @@
       "review": "applied"
     },
     "T12CS12": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-10T21:33:33Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T12CS13": {
       "status": "todo",
@@ -144,13 +139,5 @@
     "T12CS15"
   ],
   "watchdog": "trig_01UALuQoUXpwHk5WETTd84Zx",
-  "runner_started_at": "2026-12-10T07:05:39Z",
-  "last_failure": {
-    "id": "T12CS12",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: packages/blocks/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/config/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/db/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/permissions/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/records/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/server/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/server-admin/test/contract (protected for this step: make the code satisfy these files instead of changing them); docs/contracts/configuration.md (protected for this step: make the code satisfy these files instead of changing them); docs/contracts/tenancy.md (protected for this step: make the code satisfy these files instead of changing them); .github (protected for this step: make the code satisfy these files instead of changing them); packages/db/online (protected for this step: make the code satisfy these files instead of changing them); packages/db/migrations (protected for this step: make the code satisfy these files instead of changing them); CLAUDE.md (protected for this step: make the code satisfy these files instead of changing them); docs/REQUIREMENTS.md (protected for this step: make the code satisfy these files instead of changing them); docs/OPEN_QUESTIONS.md (protected for this step: make the code satisfy these files instead of changing them); docs/README.md (protected for this step: make the code satisfy these files instead of changing them); docs/plan (protected for this step: make the code satisfy these files instead of changing them); docs/design (protected for this step: make the code satisfy these files instead of changing them); autobuild/archive (protected for this step: make the code satisfy these files instead of changing them); autobuild/specs (protected for this step: make the code satisfy these files instead of changing them); autobuild/UI_DEFERRED.md (protected for this step: make the code satisfy these files instead of changing them); tools/contract-baseline.json (protected for this step: make the code satisfy these files instead of changing them); packages/permissions/test/vars.test.ts (protected for this step: make the code satisfy these files instead of changing them); packages/permissions/test/matrix (protected for this step: make the code satisfy these files instead of changing them); tools/kpi (protected for this step: make the code satisfy these files instead of changing them). They were restored. Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-10T20:30:04Z"
-  }
+  "runner_started_at": "2026-12-10T07:05:39Z"
 }

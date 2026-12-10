@@ -145,11 +145,14 @@ function wellFormed(n: Json, members: readonly string[]): boolean {
 interface Walk {
   attrs: Partial<UserAttributes> | undefined;
   ids: number;
-  /** When set, each node a null or an empty list decides, as `checked` gives it. */
+  /**
+   * When set, each node a null or an empty list decides, and each list node a variable left
+   * without adding an entry, as `checked` gives it.
+   */
   decided?: Json[];
 }
 
-/** Notes that `n` (well formed) was decided by a null or an empty list. */
+/** Notes that `n` (well formed) lost a variable to a null or an empty list: it is kept. */
 const decide = (n: Json, w: Walk): void => {
   w.decided?.push(checked(n));
 };
@@ -231,13 +234,19 @@ function expandList(n: Json, op: string, w: Walk): unknown {
     else left = { value: id };
   }
   const out: unknown[] = [];
+  /** A variable entry that gave no entry at all: an empty list or a null value. */
+  let vanished = false;
   entries.forEach((entry, i) => {
     const v = entryVars[i];
     if (!v) out.push(copy(entry));
-    else if (v.kind === 'list') for (const id of idsOf(v, w)) out.push({ value: id });
-    else {
+    else if (v.kind === 'list') {
+      const ids = idsOf(v, w);
+      if (ids.length === 0) vanished = true;
+      for (const id of ids) out.push({ value: id });
+    } else {
       const id = idOf(v, w);
-      if (id !== null) out.push({ value: id });
+      if (id === null) vanished = true;
+      else out.push({ value: id });
     }
   });
   const list = op === 'in' ? withoutDuplicates(out) : out;
@@ -245,6 +254,10 @@ function expandList(n: Json, op: string, w: Walk): unknown {
     decide(n, w);
     return FALSE();
   }
+  // The list lives on through its other entries, but the type check of records.md §4.3 would no
+  // longer see an id among them: `<number> in [user.groups, 5]` is refused with a group and would
+  // be accepted without one. The node is kept for that check too (review of T12CS12).
+  if (vanished) decide(n, w);
   if (list.length <= LIST_MAX) return { ...n, left, right: list };
   const args: unknown[] = [];
   for (let i = 0; i < list.length; i += LIST_MAX) {
@@ -301,8 +314,10 @@ export function expandRoleVars(when: unknown, attrs?: Partial<UserAttributes>): 
  * give, so every record gets the answer of `expandRoleVars`, but the store still checks each kept
  * node against the record type (records.md §4.3), with `CHECK_ID` for its variables. So a
  * comparison the type refuses with an id (`not (<reference> lt user.primaryOrgUnit)`) is refused
- * for a user without one too, never turned into a constant that allows every record. `empty` of a
- * variable has no other operand and is not kept. The result is one level deeper and has the kept
+ * for a user without one too, never turned into a constant that allows every record. A list node
+ * that keeps other entries while a variable adds none (`<number> in [user.groups, 5]` without a
+ * group) is not a constant, but it is kept in the same way: without the id the type check would
+ * accept what it refuses with one. `empty` of a variable has no other operand and is not kept. The result is one level deeper and has the kept
  * nodes more; `parseRoleCondition` checks that form with no id at all, and `parseExpr` refuses it
  * at run time when it is too deep or too large (fail closed). Used by `buildAccessPolicy`.
  */

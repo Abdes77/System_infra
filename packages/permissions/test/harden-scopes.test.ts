@@ -150,6 +150,12 @@ const LEAVES: readonly Leaf[] = [
   leaf({ op: 'eq', left: { field: NUMBER }, right: P }, [], 1),
   leaf({ op: 'in', left: { field: NUMBER }, right: [v('user.groups')] }, ['groups']),
   leaf({ op: 'in', left: { field: BOOLEAN }, right: [P] }, [], 1),
+  // A list that keeps another entry when its variable gives none: the type refuses it with an id
+  // (the first two, also with no field at all in the third), so it must without one (review).
+  leaf({ op: 'in', left: { field: NUMBER }, right: [v('user.groups'), val(5)] }, ['groups']),
+  leaf({ op: 'in', left: { field: NUMBER }, right: [val(5), P] }, [], 1),
+  leaf({ op: 'in', left: v('vars.x'), right: [v('user.colleagues'), val(5)] }, ['colleagues']),
+  leaf({ op: 'in', left: { field: REF }, right: [P, val(id(7))] }, [], 1),
   // Misplaced and unknown variables.
   leaf({ op: 'eq', left: { field: REF }, right: v('user.orgUnits') }, [], 0, 'misplaced'),
   leaf({ op: 'hasAny', left: { field: MC }, right: [v('user.groups')] }, [], 0, 'misplaced'),
@@ -287,6 +293,61 @@ describe('(a) no expansion turns a refused condition into an allowing one', () =
       const policy = buildAccessPolicy([listRole], { id: USER, groups });
       expect(neverAllows(policy, policy.types[TYPE.id]?.read)).toBe(true);
     }
+  });
+
+  it('a list that keeps another entry when its variable gives none is refused as it is with an id (review of T12CS12)', () => {
+    // `not (<number> in [user.groups, 5])`: with a group the id does not fit a number, so the
+    // condition is refused. Without one the expanded list is `[5]`, which the type accepts and
+    // `not` turns into nearly every record; the node kept beside it keeps the refusal.
+    const some = { groups: [id(2)], colleagues: [id(3)], primaryOrgUnit: id(1) };
+    const none = { groups: [], colleagues: [], primaryOrgUnit: null };
+    const mixed: unknown[] = [
+      { op: 'in', left: { field: NUMBER }, right: [v('user.groups'), val(5)] },
+      { op: 'in', left: { field: NUMBER }, right: [val(5), P] },
+      { op: 'in', left: { field: BOOLEAN }, right: [val(true), v('user.colleagues')] },
+      // No field: the node's type is that of its first literal, the id when there is one.
+      { op: 'in', left: v('vars.x'), right: [v('user.groups'), val(5)] },
+    ];
+    for (const node of mixed) {
+      for (const root of [node, notOf(node)]) {
+        const role = roleOf(1, { [TYPE.id]: { read: { allow: true, when: doc(root) } } });
+        for (const attrs of [some, none]) {
+          const policy = buildAccessPolicy([role], { id: USER, ...attrs });
+          const label = JSON.stringify({ root, attrs });
+          expect(neverAllows(policy, policy.types[TYPE.id]?.read), label).toBe(true);
+          // Beside another role the store refuses the whole union, with and without an id.
+          const union = buildAccessPolicy([role, PLAIN], { id: USER, ...attrs });
+          expect(neverAllows(union, union.types[TYPE.id]?.read), label).toBe(true);
+        }
+      }
+    }
+    // A list the type accepts with an id stays allowed without one, and every record gets the
+    // answer of the list without the variable (the kept node sits in an `and` that is false).
+    const fine = { op: 'in', left: { field: REF }, right: [v('user.orgUnits'), val(id(7))] };
+    const role = roleOf(2, { [TYPE.id]: { read: { allow: true, when: doc(fine) } } });
+    const policy = buildAccessPolicy([role], { id: USER, orgUnits: [] });
+    const read = policy.types[TYPE.id]?.read;
+    expect(neverAllows(policy, read)).toBe(false);
+    const CHECK = val('0190e12c-0000-7000-8000-000000000000');
+    expect(read?.when).toEqual(
+      doc({
+        op: 'or',
+        args: [
+          { op: 'in', left: { field: REF }, right: [val(id(7))] },
+          {
+            op: 'and',
+            args: [
+              { op: 'in', left: { field: REF }, right: [CHECK, val(id(7))] },
+              { op: 'or', args: [] },
+            ],
+          },
+        ],
+      }),
+    );
+    // With an id nothing vanished, so nothing is kept.
+    expect(
+      buildAccessPolicy([role], { id: USER, orgUnits: [id(1)] }).types[TYPE.id]?.read.when,
+    ).toEqual(doc({ op: 'in', left: { field: REF }, right: [val(id(1)), val(id(7))] }));
   });
 });
 
