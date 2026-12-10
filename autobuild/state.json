@@ -4,7 +4,16 @@
   "started_at": "2026-12-09T23:51:23Z",
   "runner": "016VpDmpDPTrdiuhBGoYeFcM",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TFX2S03",
+    "phase": "review",
+    "attempt": 2,
+    "base": "dc758805c817c1c50da8ebf8593c1d681b3cc62d",
+    "issued": false,
+    "issued_at": "2026-12-10T08:42:40Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TFX2S01": {
       "status": "done",
@@ -24,7 +33,7 @@
     },
     "TFX2S03": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "TFX2S04": {
       "status": "todo",
@@ -43,5 +52,13 @@
     "TFX2S05"
   ],
   "watchdog": "trig_01V7g2Rwkw6CpwXWm5R4adut",
-  "runner_started_at": "2026-12-09T23:51:28Z"
+  "runner_started_at": "2026-12-09T23:51:28Z",
+  "last_failure": {
+    "id": "TFX2S03",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"pnpm verify\" exited with code 1 (twice in a row). Last output:\n…-plugins-official\" />\nlive egress: skipped, LIVE_EGRESS is not set (run on a hosted machine: docs/HUMAN_TODO.md section 9)\npush live check skipped: no keys\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nlive slack: skipped, LIVE_SLACK_WEBHOOK_PATH is not set (docs/HUMAN_TODO.md section 9)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  |node| packages/db/test/reserved-subdomains.test.ts > reserved subdomains (tenancy.md §3, item 1.11) > the guard of 0105 raises on a tenant whose subdomain is reserved\nTestTimeoutError: Test timed out in 5000ms.\nIf this is a long-running test, pass a timeout value as the last argument or configure it globally with \"testTimeout\".\n ❯ packages/db/test/reserved-subdomains.test.ts:291:3\n    289|   });\n    290|\n    291|   it('the guard of 0105 raises on a tenant whose subdomain is reserved…\n       |   ^\n    292|     const text = readFileSync(MIGRATION, 'utf8');\n    293|     const start = text.indexOf('do $guard$');\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n\n\n Test Files  1 failed | 578 passed | 13 skipped (592)\n      Tests  1 failed | 22127 passed | 22 skipped (22150)\n   Start at  08:32:52\n   Duration  587.70s (tests 72%, import 25%, environment 3%)\n\n ELIFECYCLE  Test failed. See above for more details.\nverify: FAILED at \"pnpm test\"\n ELIFECYCLE  Command failed with exit code 1.",
+    "log": "autobuild/logs/TFX2S03.build.1.log",
+    "at": "2026-12-10T08:42:40Z"
+  }
 }
