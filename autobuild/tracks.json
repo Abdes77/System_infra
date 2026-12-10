@@ -85,6 +85,19 @@
       "pr": null
     },
     {
+      "id": "TDEP",
+      "part": 0,
+      "name": "The committed repository deploys as it is; test hosting mode",
+      "groups": "repair: go-live deploy (10 December 2026)",
+      "needs": [],
+      "steps_estimate": 4,
+      "state": "prepared",
+      "priority": 1,
+      "branch": "claude/final-build-tdep",
+      "session": null,
+      "pr": null
+    },
+    {
       "id": "TOBS",
       "part": 0,
       "name": "Error reports reach Sentry with stack frames",
@@ -2652,7 +2665,8 @@
         "TOBX",
         "TWEM",
         "TRST1",
-        "TK3"
+        "TK3",
+        "TDEP"
       ],
       "steps_estimate": 0,
       "state": "waiting",

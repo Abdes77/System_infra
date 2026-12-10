@@ -159,3 +159,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-10T13:46Z part 37 modules added (TKNW..TWEM, 116 steps); TCH cut down; notes to T12I, T11F
 - 2026-12-10T15:57Z TRST1 designed (809df490, 13 steps, part 38); notes to T11F, T12I, TS6E; manifest rule in CHAIN.md
 - 2026-12-10T16:23Z TFX2 merged 22d72d2 (PR 36); TK3 approved (P1)
+- 2026-12-10T16:27Z TDEP added (P1, from the test deployment): next free place
