@@ -25,5 +25,6 @@
   "findings --report",
   "notify-only",
   "egress-only",
+  "record-tables",
   "selftest"
 ]

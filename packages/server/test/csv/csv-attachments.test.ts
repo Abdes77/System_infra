@@ -3,10 +3,12 @@
 // returned (so a hidden field never reaches the file), and neutralised like any text. The import
 // takes the column in the header and ignores its cells: a name is not a file, and files are added
 // only by a save that claims them.
+
 import type { ConfigObject } from '@erp/config';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
+import { testRecordTable } from '@erp/records/testing';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { csvLine, parseCsv } from '../../src/procedures/csv.ts';
 import { testApp } from '../../src/testing.ts';
@@ -189,7 +191,7 @@ describe('the export of attachment columns', () => {
     // A value that names a file the record never claimed (written around the store) shows nothing.
     const stray = await fileOf(admin, 'stray.txt');
     const row = await deal(admin, 'Stray', {});
-    await inTenant(`update tenant.records set data = data || $2::jsonb where id = $1::uuid`, [
+    await inTenant(`update ${testRecordTable()} set data = data || $2::jsonb where id = $1::uuid`, [
       row.id,
       JSON.stringify({ [FILES]: [stray] }),
     ]);
@@ -238,7 +240,7 @@ describe('the import of attachment columns', () => {
     );
     expect(file?.record_id).toBeNull();
     const [made] = await inTenant<{ files: unknown }>(
-      `select data -> $1 as files from tenant.records
+      `select data -> $1 as files from ${testRecordTable()}
         where type_id = $2::uuid and data ->> $3 = 'Imported'`,
       [FILES, DEAL, NAME],
     );

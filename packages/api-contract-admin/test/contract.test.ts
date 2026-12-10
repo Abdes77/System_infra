@@ -18,7 +18,7 @@ const jobFailuresInput = (
 )['~orpc'].inputSchema;
 
 describe('staff contract', () => {
-  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, audit, usage, credits, jobs, connectorTypes and emailOps', () => {
+  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, audit, usage, recordStorage, credits, jobs, connectorTypes and emailOps', () => {
     expect(Object.keys(adminContract).sort()).toEqual(
       [
         'audit',
@@ -27,6 +27,7 @@ describe('staff contract', () => {
         'emailOps',
         'jobs',
         'overrides',
+        'recordStorage',
         'staff',
         'staffRoles',
         'staffUsers',
@@ -120,6 +121,19 @@ describe('staff roles', () => {
     expect(STAFF_ROLES.owner).toEqual(expect.arrayContaining(['jobs.read', 'jobs.manage']));
     expect(STAFF_ROLES.support).toContain('jobs.read');
     expect(STAFF_ROLES.support).not.toContain('jobs.manage');
+  });
+});
+
+describe('the recordStorage group', () => {
+  it('has tenant, with tenants.read and a tenant id input', () => {
+    expect(Object.keys(adminContract.recordStorage)).toEqual(['tenant']);
+    const json = contractToJson(adminContract).procedures.find(
+      (p) => p.path === 'recordStorage.tenant',
+    );
+    expect(json?.meta).toEqual({ feature: 'admin.core', permission: 'tenants.read' });
+    expect(Object.keys(((json?.input ?? {}) as { properties?: object }).properties ?? {})).toEqual([
+      'tenantId',
+    ]);
   });
 });
 

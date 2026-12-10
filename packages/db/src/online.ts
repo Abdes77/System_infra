@@ -65,6 +65,23 @@ export async function loadSteps(dir: string = defaultStepsDir): Promise<OnlineSt
   return steps;
 }
 
+/**
+ * The next 100 tenants of `platform.tenants` after `after`, whatever their status, in id order:
+ * the walk of `forEachTenant(fn, { all: true })`, on the runner's own platform connection.
+ */
+async function everyTenant(
+  sql: ReturnType<typeof connect>,
+  after: string | null,
+): Promise<string[]> {
+  const rows = await sql.unsafe(
+    `select t.id::text as id from platform.tenants t
+      where t.id > coalesce($1::uuid, '00000000-0000-0000-0000-000000000000'::uuid)
+      order by t.id limit 100`,
+    [after],
+  );
+  return rows.map((r) => String(r.id));
+}
+
 export async function runOnline(options: OnlineOptions = {}): Promise<OnlineResult> {
   const env = commandEnv(options.target, options.env);
   const { platformUrl } = loadDbEnv('migrator', env);
@@ -101,13 +118,16 @@ export async function runOnline(options: OnlineOptions = {}): Promise<OnlineResu
             );
             ctx.state = state;
           },
-          async forEachTenant(fn) {
+          async forEachTenant(fn, walk) {
             // The last finished tenant is kept as a job cursor of the platform database, apart
-            // from the state of the step; an empty cursor means the pass is complete.
+            // from the state of the step; an empty cursor means the pass is complete. With
+            // `{ all: true }` the walk lists `platform.tenants` itself, closed tenants too.
             const cursor = `online:${schema}:${step.id}`;
             let after = (await api.job_cursor_get(cursor)) || null;
             for (;;) {
-              const ids = await api.sweep_tenants(after, 100);
+              const ids = walk?.all
+                ? await everyTenant(sql, after)
+                : await api.sweep_tenants(after, 100);
               if (ids.length === 0) break;
               for (const id of ids) {
                 await fn(tenantDbFor(id, 'migrator', env), id);

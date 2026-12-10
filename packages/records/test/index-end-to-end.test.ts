@@ -29,7 +29,7 @@ import {
   resetIndexPlanLimits,
 } from '../src/store/index-plan.ts';
 import { systemPolicy } from '../src/system.ts';
-import { insertRawRecord, sampleSchema } from '../src/testing.ts';
+import { insertRawRecord, sampleSchema, testIndexTable, testRecordTable } from '../src/testing.ts';
 
 const STORAGES = ['json', 'table'] as const;
 const ACTOR = { userId: newId(), staffId: null, requestId: 'test.index-end-to-end' };
@@ -94,7 +94,7 @@ async function indexState(
 ): Promise<{ entries: number; states: number; ready: number }> {
   const [row] = await read<{ entries: number; states: number; ready: number }>(
     tenantId,
-    `select (select count(*)::int from tenant.record_index where type_id = $1::uuid) as entries,
+    `select (select count(*)::int from ${testIndexTable()} where type_id = $1::uuid) as entries,
             (select count(*)::int from tenant.record_index_fields where type_id = $1::uuid) as states,
             (select count(*)::int from tenant.record_index_fields
               where type_id = $1::uuid and ready) as ready`,
@@ -279,7 +279,7 @@ describe.each(STORAGES)('flag, fill and list on %s storage', (storage) => {
       expect(filled.ready).toBe(FLAGGED.length);
       expect(filled.entries).toBeGreaterThan(2 * COUNT);
       await withConn('migrator', 'tenant', (c) =>
-        c.query('analyze tenant.records, tenant.rt_sample, tenant.record_index'),
+        c.query(`analyze ${testRecordTable()}, tenant.rt_sample, ${testIndexTable()}`),
       );
 
       // The index answers, and every page equals the page without it.
