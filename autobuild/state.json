@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-10T16:34:26Z",
+  "runner": "016VpDmoqKQv6avCtepH7wfF",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "TRST1S01",
+    "TRST1S02",
+    "TRST1S03",
+    "TRST1S04",
+    "TRST1S05a",
+    "TRST1S05b",
+    "TRST1S06",
+    "TRST1S07",
+    "TRST1S08",
+    "TRST1S09",
+    "TRST1S10",
+    "TRST1S11a",
+    "TRST1S11b",
+    "TRST1S12",
+    "TRST1S12a",
+    "TRST1S13"
+  ],
+  "watchdog": null
+}
