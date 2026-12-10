@@ -28,7 +28,7 @@ import {
 import { type RuntimeReader, runtimeReader } from '../middleware/tenant-state.ts';
 import { generateSigningSecret, verifyWebhookSignature } from './hook-signature.ts';
 import { publishedConfig } from './principal.ts';
-import { startRun } from './runs.ts';
+import { isStartable, startRun } from './runs.ts';
 
 /** The largest body of an incoming call, in bytes (64 kB). */
 export const MAX_HOOK_BODY_BYTES = 65_536;
@@ -261,10 +261,7 @@ async function webhookInputs(tenantId: string, workflowId: string): Promise<Webh
   );
   if (found?.kind !== 'workflow') return null;
   const body: WorkflowBody = found.body;
-  if (body.enabled !== true || body.trigger?.kind !== 'webhook' || typeof body.start !== 'string') {
-    return null;
-  }
-  return body.trigger.inputs;
+  return isStartable(body, 'webhook') ? body.trigger.inputs : null;
 }
 
 /**

@@ -9,29 +9,15 @@
 // a workspace host"): the host the route resolves the tenant from. The subdomain is the tenant's
 // registered one (`email_tenant_info` of the platform), not the request's host, which may be a
 // custom domain.
-import { platformApi, ValidationError } from '@erp/db';
-import { NotFoundError } from '@erp/records';
+import { platformApi } from '@erp/db';
 import { tenantDomain } from '../domain.ts';
 import { tenantContext } from '../middleware/context.ts';
 import { createHook, listHooks, removeHook, rotateHook } from '../workflows/hooks.ts';
 import { publishedConfig } from '../workflows/principal.ts';
 import { impl } from './base.ts';
+import { guarded } from './workflows.ts';
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
-
-/** Runs a call of the hook functions and answers their refusals with the contract's errors. */
-async function guarded<T>(errors: unknown, fn: () => Promise<T>): Promise<T> {
-  const raise = errors as Raise;
-  try {
-    return await fn();
-  } catch (error) {
-    if (error instanceof NotFoundError) throw raise.NOT_FOUND?.() ?? error;
-    if (error instanceof ValidationError) {
-      throw raise.VALIDATION?.({ data: { issues: error.issues } }) ?? error;
-    }
-    throw error;
-  }
-}
 
 /** The base of the tenant's endpoint URLs: `https://<subdomain>.<tenantDomain()>/api/hooks/`. */
 async function hooksBase(tenantId: string): Promise<string> {

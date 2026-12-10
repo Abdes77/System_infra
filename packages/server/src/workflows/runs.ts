@@ -221,6 +221,21 @@ class DuplicateRun extends Error {}
 
 const noCheck = async (): Promise<void> => {};
 
+/**
+ * Whether `body` is a workflow a trigger of kind `kind` may start: enabled, with that trigger
+ * kind and a first step. The one test `startRun`, the record-trigger index, the schedules,
+ * incoming calls and the button share, so none of them starts what another would refuse.
+ */
+export function isStartable<K extends WorkflowBody['trigger']['kind']>(
+  body: WorkflowBody | null | undefined,
+  kind: K,
+): body is WorkflowBody & {
+  trigger: Extract<WorkflowBody['trigger'], { kind: K }>;
+  start: string;
+} {
+  return body?.enabled === true && body.trigger?.kind === kind && typeof body.start === 'string';
+}
+
 /** The published, enabled workflow with the trigger kind asked for and a first step; else null. */
 async function publishedWorkflow(
   tenantId: string,
@@ -234,9 +249,7 @@ async function publishedWorkflow(
   );
   if (found?.kind !== 'workflow') return null;
   const body = found.body;
-  if (body.enabled !== true || body.trigger?.kind !== kind || typeof body.start !== 'string') {
-    return null;
-  }
+  if (!isStartable(body, kind)) return null;
   return { body, version: published.version };
 }
 

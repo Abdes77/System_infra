@@ -4,7 +4,16 @@
   "started_at": "2026-12-10T07:06:12Z",
   "runner": "016VpDmomoKuZHwFVwQQBn6P",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T08ES21",
+    "phase": "review",
+    "attempt": 2,
+    "base": "95d69993e6442b1e6d03db5a744030c2909a6c2f",
+    "issued": false,
+    "issued_at": "2026-12-10T23:17:51Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T08ES01": {
       "status": "done",
@@ -115,7 +124,10 @@
     },
     "T08ES21": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2,
+      "flaky_checks": [
+        "pnpm test packages/server/test/workflows packages/server/test/procedures/approvals.test.ts packages/server/test/procedures/workflows.test.ts packages/server/test/procedures/workflow-hooks.test.ts packages/server/test/billing-stage/matrix.test.ts packages/server-admin/test/overrides packages/records/test/history packages/db/test/workflow-tables.test.ts"
+      ]
     },
     "T08ES12": {
       "status": "todo",
@@ -175,5 +187,13 @@
     "T08ES17"
   ],
   "watchdog": "trig_01J2XcHUTVMPPZVNqtXZo9wf",
-  "runner_started_at": "2026-12-10T07:06:22Z"
+  "runner_started_at": "2026-12-10T07:06:22Z",
+  "last_failure": {
+    "id": "T08ES21",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"grep -q '^Plan changes needed:' autobuild/reports/T08ES21.md\" exited with code 1 (twice in a row). Last output:\n",
+    "log": "autobuild/logs/T08ES21.build.1.log",
+    "at": "2026-12-10T23:17:51Z"
+  }
 }

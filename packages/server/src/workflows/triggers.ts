@@ -25,7 +25,7 @@ import type { Trigger, WorkflowBody } from '@erp/workflow';
 import { RunFailure } from './errors.ts';
 import { stepEvaluator } from './plans.ts';
 import { principalOf, publishedConfig, type RunPrincipal } from './principal.ts';
-import { definitionHash, type RunRow } from './runs.ts';
+import { definitionHash, isStartable, type RunRow } from './runs.ts';
 
 /** The events of a record a trigger may name. */
 export type RecordEventKind = 'created' | 'updated' | 'deleted';
@@ -59,8 +59,7 @@ function buildTriggers(effective: EffectiveConfig): Map<string, RecordTriggerEnt
   for (const object of effective.objects) {
     if (object.kind !== 'workflow') continue;
     const body = object.body as WorkflowBody;
-    if (body?.enabled !== true || body.trigger?.kind !== 'record') continue;
-    if (typeof body.start !== 'string') continue;
+    if (!isStartable(body, 'record')) continue;
     const trigger = body.trigger;
     const list = byType.get(trigger.typeId) ?? [];
     list.push({ workflowId: object.id, body, trigger, defHash: definitionHash(body) });

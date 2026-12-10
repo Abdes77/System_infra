@@ -54,6 +54,7 @@ import { hiddenFor, type PublishHolder, publishedHolder } from '../workflows/pub
 import { textIn } from '../workflows/render.ts';
 import {
   cancelRun,
+  isStartable,
   RUN_COLUMNS,
   type RunRow,
   retryRun,
@@ -232,8 +233,11 @@ const iso = (d: Date | null): string | null => (d ? d.toISOString() : null);
 type Output = Record<string, string | number | boolean>;
 type DefinedStep = { id: string; type: string; name?: LocalizedText } & Record<string, unknown>;
 
-/** The contract's error for a refusal of the engine; anything else is thrown as it is. */
-async function guarded<T>(errors: unknown, fn: () => Promise<T>): Promise<T> {
+/**
+ * The contract's error for a refusal of the engine (`NotFoundError`, `ValidationError`); anything
+ * else is thrown as it is. Shared by the procedures of `workflows` and `workflowHooks`.
+ */
+export async function guarded<T>(errors: unknown, fn: () => Promise<T>): Promise<T> {
   const raise = errors as Raise;
   try {
     return await fn();
@@ -497,9 +501,7 @@ async function startableButton(t: TenantContext, workflowId: string): Promise<Wo
   );
   if (found?.kind !== 'workflow') return null;
   const body = found.body;
-  if (body.enabled !== true || body.trigger?.kind !== 'button' || typeof body.start !== 'string') {
-    return null;
-  }
+  if (!isStartable(body, 'button')) return null;
   const on = new Set(t.features);
   return workflowFeatureUnits(body).every((key) => on.has(key)) ? body : null;
 }

@@ -17,7 +17,7 @@ import type { TenantDb, TenantWriteTx } from '@erp/db';
 import { cancelJob, enqueueJob } from '@erp/jobs';
 import { canonicalJson, nextRunAt, type Trigger } from '@erp/workflow';
 import type { RuntimeReader } from '../middleware/tenant-state.ts';
-import { type SkipReason, startRun } from './runs.ts';
+import { isStartable, type SkipReason, startRun } from './runs.ts';
 
 /** The job that arms the schedules after every `config.published`. */
 export const WORKFLOWS_ARM_JOB = 'workflows.arm';
@@ -52,10 +52,8 @@ export function scheduledWorkflows(effective: EffectiveConfig | null): Scheduled
   for (const object of effective?.objects ?? []) {
     if (object.kind !== 'workflow') continue;
     const body = object.body;
-    const trigger = body?.trigger;
-    if (body?.enabled !== true || trigger?.kind !== 'schedule' || typeof body.start !== 'string') {
-      continue;
-    }
+    if (!isStartable(body, 'schedule')) continue;
+    const trigger = body.trigger;
     if (nextOf(trigger, new Date(0)) === null) continue;
     out.push({ workflowId: object.id, rev: object.rev, trigger });
   }
