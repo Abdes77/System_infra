@@ -96,8 +96,20 @@ describe('host (item 3)', () => {
   });
 
   it('the preview tenant parameter is ignored when APP_ENV is production', async () => {
+    // A production API needs its own workspace domain (item 1.11); without it every route would
+    // answer 503. The app host stays `app.<APP_DOMAIN>`. The tenant is made under that domain, so
+    // a preview name that were honoured would reach it (the control below).
+    vi.stubEnv('TENANT_DOMAIN', 'workspaces.example');
     const { tenant } = await oneTenant();
+    expect(tenant.host).toBe(`${tenant.subdomain}.workspaces.example`);
     const app = testApp();
+    vi.stubEnv('APP_ENV', 'test');
+    const honoured = await app.fetch(
+      rpc(APP_HOST, 'branding/get', {}, `?__tenant=${tenant.subdomain}`),
+    );
+    expect(honoured.status, 'control: outside production the preview name reaches the tenant').toBe(
+      200,
+    );
     for (const value of ['production', ' Production ', '']) {
       vi.stubEnv('APP_ENV', value);
       const byQuery = await app.fetch(
@@ -295,7 +307,12 @@ describe('session and membership (item 5)', () => {
     const res = await testApp().as(null, host).call('branding.get');
     expect(res).toEqual({
       status: 200,
-      data: { name: `Test ${tenant.subdomain}`, logoUrl: null },
+      // `shortName` (T04S21): the name, as the tenant has no published theme.
+      data: {
+        name: `Test ${tenant.subdomain}`,
+        logoUrl: null,
+        shortName: `Test ${tenant.subdomain}`,
+      },
     });
   });
 });

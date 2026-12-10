@@ -1,5 +1,9 @@
 # Spec of track T19W: the staff workspace app
 
+**Only UI: this track waits at the end** (owner, 9 December 2026, builder rule 16 of
+`autobuild/RULES.md`). Its value is only screens; it is built from the owner's mockups after the
+other tracks. Its steps stay as written for then; see "Screens for later".
+
 Part 19 of `docs/plan/BUILD_ORDER.md`, the workspace part of work group F18 of
 `docs/plan/ROADMAP.md` ("the small third app for the owner's own staff-only modules (block types),
 which never ship in the client app, configurable per staff role like any other app";
@@ -116,6 +120,22 @@ host; console blocks (T19S).
 - `apps/workspace` holds no staff-only code of its own; `CLAUDE.md` keeps four staff packages
   (2.37).
 - The first block is an internal note (2.38).
+
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. This whole track waits at the end; its screens are listed below and in
+`autobuild/UI_DEFERRED.md`, and its steps above stay as written for then.
+Existing screens keep working and their tests stay as they are.
+
+The whole track is UI: its value is the third app (`apps/workspace`) for staff-only block types. The client app entry, the workspace block and the app are screens; the host alias and the sessions on the workspace host (T19WS03, T19WS04) serve only that app, so they wait with it (they may run earlier if the owner says so). Track TF14 names T19W in its needs; that is reported, not changed.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T19WS01, T19WS02 | Client app as an entry (`mountClientApp`, `RegistryProvider`); `blocks-staff/workspace` entry and the first workspace block `staffws.note` | none new |
+| old T19WS03, T19WS04 | Server side of the workspace host: `createApp` option `workspace`, host alias stages, sign-in and sessions on the workspace host (tenancy §6.1, §4.4) | the sign-in routes on the workspace host |
+| old T19WS05, T19WS06 | `apps/workspace` (build, dev script, stack and browser set-up) and the bundle boundary check (`check:markers`, dependency rules) | the client API on the workspace host |
+| old T19WS07 | `e2e/workspace/workspace.spec.ts` (sign in at the workspace host, place `staffws.note`, publish; the client app shows an unknown-block placeholder) and K1 case 11 | as above |
 
 ## Step outline
 

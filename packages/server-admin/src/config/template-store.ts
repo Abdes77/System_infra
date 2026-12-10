@@ -3,6 +3,7 @@
 import type { ConfigDoc, ConfigIssue, DraftOp } from '@erp/config';
 import {
   applyOps,
+  CONFIG_SCHEMA_VERSION,
   ConfigConflictError,
   ConfigFormatError,
   changeIssues,
@@ -43,7 +44,7 @@ export interface CreateTemplateInput {
   name: string;
 }
 
-const EMPTY: ConfigDoc = { schemaVersion: 1, objects: [] };
+const EMPTY: ConfigDoc = { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] };
 const ISO = `'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'`;
 const VERSION_COLUMNS = `template_id::text as template_id, version, status, published_by::text as published_by,
   to_char(published_at at time zone 'UTC', ${ISO}) as published_at`;

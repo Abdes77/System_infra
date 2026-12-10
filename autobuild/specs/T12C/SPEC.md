@@ -4,7 +4,7 @@ Part 12 of `docs/plan/BUILD_ORDER.md`, work group F10: row scopes over the tree 
 ("my branch and below"), over groups and colleagues, along links ("contacts of accounts I can
 see"), a field type that points at a unit, and any number of roles per user. The design is
 `docs/design/part-12.md`, sections 2.6 to 2.11, 4.1, 4.5, 5 and 6 (rows T12C). Step ids
-`T12CS01` to `T12CS19`. No migration, no online step. Branch `claude/final-build-t12c`.
+`T12CS01` to `T12CS15`. No migration, no online step. Branch `claude/final-build-t12c`.
 
 ## Where the track starts
 
@@ -64,7 +64,8 @@ policy from the role cache and the configuration.
   check above 20; `members.setRoles` and invitations check the limit `roles.perUser` (default
   200, from the tenant's limits) with `out_of_range`. `USER_ROLES_MAX` stays exported, marked
   deprecated.
-- **Q12.28 The builder.** With feature `access.rules` (added, starting off): the role editor's
+- **Q12.28 The builder.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the
+  screens built later: With feature `access.rules` (added, starting off): the role editor's
   scope picker of design 4.5 writes the conditions and `via` entries; the advanced condition
   editor accepts the variables; the field editor offers `orgUnit` and its default option. The
   `orgUnit` input and display widgets in `packages/blocks` (a searchable select over
@@ -78,8 +79,7 @@ policy from the role cache and the configuration.
   `docs/KPI_LOG.md`; K3 itself is not worse than at the start.
 - **Q12.32 Frozen clauses.** Each clause of design section 6 marked T12C changed in the step
   named below, with its `- CONTRACT` line and the step's review report.
-- **Q12.33 Screens and text.** All built-in text from the catalogs; `start`/`end`; the role
-  editor and the `orgUnit` widgets pass the accessibility scan; the client shell does not grow
+- **Q12.33 Screens and text.** All built-in text from the catalogs; `start`/`end`; the client shell does not grow (the accessibility scan of the role editor and the `orgUnit` widgets is deferred with them, owner 9 December 2026)
   (K6; the builder chunk may).
 - **Q12.34 Documents.** Added lines only: `docs/ARCHITECTURE.md` sections 6 and 7,
   `docs/HOWTO.md` ("Add a role variable"), `docs/THREAT_MODEL.md` (scopes and link rules).
@@ -124,6 +124,21 @@ a second step along links; deny rules; per-record sharing.
 - Attributes are cached 30 seconds, like role assignments (2.8).
 - The cap on roles per user becomes a fair-use limit of 200 that staff can raise (2.11).
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T12CS11 | `orgUnit` input and display widgets in `packages/blocks`: searchable select over the units (archived hidden), the unit's name; work without the key | `org.unitsList` |
+| old T12CS12 | Builder with feature key `access.rules` (added with the screens, starting off): role editor scope picker of design 4.5 writing conditions and `via` entries; advanced condition editor accepting the role variables; field editor offering `orgUnit` and its default | `builder.draftApply`, `org.unitsList` |
+| old T12CS13, T12CS17 | `e2e/access-scopes.spec.ts` (a branch manager sees their branch's deals and not another's; a contact through its account) and the accessibility scan of the role editor and widgets | records list through the scoped roles |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T12CS14 → T12CS11, T12CS15 → T12CS12, T12CS16 → T12CS13, T12CS18 → T12CS14, T12CS19 → T12CS15; removed: T12CS11, T12CS12, T12CS13, T12CS17.
+
 ## Step outline
 
 "Fable": independent review of a change to permissions or isolation (`fable`, `high`). No step
@@ -141,17 +156,12 @@ is built by Fable.
 | T12CS08 | Roles without a cap | build | `setUserRoles` option, `members.setRoles` and invitation limit; permissions.md §7.3 and `role-cache.test.ts` with record lines. Proven by `pnpm test packages/permissions packages/server/test/procedures`, `pnpm test:contract` | sonnet, high | Fable | Q12.27, Q12.32 |
 | T12CS09 | The scope matrix | test | `matrix/scopes.test.ts` with its reference model; K2 reads it. Proven by `pnpm kpi:k2 --gate` | opus, high | Fable | Q12.29 |
 | T12CS10 | Isolation cases | test | The cases of design 5.2 for T12C in `packages/server/test/isolation`. Proven by `pnpm kpi:k1 --gate` | sonnet, high | opus | Q12.30 |
-| T12CS11 | The `orgUnit` widgets | build | Input and display widgets in `packages/blocks`, unit names through a hook over `org.unitsList`; tests. Proven by `pnpm test packages/blocks`, `pnpm kpi:k6` | sonnet, high | opus | Q12.28, Q12.33 |
-| T12CS12 | The builder: scope picker and field type | build | Feature key `access.rules`; role editor scope picker, advanced editor variables, field editor `orgUnit`; catalog text; builder tests. Proven by `pnpm test packages/builder` | sonnet, high | opus | Q12.28, Q12.33 |
-| T12CS13 | Browser flow | test | `e2e/access-scopes.spec.ts`: a branch manager sees their branch's deals and not another's; a contact appears through its account; accessibility scan. Proven by `pnpm test:e2e e2e/access-scopes.spec.ts`, `pnpm test:a11y` | sonnet, high | opus | Q12.28, Q12.33 |
-| T12CS14 | Large types reading | test | The scoped K3 reading of Q12.31 (a variant of the K3 harness, report only), written into the step report and `docs/KPI_LOG.md`. Proven by `pnpm kpi:k3` | sonnet, medium | opus | Q12.31 |
-| T12CS15 | Harden | harden | Every case of design 5.2 and 5.4 for T12C present; repairs of what the Fable reviews of S01 to S09 left open; `docs/THREAT_MODEL.md` lines. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `node tools/checks/frozen.mjs --reviewed` | opus, high | Fable | Q12.21 to Q12.30 |
-| T12CS16 | Integration | integrate | The whole path from the role editor to a list page; repairs. Proven by `pnpm verify`, `pnpm test:e2e` | opus, medium | opus | all |
-| T12CS17 | Whole browser and accessibility suites | test | Repairs. Proven by `pnpm test:e2e`, `pnpm test:a11y` | sonnet, medium | opus | Q12.33 |
-| T12CS18 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; K3 and K6 read; the new suites in `tools/accept/suites.json`; `--floor --raise` | sonnet, medium | none | all |
-| T12CS19 | Documents | docs | The added lines of Q12.34 | sonnet, medium | sonnet | Q12.34 |
+| T12CS11 | Large types reading | test | The scoped K3 reading of Q12.31 (a variant of the K3 harness, report only), written into the step report and `docs/KPI_LOG.md`. Proven by `pnpm kpi:k3` | sonnet, medium | opus | Q12.31 |
+| T12CS12 | Harden | harden | Every case of design 5.2 and 5.4 for T12C present; repairs of what the Fable reviews of S01 to S09 left open; `docs/THREAT_MODEL.md` lines. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `node tools/checks/frozen.mjs --reviewed` | opus, high | Fable | Q12.21 to Q12.30 |
+| T12CS13 | Integration | integrate | The whole path through the API, from a configuration with scope conditions and `via` entries to a list read; repairs. Proven by `pnpm verify`, `pnpm test:e2e` (existing suites) | opus, medium | opus | all |
+| T12CS14 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; K3 and K6 read; the new suites in `tools/accept/suites.json`; `--floor --raise` | sonnet, medium | none | all |
+| T12CS15 | Documents | docs | The added lines of Q12.34 | sonnet, medium | sonnet | Q12.34 |
 
 Order: S01, S02; S03 after S02 (independent of S04); S04 after S02; S05 after S03 and S04; S06
-after S04 and S03; S07 after S05 and S06; S08 after S02; S09 after S05; S10 after S07; S11
-after S03; S12 after S06 and S11; S13 after S07 and S12; S14 after S07; then S15 to S19.
+after S04 and S03; S07 after S05 and S06; S08 after S02; S09 after S05; S10 after S07; S11 after S07; then S12 to S15.
 `records.md` and `permissions.md` are changed by several steps, each with its own record line.

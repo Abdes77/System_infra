@@ -1,13 +1,19 @@
 // The client of the tenant API (`/api/rpc`) with TanStack Query. Every request carries the build
 // id; an answer of `REFRESH_REQUIRED` or `UNAUTHENTICATED` becomes an app event that the shell
-// listens to (the refresh prompt, the way back to the sign-in page).
+// listens to (the refresh prompt, the way back to the sign-in page). Signing out and any
+// `UNAUTHENTICATED` answer wipe every device copy of the address (docs/design/part-13.md 2.9).
 import type { TenantContract } from '@erp/api-contract';
+import { wipeAllDeviceCopies } from '@erp/runtime';
 import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/fetch';
 import type { ContractRouterClient } from '@orpc/contract';
 import { QueryClient, queryOptions } from '@tanstack/react-query';
 
-export type AppEventName = 'refresh-required' | 'unauthenticated';
+export type AppEventName =
+  | 'refresh-required'
+  | 'unauthenticated'
+  | 'signed-out'
+  | 'read-only-refused';
 
 const events = new EventTarget();
 
@@ -36,6 +42,8 @@ const interceptors = [
       const code = errorCode(error);
       if (code === 'REFRESH_REQUIRED') emitAppEvent('refresh-required');
       if (code === 'UNAUTHENTICATED') emitAppEvent('unauthenticated');
+      // A change refused because the workspace is read-only (non-payment): one toast, see Root.
+      if (code === 'TENANT_READ_ONLY') emitAppEvent('read-only-refused');
       throw error;
     }
   },
@@ -47,15 +55,52 @@ const link = new RPCLink({
   interceptors,
 });
 
-/** The same API with `x-config-preview: 1`: the server answers from the user's draft (§8). */
-const previewLink = new RPCLink({
-  url: () => `${window.location.origin}/api/rpc`,
-  headers: () => ({ 'x-build-id': __BUILD_ID__, 'x-config-preview': '1' }),
-  interceptors,
-});
-
 export const api: ContractRouterClient<TenantContract> = createORPCClient(link);
-export const previewApi: ContractRouterClient<TenantContract> = createORPCClient(previewLink);
+
+/** What a preview client asks for (configuration.md §8.3). */
+export interface PreviewRequest {
+  /** Live actions: `x-config-preview: live`; the server honours it only for `config.publish`. */
+  live?: boolean;
+  /**
+   * Preview as these roles: `x-config-preview-roles`, the ids separated by commas. The server
+   * honours it only with the feature `builder.role_preview`; such a preview is always read-only.
+   */
+  roles?: readonly string[];
+}
+
+const previewClients = new Map<string, ContractRouterClient<TenantContract>>();
+
+/**
+ * The same API with `x-config-preview: 1` (read-only) or `live`, and with `roles` the header
+ * `x-config-preview-roles`: the server answers from the user's draft (§8). One client per kind
+ * and set of roles, so a component that depends on it draws once.
+ */
+export function previewApiFor({
+  live,
+  roles = [],
+}: PreviewRequest): ContractRouterClient<TenantContract> {
+  const value = live === true ? 'live' : '1';
+  const asRoles = [...new Set(roles)].sort().join(',');
+  const cacheKey = `${value}|${asRoles}`;
+  let client = previewClients.get(cacheKey);
+  if (!client) {
+    const previewLink = new RPCLink({
+      url: () => `${window.location.origin}/api/rpc`,
+      headers: (): Record<string, string> => ({
+        'x-build-id': __BUILD_ID__,
+        'x-config-preview': value,
+        ...(asRoles ? { 'x-config-preview-roles': asRoles } : {}),
+      }),
+      interceptors,
+    });
+    client = createORPCClient(previewLink) as ContractRouterClient<TenantContract>;
+    previewClients.set(cacheKey, client);
+  }
+  return client;
+}
+
+/** The read-only preview client: `previewApiFor({})`. */
+export const previewApi: ContractRouterClient<TenantContract> = previewApiFor({});
 
 export const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
@@ -63,6 +108,23 @@ export const queryClient = new QueryClient({
 
 // A chunk that fails to load means the build changed under the open page.
 window.addEventListener('vite:preloadError', () => emitAppEvent('refresh-required'));
+
+/** The longest a sign-out waits for the device copy to be wiped (IndexedDB may hang). */
+const WIPE_LIMIT_MS = 2000;
+
+/** `wipe`, never rejecting and never waited for longer than `WIPE_LIMIT_MS`. */
+async function bounded(wipe: Promise<void>): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, WIPE_LIMIT_MS);
+  });
+  await Promise.race([wipe.catch(() => undefined), limit]).finally(() => clearTimeout(timer));
+}
+
+// A refused session: the copy was sealed under it and is of no use to anyone now.
+onAppEvent('unauthenticated', () => {
+  void bounded(wipeAllDeviceCopies());
+});
 
 export const meQuery = () =>
   queryOptions({ queryKey: ['me'], queryFn: () => api.me.get(), staleTime: 30_000 });
@@ -74,6 +136,8 @@ export const myTenantsQuery = () =>
 export type Branding = {
   name: string;
   logoUrl: string | null;
+  /** `/api/files/<id>` of the 192 pixel app icon, when the theme has icons. */
+  iconUrl?: string;
   colors: { primary?: string; accent?: string };
 };
 
@@ -122,11 +186,16 @@ export async function verifyCode(email: string, otp: string): Promise<boolean> {
   return (await post('/api/auth/sign-in/email-otp', { email, otp })).ok;
 }
 
-/** Ends the session and forgets everything fetched while it lasted. */
+/**
+ * Ends the session and forgets everything fetched while it lasted: the cache, and every device
+ * copy of this address, whether or not the server answered.
+ */
 export async function signOut(): Promise<void> {
   try {
     await post('/api/auth/sign-out', {});
   } finally {
     queryClient.clear();
+    emitAppEvent('signed-out');
+    await bounded(wipeAllDeviceCopies());
   }
 }

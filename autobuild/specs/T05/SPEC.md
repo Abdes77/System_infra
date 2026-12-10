@@ -3,7 +3,7 @@
 Part 5 of `docs/plan/BUILD_ORDER.md`, work group F11 of `docs/plan/ROADMAP.md`. The design is
 `docs/design/part-05.md`; it holds the exact names (tables, columns, functions, routes, files)
 and the wording of the frozen clauses, and this spec points at its sections. Step ids are
-`T05S01` to `T05S19`. Migrations of this track: platform `0500` to `0502`, tenant `0500`; no
+`T05S01` to `T05S16`. Migrations of this track: platform `0500` to `0502`, tenant `0500`; no
 online step. Branch `claude/final-build-t05`.
 
 Words: a *method* is one way to prove who you are. First factors: `email-code`, `password`,
@@ -80,8 +80,9 @@ code (`packages/server-admin/src/auth/`). No Google or Microsoft registration ex
   less than 90 % of the idle limit is left, never for a support session. With a fake clock: a
   session unused for its idle limit is refused; a used one lives until its total limit and
   not longer. An ordinary request adds no database statement (a test counts them).
-- **Q5.8 Stay signed in.** Where the policy offers it, the sign-in page has a "Stay signed
-  in" box, unticked at first, remembering its last state on the device. Ticked, the session's
+- **Q5.8 Stay signed in.** Where the policy offers it, the sign-in request carries the
+  stay-signed-in choice (header `x-erp-remember`; the "Stay signed in" box of the sign-in page
+  is deferred to UI_DEFERRED.md (owner, 9 December 2026)). Chosen, the session's
   idle limit is the policy's remembered limit (default 30 days); unticked, the plain one
   (default 12 hours). Where the policy does not offer it, the header is ignored.
 - **Q5.9 The hand-off carries the sign-in.** `tenants.handoff` (input `{ tenantId, host?,
@@ -97,7 +98,7 @@ code (`packages/server-admin/src/auth/`). No Google or Microsoft registration ex
 - **Q5.10 An invited person can be handed over.** A person who holds an open, unexpired
   invitation to a tenant for their own verified address gets a hand-off to it and can accept
   the invitation there; a person invited under another address, or not at all, gets
-  `NOT_FOUND`. In the browser suite an invited person without an account joins a workspace
+  `NOT_FOUND`. An API-level test has an invited person without an account join a workspace
   that accepts only passkeys.
 - **Q5.11 A tenant sets its policy.** `signin.policyGet` and `signin.policySet` (feature
   `signin.policy`, grant `manageMembers`) with the inputs, outputs, errors and validation
@@ -143,7 +144,7 @@ code (`packages/server-admin/src/auth/`). No Google or Microsoft registration ex
   the session is full. A hand-off without a second factor to such a tenant is refused before
   a link is made. A policy with `required` cannot list `google` or `microsoft`.
 - **Q5.18 Passkeys on the platform address.** With `passkey` switched on: a person adds a
-  passkey on `https://app.<APP_DOMAIN>/account` in a full session no older than 15 minutes
+  passkey through the passkey routes on the platform address in a full session no older than 15 minutes
   and signs in with it on the platform address; user verification is required; the routes
   answer 404 on tenant hosts; the session that registered a passkey gains the method
   `passkey`. A response for another origin or `rpID`, without user verification, or with a
@@ -160,21 +161,21 @@ code (`packages/server-admin/src/auth/`). No Google or Microsoft registration ex
   by `tools/dev/stack.mjs`. `GOOGLE_OIDC_DISCOVERY_URL` and `MICROSOFT_AUTHORITY` are honoured
   only when `APP_ENV` is `development` or `test`; set otherwise, the client API refuses to
   start.
-- **Q5.21 From a tenant's page to the platform and back.** With `signin.methods`, the tenant's
-  sign-in page offers the methods its policy accepts. Passkey, Google and Microsoft are
-  buttons that lead to `https://app.<APP_DOMAIN>/login?workspace=<host>&method=<m>`; after
-  the sign-in the person is back on the host they came from (custom domain included), on the
-  path they wanted. `GET /api/signin/options` answers as design section 4.5 says. The
-  credential screens keep the tenant's logo and colours and show the line `auth:securedBy`
-  with the platform's domain. A tenant with neither key sees the page exactly as before.
-- **Q5.22 Account page and devices.** On the platform address, `/account` shows and changes
-  the person's password, authenticator, backup codes and passkeys, lists linked accounts, and
-  lists the devices they are signed in on (every host), each of which they can end, and all
-  others at once (`signin.account`, `signin.devices`, `signin.deviceEnd`,
-  `signin.devicesEndOthers`). A person reaches only their own; no session token leaves the
-  server. The tenant app's user menu links there (`me.get`, `signIn.accountUrl`) unless the
-  deployment is dormant.
-- **Q5.23 Staff passkeys.** A staff member adds a passkey in the admin app (in a full,
+- **Q5.21 From a tenant's host to the platform and back.** With `signin.methods`,
+  `GET /api/signin/options` answers as design section 4.5 says (the methods the tenant's
+  policy accepts). A sign-in started for `workspace=<host>&method=<m>` on the platform address
+  ends with the person back on the host they came from (custom domain included), on the path
+  they wanted, proven by API-level tests. A tenant with neither key sees the page exactly as
+  before. The sign-in page's method buttons and the credential screens with the tenant's logo
+  and `auth:securedBy` are deferred to UI_DEFERRED.md (owner, 9 December 2026).
+- **Q5.22 Account and devices.** The procedures `signin.account`, `signin.devices`,
+  `signin.deviceEnd` and `signin.devicesEndOthers` give and change the person's password,
+  authenticator, backup codes and passkeys, list linked accounts and the devices they are
+  signed in on (every host), end one or all others. A person reaches only their own; no
+  session token leaves the server. `me.get` carries `signIn.accountUrl` unless the deployment
+  is dormant. The `/account` page and the user-menu link are deferred to UI_DEFERRED.md
+  (owner, 9 December 2026).
+- **Q5.23 Staff passkeys.** A staff member adds a passkey through the staff passkey routes (in a full,
   marked staff session no older than 15 minutes) and signs in with it instead of emailed code
   plus authenticator; the session is marked as second-factor verified. An unmarked staff
   session cannot list, add or remove passkeys. The emailed-code path still works.
@@ -185,7 +186,8 @@ code (`packages/server-admin/src/auth/`). No Google or Microsoft registration ex
 - **Q5.25 People are told.** The person gets an email after: password set, authenticator
   added, authenticator removed (by themselves or by support), passkey added, passkey removed.
   All built-in text of pages and emails comes from the catalogs; layout uses `start` and
-  `end`; the new screens pass the accessibility scan; the client shell does not grow (K6).
+  `end`; the client shell does not grow (K6). (The scan of new screens is deferred with the
+  screens, owner 9 December 2026.)
 - **Q5.26 Documents and owner work.** Added lines only: `docs/ARCHITECTURE.md`,
   `docs/HOWTO.md` ("add a sign-in route", "require a fresh sign-in"), `docs/RUNBOOK.md`
   (what a change of `AUTH_SECRET` or `APP_DOMAIN` breaks; how to switch methods on),
@@ -202,8 +204,8 @@ code (`packages/server-admin/src/auth/`). No Google or Microsoft registration ex
 | K3 list page | not worse than at the start; 0 extra statements per ordinary request | `pnpm kpi:k3`; `pnpm test packages/server/test/auth/signin-session.test.ts` |
 | K6 navigation and shell size | not worse than at the start | `pnpm kpi:k6` |
 | K5, K7 | not worse than at the start | `pnpm kpi:k5`, `pnpm kpi:k7` |
-| KA browser suite | 100 % pass, none skipped, the seven new files included | `pnpm test:e2e` |
-| KB accessibility | 0 serious or critical findings, the new screens included | `pnpm test:a11y` |
+| KA browser suite | 100 % pass, none skipped (the existing files; no new screen, owner 9 December 2026) | `pnpm test:e2e` |
+| KB accessibility | 0 serious or critical findings (existing screens) | `pnpm test:a11y` |
 | KS1 takeover matrix | 100 % of rows; 0 sessions issued in a refusal row | `pnpm test packages/server/test/auth/signin-takeover.test.ts` |
 | KS2 route containment | every registered route in exactly one list; 0 new routes reachable while dormant or on the wrong host | `pnpm test:contract`; `pnpm test packages/server/test/auth/signin-routes.test.ts` |
 | KS3 nobody signed out by the release | 100 % of sessions shaped as before the release stay valid | `pnpm test packages/server/test/auth/signin-existing-sessions.test.ts` |
@@ -284,6 +286,21 @@ the ones marked (owner).
 - Tenants without the keys keep today's behaviour, plus the 90-day total limit.
 - The cookie prefix stays `erp` (decision 015's `__Host-` would sign everyone out).
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T05S14 | Client sign-in pages: the tenant's sign-in page offering the methods its policy accepts, with the "Stay signed in" box (unticked, remembered on the device); password, second-factor (authenticator, backup code) and passkey screens; the platform login page taking `workspace`, `method` and `next`; Passkey, Google and Microsoft buttons leading to the platform address; tenant logo and colours with the line `auth:securedBy` | `GET /api/signin/options`; the Better Auth routes of design section 4.4 (email code, password, two-factor, passkey, social); `tenants.handoff` |
+| old T05S15 | Account page on the platform address (password, authenticator, backup codes, passkeys, linked accounts, devices with end and end-all-others); tenant settings page for the sign-in policy with the dry-run count; the member action "sign out of the workspace"; the user-menu link to the account page; admin app: staff passkey button and list, "Remove authenticator" action | `signin.account`, `signin.devices`, `signin.deviceEnd`, `signin.devicesEndOthers`, `me.get` (`signIn.accountUrl`), `signin.policyGet`, `signin.policySet` (`dryRun`), `signin.sessionsEnd`; admin `signin.authenticatorRemove`; the staff passkey routes |
+| old T05S16 | Accessibility scans and browser suites for the screens of T05S14 and T05S15 | those of old T05S14 and T05S15 |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T05S17 → T05S14, T05S18 → T05S15, T05S19 → T05S16; removed: T05S14, T05S15, T05S16.
+
 ## Step outline
 
 Tier and effort are suggestions. "Review" is the step's independent review, by an agent that
@@ -307,17 +324,13 @@ method is not in `BUILT_METHODS` and cannot be switched on.
 | T05S11 | Account and devices | build | `signin.account`, `signin.devices`, `signin.deviceEnd`, `signin.devicesEndOthers`; `me.get` field `signIn`; tests in `packages/server/test/procedures/signin.test.ts`; K1 case 13. Proven by the test, `pnpm kpi:k1 --gate` | opus, medium | fable, high | Q5.22 |
 | T05S12 | Stand-in identity provider | build | `tools/idp-mock/server.mjs` and `tools/idp-mock/test/server.test.ts`; `PORTS.idpMock`; `tools/dev/stack.mjs` starts it and sets the local settings; `.env.e2e`. Proven by `pnpm test tools/idp-mock/test/server.test.ts`, `pnpm check` | sonnet, high | opus, medium | Q5.20 |
 | T05S13 | Google and Microsoft | build | `google` and `microsoft` in `BUILT_METHODS`; `guardSocialStart`; the verified-address rule; R-A at the callback; the stay-signed-in choice across the redirect; `signin-social.test.ts` against the stand-in; the remaining rows of the takeover matrix; the two live tests. Proven by `pnpm test packages/server/test/auth/signin-social.test.ts packages/server/test/auth/signin-takeover.test.ts` | opus, high | fable, high | Q5.19, Q5.20 |
-| T05S14 | Sign-in pages of the client app | build | `apps/client/src/views/login.tsx`, `login-second-factor.tsx`, `login-password.tsx`, `src/api.ts`, `src/passkey.ts`, the platform page with `workspace`, `method` and `next`; catalog text; `e2e/signin-password.spec.ts`, `signin-second-factor.spec.ts`, `signin-passkey.spec.ts`, `signin-social.spec.ts`. Proven by `pnpm test:e2e e2e/signin.spec.ts e2e/signin-*.spec.ts`, `pnpm kpi:k6` | opus, medium | opus, high | Q5.8, Q5.21, Q5.25 |
-| T05S15 | Account, policy and staff pages | build | `apps/client/src/views/account.tsx`, `settings/sign-in.tsx`, the member action, the user-menu link; in `apps/admin`: the passkey button, `views/passkeys.tsx`, "Remove authenticator"; catalog text; `e2e/signin-policy.spec.ts`, `signin-account.spec.ts`, `e2e/admin/passkey.spec.ts`. Proven by those files with `pnpm test:e2e` | sonnet, high | opus, high | Q5.11 to Q5.13, Q5.22 to Q5.24 |
-| T05S16 | Accessibility and the whole browser suite | test | The new screens in the scans of `e2e/a11y`; repairs; proven by `pnpm test:e2e`, `pnpm test:a11y` | sonnet, medium | opus, medium | Q5.25 |
-| T05S17 | Harden: the attack cases and the whole flow | harden | Every case of design sections 5.2 and 5.4 present and passing; `docs/THREAT_MODEL.md` lines; repairs of what the reviews of T05S02 to T05S13 left open. The review reads the finished flows end to end. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, the takeover matrix, `node tools/checks/frozen.mjs --reviewed` | opus, high | fable, high | Q5.5, Q5.16, Q5.19 |
-| T05S18 | Acceptance: run and record | accept | The commands of "A track is finished when" (`autobuild/CHAIN.md`) and of design section 9.3, through `pnpm accept:run` with the suites this track adds to `tools/accept/suites.json` (takeover matrix, route containment, existing sessions, library facts); K3, K5, K6, K7 read once | sonnet, medium | none | all |
-| T05S19 | Documents | docs | The added lines of Q5.26 | sonnet, medium | sonnet, medium | Q5.26 |
+| T05S14 | Harden: the attack cases and the whole flow | harden | Every case of design sections 5.2 and 5.4 present and passing; `docs/THREAT_MODEL.md` lines; repairs of what the reviews of T05S02 to T05S13 left open. The review reads the finished flows end to end. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, the takeover matrix, `node tools/checks/frozen.mjs --reviewed` | opus, high | fable, high | Q5.5, Q5.16, Q5.19 |
+| T05S15 | Acceptance: run and record | accept | The commands of "A track is finished when" (`autobuild/CHAIN.md`) and of design section 9.3, through `pnpm accept:run` with the suites this track adds to `tools/accept/suites.json` (takeover matrix, route containment, existing sessions, library facts); K3, K5, K6, K7 read once | sonnet, medium | none | all |
+| T05S16 | Documents | docs | The added lines of Q5.26 | sonnet, medium | sonnet, medium | Q5.26 |
 
 Order and dependencies: T05S01, T05S02, T05S03, T05S04 in that order. T05S05 and T05S06 after
 T05S04 (T05S06 does not need T05S05). T05S07, T05S08, T05S09 after T05S04; T05S08 after T05S07
 (the challenge follows a password too). T05S10 after T05S02 only. T05S11 after T05S04.
-T05S13 after T05S08 (rule R-A at the callback) and T05S12. T05S14 after T05S05 to T05S09 and
-T05S13; T05S15 after T05S06, T05S10 and T05S11. Each frozen file is changed in the step named
+T05S13 after T05S08 (rule R-A at the callback) and T05S12. Each frozen file is changed in the step named
 above and nowhere else; `docs/contracts/tenancy.md` is changed by five steps, each with its
 own record line.

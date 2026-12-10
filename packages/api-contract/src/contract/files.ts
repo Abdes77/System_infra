@@ -4,7 +4,7 @@
 // completed: the server checks size and first bytes before the file is scanned. A saved record
 // claims the file for one of its `attachment` fields; from then on its facts and bytes are reached
 // only through that record: `files.info` and `files.download` read the record as the caller may
-// see it and serve only ids found in the visible field value (permissions.md §5.3).
+// see it and serve only ids found in the visible field value (permissions.md §5.4).
 import { z } from 'zod';
 import { procedure } from '../meta.ts';
 
@@ -41,7 +41,7 @@ export const files = {
    * minutes and takes exactly these bytes: send `upload.method` to `upload.url` with
    * `upload.headers`. No object storage configured: `CONFLICT` `reason: 'files_not_configured'`.
    */
-  uploadStart: procedure(attachments)
+  uploadStart: procedure({ ...attachments, effect: 'change' })
     .input(
       z.object({
         name: z.string().min(1).max(1024),
@@ -69,11 +69,11 @@ export const files = {
    * make the file `failed`, are removed and answer `VALIDATION` `file_content`. Otherwise the file
    * is `scanning` until the malware scan answers.
    */
-  uploadComplete: procedure(attachments)
+  uploadComplete: procedure({ ...attachments, effect: 'change' })
     .input(z.object({ fileId: z.string() }))
     .output(z.object({ fileId: z.string(), status: fileStatusSchema })),
   /** Of the given ids (at most 20), the files the caller uploaded that no record holds yet. */
-  pending: procedure(attachments)
+  pending: procedure({ ...attachments, effect: 'read' })
     .input(z.object({ fileIds: z.array(z.string()).max(MAX_PENDING_IDS) }))
     .output(z.object({ files: z.array(fileInfoSchema) })),
   /**
@@ -81,7 +81,7 @@ export const files = {
    * is read as the caller may see it: no such record, a record the caller may not read, or a field
    * that is not an `attachment` field of the type or is hidden from the caller is `NOT_FOUND`.
    */
-  info: procedure(attachments)
+  info: procedure({ ...attachments, effect: 'read' })
     .input(z.object({ typeId: z.string(), recordId: z.string(), fieldId: z.string() }))
     .output(z.object({ files: z.array(fileInfoSchema) })),
   /**
@@ -93,7 +93,7 @@ export const files = {
    * file without `inline`, is a download of type `application/octet-stream`. No object storage
    * configured: `CONFLICT` `reason: 'files_not_configured'`.
    */
-  download: procedure(attachments)
+  download: procedure({ ...attachments, effect: 'read' })
     .input(
       z.object({
         typeId: z.string(),

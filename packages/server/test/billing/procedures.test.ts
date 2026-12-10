@@ -60,6 +60,9 @@ describe('billing.status', () => {
       pastDueSince: null,
       lockAt: null,
       locked: false,
+      stage: 'ok',
+      readOnlyAt: null,
+      shutAt: null,
       billingUser: true,
     });
   });
@@ -70,17 +73,29 @@ describe('billing.status', () => {
     expect((res.data as { billingUser: boolean }).billingUser).toBe(false);
   });
 
-  it('shows the non-payment clock and answers while the workspace is locked', async () => {
+  it('shows the non-payment clock and answers while the workspace is read-only or shut', async () => {
+    // Day 20: read-only since day 14, shut from day 30; `lockAt` is the shut date.
     const since = new Date(Date.now() - 20 * 86_400_000);
     await platformApi('migrator').billing_set_past_due(tenantId, since);
     try {
       const res = await app().as(owner, host).call('billing.status');
       expect(res.status).toBe(200);
+      const shutAt = new Date(since.getTime() + 30 * 86_400_000).toISOString();
       expect(res.data).toMatchObject({
         pastDueSince: since.toISOString(),
-        lockAt: new Date(since.getTime() + 14 * 86_400_000).toISOString(),
-        locked: true,
+        lockAt: shutAt,
+        locked: false,
+        stage: 'restricted',
+        readOnlyAt: new Date(since.getTime() + 14 * 86_400_000).toISOString(),
+        shutAt,
       });
+      // Day 40: shut, and billing.status still answers.
+      const longAgo = new Date(Date.now() - 40 * 86_400_000);
+      await platformApi('migrator').billing_set_past_due(tenantId, null);
+      await platformApi('migrator').billing_set_past_due(tenantId, longAgo);
+      const shut = await app().as(owner, host).call('billing.status');
+      expect(shut.status).toBe(200);
+      expect(shut.data).toMatchObject({ locked: true, stage: 'shut' });
     } finally {
       await platformApi('migrator').billing_set_past_due(tenantId, null);
     }

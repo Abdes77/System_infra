@@ -1,5 +1,7 @@
 // createAdminApp(deps): the staff API, one Hono app mounted at /api of the admin host. Order:
-//   1 request id and error mapping    2 health (the database role is safe)
+//   1 request id and error mapping; with domain settings unfit for production
+//     (`domainSettingsProblem`, item 1.11) every route answers 503 and nothing else runs
+//   2 health (the domain settings, the database role is safe)
 //   2b the scheduled call /api/internal/cron: opened by CRON_SECRET only, never by a session; it
 //      drains queue `staff` as `erp_admin` while no staff worker is alive (design 2.7)
 //   3 staff sign-in at /api/auth (auth/, allow-listed routes only)
@@ -9,10 +11,25 @@
 import { assertSafeDbRole, pingDb, UnsafeDbRoleError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { dispatchConfigured } from '@erp/db/queue';
-import { type DrainOptions, drainOnce } from '@erp/jobs';
-import { type CronDrainSummary, DRAIN_BUDGET_MS, givenSecret, secretMatches } from '@erp/server';
-import { scrubSecrets } from '@erp/server/adapters';
-import type { Router } from '@orpc/server';
+import {
+  type DrainOptions,
+  drainOnce,
+  reportableError,
+  settleReports,
+  throttledReport,
+} from '@erp/jobs';
+import {
+  type CronDrainSummary,
+  DRAIN_BUDGET_MS,
+  domainSettingsProblem,
+  domainSettingsResponse,
+  givenSecret,
+  reportError,
+  secretMatches,
+  TENANT_DOMAIN_INVALID,
+} from '@erp/server';
+import { scrubError, scrubSecrets } from '@erp/server/adapters';
+import { ORPCError, type Router } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
@@ -55,8 +72,13 @@ export interface AdminDeps {
   router?: Router<never, AdminContext>;
   /** Asks the database on every health call (`select 1`); default: `pingDb('admin')`. */
   ping?: () => Promise<void>;
-  /** Called for an error no handler answered; default: the console. */
-  reportError?: (error: unknown, info: { requestId: string }) => void;
+  /**
+   * Called for an error no handler answered (and for an error of a staff procedure that is not a
+   * 4xx answer); default: a console line, then `reportError` of `@erp/server` (Sentry with
+   * SENTRY_DSN, nothing without). Typed like `ErrorReporter` but any return value is allowed:
+   * only a promise is looked at, and a rejection or a throw is swallowed.
+   */
+  reportError?: (error: unknown, info: { requestId: string }) => unknown;
   /** Test seams of the cron route's drain: a scratch queue, the test's tenants and heartbeats. */
   cronDrainSeams?: Pick<
     DrainOptions,
@@ -131,13 +153,15 @@ const connectionKey = (): string =>
 
 export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
   const app = new Hono<AdminEnv>();
-  const report =
+  const report: (error: unknown, info: { requestId: string }) => unknown =
     deps.reportError ??
-    ((error: unknown, info: { requestId: string }) =>
+    ((error, info) => {
       console.error(
         info.requestId,
         scrubSecrets(String((error as Error | undefined)?.stack ?? error)),
-      ));
+      );
+      return reportError(error, info);
+    });
 
   // 1. request id and error mapping.
   app.use('/api/*', async (c, next) => {
@@ -149,6 +173,13 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
     for (const [name, value] of SECURITY_HEADERS) {
       if (!c.res.headers.has(name)) c.res.headers.set(name, value);
     }
+  });
+  // Domain settings unfit for production: the staff API serves nothing (503), read per request.
+  const problem = domainSettingsProblem();
+  if (problem) console.error(`admin api: refusing to serve: ${problem}`);
+  app.use('*', async (c, next) => {
+    if (domainSettingsProblem() !== null) return domainSettingsResponse(c.get('requestId'));
+    return next();
   });
   // State-changing calls started from another hostname are refused before anything runs (F-08);
   // a request without `origin` passes. Ports are ignored.
@@ -171,7 +202,7 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
   app.onError((error, c) => {
     const requestId = c.get('requestId') ?? newId();
     try {
-      report(error, { requestId });
+      void Promise.resolve(report(error, { requestId })).catch(() => {});
     } catch {}
     return adminInternalError(requestId);
   });
@@ -194,6 +225,9 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
     return inFlight;
   };
   app.get('/api/health', async (c) => {
+    if (domainSettingsProblem() !== null) {
+      return c.json({ ok: false, reason: TENANT_DOMAIN_INVALID }, 503);
+    }
     const key = connectionKey();
     if (!cached || cached.key !== key || Date.now() - cached.at >= HEALTH_TTL_MS) {
       try {
@@ -238,11 +272,16 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
         });
         drain = { ran: r.ran, jobs: r.jobs, failed: r.failed };
       } catch (error) {
-        try {
-          report(error, { requestId });
-        } catch {}
+        console.error('admin cron: drain failed', scrubError(error));
+        throttledReport(
+          (e, info) => Promise.resolve(report(e, info)).then(() => undefined),
+          'admin-cron:drain',
+          reportableError(error, 'admin cron: drain failed'),
+          { requestId },
+        );
       }
     }
+    await settleReports();
     return c.json({ drain });
   });
 
@@ -251,7 +290,26 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
   app.all(`${STAFF_AUTH_BASE_PATH}/*`, (c) => signIn.fetch(c.req.raw));
 
   // 4 and 5. the gate, then the oRPC router with the staff audit.
-  const handler = new RPCHandler(deps.router ?? procedures);
+  // The oRPC handler answers an error of a procedure itself, so `onError` never sees it: the
+  // interceptor hands it to the reporter first (not awaited, a failing reporter changes no
+  // answer). A contract error below status 500 is an answer, not a failure.
+  const handler = new RPCHandler(deps.router ?? procedures, {
+    interceptors: [
+      async (options) => {
+        try {
+          return await options.next();
+        } catch (error) {
+          if (!(error instanceof ORPCError) || error.status >= 500) {
+            try {
+              const { requestId } = options.context as AdminContext;
+              void Promise.resolve(report(error, { requestId })).catch(() => {});
+            } catch {}
+          }
+          throw error;
+        }
+      },
+    ],
+  });
   const readSession: StaffSessionReader =
     deps.getStaffSession ?? ((request) => getStaffSession(request, deps.staffAuth));
   const write = deps.audit ?? staffAudit;

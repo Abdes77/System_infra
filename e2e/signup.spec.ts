@@ -5,7 +5,7 @@
 // start of the signup to the dashboard, and from the click on "Pay" to the first answer of
 // `signup.status` that offers the hand-off (the provisioning).
 import { expect, type Page, test } from '@playwright/test';
-import { unique } from './helpers';
+import { tenantHost, unique } from './helpers';
 import { emailedCode } from './ui';
 
 const APP = 'app.localhost:3000';
@@ -29,7 +29,7 @@ test('a visitor signs up, pays and arrives in a working CRM', async ({ page }) =
   const email = `${unique('signup')}@signup.test`;
   const company = unique('Company');
   const subdomain = unique('co');
-  const host = `${subdomain}.localhost:3000`;
+  const host = tenantHost(subdomain);
 
   let provisionedAt: number | null = null;
   page.on('response', async (response) => {
@@ -58,7 +58,7 @@ test('a visitor signs up, pays and arrives in a working CRM', async ({ page }) =
   await page.getByRole('button', { name: 'Pay' }).click();
 
   // Back on the shared address, then into the new workspace.
-  await expect(page).toHaveURL(new RegExp(`^http://${subdomain}\\.localhost:3000/`), {
+  await expect(page).toHaveURL(new RegExp(`^http://${subdomain}\\.ws\\.localhost:3000/`), {
     timeout: 45_000,
   });
   await expect(page.getByRole('heading', { name: `Welcome to ${company}` })).toBeVisible();
@@ -109,6 +109,6 @@ test('a subdomain that is already taken is refused', async ({ page }) => {
 });
 
 test('the signup pages do not exist on a workspace address', async ({ page }) => {
-  await page.goto('http://acme.localhost:3000/signup');
+  await page.goto(`http://${tenantHost('acme')}/signup`);
   await expect(page.getByText('Page not found')).toBeVisible();
 });

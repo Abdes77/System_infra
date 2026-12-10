@@ -3,7 +3,7 @@
 Part 12 of `docs/plan/BUILD_ORDER.md`, work group F12: a tenant on an enterprise plan limits
 from which network addresses its members may use the workspace. The design is
 `docs/design/part-12.md`, sections 2.23, 3.2 (`1215`), 4.1, 4.3, 5 and 6 (row T12F). Step ids
-`T12FS01` to `T12FS07`. Migration `tenant/1215`; no online step. Branch
+`T12FS01` to `T12FS06`. Migration `tenant/1215`; no online step. Branch
 `claude/final-build-t12f`.
 
 ## Where the track starts
@@ -35,11 +35,12 @@ the tenant check of tenancy §6.2.
   (`would_lock_out`), stale version `CONFLICT`, an empty list removes the row. Staff help a
   locked-out tenant by switching the feature off with the existing override; a test proves the
   list is then kept but not checked.
-- **Q12.71 Isolation and screens.** K1 cases of design 5.2 for T12F; the page
-  `apps/client/src/views/settings/network.tsx` (the list, the address the admin is using now,
-  the warning before saving), linked from the sign-in settings; text from the catalogs;
-  accessibility scan; `e2e/network.spec.ts` (sets a list that includes the test address, then
-  one that excludes it is refused with `would_lock_out`); tenancy §6.2 with its record line.
+- **Q12.71 Isolation and screens.** K1 cases of design 5.2 for T12F; tenancy §6.2 with its
+  record line. The page `apps/client/src/views/settings/network.tsx` (the list, the address the
+  admin is using now, the warning before saving), its link from the sign-in settings, its
+  accessibility scan and `e2e/network.spec.ts` are deferred to UI_DEFERRED.md (owner, 9 December
+  2026); an API-level test sets a list that includes the test address, then one that excludes it
+  and is refused with `would_lock_out`.
 - **Q12.72 Documents.** Added lines: `docs/ARCHITECTURE.md` section 11, `docs/RUNBOOK.md` (a
   locked-out tenant; the trusted header and what a change of hosting means for it),
   `docs/THREAT_MODEL.md`, `docs/HUMAN_TODO.md` (confirm the header on the hosting provider,
@@ -75,16 +76,28 @@ per role; country blocking.
 - Access grants are exempt; the tenant sees every grant.
 - The way out of a lock-out is the feature override, so no staff code writes a tenant table.
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T12FS04 | Client `settings/network`: the allowed address list, the address the admin is using now, the warning before saving, linked from the sign-in settings; accessibility scan; `e2e/network.spec.ts` (`would_lock_out` refusal) | `signin.networkGet`, `signin.networkSet` |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T12FS05 → T12FS04, T12FS06 → T12FS05, T12FS07 → T12FS06; removed: T12FS04.
+
 ## Step outline
 
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
 | T12FS01 | Table | build | Migration `1215`, Drizzle, row factory. Proven by `pnpm db:migrate` (twice), `pnpm check`, `pnpm kpi:k1 --gate` | sonnet, medium | opus | Q12.67 |
 | T12FS02 | Ranges and addresses | build | `network.ts` and `packages/server/test/network/ranges.test.ts`. Proven by the test | sonnet, high | Fable | Q12.68 |
-| T12FS03 | The check and the procedures | build | The middleware check, the error code, the feature key, the cache, the two procedures, isolation inputs; tenancy §6.2 with a record line; `packages/server/test/network/check.test.ts` (statement count, exemptions, override). Proven by the test, `pnpm test:contract`, `pnpm kpi:k1 --gate` | opus, high | Fable | Q12.69, Q12.70, Q12.71 |
-| T12FS04 | The page | build | `network.tsx`, link, catalog text, `e2e/network.spec.ts`. Proven by `pnpm test:e2e e2e/network.spec.ts`, `pnpm test:a11y` | sonnet, high | opus | Q12.71 |
-| T12FS05 | Integration and harden | integrate | The check with sign-in, hand-off and (if merged) SSO; repairs of what the reviews left open. Proven by `pnpm verify`, `pnpm test:e2e` | opus, medium | Fable | Q12.69 |
-| T12FS06 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k4 --strict`; K3 read; `--floor --raise` | sonnet, medium | none | all |
-| T12FS07 | Documents | docs | The added lines of Q12.72 | sonnet, medium | sonnet | Q12.72 |
+| T12FS03 | The check and the procedures | build | The middleware check, the error code, the feature key, the cache, the two procedures, isolation inputs and the K1 cases of design 5.2; tenancy §6.2 with a record line; `packages/server/test/network/check.test.ts` (statement count, exemptions, override, `would_lock_out`). Proven by the test, `pnpm test:contract`, `pnpm kpi:k1 --gate` | opus, high | Fable | Q12.69, Q12.70, Q12.71 |
+| T12FS04 | Integration and harden | integrate | The check with sign-in, hand-off and (if merged) SSO; repairs of what the reviews left open. Proven by `pnpm verify`, `pnpm test:e2e` | opus, medium | Fable | Q12.69 |
+| T12FS05 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k4 --strict`; K3 read; `--floor --raise` | sonnet, medium | none | all |
+| T12FS06 | Documents | docs | The added lines of Q12.72 | sonnet, medium | sonnet | Q12.72 |
 
-Order: S01 to S07 in sequence; S02 may run before S01.
+Order: S01 to S06 in sequence; S02 may run before S01.

@@ -13,16 +13,19 @@ Rules every test in `e2e/` follows. Run them with `pnpm test:e2e [files]`. `e2e/
   never with a reload.
 - A keyboard drag on the board: wait for each announcement (`getByRole('status')`) before the
   next key; the drag library listens for arrow keys only from the task after the lift.
+- A save that the page then edits again (the builder's draft): wait for the save's answer and for the page to show it before the next edit, never a pause (track TFX1).
 - Role changes are made on `sales2@acme.test` only; every other seeded user keeps its role.
 - `signIn(page, email, host)` leaves the session in the browser; `call(page, host, 'me.get')`.
-- Hosts look like `acme.localhost:3000`; the sign-in code arrives in the fake inbox.
+- Workspace hosts look like `acme.ws.localhost:3000` (`tenantHost('acme')` in `e2e/helpers.ts`; the platform is `app.localhost:3000`, staff `localhost:3001`); the sign-in code arrives in the fake inbox.
 
 | Tenant | Host | Users (role) |
 | --- | --- | --- |
-| acme (CRM, logo and colours) | `acme.localhost:3000` | `admin@acme.test` (admin), `sales@acme.test` (sales), `viewer@acme.test` (viewer), `sales2@acme.test` (sales, for role changes) |
-| globex (CRM) | `globex.localhost:3000` | `admin@globex.test`, `sales@globex.test`, `viewer@globex.test` |
-| gallery (CRM + `item`, 30 items, has `calendar.view`) | `gallery.localhost:3000` | `admin@gallery.test` (admin), `member@gallery.test` (member) |
+| acme (CRM, logo and colours) | `acme.ws.localhost:3000` | `admin@acme.test` (admin), `sales@acme.test` (sales), `viewer@acme.test` (viewer), `sales2@acme.test` (sales, for role changes) |
+| globex (CRM) | `globex.ws.localhost:3000` | `admin@globex.test`, `sales@globex.test`, `viewer@globex.test` |
+| gallery (CRM + `item`, 30 items, has `calendar.view`) | `gallery.ws.localhost:3000` | `admin@gallery.test` (admin), `member@gallery.test` (member) |
 | acme and globex | both hosts | `multi@demo.test` (viewer in both) |
+
+acme and globex have the features `builder.role_preview` ("View as" in the builder's preview), `builder.role_apps` (a home page, an order and blocks per role in the builder) and `builder.theme` (a theme the workspace edits: name, colours, logo and app icon) by override; no plan has them.
 
 Ten records per record type in acme and globex. The gallery has one page per file in
 `e2e/fixtures/gallery/`; see the README there.

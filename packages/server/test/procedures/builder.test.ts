@@ -8,8 +8,17 @@ import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type DraftReads, draftWithLayers } from '../../src/procedures/builder.ts';
 import { seedTenant, signInAs, testApp } from '../../src/testing.ts';
+import { type GrantWorkspace, grantWorkspace } from '../permissions/support.ts';
 import { seedPlan, unique } from '../request-path/support.ts';
-import { answer, crmWorkspace, DEAL, type Member, type Workspace } from './support.ts';
+import {
+  answer,
+  crmWorkspace,
+  DEAL,
+  type Member,
+  objectOf,
+  ROLE_IDS,
+  type Workspace,
+} from './support.ts';
 
 interface View {
   open: boolean;
@@ -300,5 +309,171 @@ describe('the layers of draftGet', () => {
       loadConfigInput: async () => stack([pinA]),
     };
     await expect(draftWithLayers(tenantDb, stale)).rejects.toThrow(/kept changing/);
+  });
+});
+
+describe('the fair-use limits come from the plan and the override of the request (T04S12)', () => {
+  const dashboard = objectOf('nav_item', 'nav_dashboard');
+  const limitsOf = (limits: Record<string, number> | null) =>
+    withConn('migrator', 'platform', (c) =>
+      limits === null
+        ? c.query('delete from platform.tenant_overrides where tenant_id = $1', [ws.tenantId])
+        : c.query(
+            `insert into platform.tenant_overrides (tenant_id, limits) values ($1, $2::text::jsonb)
+             on conflict (tenant_id) do update set limits = excluded.limits`,
+            [ws.tenantId, JSON.stringify(limits)],
+          ),
+    );
+  const under = () => ({
+    op: 'add' as const,
+    object: {
+      id: newId(),
+      kind: 'nav_item' as const,
+      key: 'x_under_dashboard',
+      body: { label: { en: 'Under' }, order: 1, parentId: dashboard.id },
+    },
+  });
+  afterAll(async () => {
+    await limitsOf(null);
+    await discardIfOpen();
+  });
+
+  it('shows and applies the override, never a limit stated in the request', async () => {
+    await discardIfOpen();
+    await limitsOf({ 'config.navDepth': 1, 'config.rolesPerItem': 2 });
+    // A fresh app: the runtime of the tenant (plan and override) is cached per app.
+    const fresh = testApp().as(admin().session, ws.host);
+    const shown = await answer<{ draft: View & { limits: unknown } }>(
+      fresh.call('builder.draftGet'),
+    );
+    expect(shown.data.draft.limits).toEqual({
+      objects: 5000,
+      rolesPerItem: 2,
+      pageNodes: 2000,
+      navDepth: 1,
+    });
+    const rev = shown.data.draft.rev;
+
+    const deep = await fresh.call('builder.draftApply', {
+      expectedRev: rev,
+      ops: [under()],
+      limits: { navDepth: 50 },
+    });
+    expect(deep.status).toBe(422);
+    expect(deep.data).toMatchObject({
+      code: 'VALIDATION',
+      data: { issues: [{ path: 'ops.0', code: 'too_large' }] },
+    });
+    expect(JSON.stringify(deep.data)).toContain('config.navDepth');
+
+    // The template's item names three roles: an override of it writes a list over the limit.
+    const roles = await fresh.call('builder.draftApply', {
+      expectedRev: rev,
+      ops: [{ op: 'update', id: dashboard.id, body: dashboard.body }],
+    });
+    expect(roles.status).toBe(422);
+    expect(JSON.stringify(roles.data)).toContain('config.rolesPerItem');
+
+    // A sales member has no grant to edit: refused for that before any limit is looked at.
+    const sales = testApp().as(ws.members.sales.session, ws.host);
+    expect(
+      (await sales.call('builder.draftApply', { expectedRev: rev, ops: [under()] })).status,
+    ).toBe(403);
+
+    // Raised by the override, the same write goes through, and every answer shows the limits.
+    await limitsOf({ 'config.navDepth': 3, 'config.rolesPerItem': 2 });
+    const raised = testApp().as(admin().session, ws.host);
+    const applied = await answer<View & { limits: { navDepth: number } }>(
+      raised.call('builder.draftApply', { expectedRev: rev, ops: [under()] }),
+    );
+    expect(applied.data.limits.navDepth).toBe(3);
+    const discarded = await answer<View & { limits: { navDepth: number } }>(
+      raised.call('builder.draftDiscard', { expectedRev: applied.data.rev }),
+    );
+    expect(discarded.data.open).toBe(false);
+    expect(discarded.data.limits.navDepth).toBe(3);
+  });
+});
+
+describe('a workflow in the draft (part 8, configuration.md §2.10, §7.3)', () => {
+  let g: GrantWorkspace;
+  beforeAll(async () => {
+    // A workflow needs the feature `workflows.core` besides the grant (design part 8, 2.29).
+    g = await grantWorkspace({ features: { 'workflows.core': true } });
+  }, 120_000);
+  afterAll(async () => {
+    await g.discard();
+  });
+
+  const step = newId();
+  const workflow = {
+    id: newId(),
+    kind: 'workflow' as const,
+    key: 'x_tell_viewers',
+    body: {
+      name: { en: 'Tell the viewers' },
+      description: { en: 'A new deal reaches every viewer.' },
+      enabled: true,
+      trigger: { kind: 'record', typeId: DEAL, on: ['created'] },
+      runAs: { kind: 'trigger' },
+      start: step,
+      steps: [
+        {
+          id: step,
+          type: 'notify',
+          to: { roles: [ROLE_IDS.viewer] },
+          title: { en: '{actor} created {record}' },
+          record: 'trigger',
+        },
+      ],
+    },
+  };
+  type Entry = { id: string; kind: string; key: string; rev: number; body?: unknown };
+  const entryOf = (view: { doc: { objects: Entry[] } }) =>
+    view.doc.objects.find((o) => o.id === workflow.id);
+
+  it('a member with config.edit.workflows adds one; draftApply and draftGet answer it whole', async () => {
+    await g.hold('config.edit.workflows');
+    const before = await g.draft();
+    const applied = await answer<{ rev: number; doc: { objects: Entry[] } }>(
+      g.call(g.ws.mover, 'builder.draftApply', {
+        expectedRev: before.rev,
+        ops: [{ op: 'add', object: workflow }],
+      }),
+    );
+    expect(applied.status, JSON.stringify(applied.data)).toBe(200);
+    expect(entryOf(applied.data)).toEqual({ ...workflow, rev: 1 });
+
+    const got = await answer<{ draft: { rev: number; doc: { objects: Entry[] } } }>(
+      g.call(g.ws.mover, 'builder.draftGet'),
+    );
+    expect(got.status).toBe(200);
+    expect(got.data.draft.rev).toBe(applied.data.rev);
+    expect(entryOf(got.data.draft)).toEqual({ ...workflow, rev: 1 });
+  });
+
+  it('an update keeps the whole workflow body (the API takes it as a workflow, not a theme)', async () => {
+    const before = await g.draft();
+    const body = { ...workflow.body, enabled: false, name: { en: 'Tell the viewers later' } };
+    const applied = await answer<{ rev: number; doc: { objects: Entry[] } }>(
+      g.call(g.ws.mover, 'builder.draftApply', {
+        expectedRev: before.rev,
+        ops: [{ op: 'update', id: workflow.id, body }],
+      }),
+    );
+    expect(applied.status, JSON.stringify(applied.data)).toBe(200);
+    expect(entryOf(applied.data)?.body).toEqual(body);
+  });
+
+  it('a member without it may not add one, and nothing is applied', async () => {
+    await g.discard();
+    await g.hold('config.edit.pages');
+    const before = await g.draft();
+    const res = await g.call(g.ws.mover, 'builder.draftApply', {
+      expectedRev: before.rev,
+      ops: [{ op: 'add', object: { ...workflow, id: newId() } }],
+    });
+    expect(res.status).toBe(403);
+    expect((await g.draft()).rev).toBe(before.rev);
   });
 });

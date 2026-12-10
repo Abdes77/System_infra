@@ -77,6 +77,9 @@ const allowedMajor = {
   'tw-animate-css': '1',
   // Draws the authenticator enrolment QR code of the admin app (S071; MIT, no dependencies).
   'qrcode-generator': '2',
+  // Reads the type and pixel size of an uploaded theme icon from its header (T04S21; MIT, no
+  // dependencies).
+  'image-dimensions': '2',
   // The zip of the spreadsheet writer of @erp/print (T10PS05; MIT, no dependencies).
   fflate: '0.8',
   // Reads the text and pages of rendered PDFs in the browser suite e2e/print (T10PS09; Apache-2.0, development only).
@@ -95,6 +98,8 @@ const allowedMajor = {
   '@aws-sdk/s3-request-presigner': '3',
   // Finds the type of an upload by its first bytes (T03S15, design part 3 section 4.4; MIT).
   'file-type': '22',
+  // In-memory IndexedDB for the device store tests of @erp/runtime (T13AS04; Apache-2.0, development only).
+  'fake-indexeddb': '6',
 };
 
 const errors = [];

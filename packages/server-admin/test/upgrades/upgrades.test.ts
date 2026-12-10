@@ -2,12 +2,15 @@
 // tenant, the upgrade of several tenants at once, and the rollback of one. The scenario of R17: the
 // tenant added a field to companies and edited the dashboard; the next template version adds a field
 // to companies and changes the dashboard. After the upgrade both fields exist and the dashboard is
-// the tenant's, listed as kept. The template is made here, so the shared CRM template is not touched.
-import { effectiveConfig } from '@erp/config';
+// the tenant's, listed as kept (storage 1) or merged unit by unit (storage 2, where the edit is a
+// patch; T04S16). The template is made here, so the shared CRM template is not touched.
+import { effectiveConfig, planUpgrade } from '@erp/config';
 import {
   applyDraftOps,
   commitVersion,
+  getDraft,
   getPublished,
+  getStoredDraft,
   listVersions,
   publish,
 } from '@erp/config/server';
@@ -15,6 +18,7 @@ import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { upgradeCurrentOf } from '../../src/config/index.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
 
 const app = staffApp();
@@ -51,6 +55,18 @@ interface Item {
   key: string;
   change: string;
   reason?: string;
+  units?: Unit[];
+}
+interface Issue {
+  path: string;
+  code: string;
+}
+type Titled = { body: { title: { en: string } } };
+const plain = (issues: Issue[]) => issues.map(({ path, code }) => ({ path, code }));
+interface Unit {
+  unit: string;
+  status: string;
+  take: string;
 }
 interface PlanResult {
   tenantId: string;
@@ -80,8 +96,8 @@ describe('upgrades', () => {
       ]),
     );
 
-  /** A tenant on version 1 of the template with an empty document of its own. */
-  async function provisioned() {
+  /** A tenant on version 1 of the template with an empty document of its own, in `storage`. */
+  async function provisioned(storage: 1 | 2 = 1) {
     const { tenantId } = await createTestTenant();
     tenants.push(tenantId);
     const db = getTenantDb(tenantId);
@@ -90,6 +106,7 @@ describe('upgrades', () => {
       expectedVersion: null,
       pins: [{ templateId, version: 1 }],
       doc: { schemaVersion: 1, objects: [] },
+      storage,
     });
     return { tenantId, db };
   }
@@ -255,6 +272,85 @@ describe('upgrades', () => {
     const doc = rows[0]?.doc;
     return { templateId, version, doc: typeof doc === 'string' ? JSON.parse(doc) : doc };
   }
+
+  it('storage 2 with an open draft: plan lists the merged page with its units, apply takes the choices, the draft is the one planned (3.4, §10.5)', async () => {
+    const { tenantId, db } = await provisioned(2);
+    await customize(db);
+    const stored = (await getPublished(db))?.doc.objects.find((o) => o.id === PAGE);
+    expect(stored).toHaveProperty('patch');
+    // An open draft: it changes the dashboard again (a patch it touched) and adds a field.
+    const open = await getDraft(db);
+    await applyDraftOps(db, userActor, {
+      expectedRev: open?.rev ?? 0,
+      ops: [
+        { op: 'update', id: PAGE, body: dashboard('Draft dashboard') },
+        add(newId(), 'field', 'x_sector', field(TYPE, 'Sector', 95)),
+      ] as never,
+    });
+
+    const planned = await call('plan', { tenantIds: [tenantId], target: target(2) });
+    expect(planned.status, JSON.stringify(planned.data)).toBe(200);
+    const [plan] = (planned.data as { results: (PlanResult & { draftIssues: Issue[] })[] }).results;
+    expect(plan).toMatchObject({ ok: true, issues: [], hasDraft: true });
+    const page = plan?.items?.find((i) => i.id === PAGE);
+    expect(page).toMatchObject({ kind: 'page', key: 'dashboard', change: 'merged', draft: 'kept' });
+    // The tenant replaced the root node and changed the title; version 2 did both too.
+    expect(page?.units?.map((u) => [u.unit, u.status, u.take])).toEqual([
+      ['/root', 'both', 'tenant'],
+      ['/title/en', 'both', 'tenant'],
+    ]);
+    expect(page?.units?.[1]).toEqual({
+      unit: '/title/en',
+      status: 'both',
+      take: 'tenant',
+      base: 'Dashboard',
+      template: 'Dashboard, new version',
+      tenant: 'Our dashboard',
+    });
+
+    // What the store will hold: the plan of the same tenant with the same choices.
+    const choices = { [PAGE]: { '/title/en': 'template' as const } };
+    const { current } = await upgradeCurrentOf(db);
+    const expected = planUpgrade(current, await layerOf(2), choices);
+
+    // A choice for a tenant outside the call refuses the whole call.
+    const outside = await call('apply', {
+      tenantIds: [tenantId],
+      target: target(2),
+      choices: { [newId()]: choices },
+    });
+    expect(outside.status).toBe(422);
+    expect(JSON.stringify(outside.data)).toContain('invalid_shape');
+    expect((await listVersions(db)).map((v) => v.version)).toEqual([2, 1]);
+
+    const applied = await call('apply', {
+      tenantIds: [tenantId],
+      target: target(2),
+      choices: { [tenantId]: choices },
+    });
+    expect(applied.status, JSON.stringify(applied.data)).toBe(200);
+    const [result] = (applied.data as { results: (PlanResult & { version?: number })[] }).results;
+    expect(result).toMatchObject({ tenantId, ok: true, version: 3 });
+    expect(result?.items?.find((i) => i.id === PAGE)?.units?.map((u) => [u.unit, u.take])).toEqual([
+      ['/root', 'tenant'],
+      ['/title/en', 'template'],
+    ]);
+    // The tenant gave its title up: the live page is the template's.
+    const live = effectiveConfig({
+      layers: [await layerOf(2)],
+      doc: (await getPublished(db))?.doc,
+    });
+    const title = (live.objects.find((o) => o.id === PAGE) as unknown as Titled).body.title.en;
+    expect(title).toBe('Dashboard, new version');
+    // The open draft after the upgrade is the planned one, and shows the planned issues.
+    expect(await getStoredDraft(db)).toEqual(expected.draft);
+    const after = await getDraft(db);
+    expect(after).toMatchObject({ open: true, baseVersion: 3, pins: [target(2)] });
+    expect(plain(after?.issues ?? [])).toEqual(plain(plan?.draftIssues ?? []));
+    expect(plain(expected.draftIssues)).toEqual(plain(plan?.draftIssues ?? []));
+    const draftPage = after?.doc.objects.find((o) => o.id === PAGE) as unknown as Titled;
+    expect(draftPage.body.title.en).toBe('Draft dashboard');
+  });
 
   it('upgrades several tenants at once; one that fails is reported and stops nobody', async () => {
     const a = await provisioned();

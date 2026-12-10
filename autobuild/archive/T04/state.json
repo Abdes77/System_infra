@@ -1,0 +1,273 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-07T21:23:01Z",
+  "runner": "016VpDmo4riS2nRANdAcTBcB",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "T04S01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-07T21:44:32Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T04S02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-07T22:42:49Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T04S03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-07T23:31:54Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T04S04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T00:35:12Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T04S05": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-08T01:02:08Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T04S06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T01:53:36Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T04S07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T02:38:53Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T04S08": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-08T03:18:22Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T04S09": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-08T04:04:20Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T04S10": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-08T04:47:24Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T04S11": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "node autobuild/steps/e2e-known.mjs"
+      ],
+      "done_at": "2026-12-08T06:15:53Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T04S12": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm test:e2e e2e/builder-page.spec.ts e2e/builder-schema.spec.ts e2e/admin/overrides.spec.ts"
+      ],
+      "done_at": "2026-12-08T07:53:25Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T04S13": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T08:23:20Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T04S14": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T09:34:07Z",
+      "model": "opus",
+      "effort": "xhigh",
+      "review": "applied"
+    },
+    "T04S15": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T10:19:48Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T04S16": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T10:55:11Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T04S17": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T11:47:50Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T04S18": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T12:17:24Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T04S19": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T13:09:21Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T04S20": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T13:41:30Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T04S21": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T16:49:37Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T04S22": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T17:24:36Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T04S23": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-08T17:58:49Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T04S24": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "K6_STEP=T04S24 pnpm kpi:k6 && node tools/kpi/validate.mjs --pass K6 && node -e \"const k=JSON.parse(require('fs').readFileSync('autobuild/kpi.json','utf8')).K6;const v=k.value||{};if(!(v.navP95Ms<=88.66)||!(v.shellKb<=275.98)){console.error(JSON.stringify(k));process.exit(1)}\""
+      ],
+      "done_at": "2026-12-08T20:20:58Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T04S25": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T20:56:36Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "T04S26": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-08T21:12:16Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    }
+  },
+  "known": [
+    "T04S01",
+    "T04S02",
+    "T04S03",
+    "T04S04",
+    "T04S05",
+    "T04S06",
+    "T04S07",
+    "T04S08",
+    "T04S09",
+    "T04S10",
+    "T04S11",
+    "T04S12",
+    "T04S13",
+    "T04S14",
+    "T04S15",
+    "T04S16",
+    "T04S17",
+    "T04S18",
+    "T04S19",
+    "T04S20",
+    "T04S21",
+    "T04S22",
+    "T04S23",
+    "T04S24",
+    "T04S25",
+    "T04S26"
+  ],
+  "watchdog": "trig_017SiqkwQq9wYhN6QD2yj8bW",
+  "runner_started_at": "2026-12-07T21:23:06Z",
+  "finished_at": "2026-12-08T21:12:21Z"
+}

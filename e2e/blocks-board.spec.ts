@@ -3,9 +3,9 @@
 // reload; the keyboard moves a card too; a user without the right to update cannot drag; a click
 // on a card opens it in the drawer. Each test creates its own items with `unique()` titles.
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { call, signIn, unique } from './helpers';
+import { call, signIn, tenantHost, unique } from './helpers';
 
-const GALLERY = 'gallery.localhost:3000';
+const GALLERY = tenantHost('gallery');
 
 type Field = { id: string; key: string };
 type Setup = { pageId: string; typeId: string; field: (key: string) => string };
@@ -71,9 +71,20 @@ test('board: a dragged card is in the new column, also after a reload', async ({
 
   await page.goto(`http://${GALLERY}/p/${s.pageId}`);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Board');
-  await expect(board(page).locator('[data-slot="board-column"]')).toHaveCount(3);
+  // One column per status option. Items other specs made without a status (the "Create item"
+  // button of e2e/blocks-actions.spec.ts) add the column "No value" (`data-column-id=""`) when
+  // they are on the board's first page, so the status columns are counted without it.
+  await expect(
+    board(page).locator('[data-slot="board-column"]:not([data-column-id=""])'),
+  ).toHaveCount(3);
+  for (const option of ['draft', 'open', 'closed'])
+    await expect(column(page, option)).toHaveCount(1);
   await expect(card(column(page, 'draft'), id)).toBeVisible();
   await expect(column(page, 'draft').locator('[data-slot="board-column-total"]')).toBeVisible();
+  // The totals arrive after the cards and can move the cards: drag once none shows `…`.
+  await expect(
+    board(page).locator('[data-slot="board-column-total"]').filter({ hasText: '…' }),
+  ).toHaveCount(0);
 
   await dragTo(page, card(column(page, 'draft'), id), column(page, 'open'));
   await expect(card(column(page, 'open'), id)).toBeVisible();
@@ -103,6 +114,17 @@ test('board: the keyboard lifts a card, moves it to the next column and drops it
   await dragKey(page, 'ArrowRight', 'is over Open.');
   await dragKey(page, 'ArrowRight', 'is over Closed.');
   await dragKey(page, 'ArrowLeft', 'is over Open.');
+  // The announcement can come before the dragged card has reached the column: drop only once
+  // the card in the drag overlay stands over the middle of the Open column.
+  await expect
+    .poll(async () => {
+      const over = await page.locator('[data-slot="board-card-overlay"]').boundingBox();
+      const target = await column(page, 'open').boundingBox();
+      if (!over || !target) return false;
+      const middle = over.x + over.width / 2;
+      return middle > target.x && middle < target.x + target.width;
+    })
+    .toBe(true);
   await page.keyboard.press('Space');
   await expect(card(column(page, 'open'), id)).toBeVisible();
   await expect.poll(() => statusOf(page, id, s)).toBe('open');
@@ -144,4 +166,38 @@ test('board: a click on a card opens that item in the drawer', async ({ page }) 
   await page.goto(`http://${GALLERY}/p/${s.pageId}`);
   await card(column(page, 'closed'), id).click();
   await expect(page).toHaveURL(new RegExp(`[?&]drawer\\.item=${id}(&|$)`));
+});
+
+test('board: a keyboard drag on a board wider than the screen drops where it was announced', async ({
+  page,
+}) => {
+  // Narrower than the sidebar and three columns: the page scrolls sideways, and an arrow key
+  // scrolls it instead of moving the card. That scroll is over when the column is announced, so
+  // the drop that follows lands on the column last announced.
+  await page.setViewportSize({ width: 1000, height: 720 });
+  const s = await setup(page, 'admin@gallery.test');
+  const scrollX = () => page.evaluate(() => window.scrollX);
+  const settledKey = async (key: string, announced: string) => {
+    await dragKey(page, key, announced);
+    const at = await scrollX();
+    await page.waitForTimeout(400);
+    expect(await scrollX(), `the page still scrolled after ${key}`).toBe(at);
+  };
+  let scrolled = false;
+  for (let round = 0; round < 3; round += 1) {
+    const id = await createItem(page, s, unique('wide'), 'draft');
+    await page.goto(`http://${GALLERY}/p/${s.pageId}`);
+    await card(column(page, 'draft'), id).focus();
+    await dragKey(page, 'Space', 'is over Draft.');
+    await settledKey('ArrowRight', 'is over Open.');
+    await settledKey('ArrowRight', 'is over Closed.');
+    scrolled ||= (await scrollX()) > 0;
+    await settledKey('ArrowLeft', 'is over Open.');
+    await page.keyboard.press('Space');
+    await expect(page.getByRole('status')).toContainText('was dropped on Open.');
+    await expect(card(column(page, 'open'), id)).toBeVisible();
+    await expect.poll(() => statusOf(page, id, s)).toBe('open');
+  }
+  // The case this test is for: the arrow keys did scroll the page.
+  expect(scrolled).toBe(true);
 });

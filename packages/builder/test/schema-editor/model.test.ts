@@ -3,6 +3,7 @@
 import {
   applyOps,
   type ConfigDoc,
+  DEFAULT_CONFIG_LIMITS,
   effectiveConfig,
   type LiveObject,
   stackIssues,
@@ -81,11 +82,11 @@ describe('navigation operations', () => {
     expect(outdentOps(buildNav(objects(out)), NAV_HOME)).toBeUndefined();
   });
 
-  it('refuses a place inside the item itself and a place deeper than four levels', () => {
+  it('refuses a place inside the item itself and a place deeper than the depth limit', () => {
     expect(placeOps(tree(), NAV_SALES, NAV_COMPANIES, 0)).toBeUndefined();
     let doc = EMPTY;
     let parent: string | undefined;
-    for (let level = 1; level <= 4; level++) {
+    for (let level = 1; level <= DEFAULT_CONFIG_LIMITS.navDepth; level++) {
       const item = id(500 + level);
       doc = applyOps(
         target(doc),
@@ -103,6 +104,12 @@ describe('navigation operations', () => {
         label: { en: 'Deep' },
         parentId: parent as string,
       }),
+    ).toBeUndefined();
+    // A raised limit allows the place; a lowered one refuses an earlier level.
+    const place = { id: id(510), label: { en: 'Deep' }, parentId: parent as string };
+    expect(addOps(buildNav(objects(doc)), place, undefined, 12)).toBeDefined();
+    expect(
+      addOps(buildNav(objects(doc)), { ...place, parentId: id(502) }, undefined, 2),
     ).toBeUndefined();
   });
 

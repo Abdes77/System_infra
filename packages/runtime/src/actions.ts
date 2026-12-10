@@ -1,5 +1,6 @@
-// The five actions a block event can be bound to (configuration.md §2.7, R40): `openPage`,
-// `openDrawer`, `createRecord`, `updateRecord`, `setVariable`. Operands resolve against the event
+// The seven actions a block event can be bound to (configuration.md §2.7, R40): `openPage`,
+// `openDrawer`, `openModal`, `createRecord`, `updateRecord`, `setVariable` and `runWorkflow`, which
+// this runtime ignores with a warning (the engine of part 8 starts workflows). Operands resolve against the event
 // payload (`{ field: name }` reads the payload member `name`), the page parameters, the variables
 // and the user (`{ var: … }`). Nothing else can be bound: any other action is ignored with a
 // console warning.
@@ -16,12 +17,14 @@ export interface ActionEnv {
   scope(): Scope;
   openPage(pageId: string, params: Record<string, ScopeValue>): void;
   openDrawer(pageId: string, params: Record<string, ScopeValue>): void;
+  openModal(pageId: string, params: Record<string, ScopeValue>): void;
   setVariable(name: string, value: ScopeValue): void;
   changes: RecordChanges;
   /** The current version of a record, for an update whose payload does not carry it. */
   currentVersion(typeId: string, id: string): Promise<number>;
 }
 
+/** The kinds this runtime runs: every action kind of the format. */
 const KINDS: ReadonlySet<string> = new Set<ActionKind>(ACTION_KINDS);
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -78,18 +81,23 @@ export async function runAction(
   env: ActionEnv,
 ): Promise<void> {
   if (!isObject(action) || typeof action.do !== 'string' || !KINDS.has(action.do)) {
-    ignore(action, 'only openPage, openDrawer, createRecord, updateRecord and setVariable run');
+    ignore(
+      action,
+      'only openPage, openDrawer, openModal, createRecord, updateRecord and setVariable run',
+    );
     return;
   }
   const a = action as Action;
   const scope = env.scope();
   switch (a.do) {
     case 'openPage':
-    case 'openDrawer': {
+    case 'openDrawer':
+    case 'openModal': {
       if (typeof a.pageId !== 'string' || a.pageId === '') return ignore(a, 'no pageId');
       const params = resolveAll(a.params, payload, scope);
       if (a.do === 'openPage') env.openPage(a.pageId, params);
-      else env.openDrawer(a.pageId, params);
+      else if (a.do === 'openDrawer') env.openDrawer(a.pageId, params);
+      else env.openModal(a.pageId, params);
       return;
     }
     case 'createRecord': {
@@ -114,6 +122,8 @@ export async function runAction(
       await env.changes.updateRecord(a.typeId, id, version, values);
       return;
     }
+    case 'runWorkflow':
+      return ignore(a, 'workflows start with the engine, which this client does not call yet');
     case 'setVariable': {
       if (typeof a.name !== 'string') return ignore(a, 'no variable name');
       env.setVariable(a.name, resolveOperand(a.value, payload, scope));

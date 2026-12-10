@@ -30,7 +30,7 @@ function asMigrator<T>(fn: (sql: Sql) => Promise<T>): Promise<T> {
   return withSql('MIGRATOR_PLATFORM_DATABASE_URL', fn);
 }
 
-/** The Stripe subscription id of the workspace `<subdomain>.localhost`. */
+/** The Stripe subscription id of the workspace `<subdomain>.ws.localhost`. */
 export async function subscriptionIdOf(subdomain: string): Promise<string> {
   return asMigrator(async (sql) => {
     const rows = await sql<{ id: string }[]>`
@@ -60,7 +60,47 @@ export async function movePastDueBack(subdomain: string, days: number): Promise<
   });
 }
 
-/** The tenant id of the workspace `<subdomain>.localhost`. */
+/** Switches `domains.custom` on for the workspace `<subdomain>.ws.localhost` by an override. */
+export async function enableCustomDomains(subdomain: string): Promise<void> {
+  await asMigrator(async (sql) => {
+    await sql`insert into platform.features (key) values ('domains.custom') on conflict do nothing`;
+    const rows = await sql`
+      insert into platform.tenant_overrides (tenant_id, features)
+      select distinct d.tenant_id, '{"domains.custom": true}'::jsonb
+        from platform.tenant_domains d
+       where d.hostname like ${`${subdomain}.%`}
+      on conflict (tenant_id) do update
+        set features = platform.tenant_overrides.features || '{"domains.custom": true}'::jsonb
+      returning tenant_id`;
+    if (rows.length === 0) throw new Error(`e2e/db.ts: no workspace ${subdomain}`);
+  });
+}
+
+/** Takes the `domains.custom` override of `enableCustomDomains` away again (the seeded state). */
+export async function resetCustomDomains(subdomain: string): Promise<void> {
+  await asMigrator(async (sql) => {
+    await sql`
+      update platform.tenant_overrides o
+         set features = o.features - 'domains.custom'
+        from platform.tenant_domains d
+       where d.tenant_id = o.tenant_id and d.hostname like ${`${subdomain}.%`}`;
+  });
+}
+
+/** Marks the custom domain `hostname` as failing its DNS check since `hoursAgo` hours ago. */
+export async function markDomainFailing(hostname: string, hoursAgo: number): Promise<void> {
+  await asMigrator(async (sql) => {
+    const rows = await sql`
+      update platform.tenant_domains
+         set status = 'active', verified_at = coalesce(verified_at, now()),
+             failing_since = now() - make_interval(hours => ${hoursAgo})
+       where hostname = ${hostname}
+      returning hostname`;
+    if (rows.length === 0) throw new Error(`e2e/db.ts: no domain ${hostname}`);
+  });
+}
+
+/** The tenant id of the workspace `<subdomain>.ws.localhost`. */
 export async function tenantIdOf(subdomain: string): Promise<string> {
   return asMigrator(async (sql) => {
     const rows = await sql<{ id: string }[]>`

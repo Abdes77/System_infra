@@ -5,9 +5,9 @@
 
 import { GRANT_KEYS } from '@erp/permissions';
 import { FIELD_TYPE_KEYS } from '@erp/records/model';
+import { workflowBodySchema } from '@erp/workflow';
 import { z } from 'zod';
 import {
-  CONFIG_OBJECTS_MAX,
   EVENT_PATTERN,
   FEATURE_PATTERN,
   ICON_PATTERN,
@@ -17,8 +17,8 @@ import {
   OBJECT_KINDS,
   PAGE_PARAMS_MAX,
   PAGE_VARS_MAX,
-  ROLE_LIST_MAX,
   TEXT_MAX,
+  type WorkflowBody,
 } from '../contract.ts';
 
 const isPlain = (x: unknown): x is Record<string, unknown> =>
@@ -40,10 +40,10 @@ export const localizedTextSchema = z
       ),
   );
 
-const roleList = z
+/** A list of role ids (§2.4): 1 or more different ones; the length is a fair-use limit (§6.7). */
+export const roleList = z
   .array(idSchema)
   .min(1)
-  .max(ROLE_LIST_MAX)
   .refine((l) => new Set(l).size === l.length);
 
 // ---------- operands and actions (§2.7) ----------
@@ -62,7 +62,7 @@ export const operandSchema = z.union([
 const paramKey = z.string().regex(NAME_PATTERN);
 const operands = <K extends z.ZodType<string>>(keys: K) => z.record(keys, operandSchema);
 
-/** One of the five actions; `setVariable` is checked against the page's variables elsewhere. */
+/** One of the seven actions; `setVariable` is checked against the page's variables elsewhere. */
 export const actionSchema = z.discriminatedUnion('do', [
   z.strictObject({
     do: z.literal('openPage'),
@@ -86,6 +86,16 @@ export const actionSchema = z.discriminatedUnion('do', [
     values: operands(idSchema),
   }),
   z.strictObject({ do: z.literal('setVariable'), name: z.string(), value: operandSchema }),
+  z.strictObject({
+    do: z.literal('openModal'),
+    pageId: idSchema,
+    params: operands(paramKey).optional(),
+  }),
+  z.strictObject({
+    do: z.literal('runWorkflow'),
+    workflowId: idSchema,
+    recordId: operandSchema.optional(),
+  }),
 ]);
 
 export const eventNameSchema = z.string().regex(EVENT_PATTERN);
@@ -204,7 +214,37 @@ export const roleBodySchema = z.strictObject({
   name: localizedTextSchema,
   grants: z.strictObject(Object.fromEntries(GRANT_KEYS.map((k) => [k, z.boolean().optional()]))),
   rules: z.record(idSchema, typeRule),
+  homePageId: idSchema.optional(),
+  order: z.number().refine(Number.isFinite).optional(),
 });
+
+/** A text of `min` to `max` characters (code points, as §2.1 counts). */
+const textOf = (min: number, max: number) =>
+  z.string().refine((t) => [...t].length >= min && [...t].length <= max);
+const COLOR_PATTERN = /^#[0-9a-f]{6}$/;
+/** §2.9: the theme (format 2). */
+export const themeBodySchema = z.strictObject({
+  appName: textOf(1, 60).optional(),
+  shortName: textOf(1, 12).optional(),
+  colors: z
+    .strictObject({
+      primary: z.string().regex(COLOR_PATTERN).optional(),
+      accent: z.string().regex(COLOR_PATTERN).optional(),
+    })
+    .optional(),
+  logoFileId: idSchema.optional(),
+  icons: z
+    .strictObject({ s192: idSchema, s512: idSchema, maskable512: idSchema.optional() })
+    .optional(),
+});
+
+/**
+ * §2.10: the body of a workflow (part 8), `workflowBodySchema` of `@erp/workflow`. Exported from
+ * the package index so that a package that may not import `@erp/workflow` (`@erp/api-contract`)
+ * checks the same shape. Typed with its input too: the schema has no transform, so what it accepts
+ * is a `WorkflowBody` (the API's input types are read from it).
+ */
+export const workflowObjectBodySchema = workflowBodySchema as z.ZodType<WorkflowBody, WorkflowBody>;
 
 /** The bodies of the kinds that are checked by one schema alone; a page also walks its tree. */
 export const bodySchemas = {
@@ -212,6 +252,8 @@ export const bodySchemas = {
   field: fieldBodySchema,
   nav_item: navItemBodySchema,
   role: roleBodySchema,
+  theme: themeBodySchema,
+  workflow: workflowObjectBodySchema,
 } as const;
 
 // ---------- the entry and the document (§1.1, §1.2) ----------
@@ -227,10 +269,12 @@ export const entryHeadSchema = z.strictObject({
   base: baseRefSchema.optional(),
   removed: z.literal(true).optional(),
   body: z.unknown().optional(),
+  /** Format 2, a tenant override stored as a patch; its shape is `isObjectPatch` of its kind. */
+  patch: z.unknown().optional(),
 });
 
 /** The members of a document, before its entries are read one by one. */
 export const configDocShape = z.strictObject({
   schemaVersion: z.number().int(),
-  objects: z.array(z.unknown()).max(CONFIG_OBJECTS_MAX),
+  objects: z.array(z.unknown()),
 });

@@ -1,6 +1,6 @@
 // Tenant export and deletion (S075, T03S20): the archive of one tenant holds every row of it, the
 // bytes of its stored files, and nothing of another; deleting a closed tenant leaves no row and no
-// object of it, and nothing of another changed.
+// object of it, and nothing of another changed, its email rows of the platform (T09CS01) included.
 import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -80,6 +80,24 @@ const platformCount = async (sql: string, tenantId: string): Promise<number> =>
     )
   )[0]?.n ?? -1;
 
+/** The tenant's rows of the three email tables of the platform, as `table:row` text. */
+const mailRows = async (tenantId: string): Promise<string[]> =>
+  (
+    await withConn('migrator', 'platform', (c) =>
+      c.query<{ r: string }>(
+        `select 'email_domains:' || x::text as r from platform.email_domains x
+          where x.tenant_id = $1::uuid
+         union all
+         select 'email_sends:' || x::text from platform.email_sends x where x.tenant_id = $1::uuid
+         union all
+         select 'email_tenant_state:' || x::text from platform.email_tenant_state x
+          where x.tenant_id = $1::uuid
+         order by 1`,
+        [tenantId],
+      ),
+    )
+  ).map((row) => row.r);
+
 /** One row of every tenant table (the row factories of the isolation test), and one more file. */
 async function fillTenant(tenantId: string): Promise<{ fileId: string; ids: string[] }> {
   const tables = await tenantTables();
@@ -145,6 +163,22 @@ async function makeTenant(label: string, emails: string[]): Promise<Tenant> {
       [tenantId],
     );
     await c.query('insert into platform.tenant_overrides (tenant_id) values ($1)', [tenantId]);
+    // Tenant mail's platform rows (T09CS01): a sending domain, a noted send and a pause.
+    await c.query(
+      `insert into platform.email_domains (domain, tenant_id, status, provider)
+       values ($1, $2::uuid, 'verified', 'resend')`,
+      [`mail-${subdomain}.example.test`, tenantId],
+    );
+    await c.query(
+      `insert into platform.email_sends (provider_id, tenant_id, message_id)
+       values ($1, $2::uuid, $3::uuid)`,
+      [`send-${tenantId}`, tenantId, newId()],
+    );
+    await c.query(
+      `insert into platform.email_tenant_state (tenant_id, paused_at, paused_reason)
+       values ($1::uuid, now(), 'bounce_rate')`,
+      [tenantId],
+    );
   });
   const filled = await fillTenant(tenantId);
   return {
@@ -433,6 +467,12 @@ describe('tenant export and deletion', () => {
 
   it('deletes A completely and changes nothing of B', async () => {
     const before = await tenantCounts(b.tenantId);
+    const mailOfB = await mailRows(b.tenantId);
+    expect(mailOfB.map((r) => r.split(':')[0])).toEqual([
+      'email_domains',
+      'email_sends',
+      'email_tenant_state',
+    ]);
     const members = (id: string) =>
       platformCount('auth.member where organization_id = $1::uuid', id);
     const membersOfB = await members(b.tenantId);
@@ -490,9 +530,13 @@ describe('tenant export and deletion', () => {
       'auth.subscription where reference_id = $1::uuid',
       'auth.organization where id = $1::uuid',
       'auth.member where organization_id = $1::uuid',
+      'platform.email_domains where tenant_id = $1::uuid',
+      'platform.email_sends where tenant_id = $1::uuid',
+      'platform.email_tenant_state where tenant_id = $1::uuid',
     ]) {
       expect(await platformCount(sql, a.tenantId), sql).toBe(0);
     }
+    expect(await mailRows(b.tenantId), "B's email rows").toEqual(mailOfB);
     for (const sql of [
       'platform.tenants where id = $1::uuid',
       'platform.tenant_domains where tenant_id = $1::uuid',

@@ -6,9 +6,9 @@
     "boundary": "Client database role to platform and sign-in data",
     "where": "packages/db/test/contract/client-role.allow.json, docs/contracts/tenancy.md, packages/db/migrations/platform/, packages/server/src/auth/adapter.ts",
     "fix": "SPEC R30 puts users and sessions behind a short list of narrow functions, but tenancy.md §1.3 grants erp_client SELECT, INSERT, UPDATE (and DELETE on session, verification, member) on the tables of auth, so a bug or injected SQL in the client app can read every email address and forge a session or membership for any tenant. Owner decision first; then: a new additive migration adds SECURITY DEFINER functions in platform_api for exactly the reads and writes the auth adapter (packages/server/src/auth/adapter.ts) performs (by session token, by user id, by email, by organization id), each limited to the rows that call needs; the adapter calls them instead of table SQL; the migration revokes every table grant on auth from erp_client; client-role.allow.json and tenancy.md §1.3 list the functions instead of the tables.",
-    "test": "packages/db/test/contract/client-role.test.ts lists no table of auth for erp_client, and a select on auth.user, auth.session and auth.member as erp_client fails with SQLSTATE 42501 while sign-in, sign-out, invitations and the K1 suite still pass.",
-    "step": "open",
-    "reason": "the owner decided on 7 December 2026 to fix it before launch (docs/HUMAN_TODO.md item 1.1)"
+    "test": "packages/db/test/contract/client-role.test.ts lists no table of auth for erp_client, and a select on auth.user, auth.session and auth.member as erp_client fails with SQLSTATE 42501 while sign-in, sign-out, invitations and the K1 suite still pass. Closed by T01AS04: migration 0101 revokes every privilege on schema auth from erp_client, which reaches the sign-in tables only through the 40 keyed platform_api.auth_* functions of tenancy.md §1.3 (packages/server/test/isolation/sign-in-tables.test.ts: every verb on every auth table is refused with 42501). Residual risk, as it is: the functions trust their caller, so SQL run as erp_client can still look up a user by a known email, plant a sign-in code, and forge a session (auth_session_insert) or a membership (auth_member_insert) for a known user; and through a chain it can still list and dump every tenant's members, invitations and users page by page: platform_api.sweep_tenants returns every active tenant id, and with each id auth_member_list, auth_invitation_list and auth_user_get return that tenant's rows, email addresses included. With the ids that chain gives, the keyed writes also still change a member's role (auth_member_update), remove a member (auth_member_delete), change an invitation's status, an organization's name or a user's name, and insert a subscription row for any tenant (auth_subscription_save). The case \"F-01 residual: the chain the contract admits\" asserts exactly this; the harden step T01AS23 reviews narrowing it.",
+    "step": "T01AS04",
+    "closedBy": "packages/server/test/isolation/sign-in-tables.test.ts"
   },
   {
     "id": "F-02",
@@ -18,8 +18,8 @@
     "where": "packages/db/test/contract/client-role.allow.json, docs/contracts/tenancy.md, packages/db/migrations/platform/",
     "fix": "No client code calls branding_set (only tools/seed, as the owner), yet tenancy.md §1.4 grants EXECUTE on it to erp_client, and the function trusts the tenant id it is given. After owner approval: a new migration runs `revoke execute on function platform_api.branding_set(uuid, jsonb) from erp_client`; remove the entry from client-role.allow.json and name the exception in tenancy.md §1.4.",
     "test": "As erp_client, `select platform_api.branding_set(...)` fails with SQLSTATE 42501; as erp_admin it still works; the seed still sets the acme logo.",
-    "step": "open",
-    "reason": "the owner decided on 7 December 2026 to fix it before launch (docs/HUMAN_TODO.md item 1.2)"
+    "step": "T01AS01",
+    "closedBy": "packages/server/test/security/F-02-branding-set.test.ts"
   },
   {
     "id": "F-03",
@@ -174,5 +174,27 @@
     "test": "A url field with the values `javascript:alert(1)`, ` javascript:alert(1)` and `data:text/html,x` renders no `a` element and shows the text; `https://x.test` still renders a link with rel noopener noreferrer.",
     "step": "S090",
     "closedBy": "packages/blocks/test/security/F-16-url-field.test.tsx"
+  },
+  {
+    "id": "F-17",
+    "title": "A caller's temporary type ran inside SECURITY DEFINER functions as the owner",
+    "severity": "high",
+    "boundary": "Client database role to definer functions",
+    "where": "packages/db/migrations/platform/0003_platform_api.sql, packages/db/migrations/platform/0005_billing.sql, packages/db/migrations/platform/0007_custom_domains.sql, packages/db/migrations/tenant/0003_purge_tenant.sql",
+    "fix": "PostgreSQL searches the caller's temporary schema (pg_temp) first for type names unless the search path of a function names pg_temp; the client roles may create temporary objects, so a client session could create a temporary type named like a built-in one (date, jsonb, ...) whose cast or domain check then ran inside a SECURITY DEFINER function as its owner, erp_migrator, which owns every platform table. Migration 0090_functions_search_path_pg_temp.sql, in both databases, re-creates every definer function with the same signature, body and grants under two rules: the search path ends with pg_temp (set search_path = pg_catalog, platform, pg_temp, or the tenant database's own schemas with pg_temp last), and every type name in a body is schema-qualified (pg_catalog.<type>).",
+    "test": "For each app role, a shadow type of both forms (a type named like a built-in one with a cast, and a domain with a check) is created in the role's temporary schema, every definer function the role may execute is called with valid and malformed arguments, and no shadow is run as another role; the catalog test packages/db/test/security/definer-functions.test.ts keeps every definer function on a search path that ends with pg_temp and free of unqualified type names.",
+    "step": "TSEC1S04",
+    "closedBy": "packages/server/test/isolation/definer-temp-types.test.ts"
+  },
+  {
+    "id": "F-18",
+    "title": "PUBLIC keeps TEMP on a database the migrator does not own, and gets it back after a restore",
+    "severity": "low",
+    "boundary": "Client database role to definer functions",
+    "where": "packages/db/migrations/platform/0095_revoke_temp_from_public.sql, packages/db/migrations/tenant/0095_revoke_temp_from_public.sql, packages/db/src/isolation-probe.ts",
+    "fix": "The privilege belongs to the database, not to its content, so migration 0095 cannot revoke it where erp_migrator is not the owner, and a restored or copied database has it again while the migration is recorded as applied. Nothing reads it on a running database. A later step adds has_database_privilege(<role>, current_database(), 'TEMP') to pnpm isolation:probe beside create_database.",
+    "test": "The probe reports an app role that holds TEMP.",
+    "step": "open",
+    "reason": "second lock only: definer functions no longer run a caller's temporary type (F-17); the owner revokes it by hand (docs/HUMAN_TODO.md item 3.1)"
   }
 ]

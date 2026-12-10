@@ -1,5 +1,6 @@
 // provision(signupId): one tenant however often it runs, the first configuration version on
 // the newest CRM template, the owner's role and billing user, funnel events, and the duration.
+import { CONFIG_SCHEMA_VERSION } from '@erp/config';
 import { getPublished } from '@erp/config/server';
 import { getTenantDb, platformApi } from '@erp/db';
 import { getUserRoleIds } from '@erp/permissions/server';
@@ -93,6 +94,33 @@ describe('provision', () => {
     expect(durationMs).toBeGreaterThan(0);
     expect(durationMs).toBeLessThan(5000);
     expect(durationMs).toBeLessThanOrEqual(Math.ceil(elapsed));
+  });
+
+  it('starts a new tenant in storage 2 (rows per object), or in 1 when asked for (T04S06)', async () => {
+    const formOf = (tenantId: string) =>
+      getTenantDb(tenantId).read((tx) =>
+        tx.query(
+          `select s.storage, v.doc ? 'objects' as whole,
+                  (select count(*)::int from tenant.config_object_revs) as revs
+             from tenant.config_state s
+             join tenant.config_versions v
+               on v.tenant_id = s.tenant_id and v.version = s.published_version`,
+        ),
+      );
+    const crm = await platformApi().latest_template('crm');
+    const pins = [{ templateId: crm?.templateId, version: crm?.version }];
+    const rows = await provision((await startSignup()).id);
+    expect(await formOf(rows.tenantId)).toEqual([{ storage: 2, whole: false, revs: 0 }]);
+    const documents = await provision((await startSignup()).id, { configStorage: 1 });
+    expect(await formOf(documents.tenantId)).toEqual([{ storage: 1, whole: true, revs: 0 }]);
+    // Both read the same through the store.
+    for (const { tenantId } of [rows, documents]) {
+      expect(await getPublished(getTenantDb(tenantId))).toMatchObject({
+        version: 1,
+        pins,
+        doc: { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] },
+      });
+    }
   });
 
   it('refuses a signup that does not exist', async () => {

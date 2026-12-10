@@ -3,7 +3,7 @@
 Part 9 of `docs/plan/BUILD_ORDER.md`, the webhooks of work group F6 of `docs/plan/ROADMAP.md`. The
 design is `docs/design/part-09.md` (decisions 2.16 to 2.22, data 3.2, server and client 4.3,
 isolation section 5, interfaces 10.3); it holds the exact names and this spec points at its
-sections. Step ids `T09ES01` to `T09ES10`. Requirement ids `Q9.30` to `Q9.44`. Migration: tenant
+sections. Step ids `T09ES01` to `T09ES09`. Requirement ids `Q9.30` to `Q9.44`. Migration: tenant
 `0930` (repairs `0931` to `0949`); no online step. Branch `claude/final-build-t09e`.
 
 Words: a *webhook* is a call the platform makes to a tenant's program when something happens; an
@@ -121,11 +121,13 @@ requirement, test, check, KPI or independent review of this spec.
   (`tenant job webhooks.fanout`, `webhooks.deliver`, `webhooks.cleanup`); the T09E cases 1 to 6 of
   design section 5 pass; `packages/server/test/webhooks/payload-matrix.test.ts` is in
   `tools/kpi/k2.mjs` and passes (KC3); KC2 and KC4 hold.
-- **Q9.40 The Webhooks page.** `/settings/webhooks` (design 4.3): endpoints, create with the fresh
+- **Q9.40 The Webhooks page.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the
+  screens built later: `/settings/webhooks` (design 4.3): endpoints, create with the fresh
   sign-in prompt, the secret shown once with the verification recipe, test, rotate, disable and
-  resume, deliveries with redeliver. Catalog namespace `webhooks`; `start`/`end`; lazy; accessible;
-  a settings menu item.
-- **Q9.41 Staff usage.** The staff tenant usage view shows `webhook_deliveries`.
+  resume, deliveries with redeliver. Catalog namespace `webhooks`; `start`/`end`; lazy;
+  accessible; a settings menu item.
+- **Q9.41 Staff usage.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the
+  screens built later: The staff tenant usage view shows `webhook_deliveries`.
 - **Q9.42 Live check.** `pnpm test:live webhook` (design section 8), skipped with a message without
   `LIVE_WEBHOOK_URL`.
 - **Q9.43 Documents.** Added lines only: `docs/ARCHITECTURE.md` (webhooks: fan-out, payload,
@@ -178,6 +180,19 @@ Each is decided in the design with its reason.
 - An endpoint's role given under the delegation rule, with a fresh sign-in (2.21).
 - A registry of event types (2.22).
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T09ES06, T09ES07 | Client `/settings/webhooks` (design 4.3): endpoints, create with the fresh sign-in prompt, secret shown once with the verification recipe, test, rotate, disable and resume, deliveries with redeliver; settings menu item; namespace `webhooks`; staff tenant usage view shows `webhook_deliveries`; `e2e/webhooks.spec.ts`, `e2e/a11y/webhooks.spec.ts` | `webhooks.events`, `webhooks.list`, `webhooks.create`, `webhooks.update`, `webhooks.rotateSecret`, `webhooks.remove`, `webhooks.test`, `webhooks.deliveries`, `webhooks.redeliver`, `webhooks.resume`; admin `usage.daily` |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T09ES07 → T09ES06, T09ES08 → T09ES07, T09ES09 → T09ES08, T09ES10 → T09ES09; removed: T09ES06.
+
 ## Step outline
 
 Tier and effort are suggestions. "Review" is the step's independent review by an agent that did
@@ -190,14 +205,12 @@ not see the work. No step builds on Fable. Each step leaves `pnpm verify` green.
 | T09ES03 | Delivery, retries and pause | build | `packages/server/src/webhooks/deliver.ts`, `jobs/webhooks-deliver.ts`; quota and metric; `test/webhooks/{deliver,retry,pause,once}.test.ts` against the ported receiver on `startTestServer`, with the ported delivery cases. Proven by those tests (KC4) | opus, high | fable, high (permissions: payload as a role; isolation) | Q9.34, Q9.35, Q9.36 |
 | T09ES04 | Procedures | build | Contract `webhooks.ts`, handlers, isolation inputs; fresh sign-in and cover check; `test/procedures/webhooks.test.ts` with the ported ping case for `webhooks.test`. Proven by that test | opus, high | fable, high (permissions: delegation) | Q9.37 |
 | T09ES05 | Cleanup, isolation, leak and matrix | test | `jobs/webhooks-cleanup.ts`; `test/webhooks/{cleanup,isolation,leak,payload-matrix}.test.ts`; the matrix line in `tools/kpi/k2.mjs`; K1 registry entries and job cases. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, KC2, KC3 | opus, high | opus, high | Q9.38, Q9.39 |
-| T09ES06 | The Webhooks page and staff usage | build | `apps/client/src/views/settings/webhooks.tsx`, route, menu item, namespace `webhooks`; staff usage line. Proven by `pnpm test apps/client`, `pnpm kpi:k6` | sonnet, high | opus, medium | Q9.40, Q9.41 |
-| T09ES07 | Browser suites and the live check | test | `e2e/webhooks.spec.ts`, `e2e/a11y/webhooks.spec.ts`; `test:live webhook`. Proven by `pnpm test:e2e`, `pnpm test:a11y`, `pnpm test:live webhook` printing its skip line | sonnet, high | opus, medium | Q9.40, Q9.42 |
-| T09ES08 | Harden | harden | Every case of design section 5 for this track present and passing; `effect` set; repairs left by reviews; every ported file has its `THIRD_PARTY.md` row. The review reads fan-out, delivery, signing and the procedures end to end. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, KC2, KC3, KC4, `pnpm check:licences` | opus, high | fable, high | Q9.30 to Q9.39 |
-| T09ES09 | Acceptance: run and record | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k3,kpi:k4,kpi:k6 --strict` with KC2, KC3, KC4 added to `tools/accept/suites.json`; K5, K7 read once | sonnet, medium | none | all |
-| T09ES10 | Documents | docs | The added lines of Q9.43 | sonnet, medium | sonnet, medium | Q9.43 |
+| T09ES06 | The live check | test | `test:live webhook`. Proven by `pnpm test:live webhook` printing its skip line | sonnet, high | opus, medium | Q9.42 |
+| T09ES07 | Harden | harden | Every case of design section 5 for this track present and passing; `effect` set; repairs left by reviews; every ported file has its `THIRD_PARTY.md` row. The review reads fan-out, delivery, signing and the procedures end to end. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, KC2, KC3, KC4, `pnpm check:licences` | opus, high | fable, high | Q9.30 to Q9.39 |
+| T09ES08 | Acceptance: run and record | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k3,kpi:k4,kpi:k6 --strict` with KC2, KC3, KC4 added to `tools/accept/suites.json`; K5, K7 read once | sonnet, medium | none | all |
+| T09ES09 | Documents | docs | The added lines of Q9.43 | sonnet, medium | sonnet, medium | Q9.43 |
 
-Order: S01; S02 after S01; S03 after S02; S04 after S01; S05 after S03 and S04; S06 after S04;
-S07 after S06 and S03; S08 after S05 and S07; then S09, S10. (Old T09ES02 was split: the ported
+Order: S01; S02 after S01; S03 after S02; S04 after S01; S05 after S03 and S04; S06 after S03 and S04; S07 after S05 and S06; then S08, S09. (Old T09ES02 was split: the ported
 signing joined the tables in S01, the event registry joined the fan-out in S02, which it
 subscribes; eleven steps became ten. Where design part 9 names T09ES02 for the check of the
 Standard Webhooks specification and its section 8 line, that is now T09ES01.)

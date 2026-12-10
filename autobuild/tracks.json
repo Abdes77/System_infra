@@ -24,10 +24,10 @@
    "groups": "repair: security finding of T14R's review (8 December 2026)",
    "needs": [],
    "steps_estimate": 4,
-   "state": "running",
+   "state": "prepared",
    "priority": 1,
    "branch": "claude/final-build-tsec1",
-   "session": "session_016VpDmjqRzVuCS5iFbCHxwp",
+   "session": null,
    "pr": null
   },
   {
@@ -641,10 +641,10 @@
    "groups": "F12",
    "needs": [],
    "steps_estimate": 11,
-   "state": "merged",
+   "state": "running",
    "branch": "claude/final-build-t12a",
    "session": "session_016VpDmof7VeTw7BsSPL2b4u",
-   "pr": 17,
+   "pr": null,
    "priority": 4
   },
   {
@@ -654,10 +654,10 @@
    "groups": "F10",
    "needs": [],
    "steps_estimate": 10,
-   "state": "ready",
+   "state": "running",
    "branch": "claude/final-build-t12b",
    "session": "session_016VpDmoZTAz4iecFRDUjMh1",
-   "pr": 20,
+   "pr": null,
    "priority": 2
   },
   {

@@ -2,7 +2,7 @@
 
 Part 21 of `docs/plan/BUILD_ORDER.md`, work group V1 of `docs/plan/ROADMAP.md`. The design is
 `docs/design/part-21.md` (sections 2 to 9 and 10.3, 10.4); it holds the exact names, and this spec
-points at its sections. Step ids `T21CS01` to `T21CS17`. No migration (numbers `2110` to `2119`
+points at its sections. Step ids `T21CS01` to `T21CS16`. No migration (numbers `2110` to `2119`
 stay free), no online step. Branch `claude/final-build-t21c`.
 
 Words: the *device copy* is T13A's sealed copy in IndexedDB (`erp-device`); the *device key* is
@@ -122,11 +122,9 @@ Start, wipes, pages
 - **Q21.44 Offline start.** Design 2.15: `startDevice()` skips `device.open` when the browser says
   offline; when `device.open` gives no answer within its limit and the profile has an active grant
   with an open window, `bootOffline` opens `wrap`, seeds `me`, the configuration (only when its two
-  versions equal those of the stored `me`) and the branding, renders with the offline banner
-  ("Offline, data as of <checkedAt>"), and retries `device.open` on the probe's schedule; when it
+  versions equal those of the stored `me`) and the branding, renders the last screen (the offline banner "Offline, data as of <checkedAt>" is deferred to UI_DEFERRED.md, owner 9 December 2026), and retries `device.open` on the probe's schedule; when it
   answers, T13A's `hydrate` replaces what was shown and `offline.check` runs. `router.tsx` uses
-  `ensureQueryData` while the boot is offline. Offline without a usable grant shows
-  `views/offline/no-connection.tsx`.
+  `ensureQueryData` while the boot is offline. (The page `views/offline/no-connection.tsx` for offline without a usable grant is deferred to UI_DEFERRED.md, owner 9 December 2026.)
 - **Q21.45 Wipes.** Every row of the table of design 2.16, each by a test: sign-out; an
   `UNAUTHENTICATED` answer (queue and grant kept, sent after the same user signs in to the same
   tenant); `revoked` with reason `admin` (everything wiped, nothing sent); `revoked` for another
@@ -141,15 +139,18 @@ Start, wipes, pages
   shell when the network has not answered within 4 seconds (the network answer is still used if it
   comes first); `/api` is still never answered or cached; `e2e/pwa/pwa.spec.ts` passes unchanged
   and a new case covers the 4-second fall-back.
-- **Q21.48 Status and the changes page.** `views/shell.tsx` shows `OfflineStatus` and the banner
-  for a profile with a grant; route `/offline` (a lazy chunk) mounts `ChangesView` with the
+- **Q21.48 Status and the changes page.** Deferred to UI_DEFERRED.md (owner, 9 December 2026);
+  kept for the screens built later: `views/shell.tsx` shows `OfflineStatus` and the banner for a
+  profile with a grant; route `/offline` (a lazy chunk) mounts `ChangesView` with the
   configuration's record types and the labels of the device; a start with items that need
   attention shows one notice that links there.
-- **Q21.49 The device page.** `views/settings/offline-device.tsx`, linked from the user menu when
+- **Q21.49 The device page.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the
+  screens built later: `views/settings/offline-device.tsx`, linked from the user menu when
   `offline.policy` says eligible or a grant exists: what is kept and for how long (from the
-  policy), turn on (enrol), turn off (revoke and wipe, asks when the queue is not empty), "Update
-  now", the size kept, whether the browser may clear it (`navigator.storage.persisted()`), and the
-  user's devices with revoke. Texts in namespace `offline`.
+  policy), turn on (enrol), turn off (revoke and wipe, asks when the queue is not empty),
+  "Update now", the size kept, whether the browser may clear it
+  (`navigator.storage.persisted()`), and the user's devices with revoke. Texts in namespace
+  `offline`.
 - **Q21.50 Frozen clause.** `docs/contracts/permissions.md` gains the new §5.N of design section 6
   (the next free number of §5 when the step starts), with a `- CONTRACT` line in
   `docs/DECISIONS.md` and the review report of its step.
@@ -166,8 +167,7 @@ Proof
   10 conflicts shown, all sent within 60 seconds of the reconnect.
 - **Q21.54 KV3.** `e2e/pwa/offline-at-rest.spec.ts`, `offline-wipe.spec.ts`,
   `offline-window.spec.ts`, `offline-identity.spec.ts`, `offline-work.spec.ts` (offline start,
-  lists from a working set, a create, an update and a remove offline, a conflict resolved on the
-  changes page, sign-out question): 0 marker strings in any store; every case passes.
+  lists from a working set, a create, an update and a remove offline, a conflict kept in the queue (resolving it on the changes page is deferred with the screens, owner 9 December 2026), sign-out question): 0 marker strings in any store; every case passes.
 - **Q21.55 KV4.** `offline.check` p95 at most 300 ms for 500 items over 10 types (50 calls)
   (`packages/server/test/offline/check-timing.ts`).
 - **Q21.56 KV5.** 2,000 rows of one type downloaded and sealed in at most 15 seconds; a
@@ -176,9 +176,10 @@ Proof
   in `tools/accept/suites.json`) runs `e2e/perf/offline.spec.ts` (KV1, KV2, KV5) and the timing
   script (KV4), writes the readings to `autobuild/kpi.json` and `docs/KPI_LOG.md`; `--gate` exits 1
   on a miss. K6: the shell grows by at most 10 KB compressed.
-- **Q21.58 Accessibility.** The changes page, the device page and the no-connection page are in
-  the scans of `e2e/a11y` (the offline banner state included); keyboard and screen-reader use as
-  the other settings pages.
+- **Q21.58 Accessibility.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the
+  screens built later: The changes page, the device page and the no-connection page are in the
+  scans of `e2e/a11y` (the offline banner state included); keyboard and screen-reader use as the
+  other settings pages.
 - **Q21.59 Owner's list.** The two lines of design section 8 in `docs/HUMAN_TODO.md`; each
   browser fact of design section 8 checked in the vendor's documentation when it can be reached,
   else kept and noted on the first line.
@@ -249,6 +250,20 @@ Each is decided in the design with its reason.
 - A navigation falls back to the cached shell after 4 seconds (2.9).
 - Targets KV1 to KV5 are the designer's numbers on the build machine (9).
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T21CS09 (part) | Offline banner ("Offline, data as of <checkedAt>") on an offline start; the no-connection page `views/offline/no-connection.tsx` | `device.open`, `offline.check` |
+| old T21CS12 | `OfflineStatus` and the banner in `views/shell.tsx`; route `/offline` mounting `ChangesView` with the configuration's types and the device's labels, one notice on start linking there; device page `settings/offline-device` (what is kept and how long, turn on, turn off with wipe, "Update now", size, persisted storage, the user's devices with revoke) with a user-menu line; namespace `offline`; the three pages in `e2e/a11y`; the conflict resolved on the changes page in `e2e/pwa/offline-work.spec.ts` | `offline.policy`, `offline.enroll`, `offline.devices`, `offline.deviceRevoke`, `offline.check`; the runtime queue |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T21CS13 → T21CS12, T21CS14 → T21CS13, T21CS15 → T21CS14, T21CS16 → T21CS15, T21CS17 → T21CS16; removed: T21CS12.
+
 ## Step outline
 
 Tier and effort are suggestions. "Review" is the step's independent review, by an agent that did
@@ -264,19 +279,18 @@ not see the work. No step builds on Fable. Each step leaves `pnpm verify` green 
 | T21CS06 | Replay in the app | build | `binding.ts` (lock, channel, profile check, senders, `verifyCreate`, `auth` and `refresh`); `packages/runtime/test/offline/binding.test.ts` including case 13 against a fake server. Proven by `pnpm test packages/runtime/test/offline` | opus, high | fable, high | Q21.38 |
 | T21CS07 | Working sets: download and storage | build | `workset.ts` download, chunks, manifest, cap, rule and digest changes; tests with a fake API. Proven by `pnpm test packages/runtime/test/offline` | opus, high | opus, high | Q21.42 |
 | T21CS08 | Working sets: freshness | build | Start re-check, feed listener, 30-minute and 24-hour timers, data saver; tests with a fake clock and feed. Proven by `pnpm test packages/runtime/test/offline` | opus, high | opus, high | Q21.43 |
-| T21CS09 | Offline start and the permissions clause | build | `boot-offline.ts`, the `bootDevice` option, `apps/client/src/offline.ts`, `startDevice()` changes, `router.tsx` (`ensureQueryData`), the no-connection page; permissions §5.N with its record line. Proven by `pnpm test packages/runtime/test/device`, `pnpm test:pwa`, `node tools/checks/frozen.mjs` | opus, high | fable, high | Q21.44, Q21.50 |
+| T21CS09 | Offline start and the permissions clause | build | `boot-offline.ts`, the `bootDevice` option, `apps/client/src/offline.ts`, `startDevice()` changes, `router.tsx` (`ensureQueryData`); permissions §5.N with its record line. Proven by `pnpm test packages/runtime/test/device`, `pnpm test:pwa`, `node tools/checks/frozen.mjs` | opus, high | fable, high | Q21.44, Q21.50 |
 | T21CS10 | Wipes and sign-out | build | Every row of design 2.16; the sign-out question and order in `apps/client/src/api.ts`; unit tests per trigger. Proven by `pnpm test packages/runtime/test/offline`, `pnpm test:e2e e2e/signin.spec.ts` | opus, high | fable, high | Q21.45, Q21.46 |
 | T21CS11 | The service worker's fall-back | build | `sw.ts` 4-second navigation fall-back; a case in `e2e/pwa/offline-work.spec.ts` with a delayed network. Proven by `pnpm test:pwa` | sonnet, high | opus, medium | Q21.47 |
-| T21CS12 | Status, changes page, device page | build | `OfflineStatus` and the banner in `views/shell.tsx`; route `/offline`; `views/settings/offline-device.tsx`; the user-menu line; namespace `offline`; the three pages in `e2e/a11y`. Proven by `pnpm test:a11y`, `pnpm test:e2e` | sonnet, high | opus, medium | Q21.48, Q21.49, Q21.58 |
-| T21CS13 | Offline browser cases | test | `e2e/pwa/offline-at-rest.spec.ts`, `offline-wipe.spec.ts`, `offline-window.spec.ts`, `offline-identity.spec.ts`, `offline-work.spec.ts` (cases 5 to 13 of design 5.2 and the work flow); repairs with tests. Proven by `pnpm test:pwa` | opus, high | opus, high | Q21.51, Q21.54 |
-| T21CS14 | Harden: the whole flow | harden | Every case of design 5.2 (T21C) present and passing; `docs/THREAT_MODEL.md` lines; repairs of what the reviews of T21CS01 to T21CS10 left open. The review reads enrolment, the offline start, replay and the wipes end to end against design 5.4. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `pnpm test:pwa`, `node tools/checks/frozen.mjs --reviewed` | opus, high | fable, high | Q21.45, Q21.51 |
-| T21CS15 | Measurements | build | `tools/kpi/offline.mjs`, `e2e/perf/offline.spec.ts`, `packages/server/test/offline/check-timing.ts`, suite `kpi:offline`. Proven by `pnpm kpi:offline --gate`, `pnpm kpi:k6` | opus, medium | opus, medium | Q21.52, Q21.53, Q21.55, Q21.56, Q21.57 |
-| T21CS16 | Acceptance: run and record | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,test:pwa,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:offline --strict`; `node tools/accept/run.mjs --floor --raise`; `pnpm kpi:k3`, `pnpm kpi:k4`, `pnpm kpi:k5`, `pnpm kpi:k6`, `pnpm kpi:k7` compared with the start | sonnet, medium | none | all |
-| T21CS17 | Documents | docs | The added lines of Q21.59 and Q21.60 | sonnet, medium | sonnet, medium | Q21.59, Q21.60 |
+| T21CS12 | Offline browser cases | test | `e2e/pwa/offline-at-rest.spec.ts`, `offline-wipe.spec.ts`, `offline-window.spec.ts`, `offline-identity.spec.ts`, `offline-work.spec.ts` (cases 5 to 13 of design 5.2 and the work flow); repairs with tests. Proven by `pnpm test:pwa` | opus, high | opus, high | Q21.51, Q21.54 |
+| T21CS13 | Harden: the whole flow | harden | Every case of design 5.2 (T21C) present and passing; `docs/THREAT_MODEL.md` lines; repairs of what the reviews of T21CS01 to T21CS10 left open. The review reads enrolment, the offline start, replay and the wipes end to end against design 5.4. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `pnpm test:pwa`, `node tools/checks/frozen.mjs --reviewed` | opus, high | fable, high | Q21.45, Q21.51 |
+| T21CS14 | Measurements | build | `tools/kpi/offline.mjs`, `e2e/perf/offline.spec.ts`, `packages/server/test/offline/check-timing.ts`, suite `kpi:offline`. Proven by `pnpm kpi:offline --gate`, `pnpm kpi:k6` | opus, medium | opus, medium | Q21.52, Q21.53, Q21.55, Q21.56, Q21.57 |
+| T21CS15 | Acceptance: run and record | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,test:pwa,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:offline --strict`; `node tools/accept/run.mjs --floor --raise`; `pnpm kpi:k3`, `pnpm kpi:k4`, `pnpm kpi:k5`, `pnpm kpi:k6`, `pnpm kpi:k7` compared with the start | sonnet, medium | none | all |
+| T21CS16 | Documents | docs | The added lines of Q21.59 and Q21.60 | sonnet, medium | sonnet, medium | Q21.59, Q21.60 |
 
 Order and dependencies: T21CS01 first (the browser steps call `offline.check`). T21CS02 after
 T21CS01; T21CS03 after T21CS02. T21CS04 after T21CS02. T21CS05 after T21CS03 and T21CS04. T21CS06
 after T21CS05. T21CS07 after T21CS02 and T21CS04; T21CS08 after T21CS07. T21CS09 after T21CS06
 and T21CS08. T21CS10 after T21CS09. T21CS11 needs nothing of this track and may come any time
-before T21CS13. T21CS12 after T21CS09. T21CS13 after T21CS10, T21CS11 and T21CS12. T21CS14 after
-T21CS13. T21CS15 after T21CS09. T21CS16, T21CS17 last.
+before T21CS12. T21CS12 after T21CS10 and T21CS11. T21CS13 after
+T21CS12. T21CS14 after T21CS09. T21CS15, T21CS16 last.

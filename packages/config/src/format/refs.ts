@@ -3,6 +3,7 @@
 import { RULE_ACTIONS } from '@erp/permissions';
 import type { Expr, ExprNode, Operand } from '@erp/records/expr';
 import { SYSTEM_FIELDS } from '@erp/records/model';
+import { workflowRefs } from '@erp/workflow';
 import type {
   Action,
   BlockNode,
@@ -11,8 +12,9 @@ import type {
   ObjectKind,
   PageBody,
   RoleBody,
+  WorkflowBody,
 } from '../contract.ts';
-import { byCodeUnit } from './issues.ts';
+import { byCodeUnit, isPatchEntry } from './issues.ts';
 
 /** An id an object names and what it must be: an object of `kind`, a field of `inType`. */
 export interface Ref {
@@ -38,6 +40,7 @@ function actionRefs(action: Action, refs: Ref[]): void {
   switch (action.do) {
     case 'openPage':
     case 'openDrawer':
+    case 'openModal':
       refs.push({ id: action.pageId, kind: 'page' });
       return;
     case 'createRecord':
@@ -47,6 +50,9 @@ function actionRefs(action: Action, refs: Ref[]): void {
         refs.push({ id, kind: 'field', inType: action.typeId });
       }
       return;
+    case 'runWorkflow':
+      refs.push({ id: action.workflowId, kind: 'workflow' });
+      return;
     case 'setVariable':
       return;
   }
@@ -55,6 +61,7 @@ function actionRefs(action: Action, refs: Ref[]): void {
 function pageRefs(body: PageBody, refs: Ref[]): void {
   for (const id of body.roles ?? []) refs.push({ id, kind: 'role' });
   for (const node of nodesOf(body.root)) {
+    for (const id of node.roles ?? []) refs.push({ id, kind: 'role' });
     for (const action of Object.values(node.on ?? {})) actionRefs(action, refs);
   }
 }
@@ -80,6 +87,7 @@ export function conditionFields(expr: Expr): string[] {
 }
 
 function roleRefs(body: RoleBody, refs: Ref[], conditions: string[]): void {
+  if (body.homePageId !== undefined) refs.push({ id: body.homePageId, kind: 'page' });
   for (const [typeId, rule] of Object.entries(body.rules)) {
     refs.push({ id: typeId, kind: 'record_type' });
     for (const id of Object.keys(rule.fields ?? {})) {
@@ -88,6 +96,32 @@ function roleRefs(body: RoleBody, refs: Ref[], conditions: string[]): void {
     for (const action of RULE_ACTIONS) {
       const when = rule[action]?.when;
       if (when) conditions.push(...conditionFields(when));
+    }
+  }
+}
+
+/**
+ * §4.3, part 8: what `workflowRefs` of `@erp/workflow` lists of the kinds `record_type`, `field`
+ * (of the record type in its `typeId`) and `role`. Users and connections are tenant data, not
+ * references of the configuration.
+ */
+function workflowObjectRefs(body: WorkflowBody, refs: Ref[]): void {
+  for (const ref of workflowRefs(body)) {
+    switch (ref.kind) {
+      case 'record_type':
+      case 'role':
+        refs.push({ id: ref.id, kind: ref.kind });
+        break;
+      case 'field':
+        refs.push(
+          ref.typeId === undefined
+            ? { id: ref.id, kind: 'field' }
+            : { id: ref.id, kind: 'field', inType: ref.typeId },
+        );
+        break;
+      case 'user':
+      case 'connection':
+        break;
     }
   }
 }
@@ -116,15 +150,22 @@ export function refsOf(object: LiveObject): { refs: Ref[]; conditions: string[] 
     case 'role':
       roleRefs(object.body, refs, conditions);
       break;
+    case 'workflow':
+      workflowObjectRefs(object.body, refs);
+      break;
     case 'record_type':
+    case 'theme':
       break;
   }
   return { refs, conditions };
 }
 
-/** configuration.md §4.3: the ids an entry names, each once, ascending; none for a tombstone. */
+/**
+ * configuration.md §4.3: the ids an entry names, each once, ascending; none for a tombstone, and
+ * none for a patch entry, whose body is known only on the object below it.
+ */
 export function referencedIds(object: ConfigObject): string[] {
-  if (object.removed === true) return [];
+  if (object.removed === true || isPatchEntry(object)) return [];
   const { refs, conditions } = refsOf(object);
   return [...new Set([...refs.map((r) => r.id), ...conditions])].sort(byCodeUnit);
 }

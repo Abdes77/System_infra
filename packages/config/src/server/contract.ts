@@ -1,6 +1,15 @@
 // Server-side types of docs/contracts/configuration.md §7. Only files under `src/server` may
 // import `@erp/db`, so the tenant store's types are not in `../contract.ts`.
-import type { ConfigDoc, ConfigIssue, DraftOp, Pin, VersionSource } from '../contract.ts';
+import type {
+  ConfigDoc,
+  ConfigIssue,
+  ConfigLayer,
+  ConfigStack,
+  DraftOp,
+  Pin,
+  VersionSource,
+} from '../contract.ts';
+import type { ConfigLimits } from '../limits.ts';
 
 /** A row of `tenant.config_versions` without its document. */
 export interface VersionInfo {
@@ -30,11 +39,31 @@ export interface DraftView {
   updatedAt: string | null;
   /** The stack issues of `doc` on `pins` and its change issues against the published stack. */
   issues: ConfigIssue[];
+  /**
+   * The fair-use limits the builder shows (§6.7). The stores leave it out: the request handlers
+   * set it from the plan and the override of the request (`ctx.limits`).
+   */
+  limits?: ConfigLimits;
 }
 export interface ApplyDraftOpsInput {
   expectedRev: number;
   ops: readonly DraftOp[];
+  /** The fair-use limits of the tenant (§6.7), from the request; absent: the defaults. */
+  limits?: ConfigLimits;
 }
+/**
+ * The draft the operations of `applyDraftOps` are applied to, as its optional check sees it:
+ * read under the lock of the write, after `expectedRev` matched, so the check and the write see
+ * the same draft.
+ */
+export interface DraftOpsTarget {
+  /** The draft (or, with none open, the published document) before the operations. */
+  doc: ConfigDoc;
+  /** The template layers under it, in the order of its pins. */
+  layers: readonly ConfigLayer[];
+}
+/** Refuses operations by throwing; runs before any of them is applied. */
+export type DraftOpsCheck = (target: DraftOpsTarget, ops: readonly DraftOp[]) => void;
 export interface DiscardDraftInput {
   expectedRev: number;
 }
@@ -48,6 +77,20 @@ export interface RollbackInput {
   toVersion: number;
   note?: string;
 }
+/**
+ * What the optional check of `publish` and `rollback` sees (§7.3, §7.14, §7.15): read under the
+ * lock of the write, in its transaction, after every other refusal of the write was passed.
+ */
+export interface PublishCheckInput {
+  /** The stack of the published version. */
+  before: ConfigStack;
+  /** The stack the write publishes: the draft's (publish) or the target version's (rollback). */
+  after: ConfigStack;
+  /** The role ids of a user in `tenant.user_roles`, ascending, read in the write's transaction. */
+  roleIdsOf(userId: string): Promise<string[]>;
+}
+/** Refuses the write by throwing; nothing is written then. */
+export type PublishCheck = (input: PublishCheckInput) => Promise<void>;
 /** Writes a version with given pins: the first one of a tenant, or a template upgrade. */
 export interface CommitVersionInput {
   source: 'provision' | 'upgrade';
@@ -56,4 +99,9 @@ export interface CommitVersionInput {
   pins: readonly Pin[];
   doc: unknown;
   note?: string;
+  /**
+   * Read only with `source: 'provision'`: the form the new tenant starts in, 1 whole documents or
+   * 2 rows per object (docs/design/part-04.md 2.5); absent means 1.
+   */
+  storage?: 1 | 2;
 }

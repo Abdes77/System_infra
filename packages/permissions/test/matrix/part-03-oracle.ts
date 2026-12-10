@@ -535,7 +535,7 @@ export function part03Cases(type: RecordTypeDef): Part03Case[] {
 export const valuesOf = (type: RecordTypeDef, values: KeyValues): Values =>
   Object.fromEntries(Object.entries(values).map(([key, v]) => [fieldId(type, key), v]));
 
-// ---------- files (design part 03 section 5, "Files"; permissions.md §5.3) ----------
+// ---------- files (design part 03 section 5, "Files"; permissions.md §5.4) ----------
 
 /** The key of the `attachment` field the file rows set their field mode on. */
 export const FILES = 'files';
@@ -630,7 +630,7 @@ const FILE_ROLE_OP: Operation = {
 };
 
 /**
- * permissions.md §5.3 with records.md §6.9 and design D14: a file is reached only through a record
+ * permissions.md §5.4 with records.md §6.9 and design D14: a file is reached only through a record
  * the caller reads and a field the caller sees; a link only for a clean file with its bytes; a
  * locked (`hidden` or `readonly`) attachment value is dropped from a save like any locked value,
  * so it neither claims nor lets go of a file.

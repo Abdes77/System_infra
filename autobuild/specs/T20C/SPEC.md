@@ -5,7 +5,7 @@ five tracks. Requests on portal hosts count against the tenant's fair-use limits
 requests, each portal visitor has a bucket of its own, and a tenant's number of portal users and
 of public links has a ceiling staff can raise. The design is `docs/design/part-20.md` (section
 2.18, 4.2, 5, 9); `docs/design/part-06.md` (sections 2.8, 2.9, 4.2) describes the limits this
-track uses. Step ids `T20CS01` to `T20CS06`. No migration, no online step. Branch
+track uses. Step ids `T20CS01` to `T20CS05`. No migration, no online step. Branch
 `claude/final-build-t20c`.
 
 ## Where the track starts
@@ -35,11 +35,11 @@ depends on them. The planner compares both designs' section 10 with the code fir
   `QUOTA_EXCEEDED` (`{ key: 'portal.users', used, limit }`) in `enforce` mode. `portal.links` is
   defined here and checked by T20D's `portalLinks.create` (if T20D is merged first, this track
   adds the check there). `limits.status` lists both keys.
-- **Q20.37 The portal app answers limits.** `apps/portal/src/api.ts`: a read refused with
-  `RATE_LIMITED` or `TENANT_BUSY` is tried again after `retryAfterSeconds`, twice at most; a
-  write shows the catalog text `portal:limits.rateWrite`; the sign-in page shows
-  `portal:limits.rateSignIn`. The client's settings page shows `limits:quota.portal.users` on
-  `QUOTA_EXCEEDED`.
+- **Q20.37 The portal app answers limits.** Deferred to UI_DEFERRED.md (owner, 9 December 2026);
+  kept for the screens built later: `apps/portal/src/api.ts`: a read refused with `RATE_LIMITED`
+  or `TENANT_BUSY` is tried again after `retryAfterSeconds`, twice at most; a write shows the
+  catalog text `portal:limits.rateWrite`; the sign-in page shows `portal:limits.rateSignIn`. The
+  client's settings page shows `limits:quota.portal.users` on `QUOTA_EXCEEDED`.
 - **Q20.38 Tests.** `packages/server/test/portal/rate.test.ts` (KP6: 600 requests in a minute of
   one portal user against 120: 118 to 122 accepted, each refusal with `Retry-After`; a second
   portal user unaffected; another tenant unaffected; `observe` refuses nothing and counts `over`;
@@ -85,6 +85,19 @@ None.
   `overrides.setLimit`).
 - The sign-in routes are charged to the tenant only: codes are throttled per person by T20A.
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T20CS03 | Portal app answers limits: retries of a refused read after `retryAfterSeconds` (twice at most) in `apps/portal/src/api.ts`, `portal:limits.rateWrite` on a write, `portal:limits.rateSignIn` on the sign-in page; `limits:quota.portal.users` on the client's portal settings page on `QUOTA_EXCEEDED`; a case in `e2e/portal/signin.spec.ts` with a stubbed `429` | every `portal.*` procedure (answers `RATE_LIMITED`, `TENANT_BUSY`), `portalUsers.invite` (`QUOTA_EXCEEDED`) |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T20CS04 → T20CS03, T20CS05 → T20CS04, T20CS06 → T20CS05; removed: T20CS03.
+
 ## Step outline
 
 Tier and effort are suggestions. "Review" is the step's independent review, by an agent that did
@@ -94,9 +107,8 @@ not see the work. No step builds on Fable. Each step leaves `pnpm verify` green.
 | --- | --- | --- | --- | --- | --- | --- |
 | T20CS01 | Charging portal requests | build | The charge in `portal/rpc.ts` and for the host routes, headers, the work limit; `rate.test.ts`; the T20C isolation cases; the portal request in `pnpm kpi:limits`. Proven by `pnpm test packages/server/test/portal/rate.test.ts`, `pnpm kpi:k1 --gate`, `pnpm kpi:limits --gate` | opus, high | fable, high | Q20.35, Q20.38 |
 | T20CS02 | Ceilings | build | `portal.users`, `portal.links` in `fair-use.ts`; the check in `portalUsers.invite` (and in `portalLinks.create` if T20D is merged); `quota.test.ts`. Proven by it, `pnpm check` | sonnet, high | opus, high | Q20.36, Q20.38 |
-| T20CS03 | The apps answer limits | build | Retries and texts in `apps/portal/src/api.ts` and the sign-in page; the quota text on the client's settings page; catalog keys; one case in `e2e/portal/signin.spec.ts` with a stubbed `429`. Proven by `pnpm test:e2e e2e/portal`, `pnpm check` | sonnet, medium | opus, medium | Q20.37 |
-| T20CS04 | Harden | harden | Design 5.4 (T20C): the throttles cannot be bypassed by changing case or spaces of the address; the subject keys never collide; repairs. Proven by `pnpm test packages/server/test/portal`, `pnpm kpi:k1 --gate` | opus, high | fable, high | Q20.35, Q20.36 |
-| T20CS05 | Acceptance: run and record | accept | Suite `portal:rate` in `tools/accept/suites.json`; `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,portal:rate --strict`; K3, K5, K6, K7 compared with the start | sonnet, medium | none | all |
-| T20CS06 | Documents | docs | The added lines of Q20.39 | sonnet, medium | sonnet, medium | Q20.39 |
+| T20CS03 | Harden | harden | Design 5.4 (T20C): the throttles cannot be bypassed by changing case or spaces of the address; the subject keys never collide; repairs. Proven by `pnpm test packages/server/test/portal`, `pnpm kpi:k1 --gate` | opus, high | fable, high | Q20.35, Q20.36 |
+| T20CS04 | Acceptance: run and record | accept | Suite `portal:rate` in `tools/accept/suites.json`; `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,portal:rate --strict`; K3, K5, K6, K7 compared with the start | sonnet, medium | none | all |
+| T20CS05 | Documents | docs | The added lines of Q20.39 | sonnet, medium | sonnet, medium | Q20.39 |
 
-Order: T20CS01, then T20CS02 and T20CS03 (independent), T20CS04, T20CS05, T20CS06.
+Order: T20CS01, then T20CS02, T20CS03, T20CS04, T20CS05.

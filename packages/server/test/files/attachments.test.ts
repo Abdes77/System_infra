@@ -1,5 +1,5 @@
 // `files.info` and `files.download` (step T03S17; design part 03, D14, section 4.4;
-// permissions.md §5.3), over the API with the local object store. The bytes of a file are reached
+// permissions.md §5.4), over the API with the local object store. The bytes of a file are reached
 // only through the record that holds it: the record is read with the caller's own permissions and
 // only an id found in the value of an `attachment` field the caller sees is served. An unreadable
 // record, a hidden field, a field that is no attachment field and an id that is not in the value

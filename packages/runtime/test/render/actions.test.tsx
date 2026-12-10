@@ -92,6 +92,20 @@ function actionPage() {
           { mode: 'edit' },
         ),
         press('unknown', { do: 'runScript', code: 'alert(1)' }),
+        press(
+          'workflow',
+          { do: 'runWorkflow', workflowId: 'w1', recordId: { field: 'id' } },
+          { id: 'a' },
+        ),
+        press(
+          'modal',
+          {
+            do: 'openModal',
+            pageId: 'detail',
+            params: { rid: { field: 'id' }, mode: { var: 'vars.mode' } },
+          },
+          { id: 'm' },
+        ),
         press('undeclared', { do: 'setVariable', name: 'nope', value: { value: 1 } }),
       ],
     },
@@ -123,7 +137,7 @@ async function mount() {
   return fake;
 }
 
-describe('the five actions', () => {
+describe('the seven actions', () => {
   it('openPage goes to the page with its parameters from the payload, page and user', async () => {
     await mount();
     await click(button('openPage'));
@@ -200,6 +214,33 @@ describe('the five actions', () => {
     expect(fake.update).not.toHaveBeenCalled();
   });
 
+  it('runWorkflow is ignored with a warning that workflows start with the engine', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const fake = await mount();
+    await click(button('workflow'));
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('workflows start with the engine'), {
+      do: 'runWorkflow',
+      workflowId: 'w1',
+      recordId: { field: 'id' },
+    });
+    expect(app?.navigate).not.toHaveBeenCalled();
+    expect(fake.create).not.toHaveBeenCalled();
+    expect(fake.update).not.toHaveBeenCalled();
+    expect(scopeOf('s').vars).toEqual({ mode: 'view' });
+  });
+
+  it('openModal keeps the page and adds the modal with its parameters', async () => {
+    await mount();
+    await click(button('modal'));
+    expect(app?.navigate).toHaveBeenLastCalledWith(
+      '/p/home?tab=t1&modal=detail&modal.rid=m&modal.mode=view',
+    );
+    expect(h1()).toBe('Home');
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(scopeOf('d').page).toMatchObject({ rid: 'm', mode: 'view' });
+  });
+
   it('resolves operands against payload, parameters, variables and the user', async () => {
     const scope = {
       user: { id: 'u9' },
@@ -222,6 +263,7 @@ describe('the five actions', () => {
       scope: () => scope,
       openPage: vi.fn(),
       openDrawer: vi.fn(),
+      openModal: vi.fn(),
       setVariable: vi.fn(),
       changes: { createRecord: vi.fn(), updateRecord: vi.fn(), removeRecord: vi.fn() },
       currentVersion: vi.fn(),
@@ -230,6 +272,10 @@ describe('the five actions', () => {
     for (const bad of [null, 'openPage', { do: 'removeRecord', typeId: 't', id: { value: 'x' } }]) {
       await runAction(bad, payload, env);
     }
+    await runAction({ do: 'openModal', pageId: 'p2', params: { a: { value: 1 } } }, payload, env);
+    expect(env.openModal).toHaveBeenCalledWith('p2', { a: 1 });
+    await runAction({ do: 'openModal', pageId: '' }, payload, env);
+    expect(env.openModal).toHaveBeenCalledTimes(1);
     expect(env.openPage).not.toHaveBeenCalled();
     expect(env.changes.removeRecord).not.toHaveBeenCalled();
   });

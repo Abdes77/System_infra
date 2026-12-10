@@ -1,0 +1,12 @@
+No changes needed.
+
+What I checked:
+- `packages/server-admin/src/app.ts`: the default reporter writes the same console line as before, then returns `reportError`. `onError` calls the reporter inside try/catch with `void Promise.resolve(...).catch(() => {})`. The oRPC interceptor reports only a non-`ORPCError` or a status >= 500, does not await it, swallows failures and rethrows, so no answer changes. It takes `requestId` from the `AdminContext` that the RPC route builds. The cron catch writes `admin cron: drain failed` with `scrubError`. It reports only `reportableError(...)` under the key `admin-cron:drain` and awaits `settleReports()` before it answers.
+- `packages/server/src/routes/cron.ts`: `report` defaults to `reportError`, and both console lines are unchanged. A drain failure is reported under `cron:drain`. Sweep failures are grouped per call by `(job.name, code)`, with the code regex the brief gives and `error` as the fallback. Each pair sends one report built from its first error, with the message `cron job <name> failed (<code>) for <n> tenants`. No report holds a tenant id or any error text: `reportableError` keeps only the name, a message the code writes, and the frame lines. `settleReports()` runs before the answer.
+- Deviation `AdminDeps.reportError: (error, info) => unknown` instead of `ErrorReporter`: this is justified. The frozen gate tests pass `(e) => reported.push(e)`, which returns a number, and a number is not assignable to `void | Promise<void>`. The chosen type accepts every `ErrorReporter`, and the default reporter is one.
+- The `scrubError` export added to `packages/server/src/adapters/index.ts` is the minimal wiring the brief needs, since it names `@erp/server/adapters` as the source.
+- The tests are honest. Each one uses a real `node:http` stand-in, stubs no `fetch` and passes no reporter, except the failing-reporter cases, which the brief asks for. The planted value and the tenant ids are asserted absent from every body only after the expected count arrives. The second call within the window sends nothing new. A 4xx `ORPCError` is not reported. The entry-file assertions name their files.
+- `docs/DECISIONS.md` has one `- TOBS04:` line, at the end. No `@sentry/` dependency exists in any package.json. Nothing was copied, so `THIRD_PARTY.md` needs no row. No frozen contract file changed.
+- Commands run:
+  - `pnpm test` on both new files plus `server-admin/test/{security,gate,cron}` and `server/test/background/cron*`: 12 files, 71 tests pass.
+  - `pnpm verify`: exits 0 (`verify: ok`).

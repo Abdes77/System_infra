@@ -10,7 +10,8 @@
     "./adapters": "./src/adapters/index.ts",
     "./auth/adapter": "./src/auth/adapter.ts",
     "./auth/rate-limit": "./src/auth/rate-limit.ts",
-    "./emails": "./src/emails/index.ts"
+    "./emails": "./src/emails/index.ts",
+    "./connectors/registry": "./src/connectors/types/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
@@ -23,15 +24,18 @@
     "@erp/api-contract": "workspace:*",
     "@erp/config": "workspace:*",
     "@erp/db": "workspace:*",
+    "@erp/egress": "workspace:*",
     "@erp/jobs": "workspace:*",
     "@erp/permissions": "workspace:*",
     "@erp/print": "workspace:*",
     "@erp/records": "workspace:*",
+    "@erp/workflow": "workspace:*",
     "file-type": "catalog:",
     "@orpc/server": "catalog:",
     "ai": "catalog:",
     "better-auth": "catalog:",
     "hono": "catalog:",
+    "image-dimensions": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "react-email": "catalog:",

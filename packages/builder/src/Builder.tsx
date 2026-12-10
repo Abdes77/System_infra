@@ -1,15 +1,19 @@
 // The builder (docs/ARCHITECTURE.md §2): the lazy entry the client app loads for `/builder`. It
-// holds the draft (a `DraftSource`), the sections (`pages` now), the preview toggle and the
-// publish and discard buttons.
+// holds the draft (a `DraftSource`), the sections, the preview toggle and the publish and discard
+// buttons. A section shows only with its grant, the publish and discard buttons only with
+// `config.publish` (the grants of the draft state).
 import type { BlockRegistry } from '@erp/blocks';
 import { useTranslation } from '@erp/i18n';
 import { Button } from '@erp/ui';
 import { useEffect, useMemo, useState } from 'react';
+import { holdsAny, canPublish as mayPublish } from './access.ts';
 import { BuilderProvider } from './context.tsx';
-import { Preview, type PreviewApi } from './preview/Preview.tsx';
+import { Preview, type PreviewApi, type PreviewApiFor } from './preview/Preview.tsx';
+import { rolesOf } from './roles-editor/model.ts';
 import { type BuilderSection, defaultSections } from './sections.ts';
 import { type BuilderApi, type DraftSource, tenantSource } from './source.ts';
 import { useDraftStore } from './store.ts';
+import { themeColorsOf } from './theme-editor/model.ts';
 
 export interface BuilderProps {
   api: BuilderApi;
@@ -18,6 +22,12 @@ export interface BuilderProps {
   source?: DraftSource;
   /** The client whose requests carry `x-config-preview: 1`; without it there is no preview. */
   previewApi?: PreviewApi;
+  /**
+   * The preview client of a request (`live`: `x-config-preview: live`). With it the preview
+   * offers "Live actions" to a holder of `config.publish`; it also gives the read-only client
+   * when `previewApi` is not passed.
+   */
+  previewApiFor?: PreviewApiFor;
   /** The tabs; by default `defaultSections`. */
   sections?: readonly BuilderSection[];
 }
@@ -26,7 +36,8 @@ export function Builder({
   api,
   registry,
   source,
-  previewApi,
+  previewApi: givenPreviewApi,
+  previewApiFor,
   sections = defaultSections,
 }: BuilderProps) {
   const { t } = useTranslation('builder');
@@ -36,6 +47,10 @@ export function Builder({
   const [pageId, setPageId] = useState<string | null>(null);
   const [sectionKey, setSectionKey] = useState(sections[0]?.key ?? '');
   const [previewing, setPreviewing] = useState(false);
+  const previewApi = useMemo(
+    () => givenPreviewApi ?? previewApiFor?.({}),
+    [givenPreviewApi, previewApiFor],
+  );
 
   useEffect(() => {
     let current = true;
@@ -48,8 +63,26 @@ export function Builder({
     };
   }, [api]);
 
-  const section = sections.find((s) => s.key === sectionKey) ?? sections[0];
   const state = store.state;
+  // The sections the user's grants open; the first of them opens when the chosen one is not.
+  const shown = useMemo(
+    () =>
+      state
+        ? sections.filter(
+            (s) => holdsAny(state.grants, s.grant) && (!s.feature || features.includes(s.feature)),
+          )
+        : [],
+    [sections, state, features],
+  );
+  const section = shown.find((s) => s.key === sectionKey) ?? shown[0];
+  // The draft's roles, for "View as" in the preview.
+  const draftRoles = useMemo(
+    () => rolesOf(store.objects).map((r) => ({ id: r.id, key: r.key, name: r.body.name })),
+    [store.objects],
+  );
+  // The colours of the draft's theme, for the preview.
+  const themeColors = useMemo(() => themeColorsOf(store.objects), [store.objects]);
+  const publishes = state ? mayPublish(state.grants) : false;
   const blocked = store.invalid.size > 0;
   const canPublish =
     state?.open === true && !store.saving && !blocked && (state?.issues.length ?? 0) === 0;
@@ -57,7 +90,7 @@ export function Builder({
   if (store.status === 'loading') {
     return <p className="text-sm text-muted-foreground">{t('loading')}</p>;
   }
-  if (store.status === 'failed' || !state || !section) {
+  if (store.status === 'failed' || !state) {
     return (
       <p role="alert" className="text-sm text-destructive">
         {t('loadFailed')} {store.error ?? ''}
@@ -69,6 +102,7 @@ export function Builder({
     <BuilderProvider
       value={{
         store,
+        api,
         source: own,
         registry,
         features,
@@ -100,24 +134,28 @@ export function Builder({
               {previewing ? t('backToEditor') : t('preview')}
             </Button>
           ) : null}
-          <Button
-            type="button"
-            variant="outline"
-            disabled={!state.open || store.saving}
-            onClick={async () => {
-              if (await store.discard()) setPreviewing(false);
-            }}
-          >
-            {t('discard')}
-          </Button>
-          <Button type="button" disabled={!canPublish} onClick={() => void store.publish()}>
-            {t('publish')}
-          </Button>
+          {publishes ? (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!state.open || store.saving}
+                onClick={async () => {
+                  if (await store.discard()) setPreviewing(false);
+                }}
+              >
+                {t('discard')}
+              </Button>
+              <Button type="button" disabled={!canPublish} onClick={() => void store.publish()}>
+                {t('publish')}
+              </Button>
+            </>
+          ) : null}
         </header>
 
-        {sections.length > 1 ? (
+        {section && shown.length > 1 ? (
           <nav aria-label={t('sections.label')} className="flex gap-1">
-            {sections.map((s) => (
+            {shown.map((s) => (
               <Button
                 key={s.key}
                 type="button"
@@ -156,10 +194,20 @@ export function Builder({
         ) : null}
 
         {previewing && previewApi ? (
-          <Preview api={previewApi} registry={registry} pageId={pageId} rev={state.rev} />
-        ) : (
+          <Preview
+            api={previewApi}
+            apiFor={previewApiFor}
+            canGoLive={publishes}
+            registry={registry}
+            pageId={pageId}
+            rev={state.rev}
+            features={features}
+            roles={draftRoles}
+            colors={themeColors}
+          />
+        ) : section ? (
           <section.Component />
-        )}
+        ) : null}
       </div>
     </BuilderProvider>
   );

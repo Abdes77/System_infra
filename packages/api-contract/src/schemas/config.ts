@@ -10,6 +10,7 @@ import {
   PARAM_TYPES,
   type ResolvedNavItem,
   VERSION_SOURCES,
+  workflowObjectBodySchema,
 } from '@erp/config';
 import { GRANT_KEYS } from '@erp/permissions';
 import { z } from 'zod';
@@ -106,6 +107,12 @@ export const actionSchema = z.union([
     values: operandMap,
   }),
   z.object({ do: z.literal('setVariable'), name: z.string(), value: operandSchema }),
+  z.object({ do: z.literal('openModal'), pageId: z.string(), params: operandMap.optional() }),
+  z.object({
+    do: z.literal('runWorkflow'),
+    workflowId: z.string(),
+    recordId: operandSchema.optional(),
+  }),
 ]);
 
 export const blockNodeSchema: z.ZodType<BlockNode, BlockNode> = z.lazy(() =>
@@ -116,6 +123,7 @@ export const blockNodeSchema: z.ZodType<BlockNode, BlockNode> = z.lazy(() =>
     settings: jsonObjectSchema,
     on: z.record(z.string(), actionSchema).optional(),
     visibleWhen: exprSchema.optional(),
+    roles: z.array(z.string()).optional(),
     children: z.array(blockNodeSchema).optional(),
     slots: z.record(z.string(), z.array(blockNodeSchema)).optional(),
   }),
@@ -132,13 +140,36 @@ export const roleBodySchema = z.object({
   name: localizedTextSchema,
   grants: roleGrantsSchema,
   rules: roleRulesSchema,
+  homePageId: z.string().optional(),
+  order: z.number().optional(),
 });
+/** Format 2 (configuration.md §2.9). */
+export const themeBodySchema = z.object({
+  appName: z.string().optional(),
+  shortName: z.string().optional(),
+  colors: z.object({ primary: z.string().optional(), accent: z.string().optional() }).optional(),
+  logoFileId: z.string().optional(),
+  icons: z
+    .object({ s192: z.string(), s512: z.string(), maskable512: z.string().optional() })
+    .optional(),
+});
+/**
+ * Part 8 (configuration.md §2.10): the body of a workflow, the strict schema `@erp/config` takes
+ * from `@erp/workflow` (this package may not import that one).
+ */
+export const workflowBodySchema = workflowObjectBodySchema;
+/**
+ * The first form that accepts a body gives it. The workflow's strict form comes before the
+ * theme's, whose members are all optional and would strip a workflow body to `{}`.
+ */
 export const objectBodySchema = z.union([
   recordTypeBodySchema,
   fieldBodySchema,
   navItemBodySchema,
   pageBodySchema,
   roleBodySchema,
+  workflowBodySchema,
+  themeBodySchema,
 ]);
 
 // ---------- documents (configuration.md §1) ----------
@@ -152,6 +183,8 @@ const kinds = {
   nav_item: navItemBodySchema,
   page: pageBodySchema,
   role: roleBodySchema,
+  theme: themeBodySchema,
+  workflow: workflowBodySchema,
 } as const;
 const live = <K extends keyof typeof kinds>(kind: K) =>
   z.object({
@@ -171,6 +204,8 @@ export const liveObjectSchema = z.discriminatedUnion('kind', [
   live('nav_item'),
   live('page'),
   live('role'),
+  live('theme'),
+  live('workflow'),
 ]);
 export const tombstoneSchema = z.object({
   id: z.string(),
@@ -195,6 +230,8 @@ export const newObjectSchema = z.discriminatedUnion('kind', [
   fresh('nav_item'),
   fresh('page'),
   fresh('role'),
+  fresh('theme'),
+  fresh('workflow'),
 ]);
 export const draftOpSchema = z.union([
   z.object({ op: z.literal('add'), object: newObjectSchema }),
@@ -268,6 +305,7 @@ export const resolvedConfigSchema = z.object({
   roles: z.array(resolvedRoleSchema),
   heldRoleIds: z.array(z.string()),
   grants: grantsSchema,
+  homePageId: z.string().optional(),
 });
 
 // ---------- versions and the draft (configuration.md §7) ----------
@@ -289,6 +327,14 @@ export const draftViewSchema = z.object({
   updatedBy: z.string().nullable(),
   updatedAt: z.string().nullable(),
   issues: z.array(issueSchema),
+  limits: z
+    .object({
+      objects: z.number().int().positive(),
+      rolesPerItem: z.number().int().positive(),
+      pageNodes: z.number().int().positive(),
+      navDepth: z.number().int().positive(),
+    })
+    .optional(),
 });
 /** A pinned template version with its document, for the builder (configuration.md §7.11). */
 export const configLayerSchema = pinSchema.extend({ doc: configDocSchema });

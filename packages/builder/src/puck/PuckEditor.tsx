@@ -11,6 +11,7 @@ import '@puckeditor/core/no-external.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBuilder } from '../context.tsx';
 import { lookupsOf } from '../page-editor/lookups.ts';
+import { limitsOf } from '../source.ts';
 import { puckConfig, slotSignature } from './config.tsx';
 import { fromPuck, toPuck } from './convert.ts';
 import { DesignRuntime, VisualEnvProvider } from './env.tsx';
@@ -41,6 +42,7 @@ export function PuckEditor() {
 function Canvas({ pageId }: { pageId: string }) {
   const { t, i18n } = useTranslation('builder');
   const { store, registry, features } = useBuilder();
+  const limits = limitsOf(store.state);
   const page = store.pages.find((p) => p.id === pageId);
   const body = page?.body;
   const lastBody = useRef(body);
@@ -88,6 +90,7 @@ function Canvas({ pageId }: { pageId: string }) {
       if (!base) return;
       const result = saveVisual(store, pageId, base, puckData, {
         registry,
+        limits,
         ids: ids.current,
         ...(wrap ? { wrap } : {}),
       });
@@ -95,11 +98,11 @@ function Canvas({ pageId }: { pageId: string }) {
         lastBody.current = result.body;
         setNotice(null);
       } else if (result.status === 'refused') {
-        setNotice(t('pages.limit', { nodes: 500, depth: 12 }));
+        setNotice(t('pages.limit', { nodes: limits.pageNodes, depth: 12 }));
         setGeneration((g) => g + 1);
       }
     },
-    [store, pageId, registry, wrap, t],
+    [store, pageId, registry, wrap, limits, t],
   );
 
   const onSave = useCallback(

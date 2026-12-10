@@ -10,3 +10,24 @@ that touches the code named, which repairs the cause with a test and never loose
 | 8 Dec 2026 | owner's conversation, T11C merge | `pnpm kpi:k3` | K3 on main after T01B (31.5 ms) not re-read with the code now in main | T02A read it after merging main cafa3ee: list p95 30.9 ms, grouped 813.2 ms (confirmed) |
 | 8 Dec 2026 | T12A closing | `pnpm kpi:k3` | T12A read K3 list p95 542 ms on main where T02A read 30.9 ms the same hour; the reading depends on the machine or on whether the record index was filled | settled 20:40 UTC: T12A never ran K3; its 542 ms was T00's stale reading from before the index. Fresh run on main a06f002, twice: 44.7 / 42.2 ms list p95, 968 / 932 ms grouped; index used (all fields ready; 524 ms only with RECORD_INDEX=off). No bug |
 | 8 Dec 2026 | T12A closing | staff support sessions | `support.start` takes no staff lock; the tenant redeem route does not re-check the staff member (medium, in THREAT_MODEL) | T12G |
+| 8 Dec 2026 | T14R closing | `pnpm kpi:k4` (main) | jobs lost in about half the runs on main too | repair track TK4 (priority 1) |
+| 8 Dec 2026 | T14R closing | `e2e/blocks-actions.spec.ts:61` | flaky once | the next track that touches the actions block |
+| 8 Dec 2026 | T14R closing | `packages/db/test/ping.test.ts` | timeout race | TK4 if it changes the db package, else the next track that does |
+| 9 Dec 2026 | T15T closing | KPI id `KT1` | the tax package's KT1 collides with part 32's KT1 (`autobuild/specs/TS9*/SPEC.md`) | rename part 32's before TS9B starts |
+| 9 Dec 2026 | T15T closing | `e2e/blocks-actions.spec.ts:61` (second time) | race on main: the optimistic row shows before `records.create` commits, then the test calls `records.list` | the next track touching the actions block, or a small repair track if it fails a third time |
+| 9 Dec 2026 | T08A closing | `callConnector` output | decoded basic-auth value echoed | T08E (a Done-when in its spec) |
+| 9 Dec 2026 | T08A closing | procedure error reporting (T08AS16) | the reporting gap recorded in DECISIONS | the next track that changes the request path |
+| 9 Dec 2026 | T08A closing | `pnpm kpi:k3` | 622.6 ms taken before T01B's index was in the branch; settled: not a regression | rule: a K3 reading without a ready record index is recorded as "not measured" |
+| 9 Dec 2026 | TSEC1 closing | `e2e/builder-page.spec.ts:30` | flaky once | the next track touching the builder page |
+| 9 Dec 2026 | TSEC1 closing | `e2e/blocks-board.spec.ts:68` | flaky once (board block, second board flake) | the next track touching the board block |
+| 9 Dec 2026 | TSEC1 closing | permissions `units.test.ts` | runs 28.8 s of its 30 s limit | the next track touching permissions: make it faster, never raise the limit |
+| 9 Dec 2026 | TSEC1 closing | `report.mjs` | prints "no row for suite kpi:jobs" (exit 0) | the next track touching tools/accept |
+| 9 Dec 2026 | T01A closing | migrations: `provision_tenant`, `signup_insert`, `domain_request` | 0090 (TSEC1) re-created them; T01A's 0126 restores T01A's versions with the safe search path. A later change to these functions re-creates them in a migration numbered after 0126, keeping F-02 closed and the pg_temp rule | every track that changes these three functions (T06B, T06C, TS6A, TS7B, T19W, T12E so far by design) |
+| 9 Dec 2026 | T01A closing | migration `1499` | T01A used 1499 (pg_temp on fx_rates_*) inside part 14's block | part 14 tracks: do not reuse 1499 |
+| 9 Dec 2026 | T01A closing | flaky once: `isolation-probe.test.ts`, `connectors/leak.test.ts`, `background/cron.test.ts`, `e2e/blocks-actions.spec.ts` | seen once each | TFX1 (add to its list) and TK4 (blocks-actions) |
+| 9 Dec 2026 | TK4 closing | `e2e/crm.spec.ts:81` | CRM board keyboard drag fails in 2 of 4 full runs | TFX1 |
+| 9 Dec 2026 | TK4 closing | `packages/db/test/ping.test.ts`, `e2e/blocks-actions.spec.ts:61` | made deterministic | repaired by TK4 |
+| 9 Dec 2026 | T13A closing | `pnpm kpi:k3` grouped total | 992 ms of 1,000 (one run 1,075 ms) on unchanged query code | watch: the next track that runs K3 reports it; if it misses on a ready index, a repair track |
+| 9 Dec 2026 | T13A closing | browser suite time | 1,905 of 2,100 s | the next track adding browser tests keeps within the limit |
+| 9 Dec 2026 | T13A closing | client `members.tsx`, Welcome page | read data through the runtime's query client instead of the block hooks | the next track touching those screens (no new UI: repair only if a change needs it) |
+| 9 Dec 2026 | T13A closing | `docs/HUMAN_TODO.md` | two items numbered 9.19 (T13A and T09C) | chain session renumbers when both are in main |

@@ -3,7 +3,7 @@
 Part 16 of `docs/plan/BUILD_ORDER.md`, work group M3 of `docs/plan/ROADMAP.md`: when a legal
 entity's setting asks for it, a posted invoice creates, and optionally posts, a stock issue for its
 goods lines. The design is `docs/design/part-16.md` (D18, sections 3.2, 4.8, 5, 6, 8, 9); it holds
-the exact names and this spec points at them. Step ids are `T16IS01` to `T16IS10`. Migration:
+the exact names and this spec points at them. Step ids are `T16IS01` to `T16IS08`. Migration:
 tenant `1620_inventory_settings.sql`. No online step. Branch `claude/final-build-t16i`. Needs:
 T16C (stock in warehouses, which brings T15I and its event `invoicing.document.posted`).
 
@@ -43,7 +43,8 @@ the grant `customize`.
   issue posted; a second delivery of the event creates and posts nothing more; registered in
   `registerServerJobs()`; permissions.md §6.1 and §6.2 and `system-importers.allow.json` with the
   file, with a record line.
-- **Q16.34 Settings page.** A section per legal entity on `/settings/inventory`: "Take goods out of
+- **Q16.34 Settings page.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the
+  screens built later: A section per legal entity on `/settings/inventory`: "Take goods out of
   stock when an invoice is posted" (off, as a draft, posted) and the default warehouse.
 - **Q16.35 Isolation and permissions.** K1 case 9 and K2 case 7 of design section 5; reviewer
   item 4 examined by an agent that did not see the work.
@@ -60,7 +61,7 @@ the grant `customize`.
 | K2 permission matrix | 100 % | `pnpm kpi:k2 --gate` |
 | K4 upgrade | 0 failed requests of at least 5,000 | `pnpm kpi:k4 --gate` |
 | K6 bundle | not worse than at the start | `pnpm kpi:k6 --gate` |
-| KA browser suite | 100 % pass, `e2e/inventory-invoice.spec.ts` included | `pnpm test:e2e` |
+| KA browser suite | 100 % pass (existing files; no new screen, owner 9 December 2026) | `pnpm test:e2e` |
 
 ## What changes for people using the app
 
@@ -90,9 +91,22 @@ Each with a `- CONTRACT` line and the review report of its step naming the file.
 - One issue per invoice, guarded by command ids and the unique source index.
 - Default setting `off` for every entity.
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T16IS05, T16IS07 | Section per legal entity on `/settings/inventory`: "Take goods out of stock when an invoice is posted" (off, as a draft, posted) and the default warehouse; `e2e/inventory-invoice.spec.ts` | `inventory.settings.get`, `inventory.settings.set` |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T16IS06 → T16IS05, T16IS08 → T16IS06, T16IS09 → T16IS07, T16IS10 → T16IS08; removed: T16IS05, T16IS07.
+
 ## Step outline
 
-Tier and effort are suggestions. T16IS04 writes records as the system from an event and T16IS06
+Tier and effort are suggestions. T16IS04 writes records as the system from an event and T16IS05
 proves isolation and permissions; their review is by Fable at `high`, an agent that did not see the
 work. Each step leaves `pnpm verify` green.
 
@@ -102,13 +116,11 @@ work. Each step leaves `pnpm verify` green.
 | T16IS02 | Settings | build | `settings.ts`, the two procedures (contract, schemas, handlers), `settings.test.ts`. Proven by `pnpm test packages/server/test/inventory/settings.test.ts` | sonnet, high | opus, high | Q16.31 |
 | T16IS03 | The invoice's warehouse | build | The `warehouse` field in `invoice.json`; the template test. Proven by `pnpm test packages/server/test/crm-template.test.ts`, `pnpm seed:templates` | sonnet, medium | opus, medium | Q16.32 |
 | T16IS04 | The issue job | build | `invoice-issue.ts`, the registration, permissions.md §6.1/§6.2 and the allow list with a record line, `invoice-issue.test.ts` (each setting, skipped lines, no warehouse, a refused post, a repeated event: KI3). Proven by the test, `pnpm test:contract` | opus, high | fable, high | Q16.33 |
-| T16IS05 | Settings page section | build | The section on `inventory.tsx`, catalog keys. Proven by `pnpm test apps/client` | sonnet, high | opus, medium | Q16.34 |
-| T16IS06 | Isolation and matrix | test | K1 case 9 (the job case included) and K2 case 7. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | fable, high | Q16.35 |
-| T16IS07 | Browser test | test | `e2e/inventory-invoice.spec.ts` (setting `post`, an invoice with a goods line and a service line, the issue posted with one line; stock lower); `minPassed` raised. Proven by `pnpm test:e2e` | sonnet, high | opus, medium | Q16.32 to Q16.34 |
-| T16IS08 | Integration and harden | integrate | The flow invoice → issue → reversal through the API; repairs of reviews left open. Proven by `pnpm verify`, `node tools/checks/frozen.mjs --reviewed` | opus, high | opus, high | all |
-| T16IS09 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6 --strict`; KI3 in the report; `node tools/accept/run.mjs --floor` | sonnet, medium | none | all |
-| T16IS10 | Documents | docs | The lines of Q16.36. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q16.36 |
+| T16IS05 | Isolation and matrix | test | K1 case 9 (the job case included) and K2 case 7. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | fable, high | Q16.35 |
+| T16IS06 | Integration and harden | integrate | The flow invoice → issue → reversal through the API; repairs of reviews left open. Proven by `pnpm verify`, `node tools/checks/frozen.mjs --reviewed` | opus, high | opus, high | all |
+| T16IS07 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6 --strict`; KI3 in the report; `node tools/accept/run.mjs --floor` | sonnet, medium | none | all |
+| T16IS08 | Documents | docs | The lines of Q16.36. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q16.36 |
 
 Order: T16IS01, then T16IS02; T16IS03 any time after T16IS01; T16IS04 after T16IS02 and T16IS03;
-T16IS05 after T16IS02; T16IS06 after T16IS04; T16IS07 after T16IS04 and T16IS05; then T16IS08 to
-T16IS10 in order.
+T16IS05 after T16IS04; then T16IS06 to
+T16IS08 in order.

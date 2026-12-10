@@ -14,7 +14,7 @@
 //   sweep removes the bytes 30 days later. A record id is unique only within its type's table, so
 //   the type is part of every match, as in `removeLinks` and `freeUniqueKeys`.
 // - a file is read only through the record that holds it (`attachedFiles`, `fileForDownload`;
-//   permissions.md §5.3): the record through the caller's own store, the field an `attachment`
+//   permissions.md §5.4): the record through the caller's own store, the field an `attachment`
 //   field the caller sees, the id in that value, the row claimed for exactly that type, record
 //   and field. The server's `files.info` and `files.download` and the permission matrix of part 03
 //   use these two functions, so the matrix proves the gate the procedures run (step T03S21).
@@ -163,7 +163,7 @@ async function visibleIds(
   const { store, schema, policy } = access;
   // An unknown type is `NotFoundError`; an unreadable or deleted record is null; a type the caller
   // may not read at all is `ForbiddenError` from `get`, and `NOT_FOUND` here like every other
-  // refusal (permissions.md §5.3: a record the caller may not read is `NOT_FOUND`).
+  // refusal (permissions.md §5.4: a record the caller may not read is `NOT_FOUND`).
   const row = await store.get(typeId, recordId).catch((e: unknown) => {
     if (e instanceof ForbiddenError) throw new NotFoundError('record not found');
     throw e;

@@ -1,11 +1,13 @@
 // The text, tabs and button blocks on the gallery page `Actions` (e2e/fixtures/gallery/actions.json):
 // a button opens a page in a drawer with a parameter; a button sets a variable that shows a hidden
 // block; switching tabs keeps the tab in the URL; a button creates a record that appears in a list
-// at once. Each test creates its own item with a `unique()` title.
+// at once. Each test creates its own item with a `unique()` title; the item the button makes has no
+// status, so it is removed after the test: other specs show the shared gallery items by status
+// (e2e/blocks-board.spec.ts counts one board column per status option).
 import { expect, type Page, test } from '@playwright/test';
-import { call, signIn, unique } from './helpers';
+import { call, signIn, tenantHost, unique } from './helpers';
 
-const GALLERY = 'gallery.localhost:3000';
+const GALLERY = tenantHost('gallery');
 
 async function setup(page: Page) {
   await signIn(page, 'admin@gallery.test', GALLERY);
@@ -21,6 +23,29 @@ async function setup(page: Page) {
 }
 
 const main = (page: Page) => page.getByRole('main');
+
+/** The titles of the items a test made, removed after it as the admin. */
+const made: string[] = [];
+
+test.afterEach(async ({ page }) => {
+  if (made.length === 0) return;
+  const s = await setup(page);
+  for (const title of made.splice(0)) {
+    const found = await call(page, GALLERY, 'records.list', {
+      typeId: s.itemTypeId,
+      filter: { v: 1, root: { op: 'eq', left: { field: s.title }, right: { value: title } } },
+    });
+    expect(found.status).toBe(200);
+    for (const row of (found.data?.rows ?? []) as { id: string; version: number }[]) {
+      const removed = await call(page, GALLERY, 'records.remove', {
+        typeId: s.itemTypeId,
+        id: row.id,
+        expectedVersion: row.version,
+      });
+      expect(removed.status).toBe(200);
+    }
+  }
+});
 
 test('a button opens a page in the drawer with a parameter', async ({ page }) => {
   const s = await setup(page);
@@ -61,18 +86,20 @@ test('switching tabs keeps the tab in the URL', async ({ page }) => {
 test('a button creates a record that appears in the list at once', async ({ page }) => {
   const s = await setup(page);
   const title = unique('made');
+  made.push(title);
   await page.goto(`http://${GALLERY}/p/${s.pageId}?title=${title}`);
   const block = main(page).locator('[data-slot="list-block"]');
   await expect(block).toBeVisible();
   await expect(block.getByText(title)).toHaveCount(0);
-  // The list shows the created row before the server answers, so wait for the create's own answer
-  // before reading the server.
-  const created = page.waitForResponse(
-    (r) => r.url().endsWith('/api/rpc/records/create') && r.request().method() === 'POST',
+  // The list shows the new row before the save has committed; `records.list` must wait for the
+  // answer of `records.create` (QK4.6), set up before the click so the answer cannot be missed.
+  const saved = page.waitForResponse(
+    (r) =>
+      r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/rpc/records/create',
   );
   await main(page).getByRole('button', { name: 'Create item' }).click();
   await expect(block.getByText(title)).toBeVisible();
-  expect((await created).ok()).toBe(true);
+  expect((await saved).ok()).toBe(true);
   const found = await call(page, GALLERY, 'records.list', {
     typeId: s.itemTypeId,
     filter: { v: 1, root: { op: 'eq', left: { field: s.title }, right: { value: title } } },

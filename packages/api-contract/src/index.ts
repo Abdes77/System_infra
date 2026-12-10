@@ -8,6 +8,7 @@ export {
   type FeatureKey,
   isFeatureKey,
 } from '@erp/config';
+export { ORG_UNIT_KINDS } from '@erp/permissions';
 export { contract, type TenantContract } from './contract/index.ts';
 export * from './errors.ts';
 export {
@@ -18,5 +19,12 @@ export {
   type ProcedureJson,
   procedurePaths,
 } from './json.ts';
-export { type ProcedureMeta, type ProcedureScope, procedure, SCOPES } from './meta.ts';
+export {
+  EFFECTS,
+  type ProcedureEffect,
+  type ProcedureMeta,
+  type ProcedureScope,
+  procedure,
+  SCOPES,
+} from './meta.ts';
 export * as schemas from './schemas/index.ts';

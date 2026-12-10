@@ -4,7 +4,7 @@ Part 18 of `docs/plan/BUILD_ORDER.md`, work group M5 of `docs/plan/ROADMAP.md`: 
 legal entity exported as an SIE 4 file (chart, balances, results, every entry), and a chart with
 opening balances imported from an SIE file. The design is `docs/design/part-18.md` (D9, D15, D19,
 sections 3.3, 4.6, 5, 6, 8, 9); it holds the exact names and this spec points at them. Step ids are
-`T18SS01` to `T18SS12`. Migration: tenant `1830_ledger_exports.sql`. No online step. Branch
+`T18SS01` to `T18SS11`. Migration: tenant `1830_ledger_exports.sql`. No online step. Branch
 `claude/final-build-t18s`. Needs: T18L (the ledger core).
 
 Words: *SIE 4* is the Swedish standard text file for moving a ledger between programs; type 4E holds
@@ -47,7 +47,8 @@ grant `customize`.
   base64 at most 5 MB, `sie_parse` with the line, accounts through the caller's store with kind and
   report line, the opening entry through `createSystemEntry` kind `opening` on the year's first day,
   `opening_unbalanced`, `opening_exists`, `unknown_account`; repeat-safe with `commandId`.
-- **Q18.106 Page.** `apps/client/src/views/settings/sie.tsx` at `/settings/sie`, route and menu line:
+- **Q18.106 Page.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the screens
+  built later: `apps/client/src/views/settings/sie.tsx` at `/settings/sie`, route and menu line:
   export a fiscal year, the exports with download, import with a preview step.
 - **Q18.107 Proof.** A golden SIE file of a fixture year; export of 100,000 lines within 15 s (KS1);
   round trip: export a fixture tenant, import chart and opening balances into an empty tenant, the trial
@@ -68,7 +69,7 @@ grant `customize`.
 | K2 permission matrix | 100 % | `pnpm kpi:k2 --gate` |
 | K4 upgrade | 0 failed requests of at least 5,000 | `pnpm kpi:k4 --gate` |
 | K6 bundle | not worse than at the start | `pnpm kpi:k6 --gate` |
-| KA browser suite | 100 % pass, `e2e/ledger-sie.spec.ts` included | `pnpm test:e2e` |
+| KA browser suite | 100 % pass (existing files; no new screen, owner 9 December 2026) | `pnpm test:e2e` |
 
 ## What changes for people using the app
 
@@ -94,6 +95,19 @@ Each with a `- CONTRACT` line and the review report of its step naming the file.
 - Exports only for full ledger readers, checked at the request and at the download; kept seven days.
 - An opening entry that does not balance is refused with its difference.
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T18SS07 (part), T18SS08 | Client `/settings/sie`, route and menu line: export a fiscal year, the exports with download, import with a preview step; `e2e/ledger-sie.spec.ts` (export, download, preview, import into a second entity); accessibility scans | `ledger.sie.export`, `ledger.sie.exports`, `ledger.sie.download`, `ledger.sie.preview`, `ledger.sie.import` |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T18SS09 → T18SS08, T18SS10 → T18SS09, T18SS11 → T18SS10, T18SS12 → T18SS11; removed: T18SS08.
+
 ## Step outline
 
 Tier and effort are suggestions. T18SS04 and T18SS05 serve a file of the whole ledger and write records
@@ -108,13 +122,11 @@ as the system; their review is by Fable at `high`, an agent that did not see the
 | T18SS04 | Export job and download | build | `requestExport`, the job, the cleanup schedule, `exports`, `download`; permissions.md §5.2, §6.1, §6.2 and the allow list with their record lines; tests (full reader at both moments, expiry, KS1). Proven by `pnpm test packages/server/test/ledger/sie`, `pnpm test:contract` | opus, high | fable, high | Q18.102 to Q18.104 |
 | T18SS05 | Import | build | `import.ts`, `preview`, `import`, tests (every refusal, repeat-safe, round trip). Proven by `pnpm test packages/server/test/ledger/sie/import.test.ts` | opus, high | fable, high | Q18.105, Q18.107 |
 | T18SS06 | Isolation and matrix | test | K1 cases 11, 12 and K2 case 8. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | opus, high | Q18.108 |
-| T18SS07 | Page | build | The SIE settings page, route, menu line; the sample script `ledger:sie-sample`. Proven by `pnpm test apps/client`, `pnpm ledger:sie-sample` | sonnet, high | opus, medium | Q18.106, Q18.107 |
-| T18SS08 | Browser test | test | `e2e/ledger-sie.spec.ts` (export, download, preview, import into a second entity); accessibility scans; `minPassed` raised. Proven by `pnpm test:e2e`, `pnpm test:a11y` | sonnet, high | opus, medium | Q18.106 |
-| T18SS09 | Integration and harden | integrate | Export and import against the seed; repairs the reviews left open. Proven by `pnpm verify`, `node tools/checks/frozen.mjs --reviewed` | opus, high | opus, high | all |
-| T18SS10 | Upgrade measurement | test | `pnpm kpi:k4 --gate` with the migration; result in the report | sonnet, medium | none | Q18.100 |
-| T18SS11 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6 --strict`; KS1, KP2 in the report; `node tools/accept/run.mjs --floor` | sonnet, medium | none | all |
-| T18SS12 | Documents | docs | The lines of Q18.109. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q18.109 |
+| T18SS07 | Sample script | build | The sample script `ledger:sie-sample`. Proven by `pnpm ledger:sie-sample` | sonnet, high | opus, medium | Q18.107 |
+| T18SS08 | Integration and harden | integrate | Export and import against the seed; repairs the reviews left open. Proven by `pnpm verify`, `node tools/checks/frozen.mjs --reviewed` | opus, high | opus, high | all |
+| T18SS09 | Upgrade measurement | test | `pnpm kpi:k4 --gate` with the migration; result in the report | sonnet, medium | none | Q18.100 |
+| T18SS10 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6 --strict`; KS1, KP2 in the report; `node tools/accept/run.mjs --floor` | sonnet, medium | none | all |
+| T18SS11 | Documents | docs | The lines of Q18.109. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q18.109 |
 
 Order: T18SS01 and T18SS02 first (either order); T18SS03 after both; T18SS04 after T18SS03; T18SS05
-after T18SS02; T18SS06 after T18SS04 and T18SS05; T18SS07 after T18SS04 and T18SS05; T18SS08 after
-T18SS07; then T18SS09 to T18SS12 in order.
+after T18SS02; T18SS06 after T18SS04 and T18SS05; T18SS07 after T18SS04 and T18SS05; then T18SS08 to T18SS11 in order.

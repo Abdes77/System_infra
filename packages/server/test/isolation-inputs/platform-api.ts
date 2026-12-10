@@ -7,6 +7,10 @@ import type { IdKind, PlatformInputs } from './types.ts';
 /** Ids of tenant B that are not ids of the argument's kind: they must reach nothing. */
 const FOREIGN: IdKind[] = ['memberRowId', 'invitationId', 'subscriptionId'];
 
+const HOUR = 3_600_000;
+const later = (ms: number): string => new Date(Date.now() + ms).toISOString();
+const k1Email = (): string => `k1.${newId().slice(-12)}@example.test`;
+
 export const functions: PlatformInputs = {
   resolve_host: {
     args: [{ type: 'text', value: (t) => t.host, id: 'host', swap: ['host', ...FOREIGN] }],
@@ -14,6 +18,15 @@ export const functions: PlatformInputs = {
     trusted: ['host'],
   },
   tenant_runtime: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  // The read-only stage (migration 0103): B's own id answers B's stage and its two dates, which is
+  // all the function reveals (docs/design/part-01.md section 5); B's ids of another kind name no
+  // tenant and are refused with TENANT_NOT_FOUND. It changes nothing.
+  billing_stage: {
     args: [
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
     ],
@@ -81,10 +94,11 @@ export const functions: PlatformInputs = {
       { type: 'text', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
     ],
   },
-  branding_set: {
+  // The staff member of a support hand-off (migration 0106): an id of another kind, A's or B's,
+  // names no hand-off and answers nothing; it changes nothing.
+  handoff_staff: {
     args: [
-      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
-      { type: 'jsonb', value: () => ({ colors: { primary: '#123456' } }) },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
     ],
   },
   usage_add: {
@@ -145,6 +159,522 @@ export const functions: PlatformInputs = {
     args: [
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
       { type: 'text', value: (t) => t.host, id: 'host', swap: ['host', ...FOREIGN] },
+    ],
+  },
+  // Custom-domain safety (migration 0104, docs/design/part-01.md 2.7 and section 5, row 1.10).
+  // Each reaches only the custom rows of the tenant it is given: A's id with B's hostname, or B's
+  // id with A's own host (a subdomain row, never custom), finds no row; the check and the
+  // deactivation then raise DOMAIN_NOT_FOUND and change nothing, so no session of B ends and no
+  // name B holds or is verifying is freed. B's ids of another kind name no tenant.
+  domain_check_record: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: (t) => t.host, id: 'host', swap: ['host', ...FOREIGN] },
+      { type: 'boolean', value: () => false },
+    ],
+  },
+  domain_deactivate: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: (t) => t.host, id: 'host', swap: ['host', ...FOREIGN] },
+    ],
+  },
+  domain_due: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
+  domain_list: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
+  // The keyed functions of the sign-in tables (migration 0100, docs/design/part-01.md 2.1). A read
+  // serves the key it is given, by contract ("what remains possible": a user by an email or id
+  // the caller knows, a session by its token, a code row by its id or identifier), so B's own key
+  // is trusted; B's member, invitation and subscription ids in its place answer nothing. A write
+  // only gets ids that must reach nothing: a row inserted under such an id, or an update or
+  // delete keyed by one, changes nothing of B.
+  auth_user_get: {
+    args: [
+      { type: 'uuid[]', value: (t) => [t.ownerId], id: 'ownerId', swap: ['ownerId', ...FOREIGN] },
+    ],
+    trusted: ['ownerId'],
+  },
+  auth_user_by_email: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => t.ownerEmail,
+        id: 'ownerEmail',
+        swap: ['ownerEmail', ...FOREIGN],
+      },
+    ],
+    trusted: ['ownerEmail'],
+  },
+  auth_user_insert: {
+    args: [
+      {
+        type: 'jsonb',
+        value: (t) => ({ id: t.ownerId, name: 'K1 user', email: k1Email() }),
+        id: 'ownerId',
+        swap: FOREIGN,
+      },
+    ],
+  },
+  auth_user_update: {
+    args: [
+      { type: 'uuid', value: (t) => t.ownerId, id: 'ownerId', swap: FOREIGN },
+      { type: 'jsonb', value: () => ({ name: 'K1 renamed', updated_at: later(0) }) },
+    ],
+  },
+  auth_session_by_token: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => t.sessionToken,
+        id: 'sessionToken',
+        swap: ['sessionToken', ...FOREIGN],
+      },
+    ],
+    trusted: ['sessionToken'],
+  },
+  auth_session_insert: {
+    args: [
+      {
+        type: 'jsonb',
+        value: (t) => ({
+          id: newId(),
+          token: `k1-${newId()}`,
+          user_id: t.ownerId,
+          tenant_id: t.tenantId,
+          expires_at: later(HOUR),
+          updated_at: later(0),
+        }),
+        id: 'tenantId',
+        swap: FOREIGN,
+      },
+    ],
+  },
+  auth_session_update: {
+    args: [
+      { type: 'text', value: (t) => t.sessionToken, id: 'sessionToken', swap: FOREIGN },
+      { type: 'jsonb', value: () => ({ expires_at: later(48 * HOUR), updated_at: later(0) }) },
+    ],
+  },
+  auth_session_delete: {
+    args: [{ type: 'text', value: (t) => t.sessionToken, id: 'sessionToken', swap: FOREIGN }],
+  },
+  // The sessions of a user (migration 0108): listed without their token, so B's user id is
+  // trusted like a user lookup; deleted only by user and session id, so a call keyed by B's user
+  // with ids it does not hold, or by another kind of B's ids, changes nothing of B.
+  auth_session_by_user: {
+    args: [
+      { type: 'uuid', value: (t) => t.ownerId, id: 'ownerId', swap: ['ownerId', ...FOREIGN] },
+      { type: 'int', value: () => 200 },
+      { type: 'int', value: () => 0 },
+    ],
+    trusted: ['ownerId'],
+  },
+  auth_session_delete_by_user: {
+    args: [
+      { type: 'uuid', value: (t) => t.ownerId, id: 'ownerId', swap: ['ownerId', ...FOREIGN] },
+      { type: 'uuid[]', value: () => [newId()] },
+    ],
+  },
+  auth_account_by_user: {
+    args: [
+      { type: 'uuid', value: (t) => t.ownerId, id: 'ownerId', swap: ['ownerId', ...FOREIGN] },
+      { type: 'int', value: () => 200 },
+      { type: 'int', value: () => 0 },
+    ],
+    trusted: ['ownerId'],
+  },
+  auth_verification_by_identifier: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => t.verificationIdentifier,
+        id: 'verificationIdentifier',
+        swap: ['verificationIdentifier', ...FOREIGN],
+      },
+      { type: 'int', value: () => 200 },
+      { type: 'int', value: () => 0 },
+    ],
+    trusted: ['verificationIdentifier'],
+  },
+  auth_verification_get: {
+    args: [
+      {
+        type: 'uuid',
+        value: (t) => t.verificationId,
+        id: 'verificationId',
+        swap: ['verificationId', ...FOREIGN],
+      },
+    ],
+    trusted: ['verificationId'],
+  },
+  auth_verification_insert: {
+    args: [
+      {
+        type: 'jsonb',
+        value: (t) => ({
+          id: t.verificationId,
+          identifier: 'k1-code:insert',
+          value: 'k1',
+          expires_at: later(HOUR),
+        }),
+        id: 'verificationId',
+        swap: FOREIGN,
+      },
+    ],
+  },
+  auth_verification_update: {
+    args: [
+      { type: 'uuid', value: (t) => t.verificationId, id: 'verificationId', swap: FOREIGN },
+      { type: 'jsonb', value: () => ({ value: 'k1', expires_at: later(0) }) },
+    ],
+  },
+  auth_verification_delete: {
+    args: [
+      { type: 'uuid[]', value: (t) => [t.verificationId], id: 'verificationId', swap: FOREIGN },
+    ],
+  },
+  auth_verification_delete_expired: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => t.verificationIdentifier,
+        id: 'verificationIdentifier',
+        swap: FOREIGN,
+      },
+    ],
+  },
+  auth_counter_hit: {
+    args: [
+      { type: 'text', value: (t) => `k1:${t.tenantId}`, id: 'tenantId', swap: FOREIGN },
+      { type: 'int', value: () => 60 },
+    ],
+  },
+  // The keyed functions of the tenant sign-in tables (migration 0107, docs/design/part-01.md 2.1).
+  // A read serves the key it is given, by contract: an organization by its id or slug (the slug
+  // is the tenant id), a member or invitation by its id, a user's memberships by the user id,
+  // and the members, invitations, seats and customer of a tenant by the tenant id (the functions
+  // trust the caller with tenant ids, tenancy.md §3). So B's own key is trusted; B's ids of
+  // another kind in its place answer nothing. A write only gets ids that must reach nothing: a
+  // row inserted under such an id joins no organization of B, and an update or delete keyed by
+  // one changes nothing of B. B's own member and invitation ids are swapped into reads only.
+  auth_organization_get: {
+    args: [
+      {
+        type: 'uuid[]',
+        value: (t) => [t.tenantId],
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+    trusted: ['tenantId'],
+  },
+  auth_organization_by_slug: {
+    args: [
+      { type: 'text', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  // No organization of the world has a Stripe customer id: no id of B is one.
+  auth_organization_by_customer: {
+    args: [
+      { type: 'text', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
+  auth_organization_insert: {
+    args: [
+      {
+        type: 'jsonb',
+        value: (t) => ({ id: t.tenantId, name: 'K1 org', slug: `k1o${newId().slice(-12)}` }),
+        id: 'tenantId',
+        swap: FOREIGN,
+      },
+    ],
+  },
+  auth_organization_update: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'jsonb', value: () => ({ name: 'K1 renamed', logo: 'k1.png' }) },
+    ],
+  },
+  auth_member_get: {
+    args: [
+      {
+        type: 'uuid',
+        value: (t) => t.memberRowId,
+        id: 'memberRowId',
+        swap: ['memberRowId', 'tenantId', 'invitationId', 'subscriptionId', 'memberId'],
+      },
+    ],
+    trusted: ['memberRowId'],
+  },
+  auth_member_list: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      // A's organization with a user of B: no row of B.
+      { type: 'uuid', value: (t) => t.memberId, id: 'memberId', swap: ['memberId', 'ownerId'] },
+      { type: 'int', value: () => 200 },
+      { type: 'int', value: () => 0 },
+    ],
+    trusted: ['tenantId'],
+  },
+  auth_member_by_user: {
+    args: [
+      { type: 'uuid', value: (t) => t.memberId, id: 'memberId', swap: ['memberId', ...FOREIGN] },
+      { type: 'int', value: () => 200 },
+      { type: 'int', value: () => 0 },
+    ],
+    trusted: ['memberId'],
+  },
+  auth_member_count: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
+  auth_member_insert: {
+    args: [
+      {
+        type: 'jsonb',
+        value: (t) => ({ id: newId(), organization_id: t.tenantId, user_id: t.ownerId }),
+        id: 'tenantId',
+        swap: FOREIGN,
+      },
+    ],
+  },
+  auth_member_update: {
+    args: [
+      {
+        type: 'uuid',
+        value: (t) => t.memberRowId,
+        id: 'memberRowId',
+        swap: ['tenantId', 'invitationId', 'subscriptionId', 'memberId'],
+      },
+      { type: 'jsonb', value: () => ({ role: 'owner' }) },
+    ],
+  },
+  auth_member_delete: {
+    args: [
+      {
+        type: 'uuid',
+        value: (t) => t.memberRowId,
+        id: 'memberRowId',
+        swap: ['tenantId', 'invitationId', 'subscriptionId', 'memberId'],
+      },
+    ],
+  },
+  auth_invitation_get: {
+    args: [
+      {
+        type: 'uuid',
+        value: (t) => t.invitationId,
+        id: 'invitationId',
+        swap: ['invitationId', 'tenantId', 'memberRowId', 'subscriptionId'],
+      },
+    ],
+    trusted: ['invitationId'],
+  },
+  auth_invitation_list: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'int', value: () => 200 },
+      { type: 'int', value: () => 0 },
+    ],
+    trusted: ['tenantId'],
+  },
+  auth_invitation_count_open: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
+  auth_invitation_count_recent: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
+  auth_invitation_insert: {
+    args: [
+      {
+        type: 'jsonb',
+        value: (t) => ({
+          id: newId(),
+          organization_id: t.tenantId,
+          email: k1Email(),
+          role: 'member',
+          expires_at: later(HOUR),
+          inviter_id: t.ownerId,
+        }),
+        id: 'tenantId',
+        swap: FOREIGN,
+      },
+    ],
+  },
+  auth_invitation_update: {
+    args: [
+      {
+        type: 'uuid',
+        value: (t) => t.invitationId,
+        id: 'invitationId',
+        swap: ['tenantId', 'memberRowId', 'subscriptionId'],
+      },
+      { type: 'jsonb', value: () => ({ status: 'canceled' }) },
+      { type: 'text', value: () => 'pending' },
+    ],
+  },
+  // The world's subscriptions have no Stripe subscription id: no id of B is one.
+  auth_subscription_by_stripe_id: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => t.subscriptionId,
+        id: 'subscriptionId',
+        swap: ['subscriptionId', 'tenantId', 'memberRowId', 'invitationId'],
+      },
+    ],
+  },
+  // A new Stripe subscription whose organization is one of B's ids of another kind: it joins no
+  // organization of B.
+  auth_subscription_save: {
+    args: [
+      {
+        type: 'jsonb',
+        value: (t) => ({
+          id: newId(),
+          plan: 'k1',
+          reference_id: t.tenantId,
+          stripe_subscription_id: `k1-sub-${newId()}`,
+          status: 'active',
+          seats: 1,
+        }),
+        id: 'tenantId',
+        swap: FOREIGN,
+      },
+    ],
+  },
+  auth_subscription_seats: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
+  auth_customer_of_tenant: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
+  // Tenant mail (T09CS01). The world plants for each tenant the verified sending domain
+  // `k1-<subdomain>.example.test` and the noted send `k1-send-<tenant id>` (of its record).
+  // The reading functions trust the tenant id, as tenant_runtime does (tenancy.md §3), and the
+  // events route looks a provider id up only after the event's signature was checked.
+  email_domains_of: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  email_domains_due: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  email_tenant_info: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  email_send_find: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-send-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+    trusted: ['tenantId'],
+  },
+  // The writing ones. B's tenant id comes with A's planted domain: B cannot add it (DOMAIN_TAKEN)
+  // and set and remove find no row of B's with that name. B's domain comes with A's tenant id:
+  // taken, and not A's to set or remove. An id of B that names no tenant is refused (unknown
+  // tenant) or names a domain no tenant of B holds (A may add, set or remove it as its own).
+  email_domain_add: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      {
+        type: 'text',
+        value: (t) => `k1-${t.subdomain}.example.test`,
+        id: 'subdomain',
+        swap: ['subdomain', ...FOREIGN],
+      },
+      { type: 'text', value: () => 'resend' },
+    ],
+  },
+  email_domain_set: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      {
+        type: 'text',
+        value: (t) => `k1-${t.subdomain}.example.test`,
+        id: 'subdomain',
+        swap: ['subdomain', ...FOREIGN],
+      },
+      { type: 'jsonb', value: () => ({ status: 'failed', provider_id: 'k1', records: [] }) },
+    ],
+  },
+  email_domain_remove: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      {
+        type: 'text',
+        value: (t) => `k1-${t.subdomain}.example.test`,
+        id: 'subdomain',
+        swap: ['subdomain', ...FOREIGN],
+      },
+    ],
+  },
+  // With B's tenant id the provider id stays A's already noted one, so the note is ignored; with
+  // B's provider id (`k1-send-<B's tenant id>`) under A's tenant id, that note is ignored too. The
+  // prune that follows deletes only rows older than 30 days; the planted ones are new.
+  email_send_note: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'uuid', value: (t) => t.recordId },
+      {
+        type: 'text',
+        value: (t) => `k1-send-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
+  // A reason the table's check refuses: with B's tenant id the call fails and B stays unpaused
+  // (a valid reason would pause B, which the function trusts the caller to name).
+  email_tenant_pause: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: () => 'k1_refused' },
+    ],
+  },
+  // The reference rates take no tenant id and store public data only. A's tenant id rides in the
+  // provider argument, which both refuse for anything but `ecb` (fx_rates_put: INVALID_BATCH,
+  // fx_rates_on: UNKNOWN_PROVIDER), so each swap proves a call carrying B's id changes and
+  // answers nothing of B. The valid calls are part 14 case 1 (isolation/part-14.test.ts).
+  fx_rates_put: {
+    args: [
+      { type: 'text', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'jsonb', value: () => [] },
+    ],
+  },
+  fx_rates_on: {
+    args: [
+      { type: 'text', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'date', value: () => '2026-01-02' },
     ],
   },
 };

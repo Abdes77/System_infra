@@ -1,10 +1,39 @@
 export {
+  assertEgressConfig,
+  egress,
+  type FakeEgressCall,
+  type FakeEgressResponse,
+  readFakeEgress,
+} from './egress.ts';
+export {
+  type EmailContent,
   type EmailMessage,
+  type EmailResult,
+  EmailSendError,
   readFakeInbox,
   type SendEmailOptions,
   type StoredEmail,
   sendEmail,
+  type TenantMail,
 } from './email.ts';
+export {
+  type EmailAttachment,
+  type EmailProvider,
+  EmailProviderError,
+  emailProvider,
+  emailRegion,
+  FAKE_WEBHOOK_SECRET,
+  type FakeProviderOptions,
+  fakeEmailProvider,
+  type ProviderDomainRecord,
+  type ProviderDomainStatus,
+  type ProviderEventStatus,
+  type ProviderMessage,
+  type ResendProviderOptions,
+  resendEmailProvider,
+  signFakeEvent,
+  verifySvixSignature,
+} from './email-provider.ts';
 export {
   FILE_TYPES,
   MAX_FILE_BYTES,
@@ -14,6 +43,16 @@ export {
   type StoreFileInput,
   storeFile,
 } from './files.ts';
+export {
+  FX_DEFAULT_ECB_URL,
+  FX_DEFAULT_MAX_BYTES,
+  FX_DEFAULT_TIMEOUT_MS,
+  type FxAdapter,
+  type FxAdapterOptions,
+  type FxDay,
+  fxAdapter,
+  parseEcbXml,
+} from './fx.ts';
 export {
   addDomain,
   checkDomain,
@@ -78,4 +117,4 @@ export {
   type ScanVerdict,
   scanFile,
 } from './scan.ts';
-export { scrubSecrets } from './scrub.ts';
+export { scrubError, scrubSecrets } from './scrub.ts';

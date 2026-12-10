@@ -80,13 +80,11 @@ both tables with `user_id`).
   the system actor (audit `ai.conversations_expire`, `{ count }`), and repeats until none is left
   (`again`). Its K1 case `tenant job ai.conversations.expire: …` exists.
 - **Q13.47 The browser.** `AskRunner` gains the optional members of design 4.3; the runtime
-  provides them only when `me.features` holds `ai.history` and `ai.chat`. The chat block shows a
-  conversation list (a select on narrow screens), "New conversation", delete with confirmation,
-  closed and withheld states with catalog texts (`records:chat.history.*`), and the parts:
-  `RecordChip` (`useLabels`), `PartTable` (`useRecord` per id; "not available" for a record that
-  does not come back), `PartChart` (`useTotals` with the chart block's renderer). Without
-  `ai.history` the block works as today. All new text is in the catalog; directions are
-  logical (`start`/`end`).
+  provides them only when `me.features` holds `ai.history` and `ai.chat`; without `ai.history`
+  the block works as today. The chat block's conversation list (a select on narrow screens),
+  "New conversation", delete with confirmation, closed and withheld states
+  (`records:chat.history.*`) and the parts `RecordChip`, `PartTable` and `PartChart` are
+  deferred to UI_DEFERRED.md (owner, 9 December 2026).
 - **Q13.48 Safe text.** `packages/blocks/src/blocks/chat/markup.ts` (pure) turns the text into
   headings, lists, bold and emphasis only; everything else, HTML and web addresses included, is
   text. No element that fetches anything is created. Unit tests for each form and for hostile
@@ -95,8 +93,7 @@ both tables with `user_id`).
   section 6, a `- CONTRACT` line and the review report of its step.
 - **Q13.50 Isolation.** The isolation suite covers both tables and the four procedures
   (`packages/server/test/isolation-inputs/ai.ts`), and the attack cases T13D 1 to 9 of design
-  5.2 pass (`packages/server/test/ai/conversations.test.ts`, `e2e/ai-history.spec.ts`,
-  `e2e/ai-rendering.spec.ts`).
+  5.2 pass (`packages/server/test/ai/conversations.test.ts`; the rendering cases through the unit tests of `markup.ts`).
 - **Q13.51 Evaluation.** Cases under `packages/server/test/ai-eval/cases/chat/` gain at least 6
   more: 3 that expect components (`partsInclude` check added to `checks.ts`), 2 injection cases
   that try to make the assistant show other records, 1 permission case on a hidden field in a
@@ -113,7 +110,7 @@ both tables with `user_id`).
 | K1 isolation leaks | 0; two more tenant tables, four more tenant procedures and one job, all covered; the 9 cases of design 5.2 (T13D) | `pnpm kpi:k1 --gate` |
 | K2 permission matrix | 100 % | `pnpm kpi:k2 --gate` |
 | K4 requests failed during an upgrade | 0 of at least 5,000 | `pnpm kpi:k4 --gate` |
-| KX4 rendering | 0 requests from answer content to any other host | `pnpm test:e2e e2e/ai-rendering.spec.ts` |
+| KX4 rendering | 0 elements that fetch anything made from answer content (the browser check is deferred with the screens, owner 9 December 2026) | `pnpm test packages/blocks/test/chat` |
 | KX5 closing and withholding | 100 % of cases 2 and 3 of design 5.2 (T13D) | `pnpm test packages/server/test/ai/conversations.test.ts` |
 | KX1, KX2 | 100 % (with the new cases) | `pnpm kpi:ai --gate` |
 | KA browser suite, KB accessibility | 100 % pass, none skipped; 0 serious or critical findings | `pnpm test:e2e`, `pnpm test:a11y` |
@@ -153,6 +150,17 @@ Each is decided in the design with its reason.
 - Parts are the final text, then at most six components, as references only (2.25).
 - 90 days, 40 messages per conversation, deletion by the user and by a daily job (2.26).
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T13DS08 (part) | Chat block: conversation list (a select on narrow screens), "New conversation", delete with confirmation, closed and withheld states (`records:chat.history.*`), the parts `RecordChip` (`useLabels`), `PartTable` (`useRecord`, "not available"), `PartChart` (`useTotals`, chart renderer) rendered through `markup.ts`; `e2e/ai-history.spec.ts`, `e2e/ai-rendering.spec.ts` (cases 5, 6); the block in the `e2e/a11y` scans | `ai.converse`, `ai.conversationList`, `ai.conversationGet`, `ai.conversationRemove` |
+
 ## Step outline
 
 Tier and effort are suggestions. "Review" is the step's independent review, by an agent that did
@@ -167,9 +175,9 @@ not see the work. No step builds on Fable. Each step leaves `pnpm verify` green 
 | T13DS05 | The contract clause | build | permissions §5.4 with its record line; the review lists the file. Proven by `node tools/checks/frozen.mjs`, `pnpm test:contract` | opus, medium | fable, high | Q13.49 |
 | T13DS06 | Retention | build | `jobs/ai-conversations-expire.ts` (or the `cron.ts` entry, design 4.3); its K1 case (case 8). Proven by `pnpm test packages/server/test/ai`, `pnpm kpi:k1 --gate` | sonnet, high | opus, high | Q13.46 |
 | T13DS07 | Safe text | build | `markup.ts` and its tests (hostile input included). Proven by `pnpm test packages/blocks/test/chat` | opus, medium | opus, high | Q13.48 |
-| T13DS08 | The chat block | build | `AskRunner` members; `RuntimeDataProvider` asker; the list, the states, the three parts; catalog keys; `e2e/ai-history.spec.ts`, `e2e/ai-rendering.spec.ts` (cases 5, 6); the block in the `e2e/a11y` scans. Proven by `pnpm test packages/blocks/test/chat packages/runtime/test/data`, `pnpm test:e2e e2e/ai-history.spec.ts e2e/ai-rendering.spec.ts`, `pnpm test:a11y` | opus, high | opus, high | Q13.47 |
+| T13DS08 | The runtime asker | build | `AskRunner` members; `RuntimeDataProvider` asker (only with `ai.history` and `ai.chat`); catalog keys; tests. Proven by `pnpm test packages/blocks/test/chat packages/runtime/test/data` | opus, high | opus, high | Q13.47 |
 | T13DS09 | Evaluation cases and harden | harden | The cases of Q13.51 and the `partsInclude` check; every case of design 5.2 (T13D) present and passing (case 9 through the evaluation set); `docs/THREAT_MODEL.md` lines; repairs of what earlier reviews left open. The review reads storage, closing, withholding and rendering end to end. Proven by `pnpm kpi:ai --gate`, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `node tools/checks/frozen.mjs --reviewed` | opus, high | fable, high | Q13.50, Q13.51 |
-| T13DS10 | Acceptance: run and record | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:ai --strict` plus the suites of KX4 and KX5 registered in `tools/accept/suites.json`; `node tools/accept/run.mjs --floor --raise`; `pnpm kpi:k3`, `pnpm kpi:k5`, `pnpm kpi:k6`, `pnpm kpi:k7` compared with the start | sonnet, medium | none | all |
+| T13DS10 | Acceptance: run and record | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:ai --strict` plus the suites of KX4 (unit) and KX5 registered in `tools/accept/suites.json`; `node tools/accept/run.mjs --floor --raise`; `pnpm kpi:k3`, `pnpm kpi:k5`, `pnpm kpi:k6`, `pnpm kpi:k7` compared with the start | sonnet, medium | none | all |
 | T13DS11 | Documents | docs | The added lines of Q13.52 | sonnet, medium | sonnet, medium | Q13.52 |
 
 Order and dependencies: T13DS01, T13DS02, T13DS03, T13DS04 in that order; T13DS05 after

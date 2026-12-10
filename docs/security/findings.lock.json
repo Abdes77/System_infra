@@ -1,13 +1,13 @@
 [
   {
     "id": "F-01",
-    "step": "open",
+    "step": "T01AS04",
     "severity": "high",
     "fix": "SPEC R30 puts users and sessions behind a short list of narrow functions, but tenancy.md §1.3 grants erp_client SELECT, INSERT, UPDATE (and DELETE on session, verification, member) on the tables of auth, so a bug or injected SQL in the client app can read every email address and forge a session or membership for any tenant. Owner decision first; then: a new additive migration adds SECURITY DEFINER functions in platform_api for exactly the reads and writes the auth adapter (packages/server/src/auth/adapter.ts) performs (by session token, by user id, by email, by organization id), each limited to the rows that call needs; the adapter calls them instead of table SQL; the migration revokes every table grant on auth from erp_client; client-role.allow.json and tenancy.md §1.3 list the functions instead of the tables."
   },
   {
     "id": "F-02",
-    "step": "open",
+    "step": "T01AS01",
     "severity": "low",
     "fix": "No client code calls branding_set (only tools/seed, as the owner), yet tenancy.md §1.4 grants EXECUTE on it to erp_client, and the function trusts the tenant id it is given. After owner approval: a new migration runs `revoke execute on function platform_api.branding_set(uuid, jsonb) from erp_client`; remove the entry from client-role.allow.json and name the exception in tenancy.md §1.4."
   },
@@ -94,5 +94,17 @@
     "step": "S090",
     "severity": "low",
     "fix": "FieldValue renders a url value as a link only when it starts with http:// or https://, but no test keeps it so, and stored values can reach the page from imports or older data. Add the test below; if it fails, keep the `/^https?:\\/\\//i` check in FieldValue.tsx in front of every `href` built from a value."
+  },
+  {
+    "id": "F-17",
+    "step": "TSEC1S04",
+    "severity": "high",
+    "fix": "PostgreSQL searches the caller's temporary schema (pg_temp) first for type names unless the search path of a function names pg_temp; the client roles may create temporary objects, so a client session could create a temporary type named like a built-in one (date, jsonb, ...) whose cast or domain check then ran inside a SECURITY DEFINER function as its owner, erp_migrator, which owns every platform table. Migration 0090_functions_search_path_pg_temp.sql, in both databases, re-creates every definer function with the same signature, body and grants under two rules: the search path ends with pg_temp (set search_path = pg_catalog, platform, pg_temp, or the tenant database's own schemas with pg_temp last), and every type name in a body is schema-qualified (pg_catalog.<type>)."
+  },
+  {
+    "id": "F-18",
+    "step": "open",
+    "severity": "low",
+    "fix": "The privilege belongs to the database, not to its content, so migration 0095 cannot revoke it where erp_migrator is not the owner, and a restored or copied database has it again while the migration is recorded as applied. Nothing reads it on a running database. A later step adds has_database_privilege(<role>, current_database(), 'TEMP') to pnpm isolation:probe beside create_database."
   }
 ]

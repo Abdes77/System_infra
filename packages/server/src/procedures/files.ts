@@ -9,7 +9,7 @@
 //   file `failed` and are removed. Otherwise one `commitChange` sets the detected type, the hash
 //   and status `scanning`, and queues the job `files.scan` in that transaction.
 // - pending: the caller's own files that no record holds, of the ids given.
-// - info and download (T03S17, design D14, permissions.md §5.3): a file a record holds is reached
+// - info and download (T03S17, design D14, permissions.md §5.4): a file a record holds is reached
 //   only through that record. The record is read with the caller's own store (`store.get`), so an
 //   unreadable record is no record and a hidden field has no value; only an id found in the value
 //   of an `attachment` field the caller sees is looked up, and only on a row claimed for exactly that

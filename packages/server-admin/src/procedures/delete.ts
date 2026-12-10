@@ -49,6 +49,12 @@ export async function deleteTenant(
       await tx.query(`delete from platform.${table} where tenant_id = $1::uuid`, [tenantId]);
     }
     await tx.query('delete from platform.tenant_domains where tenant_id = $1::uuid', [tenantId]);
+    // Tenant mail (T09CS01): these reference platform.tenants without a cascade.
+    await tx.query('delete from platform.email_sends where tenant_id = $1::uuid', [tenantId]);
+    await tx.query('delete from platform.email_domains where tenant_id = $1::uuid', [tenantId]);
+    await tx.query('delete from platform.email_tenant_state where tenant_id = $1::uuid', [
+      tenantId,
+    ]);
     await tx.query('delete from platform.tenants where id = $1::uuid', [tenantId]);
     const deleted: DeletedTenant = {
       stripeCustomerId: removed.stripeCustomerId,

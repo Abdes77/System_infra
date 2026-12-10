@@ -3,6 +3,8 @@
 // run twice, and rows written by the online steps 0300 and 0301 under load). The rehearsal
 // itself (`pnpm rehearse:upgrade`) is not run here.
 import { describe, expect, it } from 'vitest';
+// TK4S03: `k4.k4Row` writes the K4 row of docs/KPI_LOG.md.
+import * as k4 from '../k4.mjs';
 import { k4Reading, onlineRowsOf, parseResult } from '../k4.mjs';
 
 const line = (r: object) => `rehearse: totals\nK4_RESULT ${JSON.stringify(r)}\n`;
@@ -71,5 +73,62 @@ describe('K4', () => {
 
   it('refuses a reading over fewer than 5,000 requests', () => {
     expect(() => k4Reading({ ...ok, total: 4999 })).toThrow(/fewer than 5000/);
+  });
+
+  it('writes the request latency and the time the queue took to empty into the log row', () => {
+    const result = {
+      ...ok,
+      latencyMs: { p50: 1446.4, p95: 3210 },
+      jobs: { ...jobs, settleMs: 12_300 },
+    };
+    const row = k4.k4Row(result, k4Reading(result), {
+      date: '2026-12-09',
+      step: 'TK4S03',
+      note: 'builder trial',
+    });
+    expect(row).toBe(
+      '| 2026-12-09 | TK4S03 | K4 | 0 failed of 5400; old session worked; jobs 900 events, 0 lost, ' +
+        '0 twice; 0300_record_versions 120 rows, 0301_record_links 85 rows; latency p50 1446 ms, p95 3210 ms; queue empty after 13 s | target met; ' +
+        'pnpm rehearse:upgrade; builder trial |',
+    );
+  });
+
+  it('marks a missing latency or queue time with ? and keeps the pass rule', () => {
+    const missed = { ...ok, failed: 2 };
+    const row = k4.k4Row(missed, k4Reading(missed), { date: '2026-12-09', step: 'S083' });
+    expect(row).toContain('latency p50 ? ms, p95 ? ms; queue empty after ? s');
+    expect(row).toContain('| target missed; pnpm rehearse:upgrade |');
+    expect(
+      k4.k4Row({ ...ok, jobs: { ...jobs, settleMs: 0 } }, k4Reading(ok), { date: 'd', step: 's' }),
+    ).toContain('queue empty after 0 s');
+  });
+
+  it('does not call a queue empty that still held pointers or jobs when the wait ran out', () => {
+    // The rehearsal waits at most 90 s; `left` is what was still due or queued after the wait.
+    const at = { date: '2026-12-09', step: 'TK4S03' };
+    const stuck = {
+      ...ok,
+      latencyMs: { p50: 8400, p95: 11_200 },
+      jobs: {
+        events: 1729,
+        lost: 120,
+        twice: 0,
+        settleMs: 90_412,
+        left: { pointers: 2, jobs: 60 },
+      },
+    };
+    const row = k4.k4Row(stuck, k4Reading(stuck), at);
+    expect(row).toBe(
+      '| 2026-12-09 | TK4S03 | K4 | 0 failed of 5400; old session worked; jobs 1729 events, ' +
+        '120 lost, 0 twice; 0300_record_versions 120 rows, 0301_record_links 85 rows; latency p50 8400 ms, p95 11200 ms; queue not empty after 91 s ' +
+        '(62 left) | target missed; pnpm rehearse:upgrade |',
+    );
+    // No emptying time is named, so a check that reads `queue empty after <n> s` finds none.
+    expect(row).not.toMatch(/queue empty after/);
+    // A queue that emptied, with or without `left` in the result, keeps the row as it was.
+    const emptied = { ...ok, jobs: { ...jobs, settleMs: 2100, left: { pointers: 0, jobs: 0 } } };
+    expect(k4.k4Row(emptied, k4Reading(emptied), at)).toContain('; queue empty after 3 s |');
+    const noLeft = { ...ok, jobs: { ...jobs, settleMs: 2100 } };
+    expect(k4.k4Row(noLeft, k4Reading(noLeft), at)).toContain('; queue empty after 3 s |');
   });
 });

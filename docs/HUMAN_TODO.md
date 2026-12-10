@@ -31,12 +31,19 @@ order. Several items change frozen contract files: the owner gave standing conse
    the check in `tools/checks/report.mjs` that expects the old wording.
    - Confirm: `pnpm test packages/db/test/contract/client-role.test.ts`, `pnpm kpi:k1` and
      `pnpm test:e2e e2e/signin.spec.ts` pass.
+   - Done in track T01A (T01AS04): migration `0101` revokes every grant on schema `auth` from
+     `erp_client`, F-01 is closed and R30 reads "met"; the residual chain through the keyed
+     functions (`sweep_tenants`, then the member, invitation and user lists, and the keyed writes
+     on the rows they name) is written in tenancy.md §1.3; whether to narrow it is still to be
+     reviewed, by the harden step T01AS23.
+   - Done in track T01A (T01AS23): the harden pass reviewed every function the client role may execute, repaired two holes (migrations `0121` to `0124`) and admitted the rest, with the narrowing it recommends for later in `docs/THREAT_MODEL.md` rows CF-1 to CF-9.
 1.2 **F-02: take the branding function away from the client role.** A new migration
    `revoke execute on function platform_api.branding_set(uuid, jsonb) from erp_client`; remove
    the entry from `packages/db/test/contract/client-role.allow.json`; name it in
    `docs/contracts/tenancy.md` §1.4.
    - Confirm: `pnpm test packages/db/test/contract/client-role.test.ts` passes and `pnpm seed`
      (local) still sets the acme logo.
+   - Done in track T01A (T01AS01): migration `0102` grants `branding_set` to `erp_admin` only, the seed sets the logo as admin, and F-02 is closed.
 1.3 **K3: add the shared index table for filtered fields** that SPEC section 3 names, so a
    filtered, sorted list of one record type with 2,000,000 records answers within 300 ms at p95
    (it was 570 ms). Also make `pnpm kpi:k3` record a reading on every run (it did three times on
@@ -62,6 +69,13 @@ order. Several items change frozen contract files: the owner gave standing conse
    - (from T01C) Built in step T01CS01: `STANDARD_PLAN` in `tools/seed/platform.mjs` holds `core`,
      `builder` and the six extras, and `pnpm seed:platform` adds any that are missing. Confirm with
      `pnpm test tools/seed` and `pnpm test:e2e e2e/extras`; what is left for you is item 8.1.
+   - (from T12B) Decide which plans hold the feature key `org.units` (the Organisation and Groups
+     pages; nobody's access changes until track T12C), and how to give it to one customer
+     meanwhile (an override in the admin app). Confirm with `pnpm check`.
+   - (from T07AS15) Decide which plans hold `notifications.inbox`, `notifications.email` and
+     `notifications.push`; all three start off. Keep them off until the screens listed for T07A in
+     `autobuild/UI_DEFERRED.md` are built: the emails link to `/inbox?n=<id>` and
+     `/settings/notifications`, and no device can turn push on, before then.
 1.7 **Nothing to do for F-06 and F-13** (the one-time support link): accepted as they are.
 1.8 **A read-only stage before the full lock when a customer has not paid**
    (`docs/REQUIREMENTS.md` section 9). Today a workspace locks completely 14 days after a failed
@@ -72,6 +86,7 @@ order. Several items change frozen contract files: the owner gave standing conse
    extension. Data is kept throughout.
    - Confirm: a browser test shows a tenant past day 14 reading but not saving, and past day 30
      seeing only the payment page.
+   - Done in track T01A (T01AS05, T01AS10, T01AS22): `billing_stage` gives `restricted` from day 14 and `shut` from day 30, every procedure names an `effect`, the client shows a banner and a read-only view, staff set `shutDays` or `shutUntil`, and `e2e/nonpayment.spec.ts` shows both stages.
 1.9 **Stripe Tax on your own sales.** Your company is in Sweden and sells the subscriptions itself,
    so VAT is due from the first sale, but the built Checkout does not ask Stripe to calculate tax
    (`packages/server/src/billing/checkout.ts`). Turn on automatic tax in Checkout, collect
@@ -82,6 +97,13 @@ order. Several items change frozen contract files: the owner gave standing conse
      collects the business tax id and requires a billing address; there is no switch. Confirm with
      `pnpm test packages/server/test/billing`. What is left for you is the Stripe settings in items 5.3
      and 12.2, and the live check in item 9.2.
+   - Note (9 December 2026): the Stripe account is registered in the United States as Vanyre Group
+     LLC, not in Sweden. The Stripe Tax setup follows the account's country: the registrations
+     and the tax behaviour to enter are those that apply to a US seller selling to your
+     customers' countries; the text above that speaks of Sweden is to be read with this in mind.
+     No code change: Checkout already asks Stripe for automatic tax. `STRIPE_SECRET_KEY` (test
+     mode) is a Vercel team shared variable for preview and development; production gets the
+     live key later (names only here).
 1.10 **Custom-domain safety** (`docs/plan/decisions/015-hostnames-custom-domains-tls.md`).
    Custom domains are in the paid plan, but three safety rules of the design are not built. Add:
    a pending request holds a name against every other tenant until it is verified or expires
@@ -90,6 +112,7 @@ order. Several items change frozen contract files: the owner gave standing conse
    name under your main domain that points to Vercel, so tenants never see Vercel's own name
    (changing it later would mean every tenant edits its DNS again).
    - Confirm: `pnpm test:live hosting` (item 9.7) passes, and the new tests for the three rules pass.
+   - Done in track T01A (T01AS08, T01AS21, T01AS13): pending requests expire after 7 days, connected domains are checked hourly, admins are warned at the first failure and the domain is disconnected with its sessions after 48 hours, and `HOSTING_CNAME_TARGET` is required in production once `HOSTING_API_TOKEN` is set; the live check of item 9.7 is still yours.
 1.11 **Customer workspaces on their own domain** (`docs/REQUIREMENTS.md` section 3, D6). Today
    every address lives under one domain. Move tenant subdomains to `<tenant-domain>`
    (`acme.vanyreapp.com`), with a setting of its own beside `APP_DOMAIN`, and keep the platform's
@@ -100,6 +123,7 @@ order. Several items change frozen contract files: the owner gave standing conse
    address).
    - Confirm: `pnpm test:e2e` passes with tenants on the second domain, and the sign-in on
      `app.<domain>` hands the user to `<name>.<tenant-domain>`.
+   - Done in track T01A (T01AS06, T01AS18, T01AS11): workspaces resolve only under `TENANT_DOMAIN` (both APIs refuse to serve in production without a valid one), 439 reserved names replace the five, the online step `0100` adds every tenant's new address, and the browser suite runs on `<name>.ws.localhost`.
 1.12 **Nightly copies of every database to a second provider** (`docs/REQUIREMENTS.md` section 8,
    D10). Every night each database is copied to write-once storage at the provider named in
    `docs/plan/STACK.md` for backup copies, in another EU region, outside the database host; 30
@@ -127,6 +151,7 @@ order. Several items change frozen contract files: the owner gave standing conse
    entered and the time; in the client app they can read the list of every staff access to their
    tenant. Today the access is only in the staff audit log.
    - Confirm: a browser test starts a support sign-in and finds the email and the list entry.
+   - Done in track T01A (T01AS07, T01AS20, T01AS12): the support sign-in writes the tenant's `staff_access` row before the session exists, the tenant's admins are emailed, and `/settings/staff-access` lists every access; `e2e/support.spec.ts` finds the email and the entry.
 
 ## 2. Accounts
 
@@ -190,16 +215,16 @@ recovery codes in a safe place: if you lose your phone, that copy is how you get
    days, and a CORS rule that allows `PUT` from the app's domains with the headers `content-type`,
    `content-length`, `x-amz-checksum-sha256` and `if-none-match` (the last one because the upload
    link is signed with `If-None-Match: *`; without it the browser's upload is refused).
-   - Confirm: the bucket shows "Bucket and objects not public"; `pnpm test:live files` passes (item 9.14).
+   - Confirm: the bucket shows "Bucket and objects not public"; `pnpm test:live files` passes (item 9.T03-1).
 2.12 (from T03) **An access key for that bucket.** Waits for the AWS keys. Claude, at go-live, with the
    stored key, creates a key that may only `PutObject`, `GetObject`, `DeleteObject`,
-   `GetObjectTagging` and `ListBucket` on that bucket, and stores it for item 5.7.
+   `GetObjectTagging` and `ListBucket` on that bucket, and stores it for item 5.T03-1.
    - Confirm: the key is refused for any other bucket.
 2.13 (from T03) **GuardDuty Malware Protection for S3** switched on for the bucket (an AWS setting, it
    tags every uploaded object with the scan result). Waits for the AWS keys. Then set
-   `FILES_SCAN=guardduty` (item 5.7). Without it no file is ever scanned by a real service: do not
-   switch `files.attachments` on before this is done (item 12.15).
-   - Confirm: `pnpm test:live files` (item 9.14) shows the EICAR test file blocked.
+   `FILES_SCAN=guardduty` (item 5.T03-1). Without it no file is ever scanned by a real service: do not
+   switch `files.attachments` on before this is done (item 12.T03-2).
+   - Confirm: `pnpm test:live files` (item 9.T03-1) shows the EICAR test file blocked.
 
 ## 3. Database roles and the direct URL for migrations
 
@@ -210,6 +235,7 @@ recovery codes in a safe place: if you lose your phone, that copy is how you get
    `erp_migrator` the owner and grant the rest). Both APIs refuse to start, and `/api/health`
    answers `503`, otherwise (`docs/RUNBOOK.md`, "First deployment", lists each reason and its fix).
    - (T02A) Create a fourth role, `erp_dispatch` (not a superuser, no `BYPASSRLS`, owns nothing), before the first migration: migration 0201 stops without it.
+   - (TSEC1) On each database (platform and tenant), connected as the role that owns the database (at Neon the project's owner role, not `erp_migrator`), run `REVOKE TEMPORARY ON DATABASE <database name> FROM PUBLIC` once, and again after a restore into a new database; migration 0095 does it only where `erp_migrator` owns the database. Confirm: connected as `erp_client`, `select has_database_privilege(current_user, current_database(), 'TEMP')` answers `f`.
 3.2 Copy three connection strings from Connection Details:
    - the **pooled** URL (host name contains `-pooler`) of `erp_client`, for the client project;
    - the **pooled** URL of `erp_admin`, for the admin project;
@@ -235,6 +261,8 @@ recovery codes in a safe place: if you lose your phone, that copy is how you get
    `app.<domain>` and the wildcard `*.<tenant-domain>` to the client project, `admin.<domain>`
    to the admin project. Every workspace lives at `<name>.<tenant-domain>` (item 1.11), so the
    wildcard is required.
+   (from T01A) The wildcard address `*.<tenant-domain>` goes on the client project only; `app.`
+   and `admin.` stay on `<domain>`.
 4.3 At your DNS provider add the records the host shows: an `A` or `CNAME` for `app` and `admin`
    under `<domain>`, and the wildcard `CNAME` for `*` under `<tenant-domain>`. Add Resend's records from item 2.4 as well, and a `CNAME`
    from the name chosen for `HOSTING_CNAME_TARGET` (items 1.10 and 5.5) to `cname.vercel-dns.com`.
@@ -252,6 +280,11 @@ explains each one in one line. Make each secret fresh, for example with
    `RESEND_API_KEY`, `EMAIL_FROM` (an address on your verified domain), `STRIPE_SECRET_KEY`,
    `STRIPE_WEBHOOK_SECRET` (item 5.3), `MIN_CLIENT_BUILD` (leave `0` until a release needs it),
    `SENTRY_DSN` (optional), `TENANT_STATEMENT_TIMEOUT_MS` (optional, default 10000).
+   (from T01A) The tenant-domain setting is `TENANT_DOMAIN=<tenant-domain>`. In production it must
+   differ from `APP_DOMAIN`, or every route answers 503 (`tenant-domain-invalid`).
+   - (from T07AS15) Claude, at go-live: `pnpm push:keys`, then store the keys: `VAPID_PUBLIC_KEY`,
+     `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (a `mailto:` address) in the client project and the
+     worker.
 5.2 **Admin project**: `PLATFORM_DATABASE_URL` and `TENANT_DATABASE_URL` (both the pooled
    `erp_admin` URL), `APP_DOMAIN=<domain>`, `APP_ENV=production`, `AUTH_SECRET`,
    `ADMIN_AUTH_SECRET`, `STRIPE_SECRET_KEY`, `SENTRY_DSN` (optional), and also `RESEND_API_KEY`
@@ -262,6 +295,8 @@ explains each one in one line. Make each secret fresh, for example with
    `ADMIN_AUTH_SECRET` in the admin project's environment only. The seeded users
    `owner@staff.test` and `support@staff.test` and their known test secrets are for local and
    test databases only: never run `pnpm seed` against a hosted database.
+   (from T01A) Also `TENANT_DOMAIN=<tenant-domain>` here: support sign-in links point at the
+   tenant's address, and without it the admin API answers 503 (`tenant-domain-invalid`).
    - (from T11C) Also set `BETTERSTACK_API_TOKEN` (a secret: the Better Stack API token of item
      12.12) and `BETTERSTACK_MONITOR_IDS` (the ids of the customer-facing monitors of
      `tools/uptime/monitors.json`, comma-separated) in the admin project: the service credits read
@@ -312,18 +347,41 @@ explains each one in one line. Make each secret fresh, for example with
      client project, for the `domains.custom` feature: a Vercel API token with access to that
      project. Also `HOSTING_CNAME_TARGET`, the name under your main domain that tenants point
      their DNS at (item 1.10).
+   - (from T01A) `HOSTING_CNAME_TARGET` is required once `HOSTING_API_TOKEN` is set: without it the
+     client API answers 503 (`hosting-cname-missing`) in production.
    - Confirm: the live checks of items 9.6 and 9.7 pass.
 5.6 (T02A) `DISPATCH_TENANT_DATABASE_URL` in both projects: the pooled URL of `erp_dispatch` (item 3.2); the job workers get its direct URL. Without it nothing runs the jobs of that project, and invitation emails are not sent.
    - Confirm: after item 6, Operations shows no waiting pointer older than two minutes.
+5.7 (from T14R) **Reference exchange rates.** In the client project: `FX_SOURCE` (`ecb` in production, the default there and everywhere except `APP_ENV` `development` or `test`; `fixture`; `off`) and `FX_ECB_URL` (only to point at a mirror).
+5.T04-1 (from T04S26, part 4) **`MIN_CLIENT_BUILD` with the release of part 4.** When the build of
+   part 4 is deployed (item 6.T04-1), set `MIN_CLIENT_BUILD` in the client project to that
+   build's id (Deployments, the deployment, its build id such as `20261205T101500Z-ab12cd3`)
+   and redeploy the client project once (`docs/RUNBOOK.md`, "Release a new build and require
+   clients to refresh"). Everyone gets one refresh prompt, so no open page keeps an old build
+   that does not know modal windows.
+   - Confirm: an app tab opened before the release shows the refresh prompt and works after it.
 
-5.7 (from T03) **Variables of the file store**, in the client project, in the worker's environment and in
+5.6 (from T08AS15) Create TENANT_SECRETS_KEYS with pnpm secrets:key (prints k1:<base64>) and set it in the client API and worker projects only, never in the admin project. Keep a copy in the password manager: without it no connection secret can be read.
+   - Confirm: saving a secret in Settings, Connections works; the admin project has no such variable.
+
+5.8 (from T09CS15, track T09C) **Tenant email variables.** In the client project set
+   `EMAIL_WEBHOOK_SECRET` from the webhook you create in Resend for
+   `https://app.<domain>/api/email/events` (events sent, delivered, delayed, bounced, complained).
+   Set `FALLBACK_EMAIL_DOMAIN` once the fallback domain is bought and verified in Resend,
+   `PLATFORM_NAME`, and `EMAIL_REGION=eu-west-1`. Without the webhook secret the Resend driver
+   refuses every event (401); without `FALLBACK_EMAIL_DOMAIN` a workspace without its own domain
+   sends from `EMAIL_FROM` with the name `"<workspace> via <PLATFORM_NAME>"`.
+   - Confirm: a test message from a workspace's Email page (Settings, Email) shows `delivered` in
+     its log after a minute.
+
+5.T03-1 (from T03) **Variables of the file store**, in the client project, in the worker's environment and in
    the admin project (it exports and deletes tenants, and reads and removes their files): `FILES_S3_BUCKET`
    (the bucket's name), `FILES_S3_REGION` (`eu-central-1`), `FILES_S3_ACCESS_KEY_ID` and
    `FILES_S3_SECRET_ACCESS_KEY` (the key of item 2.12; a secret), and `FILES_SCAN=guardduty` once
    item 2.13 is done. Waits for the AWS keys. Leave `FILES_DIR` and `FILES_SIGNING_SECRET` empty: they
    are for the local stand-in only. Without a bucket the app runs as before and attachments answer
    `files_not_configured`.
-   - Confirm: after the redeploy, `pnpm test:live files` (item 9.14) passes with the same variables set in your shell.
+   - Confirm: after the redeploy, `pnpm test:live files` (item 9.T03-1) passes with the same variables set in your shell.
 
 ## 6. First migration, seed and first deployment
 
@@ -347,6 +405,15 @@ explains each one in one line. Make each secret fresh, for example with
    - Confirm: item 9.4.
 6.5 (T02A) After the first deployment that contains the job workers, run `pnpm jobs:rebuild` once, and `pnpm jobs:rebuild --staff` once, so that events written before it are delivered (`docs/RUNBOOK.md`, "Rebuild the job queue").
    - Confirm: each ends with `jobs:rebuild ok`, and Operations shows no waiting pointer a minute later.
+6.T04-1 (from T04S26, part 4) **The configuration storage steps.** After the release of part 4
+   is live (migrations first, then the deploy), run
+   `MIGRATOR_PLATFORM_DATABASE_URL=<direct erp_migrator URL> MIGRATOR_TENANT_DATABASE_URL=<direct erp_migrator URL> pnpm db:online`
+   (steps `0400_config_object_rows`, `0401_config_overrides`) and read its last lines: tenants
+   listed as failed or skipped keep working in the old form; report them to Claude Code, which
+   moves each with `tools/config/storage.ts` (`docs/RUNBOOK.md`, "The configuration storage
+   steps (0400 and 0401)").
+   - Confirm: with the same variables, `pnpm exec tsx tools/config/storage.ts --check rows` and
+     `pnpm exec tsx tools/config/storage.ts --check patches` both exit 0.
 
 ## 7. Create the first staff owner and enrol the authenticator
 
@@ -385,6 +452,7 @@ explains each one in one line. Make each secret fresh, for example with
    - Confirm: the override is listed for that tenant only.
 8.3 Open `https://<subdomain>.<tenant-domain>`, sign in with your owner email and the code, and check
    that the CRM dashboard, companies, contacts and the deals board open.
+   (from T01A) The tenant's address is `https://<subdomain>.<tenant-domain>`, not under `<domain>`.
 
 ## 9. Live checks skipped in the build
 
@@ -410,6 +478,9 @@ Each needs an account from item 2. The commands run from a computer with the rep
    in the S039 report.
    - Confirm: the event shows under Issues in the Sentry project, with no email address, token or
      key in it.
+   - (from TOBS) Confirm: an issue shows the stack frames of our code (file and line, the frame that
+     threw at the bottom) and the release (the commit). From a machine with the DSN,
+     `SENTRY_DSN=<dsn> pnpm test:live sentry` sends one test event.
 9.4 (from S085) **Hosted deployment answers.** After the first deploy:
    `curl -i https://app.<domain>/api/health` and `curl -i https://admin.<domain>/api/health`.
    - Confirm: both answer `200`. A `503` names the database role problem to fix
@@ -438,6 +509,10 @@ Each needs an account from item 2. The commands run from a computer with the rep
    against it; if an answer differs, fix `packages/server/src/adapters/hosting.ts`. Skipped in the
    build because no hosting account exists.
    - Confirm: the command passes and the verified name opens the workspace.
+9.8 (from T08AS12) **Live gate check from a hosted machine.** On a machine without a proxy (a deployed function or the worker host, or a computer outside a company proxy), set LIVE_EGRESS=1 and run pnpm test:live egress: it calls https://example.com through the gate and confirms that http://169.254.169.254 is refused.
+   - Confirm: the command passes.
+9.9 (from T08AS12) **Live Slack check.** Create an incoming webhook in a Slack test workspace, set LIVE_SLACK_WEBHOOK_PATH to its path (starting /services/) and run pnpm test:live slack.
+   - Confirm: the command passes and the message arrives in the channel.
 9.8 (from T11BS07) **Isolation probe on the hosted database.** After the first migration of the hosted database (item 6), set the admin project's database URLs (`PLATFORM_DATABASE_URL`, `TENANT_DATABASE_URL`, admin role) and run `pnpm isolation:probe --role admin` (`docs/RUNBOOK.md`, "Check tenant isolation on a running database"); it must exit 0.
 9.9 (from T10PS11) **Live lock-down check of the PDF renderer.** `pnpm test:live pdf` renders the
    hostile document against the real renderer. Set `LIVE_PDF_CANARY_URL` to an address you watch
@@ -457,24 +532,82 @@ Each needs an account from item 2. The commands run from a computer with the rep
    - Confirm: the image builds, and `pnpm test:live pdf` passes.
 9.13 (T02A) **Log alert for the job system.** In the log tool of both hosting projects (and of the container host) set an alert on the lines `job.failed`, `tx.timeout` and `drain.run` (the last one means no worker is alive; `docs/RUNBOOK.md`, "Failed jobs" and "When no worker is alive (drain mode)"). Skipped in the build because no log tool exists.
    - Confirm: a test line with each name raises the alert.
-9.14 (from T03) **Live file store check.** Needs the S3 bucket and access key of item 2 (design part 3, section 8). Set `FILES_S3_BUCKET`, `FILES_S3_REGION`, `FILES_S3_ACCESS_KEY_ID`, `FILES_S3_SECRET_ACCESS_KEY` (and `FILES_SCAN=guardduty` once GuardDuty Malware Protection is on for the bucket), then run `pnpm test:live files`: it uploads a plain file and the EICAR test file through presigned links, waits for the scan, downloads the plain file and expects the EICAR file blocked. Skipped in the build because no bucket exists.
+9.14 (from T14R) **Live exchange-rate check.** Run `FX_SOURCE=ecb pnpm test:live fx` from the hosting region. If it fails, the ECB file names or format changed: correct `packages/server/src/adapters/fx.ts`. Skipped in the build's own run because it needs the network of the hosting region.
+   - Confirm: the command passes.
+9.15 (from T14R) **Load the rate history.** After the first deployment, run `FX_SOURCE=ecb pnpm fx:load --history` once if rates older than 90 days are wanted (with the migrator's direct URL, item 3.2).
+9.16 (from T15TS03) **Starter tax rates.** Compare the starter rates in `packages/tax/src/starter.ts`
+   (read on `STARTER_CHECKED_ON`, 2026-12-08) with Skatteverket and the European Commission's VAT
+   rates table; add a dated rate where a change applies. Sweden's rates were read on
+   skatteverket.se; every other state's rate and start day were written from memory.
+   - Confirm: each rate and start day matches, or the differences are corrected in `starter.ts`.
+9.17 (from T15TS02) **VAT-number shapes.** Compare the shapes in `packages/tax/src/vat-number.ts` with
+   the VIES page on VAT number formats.
+   - Confirm: every state's shape matches the page, or the differences are corrected in `vat-number.ts`.
+9.18 (from T15TS03) **Exemption identifiers.** Compare the `VATEX-EU-...` identifiers of
+   `EXEMPTION_CODES` in `packages/tax/src/categories.ts` with the EN 16931 VATEX code list of the
+   European Commission (CEF eInvoicing); they were written from memory.
+   - Confirm: every identifier is on the list, or the differences are corrected in `categories.ts`.
+9.T04-1 (from T04S26, part 4) **The installed app carries the tenant's name and icon.** Needs a
+   hosted deployment (item 9.4), an Android phone and an iPhone. In tenant number one, turn on
+   `builder.theme` (admin app, the tenant's plan tab, feature override), publish a theme with a
+   name, a short name and the three icons in Customize, Theme. Then open
+   `https://<tenant>.<domain>` on each phone and install it (Android: Chrome, "Install app";
+   iPhone: Safari, Share, "Add to Home Screen"). `pnpm test:pwa` proves the manifest locally;
+   no build step can install on a phone.
+   - Confirm: on both phones the home-screen name and icon are the tenant's;
+     `curl -s https://<tenant>.<domain>/api/manifest.webmanifest` shows the same name.
+9.19 (from T13A) Switch `device.copy` on for tenant number one and check a warm start on a phone (open, close, open again).
+   - Confirm: the second open shows the last screen at once, then refreshes it; signing out clears it.
+
+9.19 (from T09CS15, track T09C) **Live check of a sending domain.** Needs `RESEND_API_KEY`, a domain
+   you control (`LIVE_EMAIL_DOMAIN`) and an address that receives one message (`LIVE_EMAIL_TO`).
+   Run `pnpm test:live email-domain`: it adds the domain, prints the records to create, and after
+   you created them verifies it and sends one message from `check@<domain>` to `LIVE_EMAIL_TO`,
+   then removes the domain. It waits up to 10 minutes for the records. This is the proof decision
+   020 asks before tenants rely on their own domains. Skipped in the build because no account or
+   domain exists.
+   - Confirm: the command passes and the message arrives from `check@<domain>`.
+9.20 (from T07AS15) **Live push.** Do this once the push button listed in `autobuild/UI_DEFERRED.md`
+   is built; owner rule 16 (no new screen until your mockups) means the button and the settings page
+   do not exist in this build, so nothing here can be done yet. Then: on an iPhone (after Add to Home
+   Screen) and on an Android phone, turn on notifications on the device with that button. Copy the
+   endpoint of the device's row in `tenant.push_subscriptions` (read it with the staff tools or
+   `psql`) into `LIVE_PUSH_ENDPOINT`; the three variables `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`,
+   `VAPID_SUBJECT` are set by Claude, at go-live, with the stored key (item 5.1); then
+   `pnpm test:live push` runs. Skipped in the build because the build machine has neither the
+   stored keys nor a device.
+   - Confirm: the push arrives on the phone and opening it opens the inbox.
+9.21 (from T07AS15) **Check `PUSH_HOSTS` against the push services' documentation.** Compare the list
+   in `packages/server/src/adapters/push.ts` (`fcm.googleapis.com`, `updates.push.services.mozilla.com`,
+   `*.push.apple.com`, `*.notify.windows.com`) with the current documentation of Firebase Cloud
+   Messaging, Mozilla autopush, Apple (WebKit web push) and Microsoft WNS.
+   - Confirm: every host a real subscription uses is on the list, or the list is corrected.
+9.22 (from T15XS09) **Validate the e-invoice samples.** Validate the sample files
+   `docs/samples/einvoice/*.xml` (made by `pnpm einvoice:samples`) once with an official Peppol BIS
+   Billing 3.0 validator; report any rule it finds.
+   - Confirm: all six files pass the validator, or you have the list of rules it reports for each file.
+9.T03-1 (from T03) **Live file store check.** Needs the S3 bucket and access key of item 2 (design part 3, section 8). Set `FILES_S3_BUCKET`, `FILES_S3_REGION`, `FILES_S3_ACCESS_KEY_ID`, `FILES_S3_SECRET_ACCESS_KEY` (and `FILES_SCAN=guardduty` once GuardDuty Malware Protection is on for the bucket), then run `pnpm test:live files`: it uploads a plain file and the EICAR test file through presigned links, waits for the scan, downloads the plain file and expects the EICAR file blocked. Skipped in the build because no bucket exists.
    - Confirm: the command passes.
 
-9.15 (from T03) **Content Security Policy (`connect-src`) for the bucket.** Before `files.attachments` is switched on,
+9.T03-2 (from T03) **Content Security Policy (`connect-src`) for the bucket.** Before `files.attachments` is switched on,
    add the bucket's host (`https://<bucket>.s3.eu-central-1.amazonaws.com`) to the policy in
    `apps/client/vercel.json`: to `connect-src` (the browser sends the file to it) and, so that inline
    images and PDF previews show, to `img-src`. The policy today allows only the app's own host
    (`'self'`), so an upload would be blocked by the browser. Waits for the bucket (item 2.11).
    - Confirm: after the redeploy, an upload from a page of the app (once the attachment screens exist,
      `autobuild/UI_DEFERRED.md`) shows no "Content Security Policy" error in the browser console.
-9.16 (from T03) **Download links carry no `X-Content-Type-Options` until a CDN is in front.** A presigned S3
-   link cannot send that header (decision of T03S14). Until the CDN of item 12.16 exists, every file
+9.T03-3 (from T03) **Download links carry no `X-Content-Type-Options` until a CDN is in front.** A presigned S3
+   link cannot send that header (decision of T03S14). Until the CDN of item 12.T03-3 exists, every file
    that is not a PNG, JPEG, GIF, WebP or PDF is sent as a forced download of type
    `application/octet-stream`, which keeps a browser from showing it as a page. Nothing to do now;
    add the header at the CDN when it is put in front.
    - Confirm: an `.html` file attached to a record downloads and is not shown in the browser.
 
 ## 10. CI workflow
+
+(from T01A) After a release that adds an online step, Claude Code runs `pnpm db:online` against
+the hosted database (`docs/RUNBOOK.md`, "Release a new build and require clients to refresh"); CI
+runs no online steps.
 
 10.1 The workflow is already in its final place, `.github/workflows/ci.yml`; nothing has to be
    moved from `docs/ci/`. It runs `pnpm verify` and the browser suite
@@ -486,6 +619,12 @@ Each needs an account from item 2. The commands run from a computer with the rep
    never runs before the migration it needs (`docs/plan/BUILD_ORDER.md`, part 1).
    - Confirm: the Actions tab shows the `ci` workflow green on `main`, including the job that
      migrates the hosted database. Watch the first run that migrates the hosted database.
+   (from T01A) Add the secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_CLIENT_PROJECT_ID`,
+   `VERCEL_ADMIN_PROJECT_ID`. Confirm: on the first push to `main` the job `deploy` runs after
+   `migrate`, and the Vercel project shows no deployment that started before it.
+   (from T01A) The `vercel.json` property `git.deploymentEnabled` and the deploy commands
+   of job `deploy` are unverified; check them on the first push to `main`.
+   - Done in track T01A (T01AS14): the CI job `deploy` runs after `verify`, `e2e` and `migrate`, shares their release concurrency group, refuses to run when the migration did not run, and skips itself until the Vercel secrets above are set.
 10.3 (from TCIS03) GitHub stopped starting the checks on 8 December 2026 with the message
    "recent account payments have failed or your spending limit needs to be increased". In the
    billing settings of the GitHub account that owns the repository, settle the failed payment or
@@ -505,6 +644,15 @@ Each needs an account from item 2. The commands run from a computer with the rep
    kept as stored), and it passes. Nothing left to do.
    - Confirm: `pnpm test packages/config/test/integration` passes.
 
+11.2 (from T09CS15, track T09C) **Check the email provider's driver against Resend's documentation.**
+   Check `packages/server/src/adapters/email-provider.ts` against Resend's documentation: the
+   idempotency header, attachments, domains (create, verify, get, list, delete, region), and the
+   webhook signature. The build could not reach the documentation. `docs/DECISIONS.md` (T09CS03)
+   records the shapes and the signature scheme as confirmed against the published `resend` SDK
+   6.43.0 and `standardwebhooks` 1.4.2 (both MIT, read from the npm packages), not as kept from
+   memory; what that cannot show is the live service's own answers, which item 9.19 covers.
+   - Confirm: you compared the page and the file and wrote down any difference, or that there is none.
+
 ## 12. Before the first paying customer
 
 12.1 **Live payment verification.** Repeat item 5.3 in Stripe live mode (live key `sk_live_...`,
@@ -519,6 +667,8 @@ Each needs an account from item 2. The commands run from a computer with the rep
    - Confirm: a test Checkout shows the expected tax line.
    - (from T01C) Do the same as in item 5.3 in live mode: Stripe Tax on, the Swedish registration
      entered and the price's tax behaviour set to "exclusive".
+   - Note (9 December 2026): the Stripe account is in the United States (Vanyre Group LLC); enter
+     the address and tax registrations of that account's country, not Sweden (see item 1.9).
 12.3 **Terms of service**, drafted by Claude, published on your website and linked from signup.
    They promise 99.9 % availability with service credits when it is missed
    (`docs/REQUIREMENTS.md` section 8, B3 and B7): they define what counts as downtime, how it is
@@ -570,6 +720,17 @@ Each needs an account from item 2. The commands run from a computer with the rep
    status page at `status.<domain>`, and alerts to your phone. This is the measurement the
    credits of item 12.3 rest on.
    - Confirm: stopping a test deployment turns the status page red and your phone rings.
+   - Status (9 December 2026): set up in Better Stack through its API, all paused until go-live:
+     monitors `client-api-health` (https://app.vanyretechnologies.com/api/health) and
+     `admin-api-health` (https://admin.vanyretechnologies.com/api/health), every 30 seconds;
+     heartbeats `nightly-copy` (24 hours, grace 3 hours) and `restore-check` (32 days); status
+     page vanyre-status.betteruptime.com with both monitors. Email alerts are on; phone alerts
+     need a paid plan. Left for you at go-live: unpause them; set `BACKUP_HEARTBEAT_URL` and
+     `BACKUP_VERIFY_HEARTBEAT_URL` from Better Stack in the hosting environment (secret, never in
+     the repository); the custom domain status.vanyretechnologies.com needs a DNS record.
+12.13 (from T08AS15) **Local stack and connectors.** Connector calls from a local stack go to the fake unless FAKE_EGRESS_DIR is unset.
+   - Note: `pnpm dev:stack` always sets FAKE_EGRESS_DIR (default `.tmp/egress-<target>`), so its calls never leave the machine; only an API started on its own without FAKE_EGRESS_DIR calls outside hosts.
+12.14 (from T08AS15) **Fixed outbound address.** Workflow and connector calls leave from the hosting provider's shared addresses; a customer that allow-lists caller addresses needs a fixed outbound address (a paid hosting option), not built.
    - (from T01C) Create the monitors of `tools/uptime/monitors.json` (`docs/RUNBOOK.md`, "Uptime from
      outside") and put the two heartbeat addresses (`BACKUP_HEARTBEAT_URL` and
      `BACKUP_VERIFY_HEARTBEAT_URL`) into the nightly job.
@@ -581,30 +742,52 @@ Each needs an account from item 2. The commands run from a computer with the rep
    give it to customers, add the key `calendar.view` to the standard plan, or grant it to one
    customer in the admin app. Printing a calendar needs `records.pdf` as well.
    - Confirm: a customer with the key sees the `calendar` block on a page; one without it sees nothing.
+12.14 (from T14R) **ECB reference-rate terms.** Read the ECB's terms for its reference rates. They are published for information; the product labels them "ECB reference rate" and lets every tenant enter its own rate. Decide whether that is enough.
+12.15 (from T07AS15) **Sender of notification emails.** Notification emails use the platform's sender until part 9 adds sending from the tenant's domain. Corrected at the T07A merge of main: part 9 is merged, and notification and digest emails are now tenant mail, not platform mail. They go from the workspace's verified sender, else the fallback `"<workspace> via <PLATFORM_NAME>"` at `FALLBACK_EMAIL_DOMAIN` (`packages/server/src/email/sender.ts`). Each has its row in the workspace's email log, a suppressed address gets none (the notification ends `skipped`), and each sent one counts as the workspace's `emails_sent`. Nothing is left to decide here beyond the sender settings of part 9.
+
+12.T04-1 (from T04S26, part 4) **Plan values of part 4.** Decide the plan values of
+   `config.objects`, `config.rolesPerItem`, `config.pageNodes`, `config.navDepth` and which plans
+   get `builder.role_apps`, `builder.role_preview`, `builder.theme`. Until then the defaults
+   (5000, 500, 2000, 8) apply and the three keys are off for every plan. The admin app sets
+   them only per customer (the tenant's plan tab: feature and limit overrides); values for a
+   whole plan go into `platform.plans.limits` and `platform.plan_features`: SQL statements
+   Claude Code writes, run as `erp_admin` in the Neon SQL editor (as item 6.3), because
+   `pnpm seed:platform` keeps an existing plan's limits.
+   - Confirm: the plan tab of a tenant on each plan lists the four `config.*` limits with the
+     values decided and the three feature keys on or off as decided.
 
 - [x] (Resolved at the closing of track T02A, 8 December 2026: after main was merged, the acceptance suites pass with `pnpm accept:run --only`, the a11y scans and K3 pass, and T02AS21 was built; see autobuild/archive/T02A/reports/merge-main.md and T02AS21.md.) Autobuild could not build step T02AS20b "Acceptance: run and record": its builder reported BLOCKED again after a rescue. Form: the runner has no `--only` (`grep -c -e "--only" tools/accept/run.mjs` gives 0), so the commands were run themselves, in the brief's order. Logs are in `/home/user/System_infra/.tmp/acc/`. Postgres was started with `pg_ctlcluster 16 main start` (already running). Left out because they depend on it: T02AS21. Brief: autobuild/steps/T02AS20b.md. Its partial work is saved as autobuild/failed/T02AS20b.patch (apply with "git apply").
 
-12.14 (from T03) **Move the old logos to the bucket**, once, after item 5.7 is live: `pnpm files:move-logos`
-   (with the production database variables of item 5.1 and the bucket variables of item 5.7 set in the
+12.T09C-1 (from T09CS15, track T09C) **Ask Resend about reputation (E2).** Ask Resend whether a tenant
+   domain's sending reputation is kept apart from the others on one account (`docs/OPEN_QUESTIONS.md`,
+   E2). If not, plan the switch of `EmailProvider` to Amazon SES. Check the account's request rate
+   limit and raise it before many tenants send.
+   - Confirm: you have Resend's answer in writing, and the rate limit is raised if needed.
+12.T09C-2 (from T09CS15, track T09C) **Resend's domain count.** Resend's Scale plan holds 1,000 domains,
+   then $20 a month per 100 more: watch the count on the staff Email page; after deleting tenants
+   run `pnpm email:orphans --remove` (`docs/RUNBOOK.md`, "Orphan domains at the email provider").
+   - Confirm: the count on the staff Email page is well under the plan's domains.
+12.T03-1 (from T03) **Move the old logos to the bucket**, once, after item 5.T03-1 is live: `pnpm files:move-logos`
+   (with the production database variables of item 5.1 and the bucket variables of item 5.T03-1 set in the
    shell; `pnpm files:move-logos --target <target>` runs it against a local database, one of
    `dev`, `test`, `split`, `e2e`, `perf`). Waits for the AWS keys. It copies every existing logo, can be
    run again and deletes nothing; steps and checks: `docs/RUNBOOK.md`, "Move old logos to the object
    store". Not verified against a hosted database.
    - Confirm: the last line says `files:move-logos ok (s3)`, a second run says `0 moved`, and a logo URL still shows the logo.
-12.15 (from T03) **Decide which plan gets `records.history` and `files.attachments`**, and add the keys to
+12.T03-2 (from T03) **Decide which plan gets `records.history` and `files.attachments`**, and add the keys to
    that plan in `tools/seed/platform.mjs` (or grant them to one customer in the admin app, item
    12.13). Both start off. `records.history` can be given at once. Switch `files.attachments` on only
-   after the bucket variables (item 5.7), GuardDuty (item 2.13) and the Content Security Policy
-   (item 9.15) are done, and only once the attachment screens exist: they are left out of this build
+   after the bucket variables (item 5.T03-1), GuardDuty (item 2.13) and the Content Security Policy
+   (item 9.T03-2) are done, and only once the attachment screens exist: they are left out of this build
    (`autobuild/UI_DEFERRED.md`) and are built from your mockups. The key `records.relations` of the
    design was not added; it comes with the block that needs it.
    - Confirm: a customer with the key calls `records.history` and gets entries; one without it gets a refusal.
-12.16 (from T03) **Decide whether the bought download domain goes in front of the bucket** (a CDN with
+12.T03-3 (from T03) **Decide whether the bought download domain goes in front of the bucket** (a CDN with
    signed links). Until then download links point at the bucket's own host
    (`<bucket>.s3.eu-central-1.amazonaws.com`), which is not the app's domain, and carry no
-   `X-Content-Type-Options` (item 9.16).
+   `X-Content-Type-Options` (item 9.T03-3).
    - Confirm: your decision is written in `docs/DECISIONS.md`.
-12.17 (from T03) **After the release that carries track T03, run `pnpm db:online`** (after `pnpm db:migrate`,
+12.T03-4 (from T03) **After the release that carries track T03, run `pnpm db:online`** (after `pnpm db:migrate`,
    `docs/RUNBOOK.md`, "Run migrations and online steps"). It runs the steps `0300_record_versions`
    (fills the history from the audit log) and `0301_record_links` (writes the link rows of existing
    references). They can be stopped and run again. Until `0300` has run, a record's older versions

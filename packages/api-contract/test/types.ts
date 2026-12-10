@@ -11,6 +11,8 @@ import type {
   Json,
   ObjectBody,
   ResolvedConfig,
+  ThemeBody,
+  WorkflowBody,
 } from '@erp/config';
 import type {
   ApplyDraftOpsInput,
@@ -69,6 +71,8 @@ export type Checks = [
   Assert<Same<Out<typeof s.jsonSchema>, Json>>,
   Assert<Same<Out<typeof s.blockNodeSchema>, BlockNode>>,
   Assert<Same<Out<typeof s.objectBodySchema>, ObjectBody>>,
+  Assert<Same<Out<typeof s.themeBodySchema>, ThemeBody>>,
+  Assert<Same<Out<typeof s.workflowBodySchema>, WorkflowBody>>,
   Assert<Extends<Out<typeof s.draftOpSchema>, DraftOp>>,
   Assert<Extends<DraftOp, In<typeof s.draftOpSchema>>>,
   Assert<Extends<Out<typeof s.configDocSchema>, ConfigDoc>>,

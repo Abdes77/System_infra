@@ -84,6 +84,8 @@ pnpm db:online
 db:online` runs the online steps (work done tenant by tenant, such as filling a new column); it
 can be stopped and run again, it continues where it stopped. Do the migration before you release
 the build that needs it. Never run `pnpm seed` against the hosted database.
+The online step `0100_launch_tenant_domain_hosts` needs both `APP_DOMAIN` and `TENANT_DOMAIN` set in the operator's shell (`export APP_DOMAIN=<the app domain>` and `export TENANT_DOMAIN=<the workspace domain>`, the values the hosts have): on a hosted database it stops with `TENANT_DOMAIN is not set` and stays not done until they are.
+A run of that step that was stopped must be finished with the `TENANT_DOMAIN` it began with; with another value it stops with `an earlier run began with TENANT_DOMAIN=<value>` and stays not done. If the first value was wrong, start the step over as the migrator role, then run `pnpm db:online` with the right value: `delete from meta.online_steps where id = '0100_launch_tenant_domain_hosts';` and `select platform_api.job_cursor_set('online:meta:0100_launch_tenant_domain_hosts', '');`. The same two statements make a finished step run again (a step that finished with a wrong value is marked done). Rows it added under the wrong domain stay in `platform.tenant_domains`; each belongs to its own tenant, remove them by hand.
 
 On a database where an earlier build ran the former example step, `pnpm db:online` prints one
 line such as `online: 1 recorded step(s) without a file, left as they are: 0001_example`. That
@@ -98,6 +100,52 @@ index of that name and the migration is not recorded, so `pnpm db:migrate` tries
 rerun fails on the existing name. Recover: `drop index concurrently platform.tenants_created_idx;`
 (or `platform.tenants_name_idx`), then `pnpm db:migrate` again. Until both exist the staff tenant
 list still works, only slower.
+
+### The configuration storage steps (0400 and 0401)
+
+`pnpm db:online` moves every tenant's configuration to rows (step `0400_config_object_rows`)
+and then stores its own changes to template objects as changes (step `0401_config_overrides`).
+Nothing a user sees changes. Each tenant is one transaction; a tenant that fails is left as it
+was and named in the last lines of the output (`config rows: FAILED ...`, `config patches:
+FAILED ...` or `SKIPPED ...`). Once its cause is repaired, run it for that tenant alone:
+
+```
+pnpm exec tsx tools/config/storage.ts --to-rows --tenant <id>
+pnpm exec tsx tools/config/storage.ts --to-patches --tenant <id>
+```
+
+To confirm every tenant is done (both change nothing and exit 1 naming the tenants that are not):
+`pnpm exec tsx tools/config/storage.ts --check rows` and `--check patches`. The way back for one
+tenant is `rollback` to the version before the conversion, or `--to-documents [--tenant <id>]`.
+
+Part 4's release, in this order (added by T04S26):
+
+1. Run the migrations (above): `0400_config_objects.sql` and `0401_config_state_storage.sql` add
+   two tables and one column and change no row.
+2. Deploy the build of part 4 (next section). It reads and writes both forms, so every tenant
+   keeps working while it is still in the old form.
+3. Then run `pnpm db:online` with the same direct addresses. It runs
+   `0400_config_object_rows` and then `0401_config_overrides`, one short transaction per tenant.
+4. Read the last lines. `config rows: <n> tenant(s) moved to storage 2, <n> left alone, <n>
+   failed` and `config patches: <n> tenant(s) converted, <n> left alone, <n> skipped, <n>
+   failed` are the totals. Each tenant named on a `FAILED` or `SKIPPED` line keeps working in
+   the old form: nothing of it was written. `SKIPPED` means it is still in storage 1 (move it
+   with `--to-rows` first). `pnpm db:online` still ends with exit 0 and marks the step
+   finished, so it does not retry them: do that by hand (item 5). A run that was stopped
+   midway continues where it stopped when you start it again.
+5. Move or convert one tenant afterwards, once the cause on its line is repaired:
+   `pnpm exec tsx tools/config/storage.ts --to-rows --tenant <id>`, then
+   `pnpm exec tsx tools/config/storage.ts --to-patches --tenant <id>`.
+6. See where every tenant stands: `pnpm exec tsx tools/config/storage.ts --check rows` and
+   `pnpm exec tsx tools/config/storage.ts --check patches`. Each changes nothing and prints
+   one line: the tenants that are not done, with exit 1, or that every tenant is done, with
+   exit 0.
+
+The way back, for one tenant or all: `pnpm exec tsx tools/config/storage.ts --to-documents
+[--tenant <id>]`. It brings the tenant back to storage 1 by writing one new version with the
+full document; every override is written as a whole body. Older versions are not changed and
+stay readable, so a later rollback still works. Run `--to-rows` and `--to-patches` to go
+forward again. Every command needs the migrator's direct addresses, like `pnpm db:online`.
 
 ## Switch the record index off, and fill it
 
@@ -135,7 +183,15 @@ not ready and whose `fill_after` does not move: check that the scheduled job run
 
 ## Release a new build and require clients to refresh
 
-1. Run the migrations first (above).
+   A push to `main` is released by the CI job `deploy`, never by Vercel itself (`git.deploymentEnabled.main`
+   is false in both `vercel.json` files). The order is verify, then e2e, then migrate, then
+   deploy: `deploy` needs all three, shares a concurrency group with `migrate` (two pushes never
+   interleave a migration and a deployment), refuses to run when the migration did not run, and
+   deploys the tested commit to both Vercel projects with the Vercel command line. It is skipped
+   while the Vercel secrets are missing. CI runs no online steps: after a release that adds one,
+   Claude Code runs `pnpm db:online`.
+
+1. Run the migrations first (above); CI does this before `deploy`.
 2. Deploy both Vercel projects from the commit you want. Each build gets an id such as
    `20261205T101500Z-ab12cd3`.
 3. A release that older pages can still use needs nothing more: people get the new version at
@@ -143,6 +199,13 @@ not ready and whose `fill_after` does not move: check that the scheduled job run
 4. To force everyone onto the new build, set `MIN_CLIENT_BUILD` in the client project to the id
    of the new build and redeploy that project. Pages of an older build then get a "refresh
    required" answer and show a refresh prompt. Set it back to `0` to stop requiring anything.
+5. (from T01A) The release order is always: verify, then e2e, then migrate, then deploy (the
+   CI job `deploy` waits for the other three). After a release that adds an online step (a new
+   file under `packages/db/online/`), run `pnpm db:online` against the hosted database ("Run
+   migrations and online steps"); CI never runs it.
+6. Part 4 (track T04): its release sets `MIN_CLIENT_BUILD` to its own build id once, so every
+   open page loads the build that knows the action `openModal` (one refresh prompt for
+   everyone; `docs/HUMAN_TODO.md` item 5.T04-1).
 
 ## Extend a tenant's grace period
 
@@ -150,6 +213,14 @@ When a customer's payment failed, their workspace locks after the grace period (
 default). To give more time: in the staff application open the tenant, then Overrides, and
 either set the number of grace days or set "grace until" to a date. Save. The workspace
 unlocks at once if the new date is in the future. The change is recorded in the audit log.
+
+(from T01A) A workspace that has not paid goes through two dates: from the end of the grace period
+(day 14 by default) it is read-only (everyone can open, search and export, nothing can be
+changed, a banner names the person responsible for payment), and from day 30 by default it is shut
+except the payment page. On the same Overrides page, "Shut after (days)" (`shutDays`, days counted
+from the failed payment; below the grace days the workspace shuts when the grace ends) or "Fixed
+shut date" (`shutUntil`; clear it to go back to the days) move the shut date; extending the grace period moves both dates.
+The page shows the stage and both dates.
 
 ## When the scheduled job stops
 
@@ -159,6 +230,8 @@ invitation email among them (the sign-in code email is still sent inside the req
 no worker is alive (drain mode)"), and checks pending custom domains; once a day it also counts seats and
 records for usage. Signs of a stop: usage numbers stop at an old date, and custom domains stay
 pending after their DNS records are in place.
+
+The same call also fetches the reference exchange rates once an hour ("Exchange rates: the hourly fetch and repairs", below).
 
 1. In Vercel, open the client project, then Settings, then Cron Jobs, and look at the last run
    and its log.
@@ -284,6 +357,69 @@ request id is in the `x-request-id` header of the answer and in the Vercel logs:
 the project, then Logs, and search for it. The staff audit log in the admin app shows who did
 what.
 
+What Sentry receives (track TOBS): an event is sent for a request that ends in a 500 in the client
+API or in the admin API (errors inside procedures too), for a failed drain or failed sweep job of
+the cron routes, for a job that failed on its last attempt (in the client worker, the staff worker
+and the cron drains), and for an unhandled rejection or uncaught exception in a worker. Each event
+holds the error's type, its stack frames (oldest first, the frame that threw last; frames outside
+`node_modules` and Node's internals are marked `in_app`), the `release` (the commit, from
+`VERCEL_GIT_COMMIT_SHA`; the worker hosts have none), the `environment` and the tag `requestId`
+(the request id, the queue job's id or the worker's id). The message is stated truthfully: for a
+background error it is withheld, and only the job or route name, the code and a count are sent;
+for an API error it is kept with addresses, tokens, keys and the query values of URLs removed, so
+an unmapped error that quotes a request value can still carry that value (`docs/DECISIONS.md`,
+TOBS01). An event never holds `server_name`, the raw stack text or a tenant id in a background
+report. Quota guard: at most one report per job or route and code every 10 minutes per process; a
+failing sweep job is one report per call, with the number of tenants. Not sent: errors a handler
+answered (4xx); a worker's own queue or database errors (see the worker's log lines and the
+heartbeat, "When the scheduled job stops"); jobs that expired (see `jobs.failures` in the staff
+app). To check it: `SENTRY_DSN=<dsn> pnpm test:live sentry` (`docs/HUMAN_TODO.md` item 9.3).
+
+## Exchange rates: the hourly fetch and repairs
+
+The scheduled job ("When the scheduled job stops") fetches the European Central Bank's reference rates once an
+hour, for the whole installation and not per tenant, and stores the days it does not have in
+`platform.fx_rates`. It writes three log lines, which show in the Vercel logs of the client
+project: `fx.fetch` (`days`, `inserted`) after a run,
+`fx.mismatch` (`day`, `currency`, `stored`, `feed`) when the ECB now gives a different rate
+than the one stored for that day (the stored rate is kept and the new one is left out), and
+`fx.fetch_failed` when a run or a day failed. Design: `docs/design/part-14.md` (4.1).
+
+Two variables in the client project (`.env.example`):
+
+- `FX_SOURCE`: `ecb` reads the ECB's public files; `fixture` stores fixed made-up rates without
+  the network; `off` fetches nothing. Empty means `ecb` everywhere except `APP_ENV` `development`
+  or `test`, where it means `fixture`. A hosted deployment therefore never needs it set.
+- `FX_ECB_URL`: the folder of the ECB's files, only to point at a mirror.
+
+A day the database function refuses (a rate more than 50 % away from the stored rate of the days
+before, a weekend day, or any other fault of that day) is logged `fx.fetch_failed` with its day;
+the other days of the same run are still stored.
+
+**The fetch fails for days.** Rates do not appear for several days, or `fx.fetch_failed` keeps
+coming.
+
+1. Read the `fx.fetch_failed` lines: the error says whether the download failed, the file could
+   not be read, or a day was refused.
+2. Check that the ECB answers from the hosting region: `FX_SOURCE=ecb pnpm test:live fx`. If it
+   fails, the file names or the format changed (`docs/HUMAN_TODO.md`, item 9.14).
+3. Fill the gap by hand with the migrator's direct URL (never the pooled one):
+   `FX_SOURCE=ecb pnpm fx:load --history`. It inserts every missing day of the full history and
+   changes no stored row. Once the newest stored day is more than four days old, the next hourly
+   run also catches up on its own, through the ECB's 90-day file.
+
+**One wrong day.** To correct a stored day, run `FX_SOURCE=ecb pnpm fx:load --replace <YYYY-MM-DD>`:
+it deletes the rows of that day and inserts the ECB's rates for it, in one transaction. For a
+row planted for a day the ECB did not publish (a holiday), the feed has nothing to put in its
+place: `FX_SOURCE=ecb pnpm fx:load --replace <YYYY-MM-DD> --allow-empty` deletes the day and
+inserts nothing. A wrong rate that stands in the way of later days (the fetch refuses them with
+`fx.fetch_failed`) is repaired the same way, then `--history` fills what was refused.
+
+The loader runs as `erp_migrator` and reads its connection from the same variables as
+`pnpm db:migrate`: give it the direct URL, never the pooled one. It refuses `FX_SOURCE=fixture`
+unless `--target <set>` names a local database. Tenants' own rates are tenant data and are not
+touched by any of this.
+
 ## First deployment
 
 Nothing is deployed by the build; this is what you do once. The long form with every variable is
@@ -326,6 +462,11 @@ customer's workspace. The link works once, the session lasts at most one hour, a
 shows all the time that a staff member is signed in. The reason, and both identities (staff and
 customer user), are in the audit log with every change made during the session. Close the tab
 or sign out to end it.
+(from T01A) The customer sees it too: before the session starts, a row is written in the
+tenant's own staff-access list (your display name, the user, start and latest end; never your
+email or the reason), the tenant's admins (members who may manage members) are emailed, and they
+see the entry on the page "Staff sign-ins" (`/settings/staff-access`, linked from the members
+page). If that row cannot be written, no session starts.
 
 ## Turn a feature on or off for one customer (feature overrides)
 
@@ -353,6 +494,36 @@ before, so history is kept. Rehearse with `pnpm rehearse:upgrade`.
 The steps are in "Export one tenant" and "Delete one tenant" above; both are done in the staff
 application under Tenants, need the permission to write tenants, and are recorded in the audit
 log. Export before every delete.
+
+## Set and rotate the tenant secrets key
+
+The secrets of connections (tokens, passwords, webhook paths) are stored sealed with a key made
+from `TENANT_SECRETS_KEYS`. Without that variable no connection secret can be read, and saving
+one fails with `secrets_unavailable`.
+
+1. Make a key: `pnpm secrets:key k2` prints `k2:<base64>`. The first time use `pnpm secrets:key`
+   (it prints `k1:<base64>`).
+2. Set `TENANT_SECRETS_KEYS` in the client API project and in the worker. To rotate, put the new
+   key first and keep the old one listed after it, comma-separated
+   (`k2:<new>,k1:<old>`): the first key seals, every listed key opens, so old boxes still open.
+   Redeploy. Keep the old key listed while any box may still be sealed with it.
+3. Never set it on the admin project: the admin API refuses to start with it set, and the hosted
+   admin function answers every call with 503 and that reason until the variable is removed.
+4. Keep a copy of every key in the password manager. A lost key means every secret sealed with it
+   must be entered again.
+
+## Stop calls to an outside host (EGRESS_BLOCKED_HOSTS)
+
+`EGRESS_BLOCKED_HOSTS` is the kill switch for outgoing calls: a comma-separated list of host
+patterns (`api.example.com`, `*.example.com`; the wildcard does not match the bare name). Add the
+host pattern in the client API project (and the worker) and redeploy; every connector call to it
+is refused with `host_blocked`, at creation and at call time. Remove it and redeploy to allow
+calls again.
+
+At the first deployment put the hosting provider's own hostnames of the deployments (for example
+the project's `*.vercel.app` names) and any internal host name in `EGRESS_BLOCKED_HOSTS`. The
+gate knows only `APP_DOMAIN`, the tenant domains and the custom domains of workspaces, so without
+this a connection could be pointed at a deployment hostname it does not know.
 
 ## Check tenant isolation on a running database
 
@@ -515,6 +686,11 @@ the arithmetic; nothing in the live project changes.
 
 ## Uptime from outside
 
+State on 9 December 2026: the monitors, heartbeats and status page below exist in Better Stack
+(created through its API) and are paused until go-live; the status page is
+vanyre-status.betteruptime.com (custom domain status.vanyretechnologies.com needs a DNS record).
+At go-live: unpause them and do step 3. Email alerts are on; phone alerts need a paid plan.
+
 Use this to measure the system from outside and to be told when it stops. The service is
 Better Stack. `tools/uptime/monitors.json` lists everything to create; replace `<domain>` with
 your own domain. Nothing here is created by the build.
@@ -650,6 +826,24 @@ the row's `stripe_txn_id`.
 **A tenant that was deleted** keeps its credit rows (`platform.service_credits` has no foreign
 key and the app cannot delete from it); they are the owner's financial record.
 
+## Temporary objects are off for the app roles
+
+This keeps a database session of the app from creating temporary types or tables, which
+could take the place of a name inside a function that runs with the owner's rights (track TSEC1,
+`docs/ARCHITECTURE.md` section 21).
+
+**Check.** Connected as `erp_client`, `select has_database_privilege(current_user,
+current_database(), 'TEMP')` answers `f`.
+
+**Repair.** Connected as the role that owns the database (at a hosted provider the project's
+owner role, not `erp_migrator`), run `REVOKE TEMPORARY ON DATABASE <database name> FROM PUBLIC;`
+on each database, platform and tenant.
+
+**When to run it again.** After "Come back at another host from the nightly copy" and after any
+restore into a new database: the privilege belongs to the database, not to a copy of its
+content. Migration `0095_revoke_temp_from_public.sql` does it by itself only where `erp_migrator`
+owns the database. `pnpm isolation:probe` does not read it yet (finding F-18).
+
 ## Create the first staff owner, and recover staff access
 
 Use this once on a new hosted database, and again if no active staff user holds `staff.manage` any more (everyone with it was disabled or lost it). Set the hosted environment variables of `docs/HUMAN_TODO.md` item 7.1, then run:
@@ -669,7 +863,7 @@ After that, manage staff in the admin app under Staff: roles at `/staff/roles`, 
 ## Move old logos to the object store
 
 Before the object store exists every logo is a row of `tenant.files`. Once the bucket variables
-(`FILES_S3_BUCKET` and the three that go with it, `docs/HUMAN_TODO.md` item 5.7) are set, new logos
+(`FILES_S3_BUCKET` and the three that go with it, `docs/HUMAN_TODO.md` item 5.T03-1) are set, new logos
 go to the bucket and old ones keep being read from the database. `pnpm files:move-logos` copies the
 old ones to the bucket; every logo URL keeps answering while and after it runs, and nothing is
 deleted from `tenant.files`.
@@ -712,7 +906,7 @@ stops with an error, read it, fix the cause (usually the bucket variables) and r
 ## A unique field that failed its check
 
 A field marked `unique` is enforced only once the check of the existing records found no duplicate
-(`docs/ARCHITECTURE.md` section 21.6). If it found some, the state is `failed` and nothing is
+(`docs/ARCHITECTURE.md` section 24.6). If it found some, the state is `failed` and nothing is
 enforced for that field.
 
 1. **Read the state.** As a person with the grant `customize`, call `records.uniqueStatus` with the
@@ -736,3 +930,102 @@ enforced for that field.
    the new number.
 4. **If the state stays `building`.** Check that the job workers run (the sections "Run the job
    workers" and "Failed jobs"): the job is `records.unique.build`, queue `bulk`.
+
+## Where the service keys live (9 December 2026)
+
+The owner's service keys are Vercel team shared environment variables (encrypted): `RESEND_API_KEY`
+(production, preview, development), `SENTRY_DSN` and `BETTERSTACK_API_TOKEN` (production). Also
+`RENDER_API_KEY` and `NEON_API_KEY`. The
+Sentry project is `vanyre-group/vanyre-server` (EU region). Only the names are written here; the
+values never enter the repository. Build sessions do not use these keys: every live check stays
+one the owner starts (`docs/HUMAN_TODO.md`).
+
+The Neon project exists, empty (created 9 December 2026): `vanyre-erp` (id `restless-cell-39913324`),
+organisation Vanyre Group, region `aws-eu-central-1`, PostgreSQL 16, free plan. No roles,
+migrations or data yet; build sessions do not touch it. Setting it up (roles, `pnpm db:migrate`
+against it) is the owner's step at go-live (`docs/HUMAN_TODO.md`).
+
+## Resume a workspace's paused email
+
+A workspace's external mail (anything to people outside it) pauses by itself when, in the last 7 days, at least 100 of its external messages reached a final status and more than 5 % bounced or more than 0.1 % were complaints. Mail to its own members keeps going. The workspace's alert address gets an email, and the Email page of the workspace shows a banner. Staff can also pause one by hand.
+
+1. In the admin app, open Email (`/email`). Under the paused workspaces find the name and the reason (`bounce_rate`, `complaint_rate` or `staff`).
+2. Read the log to see why: sign in as the workspace's user (see "Sign in as a customer's user"), open Settings, Email, Log, and filter by status `bounced` or `complained`. Look for a list with old or mistyped addresses, or mail the recipients did not expect. The log keeps recipient, sender, kind and status, never a subject or text. Bounced and complained addresses are suppressed already.
+3. Talk to the customer. Resume only when the cause is gone.
+4. On the staff Email page choose Resume for that workspace and write the reason; it is kept in the staff audit. The count restarts: only messages sent after the resume count towards the next pause.
+5. If the same workspace pauses again, keep it paused and ask Resend whether its domain's reputation is kept apart from the others (`docs/HUMAN_TODO.md`, item 12.T09C-1).
+
+## A sending domain that fails
+
+A workspace can send tenant mail from its own domain once the domain is verified. If a verified domain stops verifying (a DNS record was removed, the provider reports it failed), the daily check marks it `failed`, mail from that workspace goes from the fallback sender (`"<workspace> via <platform name>"`) at once, the workspace's alert address gets an email, and the Domains tab of its Email page shows the domain as failed. Mail is not lost and nothing is held. A pending domain that stays unverified for 7 days also becomes `failed`.
+
+1. On the staff Email page filter the domains by `failed` to see which ones and for which workspace.
+2. Ask the customer to open Settings, Email, Domains. The page shows the records they must have in DNS (DKIM, the return path for SPF, the MX for bounces) and DMARC advice. Compare them with the DNS of the domain, for example `dig TXT resend._domainkey.<domain>` and `dig TXT _dmarc.<domain>`.
+3. After the records are fixed, "Check now" on the Domains tab (20 checks an hour per domain) asks the provider to verify again; a verified domain is used again from the next message. A `failed` domain is not asked by the daily check again, so "Check now" is needed.
+4. If the provider says failed while the records are right, check the domain at the provider's dashboard; remove the domain and add it again if it stays stuck.
+
+## Orphan domains at the email provider
+
+Every sending domain of a workspace exists twice: a row in `platform.email_domains` and a domain at the email provider (Resend). Deleting a workspace deletes the row and tries to delete the provider's domain; if that failed the provider keeps a domain that nothing owns, and it counts against the provider's domain limit (`docs/HUMAN_TODO.md`, item 12.T09C-2).
+
+1. Set `RESEND_API_KEY` and the platform database address in the shell, as for the other tools.
+2. Run `pnpm email:orphans`. It prints each domain the provider holds that no row holds, then `orphans: N`. The platform's own sending domains (the ones of `APP_DOMAIN` and `FALLBACK_EMAIL_DOMAIN`) are never listed.
+3. Read the list. When every name belongs to a deleted workspace, run `pnpm email:orphans --remove`. It prints `removed ...` for each and `removed: N`, and exits 1 when a removal failed; run it again.
+4. Do this after deleting workspaces, and when the count on the staff Email page nears the provider's limit.
+
+## Device copies: AUTH_SECRET rotation and switching them off
+
+- Rotating `AUTH_SECRET` signs everyone out (sessions no longer verify) and also changes the device
+  key that `deriveDevice` derives from it, so every copy on every device becomes unreadable. Nothing
+  else has to be done: the next sign-in is a new session with a new key and store id, `device.open`
+  answers `fresh`, and the old entries are wiped and deleted at the next start. Nothing readable
+  was in them (only names, sizes, times and versions).
+- A tenant switches its copy off itself: Settings, "Data on devices", "Keep nothing on devices"
+  (needs the grant `customize`). Each open page and each device follows at the next start, when the
+  page is shown again, or within about 15 minutes, and wipes its copy.
+- Staff switch the whole feature off for one customer by removing the feature `device.copy` (see
+  "Turn a feature on or off for one customer"); the copy is wiped at the next start. The feature is
+  off in every plan.
+- A support sign-in never writes a copy and wipes the one of the same browser's user.
+- The fastest wipe for one person is signing out: it deletes every profile of the address.
+## Notifications: an email stuck in "sending"
+
+A notification email is sent by the job `notifications.deliver`. It claims the row with a plain
+commit (`email_state` from `queued` to `sending`, `email_at` set), sends the email outside any
+transaction with the idempotency key `<job>:<event id>`, and records the result (`sent`, `failed`
+or `skipped`) in the job's one final commit. If the process dies between the claim and the final
+commit, the row stays `sending`.
+
+- A run that finds `sending` younger than 10 minutes does nothing and returns `again`: the next run
+  looks again. An older `sending` is claimed again and the email is sent with the same idempotency
+  key, so the provider does not send it twice. Nothing needs doing in most cases: wait 10 minutes
+  and the next run settles it.
+- To see the rows (as the migrator, in the tenant's database):
+  `select id, user_id, email_state, email_at from tenant.notifications where tenant_id = '<tenant id>' and email_state = 'sending' order by email_at;`
+- Act only when a row is `sending` and older than an hour: look at "Failed jobs" for
+  `notifications.deliver` (`jobs.failures`, the code only) and check that a worker is alive. Fix
+  the cause (no `RESEND_API_KEY`, a worker down) and the next run sends it; do not edit the row.
+
+## Notifications: a digest that failed
+
+`notifications.digest` runs hourly and sends one summary email per user once their local hour is at
+or after their digest hour and the summary of that local day was not sent. Its rows (`email_state =
+'digest'`) end `sent`, `skipped` (the person is no longer a member, or no email key and no fake
+inbox is set) or `failed` (no host, the provider refused). A `failed` row is not sent again.
+An error before the send (reading the rows, rendering) fails the run after the day is claimed: the
+rows stay `digest` and go into the next local day's summary. To see them:
+`select user_id, count(*) from tenant.notifications where tenant_id = '<tenant id>' and email_state = 'digest' group by user_id;`
+Act when many rows stay `digest` for more than a day (check the failed jobs, the worker and the
+email key) or `failed` rows pile up (check the provider's dashboard).
+
+## Push: rotate the VAPID keys
+
+1. `pnpm push:keys` prints a new key pair.
+2. Set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (a `mailto:` address) in the
+   client and worker hosting projects and redeploy both.
+3. Every existing subscription was made with the old public key and stops working: the push
+   services refuse it and the rows are removed over time (the cleanup also removes a subscription
+   that failed 10 times). People turn push on again with the push button on their notification
+   settings, once it is built (`autobuild/UI_DEFERRED.md`; until then nobody can).
+4. What people see: no push on their devices until they turn it on again; the inbox and emails are
+   not affected.

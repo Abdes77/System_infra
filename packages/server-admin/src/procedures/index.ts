@@ -5,6 +5,7 @@ import { isContractProcedure } from '@orpc/contract';
 import type { Router } from '@orpc/server';
 import { auditList } from './audit.ts';
 import { type AdminContext, impl } from './base.ts';
+import { connectorTypesList } from './connector-types.ts';
 import {
   creditsApply,
   creditsCompute,
@@ -17,6 +18,7 @@ import {
   creditsWaive,
 } from './credits.ts';
 import { tenantsDelete } from './delete.ts';
+import { emailOpsDomains, emailOpsPause, emailOpsPaused, emailOpsResume } from './email.ts';
 import { tenantsExport } from './export.ts';
 import { jobsDiscard, jobsFailures, jobsOverview, jobsRetry } from './jobs.ts';
 import {
@@ -110,6 +112,13 @@ export const implemented: Tree = {
   support: { start: supportStart },
   audit: { list: auditList },
   usage: { daily: usageDaily },
+  emailOps: {
+    domains: emailOpsDomains,
+    paused: emailOpsPaused,
+    pause: emailOpsPause,
+    resume: emailOpsResume,
+  },
+  connectorTypes: { list: connectorTypesList },
   credits: {
     months: creditsMonths,
     month: creditsMonth,

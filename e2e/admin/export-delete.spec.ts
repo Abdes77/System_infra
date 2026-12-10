@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { expect, type Page, test } from '@playwright/test';
-import { apiSignIn, call, unique } from '../helpers';
+import { apiSignIn, call, tenantHost, unique } from '../helpers';
 import { ADMIN, signInStaff } from './helpers';
 
 /** A new tenant made through the staff API by the signed-in owner. */
@@ -81,7 +81,7 @@ test('support has no export or delete button, and the API refuses both', async (
 });
 
 test('the client host serves none of the staff API', async () => {
-  const user = await apiSignIn('admin@acme.test', 'acme.localhost:3000');
+  const user = await apiSignIn('admin@acme.test', tenantHost('acme'));
   expect((await user.call('me.get')).status).toBe(200);
   for (const procedure of ['staff.me', 'tenants.list', 'tenants.export', 'overrides.get']) {
     expect((await user.call(procedure, {})).status, procedure).toBe(404);

@@ -1,5 +1,9 @@
 # Spec of track T08D: the workflow editor
 
+**Only UI: this track waits at the end** (owner, 9 December 2026, builder rule 16 of
+`autobuild/RULES.md`). Its value is only screens; it is built from the owner's mockups after the
+other tracks. Its steps stay as written for then; see "Screens for later".
+
 Part 8 of `docs/plan/BUILD_ORDER.md`, work group F5 of `docs/plan/ROADMAP.md`: the visual editor
 for workflows in the builder, and "Run a workflow" as a button's action. The design is
 `docs/design/part-08.md` (sections 2.18 to 2.21, 2.25, 4.4). Step ids `T08DS01` to `T08DS11`.
@@ -96,6 +100,25 @@ None.
 - Endpoints of incoming calls are managed in Settings, Workflows (T08E), not in the editor.
 - No new procedure: the editor uses `builder.*`, `workflows.check`, `connections.*`,
   `people.list`.
+
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. This whole track waits at the end; its screens are listed below and in
+`autobuild/UI_DEFERRED.md`, and its steps above stay as written for then.
+Existing screens keep working and their tests stay as they are.
+
+The whole track is UI: no migration, no procedure, no table. Every step below waits for the owner's mockups; the pure tree model (`tree-model.ts`) is built with the editor then. The procedures it calls already exist from T08A to T08C and are built by T08E.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T08DS01 | Builder section "Workflows" for `config.edit.workflows` in a tenant with `workflows.core`: list of the draft's workflows (name, trigger summary, enabled, issue count), create from five starting points, duplicate, remove | builder draft operations (`builder.*` draft source), `workflows.check` |
+| old T08DS02 | Workflow editor with one trigger form per kind (record type, field, events, schedule with next five run times, button type and roles, incoming-call inputs) and the run-as picker | draft source, `nextRunAt` (workflow package), `workflows.check` |
+| old T08DS03 | Step tree: nested lists with headed lanes; add, move up and down, remove with a count confirmation; pure `tree-model.ts` with 1,000 random edits test | draft source, `workflows.check` |
+| old T08DS04 | `FormulaInput` (issues from `workflows.check` after 400 ms, function list), `TemplateInput` (per language, placeholders), `AuthorTextInput` | `workflows.check` |
+| old T08DS05 to T08DS07 | Step forms: condition, create and update record, wait, email, notify, approval (`RecipientsPicker`), call a connector (`ConnectionPicker`) | `people.list`, connections list procedures, `workflows.check` |
+| old T08DS08 | "Run a workflow" in the block-event action editor (workflows with a button trigger, record operand); draft issues per workflow and step; the `run_as_exceeds` explanation on a refused publish | draft source, builder publish |
+| old T08DS09 | Browser and accessibility suites `e2e/workflow-editor.spec.ts`, `e2e/a11y/workflow-editor.spec.ts` | as old T08DS01 to T08DS08 |
 
 ## Step outline
 

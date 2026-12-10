@@ -4,7 +4,7 @@ Part 8 of `docs/plan/BUILD_ORDER.md`, work group F5 of `docs/plan/ROADMAP.md`: w
 Triggers start runs; each step runs as a job; waits, schedules and escalations are durable
 delayed jobs; approvals have an inbox; incoming calls are signed; limits per plan; run history
 for administrators. The design is `docs/design/part-08.md` (sections 2.30 to 2.44, 3.2, 4.5, 5,
-9). Step ids `T08ES01` to `T08ES20`. Requirement ids `Q8.50` to `Q8.69`. Migrations: tenant
+9). Step ids `T08ES01` to `T08ES17`. Requirement ids `Q8.50` to `Q8.69`. Migrations: tenant
 `0820` to `0824` (repairs `0825` to `0899`); no platform migration, no online step. Branch
 `claude/final-build-t08e`.
 
@@ -143,28 +143,29 @@ T08ES10).
   service-role run), and the month's limit; key `btn:<commandId>`. The runtime's action
   `runWorkflow` calls it with a new command id and shows "Workflow started" or the error.
 - **Q8.63 Limits.** The keys `workflows.runsPerMonth` (2,000), `workflows.callsPerMonth`
-  (5,000), `workflows.emailsPerDay` (200) and `workflows.active` (50) are read from the tenant's
-  limits map with these defaults; staff see them on the plan page; `workflows.list` reports the
+  (5,000), `workflows.emailsPerDay` (200) and `workflows.active` (50) are read from the tenant's limits map with these defaults (showing them on the staff plan page is deferred to UI_DEFERRED.md, owner 9 December 2026); `workflows.list` reports the
   month's counts and the limits.
 - **Q8.64 Retention.** `workflows.cleanup` (daily per tenant, queue `bulk`, 1,000 rows a slice,
   `again` until done) deletes step runs and connector call records 90 days after their run
   ended (call records 90 days after their time), runs after 400 days, receipts after a day,
   usage rows after 25 months, and definitions no run names.
-- **Q8.65 Pages.** `/approvals` and `/approvals/$id` (tabs Open and Decided, approve, reject
-  with a confirmation, optional comment, the record link), "Approvals" with the open count in
-  the user menu; `/settings/workflows` (list with 7-day runs and failures, usage against limits,
+- **Q8.65 Pages.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the screens
+  built later: `/approvals` and `/approvals/$id` (tabs Open and Decided, approve, reject with a
+  confirmation, optional comment, the record link), "Approvals" with the open count in the user
+  menu; `/settings/workflows` (list with 7-day runs and failures, usage against limits,
   endpoints with the secret shown once and the signing recipe, cancel all) and
   `/settings/workflows/runs` (filters, run drawer with steps, cancel, retry). Built-in text from
   the namespace `workflows`, every error code included; logical layout; lazy routes.
 - **Q8.66 Isolation and permissions.** K1 counts the nine tables, thirteen procedures and six
   jobs; K1 cases 4 to 9 and procedure cases 6 to 10 of design section 5 pass; KW2 (the
   workflow leak test) finds no planted secret in run `vars`, step outputs, logs or events.
-- **Q8.67 The whole flow in a browser.** `e2e/workflows.spec.ts` builds a workflow through the
-  T08D editor (record trigger on a field change, a condition, an update, a notify, an
-  approval), publishes it, changes a record, decides the approval on the Approvals page and sees
-  the run done in the history; starts a button workflow from a page; calls a webhook workflow
-  with a signed request made by the test. `e2e/approvals.spec.ts` and the accessibility files
-  of design section 9 pass.
+- **Q8.67 The whole flow in a browser.** Deferred to UI_DEFERRED.md (owner, 9 December 2026);
+  kept for the screens built later: `e2e/workflows.spec.ts` builds a workflow through the T08D
+  editor (record trigger on a field change, a condition, an update, a notify, an approval),
+  publishes it, changes a record, decides the approval on the Approvals page and sees the run
+  done in the history; starts a button workflow from a page; calls a webhook workflow with a
+  signed request made by the test. `e2e/approvals.spec.ts` and the accessibility files of design
+  section 9 pass.
 - **Q8.68 Speed.** KW4: with the worker running in the test process, the time from a record
   save to its first step finished has a p95 of at most 3 seconds over 100 saves.
 - **Q8.69 Documents and owner work.** Added lines only: `docs/ARCHITECTURE.md` (the engine, jobs,
@@ -186,7 +187,7 @@ T08ES10).
 | KW3 duplicate effects under crashes | 0 in 200 runs | `pnpm test packages/server/test/workflows/exactly-once.test.ts` |
 | KW4 save to first step | p95 at most 3 s over 100 saves | `pnpm test packages/server/test/workflows/latency.test.ts` |
 | Procedure cases 6 to 10 | all pass | `pnpm test packages/server/test/workflows/permissions.test.ts` |
-| KA browser suite | 100 % pass, none skipped, the new files included | `pnpm test:e2e` |
+| KA browser suite | 100 % pass, none skipped (existing files; no new screen, owner 9 December 2026) | `pnpm test:e2e` |
 | KB accessibility | 0 serious or critical findings | `pnpm test:a11y` |
 
 ## What changes for people using the app
@@ -227,6 +228,21 @@ finds a frozen test failing, it stops and reports.
 - Read-only tenants pause runs (2.41). Transient and permanent failures (2.42). Retention (2.43).
 - Push goes through the gate (2.44).
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T08ES14 | Client `/approvals` and `/approvals/$id`: tabs Open and Decided, approve, reject with confirmation and optional comment, record link; "Approvals" with the open count in the user menu | `approvals.list`, `approvals.get`, `approvals.decide`, `me.get` (`approvals.open`) |
+| old T08ES15 | Client `/settings/workflows` (list with 7-day runs and failures, usage against limits, endpoints with the secret shown once and the signing recipe, cancel all) and `/settings/workflows/runs` (filters, run drawer with steps, cancel, retry); every status and error code in namespace `workflows`; the four limit keys on the staff tenant plan view | `workflows.list`, `workflows.runs`, `workflows.runGet`, `workflows.cancel`, `workflows.retry`, `workflowHooks.list`, `workflowHooks.create`, `workflowHooks.rotate`, `workflowHooks.remove`; admin plan procedures |
+| old T08ES17 | Browser and accessibility suites `e2e/workflows.spec.ts` (through the T08D editor, approvals page, button start, signed webhook), `e2e/approvals.spec.ts`, `e2e/a11y/approvals.spec.ts`, `e2e/a11y/workflow-settings.spec.ts` | as old T08ES14 and T08ES15 |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T08ES16 → T08ES14, T08ES18 → T08ES15, T08ES19 → T08ES16, T08ES20 → T08ES17; removed: T08ES14, T08ES15, T08ES17.
+
 ## Step outline
 
 Tier and effort are suggestions. "Review" is the step's independent review by an agent that did
@@ -247,15 +263,25 @@ not see the work. No step builds on Fable. Each step leaves `pnpm verify` green.
 | T08ES11 | Run procedures and button starts | build | `workflows.list`, `runs`, `runGet`, `cancel`, `retry`, `start` in the existing `workflows` contract and handler files; isolation inputs; `test/procedures/workflows.test.ts`; K1 case 5; procedure cases 6 to 10. Proven by those tests, `pnpm kpi:k1 --gate` | opus, high | fable, high | Q8.61, Q8.62 |
 | T08ES12 | The runtime action | build | Case `runWorkflow` in `packages/runtime/src/actions.ts`, `ActionEnv.runWorkflow` in the client app, the toast; tests. Proven by `pnpm test packages/runtime apps/client` | sonnet, high | opus, medium | Q8.62 |
 | T08ES13 | Retention | build | `jobs/workflows-cleanup.ts`; `test/workflows/retention.test.ts`; K1 job case. Proven by that test | sonnet, high | opus, medium | Q8.64 |
-| T08ES14 | Approvals pages | build | `apps/client/src/views/approvals/*`, routes, user-menu line, namespace `workflows` (approval texts). Proven by `pnpm test apps/client`, `pnpm kpi:k6` | sonnet, high | opus, medium | Q8.65 |
-| T08ES15 | Settings pages and plan limits | build | `views/settings/workflows.tsx`, `workflow-runs.tsx`, routes, settings menu line; every status and error code in the catalog; the four limit keys on `apps/admin/src/views/tenants/plan.tsx`. Proven by `pnpm test apps/client`, `pnpm kpi:k6`, `pnpm check` | sonnet, high | opus, medium | Q8.63, Q8.65 |
-| T08ES16 | Leak and latency | test | `test/workflows/leak.test.ts` (KW2), `test/workflows/latency.test.ts` (KW4). Proven by those tests | opus, medium | opus, high | Q8.66, Q8.68 |
-| T08ES17 | Browser and accessibility suites | test | `e2e/workflows.spec.ts` through the editor, `e2e/approvals.spec.ts`, `e2e/a11y/approvals.spec.ts`, `e2e/a11y/workflow-settings.spec.ts`. Proven by `pnpm test:e2e`, `pnpm test:a11y` | opus, high | opus, high | Q8.65, Q8.67 |
-| T08ES18 | Harden | harden | Every case of design section 5 for this track present and passing; `effect` on the new procedures; `docs/THREAT_MODEL.md` lines; repairs of what earlier reviews left open. The review reads the engine end to end: principal, record effects, approvals, the route, every job against the other tenant. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, KW2, KW3 | opus, high | fable, high | Q8.51 to Q8.62, Q8.66 |
-| T08ES19 | Acceptance: run and record | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6 --strict` and `--only kpi:k3`, with this track's suites (KW2 to KW5, the permission cases) added to `tools/accept/suites.json`; K5, K7 read once | sonnet, medium | none | all |
-| T08ES20 | Documents | docs | The added lines of Q8.69 | sonnet, medium | sonnet, medium | Q8.69 |
+| T08ES14 | Leak and latency | test | `test/workflows/leak.test.ts` (KW2), `test/workflows/latency.test.ts` (KW4). Proven by those tests | opus, medium | opus, high | Q8.66, Q8.68 |
+| T08ES15 | Harden | harden | Every case of design section 5 for this track present and passing; `effect` on the new procedures; `docs/THREAT_MODEL.md` lines; repairs of what earlier reviews left open. The review reads the engine end to end: principal, record effects, approvals, the route, every job against the other tenant. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, KW2, KW3 | opus, high | fable, high | Q8.51 to Q8.62, Q8.66 |
+| T08ES16 | Acceptance: run and record | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6 --strict` and `--only kpi:k3`, with this track's suites (KW2 to KW5, the permission cases) added to `tools/accept/suites.json`; K5, K7 read once | sonnet, medium | none | all |
+| T08ES17 | Documents | docs | The added lines of Q8.69 | sonnet, medium | sonnet, medium | Q8.69 |
 
 Order: S01, S02, S03 in that order. S04, S05, S06, S08 after S03 (S05 after S04: its chain test
 needs a writing step). S07 after S06 (notifications). S09 and S10 after S03. S11 after S04 and
-S07. S12 after S11. S13 after S03. S14 after S07; S15 after S10 and S11. S16 after S08 and S10.
-S17 after S12, S14, S15. S18 after S16 and S17. Then S19, S20.
+S07. S12 after S11. S13 after S03. S14 after S08 and S10. S15 after S12 and S14. Then S16, S17.
+
+## Added by the chain session (9 December 2026, owner's conversation)
+
+- **Done when, in addition:** the decoded basic-auth value that `callConnector` echoes in its
+  output (finding of track T08A, recorded in `docs/DECISIONS.md`) is removed before any
+  procedure or workflow run returns `callConnector` output; a test proves no credential, encoded
+  or decoded, appears in any output, log or run record.
+
+## Need on T08D removed (chain session, 9 December 2026)
+
+T08D (the workflow editor) is only UI and waits for the owner's mockups. T08E no longer needs it:
+the end-to-end proof that went through the editor is made through the API procedures of T08C
+(publish a workflow as data, then run it), and the editor path is listed in
+`autobuild/UI_DEFERRED.md`.

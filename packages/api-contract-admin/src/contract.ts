@@ -69,6 +69,23 @@ const staff = {
   me: adminProcedure('tenants.read').output(staffMeSchema),
 };
 
+/** One approved kind of outside system, read from the code registry (no tenant data). */
+export const connectorTypeSchema = z.object({
+  key: z.string(),
+  feature: z.string(),
+  nameKey: z.string(),
+  hosts: z.union([
+    z.object({ fixed: z.array(z.string()) }),
+    z.object({ fromSetting: z.literal('baseUrl') }),
+  ]),
+  operations: z.array(z.object({ key: z.string(), labelKey: z.string() })),
+});
+
+const connectorTypes = {
+  /** The connector types the platform has approved. */
+  list: adminProcedure('tenants.read').output(z.object({ types: z.array(connectorTypeSchema) })),
+};
+
 const tenants = {
   list: adminProcedure('tenants.read')
     .input(
@@ -176,18 +193,41 @@ export type TemplateDraft = z.infer<typeof templateDraftSchema>;
 const pin = z.object({ templateId: z.string(), version: z.number().int() });
 const upgradeTarget = pin;
 const upgradeInput = z.object({ tenantIds: z.array(z.string()), target: upgradeTarget });
+/**
+ * Staff's choices (design part 4, 3.4): by tenant id, by object id of a `merged` item, by unit,
+ * `template` (give the tenant's change up) or `drop` (let what the template removed go).
+ */
+export const upgradeChoicesSchema = z.record(
+  z.string(),
+  z.record(z.string(), z.record(z.string(), z.enum(['template', 'drop']))),
+);
+const upgradeApplyInput = upgradeInput.extend({ choices: upgradeChoicesSchema.optional() });
+/** One unit of a merged patch override, with the three versions staff see (design part 4, 3.4). */
+export const mergeUnitSchema = z.object({
+  unit: z.string(),
+  /** Who changed it: only the tenant, both, or the template removed what it sits on. */
+  status: z.enum(['tenant', 'both', 'gone']),
+  /** Whose value it takes: the tenant's (the default), the template's, or none (`drop`). */
+  take: z.enum(['tenant', 'template', 'drop']),
+  /** Its value in the current template version, the target and the tenant's body, where it has one. */
+  base: z.unknown().optional(),
+  template: z.unknown().optional(),
+  tenant: z.unknown().optional(),
+});
 /** One row of the change list (configuration.md §10.2): what the upgrade does to one object. */
 export const changeItemSchema = z.object({
   id: z.string(),
   kind: z.string(),
   key: z.string(),
-  change: z.enum(['added', 'changed', 'removed', 'kept']),
+  change: z.enum(['added', 'changed', 'removed', 'kept', 'merged']),
   /** Only with `kept`: the tenant changed it (`overridden`), hid it (`hidden`) or relies on it (`extended`). */
   reason: z.enum(['overridden', 'hidden', 'extended']).optional(),
   fromRev: z.number().int().optional(),
   toRev: z.number().int().optional(),
   /** With an open draft: it keeps its own entry, or will show the template's. */
   draft: z.enum(['kept', 'restored']).optional(),
+  /** Only with `merged`: every unit the tenant's patch touches. */
+  units: z.array(mergeUnitSchema).optional(),
 });
 const upgradeFailure = z.object({
   tenantId: z.string(),
@@ -230,6 +270,8 @@ export const upgradeCandidateSchema = z.object({
   version: z.number().int(),
 });
 export type ChangeItem = z.infer<typeof changeItemSchema>;
+export type MergeUnit = z.infer<typeof mergeUnitSchema>;
+export type UpgradeChoicesInput = z.infer<typeof upgradeChoicesSchema>;
 export type UpgradePlanResult = z.infer<typeof upgradePlanResultSchema>;
 export type UpgradeApplyResult = z.infer<typeof upgradeApplyResultSchema>;
 export type UpgradeCandidate = z.infer<typeof upgradeCandidateSchema>;
@@ -242,8 +284,9 @@ const upgrades = {
   plan: adminProcedure('upgrades.run')
     .input(upgradeInput)
     .output(z.object({ results: z.array(upgradePlanResultSchema) })),
+  /** `choices`: by tenant id; a key that is not one of `tenantIds` refuses the whole call. */
   apply: adminProcedure('upgrades.run')
-    .input(upgradeInput)
+    .input(upgradeApplyInput)
     .output(z.object({ results: z.array(upgradeApplyResultSchema) })),
   /** Undoes the newest upgrade of one tenant: a new version with the pins and document from before. */
   rollback: adminProcedure('upgrades.run')
@@ -291,7 +334,7 @@ const tenantConfig = {
 /** Where a feature of a tenant comes from: its plan, or a staff override on or off. */
 export const featureSourceSchema = z.enum(['plan', 'override_on', 'override_off']);
 /** The state of a tenant's payments. */
-export const billingStateSchema = z.enum(['ok', 'grace', 'locked']);
+export const billingStateSchema = z.enum(['ok', 'grace', 'restricted', 'shut', 'locked']);
 
 /** What the plan and billing tabs show, computed on the admin server. */
 export const overridesSchema = z.object({
@@ -332,7 +375,18 @@ export const overridesSchema = z.object({
     lockAt: z.string().nullable(),
     /** Whole days left until `lockAt` (`daysLeft`), 0 once locked; null while nothing is overdue. */
     daysLeft: z.number().int().nullable(),
+    /** True once the workspace is shut (`stage` is `shut`). */
     locked: z.boolean(),
+    /** The `shut_days` override, else the default (30). */
+    shutDays: z.number().int(),
+    /** The `shut_until` override. */
+    shutUntil: z.string().nullable(),
+    /** The stage from `platform_api.billing_stage`: `ok`, `past_due`, `restricted` or `shut`. */
+    stage: z.enum(['ok', 'past_due', 'restricted', 'shut']),
+    /** When the workspace becomes read-only; null while nothing is overdue. */
+    restrictedAt: z.string().nullable(),
+    /** When the workspace shuts; null while nothing is overdue. */
+    shutAt: z.string().nullable(),
   }),
 });
 export type Overrides = z.infer<typeof overridesSchema>;
@@ -351,13 +405,18 @@ const overrides = {
   setLimit: adminProcedure('plans.write')
     .input(z.object({ tenantId: z.string(), key: z.string(), value: z.number().int().nullable() }))
     .output(opaque),
-  /** At least one of `graceDays` and `graceUntil` (null removes it); the other stays as it is. */
+  /**
+   * At least one of `graceDays`, `graceUntil`, `shutDays` and `shutUntil` (null removes a date);
+   * the others stay as they are.
+   */
   setGrace: adminProcedure('billing.override')
     .input(
       z.object({
         tenantId: z.string(),
         graceDays: z.number().int().min(0).optional(),
         graceUntil: z.string().nullable().optional(),
+        shutDays: z.number().int().min(0).optional(),
+        shutUntil: z.string().nullable().optional(),
       }),
     )
     .output(opaque),
@@ -423,6 +482,57 @@ const usage = {
   daily: adminProcedure('usage.read')
     .input(z.object({ tenantId: z.string(), from: z.string(), to: z.string() }))
     .output(z.object({ days: z.array(usageDaySchema) })),
+};
+
+const emailDomainStatus = z.enum(['pending', 'verified', 'failed']);
+
+export const emailDomainRowSchema = z.object({
+  domain: z.string(),
+  tenantId: z.string(),
+  tenantName: z.string(),
+  status: emailDomainStatus,
+  dmarc: z.string().nullable(),
+  createdAt: z.string(),
+  verifiedAt: z.string().nullable(),
+  checkedAt: z.string().nullable(),
+  failedSince: z.string().nullable(),
+});
+export type EmailDomainRow = z.infer<typeof emailDomainRowSchema>;
+
+export const pausedTenantSchema = z.object({
+  tenantId: z.string(),
+  tenantName: z.string(),
+  pausedAt: z.string(),
+  pausedReason: z.string(),
+});
+export type PausedTenant = z.infer<typeof pausedTenantSchema>;
+
+/** Tenant mail across tenants (design part 9, 4.4): the sending domains, and who is paused. */
+const emailOps = {
+  /** Every sending domain by name; `total` counts the rows of the filter, `byStatus` all domains. */
+  domains: adminProcedure('tenants.read')
+    .input(z.object({ status: emailDomainStatus.optional(), cursor: z.string().optional() }))
+    .output(
+      z.object({
+        items: z.array(emailDomainRowSchema),
+        nextCursor: z.string().nullable(),
+        total: z.number().int(),
+        byStatus: z.object({
+          pending: z.number().int(),
+          verified: z.number().int(),
+          failed: z.number().int(),
+        }),
+      }),
+    ),
+  /** The tenants whose external mail is paused, the longest paused first. */
+  paused: adminProcedure('tenants.read').output(z.object({ items: z.array(pausedTenantSchema) })),
+  /** Pauses a tenant's external mail with the reason `staff`; the text is kept in the audit row. */
+  pause: adminProcedure('tenants.write')
+    .input(z.object({ tenantId: z.string(), reason: z.string() }))
+    .output(z.object({ ok: z.literal(true) })),
+  resume: adminProcedure('tenants.write')
+    .input(z.object({ tenantId: z.string(), reason: z.string() }))
+    .output(z.object({ ok: z.literal(true) })),
 };
 
 /**
@@ -693,6 +803,8 @@ export const adminContract = {
   support,
   audit,
   usage,
+  emailOps,
+  connectorTypes,
   jobs,
   credits,
 };

@@ -20,21 +20,25 @@ const history = { feature: 'records.history', scope: 'tenant' } as const;
 const customize = { feature: 'builder', scope: 'tenant', grant: 'customize' } as const;
 
 export const records = {
-  list: procedure(tenant).input(listQuerySchema).output(listResultSchema),
+  list: procedure({ ...tenant, effect: 'read' })
+    .input(listQuerySchema)
+    .output(listResultSchema),
   /** `null` when no readable record of the type has the id. */
-  get: procedure(tenant)
+  get: procedure({ ...tenant, effect: 'read' })
     .input(z.object({ typeId: z.string(), id: z.string() }))
     .output(recordRowSchema.nullable()),
-  totals: procedure(tenant).input(totalsQuerySchema).output(totalsResultSchema),
+  totals: procedure({ ...tenant, effect: 'read' })
+    .input(totalsQuerySchema)
+    .output(totalsResultSchema),
   /** Record id to label, for the ids of existing records. */
-  labels: procedure(tenant)
+  labels: procedure({ ...tenant, effect: 'read' })
     .input(z.object({ typeId: z.string(), ids: z.array(z.string()) }))
     .output(z.record(z.string(), z.string())),
   /**
    * `commandId` (on `create`, `update`, `remove`): a UUID the client makes per user action; the
    * same one sent again writes nothing and answers as the first call would now (records.md §6.14).
    */
-  create: procedure(tenant)
+  create: procedure({ ...tenant, effect: 'change' })
     .input(
       z.object({
         typeId: z.string(),
@@ -44,7 +48,7 @@ export const records = {
       }),
     )
     .output(recordRowSchema),
-  update: procedure(tenant)
+  update: procedure({ ...tenant, effect: 'change' })
     .input(
       z.object({
         typeId: z.string(),
@@ -56,7 +60,7 @@ export const records = {
     )
     .output(recordRowSchema),
   /** Soft delete. */
-  remove: procedure(tenant)
+  remove: procedure({ ...tenant, effect: 'change' })
     .input(
       z.object({
         typeId: z.string(),
@@ -70,7 +74,7 @@ export const records = {
    * The records the user sees as CSV text: columns are the visible fields by short key, money as
    * `<key>` (minor units) and `<key>_currency`; a value that starts like a formula is quoted.
    */
-  exportCsv: procedure(csv)
+  exportCsv: procedure({ ...csv, effect: 'read' })
     .input(
       z.object({
         typeId: z.string(),
@@ -84,7 +88,7 @@ export const records = {
    * record store. `dryRun` validates without writing. `errors` holds the first 100 row errors:
    * `row` counts the header as row 1, `field` is a short key and `message` a reason code.
    */
-  importCsv: procedure(csv)
+  importCsv: procedure({ ...csv, effect: 'change' })
     .input(
       z.object({
         typeId: z.string(),
@@ -112,7 +116,7 @@ export const records = {
    * and a record that matches only through a hidden field is left out. At most 50 rows; `limit`
    * defaults to 50.
    */
-  search: procedure(search)
+  search: procedure({ ...search, effect: 'read' })
     .input(
       z.object({
         query: z.string().max(200),
@@ -127,7 +131,7 @@ export const records = {
    * 25); `nextCursor` is absent exactly when no further entry follows. A record the user may not
    * read, a deleted one included, is `NOT_FOUND`.
    */
-  history: procedure(history)
+  history: procedure({ ...history, effect: 'read' })
     .input(
       z.object({
         typeId: z.string(),
@@ -144,7 +148,7 @@ export const records = {
    * duplicates were found, nothing is enforced. `duplicates` counts them; `sample` holds only
    * ids of records the caller may read, never a value. An unknown type is `NOT_FOUND`.
    */
-  uniqueStatus: procedure(customize)
+  uniqueStatus: procedure({ ...customize, effect: 'read' })
     .input(z.object({ typeId: z.string() }))
     .output(
       z.object({
@@ -163,7 +167,7 @@ export const records = {
    * sample cleared) and the job `records.unique.build` is queued. Deletes nothing itself. A field
    * the published configuration does not mark `unique` is `VALIDATION` at path `fieldId`.
    */
-  uniqueRecheck: procedure(customize)
+  uniqueRecheck: procedure({ ...customize, effect: 'change' })
     .input(z.object({ fieldId: z.string() }))
     .output(z.object({ state: z.literal('building') })),
 };

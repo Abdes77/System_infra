@@ -1,0 +1,160 @@
+// The registry: the two built-in connectors, what defineConnector refuses at load, hostOf,
+// policyFor (port 443 only), settingIssues, and the package export for server-admin.
+import { readFileSync } from 'node:fs';
+import { FEATURE_KEYS } from '@erp/config';
+import { describe, expect, it } from 'vitest';
+import {
+  type ConnectorDef,
+  connectorTypes,
+  defineConnector,
+  getConnector,
+  hostOf,
+  http,
+  policyFor,
+  settingIssues,
+  slack,
+} from '../../src/connectors/index.ts';
+import * as published from '../../src/connectors/types/index.ts';
+
+const op = {
+  key: 'go',
+  labelKey: 'connectors:x.go',
+  input: [],
+  output: [],
+  build: () => ({ method: 'GET' as const, url: 'https://x.example.com/' }),
+  read: () => ({}),
+};
+const def = (over: Partial<ConnectorDef>): ConnectorDef => ({
+  key: 'probe',
+  feature: 'connectors.http',
+  nameKey: 'connectors:probe.name',
+  hosts: { fixed: ['x.example.com'] },
+  settings: [],
+  secrets: [],
+  operations: [op],
+  ...over,
+});
+
+describe('registry', () => {
+  it('holds http and slack, each with a known feature key, and the three connector keys exist', () => {
+    expect(connectorTypes().map((c) => c.key)).toEqual(['http', 'slack']);
+    expect(getConnector('http')).toBe(http);
+    expect(getConnector('slack')).toBe(slack);
+    expect(getConnector('nope')).toBeUndefined();
+    for (const key of ['connectors.core', 'connectors.http', 'connectors.slack']) {
+      expect(FEATURE_KEYS).toContain(key);
+    }
+  });
+
+  it('refuses a duplicate key, an unknown feature key and an operation without build', () => {
+    expect(() => defineConnector(def({ key: 'http' }))).toThrow(/duplicate key http/);
+    expect(() => defineConnector(def({ key: 'probe1', feature: 'nope' as never }))).toThrow(
+      /unknown feature key/,
+    );
+    expect(() =>
+      defineConnector(def({ key: 'probe2', operations: [{ ...op, build: undefined as never }] })),
+    ).toThrow(/has no build/);
+    expect(() =>
+      defineConnector(def({ key: 'probe3', test: { operation: 'missing', input: {} } })),
+    ).toThrow(/tests a missing operation/);
+    expect(connectorTypes().map((c) => c.key)).toEqual(['http', 'slack']);
+  });
+
+  it('labels are catalog keys of the connectors namespace present in the client catalog', () => {
+    const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as Record<
+      string,
+      unknown
+    >;
+    const has = (key: string) => {
+      const [ns, rest] = key.split(':');
+      let node: unknown = en[ns ?? ''];
+      for (const part of (rest ?? '').split('.')) {
+        node = (node as Record<string, unknown> | undefined)?.[part];
+      }
+      return typeof node === 'string';
+    };
+    for (const c of connectorTypes()) {
+      const keys = [
+        c.nameKey,
+        ...c.settings.map((s) => s.labelKey),
+        ...c.secrets.map((s) => s.labelKey),
+        ...c.operations.flatMap((o) => [o.labelKey, ...o.input.map((i) => i.labelKey)]),
+      ];
+      for (const key of keys) {
+        expect(key.startsWith('connectors:')).toBe(true);
+        expect(has(key), key).toBe(true);
+      }
+    }
+  });
+
+  it('hostOf and policyFor: the fixed host or the host of baseUrl, port 443 only', () => {
+    expect(hostOf(slack, {})).toBe('hooks.slack.com');
+    expect(hostOf(http, { baseUrl: 'https://API.Example.COM./v1' })).toBe('api.example.com');
+    expect(policyFor(http, { baseUrl: 'https://api.example.com:8443/v1' })).toEqual({
+      hosts: ['api.example.com'],
+      ports: [443],
+    });
+    for (const c of connectorTypes()) {
+      const settings = c.key === 'http' ? { baseUrl: 'https://a.example.com', auth: 'none' } : {};
+      expect(policyFor(c, settings).ports).toEqual([443]);
+    }
+    expect(() => hostOf(http, { baseUrl: 'not a url' })).toThrow();
+  });
+
+  it('settingIssues: required fields, types, choice options, max, requiredWhen, unknown names', () => {
+    expect(settingIssues(http, { baseUrl: 'https://a.example.com/v1', auth: 'bearer' })).toEqual(
+      [],
+    );
+    expect(settingIssues(http, {})).toEqual([
+      { path: 'settings.baseUrl', code: 'invalid_setting' },
+      { path: 'settings.auth', code: 'invalid_setting' },
+    ]);
+    const paths = (s: Record<string, unknown>) =>
+      settingIssues(http, s as never).map((i) => i.path);
+    expect(paths({ baseUrl: 'http://a.example.com', auth: 'none' })).toEqual(['settings.baseUrl']);
+    expect(paths({ baseUrl: 'https://u:p@a.example.com', auth: 'none' })).toEqual([
+      'settings.baseUrl',
+    ]);
+    expect(paths({ baseUrl: 'https://a.example.com/?q=1', auth: 'none' })).toEqual([
+      'settings.baseUrl',
+    ]);
+    expect(paths({ baseUrl: `https://a.example.com/${'x'.repeat(2100)}`, auth: 'none' })).toEqual([
+      'settings.baseUrl',
+    ]);
+    expect(paths({ baseUrl: 42, auth: 'none' })).toEqual(['settings.baseUrl']);
+    expect(paths({ baseUrl: 'https://a.example.com', auth: 'oauth' })).toEqual(['settings.auth']);
+    expect(paths({ baseUrl: 'https://a.example.com', auth: 'header' })).toEqual([
+      'settings.authHeader',
+    ]);
+    expect(
+      paths({ baseUrl: 'https://a.example.com', auth: 'header', authHeader: 'x key' }),
+    ).toEqual(['settings.authHeader']);
+    expect(
+      paths({ baseUrl: 'https://a.example.com', auth: 'header', authHeader: 'X-Api-Key' }),
+    ).toEqual([]);
+    expect(paths({ baseUrl: 'https://a.example.com', auth: 'none', extra: 1 })).toEqual([
+      'settings.extra',
+    ]);
+    expect(settingIssues(slack, {})).toEqual([]);
+  });
+
+  it('the package export registers both connectors and holds no secret, call, store or adapter code', () => {
+    expect(published.connectorTypes().map((c) => c.key)).toEqual(['http', 'slack']);
+    expect(published.getConnector('slack')).toBe(slack);
+    const pkg = JSON.parse(readFileSync('packages/server/package.json', 'utf8')) as {
+      exports: Record<string, string>;
+    };
+    expect(pkg.exports['./connectors/registry']).toBe('./src/connectors/types/index.ts');
+    const dir = 'packages/server/src/connectors';
+    for (const file of [
+      'types/index.ts',
+      'types/http.ts',
+      'types/slack.ts',
+      'registry.ts',
+      'text.ts',
+    ]) {
+      const text = readFileSync(`${dir}/${file}`, 'utf8');
+      expect(text, file).not.toMatch(/from '[^']*(secret-box|call|store|adapters)[^']*'/);
+    }
+  });
+});

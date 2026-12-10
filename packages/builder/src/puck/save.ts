@@ -4,9 +4,15 @@
 // first (`setInvalid`, naming the page), so the store holds the page back, whole, until they are
 // valid again or the block is gone: the draft never receives them.
 import { type BlockRegistry, settingsJsonSchema } from '@erp/blocks';
-import type { BlockNode, JsonObject, PageBody } from '@erp/config';
+import {
+  type BlockNode,
+  type ConfigLimits,
+  DEFAULT_CONFIG_LIMITS,
+  type JsonObject,
+  type PageBody,
+} from '@erp/config';
 import { emptySettings } from '../forms/index.ts';
-import { countNodes, depthOf, PAGE_DEPTH_MAX, PAGE_NODES_MAX } from '../page-editor/tree.ts';
+import { countNodes, depthOf, PAGE_DEPTH_MAX } from '../page-editor/tree.ts';
 import type { DraftStore } from '../store.ts';
 import { type FromPuckOptions, fromPuck } from './convert.ts';
 
@@ -52,6 +58,8 @@ export interface SaveOptions extends FromPuckOptions {
   registry: BlockRegistry;
   /** Wait this long before a change of settings goes out; a change of structure goes at once. */
   settingsDelayMs?: number;
+  /** The fair-use limits (configuration.md §6.7); absent: the defaults. */
+  limits?: ConfigLimits;
 }
 
 /**
@@ -65,10 +73,10 @@ export function saveVisual(
   data: unknown,
   options: SaveOptions,
 ): SaveResult {
-  const { registry, settingsDelayMs = 300, ...convert } = options;
+  const { registry, settingsDelayMs = 300, limits = DEFAULT_CONFIG_LIMITS, ...convert } = options;
   const next = fromPuck(data, base, convert);
   if (canonical(next) === canonical(base)) return { status: 'same', body: base };
-  if (countNodes(next.root) > PAGE_NODES_MAX || depthOf(next.root) > PAGE_DEPTH_MAX) {
+  if (countNodes(next.root) > limits.pageNodes || depthOf(next.root) > PAGE_DEPTH_MAX) {
     return { status: 'refused', body: base };
   }
   const before = nodesOf(base.root);

@@ -15,6 +15,7 @@ The launch checklist, `docs/HUMAN_TODO.md`, is work to do that follows from leve
 | --- | --- |
 | `REQUIREMENTS.md` | What the platform must do. |
 | `OPEN_QUESTIONS.md` | Decisions still open, each with a default (today two owner questions and the checks with vendors). |
+| `ACCOUNTS.md` | Accounts and keys already connected, where they are kept, and what is still missing. |
 | `HUMAN_TODO.md` | The launch checklist: one ordered list, with how to confirm each step. |
 | `BUILD_REPORT.md` | What the MVP build delivered and measured. |
 | `RUNBOOK.md` | Day-to-day operations after launch: deploy, roll back, restore. |
@@ -22,6 +23,7 @@ The launch checklist, `docs/HUMAN_TODO.md`, is work to do that follows from leve
 | `plan/BUILD_ORDER.md` | The order of that work, in parts that each leave a usable app, as the owner adopted it; what each part interrupts for people using the app; what the audit of 7 December 2026 found. |
 | `plan/COSTS.md` | Monthly running cost at 100, 1,000 and 5,000 tenants. |
 | `plan/RISKS.md` | The largest risks and their mitigations. |
+| `samples/` | Sample files to look at or validate, such as the six e-invoices of `samples/einvoice/` (`pnpm einvoice:samples`). |
 
 ## For Claude Code (building and changing the platform)
 

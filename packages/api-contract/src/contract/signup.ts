@@ -6,7 +6,7 @@ import { procedure } from '../meta.ts';
 export const SIGNUP_STATUSES = ['started', 'paid', 'provisioned'] as const;
 
 export const signup = {
-  start: procedure({ feature: 'core', scope: 'app' })
+  start: procedure({ feature: 'core', scope: 'app', effect: 'change' })
     .input(
       z.object({
         /** The company name; it becomes the name of the workspace. */
@@ -20,7 +20,7 @@ export const signup = {
       }),
     )
     .output(z.object({ signupId: z.string(), checkoutUrl: z.string() })),
-  status: procedure({ feature: 'core', scope: 'app' })
+  status: procedure({ feature: 'core', scope: 'app', effect: 'read' })
     .input(z.object({ signupId: z.string() }))
     .output(
       z.object({

@@ -1,53 +1,122 @@
-// Email adapter: Resend over HTTP when RESEND_API_KEY is set, otherwise one JSON file per
-// message in FAKE_INBOX_DIR (default .tmp/inbox). A message sent with an idempotency key is sent
-// once per key: Resend gets the key as the header `Idempotency-Key`, the fake inbox keeps at most
-// one file per key. A message sent for a tenant adds `emails_sent` 1 to that tenant's UTC day
+// Email adapter (design part 9, 2.23 and 4.4): every send says whose mail it is. Platform mail
+// (`platform: true`: sign-in codes, staff mail, alerts) goes from EMAIL_FROM; tenant mail
+// (`tenant: {...}`: invitations, notifications, workflow emails) takes the tenant path of
+// `email/tenant-mail.ts` (its log row, sender and refusals). Both go through `emailProvider()`:
+// Resend when RESEND_API_KEY is set, otherwise one JSON file per message in FAKE_INBOX_DIR
+// (default .tmp/inbox). A message sent for a tenant adds `emails_sent` 1 to that tenant's UTC day
 // (design part 11, 2.19); that write never fails a send.
-import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { newId } from '@erp/db/id';
+import { sendTenantMail } from '../email/tenant-mail.ts';
 import { defaultUsageWriter, type UsageWriter } from '../usage.ts';
+import { type EmailAttachment, EmailProviderError, emailProvider } from './email-provider.ts';
 import { scrubError } from './scrub.ts';
 
-export interface EmailMessage {
+export type { EmailAttachment };
+
+/** What a message says and to whom. */
+export interface EmailContent {
   to: string;
   subject: string;
   html: string;
   text: string;
-  /** The tenant the message is sent for; counted as `emails_sent`, never sent to the provider. */
-  tenantId?: string;
 }
 
-export interface StoredEmail extends EmailMessage {
+/** Whose tenant mail it is, to whom it goes (a member or someone outside) and what it is about. */
+export interface TenantMail {
   id: string;
-  sentAt: string;
+  audience: 'member' | 'external';
+  kind: string;
+  ref?: { kind: string; id: string };
+  senderId?: string;
+}
+
+/**
+ * One message. It is platform mail or tenant mail, never neither and never both: TypeScript
+ * refuses a call that does not choose (`email.type-cases.ts`).
+ */
+export type EmailMessage = EmailContent & {
+  replyTo?: string;
+  attachments?: EmailAttachment[];
+  idempotencyKey?: string;
+  /** The tenant the message is counted for as `emails_sent`; never sent to the provider. */
+  tenantId?: string;
+} & ({ platform: true; tenant?: never } | { tenant: TenantMail; platform?: never });
+
+export type EmailResult =
+  /** `messageId` is null for platform mail (it has no log row). */
+  | { status: 'sent'; messageId: string | null; providerId: string | null }
+  | { status: 'held' | 'suppressed' | 'limited' | 'paused' | 'invalid'; messageId: string };
+
+/**
+ * A send that failed. `transient` (the provider was not reached, or answered 429 or 5xx) means
+ * "retry with the same idempotency key"; otherwise the provider refused the message for good.
+ */
+export class EmailSendError extends Error {
+  constructor(
+    message: string,
+    readonly transient: boolean,
+    readonly code: string,
+    options?: { cause?: unknown },
+  ) {
+    super(message, options);
+    this.name = 'EmailSendError';
+  }
 }
 
 export interface SendEmailOptions {
-  /** The same key sends the message once, also when a rerun calls again (a job's key). */
-  idempotencyKey?: string;
   /** Writes the `emails_sent` item; default `platform_api.usage_add`. */
   usage?: UsageWriter;
 }
 
-const RESEND_URL = 'https://api.resend.com/emails';
+/** A message in the fake inbox (tests only). */
+export interface StoredEmail extends EmailContent {
+  id: string;
+  sentAt: string;
+  from: string;
+  replyTo: string | null;
+  /** The attachments' file names. */
+  attachments: string[];
+  /** The tag `erp_tenant` of tenant mail; null for platform mail. */
+  tenantId: string | null;
+}
+
+const DEFAULT_FROM = 'onboarding@resend.dev';
 
 const inboxDir = (): string => process.env.FAKE_INBOX_DIR || '.tmp/inbox';
 
-/** Sends one message; the sender is `EMAIL_FROM` or a Resend test address. */
+/** Sends one message through `emailProvider()`; resolves its result or throws `EmailSendError`. */
 export async function sendEmail(
   message: EmailMessage,
   options: SendEmailOptions = {},
-): Promise<void> {
-  const sent = await deliver(message, options.idempotencyKey);
-  // A second send with a key the fake inbox already holds sent nothing and counts nothing.
-  if (sent && message.tenantId) {
+): Promise<EmailResult> {
+  // The type refuses a message that chooses neither or both; a caller that got past it (a cast,
+  // a plain JavaScript caller, a message built from request input) is refused here too, before
+  // anything is sent, so tenant mail can never go as platform mail by default.
+  const chooses = Boolean(message.tenant) !== (message.platform === true);
+  if (!chooses || (message.tenant && message.platform !== undefined)) {
+    throw new EmailSendError(
+      'email: a message must be platform mail or tenant mail',
+      false,
+      'invalid_message',
+    );
+  }
+  // Tenant mail takes the tenant path: its row, its sender, its refusals, and its meter only
+  // for a message it sent (design 2.24, 2.25, 2.29).
+  if (message.tenant) {
+    return sendTenantMail(message, options.usage ? { usage: options.usage } : {});
+  }
+  const { providerId, repeated } = await deliver(message);
+  // A repeat of a key the provider already sent sends nothing and counts nothing.
+  if (message.tenantId && !repeated) {
     await countSent(message.tenantId, options.usage ?? defaultUsageWriter);
   }
+  return { status: 'sent', messageId: null, providerId };
 }
 
 /** One `emails_sent` item for the tenant's UTC day; a failed write is logged and swallowed. */
-async function countSent(tenantId: string, write: UsageWriter): Promise<void> {
+export async function countSent(tenantId: string, write: UsageWriter): Promise<void> {
   const day = new Date().toISOString().slice(0, 10);
   try {
     await write([{ tenantId, day, metric: 'emails_sent', value: 1 }]);
@@ -56,47 +125,63 @@ async function countSent(tenantId: string, write: UsageWriter): Promise<void> {
   }
 }
 
-/** Sends the message; false when the fake inbox already holds the message of this key. */
-async function deliver(message: EmailMessage, idempotencyKey?: string): Promise<boolean> {
-  const key = process.env.RESEND_API_KEY;
-  if (key) {
-    const headers: Record<string, string> = {
-      authorization: `Bearer ${key}`,
-      'content-type': 'application/json',
-    };
-    if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
-    const response = await fetch(RESEND_URL, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        from: process.env.EMAIL_FROM || 'onboarding@resend.dev',
-        to: [message.to],
-        subject: message.subject,
-        html: message.html,
-        text: message.text,
-      }),
+/** Sends from EMAIL_FROM with no tags; the provider's id, and whether it was a repeat of the key. */
+async function deliver(
+  message: EmailMessage,
+): Promise<{ providerId: string | null; repeated: boolean }> {
+  try {
+    const { providerId, repeated } = await emailProvider().send({
+      from: process.env.EMAIL_FROM || DEFAULT_FROM,
+      to: message.to,
+      ...(message.replyTo ? { replyTo: message.replyTo } : {}),
+      subject: message.subject,
+      html: message.html,
+      text: message.text,
+      ...(message.attachments?.length ? { attachments: message.attachments } : {}),
+      headers: {},
+      idempotencyKey: message.idempotencyKey || newId(),
+      tags: {},
     });
-    if (!response.ok) throw new Error(`email: Resend answered ${response.status}`);
-    return true;
+    return { providerId, repeated: repeated === true };
+  } catch (error) {
+    throw sendError(error);
   }
-  const dir = inboxDir();
-  await mkdir(dir, { recursive: true });
-  const id = randomUUID();
-  const stored: StoredEmail = { ...message, id, sentAt: new Date().toISOString() };
-  if (idempotencyKey) {
-    // One message per key: a marker named after the key alone is created first, exclusively; a
-    // send that finds it sends nothing. The message file keeps the time-ordered name every
-    // reader of the inbox sorts by.
-    const marker = `key-${createHash('sha256').update(idempotencyKey).digest('hex')}.sent`;
-    try {
-      await writeFile(join(dir, marker), id, { encoding: 'utf8', flag: 'wx' });
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'EEXIST') return false;
-      throw error;
-    }
+}
+
+/** The provider's error as `EmailSendError`; its message names the status, never a body. */
+export function sendError(error: unknown): EmailSendError {
+  if (error instanceof EmailProviderError) {
+    const transient = error.status === 429 || error.status >= 500;
+    return new EmailSendError(error.message, transient, `provider_${error.status}`, {
+      cause: error,
+    });
   }
-  await writeFile(join(dir, `${Date.now()}-${id}.json`), JSON.stringify(stored), 'utf8');
-  return true;
+  return new EmailSendError('email: the provider was not reached', true, 'network_error', {
+    cause: error,
+  });
+}
+
+const text = (value: unknown): string | null =>
+  typeof value === 'string' && value !== '' ? value : null;
+
+/** One fake inbox file as a `StoredEmail`. */
+function stored(raw: Record<string, unknown>): StoredEmail {
+  const tags = (raw.tags && typeof raw.tags === 'object' ? raw.tags : {}) as Record<
+    string,
+    unknown
+  >;
+  return {
+    id: String(raw.id ?? ''),
+    to: String(raw.to ?? ''),
+    subject: String(raw.subject ?? ''),
+    html: String(raw.html ?? ''),
+    text: String(raw.text ?? ''),
+    sentAt: String(raw.sentAt ?? ''),
+    from: String(raw.from ?? ''),
+    replyTo: text(raw.replyTo),
+    attachments: Array.isArray(raw.attachments) ? raw.attachments.map(String) : [],
+    tenantId: text(tags.erp_tenant),
+  };
 }
 
 /** The messages written for one address, oldest first (tests only). */
@@ -111,15 +196,15 @@ export async function readFakeInbox(to: string): Promise<StoredEmail[]> {
   }
   const out: StoredEmail[] = [];
   for (const name of names) {
-    let text: string;
+    let content: string;
     try {
-      text = await readFile(join(dir, name), 'utf8');
+      content = await readFile(join(dir, name), 'utf8');
     } catch (error) {
       // Another test run's prune of old messages removed it after the listing.
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
       throw error;
     }
-    const message = JSON.parse(text) as StoredEmail;
+    const message = stored(JSON.parse(content) as Record<string, unknown>);
     if (message.to.toLowerCase() === to.toLowerCase()) out.push(message);
   }
   return out.sort((a, b) => a.sentAt.localeCompare(b.sentAt));

@@ -3,7 +3,7 @@
 // - a record deleted by a `cascade` rule, through the job `records.links.apply`, lets go of its
 //   files (they are detached and left to the sweep); a record a `clear` rule empties keeps them;
 // - `files.info` and `files.download` of a type the caller may not read at all are `NOT_FOUND`,
-//   like an unreadable record (permissions.md §5.3), not the `FORBIDDEN` of `records.get`.
+//   like an unreadable record (permissions.md §5.4), not the `FORBIDDEN` of `records.get`.
 import type { ConfigObject } from '@erp/config';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
