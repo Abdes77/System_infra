@@ -515,6 +515,27 @@ describe('a tenant with a variable role', () => {
     expect(names).toEqual(await dealNames(testApp(), ws.members.limited, ws.host, tag));
   });
 
+  it('without an injected cache every app and job of the process share one cache, which resetLoaderCaches empties', async () => {
+    resetLoaderCaches();
+    const member = ws.members.limited;
+    const first = await counted(() => dealNames(testApp(), member, ws.host, tag));
+    expect(first.result).toEqual([`${tag} in B`]);
+    expect(attributeReads(first.sent)).toBe(1);
+    // Another app of the same process, and a job reading as the member: the entry answers both.
+    const second = await counted(() => dealNames(testApp(), member, ws.host, tag));
+    expect(second.result).toEqual([`${tag} in B`]);
+    expect(attributeReads(second.sent)).toBe(0);
+    const job = await counted(() =>
+      recipientAccess(ws.db, ws.tenantId, member.userId, 'access-attributes-shared'),
+    );
+    expect(job.result).not.toBeNull();
+    expect(attributeReads(job.sent)).toBe(0);
+    resetLoaderCaches();
+    const third = await counted(() => dealNames(testApp(), member, ws.host, tag));
+    expect(third.result).toEqual([`${tag} in B`]);
+    expect(attributeReads(third.sent)).toBe(1);
+  });
+
   it('records.create fills the creator primary unit from the loaded attributes', async () => {
     const app = testApp({ attributes: clocked().cache });
     const { result, sent } = await counted(() =>
