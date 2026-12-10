@@ -12,8 +12,9 @@ import { unique } from '../request-path/support.ts';
 import { answer, crmWorkspace, type Workspace } from './support.ts';
 
 const EXTRA = 25;
+// One more than the default limit, so that a refusal above it names known roles only.
 const extraRoles: ConfigObject[] = Array.from(
-  { length: EXTRA },
+  { length: ROLES_PER_USER_DEFAULT + 1 },
   (_, n) =>
     ({
       id: newId(),
@@ -142,14 +143,64 @@ describe('members.setRoles and members.invite without a cap of 20', () => {
     await setOverride({ [ROLES_PER_USER_KEY]: EXTRA });
     const a = app();
     const guest = `${unique('all')}@example.test`;
+    const ids = extraIds.slice(0, EXTRA);
     const made = await answer<{ id: string; roleIds: string[] }>(
-      asAdmin(a).call('members.invite', { email: guest, roleIds: extraIds }),
+      asAdmin(a).call('members.invite', { email: guest, roleIds: ids }),
     );
-    expect([made.status, made.data.roleIds]).toEqual([200, extraIds]);
+    expect([made.status, made.data.roleIds]).toEqual([200, ids]);
     const listed = await answer<{ invitations: { id: string; roleIds: string[] }[] }>(
       asAdmin(a).call('members.list'),
     );
-    expect(listed.data.invitations.find((i) => i.id === made.data.id)?.roleIds).toEqual(extraIds);
+    expect(listed.data.invitations.find((i) => i.id === made.data.id)?.roleIds).toEqual(ids);
     await setOverride(null);
+  });
+
+  it('the default limit: 200 roles survive invitation and acceptance, 201 known roles are refused', async () => {
+    await setOverride(null);
+    const a = app();
+    const ids = extraIds.slice(0, ROLES_PER_USER_DEFAULT);
+    for (const [name, input] of [
+      ['members.invite', { email: `${unique('over')}@example.test`, roleIds: extraIds }],
+      ['members.setRoles', { userId: ws.mover.userId, roleIds: extraIds }],
+    ] as const) {
+      const refused = await asAdmin(a).call(name, input);
+      expect([name, refused.status]).toEqual([name, 422]);
+      // Every id is a role of the tenant: the count alone is refused.
+      expect(JSON.stringify(refused.data)).toContain('out_of_range');
+      expect(JSON.stringify(refused.data)).not.toContain('unknown_role');
+    }
+    expect(await getUserRoleIds(ws.db, ws.mover.userId)).toEqual([]);
+
+    const guest = `${unique('full')}@example.test`;
+    const made = await answer<{ id: string; roleIds: string[] }>(
+      asAdmin(a).call('members.invite', { email: guest, roleIds: ids }),
+    );
+    expect([made.status, made.data.roleIds]).toEqual([200, ids]);
+    const listed = await answer<{ invitations: { id: string; roleIds: string[] }[] }>(
+      asAdmin(a).call('members.list'),
+    );
+    expect(listed.data.invitations.find((i) => i.id === made.data.id)?.roleIds).toEqual(ids);
+    const session = await signInAs(guest, ws.host);
+    const accept = await a.fetch(
+      new Request(`https://${ws.host}/api/auth/organization/accept-invitation`, {
+        method: 'POST',
+        headers: {
+          origin: `https://${ws.host}`,
+          cookie: session.cookie,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ invitationId: made.data.id }),
+      }),
+    );
+    expect(accept.status).toBe(200);
+    expect(await getUserRoleIds(ws.db, session.userId)).toEqual(ids);
+    // The request path answers a member who holds 200 roles.
+    expect((await a.as(session, ws.host).call('me.get')).status).toBe(200);
+
+    const set = await answer<{ roleIds: string[] }>(
+      asAdmin(a).call('members.setRoles', { userId: ws.mover.userId, roleIds: ids }),
+    );
+    expect([set.status, set.data.roleIds]).toEqual([200, ids]);
+    await asAdmin(a).call('members.setRoles', { userId: ws.mover.userId, roleIds: [] });
   });
 });
