@@ -4,10 +4,22 @@
 // token comes back with the member's name; a repeated `commandId` answers the first comment and
 // writes one row; a support session writes nothing; a record the caller cannot read is NOT_FOUND;
 // a tenant without the feature answers NOT_FOUND to all four.
+import {
+  COMMENT_BODY_MAX as CONTRACT_BODY_MAX,
+  TIMELINE_LIMIT_DEFAULT as CONTRACT_LIMIT_DEFAULT,
+  TIMELINE_LIMIT_MAX as CONTRACT_LIMIT_MAX,
+  contract,
+} from '@erp/api-contract';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { beforeAll, describe, expect, it } from 'vitest';
+import type { z } from 'zod';
 import { createSupportSession } from '../../src/auth/index.ts';
+import {
+  COMMENT_BODY_MAX,
+  TIMELINE_LIMIT_DEFAULT,
+  TIMELINE_LIMIT_MAX,
+} from '../../src/comments/store.ts';
 import { clearPeopleCache } from '../../src/notifications/people.ts';
 import { testApp } from '../../src/testing.ts';
 import { type CommentWorkspace, commentWorkspace } from '../comments/support.ts';
@@ -309,6 +321,24 @@ describe('comments procedures', () => {
       cursor = res.data.nextCursor;
     }
     expect(seen).toEqual([...bodies].reverse());
+  });
+});
+
+describe('the limits of the contract and of the store', () => {
+  it('are the same numbers, and the contract refuses what the store would', () => {
+    expect([CONTRACT_BODY_MAX, CONTRACT_LIMIT_DEFAULT, CONTRACT_LIMIT_MAX]).toEqual([
+      COMMENT_BODY_MAX,
+      TIMELINE_LIMIT_DEFAULT,
+      TIMELINE_LIMIT_MAX,
+    ]);
+    const input = contract.comments.edit['~orpc'].inputSchema as z.ZodType;
+    const valid = (text: string) => input.safeParse({ id: newId(), body: text }).success;
+    // Counted in characters (code points) as the store and the column count them.
+    expect(valid('x'.repeat(COMMENT_BODY_MAX))).toBe(true);
+    expect(valid('x'.repeat(COMMENT_BODY_MAX + 1))).toBe(false);
+    expect(valid('\u{1F600}'.repeat(COMMENT_BODY_MAX))).toBe(true);
+    expect(valid('\u{1F600}'.repeat(COMMENT_BODY_MAX + 1))).toBe(false);
+    expect(valid('')).toBe(false);
   });
 });
 
