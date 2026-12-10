@@ -50,6 +50,10 @@ const ENTRY_FUNCTIONS = [
   'recordEventDone',
   'registerPreCommitCheck',
   'resolveTenant',
+  // TRST1S01 (part 38): one fixed owner-function call each on the tenant's admin pool, outside
+  // any transaction, as `purgeTenantData`; the functions check the table and the tenant.
+  'restoreStageClear',
+  'restoreStagePut',
   'setDbRole',
   'setTransactionLimitMs',
   'settleEvents',
@@ -63,6 +67,9 @@ const WRITES_INTO_TX = ['writeEvent', 'writePointer'];
 // The two whose name says "transaction" (T02AS11): the setter of the deadline of the process's
 // later transactions, which opens none, and the error of a transaction past it.
 const NAMES_THE_LIMIT = ['TransactionTimeoutError', 'setTransactionLimitMs'];
+// TRST1S01: the text of the swap's statement (part 38), which the swap runs in the transaction of
+// its commitChange; a string, no function.
+const STATEMENT_TEXT = ['RESTORE_SWAP_SQL'];
 
 describe('the write path is the only writable tenant transaction (§5.1)', () => {
   it('lists the functions of the entry point: a new one must be reviewed here', () => {
@@ -75,7 +82,8 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
 
   it('exports no function whose name suggests a transaction, or a pool or a connection, but the two that write into a given transaction and the two of the transaction limit', () => {
     const names = Object.keys(entry).filter((n) => WRITE_NAMES.test(n));
-    expect(names.sort()).toEqual([...WRITES_INTO_TX, ...NAMES_THE_LIMIT].sort());
+    expect(names.sort()).toEqual([...WRITES_INTO_TX, ...NAMES_THE_LIMIT, ...STATEMENT_TEXT].sort());
+    expect(typeof entry.RESTORE_SWAP_SQL).toBe('string');
     expect(new entry.TransactionTimeoutError(1)).toBeInstanceOf(Error);
     // The setter takes a number of milliseconds and returns nothing: no handle, no transaction.
     expect(entry.setTransactionLimitMs.length).toBe(1);
@@ -142,6 +150,8 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         'migrate.ts',
         'online.ts',
         'platform-api.ts',
+        // TRST1S01: the two owner-function calls of the restore stage on the admin pool.
+        'restore.ts',
         'role-safety.ts',
         'tenant-db.ts',
         'testing.ts',

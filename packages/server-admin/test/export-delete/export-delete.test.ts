@@ -40,6 +40,8 @@ interface Tenant {
 
 /** The derived index tables: the archive leaves them out. */
 const DERIVED = ['record_index', 'record_index_fields'];
+/** The stage of a tenant restore (part 38): the archive leaves it out too. */
+const STAGE = ['restore_stage'];
 
 const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 
@@ -350,8 +352,11 @@ describe('tenant export and deletion', () => {
     expect(manifest.tenantId).toBe(a.tenantId);
     const all = await tenantCounts(a.tenantId);
     for (const t of DERIVED) expect(all[t], t).toBeGreaterThan(0);
-    const counts = Object.fromEntries(Object.entries(all).filter(([t]) => !DERIVED.includes(t)));
-    for (const t of DERIVED) {
+    for (const t of STAGE) expect(all[t], t).toBeGreaterThan(0);
+    const counts = Object.fromEntries(
+      Object.entries(all).filter(([t]) => !DERIVED.includes(t) && !STAGE.includes(t)),
+    );
+    for (const t of [...DERIVED, ...STAGE]) {
       expect(entries.has(`tenant/${t}.jsonl`), t).toBe(false);
       expect(manifest.counts[`tenant.${t}`], t).toBeUndefined();
     }

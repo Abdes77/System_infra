@@ -112,6 +112,17 @@ async function databaseIdOf(tenantId: string, role: DbRole, env?: Env): Promise<
   return runtime.databaseId;
 }
 
+/**
+ * The admin role's pool of one tenant's database, found by the tenant's `database_id`. Internal
+ * to this package (restore.ts): the database id and URL never leave it.
+ */
+export async function tenantAdminPool(tenantId: string): Promise<Sql> {
+  if (typeof tenantId !== 'string' || !UUID.test(tenantId)) {
+    throw new TypeError('tenantAdminPool: the tenant id must be a UUID');
+  }
+  return tenantPool(await databaseIdOf(tenantId, 'admin', undefined), 'admin');
+}
+
 interface TenantContext {
   role: DbRole;
   env: Env | undefined;
