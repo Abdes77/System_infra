@@ -278,8 +278,12 @@
       "review": "none"
     },
     "T02BS22c": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-10T15:41:56Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
     }
   },
   "known": [
