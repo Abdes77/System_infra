@@ -3,9 +3,13 @@
  "project": "erp-final-TK3",
  "branch": "claude/final-build-tk3",
  "verify": "pnpm verify",
- "verify_timeout_s": 900,
+ "verify_timeout_s": 1000,
  "max_attempts": 4,
- "models": ["haiku", "sonnet", "opus", "fable"],
+ "models": [
+  "haiku",
+  "sonnet",
+  "opus"
+ ],
  "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmpKpAB8GT4oWJhxAEq",
  "requirements": {
   "QK3.1": "The cause of the K3 grouped-total miss is found by measurement: K3 on a ready index (tools/kpi/k3-ready.mjs) on 22d72d2, 8f3c6e6 and c7b9931, at least 3 runs each, same machine, same seed and volume, with and without accumulated closed test tenants; the table recorded and the miss named a regression (commit, query), environment (database state) or measurement noise (spread across runs)",
@@ -18,14 +22,14 @@
    "id": "K3",
    "name": "Speed at volume on a ready record index (list page p95, grouped total)",
    "target": "list p95 <= 300 ms and grouped total <= 1000 ms at 2,000,000 records in one tenant among 1,000 tenants, 5 official runs in a row (unchanged target)",
-   "how": "node autobuild/steps/tk3-check.mjs series TK3S03 5: k3-ready.mjs exit 0 before and after each pnpm kpi:k3 run, readings in autobuild/kpi.json, docs/KPI_LOG.md and autobuild/reports/TK3S03-k3.json; the gate checks it (proof) and takes one more official run (confirm)",
+   "how": "node autobuild/steps/tk3-check.mjs series TK3S03 5, run by the builder after pnpm test:e2e: each run waits for an idle machine and cluster, k3-ready.mjs exit 0 before and after pnpm kpi:k3, readings in autobuild/kpi.json, docs/KPI_LOG.md and autobuild/reports/TK3S03-k3.json; the gate checks it against the tool's rows and the K3 code of the tree (proof) and takes one more official run after pnpm test:e2e (confirm)",
    "step": "TK3S03"
   },
   {
    "id": "KTK3.1",
    "name": "pnpm verify and pnpm test:e2e",
    "target": "exit 0",
-   "how": "the verify command after every step; pnpm test:e2e as a check of TK3S03",
+   "how": "the verify command in the gate of every step except TK3S01 (no code change; skip_verify); pnpm test:e2e as a check of TK3S03",
    "step": "TK3S03"
   },
   {
@@ -44,8 +48,14 @@
   }
  ],
  "milestones": [
-  { "id": "M1", "title": "Cause measured, miss repaired" },
-  { "id": "M2", "title": "Proof, acceptance and documents" }
+  {
+   "id": "M1",
+   "title": "Cause measured, miss repaired"
+  },
+  {
+   "id": "M2",
+   "title": "Proof, acceptance and documents"
+  }
  ],
  "steps": [
   {
@@ -55,15 +65,29 @@
    "kind": "design",
    "model": "opus",
    "effort": "high",
-   "why": "Telling a regression from database state from noise when the target sits inside the machine's spread (T03 read 842 to 1,199 ms on unchanged code) needs a careful measurement design and judgment, so opus at high as the spec outlines; the conclusion decides TK3S02's repair and no command can judge it, so an opus review at high re-reads the numbers, and the check script pins the table's completeness, the report-only scope and the cleanup of worktrees.",
+   "why": "Telling a regression from database state from noise when the target sits inside the machine's spread (the same code read 808 to 1,573 ms) needs a careful measurement design and judgment, so opus at high as the spec outlines; the conclusion decides TK3S02's repair and no command can judge it, so an opus review at high recomputes the table and checks the verdict rule, while the check script pins the required commits and states, the prototype, the report-only scope, the restored machine and the untouched cluster configuration; verify is skipped because the step changes no code (db:setup and db:migrate are in its Done when).",
    "depends_on": [],
-   "covers": ["QK3.1", "QK3.4"],
+   "covers": [
+    "QK3.1",
+    "QK3.4"
+   ],
    "checks": [
     "node autobuild/steps/tk3-check.mjs owned TK3S01",
+    "node autobuild/steps/tk3-check.mjs guard",
     "node autobuild/steps/tk3-check.mjs bisect",
-    "node autobuild/steps/tk3-check.mjs guard"
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tk3-check.mjs cluster",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tk3-check.mjs restored",
+     "timeout_s": 300
+    }
    ],
-   "review": { "model": "opus", "effort": "high" },
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
    "protect": [
     "autobuild/steps/tk3-check.mjs",
     "autobuild/FINDINGS.md",
@@ -72,7 +96,8 @@
     "docs/BUILD_REPORT.md",
     "docs/acceptance",
     "CLAUDE.md"
-   ]
+   ],
+   "skip_verify": true
   },
   {
    "id": "TK3S02",
@@ -80,23 +105,52 @@
    "milestone": "M1",
    "kind": "optimize",
    "model": "opus",
-   "effort": "medium",
-   "why": "The cause, the leads and the allowed repairs are fixed by TK3S01's report and this brief, so opus at medium as the spec outlines; an opus review at high by an agent that did not see the work judges the repair against the prohibitions (and is the independent review if it reaches tenant isolation, sign-in or permissions), while the guard pins the data set, target, timed queries and readiness check, K1 and K2 run because the totals path reads tenant data, and one official K3 run in the gate must meet the target.",
-   "depends_on": ["TK3S01"],
-   "covers": ["QK3.2", "QK3.4"],
+   "effort": "high",
+   "why": "The likely cause is noise or database state (the same code read 808 to 1,573 ms), so the repair is open design within QK3.2's bounds, hence opus at high rather than the outline's medium; an opus review at high by an agent that did not see the work judges it against the prohibitions (and is the independent review of REQUIREMENTS section 12 if it touches how read conditions or RLS are compiled), while the gate pins the K3 definition (guard), the allowed paths (owned), the cluster configuration, 5 official runs in a row of this tree (proof), one more official run (confirm), K4 when migration code changed, and K1 and K2 because the totals path reads tenant data.",
+   "depends_on": [
+    "TK3S01"
+   ],
+   "covers": [
+    "QK3.2",
+    "QK3.4"
+   ],
    "checks": [
     "node autobuild/steps/tk3-check.mjs guard",
-    { "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tk3-check.mjs k4-if-migration", "timeout_s": 2400 },
-    { "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate", "timeout_s": 900 },
-    { "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate", "timeout_s": 900 },
-    { "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tk3-check.mjs confirm TK3S02", "timeout_s": 1800 }
+    "node autobuild/steps/tk3-check.mjs owned TK3S02",
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tk3-check.mjs cluster",
+     "timeout_s": 300
+    },
+    "node autobuild/steps/tk3-check.mjs proof TK3S02 5",
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tk3-check.mjs confirm TK3S02",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tk3-check.mjs k4-if-migration",
+     "timeout_s": 2400
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+     "timeout_s": 900
+    }
    ],
-   "review": { "model": "opus", "effort": "high" },
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
    "protect": [
     "autobuild/steps/tk3-check.mjs",
     "autobuild/reports/TK3S01.md",
     "autobuild/reports/TK3S01-k3.json",
     "tools/perf/k3-run.ts",
+    "tools/perf/test/warm.test.ts",
+    "tools/perf/test/k3-run.test.ts",
+    "tools/perf/model.ts",
     "tools/kpi/k3-ready.mjs",
     "tools/kpi/test/k3-ready.test.ts",
     "tools/kpi/lib.mjs",
@@ -136,22 +190,42 @@
    "kind": "accept",
    "model": "sonnet",
    "effort": "medium",
-   "why": "Runs fixed commands and writes their readings into named cells and sections, with no design left, so sonnet at medium as the spec outlines; no review because the checks prove each claim: the series file must match the tool's own KPI_LOG rows and this tree, the gate takes one more official K3 run, only the K3 row of other tracks' text may change, and the frozen, browser-gate, report, K1, K2 and browser-suite commands run again.",
-   "depends_on": ["TK3S02"],
-   "covers": ["QK3.3", "QK3.4"],
+   "why": "Runs fixed commands in a fixed order and writes their readings into named cells and a section, with no design left, so sonnet at medium as the spec outlines; no review because the checks prove each claim: the series file must match the tool's own KPI_LOG rows and the K3 code of this tree, the K3 row must carry the measured numbers, only the K3 row of other tracks' text may change, the cluster configuration is untouched, and the gate runs frozen, browser-gate, K1, K2, the browser suite, one more official K3 run after it, and the report check.",
+   "depends_on": [
+    "TK3S02"
+   ],
+   "covers": [
+    "QK3.3",
+    "QK3.4"
+   ],
    "checks": [
     "node autobuild/steps/tk3-check.mjs owned TK3S03",
     "node autobuild/steps/tk3-check.mjs guard",
     "node autobuild/steps/tk3-check.mjs proof TK3S03 5",
     "node autobuild/steps/tk3-check.mjs docs",
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tk3-check.mjs cluster",
+     "timeout_s": 300
+    },
     "node tools/checks/frozen.mjs --reviewed",
     "node tools/checks/e2e-gate.mjs --reviewed",
-    { "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate", "timeout_s": 900 },
-    { "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate", "timeout_s": 900 },
-    { "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tk3-check.mjs k4-if-migration", "timeout_s": 2400 },
-    { "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tk3-check.mjs confirm TK3S03", "timeout_s": 1800 },
-    "node tools/checks/report.mjs",
-    { "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e", "timeout_s": 3000 }
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e",
+     "timeout_s": 3000
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tk3-check.mjs confirm TK3S03",
+     "timeout_s": 1800
+    },
+    "node tools/checks/report.mjs"
    ],
    "review": null,
    "protect": [
