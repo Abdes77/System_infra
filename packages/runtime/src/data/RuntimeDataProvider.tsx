@@ -2,7 +2,8 @@
 // `BlockRuntimeContext` and implements `useRecords`, `useRecord`, `useTotals` and `useLabels` on
 // TanStack Query, and the record changes of `useAction` (`createRecord`, `updateRecord`,
 // `removeRecord`) with an optimistic cache update; with `people.list` in its client also the
-// people lookup (`usePeople`, `useNames`). Everything lives in memory; a `device` boot
+// people lookup (`usePeople`, `useNames`); with `comments` in its client and the feature
+// `records.comments` also a record's timeline (`timeline.ts`). Everything lives in memory; a `device` boot
 // (docs/design/part-13.md 2.11) fills the client before the first render, follows it, and is
 // handed every new `me` answer (design 2.9: the feature gone, a support session, new versions).
 
@@ -20,6 +21,10 @@ import {
   type RecordState,
   type RecordsQuery,
   type RecordsState,
+  type TimelineAccess,
+  type TimelineEntry,
+  type TimelineOptions,
+  type TimelineState,
   type TotalsQuery,
   type TotalsState,
 } from '@erp/blocks';
@@ -59,6 +64,13 @@ import {
   snapshotType,
 } from './optimistic.ts';
 import { listOptions, recordOptions, totalsOptions } from './queries.ts';
+import {
+  createTimelineAccess,
+  type TimelineData,
+  timelineLimit,
+  timelineOptions,
+  timelineState,
+} from './timeline.ts';
 
 /** The part of the tenant API the data layer calls. */
 export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me' | 'records'> & {
@@ -66,6 +78,14 @@ export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me' | 'reco
   ai?: Pick<ContractRouterClient<TenantContract>['ai'], 'ask'>;
   /** Members by name (`people.list`); a client without it offers no people lookup. */
   people?: Pick<ContractRouterClient<TenantContract>['people'], 'list'>;
+  /**
+   * A record's comments (`comments.*`); with the feature `records.comments` the runtime offers a
+   * timeline, a client without it offers none.
+   */
+  comments?: Pick<
+    ContractRouterClient<TenantContract>['comments'],
+    'list' | 'create' | 'edit' | 'remove'
+  >;
 };
 
 /** What the page runtime (S049) adds: the actions and the page scope. */
@@ -278,6 +298,35 @@ function useNamesImpl(ids: readonly string[]): Record<string, string> {
 
 const peopleLookup: PeopleLookup = { usePeople: usePeopleImpl, useNames: useNamesImpl };
 
+// ---------- timeline ----------
+
+function useTimelineImpl(
+  typeId: string,
+  recordId: string | null,
+  options?: TimelineOptions,
+): TimelineState {
+  const { api, tenantId } = useData();
+  const comments = api.comments;
+  if (!comments) throw new Error('comments is not in the client given to RuntimeDataProvider');
+  const limit = timelineLimit(options?.limit);
+  const q = useInfiniteQuery({
+    ...timelineOptions(comments, tenantId, typeId, recordId, limit),
+    enabled: recordId !== null,
+  });
+  const data = q.data as TimelineData | undefined;
+  const reading = recordId !== null;
+  const entries = useMemo<TimelineEntry[]>(
+    () => (reading ? (data?.pages.flatMap((p) => p.entries) ?? []) : []),
+    [data, reading],
+  );
+  const { status, error, hasNextPage, isFetchingNextPage, fetchNextPage, refetch } = q;
+  return timelineState(
+    { status, data, error, hasNextPage, isFetchingNextPage, fetchNextPage, refetch },
+    entries,
+    reading,
+  );
+}
+
 // ---------- changes ----------
 
 interface MutationContext {
@@ -312,6 +361,7 @@ export function endedWithoutAnswer(error: unknown): boolean {
 const writeRetry = (failureCount: number, error: unknown): boolean =>
   failureCount < MAX_WRITE_RETRIES && endedWithoutAnswer(error);
 const writeRetryDelay = (failureCount: number): number => 500 * 2 ** failureCount;
+const timelineRetry = { shouldRetry: writeRetry, delay: writeRetryDelay };
 
 /**
  * Record changes with an optimistic cache update; rolls back when the server refuses. Each user
@@ -532,6 +582,7 @@ function MeGate({
   }, [client, unauthenticated, errorStamp]);
 
   const userId = me.data?.user.id;
+  const userName = me.data?.user.name ?? '';
   const features = me.data?.features;
   const data = useMemo(
     () => (tenantId && userId ? { api, tenantId, userId } : null),
@@ -586,6 +637,23 @@ function MeGate({
   );
   // The people lookup exists when the client can call `people.list` (feature `core`).
   const hasPeopleList = api.people?.list !== undefined;
+  // The timeline exists for a tenant with `records.comments` when the client can call `comments`.
+  const comments = api.comments;
+  const hasTimeline = (features?.includes('records.comments') ?? false) && comments !== undefined;
+  const timeline = useMemo<TimelineAccess | undefined>(
+    () =>
+      hasTimeline && comments && tenantId && userId
+        ? createTimelineAccess({
+            comments,
+            client,
+            tenantId,
+            me: { id: userId, name: userName },
+            retry: timelineRetry,
+            useTimeline: useTimelineImpl,
+          })
+        : undefined,
+    [hasTimeline, comments, client, tenantId, userId, userName],
+  );
   const runtime = useMemo<BlockRuntime | null>(
     () =>
       features
@@ -593,6 +661,7 @@ function MeGate({
             features,
             ...(csv ? { csv } : {}),
             ...(hasPeopleList ? { people: peopleLookup } : {}),
+            ...(timeline ? { timeline } : {}),
             ...(hasChat
               ? {
                   useAsk() {
@@ -620,7 +689,7 @@ function MeGate({
             },
           }
         : null,
-    [features, extension, csv, hasChat, asker, hasPeopleList],
+    [features, extension, csv, hasChat, asker, hasPeopleList, timeline],
   );
 
   if (!data || !runtime) return <>{fallback}</>;
