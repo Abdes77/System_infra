@@ -206,14 +206,26 @@ const listOf = (columns: readonly string[], prefix: string): string =>
 const UPDATE_SET = RECORD_COLUMNS.filter((c) => c !== 'tenant_id' && c !== 'id')
   .map((c) => `${c} = excluded.${c}`)
   .join(', ');
+/**
+ * The ids of a JSON array parameter as one array, for `id = any(…)`: an index condition on the
+ * primary key `(tenant_id, id)`. An `in (select …)` let the planner hash the ids and scan the
+ * tenant's whole part (T02BS18a).
+ */
 const IDS_OF = (n: number): string =>
-  `(select x::uuid from jsonb_array_elements_text($${n}::jsonb) as t(x))`;
+  `array(select x::uuid from jsonb_array_elements_text($${n}::jsonb) as t(x))`;
 
 /**
  * Copies the old rows `where` selects, locked `for share`, by the version rule: a v2 row is
  * written only when it is missing or older, and then with an empty `data_long` (a row copied again
  * after a revert must not keep long text that would win the read). Each row of the batch comes
  * back with `written` and `current` (the v2 row, before this statement, was not newer).
+ *
+ * `current` reads the v2 row of each batch id by a subselect on the primary key `(tenant_id, id)`,
+ * never by a join: the planner has no statistics for the CTE `batch`, and a join let it pick a
+ * merge join that scanned and sorted the tenant's whole v2 part on every batch, so the copy grew
+ * quadratic with the tenant (T02BS18, T02BS18a). The main query of a data-modifying `with` sees
+ * the snapshot from before the insert, so the subselect sees the v2 row as it was before this
+ * statement, and no row (`coalesce(…, true)`) when it was missing.
  */
 function upsertSql(where: string, limit: string): string {
   return `with batch as (
@@ -231,20 +243,24 @@ function upsertSql(where: string, limit: string): string {
   )
   select b.id::text as id, b.type_id::text as type_id,
          exists (select from written w where w.id = b.id) as written,
-         (v.id is null or v.version <= b.version) as current
+         coalesce((select v.version <= b.version from tenant.records_v2 v
+                    where v.tenant_id = $1::uuid and v.id = b.id), true) as current
     from batch b
-    left join tenant.records_v2 v on v.tenant_id = $1::uuid and v.id = b.id
    order by b.id`;
 }
 const COPY_AFTER = upsertSql(
   `r.tenant_id = $1::uuid and r.id > coalesce($2::uuid, '${NIL}'::uuid)`,
   ` limit ${SPLIT_BATCH}`,
 );
-const COPY_IDS = upsertSql(`r.tenant_id = $1::uuid and r.id in ${IDS_OF(2)}`, '');
-/** A noted id whose old row is gone is gone in v2 too. */
+const COPY_IDS = upsertSql(`r.tenant_id = $1::uuid and r.id = any(${IDS_OF(2)})`, '');
+/**
+ * A noted id whose old row is gone is gone in v2 too. The old row is looked for by a subselect on
+ * the primary key: a `not exists` became an anti join the planner could run as a merge or hash
+ * join over the tenant's whole old table (T02BS18a).
+ */
 const DELETE_GONE = `delete from tenant.records_v2 v
-  where v.tenant_id = $1::uuid and v.id in ${IDS_OF(2)}
-    and not exists (select from tenant.records r where r.tenant_id = $1::uuid and r.id = v.id)
+  where v.tenant_id = $1::uuid and v.id = any(${IDS_OF(2)})
+    and (select true from tenant.records r where r.tenant_id = $1::uuid and r.id = v.id) is null
   returning v.id::text as id, v.type_id::text as type_id`;
 // The index rows of records, by tenant, type and record id (the primary key of both tables).
 const DELETE_INDEX = `delete from tenant.record_index_v2 i
@@ -292,10 +308,20 @@ const TAKE_ALL_NOTES = `with taken as (
     delete from tenant.records_copy_dirty d where d.tenant_id = $1::uuid returning d.id
   )
   select distinct t.id::text as id from taken t`;
-const MORE_AFTER = `select exists (
-    select from tenant.records r
+/**
+ * Whether an old row follows `after`: the first one in id order, read from the primary key (an
+ * `exists` let the planner scan the table until a row matched, past every row already copied).
+ */
+const MORE_AFTER = `select (
+    select r.id from tenant.records r
      where r.tenant_id = $1::uuid and r.id > coalesce($2::uuid, '${NIL}'::uuid)
-  ) as more`;
+     order by r.id limit 1
+  ) is not null as more`;
+/**
+ * One check batch: its last id, and the ids whose v2 row is missing or older. The v2 row of each id
+ * is read by a subselect on the primary key: a `not exists` became an anti join that the planner
+ * could run as a hash join over the tenant's whole v2 part (T02BS18a).
+ */
 const CHECK_BATCH = `with batch as (
     select r.id, r.version from tenant.records r
      where r.tenant_id = $1::uuid and r.id > coalesce($2::uuid, '${NIL}'::uuid)
@@ -303,10 +329,27 @@ const CHECK_BATCH = `with batch as (
   )
   select (select b.id::text from batch b order by b.id desc limit 1) as last,
          coalesce((select jsonb_agg(b.id::text order by b.id) from batch b
-                    where not exists (
-                      select from tenant.records_v2 v
-                       where v.tenant_id = $1::uuid and v.id = b.id and v.version >= b.version)),
+                    where not coalesce((select v.version >= b.version from tenant.records_v2 v
+                                         where v.tenant_id = $1::uuid and v.id = b.id), false)),
                   '[]'::jsonb) as failing`;
+
+/**
+ * The engine's statements, exported for the plan test (`test/records-split-plan.test.ts`), which
+ * explains them as they are on a large tenant. The engine itself uses the constants above.
+ */
+export const SPLIT_SQL = {
+  COPY_AFTER,
+  COPY_IDS,
+  DELETE_GONE,
+  DELETE_INDEX,
+  COPY_INDEX,
+  ADOPT_ROWS,
+  COUNT_NOTES,
+  TAKE_NOTES,
+  TAKE_ALL_NOTES,
+  MORE_AFTER,
+  CHECK_BATCH,
+} as const;
 
 // ---------- one transaction's work ----------
 
