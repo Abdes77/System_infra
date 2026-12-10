@@ -1973,3 +1973,40 @@ Left to the chain session: the `autobuild/FINDINGS.md` lines of these tests can 
 Merge of `main` at the track's closing (9 December 2026): the shared documents keep both sides (`docs/ARCHITECTURE.md`, `docs/BUILD_REPORT.md`, `docs/DECISIONS.md`, `autobuild/FABLE_OWED.md`: main's lines, then this track's); the security line was regenerated. `pingDb` keeps TFX1S02's reserved connection with main's order (the limit error before the cancel); the slow case of `ping.test.ts` keeps its real bounds and also waits for the cancel to be served (TK4S04); main's `ping-cancel.test.ts` got `reserve()` in its fake pool and a second case; `cron.test.ts` keeps main's "the outbox job" cases and this track's scoped walk and injected clock (`docs/DECISIONS.md`, "TFX1 merge of main"). After the merge: `pnpm verify` exit 0 (22116 tests passed, 22 skipped); `node tools/checks/frozen.mjs --reviewed`, `node tools/checks/e2e-gate.mjs --reviewed` and `node tools/checks/report.mjs` exit 0; `pnpm kpi:k1 --gate` exit 0 (0 leaks over 1012 cases); `pnpm kpi:k2 --gate` exit 0 (6627 of 6627); 20 runs in a row under load of `packages/db/test/ping.test.ts` (52 s) and `packages/server/test/background/cron.test.ts` (72 s); `pnpm test:e2e` exit 0 (184 passed, floor 184); `pnpm test:e2e e2e/blocks-actions.spec.ts --repeat-each 20` exit 0 (80 passed, `:61` 20 of 20), so main's TK4 fix covers `e2e/blocks-actions.spec.ts:61`.
 
 Closing, org.ts closure repair (9 December 2026): the chain session asked for T15V's repair (d636cf7e) instead of TFX1S03's variant; it was not taken, because TFX1S03's loop-count case of `units.test.ts` failed with T15V's `closureMove`: T15V's delete reads each closure set once, but its insert (the unchanged plain join of two closure scans) rescanned the inner closure index scan once per ancestor row of the new parent (4 loops for a level-4 target). TFX1S03's code and test are kept unchanged (`docs/DECISIONS.md`, "TFX1 (closing)"). Readings with TFX1S03's code: `tfx1-proof.mjs units-full` exit 0 (2984 ms in a full `pnpm test`); 20 runs in a row under load of `units.test.ts` exit 0 (130 s); `pnpm verify` exit 0 (22116 passed, 22 skipped); `pnpm kpi:k1 --gate` exit 0 (0 leaks over 1012 cases); `pnpm kpi:k2 --gate` exit 0 (6627 of 6627).
+
+## Final build, track T07C
+
+Track T07C added comments on records and the timeline behind the feature key `records.comments`, which is off and in no plan: two tenant tables (migrations `0720` and `0721`), the comment store with mentions and one level of replies, timeline entries (`defineActivityKind`, `logActivity`), the procedures `comments.list`, `create`, `edit` and `remove`, the job `comments.notify` with three notification kinds (`comment.mention`, `comment.reply`, `comment.on_owned`), `useTimeline` and the merge function `mergeTimeline`, and the permission and isolation proofs. Under owner rule 16 (no new UI until the owner's mockups) the block `timeline`, its composer and their browser suites are not built; they are listed in `autobuild/UI_DEFERRED.md`, and comments are reachable over the API only. The architecture is in `docs/ARCHITECTURE.md` section 25.
+
+Requirements of `autobuild/specs/T07C/SPEC.md`:
+
+| Requirement | Step | Result |
+| --- | --- | --- |
+| Q7.41 | T07CS01 | met |
+| Q7.42 | T07CS02b | met |
+| Q7.43 | T07CS02a | met (T07CS06 tightened `data` to whole numbers) |
+| Q7.44 | T07CS03 | met |
+| Q7.45 | T07CS02b | met |
+| Q7.46 | T07CS04 | met |
+| Q7.47 | T07CS05 | met |
+| Q7.48 | T07CS05 | met for the merge rule; the block is deferred (owner rule 16) |
+| Q7.49 | none | deferred (owner rule 16, no new UI), see autobuild/UI_DEFERRED.md |
+| Q7.50 | none | deferred (owner rule 16, no new UI), see autobuild/UI_DEFERRED.md |
+| Q7.51 | T07CS06 | met |
+
+Measures (readings of `autobuild/reports/T07CS07.md`, taken on a shared machine; the plan commit is `219c9af01e13874f7d0fcf4a29813e5528be588d`):
+
+| Measure | Target | Before (plan commit) | After (track) | Verdict |
+| --- | --- | --- | --- | --- |
+| K1 tenant isolation | 0 leaks over >= 40 cases | not recorded | 0 leaks, 1135 cases; tables 41 of 41, procedures 92 of 92, jobs 16 of 16 | pass |
+| K2 permission matrix | 100 % of >= 500 cases | not recorded | 100 %, 8258 of 8258 | pass |
+| K3 list and total speed | list p95 <= 300 ms, grouped total <= 1000 ms | list p95 37.1 ms, grouped 951.6 ms | list p95 46.2 ms, grouped 956.4 ms | not worse against the targets |
+| K4 migration under load | 0 failed of >= 5000; 0 jobs lost | not applicable | 0 failed of 5110 requests, 1534 events, 0 jobs lost, 0 run twice, `0720` and `0721` applied | pass (first run) |
+| K5 signup and provisioning | signup <= 60 s, provisioning <= 5 s | signup 3.8 s, provisioning 0.69 s | signup 5.01 s, provisioning 0.82 s | within targets, slightly slower (shared machine) |
+| K6 navigation and shell size | navigation p95 <= 150 ms, shell <= 350 kB gzip | 45.4 ms, 294.82 kB | 50 ms, 296.12 kB (+1.30 kB, limit 2 kB) | not worse |
+| K7 template fixtures | 100 % of fixtures | 68 of 68 | 68 of 68 | not worse |
+| KC1 `comments.list` | p95 <= 50 ms over 5,000 comments | not applicable | p95 39.1 ms | met |
+
+Other readings: `pnpm test:e2e` 184 passed, 0 failed, 0 flaky; `pnpm test:a11y` 29 passed; no frozen file changed (`frozen ok: 52 frozen files match the manifest`).
+
+Not met or not verified: the block `timeline`, the composer and the browser proof (Q7.48 block part, Q7.49, Q7.50) are deferred by owner rule 16; the block also needs T03's deferred `useRecordHistory`. Fable reviews wait for the owner (`docs/DECISIONS.md`, T07C plan lines). No real notification delivery to a person was seen in a browser, because no inbox screen exists.

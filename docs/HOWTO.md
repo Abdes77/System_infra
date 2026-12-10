@@ -647,3 +647,19 @@ and so on.
 4. Set a `dedupeKey` when the same event can be reported twice (a repeated key creates nothing).
    Keep the data to identifiers: a notification stores no title or label.
 5. Run `pnpm test packages/server/test/notifications` and `pnpm verify`.
+
+## How to write an entry into the timeline
+
+1. Define the kind with `defineActivityKind({ key, feature, textKey })` in
+   `packages/server/src/activity/log.ts`'s way: a key in lower case (digits, `.`, `_`; at most 60
+   characters), the feature key a tenant needs to see the entry (a new key starts off, see "Add a
+   feature key"), and the catalog key of its text.
+2. Add the text to `packages/server/src/activity/locales/en.json` under `textKey`. A `{name}` in
+   it is filled from a member of `data`.
+3. Call `logActivity(tx, ...)` inside the caller's own `commitChange`, with the type id, record id,
+   kind, actor and `data`. `data` may hold identifiers (uuids), whole numbers from 0 (counts) and
+   booleans, at most 2,000 bytes; never a field value or text a person wrote.
+4. The entry appears in `comments.list` as `k: 'event'` for everyone who may read the record and
+   whose tenant has the kind's feature (and `records.comments`). Field changes are not logged this
+   way: they stay in `records.history`.
+5. Run `pnpm test packages/server/test/comments` and `pnpm verify`.
