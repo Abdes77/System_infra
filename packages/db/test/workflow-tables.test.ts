@@ -40,6 +40,25 @@ async function tryInsert(c: SqlRunner, table: string, row: JsonObject): Promise<
   }
 }
 
+/** Like `tryInsert`, but a refusal answers its SQLSTATE and the name of the refusing constraint. */
+async function refusedBy(c: SqlRunner, table: string, row: JsonObject): Promise<string> {
+  const { text, params } = insertSql(table, row);
+  await c.query('savepoint attempt');
+  try {
+    await c.query(text, params);
+    await c.query('release savepoint attempt');
+    return 'accepted';
+  } catch (e) {
+    await c.query('rollback to savepoint attempt');
+    // postgres.js names the constraint `constraint_name`.
+    const { code, constraint_name } = e as {
+      code?: unknown;
+      constraint_name?: unknown;
+    };
+    return `${String(code ?? e)} ${String(constraint_name)}`;
+  }
+}
+
 const rowOf = (table: Table, tenantId: string, change: JsonObject = {}): JsonObject => {
   const factory = tenantRows[table];
   if (!factory) throw new Error(`no row factory for ${table}`);
@@ -49,40 +68,120 @@ const rowOf = (table: Table, tenantId: string, change: JsonObject = {}): JsonObj
 // jsonb prints `{"v": "…"}`: nine bytes around the value.
 const json = (bytes: number): JsonObject => ({ v: 'x'.repeat(bytes - 9) });
 
-const refusals: [Table, string, JsonObject][] = [
-  ['workflow_definitions', 'a body of 262145 bytes', { body: json(262145) }],
-  ['workflow_runs', 'an unknown trigger_kind', { trigger_kind: 'email' }],
-  ['workflow_runs', 'a trigger_key of 201 characters', { trigger_key: 'k'.repeat(201) }],
-  ['workflow_runs', 'an unknown event', { event: 'moved' }],
-  ['workflow_runs', 'an unknown principal_kind', { principal_kind: 'group' }],
+// Each case names the check that must refuse it, so a check missing from the SQL fails its case
+// even when another check happens to refuse the same value.
+const refusals: [Table, string, JsonObject, string][] = [
+  [
+    'workflow_definitions',
+    'a body of 262145 bytes',
+    { body: json(262145) },
+    'workflow_definitions_body_size',
+  ],
+  [
+    'workflow_runs',
+    'an unknown trigger_kind',
+    { trigger_kind: 'email' },
+    'workflow_runs_trigger_kind_check',
+  ],
+  [
+    'workflow_runs',
+    'a trigger_key of 201 characters',
+    { trigger_key: 'k'.repeat(201) },
+    'workflow_runs_trigger_key_length',
+  ],
+  ['workflow_runs', 'an unknown event', { event: 'moved' }, 'workflow_runs_event_check'],
+  [
+    'workflow_runs',
+    'an unknown principal_kind',
+    { principal_kind: 'group' },
+    // An unknown kind fails the principal check too; the catalog test below proves both exist.
+    'workflow_runs_principal_kind_check|workflow_runs_principal_check',
+  ],
   [
     'workflow_runs',
     "a 'user' principal without principal_user_id",
     { principal_user_id: null, principal_role_id: newId() },
+    'workflow_runs_principal_check',
   ],
   [
     'workflow_runs',
     "a 'role' principal without principal_role_id",
     { principal_kind: 'role', principal_user_id: newId() },
+    'workflow_runs_principal_check',
   ],
-  ['workflow_runs', 'both principal ids set', { principal_role_id: newId() }],
-  ['workflow_runs', 'depth 0', { depth: 0 }],
-  ['workflow_runs', 'depth 6', { depth: 6 }],
-  ['workflow_runs', 'an unknown status', { status: 'queued' }],
-  ['workflow_runs', 'vars of 32769 bytes', { vars: json(32769) }],
-  ['workflow_runs', 'an input of 65537 bytes', { input: json(65537) }],
-  ['workflow_runs', 'steps_done 201', { steps_done: 201 }],
-  ['workflow_step_runs', 'an unknown status', { status: 'paused' }],
-  ['workflow_step_runs', 'an unknown email_state', { email_state: 'bounced' }],
-  ['workflow_step_runs', 'an output of 16385 bytes', { output: json(16385) }],
-  ['workflow_step_runs', 'an error_detail of 501 characters', { error_detail: 'e'.repeat(501) }],
-  ['workflow_approvals', 'a title that is an array', { title: ['Approve'] }],
-  ['workflow_approvals', 'a title that is a string', { title: 'Approve' }],
-  ['workflow_approvals', 'an unknown mode', { mode: 'majority' }],
-  ['workflow_approvals', 'an unknown state', { state: 'expired' }],
-  ['workflow_approval_assignees', 'an unknown added_by', { added_by: 'user' }],
-  ['workflow_approval_assignees', 'an unknown decision', { decision: 'abstain' }],
-  ['workflow_approval_assignees', 'a comment of 1001 characters', { comment: 'c'.repeat(1001) }],
+  [
+    'workflow_runs',
+    'both principal ids set',
+    { principal_role_id: newId() },
+    'workflow_runs_principal_check',
+  ],
+  ['workflow_runs', 'depth 0', { depth: 0 }, 'workflow_runs_depth_check'],
+  ['workflow_runs', 'depth 6', { depth: 6 }, 'workflow_runs_depth_check'],
+  ['workflow_runs', 'an unknown status', { status: 'queued' }, 'workflow_runs_status_check'],
+  ['workflow_runs', 'vars of 32769 bytes', { vars: json(32769) }, 'workflow_runs_vars_size'],
+  ['workflow_runs', 'an input of 65537 bytes', { input: json(65537) }, 'workflow_runs_input_size'],
+  ['workflow_runs', 'steps_done 201', { steps_done: 201 }, 'workflow_runs_steps_done_check'],
+  [
+    'workflow_step_runs',
+    'an unknown status',
+    { status: 'paused' },
+    'workflow_step_runs_status_check',
+  ],
+  [
+    'workflow_step_runs',
+    'an unknown email_state',
+    { email_state: 'bounced' },
+    'workflow_step_runs_email_state_check',
+  ],
+  [
+    'workflow_step_runs',
+    'an output of 16385 bytes',
+    { output: json(16385) },
+    'workflow_step_runs_output_size',
+  ],
+  [
+    'workflow_step_runs',
+    'an error_detail of 501 characters',
+    { error_detail: 'e'.repeat(501) },
+    'workflow_step_runs_error_detail_length',
+  ],
+  [
+    'workflow_approvals',
+    'a title that is an array',
+    { title: ['Approve'] },
+    'workflow_approvals_title_object',
+  ],
+  [
+    'workflow_approvals',
+    'a title that is a string',
+    { title: 'Approve' },
+    'workflow_approvals_title_object',
+  ],
+  ['workflow_approvals', 'an unknown mode', { mode: 'majority' }, 'workflow_approvals_mode_check'],
+  [
+    'workflow_approvals',
+    'an unknown state',
+    { state: 'expired' },
+    'workflow_approvals_state_check',
+  ],
+  [
+    'workflow_approval_assignees',
+    'an unknown added_by',
+    { added_by: 'user' },
+    'workflow_approval_assignees_added_by_check',
+  ],
+  [
+    'workflow_approval_assignees',
+    'an unknown decision',
+    { decision: 'abstain' },
+    'workflow_approval_assignees_decision_check',
+  ],
+  [
+    'workflow_approval_assignees',
+    'a comment of 1001 characters',
+    { comment: 'c'.repeat(1001) },
+    'workflow_approval_assignees_comment_length',
+  ],
 ];
 
 describe('checks of the workflow tables', () => {
@@ -117,7 +216,14 @@ describe('checks of the workflow tables', () => {
         run: { depth: 1, vars: {}, steps_done: 0, input: null },
         step: { email_state: 'none', output: {} },
         approval: { state: 'open', has_created: true },
-        usage: { runs: 0, steps: 0, calls: 0, emails: 0, skipped_limit: 0, skipped_chain: 0 },
+        usage: {
+          runs: 0,
+          steps: 0,
+          calls: 0,
+          emails: 0,
+          skipped_limit: 0,
+          skipped_chain: 0,
+        },
       });
     }
   });
@@ -155,7 +261,11 @@ describe('checks of the workflow tables', () => {
         ['workflow_approvals', { mode: 'all', state: 'cancelled' }],
         [
           'workflow_approval_assignees',
-          { added_by: 'escalation', decision: 'reject', comment: 'é'.repeat(1000) },
+          {
+            added_by: 'escalation',
+            decision: 'reject',
+            comment: 'é'.repeat(1000),
+          },
         ],
       ];
       const codes = await inTenant('client', target, tenant, async (c) => {
@@ -168,13 +278,39 @@ describe('checks of the workflow tables', () => {
     }
   });
 
-  it.each(refusals)('%s refuses %s', async (table, _what, change) => {
+  it.each(refusals)('%s refuses %s', async (table, _what, change, constraint) => {
     const tenant = newTenantId();
     for (const { id, target } of tenantDatabases()) {
-      const code = await inTenant('client', target, tenant, (c) =>
-        tryInsert(c, table, rowOf(table, tenant, change)),
+      const refusal = await inTenant('client', target, tenant, (c) =>
+        refusedBy(c, table, rowOf(table, tenant, change)),
       );
-      expect(code, id).toBe(CHECK);
+      expect(
+        constraint.split('|').map((name) => `${CHECK} ${name}`),
+        id,
+      ).toContain(refusal);
+    }
+  });
+});
+
+describe('catalog of the workflow tables', () => {
+  it('has every check constraint of design 3.2, and no other', async () => {
+    const expected = [
+      ...new Set(refusals.flatMap(([, , , constraint]) => constraint.split('|'))),
+    ].sort();
+    for (const { id, target } of tenantDatabases()) {
+      const names = await inTenant('client', target, null, async (c) => {
+        const rows = await c.query<{ name: string }>(
+          `select con.conname as name
+             from pg_constraint con
+             join pg_class rel on rel.oid = con.conrelid
+             join pg_namespace ns on ns.oid = rel.relnamespace
+            where ns.nspname = 'tenant' and con.contype = 'c' and rel.relname = any($1::text[])
+            order by 1`,
+          [[...TABLES]],
+        );
+        return rows.map((r) => r.name);
+      });
+      expect(names, id).toEqual(expected);
     }
   });
 });
