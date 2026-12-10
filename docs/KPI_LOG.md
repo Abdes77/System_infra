@@ -606,3 +606,24 @@ fails unless this table has a row for that KPI.
 | 2026-12-10 | T02B-merge | K3 | list p95 56.9 ms; total 646.6 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-10 | TFX2S07a | K3 | list p95 57 ms; total 1573.2 ms | target missed; with the read condition; 2000000 records, page 50 |
 | 2026-12-10 | TFX2merge | K3 | list p95 50.9 ms; total 1402.4 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | T07CS06 | K4 | 0 failed of 5107; old session worked; jobs 1532 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 23 ms, p95 327 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-10 | T07CS06 | K4 | 0 failed of 5101; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 18 ms, p95 340 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-10 | T07CS06 | K4 | 0 failed of 5107; old session worked; jobs 1532 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 12 ms, p95 38 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-10 | T07CS06 | K4 | 0 failed of 5108; old session worked; jobs 1533 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 30 ms, p95 935 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-10 | T07CS07 | K4 | 0 failed of 5110; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 56 ms, p95 1529 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-10 | T07CS07 | K3 | list p95 46.2 ms; total 956.4 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | S066 | K5 | signup 5.01 s; provisioning 0.82 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-10 | S081 | K6 | navigation p95 50 ms; shell 296.12 kB gzip | target met; visited p95 47.2 ms, hovered p95 50 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | T07CS07 | KC1 | p95 39.1 ms over 5,000 comments | target met (at most 50 ms); T07C comments.list |
+| 2026-12-10 | T07CS07 | K4 | 0 failed of 5113; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 83 ms, p95 2558 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-10 | T07CS07 | K3 | list p95 46.8 ms; total 982.5 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | S066 | K5 | signup 5.07 s; provisioning 0.89 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-10 | S081 | K6 | navigation p95 76.8 ms; shell 296.12 kB gzip | target met; visited p95 56.4 ms, hovered p95 76.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | S083 | K4 | 0 failed of 5113; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 24 ms, p95 391 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-10 | S083 | K4 | 0 failed of 5112; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 25 ms, p95 376 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-10 | manual | KS2 | split of 2000000 records in 3.5 min; longest lock 9 ms | target met; 1001 tenants moved |
+| 2026-12-10 | manual | K3 | list p95 39.1 ms; total 595.7 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | S066 | K5 | signup 3.9 s; provisioning 0.76 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-10 | S081 | K6 | navigation p95 52.2 ms; shell 296.14 kB gzip | target met; visited p95 52.2 ms, hovered p95 42.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | S081 | K6 | navigation p95 58.1 ms; shell 296.14 kB gzip | target met; visited p95 58.1 ms, hovered p95 40 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | T07Cmerge | KC1 | p95 37.0 ms over 5,000 comments | target met (at most 50 ms); T07C comments.list, after merging main (T02B, TFX2) |

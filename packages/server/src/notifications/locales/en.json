@@ -3,6 +3,15 @@
   "system.test.title.noRecord": "This is a test notification",
   "system.test.body": "Notifications reach you in the inbox, by email and on your devices, as you chose in your settings.",
   "system.test.label": "Test notification",
+  "comment.mention.title": "{actor} mentioned you on {record}",
+  "comment.mention.title.noRecord": "{actor} mentioned you in a comment",
+  "comment.mention.label": "Mentions in comments",
+  "comment.reply.title": "{actor} replied to your comment on {record}",
+  "comment.reply.title.noRecord": "{actor} replied to your comment",
+  "comment.reply.label": "Replies to my comments",
+  "comment.on_owned.title": "{actor} commented on {record}",
+  "comment.on_owned.title.noRecord": "{actor} commented on a record you own",
+  "comment.on_owned.label": "Comments on records I own",
   "unknown.title": "You have a notification",
   "actor.unknown": "Someone"
 }

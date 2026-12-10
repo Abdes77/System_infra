@@ -686,3 +686,20 @@ through the record store, never by naming a record table. A new record index mus
 ## Check that K3's record index is ready
 
 Run `node tools/kpi/k3-ready.mjs` before and after `pnpm kpi:k3` (exit 0 ready, 1 not ready, 2 cannot check; without 0 the reading is "not measured"), never `psql` in `su -c` inside `$( )` (track TFX2).
+
+## How to write an entry into the timeline
+
+1. Define the kind with `defineActivityKind({ key, feature, textKey })` in
+   `packages/server/src/activity/log.ts`'s way: a key in lower case (digits, `.`, `_`; at most 60
+   characters), the feature key a tenant needs to see the entry (a new key starts off, see "Add a
+   feature key"), and the catalog key of its text.
+2. Add the text to `packages/server/src/activity/locales/en.json` under `textKey`. `{actor}` in
+   it is filled with the actor's name and a `{name}` with the numeric member `name` of `data`
+   (a count); any other placeholder stays as written.
+3. Call `logActivity(tx, ...)` inside the caller's own `commitChange`, with the type id, record id,
+   kind, actor and `data`. `data` may hold identifiers (uuids), whole numbers from 0 (counts) and
+   booleans, at most 2,000 bytes; never a field value or text a person wrote.
+4. The entry appears in `comments.list` as `k: 'event'` for everyone who may read the record and
+   whose tenant has the kind's feature (and `records.comments`). Field changes are not logged this
+   way: they stay in `records.history`.
+5. Run `pnpm test packages/server/test/comments` and `pnpm verify`.

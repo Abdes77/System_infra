@@ -161,3 +161,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-10T16:23Z TFX2 merged 22d72d2 (PR 36); TK3 approved (P1)
 - 2026-12-10T16:27Z TDEP added (P1, from the test deployment): next free place
 - 2026-12-10T19:48Z T02B merged a10c716 (PR 37); its 7 Fable-owed lines added to FABLE_OWED.md
+- 2026-12-10T21:46Z T07C merged 7159fa5 (PR 38)
