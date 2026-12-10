@@ -21,9 +21,11 @@ import {
   type ValidationIssue,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { enqueueJob } from '@erp/jobs';
 import { NotFoundError, type RecordStore } from '@erp/records';
 import { type ActivityKind, activityKinds } from '../activity/log.ts';
 import { activityText } from '../activity/text.ts';
+import { COMMENTS_NOTIFY_JOB } from './jobs.ts';
 import { MENTION_MAX, parseMentions } from './mentions.ts';
 
 /** Who reads or writes comments, and through what. */
@@ -549,6 +551,10 @@ export async function createComment(
         ],
       );
       if (!row) throw new Error('createComment: the insert returned no row');
+      // The people the comment concerns are told by `comments.notify`, queued here so the job
+      // exists exactly when the comment does. Its payload key is `id`, not `commentId`: the
+      // comment's own events are the outbox rows that carry `commentId` (docs/DECISIONS.md).
+      await enqueueJob(tx, COMMENTS_NOTIFY_JOB, { id });
       if (commandId !== undefined) {
         await completeCommand(tx, commandId, { typeId, id, version: 1 });
       }

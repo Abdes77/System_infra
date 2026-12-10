@@ -6,16 +6,24 @@
 // of the same record of the same tenant (case 3); a deleted comment gives no body (case 5); a
 // member with grant `customize` removes anyone's comment, and the audit row names the remover and
 // holds no body (case 7). Each case has a control showing the same call works where it belongs,
-// and B is unchanged after each. Cases 4 and 6 (the notification job) belong to T07CS04.
+// and B is unchanged after each. T07CS04 adds the cases of the job `comments.notify`: a mention
+// tells nobody who may not read the record (a member of B, a removed member of A, a member whose
+// role reads nothing or whose read condition leaves the record out), while a member who reads it
+// is told (case 4); the job run in A with B's comment id reads and writes nothing (case 6).
 import './faults.ts';
 import { applyDraftOps, getDraft, listVersions, publish } from '@erp/config/server';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { enqueueJob } from '@erp/jobs';
+import { closeJobsHarness, type RanJob, runJobsUntilIdle } from '@erp/jobs/testing';
 import { setUserRoles } from '@erp/permissions/server';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { COMMENTS_NOTIFY_JOB } from '../../src/comments/jobs.ts';
+import { registerServerJobs } from '../../src/index.ts';
 import { clearPeopleCache } from '../../src/notifications/people.ts';
+import { recipientAccess } from '../../src/notifications/recipient.ts';
 import { signInAs, type TestSession, testApp } from '../../src/testing.ts';
-import { rowsOf } from '../notifications/support.ts';
+import { inChange, rowsOf } from '../notifications/support.ts';
 import { type Answer, callAs, sentIds } from './api.ts';
 import { changed, createWorld, fingerprint, leaksOf, type World } from './world.ts';
 
@@ -459,4 +467,166 @@ describe('comments across tenants and users', () => {
     });
     await expectBUnchanged();
   });
+});
+
+// ---------- T07CS04: the job `comments.notify` ----------
+
+interface NotificationRow {
+  user_id: string;
+  kind: string;
+  subject: unknown;
+}
+
+/** The notifications of a tenant about comment `commentId`, read as the table owner. */
+const notificationsAbout = (tenantId: string, commentId: string) =>
+  rowsOf<NotificationRow>(
+    tenantId,
+    `select user_id::text as user_id, kind, subject from tenant.notifications
+      where subject->>'commentId' = $1 or dedupe_key = $2 order by user_id`,
+    [commentId, `comment:${commentId}`],
+  );
+/** All notifications of a tenant, read as the table owner. */
+const allNotifications = (tenantId: string) =>
+  rowsOf<Record<string, unknown>>(
+    tenantId,
+    `select id::text as id, user_id::text as user_id, kind, type_id::text as type_id,
+            record_id::text as record_id, subject, text, dedupe_key
+       from tenant.notifications order by id`,
+  );
+
+/** Runs A's jobs; every run is A's and every run of `comments.notify` ends `done`. */
+async function runJobsOfA(): Promise<RanJob[]> {
+  const ran = await runJobsUntilIdle({ tenantIds: [w.a.ids.tenantId] });
+  expect(
+    ran.filter((r) => r.tenantId !== w.a.ids.tenantId).map((r) => `${r.job} ${r.tenantId}`),
+  ).toEqual([]);
+  const notified = ran.filter((r) => r.job === COMMENTS_NOTIFY_JOB).map((r) => r.outcome);
+  expect(notified.filter((o) => o !== 'done')).toEqual([]);
+  return ran;
+}
+
+describe('the notifications of comments across tenants and users', () => {
+  beforeAll(async () => {
+    registerServerJobs();
+    // The jobs queued so far (the world's and the cases' comments) run before the cases count.
+    await runJobsOfA();
+  }, 120_000);
+
+  afterAll(async () => {
+    await closeJobsHarness();
+    await withConn('dispatch', 'tenant', async (c) => {
+      await c.query('delete from jobs.failures where tenant_id = $1::uuid', [w.a.ids.tenantId]);
+      await c.query('delete from jobs.due where tenant_id = $1::uuid', [w.a.ids.tenantId]);
+    });
+  }, 30_000);
+
+  it('T07C attack 4: a mention of a member of B, a removed member of A, a member whose role reads nothing or whose read condition leaves the record out: no notification; a member who reads the record is told', async () => {
+    const bBefore = await allNotifications(w.b.ids.tenantId);
+    // The spare member (own records only) owns a record of their own; A's owner comments on it.
+    const created = await callAs(app, asOwnOnly(), 'records.create', {
+      typeId: w.a.ids.sharedTypeId,
+      values: { [w.a.ids.nameFieldId]: `${w.a.sentinel} spare's record` },
+    });
+    expect(created.status, JSON.stringify(created.data)).toBe(200);
+    const sparesRecord = (created.data as { id: string }).id;
+    // On A's record (owned by A's owner), the spare member is outside their read condition and
+    // the dual member's role in A reads nothing; the reader reads it (the control).
+    const outside = await post(asA(), {
+      recordId: w.a.ids.recordId,
+      body: `${w.a.sentinel} outside @[${w.a.ids.spareId}] @[${w.dual.userId}] @[${w.a.ids.memberId}]`,
+    });
+    expect(outside.mentions.map((m) => m.id)).toEqual([
+      w.a.ids.spareId,
+      w.dual.userId,
+      w.a.ids.memberId,
+    ]);
+    await runJobsOfA();
+    expect(await notificationsAbout(w.a.ids.tenantId, outside.id)).toEqual([
+      { user_id: w.a.ids.memberId, kind: 'comment.mention', subject: { commentId: outside.id } },
+    ]);
+
+    // On the spare member's own record: a mention of B's member (stays text), of the spare member
+    // (who owns the record and could read it, but is removed before the job runs), of the dual
+    // member, and of the reader.
+    const removed = await post(asA(), {
+      recordId: sparesRecord,
+      body: `${w.a.sentinel} @[${w.b.ids.memberId}] @[${w.a.ids.spareId}] @[${w.dual.userId}] @[${w.a.ids.memberId}]`,
+    });
+    expect(removed.mentions.map((m) => m.id)).toEqual([
+      w.a.ids.spareId,
+      w.dual.userId,
+      w.a.ids.memberId,
+    ]);
+    await withConn('migrator', 'platform', (c) =>
+      c.query('delete from auth.member where organization_id = $1::uuid and user_id = $2::uuid', [
+        w.a.ids.tenantId,
+        w.a.ids.spareId,
+      ]),
+    );
+    clearPeopleCache();
+    expect(
+      await recipientAccess(w.a.db, w.a.ids.tenantId, w.a.ids.spareId, 'k1-comments'),
+    ).toBeNull();
+    expect(
+      await recipientAccess(w.a.db, w.a.ids.tenantId, w.b.ids.memberId, 'k1-comments'),
+    ).toBeNull();
+    await runJobsOfA();
+    // Neither as mentioned nor as the record's owner: only the reader is told.
+    expect(await notificationsAbout(w.a.ids.tenantId, removed.id)).toEqual([
+      { user_id: w.a.ids.memberId, kind: 'comment.mention', subject: { commentId: removed.id } },
+    ]);
+    for (const userId of [w.a.ids.spareId, w.dual.userId, w.b.ids.memberId]) {
+      const theirs = await rowsOf<{ subject: unknown }>(
+        w.a.ids.tenantId,
+        `select subject from tenant.notifications
+          where user_id = $1::uuid and subject->>'commentId' in ($2, $3)`,
+        [userId, outside.id, removed.id],
+      );
+      expect(theirs, userId).toEqual([]);
+    }
+    // Nothing reached B: no notification of B's member, and B's rows unchanged.
+    expect(await notificationsAbout(w.b.ids.tenantId, removed.id)).toEqual([]);
+    expect(await allNotifications(w.b.ids.tenantId)).toEqual(bBefore);
+    expect(JSON.stringify(await allNotifications(w.a.ids.tenantId))).not.toContain(
+      `${w.a.sentinel} @[`,
+    );
+    await expectBUnchanged();
+  }, 120_000);
+
+  it("T07C attack 6: tenant job comments.notify run for A with B's comment id: nothing of B read into a notification, B's rows unchanged, no notification created in A or B", async () => {
+    await runJobsOfA();
+    const aBefore = await allNotifications(w.a.ids.tenantId);
+    const bBefore = await allNotifications(w.b.ids.tenantId);
+    // B's comment mentions B's member; its id, in A's job, finds nothing.
+    await inChange(w.a.ids.tenantId, async (tx) => {
+      await enqueueJob(tx, COMMENTS_NOTIFY_JOB, { id: w.b.ids.commentId });
+      await enqueueJob(tx, COMMENTS_NOTIFY_JOB, { id: w.b.ids.commentId.toUpperCase() });
+    });
+    const ran = await runJobsOfA();
+    expect(ran.filter((r) => r.job === COMMENTS_NOTIFY_JOB).map((r) => r.outcome)).toEqual([
+      'done',
+      'done',
+    ]);
+    const aAfter = await allNotifications(w.a.ids.tenantId);
+    expect(aAfter, 'no notification created in A').toEqual(aBefore);
+    expect(await allNotifications(w.b.ids.tenantId), 'no notification created in B').toEqual(
+      bBefore,
+    );
+    expect(leaksOf(aAfter, w.b)).toEqual([]);
+    expect(await notificationsAbout(w.a.ids.tenantId, w.b.ids.commentId)).toEqual([]);
+    expect(await notificationsAbout(w.b.ids.tenantId, w.b.ids.commentId)).toEqual([]);
+    await expectBUnchanged();
+
+    // Control: a comment of A mentioning the reader, run the same way, tells the reader.
+    const control = await post(asA(), {
+      recordId: w.a.ids.recordId,
+      body: `a word for @[${w.a.ids.memberId}]`,
+    });
+    await runJobsOfA();
+    expect(await notificationsAbout(w.a.ids.tenantId, control.id)).toEqual([
+      { user_id: w.a.ids.memberId, kind: 'comment.mention', subject: { commentId: control.id } },
+    ]);
+    expect((await allNotifications(w.a.ids.tenantId)).length).toBe(aBefore.length + 1);
+    await expectBUnchanged();
+  }, 120_000);
 });
