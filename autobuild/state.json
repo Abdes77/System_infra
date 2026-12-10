@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-10T07:06:29Z",
+  "runner": "016VpDmnwxEYtiH2pnaigyjM",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "T10AS01",
+    "T10AS02",
+    "T10AS03",
+    "T10AS04",
+    "T10AS16",
+    "T10AS05",
+    "T10AS06",
+    "T10AS07",
+    "T10AS08",
+    "T10AS09",
+    "T10AS10",
+    "T10AS11",
+    "T10AS12",
+    "T10AS13",
+    "T10AS14",
+    "T10AS15"
+  ],
+  "watchdog": null
+}
