@@ -23,6 +23,7 @@ import { searchProcedures } from './search.ts';
 import { signup } from './signup.ts';
 import { staffAccess } from './staff-access.ts';
 import { tenants } from './tenants.ts';
+import { workflowHooks } from './workflow-hooks.ts';
 import { workflows } from './workflows.ts';
 
 export { impl } from './base.ts';
@@ -53,4 +54,5 @@ export const procedures = {
   staffAccess,
   tenants,
   workflows,
+  workflowHooks,
 };

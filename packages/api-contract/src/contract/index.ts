@@ -22,6 +22,7 @@ import { records } from './records.ts';
 import { signup } from './signup.ts';
 import { staffAccess } from './staff-access.ts';
 import { tenants } from './tenants.ts';
+import { workflowHooks } from './workflow-hooks.ts';
 import { workflows } from './workflows.ts';
 
 export const contract = {
@@ -47,6 +48,7 @@ export const contract = {
   staffAccess,
   connections,
   workflows,
+  workflowHooks,
   approvals,
   device,
   files,
