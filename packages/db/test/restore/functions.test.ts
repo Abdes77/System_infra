@@ -766,6 +766,41 @@ describe('the stage round trip and the table check on tables of their own (rolle
       });
     }
   });
+
+  it('refuses a partition and a view of schema tenant, and takes the partitioned table itself', async () => {
+    // Review of TRST1S01: the catalog check's `relkind in ('r','p')` and `not relispartition`
+    // (design 2.4, 2.5), which no table of today's databases exercises (records is not split yet).
+    for (const db of DBS) {
+      const tenant = newTenantId();
+      const run = newId();
+      const codes = await inTenant('migrator', db.target, tenant, async (c) => {
+        await c.query(
+          `create table tenant.k1parted (tenant_id uuid not null, id uuid not null,
+             primary key (tenant_id, id)) partition by hash (tenant_id)`,
+        );
+        await c.query(
+          `create table tenant.k1parted_p0 partition of tenant.k1parted
+             for values with (modulus 1, remainder 0)`,
+        );
+        await c.query(`select tenant_fn.protect('tenant.k1parted')`);
+        await c.query(`create view tenant.k1view as select * from tenant.k1parted`);
+        const rows = JSON.stringify([{ tenant_id: tenant, id: newId() }]);
+        const out: Record<string, string[]> = {};
+        for (const name of ['k1parted_p0', 'k1view', 'k1parted']) {
+          out[name] = [
+            await attempt(c, PUT, [tenant, run, name, 0, ['tenant_id', 'id'], rows]),
+            await attempt(c, SWAP, [tenant, run, [name], '{}']),
+          ];
+        }
+        return out;
+      });
+      expect(codes, db.id).toEqual({
+        k1parted_p0: ['invalid_table', 'invalid_table'],
+        k1view: ['invalid_table', 'invalid_table'],
+        k1parted: ['accepted', 'accepted'],
+      });
+    }
+  });
 });
 
 describe('restoreStagePut, restoreStageClear and RESTORE_SWAP_SQL (@erp/db)', () => {
