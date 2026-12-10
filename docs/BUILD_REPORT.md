@@ -1600,3 +1600,69 @@ Not verified: a phone. No phone exists on the build machine and the browser test
 only; `docs/HUMAN_TODO.md` item 9.19 holds the check (switch `device.copy` on for tenant number one, open,
 close, open again). No live check was skipped in the track's steps. K3's total is near its limit on this
 machine (see the table); the gate measures it again.
+
+## Final build, track T15X
+
+Track T15X added `packages/einvoice` (`@erp/einvoice`): the pure code for the e-invoice. It writes
+the invoice as Peppol BIS Billing 3.0 UBL itself (an `Invoice` for type code 380 and a `CreditNote`
+for 381), checks an invoice against 108 rules of EN 16931, Peppol and the Swedish rules by their
+ids (`checkInvoice`; not the official Schematron), reads and builds Peppol participant ids and
+Swedish OCR references, and has no dependency and no XML library. The import rules allow one
+package to use it, `server`, and no browser app. Nothing changes for people using the app, because
+no package imports it yet; track T15S will use it when an invoice is posted. Six sample invoices
+are in `docs/samples/einvoice/` (`pnpm einvoice:samples`) for the owner to validate once with an
+official validator (`docs/HUMAN_TODO.md`, item 9.20).
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T15XS01 | Package, model, XML writer and reader, import rules | done |
+| T15XS02 | Participant ids, Swedish OCR references and the Luhn helper | done |
+| T15XS03 | Invoice samples and their golden files, written by hand (tests only) | done |
+| T15XS04a | The `no-crm-code` check accepts the UBL element name `cac:Contact` in `@erp/einvoice` | done |
+| T15XS04b | UBL invoice: `toUbl` for type 380 against the golden files | done |
+| T15XS05 | Credit note, intra-EU, export and foreign-currency samples and golden files (tests only) | done |
+| T15XS06 | UBL credit note, preceding invoice, tax currency and delivery | done |
+| T15XS07 | Planted faults: the rules `checkInvoice` must catch (tests only) | done |
+| T15XS08 | Rule checks: `checkInvoice` against the planted faults | done |
+| T15XS09 | Sample files: `pnpm einvoice:samples` | done |
+| T15XS10a | Harden: escaping under a fuzz test, open review items, public surface | done |
+| T15XS11a | Acceptance run | done |
+| T15XS12 | Mandate check and documents (added lines only) | done |
+
+The spec's build steps of the samples and the rules were split into tests-first and code steps: the
+spec's T15XS03 is T15XS03 and T15XS04b, its T15XS04 is T15XS05 and T15XS06, its T15XS05 is T15XS07
+and T15XS08, its T15XS06 to T15XS09 are T15XS09 to T15XS12, and the mandate check moved from the
+first to the last step. Three steps (T15XS04, T15XS10, T15XS11) ended blocked and were replaced by
+T15XS04a with T15XS04b, T15XS10a and T15XS11a.
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | exit 0, 9 December 2026, 566 test files and 22234 tests passed |
+| `pnpm test:e2e` | exit 0, 184 passed, none failed, flaky or skipped, 9 December 2026 |
+| `pnpm check:selftest` | exit 0, 141 fixtures of 25 checks, 9 December 2026 |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0, 52 frozen files match the manifest and are reviewed |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0, 0 recorded exceptions are reviewed |
+| `node tools/accept/run.mjs --floor` | exit 0, `accept: floor ok` (the a11y record was refreshed by the gate: 29 passed) |
+| `pnpm kpi:k6 --gate` | exit 0, navigation p95 43.3 ms, shell 299.37 kB gzip |
+| `pnpm test packages/einvoice` | exit 0, 14 test files and 492 tests passed: 6 of 6 golden files equal, 111 of 111 planted faults caught by their rule (108 rules), the fuzz test of the escaping (seed 20261209, 2,400 documents) |
+
+| Measure | Target | Before (main) | After (track) | Verdict |
+| --- | --- | --- | --- | --- |
+| KX1 e-invoice | 100 % of golden files equal; 100 % of planted faults caught | not applicable (the package is new) | 6 of 6 golden files equal byte for byte; 111 of 111 planted faults caught (`pnpm test packages/einvoice`: 492 tests passed) | met |
+| K6 navigation and shell size | navigation p95 <= 150 ms, shell <= 350 kB gzip | by `autobuild/kpi.json`: navigation p95 69.7 ms, shell 271.56 kB; by the last `KPI_LOG.md` row before the track's: navigation p95 58.5 ms, shell 291.34 kB | navigation p95 43.3 ms, shell 299.37 kB | not worse: the track changed no code outside `packages/einvoice` (`Code outside the package:` is empty), so the client bundle is built from the same files; the shell reading is 27.81 kB above the first and 8.03 kB above the second reading and the navigation reading is below both, readings that move from run to run on this machine; target met |
+| K1 tenant isolation | 0 leaks over >= 40 cases | 0 leaks, 935 cases | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/einvoice`; main's reading stands |
+| K2 permission matrix | 100 % of >= 500 cases | 100 %, 6627 of 6627 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/einvoice`; main's reading stands |
+| K3 list and total speed | list p95 <= 300 ms, grouped total <= 1000 ms | list p95 30.9 ms, grouped total 813.2 ms | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/einvoice`; main's reading stands |
+| K4 migration under load | 0 failed of >= 5000 | 0 failed of 5110 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/einvoice`; main's reading stands |
+| K5 signup and provisioning | signup <= 60 s, provisioning <= 5 s | signup 3.25 s, provisioning 0.56 s | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/einvoice`; main's reading stands |
+| K7 template fixtures | 100 % of fixtures | 100 %, 65 of 65 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/einvoice`; main's reading stands |
+
+The e-invoicing mandate dates of decision 024 were read again on 9 December 2026 on the European
+Commission's country pages and its VAT in the Digital Age page; `docs/DECISIONS.md` has the line.
+The KPI id KX1 is also used by part 13 for a different measure; `docs/DECISIONS.md` records it.
+
+Not verified: the GitHub checks of the track's pull request (run at the track's closing). The
+official validation of the six sample files (`docs/HUMAN_TODO.md`, item 9.20): the files were
+checked against the UBL 2.1 schema and against the rules this package implements, not against the
+Peppol Schematron. Every Peppol page, rule page and code list the package follows was reached and
+read on 9 December 2026; nothing was written from memory. The track adds no security finding.

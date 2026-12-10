@@ -533,6 +533,10 @@ Each needs an account from item 2. The commands run from a computer with the rep
    020 asks before tenants rely on their own domains. Skipped in the build because no account or
    domain exists.
    - Confirm: the command passes and the message arrives from `check@<domain>`.
+9.20 (from T15XS09) **Validate the e-invoice samples.** Validate the sample files
+   `docs/samples/einvoice/*.xml` (made by `pnpm einvoice:samples`) once with an official Peppol BIS
+   Billing 3.0 validator; report any rule it finds.
+   - Confirm: all six files pass the validator, or you have the list of rules it reports for each file.
 
 ## 10. CI workflow
 

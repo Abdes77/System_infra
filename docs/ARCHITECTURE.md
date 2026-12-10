@@ -39,6 +39,7 @@ db            -> (none)
 i18n          -> (none)            ui -> i18n
 money         -> (none)
 tax           -> (none)
+einvoice      -> (none)
 workflow      -> (none)
 records       -> db
 permissions   -> records (only /expr and /model), db (only from permissions/server)
@@ -49,6 +50,7 @@ blocks        -> ui, i18n, records (/expr, /model), config, db (/id only), print
 runtime       -> blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only), print
 builder       -> runtime, blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only), workflow, print
 server        -> db, records, permissions, config, api-contract, workflow, print
+              + tax (T15T), einvoice (T15X)
 api-contract-admin -> api-contract, config
 server-admin  -> server, db, records, permissions, config, api-contract, api-contract-admin
 blocks-staff  -> blocks
@@ -94,6 +96,9 @@ Further rules, each enforced by a check in `pnpm verify`:
 - `packages/tax` imports nothing and has no dependency; `server`, `blocks`, `runtime` and `builder` may
   import it (any part of it), no other package (`.dependency-cruiser.cjs`, track T15T); no package
   imports it yet (tracks T15K and T15I are the first).
+- `packages/einvoice` imports nothing and has no dependency; only `server` may import it; it is server-only,
+  so, like `egress`, `apps/client` and `apps/admin` may not (`serverOnly` in `.dependency-cruiser.cjs`,
+  track T15X); no package imports it yet (track T15S is the first).
 
 ## 3. Databases, schemas and roles
 
@@ -935,6 +940,93 @@ exports by name, never `export *`, seventeen values and ten types: the values ar
   decimal-string reference `calc-reference.ts`; `determine.test.ts` runs the rule table
   `determine-cases.ts` (94 cases); `vat-number`, `countries`, `categories`, `starter`, `edge` and
   `imports` have their own test files.
+
+## 6d. E-invoice library (track T15X)
+
+The design is `docs/design/part-15.md` (D17: the UBL is made after posting; D18: the platform builds
+the UBL itself, so any access point can carry it; section 4.2: the names). The package is not used
+by the app yet. `packages/einvoice` (`@erp/einvoice`) writes Peppol BIS Billing 3.0 UBL itself and
+checks an invoice against a written subset of the rules. It is pure (no clock, no random number, no
+I/O, no Node module), has `"sideEffects": false`, one entry (`exports` has only `"."`, file
+`src/index.ts`), no dependency and no XML library. Amounts are whole minor units; they are printed
+with exactly `digits` decimals (the currency's minor digits, which arrive with the document).
+`src/index.ts` exports by name, never `export *`, nine values and nine types: the values are
+`EINVOICE_FORMATS`, `RULE_IDS`, `checkInvoice`, `escapeXml`, `ocrOk`, `parseParticipantId`,
+`participantOf`, `swedishOcr` and `toUbl`; the types are `EInvoice`, `Line`, `Party`, `PaymentMeans`,
+`TaxCategory`, `TaxRow`, `Totals`, `ParticipantId` and `RuleIssue`. (Design 4.2 and the spec's first
+step count eight values; the ninth is `EINVOICE_FORMATS`, added in T15XS10.)
+
+- `model.ts`: types only: `EInvoice`, `Party`, `Line`, `TaxRow`, `PaymentMeans`, `TaxCategory`
+  (`S Z E AE K G O L M`, repeating the list of `@erp/tax`) and `Totals` (BT-106, BT-109, BT-110,
+  BT-112, BT-115: `lineNet`, `taxExclusive`, `tax`, `taxInclusive`, `payable`). It adds to design 4.2
+  `deliveryCountry` (BT-80, for BR-IC-12), `taxDigits` (the minor digits of the tax currency) and
+  `taxRegistrationId` on `Party` (BT-32, 'Godkänd för F-skatt'). `null`, `''` or white space only
+  means absent.
+- `xml.ts`: `escapeXml(text)` (escapes `& < > " '` and tab, line feed and carriage return as numeric references; throws a `RangeError` naming the code point for a
+  character XML 1.0 forbids; keeps U+007F to U+009F) and the internal writer (`leaf`, `el`,
+  `writeXml`): elements are written in the order the caller builds them, text and attribute values
+  that are null, undefined, empty or white space only are dropped, so no empty element is written.
+- `ubl.ts`: `toUbl(doc, format = 'peppol-bis-3')` gives UTF-8 XML: `Invoice` for type code 380,
+  `CreditNote` for 381, any other code is a `RangeError`, as is any input a JavaScript caller can
+  give that is not valid (never a `TypeError`). `CustomizationID` is
+  `urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0` and `ProfileID` is
+  `urn:fdc:peppol.eu:2017:poacc:billing:01:1.0` (exported from `ubl.ts` as `CUSTOMIZATION_ID` and
+  `PROFILE_ID`, not from the index). `EINVOICE_FORMATS` is the frozen list of formats and holds only
+  `peppol-bis-3`; any other format id is refused. Elements follow the UBL 2.1 schema order. A credit
+  note has no `cbc:DueDate`: its BT-9 is `PaymentMeans/PaymentDueDate`; BG-3 is written only for a
+  `preceding.number` that is not blank; with a `taxCurrency` a second `TaxTotal` (BT-111) holds only
+  `TaxAmount`. Exemption code and text are written on non-`S` rows; `Percent` is not written for
+  `O`. Not written, for want of a record source: `PartyName` (BT-28), `PartyIdentification` (BT-29,
+  BT-46), the payment account name (BT-85) and the `name` attribute of `PaymentMeansCode`.
+- `rules.ts`: `checkInvoice(doc)` gives `RuleIssue[]` (`rule`, `path`, `message`, `severity` `error`
+  or `warning`; the path is a model path in JavaScript notation; issues come in the order document,
+  line, row) and `RULE_IDS` is the frozen list of the 108 rules it can report. The families covered:
+  BR-02, BR-03, BR-05 to BR-07, BR-09, BR-11 to BR-16, BR-21 to BR-27, BR-53, BR-55 and BR-61 to BR-63 (mandatory items), BR-CO (sums, due date or terms, BR-CO-25), BR-S, BR-Z,
+  BR-E, BR-AE, BR-IC, BR-G and BR-O, BR-DEC (decimals), PEPPOL-EN16931-R003, R005, R010, R020 and
+  R120, PEPPOL-COMMON-R040 to R043 and R049 (check digits of participant ids) and the Swedish rules
+  SE-R-001 to SE-R-010 and SE-R-013. Left out, each for one reason: rules the writer fixes (for example BR-01,
+  BR-08, BR-10, BR-O-05), rules about elements the model does not hold (document allowances and
+  charges, invoice period, payee, tax representative, paid and rounding amounts, attachments), and
+  SE-R-011 and SE-R-012 (payment means codes outside 30 and 58). Sums and VAT are exact (`BigInt`,
+  VAT rounded half away from zero); R120 keeps the official 0.02 of a currency unit. It is not the
+  official Schematron, which needs an XSLT 2 processor (design section 8).
+- `participant.ts`: `parseParticipantId(text)` reads `[iso6523-actorid-upis::]<scheme>:<id>` into
+  `{ scheme, id }` or `null` (the scheme is on `EAS_CODES`, the Peppol EAS list read on 9 December
+  2026 plus `9955`; check digits for `0007`, `0088`, `0192`, `0184`, `0208`, `9955`) and
+  `participantOf(country, registrationNumber, vatNumber)` gives the usual id for `SE` (`0007`), `NO`
+  (`0192`), `DK` (`0184`) and `BE` (`0208`), reading the registration number first and then the VAT
+  number; else `null`. `EAS_CODES` is exported from `participant.ts` only.
+- `ocr.ts`: `swedishOcr(digits, { lengthDigit })` adds the optional length digit and the Luhn check
+  digit (at most 25 digits in all, else a `RangeError`) and `ocrOk(text, { lengthDigit })` is true for
+  2 to 25 digits with a valid check digit. `luhn.ts` is internal (`luhnDigit`, `luhnOk`).
+- Track T15S builds the `EInvoice` from records and is the first importer. Record source of each
+  member: `typeCode` from `kind`; `number`, `issueDate`, `dueDate`, `deliveryDate`, `currency`,
+  `buyerReference`, `orderReference` and `note` from the same columns of `rt_invoice`; `digits` from
+  `currencyDigits(currency)` of `@erp/money`; `taxCurrency` and `taxDigits` from the entity's base
+  currency when it differs and `taxTotalInTaxCurrency` from the converted tax rows; `deliveryCountry`
+  from `buyer_country` when a row is `K` or `G`; `preceding` from the invoice of `credits_id`; the
+  parties from `seller_*` and `buyer_*` (`peppol_id` parsed into endpoint id and scheme, `legalIdScheme`
+  `0007` for a Swedish number); `paymentMeans` from `payment_account` of `invoicing_settings.accounts`
+  and `payment_reference`; the lines from `rt_invoice_line`; `taxRows` from `rt_invoice_tax`;
+  `totals` from `net_total`, `tax_total` and `total`. No record source, so null for now:
+  `taxRegistrationId`, the seller's `email`, `paymentTerms`, `city`, `postalCode` and a line's
+  `description`. The line discount's percentage (BT-138) and base amount (BT-137) are not model
+  members. For a document of category `O`, `buildEInvoice` leaves out the VAT ids of both parties and
+  writes a single `O` row (BR-O-02, BR-O-11).
+- Samples: six invoices written by hand from the Peppol syntax pages (domestic Swedish, reverse
+  charge to Germany, intra-EU goods, export to Norway, credit note, invoice in EUR from a SEK
+  entity) are in `packages/einvoice/test/golden/`; `pnpm einvoice:samples` (`tools/einvoice/samples.ts`)
+  writes the same six files to `docs/samples/einvoice/` after `checkInvoice` found no error, and a
+  test proves the two folders are equal.
+- Tests (KX1): `pnpm test packages/einvoice` compares `toUbl` with the six golden files byte for
+  byte, plants 111 faults that `checkInvoice` must catch by their rule (108 rules, each with a
+  fault), validates the golden files against the UBL 2.1 schema in the step checks, and runs a fuzz
+  test of the escaping (seed 20261209, 2,400 documents). The official Peppol validator has not run on
+  the samples (`docs/HUMAN_TODO.md`, item 9.20).
+- Sources (read on 9 December 2026, nothing copied): the Peppol BIS Billing 3.0 syntax trees of
+  `ubl-invoice` and `ubl-creditnote`, the example files, the EAS code list, the rule pages `ubl-tc434`
+  and `ubl-peppol` (May 2026 release; BR-CO-25 from its own November 2025 page) at docs.peppol.eu, and
+  the UBL 2.1 schema from docs.oasis-open.org.
 
 ## 7. Permissions
 
