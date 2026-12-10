@@ -4,6 +4,7 @@
 // drop is handed to the `onDragEnd` of the drag context, and the keyboard rules are tested as
 // functions.
 import type * as dnd from '@dnd-kit/core';
+import { KeyboardSensor } from '@dnd-kit/core';
 import type { BlockNode } from '@erp/config';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -20,6 +21,7 @@ import {
   columnKeyboard,
   columnKeyboardOptions,
 } from '../../src/blocks/board/dnd.ts';
+import { ColumnKeyboardSensor } from '../../src/blocks/board/keyboard.ts';
 import { type Mounted, mount } from '../contract/helpers.tsx';
 import {
   type BoardRuntime,
@@ -174,6 +176,11 @@ describe('board block', () => {
     expect(all('[data-slot="board-card"][data-draggable]')).toHaveLength(3);
     expect(q('[data-slot="board-card"]')?.getAttribute('aria-roledescription')).toBe('draggable');
     expect(captured.current?.sensors?.length).toBe(3);
+    // The keyboard drag uses the board's sensor, which takes the keys pressed right after the lift
+    // (keyboard-listen.test.ts), with the board's keys and column rule.
+    const keyboard = captured.current?.sensors?.find((d) => d.sensor === ColumnKeyboardSensor);
+    expect(keyboard?.options).toBe(columnKeyboardOptions);
+    expect(captured.current?.sensors?.some((d) => d.sensor === KeyboardSensor)).toBe(false);
   });
 
   it('does not let a user without the right to update drag, but still opens the cards', async () => {
