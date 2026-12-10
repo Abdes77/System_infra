@@ -224,3 +224,36 @@ describe('the K3 totals statements', () => {
     }
   });
 });
+
+describe('a stored date that is no date', () => {
+  let tenant: TestTenant;
+  let store: RecordStore;
+  const type = sampleType('json');
+
+  beforeAll(async () => {
+    tenant = await createTestTenant();
+    const db = getTenantDb(tenant.tenantId);
+    await insertRawRecord(db, type.id, byId(type, { choice: 'todo', date: '2024-01-05' }));
+    await insertRawRecord(db, type.id, byId(type, { choice: 'todo', date: 'soon' }));
+    store = createRecordStore({ db, schema: sampleSchema(), policy: systemPolicy(), actor });
+  });
+  afterAll(async () => {
+    await purgeTenant(tenant.tenantId);
+  });
+
+  // Read as a date per group instead of per row, the text still fails as PostgreSQL's invalid
+  // date input (22007), as it did when every row was read as a date (TK3S02 review).
+  it('fails a grouping by period with the error of reading each row as a date', async () => {
+    const date = idOf(type, 'date');
+    const grouped = store.totals({
+      typeId: type.id,
+      groupBy: { field: date, period: 'month' },
+      measures: [{ fn: 'count' }],
+    });
+    await expect(grouped).rejects.toMatchObject({ code: '22007' });
+    // Grouping by the date itself, without a period, reads each row as a date: the same error.
+    await expect(
+      store.totals({ typeId: type.id, groupBy: { field: date }, measures: [{ fn: 'count' }] }),
+    ).rejects.toMatchObject({ code: '22007' });
+  });
+});
