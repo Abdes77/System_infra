@@ -180,6 +180,12 @@ const sameVia = (a: unknown, b: unknown): boolean => {
   return ca !== null && ca === canonicalViaOf(b);
 };
 
+/** The fields the branches of a rule go through (not those of their conditions), ascending. */
+const branchFields = (via: AccessBranch[] | undefined): string[] =>
+  [...new Set((via ?? []).map((branch) => branch.field))].sort((a, b) =>
+    a < b ? -1 : a > b ? 1 : 0,
+  );
+
 /**
  * The hidden-field rule (2.26) for the conditions of a service role: each field that a condition
  * of an allowing rule of `role` names and that is hidden from the holder (`hiddenFor`), as
@@ -188,7 +194,12 @@ const sameVia = (a: unknown, b: unknown): boolean => {
  * the holder would let them learn its value by watching what the workflow touches; `coverIssues`
  * (permissions.md §2.12) lets such a role pass when it hides the field too. A condition deep-equal
  * (after `parseExpr`) to the holder's own condition for the action tells the holder nothing their
- * own rights do not, and passes; one `parseExpr` refuses allows nothing and asks nothing.
+ * own rights do not, and passes; one `parseExpr` refuses allows nothing and asks nothing. With
+ * link rules (design part 12, 2.10) the holder's rule stands in only when its `when` and its
+ * branches both equal the role's, and then only for the fields the conditions read: the field a
+ * branch goes through is always judged. Which records a branch admits depends on the read rule of
+ * the target type, the role's for the run and the holder's for the holder, so an equal branch
+ * through a field hidden from the holder still shows them where that field points.
  */
 export function conditionIssues(holder: PublishHolder, role: RoleDef): CoverIssue[] {
   const R = buildAccessPolicy([role], { id: CONDITION_USER_ID });
@@ -205,10 +216,13 @@ export function conditionIssues(holder: PublishHolder, role: RoleDef): CoverIssu
       const canonical = canonicalOf(rule.when);
       if (canonical === null) continue;
       const theirs = H?.[action];
-      if (theirs?.allow === true && theirs.when !== undefined) {
-        if (canonicalOf(theirs.when) === canonical && sameVia(theirs.via, rule.via)) continue;
-      }
-      for (const fieldId of conditionFields(rule.when, rule.via)) {
+      const same =
+        theirs?.allow === true &&
+        theirs.when !== undefined &&
+        canonicalOf(theirs.when) === canonical &&
+        sameVia(theirs.via, rule.via);
+      const fields = same ? branchFields(rule.via) : conditionFields(rule.when, rule.via);
+      for (const fieldId of fields) {
         if (hidden(typeId, fieldId)) issues.push({ kind: 'hidden', typeId, action, fieldId });
       }
     }

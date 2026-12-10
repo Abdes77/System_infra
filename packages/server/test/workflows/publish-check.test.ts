@@ -752,12 +752,23 @@ describe('the link rules of a service role name only what the holder can see (de
   });
 
   it('only a holder with the same `when` and the same branches learns nothing new', () => {
+    // The branch goes through a field the holder sees; its condition reads the secret.
+    const onSecret = viaRole({
+      allow: true,
+      when: eq(F.secret, 'x'),
+      via: [{ field: F.subject }],
+    });
+    const sameCondition: PublishHolder = {
+      policy: buildAccessPolicy([onSecret as never], { id: USER }),
+      grants: holder().grants,
+    };
+    expect(sameCondition.policy.types[TICKET]?.hidden).toEqual([F.secret]);
+    expect(conditionIssues(sameCondition, onSecret as never)).toEqual([]);
     const bySecret = viaRole({ allow: true, via: [{ field: F.secret }] });
     const same: PublishHolder = {
       policy: buildAccessPolicy([bySecret as never], { id: USER }),
       grants: holder().grants,
     };
-    expect(conditionIssues(same, bySecret as never)).toEqual([]);
     // Another link rule has the same false `when`: it stands in for nothing.
     const other: PublishHolder = {
       policy: buildAccessPolicy([viaRole({ allow: true, via: [{ field: F.subject }] }) as never], {
@@ -784,5 +795,49 @@ describe('the link rules of a service role name only what the holder can see (de
       grants: holder().grants,
     };
     expect(conditionIssues(plain, bySecret as never)).toEqual([issue(F.secret)]);
+    // Nor does the same link rule excuse the field its branch goes through (the next case).
+    expect(conditionIssues(same, bySecret as never)).toEqual([issue(F.secret)]);
+  });
+
+  it('an equal branch through a hidden field is reported: its target rule may differ', () => {
+    // Holder and service role have the same link rule on tickets, through a field both hide. The
+    // holder reads every vault, the role only those with one code: `coverIssues` passes (the
+    // holder reads more), yet a run as the role touches exactly the tickets whose hidden field
+    // points to such a vault, which the holder's own rule does not tell them.
+    const linked = {
+      read: { allow: true, via: [{ field: F.secret }] },
+      fields: { [F.secret]: 'hidden' },
+    };
+    const holderRole = {
+      id: ROLE.editor,
+      grants: {},
+      rules: { [TICKET]: linked, [VAULT]: { read: all } },
+    };
+    const serviceRole = {
+      id: ROLE.tenant,
+      grants: {},
+      rules: { [TICKET]: linked, [VAULT]: { read: { allow: true, when: eq(F.code, 'x') } } },
+    };
+    const holding: PublishHolder = {
+      policy: buildAccessPolicy([holderRole as never], { id: USER }),
+      grants: holder().grants,
+    };
+    expect(holding.policy.types[TICKET]?.read).toEqual(
+      buildAccessPolicy([serviceRole as never], { id: USER }).types[TICKET]?.read,
+    );
+    expect(coverIssues(holding, serviceRole as never)).toEqual([]);
+    expect(conditionIssues(holding, serviceRole as never)).toEqual([issue(F.secret)]);
+    // Through a field the holder sees, the same pair passes.
+    const open = { read: { allow: true, via: [{ field: F.subject }] } };
+    const seeing: PublishHolder = {
+      policy: buildAccessPolicy(
+        [{ ...holderRole, rules: { ...holderRole.rules, [TICKET]: open } } as never],
+        { id: USER },
+      ),
+      grants: holder().grants,
+    };
+    const through = { ...serviceRole, rules: { ...serviceRole.rules, [TICKET]: open } };
+    expect(coverIssues(seeing, through as never)).toEqual([]);
+    expect(conditionIssues(seeing, through as never)).toEqual([]);
   });
 });
