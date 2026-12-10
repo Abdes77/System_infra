@@ -668,6 +668,14 @@ describe('emailChannelSettingsSchema', () => {
         .success,
     ).toBe(false);
     expect(emailChannelSettingsSchema.safeParse({ ...good, folder: '' }).success).toBe(false);
+    for (const bad of [
+      { ...good, folder: 'INBOX\r\nA1 DELETE INBOX' },
+      { ...good, imap: { ...good.imap, username: 'a\r\nb@example.com' } },
+      { ...good, smtp: { ...good.smtp, username: 'a\u0000b' } },
+      { ...good, fromName: 'Sam\r\nBcc: x@example.com' },
+    ]) {
+      expect(emailChannelSettingsSchema.safeParse(bad).success).toBe(false);
+    }
   });
 
   it('allows exactly the ports of the mail socket', () => {

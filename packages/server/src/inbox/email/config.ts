@@ -21,17 +21,28 @@ export const HostName = z
   .max(253)
   .regex(/^[a-z0-9.-]+$/, 'a host name');
 
+/** Text that goes into an IMAP command or a mail header: one line, no control characters. */
+function oneLineText(value: string): boolean {
+  for (const char of value) {
+    const code = char.codePointAt(0) ?? 0;
+    if (code < 0x20 || code === 0x7f) return false;
+  }
+  return true;
+}
+const OneLine = (max: number) =>
+  z.string().trim().min(1).max(max).refine(oneLineText, 'no control characters');
+
 export const ImapSettings = z.object({
   host: HostName,
   port: z.literal(IMAP_SETTINGS_PORTS[0]),
-  username: z.string().trim().min(1).max(320),
+  username: OneLine(320),
 });
 export type ImapSettings = z.infer<typeof ImapSettings>;
 
 export const SmtpSettings = z.object({
   host: HostName,
   port: z.union([z.literal(SMTP_SETTINGS_PORTS[0]), z.literal(SMTP_SETTINGS_PORTS[1])]),
-  username: z.string().trim().min(1).max(320),
+  username: OneLine(320),
 });
 export type SmtpSettings = z.infer<typeof SmtpSettings>;
 
@@ -39,9 +50,15 @@ export const emailChannelSettingsSchema = z.object({
   imap: ImapSettings,
   smtp: SmtpSettings,
   /** The sender's display name on what the channel sends. */
-  fromName: z.string().trim().max(200).nullable().default(null),
+  fromName: z
+    .string()
+    .trim()
+    .max(200)
+    .refine(oneLineText, 'no control characters')
+    .nullable()
+    .default(null),
   /** The mailbox folder that is polled. */
-  folder: z.string().trim().min(1).max(500).default('INBOX'),
+  folder: OneLine(500).default('INBOX'),
   /**
    * Marks every email sent from this channel (header `X-HSRB-Loop`), so our own mail coming back
    * is recognized and another installation of this system is never answered. Not a secret.
