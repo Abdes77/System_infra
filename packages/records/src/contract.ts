@@ -171,7 +171,36 @@ export interface FieldDef {
   /** `reference` and `multiReference`: what happens when the target record is deleted. */
   onDelete?: 'clear' | 'block' | 'cascade';
   /** `text` only: the store numbers new records, `<prefix><number padded to digits>`. */
-  autoNumber?: { prefix?: string; digits?: number };
+  autoNumber?: {
+    prefix?: string;
+    digits?: number;
+    /** A number pattern (docs/design/part-07.md 2.27); never together with `prefix` or `digits`. */
+    pattern?: string;
+    /** A `date` field of the type whose value the pattern's date parts read. */
+    dateFieldId?: string;
+    /** A `choice` or `reference` field of the type: one counter per value. */
+    perFieldId?: string;
+  };
+  /**
+   * The value is computed by a formula; `type` is the result type, one of `text`, `number`,
+   * `money`, `boolean`, `date`, `dateTime` (docs/design/part-07.md 2.20, 2.21). `stored: true`
+   * keeps a value that reads other records in the record (mode `job`).
+   */
+  computed?: { formula: string; stored?: boolean };
+  /** A formula that gives the value of a new record that has none. */
+  defaultValue?: { formula: string };
+  /** A boolean formula: the field is shown when it is true. */
+  showWhen?: { formula: string };
+}
+/** A rule of a record type: `check` is a boolean formula that must hold for a record to be saved. */
+export interface RecordRuleDef {
+  /** A lower-case UUID, unique within the type. */
+  id: string;
+  check: string;
+  /** The configuration's language map; the store never reads it. */
+  message: Record<string, string>;
+  /** The field the message is shown at. */
+  fieldId?: string;
 }
 export interface RecordTypeDef {
   id: string;
@@ -183,6 +212,8 @@ export interface RecordTypeDef {
   /** A text-class field whose value is the label of a record (`store.labels`). */
   labelFieldId?: string;
   fields: FieldDef[];
+  /** At most 50 (docs/design/part-07.md 4.6). */
+  rules?: RecordRuleDef[];
 }
 /** The record types and fields a store works with. */
 export interface SchemaView {

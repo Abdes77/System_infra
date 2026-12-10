@@ -1,6 +1,7 @@
 // Schema checks (docs/contracts/records.md §3.2, §3.3). Pure.
 import type { ValidationIssue } from '@erp/db';
 import type { FieldDef, RecordTypeDef, SchemaView } from '../contract.ts';
+import { formulaIssues } from '../formula/issues.ts';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const KEY_RE = /^[a-z][a-z0-9_]{0,39}$/;
@@ -121,6 +122,8 @@ export function schemaIssues(schema: SchemaView): ValidationIssue[] {
       if (!settingsSound(field)) add(at, 'invalid_setting');
     }
   }
+  // Formulas, computed fields and rules (docs/design/part-07.md 4.6), at the member's path.
+  issues.push(...formulaIssues(schema));
   return issues;
 }
 

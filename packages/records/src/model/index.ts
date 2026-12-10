@@ -17,6 +17,7 @@ export type {
   Money,
   NormalizeResult,
   RecordRow,
+  RecordRuleDef,
   RecordTypeDef,
   SchemaView,
   StorageKind,
