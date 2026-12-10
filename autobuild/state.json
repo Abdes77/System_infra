@@ -223,8 +223,15 @@
       "rescued": true
     },
     "T03S31": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "K4_STEP=T03S31 K6_STEP=T03S31 pnpm accept:run --only verify,test:e2e,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6,kpi:k7 --strict"
+      ],
+      "done_at": "2026-12-10T02:49:15Z",
+      "model": "haiku",
+      "effort": "medium",
+      "review": "none"
     },
     "T03S32": {
       "status": "todo",
