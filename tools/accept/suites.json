@@ -40,13 +40,13 @@
       "id": "test:split",
       "command": "pnpm test:split",
       "step": "S010",
-      "timeout": 600
+      "timeout": 200
     },
     {
       "id": "test:legacy",
       "command": "pnpm test:legacy",
       "step": "T02BS04",
-      "timeout": 1800
+      "timeout": 250
     },
     {
       "id": "check:selftest",
@@ -82,21 +82,21 @@
       "id": "kpi:k1",
       "command": "pnpm kpi:k1",
       "step": "S087",
-      "timeout": 600,
+      "timeout": 150,
       "kpi": "K1"
     },
     {
       "id": "kpi:k2",
       "command": "pnpm kpi:k2",
       "step": "S023",
-      "timeout": 390,
+      "timeout": 100,
       "kpi": "K2"
     },
     {
       "id": "kpi:k3",
       "command": "pnpm kpi:k3",
       "step": "S025",
-      "timeout": 5400,
+      "timeout": 900,
       "kpi": "K3"
     },
     {
@@ -448,13 +448,13 @@
       "id": "rehearse:split",
       "command": "pnpm rehearse:split",
       "step": "T02BS10",
-      "timeout": 3600
+      "timeout": 600
     },
     {
       "id": "records:slow",
       "command": "ERP_SLOW_TESTS=1 pnpm test packages/records/test/guard packages/server/test/background/records-index-fill-volume.slow.test.ts",
       "step": "T02BS14",
-      "timeout": 900
+      "timeout": 150
     },
     {
       "id": "workflow-permissions",
