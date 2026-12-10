@@ -4,7 +4,16 @@
   "started_at": "2026-12-10T16:34:26Z",
   "runner": "016VpDmoqKQv6avCtepH7wfF",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TRST1S03",
+    "phase": "review",
+    "attempt": 1,
+    "base": "0f2e8a36220006edf4737a9b4f14d25e490b39ce",
+    "issued": false,
+    "issued_at": "2026-12-10T19:09:33Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TRST1S01": {
       "status": "done",
@@ -24,7 +33,10 @@
     },
     "TRST1S03": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm verify"
+      ]
     },
     "TRST1S04": {
       "status": "todo",

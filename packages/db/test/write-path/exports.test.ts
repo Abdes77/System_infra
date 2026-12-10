@@ -12,6 +12,7 @@ import type { TenantDb } from '../../src/contract.ts';
 import * as idModule from '../../src/id.ts';
 import * as entry from '../../src/index.ts';
 import * as queueModule from '../../src/queue.ts';
+import * as snapshotFake from '../../src/snapshot-fake.ts';
 import * as tenantDb from '../../src/tenant-db.ts';
 import * as testing from '../../src/testing.ts';
 
@@ -31,6 +32,8 @@ const ENTRY_FUNCTIONS = [
   // The repeat-safe helper (T03S05): two add fixed statements to a given transaction, the sweep
   // writes only through commitChange.
   'claimCommand',
+  // TRST1S03 (part 38, 4.3): ends the read-only pools of one snapshot override; opens nothing.
+  'closeSnapshot',
   'commitChange',
   'completeCommand',
   'currentDbRole',
@@ -49,6 +52,8 @@ const ENTRY_FUNCTIONS = [
   'purgeTenantData',
   'recordEventDone',
   'registerPreCommitCheck',
+  // TRST1S03: adds a host suffix the snapshot host rule accepts; it reaches no database.
+  'registerSnapshotHostSuffix',
   'resolveTenant',
   // TRST1S01 (part 38): one fixed owner-function call each on the tenant's admin pool, outside
   // any transaction, as `purgeTenantData`; the functions check the table and the tenant.
@@ -57,6 +62,10 @@ const ENTRY_FUNCTIONS = [
   'setDbRole',
   'setTransactionLimitMs',
   'settleEvents',
+  // TRST1S03 (part 38, 4.3): read-only handles on a snapshot copy (`begin read only` on a pool of
+  // its own, sessions with `default_transaction_read_only`); no writable transaction.
+  'snapshotPlatformDb',
+  'snapshotTenantDb',
   'sweepCommands',
   // TRST1S02 (part 38, 2.4): a pure comparison of catalog table names with the restore manifest;
   // it reaches no database.
@@ -131,7 +140,15 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
     const exported = JSON.parse(readFileSync(PACKAGE, 'utf8')).exports as Record<string, string>;
     // `./queue` is the job queue of T02AS04 (design part-02 2.1): it reaches `jobs` and `pgboss`
     // as `erp_dispatch` and holds no tenant transaction.
-    expect(Object.keys(exported).sort()).toEqual(['.', './id', './queue', './testing']);
+    // `./snapshot-fake` is the fake restore source's database work (TRST1S03, part 38 2.3): local
+    // copies made as the local superuser, never exported from `.`.
+    expect(Object.keys(exported).sort()).toEqual([
+      '.',
+      './id',
+      './queue',
+      './snapshot-fake',
+      './testing',
+    ]);
     for (const name of [
       'runWriteTransaction',
       'runOutboxTransaction',
@@ -141,6 +158,7 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
       expect(Object.keys(entry)).not.toContain(name);
       expect(Object.keys(testing)).not.toContain(name);
       expect(Object.keys(queueModule)).not.toContain(name);
+      expect(Object.keys(snapshotFake)).not.toContain(name);
     }
     expect(Object.keys(idModule)).toEqual(['newId']);
   });
@@ -156,6 +174,9 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         // TRST1S01: the two owner-function calls of the restore stage on the admin pool.
         'restore.ts',
         'role-safety.ts',
+        // TRST1S03: the snapshot reads (read only) and the fake source's superuser connection.
+        'snapshot-fake.ts',
+        'snapshot.ts',
         'tenant-db.ts',
         'testing.ts',
       ].filter((f) => files.includes(f)),

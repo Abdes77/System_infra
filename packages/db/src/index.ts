@@ -29,6 +29,15 @@ export { isReservedSubdomain } from './reserved-subdomains.ts';
 export { normaliseHost, resolveTenant } from './resolve-tenant.ts';
 export { RESTORE_SWAP_SQL, restoreStageClear, restoreStagePut } from './restore.ts';
 export { assertSafeDbRole } from './role-safety.ts';
+export {
+  closeSnapshot,
+  registerSnapshotHostSuffix,
+  SnapshotError,
+  type SnapshotErrorCode,
+  type SnapshotOverride,
+  snapshotPlatformDb,
+  snapshotTenantDb,
+} from './snapshot.ts';
 export { getTenantDb, purgeTenantData, setTransactionLimitMs } from './tenant-db.ts';
 export {
   type RestoreKind,
