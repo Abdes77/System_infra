@@ -78,10 +78,10 @@
       "groups": "repair: performance (10 December 2026)",
       "needs": [],
       "steps_estimate": 3,
-      "state": "prepared",
+      "state": "running",
       "priority": 1,
       "branch": "claude/final-build-tk3",
-      "session": null,
+      "session": "session_016VpDmpKpAB8GT4oWJhxAEq",
       "pr": null
     },
     {
