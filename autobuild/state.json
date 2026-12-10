@@ -236,11 +236,22 @@
     },
     "T02BS21d": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2,
+      "rescued": true
     },
     "T02BS22b": {
       "status": "todo",
       "attempts": 0
+    },
+    "T02BS21e": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
+    },
+    "T02BS21f": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -269,17 +280,18 @@
     "T02BS21b",
     "T02BS22",
     "T02BS21c",
-    "T02BS21d",
+    "T02BS21e",
+    "T02BS21f",
     "T02BS22b"
   ],
   "watchdog": "trig_017NGc64Xc2tJsBX4C9k7MNh",
   "runner_started_at": "2026-12-09T03:25:44Z",
   "last_failure": {
-    "id": "T02BS21a",
+    "id": "T02BS21d",
     "phase": "build",
-    "attempt": 4,
-    "summary": "\"! grep -qF '<K6 bound, T02BS21a>' autobuild/steps/T02BS21b.md && grep -qF 'K6 acceptance bound' autobuild/steps/T02BS21b.md\" exited with code 1 (twice in a row). Last output:\n",
-    "log": "autobuild/logs/T02BS21a.build.4.log",
-    "at": "2026-12-10T05:53:03Z"
+    "attempt": 2,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T02BS21d.md) says:\n# T02BS21d · Acceptance: run and record (attempt 2)\n\n## Why blocked\n\n`pnpm verify` (suite `verify` of `tools/accept/suites.json`, time limit 600 s) was cut off by its\ntime limit twice: first inside `accept:run` (08:00 to 08:09 UTC, 600 s), then run alone as the\nbrief's \"red: run once more alone\" rule asks (08:45 to 08:55 UTC, 600.1 s). Both times the cut\ncame in the `pnpm test` phase; the run before (attempt 1 of this step) had the test phase alone\nat 439.85 s (`Duration`), so the other `verify` phases (ensure, typecheck, lint, check) take the\nrest of the 600 s on this machine. The limit is in `tools/accept/suites.json` (a protected path\nfor this step), so the step cannot pass the verify check as the suite is written. This is not a\ntest failure: no test was reported failed in either run. The two test failures of attempt 1\n(`packages/db/test/ping.test.ts`, `packages/db/test/tenant/for-each-tenant.test.ts`) did not\nshow, because verify was cut off before they could report. Whether they come back is unknown.\nNeeded from the owner or the trunk: a verify time limit that fits this machine (or a faster\nverify), set in `tools/accept/suites.json` by a step allowed to change tools. Nothing w",
+    "log": null,
+    "at": "2026-12-10T08:56:27Z"
   }
 }

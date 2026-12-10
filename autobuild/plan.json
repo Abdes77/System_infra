@@ -93,14 +93,14 @@
       "name": "Signup, feel, saved configuration",
       "target": "not worse than at the start (K5 3.25 s / 0.56 s, K6 69.7 ms / 271.56 kB, K7 100 %): K5 signup <= 4.5 s and provisioning <= 1.0 s, K6 navigation p95 <= 100 ms and shell <= 280 kB, K7 100 %",
       "how": "pnpm kpi:k5, pnpm kpi:k6, pnpm kpi:k7; node tools/kpi/validate.mjs --pass K5 --pass K6 --pass K7",
-      "step": "T02BS21d"
+      "step": "T02BS21f"
     },
     {
       "id": "E2E",
       "name": "Browser suite",
       "target": "100 % pass, none skipped",
       "how": "pnpm test:e2e inside pnpm accept:run --strict",
-      "step": "T02BS21d"
+      "step": "T02BS21f"
     }
   ],
   "milestones": [
@@ -1307,16 +1307,72 @@
       }
     },
     {
-      "id": "T02BS21d",
+      "id": "T02BS21e",
+      "title": "Keep verify within its budget",
+      "milestone": "M5",
+      "kind": "optimize",
+      "model": "opus",
+      "effort": "high",
+      "why": "T02BS21d was blocked only by pnpm verify: its acceptance suite (600 s) timed out twice under load, the test phase grew from 292 s (T02BS01) to 447 s, and the track's for-each-tenant { all: true } case walks every tenant of the shared test database (70,385 on 10 December, growing with every run); finding where the time went and making the tests fast without weakening what they prove takes judgment over test design and the tenant walk, so opus at high, with gate checks for the file's time, no skip/gate/raised timeout, and the verify suite at its unchanged budget; the opus high review did not see the work and confirms every changed test proves what it proved and that tenancy.md section 8 and isolation are untouched. Replaces T02BS21d with T02BS21f; rescue, not retry (PLAN_REVIEW C8).",
+      "depends_on": [
+        "T02BS20",
+        "T02BS21c"
+      ],
+      "covers": [],
+      "checks": [
+        {
+          "cmd": "mkdir -p .tmp && pnpm test packages/db/test/tenant/for-each-tenant.test.ts --reporter=json --outputFile=.tmp/t02bs21e-fet.json > .tmp/t02bs21e-fet.log 2>&1; s=$?; node -e \"const r=require('./.tmp/t02bs21e-fet.json');const f=r.testResults.find(t=>t.name.endsWith('for-each-tenant.test.ts'));if(!f){console.error('for-each-tenant.test.ts was not run');process.exit(1)}const ms=f.endTime-f.startTime;const n=f.assertionResults.filter(a=>a.status==='passed').length;console.log('for-each-tenant: '+n+' passed in '+Math.round(ms)+' ms');if(r.numFailedTests||r.numPendingTests||r.numTodoTests||n<2||ms>=30000){console.error('needs every case passed (at least 2), none skipped, under 30000 ms');process.exit(1)}\"; t=$?; [ $s -eq 0 ] && [ $t -eq 0 ] || { tail -40 .tmp/t02bs21e-fet.log; exit 1; }",
+          "timeout_s": 600
+        },
+        "mkdir -p .tmp && git diff HEAD -U0 -- packages apps tools templates > .tmp/t02bs21e.diff && node -e \"const d=require('fs').readFileSync('.tmp/t02bs21e.diff','utf8');let f='';const add={},rem={},bad=[];for(const l of d.split('\\n')){if(l.startsWith('+++ ')){f=l.slice(6);continue}if(l.startsWith('--- ')||!/^[+-]/.test(l))continue;const s=l[0],t=l.slice(1);if(s==='+'&&/\\b(it|test|describe)\\.(skip|todo|only|skipIf|runIf)\\b|testTimeout|hookTimeout|ERP_SLOW_TESTS/.test(t))bad.push(f+': '+t.trim());for(const m of t.matchAll(/(?:\\}\\s*,\\s*|timeout:\\s*)([0-9_]{3,})\\s*[,)}]/g)){const n=Number(m[1].replace(/_/g,''));const o=s==='+'?add:rem;o[f]=Math.max(o[f]||0,n)}}for(const k in add)if(add[k]>Math.max(rem[k]||0,5000))bad.push(k+': a test timeout of '+add[k]+' ms was added or raised');if(bad.length){console.error('skipped or gated tests, or raised timeouts:\\n'+bad.join('\\n'));process.exit(1)}\" && ! git status --porcelain --untracked-files=all -- packages apps tools templates | grep -E '^(\\?\\?|A|R).*\\.slow\\.test\\.tsx?$' && test \"$(git diff HEAD --diff-filter=D --name-only -- '*.test.ts' '*.test.tsx' | wc -l)\" = 0",
+        "grep -qE '^- 2026-12-10 T02BS21e: ' docs/DECISIONS.md",
+        {
+          "cmd": "pnpm accept:run --only verify --strict",
+          "timeout_s": 900
+        },
+        "! pgrep -fa 'tools/dev/stack.mjs|tools/rehearse' | grep -v pgrep | grep -q ."
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/kpi",
+        "tools/contract-pending.json",
+        "vitest.config.ts",
+        "package.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "docs/ARCHITECTURE.md",
+        "docs/RUNBOOK.md",
+        "docs/HOWTO.md",
+        "docs/HUMAN_TODO.md",
+        "docs/BUILD_REPORT.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T02BS21f",
       "title": "Acceptance: run and record",
       "milestone": "M5",
       "kind": "accept",
       "model": "haiku",
       "effort": "medium",
-      "why": "Running a fixed list of commands in a fixed order and recording their readings is mechanical; every path it could repair is protected, the gate repeats each command, and a red command is a rescue decision for the session, so haiku at medium without a review. Replaces T02BS21b, skipped when T02BS21a was blocked by a wrong check of its own; T02BS21c re-applied T02BS21a's work, and the K6 bound (100 ms; main 44.4, 44.6, 49.4 ms, branch 43.9, 43.5, 44.4 ms on this machine) is written into the brief. If it fails, rescue, then block or replan, not a plain retry (PLAN_REVIEW C8).",
+      "why": "Running a fixed list of commands in a fixed order and recording their readings is mechanical; every path it could repair is protected, the gate repeats each command, and a red command is a rescue decision for the session, so haiku at medium without a review. Replaces T02BS21d, which passed everything but verify (its 600 s acceptance suite timed out twice under load; e2e 133/133, K1 0, K2 100 %, K3 62.8 / 813.4 ms split, KS1 0 of 14,778, KS2 5.8 min); T02BS21e brought verify within the unchanged budget. The brief and checks are T02BS21d's with the step labels T02BS21f; the K6 bound (100 ms; main 44.4, 44.6, 49.4 ms, branch 43.9, 43.5, 44.4 ms on this machine) is unchanged. If it fails, rescue, then block or replan, not a plain retry (PLAN_REVIEW C8).",
       "depends_on": [
         "T02BS20",
-        "T02BS21c"
+        "T02BS21c",
+        "T02BS21e"
       ],
       "covers": [],
       "checks": [
@@ -1325,20 +1381,20 @@
           "timeout_s": 1200
         },
         {
-          "cmd": "K4_STEP=T02BS21d KS1_STEP=T02BS21d K3_STEP=T02BS21d pnpm accept:run --only verify,test:e2e,test:legacy,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k3,rehearse:split,records:slow --strict",
+          "cmd": "K4_STEP=T02BS21f KS1_STEP=T02BS21f K3_STEP=T02BS21f pnpm accept:run --only verify,test:e2e,test:legacy,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k3,rehearse:split,records:slow --strict",
           "timeout_s": 18000
         },
         {
-          "cmd": "K4_STEP=T02BS21d pnpm kpi:k4 && node -e \"const k=require('./autobuild/kpi.json').K4;const d=k.detail||'';const m=/^0 failed of (\\d+)/.exec(d);const tw=/(\\d+) run twice/.exec(d);const lo=/(\\d+) lost/.exec(d);if(!m||Number(m[1])<5000||!tw||Number(tw[1])!==0||!lo||Number(lo[1])>166){console.error(JSON.stringify(k));process.exit(1)}\"",
+          "cmd": "K4_STEP=T02BS21f pnpm kpi:k4 && node -e \"const k=require('./autobuild/kpi.json').K4;const d=k.detail||'';const m=/^0 failed of (\\d+)/.exec(d);const tw=/(\\d+) run twice/.exec(d);const lo=/(\\d+) lost/.exec(d);if(!m||Number(m[1])<5000||!tw||Number(tw[1])!==0||!lo||Number(lo[1])>166){console.error(JSON.stringify(k));process.exit(1)}\"",
           "timeout_s": 2400
         },
         "node tools/checks/kpi-log.mjs KS1 && node tools/checks/kpi-log.mjs KS2 && node tools/checks/kpi-log.mjs KS4 && grep -E '\\| KS2 \\|' docs/KPI_LOG.md | tail -1 | grep -q 'target met'",
         {
-          "cmd": "K5_STEP=T02BS21d pnpm kpi:k5",
+          "cmd": "K5_STEP=T02BS21f pnpm kpi:k5",
           "timeout_s": 900
         },
         {
-          "cmd": "K6_STEP=T02BS21d pnpm kpi:k6 && node -e \"const fs=require('fs');const k=JSON.parse(fs.readFileSync('autobuild/kpi.json','utf8')).K6;const d=[...fs.readFileSync('docs/DECISIONS.md','utf8').matchAll(/K6 acceptance bound: navigation p95 <= ([0-9.]+) ms/g)].pop();if(!d||!k.value||!(k.value.navP95Ms<=Number(d[1]))||!(k.value.shellKb<=280)){console.error('K6 outside the acceptance bound: '+JSON.stringify(k.value)+', bound '+(d&&d[1])+' ms, shell 280 kB');process.exit(1)}\"",
+          "cmd": "K6_STEP=T02BS21f pnpm kpi:k6 && node -e \"const fs=require('fs');const k=JSON.parse(fs.readFileSync('autobuild/kpi.json','utf8')).K6;const d=[...fs.readFileSync('docs/DECISIONS.md','utf8').matchAll(/K6 acceptance bound: navigation p95 <= ([0-9.]+) ms/g)].pop();if(!d||!k.value||!(k.value.navP95Ms<=Number(d[1]))||!(k.value.shellKb<=280)){console.error('K6 outside the acceptance bound: '+JSON.stringify(k.value)+', bound '+(d&&d[1])+' ms, shell 280 kB');process.exit(1)}\"",
           "timeout_s": 1200
         },
         {
@@ -1380,9 +1436,9 @@
       "kind": "accept",
       "model": "sonnet",
       "effort": "high",
-      "why": "Writing added sections from the code and the step reports into five shared documents is careful prose against a precise list; sonnet at high, proven by heading and keyword checks, the runbook check and a no-deleted-lines check; replaces T02BS22, skipped when T02BS21a was blocked, and also marks the HUMAN_TODO block lines of T02BS21a, T02BS21b and T02BS22 done (the work was redone by T02BS21c and T02BS21d), the only lines the no-deleted-lines check lets it change, and writes hosted-service work as 'Claude, at go-live, with the stored key', which a check confirms for the K3 line.",
+      "why": "Writing added sections from the code and the step reports into five shared documents is careful prose against a precise list; sonnet at high, proven by heading and keyword checks, the runbook check and a no-deleted-lines check; replaces T02BS22, skipped when T02BS21a was blocked, and also marks the HUMAN_TODO block lines of T02BS21a, T02BS21b and T02BS22 done (the work was redone by T02BS21c, T02BS21e and T02BS21f), the only lines the no-deleted-lines check lets it change, and writes hosted-service work as 'Claude, at go-live, with the stored key', which a check confirms for the K3 line.",
       "depends_on": [
-        "T02BS21d"
+        "T02BS21f"
       ],
       "covers": [
         "Q2.47"
