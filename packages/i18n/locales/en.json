@@ -2397,6 +2397,7 @@
       "forbidden": "The workflow is not allowed to do what this step asks.",
       "not_found": "A record this step needs does not exist or cannot be read by the workflow.",
       "invalid_formula": "A formula of this step could not be worked out.",
+      "invalid_value": "The record refused a value this step worked out, such as an empty required field or an unknown option.",
       "step_unknown": "This kind of step cannot run yet.",
       "too_large": "The step produced more data than a run may keep."
     },

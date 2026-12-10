@@ -12,7 +12,14 @@ import type { RunErrorCode } from '../codes.ts';
 import type { RunPrincipal } from '../principal.ts';
 import type { RunRow, StepRunRow } from '../runs.ts';
 
+// The registry itself is `./registry.ts`, so a runner file defines its runner there without an
+// import cycle through this file (which imports the runner files).
+export { defineStepRunner, runnerOf, testRunners } from './registry.ts';
+
 // The runners of the step types, one import line each (T08ES04, T08ES06 to T08ES08 add theirs).
+import './condition.ts';
+import './createRecord.ts';
+import './updateRecord.ts';
 
 /** The purposes a workflow formula has: a condition (boolean) or a value. */
 export type StepFormulaPurpose = 'condition' | 'value';
@@ -66,29 +73,6 @@ export type StepOutcome =
   | { kind: 'fail'; code: RunErrorCode; detail?: string };
 
 export type StepRunner = (ctx: StepContext) => Promise<StepOutcome>;
-
-const runners = new Map<string, StepRunner>();
-
-/**
- * The runners a test put in place of the defined ones, by type. Written only by `../testing.ts`
- * (never imported by product code); empty outside tests.
- */
-export const testRunners = new Map<string, StepRunner>();
-
-/** Defines the runner of step type `type`; a second definition of a type throws. */
-export function defineStepRunner(type: string, run: StepRunner): void {
-  if (typeof type !== 'string' || type === '') {
-    throw new TypeError('defineStepRunner: the type is a non-empty string');
-  }
-  if (typeof run !== 'function') throw new TypeError('defineStepRunner: the runner is a function');
-  if (runners.has(type)) throw new Error(`defineStepRunner: the type ${type} has a runner already`);
-  runners.set(type, run);
-}
-
-/** The runner of step type `type`, or undefined when none is defined. */
-export function runnerOf(type: string): StepRunner | undefined {
-  return testRunners.get(type) ?? runners.get(type);
-}
 
 /** The step types that change something when they run: they wait while the tenant cannot write. */
 export const WRITING_STEP_TYPES: ReadonlySet<string> = new Set([

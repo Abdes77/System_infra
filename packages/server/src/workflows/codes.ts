@@ -23,6 +23,8 @@ export const RUN_ERROR_CODES = [
   'not_found',
   /** A formula of the step raised an error while it was evaluated (a division by zero, …). */
   'invalid_formula',
+  /** The record store refused a value the step computed (a required field empty, a bad option, …). */
+  'invalid_value',
   /** No runner is defined for the step's type in this process. */
   'step_unknown',
   /** The step's output or the run's saved values grew over their size limit. */
