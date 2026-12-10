@@ -77,6 +77,15 @@ export const LAST_OK_REFRESH_MS = 5 * 60_000;
 export const AGAIN_AFTER_SECONDS = 1;
 /** The messages listed (and downloaded) at a time, so the time budget is watched between them. */
 const LIST_CHUNK = 10;
+/** The messages without a usable date a probe of the 7-day restart looks past. */
+const DATE_PROBE = 5;
+/**
+ * The longest Message-ID (In-Reply-To, References) kept as written, in UTF-8 bytes; a longer one
+ * is kept as a digest of it. The ids are keys of unique btree indexes (`inbox_messages`,
+ * `inbox_threads`), whose entries hold at most about 2.7 kB: a longer key fails the insert, and
+ * so the message would hold the mailbox up for good.
+ */
+export const MAX_ID_BYTES = 900;
 
 /** The event of a message written `skipped` (as the ingest writes it for its own skips). */
 export const INBOX_MESSAGE_SKIPPED = 'inbox.message.skipped';
@@ -386,8 +395,11 @@ function dateOfRaw(raw: Uint8Array): number | null {
 /**
  * The UID to read on from after a new UIDVALIDITY: the last message older than `since`, found by
  * a binary search over the UIDs (UIDs follow arrival, so dates rise with them); 0 when the first
- * message is recent. A message without a readable date counts as recent, so the search errs
- * towards reading more (the Message-ID dedupe drops what was stored before).
+ * dated message is recent. A probe looks past up to DATE_PROBE messages without a usable date
+ * (over 10 MiB, no or an unreadable Date header) to the next dated one, so one such message at
+ * the start of the folder does not make the poll read the whole folder again; when none of them
+ * has a date the probe counts as recent, so the search errs towards reading more (the Message-ID
+ * dedupe drops what was stored before).
  */
 async function restartAfter(
   mailbox: MailboxPort,
@@ -395,14 +407,21 @@ async function restartAfter(
   since: number,
   outOfTime: () => boolean,
 ): Promise<number> {
-  // The UID of the first message with a UID of `from` or more, when it is older than `since`.
+  // The UID of the first dated message with a UID of `from` or more, when it is older than `since`.
   const oldFrom = async (from: number): Promise<number | null> => {
-    const [next] = await mailbox.listAfter(Math.max(0, from - 1), 1);
-    if (next === undefined || next.tooLarge) return null;
-    const message = await mailbox.fetch(next.uid);
-    if (message?.raw == null) return null;
-    const date = dateOfRaw(message.raw);
-    return date !== null && date < since ? next.uid : null;
+    let after = Math.max(0, from - 1);
+    for (let probe = 0; probe < DATE_PROBE; probe += 1) {
+      const [next] = await mailbox.listAfter(after, 1);
+      if (next === undefined) return null;
+      after = next.uid;
+      if (next.tooLarge) continue;
+      const message = await mailbox.fetch(next.uid);
+      if (message?.raw == null) continue;
+      const date = dateOfRaw(message.raw);
+      if (date === null) continue;
+      return date < since ? next.uid : null;
+    }
+    return null;
   };
   const first = await oldFrom(1);
   if (first === null) return 0;
@@ -579,8 +598,9 @@ async function stageSkipped(
 async function finishRun(ctx: JobContext, outcomes: ChannelOutcome[], now: Date): Promise<void> {
   const writes = outcomes.filter((o) => needsWrite(o, now));
   if (writes.length === 0) return;
-  // The administrators are read before the change, only when a channel may turn `error` now.
-  const turning = writes.some((o) => !o.ok && o.channel.status !== 'error');
+  // The administrators are read before the change, only when a channel may turn `error` now (its
+  // state as read inside the change decides; the reconcile may have set it meanwhile).
+  const turning = writes.some((o) => !o.ok);
   const admins = turning ? (await tenantAdmins(ctx.tenantId)).map((a) => a.userId) : [];
   await ctx.commit({
     actor: ctx.actor,
@@ -678,6 +698,33 @@ export function uuidFrom(text: string): string {
 
 function fallbackMessageId(key: string, inbox: string): string {
   return `<missing-${uuidFrom(key)}@${domainOf(inbox) ?? 'localhost'}>`;
+}
+
+/** A Message-ID that fits the indexes as written, else a stable id made from a digest of it. */
+function indexableId(id: string, inbox: string): string {
+  if (Buffer.byteLength(id, 'utf8') <= MAX_ID_BYTES) return id;
+  return `<long-${uuidFrom(id)}@${domainOf(inbox) ?? 'localhost'}>`;
+}
+
+/**
+ * The email with every Message-ID it names (its own, In-Reply-To, References) short enough to be
+ * stored and indexed (MAX_ID_BYTES). The digest is stable, so the message read again and the
+ * replies that name it still find it.
+ */
+export function withIndexableIds(email: ParsedEmail, inbox: string): ParsedEmail {
+  const fits = (id: string | null) => id === null || Buffer.byteLength(id, 'utf8') <= MAX_ID_BYTES;
+  if (fits(email.messageId) && fits(email.inReplyTo) && email.references.every(fits)) return email;
+  const references: string[] = [];
+  for (const id of email.references) {
+    const kept = indexableId(id, inbox);
+    if (!references.includes(kept)) references.push(kept);
+  }
+  return {
+    ...email,
+    messageId: email.messageId === null ? null : indexableId(email.messageId, inbox),
+    inReplyTo: email.inReplyTo === null ? null : indexableId(email.inReplyTo, inbox),
+    references,
+  };
 }
 
 /**
@@ -790,7 +837,7 @@ export async function processEmail(
 ): Promise<ProcessOutcome> {
   let email: ParsedEmail;
   try {
-    email = await parseEmail(fetched.raw);
+    email = withIndexableIds(await parseEmail(fetched.raw), context.inbox);
   } catch {
     const digest = createHash('sha256').update(fetched.raw).digest('hex');
     return skipOf(fallbackMessageId(digest, context.inbox), 'unreadable');

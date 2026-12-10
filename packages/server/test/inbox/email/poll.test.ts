@@ -336,6 +336,53 @@ describe('the email poll', () => {
     expect((await channelOf(t, channelId))?.cursor).toEqual({ uidvalidity: '7', last_uid: 15 });
   });
 
+  it('after a new UIDVALIDITY, an oldest message without a usable date does not make it read the whole folder', async () => {
+    const t = await emailTenant();
+    const channelId = await addEmailChannel(t);
+    const now = new Date();
+    // The oldest message is over 10 MiB (never downloaded), the next has no Date header.
+    fake.folder.messages.push({ uid: 1, raw: rawEmail(), size: 11 * 1024 * 1024 });
+    const undated = customerMail(999, new Date(now.getTime() - 30 * 24 * 3600_000));
+    deliver(undated.raw.replace(/^Date:.*\r\n/m, ''));
+    const old = Array.from({ length: 8 }, (_, i) =>
+      customerMail(1000 + i, new Date(now.getTime() - (20 - i) * 24 * 3600_000)),
+    );
+    const recent = Array.from({ length: 3 }, (_, i) =>
+      customerMail(2000 + i, new Date(now.getTime() - (3 - i) * 24 * 3600_000)),
+    );
+    for (const mail of [...old, ...recent]) deliver(mail.raw);
+    expect(await poll(t)).toBeUndefined();
+
+    fake.folder.uidValidity = '9';
+    expect(await poll(t)).toBeUndefined();
+    const ids = (await messagesOf(t, channelId)).map((m) => m.external_id);
+    expect(ids).toEqual(recent.map((m) => m.messageId));
+  });
+
+  it('a Message-ID or References too long to index neither fails the run nor holds the mailbox up', async () => {
+    const t = await emailTenant();
+    const channelId = await addEmailChannel(t);
+    expect(await poll(t)).toBeUndefined();
+    // Random text does not compress, so a key this long does not fit a btree index entry.
+    const noise = (n: number) =>
+      Array.from({ length: n }, () => Math.random().toString(36).slice(2, 10)).join('');
+    const longId = `<${noise(600)}@example.com>`;
+    deliver(rawEmail({ messageId: longId }));
+    deliver(rawEmail({ messageId: '<short-1@example.com>', references: longId }));
+    deliver(rawEmail({ messageId: '<after-long@example.com>' }));
+    expect(await poll(t)).toBeUndefined();
+    const messages = await messagesOf(t, channelId);
+    expect(messages).toHaveLength(3);
+    expect(messages.every((m) => m.external_id.length <= 998)).toBe(true);
+    expect(messages.map((m) => m.state)).toEqual(['staged', 'staged', 'staged']);
+    expect(messages[2]?.external_id).toBe('<after-long@example.com>');
+    expect((await channelOf(t, channelId))?.cursor).toEqual({ uidvalidity: '1', last_uid: 3 });
+    // Read again (a new UIDVALIDITY), the long one is the same message: stored once.
+    fake.folder.uidValidity = '2';
+    expect(await poll(t)).toBeUndefined();
+    expect(await messagesOf(t, channelId)).toHaveLength(3);
+  });
+
   it('stops when its time is up or the run is cancelled and returns again', async () => {
     const t = await emailTenant();
     const channelId = await addEmailChannel(t);
@@ -399,6 +446,36 @@ describe('the email poll', () => {
     const text = JSON.stringify([written, await auditRows(t)]);
     expect(text).not.toContain(MAIL_PASSWORD);
     expect(text).not.toContain('the-new-password-9d1');
+  });
+
+  it('notifies when the channel turned active meanwhile (the reconcile) and this run finds it failing', async () => {
+    const t = await emailTenant();
+    const channelId = await addEmailChannel(t, { password: 'the-new-password-4c7' });
+    await inChange(t.db, (tx) =>
+      tx.query(
+        `update tenant.inbox_channels set status = 'error', last_error_code = 'imap_timeout'
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [tx.tenantId, channelId],
+      ),
+    );
+    // The run read the channel as `error`; before it writes, another job sets it `active`.
+    const open = fake.openMailbox.bind(fake);
+    fake.openMailbox = async (server, credentials) => {
+      await inChange(t.db, (tx) =>
+        tx.query(
+          `update tenant.inbox_channels set status = 'active', last_error_code = null
+            where tenant_id = $1::uuid and id = $2::uuid`,
+          [tx.tenantId, channelId],
+        ),
+      );
+      return open(server, credentials);
+    };
+    expect(await poll(t)).toBeUndefined();
+    expect(await channelOf(t, channelId)).toMatchObject({
+      status: 'error',
+      last_error_code: 'imap_auth_failed',
+    });
+    expect((await errorNotifications(t)).length).toBeGreaterThan(0);
   });
 
   it('a channel whose box does not open (settings changed without a new seal) is error with a code', async () => {
