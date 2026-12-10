@@ -1,0 +1,130 @@
+// `print`: print templates and the files made from them (docs/design/part-10.md 2.6, 2.13, 2.19,
+// 2.20 and 4.2 "Procedures"). A print template is a page whose root block is `print.document`;
+// it is looked up only in the caller's resolved configuration, so a page the caller's roles do
+// not reach, a page that is no template and a record the caller may not read are `NOT_FOUND`.
+// The preview is built in the request; a PDF is made by a job as the person who asked and kept
+// for that person alone, seven days, under the copy rule of permissions.md §5.2: it is given only
+// while their permissions are those it was made under and the record is still theirs to read.
+import { z } from 'zod';
+import { procedure } from '../meta.ts';
+
+const templates = { feature: 'print.templates', scope: 'tenant' } as const;
+const outputs = { feature: 'core', scope: 'tenant' } as const;
+
+/** The most outputs one `print.outputList` page holds, and the default. */
+export const PRINT_OUTPUT_LIST_MAX = 50;
+export const PRINT_OUTPUT_LIST_DEFAULT = 20;
+
+/** `queued` and `running` while the job works; `done` with a file; `failed`; `expired` after seven days. */
+export const printOutputStateSchema = z.enum(['queued', 'running', 'done', 'failed', 'expired']);
+export type PrintOutputState = z.infer<typeof printOutputStateSchema>;
+
+/** A catalog key of the print namespace and how often it applied; never record data. */
+export const printNoticeSchema = z.object({ key: z.string(), count: z.number().int() });
+
+/** One file a person asked for, as that person sees it. */
+export const printOutputSchema = z.object({
+  id: z.string(),
+  /** `print` for a print template, `report` for a report export. */
+  source: z.enum(['print', 'report']),
+  format: z.enum(['pdf', 'xlsx']),
+  state: printOutputStateSchema,
+  /** The page title in the language the file was asked in, read now (the row holds no record data). */
+  title: z.string(),
+  /** ISO times (UTC). */
+  createdAt: z.string(),
+  finishedAt: z.string().nullable(),
+  /** When the file is removed, unless it was attached to a record. */
+  expiresAt: z.string(),
+  /** Bytes, once `done`. */
+  size: z.number().int().nullable(),
+  /** The code of a failure (`print_member_missing`, `renderer_failed`, ...). */
+  error: z.string().nullable(),
+  notices: z.array(printNoticeSchema),
+  /** Whether the file was attached to a record (it then follows that record). */
+  attached: z.boolean(),
+});
+export type PrintOutput = z.infer<typeof printOutputSchema>;
+
+/** The paper of a built document: portrait dimensions, margins, and whether to turn the page. */
+export const printPaperSchema = z.object({
+  widthMm: z.number(),
+  heightMm: z.number(),
+  marginsMm: z.object({
+    top: z.number(),
+    end: z.number(),
+    bottom: z.number(),
+    start: z.number(),
+  }),
+  landscape: z.boolean(),
+});
+
+/** What a document is built from: a template of the caller's configuration and one record. */
+const docInput = {
+  pageId: z.string().max(100),
+  recordId: z.string().max(100),
+  /** A catalog language (`en`, `ar-XB`); any other value prints in English. */
+  lang: z.string().max(100).optional(),
+  /** An IANA time zone; default `UTC`. Anything else is `VALIDATION` `{ path: 'timeZone', code: 'invalid' }`. */
+  timeZone: z.string().max(100).optional(),
+};
+
+export const print = {
+  /** The print templates of the caller's configuration for records of `typeId`, by title. */
+  templates: procedure({ ...templates, effect: 'read' })
+    .input(z.object({ typeId: z.string().max(100) }))
+    .output(z.object({ templates: z.array(z.object({ pageId: z.string(), title: z.string() })) })),
+  /**
+   * The document of a template for one record, built in the request as the caller may see it
+   * (with the builder's preview header, as the preview rules say). `strictProblems` lists the
+   * hidden fields the template uses when it is marked `legal`, else it is empty.
+   */
+  preview: procedure({ ...templates, effect: 'read' })
+    .input(z.object(docInput))
+    .output(
+      z.object({
+        html: z.string(),
+        headerHtml: z.string().nullable(),
+        footerHtml: z.string().nullable(),
+        paper: printPaperSchema,
+        dir: z.enum(['ltr', 'rtl']),
+        title: z.string(),
+        notices: z.array(printNoticeSchema),
+        strictProblems: z.array(z.string()),
+      }),
+    ),
+  /**
+   * Asks for the PDF of a template for one record; a job makes it as the caller. Refused with
+   * `VALIDATION` `{ path: 'pageId', code }`: `print_preview` under the builder's preview header
+   * (a kept file comes only from the published configuration), `print_unavailable` without a
+   * renderer or file storage, `too_many` while 10 of the caller's files are queued or running.
+   * A repeated `commandId` answers the first `outputId`.
+   */
+  render: procedure({ ...templates, effect: 'change' })
+    .input(z.object({ ...docInput, commandId: z.string().max(100).optional() }))
+    .output(z.object({ outputId: z.string() })),
+  /** One of the caller's own files; another person's or an unknown id is `NOT_FOUND`. */
+  outputGet: procedure({ ...outputs, effect: 'read' })
+    .input(z.object({ outputId: z.string().max(100) }))
+    .output(printOutputSchema),
+  /** The caller's own files, newest first, with an opaque cursor. */
+  outputList: procedure({ ...outputs, effect: 'read' })
+    .input(
+      z
+        .object({
+          cursor: z.string().max(500).optional(),
+          limit: z.number().int().min(1).max(PRINT_OUTPUT_LIST_MAX).optional(),
+        })
+        .optional(),
+    )
+    .output(z.object({ items: z.array(printOutputSchema), nextCursor: z.string().nullable() })),
+  /**
+   * A 60-second download link of one of the caller's own files. `VALIDATION`
+   * `{ path: 'outputId', code }`: `print_not_ready` until it is `done` and after it expired;
+   * `print_stale` when the caller's permissions changed since it was made (roles, a publish) or
+   * the record is no longer theirs to read: the file is made again.
+   */
+  outputDownload: procedure({ ...outputs, effect: 'read' })
+    .input(z.object({ outputId: z.string().max(100) }))
+    .output(z.object({ url: z.string(), expiresAt: z.string() })),
+};

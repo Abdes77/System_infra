@@ -1,0 +1,399 @@
+// `print.*` (step T10AS06; docs/design/part-10.md 2.6, 2.13, 2.19, 2.20 and 4.2 "Procedures"):
+// - templates: the print templates of the caller's resolved configuration for one record type.
+// - preview: the document of a template for one record, built in the request with the request's
+//   own access (so the builder's preview header is honoured exactly as `withAccess` decided) and
+//   the logo of `brandingOf`; `strictProblems` are the hidden used fields of a `legal` template.
+// - render: asks for the PDF. Refused under an honoured preview header (a kept file is a copy, so
+//   it comes only from the published configuration) and without a renderer or file storage. One
+//   `commitChange` locks the caller's requests (`pg_advisory_xact_lock` on tenant and user),
+//   claims the `commandId` (a repeat answers the first output), counts the caller's `queued` and
+//   `running` outputs (10 at most), creates the row with the caller's `permissionsVersion`, and
+//   queues the job `print.render`, which makes the file as the caller.
+// - outputGet, outputList: the caller's own rows only (`user_id` in every statement).
+// - outputDownload: `outputForDownload` (the copy rule of permissions.md §5.2), then a link signed
+//   for 60 seconds, as a download, named from the page title and the record's label read now.
+// A page the caller's configuration does not hold, a page that is no `print.document`, and a record
+// the caller's store does not return are `NOT_FOUND`, like an id of another tenant.
+import { Buffer } from 'node:buffer';
+import type { ResolvedConfig } from '@erp/config';
+import {
+  claimCommand,
+  commitChange,
+  completeCommand,
+  type Json,
+  type TenantWriteTx,
+  ValidationError,
+} from '@erp/db';
+import { newId } from '@erp/db/id';
+import { jobEvent } from '@erp/jobs';
+import { pickText } from '@erp/print/blocks';
+import { NotFoundError, type RecordRow, type RecordStore } from '@erp/records';
+import { objectStore } from '../adapters/object-store.ts';
+import { pdfRendererMode } from '../adapters/pdf.ts';
+import { brandingOf } from '../branding.ts';
+import { PREVIEW_HEADER, permissionsVersion, previewOptions } from '../context.ts';
+import { cleanFileName } from '../files/detect.ts';
+import { PRINT_RENDER_JOB } from '../jobs/print-render.ts';
+import { type TenantContext, tenantContext } from '../middleware/context.ts';
+import { buildPrint } from '../print/build.ts';
+import { PrintRenderError } from '../print/load.ts';
+import {
+  createOutput,
+  listOutputs,
+  type OutputPosition,
+  type OutputRow,
+  outputForDownload,
+  PDF_CONTENT_TYPE,
+  readOutput,
+} from '../print/outputs.ts';
+import { findTemplate, listTemplates } from '../print/template.ts';
+import { impl } from './base.ts';
+import { mapped } from './records.ts';
+
+/** The languages of the catalogs (as `SWITCH_LANGUAGES` of `@erp/i18n`, which the server may not import). */
+export const PRINT_LANGUAGES: readonly string[] = ['en', 'ar-XB'];
+/** The most outputs of one person that may be `queued` or `running` at once. */
+export const MAX_PRINT_PENDING = 10;
+/** How long a download link works: 60 seconds. */
+export const PRINT_DOWNLOAD_SECONDS = 60;
+/** The content type of a spreadsheet output (report exports). */
+const XLSX_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** An IANA name: `UTC`, `Europe/Paris`, `America/Argentina/Buenos_Aires`, `Etc/GMT+1`. */
+const ZONE = /^[A-Za-z][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+){0,3}$/;
+/** A language tag of an `Accept-Language` header. */
+const LOCALE = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{1,8})*$/;
+
+const refuse = (path: string, code: string): ValidationError =>
+  new ValidationError([{ path, code }]);
+
+/** `lang` when it is a catalog language, else English. */
+function catalogLang(lang: string | undefined): string {
+  return lang !== undefined && PRINT_LANGUAGES.includes(lang) ? lang : 'en';
+}
+
+/** The IANA time zone `value` in its canonical form; `UTC` when absent; else `VALIDATION`. */
+function zoneOf(value: string | undefined): string {
+  if (value === undefined) return 'UTC';
+  if (value.length <= 64 && ZONE.test(value)) {
+    try {
+      const zone = new Intl.DateTimeFormat('en-US', { timeZone: value }).resolvedOptions().timeZone;
+      if (zone.length <= 64) return zone;
+    } catch {
+      // Not a zone `Intl` knows: refused below.
+    }
+  }
+  throw refuse('timeZone', 'invalid');
+}
+
+/** The first language of the request's `Accept-Language` header, else English. */
+function requestLang(headers: Headers): string {
+  const first = headers.get('accept-language')?.split(',')[0]?.split(';')[0]?.trim();
+  return first && LOCALE.test(first) ? first : 'en';
+}
+
+/** The record as the caller's store returns it; null for one the caller may not read or no id. */
+async function readable(store: RecordStore, typeId: string, id: string): Promise<RecordRow | null> {
+  try {
+    return await store.get(typeId, id);
+  } catch {
+    return null;
+  }
+}
+
+/** The print template `pageId` of the caller's configuration; `NOT_FOUND` otherwise. */
+function templateOf(ctx: TenantContext, pageId: string) {
+  const found = findTemplate(ctx.config, pageId, 'print.document');
+  if (!found) throw new NotFoundError('unknown template');
+  return found;
+}
+
+/** Whether the request is a preview the server honours (configuration.md §8.2, as `withAccess`). */
+function isPreview(ctx: TenantContext): boolean {
+  return previewOptions(ctx.headers.get(PREVIEW_HEADER), ctx.features, ctx.grants) !== null;
+}
+
+/** The page title of an output in the language it was asked in, from the configuration now. */
+function titleOf(config: ResolvedConfig, row: OutputRow): string {
+  const page = config.pages.find((p) => p.id === row.pageId);
+  return page ? pickText(page.title, row.lang) : '';
+}
+
+/** The notices of a row: catalog keys and counts only. */
+function noticesOf(value: Json): { key: string; count: number }[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((n) => {
+    const o = n as { key?: unknown; count?: unknown } | null;
+    return o &&
+      typeof o.key === 'string' &&
+      typeof o.count === 'number' &&
+      Number.isInteger(o.count)
+      ? [{ key: o.key, count: o.count }]
+      : [];
+  });
+}
+
+/** An output as `print.outputGet` answers it. */
+function outputOf(config: ResolvedConfig, row: OutputRow) {
+  return {
+    id: row.id,
+    source: row.source,
+    format: row.format,
+    state: row.state,
+    title: titleOf(config, row),
+    createdAt: row.createdAt,
+    finishedAt: row.finishedAt,
+    expiresAt: row.expiresAt,
+    size: row.size,
+    error: row.error,
+    notices: noticesOf(row.notices),
+    attached: row.attachedAt !== null,
+  };
+}
+
+// ---------- the cursor of `outputList` ----------
+
+const AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
+const invalidCursor = () => refuse('cursor', 'invalid_cursor');
+
+/** `base64url(JSON.stringify({ v: 1, at, id }))`: opaque to the client. */
+const encodeCursor = (p: OutputPosition): string =>
+  Buffer.from(JSON.stringify({ v: 1, at: p.at, id: p.id }), 'utf8').toString('base64url');
+
+function decodeCursor(cursor: string): OutputPosition {
+  if (!/^[A-Za-z0-9_-]+$/.test(cursor)) throw invalidCursor();
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+  } catch {
+    throw invalidCursor();
+  }
+  const c = parsed as { v?: unknown; at?: unknown; id?: unknown } | null;
+  if (
+    typeof c !== 'object' ||
+    c === null ||
+    c.v !== 1 ||
+    typeof c.at !== 'string' ||
+    !AT.test(c.at) ||
+    Number.isNaN(Date.parse(c.at)) ||
+    new Date(Date.parse(c.at)).toISOString().slice(0, 19) !== c.at.slice(0, 19) ||
+    typeof c.id !== 'string' ||
+    !UUID.test(c.id)
+  ) {
+    throw invalidCursor();
+  }
+  return { at: c.at, id: c.id };
+}
+
+// ---------- render ----------
+
+/** Stops the change of a repeated `commandId`: nothing is written, the first output answers. */
+class RenderReplay extends Error {
+  constructor(readonly outputId: string) {
+    super('print.render: the command was seen before');
+    this.name = 'RenderReplay';
+  }
+}
+
+/** Locks the print requests of one person in this tenant until the transaction ends. */
+async function lockRequester(tx: TenantWriteTx, userId: string): Promise<void> {
+  await tx.query('select pg_advisory_xact_lock(hashtextextended($1::text, 0))', [
+    `print.render:${tx.tenantId}:${userId}`,
+  ]);
+}
+
+/** The output id `completeCommand` stored for the command; a key of another kind is refused. */
+function replayedOutput(result: Json | null): string {
+  const id = (result as { id?: unknown } | null)?.id;
+  if (typeof id !== 'string' || !UUID.test(id)) throw refuse('commandId', 'key_reused');
+  return id;
+}
+
+export const print = {
+  templates: impl.print.templates.handler(({ input, context, errors }) =>
+    mapped(errors, async () => {
+      const ctx = tenantContext(context);
+      return { templates: listTemplates(ctx.config, input.typeId, requestLang(ctx.headers)) };
+    }),
+  ),
+
+  preview: impl.print.preview.handler(({ input, context, errors }) =>
+    mapped(errors, async () => {
+      const ctx = tenantContext(context);
+      const lang = catalogLang(input.lang);
+      const timeZone = zoneOf(input.timeZone);
+      const found = templateOf(ctx, input.pageId);
+      const branding = await brandingOf(ctx.tenant);
+      let built: Awaited<ReturnType<typeof buildPrint>>;
+      try {
+        built = await buildPrint({
+          access: {
+            config: ctx.config,
+            schema: ctx.schema,
+            policy: ctx.policy,
+            features: ctx.features,
+          },
+          store: ctx.store,
+          db: ctx.db,
+          tenantId: ctx.tenant.id,
+          userId: ctx.user.id,
+          pageId: found.page.id,
+          recordId: input.recordId,
+          lang,
+          timeZone,
+          root: 'print.document',
+          logoFileId: branding.logoFileId ?? null,
+        });
+      } catch (error) {
+        if (error instanceof PrintRenderError)
+          throw new NotFoundError('unknown template or record');
+        throw error;
+      }
+      const doc = built.document;
+      if (!doc) throw new NotFoundError('unknown template');
+      return {
+        html: doc.html,
+        headerHtml: doc.headerHtml,
+        footerHtml: doc.footerHtml,
+        paper: doc.paper,
+        dir: doc.dir,
+        title: built.title,
+        notices: built.notices,
+        strictProblems: found.settings.legal === true ? built.hiddenFieldIds : [],
+      };
+    }),
+  ),
+
+  render: impl.print.render.handler(({ input, context, errors }) =>
+    mapped(errors, async () => {
+      const ctx = tenantContext(context);
+      const { db, actor, user } = ctx;
+      const lang = catalogLang(input.lang);
+      const timeZone = zoneOf(input.timeZone);
+      // A made file is a stored copy: it comes only from the published configuration.
+      if (isPreview(ctx)) throw refuse('pageId', 'print_preview');
+      const found = templateOf(ctx, input.pageId);
+      const typeId = found.settings.typeId;
+      const record = await readable(ctx.store, typeId, input.recordId);
+      if (!record) throw new NotFoundError('unknown record');
+      if (pdfRendererMode() === null || objectStore() === null) {
+        throw refuse('pageId', 'print_unavailable');
+      }
+      const logoFileId = (await brandingOf(ctx.tenant)).logoFileId ?? null;
+      const permVersion = permissionsVersion(ctx.config.heldRoleIds, ctx.configVersion);
+      const pageId = found.page.id;
+      const recordId = record.id;
+      const outputId = newId();
+      const ids = { outputId, pageId, typeId, recordId };
+      const commandId = input.commandId;
+      try {
+        await commitChange(db, {
+          actor,
+          action: 'print.requested',
+          object: { kind: 'print_output', id: outputId },
+          authorize: async () => {},
+          validate: async (tx) => {
+            // Every request of this person waits here for the one before it to end, so the count
+            // below sees every output committed before it, and two requests cannot both pass it.
+            await lockRequester(tx, user.id);
+            if (commandId !== undefined) {
+              const claim = await claimCommand(tx, {
+                commandId,
+                actor,
+                action: 'print.requested',
+                object: { kind: 'print_request', id: `${pageId}:${recordId}` },
+              });
+              if (claim.replay) throw new RenderReplay(replayedOutput(claim.result));
+            }
+            const [row] = await tx.query<{ n: number }>(
+              `select count(*)::int as n from tenant.print_outputs
+                where tenant_id = $1::uuid and user_id = $2::uuid
+                  and state in ('queued', 'running')`,
+              [tx.tenantId, user.id],
+            );
+            if (Number(row?.n ?? 0) >= MAX_PRINT_PENDING) throw refuse('pageId', 'too_many');
+          },
+          apply: async (tx) => {
+            await createOutput(tx, {
+              id: outputId,
+              userId: user.id,
+              pageId,
+              typeId,
+              recordId,
+              lang,
+              timeZone,
+              permVersion,
+            });
+            if (commandId !== undefined) {
+              // The identifiers of what the command wrote: the output, of the printed type.
+              await completeCommand(tx, commandId, { typeId, id: outputId, version: 1 });
+            }
+            return ids;
+          },
+          audit: () => ids,
+          events: () => [
+            { topic: 'print.requested', payload: ids },
+            jobEvent(PRINT_RENDER_JOB, logoFileId ? { outputId, logoFileId } : { outputId }),
+          ],
+        });
+      } catch (error) {
+        if (error instanceof RenderReplay) return { outputId: error.outputId };
+        throw error;
+      }
+      return { outputId };
+    }),
+  ),
+
+  outputGet: impl.print.outputGet.handler(({ input, context, errors }) =>
+    mapped(errors, async () => {
+      const ctx = tenantContext(context);
+      const row = await readOutput(ctx.db, input.outputId, ctx.user.id);
+      if (!row) throw new NotFoundError('unknown output');
+      return outputOf(ctx.config, row);
+    }),
+  ),
+
+  outputList: impl.print.outputList.handler(({ input, context, errors }) =>
+    mapped(errors, async () => {
+      const ctx = tenantContext(context);
+      const after = input?.cursor !== undefined ? decodeCursor(input.cursor) : null;
+      const page = await listOutputs(ctx.db, ctx.user.id, { after, limit: input?.limit ?? 20 });
+      return {
+        items: page.rows.map((row) => outputOf(ctx.config, row)),
+        nextCursor: page.next ? encodeCursor(page.next) : null,
+      };
+    }),
+  ),
+
+  outputDownload: impl.print.outputDownload.handler(({ input, context, errors }) =>
+    mapped(errors, async () => {
+      const ctx = tenantContext(context);
+      const row = await outputForDownload(ctx, input.outputId);
+      const store = objectStore();
+      if (!store) throw refuse('outputId', 'print_unavailable');
+      let label = '';
+      if (row.typeId !== null && row.recordId !== null) {
+        try {
+          label = (await ctx.store.labels(row.typeId, [row.recordId]))[row.recordId] ?? '';
+        } catch {
+          label = '';
+        }
+      }
+      const xlsx = row.format === 'xlsx';
+      const stem = [titleOf(ctx.config, row), label]
+        .map((s) => s.trim())
+        .filter((s) => s !== '')
+        .join(' - ');
+      const fileName = cleanFileName(`${stem || 'document'}.${xlsx ? 'xlsx' : 'pdf'}`);
+      return store.signDownload({
+        tenantId: ctx.db.tenantId,
+        fileId: row.fileId as string,
+        fileName: fileName || `${row.id}.${xlsx ? 'xlsx' : 'pdf'}`,
+        contentType: xlsx ? XLSX_CONTENT_TYPE : PDF_CONTENT_TYPE,
+        inline: false,
+        expiresInS: PRINT_DOWNLOAD_SECONDS,
+      });
+    }),
+  ),
+};

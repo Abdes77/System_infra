@@ -8,12 +8,23 @@
 // Every statement here names the tenant (`tenant_id = tx.tenantId`, on top of the row security
 // of the tenant's database) and, wherever a person is the subject of the change, the person
 // (`user_id`): a claim or a result of one person's job never lands on another person's row.
-// Rows are never deleted (the cleanup changes their state). `outputForDownload` (the stale rule
-// of 2.19) is T10AS06's.
+// Rows are never deleted (the cleanup changes their state). `outputForDownload` keeps the copy
+// rule of permissions.md §5.2 (design 2.19, T10AS06): a file is given only to the person who
+// asked, only while their `permissionsVersion` is the one it was made under, and, for a file
+// about one record, only while their store still returns that record.
 import { createHash } from 'node:crypto';
-import type { Json, TenantDb, TenantReadTx, TenantWriteTx } from '@erp/db';
+import {
+  type Json,
+  type TenantDb,
+  type TenantReadTx,
+  type TenantWriteTx,
+  ValidationError,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
+import { NotFoundError } from '@erp/records';
 import { objectStore } from '../adapters/object-store.ts';
+import { permissionsVersion } from '../context.ts';
+import type { TenantContext } from '../middleware/context.ts';
 
 /** How long an output is kept after it was asked for. */
 export const OUTPUT_KEEP_DAYS = 7;
@@ -305,4 +316,82 @@ export async function storeOutputFile(
     size: bytes.byteLength,
     sha256: createHash('sha256').update(bytes).digest('hex'),
   };
+}
+
+/** Where a page of `listOutputs` ended: `created_at` to the microsecond (UTC) and the id. */
+export interface OutputPosition {
+  at: string;
+  id: string;
+}
+
+/**
+ * One page of the outputs of `userId`, newest first (`created_at`, then id, both descending),
+ * after `after` when given; `limit` rows at most, and the position of the last row when there may
+ * be more. Only that person's rows of the tenant of `db`.
+ */
+export async function listOutputs(
+  db: TenantDb,
+  userId: string,
+  options: { after?: OutputPosition | null | undefined; limit: number },
+): Promise<{ rows: OutputRow[]; next: OutputPosition | null }> {
+  if (!isUuid(userId)) return { rows: [], next: null };
+  const after = options.after ?? null;
+  const raw = await db.read((tx) =>
+    tx.query(
+      `select ${COLUMNS},
+              to_char(created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at_us
+         from tenant.print_outputs
+        where tenant_id = $1::uuid and user_id = $2::uuid
+          and ($3::timestamptz is null or (created_at, id) < ($3::timestamptz, $4::uuid))
+        order by created_at desc, id desc
+        limit $5::int`,
+      [tx.tenantId, userId, after?.at ?? null, after?.id ?? null, options.limit + 1],
+    ),
+  );
+  const more = raw.length > options.limit;
+  const page = raw.slice(0, options.limit);
+  const last = page[page.length - 1];
+  return {
+    rows: page.map(rowOf),
+    next: more && last ? { at: String(last.at_us), id: String(last.id) } : null,
+  };
+}
+
+/** A refusal of a download, on `outputId`. */
+const downloadRefusal = (code: 'print_not_ready' | 'print_stale'): ValidationError =>
+  new ValidationError([{ path: 'outputId', code }]);
+
+/**
+ * The copy rule of permissions.md §5.2 (design 2.19) for one output of the caller of `ctx`:
+ *
+ * - only the caller's own row (`user_id`): any other id, of another person or tenant, is
+ *   `NotFoundError`;
+ * - state `done` with a file and not past `expires_at`, else `ValidationError`
+ *   `{ path: 'outputId', code: 'print_not_ready' }`;
+ * - the row's `perm_version` equal to the caller's `permissionsVersion` now (their held roles and
+ *   the configuration version of this request), and for a print of one record, the caller's
+ *   `store.get` of that record still a row; else `{ path: 'outputId', code: 'print_stale' }`.
+ *
+ * Answers the row; the caller signs the download.
+ */
+export async function outputForDownload(ctx: TenantContext, outputId: string): Promise<OutputRow> {
+  const { db, user, config, configVersion, store } = ctx;
+  const row = await readOutput(db, outputId, user.id);
+  if (!row || row.userId !== user.id) throw new NotFoundError('unknown output');
+  if (row.state !== 'done' || !row.fileId || new Date(row.expiresAt).getTime() <= Date.now()) {
+    throw downloadRefusal('print_not_ready');
+  }
+  if (row.permVersion !== permissionsVersion(config.heldRoleIds, configVersion)) {
+    throw downloadRefusal('print_stale');
+  }
+  if (row.source === 'print' && row.typeId !== null && row.recordId !== null) {
+    let record = null;
+    try {
+      record = await store.get(row.typeId, row.recordId);
+    } catch {
+      record = null;
+    }
+    if (!record) throw downloadRefusal('print_stale');
+  }
+  return row;
 }

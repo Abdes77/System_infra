@@ -16,6 +16,7 @@ import { members } from './members.ts';
 import { notifications } from './notifications.ts';
 import { org } from './org.ts';
 import { people } from './people.ts';
+import { print } from './print.ts';
 import { push } from './push.ts';
 import { records } from './records.ts';
 import { signup } from './signup.ts';
@@ -48,6 +49,7 @@ export const contract = {
   workflows,
   device,
   files,
+  print,
   billing,
 };
 export type TenantContract = typeof contract;
