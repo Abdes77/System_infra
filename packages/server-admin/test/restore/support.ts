@@ -1,0 +1,114 @@
+// Shared helpers of the tenant restore tests (docs/design/part-38.md; TRST1S05a, used by TRST1S05b
+// to TRST1S11a). Each test file passes its own caller tag, so its captures and run copies never
+// mix with those of a file running beside it:
+// - `seedRestoreTenant`: a tenant made with `seedTenant` (organization and an owner user, so the
+//   `no_owner_after` guard of TRST1S07 passes for it), its `platform.tenants.created_at` set back
+//   by 10 minutes as the migrator, so a restore point a few minutes ago is not before it;
+// - `restoreStaffOwner`: a staff user of the role `owner` and the actor of its requests;
+// - `restoreKit(tag)`: one fake capture (`captureFakeSnapshot`, taken at a moment before the
+//   restore point the test uses), the fake source of the tag for the engine, and the clean-up of
+//   the tag's captures and copies (`cleanUp`, and `leftovers` to check it).
+import { newId } from '@erp/db/id';
+import { listFakeCaptures, listFakeRunCopies } from '@erp/db/snapshot-fake';
+import { withConn } from '@erp/db/testing';
+import { type SeededTenant, seedTenant } from '@erp/server/testing';
+import { captureFakeSnapshot } from '../../../../tools/tenant-restore/capture.ts';
+import type { RestoreActor } from '../../src/restore/engine.ts';
+import { fakeSource as fakeSourceOf } from '../../src/restore/fake.ts';
+import type { RestoreSource } from '../../src/restore/source.ts';
+import { createStaffUser } from '../../src/testing.ts';
+
+/** The plan of the restore tests' tenants. */
+export const RESTORE_TEST_PLAN = 'restore-test';
+/** How far `seedRestoreTenant` sets a tenant's `created_at` back. */
+export const BACKDATE_MS = 10 * 60_000;
+/** A moment far enough ahead that every capture and copy of a tag is older. */
+const FAR_AHEAD = () => new Date(Date.now() + 86_400_000);
+
+export interface RestoreTestTenant extends SeededTenant {
+  /** The owner's email address and user id. */
+  ownerEmail: string;
+  ownerId: string;
+}
+
+/** Sets the tenant's `created_at` back by `ms` (as the migrator: no role of the app may). */
+export async function backdateTenant(tenantId: string, ms = BACKDATE_MS): Promise<void> {
+  await withConn('migrator', 'platform', (conn) =>
+    conn.query(
+      `update platform.tenants set created_at = now() - make_interval(secs => $2::float8 / 1000)
+        where id = $1::uuid`,
+      [tenantId, ms],
+    ),
+  );
+}
+
+/** A tenant with its organization and an owner, created 10 minutes ago as far as a restore sees. */
+export async function seedRestoreTenant(label = 't'): Promise<RestoreTestTenant> {
+  const subdomain = `rst${label}${newId().replaceAll('-', '').slice(-10)}`;
+  const ownerEmail = `owner.${subdomain}@restore.test`;
+  const tenant = await seedTenant({ subdomain, plan: RESTORE_TEST_PLAN, users: [ownerEmail] });
+  await backdateTenant(tenant.tenantId);
+  return { ...tenant, ownerEmail, ownerId: tenant.users[ownerEmail] as string };
+}
+
+export interface RestoreStaff {
+  staffId: string;
+  email: string;
+  /** The actor of one request (a new request id each call). */
+  actor(via?: RestoreActor['via']): RestoreActor;
+}
+
+/** A staff user of the role `owner` (no sign-in needed: the engine takes the actor). */
+export async function restoreStaffOwner(): Promise<RestoreStaff> {
+  const user = await createStaffUser('owner', { enrolled: false });
+  return {
+    staffId: user.staffId,
+    email: user.email,
+    actor: (via = 'api') => ({ staffId: user.staffId, requestId: newId(), via }),
+  };
+}
+
+/** The fake source of a tag, for the engine (`opts.source`). */
+export function fakeSource(opts: { tag: string }): RestoreSource {
+  return fakeSourceOf({ tag: opts.tag });
+}
+
+export interface RestoreKit {
+  tag: string;
+  source: RestoreSource;
+  /** Captures every database of the environment, named for `takenAt`; answers the captures. */
+  capture(takenAt: Date): Promise<string[]>;
+  /** Drops every capture and run copy of the tag. */
+  cleanUp(): Promise<void>;
+  /** The names of the tag's captures and run copies that are left. */
+  leftovers(): Promise<string[]>;
+}
+
+/** The helpers of one test file's tag. */
+export function restoreKit(tag: string): RestoreKit {
+  const source = fakeSource({ tag });
+  return {
+    tag,
+    source,
+    capture: async (takenAt) => {
+      // `pg_dump` fails when a table it listed is dropped before it locks it, and test files
+      // running beside this one drop their scratch tables at any time. A failed capture drops
+      // what it made, so it is simply taken again (at most three times).
+      for (let attempt = 1; ; attempt++) {
+        try {
+          return await captureFakeSnapshot({ tag, takenAt });
+        } catch (error) {
+          if (attempt >= 3) throw error;
+          await new Promise((resolve) => setTimeout(resolve, 250 * attempt));
+        }
+      }
+    },
+    cleanUp: async () => {
+      await source.sweep(FAR_AHEAD());
+    },
+    leftovers: async () => [
+      ...(await listFakeCaptures({ tag })).map((c) => c.name),
+      ...(await listFakeRunCopies({ tag })).map((c) => c.name),
+    ],
+  };
+}
