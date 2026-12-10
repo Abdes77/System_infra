@@ -177,15 +177,13 @@ For `autobuild/UI_DEFERRED.md` (each track's documents step adds its rows).
 
 ## What remains in TCH after the split
 
-Track TCH ("Channels and lead bot", part 36, priority 9, needs every other track, built last)
-keeps: SMS (inbox and alerts, Twilio); Gmail and Microsoft 365 mailboxes by OAuth (push, watch,
-token refresh); integrations and CRM connectors (HubSpot, Jobber and the others of the source's
-`packages/integrations`); calendar booking and scheduling; the knowledge crawl and its use in
-replies; evaluations and dry runs; the widget embed script and its look (`packages/widget-embed`);
-voice notes; photo analysis; emergency escalation and follow-ups; the source's outgoing webhooks
-(part 9's T09E covers outgoing webhooks of the platform). Its note in `autobuild/tracks.json`
-should name these and point at this file. Every screen of TINB to TINB4 waits with the other
-screens for the owner's mockups.
+Superseded by the owner's later decision of the same day ("recycle as much as possible…"):
+knowledge, scheduling, integrations, OAuth, evaluations, settings, observability extras and the
+widget client are now part 37 (`autobuild/designs/modules-cs.md`, twelve tracks). TCH ("Channels
+and lead bot", priority 9, built last) keeps only: SMS (inbox and alerts, Twilio); Gmail and
+Microsoft 365 mailboxes by OAuth (on TOAU once it exists); voice notes; photo analysis; emergency
+escalation by phone; automatic follow-ups; the source's lead-data import (left to T09F and the
+CSV import). Every screen of TINB to TINB4 waits for the owner's mockups.
 
 ## For the chain session (`autobuild/tracks.json`, not edited here)
 
