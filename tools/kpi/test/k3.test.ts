@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { logRow, noReadingRow, scopedRow, stepTag } from '../k3.mjs';
+import { logRow, noReadingRow, runScoped, scopedRow, stepTag } from '../k3.mjs';
 
 let root: string;
 beforeEach(() => {
@@ -93,5 +93,63 @@ describe('the scoped row (--scoped)', () => {
     const text = readFileSync(join(root, 'docs', 'KPI_LOG.md'), 'utf8');
     expect(text).toContain('| K3 scoped |');
     expect(existsSync(join(root, 'autobuild', 'kpi.json'))).toBe(false);
+  });
+
+  // The --scoped run with its commands replaced: what it runs, what it writes and what it leaves.
+  const scopedRun = (out: string) => {
+    const kpi = `${JSON.stringify({ K3: { value: 37.1, pass: true } }, null, 2)}\n`;
+    writeFileSync(join(root, 'autobuild', 'kpi.json'), kpi);
+    const commands: string[] = [];
+    const failures: string[] = [];
+    const r = runScoped({
+      root,
+      exec: (cmd: string, args: string[]) => {
+        commands.push([cmd, ...args].join(' '));
+        return args.includes('tools/perf/k3-scoped.ts') ? out : '';
+      },
+      fail: (reason: string) => {
+        failures.push(reason);
+        return undefined;
+      },
+      date: '2026-12-10',
+      tag: 'T12CS11',
+    });
+    const log = join(root, 'docs', 'KPI_LOG.md');
+    return {
+      r,
+      commands,
+      failures,
+      kpiUnchanged: readFileSync(join(root, 'autobuild', 'kpi.json'), 'utf8') === kpi,
+      log: existsSync(log) ? readFileSync(log, 'utf8') : '',
+    };
+  };
+
+  it('runs the scoped harness instead of k3-run, logs one row and leaves kpi.json as it was', () => {
+    const run = scopedRun(`noise\nK3_SCOPED_RESULT ${JSON.stringify(result)}\n`);
+    expect(run.commands).toEqual([
+      'pnpm perf:seed',
+      'pnpm db:migrate --target perf',
+      'pnpm db:online --target perf',
+      'pnpm exec tsx tools/perf/k3-scoped.ts',
+    ]);
+    expect(run.failures).toEqual([]);
+    expect(run.r).toEqual(result);
+    expect(run.kpiUnchanged).toBe(true);
+    expect(run.log.trimEnd().split('\n').at(-1)).toBe(scopedRow('2026-12-10', 'T12CS11', result));
+  });
+
+  it('records no reading, and no row, without a result line or with an unreadable one', () => {
+    const { plan: _plan, ...noPlan } = result;
+    for (const out of [
+      'k3-scoped: not measured: RECORD_INDEX=off\n',
+      'K3_SCOPED_RESULT {not json\n',
+      `K3_SCOPED_RESULT ${JSON.stringify(noPlan)}\n`,
+      `K3_SCOPED_RESULT ${JSON.stringify({ ...result, sizes: [{ unitIds: 13 }] })}\n`,
+    ]) {
+      const run = scopedRun(out);
+      expect(run.failures).toHaveLength(1);
+      expect(run.log).not.toContain('K3 scoped');
+      expect(run.kpiUnchanged).toBe(true);
+    }
   });
 });
