@@ -100,6 +100,7 @@ async function staffTenantContext(
     policy,
     store: createRecordStore({ db, schema, policy, actor }),
     configVersion: 0,
+    attributesHash: '',
     grants: STAFF_GRANTS(),
   };
 }

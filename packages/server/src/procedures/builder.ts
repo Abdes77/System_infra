@@ -25,6 +25,7 @@ import {
   type DraftView,
   discardDraft,
   getDraft,
+  holderAttributes,
   type LoadedConfig,
   listVersions,
   loadConfigInput,
@@ -330,11 +331,14 @@ const NOBODY = { policy: { types: {} }, grants: grantsOf([]) };
  * meet only the limit `workflows.active`. Anyone else is judged as the user of the actor (never
  * `ctx.user`, which the staff API fills with a staff id, and never `ctx.policy`, which a preview
  * replaces), with their roles read in the write's transaction and their rights in the published
- * configuration. Any issue refuses the write with VALIDATION; nothing is written.
+ * configuration, and, when a live role of that configuration names a role variable, their
+ * attributes read from `db` (the tenant's own) through the process-wide attribute cache (design
+ * part 12, 2.8). Any issue refuses the write with VALIDATION; nothing is written.
  */
 export function publishCheck(
   actor: { userId: string | null; staffId: string | null },
   limits: Readonly<Record<string, number>>,
+  db: TenantDb,
 ): PublishCheck {
   const activeLimit = workflowsActiveOf(limits);
   return async ({ before, after, roleIdsOf }) => {
@@ -343,7 +347,12 @@ export function publishCheck(
     const holder =
       staff || userId === null || userId === undefined
         ? NOBODY
-        : publishedHolder(before, await roleIdsOf(userId), userId);
+        : publishedHolder(
+            before,
+            await roleIdsOf(userId),
+            userId,
+            await holderAttributes(before, db, userId),
+          );
     const issues = workflowPublishIssues({ holder, staff, activeLimit, before, after });
     if (issues.length > 0) throw new ValidationError(issues);
   };
@@ -474,7 +483,7 @@ export const builder = {
           expectedRev: input.expectedRev,
           ...(input.note !== undefined ? { note: input.note } : {}),
         },
-        publishCheck(t.actor, t.limits),
+        publishCheck(t.actor, t.limits, t.db),
       );
     }),
   ),
@@ -493,7 +502,7 @@ export const builder = {
           toVersion: input.toVersion,
           ...(input.note !== undefined ? { note: input.note } : {}),
         },
-        publishCheck(t.actor, t.limits),
+        publishCheck(t.actor, t.limits, t.db),
       );
     }),
   ),

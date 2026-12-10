@@ -27,6 +27,7 @@ import {
   grantsOf,
   type RoleDef,
   RULE_ACTIONS,
+  type UserAttributes,
 } from '@erp/permissions';
 import { type Expr, type ExprNode, type Operand, parseExpr } from '@erp/records/expr';
 import type { AccessBranch, AccessPolicy, SchemaView } from '@erp/records/model';
@@ -50,15 +51,20 @@ export interface PublishHolder {
 
 /**
  * The policy and grants `roleIds` give `userId` in the published configuration `before` (never a
- * draft or a preview): the same as the request path builds from the published version.
+ * draft or a preview): the same as the request path builds from the published version, with the
+ * holder's `attributes` (design part 12, 2.7, 2.8), so a condition of the holder's own role that
+ * names a role variable counts as theirs. `attributes` is what `holderAttributes` read for the
+ * holder (null: none read, the configuration has no role with a role variable); nothing else.
  */
 export function publishedHolder(
   before: ConfigStack,
   roleIds: readonly string[],
   userId: string,
+  attributes: UserAttributes | null,
 ): PublishHolder {
   const roles = rolesOf(effectiveConfig(before), roleIds);
-  return { policy: buildAccessPolicy(roles, { id: userId }), grants: grantsOf(roles) };
+  const user = attributes === null ? { id: userId } : { ...attributes, id: userId };
+  return { policy: buildAccessPolicy(roles, user), grants: grantsOf(roles) };
 }
 
 /**

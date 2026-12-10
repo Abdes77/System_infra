@@ -22,7 +22,7 @@ import {
   toSchemaView,
   workflowFormulaIssues,
 } from '@erp/config';
-import { loadConfigInput } from '@erp/config/server';
+import { holderAttributes, loadConfigInput } from '@erp/config/server';
 import { grantsOf } from '@erp/permissions';
 import { getUserRoleIds } from '@erp/permissions/server';
 import type { SchemaView } from '@erp/records/model';
@@ -198,7 +198,10 @@ export const workflows = {
     if (!staff && userId !== null && userId !== undefined) {
       const published = await loadConfigInput(t.db.tenantId);
       const stack: ConfigStack = { layers: published.layers, doc: published.doc };
-      holder = publishedHolder(stack, await getUserRoleIds(t.db, userId), userId);
+      // The holder's attributes through the process-wide cache, only when a live role of the
+      // published configuration names a role variable (design part 12, 2.8).
+      const attributes = await holderAttributes(published, t.db, userId);
+      holder = publishedHolder(stack, await getUserRoleIds(t.db, userId), userId, attributes);
     }
     return workflowCheck({
       id: input.id,

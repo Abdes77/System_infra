@@ -133,7 +133,7 @@ function stackOf(tenant: Obj[], layerExtra: Obj[] = []): ConfigStack {
 }
 const EMPTY = stackOf([]);
 const holder = (before: ConfigStack = EMPTY): PublishHolder =>
-  publishedHolder(before, [ROLE.editor], USER);
+  publishedHolder(before, [ROLE.editor], USER, null);
 
 /** The issues as `[path, code]`, for a member (default) with the default limit. */
 function issues(
@@ -447,7 +447,7 @@ describe('hiddenFor', () => {
     expect(hidden(TICKET, F.secret)).toBe(true);
     expect(hidden(VAULT, F.code)).toBe(true);
     // A user without a role holds nothing.
-    const none = publishedHolder(EMPTY, [], USER);
+    const none = publishedHolder(EMPTY, [], USER, null);
     expect(hiddenFor(none)(TICKET, F.subject)).toBe(true);
     expect(none.grants.customize).toBe(false);
   });
@@ -839,5 +839,59 @@ describe('the link rules of a service role name only what the holder can see (de
     const through = { ...serviceRole, rules: { ...serviceRole.rules, [TICKET]: open } };
     expect(coverIssues(seeing, through as never)).toEqual([]);
     expect(conditionIssues(seeing, through as never)).toEqual([]);
+  });
+});
+
+describe('the holder attributes (design part 12, 2.7, 2.8; T12CS07)', () => {
+  const UNIT_A = id(60);
+  const UNIT_B = id(61);
+  const SCOPED = id(62);
+  const SVC_A = id(63);
+  const attrs = (unitId: string) => ({
+    orgUnits: [unitId],
+    orgUnitsBelow: [unitId],
+    groups: [],
+    colleagues: [USER],
+    primaryOrgUnit: unitId,
+  });
+  const onSubject = (right: Record<string, unknown>) => ({
+    v: 1,
+    root: { op: 'eq', left: { field: F.subject }, right },
+  });
+  // The holder reads the tickets of their primary unit; the service role those of unit A.
+  const before = stackOf([
+    role(
+      SCOPED,
+      'x_scoped',
+      { customize: true },
+      { [TICKET]: { read: { allow: true, when: onSubject({ var: 'user.primaryOrgUnit' }) } } },
+    ),
+    role(
+      SVC_A,
+      'x_svc_a',
+      {},
+      { [TICKET]: { read: { allow: true, when: onSubject({ value: UNIT_A }) } } },
+    ),
+  ]);
+  const after = stackOf([...before.doc.objects, workflow(WF.a, bodyOf(SVC_A))] as Obj[]);
+  const asHolder = (attributes: ReturnType<typeof attrs> | null) =>
+    issues(before, after, { holder: publishedHolder(before, [SCOPED], USER, attributes) });
+
+  it("the holder's variable rule counts as theirs: in unit A they hold all of the role of unit A", () => {
+    expect(asHolder(attrs(UNIT_A))).toEqual([]);
+  });
+
+  it('in another unit, or with no attributes read, the same workflow exceeds the holder', () => {
+    expect(asHolder(attrs(UNIT_B))).toEqual([at(WF.a, 'run_as_exceeds')]);
+    expect(asHolder(null)).toEqual([at(WF.a, 'run_as_exceeds')]);
+  });
+
+  it('the policy is built with the attributes given', () => {
+    const held = publishedHolder(before, [SCOPED], USER, attrs(UNIT_A));
+    expect(held.policy.types[TICKET]?.read).toEqual({
+      allow: true,
+      when: { v: 1, root: { op: 'eq', left: { field: F.subject }, right: { value: UNIT_A } } },
+    });
+    expect(held.grants).toEqual(publishedHolder(before, [SCOPED], USER, null).grants);
   });
 });
