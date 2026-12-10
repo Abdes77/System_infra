@@ -1,0 +1,1334 @@
+{
+  "version": 1,
+  "project": "erp-final-TRST1",
+  "branch": "claude/final-build-trst1",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 900,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus",
+    "fable"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmoqKQv6avCtepH7wfF",
+  "requirements": {
+    "Q38.1": "Migrations 3800_tenant_restore_runs.sql (platform) and 3810_restore_stage.sql (tenant) as design 3.1/3.2; restore_stage protected, no privilege for erp_client or erp_admin; the three owner functions; row factory; db:migrate twice and the migration check pass",
+    "Q38.2": "TENANT_TABLES, RestoreKind, TRANSIENT_TABLES (packages/db/src/tenant-tables.ts) and RESTORE_OUTSIDE (server-admin restore/outside.ts) with coverage tests failing for an unclassified or a missing table, on the test and split targets",
+    "Q38.3": "The owner functions refuse invalid_table, wrong_tenant, invalid_column (P0001) and erp_client (42501); every column type in use round-trips exactly (md5(row::text))",
+    "Q38.4": "snapshotTenantDb, snapshotPlatformDb, closeSnapshot: read only, admin role, tenant set, at most 2 connections, URL composed inside packages/db, tenant A's snapshot read shows no row of B",
+    "Q38.5": "RestoreSource none/fake/neon chosen by RESTORE_SOURCE; fake captures by pg_dump/pg_restore (tools/tenant-restore/capture.ts) and copies by template, refused in production or off localhost; Neon adapter with recorded answers, skipped live test, sweep",
+    "Q38.6": "requestRun and advanceRun: one open run per tenant (run_open), 60-second lease renewed per page, phases in order, each resumable after a stop at any point; a failure ends failed with a code, closes the snapshot, clears the stage",
+    "Q38.7": "Checks and guards: at at least one minute in the past, not before created_at or window(); tenant_absent_at; online_step_since; changed_since; replay_missing; no_owner_after; registerRestoreGuard; each refusal tested",
+    "Q38.8": "A dry run fills the report of design 3.3 and changes nothing live except the run row, the tenant's audit entries and their events, and the staff audit rows",
+    "Q38.9": "Stage in pages without parsing rows in JavaScript; one swap commitChange calling restore_swap, merging counters, setting aside events after at, running replay hooks, writing the audit row; a throw rolls it all back; restored tables equal the snapshot (KR2)",
+    "Q38.10": "rebuildPointers for client and admin after the swap; set-aside events reported and never delivered; events before at still pending are delivered",
+    "Q38.11": "Sign-in rows narrowed per design 2.7 in one platform transaction (auth/tenant-restore.ts); a user also in tenant B keeps that membership and sessions",
+    "Q38.12": "registerRestoreReplay, registerRestoreExcludedUsers, REPLAY_REQUIRED: a hook runs inside the swap and its throw leaves the tenant as it was; excluded users never re-added; a required hook missing refuses the run",
+    "Q38.13": "Counting checks restored file_objects rows with objectStore().stat, reports missing objects and newerKept; no object written or removed",
+    "Q38.14": "Five tenantRestore procedures with their errors; tenants.restore (owner only); get and list read-only; feature tenant_restore starts off and every path refuses feature_off; start takes at and reason from its dry run and refuses expired dry runs, wrong subdomain, unconfirmed role changes",
+    "Q38.15": "Job staff.tenant_restore.run (queue staff, feature tenant_restore, payload runId) with a 20-second budget answering again; swap over the transaction limit leaves needs_command; a payload naming another tenant's run ends failed wrong_tenant without reading it",
+    "Q38.16": "Every run, dry or real, finished, failed or cancelled, leaves the tenant audit entries and staff audit rows of design 4.4; no reason in tenant entries; no URL, password or record value in any audit detail, report, log line or error",
+    "Q38.17": "pnpm tenant:restore with the sub-commands of design 4.5, admin role, no transaction limit, staff permission and feature checked, staff audit request row via command, exit 0 on done, last line 'tenant:restore <run id>: <state> ...'",
+    "Q38.18": "tenants.delete refuses restore_open and deletes run rows; exportTenant skips TRANSIENT_TABLES; .env.example gets RESTORE_SOURCE, NEON_PROJECT_ID, NEON_API_URL, NEON_API_KEY",
+    "Q38.19": "other-tenants.test.ts on the test and split layouts and pnpm rehearse:tenant-restore --gate prove every row not of tenant A unchanged (pk, xmin, md5) in every schema of both databases after a dry and a real run (KR1)",
+    "Q38.20": "Documents: RUNBOOK, ARCHITECTURE sections 13 and 3, HOWTO (tenant table restore kind, outside table), THREAT_MODEL, BUILD_REPORT; added sections or lines only"
+  },
+  "kpis": [
+    {
+      "id": "KR1",
+      "name": "Other tenants untouched",
+      "target": "0 rows of another tenant changed, added or removed, every schema of both databases, test and split layouts",
+      "how": "pnpm test and pnpm test:split packages/server-admin/test/restore/other-tenants.test.ts; pnpm rehearse:tenant-restore --gate",
+      "step": "TRST1S11"
+    },
+    {
+      "id": "KR2",
+      "name": "Fidelity",
+      "target": "0 differences between the restored tenant's restore tables and the snapshot (md5(row::text) per primary key)",
+      "how": "the same two commands as KR1",
+      "step": "TRST1S11"
+    },
+    {
+      "id": "KR3",
+      "name": "Coverage of the restore manifest",
+      "target": "100% of tenant tables and of tables naming a tenant outside schema tenant classified",
+      "how": "pnpm test (and pnpm test:split) packages/db/test/tenant-tables.test.ts packages/server-admin/test/restore/outside.test.ts",
+      "step": "TRST1S02"
+    },
+    {
+      "id": "KR4",
+      "name": "Restore time",
+      "target": "rehearsal tenant of 20,000 records: real run <= 120 s, swap <= 10 s, recorded",
+      "how": "pnpm rehearse:tenant-restore --gate --log (row in docs/KPI_LOG.md, reading in autobuild/kpi.json)",
+      "step": "TRST1S11"
+    },
+    {
+      "id": "K1",
+      "name": "Isolation leaks",
+      "target": "0; the new table, functions, job and procedures covered",
+      "how": "pnpm kpi:k1 through pnpm accept:run --strict, then node tools/kpi/validate.mjs --pass K1",
+      "step": "TRST1S12a"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100%",
+      "how": "pnpm kpi:k2 through pnpm accept:run --strict, then node tools/kpi/validate.mjs --pass K2",
+      "step": "TRST1S12a"
+    },
+    {
+      "id": "K4",
+      "name": "Upgrade under load",
+      "target": "0 failed of at least 5,000 (a migration is added)",
+      "how": "pnpm kpi:k4 through pnpm accept:run --strict, then node tools/kpi/validate.mjs --pass K4",
+      "step": "TRST1S12a"
+    },
+    {
+      "id": "K3",
+      "name": "List speed at 2,000,000 records",
+      "target": "not worse than at the start of the track",
+      "how": "pnpm kpi:k3, then node tools/kpi/k3-compare.mjs --base <parent of the plan commit>",
+      "step": "TRST1S12a"
+    },
+    {
+      "id": "K5",
+      "name": "Signup to workspace",
+      "target": "not worse than at the start (at target)",
+      "how": "pnpm kpi:k5 --gate",
+      "step": "TRST1S12a"
+    },
+    {
+      "id": "K6",
+      "name": "Navigation and shell size",
+      "target": "not worse than at the start (at target)",
+      "how": "pnpm kpi:k6 --gate",
+      "step": "TRST1S12a"
+    },
+    {
+      "id": "K7",
+      "name": "Configuration fixtures",
+      "target": "not worse than at the start (100%)",
+      "how": "pnpm kpi:k7 --gate",
+      "step": "TRST1S12a"
+    },
+    {
+      "id": "KB",
+      "name": "Browser suite",
+      "target": "100% pass, no new browser test",
+      "how": "pnpm test:e2e through pnpm accept:run --strict; node tools/accept/run.mjs --floor",
+      "step": "TRST1S12a"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Restore one tenant: data, sources, engine, sign-in rows, API, job, command, hardening, rehearsal"
+    },
+    {
+      "id": "M2",
+      "title": "Independent review, acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TRST1S01",
+      "title": "Tables and owner functions: migrations 3800 and 3810, tenancy clauses",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Owner functions that delete and insert tenant rows as the table owner are the core isolation guarantee of the track and their SQL must follow the definer rules exactly, so opus at high; the change touches tenant isolation and three frozen tenancy clauses, so an independent opus-high review by an agent that did not see the work (Fable owed, owner 9 December 2026).",
+      "depends_on": [],
+      "covers": [
+        "Q38.1",
+        "Q38.3"
+      ],
+      "checks": [
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm db:migrate && pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
+          "timeout_s": 900
+        },
+        "pnpm check:migrations",
+        {
+          "cmd": "pnpm test packages/db/test/restore packages/db/test/security packages/db/test/tenant",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:split packages/db/test/restore",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server/test/isolation/definer-temp-types.test.ts packages/server/test/isolation/tables.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test:contract packages/db/test/contract",
+          "timeout_s": 900
+        },
+        "node tools/checks/frozen.mjs",
+        "test \"$(ls packages/db/migrations/platform | grep -c '^38')\" -eq 1 && test -f packages/db/migrations/platform/3800_tenant_restore_runs.sql && test \"$(ls packages/db/migrations/tenant | grep -c '^38')\" -eq 1 && test -f packages/db/migrations/tenant/3810_restore_stage.sql",
+        "grep -q 'restore_stage:' packages/db/test/tenant-rows.ts && grep -q \"'tenant_fn.restore_swap'\" packages/server/test/isolation-inputs/definer-functions.ts && grep -q \"'tenant_fn.restore_stage_put'\" packages/server/test/isolation-inputs/definer-functions.ts && grep -q \"'tenant_fn.restore_stage_clear'\" packages/server/test/isolation-inputs/definer-functions.ts",
+        "grep -q 'restore_stage_put' docs/contracts/tenancy.md && grep -q 'restore_swap' docs/contracts/tenancy.md && grep -Eq '^- CONTRACT .*docs/contracts/tenancy.md.*clause: .*review: autobuild/reports/TRST1S01.review.md' docs/DECISIONS.md",
+        "grep -q 'RESTORE_SWAP_SQL' packages/db/src/index.ts && grep -q 'restoreStagePut' packages/db/src/index.ts"
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/migrations/platform/0001_schemas_and_grants.sql",
+        "packages/db/migrations/platform/0002_platform_tables.sql",
+        "packages/db/migrations/platform/0003_platform_api.sql",
+        "packages/db/migrations/platform/0004_auth_tables.sql",
+        "packages/db/migrations/platform/0005_billing.sql",
+        "packages/db/migrations/platform/0006_staff_tables.sql",
+        "packages/db/migrations/platform/0007_custom_domains.sql",
+        "packages/db/migrations/platform/0090_functions_search_path_pg_temp.sql",
+        "packages/db/migrations/platform/0095_revoke_temp_from_public.sql",
+        "packages/db/migrations/platform/0100_launch_auth_functions.sql",
+        "packages/db/migrations/platform/0101_launch_auth_revoke.sql",
+        "packages/db/migrations/platform/0102_launch_branding_revoke.sql",
+        "packages/db/migrations/platform/0103_launch_billing_stage.sql",
+        "packages/db/migrations/platform/0104_launch_domain_safety.sql",
+        "packages/db/migrations/platform/0105_launch_tenant_domain.sql",
+        "packages/db/migrations/platform/0106_launch_staff_access.sql",
+        "packages/db/migrations/platform/0107_launch_auth_functions_org.sql",
+        "packages/db/migrations/platform/0108_launch_auth_functions_keys.sql",
+        "packages/db/migrations/platform/0120_launch_auth_functions_search_path.sql",
+        "packages/db/migrations/platform/0121_launch_platform_api_search_path.sql",
+        "packages/db/migrations/platform/0122_launch_session_handoff_link.sql",
+        "packages/db/migrations/platform/0123_launch_handoff_session_once.sql",
+        "packages/db/migrations/platform/0124_launch_domain_request_hostname.sql",
+        "packages/db/migrations/platform/0125_launch_subdomain_look_alikes.sql",
+        "packages/db/migrations/platform/0126_launch_definer_types.sql",
+        "packages/db/migrations/platform/0910_email_domains.sql",
+        "packages/db/migrations/platform/0912_email_domain_add_lock.sql",
+        "packages/db/migrations/platform/0913_email_tenant_info_resumed.sql",
+        "packages/db/migrations/platform/0914_email_definer_pg_temp.sql",
+        "packages/db/migrations/platform/0915_email_domain_add_no_backslash.sql",
+        "packages/db/migrations/platform/1100_fleet_tenants_created_idx.sql",
+        "packages/db/migrations/platform/1101_fleet_tenants_name_idx.sql",
+        "packages/db/migrations/platform/1105_service_credits.sql",
+        "packages/db/migrations/platform/1200_staff_roles_data.sql",
+        "packages/db/migrations/platform/1201_staff_roles_main_permissions.sql",
+        "packages/db/migrations/platform/1400_money_fx_rates.sql",
+        "packages/db/migrations/platform/1401_money_fx_rates_qualified_types.sql",
+        "packages/db/migrations/platform/1402_fx_rates_search_path_pg_temp.sql",
+        "packages/db/migrations/platform/1499_money_fx_rates_search_path.sql",
+        "packages/db/migrations/tenant/0001_schemas_and_protect.sql",
+        "packages/db/migrations/tenant/0002_base_tables.sql",
+        "packages/db/migrations/tenant/0003_purge_tenant.sql",
+        "packages/db/migrations/tenant/0004_records.sql",
+        "packages/db/migrations/tenant/0005_config.sql",
+        "packages/db/migrations/tenant/0006_search_index.sql",
+        "packages/db/migrations/tenant/0090_functions_search_path_pg_temp.sql",
+        "packages/db/migrations/tenant/0095_revoke_temp_from_public.sql",
+        "packages/db/migrations/tenant/0110_launch_staff_access.sql",
+        "packages/db/migrations/tenant/0111_launch_record_index.sql",
+        "packages/db/migrations/tenant/0200_jobs_queue.sql",
+        "packages/db/migrations/tenant/0201_jobs_tables.sql",
+        "packages/db/migrations/tenant/0202_jobs_done.sql",
+        "packages/db/migrations/tenant/0300_record_versions.sql",
+        "packages/db/migrations/tenant/0301_record_links.sql",
+        "packages/db/migrations/tenant/0302_record_unique.sql",
+        "packages/db/migrations/tenant/0303_record_counters.sql",
+        "packages/db/migrations/tenant/0304_command_log.sql",
+        "packages/db/migrations/tenant/0305_file_objects.sql",
+        "packages/db/migrations/tenant/0400_config_objects.sql",
+        "packages/db/migrations/tenant/0401_config_state_storage.sql",
+        "packages/db/migrations/tenant/0700_notifications.sql",
+        "packages/db/migrations/tenant/0701_notification_settings.sql",
+        "packages/db/migrations/tenant/0702_push_subscriptions.sql",
+        "packages/db/migrations/tenant/0800_integration_connections.sql",
+        "packages/db/migrations/tenant/0801_connector_calls.sql",
+        "packages/db/migrations/tenant/0911_email.sql",
+        "packages/db/migrations/tenant/1200_org_units.sql",
+        "packages/db/migrations/tenant/1300_device_settings.sql",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TRST1S02",
+      "title": "Table manifest and coverage tests (TENANT_TABLES, RESTORE_OUTSIDE)",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "The classification is written out in design 2.4 and 2.6 to 2.8 and the coverage tests read the catalog, so little is left to decide; opus at medium because the outside classification of each platform and auth table needs care, with an opus-medium review that compares each entry with the design.",
+      "depends_on": [
+        "TRST1S01"
+      ],
+      "covers": [
+        "Q38.2"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/db/test/tenant-tables.test.ts packages/server-admin/test/restore/outside.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:split packages/db/test/tenant-tables.test.ts packages/server-admin/test/restore/outside.test.ts",
+          "timeout_s": 900
+        },
+        "grep -q 'TENANT_TABLES' packages/db/src/index.ts && grep -q 'TRANSIENT_TABLES' packages/db/src/index.ts && grep -q 'RESTORE_OUTSIDE' packages/server-admin/src/restore/outside.ts",
+        "node --import tsx --input-type=module -e \"const m = await import('./packages/db/src/tenant-tables.ts'); const t = m.TENANT_TABLES; const ok = t.restore_stage?.restore === 'transient' && t.record_counters?.restore === 'counter' && (t.record_counters.columns ?? []).includes('next_value') && t.files?.pageRows === 20 && t.audit_log?.restore === 'keep' && t.outbox?.restore === 'keep' && t.records?.restore === 'restore' && m.TRANSIENT_TABLES.includes('restore_stage'); if (!ok) { console.error('TENANT_TABLES does not match design 2.4'); process.exit(1); }\""
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "packages/db/test/restore"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      }
+    },
+    {
+      "id": "TRST1S03",
+      "title": "Snapshot reads, the fake source and RestoreSource",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Read-only snapshot connections with the admin credential, URL composition kept inside packages/db, and a superuser-driven database copy that must never run outside a local target need judgment on safety and on parallel test databases, so opus at high with an opus-high review.",
+      "depends_on": [
+        "TRST1S01"
+      ],
+      "covers": [
+        "Q38.4",
+        "Q38.5"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/db/test/snapshot packages/server-admin/test/restore/source.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test:split packages/db/test/snapshot packages/server-admin/test/restore/source.test.ts",
+          "timeout_s": 1200
+        },
+        "pnpm check:db-access",
+        "grep -q 'snapshotTenantDb' packages/db/src/index.ts && grep -q 'closeSnapshot' packages/db/src/index.ts && test -f packages/db/src/snapshot-fake.ts && test -f tools/tenant-restore/capture.ts && grep -q '^RESTORE_SOURCE=' .env.example",
+        "node -e \"import('./tools/db/lib.mjs').then((m)=>{const n=m.psql(\\\"select count(*) from pg_database where datname like 'erp_rst%' or datname like 'erp_trst1%'\\\");if(n!=='0'){console.error(n+' restore databases left (erp_rstcap_, erp_rstrun_, erp_trst1_)');process.exit(1)}})\""
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "packages/db/test/restore",
+        "packages/db/test/tenant-tables.test.ts",
+        "packages/server-admin/test/restore/outside.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TRST1S04",
+      "title": "Neon source with recorded answers and the skipped live test",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "A first vendor adapter written against an API the build cannot reach, proven by recorded answers through an injected fetch; opus at medium because the interface is fixed by TRST1S03, and an opus-high review because it makes outside calls with the platform's key and must never log a URL or the key.",
+      "depends_on": [
+        "TRST1S03"
+      ],
+      "covers": [
+        "Q38.5",
+        "Q38.18"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server-admin/test/restore/neon.test.ts packages/server-admin/test/restore/source.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm check",
+          "timeout_s": 900
+        },
+        "node -e \"const a=require('./tools/checks/egress-allow.json');const e=a.find((x)=>x.file==='packages/server-admin/src/restore/neon.ts');if(!e||!e.reason||e.reason.length<20)process.exit(1)\"",
+        "test -f packages/server-admin/test/live/restore-neon.live.test.ts && grep -q 'NEON_API_KEY' packages/server-admin/test/live/restore-neon.live.test.ts",
+        "grep -q '^NEON_PROJECT_ID=' .env.example && grep -q '^NEON_API_URL=' .env.example && grep -q '^NEON_API_KEY=' .env.example"
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "tools/checks/auth-imports.mjs",
+        "tools/checks/ci-workflow.mjs",
+        "tools/checks/claude-md.mjs",
+        "tools/checks/contract.mjs",
+        "tools/checks/db-access.mjs",
+        "tools/checks/deploy-config.mjs",
+        "tools/checks/e2e-gate.mjs",
+        "tools/checks/egress-only.mjs",
+        "tools/checks/env-example.mjs",
+        "tools/checks/feature-keys.mjs",
+        "tools/checks/findings.mjs",
+        "tools/checks/fixtures",
+        "tools/checks/frozen.mjs",
+        "tools/checks/imports.mjs",
+        "tools/checks/index.json",
+        "tools/checks/kpi-log.mjs",
+        "tools/checks/layout.mjs",
+        "tools/checks/lib.mjs",
+        "tools/checks/licences.mjs",
+        "tools/checks/literal-text.mjs",
+        "tools/checks/logical-css.mjs",
+        "tools/checks/markers.mjs",
+        "tools/checks/migrations.mjs",
+        "tools/checks/no-crm-code.mjs",
+        "tools/checks/no-eval.mjs",
+        "tools/checks/notify-only.mjs",
+        "tools/checks/owner-docs.mjs",
+        "tools/checks/pending.mjs",
+        "tools/checks/pins.mjs",
+        "tools/checks/report.mjs",
+        "tools/checks/run.mjs",
+        "tools/checks/runbook.mjs",
+        "tools/checks/selftest.mjs",
+        "tools/checks/staff-jobs.mjs",
+        "tools/checks/test",
+        "tools/checks/verify-selftest.mjs",
+        "packages/db/test/restore",
+        "packages/db/test/tenant-tables.test.ts",
+        "packages/server-admin/test/restore/outside.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TRST1S05",
+      "title": "Engine: run, lease, checks, guards and the dry run",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A resumable phase machine with a lease, the refusal rules of design 2.11 and 2.12, the count by merged primary keys and the audit on every outcome is intricate logic with tests to prove it, so opus at high with an opus-high review.",
+      "depends_on": [
+        "TRST1S02",
+        "TRST1S03"
+      ],
+      "covers": [
+        "Q38.6",
+        "Q38.7",
+        "Q38.8",
+        "Q38.13",
+        "Q38.16"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server-admin/test/restore/dry-run.test.ts packages/server-admin/test/restore/guards.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test:split packages/server-admin/test/restore/dry-run.test.ts",
+          "timeout_s": 1200
+        },
+        "pnpm check:auth-imports && pnpm check:db-access",
+        "for f in engine count replay source fake; do test -f packages/server-admin/src/restore/$f.ts || { echo \"missing $f.ts\"; exit 1; }; done; grep -q 'registerRestoreGuard' packages/server-admin/src/restore/replay.ts && grep -q 'REPLAY_REQUIRED' packages/server-admin/src/restore/replay.ts",
+        "node -e \"import('./tools/db/lib.mjs').then((m)=>{const n=m.psql(\\\"select count(*) from pg_database where datname like 'erp_rst%' or datname like 'erp_trst1%'\\\");if(n!=='0'){console.error(n+' restore databases left (erp_rstcap_, erp_rstrun_, erp_trst1_)');process.exit(1)}})\""
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "packages/db/test/restore",
+        "packages/db/test/tenant-tables.test.ts",
+        "packages/server-admin/test/restore/outside.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TRST1S06",
+      "title": "Engine: stage, swap, outbox set-aside, counters, replay hooks, pointers",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The swap replaces a whole tenant in one transaction and decides which queued events still run, so a subtle mistake loses data or sends a mail twice: opus at high, and an independent opus-high review by an agent that did not see the work because it changes tenant isolation (Fable owed).",
+      "depends_on": [
+        "TRST1S05"
+      ],
+      "covers": [
+        "Q38.9",
+        "Q38.10",
+        "Q38.12",
+        "Q38.16"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server-admin/test/restore/swap.test.ts packages/server-admin/test/restore/dry-run.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test:split packages/server-admin/test/restore/swap.test.ts",
+          "timeout_s": 1200
+        },
+        "for f in stage swap; do test -f packages/server-admin/src/restore/$f.ts || { echo \"missing $f.ts\"; exit 1; }; done; grep -q 'RESTORE_SWAP_SQL' packages/server-admin/src/restore/swap.ts && grep -q 'rebuildPointers' -r packages/server-admin/src/restore",
+        "! grep -rnE 'JSON\\.parse' packages/server-admin/src/restore/stage.ts packages/server-admin/src/restore/swap.ts",
+        "node -e \"import('./tools/db/lib.mjs').then((m)=>{const n=m.psql(\\\"select count(*) from pg_database where datname like 'erp_rst%' or datname like 'erp_trst1%'\\\");if(n!=='0'){console.error(n+' restore databases left (erp_rstcap_, erp_rstrun_, erp_trst1_)');process.exit(1)}})\""
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "packages/db/test/restore",
+        "packages/db/test/tenant-tables.test.ts",
+        "packages/server-admin/test/restore/outside.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TRST1S07",
+      "title": "Sign-in rows: narrow memberships, end sessions, no_owner_after",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The narrowing rules of design 2.7 decide who keeps access to a workspace and must never widen it or touch another tenant's sign-in rows, so opus at high, and an independent opus-high review by an agent that did not see the work because it changes sign-in (Fable owed).",
+      "depends_on": [
+        "TRST1S05",
+        "TRST1S06"
+      ],
+      "covers": [
+        "Q38.11",
+        "Q38.12"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server-admin/test/restore/auth.test.ts packages/server-admin/test/restore/guards.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test:split packages/server-admin/test/restore/auth.test.ts",
+          "timeout_s": 1200
+        },
+        "pnpm check:auth-imports",
+        "test -f packages/server-admin/src/auth/tenant-restore.ts && grep -q 'no_owner_after' -r packages/server-admin/src/restore packages/server-admin/src/auth/tenant-restore.ts",
+        "node -e \"import('./tools/db/lib.mjs').then((m)=>{const n=m.psql(\\\"select count(*) from pg_database where datname like 'erp_rst%' or datname like 'erp_trst1%'\\\");if(n!=='0'){console.error(n+' restore databases left (erp_rstcap_, erp_rstrun_, erp_trst1_)');process.exit(1)}})\""
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "packages/db/test/restore",
+        "packages/db/test/tenant-tables.test.ts",
+        "packages/server-admin/test/restore/outside.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TRST1S08",
+      "title": "Staff API, permission tenants.restore, feature tenant_restore and the staff job",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Five thin procedures, a permission name, a feature key and one job over an engine that already exists, following the patterns of tenants.delete and jobs.retry, so opus at medium; it changes staff permissions and a path that can replace a tenant, so an independent opus-high review by an agent that did not see the work (Fable owed).",
+      "depends_on": [
+        "TRST1S06",
+        "TRST1S07"
+      ],
+      "covers": [
+        "Q38.14",
+        "Q38.15",
+        "Q38.18"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server-admin/test/restore/procedures.test.ts packages/server-admin/test/staff-roles packages/server-admin/test/coverage.test.ts packages/server-admin/test/export-delete packages/api-contract-admin",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test packages/server/test/isolation/staff.test.ts packages/server/test/isolation/jobs.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm check",
+          "timeout_s": 900
+        },
+        "grep -q \"'tenants.restore'\" packages/api-contract-admin/src/roles.ts && grep -q \"'tenantRestore.get'\" packages/server-admin/src/audit.ts && grep -q \"'tenantRestore.list'\" packages/server-admin/src/audit.ts && grep -q \"'tenant_restore'\" packages/config/src/features.ts && grep -q \"staff.tenant_restore.run\" -r packages/server-admin/src/jobs && grep -q 'restore_open' packages/server-admin/src/procedures/delete.ts && grep -q 'TRANSIENT_TABLES' packages/server-admin/src/procedures/export.ts",
+        "node -e \"import('./tools/db/lib.mjs').then((m)=>{const n=m.psql(\\\"select count(*) from pg_database where datname like 'erp_rst%' or datname like 'erp_trst1%'\\\");if(n!=='0'){console.error(n+' restore databases left (erp_rstcap_, erp_rstrun_, erp_trst1_)');process.exit(1)}})\""
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "packages/db/test/restore",
+        "packages/db/test/tenant-tables.test.ts",
+        "packages/server-admin/test/restore/outside.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TRST1S09",
+      "title": "Command pnpm tenant:restore",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "A command-line wrapper over the engine, the feature check and the staff lookup that all exist, with exact sub-commands, exit codes and last line fixed by design 4.5 and proven by its tests; sonnet at high because it checks a staff member's permission, with an opus-medium review.",
+      "depends_on": [
+        "TRST1S08"
+      ],
+      "covers": [
+        "Q38.17"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test tools/tenant-restore",
+          "timeout_s": 1200
+        },
+        "node -e \"const s=require('./package.json').scripts['tenant:restore'];if(!s||!s.includes('tools/tenant-restore/cli.ts'))process.exit(1)\"",
+        "pnpm check:auth-imports && pnpm check:db-access",
+        "node -e \"import('./tools/db/lib.mjs').then((m)=>{const n=m.psql(\\\"select count(*) from pg_database where datname like 'erp_rst%' or datname like 'erp_trst1%'\\\");if(n!=='0'){console.error(n+' restore databases left (erp_rstcap_, erp_rstrun_, erp_trst1_)');process.exit(1)}})\""
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "packages/db/test/restore",
+        "packages/db/test/tenant-tables.test.ts",
+        "packages/server-admin/test/restore/outside.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      }
+    },
+    {
+      "id": "TRST1S10",
+      "title": "Isolation hardening: the K1 cases of design section 5",
+      "milestone": "M1",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Attack cases that try to make the owner functions, the snapshot, the auth phase and the job reach another tenant need an adversarial mind, so opus at high with an opus-high review; the K1 gate proves coverage.",
+      "depends_on": [
+        "TRST1S08",
+        "TRST1S09"
+      ],
+      "covers": [
+        "Q38.3",
+        "Q38.15"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/isolation/tenant-restore.test.ts packages/server/test/isolation/jobs.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 2400
+        },
+        "node tools/kpi/validate.mjs --pass K1",
+        "node -e \"import('./tools/db/lib.mjs').then((m)=>{const n=m.psql(\\\"select count(*) from pg_database where datname like 'erp_rst%' or datname like 'erp_trst1%'\\\");if(n!=='0'){console.error(n+' restore databases left (erp_rstcap_, erp_rstrun_, erp_trst1_)');process.exit(1)}})\""
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "packages/db/migrations/platform/0001_schemas_and_grants.sql",
+        "packages/db/migrations/platform/0002_platform_tables.sql",
+        "packages/db/migrations/platform/0003_platform_api.sql",
+        "packages/db/migrations/platform/0004_auth_tables.sql",
+        "packages/db/migrations/platform/0005_billing.sql",
+        "packages/db/migrations/platform/0006_staff_tables.sql",
+        "packages/db/migrations/platform/0007_custom_domains.sql",
+        "packages/db/migrations/platform/0090_functions_search_path_pg_temp.sql",
+        "packages/db/migrations/platform/0095_revoke_temp_from_public.sql",
+        "packages/db/migrations/platform/0100_launch_auth_functions.sql",
+        "packages/db/migrations/platform/0101_launch_auth_revoke.sql",
+        "packages/db/migrations/platform/0102_launch_branding_revoke.sql",
+        "packages/db/migrations/platform/0103_launch_billing_stage.sql",
+        "packages/db/migrations/platform/0104_launch_domain_safety.sql",
+        "packages/db/migrations/platform/0105_launch_tenant_domain.sql",
+        "packages/db/migrations/platform/0106_launch_staff_access.sql",
+        "packages/db/migrations/platform/0107_launch_auth_functions_org.sql",
+        "packages/db/migrations/platform/0108_launch_auth_functions_keys.sql",
+        "packages/db/migrations/platform/0120_launch_auth_functions_search_path.sql",
+        "packages/db/migrations/platform/0121_launch_platform_api_search_path.sql",
+        "packages/db/migrations/platform/0122_launch_session_handoff_link.sql",
+        "packages/db/migrations/platform/0123_launch_handoff_session_once.sql",
+        "packages/db/migrations/platform/0124_launch_domain_request_hostname.sql",
+        "packages/db/migrations/platform/0125_launch_subdomain_look_alikes.sql",
+        "packages/db/migrations/platform/0126_launch_definer_types.sql",
+        "packages/db/migrations/platform/0910_email_domains.sql",
+        "packages/db/migrations/platform/0912_email_domain_add_lock.sql",
+        "packages/db/migrations/platform/0913_email_tenant_info_resumed.sql",
+        "packages/db/migrations/platform/0914_email_definer_pg_temp.sql",
+        "packages/db/migrations/platform/0915_email_domain_add_no_backslash.sql",
+        "packages/db/migrations/platform/1100_fleet_tenants_created_idx.sql",
+        "packages/db/migrations/platform/1101_fleet_tenants_name_idx.sql",
+        "packages/db/migrations/platform/1105_service_credits.sql",
+        "packages/db/migrations/platform/1200_staff_roles_data.sql",
+        "packages/db/migrations/platform/1201_staff_roles_main_permissions.sql",
+        "packages/db/migrations/platform/1400_money_fx_rates.sql",
+        "packages/db/migrations/platform/1401_money_fx_rates_qualified_types.sql",
+        "packages/db/migrations/platform/1402_fx_rates_search_path_pg_temp.sql",
+        "packages/db/migrations/platform/1499_money_fx_rates_search_path.sql",
+        "packages/db/migrations/tenant/0001_schemas_and_protect.sql",
+        "packages/db/migrations/tenant/0002_base_tables.sql",
+        "packages/db/migrations/tenant/0003_purge_tenant.sql",
+        "packages/db/migrations/tenant/0004_records.sql",
+        "packages/db/migrations/tenant/0005_config.sql",
+        "packages/db/migrations/tenant/0006_search_index.sql",
+        "packages/db/migrations/tenant/0090_functions_search_path_pg_temp.sql",
+        "packages/db/migrations/tenant/0095_revoke_temp_from_public.sql",
+        "packages/db/migrations/tenant/0110_launch_staff_access.sql",
+        "packages/db/migrations/tenant/0111_launch_record_index.sql",
+        "packages/db/migrations/tenant/0200_jobs_queue.sql",
+        "packages/db/migrations/tenant/0201_jobs_tables.sql",
+        "packages/db/migrations/tenant/0202_jobs_done.sql",
+        "packages/db/migrations/tenant/0300_record_versions.sql",
+        "packages/db/migrations/tenant/0301_record_links.sql",
+        "packages/db/migrations/tenant/0302_record_unique.sql",
+        "packages/db/migrations/tenant/0303_record_counters.sql",
+        "packages/db/migrations/tenant/0304_command_log.sql",
+        "packages/db/migrations/tenant/0305_file_objects.sql",
+        "packages/db/migrations/tenant/0400_config_objects.sql",
+        "packages/db/migrations/tenant/0401_config_state_storage.sql",
+        "packages/db/migrations/tenant/0700_notifications.sql",
+        "packages/db/migrations/tenant/0701_notification_settings.sql",
+        "packages/db/migrations/tenant/0702_push_subscriptions.sql",
+        "packages/db/migrations/tenant/0800_integration_connections.sql",
+        "packages/db/migrations/tenant/0801_connector_calls.sql",
+        "packages/db/migrations/tenant/0911_email.sql",
+        "packages/db/migrations/tenant/1200_org_units.sql",
+        "packages/db/migrations/tenant/1300_device_settings.sql",
+        "packages/db/migrations/platform/3800_tenant_restore_runs.sql",
+        "packages/db/migrations/tenant/3810_restore_stage.sql",
+        "packages/db/test/restore",
+        "packages/db/test/tenant-tables.test.ts",
+        "packages/server-admin/test/restore/outside.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TRST1S11",
+      "title": "Integrate: other tenants untouched on both targets, and the rehearsal",
+      "milestone": "M1",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Runs the whole restore end to end through the admin app and the command in scratch databases of both layouts and builds the timed rehearsal; the seams between engine, job, command and source need judgment, so opus at high; no review because the whole-database fingerprints and the rehearsal gate prove it and TRST1S12 reviews the whole track.",
+      "depends_on": [
+        "TRST1S08",
+        "TRST1S09"
+      ],
+      "covers": [
+        "Q38.19"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server-admin/test/restore/other-tenants.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm test:split packages/server-admin/test/restore/other-tenants.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm rehearse:tenant-restore --gate --log",
+          "timeout_s": 2400
+        },
+        "node tools/checks/kpi-log.mjs KR4",
+        "grep -q '^Plan changes needed:' autobuild/reports/TRST1S11.md",
+        "node -e \"import('./tools/db/lib.mjs').then((m)=>{const n=m.psql(\\\"select count(*) from pg_database where datname like 'erp_rst%' or datname like 'erp_trst1%'\\\");if(n!=='0'){console.error(n+' restore databases left (erp_rstcap_, erp_rstrun_, erp_trst1_)');process.exit(1)}})\""
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "packages/db/test/restore",
+        "packages/db/test/tenant-tables.test.ts",
+        "packages/server-admin/test/restore/outside.test.ts"
+      ],
+      "review": null
+    },
+    {
+      "id": "TRST1S12",
+      "title": "Independent review of the whole track against design section 5",
+      "milestone": "M2",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "The review the owner's rules require before a merge for a change to tenant isolation, sign-in and permissions, done by a fresh opus-high agent that saw none of the work (Fable owed, owner 9 December 2026); it fixes what it finds with a test, so it has no second review.",
+      "depends_on": [
+        "TRST1S10",
+        "TRST1S11"
+      ],
+      "covers": [
+        "Q38.3",
+        "Q38.11",
+        "Q38.14",
+        "Q38.16",
+        "Q38.19"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server-admin/test/restore packages/db/test/restore packages/db/test/tenant-tables.test.ts packages/db/test/snapshot tools/tenant-restore packages/server/test/isolation/tenant-restore.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm test:split packages/server-admin/test/restore/other-tenants.test.ts packages/db/test/restore",
+          "timeout_s": 1800
+        },
+        "pnpm check:auth-imports && pnpm check:db-access && node tools/checks/frozen.mjs",
+        "for l in 'Tenant boundary:' 'Never-rewound tables:' 'Secrets and URLs:' 'Access narrowing:' 'Permission and feature:' 'Audit:' 'Findings:'; do grep -q \"$l\" autobuild/reports/TRST1S12.md || { echo \"report misses $l\"; exit 1; }; done",
+        "node -e \"import('./tools/db/lib.mjs').then((m)=>{const n=m.psql(\\\"select count(*) from pg_database where datname like 'erp_rst%' or datname like 'erp_trst1%'\\\");if(n!=='0'){console.error(n+' restore databases left (erp_rstcap_, erp_rstrun_, erp_trst1_)');process.exit(1)}})\""
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/migrations/platform/0001_schemas_and_grants.sql",
+        "packages/db/migrations/platform/0002_platform_tables.sql",
+        "packages/db/migrations/platform/0003_platform_api.sql",
+        "packages/db/migrations/platform/0004_auth_tables.sql",
+        "packages/db/migrations/platform/0005_billing.sql",
+        "packages/db/migrations/platform/0006_staff_tables.sql",
+        "packages/db/migrations/platform/0007_custom_domains.sql",
+        "packages/db/migrations/platform/0090_functions_search_path_pg_temp.sql",
+        "packages/db/migrations/platform/0095_revoke_temp_from_public.sql",
+        "packages/db/migrations/platform/0100_launch_auth_functions.sql",
+        "packages/db/migrations/platform/0101_launch_auth_revoke.sql",
+        "packages/db/migrations/platform/0102_launch_branding_revoke.sql",
+        "packages/db/migrations/platform/0103_launch_billing_stage.sql",
+        "packages/db/migrations/platform/0104_launch_domain_safety.sql",
+        "packages/db/migrations/platform/0105_launch_tenant_domain.sql",
+        "packages/db/migrations/platform/0106_launch_staff_access.sql",
+        "packages/db/migrations/platform/0107_launch_auth_functions_org.sql",
+        "packages/db/migrations/platform/0108_launch_auth_functions_keys.sql",
+        "packages/db/migrations/platform/0120_launch_auth_functions_search_path.sql",
+        "packages/db/migrations/platform/0121_launch_platform_api_search_path.sql",
+        "packages/db/migrations/platform/0122_launch_session_handoff_link.sql",
+        "packages/db/migrations/platform/0123_launch_handoff_session_once.sql",
+        "packages/db/migrations/platform/0124_launch_domain_request_hostname.sql",
+        "packages/db/migrations/platform/0125_launch_subdomain_look_alikes.sql",
+        "packages/db/migrations/platform/0126_launch_definer_types.sql",
+        "packages/db/migrations/platform/0910_email_domains.sql",
+        "packages/db/migrations/platform/0912_email_domain_add_lock.sql",
+        "packages/db/migrations/platform/0913_email_tenant_info_resumed.sql",
+        "packages/db/migrations/platform/0914_email_definer_pg_temp.sql",
+        "packages/db/migrations/platform/0915_email_domain_add_no_backslash.sql",
+        "packages/db/migrations/platform/1100_fleet_tenants_created_idx.sql",
+        "packages/db/migrations/platform/1101_fleet_tenants_name_idx.sql",
+        "packages/db/migrations/platform/1105_service_credits.sql",
+        "packages/db/migrations/platform/1200_staff_roles_data.sql",
+        "packages/db/migrations/platform/1201_staff_roles_main_permissions.sql",
+        "packages/db/migrations/platform/1400_money_fx_rates.sql",
+        "packages/db/migrations/platform/1401_money_fx_rates_qualified_types.sql",
+        "packages/db/migrations/platform/1402_fx_rates_search_path_pg_temp.sql",
+        "packages/db/migrations/platform/1499_money_fx_rates_search_path.sql",
+        "packages/db/migrations/tenant/0001_schemas_and_protect.sql",
+        "packages/db/migrations/tenant/0002_base_tables.sql",
+        "packages/db/migrations/tenant/0003_purge_tenant.sql",
+        "packages/db/migrations/tenant/0004_records.sql",
+        "packages/db/migrations/tenant/0005_config.sql",
+        "packages/db/migrations/tenant/0006_search_index.sql",
+        "packages/db/migrations/tenant/0090_functions_search_path_pg_temp.sql",
+        "packages/db/migrations/tenant/0095_revoke_temp_from_public.sql",
+        "packages/db/migrations/tenant/0110_launch_staff_access.sql",
+        "packages/db/migrations/tenant/0111_launch_record_index.sql",
+        "packages/db/migrations/tenant/0200_jobs_queue.sql",
+        "packages/db/migrations/tenant/0201_jobs_tables.sql",
+        "packages/db/migrations/tenant/0202_jobs_done.sql",
+        "packages/db/migrations/tenant/0300_record_versions.sql",
+        "packages/db/migrations/tenant/0301_record_links.sql",
+        "packages/db/migrations/tenant/0302_record_unique.sql",
+        "packages/db/migrations/tenant/0303_record_counters.sql",
+        "packages/db/migrations/tenant/0304_command_log.sql",
+        "packages/db/migrations/tenant/0305_file_objects.sql",
+        "packages/db/migrations/tenant/0400_config_objects.sql",
+        "packages/db/migrations/tenant/0401_config_state_storage.sql",
+        "packages/db/migrations/tenant/0700_notifications.sql",
+        "packages/db/migrations/tenant/0701_notification_settings.sql",
+        "packages/db/migrations/tenant/0702_push_subscriptions.sql",
+        "packages/db/migrations/tenant/0800_integration_connections.sql",
+        "packages/db/migrations/tenant/0801_connector_calls.sql",
+        "packages/db/migrations/tenant/0911_email.sql",
+        "packages/db/migrations/tenant/1200_org_units.sql",
+        "packages/db/migrations/tenant/1300_device_settings.sql",
+        "packages/db/migrations/platform/3800_tenant_restore_runs.sql",
+        "packages/db/migrations/tenant/3810_restore_stage.sql",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract"
+      ],
+      "review": null
+    },
+    {
+      "id": "TRST1S12a",
+      "title": "Acceptance: the track's commands and KPI readings",
+      "milestone": "M2",
+      "kind": "accept",
+      "model": "opus",
+      "effort": "high",
+      "why": "Runs the fixed commands of the spec's KPI table and of CHAIN.md 'A track is finished when'; opus at high (the spec's setting for this step) because a failing suite must be diagnosed and repaired only inside the track's own code without touching a test; the gate runs every command again, so no review.",
+      "depends_on": [
+        "TRST1S12"
+      ],
+      "covers": [
+        "Q38.19"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm accept:run --only verify,test:e2e,test:split,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict",
+          "timeout_s": 7200
+        },
+        "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K4",
+        {
+          "cmd": "pnpm test packages/server-admin/test/restore/other-tenants.test.ts packages/db/test/tenant-tables.test.ts packages/server-admin/test/restore/outside.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm test:split packages/server-admin/test/restore/other-tenants.test.ts packages/db/test/tenant-tables.test.ts packages/server-admin/test/restore/outside.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm rehearse:tenant-restore --gate --log",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pnpm kpi:k3 && base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-TRST1\" | head -1) && node tools/kpi/k3-compare.mjs --base \"${base:-HEAD}~1\" --rounds 3",
+          "timeout_s": 7200
+        },
+        {
+          "cmd": "pnpm kpi:k5 --gate && pnpm kpi:k6 --gate && pnpm kpi:k7 --gate",
+          "timeout_s": 3600
+        },
+        "node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed && node tools/accept/run.mjs --floor",
+        "node -e \"import('./tools/db/lib.mjs').then((m)=>{const n=m.psql(\\\"select count(*) from pg_database where datname like 'erp_rst%' or datname like 'erp_trst1%'\\\");if(n!=='0'){console.error(n+' restore databases left (erp_rstcap_, erp_rstrun_, erp_trst1_)');process.exit(1)}})\""
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "packages/server-admin/test/restore",
+        "packages/db/test/restore",
+        "packages/db/test/tenant-tables.test.ts",
+        "packages/db/test/snapshot.test.ts",
+        "packages/db/test/snapshot-fake.test.ts",
+        "tools/tenant-restore/test",
+        "packages/server/test/isolation",
+        "packages/server/test/isolation-jobs",
+        "packages/server/test/isolation-inputs",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        "tools/accept/suites.json",
+        "docs/ARCHITECTURE.md",
+        "docs/HOWTO.md",
+        "docs/RUNBOOK.md",
+        "docs/THREAT_MODEL.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HUMAN_TODO.md"
+      ],
+      "review": null
+    },
+    {
+      "id": "TRST1S13",
+      "title": "Documents: runbook, architecture, how-to, threat model, build report",
+      "milestone": "M2",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Added sections in named places of five shared documents with every fact taken from the code as built; checks prove that no line of another track was removed and that each named section and name is present, so sonnet at high without a review (the spec's setting).",
+      "depends_on": [
+        "TRST1S12a"
+      ],
+      "covers": [
+        "Q38.20"
+      ],
+      "checks": [
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-TRST1\" | head -1); git diff --numstat ${base:-HEAD} -- docs ':(exclude)docs/contracts' ':(exclude)docs/acceptance' ':(exclude)docs/HUMAN_TODO.md' | awk '$2 != 0 { bad = 1 } END { exit bad }'",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-TRST1\" | head -1); git diff --numstat ${base:-HEAD} -- docs/HUMAN_TODO.md | awk '$2 > 3 { bad = 1 } END { exit bad }'",
+        "node tools/checks/report.mjs --extras && node tools/checks/owner-docs.mjs && node tools/checks/findings.mjs --schema",
+        "grep -q '^## Restore one tenant to a past moment' docs/RUNBOOK.md && grep -q 'tenant:restore resume' docs/RUNBOOK.md && grep -q 'undoAt' docs/RUNBOOK.md",
+        "grep -q '^## Add a tenant table' docs/HOWTO.md && grep -q 'TENANT_TABLES' docs/HOWTO.md && grep -q '^## Add a table that names a tenant outside schema tenant' docs/HOWTO.md && grep -q 'RESTORE_OUTSIDE' docs/HOWTO.md",
+        "for w in tenant_restore_runs restore_stage restore_swap snapshotTenantDb RestoreSource staff.tenant_restore.run tenants.restore tenant_restore needs_command TENANT_TABLES; do grep -q -e \"$w\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE misses $w\"; exit 1; }; done",
+        "grep -qi 'restore' docs/THREAT_MODEL.md && grep -q 'other-tenants.test.ts' docs/THREAT_MODEL.md && grep -q '^## Final build, track TRST1' docs/BUILD_REPORT.md && grep -q 'KR1' docs/BUILD_REPORT.md",
+        "grep -q 'UI_DEFERRED' autobuild/reports/TRST1S13.md && grep -q 'FABLE_OWED' autobuild/reports/TRST1S13.md"
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "apps",
+        "packages",
+        "tools",
+        "e2e",
+        "templates",
+        "package.json",
+        "pnpm-lock.yaml",
+        ".env.example",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "docs/acceptance",
+        "docs/KPI_LOG.md",
+        "autobuild/kpi.json"
+      ],
+      "review": null
+    }
+  ]
+}
