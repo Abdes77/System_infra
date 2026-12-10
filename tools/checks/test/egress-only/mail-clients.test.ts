@@ -120,6 +120,27 @@ describe('egress-only and the mail clients', () => {
     expect(r.ok).toBe(false);
   });
 
+  it('fails on a createRequire loader outside server code and in a file of the allow list', () => {
+    const allowedFile = 'packages/server/src/adapters/email-provider.ts';
+    const loader = `import { createRequire } from 'node:module';\nconst load = createRequire(import.meta.url);\nexport const n = load('nodemailer');\nexport const i = createRequire(import.meta.url)("imapflow/lib/x");\n`;
+    const r = run({
+      'packages/ui/src/mail.ts': loader,
+      'packages/server/scripts/mail.ts': loader,
+      [allowedFile]: loader,
+      [HOME]: `export const x = 1;\n`,
+      [ALLOW]: allowList(allowedFile, HOME),
+    });
+    for (const file of [
+      'packages/ui/src/mail.ts',
+      'packages/server/scripts/mail.ts',
+      allowedFile,
+    ]) {
+      expect(r.out).toContain(`${file}:3: load of nodemailer outside ${HOME}`);
+      expect(r.out).toContain(`${file}:4: load of imapflow/lib/x outside ${HOME}`);
+    }
+    expect(r.ok).toBe(false);
+  });
+
   it('fails on the mail clients in a test-named file inside source', () => {
     const r = run({
       'packages/server/src/test/mail.ts': `import nodemailer from 'nodemailer';\nexport const n = nodemailer;\n`,

@@ -10,7 +10,8 @@
 // network packages, and outside test code they may be loaded by one file only,
 // packages/server/src/adapters/mail-socket.ts (design part 36 D6), even from a file of the allow
 // list or a browser package. `node:module` (createRequire) and `process.getBuiltinModule` would
-// load any of these past the import rules, so server code may use neither.
+// load any of these past the import rules, so server code may use neither; elsewhere a call with
+// a mail client's name as its argument (`createRequire(import.meta.url)('nodemailer')`) fails.
 import { existsSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { codeExtensions, finish, lineOf, read, rootFromArgs, sourceFiles } from './lib.mjs';
@@ -256,6 +257,12 @@ function bannedModule(spec) {
   return BANNED_PACKAGES.some((p) => spec === p || spec.startsWith(`${p}/`));
 }
 
+/** A call with a mail client's name as its argument: `x('nodemailer')`, `f(a)('imapflow/x')`. */
+const MAIL_LOADER = new RegExp(
+  `(?:([\\w$]+)|[)\\]])\\s*\\(\\s*(['"\`])((?:${MAIL_PACKAGES.join('|')})(?:/[^'"\`\\n]*)?)\\2\\s*[,)]`,
+  'g',
+);
+
 function mailModule(spec) {
   return MAIL_PACKAGES.some((p) => spec === p || spec.startsWith(`${p}/`));
 }
@@ -354,6 +361,15 @@ for (const rel of files) {
     }
   }
   const scanned = !test && inServerScope(rel) && !rel.startsWith(EGRESS_SRC) && !allowed.has(rel);
+  if (!test && rel !== MAIL_HOME) {
+    // A loader that is no import or require: `createRequire(import.meta.url)('nodemailer')`, or
+    // `load('imapflow')` with `load` from createRequire. Outside server code, and in the files of
+    // the allow list, `node:module` is not banned, so the call is what gives it away.
+    for (const m of code.matchAll(MAIL_LOADER)) {
+      if (m[1] === 'import' || m[1] === 'require') continue; // read by importsOf
+      errors.push(`${rel}:${lineOf(text, m.index)}: load of ${m[3]} outside ${MAIL_HOME}`);
+    }
+  }
   if (!test && !scanned && rel !== MAIL_HOME) {
     // The mail clients outside their one file, where the network rules below do not read.
     for (const imp of importsOf(code)) {
