@@ -4,16 +4,7 @@
   "started_at": "2026-12-09T03:25:39Z",
   "runner": "016VpDmpAputRprUkDGVxYx9",
   "lean": true,
-  "current": {
-    "id": "T02BS21e",
-    "phase": "review",
-    "attempt": 2,
-    "base": "1a339e9711c0ad1369cbf5b614053446b814e182",
-    "issued": false,
-    "issued_at": "2026-12-10T10:29:01Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T02BS01": {
       "status": "done",
@@ -253,9 +244,13 @@
       "attempts": 0
     },
     "T02BS21e": {
-      "status": "todo",
+      "status": "done",
       "attempts": 2,
-      "rescue_child": true
+      "rescue_child": true,
+      "done_at": "2026-12-10T11:53:49Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T02BS21f": {
       "status": "todo",
@@ -294,13 +289,5 @@
     "T02BS22b"
   ],
   "watchdog": "trig_017NGc64Xc2tJsBX4C9k7MNh",
-  "runner_started_at": "2026-12-09T03:25:44Z",
-  "last_failure": {
-    "id": "T02BS21e",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"mkdir -p .tmp && git diff HEAD -U0 -- packages apps tools templates > .tmp/t02bs21e.diff && node -e \"const d=require('fs').readFileSync('.tmp/t02bs21e.diff','utf8');let f='';const add={},rem={},bad=[];for(const l of d.split('\\n')){if(l.startsWith('+++ ')){f=l.slice(6);continue}if(l.startsWith('--- ')||!/^[+-]/.test(l))continue;const s=l[0],t=l.slice(1);if(s==='+'&&/\\b(it|test|describe)\\.(skip|todo|only|skipIf|runIf)\\b|testTimeout|hookTimeout|ERP_SLOW_TESTS/.test(t))bad.push(f+': '+t.trim());for(const m of t.matchAll(/(?:\\}\\s*,\\s*|timeout:\\s*)([0-9_]{3,})\\s*[,)}]/g)){const n=Number(m[1].replace(/_/g,''));const o=s==='+'?add:rem;o[f]=Math.max(o[f]||0,n)}}for(const k in add)if(add[k]>Math.max(rem[k]||0,5000))bad.push(k+': a test timeout of '+add[k]+' ms was added or raised');if(bad.length){console.error('skipped or gated tests, or raised timeouts:\\n'+bad.join('\\n'));process.exit(1)}\" && ! git status --porcelain --untracked-files=all -- packages apps tools templates | grep -E '^(\\?\\?|A|R).*\\.slow\\.test\\.tsx?$' && test \"$(git diff HEAD --diff-filter=D --name-only -- '*.test.ts' '*.test.tsx' | wc -l)\" = 0\" exited with code 1 (twice in a row). Last output:\nskipped or gated tests, or raised timeouts:\npackages/db/test/tenant/for-each-tenant.test.ts: a test timeout of 120000 ms was added or raised",
-    "log": "autobuild/logs/T02BS21e.build.1.log",
-    "at": "2026-12-10T10:29:01Z"
-  }
+  "runner_started_at": "2026-12-09T03:25:44Z"
 }

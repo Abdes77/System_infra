@@ -24,6 +24,8 @@ import { runOnline } from '../../src/online.ts';
 const PREFIX = 'erp_t02b_each_';
 /** A scratch database a killed run left is dropped by the next run after this long. */
 const STALE_MINUTES = 15;
+/** Tenants of the scratch database: over two pages of the `{ all: true }` walk (100 each). */
+const TENANT_COUNT = 205;
 
 /** Runs one statement with psql as the local superuser (as `tools/db/lib.mjs` does). */
 function psql(sql: string): string {
@@ -82,9 +84,13 @@ beforeAll(async () => {
   dropStale();
   psql(`create database "${name}" owner erp_migrator`);
   await migrate({ env, migrationsDir, log: () => {}, retryPauseMs: 50 });
-  // Four active tenants and three closed ones, the closed ones between the active ones in id
-  // order, so a walk that skipped or reordered them would show.
-  const statuses = ['active', 'closed', 'active', 'closed', 'active', 'closed', 'active'] as const;
+  // Active and closed tenants alternating in id order, so a walk that skipped or reordered them
+  // would show. More than two pages of the walk (100 tenants each) and more than one page of
+  // active tenants, so both walks continue across pages as they did on the shared database
+  // (T02BS21e review).
+  const statuses = Array.from({ length: TENANT_COUNT }, (_, i) =>
+    i % 2 === 0 ? ('active' as const) : ('closed' as const),
+  );
   const sql = postgres(env.MIGRATOR_PLATFORM_DATABASE_URL as string, {
     max: 1,
     onnotice: () => {},
@@ -93,18 +99,17 @@ beforeAll(async () => {
     await sql.unsafe(
       `insert into platform.plans (key, name) values ('testing', 'Testing') on conflict (key) do nothing`,
     );
-    for (const status of statuses) {
-      const id = newId();
-      await sql.unsafe(
-        `insert into platform.tenants
-           (id, name, subdomain, status, region, database_id, plan_key, created_at, closed_at)
-         select $1::uuid, $2, $2, $3, d.region, d.id, 'testing', now(),
-                case when $3 = 'closed' then now() end
-           from platform.databases d where d.id = 'main'`,
-        [id, `t${id.replaceAll('-', '').slice(-14)}`, status],
-      );
-      tenants.push({ id, status });
-    }
+    for (const status of statuses) tenants.push({ id: newId(), status });
+    await sql.unsafe(
+      `insert into platform.tenants
+         (id, name, subdomain, status, region, database_id, plan_key, created_at, closed_at)
+       select t.id, 't' || replace(t.id::text, '-', ''), 't' || replace(t.id::text, '-', ''),
+              t.status, d.region, d.id, 'testing', now(),
+              case when t.status = 'closed' then now() end
+         from unnest($1::uuid[], $2::text[]) as t(id, status)
+         join platform.databases d on d.id = 'main'`,
+      [tenants.map((t) => t.id), tenants.map((t) => t.status)],
+    );
     // The order of the fixture is the order of the platform table.
     const rows = await sql.unsafe(`select id::text as id from platform.tenants order by id`);
     expect(rows.map((r) => String(r.id))).toEqual(ids());
@@ -124,7 +129,8 @@ const metaSchema = () => `meta_t_${randomBytes(4).toString('hex')}`;
 describe('ctx.forEachTenant', () => {
   it('visits every tenant in id order and resumes after the last finished one', async () => {
     const mine = activeIds();
-    expect(mine).toHaveLength(4);
+    // More than one page of the walk of active tenants (100 each).
+    expect(mine.length).toBeGreaterThan(100);
     const visited: string[] = [];
     let crash = true;
     const step: OnlineStep = {
@@ -150,7 +156,8 @@ describe('ctx.forEachTenant', () => {
 
   it('with { all: true } visits every tenant whatever its status, in id order, and resumes too', async () => {
     const mine = ids();
-    expect(closedIds()).toHaveLength(3);
+    expect(mine).toHaveLength(TENANT_COUNT);
+    expect(closedIds().length).toBeGreaterThan(100);
     const every: string[] = [];
     const activeOnly: string[] = [];
     let visits = 0;
@@ -184,7 +191,7 @@ describe('ctx.forEachTenant', () => {
     // Closed tenants are visited, in id order, continuing after the last finished tenant; the
     // walk without the option still takes the active tenants only.
     expect(every).toEqual(mine);
-    expect(every.filter((id) => closedIds().includes(id))).toHaveLength(3);
+    expect(every.filter((id) => closedIds().includes(id))).toEqual(closedIds());
     expect(activeOnly).toEqual(activeIds());
     expect(visits).toBeGreaterThan(before);
     // The resumed walk took the interrupted tenant and the ones after it, nothing before.
