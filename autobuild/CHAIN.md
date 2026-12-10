@@ -232,6 +232,10 @@ All of these hold on the track's branch after `main` was merged into it, read fr
   browser suite has its review report).
 - No step is blocked, and no security finding of the track is open at high.
 
+## Browser suite at its limit (10 December 2026, owner's conversation)
+
+`pnpm test:e2e` runs at 96 % of its 2,100 s limit. New tracks add no browser tests (the no-UI rule); if the browser suite must grow, make it faster (for example sharding inside the 2,100 s), never raise the cap.
+
 ## No new UI until the owner's mockups (owner, 9 December 2026)
 
 New features are built as data, logic, API procedures and background work, proven by API-level
