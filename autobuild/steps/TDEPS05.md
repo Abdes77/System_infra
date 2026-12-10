@@ -1,55 +1,59 @@
-# TDEPS05 · Documents: deploy the repository as it is, the test hosting mode, drain mode without an every-minute cron, go-live notes, decisions, architecture
+# TDEPS05 · Documents: deploy the repository as it is, the test hosting mode, background work without an every-minute cron, go-live notes, decisions, architecture, Fable-owed rows
 
 ## Outcome
 
-The owner can deploy the committed repository, run a free test deployment on `*.vercel.app`, and
-keep background work running on a hosting plan without an every-minute cron, by following the
-documents alone (QDEP.3, QDEP.4). Every fact comes from the code as TDEPS01 to TDEPS03 left it
-and from their reports and `- TDEPS0n:` lines of `docs/DECISIONS.md`: copy variable names,
-commands, routes, reasons and file paths exactly; invent nothing. Shared documents only get new
-sections or new lines (`autobuild/CHAIN.md` rule 4); nothing other tracks wrote is removed or
-reworded (a check counts removed lines).
+The owner can deploy the committed repository, run a free test deployment on `*.vercel.app` and
+keep background work running on a plan without an every-minute cron, by following the documents
+alone (QDEP.3, QDEP.4). Every fact comes from the code as TDEPS01 to TDEPS04 left it, their
+reports and their `- TDEPS0n:` lines in `docs/DECISIONS.md`: copy variable names, commands,
+routes, reasons and paths exactly; invent nothing. Shared documents get new sections and lines
+only (`autobuild/CHAIN.md` rule 4); a check counts removed lines.
 
 1. **`docs/RUNBOOK.md`**, three new sections at the end, these exact headings:
-   - `## Deploy the repository as it is (track TDEP)`: what the build does (`tools/build/functions.mjs`
-     bundles each function at build time; what it writes, where `vercel.json` stays the source of
-     headers, rewrites and crons; the hosted entry `apps/<app>/server/hosted.ts`), that a plain
-     Vercel deploy and the CI deploy (`vercel build`, `vercel deploy --prebuilt`) both run it, that
-     `pnpm check:deploy-build` (inside `pnpm verify`) proves it locally, and what to do when the
-     check fails (its messages: a `.ts` import, an unresolved `@erp/` module, a health answer that
-     is not 200).
-   - `## Test hosting on a shared platform domain (track TDEP)`: when to use it (a free test, never
-     the real domain); the variables of each project with example values (`DEPLOY_MODE=test`,
-     `APP_ENV` = the value TDEPS02 chose, `APP_DOMAIN` = the client project's host,
-     `TENANT_DOMAIN=vercel.app`, `ADMIN_HOST` = the admin project's host, and the rest as in
-     "First deployment"); how a workspace gets its address (a `<name>.vercel.app` alias of the
-     client project); what is refused and the `/api/health` reason when it is; that `pnpm staff:owner`
-     then prints `https://<ADMIN_HOST>`; how to leave test mode (unset `DEPLOY_MODE`, set the real
-     domains) and why production refuses it.
-   - `## Background work without an every-minute cron (track TDEP)` (QDEP.3): on a plan with no
-     every-minute cron (Vercel Hobby: one run a day), an external monitor (the test used Better
-     Stack) calls `GET` or `POST /api/internal/cron` of each project with the header
+   - `## Deploy the repository as it is (track TDEP)`: what the buildCommand runs
+     (`tools/build/functions.mjs`), what it writes, that `vercel.json` stays the source of
+     headers, rewrites and region, the hosted entries `apps/<app>/server/hosted.ts`; that a plain
+     Vercel deploy and the CI deploy (`vercel build`, `vercel deploy --prebuilt`) both run it; that
+     `pnpm check:deploy-build` (inside `pnpm verify`) proves it locally, and what each of its
+     failure messages means (`unresolved @erp/ module`, `does not start under plain node`, a
+     `.ts` import, an external outside the list, a call that did not answer as expected).
+   - `## Test hosting on a shared platform domain (track TDEP)`: a free test, never the real
+     domain; the variables per project with examples (`DEPLOY_MODE=test`, `APP_ENV=staging`,
+     `TENANT_DOMAIN=vercel.app`, `APP_DOMAIN` = the client project's host, `ADMIN_HOST` = the admin
+     project's host, the rest as in "First deployment"); the build variable `CRON_MODE=external`
+     on Hobby; **the order**: deploy both projects, create the staff owner (`pnpm staff:owner`
+     prints `https://<ADMIN_HOST>`), add the `<name>.vercel.app` alias to the client project, then
+     create the workspace from the staff app (self-signup is refused in test mode); what is refused
+     and the `/api/health` reason `deploy-mode-invalid`; how to leave test mode and why production
+     refuses it.
+   - `## Background work without an every-minute cron (track TDEP)` (QDEP.3): Vercel Hobby refuses
+     crons more often than daily, so build with `CRON_MODE=external`; an external monitor (the test
+     used Better Stack) calls `GET` or `POST /api/internal/cron` of each project with
      `Authorization: Bearer <CRON_SECRET>` (or `x-cron-secret`, `packages/server/src/routes/cron.ts`)
-     every 15 or 30 minutes; each call runs one bounded drain pass and the sweep (budgets from
-     that file); what it changes: background work (invitation emails, automations, imports) waits
-     up to one interval, usage and custom-domain checks run less often; nothing in the code is
-     weakened; the monitor's secret header is a secret; link to "When no worker is alive (drain
-     mode)" and "Uptime from outside".
-   `node tools/checks/runbook.mjs` must still pass.
-2. **`docs/HUMAN_TODO.md`**: lines named here, nothing else. Under `## 6.` after its last item, an
-   item `6.TDEP-1` (the deploy now runs the function build; confirm with
-   `https://<host>/api/health` answering 200, item 9.4 as before) and an item `6.TDEP-2` (an
-   optional free test on Vercel Hobby: the runbook section, the external cron monitor, and the
-   Hobby limits: no every-minute cron, function duration and the regions the plan allows, no
-   custom domain needed; the owner checks the current limits on Vercel's pricing page). Under
-   `## 11.` after its last item, `11.TDEP-1`: the build proved the function build locally only;
-   the first real deploy is the proof (what to look at if it fails).
-3. **`docs/ARCHITECTURE.md`**: one new section at the end, `## Deployment build and test hosting
-   (track TDEP)`: the build output and where it comes from, the check, the hosted entries,
-   `DEPLOY_MODE`/`ADMIN_HOST` and which functions read them, the refusal reason, and that
-   `resolveTenant` and the production check are unchanged.
-4. **`docs/DECISIONS.md`**: at the very end, lines `- TDEPS05: …` for what this step decided (at
-   least: the cron interval the runbook recommends and why).
+     every 15 or 30 minutes; each call runs one bounded drain pass and the sweep; what it changes:
+     background work (invitation emails, automations, imports) waits up to one interval, usage and
+     custom-domain checks run less often; nothing in the code is weakened; the header is a secret;
+     links to "When no worker is alive (drain mode)" and "Uptime from outside".
+2. **`docs/HUMAN_TODO.md`**, only these items, each beginning its line: after the last item of
+   `## 6.`, `6.TDEP-1` (the deploy runs the function build; confirm `https://<host>/api/health`
+   answers 200, item 9.4 as before) and `6.TDEP-2` (an optional free test on Vercel Hobby: the
+   runbook section and its order, `CRON_MODE=external` and the external monitor, the Hobby limits:
+   cron at most daily, function duration and regions of the plan; the owner checks the current
+   limits on Vercel's pricing page); after the last item of `## 11.`, `11.TDEP-1` (the build proved
+   the function build locally only; the first real deploy is the proof, and what to look at if it
+   fails).
+3. **`docs/ARCHITECTURE.md`**: a last section `## Deployment build and test hosting (track TDEP)`
+   (the build output and its source, the check, the hosted entries, `CRON_MODE`, `DEPLOY_MODE` and
+   `ADMIN_HOST` and the functions that read them, `deploy-mode-invalid`, that `resolveTenant` and the
+   production check are unchanged). You may also replace `api/index.ts` by `server/hosted.ts` in
+   the two lines that name it (about lines 1842 and 2285); no other line is removed.
+4. **`docs/DECISIONS.md`**: `- TDEPS05: …` lines at the very end (at least: the cron interval the
+   runbook recommends and why).
+5. **`autobuild/FABLE_OWED.md`** (the trunk's list): append four rows in its table, in its column
+   style, with the commits from `git log --format=%h --grep='^TDEPS0[34]'`:
+   `| TDEP | TDEPS03 (review) | …`, `| TDEP | TDEPS04 | …` (independent review, section 12, done on
+   Opus), `| TDEP | TDEPS04 (review) | …`, `| TDEP | plan (completeness critic) | …` (run on Opus,
+   10 December 2026).
 
 Rule 14 of `autobuild/RULES.md` does not come into play: no code is written.
 
@@ -57,41 +61,42 @@ Rule 14 of `autobuild/RULES.md` does not come into play: no code is written.
 
 - `autobuild/SPEC.md`; the `- TDEPS01:` to `- TDEPS04:` lines at the end of `docs/DECISIONS.md`
 - `autobuild/reports/TDEPS01.md` to `TDEPS04.md` (deviations, names)
-- `tools/build/functions.mjs` and `tools/checks/deploy-build.mjs` (first 40 lines each),
-  `apps/client/vercel.json`, `packages/server/src/domain.ts` (the test-mode functions),
-  `.env.example` (the `DEPLOY_MODE` and `ADMIN_HOST` lines), `tools/staff/owner.mjs` `adminAddress`
-- `packages/server/src/routes/cron.ts` lines 1 to 30 and 75 to 110
-- `docs/RUNBOOK.md` sections "When no worker is alive (drain mode)", "First deployment",
-  "Uptime from outside"; `docs/HUMAN_TODO.md` sections 6 and 11 (the item style);
-  the last section of `docs/ARCHITECTURE.md` (the style)
+- First 40 lines of `tools/build/functions.mjs` and `tools/checks/deploy-build.mjs`;
+  `apps/client/vercel.json`; the test-mode functions of `packages/server/src/domain.ts`;
+  `.env.example` (`DEPLOY_MODE`, `ADMIN_HOST`, `CRON_MODE`); `packages/server/src/routes/cron.ts`
+  lines 1 to 30 and 75 to 110
+- `docs/RUNBOOK.md` sections "When no worker is alive (drain mode)", "First deployment", "Uptime
+  from outside"; `docs/HUMAN_TODO.md` sections 6 and 11; the last section of `docs/ARCHITECTURE.md`;
+  the top 12 lines of `autobuild/FABLE_OWED.md`
 
 ## Owns
 
-- `docs/RUNBOOK.md`, `docs/ARCHITECTURE.md` (new sections at the end), `docs/HUMAN_TODO.md`
-  (the three items named above), `docs/DECISIONS.md` (new lines at the end)
+- `docs/RUNBOOK.md`, `docs/ARCHITECTURE.md`, `docs/HUMAN_TODO.md`, `docs/DECISIONS.md`,
+  `autobuild/FABLE_OWED.md`, as described above
 
 ## Do not change
 
 - Code, tests and checks (`packages/`, `apps/`, `tools/`, `e2e/`, `templates/`), `docs/contracts/**`,
-  `docs/security/**`, `docs/acceptance/**`, `docs/BUILD_REPORT.md` (TDEPS04's), `CLAUDE.md`.
-- Any line other tracks wrote in the shared documents.
+  `docs/security/**`, `docs/acceptance/**`, `docs/BUILD_REPORT.md` (TDEPS06's), `CLAUDE.md`; any
+  line other tracks wrote.
 
 ## Interfaces
 
-- Consumes: the names of TDEPS01 (`tools/build/functions.mjs`, `pnpm check:deploy-build`, the
-  hosted entries) and TDEPS02 (`DEPLOY_MODE`, `ADMIN_HOST`, the refusal reason).
+- Consumes: the names of TDEPS01 to TDEPS03. Provides: the documents TDEPS06 refers to.
 
 ## Done when
 
-- `pnpm verify` exits 0 and `node tools/checks/runbook.mjs` exits 0.
-- `docs/RUNBOOK.md` has each of the three headings exactly once, and together they name
-  `pnpm check:deploy-build`, `tools/build/functions.mjs`, `DEPLOY_MODE=test`, `ADMIN_HOST`,
-  `vercel.app`, `pnpm staff:owner`, `/api/internal/cron`, `Authorization: Bearer`, `CRON_SECRET`, `drain`.
-- `docs/HUMAN_TODO.md` has items `6.TDEP-1`, `6.TDEP-2` (with the word `Hobby`) and `11.TDEP-1`.
-- `docs/ARCHITECTURE.md` ends with the section `## Deployment build and test hosting (track TDEP)`.
-- `docs/DECISIONS.md` ends with at least one `- TDEPS05:` line.
-- `git diff` of the four documents since the plan commit removes no line.
+- `pnpm verify` and `node tools/checks/runbook.mjs` exit 0.
+- `docs/RUNBOOK.md` has each heading of item 1 exactly once; together those sections name
+  `pnpm check:deploy-build`, `tools/build/functions.mjs`, `server/hosted.ts`, `DEPLOY_MODE=test`,
+  `ADMIN_HOST`, `APP_ENV=staging`, `deploy-mode-invalid`, `vercel.app`, `alias`, `pnpm staff:owner`,
+  `CRON_MODE=external`, `/api/internal/cron`, `Authorization: Bearer`, `CRON_SECRET`, `drain`.
+- `docs/HUMAN_TODO.md` has lines starting `6.TDEP-1`, `6.TDEP-2` (with `Hobby`), `11.TDEP-1`.
+- The last `## ` heading of `docs/ARCHITECTURE.md` is `## Deployment build and test hosting (track TDEP)`.
+- `docs/DECISIONS.md` ends with `- TDEPS05:` lines; `autobuild/FABLE_OWED.md` has the four rows.
+- Since the plan commit, no line was removed from the runbook, HUMAN_TODO, DECISIONS or
+  FABLE_OWED, and from ARCHITECTURE only the two `api/index.ts` lines.
 
 ## Out of scope
 
-- `docs/BUILD_REPORT.md` (TDEPS04); any code; the owner's real deployment.
+- `docs/BUILD_REPORT.md` (TDEPS06); any code; the owner's real deployment.

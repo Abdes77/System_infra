@@ -8,44 +8,43 @@
   "models": [
     "haiku",
     "sonnet",
-    "opus",
-    "fable"
+    "opus"
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmo1RLhnJQ89zXX4QbN",
   "requirements": {
-    "QDEP.1": "The committed repository deploys as it is: each Vercel function (client API, admin API, the cron route they serve) is bundled at build time by the build Vercel runs, imports no .ts and no unresolved @erp/* at run time, and pnpm check:deploy-build (inside pnpm verify) builds them the same way, starts the output with plain node and gets 200 from /api/health",
-    "QDEP.2": "An explicit test hosting mode (DEPLOY_MODE=test) lets APP_DOMAIN, TENANT_DOMAIN and the admin host all sit under a shared platform domain such as vercel.app and accepts the admin app's own host; it is refused in production configuration (503 with a named reason), the production domain check is unchanged with its tests, staff:owner prints the admin host actually used, and an agent that did not see the work reviews it",
-    "QDEP.3": "docs/RUNBOOK.md documents the drain mode used on hosting plans without an every-minute cron: an external monitor calling /api/internal/cron with the CRON_SECRET bearer header, its interval, and the longer latency of background work; nothing in code is weakened",
-    "QDEP.4": "Documents: docs/RUNBOOK.md (deploy the repository as it is, the test hosting mode), docs/HUMAN_TODO.md go-live notes (Hobby limits), docs/DECISIONS.md lines, docs/ARCHITECTURE.md section, docs/BUILD_REPORT.md track section"
+    "QDEP.1": "The committed repository deploys as it is: each Vercel function (client API, admin API, the cron route they serve) is bundled at build time by the buildCommand of its vercel.json, imports no .ts and no unresolved @erp/* at run time, and pnpm check:deploy-build (inside pnpm verify) builds them the same way, serves them with plain node over HTTP and gets 200 from /api/health",
+    "QDEP.2": "An explicit test hosting mode (DEPLOY_MODE=test): TENANT_DOMAIN exactly a listed platform domain (vercel.app), APP_DOMAIN and ADMIN_HOST one label under it; refused in production configuration with the reason deploy-mode-invalid; self-signup off; the platform hosts never resolve as a workspace; the production domain check unchanged with its tests; staff:owner prints the admin host actually used; reviewed by an agent that did not see the work",
+    "QDEP.3": "Background work on a plan without an every-minute cron: a build switch (CRON_MODE=external) leaves the every-minute cron out of the build output while the default build keeps it, and docs/RUNBOOK.md documents the drain mode by an external monitor calling /api/internal/cron with the CRON_SECRET bearer header, its interval and the longer latency; nothing in code is weakened",
+    "QDEP.4": "Documents: docs/RUNBOOK.md (deploy the repository as it is, the test hosting mode), docs/HUMAN_TODO.md go-live notes (Hobby limits), docs/DECISIONS.md lines, docs/ARCHITECTURE.md section, autobuild/FABLE_OWED.md rows, docs/BUILD_REPORT.md track section"
   },
   "kpis": [
     {
       "id": "KDEP1",
       "name": "Built functions start with plain node",
-      "target": "every app with a vercel.json (client, admin): bundle built, no .ts import and no unresolved @erp/* module, /api/health answers 200 under plain node from a copy outside the repository",
+      "target": "every app with a vercel.json (at least 2: client, admin): bundle built, no .ts import, no external outside the allowed list, no @erp/ import; /api/health 200, the cron route 200 and the session route not 500 under plain node over HTTP from a copy outside the repository",
       "how": "pnpm check:deploy-build -- --kpi writes KDEP1 into autobuild/kpi.json",
-      "step": "TDEPS04"
+      "step": "TDEPS06"
     },
     {
       "id": "KDEP2",
       "name": "pnpm verify and pnpm test:e2e",
       "target": "both exit 0; the browser suite passes at least minPassed of tools/accept/suites.json",
-      "how": "the gate runs pnpm verify and the checks of TDEPS04 run pnpm test:e2e",
-      "step": "TDEPS04"
+      "how": "the gate runs pnpm verify; the checks of TDEPS06 run pnpm test:e2e",
+      "step": "TDEPS06"
     },
     {
       "id": "K1",
       "name": "Isolation leaks (run again: sign-in host rules changed)",
       "target": "0 leaks over >= 40 cases, every tenant table, procedure and job covered",
-      "how": "pnpm kpi:k1 --gate in TDEPS04",
-      "step": "TDEPS04"
+      "how": "pnpm kpi:k1 --gate in TDEPS06",
+      "step": "TDEPS06"
     },
     {
       "id": "K2",
       "name": "Permission matrix (run again: sign-in host rules changed)",
       "target": "100% of >= 500 cases",
-      "how": "pnpm kpi:k2 --gate in TDEPS04",
-      "step": "TDEPS04"
+      "how": "pnpm kpi:k2 --gate in TDEPS06",
+      "step": "TDEPS06"
     }
   ],
   "milestones": [
@@ -59,31 +58,32 @@
     },
     {
       "id": "M3",
-      "title": "Acceptance and documents"
+      "title": "Documents and acceptance"
     }
   ],
   "steps": [
     {
       "id": "TDEPS01",
-      "title": "Deploy build: each Vercel function bundled at build time without run-time .ts, and pnpm check:deploy-build in verify",
+      "title": "Deploy build: the Vercel mechanism confirmed from the sources, tools/build/functions.mjs, hosted entries moved to server/hosted.ts, vercel.json buildCommand, CRON_MODE=external, deploy-config migrated",
       "milestone": "M1",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "The mechanism (Build Output API written by our own build command, the hosted entry moved out of api/, routes and crons derived from vercel.json) has to be confirmed against the published Vercel builder sources and no local command can prove what Vercel itself will do, so opus at high rather than the outline's medium; the new check, the extended deploy-config check and its fixtures prove the local half, and an opus review at high reads the decision against those sources.",
+      "why": "How Vercel treats a Build Output v3 tree beside vercel.json (routes, headers, crons, regions, the api/ folder) must be read from the published Vercel sources and no local command proves what Vercel will do, so opus at high; the build-output tests, the per-app buildCommand check and the migrated deploy-config check prove the local half, and an opus review at high reads the decisions against the sources and confirms hosted.ts keeps the TENANT_SECRETS_KEYS refusal.",
       "depends_on": [],
       "covers": [
-        "QDEP.1"
+        "QDEP.1",
+        "QDEP.3"
       ],
       "checks": [
-        {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; timeout 300 pnpm check:deploy-build",
-          "timeout_s": 400
-        },
-        "node -e \"const i=require('./tools/checks/index.json'); if (!i.some((e) => e.split(/\\s+/)[0] === 'deploy-build')) { console.error('deploy-build is not in tools/checks/index.json'); process.exit(1); }\" && node tools/checks/deploy-config.mjs && { ! node tools/checks/deploy-build.mjs tools/checks/fixtures/deploy-build/ts-import >/dev/null 2>&1; } && { ! node tools/checks/deploy-build.mjs tools/checks/fixtures/deploy-build/unresolved-erp >/dev/null 2>&1; } && pnpm check:selftest",
         "test -f tools/build/test/functions.test.ts && pnpm test tools/build packages/server-admin/test/gate",
+        "node tools/checks/deploy-config.mjs && pnpm check:selftest",
+        {
+          "cmd": "for a in client admin; do (cd apps/$a && rm -rf .vercel && eval \"$(node -p \"require('./vercel.json').buildCommand\")\") || { echo \"apps/$a: buildCommand failed\"; exit 1; }; o=apps/$a/.vercel/output; for f in static/index.html config.json functions/api/index.func/.vc-config.json; do test -f $o/$f || { echo \"missing $o/$f\"; exit 1; }; done; done && test -f apps/client/.vercel/output/static/sw.js && pnpm check",
+          "timeout_s": 1200
+        },
         "pnpm check:licences && node tools/checks/pins.mjs",
-        "grep -q '^- TDEPS01' docs/DECISIONS.md && grep -Eq 'tools/build/functions[.]mjs' apps/client/vercel.json apps/client/package.json && grep -Eq 'tools/build/functions[.]mjs' apps/admin/vercel.json apps/admin/package.json"
+        "grep -q '^- TDEPS01' docs/DECISIONS.md && grep -Eq 'tools/build/functions[.]mjs' apps/client/vercel.json && grep -Eq 'tools/build/functions[.]mjs' apps/admin/vercel.json && ! grep -q 'functions[.]mjs' apps/client/package.json apps/admin/package.json && test ! -e apps/client/api && test ! -e apps/admin/api"
       ],
       "protect": [
         "packages/server/src",
@@ -111,20 +111,61 @@
     },
     {
       "id": "TDEPS02",
-      "title": "Test hosting mode DEPLOY_MODE=test: shared platform domain, the admin app's own host, refused in production configuration",
+      "title": "The check pnpm check:deploy-build: build like Vercel, scan the metafile, serve with plain node over HTTP, KDEP1",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "A check built against the buildFunctions interface TDEPS01 fixed, with the scan rules, the routes to call and the fixture texts given in the brief, so opus at medium (child processes, temp copies and timeouts need care a cheaper model tends to skip); its fixtures and the selftest prove it fails when it should, and an opus review at high confirms it cannot pass on a broken bundle.",
+      "depends_on": [
+        "TDEPS01"
+      ],
+      "covers": [
+        "QDEP.1"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; timeout 300 pnpm check:deploy-build",
+          "timeout_s": 400
+        },
+        "node -e \"const i=require('./tools/checks/index.json').map((e)=>e.split(/\\s+/)[0]); const d=i.indexOf('deploy-build'), s=i.indexOf('selftest'); if (d < 0 || d > s) { console.error('deploy-build must be in tools/checks/index.json before selftest'); process.exit(1); }\"",
+        "out=$(node tools/checks/deploy-build.mjs tools/checks/fixtures/deploy-build/unresolved-erp 2>&1); s=$?; test $s -ne 0 && echo \"$out\" | grep -qF 'unresolved @erp/ module @erp/deploy-build-missing' || { echo \"$out\"; exit 1; }; out=$(node tools/checks/deploy-build.mjs tools/checks/fixtures/deploy-build/ts-import 2>&1); s=$?; test $s -ne 0 && echo \"$out\" | grep -qF 'does not start under plain node' || { echo \"$out\"; exit 1; }",
+        "pnpm check:selftest"
+      ],
+      "protect": [
+        "packages",
+        "apps",
+        "tools/build",
+        "docs/contracts",
+        ".github",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TDEPS03",
+      "title": "Test hosting mode DEPLOY_MODE=test: one label under vercel.app, the platform hosts never a workspace, self-signup off, refused in production configuration",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "A change to the host rules that sign-in, sessions and tenant resolution rest on, where a too-wide test mode would quietly switch off the production refusal, so opus at high as the spec outlines; the existing production tests and the frozen contract are protected for this step, new tests must prove the refusal, the step review is opus at high (Fable owed) and TDEPS03 is the independent review.",
+      "why": "A change to the host rules that sign-in, sessions and tenant resolution rest on, where a too-wide test mode would quietly switch off the production refusal, so opus at high as the spec outlines; the production tests and the frozen contract are protected, new tests must prove each refusal, the step review is opus at high (Fable owed) and TDEPS04 is the independent review.",
       "depends_on": [],
       "covers": [
         "QDEP.2"
       ],
       "checks": [
-        "pnpm test packages/server/test/tenant-domain packages/server/test/request-path packages/server/test/security/F-15-preview-vercel-env.test.ts packages/server/test/auth/session-host.test.ts packages/server-admin/test/tenant-domain tools/staff/test",
-        "for f in packages/server/test/tenant-domain/deploy-mode.test.ts packages/server-admin/test/tenant-domain/deploy-mode.test.ts tools/staff/test/owner-deploy-mode.test.ts; do test -f $f || { echo \"missing $f\"; exit 1; }; done && pnpm test packages/server/test/tenant-domain/deploy-mode.test.ts packages/server-admin/test/tenant-domain/deploy-mode.test.ts tools/staff/test/owner-deploy-mode.test.ts",
-        "node tools/checks/env-example.mjs && node tools/checks/frozen.mjs && grep -q '^- TDEPS02' docs/DECISIONS.md"
+        "pnpm test packages/server/test/tenant-domain packages/server/test/request-path packages/server/test/security/F-15-preview-vercel-env.test.ts packages/server/test/auth packages/server-admin/test/tenant-domain tools/staff/test apps/client/test/host.test.ts",
+        "for f in packages/server/test/tenant-domain/deploy-mode.test.ts packages/server-admin/test/tenant-domain/deploy-mode.test.ts tools/staff/test/owner-deploy-mode.test.ts apps/client/test/host.test.ts; do test -f $f || { echo \"missing $f\"; exit 1; }; done && pnpm test packages/server/test/tenant-domain/deploy-mode.test.ts packages/server-admin/test/tenant-domain/deploy-mode.test.ts tools/staff/test/owner-deploy-mode.test.ts apps/client/test/host.test.ts",
+        "node tools/checks/env-example.mjs && node tools/checks/frozen.mjs && grep -q '^- TDEPS03' docs/DECISIONS.md && grep -q \"'deploy-mode-invalid'\" packages/server/src/domain.ts"
       ],
       "protect": [
         "packages/db/src/resolve-tenant.ts",
@@ -162,29 +203,33 @@
       }
     },
     {
-      "id": "TDEPS03",
-      "title": "Independent review of TDEPS02 (sign-in host rules), by an agent that did not see the work",
+      "id": "TDEPS04",
+      "title": "Independent review of TDEPS03 (sign-in host rules), by an agent that did not see the work",
       "milestone": "M2",
       "kind": "harden",
       "model": "opus",
       "effort": "high",
-      "why": "docs/REQUIREMENTS.md section 12 asks for a review of every sign-in change by an agent that did not see the work; it would be Fable at high, which the owner's current rule replaces with opus at high (Fable owed); it repairs what it finds with a test and the protected production tests and the TDEPS02 tests are its checks, so no further review.",
+      "why": "docs/REQUIREMENTS.md section 12 asks for a review of every sign-in change by an agent that did not see the work; it would be Fable at high, which the owner's current rule replaces with opus at high (Fable owed); its own repairs touch sign-in code, so an opus review at high judges only those repairs and the Changed sensitive files line.",
       "depends_on": [
-        "TDEPS02"
+        "TDEPS03"
       ],
       "covers": [
         "QDEP.2"
       ],
       "checks": [
-        "pnpm test packages/server/test/tenant-domain packages/server/test/request-path packages/server/test/security/F-15-preview-vercel-env.test.ts packages/server/test/auth packages/server-admin/test/tenant-domain tools/staff/test",
-        "test -s autobuild/reports/TDEPS03.md && grep -q '^Findings:' autobuild/reports/TDEPS03.md && grep -q '^Changed sensitive files:' autobuild/reports/TDEPS03.md",
+        "pnpm test packages/server/test/tenant-domain packages/server/test/request-path packages/server/test/security/F-15-preview-vercel-env.test.ts packages/server/test/auth packages/server-admin/test/tenant-domain tools/staff/test apps/client/test/host.test.ts",
+        "f=autobuild/reports/TDEPS04.md; test -s $f && grep -q '^Findings:' $f && grep -q '^Changed sensitive files:' $f && test \"$(grep -cE '^Item ([1-9]|10):' $f)\" -ge 10",
         "node tools/checks/frozen.mjs"
       ],
       "protect": [
         "packages/db/src/resolve-tenant.ts",
+        "packages/db/src/reserved-subdomains.ts",
         "packages/server/test/tenant-domain/production.test.ts",
+        "packages/server/test/tenant-domain/hosts.test.ts",
         "packages/server/test/request-path/app-domain.test.ts",
+        "packages/server/test/request-path/request-path.test.ts",
         "packages/server/test/security/F-15-preview-vercel-env.test.ts",
+        "packages/server/test/auth/session-host.test.ts",
         "packages/server-admin/test/tenant-domain/tenant-domain.test.ts",
         "tools/staff/test/owner.test.ts",
         "docs/contracts",
@@ -196,6 +241,8 @@
         "packages/server/test/contract",
         "tools/build",
         "tools/checks",
+        "apps/client/vercel.json",
+        "apps/admin/vercel.json",
         ".github",
         "docs/REQUIREMENTS.md",
         "docs/OPEN_QUESTIONS.md",
@@ -204,28 +251,85 @@
         "autobuild/archive",
         "autobuild/specs"
       ],
-      "review": null
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
     },
     {
-      "id": "TDEPS04",
-      "title": "Acceptance of track TDEP: verify, the deploy-build check with its KDEP1 reading, the browser suite, K1 and K2, the reviewed-change checks, the build report section",
+      "id": "TDEPS05",
+      "title": "Documents: deploy the repository as it is, the test hosting mode, background work without an every-minute cron, go-live notes, decisions, architecture, Fable-owed rows",
+      "milestone": "M3",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Added sections and lines whose facts come from the code and the reports of TDEPS01 to TDEPS04, with the code protected and each addition proved by searches and the runbook check, so sonnet at medium; an opus review at high compares every variable, command, route and order of steps in the texts with the code, because the owner follows them on a real deployment.",
+      "depends_on": [
+        "TDEPS01",
+        "TDEPS02",
+        "TDEPS03",
+        "TDEPS04"
+      ],
+      "covers": [
+        "QDEP.3",
+        "QDEP.4"
+      ],
+      "checks": [
+        "node tools/checks/runbook.mjs",
+        "base=$(git log --reverse --format=%H --grep='^autobuild: plan for erp-final-TDEP' | head -1); base=${base:-HEAD}; git diff --numstat $base -- docs/RUNBOOK.md docs/HUMAN_TODO.md docs/DECISIONS.md autobuild/FABLE_OWED.md | awk '$2 != 0 { print \"lines removed from \" $3; bad = 1 } END { exit bad }' && rem=$(git diff -U0 $base -- docs/ARCHITECTURE.md | grep -E '^-[^-]|^-$' || true); n=$(printf '%s' \"$rem\" | grep -c . || true); test \"$n\" -le 2 && ! printf '%s\\n' \"$rem\" | grep -v '^$' | grep -vqF 'api/index.ts' || { echo \"docs/ARCHITECTURE.md: removed lines other than the two api/index.ts lines:\"; echo \"$rem\"; exit 1; }",
+        "for h in '## Deploy the repository as it is (track TDEP)' '## Test hosting on a shared platform domain (track TDEP)' '## Background work without an every-minute cron (track TDEP)'; do test \"$(grep -cxF \"$h\" docs/RUNBOOK.md)\" = 1 || { echo \"docs/RUNBOOK.md: heading missing or repeated: $h\"; exit 1; }; done && for w in 'pnpm check:deploy-build' 'tools/build/functions.mjs' 'server/hosted.ts' 'DEPLOY_MODE=test' 'ADMIN_HOST' 'APP_ENV=staging' 'deploy-mode-invalid' 'vercel.app' 'alias' 'pnpm staff:owner' 'CRON_MODE=external' '/api/internal/cron' 'Authorization: Bearer' 'CRON_SECRET' 'drain'; do awk '/\\(track TDEP\\)$/{s=1} /^## /&&!/\\(track TDEP\\)$/{s=0} s' docs/RUNBOOK.md | tr '\\n' ' ' | tr -s ' ' | grep -qF -e \"$w\" || { echo \"docs/RUNBOOK.md TDEP sections: missing $w\"; exit 1; }; done && grep -q 'deploy-mode-invalid' packages/server/src/domain.ts",
+        "grep -q '^6\\.TDEP-1' docs/HUMAN_TODO.md && grep -q '^6\\.TDEP-2' docs/HUMAN_TODO.md && grep -q '^11\\.TDEP-1' docs/HUMAN_TODO.md && grep -q 'Hobby' docs/HUMAN_TODO.md && test \"$(grep '^## ' docs/ARCHITECTURE.md | tail -n 1)\" = '## Deployment build and test hosting (track TDEP)' && test \"$(grep -c '^- TDEPS05' docs/DECISIONS.md)\" -ge 1",
+        "for r in '| TDEP | TDEPS03 (review) |' '| TDEP | TDEPS04 |' '| TDEP | TDEPS04 (review) |' '| TDEP | plan (completeness critic) |'; do grep -qF -e \"$r\" autobuild/FABLE_OWED.md || { echo \"autobuild/FABLE_OWED.md: no row $r\"; exit 1; }; done"
+      ],
+      "protect": [
+        "packages",
+        "apps",
+        "tools",
+        "e2e",
+        "templates",
+        "docs/contracts",
+        "docs/security",
+        "docs/acceptance",
+        "CLAUDE.md",
+        "docs/README.md",
+        ".github",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "docs/BUILD_REPORT.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TDEPS06",
+      "title": "Acceptance of track TDEP: verify, the deploy-build check with KDEP1, K1, K2, the browser suite, the reviewed-change checks, the build report section",
       "milestone": "M3",
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Runs the acceptance commands and writes the track's section of the build report from their results; it repairs nothing (the code is protected) and its checks are the acceptance commands themselves, the browser suite included, so sonnet at medium without a review, as the spec outlines.",
+      "why": "Runs the acceptance commands and writes the track's build report section from their results; it repairs nothing (everything else is protected) and its checks are the acceptance commands themselves, so sonnet at medium without a review. The builder runs K1, K2 and the browser suite once to quote them and the gate runs them again: the gate's checks run only after the report is written and no earlier step may run them on the final code, so the double run is the accepted cost.",
       "depends_on": [
         "TDEPS01",
         "TDEPS02",
-        "TDEPS03"
+        "TDEPS03",
+        "TDEPS04",
+        "TDEPS05"
       ],
       "covers": [
         "QDEP.1",
-        "QDEP.2"
+        "QDEP.2",
+        "QDEP.3",
+        "QDEP.4"
       ],
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; timeout 300 pnpm check:deploy-build -- --kpi && node -e \"const k=require('./autobuild/kpi.json').KDEP1; if (!k || k.pass !== true) { console.error('KDEP1 is not a pass: ' + JSON.stringify(k)); process.exit(1); }\"",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; timeout 300 pnpm check:deploy-build -- --kpi && node -e \"const k=require('./autobuild/kpi.json').KDEP1; if (!k || k.pass !== true || !(k.value >= 2)) { console.error('KDEP1 is not a pass: ' + JSON.stringify(k)); process.exit(1); }\"",
           "timeout_s": 400
         },
         {
@@ -241,7 +345,7 @@
           "cmd": "mkdir -p .tmp; pnpm test:e2e > .tmp/tdep-e2e-gate.log 2>&1; echo \"exit=$?\" >> .tmp/tdep-e2e-gate.log; min=$(node -e 'console.log(require(\"./tools/accept/suites.json\").suites.find((s)=>s.id===\"test:e2e\").minPassed)'); tail -n 15 .tmp/tdep-e2e-gate.log; grep -qx 'exit=0' .tmp/tdep-e2e-gate.log && test \"$(sed -n 's/^ *\\([0-9][0-9]*\\) passed.*/\\1/p' .tmp/tdep-e2e-gate.log | tail -n 1)\" -ge \"$min\" && ! grep -Eq '^ *[0-9]+ (failed|flaky|skipped|did not run)' .tmp/tdep-e2e-gate.log",
           "timeout_s": 3000
         },
-        "test \"$(grep '^## ' docs/BUILD_REPORT.md | tail -n 1)\" = '## Final build, track TDEP' && for w in 'TDEPS01' 'TDEPS03' 'pnpm check:deploy-build' 'KDEP1' 'DEPLOY_MODE' 'Not verified' 'Left to the chain session'; do awk '/^## Final build, track TDEP$/{s=1} s' docs/BUILD_REPORT.md | tr '\\n' ' ' | tr -s ' ' | grep -qF -e \"$w\" || { echo \"docs/BUILD_REPORT.md: missing $w\"; exit 1; }; done"
+        "test \"$(grep '^## ' docs/BUILD_REPORT.md | tail -n 1)\" = '## Final build, track TDEP' && for w in 'TDEPS01' 'TDEPS04' 'TDEPS05' 'pnpm check:deploy-build' 'KDEP1' 'DEPLOY_MODE' 'CRON_MODE' 'Not verified' 'Left to the chain session'; do awk '/^## Final build, track TDEP$/{s=1} s' docs/BUILD_REPORT.md | tr '\\n' ' ' | tr -s ' ' | grep -qF -e \"$w\" || { echo \"docs/BUILD_REPORT.md: missing $w\"; exit 1; }; done"
       ],
       "protect": [
         "packages",
@@ -252,68 +356,22 @@
         "docs/contracts",
         "docs/security",
         "docs/acceptance",
+        "CLAUDE.md",
+        "docs/README.md",
+        ".github",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
         "docs/HUMAN_TODO.md",
         "docs/ARCHITECTURE.md",
         "docs/RUNBOOK.md",
         "docs/HOWTO.md",
-        "CLAUDE.md",
-        ".github",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/README.md",
-        "docs/plan",
-        "docs/design",
-        "autobuild/archive",
-        "autobuild/specs"
+        "autobuild/FABLE_OWED.md"
       ],
       "review": null
-    },
-    {
-      "id": "TDEPS05",
-      "title": "Documents: deploy the repository as it is, the test hosting mode, drain mode without an every-minute cron, go-live notes, decisions, architecture",
-      "milestone": "M3",
-      "kind": "docs",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "Added sections and lines whose facts come from the code and the reports of TDEPS01 to TDEPS04, with the code protected and each addition proved by the runbook check and searches, so sonnet at medium; an opus review at medium compares every variable, command and route named in the texts with the code, because the owner follows these instructions on a real deployment.",
-      "depends_on": [
-        "TDEPS01",
-        "TDEPS02"
-      ],
-      "covers": [
-        "QDEP.3",
-        "QDEP.4"
-      ],
-      "checks": [
-        "node tools/checks/runbook.mjs",
-        "base=$(git log --reverse --format=%H --grep='^autobuild: plan for erp-final-TDEP' | head -1); git diff --numstat ${base:-HEAD} -- docs/ARCHITECTURE.md docs/RUNBOOK.md docs/HUMAN_TODO.md docs/DECISIONS.md | awk '$2 != 0 { print \"lines removed from \" $3; bad = 1 } END { exit bad }'",
-        "for h in '## Deploy the repository as it is (track TDEP)' '## Test hosting on a shared platform domain (track TDEP)' '## Background work without an every-minute cron (track TDEP)'; do test \"$(grep -cxF \"$h\" docs/RUNBOOK.md)\" = 1 || { echo \"docs/RUNBOOK.md: heading missing or repeated: $h\"; exit 1; }; done && for w in 'pnpm check:deploy-build' 'tools/build/functions.mjs' 'DEPLOY_MODE=test' 'ADMIN_HOST' 'vercel.app' 'pnpm staff:owner' '/api/internal/cron' 'Authorization: Bearer' 'CRON_SECRET' 'drain'; do awk '/\\(track TDEP\\)$/{s=1} /^## /&&!/\\(track TDEP\\)$/{s=0} s' docs/RUNBOOK.md | tr '\\n' ' ' | tr -s ' ' | grep -qF -e \"$w\" || { echo \"docs/RUNBOOK.md TDEP sections: missing $w\"; exit 1; }; done",
-        "grep -q '^## .*(track TDEP)$' docs/ARCHITECTURE.md && grep -q 'TDEP' docs/HUMAN_TODO.md && grep -q 'Hobby' docs/HUMAN_TODO.md && test \"$(grep -c '^- TDEPS05' docs/DECISIONS.md)\" -ge 1"
-      ],
-      "protect": [
-        "packages",
-        "apps",
-        "tools",
-        "e2e",
-        "templates",
-        "docs/contracts",
-        "docs/security",
-        "docs/acceptance",
-        "docs/BUILD_REPORT.md",
-        "CLAUDE.md",
-        ".github",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/README.md",
-        "docs/plan",
-        "docs/design",
-        "autobuild/archive",
-        "autobuild/specs"
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "medium"
-      }
     }
   ]
 }
