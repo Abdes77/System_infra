@@ -183,6 +183,24 @@ recovery codes in a safe place: if you lose your phone, that copy is how you get
    Variables: those of the client project for the first, those of the admin project for the second. Until then jobs run once a minute inside the cron route (`docs/RUNBOOK.md`, "Run the job workers").
    - Confirm: the staff page Operations shows both workers seen less than 30 seconds ago.
 
+2.11 (from T03) **File storage: an S3 bucket in Frankfurt** for the files attached to records (design
+   part 3, section 8). This waits for the AWS keys and your yes to spend; nothing else is needed from you.
+   Claude, at go-live, with the stored key, creates the bucket in `eu-central-1`: private ("block all
+   public access" on), versioning on, a lifecycle rule that deletes non-current versions after 30
+   days, and a CORS rule that allows `PUT` from the app's domains with the headers `content-type`,
+   `content-length`, `x-amz-checksum-sha256` and `if-none-match` (the last one because the upload
+   link is signed with `If-None-Match: *`; without it the browser's upload is refused).
+   - Confirm: the bucket shows "Bucket and objects not public"; `pnpm test:live files` passes (item 9.14).
+2.12 (from T03) **An access key for that bucket.** Waits for the AWS keys. Claude, at go-live, with the
+   stored key, creates a key that may only `PutObject`, `GetObject`, `DeleteObject`,
+   `GetObjectTagging` and `ListBucket` on that bucket, and stores it for item 5.7.
+   - Confirm: the key is refused for any other bucket.
+2.13 (from T03) **GuardDuty Malware Protection for S3** switched on for the bucket (an AWS setting, it
+   tags every uploaded object with the scan result). Waits for the AWS keys. Then set
+   `FILES_SCAN=guardduty` (item 5.7). Without it no file is ever scanned by a real service: do not
+   switch `files.attachments` on before this is done (item 12.15).
+   - Confirm: `pnpm test:live files` (item 9.14) shows the EICAR test file blocked.
+
 ## 3. Database roles and the direct URL for migrations
 
 (from S085) In the Neon project (item 2.2), Roles:
@@ -297,6 +315,15 @@ explains each one in one line. Make each secret fresh, for example with
    - Confirm: the live checks of items 9.6 and 9.7 pass.
 5.6 (T02A) `DISPATCH_TENANT_DATABASE_URL` in both projects: the pooled URL of `erp_dispatch` (item 3.2); the job workers get its direct URL. Without it nothing runs the jobs of that project, and invitation emails are not sent.
    - Confirm: after item 6, Operations shows no waiting pointer older than two minutes.
+
+5.7 (from T03) **Variables of the file store**, in the client project, in the worker's environment and in
+   the admin project (it exports and deletes tenants, and reads and removes their files): `FILES_S3_BUCKET`
+   (the bucket's name), `FILES_S3_REGION` (`eu-central-1`), `FILES_S3_ACCESS_KEY_ID` and
+   `FILES_S3_SECRET_ACCESS_KEY` (the key of item 2.12; a secret), and `FILES_SCAN=guardduty` once
+   item 2.13 is done. Waits for the AWS keys. Leave `FILES_DIR` and `FILES_SIGNING_SECRET` empty: they
+   are for the local stand-in only. Without a bucket the app runs as before and attachments answer
+   `files_not_configured`.
+   - Confirm: after the redeploy, `pnpm test:live files` (item 9.14) passes with the same variables set in your shell.
 
 ## 6. First migration, seed and first deployment
 
@@ -433,6 +460,20 @@ Each needs an account from item 2. The commands run from a computer with the rep
 9.14 (from T03) **Live file store check.** Needs the S3 bucket and access key of item 2 (design part 3, section 8). Set `FILES_S3_BUCKET`, `FILES_S3_REGION`, `FILES_S3_ACCESS_KEY_ID`, `FILES_S3_SECRET_ACCESS_KEY` (and `FILES_SCAN=guardduty` once GuardDuty Malware Protection is on for the bucket), then run `pnpm test:live files`: it uploads a plain file and the EICAR test file through presigned links, waits for the scan, downloads the plain file and expects the EICAR file blocked. Skipped in the build because no bucket exists.
    - Confirm: the command passes.
 
+9.15 (from T03) **Content Security Policy (`connect-src`) for the bucket.** Before `files.attachments` is switched on,
+   add the bucket's host (`https://<bucket>.s3.eu-central-1.amazonaws.com`) to the policy in
+   `apps/client/vercel.json`: to `connect-src` (the browser sends the file to it) and, so that inline
+   images and PDF previews show, to `img-src`. The policy today allows only the app's own host
+   (`'self'`), so an upload would be blocked by the browser. Waits for the bucket (item 2.11).
+   - Confirm: after the redeploy, an upload from a page of the app (once the attachment screens exist,
+     `autobuild/UI_DEFERRED.md`) shows no "Content Security Policy" error in the browser console.
+9.16 (from T03) **Download links carry no `X-Content-Type-Options` until a CDN is in front.** A presigned S3
+   link cannot send that header (decision of T03S14). Until the CDN of item 12.16 exists, every file
+   that is not a PNG, JPEG, GIF, WebP or PDF is sent as a forced download of type
+   `application/octet-stream`, which keeps a browser from showing it as a page. Nothing to do now;
+   add the header at the CDN when it is put in front.
+   - Confirm: an `.html` file attached to a record downloads and is not shown in the browser.
+
 ## 10. CI workflow
 
 10.1 The workflow is already in its final place, `.github/workflows/ci.yml`; nothing has to be
@@ -542,3 +583,30 @@ Each needs an account from item 2. The commands run from a computer with the rep
    - Confirm: a customer with the key sees the `calendar` block on a page; one without it sees nothing.
 
 - [x] (Resolved at the closing of track T02A, 8 December 2026: after main was merged, the acceptance suites pass with `pnpm accept:run --only`, the a11y scans and K3 pass, and T02AS21 was built; see autobuild/archive/T02A/reports/merge-main.md and T02AS21.md.) Autobuild could not build step T02AS20b "Acceptance: run and record": its builder reported BLOCKED again after a rescue. Form: the runner has no `--only` (`grep -c -e "--only" tools/accept/run.mjs` gives 0), so the commands were run themselves, in the brief's order. Logs are in `/home/user/System_infra/.tmp/acc/`. Postgres was started with `pg_ctlcluster 16 main start` (already running). Left out because they depend on it: T02AS21. Brief: autobuild/steps/T02AS20b.md. Its partial work is saved as autobuild/failed/T02AS20b.patch (apply with "git apply").
+
+12.14 (from T03) **Move the old logos to the bucket**, once, after item 5.7 is live: `pnpm files:move-logos`
+   (with the production database variables of item 5.1 and the bucket variables of item 5.7 set in the
+   shell; `pnpm files:move-logos --target <target>` runs it against a local database, one of
+   `dev`, `test`, `split`, `e2e`, `perf`). Waits for the AWS keys. It copies every existing logo, can be
+   run again and deletes nothing; steps and checks: `docs/RUNBOOK.md`, "Move old logos to the object
+   store". Not verified against a hosted database.
+   - Confirm: the last line says `files:move-logos ok (s3)`, a second run says `0 moved`, and a logo URL still shows the logo.
+12.15 (from T03) **Decide which plan gets `records.history` and `files.attachments`**, and add the keys to
+   that plan in `tools/seed/platform.mjs` (or grant them to one customer in the admin app, item
+   12.13). Both start off. `records.history` can be given at once. Switch `files.attachments` on only
+   after the bucket variables (item 5.7), GuardDuty (item 2.13) and the Content Security Policy
+   (item 9.15) are done, and only once the attachment screens exist: they are left out of this build
+   (`autobuild/UI_DEFERRED.md`) and are built from your mockups. The key `records.relations` of the
+   design was not added; it comes with the block that needs it.
+   - Confirm: a customer with the key calls `records.history` and gets entries; one without it gets a refusal.
+12.16 (from T03) **Decide whether the bought download domain goes in front of the bucket** (a CDN with
+   signed links). Until then download links point at the bucket's own host
+   (`<bucket>.s3.eu-central-1.amazonaws.com`), which is not the app's domain, and carry no
+   `X-Content-Type-Options` (item 9.16).
+   - Confirm: your decision is written in `docs/DECISIONS.md`.
+12.17 (from T03) **After the release that carries track T03, run `pnpm db:online`** (after `pnpm db:migrate`,
+   `docs/RUNBOOK.md`, "Run migrations and online steps"). It runs the steps `0300_record_versions`
+   (fills the history from the audit log) and `0301_record_links` (writes the link rows of existing
+   references). They can be stopped and run again. Until `0300` has run, a record's older versions
+   have no history and a save from an older tab is refused as before instead of merged.
+   - Confirm: the command ends without an error and a second run changes nothing.

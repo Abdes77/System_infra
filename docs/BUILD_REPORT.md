@@ -930,3 +930,117 @@ Readings of T12AS10a (`autobuild/reports/T12AS10a.md`):
 - Not verified: `pnpm staff:owner` was not run against a hosted database (only the local one), and no hosted staff user was made; `docs/HUMAN_TODO.md` item 7.1 holds the command.
 - Accepted gap: `support.start` takes no staff lock, so a request in flight when a disable commits can still create one support hand-off (60 s) until track T12G (`docs/THREAT_MODEL.md`).
 - Known UI points not repaired (T12AS09, S08): a `NOT_FOUND` on save or remove shows the generic message, and the sidebar catches up with one's own role change within 30 s.
+
+## Final build, track T03
+
+Track T03 is the second pass over records (work groups F1 and F2 of `docs/plan/ROADMAP.md`): a history of every record, merging of concurrent saves, saves that count once when sent twice, links between records with delete rules, unique fields, automatic numbers, and files attached to records (object storage behind an adapter, a malware scan, downloads only through the record). The built design is `docs/ARCHITECTURE.md` section 21 (and 20.15 to 20.17); the design is `docs/design/part-03.md`; the requirements are `autobuild/SPEC.md`.
+
+Under the owner's rule of 9 December 2026 (`autobuild/RULES.md` builder rule 16) the track built no new screen and no block: T03S23 and T03S25 to T03S29 were removed, T03S22 and T03S24 were narrowed to their non-UI part, and every screen left out is a line of `autobuild/UI_DEFERRED.md`, which the track session carries to the trunk. The server side of each of those lines is built and proven by API-level tests. The two feature keys `records.history` and `files.attachments` exist and start off; `records.relations` was not added (it belongs to the deferred block `recordRelated`).
+
+| ID | Requirement | Met | Step | Proof |
+| --- | --- | --- | --- | --- |
+| Q3.1 | Seven tenant tables in migrations `0300` to `0305`, with their keys, grants, row factories and grant extras | met | T03S01 | `pnpm test packages/db` (grants, protection, factories), `pnpm db:migrate` |
+| Q3.2 | Field types `multiReference` and `attachment`; `hasAny` and `hasAll` accept both; `sampleSchema()` keeps fourteen fields | met | T03S02 | `pnpm test packages/records/test/model packages/records/test/contract` |
+| Q3.3 | Options `unique`, `onDelete`, `autoNumber` in `FieldDef`, the format and `toSchemaView`; `invalid_setting`; fixtures and templates unchanged | met | T03S02 | `pnpm test packages/config packages/records/test/model` |
+| Q3.4 | One `record_versions` row per create, update, remove and system write, in the write's transaction | met | T03S03, T03S07 | `pnpm test packages/records/test/history` (2 files, 28 tests) |
+| Q3.5 | `store.history` and `records.history`: newest first, paged, through the reader's rules; `NOT_FOUND` for an unreadable record | met | T03S03 | `pnpm test packages/records/test/history packages/server/test/procedures/records-history.test.ts` |
+| Q3.6 | Older `expectedVersion` merges from the history rows, else `ConflictError` with `fields`; the fallback refuses as before | met | T03S04 | `pnpm test packages/records/test/merge` (28 tests, 200 generated pairs) |
+| Q3.7 | `commandId`: one write for equal requests, `key_reused`, claims roll back, 14-day sweep | met | T03S05 | `pnpm test packages/records/test/commands packages/db/test/command-log.test.ts` (24 tests) |
+| Q3.8 | `record_links` kept by the store in the save's transaction | met | T03S06 | `pnpm test packages/records/test/links` |
+| Q3.9 | `block` refuses with `ReferencedError`; `clear` and `cascade` by the job `records.links.apply` as system writes with a cause | met | T03S06, T03S07 | `pnpm test packages/records/test/links packages/server/test/record-jobs/links-apply.test.ts` (51 tests in the first folder) |
+| Q3.10 | Unique fields: `building`, `active`, `failed`; `not_unique`; `records.uniqueStatus`, `records.uniqueRecheck`; 50 parallel creates give one record | met | T03S08, T03S09 | `pnpm test packages/records/test/unique packages/server/test/record-jobs` (38 tests in the first folder) |
+| Q3.11 | Automatic numbers on create; the fill job for existing records | met | T03S10 | `pnpm test packages/records/test/numbering packages/server/test/record-jobs/number-fill.test.ts` (27 tests in the first folder) |
+| Q3.12 | Online steps `0300_record_versions` and `0301_record_links`, resumable and repeatable; `pnpm kpi:k4 --gate` passes | met | T03S11 | `pnpm test packages/server/test/online` (11 tests), `pnpm kpi:k4` (K4 below) |
+| Q3.13 | `objectStore()`: S3 with a bucket, the local HMAC stand-in otherwise, `null` in production without a bucket; the live test file exists and is skipped without the variables | met (live part not run) | T03S14 | `pnpm test packages/server/test/files/object-store.test.ts`; live: `pnpm test:live files` |
+| Q3.14 | `scanFile`: the EICAR stand-in, or the GuardDuty tag with `FILES_SCAN=guardduty` | met (GuardDuty not run) | T03S14 | `pnpm test packages/server/test/files/scan.test.ts` |
+| Q3.15 | `files.uploadStart`, `files.uploadComplete`, `files.pending` with the rules of design 4.4 | met | T03S15 | `pnpm test packages/server/test/files/procedures.test.ts packages/server/test/files/detect.test.ts` |
+| Q3.16 | `files.scan` queued in the completing transaction; `clean` or `infected` with `files.scanned`; infected bytes removed; no link unless `clean` | met | T03S16 | `pnpm test packages/server/test/files/scan-job.test.ts` |
+| Q3.17 | An `attachment` value is a list of file ids, claimed in the save or refused with `unknown_file`; removed ids detached | met | T03S17 | `pnpm test packages/records/test/attachments packages/server/test/files/attachments.test.ts` (20 tests in the first folder) |
+| Q3.18 | `files.info` and `files.download` go through the record store and the visible value; 60-second links with the headers of decision 021 | met (see the note on `X-Content-Type-Options`) | T03S17, T03S21 | `pnpm test packages/server/test/files` (9 files, 90 tests) |
+| Q3.19 | Daily: stale uploads `failed`, unattached after 24 hours and detached after 30 days lose their bytes | met | T03S16 | `pnpm test packages/server/test/files/sweep-job.test.ts` |
+| Q3.20 | `storeFile` and `readFile` keep their signatures; new logos go to the object store when there is one; old URLs answer; `pnpm files:move-logos` | met | T03S18 | `pnpm test packages/server/test/files tools/files/test` |
+| Q3.21 | Metric `storage_bytes`; the staff export holds every stored file's bytes; tenant deletion removes every object first | met | T03S19, T03S20 | `pnpm test packages/server/test/usage-sweep packages/server-admin/test/export-delete` |
+| Q3.22 | Client data layer: one `commandId` per action, at most two retries and only without an HTTP answer; `BlockDataError` has `fields` and `reason`. Built; `useRecordHistory` and the file-transfer member of `BlockRuntime` are not added, they belong to the deferred screens (`autobuild/UI_DEFERRED.md`, rule 16) | met for the data layer, hooks deferred | T03S22 | `pnpm test packages/runtime/test/data packages/blocks/test/contract` |
+| Q3.23 | The existing form keeps working with merged saves, a `CONFLICT` that carries `fields` and a required numbered field. The per-field conflict choice and the blocked-delete message are screens: deferred under rule 16 to `autobuild/UI_DEFERRED.md` | met for the built part, screens deferred | T03S33a | `pnpm test packages/blocks/test/form` (`store-answers.test.tsx`) |
+| Q3.24 | CSV moves `multiReference` ids (import validated, round trip) and `attachment` file names; an `autoNumber` column is ignored on import. The input, value and filter widgets and the lazy attachment widgets are deferred under rule 16 to `autobuild/UI_DEFERRED.md` | met for CSV, widgets deferred | T03S17, T03S24 | `pnpm test packages/server/test/csv` |
+| Q3.25 | The reads that `recordHistory`, `recordRelated` and `fileAttachments` need work through the API (`records.history`, `records.list` with `eq` and `hasAny`, `records.totals`, `files.info`, `files.download`). The three blocks are deferred under rule 16 to `autobuild/UI_DEFERRED.md`; the key `records.relations` is not added | met for the API, blocks deferred | T03S24 | `pnpm test packages/server/test/procedures/records-related.test.ts` |
+| Q3.26 | The existing schema and condition editors keep working with the two types and three options set through the API; `hasAny` and `hasAll` convert both ways. The new editor controls are deferred under rule 16 to `autobuild/UI_DEFERRED.md` | met for the built part, controls deferred | T03S33a | `pnpm test packages/builder` |
+| Q3.27 | `pnpm test:e2e` passes with every existing spec kept, none skipped, removed or loosened; one race in `e2e/blocks-actions.spec.ts` was corrected and reviewed. The four new specs are deferred under rule 16 to `autobuild/UI_DEFERRED.md` | met (no new spec) | T03S33b, T03S31 | `pnpm test:e2e`: 124 passed, 0 failed, 0 skipped (T03S31) |
+| Q3.28 | K1: 0 leaks with a case for each of the seven tables, eight procedures and new jobs, and the attack cases of design section 5 | met | T03S12, T03S13, T03S21 | `pnpm kpi:k1 --gate`; `pnpm test packages/server/test/isolation/part-03.test.ts` (12 tests) |
+| Q3.29 | K2: the matrix of this part (602 cases over both storage settings, at least 120 asked) read by `tools/kpi/k2.mjs`; 100 % | met | T03S12, T03S21 | `pnpm kpi:k2 --gate`; `pnpm test packages/permissions/test/matrix/part-03.test.ts` |
+| Q3.30 | Every step that changes isolation or permissions was reviewed by an agent that did not see the work | met | T03S01 to T03S18, T03S20 to T03S22, T03S24, T03S30a, T03S33a, T03S33b | `autobuild/reports/T03S*.review.md` (T03S19 changes neither; T03S31 and T03S32 change no code) |
+| Q3.31 | Exactly the frozen clauses of design section 6 changed, each with its `- CONTRACT` line and review | met | T03S01 to T03S06, T03S08, T03S10, T03S17 | `pnpm accept:run --only frozen:reviewed --strict`: 52 frozen files match the manifest and are reviewed; 17 `- CONTRACT` lines under "Final build, track T03" in `docs/DECISIONS.md` |
+| Q3.32 | `pnpm kpi:k3` not worse than `main`; `pnpm kpi:k6 --gate` passes with a shell at most `main`'s plus 5 kB | met | T03S30a, T03S31 | `pnpm kpi:k3:compare` (`docs/acceptance/k3-vs-base.json`: ratio 0.999, "not worse"); K6 below |
+| Q3.33 | The shared documents describe what is built; `docs/HUMAN_TODO.md` has the lines of design section 8 marked "(from T03)" | met | T03S32 | `docs/ARCHITECTURE.md` section 21, `docs/HOWTO.md`, `docs/RUNBOOK.md`, this section, `docs/HUMAN_TODO.md` items 2.11 to 2.13, 5.7, 9.14 to 9.16, 12.14 to 12.17. `docs/BLOCKS.md` is unchanged: no block was added (rule 16) |
+
+Readings of the track. The first reading is `autobuild/kpi.json`; a second one is the run of T03S31 (`autobuild/reports/T03S31.md`) where it differs, as the acceptance command and the check that followed it each measured once.
+
+| KPI | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| K1 isolation leaks | 0 over at least 40 cases; seven tables, eight procedures covered | 0 leaks, 493 cases; tenant tables covered 19 of 19, tenant procedures 43 of 43, tenant jobs 8 of 8 (`pnpm kpi:k1`) | pass |
+| K2 permission matrix | 100 % of at least 500 cases, and of at least 120 new ones | 1339 of 1339 matrix cases (`pnpm kpi:k2`); the matrix of this part holds 602 cases | pass |
+| K3 list speed | not worse than `main`; list p95 at most 300 ms (60 ms for this track's comparison) | list p95 47.2 ms, grouped total 919.8 ms in `autobuild/kpi.json`; T03S31's own run 33.9 ms and 943.7 ms; against the base commit `c01fc3d4`: ratio 0.999, "not worse", branch median list p95 34.8 ms (`pnpm kpi:k3:compare`) | pass |
+| K4 upgrade rehearsal | 0 failed of at least 5,000; 0 jobs lost or run twice; with the online steps `0300` and `0301` | 0 failed of 7467 requests (T03S31: 7771); the old browser session kept working; 2242 events counted, 0 lost, 0 run twice; `0300_record_versions` 130 rows and `0301_record_links` 218 rows under load (`pnpm kpi:k4`) | pass |
+| K5 signup | at most 60 s, provisioning at most 5 s; not worse than `main` | signup 3.25 s, provisioning 0.56 s (`autobuild/kpi.json`, kept from the last measurement: no step of this track touched what it measures, and T03S31 did not run it) | pass |
+| K6 navigation and shell | navigation p95 at most 150 ms, shell at most 350 kB gzip, and at most `main`'s 269.09 kB plus 5 kB = 274.09 kB | navigation p95 92.3 ms (T03S31: 102.4 ms), shell 269.83 kB gzip (`pnpm kpi:k6`) | pass |
+| K7 fixtures that open | 100 % | 13 of 13 | pass |
+| KL lost changes | 0 in 200 generated pairs | `pnpm test packages/records/test/merge`: 28 tests, 200 pairs, no accepted change lost | pass |
+| KR repeated saves | each write sent three times gives one version step | `pnpm test packages/records/test/commands`: 24 tests | pass |
+| KU duplicates in a unique field | 0 after 50 parallel creates | `pnpm test packages/records/test/unique`: 38 tests | pass |
+| KF files served without a `clean` scan or without the record check | 0 | `pnpm test packages/server/test/files`: 9 files, 90 tests | pass |
+| KB backfill | stopped and resumed equals one run | `pnpm test packages/server/test/online`: 2 files, 11 tests | pass |
+| Browser suite | 100 % pass, none skipped | `pnpm test:e2e`: 124 passed, 0 failed, 0 skipped (T03S31); `pnpm test:a11y` was not part of the acceptance list | pass |
+
+K8 is not part of this track. K3's absolute 1,000 ms grouped total was not used as the gate: the start-of-track code read 847 to 1,199 ms on the same machine, so the track is gated as "not worse than `main`" (`docs/DECISIONS.md`, T03S30a).
+
+Steps that ran (titles from `autobuild/plan.json`):
+
+| Step | Title | State | Review |
+| --- | --- | --- | --- |
+| T03S01 | The seven side tables: migrations 0300 to 0305, descriptions, factories, grants | done | applied |
+| T03S02 | Field types multiReference and attachment and the three field options in contract, format and every type list | done | applied |
+| T03S03 | History: one version row per write, read through the reader's rules | done | applied |
+| T03S04 | Merging of concurrent saves from the history rows | done | applied |
+| T03S05 | Repeat-safe saves: commandId, the command log helpers and the daily sweep | done (2 attempts) | applied |
+| T03S06 | Links kept by the store, and the block delete rule | done | applied |
+| T03S07 | Shared after-write helpers, and the delete rules clear and cascade by job | done | applied |
+| T03S08 | Unique fields: keys, states and the build job | done | applied |
+| T03S09 | Unique fields: started by a publish; uniqueStatus and uniqueRecheck | done | applied |
+| T03S10 | Automatic numbers: the counter on create and the fill job | done | applied |
+| T03S11 | Online steps 0300 and 0301 and the upgrade rehearsal that runs them on pre-T03 data | done | applied |
+| T03S12 | K2 over the matrix folder, and the record-store permission matrix | done | applied |
+| T03S13 | Integrate the record store: isolation attack cases and seams | done | applied |
+| T03S14 | Object store and scan adapters with their local stand-ins, and the upload body limit | done | applied |
+| T03S15 | Upload procedures and the file type detector | done | applied |
+| T03S16 | The scan job and the daily file sweep | done | applied |
+| T03S17 | Attachments in the record store; files.info and files.download through the record; CSV names | done | applied |
+| T03S18 | Logos in the object store, and pnpm files:move-logos | done | applied |
+| T03S19 | Storage metering | done | none |
+| T03S20 | Staff export and tenant deletion with object-stored files | done | applied |
+| T03S21 | Integrate files: isolation and permission cases, threat model | done | applied |
+| T03S22 | Client data layer: commandId, retry and conflict fields (narrowed to its non-UI part) | done | applied |
+| T03S24 | CSV ids of multiReference, and the related-record reads through the API (narrowed to its non-UI part) | done | applied |
+| T03S33a | Existing screens with the new record store: the logic repairs and their tests | done | applied |
+| T03S33b | The browser spec that raced the create, and the whole browser suite | done | reviewed (`T03S33b.review.md`) |
+| T03S30a | Speed, size and suite durations after the whole track (rescue) | done (2 attempts) | applied |
+| T03S31 | Acceptance run of track T03 | done | none |
+| T03S32 | Document refresh: what track T03 built | this step | none |
+
+T03S30 and T03S33 reported BLOCKED and were replaced by the rescue steps T03S30a and T03S33a and T03S33b. T03S30 could not pass the absolute K3 total (see above) and raised the limit of `verify` to 800 s and lowered that of `test:e2e` to 1300 s (the total stays 16,200 s); T03S33 found one race in `e2e/blocks-actions.spec.ts` that the longer create exposed (the test now waits for the create's answer, every assertion kept; reviewed in T03S33b).
+
+Steps removed under rule 16 (builder rule 16 of 9 December 2026; each left-out screen is a line of `autobuild/UI_DEFERRED.md`): T03S23 Form block: merged saves and per-field conflict choice; T03S25 Attachment widgets and the block `fileAttachments`; T03S26 Blocks `recordHistory` and `recordRelated`; T03S27 Schema editor: the two types, delete rule, unique values and numbering; T03S28 In the browser: merge, history and relations; T03S29 In the browser: attachments. T03S22 and T03S24 were narrowed to their non-UI part.
+
+Not verified live (no AWS account keys and no spend approval yet; `docs/HUMAN_TODO.md` items 2.11 to 2.13, 5.7 and 9.14):
+
+- Nothing ran against a real S3 bucket or GuardDuty: the presigned links, the `If-None-Match` and checksum headers, the CORS rule, the object tags and `GetObjectTagging` were written to the documentation and proven against the local stand-in and fakes. `pnpm test:live files` settles all of it once the bucket exists.
+- `pnpm files:move-logos` ran only against local databases; a hosted run is item 12.14.
+- Download links carry no `X-Content-Type-Options` on S3 until a CDN is in front (item 9.16, decision of T03S14); the Content Security Policy of `apps/client/vercel.json` does not yet allow the bucket's host (item 9.15), so uploads need that change before `files.attachments` is switched on.
+- The hosted measurement of K4 (online steps `0300` and `0301` against the hosted pooled database) was not made; K4 ran on the build machine.
+
+Open points for the owner or a later step:
+
+- A request with `x-config-preview` judges `unique`, `onDelete: 'block'` and `autoNumber` by the open draft, so a builder's own preview writes can pass a rule the published configuration has. Not a tenant or permission boundary; recorded as found and not repaired in `docs/DECISIONS.md` (T03S13).
+- The bytes of an unattached or detached file whose removal failed after `deleted_at` was set stay in the bucket (T03S16).
+- The F1 side tables are plain tables, not in hash parts, and `record_versions` is not partitioned (design section 10; S5 takes it into month partitions).
+
+What changes for people using the app: a second save of the same record is merged when it touches other fields; where both changed the same field the existing message with a reload still shows (the per-field choice is a deferred screen); a link to a deleted record becomes empty shortly after the delete. Nothing else until someone acts: the two feature keys start off.

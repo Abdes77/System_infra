@@ -4,7 +4,16 @@
   "started_at": "2026-12-08T22:05:54Z",
   "runner": "016VpDmkStCzFqTyBs35gQHR",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T03S32",
+    "phase": "review",
+    "attempt": 2,
+    "base": "1b02715e08653050aac282d4683992e43b7465b9",
+    "issued": false,
+    "issued_at": "2026-12-10T03:13:38Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T03S01": {
       "status": "done",
@@ -235,7 +244,7 @@
     },
     "T03S32": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "T03S33": {
       "status": "todo",
@@ -305,5 +314,13 @@
     "T03S32"
   ],
   "watchdog": "trig_01Ck2coqnQa5yKeVjW5Xb2ze",
-  "runner_started_at": "2026-12-08T22:06:00Z"
+  "runner_started_at": "2026-12-08T22:06:00Z",
+  "last_failure": {
+    "id": "T03S32",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"test \"$(grep -c '(from T03)' docs/HUMAN_TODO.md)\" -ge 9 && grep -F '(from T03)' docs/HUMAN_TODO.md | grep -q 'files:move-logos' && grep -F '(from T03)' docs/HUMAN_TODO.md | grep -q 'connect-src'\" exited with code 1 (twice in a row). Last output:\n",
+    "log": "autobuild/logs/T03S32.build.1.log",
+    "at": "2026-12-10T03:13:38Z"
+  }
 }
