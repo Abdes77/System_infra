@@ -14,6 +14,8 @@
 // about one record, only while their store still returns that record.
 import { createHash } from 'node:crypto';
 import {
+  type Actor,
+  commitChange,
   type Json,
   type TenantDb,
   type TenantReadTx,
@@ -361,24 +363,29 @@ export async function listOutputs(
 const downloadRefusal = (code: 'print_not_ready' | 'print_stale'): ValidationError =>
   new ValidationError([{ path: 'outputId', code }]);
 
+/** The output `outputId` of the caller of `ctx`; any other id, of another person or tenant, is `NotFoundError`. */
+export async function ownOutput(ctx: TenantContext, outputId: string): Promise<OutputRow> {
+  const row = await readOutput(ctx.db, outputId, ctx.user.id);
+  if (!row || row.userId !== ctx.user.id) throw new NotFoundError('unknown output');
+  return row;
+}
+
 /**
- * The copy rule of permissions.md §5.2 (design 2.19) for one output of the caller of `ctx`:
- *
- * - only the caller's own row (`user_id`): any other id, of another person or tenant, is
- *   `NotFoundError`;
- * - state `done` with a file and not past `expires_at`, else `ValidationError`
- *   `{ path: 'outputId', code: 'print_not_ready' }`;
- * - the row's `perm_version` equal to the caller's `permissionsVersion` now (their held roles and
- *   the configuration version of this request), and for a print of one record, the caller's
- *   `store.get` of that record still a row; else `{ path: 'outputId', code: 'print_stale' }`.
- *
- * Answers the row; the caller signs the download.
+ * The checks of the copy rule after `ownOutput` (see `outputForDownload`). With `unattached`, an
+ * output already attached to a record is `print_not_ready` too (`print.outputAttach`).
  */
-export async function outputForDownload(ctx: TenantContext, outputId: string): Promise<OutputRow> {
-  const { db, user, config, configVersion, store } = ctx;
-  const row = await readOutput(db, outputId, user.id);
-  if (!row || row.userId !== user.id) throw new NotFoundError('unknown output');
-  if (row.state !== 'done' || !row.fileId || new Date(row.expiresAt).getTime() <= Date.now()) {
+export async function copyAllowed(
+  ctx: TenantContext,
+  row: OutputRow,
+  options: { unattached?: boolean } = {},
+): Promise<OutputRow> {
+  const { config, configVersion, store } = ctx;
+  if (
+    row.state !== 'done' ||
+    !row.fileId ||
+    new Date(row.expiresAt).getTime() <= Date.now() ||
+    (options.unattached === true && row.attachedAt !== null)
+  ) {
     throw downloadRefusal('print_not_ready');
   }
   if (row.permVersion !== permissionsVersion(config.heldRoleIds, configVersion)) {
@@ -394,4 +401,163 @@ export async function outputForDownload(ctx: TenantContext, outputId: string): P
     if (!record) throw downloadRefusal('print_stale');
   }
   return row;
+}
+
+/**
+ * The copy rule of permissions.md §5.2 (design 2.19) for one output of the caller of `ctx`:
+ *
+ * - only the caller's own row (`user_id`): any other id, of another person or tenant, is
+ *   `NotFoundError`;
+ * - state `done` with a file and not past `expires_at`, else `ValidationError`
+ *   `{ path: 'outputId', code: 'print_not_ready' }`;
+ * - the row's `perm_version` equal to the caller's `permissionsVersion` now (their held roles and
+ *   the configuration version of this request), and for a print of one record, the caller's
+ *   `store.get` of that record still a row; else `{ path: 'outputId', code: 'print_stale' }`.
+ *
+ * Answers the row; the caller signs the download.
+ */
+export async function outputForDownload(ctx: TenantContext, outputId: string): Promise<OutputRow> {
+  return copyAllowed(ctx, await ownOutput(ctx, outputId));
+}
+
+// ---------- attaching an output to a record (design 2.21, T10AS07) ----------
+//
+// `print.outputAttach` runs in three steps, because the record store runs its own `commitChange`
+// and its claim (`claimFiles` of `@erp/records`) takes only a file of kind `attachment` uploaded
+// by the saving person and held by no record:
+// 1. `attachStart`: the file of the caller's `done`, unexpired, unattached output becomes kind
+//    `attachment` with `created_at` now, so the sweep `files.sweep` (unclaimed attachments older
+//    than 24 hours) cannot remove it for a day;
+// 2. the caller's `store.update` adds the file id to the field (the claim);
+// 3. `attachFinish`: the output's `attached_at`, audit and event `print.attached`.
+// On any failure after step 1, `attachUndo` puts the kind back to `print_output` unless a record
+// claimed the file. A crash between the steps is repaired by `print.outputs.cleanup`.
+
+/** The file kind of an attachment in `tenant.file_objects`. */
+export const ATTACHMENT_KIND = 'attachment';
+
+/** Which output and file an attach is about, and whose they are. */
+export interface AttachRef {
+  outputId: string;
+  /** The person who asked for the output, who saves the record. */
+  userId: string;
+  fileId: string;
+}
+
+/** Where the file goes. */
+export interface AttachTarget {
+  typeId: string;
+  recordId: string;
+  fieldId: string;
+}
+
+/**
+ * Step 1, one `commitChange`: the file of the person's output becomes kind `attachment` with
+ * `created_at` now, only while the output is `done`, unexpired, unattached and holds that file,
+ * and the file is the person's clean `print_output` held by no record. Anything else is
+ * `ValidationError` `{ path: 'outputId', code: 'print_not_ready' }` and nothing is written.
+ */
+export async function attachStart(db: TenantDb, actor: Actor, ref: AttachRef): Promise<void> {
+  await commitChange(db, {
+    actor,
+    action: 'print.attaching',
+    object: { kind: 'print_output', id: ref.outputId },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      const rows = await tx.query(
+        `update tenant.file_objects f set kind = $5, created_at = now()
+           from tenant.print_outputs o
+          where f.tenant_id = $1::uuid and f.id = $3::uuid and f.kind = $6
+            and f.uploaded_by = $4::uuid and f.record_id is null and f.deleted_at is null
+            and f.status = 'clean'
+            and o.tenant_id = $1::uuid and o.id = $2::uuid and o.user_id = $4::uuid
+            and o.file_id = f.id and o.state = 'done' and o.attached_at is null
+            and o.expires_at > now()
+          returning f.id`,
+        [tx.tenantId, ref.outputId, ref.fileId, ref.userId, ATTACHMENT_KIND, PRINT_OUTPUT_KIND],
+      );
+      if (rows.length !== 1) throw downloadRefusal('print_not_ready');
+    },
+    audit: () => ({ outputId: ref.outputId, fileId: ref.fileId }),
+    events: () => [
+      { topic: 'print.attaching', payload: { outputId: ref.outputId, fileId: ref.fileId } },
+    ],
+  });
+}
+
+/**
+ * Step 3, one `commitChange`: the person's output gets `attached_at` (kept when the cleanup set
+ * it first), only while its file is held by exactly `target`; audit and event `print.attached`
+ * `{ outputId, typeId, recordId, fieldId }`. A file that `target` does not hold throws.
+ */
+export async function attachFinish(
+  db: TenantDb,
+  actor: Actor,
+  ref: AttachRef,
+  target: AttachTarget,
+): Promise<void> {
+  const ids = { outputId: ref.outputId, ...target };
+  await commitChange(db, {
+    actor,
+    action: 'print.attached',
+    object: { kind: 'print_output', id: ref.outputId },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      const rows = await tx.query(
+        `update tenant.print_outputs o set attached_at = coalesce(o.attached_at, now())
+          where o.tenant_id = $1::uuid and o.id = $2::uuid and o.user_id = $3::uuid
+            and o.file_id = $4::uuid and o.state = 'done'
+            and exists (
+              select 1 from tenant.file_objects f
+               where f.tenant_id = $1::uuid and f.id = $4::uuid and f.kind = $8
+                 and f.type_id = $5::uuid and f.record_id = $6::uuid and f.field_id = $7::uuid
+                 and f.detached_at is null)
+          returning o.id`,
+        [
+          tx.tenantId,
+          ref.outputId,
+          ref.userId,
+          ref.fileId,
+          target.typeId,
+          target.recordId,
+          target.fieldId,
+          ATTACHMENT_KIND,
+        ],
+      );
+      if (rows.length !== 1)
+        throw new Error('print.outputAttach: the record did not claim the file');
+    },
+    audit: () => ids,
+    events: () => [{ topic: 'print.attached', payload: ids }],
+  });
+}
+
+/**
+ * After a failure of step 2 or 3, one `commitChange`: the person's file goes back to kind
+ * `print_output` unless a record claimed it (`record_id` set). Answers whether it changed.
+ */
+export async function attachUndo(db: TenantDb, actor: Actor, ref: AttachRef): Promise<boolean> {
+  return commitChange(db, {
+    actor,
+    action: 'print.attach_undone',
+    object: { kind: 'print_output', id: ref.outputId },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      const rows = await tx.query(
+        `update tenant.file_objects set kind = $5
+          where tenant_id = $1::uuid and id = $2::uuid and kind = $4
+            and uploaded_by = $3::uuid and record_id is null
+          returning id`,
+        [tx.tenantId, ref.fileId, ref.userId, ATTACHMENT_KIND, PRINT_OUTPUT_KIND],
+      );
+      return rows.length > 0;
+    },
+    audit: (undone) => ({ outputId: ref.outputId, fileId: ref.fileId, undone }),
+    events: () => [
+      { topic: 'print.attach_undone', payload: { outputId: ref.outputId, fileId: ref.fileId } },
+    ],
+  });
 }

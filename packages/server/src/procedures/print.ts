@@ -12,6 +12,11 @@
 // - outputGet, outputList: the caller's own rows only (`user_id` in every statement).
 // - outputDownload: `outputForDownload` (the copy rule of permissions.md §5.2), then a link signed
 //   for 60 seconds, as a download, named from the page title and the record's label read now.
+// - outputAttach (T10AS07, design 2.21): one of the caller's own outputs that the copy rule still
+//   gives them, not attached yet, becomes an attachment of an `attachment` field the caller sees
+//   and may write, saved through the caller's own store (`attachStart`, `store.update`,
+//   `attachFinish` of `print/outputs.ts`); on any failure after the first step the file is put
+//   back to an output unless a record claimed it.
 // A page the caller's configuration does not hold, a page that is no `print.document`, and a record
 // the caller's store does not return are `NOT_FOUND`, like an id of another tenant.
 import { Buffer } from 'node:buffer';
@@ -38,11 +43,16 @@ import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { buildPrint } from '../print/build.ts';
 import { PrintRenderError } from '../print/load.ts';
 import {
+  attachFinish,
+  attachStart,
+  attachUndo,
+  copyAllowed,
   createOutput,
   listOutputs,
   type OutputPosition,
   type OutputRow,
   outputForDownload,
+  ownOutput,
   PDF_CONTENT_TYPE,
   readOutput,
 } from '../print/outputs.ts';
@@ -184,6 +194,30 @@ function decodeCursor(cursor: string): OutputPosition {
     throw invalidCursor();
   }
   return { at: c.at, id: c.id };
+}
+
+// ---------- attach ----------
+
+/**
+ * The field `fieldId` of `typeId` as the caller of `ctx` may write it: `unknown_field` for no
+ * field of the type or a field hidden from them, `not_attachment` for a field of another kind,
+ * `read_only` for a field read-only for them. (The store drops values of hidden and read-only
+ * fields without a refusal, so they are refused here, before anything is written.)
+ */
+function attachableField(ctx: TenantContext, typeId: string, fieldId: string): void {
+  const type = ctx.schema.types.find((t) => t.id === typeId);
+  const rule = ctx.policy.types[typeId] ?? ctx.policy.all;
+  const field = type?.fields.find((f) => f.id === fieldId);
+  if (!field || rule === undefined || rule.hidden.includes(fieldId)) {
+    throw refuse('fieldId', 'unknown_field');
+  }
+  if (field.type !== 'attachment') throw refuse('fieldId', 'not_attachment');
+  if (rule.readonly.includes(fieldId)) throw refuse('fieldId', 'read_only');
+}
+
+/** The ids of an attachment value as the caller sees it. */
+function idsIn(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
 }
 
 // ---------- render ----------
@@ -394,6 +428,44 @@ export const print = {
         inline: false,
         expiresInS: PRINT_DOWNLOAD_SECONDS,
       });
+    }),
+  ),
+
+  outputAttach: impl.print.outputAttach.handler(({ input, context, errors }) =>
+    mapped(errors, async () => {
+      const ctx = tenantContext(context);
+      const { db, actor, user, store } = ctx;
+      const { typeId, recordId, fieldId, expectedVersion } = input;
+      const own = await ownOutput(ctx, input.outputId);
+      const record = await readable(store, typeId, recordId);
+      if (!record) throw new NotFoundError('unknown record');
+      const output = await copyAllowed(ctx, own, { unattached: true });
+      attachableField(ctx, typeId, fieldId);
+      const ref = { outputId: output.id, userId: user.id, fileId: output.fileId as string };
+      const target = { typeId: record.typeId, recordId: record.id, fieldId };
+      // 1. The file becomes an attachment no sweep removes for a day.
+      await attachStart(db, actor, ref);
+      let attached = false;
+      try {
+        // 2. The claim, by the caller's own store: refused as `records.update` refuses.
+        const values = [...idsIn(record.values[fieldId]), ref.fileId];
+        const row = await store.update(target.typeId, target.recordId, {
+          expectedVersion,
+          values: { [fieldId]: values },
+        });
+        // 3. The output is attached.
+        await attachFinish(db, actor, ref, target);
+        attached = true;
+        return { row };
+      } finally {
+        if (!attached) {
+          try {
+            await attachUndo(db, actor, ref);
+          } catch {
+            // The daily `print.outputs.cleanup` puts the kind back.
+          }
+        }
+      }
     }),
   ),
 };

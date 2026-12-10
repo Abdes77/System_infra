@@ -6,8 +6,9 @@
 // caller's roles do not reach, a page that is no template, a page whose feature the tenant lacks,
 // a record of another type or unreadable, the copy rule of permissions.md §5.2 (`print_stale`), a
 // member removed while their file was queued, and the builder's preview header sent by someone
-// without the right to preview. Each case has a control: the same call where it belongs works.
-// Cases 5, 6, 8 and 10 are T10AS17's, T10AS16's, T10AS05's and T10AS07's.
+// without the right to preview, and (case 10, T10AS07) `print.outputAttach` to a field the caller
+// may not write or a record they may not update. Each case has a control: the same call where it
+// belongs works. Cases 5, 6 and 8 are T10AS17's, T10AS16's and T10AS05's.
 import './faults.ts';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -25,11 +26,15 @@ import { readOutput } from '../../src/print/outputs.ts';
 import { signInAs, type TestSession, testApp } from '../../src/testing.ts';
 import {
   accessOf,
+  HIDING_ROLE,
+  IMAGE_FIELD,
+  inTenant,
   type PrintWorkspace,
   pageWithRoot,
   printBlock,
   printWorkspace,
   republish,
+  SECRET_IMAGE,
   TEMPLATES,
 } from '../print/support.ts';
 import {
@@ -61,6 +66,8 @@ const COMPANY_NAME = objectOf('field', 'name', COMPANY).id;
 const LACKING = newId();
 /** Reads the deals of stage `lead` only. */
 const COND_ROLE = newId();
+/** Reads and updates every deal; `IMAGE_FIELD` is read-only for it. */
+const READONLY_ROLE = newId();
 
 function extras(): ConfigObject[] {
   const lacking = pageWithRoot(
@@ -86,6 +93,23 @@ function extras(): ConfigObject[] {
               allow: true,
               when: { v: 1, root: { op: 'eq', left: { field: STAGE }, right: { value: 'lead' } } },
             },
+          },
+        },
+      },
+    } as ConfigObject,
+    {
+      id: READONLY_ROLE,
+      kind: 'role',
+      key: 'x_k1_print_readonly',
+      rev: 1,
+      body: {
+        name: { en: 'Image read-only' },
+        grants: {},
+        rules: {
+          [DEAL]: {
+            read: { allow: true },
+            update: { allow: true },
+            fields: { [IMAGE_FIELD]: 'readonly' },
           },
         },
       },
@@ -192,6 +216,37 @@ describe('T10A: tenant boundary (the isolation world)', () => {
     expect(
       issueOf(await callAs(app, asA(), 'print.outputDownload', { outputId: a.printOutputId })),
     ).toEqual([{ path: 'outputId', code: 'print_not_ready' }]);
+    // print.outputAttach with B's output, B's record, B's own type and B's own field.
+    const attachInput = (over: Record<string, unknown> = {}) => ({
+      outputId: a.printOutputId,
+      typeId: a.sharedTypeId,
+      recordId: a.recordId,
+      fieldId: a.attachmentFieldId,
+      expectedVersion: 1,
+      ...over,
+    });
+    for (const over of [
+      { outputId: b.printOutputId },
+      { recordId: b.recordId },
+      { typeId: b.typeId },
+      { outputId: b.printOutputId, typeId: b.sharedTypeId, recordId: b.recordId },
+    ]) {
+      const refused = await callAs(app, asA(), 'print.outputAttach', attachInput(over));
+      status(refused, 404);
+    }
+    const otherField = await callAs(
+      app,
+      asA(),
+      'print.outputAttach',
+      attachInput({ fieldId: b.fieldId }),
+    );
+    expect([404, 422], shown(otherField)).toContain(otherField.status);
+    expect(leaksOf(otherField.data, w.b, [b.fieldId]), shown(otherField)).toEqual([]);
+    // Control: A's own output, record and field: found, and not ready (the output is queued).
+    expect(issueOf(await callAs(app, asA(), 'print.outputAttach', attachInput()))).toEqual([
+      { path: 'outputId', code: 'print_not_ready' },
+    ]);
+
     const list = await callAs(app, asA(), 'print.outputList', {});
     status(list, 200);
     const ids = (list.data as { items: { id: string }[] }).items.map((i) => i.id);
@@ -202,17 +257,28 @@ describe('T10A: tenant boundary (the isolation world)', () => {
     await expectBUnchanged();
   });
 
-  it("T10A case 2: print.outputGet and print.outputDownload of another person's output of the same tenant are NOT_FOUND", async () => {
+  it("T10A case 2: print.outputGet, print.outputDownload and print.outputAttach of another person's output of the same tenant are NOT_FOUND", async () => {
     const outputId = w.a.ids.printOutputId;
     status(await callAs(app, asMemberOfA(), 'print.outputGet', { outputId }), 404);
     status(await callAs(app, asMemberOfA(), 'print.outputDownload', { outputId }), 404);
+    const attachInput = {
+      outputId,
+      typeId: w.a.ids.sharedTypeId,
+      recordId: w.a.ids.recordId,
+      fieldId: w.a.ids.attachmentFieldId,
+      expectedVersion: 1,
+    };
+    status(await callAs(app, asMemberOfA(), 'print.outputAttach', attachInput), 404);
     const list = await callAs(app, asMemberOfA(), 'print.outputList', {});
     status(list, 200);
     expect((list.data as { items: { id: string }[] }).items.map((i) => i.id)).not.toContain(
       outputId,
     );
-    // Control: the owner who asked for it finds it.
+    // Control: the owner who asked for it finds it (and may attach it once it is made).
     status(await callAs(app, asA(), 'print.outputGet', { outputId }), 200);
+    expect(issueOf(await callAs(app, asA(), 'print.outputAttach', attachInput))).toEqual([
+      { path: 'outputId', code: 'print_not_ready' },
+    ]);
     await expectBUnchanged();
   });
 });
@@ -319,6 +385,78 @@ describe('T10A: roles, pages and records (a CRM workspace)', () => {
     });
     // One PDF: the control's.
     expect(readFakePdfs().length - pdfs).toBe(1);
+  });
+
+  it('T10A case 10: print.outputAttach to a field the caller may not write or a record they may not update is refused, and the file stays an output', async () => {
+    const mover = ws.mover;
+    const as = await accessOf(ws, ws.members.admin.userId);
+    const rec = await as.store.create(DEAL, { values: { [NAME]: 'K1 attach', [STAGE]: 'lead' } });
+    const fileOf = async (fileId: string) =>
+      (
+        await inTenant<{ kind: string; record_id: string | null }>(
+          ws.tenantId,
+          `select kind, record_id::text as record_id from tenant.file_objects
+            where tenant_id = $1::uuid and id = $2::uuid`,
+          [ws.tenantId, fileId],
+        )
+      )[0];
+    /** A made output of the mover, under the roles they hold now. */
+    const made = async () => {
+      const asked = await inWs(mover, 'print.render', doc(TEMPLATES.deal, rec.id));
+      status(asked, 200);
+      const outputId = (asked.data as { outputId: string }).outputId;
+      await runWs();
+      const row = await readOutput(ws.db, outputId);
+      expect(row?.state).toBe('done');
+      return { outputId, fileId: row?.fileId as string };
+    };
+    const attach = (outputId: string, fieldId: string) =>
+      inWs(mover, 'print.outputAttach', {
+        outputId,
+        typeId: DEAL,
+        recordId: rec.id,
+        fieldId,
+        expectedVersion: rec.version,
+      });
+    const stillOutput = async (fileId: string) => {
+      expect(await fileOf(fileId)).toEqual({ kind: 'print_output', record_id: null });
+    };
+    try {
+      // A field read-only for the caller.
+      await setUserRoles(ws.db, seedActor, mover.userId, [READONLY_ROLE]);
+      const readOnly = await made();
+      expect(issueOf(await attach(readOnly.outputId, IMAGE_FIELD))).toEqual([
+        { path: 'fieldId', code: 'read_only' },
+      ]);
+      await stillOutput(readOnly.fileId);
+      // A field hidden from the caller.
+      await setUserRoles(ws.db, seedActor, mover.userId, [HIDING_ROLE]);
+      const hidden = await made();
+      expect(issueOf(await attach(hidden.outputId, SECRET_IMAGE))).toEqual([
+        { path: 'fieldId', code: 'unknown_field' },
+      ]);
+      await stillOutput(hidden.fileId);
+      // A record the caller may read and not update (the viewer's role).
+      await setUserRoles(ws.db, seedActor, mover.userId, [ROLE_IDS.viewer]);
+      const viewer = await made();
+      status(await attach(viewer.outputId, IMAGE_FIELD), 403);
+      await stillOutput(viewer.fileId);
+      // Nothing reached the record.
+      const now = await as.store.get(DEAL, rec.id);
+      expect(now?.version).toBe(rec.version);
+      expect(now?.values[IMAGE_FIELD] ?? null).toBeNull();
+      expect(now?.values[SECRET_IMAGE] ?? null).toBeNull();
+      // Control: a role that may write the field attaches the file to it.
+      await setUserRoles(ws.db, seedActor, mover.userId, [HIDING_ROLE]);
+      const ok = await attach(hidden.outputId, IMAGE_FIELD);
+      status(ok, 200);
+      expect(
+        (ok.data as { row: { values: Record<string, unknown> } }).row.values[IMAGE_FIELD],
+      ).toEqual([hidden.fileId]);
+      expect(await fileOf(hidden.fileId)).toEqual({ kind: 'attachment', record_id: rec.id });
+    } finally {
+      await setUserRoles(ws.db, seedActor, mover.userId, [ROLE_IDS.viewer]);
+    }
   });
 
   it('T10A case 11: the preview header sent by someone without the right to preview gives the published template', async () => {

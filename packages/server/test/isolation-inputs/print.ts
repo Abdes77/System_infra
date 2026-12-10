@@ -10,6 +10,11 @@
 //   world's output is `queued` (no job runs in this suite), so the valid download is the refusal
 //   `print_not_ready` (422) of the owner's own row: B's output in its place is `NOT_FOUND`.
 // - `print.outputList` takes no id: the caller's own rows.
+// - `print.outputAttach` takes the owner's output, the shared type, the record, its attachment
+//   field and the record's version. The world's output is `queued`, so the valid call is the
+//   refusal `print_not_ready` (422) of the owner's own row, after the record was read: B's output
+//   and B's record are `NOT_FOUND`, B's own type finds no record, and B's own field (on B's type)
+//   is refused before anything is written.
 import type { ProcedureInputs } from './types.ts';
 
 const doc = (t: { printPageId: string; recordId: string }) => ({
@@ -43,6 +48,22 @@ export const procedures: ProcedureInputs = {
   'print.outputDownload': {
     input: (t) => ({ outputId: t.printOutputId }),
     swap: { printOutputId: 'printOutputId' },
+    valid: [422],
+  },
+  'print.outputAttach': {
+    input: (t) => ({
+      outputId: t.printOutputId,
+      typeId: t.sharedTypeId,
+      recordId: t.recordId,
+      fieldId: t.attachmentFieldId,
+      expectedVersion: t.recordVersion,
+    }),
+    swap: {
+      printOutputId: 'printOutputId',
+      recordId: 'recordId',
+      sharedTypeId: 'typeId',
+      attachmentFieldId: 'fieldId',
+    },
     valid: [422],
   },
 };

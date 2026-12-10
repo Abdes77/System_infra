@@ -7,9 +7,11 @@
 // while their permissions are those it was made under and the record is still theirs to read.
 import { z } from 'zod';
 import { procedure } from '../meta.ts';
+import { recordRowSchema } from '../schemas/records.ts';
 
 const templates = { feature: 'print.templates', scope: 'tenant' } as const;
 const outputs = { feature: 'core', scope: 'tenant' } as const;
+const attachments = { feature: 'files.attachments', scope: 'tenant' } as const;
 
 /** The most outputs one `print.outputList` page holds, and the default. */
 export const PRINT_OUTPUT_LIST_MAX = 50;
@@ -127,4 +129,27 @@ export const print = {
   outputDownload: procedure({ ...outputs, effect: 'read' })
     .input(z.object({ outputId: z.string().max(100) }))
     .output(z.object({ url: z.string(), expiresAt: z.string() })),
+  /**
+   * Attaches one of the caller's own files to an `attachment` field of a record: the file becomes
+   * an ordinary attachment that follows the record's rules, and the output is kept (`attached`).
+   * The record is saved through the caller's store as `records.update` saves it (`FORBIDDEN` for
+   * a record they may not update, `CONFLICT` for a stale `expectedVersion`); the answer is the
+   * record as the caller sees it after the save. Another person's output or a record the caller
+   * may not read is `NOT_FOUND`. `VALIDATION`: `{ path: 'outputId', code }` `print_not_ready`
+   * (not done, expired or already attached) or `print_stale` (as `outputDownload`);
+   * `{ path: 'fieldId', code }` `unknown_field` (no field of the type, or hidden from the
+   * caller), `not_attachment` (not an `attachment` field) or `read_only` (read-only for them).
+   * On any refusal the file stays an output of the caller.
+   */
+  outputAttach: procedure({ ...attachments, effect: 'change' })
+    .input(
+      z.object({
+        outputId: z.string().max(100),
+        typeId: z.string().max(100),
+        recordId: z.string().max(100),
+        fieldId: z.string().max(100),
+        expectedVersion: z.number().int(),
+      }),
+    )
+    .output(z.object({ row: recordRowSchema })),
 };

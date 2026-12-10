@@ -5,7 +5,9 @@
 // leaves the row `done` for the next run; a `failed` row holding a file id is cleaned once;
 // attached rows are left; `queued`/`running` rows older than one hour become `failed`
 // `print_timeout`; one run changes at most 1,000 rows and asks for `again`; another tenant's
-// rows are never touched.
+// rows are never touched. The repair of `print.outputAttach` (T10AS07): a file an attach left
+// kind `attachment` without a record for more than an hour is an output's again, a younger one is
+// left; an output whose file a record claimed is marked attached and never expired or removed.
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -354,13 +356,134 @@ describe('print.outputs.cleanup: the slice', () => {
         order by at`,
     );
     expect(audit.map((a) => a.detail)).toEqual([
-      { expired: 0, failedFiles: 0, timedOut: 1000 },
-      { expired: 0, failedFiles: 0, timedOut: 1 },
+      { expired: 0, failedFiles: 0, timedOut: 1000, attachUndone: 0, attachDone: 0 },
+      { expired: 0, failedFiles: 0, timedOut: 1, attachUndone: 0, attachDone: 0 },
     ]);
     await withConn('dispatch', 'tenant', (c) =>
       c.query('delete from jobs.due where tenant_id = $1::uuid', [slice.tenantId]),
     );
   }, 120_000);
+});
+
+describe('print.outputs.cleanup: an attach that stopped between its steps', () => {
+  const fileOf = async (tenantId: string, fileId: string) =>
+    (
+      await inTenant<{ kind: string; deleted: boolean }>(
+        tenantId,
+        `select kind, deleted_at is not null as deleted from tenant.file_objects
+          where tenant_id = current_setting('app.tenant_id')::uuid and id = $1::uuid`,
+        [fileId],
+      )
+    )[0];
+  const attachedAt = async (tenantId: string, id: string) =>
+    (
+      await inTenant<{ attached_at: Date | null }>(
+        tenantId,
+        `select attached_at from tenant.print_outputs
+          where tenant_id = current_setting('app.tenant_id')::uuid and id = $1::uuid`,
+        [id],
+      )
+    )[0]?.attached_at;
+  /** The file as the first step of an attach leaves it, `minutesAgo` minutes ago. */
+  const started = (tenantId: string, fileId: string, minutesAgo: number) =>
+    inTenant(
+      tenantId,
+      `update tenant.file_objects
+          set kind = 'attachment', created_at = now() - make_interval(mins => $2::int)
+        where tenant_id = current_setting('app.tenant_id')::uuid and id = $1::uuid`,
+      [fileId, minutesAgo],
+    );
+  /** The file as the record's claim leaves it. */
+  const claimed = (tenantId: string, fileId: string) =>
+    inTenant(
+      tenantId,
+      `update tenant.file_objects
+          set kind = 'attachment', type_id = $2::uuid, record_id = $3::uuid, field_id = $4::uuid,
+              attached_at = now()
+        where tenant_id = current_setting('app.tenant_id')::uuid and id = $1::uuid`,
+      [fileId, DEAL, newId(), newId()],
+    );
+
+  it('puts the kind back after the first step more than an hour ago, and leaves a younger attach', async () => {
+    const old = await seed(ws.tenantId, { state: 'done', file: true, createdHoursAgo: 3 });
+    const young = await seed(ws.tenantId, { state: 'done', file: true, createdHoursAgo: 3 });
+    const theirs = await seed(other.tenantId, { state: 'done', file: true, createdHoursAgo: 3 });
+    await started(ws.tenantId, old.fileId as string, 90);
+    await started(ws.tenantId, young.fileId as string, 5);
+    await started(other.tenantId, theirs.fileId as string, 90);
+    await run();
+    expect(await fileOf(ws.tenantId, old.fileId as string)).toEqual({
+      kind: 'print_output',
+      deleted: false,
+    });
+    expect(await outputOf(ws.tenantId, old.id)).toMatchObject({ state: 'done' });
+    expect(await attachedAt(ws.tenantId, old.id)).toBeNull();
+    expect(await fileOf(ws.tenantId, young.fileId as string)).toEqual({
+      kind: 'attachment',
+      deleted: false,
+    });
+    expect(await fileOf(other.tenantId, theirs.fileId as string)).toEqual({
+      kind: 'attachment',
+      deleted: false,
+    });
+    expect(await stored(ws.tenantId, old.fileId as string)).toBe(true);
+    const audit = await inTenant<{ detail: { attachUndone: number } }>(
+      ws.tenantId,
+      `select detail from tenant.audit_log
+        where tenant_id = current_setting('app.tenant_id')::uuid
+          and action = 'print.outputs.cleanup'
+        order by at desc limit 1`,
+    );
+    expect(audit[0]?.detail.attachUndone).toBe(1);
+  });
+
+  it('never expires or removes an output under an attach, and marks one whose file a record claimed attached', async () => {
+    const underWay = await seed(ws.tenantId, {
+      state: 'done',
+      file: true,
+      createdHoursAgo: 200,
+      expiresInHours: -1,
+    });
+    const held = await seed(ws.tenantId, {
+      state: 'done',
+      file: true,
+      createdHoursAgo: 200,
+      expiresInHours: -1,
+    });
+    await started(ws.tenantId, underWay.fileId as string, 1);
+    await claimed(ws.tenantId, held.fileId as string);
+    await run();
+    expect(removals.seen).not.toContain(underWay.fileId);
+    expect(removals.seen).not.toContain(held.fileId);
+    expect(await outputOf(ws.tenantId, underWay.id)).toMatchObject({ state: 'done' });
+    expect(await fileOf(ws.tenantId, underWay.fileId as string)).toEqual({
+      kind: 'attachment',
+      deleted: false,
+    });
+    expect(await outputOf(ws.tenantId, held.id)).toMatchObject({ state: 'done' });
+    expect(await attachedAt(ws.tenantId, held.id)).not.toBeNull();
+    expect(await fileOf(ws.tenantId, held.fileId as string)).toEqual({
+      kind: 'attachment',
+      deleted: false,
+    });
+    await run();
+    expect(await outputOf(ws.tenantId, held.id)).toMatchObject({ state: 'done' });
+    expect(await stored(ws.tenantId, held.fileId as string)).toBe(true);
+    expect(removals.seen).not.toContain(held.fileId);
+    // The attach under way stopped: an hour later its kind is back, and the expired output goes.
+    await started(ws.tenantId, underWay.fileId as string, 120);
+    await run();
+    expect(await fileOf(ws.tenantId, underWay.fileId as string)).toEqual({
+      kind: 'print_output',
+      deleted: false,
+    });
+    await run();
+    expect(await outputOf(ws.tenantId, underWay.id)).toMatchObject({ state: 'expired' });
+    expect(await fileOf(ws.tenantId, underWay.fileId as string)).toEqual({
+      kind: 'print_output',
+      deleted: true,
+    });
+  });
 });
 
 describe('print.outputs.cleanup: as a job', () => {

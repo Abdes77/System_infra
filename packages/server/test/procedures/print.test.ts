@@ -13,16 +13,24 @@
 //   named from the title and the label, `print_stale` after a role change, after a publish and
 //   after the record became unreadable;
 // - the preview's HTML and the PDF's HTML are the same for a tenant whose logo is only in its
-//   stored branding.
+//   stored branding;
+// - outputAttach (T10AS07): the file becomes an attachment of the record, which `files.info` and
+//   `files.download` then serve and the cleanup leaves; every refusal (a field read-only, hidden
+//   or of another kind, a record the caller may not update or read, a stale version, another
+//   person's output, an expired, failed, attached or stale output) and an error of the save leave
+//   the file an unclaimed output; a crash after the first step is repaired by the daily jobs.
 import { Buffer } from 'node:buffer';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ConfigObject } from '@erp/config';
+import { commitChange } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { enqueueJob } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
+import type * as RecordsModule from '@erp/records';
 import type { RecordRow } from '@erp/records';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { storeFile } from '../../src/adapters/files.ts';
@@ -31,18 +39,24 @@ import { LOCAL_DOWNLOAD_PATH, readLocalToken } from '../../src/adapters/object-s
 import { readFakePdfs } from '../../src/adapters/pdf.ts';
 import { permissionsVersion } from '../../src/context.ts';
 import { registerServerJobs } from '../../src/index.ts';
+import { FILES_SWEEP_JOB } from '../../src/jobs/file-jobs.ts';
+import { PRINT_OUTPUTS_CLEANUP_JOB } from '../../src/jobs/print-outputs-cleanup.ts';
 import { PRINT_RENDER_JOB } from '../../src/jobs/print-render.ts';
-import { readOutput } from '../../src/print/outputs.ts';
+import { attachStart, readOutput } from '../../src/print/outputs.ts';
 import { testApp } from '../../src/testing.ts';
 import { png } from '../branding/images.ts';
 import {
   accessOf,
+  attachmentOf,
+  HIDING_ROLE,
+  IMAGE_FIELD,
   inTenant,
   type PrintWorkspace,
   pageWithRoot,
   printBlock,
   printWorkspace,
   republish,
+  SECRET_IMAGE,
   TEMPLATES,
 } from '../print/support.ts';
 import { AMOUNT, COMPANY, DEAL, type Member, NAME, objectOf, ROLE_IDS, STAGE } from './support.ts';
@@ -52,6 +66,22 @@ const files = vi.hoisted(() => ({ missing: false }));
 vi.mock('../../src/adapters/object-store.ts', async (importOriginal) => {
   const real = await importOriginal<typeof ObjectStoreModule>();
   return { ...real, objectStore: () => (files.missing ? null : real.objectStore()) };
+});
+/** A seam of the record store: `broken` makes every `update` throw an error of no refusal. */
+const saves = vi.hoisted(() => ({ broken: false }));
+vi.mock('@erp/records', async (importOriginal) => {
+  const real = await importOriginal<typeof RecordsModule>();
+  return {
+    ...real,
+    createRecordStore: (deps: Parameters<typeof real.createRecordStore>[0]) => {
+      const store = real.createRecordStore(deps);
+      return {
+        ...store,
+        update: (...args: Parameters<typeof store.update>) =>
+          saves.broken ? Promise.reject(new Error('the save broke')) : store.update(...args),
+      };
+    },
+  };
 });
 
 const COMPANY_NAME = objectOf('field', 'name', COMPANY).id;
@@ -63,6 +93,8 @@ const LEGAL = newId();
 const LACKING = newId();
 /** Reads the deals of stage `lead` only. */
 const COND_ROLE = newId();
+/** Reads and updates every deal; `IMAGE_FIELD` is read-only for it. */
+const READONLY_ROLE = newId();
 
 const sheet = printBlock(
   'print.document',
@@ -109,6 +141,23 @@ function extras(): ConfigObject[] {
               allow: true,
               when: { v: 1, root: { op: 'eq', left: { field: STAGE }, right: { value: 'lead' } } },
             },
+          },
+        },
+      },
+    } as ConfigObject,
+    {
+      id: READONLY_ROLE,
+      kind: 'role',
+      key: 'x_print_readonly',
+      rev: 1,
+      body: {
+        name: { en: 'Image read-only' },
+        grants: {},
+        rules: {
+          [DEAL]: {
+            read: { allow: true },
+            update: { allow: true },
+            fields: { [IMAGE_FIELD]: 'readonly' },
           },
         },
       },
@@ -259,6 +308,7 @@ beforeAll(async () => {
 beforeEach(() => {
   stubEnv();
   files.missing = false;
+  saves.broken = false;
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -790,4 +840,421 @@ describe('the logo of the stored branding', () => {
       await c.query('delete from jobs.due where tenant_id = $1::uuid', [branded.tenantId]);
     });
   }, 120_000);
+});
+
+describe('print.outputAttach', () => {
+  interface FileRow {
+    kind: string;
+    record_id: string | null;
+    field_id: string | null;
+    deleted: boolean;
+  }
+  const fileRow = async (fileId: string): Promise<FileRow | undefined> =>
+    (
+      await inTenant<FileRow>(
+        ws.tenantId,
+        `select kind, record_id::text as record_id, field_id::text as field_id,
+                deleted_at is not null as deleted
+           from tenant.file_objects where tenant_id = $1::uuid and id = $2::uuid`,
+        [ws.tenantId, fileId],
+      )
+    )[0];
+  /** The file is an output again: kind `print_output`, held by no record, not removed. */
+  const expectOutputFile = async (fileId: string) => {
+    expect(await fileRow(fileId)).toEqual({
+      kind: 'print_output',
+      record_id: null,
+      field_id: null,
+      deleted: false,
+    });
+  };
+
+  /** A `done` output of `m` for `recordId`: its id and file id. */
+  async function made(m: Member, recordId: string): Promise<{ outputId: string; fileId: string }> {
+    const outputId = await render(m, recordId);
+    await run();
+    const row = await readOutput(ws.db, outputId);
+    expect(row?.state).toBe('done');
+    return { outputId, fileId: row?.fileId as string };
+  }
+
+  /** The record as the admin reads it now. */
+  async function current(id: string): Promise<RecordRow> {
+    const as = await accessOf(ws, ws.members.admin.userId);
+    const row = await as.store.get(DEAL, id);
+    if (!row) throw new Error('no record');
+    return row;
+  }
+
+  /** `print.outputAttach` as `m`, with the record's version now unless `expectedVersion` is given. */
+  async function attach(
+    m: Member,
+    outputId: string,
+    recordId: string,
+    fieldId = IMAGE_FIELD,
+    expectedVersion?: number,
+  ) {
+    const version = expectedVersion ?? (await current(recordId)).version;
+    return call<{ row: RecordRow }>(m, 'print.outputAttach', {
+      outputId,
+      typeId: DEAL,
+      recordId,
+      fieldId,
+      expectedVersion: version,
+    });
+  }
+
+  /** Queues `files.sweep` and `print.outputs.cleanup` for the workspace and runs the queue. */
+  async function sweepAndCleanup(): Promise<void> {
+    await commitChange(ws.db, {
+      actor: seedActor,
+      action: 'print.test',
+      object: { kind: 'test', id: newId() },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: async (tx) => {
+        await enqueueJob(tx, FILES_SWEEP_JOB, {});
+        await enqueueJob(tx, PRINT_OUTPUTS_CLEANUP_JOB, {});
+      },
+      audit: () => ({}),
+      events: () => [{ topic: 'print.test', payload: {} }],
+    });
+    const ran = (await run()).filter(
+      (r) => r.job === FILES_SWEEP_JOB || r.job === PRINT_OUTPUTS_CLEANUP_JOB,
+    );
+    expect(new Set(ran.map((r) => r.job))).toEqual(
+      new Set([FILES_SWEEP_JOB, PRINT_OUTPUTS_CLEANUP_JOB]),
+    );
+    expect(ran.every((r) => r.outcome === 'done')).toBe(true);
+  }
+
+  /** Moves the output's expiry into the past. */
+  const expire = (outputId: string) =>
+    inTenant(
+      ws.tenantId,
+      `update tenant.print_outputs set expires_at = now() - interval '1 hour'
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      [ws.tenantId, outputId],
+    );
+
+  const filesOf = (m: Member, recordId: string, fieldId = IMAGE_FIELD) =>
+    call<{ files: { id: string; status: string }[] }>(m, 'files.info', {
+      typeId: DEAL,
+      recordId,
+      fieldId,
+    });
+
+  it('adds the file to the field; files.info and files.download serve it through the record; the cleanup leaves it', async () => {
+    const admin = ws.members.admin;
+    const rec = await newDeal(`Attach ${newId().slice(-6)}`);
+    // The field holds an upload already: the file is added after it.
+    const upload = await attachmentOf(
+      ws.tenantId,
+      admin.userId,
+      new TextEncoder().encode('%PDF-1.4 upload'),
+      'application/pdf',
+    );
+    const as = await accessOf(ws, admin.userId);
+    const holding = await as.store.update(DEAL, rec.id, {
+      expectedVersion: rec.version,
+      values: { [IMAGE_FIELD]: [upload] },
+    });
+    const { outputId, fileId } = await made(admin, rec.id);
+    const res = await attach(admin, outputId, rec.id, IMAGE_FIELD, holding.version);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(res.data.row).toMatchObject({ id: rec.id, typeId: DEAL, version: holding.version + 1 });
+    expect(res.data.row.values[IMAGE_FIELD]).toEqual([upload, fileId]);
+    expect(await fileRow(fileId)).toEqual({
+      kind: 'attachment',
+      record_id: rec.id,
+      field_id: IMAGE_FIELD,
+      deleted: false,
+    });
+    const output = await readOutput(ws.db, outputId);
+    expect(output).toMatchObject({ state: 'done' });
+    expect(output?.attachedAt).not.toBeNull();
+    const got = await call<Output>(admin, 'print.outputGet', { outputId });
+    expect(got.data).toMatchObject({ state: 'done', attached: true });
+    const ids = { outputId, typeId: DEAL, recordId: rec.id, fieldId: IMAGE_FIELD };
+    const audit = await inTenant<{ detail: unknown; actor_user_id: string }>(
+      ws.tenantId,
+      `select detail, actor_user_id::text as actor_user_id from tenant.audit_log
+        where tenant_id = $1::uuid and action = 'print.attached' and object_id = $2`,
+      [ws.tenantId, outputId],
+    );
+    expect(audit).toEqual([{ detail: ids, actor_user_id: admin.userId }]);
+    const events = await inTenant<{ payload: unknown }>(
+      ws.tenantId,
+      `select payload from tenant.outbox
+        where tenant_id = $1::uuid and topic = 'print.attached' and payload->>'outputId' = $2`,
+      [ws.tenantId, outputId],
+    );
+    expect(events.map((e) => e.payload)).toEqual([ids]);
+
+    // Served through the record, to the person who made it and to anyone who reads the record.
+    for (const m of [admin, ws.members.viewer]) {
+      const info = await filesOf(m, rec.id);
+      expect(info.status, JSON.stringify(info.data)).toBe(200);
+      expect(info.data.files.map((f) => f.id)).toEqual([upload, fileId]);
+      const link = await call<{ url: string }>(m, 'files.download', {
+        typeId: DEAL,
+        recordId: rec.id,
+        fieldId: IMAGE_FIELD,
+        fileId,
+      });
+      expect(link.status, JSON.stringify(link.data)).toBe(200);
+    }
+    // Once attached, never again.
+    expect(issuesOf(await attach(admin, outputId, rec.id))).toEqual([
+      { path: 'outputId', code: 'print_not_ready' },
+    ]);
+
+    // Past its expiry, the sweep and the cleanup leave the attached file alone.
+    await expire(outputId);
+    await sweepAndCleanup();
+    expect((await readOutput(ws.db, outputId))?.state).toBe('done');
+    expect((await fileRow(fileId))?.deleted).toBe(false);
+    const after = await call<{ url: string }>(admin, 'files.download', {
+      typeId: DEAL,
+      recordId: rec.id,
+      fieldId: IMAGE_FIELD,
+      fileId,
+    });
+    expect(after.status, JSON.stringify(after.data)).toBe(200);
+  });
+
+  it('is refused for a field the caller may not write, a hidden field and a field of another kind; the file stays an output', async () => {
+    const mover = ws.mover;
+    const rec = await newDeal(`Fields ${newId().slice(-6)}`);
+    try {
+      await setUserRoles(ws.db, seedActor, mover.userId, [READONLY_ROLE]);
+      const readOnly = await made(mover, rec.id);
+      expect(issuesOf(await attach(mover, readOnly.outputId, rec.id))).toEqual([
+        { path: 'fieldId', code: 'read_only' },
+      ]);
+      await expectOutputFile(readOnly.fileId);
+      expect(issuesOf(await attach(mover, readOnly.outputId, rec.id, NAME))).toEqual([
+        { path: 'fieldId', code: 'not_attachment' },
+      ]);
+      expect(issuesOf(await attach(mover, readOnly.outputId, rec.id, newId()))).toEqual([
+        { path: 'fieldId', code: 'unknown_field' },
+      ]);
+      await expectOutputFile(readOnly.fileId);
+
+      await setUserRoles(ws.db, seedActor, mover.userId, [HIDING_ROLE]);
+      const hidden = await made(mover, rec.id);
+      expect(issuesOf(await attach(mover, hidden.outputId, rec.id, SECRET_IMAGE))).toEqual([
+        { path: 'fieldId', code: 'unknown_field' },
+      ]);
+      await expectOutputFile(hidden.fileId);
+      // Nothing was saved: the record keeps its version, the hidden field holds nothing.
+      expect((await current(rec.id)).version).toBe(rec.version);
+      expect((await current(rec.id)).values[SECRET_IMAGE] ?? null).toBeNull();
+      // Control: the same person attaches to the field they may write.
+      const ok = await attach(mover, hidden.outputId, rec.id);
+      expect(ok.status, JSON.stringify(ok.data)).toBe(200);
+      expect((await fileRow(hidden.fileId))?.record_id).toBe(rec.id);
+    } finally {
+      await setUserRoles(ws.db, seedActor, mover.userId, [ROLE_IDS.viewer]);
+    }
+  });
+
+  it('is refused for a record the caller may not update or read and for a stale version; the file stays an output', async () => {
+    const rec = await newDeal(`Records ${newId().slice(-6)}`);
+    // The viewer reads deals and updates none.
+    const viewer = await made(ws.members.viewer, rec.id);
+    const forbidden = await attach(ws.members.viewer, viewer.outputId, rec.id);
+    expect(forbidden.status, JSON.stringify(forbidden.data)).toBe(403);
+    await expectOutputFile(viewer.fileId);
+    // The sales member updates only the deals they own; the admin owns this one.
+    const sales = await made(ws.members.sales, rec.id);
+    expect((await attach(ws.members.sales, sales.outputId, rec.id)).status).toBe(403);
+    await expectOutputFile(sales.fileId);
+    expect((await current(rec.id)).version).toBe(rec.version);
+
+    const admin = await made(ws.members.admin, rec.id);
+    const stale = await attach(ws.members.admin, admin.outputId, rec.id, IMAGE_FIELD, 0);
+    expect(stale.status, JSON.stringify(stale.data)).toBe(422);
+    await expectOutputFile(admin.fileId);
+    // Another save of the field in between: the version the caller holds is old.
+    const upload = await attachmentOf(
+      ws.tenantId,
+      ws.members.admin.userId,
+      new TextEncoder().encode('%PDF-1.4 between'),
+      'application/pdf',
+    );
+    const as = await accessOf(ws, ws.members.admin.userId);
+    await as.store.update(DEAL, rec.id, {
+      expectedVersion: rec.version,
+      values: { [IMAGE_FIELD]: [upload] },
+    });
+    const conflict = await attach(
+      ws.members.admin,
+      admin.outputId,
+      rec.id,
+      IMAGE_FIELD,
+      rec.version,
+    );
+    expect(conflict.status, JSON.stringify(conflict.data)).toBe(409);
+    await expectOutputFile(admin.fileId);
+    // A record of another type than `typeId`, or none: NOT_FOUND.
+    expectNotFound(await attach(ws.members.admin, admin.outputId, company.id, IMAGE_FIELD, 1));
+    expectNotFound(await attach(ws.members.admin, admin.outputId, newId(), IMAGE_FIELD, 1));
+    // The company itself: the field is none of its type.
+    const companyField = await call(ws.members.admin, 'print.outputAttach', {
+      outputId: admin.outputId,
+      typeId: COMPANY,
+      recordId: company.id,
+      fieldId: IMAGE_FIELD,
+      expectedVersion: company.version,
+    });
+    expect(issuesOf(companyField)).toEqual([{ path: 'fieldId', code: 'unknown_field' }]);
+    await expectOutputFile(admin.fileId);
+    // Control: with the version now, the admin attaches it.
+    expect((await attach(ws.members.admin, admin.outputId, rec.id)).status).toBe(200);
+  });
+
+  it("is NOT_FOUND for another person's output, and print_not_ready for an expired, failed or attached one", async () => {
+    const rec = await newDeal(`Outputs ${newId().slice(-6)}`);
+    const admin = ws.members.admin;
+    const theirs = await made(admin, rec.id);
+    expectNotFound(await attach(ws.members.limited, theirs.outputId, rec.id));
+    expectNotFound(await attach(admin, newId(), rec.id));
+    await expectOutputFile(theirs.fileId);
+
+    const expired = await made(admin, rec.id);
+    await expire(expired.outputId);
+    expect(issuesOf(await attach(admin, expired.outputId, rec.id))).toEqual([
+      { path: 'outputId', code: 'print_not_ready' },
+    ]);
+    await expectOutputFile(expired.fileId);
+
+    const queued = await render(admin, rec.id);
+    expect(issuesOf(await attach(admin, queued, rec.id))).toEqual([
+      { path: 'outputId', code: 'print_not_ready' },
+    ]);
+    await run();
+    const failed = await made(admin, rec.id);
+    await inTenant(
+      ws.tenantId,
+      `update tenant.print_outputs set state = 'failed', error = 'renderer_failed'
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      [ws.tenantId, failed.outputId],
+    );
+    expect(issuesOf(await attach(admin, failed.outputId, rec.id))).toEqual([
+      { path: 'outputId', code: 'print_not_ready' },
+    ]);
+    await expectOutputFile(failed.fileId);
+
+    // Attached once: a second attach, to another record, is refused.
+    expect((await attach(admin, theirs.outputId, rec.id)).status).toBe(200);
+    const other = await newDeal(`Outputs other ${newId().slice(-6)}`);
+    expect(issuesOf(await attach(admin, theirs.outputId, other.id))).toEqual([
+      { path: 'outputId', code: 'print_not_ready' },
+    ]);
+    expect((await fileRow(theirs.fileId))?.record_id).toBe(rec.id);
+    expect((await current(other.id)).values[IMAGE_FIELD] ?? null).toBeNull();
+  });
+
+  it('is print_stale when the person’s roles changed since the file was made', async () => {
+    const mover = ws.mover;
+    const rec = await newDeal(`Stale ${newId().slice(-6)}`);
+    try {
+      await setUserRoles(ws.db, seedActor, mover.userId, [READONLY_ROLE]);
+      const out = await made(mover, rec.id);
+      // Now a role that may write the field, but the file was made under other permissions.
+      await setUserRoles(ws.db, seedActor, mover.userId, [HIDING_ROLE]);
+      expect(issuesOf(await attach(mover, out.outputId, rec.id))).toEqual([
+        { path: 'outputId', code: 'print_stale' },
+      ]);
+      await expectOutputFile(out.fileId);
+      // After a publish too.
+      const admin = await made(ws.members.admin, rec.id);
+      await republish(ws, extras());
+      expect(issuesOf(await attach(ws.members.admin, admin.outputId, rec.id))).toEqual([
+        { path: 'outputId', code: 'print_stale' },
+      ]);
+      await expectOutputFile(admin.fileId);
+    } finally {
+      await setUserRoles(ws.db, seedActor, mover.userId, [ROLE_IDS.viewer]);
+    }
+  });
+
+  it('puts the kind back when the save throws an error that is no refusal', async () => {
+    const rec = await newDeal(`Broken ${newId().slice(-6)}`);
+    const out = await made(ws.members.admin, rec.id);
+    saves.broken = true;
+    const res = await attach(ws.members.admin, out.outputId, rec.id);
+    saves.broken = false;
+    expect(res.status, JSON.stringify(res.data)).toBe(500);
+    await expectOutputFile(out.fileId);
+    expect((await readOutput(ws.db, out.outputId))?.attachedAt).toBeNull();
+    const undone = await inTenant(
+      ws.tenantId,
+      `select 1 from tenant.audit_log
+        where tenant_id = $1::uuid and action = 'print.attach_undone' and object_id = $2`,
+      [ws.tenantId, out.outputId],
+    );
+    expect(undone).toHaveLength(1);
+    // The output is whole: the next attach works.
+    expect((await attach(ws.members.admin, out.outputId, rec.id)).status).toBe(200);
+  });
+
+  it('survives a crash after the first step: the sweep keeps the file and the cleanup makes it an output again', async () => {
+    const admin = ws.members.admin;
+    const rec = await newDeal(`Crash ${newId().slice(-6)}`);
+    const out = await made(admin, rec.id);
+    const ref = { outputId: out.outputId, userId: admin.userId, fileId: out.fileId };
+    // Step 1 alone, then the process ends.
+    await attachStart(ws.db, seedActor, ref);
+    expect((await fileRow(out.fileId))?.kind).toBe('attachment');
+    // At once: the sweep keeps the file (its `created_at` is now); the cleanup leaves an attach
+    // that may still be under way.
+    await sweepAndCleanup();
+    expect(await fileRow(out.fileId)).toMatchObject({ kind: 'attachment', deleted: false });
+    // Two hours later (still within the sweep's 24 hours): the cleanup puts the kind back.
+    await inTenant(
+      ws.tenantId,
+      `update tenant.file_objects set created_at = now() - interval '2 hours'
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      [ws.tenantId, out.fileId],
+    );
+    await sweepAndCleanup();
+    await expectOutputFile(out.fileId);
+    expect(await readOutput(ws.db, out.outputId)).toMatchObject({
+      state: 'done',
+      attachedAt: null,
+    });
+    expect((await download(admin, out.outputId)).status).toBe(200);
+    // An output again: it can be attached.
+    expect((await attach(admin, out.outputId, rec.id)).status).toBe(200);
+  });
+
+  it('survives a crash after the record claimed the file: the cleanup marks the output attached and never expires it', async () => {
+    const admin = ws.members.admin;
+    const rec = await newDeal(`Claimed ${newId().slice(-6)}`);
+    const out = await made(admin, rec.id);
+    const ref = { outputId: out.outputId, userId: admin.userId, fileId: out.fileId };
+    await attachStart(ws.db, seedActor, ref);
+    const as = await accessOf(ws, admin.userId);
+    await as.store.update(DEAL, rec.id, {
+      expectedVersion: rec.version,
+      values: { [IMAGE_FIELD]: [out.fileId] },
+    });
+    // No third step. Past its expiry, the cleanup treats it as attached.
+    await expire(out.outputId);
+    await sweepAndCleanup();
+    const row = await readOutput(ws.db, out.outputId);
+    expect(row).toMatchObject({ state: 'done' });
+    expect(row?.attachedAt).not.toBeNull();
+    expect(await fileRow(out.fileId)).toEqual({
+      kind: 'attachment',
+      record_id: rec.id,
+      field_id: IMAGE_FIELD,
+      deleted: false,
+    });
+    await sweepAndCleanup();
+    expect((await readOutput(ws.db, out.outputId))?.state).toBe('done');
+    expect((await filesOf(admin, rec.id)).data.files.map((f) => f.id)).toEqual([out.fileId]);
+  });
 });
