@@ -4,20 +4,18 @@
   "started_at": "2026-12-10T13:58:38Z",
   "runner": "016VpDmk2Grp1JcSFiJThQwz",
   "lean": true,
-  "current": {
-    "id": "TINBS01",
-    "phase": "review",
-    "attempt": 1,
-    "base": "808d293dc0986b3b5439b650b8ed5f179bbc4e02",
-    "issued": false,
-    "issued_at": "2026-12-10T13:58:48Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TINBS01": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "K4_STEP=TINBS01 pnpm kpi:k4 --gate"
+      ],
+      "done_at": "2026-12-10T15:08:09Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TINBS02": {
       "status": "todo",
