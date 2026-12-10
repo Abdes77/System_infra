@@ -621,3 +621,16 @@ fails unless this table has a row for that KPI.
 | 2026-12-10 | TK3S03 | K3 | list p95 32.5 ms; total 645.3 ms | target met; with the read condition; 2000000 records, page 50 |
 | 2026-12-10 | TK3S03 | K3 series | 5 of 5 met: grouped totals 653.2, 641.5, 662.4, 681.7, 645.3 ms; list p95 at most 38.1 ms | ready index; cause noise, repair TK3S02 |
 | 2026-12-10 | TK3S03-gate | K3 | list p95 25.4 ms; total 616.1 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | TK3-merge-prep | KS2 | split of 2000000 records in 3.3 min; longest lock 7 ms | target met; 1001 tenants moved |
+| 2026-12-10 | TK3-merge-prep | K3 | list p95 38.7 ms; total 589.1 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TK3-merge | K3 | list p95 37.8 ms; total 596.9 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TK3-merge | K3 | list p95 37.7 ms; total 593.1 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TK3-merge | K3 | list p95 37.4 ms; total 590.4 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TK3-merge | K3 | list p95 39.1 ms; total 594.7 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TK3-merge | K3 | list p95 39.3 ms; total 591.7 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TK3-merge-cmp | K3 | list p95 44.2 ms; total 644.8 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TK3-merge-cmp | K3 | list p95 39.2 ms; total 612.2 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TK3-merge-cmp | K3 | list p95 37.9 ms; total 598 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TK3-merge-cmp | K3 | list p95 40.6 ms; total 627 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TK3-merge-cmp | K3 | list p95 38.9 ms; total 623.5 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TK3-merge-cmp | K3 | list p95 39.2 ms; total 614.3 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |

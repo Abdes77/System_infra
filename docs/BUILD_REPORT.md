@@ -52,7 +52,7 @@ Verdicts are exactly those of `autobuild/kpi.json`. Rerun all seven measured KPI
 | --- | --- | --- | --- | --- | --- |
 | K1 | Tenant isolation leaks | 0 leaks over >= 40 cases | 0 leaks: 343 cases, 0 failed; tenant tables covered 9 of 9; tenant procedures covered 35 of 35 (the extras added a table and procedures) | pass | `pnpm kpi:k1` (and `pnpm kpi:k1:selftest` to see it go red on three planted leaks) |
 | K2 | Permission correctness | 100% of >= 500 cases | 100%: 737 of 737 matrix cases pass, 0 fail | pass | `pnpm kpi:k2` |
-| K3 | Speed at volume | list p95 <= 300 ms, grouped total <= 1000 ms | TK3S03: list p95 38.1 ms (met); grouped total 681.7 ms (met); 5 official runs in a row on a ready index after pnpm test:e2e, totals 653.2, 641.5, 662.4, 681.7, 645.3 ms; 2,000,000 records, page 50, with the read condition; repair TK3S02 (noise: the two scan-bound grouped statements sat at about 950 ms against the 1,000 ms target) | pass | `pnpm kpi:k3` (needs `pg_ctlcluster 16 main start`; seeds `erp_perf` once) |
+| K3 | Speed at volume | list p95 <= 300 ms, grouped total <= 1000 ms | TK3 closing, merged main (a10c716, T02B split layout): list p95 39.3 ms (met); grouped total 596.9 ms (met); 5 official runs in a row on a ready index (3003 of 3003 fields), totals 596.9, 593.1, 590.4, 594.7, 591.7 ms, median 593.1 ms; 2,000,000 records in the split layout, page 50, with the read condition; main without TK3's additions 668.3 to 698.8 ms (`autobuild/archive/TK3/reports/closing-k3.md`). Before the merge, TK3S03: 653.2, 641.5, 662.4, 681.7, 645.3 ms; repair TK3S02 (noise: the two scan-bound grouped statements sat at about 950 ms against the 1,000 ms target) | pass | `pnpm kpi:k3` (needs `pg_ctlcluster 16 main start`; seeds `erp_perf` once) |
 | K4 | Failed requests during an upgrade | 0 failed of >= 5000 | 0 failed of 5104 requests (60/s over 85 s; build A 616, build B 4488; latency p50 44 ms, p95 1865 ms); the old browser session kept working after the switch; migration under load, A drained 128 open requests in 1453 ms; jobs: 1531 events counted, 0 lost, 0 run twice, queue empty after 2 s (the reading of step TK4S06 of track TK4) | pass | `pnpm kpi:k4` (runs `pnpm rehearse:upgrade`) |
 | K5 | Signup to usable workspace | signup <= 60 s, provisioning <= 5 s | signup 3.42 s end to end, provisioning 0.72 s (mock payment, `e2e/signup.spec.ts`); slower than at the core acceptance (2.99 s, 0.66 s), still within target | pass | `pnpm kpi:k5` |
 | K6 | Feel after first load | navigation p95 <= 150 ms, shell <= 350 kB gzip | navigation p95 95.3 ms (visited 35.9 ms over 60, hovered 95.3 ms over 20, 7 pages); shell 266.11 kB gzip (production build); the shell grew from 259.49 kB at the core acceptance (worse), still within target | pass | `pnpm kpi:k6` |
@@ -87,6 +87,9 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | test:a11y | `pnpm test:a11y` | pass | 77.1 | accessibility scan of the main screens (R27): 13 passed, 0 failed, 0 flaky, 0 skipped (the search box was repaired in track T00) |
 | test:pwa | `pnpm test:pwa` | pass | 20 | installability, offline shell, service worker rules (R25, R45) |
 | test:split | `pnpm test:split` | pass | 93.9 | the test suite with platform, tenant and one tenant in three databases (R30) |
+| test:legacy | `pnpm test:legacy` | pass | 135.2 | the record, permission-contract and isolation tests in the old records layout (T02B; reading of `docs/acceptance/suites.json`; row added at the TK3 closing merge, where `pnpm test:legacy` again passed 3719 of 3719) |
+| records:slow | `ERP_SLOW_TESTS=1 pnpm test packages/records/test/guard packages/server/test/background/records-index-fill-volume.slow.test.ts` | pass | 73.1 | KS3, the guard's timing and the index fill at volume (T02B; reading of `docs/acceptance/suites.json`, row added at the TK3 closing merge) |
+| rehearse:split | `pnpm rehearse:split` | pass | 277.8 | KS1, the split of the records layout under load in the upgrade rehearsal (T02B; reading of `docs/acceptance/suites.json`, row added at the TK3 closing merge) |
 | check:selftest | `pnpm check:selftest` | pass | 7 | every check goes red on a planted fault |
 | rehearse:restore | `pnpm rehearse:restore` | pass | 7.1 | dump, restore as a copy, compare row counts, export and delete one tenant (R52) |
 | rehearse:recovery | `pnpm rehearse:recovery` | pass | 12.7 | track T01C, run again after merging `main` with T00: nightly copy to the `file` store, restore into a second database, row counts of all 42 tables equal, the API answers from the copy, health turns 503 once the database is gone |
@@ -2178,3 +2181,34 @@ All five met the target (list p95 at most 300 ms, grouped total at most 1,000 ms
 | `node tools/checks/e2e-gate.mjs --reviewed` | exit 0 |
 
 For the chain session: the T13A "watch" row of `autobuild/FINDINGS.md` (line ~30) can be settled (K3 grouped total met on a ready index in 5 runs in a row, cause noise, repaired by TK3S02). TK3S02 did not change the pruning of closed test tenants, so the T02B line (~42) stays. After `main` is merged at closing, if `node autobuild/steps/tk3-check.mjs proof TK3S03 5` fails on the tree key (main touched a K3 path), the closing session runs `series <tag> 5` again and updates this K3 row (the series file moves to `autobuild/archive/TK3/reports/` with the run).
+
+**After merging main (T02B, closing).** Main `a10c716` brought T02B's split record layout and its own three-worker setting for `totals` (T02BS18). The merge keeps one mechanism: `readSettings` with `hashGroups` sets at least `TOTALS_PARALLEL_WORKERS` (3) workers, never fewer than the server's setting, plus TK3's `parallel_tuple_cost` 0.01. TK3's two statement changes, the two-step date grouping and the sum without a count, apply to the split layout unchanged. On the merged tree, `erp_perf` was moved to the split layout by `pnpm kpi:k3` (KS2: 2,000,000 records in 3.3 min, longest lock 7 ms). Five official runs in a row followed, on a ready index:
+
+| run | list p95 (ms) | grouped total (ms) |
+| --- | --- | --- |
+| 1 | 37.8 | 596.9 |
+| 2 | 37.7 | 593.1 |
+| 3 | 37.4 | 590.4 |
+| 4 | 39.1 | 594.7 |
+| 5 | 39.3 | 591.7 |
+
+Interleaved on the same `erp_perf`, as medians of the grouped total, with each variant's runs:
+- main without TK3's additions: 684.0 ms (6 runs, max 698.8);
+- merged: 618.9 ms (6 runs, max 644.8);
+- merged without any parallel setting: 795.7 ms (3 runs);
+- merged without the tuple cost: 610.5 ms (3 runs).
+
+Verdict (`autobuild/archive/TK3/reports/closing-k3.md`):
+- On top of T02B, TK3's repair is no longer needed to meet the target. Main's three workers alone keep about 300 ms of margin.
+- The statement changes still lower the grouped total by about 10% (status statement) and the month statement by about 21%.
+- The tuple cost adds no measurable speed. It keeps the planner's margin for the parallel plan.
+
+| Command (merged tree) | Result |
+| --- | --- |
+| `pnpm verify` | exit 0 (691 files passed, 14 skipped) |
+| `pnpm test:e2e` | exit 0, 184 passed, 33.0 min |
+| `pnpm kpi:k1 --gate` | exit 0, 0 leaks over 1134 cases, 44 of 44 tables |
+| `pnpm kpi:k2 --gate` | exit 0, 8217 of 8217 |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0, 52 frozen files |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0 |
+| `pnpm test:legacy` | exit 0, 3719 of 3719, after the stand-in fix of TK3's plan check (`docs/DECISIONS.md`) |
