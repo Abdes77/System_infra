@@ -543,3 +543,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-10 | T03merge | K3 vs base | branch median total 785.7 ms, base 879.3 ms (ratio 0.894); list p95 median 38.2 ms | not worse than c7b99318; 7 rounds each; absolute 1000 ms met |
 | 2026-12-10 | TFX2S07a | K3 | list p95 57 ms; total 1573.2 ms | target missed; with the read condition; 2000000 records, page 50 |
 | 2026-12-10 | TFX2merge | K3 | list p95 50.9 ms; total 1402.4 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | TK3S01 | K3 | list p95 31.8 ms; total 1007 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | T11BS05 | KF1 | max p95 23.3 ms at 5,000 tenants | target met; p95 at 5,000: first page 3.4 ms, search 23.3 ms, filtered next page 4.3 ms; at 50,000 (no target): first page 7 ms, search 128.7 ms, filtered next page 9.9 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search "Copper Garden" matched 28 at 5,000; page 50 |
