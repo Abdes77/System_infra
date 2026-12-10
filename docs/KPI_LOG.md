@@ -600,3 +600,7 @@ fails unless this table has a row for that KPI.
 | 2026-12-10 | T02BS21h | K5 | signup 4.6 s; provisioning 0.81 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-10 | T02BS21h | K6 | navigation p95 48.2 ms; shell 271.64 kB gzip | target met; visited p95 48.2 ms, hovered p95 44.1 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-10 | manual | KS1 | 0 failed of 10932, 10314 after the last flip; 3 of 3 tenants split, 0 repaired; 0 of 1104 records differ; longest lock 14 ms | target met; pnpm rehearse:split |
+| 2026-12-10 | T02B-merge | KS2 | split of 2000000 records in 3.2 min; longest lock 23 ms | target met; 1001 tenants moved |
+| 2026-12-10 | T02B-merge | K3 | no reading: `pnpm exec tsx tools/perf/k3-run.ts` failed (1) | |
+| 2026-12-10 | T02B-merge | K4 | 0 failed of 5108; old session worked; jobs 1533 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 76 ms, p95 3203 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-10 | T02B-merge | K3 | list p95 56.9 ms; total 646.6 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
