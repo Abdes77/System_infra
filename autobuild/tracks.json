@@ -2227,6 +2227,25 @@
       "order_before_9dec": 4
     },
     {
+      "id": "TINB",
+      "part": 36,
+      "name": "Unified inbox core (conversations, routes, email and test channel)",
+      "groups": "part 36 split (owner, 10 December 2026)",
+      "needs": [
+        "T00",
+        "T02A",
+        "T03",
+        "T07A",
+        "T08A"
+      ],
+      "steps_estimate": 16,
+      "state": "running",
+      "priority": 2,
+      "branch": "claude/final-build-tinb",
+      "session": null,
+      "pr": null
+    },
+    {
       "id": "TCH",
       "part": 36,
       "name": "Channels and lead bot, ported from Abdes77/Customer-Support (branch claude/autobuild, commit 5e75fe3)",
@@ -2367,7 +2386,8 @@
         "T15N",
         "T15R",
         "T17N",
-        "TFX2"
+        "TFX2",
+        "TINB"
       ],
       "steps_estimate": 0,
       "state": "waiting",
