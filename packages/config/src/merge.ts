@@ -152,6 +152,7 @@ const MEMBERS: Record<ObjectKind, Record<string, Member>> = {
     column: 'whole',
     options: 'options',
     targetTypeId: 'whole',
+    orgUnitDefault: 'whole',
   },
   nav_item: {
     label: 'text',

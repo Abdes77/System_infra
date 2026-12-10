@@ -112,6 +112,8 @@ export interface FieldBody {
   onDelete?: 'clear' | 'block' | 'cascade';
   /** `text`: the store numbers new records; `FieldDef.autoNumber`. */
   autoNumber?: { prefix?: string; digits?: number };
+  /** `orgUnit` only: an empty value on create is the creator's primary unit; `FieldDef.orgUnitDefault`. */
+  orgUnitDefault?: 'creator';
 }
 export interface NavItemBody {
   label: LocalizedText;

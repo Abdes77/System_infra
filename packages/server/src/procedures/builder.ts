@@ -3,13 +3,14 @@
 // procedure's `meta` (else FORBIDDEN), read from the user's published grants (`ctx.grants`).
 // `draftApply` then checks every operation against the grant of the kind of object it touches
 // (design part 4, 4.5, and part 8, 2.29) and, after that, against the tenant's features
-// (`featureIssue`); the
+// (`featureIssue`, with `access.rules` of design part 12, 4.1); the
 // handlers otherwise only call the store of `@erp/config/server` and map what it refuses to the
 // codes of `@erp/api-contract`. `publish` and `rollback` give the store the check of the workflows
 // they make live (`publishCheck`, design part 8, 2.25, 2.26). `themeUpload` checks a file of the theme by its bytes and stores
 // it through the file adapter.
 import { isDeepStrictEqual } from 'node:util';
 import {
+  accessRuleUnits,
   ConfigConflictError,
   type ConfigDoc,
   ConfigFormatError,
@@ -136,6 +137,11 @@ export const ROLE_APPS_FEATURE = 'builder.role_apps';
 export const THEME_FEATURE = 'builder.theme';
 /** The feature a tenant needs to touch a `workflow` object at all (design part 8, 2.29). */
 export const WORKFLOWS_FEATURE = 'workflows.core';
+/**
+ * The feature a tenant needs to write role variables, link rules and `orgUnit` fields (design
+ * part 12, 4.1).
+ */
+export const ACCESS_RULES_FEATURE = 'access.rules';
 
 type Before = { kind: string; body: unknown };
 
@@ -167,6 +173,14 @@ type Before = { kind: string; body: unknown };
  * workflow. A `remove` needs `workflows.core` only. Every key is read from the body the operation
  * writes or shows, never from what an earlier operation of the call wrote, so a key cannot be
  * avoided by splitting a change over two operations.
+ *
+ * Without `access.rules` (design part 12, 4.1) an operation may not give its object other
+ * `accessRuleUnits` than the object had before the call: a role's action rules that name a role
+ * variable or carry `via`, a field's type `orgUnit` and its `orgUnitDefault`. They are compared
+ * exactly as the units of `builder.role_apps` are: with the state before the call (an `add`, and an
+ * `update` of an id an earlier `add` of the call added, with nothing), so an unchanged link rule
+ * next to an edited name passes and no change can be split over two operations; `remove` and
+ * `restore` pass.
  */
 export function featureIssue(
   target: DraftOpsTarget,
@@ -174,6 +188,7 @@ export function featureIssue(
   features: readonly string[],
 ): number | null {
   const roleApps = features.includes(ROLE_APPS_FEATURE);
+  const accessRules = features.includes(ACCESS_RULES_FEATURE);
   const themes = features.includes(THEME_FEATURE);
   const on = (key: string): boolean => features.includes(key);
   // The objects before the call: a later layer wins, a tombstone removes; the draft's entry
@@ -228,15 +243,17 @@ export function featureIssue(
     }
     return true;
   };
+  /** Whether the units the features off govern differ between two bodies of a kind. */
   const changes = (kind: string, from: unknown, to: unknown): boolean =>
-    !isDeepStrictEqual(roleAppUnits(kind, from), roleAppUnits(kind, to));
+    (!roleApps && !isDeepStrictEqual(roleAppUnits(kind, from), roleAppUnits(kind, to))) ||
+    (!accessRules && !isDeepStrictEqual(accessRuleUnits(kind, from), accessRuleUnits(kind, to)));
   for (const [index, op] of ops.entries()) {
     if (!themes && touchesTheme(op)) return index;
     if (touchesWorkflow(op) && !workflowAllowed(op)) return index;
     if (op.op === 'add') {
-      if (!roleApps && changes(op.object.kind, undefined, op.object.body)) return index;
+      if (changes(op.object.kind, undefined, op.object.body)) return index;
       added.set(op.object.id, op.object.kind);
-    } else if (op.op === 'update' && !roleApps) {
+    } else if (op.op === 'update') {
       const fresh = added.get(op.id);
       const was = fresh === undefined ? before.get(op.id) : { kind: fresh, body: undefined };
       if (was !== undefined && changes(was.kind, was.body, op.body)) return index;
