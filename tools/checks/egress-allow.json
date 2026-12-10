@@ -30,5 +30,9 @@
   {
     "file": "packages/server-admin/src/testing.ts",
     "reason": "calls the app in process, no network (its fetch is a local function that calls app.fetch)"
+  },
+  {
+    "file": "packages/server/src/adapters/mail-socket.ts",
+    "reason": "IMAP and SMTP of a tenant's own mailbox (TINBS04, design part 36 D6): the only file that loads imapflow and nodemailer. The mail host is typed by a tenant, so every connection is first checked by resolveSocketTarget of @erp/egress (no IP literal, no private name, the platform's own hosts and the block list refused, every resolved address public, ports 993, 465 and 587 only) and the connection is pinned to the one checked address (the clients get the address, never the name), with the host name as TLS server name and the certificate checked against it"
   }
 ]

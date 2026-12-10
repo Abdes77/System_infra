@@ -2,10 +2,15 @@
 // (`packages/<name>/src` of every package but the browser ones, `apps/*/server`, `apps/*/api`,
 // `apps/worker`) it fails on a call of the global fetch, a WebSocket or EventSource, an import of
 // a network or process module, a relative import into packages/egress/src/ and a use of the
-// egress test seam, outside packages/egress/src and the files of tools/checks/egress-allow.json.
+// egress test seams, outside packages/egress/src and the files of tools/checks/egress-allow.json.
 // In every package and app it fails on an import of @erp/egress/testing outside test code, and
 // it fails on an allow entry without a reason or whose file does not exist. Test code is what
 // stands in the test folder of a package or an app, never a file inside its source.
+// The mail clients `imapflow` and `nodemailer` (and their subpaths) are banned with the other
+// network packages, and outside test code they may be loaded by one file only,
+// packages/server/src/adapters/mail-socket.ts (design part 36 D6), even from a file of the allow
+// list or a browser package. `node:module` (createRequire) and `process.getBuiltinModule` would
+// load any of these past the import rules, so server code may use neither.
 import { existsSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { codeExtensions, finish, lineOf, read, rootFromArgs, sourceFiles } from './lib.mjs';
@@ -14,11 +19,23 @@ const root = rootFromArgs();
 const ALLOW_FILE = 'tools/checks/egress-allow.json';
 const EGRESS_SRC = 'packages/egress/src/';
 const SEAM_HOME = 'packages/server/src/adapters/egress.ts';
+// The one file that may load the mail clients (design part 36 D6).
+const MAIL_HOME = 'packages/server/src/adapters/mail-socket.ts';
+const MAIL_PACKAGES = ['imapflow', 'nodemailer'];
 // Browser packages: their fetch calls the platform's own API (design 4.1).
 const BROWSER_PACKAGES = new Set(['ui', 'i18n', 'blocks', 'blocks-staff', 'runtime', 'builder']);
-const BUILTINS = ['http', 'https', 'http2', 'net', 'tls', 'dgram', 'child_process'];
+const BUILTINS = ['http', 'https', 'http2', 'net', 'tls', 'dgram', 'child_process', 'module'];
 const BANNED_BUILTINS = new Set([...BUILTINS, ...BUILTINS.map((m) => `node:${m}`)]);
-const BANNED_PACKAGES = ['undici', 'axios', 'got', 'node-fetch', 'ky', 'superagent', 'cross-fetch'];
+const BANNED_PACKAGES = [
+  'undici',
+  'axios',
+  'got',
+  'node-fetch',
+  'ky',
+  'superagent',
+  'cross-fetch',
+  ...MAIL_PACKAGES,
+];
 const GLOBALS = '(?:globalThis|global|self|window)';
 
 const errors = [];
@@ -239,6 +256,10 @@ function bannedModule(spec) {
   return BANNED_PACKAGES.some((p) => spec === p || spec.startsWith(`${p}/`));
 }
 
+function mailModule(spec) {
+  return MAIL_PACKAGES.some((p) => spec === p || spec.startsWith(`${p}/`));
+}
+
 function reachesIntoEgress(rel, spec) {
   if (/^@erp\/egress\/src(\/|$)/.test(spec)) return true;
   if (!spec.startsWith('.')) return false;
@@ -296,8 +317,14 @@ function networkCalls(rel, text, code, bare) {
   );
   for (const m of bare.matchAll(sockets))
     at(m.index, `new ${m[1]}( (calls go through @erp/egress)`);
+  for (const m of bare.matchAll(/(?<![\w$])getBuiltinModule\s*\(/g)) {
+    at(m.index, 'getBuiltinModule( (loads a module past this check; calls go through @erp/egress)');
+  }
   for (const m of bare.matchAll(/(?<![\w$])setEgressForTests\b/g)) {
     if (rel !== SEAM_HOME) at(m.index, 'setEgressForTests outside a test folder');
+  }
+  for (const m of bare.matchAll(/(?<![\w$])setMailSocketForTests\b/g)) {
+    at(m.index, 'setMailSocketForTests outside a test folder');
   }
   for (const imp of importsOf(code)) {
     if (reachesIntoEgress(rel, imp.spec)) {
@@ -326,7 +353,18 @@ for (const rel of files) {
       }
     }
   }
-  if (test || !inServerScope(rel) || rel.startsWith(EGRESS_SRC) || allowed.has(rel)) continue;
+  const scanned = !test && inServerScope(rel) && !rel.startsWith(EGRESS_SRC) && !allowed.has(rel);
+  if (!test && !scanned && rel !== MAIL_HOME) {
+    // The mail clients outside their one file, where the network rules below do not read.
+    for (const imp of importsOf(code)) {
+      if (!imp.typeOnly && mailModule(imp.spec)) {
+        errors.push(
+          `${rel}:${lineOf(text, imp.index)}: ${imp.how} of ${imp.spec} outside ${MAIL_HOME}`,
+        );
+      }
+    }
+  }
+  if (!scanned) continue;
   checked++;
   networkCalls(rel, text, code, bare);
 }

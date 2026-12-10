@@ -77,6 +77,10 @@ catalog:
   "chevrotain": 13.2.0
   "big.js": 7.0.1
   "@types/big.js": 7.0.0
+  "imapflow": 2.12.2
+  "nodemailer": 10.6.1
+  "imapkit": 5.3.2
+  "smtp-server": 3.21.7
 
 onlyBuiltDependencies:
   - esbuild

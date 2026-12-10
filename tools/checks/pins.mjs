@@ -100,6 +100,13 @@ const allowedMajor = {
   'file-type': '22',
   // In-memory IndexedDB for the device store tests of @erp/runtime (T13AS04; Apache-2.0, development only).
   'fake-indexeddb': '6',
+  // IMAP and SMTP clients of packages/server/src/adapters/mail-socket.ts only (TINBS04, design
+  // part 36 D6; MIT and MIT-0).
+  imapflow: '2',
+  nodemailer: '10',
+  // Fake IMAP and SMTP servers of the server tests (TINBS04; MIT and MIT-0, development only).
+  imapkit: '5',
+  'smtp-server': '3',
 };
 
 const errors = [];
