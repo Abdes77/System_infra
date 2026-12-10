@@ -2,6 +2,26 @@
 
 Newest first. Each entry is what was sent to the owner's conversation.
 
+## 9 December 2026, 06:00 UTC
+
+The security repair TSEC1 is in main: no database function that runs with its owner's rights
+can be made to run a signed-in user's code any more, and a check keeps it so. Also merged
+since the last entry: T14R (exchange rates), T15T (tax package), T08A (gate for outgoing calls),
+T04 (one app per role). The owner must revoke TEMP on the hosted databases once they exist
+(HUMAN_TODO 3.1). Running: TK4 (upgrade loses no job), T01A (closing), T02B, T03, T07A, T08C,
+T09C, T13A. If paused now, main holds the launch items of T01B and T01C, the job worker, the
+formula language, one app per role, print engine, calendar, staff roles, branches and
+departments, money and tax packages, exchange rates, the outgoing-call gate and the security
+repair; sign-in and tenancy (T01A) is not yet in.
+
+## 8 December 2026, 22:15 UTC
+
+The five-hour usage limit stopped the tracks again from about 21:00 to 21:50 UTC (third stop
+today); they resume through their hourly check-ins. As the rule says, at most eight tracks now
+run at once (was nine). Merged since 16:10: T11C (service credits), T02A (job worker), T12A
+(staff roles as data), T12B (branches, departments and groups). A security repair (TSEC1) is
+running; main should not be deployed before it is merged.
+
 ## 8 December 2026, 16:10 UTC
 
 The account's weekly usage limit stopped every session from about 13:50 to 16:00 UTC; the
@@ -120,3 +140,13 @@ Five tracks are running: T00 (the checks every other track is measured with), T0
 worker), T04 (one app per role), T01C (launch items: plan extras, tax, nightly copies,
 recovery) and T07B (the formula language). Nothing is merged yet. The coordination of the
 build moved from the owner's conversation to a session of its own on Opus.
+- 2026-12-09T14:15Z country packs re-cut (fc611c1b): +T14C T14S T14U T14K T15J T15P T15U T15N T15R T17N, T17V removed, accounting P2 steps 278 -> 368
+- 2026-12-09T14:16Z TOBS merged 2a59d62 (PR 28); main merged into claude/final-build
+- 2026-12-09T14:37Z T15X paused (waits for TAB1 ab.mjs fix, owner's conversation chose b); T14C started (session_016VpDmkhiRXic2JMWoRmMWJ); TAB1 fix agent working
+- 2026-12-09T16:11Z TAB1 merged 3648cd0 (PR 30); T15X told to resume; units.test.ts flake added to TFX1
+- 2026-12-09T19:21Z T07A merged 45a6628 (PR 31)
+- 2026-12-09T21:10Z accounting paused (owner): T14E T14C T15X T15V pause after current step; freed places stay empty until T03 merges, then T07C T07D T10A T12C, then T08E T10B T10D T12D; weekly rule kept (owner's conversation)
+- 2026-12-09T21:31Z T14E paused at T14ES07, 6/14, head 65ea11ea
+- 2026-12-09T21:35Z T15V paused at T15VS08, 7/10, head a128fb88
+- 2026-12-09T22:01Z T14C paused at T14CS06, 5/10, head 7ed1fa8f
+- 2026-12-09T23:14Z TFX1 merged 4401e5d (PR 32); TFX2 created (priority 1, approved)

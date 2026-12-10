@@ -1,3 +1,20 @@
+# Track T17V is removed by the country packs re-cut (9 December 2026)
+
+Do not plan or run this track. Its work moved (`autobuild/designs/recut-country-packs.md`,
+`docs/design/part-17.md` section "Country packs re-cut (9 December 2026)", U5):
+
+- The purchase boxes 20 to 24, 30 to 32, 50, 60 to 62 and the new formula of 49 are data of the Sweden
+  pack's return definition (track T14S, `packs/se/reports.json`, requirement Q14.73), evaluated by
+  `evaluateTaxReport` of `@erp/country-packs` (T14C).
+- Purchase kinds come from the pack codes (T14S, T15K `taxCodesAt`), not from
+  `tenant.purchasing_tax_codes` (not built, T17I).
+- The report's rows carry `purchaseKind` and the purchase-side fixtures are proven in track T18V
+  (requirements Q18.81 and Q18.88, step T18VS05).
+
+The text below is the former spec, kept for reference only.
+
+---
+
 # Spec of track T17V: purchase boxes of the Swedish VAT return
 
 Part 17 of `docs/plan/BUILD_ORDER.md`, work groups M4 and M5 of `docs/plan/ROADMAP.md`: the VAT report of

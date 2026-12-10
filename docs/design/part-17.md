@@ -1603,3 +1603,64 @@ described here; if the behaviour is missing, it stops and reports.
 - `docs/plan/DATA_MODEL.md` (for whoever next edits it): the purchasing tables of section 3.
 - `autobuild/audit/code-facts-and-contracts.md`, row M4: frozen clauses are records §6.10, tenancy §1.4,
   permissions §6.1 and §6.2 (section 6), not "None beyond L2".
+
+## Country packs re-cut (9 December 2026)
+
+Owner decisions of 9 December 2026, afternoon, and its correction (`docs/DECISIONS.md`;
+`docs/REQUIREMENTS.md` section 7): accounting adapts to the country through country packs
+(`docs/design/part-14.md`, "Country packs re-cut", P1 to P12); tax codes, their rates and purchase kinds
+come only from the pack; no tenant-entered rate or kind; US vendors may be flagged for Form 1099-NEC with
+yearly totals. The full track table is in `autobuild/designs/recut-country-packs.md`.
+
+| Track | Change | Steps |
+| --- | --- | ---: |
+| T17P | no `starter.ts`; purchase codes are Sweden-pack data (U5) | 9 |
+| T17O | unchanged | 22 |
+| T17I | no `1713_purchasing_tax_codes.sql`, no `setKind`, no `installStarter`; `purchaseCodesAt` over pack codes; `requirePack`; US regime without purchase VAT (U5, U6) | 24 |
+| T17L | tax accounts by pack and code (T18A); a US invoice books no input VAT (U6) | 9 |
+| T17V | **removed**: the purchase boxes are Sweden-pack data (T14S), the report reads kinds from pack codes and the purchase fixtures are proven in T18V (U5) | 6 → 0 |
+| T17N (new) | 1099 vendors and yearly 1099-NEC totals (U1 to U4); needs T17I, T14U; priority 2 | 8 |
+| T17S, T17W, T17E | unchanged (priority 5) | 11, 6, 7 |
+
+**U1. The 1099 flag is a supplier field.** Suppliers are companies with a flag (D3), so `company.json`
+gains `form_1099` (boolean), `form_1099_box` (choice `nec`) and `us_tin` (text, at most 11 characters,
+check `^(\d{2}-?\d{7}|\d{3}-?\d{2}-?\d{4})$`). The TIN is a field of the record, readable and writable
+only by `admin` and `finance` through the template's field rule, so the record store removes it for
+everyone else and no copy exists. Rejected: a separate tenant table for TINs (a copy of record data,
+and a second rule to keep in step).
+
+**U2. Yearly totals.** `purchasing.form1099.totals({ legalEntityId, year })` (feature
+`purchasing.form1099`, member, read) in `packages/server/src/purchasing/form1099.ts`: through the
+caller's store, the entity's supplier payments (`tenant.purchasing_payments` of T17I) whose `paid_on` is
+in the calendar year, to suppliers with `form_1099` true, leaving out voided payments and methods in the
+report's `excludeMethods` (`card`: reported by the card processor on Form 1099-K), refunds subtracting;
+per supplier `total`, `payments`, `tin` (full when the caller reads `us_tin`, else `***` and the last four
+characters, `null` when empty), `tinMissing`, `reportable` (`total >= form1099Threshold(pack, year)`).
+Answers `not_in_pack` for an entity whose pack has no `vendor_1099` report (the Swedish one). Amounts are
+the payments' base-currency amounts (USD for a US entity).
+
+**U3. Isolation and permissions.** No new table. K1: the procedure in the isolation inputs; K2: the TIN
+in full only for roles that read `us_tin` (Fable review: a sensitive field).
+
+**U4. Thresholds and the human check.** The threshold is pack data (T14U): 60,000 minor units up to
+2025 and 200,000 from 2026, as the builder of T14U confirms in the IRS instructions for Form 1099-NEC
+when reachable; otherwise the `docs/HUMAN_TODO.md` line of part 14 P8. Filing, printing, 1099-MISC,
+1099-K and W-9 collection are out of scope.
+
+**U5. Purchase tax data moves to the pack.** D16 keeps its rules; only where the kind lives changes: the
+fourteen Swedish purchase codes, with names, rates and `purchaseKind`, are data of the Sweden pack
+(T14S), and `tenant.purchasing_tax_codes` is not built. `determinePurchaseTax` and `calculatePurchase`
+(T17P) receive `PurchaseCode` values built by `purchaseCodesAt(db, legalEntityId, day)` (T17I) from
+`taxCodesAt` (T15K). D24's boxes are the Sweden pack's return definition, evaluated by
+`evaluateTaxReport` (`@erp/country-packs`); T18V passes each figure's `purchaseKind` and proves the
+purchase boxes (T18VS05). The migration number `1713` stays unused. `PURCHASE_KINDS` of
+`@erp/purchasing` must equal the vocabulary of `@erp/country-packs` (a test in T17I).
+
+**U6. US purchases.** For an entity whose pack regime is `us_sales_tax`, a purchase line needs no tax
+code, a stated supplier sales tax is added to the line's cost (no recoverable tax), no purchase tax row
+is written, and T17L's rule books no input-VAT line. Use tax self-assessment is out of scope (listed
+for later in `autobuild/designs/recut-country-packs.md`).
+
+**Corrections.** `autobuild/tracks.json` (chain session): remove T17V; add T17N (part 17, priority 2,
+needs T17I and T14U). Section 10: `tenant.purchasing_tax_codes` is not an interface any more; purchase
+kinds are read with `purchaseCodesAt`.
