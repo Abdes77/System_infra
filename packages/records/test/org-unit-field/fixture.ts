@@ -1,6 +1,9 @@
 // What the tests of the field type `orgUnit` share (step T12CS03): the sample schema with three
 // `orgUnit` fields on each type, and org units and memberships written with SQL as the table
-// owner would (`@erp/records` must not import `@erp/permissions`, which owns these tables).
+// owner would (`@erp/records` must not import `@erp/permissions`, which owns these tables). On
+// table storage the field `unit` is kept in the typed column `c_uuid` (the sample's `reference`
+// field gives it up), the two others in the JSON column, so both ways a table type stores a
+// value are covered.
 import type { TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { FieldDef, RecordTypeDef, SchemaView } from '../../src/index.ts';
@@ -17,17 +20,24 @@ export const ADDED = {
   table: { unit: newId(), home: newId(), home2: newId() },
 };
 
+/** The typed column of `unit` on table storage: the one `uuid` column of the sample table. */
+export const UNIT_COLUMN = 'c_uuid';
+
 /** The sample schema, without `indexed` flags, plus the three `orgUnit` fields on each type. */
 export function unitSchema(): SchemaView {
   return {
     types: sampleSchema().types.map((t) => {
       const ids = ADDED[t.storage];
+      const typed = t.storage === 'table' ? { column: UNIT_COLUMN } : {};
       const extra: FieldDef[] = [
-        { id: ids.unit, key: 'unit', type: 'orgUnit', indexed: true },
+        { id: ids.unit, key: 'unit', type: 'orgUnit', indexed: true, ...typed },
         { id: ids.home, key: 'home', type: 'orgUnit', orgUnitDefault: 'creator' },
         { id: ids.home2, key: 'home2', type: 'orgUnit', orgUnitDefault: 'creator' },
       ];
-      const plain = t.fields.map(({ indexed: _indexed, ...f }) => f);
+      // The column moves to `unit`: the field that had it keeps its values in the JSON column.
+      const plain = t.fields.map(({ indexed: _indexed, column, ...f }) =>
+        column === undefined || column === UNIT_COLUMN ? f : { ...f, column },
+      );
       return { ...t, fields: [...plain, ...extra] };
     }),
   };

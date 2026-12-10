@@ -34,6 +34,7 @@ import {
   primaryUnit,
   STORAGES,
   typeIn,
+  UNIT_COLUMN,
   unitIn,
   unitSchema,
 } from './fixture.ts';
@@ -226,6 +227,56 @@ describe.each(STORAGES)('orgUnit values and the default on %s storage', (storage
         values: { [UNIT]: null },
       });
       expect(row.values[UNIT]).toBeUndefined();
+    });
+
+    it('checks a changed value of a merged update too, against the stored row', async () => {
+      const first = await unitIn(tenant);
+      const v1 = await stores.plain.create(type.id, { values: { [TEXT]: 'merge', [UNIT]: first } });
+      // Another save moves the record to unit A; then the first unit is archived.
+      const v2 = await stores.plain.update(type.id, v1.id, {
+        expectedVersion: v1.version,
+        values: { [UNIT]: units.a },
+      });
+      await archive(tenant, first);
+      // A save based on version 1 that sends the unit it once read: for the stored row that is a
+      // change to an archived unit, so it is refused, not merged and not a conflict.
+      const back = await errorOf(() =>
+        stores.plain.update(type.id, v1.id, {
+          expectedVersion: v1.version,
+          values: { [UNIT]: first },
+        }),
+      );
+      expect(refusedWith(back, [[UNIT, 'archived_org_unit']]), String(back)).toBe(true);
+      // Unknown and another tenant's unit are refused the same way on the merge path.
+      for (const next of [newId(), units.o]) {
+        const e = await errorOf(() =>
+          stores.plain.update(type.id, v1.id, {
+            expectedVersion: v1.version,
+            values: { [HOME]: next },
+          }),
+        );
+        expect(refusedWith(e, [[HOME, 'unknown_org_unit']]), String(e)).toBe(true);
+      }
+      expect((await stores.plain.get(type.id, v1.id))?.version).toBe(v2.version);
+      // A live unit in a field no save touched since version 1 is merged.
+      const merged = await stores.plain.update(type.id, v1.id, {
+        expectedVersion: v1.version,
+        values: { [HOME]: units.b },
+      });
+      expect(merged.version).toBe(v2.version + 1);
+      expect(merged.values[HOME]).toBe(units.b);
+      expect(merged.values[UNIT]).toBe(units.a);
+    });
+
+    it.runIf(storage === 'table')('keeps the value in its typed uuid column', async () => {
+      const row = await stores.plain.create(type.id, { values: { [UNIT]: units.a } });
+      const [stored] = await asOwner<{ unit: string | null; in_json: boolean }>(
+        tenant,
+        `select ${UNIT_COLUMN}::text as unit, extra ? $2::text as in_json
+           from tenant.${type.table} where id = $1::uuid`,
+        [row.id, UNIT],
+      );
+      expect(stored).toEqual({ unit: units.a, in_json: false });
     });
 
     it('refuses before a stale version is reported (ValidationError before ConflictError)', async () => {
