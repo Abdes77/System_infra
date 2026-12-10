@@ -9,6 +9,11 @@
 // names A's record and version (and one of A naming B's) starts nothing anywhere, and B's tables
 // are not changed by A's jobs.
 //
+// Case 5 (T08ES11): B's owner, on B's host, calls every procedure of design 4.5 (`workflows.*`,
+// `approvals.*`, `workflowHooks.*`) with A's ids: A's workflow, run, record, approval and hook.
+// Each answers nothing of A (a refusal names only what was sent), the lists and the usage are
+// B's own, and nothing of A changes.
+//
 // Case 6 (T08ES19): an approval of A cannot be decided by a member of A who is not an assignee,
 // nor by a member of B with the same user id in both tenants. The world's approval of A has A's
 // owner as its assignee; here the member of both tenants (`w.dual`, one user id in A and B)
@@ -238,6 +243,112 @@ describe('K1 case 4: a record trigger of A never starts for a record event of B'
     // No run, step run, definition or usage row was written in either tenant.
     expect(changed(beforeA, await workflowRows(a))).toEqual([]);
     expect(changed(beforeB, await workflowRows(b))).toEqual([]);
+  }, 60_000);
+});
+
+describe('K1 case 5: B reads A’s runs, step runs, approvals, hooks or usage through every procedure of 4.5 and gets nothing', () => {
+  it('K1 case 5: B reads A’s runs, step runs, approvals, hooks or usage through every procedure of 4.5 and gets nothing', async () => {
+    const { a, b } = w;
+    await refresh(a);
+    await refresh(b);
+    const onB = { host: b.ids.host, cookie: b.owner.cookie };
+    const beforeA = await fingerprint(a);
+    /** B's owner calls `path` with `input`; the answer holds nothing of A but what was sent. */
+    const fromB = async (path: string, input: unknown, status: number) => {
+      const res = await callAs(app, onB, path, input);
+      expect(res.status, `${path} ${JSON.stringify(input)}: ${JSON.stringify(res.data)}`).toBe(
+        status,
+      );
+      expect(leaksOf(res.data, a, sentIds(input)), path).toEqual([]);
+      return res.data;
+    };
+    const aRun = { runId: a.ids.runId };
+
+    // workflows.*: A's workflow, run and record name nothing in B's tenant.
+    const listed = (await fromB('workflows.list', undefined, 200)) as {
+      items: { id: string }[];
+      usage: { month: Record<string, number>; today: { emails: number } };
+    };
+    expect(listed.items.map((i) => i.id)).toContain(b.ids.workflowId);
+    expect(listed.items.map((i) => i.id)).not.toContain(a.ids.workflowId);
+    // The usage is B's own: the sums of B's rows of the month.
+    const [sums] = await asTableOwner(
+      b.ids.tenantId,
+      `select coalesce(sum(runs), 0)::int as runs, coalesce(sum(calls), 0)::int as calls,
+              coalesce(sum(skipped_limit), 0)::int as "skippedLimit",
+              coalesce(sum(skipped_chain), 0)::int as "skippedChain"
+         from tenant.workflow_usage
+        where tenant_id = $1::uuid
+          and day >= date_trunc('month', (now() at time zone 'utc'))::date`,
+      [b.ids.tenantId],
+    );
+    expect(listed.usage.month).toEqual(sums);
+    const byWorkflow = (await fromB('workflows.runs', { workflowId: a.ids.workflowId }, 200)) as {
+      items: unknown[];
+    };
+    expect(byWorkflow.items).toEqual([]);
+    const all = (await fromB('workflows.runs', { limit: 50 }, 200)) as {
+      items: { id: string }[];
+    };
+    expect(all.items.map((r) => r.id)).not.toContain(a.ids.runId);
+    expect(all.items.map((r) => r.id)).toContain(b.ids.runId);
+    await fromB('workflows.runGet', aRun, 404);
+    await fromB('workflows.cancel', aRun, 404);
+    expect(await fromB('workflows.cancel', { workflowId: a.ids.workflowId }, 200)).toEqual({
+      cancelled: 0,
+    });
+    await fromB('workflows.retry', aRun, 404);
+    const click = (workflowId: string, recordId: string) => ({
+      workflowId,
+      recordId,
+      commandId: newId(),
+    });
+    await fromB('workflows.start', click(a.ids.workflowId, a.ids.recordId), 404);
+    await fromB('workflows.start', click(a.ids.workflowId, b.ids.recordId), 404);
+    // B's own button workflow on A's record (the type id is the same in both): B reads no such record.
+    await fromB('workflows.start', click(b.ids.workflowId, a.ids.recordId), 403);
+    const step = newId();
+    await fromB(
+      'workflows.check',
+      {
+        id: a.ids.workflowId,
+        body: {
+          name: { en: 'K1 case 5' },
+          enabled: false,
+          trigger: {
+            kind: 'record',
+            typeId: a.ids.typeId,
+            on: ['updated'],
+            fields: [a.ids.fieldId],
+          },
+          runAs: { kind: 'role', roleId: a.ids.roleId },
+          start: step,
+          steps: [{ id: step, type: 'condition', when: { formula: '1 = 1' } }],
+        },
+      },
+      200,
+    );
+
+    // approvals.*: A's approval is no approval of B's owner.
+    for (const filter of ['open', 'decided'] as const) {
+      const page = await fromB('approvals.list', { filter }, 200);
+      expect(JSON.stringify(page)).not.toContain(a.ids.approvalId);
+    }
+    await fromB('approvals.get', { id: a.ids.approvalId }, 404);
+    for (const decision of ['approve', 'reject'] as const) {
+      await fromB('approvals.decide', { id: a.ids.approvalId, decision, commandId: newId() }, 404);
+    }
+
+    // workflowHooks.*: A's workflow lists no endpoint in B; A's hook is not B's.
+    expect(await fromB('workflowHooks.list', { workflowId: a.ids.workflowId }, 200)).toEqual({
+      items: [],
+    });
+    await fromB('workflowHooks.create', { id: newId(), workflowId: a.ids.workflowId }, 404);
+    await fromB('workflowHooks.rotate', { id: a.ids.hookId }, 404);
+    await fromB('workflowHooks.remove', { id: a.ids.hookId }, 404);
+
+    // Nothing of A changed: its runs, step runs, approvals, hooks and usage are as they were.
+    expect(changed(beforeA, await fingerprint(a))).toEqual([]);
   }, 60_000);
 });
 

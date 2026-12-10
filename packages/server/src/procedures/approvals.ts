@@ -49,15 +49,18 @@ function headerLocale(headers: Headers): string | undefined {
 }
 
 /** The caller's language: their notification language, the request's, else English. */
-async function localeOf(t: TenantContext): Promise<string> {
+export async function localeOf(t: TenantContext): Promise<string> {
   const settings = await t.db.read((tx) => readUserSettings(tx, t.user.id));
   return settings.locale ?? headerLocale(t.headers) ?? 'en';
 }
 
-/** What the caller's store gives for the records of `items`: `typeId/recordId` to its label. */
-async function readableRecords(
+/**
+ * What the caller's store gives for the records of `items`: `typeId/recordId` to its label (also
+ * the runs of `workflows.*`).
+ */
+export async function readableRecords(
   store: RecordStore,
-  items: readonly ApprovalSummary[],
+  items: readonly Pick<ApprovalSummary, 'typeId' | 'recordId'>[],
 ): Promise<Map<string, string>> {
   const byType = new Map<string, Set<string>>();
   for (const item of items) {
@@ -88,7 +91,10 @@ async function readableRecords(
 }
 
 /** The names of `userIds` that are members of the tenant now (the people lookup). */
-async function namesOf(tenantId: string, userIds: readonly string[]): Promise<Map<string, string>> {
+export async function namesOf(
+  tenantId: string,
+  userIds: readonly string[],
+): Promise<Map<string, string>> {
   const ids = [...new Set(userIds)];
   const names = new Map<string, string>();
   for (let i = 0; i < ids.length; i += PEOPLE_STEP) {
@@ -114,7 +120,7 @@ async function runPeople(db: TenantDb, runIds: readonly string[]): Promise<Map<s
 }
 
 /** The names of the published workflows: workflow id to its name in `lang`. */
-async function workflowNames(tenantId: string, lang: string): Promise<Map<string, string>> {
+export async function workflowNames(tenantId: string, lang: string): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   const published = await publishedConfig(tenantId);
   for (const o of published?.effective.objects ?? []) {
