@@ -4,7 +4,16 @@
   "started_at": "2026-12-10T07:01:24Z",
   "runner": "016VpDmkkZavTJDPtKhn171v",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T07CS06",
+    "phase": "review",
+    "attempt": 1,
+    "base": "1b8937089bf9af1d681bd2efce243f9a1c0f1e4f",
+    "issued": false,
+    "issued_at": "2026-12-10T14:52:11Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T07CS01": {
       "status": "done",
@@ -67,7 +76,7 @@
     },
     "T07CS06": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "T07CS07": {
       "status": "todo",

@@ -54,7 +54,7 @@ export function getActivityKind(key: string): ActivityKind | undefined {
 
 const isUuid = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);
 
-/** Throws unless `data` is a flat object of ids, finite numbers, booleans and short id arrays. */
+/** Throws unless `data` is a flat object of ids, counts, booleans and short id arrays. */
 function checkData(data: Json): void {
   const proto = data !== null && typeof data === 'object' ? Object.getPrototypeOf(data) : undefined;
   if (data === null || typeof data !== 'object' || Array.isArray(data)) {
@@ -69,6 +69,10 @@ function checkData(data: Json): void {
     }
     if (typeof value === 'number') {
       if (!Number.isFinite(value)) throw new Error(`logActivity: data.${name} is not finite`);
+      // A number is a count (Q7.43): a fraction or a negative number could only be a value.
+      if (!Number.isSafeInteger(value) || value < 0) {
+        throw new Error(`logActivity: data.${name} must be a count`);
+      }
     } else if (typeof value === 'boolean') {
       // allowed
     } else if (typeof value === 'string') {
@@ -89,7 +93,8 @@ function checkData(data: Json): void {
 /**
  * Inserts one row of `tenant.activity` for the tenant of `tx`. Call it inside the caller's own
  * `commitChange` (it opens no transaction). Throws for an undefined kind, ids that are not UUIDs
- * and data that is not identifiers, numbers and booleans, or is over 2,000 bytes.
+ * and data that is not identifiers, counts (whole numbers from 0) and booleans, or is over
+ * 2,000 bytes.
  */
 export async function logActivity(
   tx: TenantWriteTx,

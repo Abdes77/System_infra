@@ -10,6 +10,7 @@
 // tells nobody who may not read the record (a member of B, a removed member of A, a member whose
 // role reads nothing or whose read condition leaves the record out), while a member who reads it
 // is told (case 4); the job run in A with B's comment id reads and writes nothing (case 6).
+// T07CS06 completes case 5: a deleted comment without a reply is not listed at all.
 import './faults.ts';
 import { applyDraftOps, getDraft, listVersions, publish } from '@erp/config/server';
 import { newId } from '@erp/db/id';
@@ -406,6 +407,22 @@ describe('comments across tenants and users', () => {
       const res = await callAs(app, asA(), path, input);
       expect(res.status, `${path}: ${JSON.stringify(res.data)}`).toBe(404);
     }
+    // T07CS06: a deleted comment without a reply is not listed at all, and its row keeps no body.
+    const lone = await post(asReader(), {
+      recordId: w.a.ids.recordId,
+      body: `${secret} alone`,
+    });
+    const loneRemoved = await callAs(app, asReader(), 'comments.remove', { id: lone.id });
+    expect(loneRemoved.status, JSON.stringify(loneRemoved.data)).toBe(200);
+    const after = await callAs(app, asA(), 'comments.list', {
+      typeId: w.a.ids.sharedTypeId,
+      recordId: w.a.ids.recordId,
+      limit: 50,
+    });
+    expect(after.status, JSON.stringify(after.data)).toBe(200);
+    expect(entriesOf(after).map((e) => e.id)).not.toContain(lone.id);
+    expect(JSON.stringify(after.data)).not.toContain(secret);
+    expect(await commentOf(w.a.ids.tenantId, lone.id)).toMatchObject({ deleted: true, body: '' });
     await expectBUnchanged();
   });
 
