@@ -975,7 +975,7 @@ step count eight values; the ninth is `EINVOICE_FORMATS`, added in T15XS10.)
   `peppol-bis-3`; any other format id is refused. Elements follow the UBL 2.1 schema order. A credit
   note has no `cbc:DueDate`: its BT-9 is `PaymentMeans/PaymentDueDate`; BG-3 is written only for a
   `preceding.number` that is not blank; with a `taxCurrency` a second `TaxTotal` (BT-111) holds only
-  `TaxAmount`. Exemption code and text are written on non-`S` rows; `Percent` is not written for
+  `TaxAmount`. Exemption code and text are written as given, on any row; `Percent` is not written for
   `O`. Not written, for want of a record source: `PartyName` (BT-28), `PartyIdentification` (BT-29,
   BT-46), the payment account name (BT-85) and the `name` attribute of `PaymentMeansCode`.
 - `rules.ts`: `checkInvoice(doc)` gives `RuleIssue[]` (`rule`, `path`, `message`, `severity` `error`
@@ -992,7 +992,7 @@ step count eight values; the ninth is `EINVOICE_FORMATS`, added in T15XS10.)
   official Schematron, which needs an XSLT 2 processor (design section 8).
 - `participant.ts`: `parseParticipantId(text)` reads `[iso6523-actorid-upis::]<scheme>:<id>` into
   `{ scheme, id }` or `null` (the scheme is on `EAS_CODES`, the Peppol EAS list read on 9 December
-  2026 plus `9955`; check digits for `0007`, `0088`, `0192`, `0184`, `0208`, `9955`) and
+  2026 plus `9955`; check digits for `0007`, `0088`, `0192`, `0208` and `9955`; `0184` is eight digits, `DK` optional) and
   `participantOf(country, registrationNumber, vatNumber)` gives the usual id for `SE` (`0007`), `NO`
   (`0192`), `DK` (`0184`) and `BE` (`0208`), reading the registration number first and then the VAT
   number; else `null`. `EAS_CODES` is exported from `participant.ts` only.
