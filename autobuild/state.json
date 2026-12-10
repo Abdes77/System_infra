@@ -4,20 +4,15 @@
   "started_at": "2026-12-09T23:51:23Z",
   "runner": "016VpDmpDPTrdiuhBGoYeFcM",
   "lean": true,
-  "current": {
-    "id": "TFX2S01",
-    "phase": "review",
-    "attempt": 1,
-    "base": "7044e3f8876a816ddac93f0c5e3fa90708642c9a",
-    "issued": false,
-    "issued_at": "2026-12-09T23:51:30Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TFX2S01": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-10T03:27:31Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TFX2S02": {
       "status": "todo",
