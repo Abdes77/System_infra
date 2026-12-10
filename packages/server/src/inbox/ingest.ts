@@ -322,21 +322,24 @@ async function assignIds(
         );
         if (staged?.state !== 'staged') throw new NotStaged();
 
-        // Assigned by an earlier run: its thread row exists.
+        // Assigned by an earlier run: its thread row exists. The lead is that of the message's
+        // own identity (the one the earlier run resolved), not of the thread's: an email thread
+        // that another sender started is not this sender's lead.
         const [thread] = await tx.query<{ identity_id: string }>(
           `select identity_id from tenant.inbox_threads
             where tenant_id = $1::uuid and conversation_id = $2::uuid`,
           [tx.tenantId, staged.conversation_id],
         );
         if (thread) {
-          const [identity] = await tx.query<{ lead_id: string | null }>(
-            `select lead_id from tenant.inbox_identities where tenant_id = $1::uuid and id = $2::uuid`,
-            [tx.tenantId, thread.identity_id],
+          const [identity] = await tx.query<{ id: string; lead_id: string | null }>(
+            `select id, lead_id from tenant.inbox_identities
+              where tenant_id = $1::uuid and channel_id = $2::uuid and external_id = $3`,
+            [tx.tenantId, channel.id, externalId],
           );
           if (identity?.lead_id) {
             return {
               blocked: false,
-              identityId: thread.identity_id,
+              identityId: identity.id,
               leadId: identity.lead_id,
               conversationId: staged.conversation_id,
               conversationCommandId: staged.conversation_command_id,

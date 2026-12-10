@@ -29,3 +29,4 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | TINB | TINBS01 | independent review of the inbox tables and platform_api.inbox_route_* (tenant isolation) done on Opus at high; Fable second look owed | autobuild/archive/TINB/FABLE_OWED.md |
 | TINB | TINBS02 | independent review of permissions.md §6.1 (inbox/records.ts as system importer) and the binding, done on Opus at high; Fable second look owed | autobuild/archive/TINB/FABLE_OWED.md |
 | TINB | TINBS04 | independent review of resolveSocketTarget and mail-socket.ts (outgoing-call gate) done on Opus at high; Fable second look owed | autobuild/archive/TINB/FABLE_OWED.md |
+| TINB | TINBS07 | independent review of the ingest and lead resolution (system store writes, isolation) done on Opus at high; Fable second look owed | autobuild/archive/TINB/FABLE_OWED.md |

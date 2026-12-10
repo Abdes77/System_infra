@@ -247,6 +247,34 @@ describe('inbox.ingest', () => {
     }, 60_000);
   }
 
+  it("a retry of a message in an email thread another sender started keeps the message's own lead", async () => {
+    const t = await fresh();
+    const email = await addChannel(t, 'email');
+    await stage(t, email, emailMessage({ from: 'first@example.test', thread: 'shared' }));
+    expect(await run(t)).toEqual(['done']);
+    const [firstLead] = await recordsOf(t, 'lead');
+    const second = await stage(
+      t,
+      email,
+      emailMessage({ from: 'second@example.test', name: 'Second', thread: 'shared' }),
+    );
+    let cuts = 0;
+    ingestHooks.afterStep = (at, id) => {
+      if (at === 2 && id === second && cuts++ === 0) throw new Error('cut off');
+    };
+    expect(await run(t)).toEqual(['failed', 'done']);
+
+    // As a run that was never cut off: the message joins the thread's conversation, and the
+    // second sender's own lead is made and counts the message.
+    expect(await recordsOf(t, 'inbox_conversation')).toHaveLength(1);
+    const leads = await recordsOf(t, 'lead');
+    expect(leads).toHaveLength(2);
+    const secondLead = leads.find((l) => l.id !== firstLead?.id);
+    expect(fieldValue(t, 'lead', secondLead, 'email')).toBe('second@example.test');
+    expect((await leadState(t, secondLead?.id))?.unread_count).toBe(1);
+    expect((await leadState(t, firstLead?.id))?.unread_count).toBe(1);
+  }, 60_000);
+
   it('two events of one new person on two channels, run in parallel, give one lead and, on one channel, one conversation', async () => {
     for (let round = 0; round < 3; round++) {
       const t = await fresh();
