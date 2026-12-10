@@ -2241,7 +2241,7 @@
       "state": "running",
       "priority": 2,
       "branch": "claude/final-build-trst1",
-      "session": null,
+      "session": "session_016VpDmoqKQv6avCtepH7wfF",
       "pr": null
     },
     {
