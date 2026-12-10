@@ -43,3 +43,7 @@ record that with the command used, and leave it.
 2. `TFX2S02` (opus, medium): search `beforeAll`, F-14 logo only.
 3. `TFX2S03` (opus, medium): formula corpus in the browser run.
 4. `TFX2S04` (sonnet, medium): acceptance and the documents.
+
+## Added 10 December 2026 (owner's conversation)
+
+- **QFX2.4 The acceptance readiness check for K3 works again.** The check that waits for the ready record index before measuring K3 is broken by `su` quoting, so tracks record K3 as "not measured" (seen by T08C and earlier). Fix the quoting, add a test, and show K3 measured in the acceptance step. No check is loosened.
