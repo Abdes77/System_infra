@@ -46,3 +46,17 @@ export const peopleNamesKey = (tenantId: string, ids: readonly string[]) =>
 /** The name of one user id as `people.list` gave it, or null when they are not a member. */
 export const personKey = (tenantId: string, id: string) =>
   [...peopleKey(tenantId), 'person', id] as const;
+
+// A record's timeline (`comments.list`): `['timeline', tenantId, typeId, recordId, limit]`. Not
+// under `records`, so the device copy never stores it.
+export const timelinePrefix = (tenantId: string) => ['timeline', tenantId] as const;
+
+export const timelineRecordKey = (tenantId: string, typeId: string, recordId: string | null) =>
+  [...timelinePrefix(tenantId), typeId, recordId] as const;
+
+export const timelineKey = (
+  tenantId: string,
+  typeId: string,
+  recordId: string | null,
+  limit: number,
+) => [...timelineRecordKey(tenantId, typeId, recordId), limit] as const;

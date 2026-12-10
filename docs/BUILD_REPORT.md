@@ -2212,3 +2212,42 @@ Verdict (`autobuild/archive/TK3/reports/closing-k3.md`):
 | `node tools/checks/frozen.mjs --reviewed` | exit 0, 52 frozen files |
 | `node tools/checks/e2e-gate.mjs --reviewed` | exit 0 |
 | `pnpm test:legacy` | exit 0, 3719 of 3719, after the stand-in fix of TK3's plan check (`docs/DECISIONS.md`) |
+
+## Final build, track T07C
+
+Track T07C added comments on records and the timeline behind the feature key `records.comments`, which is off and in no plan: two tenant tables (migrations `0720` and `0721`), the comment store with mentions and one level of replies, timeline entries (`defineActivityKind`, `logActivity`), the procedures `comments.list`, `create`, `edit` and `remove`, the job `comments.notify` with three notification kinds (`comment.mention`, `comment.reply`, `comment.on_owned`), `useTimeline` and the merge function `mergeTimeline`, and the permission and isolation proofs. Under owner rule 16 (no new UI until the owner's mockups) the block `timeline`, its composer and their browser suites are not built; they are listed in `autobuild/UI_DEFERRED.md`, and comments are reachable over the API only. The architecture is in `docs/ARCHITECTURE.md` section 25.
+
+Requirements of `autobuild/specs/T07C/SPEC.md`:
+
+| Requirement | Step | Result |
+| --- | --- | --- |
+| Q7.41 | T07CS01 | met |
+| Q7.42 | T07CS02b | met |
+| Q7.43 | T07CS02a | met (T07CS06 tightened `data` to whole numbers) |
+| Q7.44 | T07CS03 | met |
+| Q7.45 | T07CS02b | met |
+| Q7.46 | T07CS04 | met |
+| Q7.47 | T07CS05 | met |
+| Q7.48 | T07CS05 | met for the merge rule; the block is deferred (owner rule 16) |
+| Q7.49 | none | deferred (owner rule 16, no new UI), see autobuild/UI_DEFERRED.md |
+| Q7.50 | none | deferred (owner rule 16, no new UI), see autobuild/UI_DEFERRED.md |
+| Q7.51 | T07CS06 | met |
+
+Measures (readings of `autobuild/reports/T07CS07.md`, taken on a shared machine; the plan commit is `219c9af01e13874f7d0fcf4a29813e5528be588d`):
+
+| Measure | Target | Before (plan commit) | After (track) | Verdict |
+| --- | --- | --- | --- | --- |
+| K1 tenant isolation | 0 leaks over >= 40 cases | not recorded | 0 leaks, 1135 cases; tables 41 of 41, procedures 92 of 92, jobs 16 of 16 | pass |
+| K2 permission matrix | 100 % of >= 500 cases | not recorded | 100 %, 8258 of 8258 | pass |
+| K3 list and total speed | list p95 <= 300 ms, grouped total <= 1000 ms | list p95 37.1 ms, grouped 951.6 ms | list p95 46.2 ms, grouped 956.4 ms | not worse against the targets |
+| K4 migration under load | 0 failed of >= 5000; 0 jobs lost | not applicable | 0 failed of 5110 requests, 1534 events, 0 jobs lost, 0 run twice, `0720` and `0721` applied | pass (first run) |
+| K5 signup and provisioning | signup <= 60 s, provisioning <= 5 s | signup 3.8 s, provisioning 0.69 s | signup 5.01 s, provisioning 0.82 s | within targets, slightly slower (shared machine) |
+| K6 navigation and shell size | navigation p95 <= 150 ms, shell <= 350 kB gzip | 45.4 ms, 294.82 kB | 50 ms, 296.12 kB (+1.30 kB, limit 2 kB) | not worse |
+| K7 template fixtures | 100 % of fixtures | 68 of 68 | 68 of 68 | not worse |
+| KC1 `comments.list` | p95 <= 50 ms over 5,000 comments | not applicable | p95 39.1 ms | met |
+
+Other readings: `pnpm test:e2e` 184 passed, 0 failed, 0 flaky; `pnpm test:a11y` 29 passed; no frozen file changed (`frozen ok: 52 frozen files match the manifest`).
+
+Not met or not verified: the block `timeline`, the composer and the browser proof (Q7.48 block part, Q7.49, Q7.50) are deferred by owner rule 16; the block also needs T03's deferred `useRecordHistory`. Fable reviews wait for the owner (`docs/DECISIONS.md`, T07C plan lines). No real notification delivery to a person was seen in a browser, because no inbox screen exists.
+
+Merge of `main` (10 December 2026, tracks T02B and TFX2): the shared documents keep both sides; `autobuild/kpi.json` and `docs/acceptance/suites.json` kept `main`'s readings and were measured again. Nothing of the track's code needed a repair: comments and the job `comments.notify` reach records only through the record store, so the split record tables of T02B needed no change. After the merge: `pnpm verify` passed (701 test files, 25,743 tests), `pnpm test:e2e` 184 passed, 0 failed, 0 flaky in 2,023 s (limit 2,100 s), `frozen.mjs --reviewed` and `e2e-gate.mjs --reviewed` ok, no record line needed. Readings: K1 0 leaks over 1,166 cases (tables 46 of 46, procedures 92 of 92, jobs 18 of 18); K2 100 %, 8,258 of 8,258; K3 list p95 39.1 ms, grouped total 595.7 ms (split layout, index ready); K4 0 failed of 5,112 requests, 1,534 events, 0 lost, 0 run twice; K5 signup 3.9 s, provisioning 0.76 s; K6 navigation p95 52.2 and 58.1 ms (two runs; `main`'s own readings range 48 to 59 ms), shell 296.14 kB gzip (`main` 294.82 kB, +1.32 kB of the track's runtime timeline); K7 68 of 68; KC1 p95 37.0 ms over 5,000 comments.
