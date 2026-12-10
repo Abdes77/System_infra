@@ -8,7 +8,7 @@
 // Nothing here logs: a key, a message body or an address never reaches the console, and an
 // error carries the provider's status only.
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
-import { link, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { link, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 export interface EmailAttachment {
@@ -487,7 +487,12 @@ export function fakeEmailProvider(options: FakeProviderOptions = {}): EmailProvi
         attachments: (m.attachments ?? []).map((a) => a.filename),
         tags: { ...m.tags },
       };
-      await writeFile(join(dir, `${Date.now()}-${id}.json`), JSON.stringify(stored), 'utf8');
+      // Written whole under a name no reader lists (it does not end in `.json`), then renamed
+      // into place: a reader listing the shared inbox meanwhile never opens half a message.
+      const name = `${Date.now()}-${id}.json`;
+      const temporary = join(dir, `.${name}.tmp`);
+      await writeFile(temporary, JSON.stringify(stored), 'utf8');
+      await rename(temporary, join(dir, name));
       return { providerId: id };
     },
 
