@@ -264,3 +264,11 @@ fails unless this table has a row for that KPI.
 | 2026-12-09 | T02BS10 | K4 | 0 failed of 8346; old session worked; jobs 2503 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
 | 2026-12-09 | T02BS10 | KS1 | 0 failed of 14347, 9522 after the last flip; 3 of 3 tenants split, 0 repaired; 0 of 1477 records differ; longest lock 16 ms | target met; pnpm rehearse:split |
 | 2026-12-09 | T02BS10 | K4 | 0 failed of 7202; old session worked; jobs 2161 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | T02BS18 | KS2 | split of 2000000 records in 31.9 min; longest lock 6 ms | target missed; 1001 tenants moved |
+| 2026-12-09 | T02BS18 | K3 | list p95 62.4 ms; total 939 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-09 | T02BS18 | KS2 | split of 2000000 records in 33.0 min; longest lock 7 ms | target missed; 1001 tenants moved |
+| 2026-12-09 | T02BS18 | K3 | list p95 69.3 ms; total 1068.5 ms | target missed; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-09 | T02BS18 | K3 | list p95 67.8 ms; total 980.4 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | T02BS18b | KS2 | split of 2000000 records in 5.1 min; longest lock 320 ms | target met; 1001 tenants moved |
+| 2026-12-10 | T02BS18b | K3 | list p95 41.8 ms; total 617.9 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | T02BS18b | K3 | list p95 41.4 ms; total 579.5 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |

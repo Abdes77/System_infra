@@ -1,8 +1,13 @@
 // The K3 timing harness: times a filtered, sorted list page and grouped totals through the
 // record store on database `erp_perf`, prints one line `K3_RESULT {json}` and exits 0. It
 // exits 1 with the reason, and no result line, when a timed page is not full or the total
-// count differs from the seeded rows. Run by tools/kpi/k3.mjs after the seed and migrations.
-// Before its first app-role call it reads the data set into memory as the migrator
+// count differs from the seeded rows. Run by tools/kpi/k3.mjs after the seed, the migrations
+// and the online step that splits the data set (T02BS18).
+// K3 is measured in the split layout with a ready record index only (owner, 9 December 2026):
+// with `RECORD_INDEX=off`, a big tenant that is not `split`, an indexed field without a ready
+// state row, or fewer entries in the split index than records × indexed fields, the harness
+// prints `K3_NOT_MEASURED not measured: <reason>` instead of a result and exits 1.
+// Before its first app-role call it reads the big tenant's tables into memory as the migrator
 // (`warmDataSet`), so each of its client transactions holds one store call of warm-read length
 // and stays inside the 5 s tenant transaction limit (requirement Q2.14) on a cold cache too.
 import { performance } from 'node:perf_hooks';
@@ -10,10 +15,22 @@ import { newId } from '../../packages/db/src/id.ts';
 import { getTenantDb } from '../../packages/db/src/index.ts';
 import { buildAccessPolicy } from '../../packages/permissions/src/index.ts';
 import type { Expr, ListQuery, RecordStore } from '../../packages/records/src/index.ts';
-import { createRecordStore } from '../../packages/records/src/index.ts';
+import {
+  createRecordStore,
+  indexPlanCounts,
+  recordIndexOff,
+  resetIndexPlanCounts,
+} from '../../packages/records/src/index.ts';
 import { systemPolicy } from '../../packages/records/src/system.ts';
 import { isMain } from '../kpi/lib.mjs';
-import { readMarker, schemaOf, usePerfEnv, warmDataSet } from './model.ts';
+import {
+  type IndexReadiness,
+  indexReadiness,
+  readMarker,
+  schemaOf,
+  usePerfEnv,
+  warmDataSet,
+} from './model.ts';
 
 const PAGE_SIZE = 50;
 const RUNS = 100;
@@ -22,6 +39,34 @@ const CURSORS = 20;
 const TOTAL_RUNS = 5;
 
 export class Refusal extends Error {}
+
+/** A refusal by the owner's rule: no reading without a ready index in the split layout. */
+export class NotMeasured extends Refusal {
+  constructor(reason: string) {
+    super(`not measured: ${reason}`);
+  }
+}
+
+/** The line the harness prints for a `NotMeasured` refusal; tools/kpi/k3.mjs reads it. */
+export const NOT_MEASURED_LINE = 'K3_NOT_MEASURED ';
+
+/**
+ * Why K3 cannot be measured, or null when it can: `RECORD_INDEX=off`, a big tenant that is not
+ * `split`, an indexed field without a ready state row, or an index table of the layout holding
+ * fewer entries than records × indexed fields.
+ */
+export function notMeasuredReason(indexOff: boolean, r: IndexReadiness | null): string | null {
+  if (indexOff) return 'RECORD_INDEX=off: the record index is switched off';
+  if (r === null) return null;
+  if (r.layout !== 'split') return `the big tenant is ${r.layout}, not split`;
+  if (r.readyFields < r.fields) {
+    return `${r.fields - r.readyFields} of the ${r.fields} indexed fields have no ready state row`;
+  }
+  if (r.entries < r.needed) {
+    return `the split index holds ${r.entries} entries, fewer than ${r.needed} (records × indexed fields)`;
+  }
+  return null;
+}
 
 const p95 = (ms: number[]): number => {
   const sorted = [...ms].sort((a, b) => a - b);
@@ -36,16 +81,22 @@ async function timed<T>(fn: () => Promise<T>): Promise<{ ms: number; value: T }>
 }
 
 export async function main(): Promise<void> {
+  // The owner's rule first: no reading without the index, whatever else holds.
+  const off = notMeasuredReason(recordIndexOff(), null);
+  if (off) throw new NotMeasured(off);
   usePerfEnv();
   const state = await readMarker();
   if (!state) throw new Refusal('the data set is not seeded (no marker row in erp_perf)');
-  // K3 reports warm readings. Every list and totals query below reads the whole heap of
-  // `tenant.records`; the first such read after the heap left memory is bound by the disk and
-  // can pass the 5 s limit of a client transaction. So the heap is read first, outside any
-  // app-role transaction, as the migrator, which the limit exempts by design.
-  const warm = await warmDataSet();
+  const readiness = await indexReadiness(state);
+  const reason = notMeasuredReason(recordIndexOff(), readiness);
+  if (reason) throw new NotMeasured(reason);
+  // K3 reports warm readings. The totals below read the whole of the big tenant's part of the
+  // record table; the first such read after it left memory is bound by the disk and can pass the
+  // 5 s limit of a client transaction. So its parts are read first, outside any app-role
+  // transaction, as the migrator, which the limit exempts by design.
+  const warm = await warmDataSet(readiness.tables, state.bigTenantId);
   console.error(
-    `k3: warmed tenant.records as the migrator: ${warm.pagesRead} of ${warm.heapPages} heap pages in ${Math.round(warm.ms)} ms`,
+    `k3: warmed ${readiness.tables.join(', ')} as the migrator: ${warm.pagesRead} of ${warm.heapPages} heap pages in ${Math.round(warm.ms)} ms`,
   );
   const schema = schemaOf(state);
   const f = state.fields;
@@ -115,6 +166,7 @@ export async function main(): Promise<void> {
     sort: [{ field: f.day, dir: 'desc' }],
     limit: PAGE_SIZE,
   };
+  resetIndexPlanCounts();
   const firstPage = await store.list(base);
   let cursor = firstPage.nextCursor;
   for (let i = 0; i < CURSORS && cursor; i++) {
@@ -138,6 +190,10 @@ export async function main(): Promise<void> {
     }
     listResults[name] = { p95Ms: round(p95(times)), maxMs: round(Math.max(...times)), runs: RUNS };
   }
+  // How the timed pages were found (lookup, walk or scan), for the detail of the reading.
+  const paths = Object.fromEntries(
+    Object.entries(indexPlanCounts()).filter(([, n]) => n > 0),
+  ) as Record<string, number>;
 
   // (b) totals: count and money sum by status, count by month.
   const totalQueries = {
@@ -172,7 +228,23 @@ export async function main(): Promise<void> {
   const listP95Ms = Math.max(...Object.values(listResults).map((r) => r.p95Ms));
   const totalMs = Math.max(...Object.values(totalResults).map((r) => r.maxMs));
   console.log(
-    `K3_RESULT ${JSON.stringify({ conditionApplied, listP95Ms, totalMs, records: state.bigRecords, pageSize: PAGE_SIZE, list: listResults, totals: totalResults })}`,
+    `K3_RESULT ${JSON.stringify({
+      conditionApplied,
+      listP95Ms,
+      totalMs,
+      records: state.bigRecords,
+      pageSize: PAGE_SIZE,
+      layout: readiness.layout,
+      index: {
+        fields: readiness.fields,
+        readyFields: readiness.readyFields,
+        entries: readiness.entries,
+        needed: readiness.needed,
+      },
+      paths,
+      list: listResults,
+      totals: totalResults,
+    })}`,
   );
 }
 
@@ -181,6 +253,7 @@ if (isMain(import.meta.url)) {
     await main();
     process.exit(0);
   } catch (e) {
+    if (e instanceof NotMeasured) console.log(`${NOT_MEASURED_LINE}${e.message}`);
     console.error(`k3: refusing to record a reading: ${(e as Error).message}`);
     process.exit(1);
   }

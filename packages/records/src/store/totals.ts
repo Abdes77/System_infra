@@ -31,6 +31,16 @@ import {
 import { COUNT_CAP, guardLevel, liveCountOf, runGuarded, totalsNeedsGuard } from './guard.ts';
 import { scopeOf } from './list.ts';
 
+/**
+ * The parallel workers a `totals` statement may use at least (K3, T02BS18). A filtered or grouped
+ * total reads every live row of its type; at 2,000,000 rows that scan is bound by the CPU, and
+ * PostgreSQL's default of two workers per gather put the K3 grouped total at about 950 ms, against
+ * a target of 1,000 ms, in both layouts. Three workers bring it to about 700 ms. Set for the read
+ * transaction only, never lowered below the server's own setting, and the server's
+ * `max_parallel_workers` still caps the whole; small types are never planned in parallel.
+ */
+export const TOTALS_PARALLEL_WORKERS = 3;
+
 const PERIODS: readonly string[] = ['day', 'week', 'month', 'quarter', 'year'] satisfies Period[];
 
 const fail = (path: string, code: string) => new ValidationError([{ path, code }]);
@@ -254,6 +264,11 @@ export async function totals(ctx: StoreContext, q: TotalsQuery): Promise<TotalsR
 
   const { raw, counted } = await ctx.db.read(async (tx) => {
     await readSettings(tx, { hashGroups: true });
+    await tx.query(
+      `select set_config('max_parallel_workers_per_gather',
+         greatest(current_setting('max_parallel_workers_per_gather')::int, $1::int)::text, true)`,
+      [TOTALS_PARALLEL_WORKERS],
+    );
     // The statements are built here, in the transaction that runs them.
     const parts = totalsParts(ctx, q, type, access);
     const from = `${tableOf(type)} r where ${parts.where.join(' and ')}`;

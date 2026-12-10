@@ -96,7 +96,7 @@
       "id": "kpi:k3",
       "command": "pnpm kpi:k3",
       "step": "S025",
-      "timeout": 900,
+      "timeout": 5400,
       "kpi": "K3"
     },
     {
