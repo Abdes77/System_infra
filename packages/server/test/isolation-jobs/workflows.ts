@@ -6,10 +6,13 @@
 // current version) is read in A, while the same event naming B's record (with B's version) or C's
 // tenant id finds no history row in A, so it starts nothing and changes nothing of B or C. A record
 // trigger of A that a real event of A starts, next to events of B, is `K1 case 4` in
-// `../isolation/workflows.test.ts`.
+// `../isolation/workflows.test.ts`. `workflows.escalate` (T08ES07) escalates the approval its
+// payload names, read in the job's own tenant: A's open approval is escalated in A, while the same
+// event naming B's approval id or C's tenant id finds no approval in A and changes nothing of B or C.
 import type { JobInputs } from './types.ts';
 
 const STEP_TOPIC = 'job.workflows.step';
+const ESCALATE_TOPIC = 'job.workflows.escalate';
 
 export const jobs: JobInputs = {
   'workflows.step': {
@@ -34,6 +37,13 @@ export const jobs: JobInputs = {
         payload: { typeId: a.sharedTypeId, id: b.recordId, version: b.recordVersion },
       },
       { topic: 'record.updated', payload: { typeId: c.tenantId, id: c.ownerId, version: 1 } },
+    ],
+  },
+  'workflows.escalate': {
+    events: ({ a, b, c }) => [
+      { topic: ESCALATE_TOPIC, payload: { approvalId: a.approvalId } },
+      { topic: ESCALATE_TOPIC, payload: { approvalId: b.approvalId } },
+      { topic: ESCALATE_TOPIC, payload: { approvalId: c.tenantId } },
     ],
   },
 };

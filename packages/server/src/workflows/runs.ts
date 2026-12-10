@@ -25,6 +25,7 @@ import { cancelJob, enqueueJob } from '@erp/jobs';
 import { NotFoundError } from '@erp/records';
 import { canonicalJson, type WorkflowBody, workflowFeatureUnits } from '@erp/workflow';
 import { type RuntimeReader, runtimeReader } from '../middleware/tenant-state.ts';
+import { archiveNotifications } from '../notifications/notify.ts';
 import { queueStepRun } from './advance.ts';
 import { workflowLimitsOf } from './limits.ts';
 import { publishedConfig } from './principal.ts';
@@ -32,6 +33,11 @@ import { addUsage, monthUsage, type UsageCounts } from './usage.ts';
 
 /** The job that runs one step run (T08ES03 defines it); payload `{ runId, stepRunId }`. */
 export const WORKFLOWS_STEP_JOB = 'workflows.step';
+/** The job that escalates an approval past its due time (T08ES07); payload `{ approvalId }`. */
+export const WORKFLOWS_ESCALATE_JOB = 'workflows.escalate';
+/** The notification kinds of an approval: asked, and passed on after its due time. */
+export const APPROVAL_KIND = 'workflow.approval';
+export const APPROVAL_ESCALATED_KIND = 'workflow.approval_escalated';
 /** The deepest chain of runs started by runs. */
 export const MAX_RUN_DEPTH = 5;
 
@@ -433,7 +439,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * Ends the open run `runId` as `cancelled` (2.32 `workflows.cancel`), in one change (audit action
  * and event `workflow.run.cancel`, identifiers only): its open step runs (`queued`, `running`,
  * `waiting`) become `cancelled` and their queued jobs are taken back (`cancelJob` of `outbox_id`),
- * its open approvals become `cancelled` with their escalation jobs taken back. An unknown run is
+ * its open approvals become `cancelled` with their escalation jobs taken back and the notifications
+ * of both approval kinds archived. An unknown run is
  * `NotFoundError`; a run that is over (`done`, `failed`, `cancelled`) is `ValidationError` with
  * code `not_open`. Who may cancel is the caller's check.
  */
@@ -458,13 +465,18 @@ export async function cancelRun(db: TenantDb, actor: Actor, runId: string): Prom
         returning outbox_id::text as outbox_id`,
         [tx.tenantId, run.id],
       );
-      const approvals = await tx.query<{ escalate_outbox_id: string | null }>(
+      const approvals = await tx.query<{ id: string; escalate_outbox_id: string | null }>(
         `update tenant.workflow_approvals
             set state = 'cancelled', decided_at = now()
           where tenant_id = $1::uuid and run_id = $2::uuid and state = 'open'
-        returning escalate_outbox_id::text as escalate_outbox_id`,
+        returning id::text as id, escalate_outbox_id::text as escalate_outbox_id`,
         [tx.tenantId, run.id],
       );
+      for (const approval of approvals) {
+        for (const kind of [APPROVAL_KIND, APPROVAL_ESCALATED_KIND]) {
+          await archiveNotifications(tx, { kind, dedupeKey: approval.id });
+        }
+      }
       const jobs = [
         ...steps.map((s) => s.outbox_id),
         ...approvals.map((a) => a.escalate_outbox_id),
