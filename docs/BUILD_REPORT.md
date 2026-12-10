@@ -1735,3 +1735,11 @@ Readings of T08CS10b against the start (commit c1911c44):
 K3 was not measured: the readiness query of the plan's check could not run (quoting), so the K3 entries are back as before. By hand the index was ready and the run gave list p95 24.1 ms and grouped total 734.9 ms (2,000,000 records), stated in `autobuild/reports/T08CS10b.md` only. The first attempt of T08CS10 (`autobuild/reports/T08CS10.md`) failed one browser test, `e2e/blocks-board.spec.ts:68`, because another spec left an item behind in the shared gallery tenant; T08CS10a repaired that.
 
 Not verified: K3 for this track (above); the GitHub checks `verify` and `e2e` of the track's pull request (none ran on the branch); the editor and the engine, which do not exist yet, so no workflow has run. Fable reviews owed (`autobuild/FABLE_OWED.md`): T08CS05 (`buildServicePolicy` and `coverIssues`), T08CS06 (the editing path), T08CS06 (T08CS01's `grantOfKind` row), T08CS07 (the publish and rollback check), T08CS08 (`workflows.check`) and T08CS09 (the hardening pass); each ran on Opus at `high` by an agent that did not see the work. `pnpm verify` flaked once in T08CS10 on `packages/server/test/connectors/leak.test.ts` (a pg-boss table missing) and passed on a rerun.
+
+After merging `main` (9 December 2026): `pnpm verify` exit 0 (587 test files, 23327 tests passed, 22
+skipped; the run before it failed once on main's `packages/server/test/staff-access/outbox-email.test.ts`, a
+5-second timeout, and passed on the rerun); `pnpm test:e2e` 184 passed, 0 failed, 0 flaky (the first run
+failed once on `e2e/builder-page.spec.ts:77`, which then passed four times, alone and in the whole suite);
+`pnpm accept:run --only workflow-permissions` pass; K1 0 leaks over 1018 cases (tenant tables 32 of 32,
+procedures 80 of 80, jobs 8 of 8); K2 100 %, 7615 of 7615; K7 100 %, 68 of 68; `node tools/checks/frozen.mjs
+--reviewed` and `node tools/checks/e2e-gate.mjs --reviewed` exit 0.
