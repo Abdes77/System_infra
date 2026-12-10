@@ -9,6 +9,14 @@ export {
   isFeatureKey,
 } from '@erp/config';
 export { ORG_UNIT_KINDS } from '@erp/permissions';
+export {
+  COMMENT_BODY_MAX,
+  COMMENTS_CURSOR_MAX,
+  TIMELINE_LIMIT_DEFAULT,
+  TIMELINE_LIMIT_MAX,
+  type TimelineEntryOutput,
+  timelineEntrySchema,
+} from './contract/comments.ts';
 export { contract, type TenantContract } from './contract/index.ts';
 export * from './errors.ts';
 export {

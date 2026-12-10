@@ -795,3 +795,9 @@ runs no online steps.
    references). They can be stopped and run again. Until `0300` has run, a record's older versions
    have no history and a save from an older tab is refused as before instead of merged.
    - Confirm: the command ends without an error and a second run changes nothing.
+12.T07C-1 (from T07CS08) **Decide which plans hold `records.comments`**: the key starts off and is in no plan.
+   Add it to a plan in `tools/seed/platform.mjs` (or grant it to one customer in the admin app, item
+   12.13). Mention and reply notifications also need `notifications.inbox` (item 1, the T07A line).
+   The timeline block and its composer are not built yet (`autobuild/UI_DEFERRED.md`), so until then
+   comments are reachable over the API only.
+   - Confirm: a customer with the key calls `comments.list` on a record they can open and gets an answer; one without it gets `NOT_FOUND`.

@@ -150,3 +150,7 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-09T21:35Z T15V paused at T15VS08, 7/10, head a128fb88
 - 2026-12-09T22:01Z T14C paused at T14CS06, 5/10, head 7ed1fa8f
 - 2026-12-09T23:14Z TFX1 merged 4401e5d (PR 32); TFX2 created (priority 1, approved)
+- 2026-12-09T23:15Z TFX2 started (session_016VpDmpDPTrdiuhBGoYeFcM)
+- 2026-12-10T01:44Z T08C merged 18191e2 (PR 33); T15X to merge main; K3 readiness check added to TFX2; no workflows.* key on before T08E
+- 2026-12-10T02:30Z T15X merged c7b9931 (PR 34)
+- 2026-12-10T06:22Z T03 merged 8f3c6e6 (PR 35)

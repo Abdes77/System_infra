@@ -34,3 +34,7 @@ that touches the code named, which repairs the cause with a test and never loose
 | 9 Dec 2026 | TOBS closing | guard against a Sentry SDK or a DSN in the repository | runs only in TOBS's step gates; no permanent `pnpm check` | the next track touching tools/checks: add it to `pnpm check` |
 
 - 9 Dec 2026 (chain): T14E (T14ES02 review) and T15V (T15VS01 review) both changed `closureMove` in `packages/permissions/src/server/org.ts` to cure the slow org-units delete/timeout (also on TFX1's list as the `units.test.ts` flake). Three branches touch it; whichever merges first sets it, the others reconcile at their main merge, with the independent review the permissions rule needs.
+
+- 10 Dec 2026 (chain): T08C open points (runAs not checked against author's rights; watched fields/step value keys not checked against hidden fields; upgrades.rollback and template upgrades skip workflow checks) handed to T08E (spec note). Security-relevant: T08E must close them before workflows run for tenants.
+
+- 10 Dec 2026 (chain), accounting-resume list: from T15X (merged c7b9931, report autobuild/archive/T15X/reports/T15XS11a.md): the KPI id KX1 clashes with part 13's KX1 (rename one when accounting resumes); six e-invoice model members have no record source yet (to be mapped by T15S/T15I). Also T14C note (T14S must validate packs after the layer merge) and T14E notes (empty AWAITING_SECTION_10; reconcile closureMove with TFX1's insert).
