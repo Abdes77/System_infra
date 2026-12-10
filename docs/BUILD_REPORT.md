@@ -52,7 +52,7 @@ Verdicts are exactly those of `autobuild/kpi.json`. Rerun all seven measured KPI
 | --- | --- | --- | --- | --- | --- |
 | K1 | Tenant isolation leaks | 0 leaks over >= 40 cases | 0 leaks: 343 cases, 0 failed; tenant tables covered 9 of 9; tenant procedures covered 35 of 35 (the extras added a table and procedures) | pass | `pnpm kpi:k1` (and `pnpm kpi:k1:selftest` to see it go red on three planted leaks) |
 | K2 | Permission correctness | 100% of >= 500 cases | 100%: 737 of 737 matrix cases pass, 0 fail | pass | `pnpm kpi:k2` |
-| K3 | Speed at volume | list p95 <= 300 ms, grouped total <= 1000 ms | list p95 26.9 ms (met); grouped total 722.2 ms (met); 2,000,000 records, page 50, with the read condition; page 1 p95 26.9 ms, page 21 p95 25.8 ms; count and money sum by status 722.2 ms, count by month 616.4 ms; the reading of step T01BS09 of track T01B (it was list p95 542.3 ms before the record index) | missed | `pnpm kpi:k3` (needs `pg_ctlcluster 16 main start`; seeds `erp_perf` once) |
+| K3 | Speed at volume | list p95 <= 300 ms, grouped total <= 1000 ms | TK3S03: list p95 38.1 ms (met); grouped total 681.7 ms (met); 5 official runs in a row on a ready index after pnpm test:e2e, totals 653.2, 641.5, 662.4, 681.7, 645.3 ms; 2,000,000 records, page 50, with the read condition; repair TK3S02 (noise: the two scan-bound grouped statements sat at about 950 ms against the 1,000 ms target) | pass | `pnpm kpi:k3` (needs `pg_ctlcluster 16 main start`; seeds `erp_perf` once) |
 | K4 | Failed requests during an upgrade | 0 failed of >= 5000 | 0 failed of 5104 requests (60/s over 85 s; build A 616, build B 4488; latency p50 44 ms, p95 1865 ms); the old browser session kept working after the switch; migration under load, A drained 128 open requests in 1453 ms; jobs: 1531 events counted, 0 lost, 0 run twice, queue empty after 2 s (the reading of step TK4S06 of track TK4) | pass | `pnpm kpi:k4` (runs `pnpm rehearse:upgrade`) |
 | K5 | Signup to usable workspace | signup <= 60 s, provisioning <= 5 s | signup 3.42 s end to end, provisioning 0.72 s (mock payment, `e2e/signup.spec.ts`); slower than at the core acceptance (2.99 s, 0.66 s), still within target | pass | `pnpm kpi:k5` |
 | K6 | Feel after first load | navigation p95 <= 150 ms, shell <= 350 kB gzip | navigation p95 95.3 ms (visited 35.9 ms over 60, hovered 95.3 ms over 20, 7 pages); shell 266.11 kB gzip (production build); the shell grew from 259.49 kB at the core acceptance (worse), still within target | pass | `pnpm kpi:k6` |
@@ -2020,3 +2020,35 @@ Left to the chain session: every item under "For the chain session" of TFX2S01 t
 QFX2.4 (added 10 December 2026): T08C's K3 readiness check ran `psql` through `su postgres -c` with escaped quotes inside `$( )`, so `su` stopped on `-d` unseen (stderr went to `/dev/null`) and a ready index read as not ready; tracks then wrote "K3 not measured". TFX2S06 repaired it with `tools/kpi/k3-ready.mjs` and its test, which failed on the old command (`su: invalid option -- 'd'`; `autobuild/reports/TFX2S06.md` and its review). The K3 reading, measured once on a quiet machine by TFX2S07a (after `idle: ok`): list p95 57 ms, grouped total 1573.2 ms, target missed (grouped total over 1,000 ms), against the start reading list p95 30.9 ms, grouped total 813.2 ms. TFX2S07's readings the same day (grouped total 1184.5 ms and 1508.9 ms) were a builder's run and a second run in its gate; the gate no longer measures. The K3 row of the KPI table now says the verdict of `autobuild/kpi.json` (`missed`) while its Reading cell keeps track T01B's reading. TFX2 changed nothing on the K3 path: none of its product files touches the record list, grouping, the record index, `tools/kpi/k3.mjs`, `tools/perf` or a migration (TFX2S07a, step 7). Later plans check K3 with `node tools/kpi/k3-ready.mjs`.
 
 Merge of `main` (10 December 2026, 146 commits of `main`, among them track T03): the shared documents keep both sides; `autobuild/tracks.json` is `main`'s; `autobuild/kpi.json` keeps `main`'s readings and K1, K2 and K3 were measured again on the merged tree. The local `erp_test` (21,082 tenants left by earlier load rounds) was recreated with `pnpm db:setup` before the runs. Readings: `pnpm verify` exit 0 (25,261 passed, 23 skipped, 727 s, first run); `pnpm test:e2e` exit 0 (184 passed, 34.4 min, first run); `pnpm kpi:k1 --gate` exit 0 (0 leaks, 1103 cases; tables 39 of 39, procedures 88 of 88, jobs 15 of 15); `pnpm kpi:k2 --gate` exit 0 (8217 of 8217); K3 on a ready index (`node tools/kpi/k3-ready.mjs`: 3003 of 3003 index fields ready before and after; the run first applied `main`'s online steps `0300_record_versions` and `0301_record_links` to `erp_perf`): list p95 50.9 ms (met), grouped total 1402.4 ms (missed; `main`'s reading was 951.6 ms, TFX2S07a's on this machine 1573.2 ms; TFX2 changes nothing on the K3 path); `node tools/checks/frozen.mjs --reviewed`, `node tools/checks/e2e-gate.mjs --reviewed`, `node tools/checks/report.mjs`: exit 0; `pnpm contract:record`: nothing to record. The track's repaired tests passed once each after the merge (the six named server and database files with `tools/kpi/test/k3-ready.test.ts`: 73 passed, 4 skipped, the split-mode cases of `jobs.test.ts`; `corpus-browser.test.ts` in the browser project: 2 passed). `packages/db/src/queue.ts` keeps TFX2's `for no key update skip locked` claim beside `main`'s `BURST_READY`; `packages/server/src/testing.ts` keeps `signInAs` on `readFakeInboxSince` beside `main`'s new test-plan exclusions; `no-record-data.test.ts` keeps its tenant narrowing beside `main`'s 30 s limit of the last case. No repair was needed.
+
+## Final build, track TK3
+
+Supersedes, for K3: the "In short" bullet (line ~27), "### K3: what was tried and what is left" and the K3 speed note of the R8 row.
+
+**What TK3S01 found.** The grouped-total miss has the cause noise (`autobuild/reports/TK3S01-k3.json`: 57 runs, 9 states, 3 commits). The two scan-bound grouped statements (count and money sum by status, count by month) took about 950 ms with 2 parallel workers on a ready index, inside the run-to-run spread around the 1,000 ms target (as-found median 1,012.4 ms, post-gate 962.5 ms, clean 937.95 ms; list p95 about 33 ms). The statements, the read path and the database state were identical across commits; no commit, statement or state was at fault.
+
+**What TK3S02 changed.** `packages/records/src/store/get.ts` (`readSettings` with `hashGroups`, used only by `totals`: 3 workers per gather, parallel tuple cost 0.01, local to the transaction) and `packages/records/src/store/totals.ts` (a date grouped by period is grouped first by the stored value and then by period; a sum no longer counts rows). The read condition and row level security apply to every row as before. Effect on the statements (EXPLAIN ANALYZE): status 1,547.7 ms to 783.5 ms, month 1,041.1 ms to 685.3 ms. The grouped total went from 1,007 ms (TK3S01, missed) to a median of 706.3 ms in TK3S02's own series. Test: `packages/records/test/totals-k3-repair.test.ts`.
+
+**The proof (TK3S03).** Five official runs in a row on a ready record index (3003 of 3003 index fields ready before and after every run), taken after `pnpm test:e2e`, nothing else running (`autobuild/reports/TK3S03-k3.json`):
+
+| run | list p95 (ms) | grouped total (ms) | load average at start |
+| --- | --- | --- | --- |
+| 1 | 35.1 | 653.2 | 1.9 |
+| 2 | 34.3 | 641.5 | 1.88 |
+| 3 | 38.1 | 662.4 | 1.76 |
+| 4 | 33.8 | 681.7 | 1.76 |
+| 5 | 32.5 | 645.3 | 1.92 |
+
+All five met the target (list p95 at most 300 ms, grouped total at most 1,000 ms; highest total 681.7 ms, margin 318 ms). Unchanged target, 2,000,000 records, page 50, with the read condition.
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | run by the gate |
+| `pnpm test:e2e` | exit 0, 184 passed, 0 failed, 0 flaky, 0 skipped, 34.0 min, 10 December 2026 |
+| `pnpm kpi:k1 --gate` | exit 0, 0 leaks over 1103 cases |
+| `pnpm kpi:k2 --gate` | exit 0, 8217 of 8217 matrix cases |
+| K4 | not required: no migration or online code changed (TK3S02: `k4-if-migration` ok) |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0, 52 frozen files |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0 |
+
+For the chain session: the T13A "watch" row of `autobuild/FINDINGS.md` (line ~30) can be settled (K3 grouped total met on a ready index in 5 runs in a row, cause noise, repaired by TK3S02). TK3S02 did not change the pruning of closed test tenants, so the T02B line (~42) stays. After `main` is merged at closing, if `node autobuild/steps/tk3-check.mjs proof TK3S03 5` fails on the tree key (main touched a K3 path), the closing session runs `series <tag> 5` again and updates this K3 row (the series file moves to `autobuild/archive/TK3/reports/` with the run).

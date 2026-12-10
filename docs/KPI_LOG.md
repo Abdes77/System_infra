@@ -551,3 +551,10 @@ fails unless this table has a row for that KPI.
 | 2026-12-10 | TK3S02 | K3 | list p95 37.8 ms; total 640.9 ms | target met; with the read condition; 2000000 records, page 50 |
 | 2026-12-10 | TK3S02 | K3 | list p95 34.4 ms; total 706.3 ms | target met; with the read condition; 2000000 records, page 50 |
 | 2026-12-10 | TK3S02-gate | K3 | list p95 42.5 ms; total 856.5 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | TK3S03 | K3 | list p95 35.1 ms; total 653.2 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | TK3S03 | K3 | list p95 34.3 ms; total 641.5 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | TK3S03 | K3 | list p95 38.1 ms; total 662.4 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | TK3S03 | K3 | list p95 33.8 ms; total 681.7 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | TK3S03 | K3 | list p95 32.5 ms; total 645.3 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | TK3S03 | K3 series | 5 of 5 met: grouped totals 653.2, 641.5, 662.4, 681.7, 645.3 ms; list p95 at most 38.1 ms | ready index; cause noise, repair TK3S02 |
+| 2026-12-10 | TK3S03-gate | K3 | list p95 25.4 ms; total 616.1 ms | target met; with the read condition; 2000000 records, page 50 |
