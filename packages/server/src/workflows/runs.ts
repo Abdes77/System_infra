@@ -1,0 +1,358 @@
+// Starting a workflow run (docs/design/part-08.md 2.32, 2.34, 2.40, 2.41, 4.5). Every way a run
+// starts (a record trigger, a schedule, a button, an incoming call, a chained run) goes through
+// `startRun`, so its refusals are the engine's front door. In order: the tenant can write (its
+// billing stage is neither `restricted` nor `shut`) else `read_only`; the published workflow
+// exists, is enabled and has the trigger asked for, else `disabled`; the tenant has every feature
+// the body needs, else `feature_off`; a run as the trigger's person has one, else `no_user`; the
+// chain is at most 5 deep, else `chain` (and `skipped_chain` rises); the month's runs are under
+// `workflows.runsPerMonth`, else `limit` (and `skipped_limit` rises). Then one transaction writes
+// the run (a trigger starts a run once: a second insert of its `trigger_key` writes nothing and
+// answers `duplicate`), the definition row of its body by hash, `runs` + 1 of today's usage, the
+// first step run and its job. With `tx` everything is written into that transaction (a job's
+// `ctx.commit`); with `tx: null` `startRun` commits its own change (`workflow.run.start`).
+import { createHash } from 'node:crypto';
+import { commitChange, type Json, type TenantDb, type TenantWriteTx } from '@erp/db';
+import { newId } from '@erp/db/id';
+import { enqueueJob } from '@erp/jobs';
+import { canonicalJson, type WorkflowBody, workflowFeatureUnits } from '@erp/workflow';
+import { type RuntimeReader, runtimeReader } from '../middleware/tenant-state.ts';
+import { workflowLimitsOf } from './limits.ts';
+import { publishedConfig } from './principal.ts';
+import { addUsage, monthUsage, type UsageCounts } from './usage.ts';
+
+/** The job that runs one step run (T08ES03 defines it); payload `{ runId, stepRunId }`. */
+export const WORKFLOWS_STEP_JOB = 'workflows.step';
+/** The deepest chain of runs started by runs. */
+export const MAX_RUN_DEPTH = 5;
+
+/** What started a run. */
+export type StartTrigger =
+  | {
+      kind: 'record';
+      typeId: string;
+      recordId: string;
+      version: number;
+      event: string;
+      outboxId: string;
+    }
+  | { kind: 'schedule'; at: Date }
+  | { kind: 'button'; recordId?: string; commandId: string }
+  | { kind: 'webhook'; receiptDigest: string; input: Record<string, Json> };
+
+export interface StartRunInput {
+  workflowId: string;
+  trigger: StartTrigger;
+  /** The person who caused the trigger, if any. */
+  startedBy: string | null;
+  /** 1 for a run a trigger started; a run started by a run's write is one deeper. */
+  depth: number;
+}
+
+export type SkipReason =
+  | 'limit'
+  | 'chain'
+  | 'disabled'
+  | 'feature_off'
+  | 'read_only'
+  | 'no_user'
+  | 'duplicate';
+
+export type StartRunResult = { runId: string } | { skipped: SkipReason };
+
+export interface StartRunOptions {
+  /** The reader of the tenant's state; default one shared reader (30 s cache). */
+  runtime?: RuntimeReader | undefined;
+}
+
+/** A row of `tenant.workflow_runs`, as the engine reads it. */
+export interface RunRow {
+  id: string;
+  workflowId: string;
+  defHash: string;
+  configVersion: number;
+  triggerKind: StartTrigger['kind'];
+  triggerKey: string;
+  typeId: string | null;
+  recordId: string | null;
+  recordVersion: number | null;
+  event: 'created' | 'updated' | 'deleted' | null;
+  startedBy: string | null;
+  principalKind: 'user' | 'role';
+  principalUserId: string | null;
+  principalRoleId: string | null;
+  depth: number;
+  status: 'running' | 'waiting' | 'paused' | 'done' | 'failed' | 'cancelled';
+  errorCode: string | null;
+  errorStepId: string | null;
+  vars: Record<string, Json>;
+  input: Record<string, Json> | null;
+  stepsDone: number;
+  startedAt: Date;
+  updatedAt: Date;
+  finishedAt: Date | null;
+}
+
+/** The columns of `tenant.workflow_runs` in `RunRow` order, for a `select`. */
+export const RUN_COLUMNS =
+  'id, workflow_id, def_hash, config_version, trigger_kind, trigger_key, type_id, record_id, ' +
+  'record_version, event, started_by, principal_kind, principal_user_id, principal_role_id, ' +
+  'depth, status, error_code, error_step_id, vars, input, steps_done, started_at, updated_at, ' +
+  'finished_at';
+
+/** A `RunRow` from a row selected with `RUN_COLUMNS`. */
+export function runRowOf(r: Record<string, unknown>): RunRow {
+  const num = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
+  return {
+    id: r.id as string,
+    workflowId: r.workflow_id as string,
+    defHash: r.def_hash as string,
+    configVersion: Number(r.config_version),
+    triggerKind: r.trigger_kind as RunRow['triggerKind'],
+    triggerKey: r.trigger_key as string,
+    typeId: (r.type_id as string | null) ?? null,
+    recordId: (r.record_id as string | null) ?? null,
+    recordVersion: num(r.record_version),
+    event: (r.event as RunRow['event']) ?? null,
+    startedBy: (r.started_by as string | null) ?? null,
+    principalKind: r.principal_kind as RunRow['principalKind'],
+    principalUserId: (r.principal_user_id as string | null) ?? null,
+    principalRoleId: (r.principal_role_id as string | null) ?? null,
+    depth: Number(r.depth),
+    status: r.status as RunRow['status'],
+    errorCode: (r.error_code as string | null) ?? null,
+    errorStepId: (r.error_step_id as string | null) ?? null,
+    vars: (r.vars as Record<string, Json>) ?? {},
+    input: (r.input as Record<string, Json> | null) ?? null,
+    stepsDone: Number(r.steps_done),
+    startedAt: new Date(r.started_at as string | Date),
+    updatedAt: new Date(r.updated_at as string | Date),
+    finishedAt: r.finished_at ? new Date(r.finished_at as string | Date) : null,
+  };
+}
+
+/** The sha256 hex of the canonical JSON of a body: the key of its definition row (2.32). */
+export function definitionHash(body: unknown): string {
+  return createHash('sha256').update(canonicalJson(body)).digest('hex');
+}
+
+/** The `trigger_key` of a trigger (2.34): a trigger starts a run of a workflow once. */
+export function triggerKeyOf(trigger: StartTrigger): string {
+  switch (trigger.kind) {
+    case 'record':
+      return `rec:${trigger.outboxId}`;
+    case 'schedule':
+      return `sch:${trigger.at.toISOString()}`;
+    case 'button':
+      return `btn:${trigger.commandId}`;
+    case 'webhook':
+      return `hook:${trigger.receiptDigest}`;
+  }
+}
+
+const sharedRuntime = runtimeReader();
+
+/** Thrown inside the own change of `startRun` to roll back a duplicate; never leaves it. */
+class DuplicateRun extends Error {}
+
+const noCheck = async (): Promise<void> => {};
+
+/** The published, enabled workflow with the trigger kind asked for and a first step; else null. */
+async function publishedWorkflow(
+  tenantId: string,
+  workflowId: string,
+  kind: StartTrigger['kind'],
+): Promise<{ body: WorkflowBody; version: number } | null> {
+  const published = await publishedConfig(tenantId);
+  if (!published) return null;
+  const found = published.effective.objects.find(
+    (o) => o.kind === 'workflow' && o.id === workflowId,
+  );
+  if (found?.kind !== 'workflow') return null;
+  const body = found.body;
+  if (body.enabled !== true || body.trigger?.kind !== kind || typeof body.start !== 'string') {
+    return null;
+  }
+  return { body, version: published.version };
+}
+
+/** Adds one to a skipped counter: in `tx`, or in a change of its own. */
+async function countSkip(
+  db: TenantDb,
+  tx: TenantWriteTx | null,
+  s: StartRunInput,
+  reason: 'limit' | 'chain',
+): Promise<void> {
+  const counts: Partial<UsageCounts> =
+    reason === 'limit' ? { skippedLimit: 1 } : { skippedChain: 1 };
+  if (tx) {
+    await addUsage(tx, counts);
+    return;
+  }
+  await commitChange(db, {
+    actor: { userId: s.startedBy, staffId: null, requestId: `wf:skip:${s.workflowId}` },
+    action: 'workflow.run.skip',
+    object: { kind: 'workflow', id: s.workflowId },
+    authorize: noCheck,
+    validate: noCheck,
+    apply: (t) => addUsage(t, counts),
+    audit: () => ({ workflowId: s.workflowId, reason }),
+    events: () => [{ topic: 'workflow.run.skip', payload: { workflowId: s.workflowId, reason } }],
+  });
+}
+
+const INSERT_RUN = `insert into tenant.workflow_runs
+  (tenant_id, id, workflow_id, def_hash, config_version, trigger_kind, trigger_key, type_id,
+   record_id, record_version, event, started_by, principal_kind, principal_user_id,
+   principal_role_id, depth, status, input)
+  values ($1::uuid, $2::uuid, $3::uuid, $4, $5::int, $6, $7, $8::uuid, $9::uuid, $10::int, $11,
+          $12::uuid, $13, $14::uuid, $15::uuid, $16::smallint, 'running', $17::jsonb)
+  on conflict (tenant_id, workflow_id, trigger_key) do nothing
+  returning id`;
+const INSERT_DEFINITION = `insert into tenant.workflow_definitions (tenant_id, workflow_id, hash, body)
+  values ($1::uuid, $2::uuid, $3, $4::jsonb)
+  on conflict do nothing`;
+const INSERT_STEP_RUN = `insert into tenant.workflow_step_runs
+  (tenant_id, id, run_id, step_id, seq, status, command_id, outbox_id)
+  values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 1, 'queued', $5::uuid, $6::uuid)`;
+
+/** The trigger columns of a run: type, record, version, event, input. */
+function triggerColumns(
+  trigger: StartTrigger,
+  body: WorkflowBody,
+): [string | null, string | null, number | null, string | null, string | null] {
+  switch (trigger.kind) {
+    case 'record':
+      return [trigger.typeId, trigger.recordId, trigger.version, trigger.event, null];
+    case 'button': {
+      const recordId = trigger.recordId ?? null;
+      const typeId =
+        recordId !== null && body.trigger.kind === 'button' ? (body.trigger.typeId ?? null) : null;
+      return [typeId, recordId, null, null, null];
+    }
+    case 'webhook':
+      return [null, null, null, null, JSON.stringify(trigger.input)];
+    case 'schedule':
+      return [null, null, null, null, null];
+  }
+}
+
+/**
+ * The writes of a started run, in `tx`: the run first (nothing else when its trigger key is taken:
+ * null), then the definition row, `runs` + 1, the job of the first step and the step run.
+ */
+async function writeRun(
+  tx: TenantWriteTx,
+  s: StartRunInput,
+  body: WorkflowBody,
+  version: number,
+): Promise<string | null> {
+  const runId = newId();
+  const stepRunId = newId();
+  const hash = definitionHash(body);
+  const [typeId, recordId, recordVersion, event, input] = triggerColumns(s.trigger, body);
+  const byRole = body.runAs.kind === 'role';
+  const inserted = await tx.query(INSERT_RUN, [
+    tx.tenantId,
+    runId,
+    s.workflowId,
+    hash,
+    version,
+    s.trigger.kind,
+    triggerKeyOf(s.trigger),
+    typeId,
+    recordId,
+    recordVersion,
+    event,
+    s.startedBy,
+    byRole ? 'role' : 'user',
+    byRole ? null : s.startedBy,
+    body.runAs.kind === 'role' ? body.runAs.roleId : null,
+    s.depth,
+    input,
+  ]);
+  if (inserted.length === 0) return null;
+  await tx.query(INSERT_DEFINITION, [tx.tenantId, s.workflowId, hash, canonicalJson(body)]);
+  await addUsage(tx, { runs: 1 });
+  const outboxId = await enqueueJob(tx, WORKFLOWS_STEP_JOB, { runId, stepRunId });
+  await tx.query(INSERT_STEP_RUN, [
+    tx.tenantId,
+    stepRunId,
+    runId,
+    body.start as string,
+    newId(),
+    outboxId,
+  ]);
+  return runId;
+}
+
+/**
+ * Starts a run of the published workflow `s.workflowId` for `s.trigger`, or says why it did not
+ * (`{ skipped }`; only `limit` and `chain` write anything: their counter). With `tx` every write
+ * goes into that transaction; with `tx: null` into one change of its own (audit action and event
+ * `workflow.run.start`, identifiers only).
+ */
+export async function startRun(
+  db: TenantDb,
+  tx: TenantWriteTx | null,
+  s: StartRunInput,
+  options: StartRunOptions = {},
+): Promise<StartRunResult> {
+  if (!Number.isInteger(s.depth) || s.depth < 1) {
+    throw new TypeError('startRun: depth must be an integer of 1 or more');
+  }
+  if (tx && tx.tenantId !== db.tenantId) {
+    throw new TypeError('startRun: the transaction is not of the database tenant');
+  }
+  const state = await (options.runtime ?? sharedRuntime).get(db.tenantId);
+  if (
+    state?.status !== 'active' ||
+    state.billing.stage === 'restricted' ||
+    state.billing.stage === 'shut'
+  ) {
+    return { skipped: 'read_only' };
+  }
+  const workflow = await publishedWorkflow(db.tenantId, s.workflowId, s.trigger.kind);
+  if (!workflow) return { skipped: 'disabled' };
+  const { body, version } = workflow;
+  if (!workflowFeatureUnits(body).every((key) => state.features.includes(key))) {
+    return { skipped: 'feature_off' };
+  }
+  if (body.runAs.kind === 'trigger' && s.startedBy === null) return { skipped: 'no_user' };
+  if (s.depth > MAX_RUN_DEPTH) {
+    await countSkip(db, tx, s, 'chain');
+    return { skipped: 'chain' };
+  }
+  const month = tx ? await monthUsage(tx) : await db.read((t) => monthUsage(t));
+  if (month.runs >= workflowLimitsOf(state.limits).runsPerMonth) {
+    await countSkip(db, tx, s, 'limit');
+    return { skipped: 'limit' };
+  }
+
+  if (tx) {
+    const runId = await writeRun(tx, s, body, version);
+    return runId === null ? { skipped: 'duplicate' } : { runId };
+  }
+  const requestId = `wf:start:${s.workflowId}`;
+  try {
+    const runId = await commitChange<string>(db, {
+      actor: { userId: s.startedBy, staffId: null, requestId },
+      action: 'workflow.run.start',
+      object: { kind: 'workflow', id: s.workflowId },
+      authorize: noCheck,
+      validate: noCheck,
+      async apply(t) {
+        const id = await writeRun(t, s, body, version);
+        if (id === null) throw new DuplicateRun();
+        return id;
+      },
+      audit: (runId) => ({ workflowId: s.workflowId, runId, trigger: s.trigger.kind }),
+      events: (runId) => [
+        { topic: 'workflow.run.start', payload: { workflowId: s.workflowId, runId } },
+      ],
+    });
+    return { runId };
+  } catch (error) {
+    if (error instanceof DuplicateRun) return { skipped: 'duplicate' };
+    throw error;
+  }
+}

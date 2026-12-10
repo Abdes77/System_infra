@@ -46,6 +46,12 @@ export {
 } from './routes/cron.ts';
 export type { RouteModule } from './routes/index.ts';
 export { routes } from './routes/index.ts';
+export {
+  DEFAULT_WORKFLOW_LIMITS,
+  WORKFLOW_LIMIT_KEYS,
+  type WorkflowLimits,
+  workflowLimitsOf,
+} from './workflows/limits.ts';
 
 /** The Stripe client of the product (`@erp/server-admin` uses this type: it has no `stripe` dependency). */
 export type StripeClient = ReturnType<typeof stripeClient>;

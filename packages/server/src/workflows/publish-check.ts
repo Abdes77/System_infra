@@ -30,11 +30,12 @@ import {
 } from '@erp/permissions';
 import { type Expr, type ExprNode, type Operand, parseExpr } from '@erp/records/expr';
 import type { AccessPolicy, SchemaView } from '@erp/records/model';
+import { DEFAULT_WORKFLOW_LIMITS, WORKFLOW_LIMIT_KEYS } from './limits.ts';
 
 /** The plan limit (or override) of the enabled workflows of a tenant. */
-export const WORKFLOWS_ACTIVE_KEY = 'workflows.active';
-/** The limit when the plan and the override name none. */
-export const WORKFLOWS_ACTIVE_DEFAULT = 50;
+export const WORKFLOWS_ACTIVE_KEY = WORKFLOW_LIMIT_KEYS.active;
+/** The limit when the plan and the override name none (`limits.ts`). */
+export const WORKFLOWS_ACTIVE_DEFAULT = DEFAULT_WORKFLOW_LIMITS.active;
 
 /** `workflows.active` of the request's limits (`ctx.limits`) when a positive integer, else 50. */
 export function workflowsActiveOf(limits: Readonly<Record<string, number>>): number {
