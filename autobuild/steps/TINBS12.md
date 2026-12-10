@@ -9,12 +9,15 @@ of QINB.16 (`inbox.channel.error` exists since TINBS08).
 
 - `packages/server/src/inbox/sweep.ts` and the schedule `inbox.sweep` (every 300 s, queue
   `automation`, feature `inbox.core`), ported from the source's `pipeline/src/sweeper.ts`: a
-  `staged` row older than 5 minutes gets a new `inbox.message.staged` event; a `draft`/`queued`
-  outbound row older than 5 minutes whose record exists is queued again, one whose record does
-  not exist is deleted; a `sending` row older than 15 minutes is queued again (the per-part keys
-  of TINBS09 keep it from sending twice); a lead record whose identity row exists but whose
-  record does not (a crash in `resolveLead`) is created with the stored id and `commandId`. Each
-  slice bounded (at most 200 rows, `again` when more).
+  `staged` row older than 5 minutes gets a new `inbox.message.staged` event (the ingest of
+  TINBS07 finishes a half-done row: its lead, conversation and message ids and command ids are
+  stored, so it creates nothing twice); a `queued` outbound row older than 5 minutes whose record
+  exists is queued again, one whose record does not exist is deleted; a `draft` row is **never**
+  touched (TINB3's AI drafts wait for a member's approval; the source's sweeper never re-queues
+  drafts either); a `sending` row older than 15 minutes is queued again (the per-part keys
+  `inbox.send:<message_id>:<part>` of TINBS18 keep it from sending twice). The job ends with one
+  `ctx.commit`, earlier writes use `commitChange(ctx.db, …)`. Each slice bounded (at most 200 rows,
+  `again` when more).
 - `packages/server/src/inbox/routes.ts` and the schedule `inbox.routes.reconcile` (daily: every
   86,400 s, queue `automation`, feature `inbox.core`): with `platformApi().inbox_routes_of`,
   releases the tenant's routes whose channel no longer exists and re-claims routes missing for
@@ -40,6 +43,7 @@ and branch, commit, licence "owner's own code", changes).
 - Source: `packages/pipeline/src/sweeper.ts`, `stuck.db.test.ts`
 - `docs/HOWTO.md` "Add a schedule", "How to add a notification kind"
 - `packages/server/src/inbox/{ingest,stage,leads-resolve,outbound}.ts`, `send/job.ts`, `channels/store.ts`
+- `packages/jobs/src/run.ts` lines 170–230 (a run is done at its first `ctx.commit`)
 - `packages/server/src/notifications/recipient.ts` (exports)
 
 ## Owns
@@ -50,14 +54,15 @@ and branch, commit, licence "owner's own code", changes).
 
 ## Do not change
 
-- Every frozen file; the tests of TINBS01–TINBS17 except where a new notification changes an
+- Every frozen file; the tests of the earlier steps except where a new notification changes an
   exact count they assert (say which in the report); `e2e/**`.
 
 ## Done when
 
 - `pnpm verify` exits 0
 - `pnpm test packages/server/test/inbox/sweep.test.ts packages/server/test/inbox/reconcile.test.ts packages/server/test/inbox/notify.test.ts` passes:
-  each sweeper rule; a `sending` row resent after 15 minutes sends no part twice; reconcile
+  each sweeper rule; a `draft` row of any age untouched; a `sending` row resent after 15 minutes
+  sends no part twice (the transport saw the same per-part keys); reconcile
   releases an orphan route and re-claims a missing one, never touches another tenant's; the
   assignee is notified once per hour per conversation, a member who cannot read it is not
 - `pnpm test packages/server/test/isolation/jobs.test.ts packages/server/test/notifications` passes
@@ -66,3 +71,12 @@ and branch, commit, licence "owner's own code", changes).
 ## Out of scope
 
 - The handoff notification (TINB3); retention of old rows (later).
+
+## For the reviewer (independent: you did not see the work)
+
+Check that reconcile never claims or releases another tenant's route and acts only on the
+tenant's own channel rows; that the sweeper keeps ids first, never sends a part twice and never
+touches a draft; that the notification reaches only a member who can read the conversation, and
+the ingest change that calls `notify` keeps TINBS07's write order. Do not read
+`autobuild/reports/TINBS12.md` before you have formed your own findings. Then append one row to the table of `autobuild/FABLE_OWED.md`, in its format:
+`| TINB | TINBS12 | independent review of the sweeper, the route reconcile and the received notification (isolation, routes) done on Opus at high; Fable second look owed | autobuild/archive/TINB/FABLE_OWED.md |`.

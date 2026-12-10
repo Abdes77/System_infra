@@ -20,14 +20,17 @@ handler files they extend.
   `inbox.test.receive` has feature `inbox.test`. Without a binding `create` answers
   `inbox_not_bound`.
 - `create` validates `settings` with the kind's schema (email: TINBS05 `config.ts`; test: none
-  but a name), seals `secrets` with `sealSecrets` (owner `boxOwner` of channel id and host),
+  but a name), seals `secrets` with `sealChannelSecrets` of `inbox/channels/secrets.ts` (TINBS06),
   claims the route (`platformApi().inbox_route_claim`) **before** the channel row is written and
   releases it if the write fails; a claim held by another tenant → `inbox_route_taken`; an email
   channel's `externalId` is the mailbox address in lower case; at most `MAX_CHANNELS_PER_TENANT`.
-  `update` re-checks host changes and re-seals; `remove` releases the route after the row is
+  `update` re-checks host changes and re-seals (a settings change without new secrets opens the
+  old box with the old owner and seals it again for the new one); `remove` releases the route after the row is
   gone. Secrets are write-only: answers and audit rows carry `secretNames` only. `.test`: email
   → IMAP login and SMTP greeting through `checkImap`/`checkSmtp` (TINBS04), `{ ok, code }`, at most
-  10 per channel per hour. `inbox.test.receive` stages an inbound message on a test channel
+  10 per channel per hour: count the audit rows of `inbox.channels.test` for that channel in the
+  last hour plus an in-process slot as `procedures/connections.ts` does (~lines 60–140); the 11th
+  call answers `rate_limited`. `inbox.test.receive` stages an inbound message on a test channel
   through the test adapter (TINBS10) and `stageInbound`.
 - Isolation inputs `packages/server/test/isolation-inputs/inbox.ts` for every procedure of this
   step (every id swapped to B's: `NOT_FOUND`, B unchanged), with what the isolation world needs
@@ -76,7 +79,6 @@ handler files they extend.
 This changes permissions (eight new procedures behind `customize`) and the route claim. Check
 the grant and feature on each, claim-before-write and release-on-failure with no window where
 two tenants hold one account, write-only secrets (answers, audit rows, errors, logs), the host
-re-check on update, the rate limit's key. Then add one line at the end of
-`autobuild/FABLE_OWED.md`: `- [ ] TINBS11: independent review of inbox.settings.*,
-inbox.channels.*, inbox.test.receive (permissions, route claim, secrets) done on Opus at high;
-Fable second look owed`.
+re-check on update, the rate limit's key. Do not read `autobuild/reports/TINBS11.md` before you have formed your own findings.
+Then append one row to the table of `autobuild/FABLE_OWED.md`, in its format:
+`| TINB | TINBS11 | independent review of inbox.settings.*, inbox.channels.*, inbox.test.receive (permissions, route claim, secrets) done on Opus at high; Fable second look owed | autobuild/archive/TINB/FABLE_OWED.md |`.

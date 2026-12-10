@@ -9,7 +9,7 @@ written before the signature is proven. Design D4, D5; `autobuild/SPEC.md` QINB.
 - `packages/server/src/inbox/channels/test/{adapter,webhook}.ts` (the transport exists from
   TINBS09), ported from the source's `packages/channels/test/src/adapter.ts` and `webhook.ts`: the
   `ChannelAdapter` of kind `test`, registered; HMAC-SHA256 over `<timestamp>.<body>` with the
-  channel's own secret (opened from `tenant.inbox_channels.secret_box`, design D8), 5 minutes of
+  channel's own secret (opened with `openChannelSecrets` of `inbox/channels/secrets.ts`, TINBS06), 5 minutes of
   tolerance, constant-time comparison (`timingSafeEqual` on equal-length buffers); parses
   inbound messages (sender id, display name, `email` and `phone` fields as the proven keys of
   design 13 L2) and delivery statuses.
@@ -23,12 +23,17 @@ written before the signature is proven. Design D4, D5; `autobuild/SPEC.md` QINB.
   `stageInbound` (TINBS07) and statuses applied; `204`. A channel that is not `active`, or a tenant
   without `inbox.test`, answers `401` too and writes nothing.
 - `packages/server/src/inbox/signals.ts` (delivery statuses only, ported from the source's
-  `pipeline/src/ingest/signals.ts`): a status moves only forward (`sent` → `delivered` → `read`;
-  `failed` final), on the message of that channel found by `external_id`, in one `commitChange`.
+  `pipeline/src/ingest/signals.ts`) over `applyDeliveryStatus` of `inbox/send/deliveries.ts`
+  (TINBS18): a status moves only forward (`sent` → `delivered` → `read`; `failed` final), on the
+  message of that channel found by `external_id`, in one `commitChange`.
 - Tests: `packages/server/test/inbox/hooks-test.test.ts` (the route: 413, 401 for a bad
   signature, an old timestamp, an unknown account and another tenant's secret, 204 and a staged
   message, a repeated delivery staged once, statuses only forward) and
   `packages/server/test/inbox/channels/test-channel.test.ts` (the source's `adapter.test.ts`).
+  `hooks-test.test.ts` also holds the walking skeleton of the track, end to end: a signed webhook
+  → `runJobsUntilIdle` → the stored message, conversation and lead records → `queueOutbound`
+  (TINBS09) of a member's reply → `runJobsUntilIdle` → the part recorded by the test transport
+  and the message `sent`.
 
 Builder rule 15 (port, not rewrite): copy from `/home/user/abdes77/customer-support` (commit
 `5e75fe36b576617e6b0c1c77781239d5c18196c1`; else clone branch `claude/autobuild` into a scratch
@@ -40,7 +45,7 @@ and branch, commit, licence "owner's own code", changes).
 - `docs/design/part-36.md` D4, D5, 5 (routes), 6 cases 1 and 2; `autobuild/SPEC.md` QINB.12
 - Source: `packages/channels/test/src/adapter.ts`, `webhook.ts`, `adapter.test.ts`; `packages/pipeline/src/ingest/webhook.ts`; `ingest/signals.ts` (delivery status parts)
 - `packages/server/src/routes/email-events.ts` (whole), `packages/server/src/routes/index.ts`
-- `packages/server/src/inbox/stage.ts` (TINBS07), `packages/server/src/connectors/secret-box.ts` (exports)
+- `packages/server/src/inbox/stage.ts` (TINBS07), `inbox/channels/secrets.ts` (TINBS06), `inbox/send/deliveries.ts` (TINBS18), `inbox/outbound.ts` (TINBS09)
 
 ## Owns
 
@@ -50,11 +55,11 @@ and branch, commit, licence "owner's own code", changes).
 
 ## Do not change
 
-- Every frozen file; the tests of TINBS05–TINBS09; `e2e/**`.
+- Every frozen file; the tests of TINBS05–TINBS09 and TINBS18; `e2e/**`.
 
 ## Interfaces
 
-- Provides the route, `applyDeliveryStatus` (TINB2 adds its signals beside it) and the test
+- Provides the route, `signals.ts` (TINB2 adds its signals beside it) and the test
   adapter used by `inbox.test.receive` (TINBS11) and KINB1 (TINBS13).
 
 ## Done when
@@ -73,6 +78,6 @@ This maps a request from the internet to a tenant. Check: nothing is written and
 is read beyond the route and the secret before the signature is proven; unknown account and bad
 signature are indistinguishable (status, body, timing order of work); the comparison is constant
 time and the window enforced on both sides; the body is the exact bytes; a tenant id never comes
-from the request. Then add one line at the end of `autobuild/FABLE_OWED.md`: `- [ ] TINBS10:
-independent review of the webhook route (mapping to the tenant, signature before write) done on
-Opus at high; Fable second look owed`.
+from the request. Do not read `autobuild/reports/TINBS10.md` before you have formed your own
+findings. Then append one row to the table of `autobuild/FABLE_OWED.md`, in its format:
+`| TINB | TINBS10 | independent review of the webhook route (mapping to the tenant, signature before write) done on Opus at high; Fable second look owed | autobuild/archive/TINB/FABLE_OWED.md |`.

@@ -8,8 +8,7 @@
   "models": [
     "haiku",
     "sonnet",
-    "opus",
-    "fable"
+    "opus"
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmk2Grp1JcSFiJThQwz",
   "requirements": {
@@ -44,7 +43,7 @@
     {
       "id": "K1",
       "name": "Isolation",
-      "target": "0 leaks; 8 inbox tenant tables, 1 platform table, 18 inbox procedures, 1 route, 5 jobs covered",
+      "target": "0 leaks; 8 inbox tenant tables, 18 inbox procedures, 5 inbox jobs covered (routes are not counted by k1.mjs: the route is proven by attack cases 1 and 2)",
       "how": "pnpm kpi:k1 --gate",
       "step": "TINBS15"
     },
@@ -73,28 +72,28 @@
       "id": "KINB1",
       "name": "Ingest",
       "target": "600 messages over 3 tenants: 0 lost, 0 duplicates, 0 in a wrong tenant; webhook p95 <= 150 ms; to stored record p95 <= 5 s",
-      "how": "pnpm test packages/server/test/inbox/kpi.test.ts",
+      "how": "INBOX_KPI=1 pnpm test packages/server/test/inbox/kpi.test.ts",
       "step": "TINBS13"
     },
     {
       "id": "KINB2",
       "name": "Email poll",
       "target": "200 fixtures with restart and UIDVALIDITY change: 0 lost, 0 duplicates; 30 auto-reply and bulk all skipped",
-      "how": "pnpm test packages/server/test/inbox/email/poll.test.ts",
+      "how": "INBOX_KPI=1 pnpm test packages/server/test/inbox/email/poll.test.ts",
       "step": "TINBS08"
     },
     {
       "id": "KINB3",
       "name": "Send",
       "target": "100 replies, failure after each part: 0 parts sent twice, 0 lost",
-      "how": "pnpm test packages/server/test/inbox/send/job.test.ts",
-      "step": "TINBS09"
+      "how": "INBOX_KPI=1 pnpm test packages/server/test/inbox/send/job.test.ts",
+      "step": "TINBS18"
     },
     {
       "id": "KINB12",
       "name": "Leads",
       "target": "one lead per person over 300 people on 2 channels; leads.list page of 50 over 10,000 leads p95 <= 300 ms; timeline page over 2,000 messages p95 <= 300 ms",
-      "how": "pnpm test packages/server/test/inbox/leads-kpi.test.ts",
+      "how": "INBOX_KPI=1 pnpm test packages/server/test/inbox/leads-kpi.test.ts",
       "step": "TINBS17"
     },
     {
@@ -149,7 +148,7 @@
         "pnpm db:migrate && pnpm db:migrate",
         "pnpm db:migrate --target test && pnpm db:migrate --target test",
         "pnpm check:migrations",
-        "pnpm test packages/db/test/inbox-tables.test.ts packages/db/test/security",
+        "pnpm test packages/db/test/inbox-tables.test.ts packages/db/test/security packages/server/test/isolation/client-functions.test.ts packages/server-admin/test/export-delete/export-delete.test.ts",
         "pnpm test:contract packages/db/test/contract/client-role.test.ts packages/db/test/contract/platform-api.test.ts",
         {
           "cmd": "pnpm kpi:k1 --gate",
@@ -309,7 +308,8 @@
         "pnpm check",
         "pnpm check:selftest",
         "pnpm check:licences",
-        "node -e \"const a=require('./tools/checks/egress-allow.json');if(!a.some(e=>e.file==='packages/server/src/adapters/mail-socket.ts'&&e.reason))process.exit(1)\""
+        "node -e \"const a=require('./tools/checks/egress-allow.json');if(!a.some(e=>e.file==='packages/server/src/adapters/mail-socket.ts'&&e.reason))process.exit(1)\"",
+        "grep -q 'export function composeMime\\|export const composeMime\\|export async function composeMime' packages/server/src/adapters/mail-socket.ts"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -345,11 +345,11 @@
       "title": "Email core ported: addresses, body, classify, compose, MIME, normalize, thread, config",
       "milestone": "M2",
       "kind": "build",
-      "model": "opus",
-      "effort": "medium",
-      "why": "A large port whose behaviour is pinned by the source's own core.test.ts cases; opus at medium because adapting ten files to the catalog, logical directions and the contract needs some judgment but no design; an opus review at medium checks nothing was dropped from the tests.",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "A port pinned by the source's own core.test.ts cases (a count check proves none is dropped) and fixtures; sonnet at high for the renames, catalog text and logical directions; an opus review at medium checks behaviour against the source.",
       "depends_on": [
-        "TINBS03"
+        "TINBS04"
       ],
       "covers": [
         "QINB.8",
@@ -357,9 +357,11 @@
       ],
       "checks": [
         "pnpm test packages/server/test/inbox/email/core.test.ts",
+        "test $(grep -cE '^\\s*(it|test)(\\.each\\([^)]*\\))?\\(' packages/server/test/inbox/email/core.test.ts) -ge 36",
         "pnpm check:licences",
         "pnpm check:no-crm-code",
-        "pnpm check:logical-css"
+        "pnpm check:logical-css",
+        "node tools/checks/egress-only.mjs"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -397,7 +399,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Protocol wiring over the checked socket with secrets from the secret box and fakes that later KPIs rely on; opus at high because connection, TLS and secret handling must be right; the transport tests prove the behaviour, so the review is opus at medium.",
+      "why": "Protocol wiring over the checked socket, the one owner rule of the channel secret box, and fakes later KPIs rely on; opus at high; an opus review at high checks the box-owner binding and that no secret or server text leaks.",
       "depends_on": [
         "TINBS04",
         "TINBS05"
@@ -407,7 +409,7 @@
         "QINB.8"
       ],
       "checks": [
-        "pnpm test packages/server/test/inbox/email/transport.test.ts packages/server/test/inbox/email/core.test.ts",
+        "pnpm test packages/server/test/inbox/email/transport.test.ts packages/server/test/inbox/email/core.test.ts packages/server/test/inbox/channels/secrets.test.ts",
         "node tools/checks/egress-only.mjs"
       ],
       "protect": [
@@ -436,7 +438,7 @@
       ],
       "review": {
         "model": "opus",
-        "effort": "medium"
+        "effort": "high"
       }
     },
     {
@@ -446,7 +448,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "The ids-first write order across separate record-store transactions, idempotency and identity-to-lead resolution are the core invariants of the inbox; opus at high, and an independent opus review at high because the system store writes records here (Fable owed).",
+      "why": "The ids-first order across separate record-store transactions, one command id per create, advisory locks against parallel ingests, the single final ctx.commit and identity-to-lead resolution are the core invariants; opus at high, and an independent opus review at high because the system store writes records here (Fable owed).",
       "depends_on": [
         "TINBS02",
         "TINBS03"
@@ -501,7 +503,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "A cursor-based schedule that must lose and duplicate nothing across restarts and UIDVALIDITY changes, measured by KINB2; opus at high; the KPI test is the judge, so the review is opus at medium.",
+      "why": "A cursor-based schedule that must lose and duplicate nothing across restarts and UIDVALIDITY changes (KINB2) and opens the mailbox password; opus at high; an opus review at high checks the box-owner binding and that no secret or server text leaks.",
       "depends_on": [
         "TINBS06",
         "TINBS07"
@@ -511,9 +513,12 @@
         "QINB.16"
       ],
       "checks": [
-        "pnpm test packages/server/test/inbox/email/poll.test.ts",
+        {
+          "cmd": "INBOX_KPI=1 pnpm test packages/server/test/inbox/email/poll.test.ts",
+          "timeout_s": 900
+        },
         "pnpm test packages/server/test/isolation/jobs.test.ts packages/server/test/notifications",
-        "pnpm test:live inbox-email",
+        "env -u INBOX_LIVE_IMAP_HOST -u INBOX_LIVE_SMTP_HOST -u INBOX_LIVE_USER -u INBOX_LIVE_PASSWORD pnpm test:live inbox-email 2>&1 | grep -q 'live inbox-email: skipped'",
         {
           "cmd": "pnpm test:live inbox-email",
           "needs_env": [
@@ -523,6 +528,7 @@
             "INBOX_LIVE_PASSWORD"
           ]
         },
+        "grep -q '^INBOX_KPI=' .env.example",
         {
           "cmd": "pnpm kpi:k1 --gate",
           "timeout_s": 900
@@ -554,19 +560,18 @@
       ],
       "review": {
         "model": "opus",
-        "effort": "medium"
+        "effort": "high"
       }
     },
     {
       "id": "TINBS09",
-      "title": "queueOutbound and the inbox.send job: per-part keys, threading, suppression",
+      "title": "queueOutbound, text splitting and the test transport",
       "milestone": "M4",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Resumable per-part sending where a mistake sends a customer the same text twice, measured by KINB3; opus at high; the KPI test proves exactly-once, so an opus review at medium.",
+      "why": "The write order of a reply (row, record with the member's own store, event) decides whether a member's rights hold and whether a crash loses or doubles a message; opus at high, and an independent opus review at high (Fable owed).",
       "depends_on": [
-        "TINBS06",
         "TINBS07"
       ],
       "covers": [
@@ -574,7 +579,62 @@
         "QINB.93"
       ],
       "checks": [
-        "pnpm test packages/server/test/inbox/send packages/server/test/inbox/outbound.test.ts",
+        "pnpm test packages/server/test/inbox/outbound.test.ts packages/server/test/inbox/send/split.test.ts",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TINBS18",
+      "title": "The inbox.send job: per-part keys, threading, suppression",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Resumable per-part sending where a mistake sends a customer the same text twice (KINB3), plus the suppression check before SMTP and the system store writes; opus at high, and an independent opus review at high (Fable owed). Split from TINBS09 by the plan review so each is one sitting.",
+      "depends_on": [
+        "TINBS06",
+        "TINBS09"
+      ],
+      "covers": [
+        "QINB.11"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/inbox/send/job.test.ts",
+        {
+          "cmd": "INBOX_KPI=1 pnpm test packages/server/test/inbox/send/job.test.ts",
+          "timeout_s": 900
+        },
         "pnpm test packages/server/test/isolation/jobs.test.ts",
         {
           "cmd": "pnpm kpi:k1 --gate",
@@ -607,7 +667,7 @@
       ],
       "review": {
         "model": "opus",
-        "effort": "medium"
+        "effort": "high"
       }
     },
     {
@@ -620,7 +680,8 @@
       "why": "The first open inbound route: mapping a request to one tenant and proving the signature before any write; opus at high, and an independent opus review at high for the webhook-to-tenant mapping and signature (Fable owed).",
       "depends_on": [
         "TINBS07",
-        "TINBS09"
+        "TINBS09",
+        "TINBS18"
       ],
       "covers": [
         "QINB.12"
@@ -732,7 +793,7 @@
       "checks": [
         "pnpm test packages/server/test/procedures/inbox.test.ts",
         {
-          "cmd": "pnpm test packages/server/test/inbox/leads-kpi.test.ts",
+          "cmd": "INBOX_KPI=1 pnpm test packages/server/test/inbox/leads-kpi.test.ts",
           "timeout_s": 1200
         },
         "pnpm test packages/server/test/isolation/procedures.test.ts packages/server/test/billing-stage/matrix.test.ts",
@@ -776,11 +837,12 @@
       "milestone": "M5",
       "kind": "build",
       "model": "opus",
-      "effort": "medium",
-      "why": "Ported recovery rules and a reconcile loop against fixed tables and jobs, each rule a test; opus at medium because the per-part keys already prevent double sends; opus review at medium.",
+      "effort": "high",
+      "why": "Recovery rules that must never send twice or touch a draft, a reconcile loop over the platform route table and a notification limited to readers; opus at high, and an independent opus review at high because it touches routes and isolation (Fable owed).",
       "depends_on": [
         "TINBS08",
-        "TINBS11"
+        "TINBS11",
+        "TINBS18"
       ],
       "covers": [
         "QINB.13",
@@ -821,7 +883,7 @@
       ],
       "review": {
         "model": "opus",
-        "effort": "medium"
+        "effort": "high"
       }
     },
     {
@@ -831,7 +893,7 @@
       "kind": "harden",
       "model": "opus",
       "effort": "high",
-      "why": "Writing attacks against the track's own code and reading the combined diff for seams is judgment; opus at high, written apart from the code; the independent whole-track review follows in TINBS14, so an opus review at medium here.",
+      "why": "Writing attacks against the track's own code, the permission matrix and reading the combined diff for seams is judgment; opus at high, written apart from the code; its review is the independent whole-track review TINBS14, which spot-checks these tests by mutation.",
       "depends_on": [
         "TINBS12",
         "TINBS17"
@@ -843,7 +905,7 @@
       "checks": [
         "pnpm test packages/server/test/isolation/inbox.test.ts packages/permissions/test/matrix/part-36.test.ts",
         {
-          "cmd": "pnpm test packages/server/test/inbox/kpi.test.ts",
+          "cmd": "INBOX_KPI=1 pnpm test packages/server/test/inbox/kpi.test.ts",
           "timeout_s": 1200
         },
         "test $(grep -c 'TINB attack' packages/server/test/isolation/inbox.test.ts) -ge 13",
@@ -855,66 +917,9 @@
           "cmd": "pnpm kpi:k2 --gate",
           "timeout_s": 1500
         },
-        "node tools/checks/findings.mjs --schema"
-      ],
-      "protect": [
-        "packages/blocks/test/contract",
-        "packages/config/test/contract",
-        "packages/db/test/contract",
-        "packages/permissions/test/contract",
-        "packages/records/test/contract",
-        "packages/server/test/contract",
-        "packages/server-admin/test/contract",
-        "docs/contracts",
-        "tools/contract-frozen.json",
-        "tools/contract-baseline.json",
-        "CLAUDE.md",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/README.md",
-        "docs/plan",
-        "docs/design",
-        "autobuild/archive",
-        "autobuild/specs",
-        "e2e",
-        "playwright.config.ts",
-        "playwright.perf.config.ts",
-        "playwright.pwa.config.ts"
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "medium"
-      }
-    },
-    {
-      "id": "TINBS14",
-      "title": "Independent isolation review of the whole track (design 6 and 13 L7)",
-      "milestone": "M6",
-      "kind": "harden",
-      "model": "opus",
-      "effort": "high",
-      "why": "The independent review docs/REQUIREMENTS.md section 12 requires, by a fresh agent that saw none of the work; it would be Fable at high, runs on opus at high under the owner's rule (Fable owed); it is itself the review, so no second reviewer.",
-      "depends_on": [
-        "TINBS13"
-      ],
-      "covers": [
-        "QINB.4",
-        "QINB.12",
-        "QINB.13",
-        "QINB.17",
-        "QINB.95"
-      ],
-      "checks": [
-        "node tools/checks/findings.mjs --closed TINBS14",
         "node tools/checks/findings.mjs --schema",
-        "node tools/checks/findings.mjs --report",
         "pnpm test tools/checks/test/findings-step-id.test.ts",
-        "pnpm test packages/server/test/isolation/inbox.test.ts packages/server/test/inbox",
-        {
-          "cmd": "pnpm kpi:k1 --gate",
-          "timeout_s": 900
-        },
-        "grep -q 'TINBS14' autobuild/FABLE_OWED.md"
+        "pnpm check:selftest"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -943,13 +948,71 @@
       "review": null
     },
     {
+      "id": "TINBS14",
+      "title": "Independent isolation review of the whole track (design 6 and 13 L7)",
+      "milestone": "M6",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "The independent review docs/REQUIREMENTS.md section 12 requires, by a fresh agent that saw none of the work, with a mutation spot-check of the attack tests; Fable at high would do it, it runs on opus at high under the owner's rule (Fable owed); its own repairs get a fresh opus review at high.",
+      "depends_on": [
+        "TINBS13"
+      ],
+      "covers": [
+        "QINB.4",
+        "QINB.12",
+        "QINB.13",
+        "QINB.17",
+        "QINB.95"
+      ],
+      "checks": [
+        "node tools/checks/findings.mjs --closed TINBS14",
+        "node tools/checks/findings.mjs --schema",
+        "node tools/checks/findings.mjs --report",
+        "env -u INBOX_KPI pnpm test packages/server/test/isolation/inbox.test.ts packages/server/test/inbox",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        "grep -q '| TINB | TINBS14 |' autobuild/FABLE_OWED.md"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
       "id": "TINBS15",
       "title": "Acceptance: accept:run of the track, K1-K7, KINB1-3, KINB12, no browser test",
       "milestone": "M6",
       "kind": "accept",
       "model": "opus",
       "effort": "medium",
-      "why": "Running and recording with small repairs; opus at medium because a red suite must be diagnosed in this track's code; an opus review at medium checks the readings are honest and nothing was loosened.",
+      "why": "Running and recording; opus at medium to diagnose a red suite; no review, because every reading is a command the gate repeats and a repair in isolation, permission, route, socket or migration code is protected here and becomes an open finding instead.",
       "depends_on": [
         "TINBS14"
       ],
@@ -983,7 +1046,7 @@
       ],
       "checks": [
         {
-          "cmd": "K4_STEP=TINBS15 pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict",
+          "cmd": "K4_STEP=TINBS15 pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,egress:attacks,kpi:k1,kpi:k2,kpi:k4 --strict",
           "timeout_s": 7200
         },
         {
@@ -991,12 +1054,13 @@
           "timeout_s": 3600
         },
         {
-          "cmd": "pnpm test packages/server/test/inbox/kpi.test.ts packages/server/test/inbox/email/poll.test.ts packages/server/test/inbox/send/job.test.ts packages/server/test/inbox/leads-kpi.test.ts",
-          "timeout_s": 1800
+          "cmd": "for f in kpi.test.ts email/poll.test.ts send/job.test.ts leads-kpi.test.ts; do INBOX_KPI=1 pnpm test packages/server/test/inbox/$f || exit 1; done",
+          "timeout_s": 3600
         },
         "test -z \"$(git diff --stat origin/main -- e2e)\"",
         "node tools/checks/frozen.mjs --reviewed",
-        "node tools/checks/findings.mjs --schema"
+        "node tools/checks/findings.mjs --schema",
+        "for i in 01 02 04 07 09 10 11 12 14 17 18; do test -s autobuild/reports/TINBS$i.review.md && grep -q \"| TINB | TINBS$i |\" autobuild/FABLE_OWED.md || { echo \"missing review of TINBS$i\"; exit 1; }; done"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -1025,18 +1089,21 @@
         "tools/kpi",
         "tools/checks",
         "packages/server/test/isolation/inbox.test.ts",
-        "packages/permissions/test/matrix/part-36.test.ts"
+        "packages/permissions/test/matrix/part-36.test.ts",
+        "packages/server/src/inbox",
+        "packages/server/src/routes/inbox-hooks.ts",
+        "packages/server/src/procedures/inbox.ts",
+        "packages/server/src/adapters/mail-socket.ts",
+        "packages/egress/src",
+        "packages/db/migrations"
       ],
-      "review": {
-        "model": "opus",
-        "effort": "medium"
-      }
+      "review": null
     },
     {
       "id": "TINBS16",
       "title": "Documents: architecture, how-to, runbook, build report, UI_DEFERRED rows, THIRD_PARTY complete",
       "milestone": "M6",
-      "kind": "docs",
+      "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
       "why": "Added sections whose content the brief lists and greps check; sonnet at medium; an opus review at medium checks the documents against the code; the code is protected.",

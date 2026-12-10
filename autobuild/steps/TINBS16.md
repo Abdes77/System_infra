@@ -6,7 +6,7 @@ The documents describe what TINB built, as added sections and lines only (what o
 wrote is not rewritten; `autobuild/CHAIN.md` rule 4):
 
 - `docs/ARCHITECTURE.md`: a section "Unified inbox (track TINB)": the lead-centred model (lead,
-  conversation, message records; identities and keys; lead state), the tables (tenant 3600–3606,
+  conversation, message records; identities and keys; lead state; `inboxRecords(tenantId)`), the tables (tenant 3600–3606,
   platform 3600), the route map and the webhook, the jobs and events, the system store in
   `inbox/records.ts`, the mail socket, the eighteen procedures in one table (feature, grant,
   input → output), the interfaces TINB2–TINB4 rely on (design 11 and 13).
@@ -15,8 +15,10 @@ wrote is not rewritten; `autobuild/CHAIN.md` rule 4):
 - `docs/RUNBOOK.md`: "## Inbox: a channel in error" (read `last_error_code`, test the channel,
   rebind), "## Inbox: routes out of step" (the reconcile schedule, a `ROUTE_TAKEN`), and the line
   that `tenant.inbox_identities` and `tenant.inbox_identity_keys` hold personal data that the
-  erasure of one person (T12I) must erase, and that a deleted tenant's `platform.inbox_routes` rows
-  must be released (T11F).
+  erasure of one person (T12I) must erase, and that deleting a tenant
+  (`packages/server-admin/src/procedures/delete.ts`) removes its `platform.inbox_routes` rows
+  since TINBS01. (`autobuild/designs/tinb.md` still names this as a line for T11F; that file is not
+  this step's to change: write the correction in your report for the chain session.)
 - `docs/HUMAN_TODO.md`: check that TINBS08's line (test mailbox, four variables,
   `pnpm test:live inbox-email`) is there and complete; add nothing else.
 - `docs/BUILD_REPORT.md`: "## Final build, track TINB": what was built, the KPI readings of

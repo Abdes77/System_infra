@@ -38,16 +38,14 @@ higher that you cannot repair in this step goes to `docs/security/findings.json`
 repair is recorded with `"step": "TINBS14"` and `closedBy` naming the test file that contains its
 id, and `docs/security/findings.lock.json` gets the same step. Problems outside this track go into
 your report under `For the chain session:` (not repaired here, `autobuild/CHAIN.md` rule 7).
-The closing check needs one tooling repair first: `STEP_ID` in `tools/checks/findings.mjs`
-(`/^(P\d{2}|T[A-Z]{0,3}\d{1,2}[A-Z]?)S\d{2,3}[a-z]*$/`) does not accept a track id made of letters
-only, so `node tools/checks/findings.mjs --closed TINBS14` refuses the id itself. Widen the
-pattern so that `TINBS14` (and `TOBS02`) are step ids while every id accepted today stays accepted
-and `S089`, a bare `T03`, `TINB` and `TINBX14` stay refused; prove it with
-`tools/checks/test/findings-step-id.test.ts`; add one line at the end of `docs/DECISIONS.md`
-("TINBS14: STEP_ID of findings.mjs accepts letter-only track ids such as TINB; no check
-loosened, an id that names no step of the chain is still refused").
-Finally add one line at the end of `autobuild/FABLE_OWED.md`: `- [ ] TINBS14: independent
-whole-track isolation review (design 6 and 13 L7) done on Opus at high; Fable second look owed`.
+Before your own reading, spot-check TINBS13's attack tests: for at least cases 1, 2, 5, 9 and 11
+of `packages/server/test/isolation/inbox.test.ts`, revert the guarding line in the code, see the
+case fail, and restore it (say in the report which line each case guards). A case that still
+passes is a finding: make it assert what its title says.
+For each open finding also add one item to `docs/HUMAN_TODO.md` and run
+`node tools/checks/findings.mjs --report --write` (`pnpm check` needs both for an open finding).
+Finally append one row to the table of `autobuild/FABLE_OWED.md`, in its format:
+`| TINB | TINBS14 | independent whole-track isolation review (design 6 and 13 L7) done on Opus at high; Fable second look owed | autobuild/archive/TINB/FABLE_OWED.md |`.
 
 ## Read
 
@@ -64,21 +62,26 @@ whole-track isolation review (design 6 and 13 L7) done on Opus at high; Fable se
   additive migration `3607_…` or platform `3601_…`, never an edit of an applied file), with tests
   under `packages/server/test/**`, `packages/egress/test/**`, `packages/db/test/**`
 - `docs/security/findings.json`, `docs/security/findings.lock.json`, `docs/BUILD_REPORT.md` (only through `node tools/checks/findings.mjs --report --write`)
-- `tools/checks/findings.mjs` (the `STEP_ID` pattern only), `tools/checks/test/findings-step-id.test.ts`, `docs/DECISIONS.md` (one line at the end)
+- `docs/HUMAN_TODO.md` (one item per open finding)
 
 ## Do not change
 
-- Every frozen file; `tools/kpi/**`, `tools/checks/**` but the `STEP_ID` line; the attack cases of TINBS13 (add cases,
+- Every frozen file; `tools/kpi/**`, `tools/checks/**`; the attack cases of TINBS13 (add cases,
   never loosen one); `e2e/**`.
 
 ## Done when
 
 - `pnpm verify` exits 0
 - `node tools/checks/findings.mjs --closed TINBS14` and `--schema` and `--report` exit 0
-- `pnpm test tools/checks/test/findings-step-id.test.ts` passes; `pnpm check:selftest` passes
-- `pnpm test packages/server/test/isolation/inbox.test.ts packages/server/test/inbox` passes
+- `pnpm test packages/server/test/isolation/inbox.test.ts packages/server/test/inbox` passes (without `INBOX_KPI`)
 - `pnpm kpi:k1 --gate` passes (run it in the background)
 - your report lists each of the eight points with what you checked and found, and `For the chain session:`
+
+## For the reviewer (a fresh agent; scope: this step's own diff)
+
+Review only the repairs this step made (its diff since TINBS13's commit): each is correct, has a
+test that fails without it, weakens no earlier test, and every finding entry is honest. Do not
+read `autobuild/reports/TINBS14.md` before you have formed your own findings.
 
 ## Out of scope
 

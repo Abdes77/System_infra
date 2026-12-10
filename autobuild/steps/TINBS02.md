@@ -29,7 +29,8 @@ its own keys and from then on only by ids. Three parts:
      indexed. TINB4 adds its qualification fields from `09`.
    - Option ids are the option keys. `roles.json`: each role gets on conversation and message the
      rights it has on `note` (`...000000000105`) and on `lead` those it has on `deal`
-     (`...000000000103`). No page, navigation item or layout (builder rule 16).
+     (`...000000000103`): the actions with their `when` conditions only, no `fields` map (the
+     deal's field modes name deal fields). No page, navigation item or layout (builder rule 16).
 2. **Binding** `packages/server/src/inbox/binding.ts`: `INBOX_TYPE_KEYS` (`inbox_conversation`,
    `inbox_message`, `lead`), `INBOX_FIELD_KEYS` (per type key: field key → required field type,
    and for references the type key they must target), `resolveBinding(schema)` → `{ bindings,
@@ -38,8 +39,9 @@ its own keys and from then on only by ids. Three parts:
    `inbox_binding_stale` (with the key) when a bound id is gone from the published schema;
    `bindInbox(db, actor, schema)` stores it through `commitChange` with audit action
    `inbox.settings.bind`. After binding only ids are used: a renamed label or key changes nothing.
-3. **System store** `packages/server/src/inbox/records.ts`: `inboxRecords(db, tenantId)` →
-   `{ store, bindings }` (design 11; the db argument is the job's `ctx.db`), the only inbox file
+3. **System store** `packages/server/src/inbox/records.ts`: `inboxRecords(tenantId)` →
+   `{ store, bindings }`, the signature of design 11 (it opens `getTenantDb(tenantId)` itself,
+   as `usage-sweep.ts` does), the only inbox file
    that imports `@erp/records/system`; its store refuses (throws) any type id other than the three
    bound ids. Adding it is a frozen contract change (design 7): add
    `packages/server/src/inbox/records.ts` to `docs/contracts/permissions.md` §6.1, to
@@ -65,8 +67,9 @@ its own keys and from then on only by ids. Three parts:
 - `templates/crm/objects/inbox_conversation.json`, `inbox_message.json`, `lead.json`, `roles.json` (additions)
 - `packages/server/src/inbox/binding.ts`, `packages/server/src/inbox/records.ts`
 - `packages/server/test/inbox/binding.test.ts`, `packages/server/test/inbox/records.test.ts`
-- `packages/config/test/templates/templates.test.ts` (the CRM type list grows by the three keys:
-  the test states the template's types, which this step changes), `packages/config/test/templates/crm-inbox-upgrade.test.ts` (new)
+- `packages/config/test/templates/templates.test.ts` and `packages/config/test/integration/crm-roles.test.ts`
+  (their exact lists of CRM types, lines ~160 and ~84, grow by the three keys: the tests state the
+  template's types, which this step changes), `packages/config/test/templates/crm-inbox-upgrade.test.ts` (new)
 - The frozen clause: `docs/contracts/permissions.md` §6.1 (one path added),
   `packages/permissions/test/contract/system-importers.allow.json`,
   `packages/permissions/test/contract/system-importers.test.ts` (the expected list only),
@@ -85,7 +88,7 @@ its own keys and from then on only by ids. Three parts:
 ## Done when
 
 - `pnpm verify` exits 0
-- `pnpm test packages/config/test/templates packages/server/test/inbox/binding.test.ts packages/server/test/inbox/records.test.ts` passes:
+- `pnpm test packages/config/test/templates packages/config/test/integration/crm-roles.test.ts packages/server/test/inbox/binding.test.ts packages/server/test/inbox/records.test.ts` passes:
   the template parses, `stackIssues` is empty; `crm-inbox-upgrade.test.ts` plans an upgrade from
   the CRM doc without the three types to the full doc (`planUpgrade`, a tenant layer with an own
   field on `deal`) with no issue and the three types `added`; binding cases: each issue code with
@@ -105,6 +108,6 @@ This changes permissions (a new importer of the policy that switches them off) a
 contract. Check that `records.ts` is the only inbox importer, that its store cannot be used for
 any other type id (also not through a reference or `getMany`), that the binding can never point a
 write at a type the tenant did not bind, and the role rights. List each changed frozen file by its
-full path in your report. Then add one line at the end of `autobuild/FABLE_OWED.md`: `- [ ]
-TINBS02: independent review of permissions.md §6.1 (inbox/records.ts as system importer) and the
-binding, done on Opus at high; Fable second look owed`.
+full path in your report. Do not read `autobuild/reports/TINBS02.md` before you have formed your own findings. Then
+append one row to the table of `autobuild/FABLE_OWED.md`, in its format:
+`| TINB | TINBS02 | independent review of permissions.md §6.1 (inbox/records.ts as system importer) and the binding, done on Opus at high; Fable second look owed | autobuild/archive/TINB/FABLE_OWED.md |`.

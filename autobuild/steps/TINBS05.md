@@ -12,8 +12,11 @@ SMTP 465 or 587), `normalize.ts` (a parsed email → `NormalizedInbound` of
 `inbox/channels/contract.ts`; inbound attachments are not stored in this track: kind `media` when
 the message has only attachments, and the catalog text `message.attachmentsLeftOut` with the
 count appended to the body), `thread.ts` (Message-ID, In-Reply-To, References), `body/clean.ts`,
-`body/html.ts` (`htmlparser2`), `mime/build.ts`, `mime/parse.ts` (`postal-mime`; a raw message
-over 10 MiB is refused). Gmail and Microsoft Graph parts are left out. User-facing text comes
+`body/html.ts` (`htmlparser2`), `mime/build.ts` (over `composeMime` of
+`packages/server/src/adapters/mail-socket.ts`, TINBS04: no file but that one imports
+`nodemailer`), `mime/parse.ts` (`postal-mime`; a raw message over 10 MiB is refused). The test
+fixtures the cases import, the source's `testing/fixtures.ts`, are ported here to
+`packages/server/test/inbox/email/fixtures.ts`; TINBS06 and TINBS08 add to it. Gmail and Microsoft Graph parts are left out. User-facing text comes
 from `inboxText` (TINBS03); the source's `contact` is renamed `customer`. The sender's address
 lands in `NormalizedInbound` as the identity's proven email key (design 13 L2: the email channel
 proves its sender address).
@@ -34,14 +37,16 @@ HTML parsing: the installed packages above (MIT-0, MIT); nothing from n8n or fro
 ## Read
 
 - `autobuild/SPEC.md` QINB.8; `autobuild/designs/tinb.md` "Ported files", TINB rows for `channels/email`
-- Source: the ten files named above and `packages/channels/email/src/core.test.ts` (its `net`
-  cases moved to TINBS04's `socket.test.ts`; leave them out here)
+- Source: the ten files named above, `packages/channels/email/src/core.test.ts` (its `net`
+  cases, `describe("mail server addresses (SSRF)")`, moved to TINBS04's `socket.test.ts`; leave
+  them out here) and `testing/fixtures.ts`
+- `packages/server/src/adapters/mail-socket.ts` (`composeMime`, TINBS04)
 - `packages/server/src/inbox/channels/contract.ts`, `packages/server/src/inbox/text.ts` (TINBS03)
 
 ## Owns
 
 - `packages/server/src/inbox/email/{addresses,classify,compose,config,normalize,thread}.ts`, `packages/server/src/inbox/email/body/{clean,html}.ts`, `packages/server/src/inbox/email/mime/{build,parse}.ts`
-- `packages/server/test/inbox/email/core.test.ts`
+- `packages/server/test/inbox/email/core.test.ts`, `packages/server/test/inbox/email/fixtures.ts`
 - `pnpm-workspace.yaml`, `packages/server/package.json`, `pnpm-lock.yaml`, `THIRD_PARTY.md` (rows), `packages/server/src/inbox/locales/en.json` (additions)
 
 ## Do not change
@@ -58,7 +63,9 @@ HTML parsing: the installed packages above (MIT-0, MIT); nothing from n8n or fro
 
 - `pnpm verify` exits 0
 - `pnpm test packages/server/test/inbox/email/core.test.ts` passes, holding every case of the
-  source's `core.test.ts` except its `net` cases, unweakened
+  source's `core.test.ts` except its `net` cases, unweakened: the source has 38 `it(`/`test(`
+  cases, 2 of them `net`, so `grep -cE '^\s*(it|test)(\.each\([^)]*\))?\(' packages/server/test/inbox/email/core.test.ts`
+  prints at least 36
 - `pnpm check` passes (`no-crm-code`, `logical-css`, `pins`, `licences`)
 - `THIRD_PARTY.md` has one row per ported file
 

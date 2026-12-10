@@ -35,7 +35,8 @@ this to the existing steps; no step is renumbered.
   only by the files of `system-importers.allow.json`.
 - `@erp/egress` gates HTTPS only; `tools/checks/egress-only.mjs` bans network modules and HTTP
   clients in server code outside `tools/checks/egress-allow.json`.
-- `packages/server/src/connectors/secret-box.ts`: `sealSecrets`, `openSecrets`, `boxOwner`.
+- `packages/server/src/connectors/secret-box.ts`: `sealSecrets`, `openSecrets`; `boxOwner` is in
+  `packages/server/src/connectors/store.ts`.
 - `packages/server/src/routes/email-events.ts` is the pattern of an open, signed route that maps
   an outside id to a tenant through `platform_api` and writes with `commitChange`.
 - Source to port (builder rule 15): `https://github.com/Abdes77/customer-support`, branch
@@ -55,7 +56,8 @@ this to the existing steps; no step is renumbered.
   `inbox_message.json` with the fields, options, indexes and the fixed ids of design 4.2; the
   rights in `roles.json`; labels as language maps. The template opens (`parseConfigDoc`,
   `stackIssues` empty) and an upgrade from the previous CRM version adds both types without a
-  conflict (`packages/server/test/crm-template.test.ts` extended).
+  conflict (`packages/config/test/templates/templates.test.ts` and
+  `packages/config/test/integration/crm-roles.test.ts` extended; `crm-inbox-upgrade.test.ts` beside them).
 - **QINB.3 Binding.** `packages/server/src/inbox/binding.ts`: `INBOX_FIELD_KEYS` (key → required
   field type), `resolveBinding(schema)` (by type and field keys; issues `inbox_type_missing`,
   `inbox_field_missing`, `inbox_field_type` naming the key), `readBinding(db)`; the binding is
@@ -132,9 +134,10 @@ this to the existing steps; no step is renumbered.
   routes of the tenant whose channel no longer exists, and re-claims routes missing for active
   channels.
 - **QINB.14 Sweeper.** Schedule `inbox.sweep` (300 s): a `staged` row older than 5 minutes gets a
-  new ingest event; a `draft`/`queued` outbound row older than 5 minutes whose record exists is
-  queued again, one whose record does not exist is deleted; a `sending` row older than 15 minutes
-  is queued again (the per-part keys keep it from sending twice). Ported from the source's
+  new ingest event; a `queued` outbound row older than 5 minutes whose record exists is queued
+  again, one whose record does not exist is deleted; a `draft` row is never touched (drafts wait
+  for a member, TINB3); a `sending` row older than 15 minutes is queued again (the per-part keys
+  `inbox.send:<message_id>:<part>` keep it from sending twice). Ported from the source's
   `pipeline/src/sweeper.ts`.
 - **QINB.15 Procedures.** The procedures of design 5 (TINB rows) in
   `packages/api-contract/src/contract/inbox.ts` and `packages/server/src/procedures/inbox.ts`, with
@@ -181,7 +184,7 @@ this to the existing steps; no step is renumbered.
   and the changed input of `inbox.messages.send` (`leadId`, optional `conversationId` or `channel`)
   exactly as design 13 L4: records only through `ctx.store`, operational state only for ids the
   store returned, conversations the caller cannot read left out of the timeline without a sign,
-  keyset paging on `(sent_at, id)`. Step TINBS11.
+  keyset paging on `(sent_at, id)`. Step TINBS17 (the member half of TINBS11, split off by the plan).
 - **QINB.95 Lead isolation.** Attack cases added to `isolation/inbox.test.ts`: `inbox.leads.timeline`
   with a lead of tenant B → `NOT_FOUND`; a lead of A the member cannot read → `NOT_FOUND`; a
   timeline never holds a message of a conversation the member cannot read nor of another lead;
@@ -194,9 +197,9 @@ this to the existing steps; no step is renumbered.
 
 | KPI | Target | Command |
 | --- | --- | --- |
-| K1 isolation | 0 leaks; 6 tables, 1 platform table, 15 procedures, 1 route, 5 jobs covered | `pnpm kpi:k1 --gate` |
+| K1 isolation | 0 leaks; 8 tenant tables, 1 platform table, 18 procedures, 5 jobs covered (`k1.mjs` counts no routes: the route is proven by attack cases 1 and 2) | `pnpm kpi:k1 --gate` |
 | K2 permission matrix | 100 %, with `part-36.test.ts` | `pnpm kpi:k2 --gate` |
-| K4 upgrade | passes with `3600` to `3605` and platform `3600` | `pnpm kpi:k4 --gate` |
+| K4 upgrade | passes with `3600` to `3606` and platform `3600` | `pnpm kpi:k4 --gate` |
 | K3, K5, K6, K7 | not worse than `main` | `pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7` |
 | KINB1 ingest | 600 test-channel messages over 3 tenants (one replayed twice): 0 lost, 0 duplicates, 0 in a wrong tenant; webhook answer p95 at most 150 ms; webhook to stored record p95 at most 5 s with the job harness | `pnpm test packages/server/test/inbox/kpi.test.ts` |
 | KINB2 email | 200 fixture messages over the fake IMAP server, polled with a forced restart and a UIDVALIDITY change: 0 lost, 0 duplicates; the 30 auto-reply and bulk fixtures all `skipped` | `pnpm test packages/server/test/inbox/email/poll.test.ts` |
@@ -268,29 +271,32 @@ go to `autobuild/UI_DEFERRED.md`; the procedures they call are built by this tra
 
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
-| TINBS01 | Tables and routes | build | Tenant `3600`–`3605`, platform `3600` with the four `platform_api.inbox_route_*` functions; Drizzle descriptions; row factories; `client-role.extras.json` lines; `platform-api.ts` methods; `packages/db/test/inbox-tables.test.ts` (checks, uniques, claim/release/find, `ROUTE_TAKEN`). Proven by `pnpm db:migrate`, the test, `pnpm kpi:k1 --gate`, `pnpm kpi:k4 --gate` | opus, high | opus, high, independent (isolation; Fable owed) | QINB.1 |
-| TINBS02 | Record types, binding, system store | build | `templates/crm/objects/inbox_conversation.json`, `inbox_message.json`, `roles.json` lines; `packages/server/src/inbox/{binding,records}.ts`; `system-importers.allow.json`; permissions.md §6.1 line with its record line; tests `packages/server/test/inbox/binding.test.ts`, `crm-template.test.ts` extended. Proven by the tests, `node tools/checks/frozen.mjs` | opus, high | opus, high, independent (frozen contract, permissions; Fable owed) | QINB.2, QINB.3, QINB.4 |
+| TINBS01 | Tables and routes | build | Tenant `3600`–`3606` (with the lead tables of QINB.91, `conversation_command_id`, `lead_command_id`, the open-thread unique index), platform `3600`; `client-functions.test.ts` SURFACE and THREAT_MODEL CF-8; tenant deletion removes routes; platform `3600` with the four `platform_api.inbox_route_*` functions; Drizzle descriptions; row factories; `client-role.extras.json` lines; `platform-api.ts` methods; `packages/db/test/inbox-tables.test.ts` (checks, uniques, claim/release/find, `ROUTE_TAKEN`). Proven by `pnpm db:migrate`, the test, `pnpm kpi:k1 --gate`, `pnpm kpi:k4 --gate` | opus, high | opus, high, independent (isolation; Fable owed) | QINB.1 |
+| TINBS02 | Record types, binding, system store | build | `templates/crm/objects/inbox_conversation.json`, `inbox_message.json`, `lead.json`, `roles.json` lines; `packages/server/src/inbox/{binding,records}.ts`; `system-importers.allow.json` and `system-importers.test.ts`; permissions.md §6.1 line with its record line; tests `packages/server/test/inbox/binding.test.ts`, `records.test.ts`, the CRM template tests of `packages/config/test` extended. Proven by the tests, `node tools/checks/frozen.mjs` | opus, high | opus, high, independent (frozen contract, permissions; Fable owed) | QINB.2, QINB.3, QINB.4, QINB.90 |
 | TINBS03 | Feature keys, catalog, channel contract | build | Keys in `features.ts`; `inbox/locales/en.json`, `inbox/text.ts`; `inbox/channels/{contract,registry}.ts` ported; `packages/server/test/inbox/contract.test.ts`; `THIRD_PARTY.md` rows. Proven by the test, `pnpm check` | sonnet, high | opus, medium | QINB.5, QINB.6 |
-| TINBS04 | Mail socket | build | `packages/egress/src/socket.ts` (`resolveSocketTarget`), `packages/egress/test/socket.test.ts`; `packages/server/src/adapters/mail-socket.ts`; `egress-allow.json` entry; `egress-only.mjs` bans `imapflow`, `nodemailer` (with its own selftest fixture); catalog pins for `imapflow`, `nodemailer` (and dev `imapkit`, `smtp-server`). Proven by the tests, `pnpm check`, `pnpm check:licences` | opus, high | opus, high, independent (outgoing-call gate; Fable owed) | QINB.7 |
-| TINBS05 | Email core port | build | `packages/server/src/inbox/email/{addresses,classify,compose,config,normalize,thread}.ts`, `body/{clean,html}.ts`, `mime/{build,parse}.ts`; `postal-mime`, `htmlparser2` pinned; `packages/server/test/inbox/email/core.test.ts` (the source's cases); `THIRD_PARTY.md` rows. Proven by the test | opus, medium | opus, medium | QINB.8 |
-| TINBS06 | Mailbox transport and fakes | build | `inbox/email/mailbox.ts` (ports `MailboxPort`, `SmtpPort` over `mail-socket.ts`), `inbox/email/adapter.ts` (capabilities, send); `packages/server/test/inbox/email/{fixtures,mail-server}.ts` (fake IMAP with `imapkit`, fake SMTP with `smtp-server`); `transport.test.ts`. Proven by the test | opus, high | opus, medium | QINB.7, QINB.8 |
-| TINBS07 | Staging and ingest | build | `inbox/stage.ts` (`stageInbound`), `inbox/ingest.ts` and job `inbox.ingest` (ported from `pipeline/src/ingest/ingest.ts`), identities and threads; `registerServerJobs` line; `packages/server/test/inbox/ingest.test.ts` (twice-run, blocked identity, closed conversation, email threading); isolation-jobs entry. Proven by the test, `pnpm kpi:k1 --gate` | opus, high | opus, high, independent (system store writes; Fable owed) | QINB.10 |
-| TINBS08 | Email poll | build | `inbox/email/poll.ts`, schedule `inbox.email.poll`; channel error state and `inbox.channel.error`; `packages/server/test/inbox/email/poll.test.ts` (KINB2 included). Proven by the test | opus, high | opus, medium | QINB.9, QINB.16 |
-| TINBS09 | Sending | build | `inbox/outbound.ts` (`queueOutbound`), `inbox/send/{job,prepare,split,deliveries,failures}.ts` ported; email compose with threading and the suppression check; test transport; `packages/server/test/inbox/send/job.test.ts` (KINB3 included); isolation-jobs entry. Proven by the test, `pnpm kpi:k1 --gate` | opus, high | opus, medium | QINB.11 |
-| TINBS10 | Test channel and the webhook route | build | `inbox/channels/test/{adapter,transport,webhook}.ts` ported; `packages/server/src/routes/inbox-hooks.ts` and its line in `routes/index.ts`; delivery statuses (`inbox/signals.ts`, statuses only); `packages/server/test/inbox/hooks-test.test.ts`. Proven by the test | opus, high | opus, high, independent (webhook-to-tenant mapping, signatures; Fable owed) | QINB.12 |
-| TINBS11 | Procedures | build | Contract `inbox.ts`, handlers `procedures/inbox.ts`, channels create/update/remove with route claim and secret box; `isolation-inputs` entries; `effect`; `packages/server/test/procedures/inbox.test.ts`. Proven by the test, `pnpm kpi:k1 --gate` | opus, high | opus, high, independent (permissions; Fable owed) | QINB.13, QINB.15 |
-| TINBS12 | Sweeper, reconcile, notifications | build | `inbox/sweep.ts` (ported), `inbox/routes.ts` (reconcile), schedules `inbox.sweep`, `inbox.routes.reconcile`; kinds `inbox.message.received`, `inbox.channel.error` with catalog texts; `packages/server/test/inbox/{sweep,reconcile,notify}.test.ts`; isolation-jobs entries. Proven by the tests, `pnpm kpi:k1 --gate` | opus, medium | opus, medium | QINB.13, QINB.14, QINB.16 |
-| TINBS13 | Hardening | harden | The eight attack cases in `packages/server/test/isolation/inbox.test.ts`; `packages/permissions/test/matrix/part-36.test.ts`; `packages/server/test/inbox/kpi.test.ts` (KINB1); repairs. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, the kpi test | opus, high | opus, medium | QINB.17 |
-| TINBS14 | Independent isolation review | review | An agent on `opus` at `high` that saw none of the work reads the track's diff against `main` with design 6's list: route claim and lookup, verify-before-write in the route, HMAC and timestamp, the system store only in `inbox/records.ts` and only for bound types, the socket check, ids re-checked before state is returned, no secret in answers, audit rows or logs; findings into `autobuild/FINDINGS.md`; a line per review in `autobuild/FABLE_OWED.md`. Proven by `node tools/checks/findings.mjs --closed TINBS14` | opus, high | — | QINB.17 |
-| TINBS15 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; `pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7`; the three KINB tests; `git diff --stat origin/main -- e2e` empty; the latest GitHub `e2e` run read | opus, medium | opus, medium | all |
-| TINBS16 | Documents | docs | Added lines only: `docs/ARCHITECTURE.md` (the inbox), `docs/HOWTO.md` ("Add an inbox channel"), `docs/RUNBOOK.md` (a channel in `error`; reconcile), `docs/HUMAN_TODO.md` (live mailbox check), `docs/BUILD_REPORT.md`, `autobuild/UI_DEFERRED.md` (the rows above), `THIRD_PARTY.md` complete. Proven by `pnpm verify` | sonnet, medium | opus, medium | QINB.18, QINB.19 |
+| TINBS04 | Mail socket | build | `packages/egress/src/socket.ts` (`resolveSocketTarget`), `packages/egress/test/socket.test.ts`; `packages/server/src/adapters/mail-socket.ts`; `egress-allow.json` entry; `composeMime` wrapper; `egress-only.mjs` bans `imapflow`, `nodemailer` and their subpaths (with its own selftest fixture); catalog pins for `imapflow`, `nodemailer` (and dev `imapkit`, `smtp-server`). Proven by the tests, `pnpm check`, `pnpm check:licences` | opus, high | opus, high, independent (outgoing-call gate; Fable owed) | QINB.7 |
+| TINBS05 | Email core port | build | `packages/server/src/inbox/email/{addresses,classify,compose,config,normalize,thread}.ts`, `body/{clean,html}.ts`, `mime/{build,parse}.ts`; `postal-mime`, `htmlparser2` pinned; `packages/server/test/inbox/email/{core.test,fixtures}.ts` (the source's cases and fixtures); `THIRD_PARTY.md` rows. Proven by the test | sonnet, high | opus, medium | QINB.8 |
+| TINBS06 | Mailbox transport and fakes | build | `inbox/email/mailbox.ts` (ports `MailboxPort`, `SmtpPort` over `mail-socket.ts`), `inbox/email/adapter.ts` (capabilities, send); `inbox/channels/secrets.ts` (`channelBoxOwner`, seal/open); `packages/server/test/inbox/email/mail-server.ts` (fake IMAP with `imapkit`, fake SMTP with `smtp-server`); `transport.test.ts`. Proven by the test | opus, high | opus, high | QINB.7, QINB.8 |
+| TINBS07 | Staging and ingest | build | `inbox/stage.ts` (`stageInbound`), `inbox/ingest.ts` and job `inbox.ingest` (ported from `pipeline/src/ingest/ingest.ts`), identities, threads, `inbox/leads-resolve.ts`; ids first with a command id per create, advisory locks, one `ctx.commit` at the end; `registerServerJobs` line; `packages/server/test/inbox/{ingest,leads-resolve}.test.ts` (twice-run, retry of the same event, parallel ingests, blocked identity, closed conversation, email threading); isolation-jobs entry. Proven by the tests, `pnpm kpi:k1 --gate` | opus, high | opus, high, independent (system store writes; Fable owed) | QINB.10, QINB.92, QINB.93 |
+| TINBS08 | Email poll | build | `inbox/email/poll.ts`, schedule `inbox.email.poll`; channel error state and `inbox.channel.error`; `packages/server/test/inbox/email/poll.test.ts` (KINB2 with `INBOX_KPI=1`); live check `pnpm test:live inbox-email`. Proven by the test | opus, high | opus, high | QINB.9, QINB.16 |
+| TINBS09 | queueOutbound, split, test transport | build | `inbox/outbound.ts` (`queueOutbound`: row, record with the caller's store, event), `inbox/send/split.ts`, `inbox/channels/test/transport.ts` ported; `outbound.test.ts`, `send/split.test.ts`. Proven by the tests | opus, high | opus, high, independent (member rights, ids first; Fable owed) | QINB.11, QINB.93 |
+| TINBS18 | The send job | build | `inbox/send/{job,prepare,deliveries,failures}.ts` ported (functions listed in the brief); job `inbox.send` with keys `inbox.send:<message_id>:<part>`; email threading, the suppression check; lead and conversation fields through the system store; `packages/server/test/inbox/send/job.test.ts` (KINB3 with `INBOX_KPI=1`); isolation-jobs entry. Proven by the test, `pnpm kpi:k1 --gate` | opus, high | opus, high, independent (exactly-once parts, suppression; Fable owed) | QINB.11 |
+| TINBS10 | Test channel and the webhook route | build | `inbox/channels/test/{adapter,webhook}.ts` ported; the walking skeleton webhook → records → reply → transport; `packages/server/src/routes/inbox-hooks.ts` and its line in `routes/index.ts`; delivery statuses (`inbox/signals.ts`, statuses only); `packages/server/test/inbox/hooks-test.test.ts`. Proven by the test | opus, high | opus, high, independent (webhook-to-tenant mapping, signatures; Fable owed) | QINB.12 |
+| TINBS11 | Administrator procedures | build | Contract `inbox.ts`, handlers `procedures/inbox.ts`: `inbox.settings.*`, `inbox.channels.*` (route claim, secret box, rate limit by audit rows), `inbox.test.receive`; `isolation-inputs` entries; `effect`; `packages/server/test/procedures/inbox-admin.test.ts`. Proven by the test, `pnpm kpi:k1 --gate` | opus, high | opus, high, independent (permissions; Fable owed) | QINB.13, QINB.15 |
+| TINBS17 | Member procedures | build | `inbox.conversations.*`, `inbox.messages.*` (send by `leadId`), `inbox.leads.list`, `.timeline`, `.markRead`; `isolation-inputs` entries; `packages/server/test/procedures/inbox.test.ts`; `packages/server/test/inbox/leads-kpi.test.ts` (KINB12 with `INBOX_KPI=1`). Proven by the tests, `pnpm kpi:k1 --gate` | opus, high | opus, high, independent (permissions; Fable owed) | QINB.15, QINB.94 |
+| TINBS12 | Sweeper, reconcile, notifications | build | `inbox/sweep.ts` (ported), `inbox/routes.ts` (reconcile), schedules `inbox.sweep`, `inbox.routes.reconcile`; kind `inbox.message.received` with catalog texts (`inbox.channel.error` comes from TINBS08); `packages/server/test/inbox/{sweep,reconcile,notify}.test.ts`; isolation-jobs entries. Proven by the tests, `pnpm kpi:k1 --gate` | opus, high | opus, high, independent (routes, isolation; Fable owed) | QINB.13, QINB.14, QINB.16 |
+| TINBS13 | Hardening | harden | The attack cases 1–13 (design 6 and QINB.95) in `packages/server/test/isolation/inbox.test.ts`; the `STEP_ID` repair of `findings.mjs`; `packages/permissions/test/matrix/part-36.test.ts`; `packages/server/test/inbox/kpi.test.ts` (KINB1); repairs. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, the kpi test | opus, high | — (TINBS14 follows) | QINB.17, QINB.95 |
+| TINBS14 | Independent isolation review | harden | An agent on `opus` at `high` that saw none of the work reads the track's diff against `main` with design 6's list: route claim and lookup, verify-before-write in the route, HMAC and timestamp, the system store only in `inbox/records.ts` and only for bound types, the socket check, ids re-checked before state is returned, no secret in answers, audit rows or logs; a mutation spot-check of the attack cases; findings into `docs/security/findings.json` (problems outside the track in its report); a row in `autobuild/FABLE_OWED.md`. Proven by `node tools/checks/findings.mjs --closed TINBS14` | opus, high | opus, high, fresh agent, its own repairs only | QINB.17, QINB.95 |
+| TINBS15 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,egress:attacks,kpi:k1,kpi:k2,kpi:k4 --strict`; `pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7`; the four KINB tests with `INBOX_KPI=1`; every independent review report present; `git diff --stat origin/main -- e2e` empty; the latest GitHub `e2e` run read | opus, medium | — | all |
+| TINBS16 | Documents | accept (documents) | Added lines only: `docs/ARCHITECTURE.md` (the inbox), `docs/HOWTO.md` ("Add an inbox channel"), `docs/RUNBOOK.md` (a channel in `error`; reconcile), `docs/HUMAN_TODO.md` (the live mailbox line of TINBS08 checked), `docs/BUILD_REPORT.md`, `autobuild/UI_DEFERRED.md` (the rows above), `THIRD_PARTY.md` complete. Proven by `pnpm verify` | sonnet, medium | opus, medium | QINB.18, QINB.19, QINB.96 |
 
-Order and dependencies: TINBS01, TINBS02, TINBS03 in that order. TINBS04 and TINBS05 after
-TINBS03 (different files; may run at the same time). TINBS06 after TINBS04 and TINBS05. TINBS07
-after TINBS02 and TINBS03. TINBS08 after TINBS06 and TINBS07. TINBS09 after TINBS07 (email part
-after TINBS06). TINBS10 after TINBS07. TINBS11 after TINBS09 and TINBS10. TINBS12 after TINBS11.
-TINBS13, TINBS14, TINBS15, TINBS16 last, in that order.
+Order and dependencies (as `autobuild/plan.json`): TINBS01, TINBS02, TINBS03 in that order.
+TINBS04 after TINBS03; TINBS05 after TINBS04 (its `mime/build.ts` uses `composeMime`). TINBS06
+after TINBS04 and TINBS05. TINBS07 after TINBS02 and TINBS03. TINBS08 after TINBS06 and TINBS07.
+TINBS09 after TINBS07. TINBS18 after TINBS06 and TINBS09. TINBS10 after TINBS07, TINBS09 and
+TINBS18. TINBS11 after TINBS09 and TINBS10. TINBS17 after TINBS11. TINBS12 after TINBS08, TINBS11
+and TINBS18 (listed after TINBS17). TINBS13, TINBS14, TINBS15, TINBS16 last, in that order.
 
 Every review marked "independent" runs on `opus` at `high` by an agent that did not see the work
-(`autobuild/CHAIN.md`, "Fable reviews wait for the owner") and adds its line to
+(`autobuild/CHAIN.md`, "Fable reviews wait for the owner") and adds its row to the table of
 `autobuild/FABLE_OWED.md`. No step runs on `fable`.

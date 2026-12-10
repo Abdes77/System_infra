@@ -19,9 +19,11 @@ IMAP and SMTP leave the platform only through the gate's rules, applied to socke
   with TLS or 587 with STARTTLS required; connects to the checked address with the host name as
   TLS server name and the certificate checked against it; connect, greeting and command timeouts
   of 10 seconds; a message over 10 MiB is not downloaded; errors carry a code, never a password or
-  server text with customer data. Under `APP_ENV=test` only, `setMailSocketForTests({ resolve,
+  server text with customer data. It also exports `composeMime(options)` → raw message bytes, a thin
+  wrapper over `nodemailer/lib/mail-composer` (the source's `mime/build.ts` imports that module,
+  which the ban below covers with its subpaths): TINBS05's `mime/build.ts` imports the wrapper. Under `APP_ENV=test` only, `setMailSocketForTests({ resolve,
   allowAddresses, ca })` lets tests reach the local fake servers (refused otherwise).
-- `tools/checks/egress-only.mjs`: `imapflow` and `nodemailer` join the banned packages; a new
+- `tools/checks/egress-only.mjs`: `imapflow` and `nodemailer` (and their subpaths) join the banned packages; a new
   self-test fixture folder `tools/checks/fixtures/egress-only/imapflow-import/` (with
   `expect.txt`) proves it; `tools/checks/egress-allow.json` gets the entry for `mail-socket.ts`
   with its reason (tenant-typed mail host, checked by `resolveSocketTarget`, connection pinned to
@@ -60,7 +62,7 @@ from n8n or the projects of `docs/SPEC.md` section 4; `pnpm check:licences` must
 ## Interfaces
 
 - Provides `resolveSocketTarget` and the four mail-socket functions to TINBS06 (mailbox ports)
-  and TINBS11 (`inbox.channels.test`).
+  and TINBS11 (`inbox.channels.test`); `composeMime` to TINBS05.
 
 ## Done when
 
@@ -83,6 +85,6 @@ This is the outgoing-call gate for sockets (a forged mail host could reach the d
 metadata service). Check: no lookup after the check (the client libraries get an address, not
 the name), TLS name checking cannot be switched off outside the test seam, the seam is
 unreachable in production, the ban in `egress-only` has no hole (dynamic import, re-export,
-`require`). Then add one line at the end of `autobuild/FABLE_OWED.md`: `- [ ] TINBS04: independent
-review of resolveSocketTarget and mail-socket.ts (outgoing-call gate) done on Opus at high; Fable
-second look owed`.
+`require`). Do not read `autobuild/reports/TINBS04.md` before you have formed your own findings. Then
+append one row to the table of `autobuild/FABLE_OWED.md`, in its format:
+`| TINB | TINBS04 | independent review of resolveSocketTarget and mail-socket.ts (outgoing-call gate) done on Opus at high; Fable second look owed | autobuild/archive/TINB/FABLE_OWED.md |`.
