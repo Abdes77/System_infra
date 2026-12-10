@@ -11,8 +11,9 @@
 // reason stays in the run row and the staff log of the request.
 //
 // A phase is a function of the table: it does one step of its work and answers either the next
-// state or `again` (its position saved with `saveCursor`). TRST1S05b replaces `counting`; TRST1S06
-// adds `staging` and `swapping`, TRST1S07 `auth` and the rest of `finishing`.
+// state or `again` (its position saved with `saveCursor`). `counting` (count.ts, TRST1S05b) fills
+// the report of design 3.3; TRST1S06 adds `staging` and `swapping`, TRST1S07 `auth` and the rest
+// of `finishing`.
 import {
   type Actor,
   authDb,
@@ -33,7 +34,9 @@ import {
   type TenantTableInfo,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { type ObjectStore, objectStore } from '@erp/server/adapters';
 import { staffAudit } from '../audit.ts';
+import { COUNT_PAGE_KEYS, countingPhase } from './count.ts';
 import { failureCode, RestoreError, RestoreRefusal } from './errors.ts';
 import { checkRestoreGuards } from './replay.ts';
 import {
@@ -195,7 +198,16 @@ export async function loadRestoreRun(runId: string): Promise<RestoreRun | null> 
 
 /** The totals of a run's report the audit rows carry: counts only. */
 export function reportTotals(report: JsonObject): JsonObject {
-  const totals = { tables: 0, removed: 0, added: 0, kept: 0, setAside: 0 };
+  const totals = {
+    tables: 0,
+    removed: 0,
+    added: 0,
+    kept: 0,
+    setAside: 0,
+    objectsMissing: 0,
+    objectsNewer: 0,
+    usersChanged: 0,
+  };
   const tables = asObject(report.tables);
   for (const value of Object.values(tables)) {
     const t = asObject(value);
@@ -207,6 +219,16 @@ export function reportTotals(report: JsonObject): JsonObject {
   }
   const setAside = Number(asObject(report.outbox).setAside);
   if (Number.isFinite(setAside)) totals.setAside = setAside;
+  const objects = asObject(report.objects);
+  for (const [key, field] of [
+    ['objectsMissing', 'missing'],
+    ['objectsNewer', 'newerKept'],
+  ] as const) {
+    const n = Number(objects[field]);
+    if (Number.isFinite(n)) totals[key] = n;
+  }
+  const changed = asObject(report.access).tenantRolesChanged;
+  if (Array.isArray(changed)) totals.usersChanged = changed.length;
   return totals;
 }
 
@@ -472,6 +494,10 @@ export interface PhaseContext {
   readonly replayRequired: Readonly<Record<string, string>> | undefined;
   /** The bookkeeping schema (`meta` unless given). */
   readonly metaSchema: string | undefined;
+  /** Keys per page of the counting phase (`COUNT_PAGE_KEYS` unless given). */
+  readonly countPageKeys: number;
+  /** The object store the counting phase checks files in; null when none is configured. */
+  objectStore(): ObjectStore | null;
   now(): Date;
   /** The snapshot's overrides: opened the first time, reopened from the run's ref after a stop. */
   snapshot(): Promise<Record<string, SnapshotOverride>>;
@@ -527,11 +553,6 @@ const checkingPhase: RestorePhase = async (ctx) => {
   return { next: 'counting' };
 };
 
-/** TRST1S05b fills the report here; until then the phase only passes on. */
-const countingPhase: RestorePhase = async (ctx) => ({
-  next: ctx.run.dryRun ? 'finishing' : 'staging',
-});
-
 const finishingPhase: RestorePhase = async (ctx) => {
   const run = ctx.run;
   let staffRowId = run.phaseCursor.staffAuditId;
@@ -577,6 +598,10 @@ export interface EngineOptions {
   replayRequired?: Readonly<Record<string, string>>;
   /** The bookkeeping schema the online steps are read from; `meta` when absent. */
   metaSchema?: string;
+  /** The object store the counting phase checks; `objectStore()` of `@erp/server/adapters` when absent. */
+  objectStore?: ObjectStore | null;
+  /** Keys per page of the counting phase; `COUNT_PAGE_KEYS` (500) when absent. */
+  countPageKeys?: number;
 }
 
 export interface AdvanceOptions extends EngineOptions {
@@ -706,6 +731,12 @@ class Worker {
       manifest: this.opts.manifest ?? TENANT_TABLES,
       replayRequired: this.opts.replayRequired,
       metaSchema: this.opts.metaSchema,
+      countPageKeys:
+        Number.isSafeInteger(this.opts.countPageKeys) && (this.opts.countPageKeys as number) > 0
+          ? (this.opts.countPageKeys as number)
+          : COUNT_PAGE_KEYS,
+      objectStore: () =>
+        this.opts.objectStore === undefined ? objectStore() : this.opts.objectStore,
       now: () => this.clock(),
       snapshot: () => this.snapshot(),
       snapshotTenant: async () =>
