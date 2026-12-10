@@ -13,7 +13,7 @@ import {
   type TypeRule,
 } from './contract.ts';
 import type { UserAttributes } from './org.ts';
-import { expandRoleVars } from './vars.ts';
+import { expandRoleVars, ROLE_VARIABLES, usesRoleVars } from './vars.ts';
 
 const DENY: AccessRule = { allow: false };
 /** The most arguments of one `or` node (records.md §4.1). */
@@ -23,32 +23,49 @@ const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'obj
 
 type Effect = null | 'all' | Expr;
 
+/** An array of strings; read by index, so a hole of a sparse array is no string either. */
+const isIdList = (x: unknown): x is string[] => {
+  if (!Array.isArray(x)) return false;
+  for (let i = 0; i < x.length; i++) if (typeof x[i] !== 'string') return false;
+  return true;
+};
+
 /**
  * The attributes of `user` that the role variables name (§1.5, §2.1; design part 12, 2.7): its own
- * members only, an absent list empty and an absent `primaryOrgUnit` null. Nothing else is read.
+ * members only, an absent (or null) list empty and an absent `primaryOrgUnit` null. Nothing else is
+ * read. `null` when a member is present but not of its type (a list that is not an array of
+ * strings, a `primaryOrgUnit` that is neither a string nor null): counting such a value as empty
+ * would allow every record under a `not`, so no condition with a role variable is then accepted.
  */
-function attributesOf(user: PolicyUser): UserAttributes {
-  const own = <K extends keyof PolicyUser>(key: K): PolicyUser[K] | undefined =>
-    Object.hasOwn(user, key) ? user[key] : undefined;
-  return {
-    orgUnits: own('orgUnits') ?? [],
-    orgUnitsBelow: own('orgUnitsBelow') ?? [],
-    groups: own('groups') ?? [],
-    colleagues: own('colleagues') ?? [],
-    primaryOrgUnit: own('primaryOrgUnit') ?? null,
-  };
+function attributesOf(user: PolicyUser): UserAttributes | null {
+  const attrs: Record<string, unknown> = {};
+  for (const v of ROLE_VARIABLES) {
+    const given: unknown = Object.hasOwn(user, v.attribute) ? user[v.attribute] : undefined;
+    const value = given ?? (v.kind === 'list' ? [] : null);
+    const usable =
+      v.kind === 'list' ? isIdList(value) : value === null || typeof value === 'string';
+    if (!usable) return null;
+    attrs[v.attribute] = value;
+  }
+  return attrs as unknown as UserAttributes;
 }
 
 /**
  * What one role allows for one action: `null` (nothing), `'all'` (unconditional) or its
  * checked condition, its role variables replaced by the user's attributes first. A condition that
- * `expandRoleVars` or `parseExpr` refuses never allows (§2.6).
+ * `expandRoleVars` or `parseExpr` refuses never allows (§2.6), nor does one with a role variable
+ * when the attributes are unusable (`attrs` null, §2.1).
  */
-function effect(rule: TypeRule, action: RuleAction, attrs: UserAttributes): Effect {
+function effect(rule: TypeRule, action: RuleAction, attrs: UserAttributes | null): Effect {
   const r: unknown = Object.hasOwn(rule, action) ? rule[action] : undefined;
   if (!isObject(r) || r.allow !== true) return null;
   if (r.when === undefined) return 'all';
   try {
+    if (attrs === null) {
+      // One read, so what is searched for a variable is what is parsed.
+      const when: unknown = r.when;
+      return usesRoleVars(when) ? null : parseExpr(expandRoleVars(when));
+    }
     return parseExpr(expandRoleVars(r.when, attrs));
   } catch {
     return null;

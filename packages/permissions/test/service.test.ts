@@ -358,6 +358,81 @@ describe('buildServicePolicy rewrites a role variable like user.id (§2.11)', ()
     expect(refused).toBeLessThan(150);
   });
 
+  it('nor through the union of several roles, for a user the union is not refused (property)', () => {
+    let allowedByService = 0;
+    let refusedUnions = 0;
+    for (let round = 0; round < 150; round++) {
+      const roles = Array.from({ length: 2 + Math.floor(random() * 3) }, (_, i) => {
+        // Mostly shallow, so that the union is seldom past the depth limit.
+        const next = (): unknown => condition(random() < 0.85 ? 0 : 1);
+        let root = next();
+        while (!accepted(root)) root = next();
+        return roleOf(i + 1, {
+          [type.id]: { read: { allow: true, when: { v: 1, root } as Expr } },
+        });
+      });
+      const service = buildServicePolicy(roles).types[type.id]?.read;
+      for (let a = 0; a < 4; a++) {
+        const attrs = attributes();
+        const id = pick(POOL);
+        const user = buildAccessPolicy(roles, { id, ...attrs }).types[type.id]?.read;
+        if (user?.allow !== true) {
+          // Each condition is accepted, but one is at the depth limit and the union's `or` puts
+          // it past it: this user is refused the union and gets nothing (§2.6). The guarantee
+          // is about users who are not (the next case).
+          refusedUnions += 1;
+          continue;
+        }
+        for (const row of rows) {
+          if (!allows(service, row, null)) continue;
+          allowedByService += 1;
+          const label = `${JSON.stringify(roles)} with ${JSON.stringify({ id, ...attrs })} on ${row.ownerId} ${row.values[choice]}`;
+          expect(allows(user, row, id), label).toBe(true);
+        }
+      }
+    }
+    expect(allowedByService).toBeGreaterThan(500);
+    expect(refusedUnions).toBeLessThan(100);
+  });
+
+  it('the guarantee ends where the user is refused the combined condition (§2.2, §2.6)', () => {
+    // Four roles, each "my colleagues' records, or the open ones". With 10,000 colleagues each
+    // condition is 53 nodes, the union 213: refused, so this user gets nothing (fail closed),
+    // while the run as these roles keeps the part that needs no user.
+    const roles = [1, 2, 3, 4].map((n) =>
+      roleOf(n, {
+        [type.id]: {
+          read: {
+            allow: true,
+            when: {
+              v: 1,
+              root: {
+                op: 'or',
+                args: [{ op: 'in', left: ownerId, right: [{ var: 'user.colleagues' }] }, todo],
+              },
+            } as unknown as Expr,
+          },
+        },
+      }),
+    );
+    const colleagues = Array.from(
+      { length: 10000 },
+      (_, n) => `0190e12c-0000-7000-8000-4${String(n).padStart(11, '0')}`,
+    );
+    const few = { id: USER, colleagues: colleagues.slice(0, 3) };
+    const one = buildAccessPolicy(roles.slice(0, 1), { id: USER, colleagues });
+    expect(one.types[type.id]?.read.allow).toBe(true);
+    expect(buildAccessPolicy(roles, few).types[type.id]?.read.allow).toBe(true);
+    expect(buildAccessPolicy(roles, { id: USER, colleagues }).types[type.id]?.read).toEqual({
+      allow: false,
+    });
+    const part = { op: 'or', args: [NEVER, todo] };
+    expect(buildServicePolicy(roles).types[type.id]?.read).toEqual({
+      allow: true,
+      when: { v: 1, root: { op: 'or', args: [part, part, part, part] } },
+    });
+  });
+
   it.each<[string, unknown, unknown]>([
     [
       'not in user.colleagues',

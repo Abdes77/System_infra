@@ -169,6 +169,61 @@ describe('buildAccessPolicy replaces role variables with the user attributes (§
     });
   });
 
+  describe('an attribute that is present but not of its type refuses every variable condition (§2.1)', () => {
+    const sparse: unknown[] = [];
+    sparse[1] = USER;
+    const unusable: [string, Record<string, unknown>][] = [
+      ['a list that is a string', { colleagues: USER }],
+      ['a list that is an array-like object', { colleagues: { length: 1, 0: USER } }],
+      ['a number among the ids', { groups: [USER, 5] }],
+      ['a null among the ids', { orgUnits: [null] }],
+      ['a hole among the ids', { orgUnitsBelow: sparse }],
+      ['a nested list', { colleagues: [[USER]] }],
+      ['a primary unit that is a number', { primaryOrgUnit: 5 }],
+      ['a primary unit that is a list', { primaryOrgUnit: [USER] }],
+    ];
+    // Each allows every record once its variable counts as empty or null.
+    const notColleagues = { op: 'not', arg: owner(variable('user.colleagues')) };
+    const notPrimary = {
+      op: 'not',
+      arg: { op: 'eq', left: { field: 'ownerId' }, right: variable('user.primaryOrgUnit') },
+    };
+    it.each(unusable)('%s', (_, given) => {
+      const user = { id: USER, ...given } as PolicyUser;
+      const varRole = roleOf(1, {
+        [T]: { read: when(notColleagues), update: when(notPrimary), fields: { [F]: 'hidden' } },
+      });
+      expect(buildAccessPolicy([varRole], user).types[T]).toEqual({
+        read: DENY,
+        create: DENY,
+        update: DENY,
+        delete: DENY,
+        hidden: [],
+        readonly: [],
+      });
+      // A role without a variable is as it was, and the refused role is no reader beside it.
+      const plain = roleOf(2, {
+        [T]: {
+          read: when(todo),
+          delete: when({ op: 'eq', left: { field: 'ownerId' }, right: { var: 'user.id' } }),
+          create: { allow: true },
+          fields: { [F]: 'hidden' },
+        },
+      });
+      expect(buildAccessPolicy([varRole, plain], user)).toEqual(
+        buildAccessPolicy([plain], { id: USER }),
+      );
+      expect(readOf([plain], user)).toEqual({ allow: true, when: expr(todo) });
+    });
+
+    it('a null list is an absent one', () => {
+      const role = roleOf(1, { [T]: { read: when(notColleagues), update: when(notPrimary) } });
+      const user = { id: USER, colleagues: null, groups: undefined } as unknown as PolicyUser;
+      expect(buildAccessPolicy([role], user)).toEqual(buildAccessPolicy([role], { id: USER }));
+      expect(readOf([role], user)).toEqual({ allow: true, when: expr({ op: 'not', arg: FALSE }) });
+    });
+  });
+
   describe('a refused condition gives its role nothing; another role still allows (§2.6)', () => {
     const tooMany = Array.from({ length: ROLE_VARS_MAX_IDS + 1 }, (_, n) => id(n));
     const refused: [string, unknown, PolicyUser][] = [

@@ -100,7 +100,8 @@ function serviceRole(role: RoleDef): RoleDef {
  * `buildAccessPolicy`, with every condition on `user.id` or a role variable made the one that
  * allows least where it stands. `and` and `or` are monotone and `not` flips, so it never allows,
  * for any record, more than `buildAccessPolicy(roles, { id, ...attributes })` allows for any user
- * id and any attributes with which the condition is accepted.
+ * id and any attributes with which every condition, and the union of them (§2.2), is accepted. A
+ * user whose ids make a condition or the union too large is refused it (§2.6) and gets less.
  */
 export function buildServicePolicy(roles: readonly RoleDef[]): AccessPolicy {
   return buildAccessPolicy(roles.map(serviceRole), { id: FIXED_USER_ID });
