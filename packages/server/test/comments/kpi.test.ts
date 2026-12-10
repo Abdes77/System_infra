@@ -53,9 +53,10 @@ async function switchOn(tenantId: string) {
 }
 
 /**
- * Seeds `rows` comments on the record, one second apart, newest first: every 20th a reply to the
- * comment before it (5 %), every 50th from the 19th on deleted (2 %; the 20th, 120th ... have a
- * reply), and `EVENTS` activity rows of `test.kc1` among the newest entries; then analyzes.
+ * Seeds `rows` comments on the record, one second apart, `n` = 1 the newest: every 20th a reply to
+ * the next older comment, a top-level one (5 %); two in every 100 deleted (2 %): the 21st, 121st
+ * ... (each the parent of a reply) and the 50th, 150th ... (top-level, no reply); and `EVENTS`
+ * activity rows of `test.kc1` among the newest entries; then analyzes.
  */
 async function seed(
   tenantId: string,
@@ -76,8 +77,8 @@ async function seed(
               ($4::uuid[])[1 + g.n % cardinality($4::uuid[])],
               'Comment number ' || g.n || ' of the speed reading',
               now() - make_interval(secs => g.n),
-              case when g.n % 50 = 19 or g.n % 50 = 0 then now() end
-         from g left join g p on p.n = g.n - 1`,
+              case when g.n % 100 in (21, 50) then now() end
+         from g left join g p on p.n = g.n + 1`,
       [tenantId, typeId, recordId, authors, rows],
     );
     await c.query(
@@ -87,6 +88,33 @@ async function seed(
          from generate_series(1, $5::int) as g`,
       [tenantId, typeId, recordId, authors[0], EVENTS],
     );
+    // The shape the reading claims: replies about 5 %, deleted 2 %, each reply younger than its
+    // top-level parent, and deleted comments with a reply among them.
+    const shape = await c.query<{
+      replies: number;
+      deleted: number;
+      deletedParents: number;
+      badReplies: number;
+    }>(
+      `select count(*) filter (where c.parent_id is not null)::int as replies,
+              count(*) filter (where c.deleted_at is not null)::int as deleted,
+              count(*) filter (where c.deleted_at is not null and exists (
+                select 1 from tenant.comments r
+                 where r.tenant_id = c.tenant_id and r.parent_id = c.id))::int as "deletedParents",
+              count(*) filter (where c.parent_id is not null and not exists (
+                select 1 from tenant.comments p
+                 where p.tenant_id = c.tenant_id and p.id = c.parent_id and p.parent_id is null
+                   and p.created_at < c.created_at))::int as "badReplies"
+         from tenant.comments c
+        where c.tenant_id = $1::uuid and c.type_id = $2::uuid and c.record_id = $3::uuid`,
+      [tenantId, typeId, recordId],
+    );
+    expect(shape[0]).toEqual({
+      replies: rows / 20 - 1,
+      deleted: rows / 50,
+      deletedParents: rows / 100,
+      badReplies: 0,
+    });
     await c.query('commit');
     await c.query('analyze tenant.comments');
     await c.query('analyze tenant.activity');
