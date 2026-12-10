@@ -269,6 +269,32 @@ async function listOff(store: RecordStore, q: ListQuery): Promise<Outcome> {
   }
 }
 
+/**
+ * The answers with `RECORD_INDEX=off` of the stores marked `fixed`, by query (T02BS21e). A fixed
+ * store is one whose records do not change while it is used, so the same query gets the same
+ * answer without the index; a query compared under several limit sets reads that answer once.
+ * Every call with the index is still made and compared.
+ */
+const fixedAnswers = new WeakMap<RecordStore, Map<string, Outcome>>();
+
+/** Marks `store` as one whose records stay as they are for as long as it is used. */
+function fixed(store: RecordStore): RecordStore {
+  fixedAnswers.set(store, new Map());
+  return store;
+}
+
+/** The answer of `q` with `RECORD_INDEX=off`; read once per query for a fixed store. */
+async function reference(store: RecordStore, q: ListQuery): Promise<Outcome> {
+  const answers = fixedAnswers.get(store);
+  if (!answers) return listOff(store, q);
+  const key = JSON.stringify(q);
+  const known = answers.get(key);
+  if (known) return known;
+  const off = await listOff(store, q);
+  answers.set(key, off);
+  return off;
+}
+
 const ZERO: IndexPlanCounts = {
   lookup: 0,
   walk1: 0,
@@ -310,7 +336,7 @@ async function agree(
   let cursor: string | null = null;
   for (let page = 1; page <= maxPages; page++) {
     const query: ListQuery = cursor ? { ...q, cursor } : q;
-    const off = await listOff(store, query);
+    const off = await reference(store, query);
     const before = indexPlanCounts();
     const on = await outcome(store.list(query));
     walk.counts = addCounts(walk.counts, before, indexPlanCounts());
@@ -660,7 +686,7 @@ describe.each(STORAGES)('plans agree on a seeded %s type', (storage) => {
   it(
     'cursor walks cross groups of equal values',
     async () => {
-      const store = storeOf(view);
+      const store = fixed(storeOf(view));
       const walks: [string, string, number][] = [
         ['number', 'asc', 50],
         ['number', 'desc', 50],
@@ -696,7 +722,7 @@ describe.each(STORAGES)('plans agree on a seeded %s type', (storage) => {
         },
       } as ListQuery['filter'];
       for (const policy of [systemPolicy(), restricted]) {
-        const s = storeOf(view, policy);
+        const s = fixed(storeOf(view, policy));
         for (const limits of PRESETS) {
           const sort = [
             { field: f('number'), dir: 'desc' as const },
@@ -881,12 +907,14 @@ describe.each(STORAGES)('plans agree on a seeded %s type', (storage) => {
           { field: f('number'), dir: 'asc' },
         ],
       ];
+      // This case writes nothing: one store answers every query of the plain policy.
+      const plain = fixed(storeOf(view));
       let total = { ...ZERO };
       for (const [n, [label, root]] of ranges.entries()) {
         for (const limits of [DEFAULTS, n % 2 === 0 ? SMALL : TINY]) {
           const sort = sorts[n % sorts.length];
           const query = q({ filter: { v: 1, root }, ...(sort ? { sort } : {}), limit: 25 });
-          const { counts } = await agree(storeOf(view), query, label, 2, limits);
+          const { counts } = await agree(plain, query, label, 2, limits);
           total = addCounts(total, ZERO, counts);
         }
       }
@@ -903,9 +931,9 @@ describe.each(STORAGES)('plans agree on a seeded %s type', (storage) => {
         filter: { v: 1, root: and(cmp('number', 'gte', 3), cmp('number', 'lte', 6)) },
         limit: 40,
       });
-      const under = await agree(storeOf(view), closed, 'closed range, under lookupMax', 3);
+      const under = await agree(plain, closed, 'closed range, under lookupMax', 3);
       expect(under.counts.lookup, 'closed range under lookupMax').toBe(3);
-      const over = await agree(storeOf(view), closed, 'closed range, over lookupMax', 3, TINY);
+      const over = await agree(plain, closed, 'closed range, over lookupMax', 3, TINY);
       expect(over.counts.lookup, 'closed range over lookupMax').toBe(0);
       expect(over.counts.scan, 'closed range over lookupMax').toBe(3);
       // An open range over most of the records: over the lowered `lookupMax`, then the walk.
@@ -914,10 +942,10 @@ describe.each(STORAGES)('plans agree on a seeded %s type', (storage) => {
         sort: [{ field: f('number'), dir: 'desc' }],
         limit: 20,
       });
-      const walked = await agree(storeOf(view), open, 'open range, then the walk', 3, MID);
+      const walked = await agree(plain, open, 'open range, then the walk', 3, MID);
       expect(walked.counts.lookup, 'open range over lookupMax').toBe(0);
       expect(walked.counts.walk1 + walked.counts.walk2, 'open range, walk').toBe(3);
-      const looked = await agree(storeOf(view), open, 'open range, defaults', 3);
+      const looked = await agree(plain, open, 'open range, defaults', 3);
       expect(looked.counts.lookup, 'open range under the default lookupMax').toBe(3);
     },
     LONG,
@@ -987,7 +1015,7 @@ describe.each(STORAGES)('plans agree on a seeded %s type', (storage) => {
         await agree(writer, q(c), `unflagged ${JSON.stringify(c)}`, 4, SMALL);
 
       // Flagged again: its entries are used again and still agree.
-      const flagged = storeOf(view);
+      const flagged = fixed(storeOf(view));
       for (const limits of PRESETS) {
         for (const c of dateCases()) {
           await agree(flagged, q(c), `flagged again ${JSON.stringify(c)}`, 4, limits);
@@ -1148,12 +1176,14 @@ describe.each(STORAGES)('text lookups agree on a seeded %s type', (storage) => {
           { field: f('date_time'), dir: 'desc' },
         ],
       ];
+      // This case writes nothing: one store answers every query.
+      const plain = fixed(store());
       let total = { ...ZERO };
       for (const [n, [label, root]] of filters.entries()) {
         for (const limits of [DEFAULTS, TINY]) {
           const sort = sorts[n % sorts.length];
           const query = q({ filter: { v: 1, root }, ...(sort ? { sort } : {}), limit: 40 });
-          const { counts } = await agree(store(), query, label, 2, limits);
+          const { counts } = await agree(plain, query, label, 2, limits);
           total = addCounts(total, ZERO, counts);
         }
       }
@@ -1162,9 +1192,9 @@ describe.each(STORAGES)('text lookups agree on a seeded %s type', (storage) => {
 
       // A long value: a lookup over the entries of its first 200 characters (more than 50).
       const long = q({ filter: { v: 1, root: eq('text', `${P}one`) }, limit: 30 });
-      const under = await agree(store(), long, 'long text, defaults', 3);
+      const under = await agree(plain, long, 'long text, defaults', 3);
       expect(under.counts.lookup, 'long text lookup').toBe(under.pages.length);
-      const over = await agree(store(), long, 'long text, over lookupMax', 3, TINY);
+      const over = await agree(plain, long, 'long text, over lookupMax', 3, TINY);
       expect(over.counts.lookup, 'long text over lookupMax').toBe(0);
       // Each page holds only the value asked for, never another with the same first characters.
       for (const page of under.pages) {
@@ -1218,13 +1248,16 @@ describe.each(STORAGES)('the frozen read cases of store-cases.json on %s storage
       const table = await tableIn(db, type);
       await rawWrite(db, indexStatements(tenant.tenantId, type, table, SUPPORTED_KEYS, true));
     }
-    store = createRecordStore({
-      db,
-      schema: forced ? sampleSchema() : viewWith(type.id, ALL_KEYS),
-      policy: systemPolicy(),
-      actor: { userId: table.userId, staffId: null, requestId: 'test.index-plan.cases' },
-      now: () => new Date(table.now),
-    });
+    // Nothing writes to this tenant after this hook: its answers are kept (`fixed`).
+    store = fixed(
+      createRecordStore({
+        db,
+        schema: forced ? sampleSchema() : viewWith(type.id, ALL_KEYS),
+        policy: systemPolicy(),
+        actor: { userId: table.userId, staffId: null, requestId: 'test.index-plan.cases' },
+        now: () => new Date(table.now),
+      }),
+    );
   });
   afterAll(async () => {
     await purgeTenant(tenant.tenantId);

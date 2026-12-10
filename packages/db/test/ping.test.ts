@@ -14,24 +14,55 @@ afterEach(async () => {
 /** Variables for a platform URL (the tenant URL is never used by a ping). */
 const envFor = (url: string) => ({ PLATFORM_DATABASE_URL: url, TENANT_DATABASE_URL: url });
 
-/** A TCP relay to the test database whose answers can be held back. */
-async function relay(): Promise<{ url: string; hold(on: boolean): void; port: number }> {
+/** The code of a CancelRequest, the first message of the connection that carries it. */
+const CANCEL_REQUEST_CODE = 80877102;
+
+/**
+ * A TCP relay to the test database whose answers can be held back. A cancel request travels on
+ * a connection of its own; `cancelTaken()` resolves once the server has closed such a
+ * connection, which it does after it has signalled the query's backend.
+ */
+async function relay(): Promise<{
+  url: string;
+  hold(on: boolean): void;
+  cancelTaken(): Promise<void>;
+  port: number;
+}> {
   const real = new URL(loadDbEnv('client', process.env).platformUrl);
   const target = { host: real.hostname, port: Number(real.port || 5432) };
   let held = false;
   const pending: { socket: Socket; data: Buffer }[] = [];
   const sockets: Socket[] = [];
-  const server: Server = createServer((client) => {
-    const upstream = connect(target.port, target.host);
+  let cancelClosed: () => void = () => {};
+  const cancelDone = new Promise<void>((r) => {
+    cancelClosed = r;
+  });
+  // Half-open sockets: a client that sends its cancel request and closes its side at once
+  // still has the request delivered, and the server closes the connection when it is done.
+  const server: Server = createServer({ allowHalfOpen: true }, (client) => {
+    const upstream = connect({ port: target.port, host: target.host, allowHalfOpen: true });
     sockets.push(client, upstream);
-    client.on('data', (d) => upstream.write(d));
+    let first = true;
+    let cancel = false;
+    client.on('data', (d) => {
+      if (first) {
+        first = false;
+        cancel = d.length >= 8 && d.readInt32BE(4) === CANCEL_REQUEST_CODE;
+      }
+      upstream.write(d);
+    });
     upstream.on('data', (d) => {
       if (held) pending.push({ socket: client, data: d });
       else client.write(d);
     });
     for (const s of [client, upstream]) s.on('error', () => {});
+    client.on('end', () => upstream.end());
+    upstream.on('end', () => client.end());
     client.on('close', () => upstream.destroy());
-    upstream.on('close', () => client.destroy());
+    upstream.on('close', () => {
+      client.destroy();
+      if (cancel) cancelClosed();
+    });
   });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
   cleanups.push(() => {
@@ -44,6 +75,7 @@ async function relay(): Promise<{ url: string; hold(on: boolean): void; port: nu
   return {
     url: real.toString(),
     port,
+    cancelTaken: () => cancelDone,
     hold(on) {
       held = on;
       if (!on) for (const p of pending.splice(0)) p.socket.write(p.data);
@@ -71,6 +103,10 @@ describe('pingDb', () => {
     const started = Date.now();
     await expect(pingDb('client', env, 300)).rejects.toThrow(/did not answer within 300 ms/);
     expect(Date.now() - started).toBeLessThan(2000);
+    // The ping cancelled its query; that request reaches the server on a connection of its own,
+    // and a late one would cancel whatever the pooled connection runs then. Wait until the server
+    // has taken it before the next ping.
+    await proxy.cancelTaken();
     proxy.hold(false);
     const next = Date.now();
     await pingDb('client', env);

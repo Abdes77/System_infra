@@ -4,7 +4,16 @@
   "started_at": "2026-12-09T03:25:39Z",
   "runner": "016VpDmpAputRprUkDGVxYx9",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T02BS21e",
+    "phase": "review",
+    "attempt": 2,
+    "base": "1a339e9711c0ad1369cbf5b614053446b814e182",
+    "issued": false,
+    "issued_at": "2026-12-10T10:29:01Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T02BS01": {
       "status": "done",
@@ -245,7 +254,7 @@
     },
     "T02BS21e": {
       "status": "todo",
-      "attempts": 0,
+      "attempts": 2,
       "rescue_child": true
     },
     "T02BS21f": {
@@ -287,11 +296,11 @@
   "watchdog": "trig_017NGc64Xc2tJsBX4C9k7MNh",
   "runner_started_at": "2026-12-09T03:25:44Z",
   "last_failure": {
-    "id": "T02BS21d",
+    "id": "T02BS21e",
     "phase": "build",
-    "attempt": 2,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T02BS21d.md) says:\n# T02BS21d · Acceptance: run and record (attempt 2)\n\n## Why blocked\n\n`pnpm verify` (suite `verify` of `tools/accept/suites.json`, time limit 600 s) was cut off by its\ntime limit twice: first inside `accept:run` (08:00 to 08:09 UTC, 600 s), then run alone as the\nbrief's \"red: run once more alone\" rule asks (08:45 to 08:55 UTC, 600.1 s). Both times the cut\ncame in the `pnpm test` phase; the run before (attempt 1 of this step) had the test phase alone\nat 439.85 s (`Duration`), so the other `verify` phases (ensure, typecheck, lint, check) take the\nrest of the 600 s on this machine. The limit is in `tools/accept/suites.json` (a protected path\nfor this step), so the step cannot pass the verify check as the suite is written. This is not a\ntest failure: no test was reported failed in either run. The two test failures of attempt 1\n(`packages/db/test/ping.test.ts`, `packages/db/test/tenant/for-each-tenant.test.ts`) did not\nshow, because verify was cut off before they could report. Whether they come back is unknown.\nNeeded from the owner or the trunk: a verify time limit that fits this machine (or a faster\nverify), set in `tools/accept/suites.json` by a step allowed to change tools. Nothing w",
-    "log": null,
-    "at": "2026-12-10T08:56:27Z"
+    "attempt": 1,
+    "summary": "\"mkdir -p .tmp && git diff HEAD -U0 -- packages apps tools templates > .tmp/t02bs21e.diff && node -e \"const d=require('fs').readFileSync('.tmp/t02bs21e.diff','utf8');let f='';const add={},rem={},bad=[];for(const l of d.split('\\n')){if(l.startsWith('+++ ')){f=l.slice(6);continue}if(l.startsWith('--- ')||!/^[+-]/.test(l))continue;const s=l[0],t=l.slice(1);if(s==='+'&&/\\b(it|test|describe)\\.(skip|todo|only|skipIf|runIf)\\b|testTimeout|hookTimeout|ERP_SLOW_TESTS/.test(t))bad.push(f+': '+t.trim());for(const m of t.matchAll(/(?:\\}\\s*,\\s*|timeout:\\s*)([0-9_]{3,})\\s*[,)}]/g)){const n=Number(m[1].replace(/_/g,''));const o=s==='+'?add:rem;o[f]=Math.max(o[f]||0,n)}}for(const k in add)if(add[k]>Math.max(rem[k]||0,5000))bad.push(k+': a test timeout of '+add[k]+' ms was added or raised');if(bad.length){console.error('skipped or gated tests, or raised timeouts:\\n'+bad.join('\\n'));process.exit(1)}\" && ! git status --porcelain --untracked-files=all -- packages apps tools templates | grep -E '^(\\?\\?|A|R).*\\.slow\\.test\\.tsx?$' && test \"$(git diff HEAD --diff-filter=D --name-only -- '*.test.ts' '*.test.tsx' | wc -l)\" = 0\" exited with code 1 (twice in a row). Last output:\nskipped or gated tests, or raised timeouts:\npackages/db/test/tenant/for-each-tenant.test.ts: a test timeout of 120000 ms was added or raised",
+    "log": "autobuild/logs/T02BS21e.build.1.log",
+    "at": "2026-12-10T10:29:01Z"
   }
 }
