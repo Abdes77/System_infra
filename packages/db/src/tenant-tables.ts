@@ -1,0 +1,115 @@
+// The restore manifest (design part 38, 2.4): every table of schema `tenant` has a restore kind.
+// `packages/db/test/tenant-tables.test.ts` reads the catalog of every tenant database and fails
+// for a table without an entry and for an entry without a table, so no table is silently left
+// out of a tenant restore. A track that adds a tenant table adds its entry here
+// (`autobuild/CHAIN.md`, "Tenant tables and the restore manifest"). Keep each entry on one line.
+
+/**
+ * What a tenant restore does with a table:
+ * - `restore`: the tenant's rows are replaced by the snapshot's;
+ * - `keep`: never rewound, the live rows stay as they are;
+ * - `counter`: the snapshot's rows are loaded, then every column in `columns` is merged to the
+ *   larger of live and snapshot;
+ * - `guard`: as `restore`, but the run is refused when the live rows differ from the snapshot's;
+ * - `transient`: not copied, not kept (the run's own working rows).
+ */
+export type RestoreKind = 'restore' | 'keep' | 'counter' | 'guard' | 'transient';
+
+export interface TenantTableInfo {
+  restore: RestoreKind;
+  /** `counter`: the columns merged to the greater value. */
+  columns?: readonly string[];
+  /** Rows per stage page; 500 when not given. */
+  pageRows?: number;
+}
+
+export const TENANT_TABLES: Record<string, TenantTableInfo> = {
+  // restore: the tenant's business data, its configuration and what is derived from them.
+  records: { restore: 'restore' },
+  rt_sample: { restore: 'restore' },
+  record_versions: { restore: 'restore' },
+  record_links: { restore: 'restore' },
+  record_unique_fields: { restore: 'restore' },
+  record_unique_keys: { restore: 'restore' },
+  record_index: { restore: 'restore' },
+  record_index_fields: { restore: 'restore' },
+  search_index: { restore: 'restore' },
+  config_versions: { restore: 'restore' },
+  config_state: { restore: 'restore' },
+  config_draft_entries: { restore: 'restore' },
+  config_object_revs: { restore: 'restore' },
+  files: { restore: 'restore', pageRows: 20 },
+  file_objects: { restore: 'restore' },
+  notifications: { restore: 'restore' },
+  notification_defaults: { restore: 'restore' },
+  notification_prefs: { restore: 'restore' },
+  notification_users: { restore: 'restore' },
+  org_units: { restore: 'restore' },
+  org_unit_closure: { restore: 'restore' },
+  user_org_units: { restore: 'restore' },
+  user_groups: { restore: 'restore' },
+  user_group_members: { restore: 'restore' },
+  user_roles: { restore: 'restore' },
+  // keep: records of what was done outside, evidence, idempotency keys, credentials, devices and
+  // security settings.
+  audit_log: { restore: 'keep' },
+  outbox: { restore: 'keep' },
+  jobs_done: { restore: 'keep' },
+  command_log: { restore: 'keep' },
+  staff_access: { restore: 'keep' },
+  email_messages: { restore: 'keep' },
+  email_suppressions: { restore: 'keep' },
+  email_senders: { restore: 'keep' },
+  email_settings: { restore: 'keep' },
+  integration_connections: { restore: 'keep' },
+  connector_calls: { restore: 'keep' },
+  push_subscriptions: { restore: 'keep' },
+  device_settings: { restore: 'keep' },
+  // counter: sequences of issued numbers.
+  record_counters: { restore: 'counter', columns: ['next_value'] },
+  // transient: the run's own working rows.
+  restore_stage: { restore: 'transient' },
+};
+
+/** The tables of kind `transient`: neither restored nor exported. */
+export const TRANSIENT_TABLES: readonly string[] = Object.entries(TENANT_TABLES)
+  .filter(([, info]) => info.restore === 'transient')
+  .map(([name]) => name);
+
+const KINDS: readonly RestoreKind[] = ['restore', 'keep', 'counter', 'guard', 'transient'];
+
+/**
+ * One message per catalog table without an entry, per entry without a table, per entry of an
+ * unknown kind, per `counter` entry without columns and per `pageRows` that is not a positive
+ * whole number. Empty when the manifest matches the catalog.
+ */
+export function tenantTableIssues(
+  catalogNames: Iterable<string>,
+  manifest: Record<string, TenantTableInfo>,
+): string[] {
+  const catalog = new Set(catalogNames);
+  const issues: string[] = [];
+  for (const name of [...catalog].sort()) {
+    if (!Object.hasOwn(manifest, name)) {
+      issues.push(`tenant.${name}: no entry in TENANT_TABLES (give it a restore kind)`);
+    }
+  }
+  for (const [name, info] of Object.entries(manifest).sort(([x], [y]) => x.localeCompare(y))) {
+    if (!catalog.has(name)) issues.push(`tenant.${name}: entry in TENANT_TABLES without a table`);
+    if (!KINDS.includes(info.restore)) {
+      issues.push(`tenant.${name}: unknown restore kind "${String(info.restore)}"`);
+    }
+    if (info.restore === 'counter' && !(info.columns && info.columns.length > 0)) {
+      issues.push(`tenant.${name}: a counter entry names no columns`);
+    }
+    if (
+      info.pageRows !== undefined &&
+      !(Number.isSafeInteger(info.pageRows) && info.pageRows > 0)
+    ) {
+      issues.push(
+        `tenant.${name}: pageRows ${String(info.pageRows)} is not a positive whole number`,
+      );
+    }
+  }
+  return issues;
+}

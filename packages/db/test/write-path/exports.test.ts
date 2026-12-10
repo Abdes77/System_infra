@@ -58,6 +58,9 @@ const ENTRY_FUNCTIONS = [
   'setTransactionLimitMs',
   'settleEvents',
   'sweepCommands',
+  // TRST1S02 (part 38, 2.4): a pure comparison of catalog table names with the restore manifest;
+  // it reaches no database.
+  'tenantTableIssues',
   'writeEvent',
   'writePointer',
 ];

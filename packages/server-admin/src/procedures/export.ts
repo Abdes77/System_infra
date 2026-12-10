@@ -2,8 +2,8 @@
 // stream. The archive holds one JSON-lines file per table of schema `tenant` (the list comes from
 // the catalog, so a table added later is included at once, except the derived index tables of
 // `DERIVED_TABLES`: they are rebuilt from the records by the fill, so an archive holds none of
-// their rows, nor the restore stage of `STAGE_TABLES`, a run's working rows that the admin role
-// may not read), the tenant's platform rows, its
+// their rows, nor the `TRANSIENT_TABLES` of `@erp/db`, the restore stage: a run's working rows
+// that the admin role may not read), the tenant's platform rows, its
 // sign-in rows (read through `../auth/tenant-data.ts`), every file as an entry of its own (the
 // bytes of `tenant.files` as `files/<id>`, those of the object store as `file_objects/<id>`), and
 // `manifest.json` with the row count of each table. It is the one staff procedure that returns
@@ -16,7 +16,7 @@ import { once } from 'node:events';
 import { PassThrough, Readable, type Writable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createGzip } from 'node:zlib';
-import { authDb, getTenantDb, type Row, type TenantReadTx } from '@erp/db';
+import { authDb, getTenantDb, type Row, type TenantReadTx, TRANSIENT_TABLES } from '@erp/db';
 import { objectStore } from '@erp/server/adapters';
 import { exportAuthRows } from '../auth/tenant-data.ts';
 import type { AdminContext } from './base.ts';
@@ -98,11 +98,6 @@ const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 
 /** Tables derived from the records and rebuilt by the fill; the archive leaves both out together. */
 export const DERIVED_TABLES: readonly string[] = ['record_index', 'record_index_fields'];
-/**
- * The stage of a tenant restore (part 38, migration 3810): the run's own working rows, which the
- * admin role may not read. The archive leaves it out.
- */
-const STAGE_TABLES: readonly string[] = ['restore_stage'];
 
 /** The tenant's own tables, from the catalog: name, primary key columns, columns to write as text. */
 async function catalogTables(
@@ -113,7 +108,7 @@ async function catalogTables(
        from pg_class c join pg_namespace n on n.oid = c.relnamespace
       where n.nspname = 'tenant' and c.relkind in ('r', 'p') and c.relname <> all ($1::text[])
       order by c.relname`,
-    [[...DERIVED_TABLES, ...STAGE_TABLES]],
+    [[...DERIVED_TABLES, ...TRANSIENT_TABLES]],
   );
   const out: { name: string; order: string; columns: string }[] = [];
   for (const { name, oid } of tables) {

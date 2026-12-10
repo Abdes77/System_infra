@@ -31,6 +31,13 @@ export { RESTORE_SWAP_SQL, restoreStageClear, restoreStagePut } from './restore.
 export { assertSafeDbRole } from './role-safety.ts';
 export { getTenantDb, purgeTenantData, setTransactionLimitMs } from './tenant-db.ts';
 export {
+  type RestoreKind,
+  TENANT_TABLES,
+  type TenantTableInfo,
+  TRANSIENT_TABLES,
+  tenantTableIssues,
+} from './tenant-tables.ts';
+export {
   commitChange,
   failEvent,
   markEventDone,
