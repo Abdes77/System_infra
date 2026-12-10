@@ -695,6 +695,17 @@ select count(*) from tenant.files where kind = 'logo';
 select count(*) from tenant.file_objects where kind = 'logo' and deleted_at is null;
 ```
 
+The counts match only when no logo was saved after the bucket came: such a logo is only in
+`tenant.file_objects`, so the second count can be higher. The check that always holds is that no
+old logo is left without its copy; this must give 0:
+
+```
+select count(*) from tenant.files f
+ where f.kind = 'logo'
+   and not exists (select 1 from tenant.file_objects o
+                    where o.tenant_id = f.tenant_id and o.id = f.id);
+```
+
 Then open one tenant's logo URL (`/api/files/<id>`): it must still show the logo. If the command
 stops with an error, read it, fix the cause (usually the bucket variables) and run it again.
 

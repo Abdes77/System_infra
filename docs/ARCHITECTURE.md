@@ -2086,6 +2086,8 @@ grants in `packages/db/test/client-role.extras.json`.
 | `tenant.command_log` | commands already carried out, with identifiers only as result | `claimCommand`, `completeCommand`, `sweepCommands` of `@erp/db` (`packages/db/src/command-log.ts`); `commitChange` is unchanged |
 | `tenant.file_objects` | one row per stored file: `kind` (`attachment` or `logo`), name, type, size, SHA-256, `status`, scan detail, the claiming type, record and field, `attached_at`, `detached_at`, `deleted_at`. The app roles cannot `delete` | the file procedures (the upload columns), the record store (the record columns: `claimFiles`, `detachFiles`), the jobs `files.scan` and `files.sweep`, `storeFile` (logos), `pnpm files:move-logos` |
 
+`writeVersion` lives in `store/history.ts`; `store/after-write.ts` calls it.
+
 ### 21.2 History
 
 Every `create`, `update` and `remove` writes one `record_versions` row in its own `commitChange`;
@@ -2115,6 +2117,8 @@ stale `remove`. The permission rules of the stored row and of the new row run on
 frozen tests `store-write.test.ts` and `enforce-write.test.ts` pass unedited. Tests:
 `packages/records/test/merge/` (28 tests, among them 200 generated pairs: no accepted change is
 lost), `packages/server/test/procedures/records-merge.test.ts`.
+
+`changedSince` lives in `store/history.ts`; `mergePlan` is the one in `store/merge.ts`.
 
 ### 21.4 Repeat-safe saves
 
