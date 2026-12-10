@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   CHANNEL_CAPABILITIES,
   CHANNEL_KINDS,
@@ -263,6 +263,8 @@ describe('the channel registry', () => {
     send: async () => ({ ok: true, externalMessageId: 'm', sentAt: '2026-11-11T18:30:00Z' }),
   });
 
+  // The registry starts with the built-in adapters (email): every case starts from an empty one.
+  beforeEach(() => resetChannelRegistryForTests());
   afterEach(() => resetChannelRegistryForTests());
 
   it('returns the adapter registered for a kind', () => {

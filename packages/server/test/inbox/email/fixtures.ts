@@ -8,6 +8,16 @@
 export const INBOX = 'office@acme-roofing.com';
 export const CUSTOMER = 'maria.lopez@example.com';
 
+/** The mail servers of the transport tests (the names of ../../adapters/mail-tls/cert.pem). */
+export const IMAP_HOST = 'mail.example.test';
+export const SMTP_HOST = 'smtp.example.test';
+/** A planted password: no error, log line or result may carry it. */
+export const MAIL_PASSWORD = 'planted-inbox-password-5c1e';
+/** A channel id and a tenant id (lower-case UUIDs, as `newId()` makes them). */
+export const CHANNEL_ID = '6f1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
+export const TENANT_ID = '9a1c3e5f-2b4d-4f6a-8c0e-1d3f5a7b9c03';
+export const CONVERSATION_ID = '5d7f9b1c-3e5a-4c7e-9a1b-2c4e6f8a0b04';
+
 const CRLF = '\r\n';
 
 export interface RawEmailOptions {

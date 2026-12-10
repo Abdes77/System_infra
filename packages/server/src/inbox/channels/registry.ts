@@ -1,6 +1,7 @@
-// The channel adapters by kind. Each adapter module registers itself once; the ingest and send
-// code look an adapter up by the channel's kind.
+// The channel adapters by kind. The built-in adapters are registered once, at the end of this
+// module; the ingest and send code look an adapter up by the channel's kind.
 
+import { emailAdapter } from '../email/adapter.ts';
 import { inboxText } from '../text.ts';
 import type { ChannelAdapter, ChannelKind } from './contract.ts';
 
@@ -27,3 +28,6 @@ export function channelAdapter(kind: ChannelKind): ChannelAdapter {
 export function resetChannelRegistryForTests(): void {
   adapters.clear();
 }
+
+// The built-in adapters.
+registerChannel(emailAdapter);

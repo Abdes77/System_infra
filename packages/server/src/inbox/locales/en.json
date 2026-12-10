@@ -25,7 +25,12 @@
     "login_failed": "The mailbox refused the sign-in.",
     "connection_failed": "The server could not be reached.",
     "email_too_large": "The email is too large to read.",
-    "email_unreadable": "The email could not be read."
+    "email_unreadable": "The email could not be read.",
+    "email_not_connected": "The mailbox is not connected: its settings or passwords are missing.",
+    "email_recipient_invalid": "The customer has no valid email address.",
+    "email_recipient_refused": "The mail server refused the customer's address.",
+    "email_unsupported": "Email has no message templates.",
+    "email_media_unavailable": "The attachment cannot be sent by email here."
   },
   "conversation": {
     "untitled": "Conversation without a subject"
