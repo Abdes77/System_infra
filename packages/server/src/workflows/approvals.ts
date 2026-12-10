@@ -192,6 +192,20 @@ export async function decideApproval(
     authorize: async () => {},
     validate: async () => checkInput(input),
     async apply(tx) {
+      // The run is locked before the task, in the order `cancelRun` and the step job lock
+      // (run, then its step runs and tasks): locking the task first and the run later (in
+      // `advanceRun`) would deadlock against a cancel of the same run.
+      const [owner] = await tx.query<{ run_id: string }>(
+        `select run_id::text as run_id from tenant.workflow_approvals
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [tx.tenantId, id],
+      );
+      if (!owner) throw new NotFoundError('unknown approval');
+      await tx.query(
+        `select 1 from tenant.workflow_runs where tenant_id = $1::uuid and id = $2::uuid
+            for update`,
+        [tx.tenantId, owner.run_id],
+      );
       const [approval] = await tx.query<LockedApproval>(
         `select id::text as id, run_id::text as run_id, step_run_id::text as step_run_id, mode,
                 state, escalate_outbox_id::text as escalate_outbox_id

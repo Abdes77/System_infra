@@ -541,6 +541,45 @@ describe('decideApproval', () => {
   }, 30_000);
 });
 
+describe('decideApproval and cancelRun together', () => {
+  it('a decision waits for the run lock before it locks the task (no deadlock with a cancel)', async () => {
+    const d = await deal('Lock order');
+    const runId = await start(W.any, d.id);
+    await runJobs();
+    const { approval } = await state(runId);
+    const id = approval.id as string;
+    await withConn('migrator', 'tenant', async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
+      // Hold the run as `cancelRun` does first.
+      await c.query(
+        'select 1 from tenant.workflow_runs where tenant_id = $1 and id = $2 for update',
+        [ws.tenantId, runId],
+      );
+      const [{ pid }] = (await c.query('select pg_backend_pid() as pid')) as { pid: number }[];
+      const decided = decide(ws.members.admin.userId, id, 'approve');
+      const deadline = Date.now() + 10_000;
+      for (;;) {
+        const [row] = (await c.query(
+          `select count(*)::int as n from pg_locks
+            where not granted and $1::int = any(pg_blocking_pids(pid))`,
+          [pid],
+        )) as { n: number }[];
+        if (Number(row?.n) > 0) break;
+        if (Date.now() > deadline) throw new Error('the decision never waited for the run');
+        await new Promise((r) => setTimeout(r, 25));
+      }
+      // The decision waits on the run and holds nothing of the task yet: a cancel would lock it.
+      await c.query(
+        'select 1 from tenant.workflow_approvals where tenant_id = $1 and id = $2 for update nowait',
+        [ws.tenantId, id],
+      );
+      await c.query('rollback');
+      expect(await decided).toEqual({ id, state: 'approved' });
+    });
+  }, 30_000);
+});
+
 describe('workflows.escalate', () => {
   it('after dueHours adds and notifies the escalateTo people and keeps the task open', async () => {
     const d = await deal('Escalate');
@@ -599,6 +638,34 @@ describe('workflows.escalate', () => {
       [S.escOk, 'done'],
     ]);
     expect((await notificationsOf(id)).every((n) => n.archived_at !== null)).toBe(true);
+  }, 30_000);
+});
+
+describe('workflows.escalate without workflows.approvals', () => {
+  it('does nothing when the tenant lacks the feature', async () => {
+    const d = await deal('Escalate off');
+    const runId = await start(W.esc, d.id);
+    await runJobs();
+    const { approval } = await state(runId);
+    const real = runtimeReader();
+    setStepRuntime({
+      async get(tenantId) {
+        const s = await real.get(tenantId);
+        return s && { ...s, features: s.features.filter((k) => k !== 'workflows.approvals') };
+      },
+    });
+    try {
+      await callHandler(WORKFLOWS_ESCALATE_JOB, approval.escalate_outbox_id as string);
+    } finally {
+      setStepRuntime(runtimeReader());
+    }
+    const after = await state(runId);
+    expect(after.approval).toMatchObject({ state: 'open', escalated_at: null });
+    expect(after.assignees.map((a) => a.added_by)).toEqual(['step']);
+    expect(await notificationsOf(approval.id as string)).toHaveLength(1);
+    // With the feature on, the same job escalates.
+    await callHandler(WORKFLOWS_ESCALATE_JOB, approval.escalate_outbox_id as string);
+    expect((await state(runId)).approval.escalated_at).not.toBeNull();
   }, 30_000);
 });
 
