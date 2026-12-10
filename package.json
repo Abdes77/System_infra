@@ -41,6 +41,7 @@
     "check:migrations": "node tools/checks/migrations.mjs",
     "check:contract": "node tools/checks/contract.mjs",
     "check:frozen": "node tools/checks/frozen.mjs",
+    "check:deploy-build": "node tools/checks/deploy-build.mjs",
     "check:selftest": "node tools/checks/selftest.mjs",
     "contract:record": "node tools/contract/record.mjs",
     "contract:export": "node tools/contract/export.mjs",
