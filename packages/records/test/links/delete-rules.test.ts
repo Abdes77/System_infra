@@ -4,9 +4,11 @@
 // `cascade` deletes the pointing record unless a `block` field protects it (then its field is
 // emptied), a stale link row is pruned. The writes take no policy and carry the system actor. On
 // both storage settings for the pointing record; the deleted record is of the `json` type.
+
 import { type Actor, getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant } from '@erp/db/testing';
+import { testIndexTable, testRecordTable } from '@erp/records/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   type AccessPolicy,
@@ -196,11 +198,11 @@ describe.each(STORAGES)('delete rules for a pointing record on %s storage', (sto
     const [t, other] = [await newTarget(), await newTarget()];
     const stale = await point({ reference: t, owner: t });
     // Changed without the store: the value no longer holds `t`, the link rows stay.
-    const table = type.storage === 'json' ? 'tenant.records' : `tenant."${type.table}"`;
+    const table = type.storage === 'json' ? testRecordTable() : `tenant."${type.table}"`;
     if (type.storage === 'json') {
       await asOwner(
         tenant,
-        `update tenant.records set data = data - $2::text - $3::text where id = $1::uuid`,
+        `update ${testRecordTable()} set data = data - $2::text - $3::text where id = $1::uuid`,
         [stale, f('reference'), f('owner')],
       );
     } else {
@@ -252,7 +254,7 @@ describe.each(STORAGES)('delete rules for a pointing record on %s storage', (sto
     await removeTarget(t);
     // The link row is read and the write planned as a clear; before the write locks the row the
     // value loses the id without the store, so the link row is left behind.
-    const table = type.storage === 'json' ? 'tenant.records' : `tenant."${type.table}"`;
+    const table = type.storage === 'json' ? testRecordTable() : `tenant."${type.table}"`;
     const seen: string[] = [];
     const run = await drain(t, {
       before: async (change) => {
@@ -351,7 +353,7 @@ describe.each(STORAGES)('delete rules for a pointing record on %s storage', (sto
     const entriesOf = (id: string) =>
       asOwner<{ field_id: string; v_id: string | null }>(
         tenant,
-        `select field_id::text, v_id::text from tenant.record_index
+        `select field_id::text, v_id::text from ${testIndexTable()}
          where type_id = $1::uuid and record_id = $2::uuid order by field_id`,
         [type.id, id],
       );

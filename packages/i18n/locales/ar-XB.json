@@ -278,6 +278,9 @@
     }
   },
   "records": {
+    "count": {
+      "capped": "⟦{{count}}+⟧"
+    },
     "empty": "⟦Ñö ŕéçöŕðš ýéţ⟧",
     "newRecord": "⟦Ñéŵ ŕéçöŕð⟧",
     "field": {

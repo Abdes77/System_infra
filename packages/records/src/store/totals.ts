@@ -1,5 +1,7 @@
 // `totals` (docs/contracts/records.md §6.7): counts, sums and averages, optionally grouped by a
 // field or by a period of a date field. Field SQL comes from `fieldSql` through `readAccess`.
+// A filtered or grouped total on a large type is stopped after a time limit (§6.13, `guard.ts`);
+// no index helps a total, so it is never refused and names no field.
 import { ValidationError } from '@erp/db';
 import {
   ExprError,
@@ -9,6 +11,8 @@ import {
   type MeasureValue,
   type MoneyTotal,
   type Period,
+  QueryLimitError,
+  type RecordTypeDef,
   TOTALS_GROUPS_MAX,
   type TotalsGroup,
   type TotalsQuery,
@@ -24,10 +28,17 @@ import {
   tableOf,
   typeOf,
 } from './get.ts';
+import { COUNT_CAP, guardLevel, liveCountOf, runGuarded, totalsNeedsGuard } from './guard.ts';
 import { scopeOf } from './list.ts';
 
 /** The SQL of `fieldSql` for a date read from JSON (records.md §5); group 1 is the stored text. */
 const JSON_DATE = /^(\(r\.(?:data|extra)->>'[0-9a-f-]{36}'\))::date$/;
+
+/**
+ * The parallel workers a `totals` statement may use at least (K3, T02BS18; set with the parallel
+ * tuple cost of the K3 repair by `readSettings`, `get.ts`, for the read transaction only).
+ */
+export { TOTALS_PARALLEL_WORKERS } from './get.ts';
 
 const PERIODS: readonly string[] = ['day', 'week', 'month', 'quarter', 'year'] satisfies Period[];
 
@@ -142,6 +153,11 @@ function checkGroupBy(access: ReadAccess, groupBy: unknown, params: unknown[]): 
 
 const num = (v: unknown): number => (typeof v === 'number' ? v : Number(v));
 
+const moneyList = (v: unknown): MoneyTotal[] =>
+  ((v ?? []) as { currency: string; amount: unknown }[]).map(
+    (e): MoneyTotal => ({ currency: e.currency, amount: num(e.amount) }),
+  );
+
 type KeyValue = string | number | boolean | null;
 
 /**
@@ -219,10 +235,18 @@ function totalsSql(base: string, key: Key | null, measures: Checked[]): string {
   );
 }
 
-/** records.md §6.7. */
-export async function totals(ctx: StoreContext, q: TotalsQuery): Promise<TotalsResult> {
-  const type = typeOf(ctx, q?.typeId);
-  const access = readAccess(ctx, type);
+/**
+ * The checked measures and key and the conditions and columns of the base query, with their
+ * parameters. Every refusal of §6.7 is thrown here, before any SQL runs. `totals` calls it once
+ * before the database is touched and once more inside its read transaction, where the SQL it runs
+ * is built (design part-02 2.15); the text of the first call never reaches the database.
+ */
+function totalsParts(
+  ctx: StoreContext,
+  q: TotalsQuery,
+  type: RecordTypeDef,
+  access: ReadAccess,
+): { measures: Checked[]; key: Key | null; params: unknown[]; where: string[]; columns: string[] } {
   const measures = checkMeasures(access, q.measures);
 
   const params: unknown[] = [type.id];
@@ -257,21 +281,71 @@ export async function totals(ctx: StoreContext, q: TotalsQuery): Promise<TotalsR
     columns.push(`${m.f.sql} as v${i}`);
     if (m.f.currencySql) columns.push(`${m.f.currencySql} as c${i}`);
   }
-  const base = `select ${columns.join(', ')} from ${tableOf(type)} r where ${where.join(' and ')}`;
-  const text = totalsSql(base, key, measures);
+  return { measures, key, params, where, columns };
+}
 
-  const raw = await ctx.db.read(async (tx) => {
+/** records.md §6.7. */
+export async function totals(ctx: StoreContext, q: TotalsQuery): Promise<TotalsResult> {
+  const type = typeOf(ctx, q?.typeId);
+  const access = readAccess(ctx, type);
+  // The refusals, before the database is touched; the SQL text of this call is not used.
+  const { measures } = totalsParts(ctx, q, type, access);
+
+  // §6.7: a `count` without grouping stops at `COUNT_CAP` unless server code asks for the exact one.
+  const capCounts =
+    q.groupBy === undefined && q.exactCount !== true && measures.some((m) => m.fn === 'count');
+  const exactMeasures = measures.some((m) => m.fn !== 'count');
+
+  const { raw, counted } = await ctx.db.read(async (tx) => {
+    // Planner settings of the totals transaction, its parallel workers included.
     await readSettings(tx, { hashGroups: true });
-    return tx.query<Record<string, unknown>>(text, params);
+    // The statements are built here, in the transaction that runs them.
+    const parts = totalsParts(ctx, q, type, access);
+    const from = `${tableOf(type)} r where ${parts.where.join(' and ')}`;
+    const base = `select ${parts.columns.join(', ')} from ${from}`;
+    const run = async () => {
+      let counted: number | undefined;
+      if (capCounts) {
+        // At most COUNT_CAP + 1 rows are read, with the filter and the read condition applied.
+        const [row] = await tx.query<{ n: unknown }>(
+          `select count(*) as n from (select 1 from ${from} limit ${COUNT_CAP + 1}) c`,
+          parts.params,
+        );
+        counted = num(row?.n);
+      }
+      const needsExact = !capCounts || exactMeasures;
+      const raw = needsExact
+        ? await tx.query<Record<string, unknown>>(
+            totalsSql(base, parts.key, parts.measures),
+            parts.params,
+          )
+        : [];
+      return { raw, counted };
+    };
+    if (!totalsNeedsGuard(q) || guardLevel(await liveCountOf(tx, type.id)) === 'none') return run();
+    return runGuarded(tx, run, () => new QueryLimitError('QUERY_TOO_SLOW', type.id));
   });
+  if (counted !== undefined) {
+    const capped = counted > COUNT_CAP;
+    const cappedValue = Math.min(counted, COUNT_CAP);
+    const first = raw[0];
+    const values = measures.map((m, i): MeasureValue => {
+      if (m.fn === 'count') return cappedValue;
+      const v = first?.[`a${i}`];
+      if (m.f?.currencySql) return moneyList(v);
+      return v === null || v === undefined ? null : num(v);
+    });
+    const result: TotalsResult = { groups: [{ key: null, values }], truncated: false };
+    if (capped) result.capped = true;
+    return result;
+  }
   const groups: TotalsGroup[] = raw.slice(0, TOTALS_GROUPS_MAX).map((r) => ({
     key: (r.key ?? null) as KeyValue,
     values: measures.map((m, i): MeasureValue => {
       const v = r[`a${i}`];
       if (m.fn === 'count') return num(v);
       if (m.f?.currencySql) {
-        const list = (v ?? []) as { currency: string; amount: unknown }[];
-        return list.map((e): MoneyTotal => ({ currency: e.currency, amount: num(e.amount) }));
+        return moneyList(v);
       }
       return v === null || v === undefined ? null : num(v);
     }),

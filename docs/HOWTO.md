@@ -648,6 +648,34 @@ and so on.
    Keep the data to identifiers: a notification stores no title or label.
 5. Run `pnpm test packages/server/test/notifications` and `pnpm verify`.
 
+## Name a record table in SQL
+
+A record of a `json` type is in one of two tables, depending on the storage state of its tenant
+(`docs/ARCHITECTURE.md`, "Record storage and large lists (track T02B)"). SQL that names a record
+table does it **only through** `tableOf(type)`, `rowColumns(type)` and `indexTableOf()` of
+`packages/records/src/store/get.ts` (`jsonRecordTable()` when no type is at hand), and only inside
+the tenant transaction that runs the statement: they read `currentTenantStorage()` and throw
+outside a transaction. Build the SQL text inside the callback of `db.read`, `db.write` or
+`commitChange`; never keep a statement that names a record table from one transaction to the next.
+A table written out by hand (`tenant.records`, `tenant.records_v2`, `tenant.record_index`,
+`tenant.record_index_v2`) is refused by the check `record-tables`
+(`pnpm check:record-tables`), except in `packages/records/src/`, `packages/db/src/records-split.ts`,
+`packages/db/migrations/`, `tools/perf/`, `tools/records/`, `tools/rehearse/`,
+`tools/kpi/k1-selftest.mjs`, `tools/checks/` and in tests (a path segment `test`, `tests`, `e2e` or
+`__tests__`, or a file `*.test.*` or `*.spec.*`).
+
+Tests that write or read record rows outside a transaction use `testRecordTable()` and
+`testIndexTable()` of `@erp/records/testing` (the tables of the run's layout, `split` unless
+`RECORDS_TEST_LAYOUT=legacy`); `recordTablesOf(db)` gives the tables of one tenant's own state, and
+`insertRawRecord` writes the right one. Run the suites that must hold in both layouts with
+`pnpm test:legacy` as well as `pnpm verify`. A test that needs both layouts at once pins its own
+tenants with `setRecordStorage` and never changes the shared database's default.
+
+A side table keyed by record id (links, unique keys, history) needs nothing else: record ids are
+the same in both layouts, so it is keyed by `(tenant_id, record_id)` and the record itself is read
+through the record store, never by naming a record table. A new record index must be added to both `tenant.records` and `tenant.records_v2` (the test
+`packages/db/test/records-v2-twins.test.ts` fails until its twin exists).
+
 ## Write a test that runs beside the whole suite
 
 - A count or total taken from a table other files share (`jobs.due`, `jobs.failures`) is compared only after the rows it depends on are held with row locks under a short table lock, or the test counts only rows it owns (track TFX2).

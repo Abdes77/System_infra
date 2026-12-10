@@ -768,6 +768,13 @@ takes only ids from it and gets the rows, the filter, the read conditions and th
   `0101_launch_record_index_fill` (`packages/db/online`, work in `tools/records/index-fill.ts`)
   does both passes for every tenant with no cap, for the first release, and can be stopped and
   run again.
+- Who fills, since T02BS13 (replaces the scheduled job of the line above, whose file is gone). The
+  job `records.index.fill` (`packages/server/src/jobs/records-index-fill.ts`, queue `bulk`,
+  feature `core`) is started by the event `config.published` and by the schedule
+  `records.index.fill` every 3,600 seconds. A run loads the published schema, runs pass 1 and
+  fills for 5 seconds (always at least one page); it returns `again` after 60 seconds while the
+  60-second rule holds every open field, `again` at once while fields remain, and nothing when
+  every flagged field is ready. The cron route no longer fills.
 - Reads. `planList` (`packages/records/src/store/index-plan.ts`) chooses the plan of one `list`
   call from the filter, the sort, the cursor and the set of ready fields; only a field that is
   flagged in the current configuration and has a ready state row counts. `lookup`: the first
@@ -1986,6 +1993,8 @@ runs at a host yet: the bucket and the job are created by Claude Code from the f
   the flags they list: an unknown option prints the usage line and exits 2
   (`tools/backup/args.mjs`).
 
+Track T02B adds the migrations `0250_records_storage_state.sql` to `0254_record_counts.sql` and the online step `0250_records_split` (tenant by tenant, can be stopped and run again), rehearsed by `pnpm rehearse:split`; see section "Record storage and large lists (track T02B)", sub-sections 1 to 4, 7 and 11.
+
 ## 16. Commands
 
 | Command | Does |
@@ -2094,6 +2103,8 @@ Local data for browser tests comes from `pnpm seed`: tenants `acme` and `globex`
 type and one page per file in `e2e/fixtures/gallery/`), and staff users `owner@staff.test`
 and `support@staff.test`.
 
+Track T02B adds to the commands (section "Record storage and large lists", sub-sections 7, 8 and 16): `pnpm db:storage status|revert --tenant <id>`, `pnpm test:legacy` (the record suites in the old layout), `pnpm rehearse:split`, `pnpm perf:writes` (KS4), `pnpm perf:seed --resplit` (resets the split of the K3 data), and `ERP_SLOW_TESTS=1`, which collects the `*.slow.test.ts` files (suite `records:slow`); `pnpm verify` skips them.
+
 ## 17. KPI measurement
 
 Each command merges its reading into `autobuild/kpi.json` as
@@ -2141,6 +2152,8 @@ probe write the effect outside `ctx.commit`, which must show as double effects (
 recorded in that run).
 
 Track T02A (section 20.13): K1 also counts the registered jobs and fails while one has no case `tenant job <name>: …` that ran; K4 also counts the job events of the rehearsal, lost and run twice; KJ1 to KJ3 are the rows above.
+
+Track T02B (section "Record storage and large lists", sub-section 16): K3 is read in the split layout and is "not measured" without a ready record index; KS1 `pnpm rehearse:split`, KS2 from `pnpm kpi:k3`, KS3 `records:slow`, KS4 `pnpm perf:writes`. The suite `test:legacy` runs the record store, the permission contract and the isolation suite in the old layout.
 
 ## 18. Environment variables
 
@@ -3732,3 +3745,378 @@ they read or return (`packages/records/src/store/totals.ts`, `readSettings` of `
 Every row still passes the read condition and row level security in the same statement; no
 total is stored anywhere. `packages/records/test/totals-k3-repair.test.ts` holds the results on
 both storage settings and the plan: both K3 statements stay parallel safe with three workers.
+
+After main was merged (track T02B, split record layout): T02BS18 had independently raised
+`max_parallel_workers_per_gather` to at least 3 for the totals transaction. The two settings are
+now one mechanism in `readSettings` (`TOTALS_PARALLEL_WORKERS`, re-exported by `totals.ts` under
+main's name): at least three workers, never fewer than the server's own setting, plus TK3's
+`parallel_tuple_cost` 0.01. The two-step date grouping and the sum without a count apply to the
+split layout unchanged (the date of `records_v2.data` has the same field SQL). Readings with and
+without each piece on the merged tree: `autobuild/archive/TK3/reports/closing-k3.md`.
+
+## Record storage and large lists (track T02B)
+
+The records of `json` types live in one of two layouts per tenant: the old tables
+`tenant.records` and `tenant.record_index`, or the split tables `tenant.records_v2` and
+`tenant.record_index_v2`, cut into 32 parts by a hash of the tenant id. A tenant moves from the
+one to the other while people keep working, through an online step; nothing is dropped or
+renamed, and the old tables keep their rows. Design: `docs/design/part-02.md` 2.13 to 2.15 and
+2.20, sections 3 and 4 (T02B); contracts `tenancy.md` §1.4, §4.1, §8, §9 and `records.md` §1.1,
+§1.3, §1.4, §1.7, §5. This section describes what is built; later sub-sections add the guards,
+the counts, the index and its fill.
+
+### 1. The two layouts and the state
+
+| State | Records read and written in | Old tables |
+| --- | --- | --- |
+| `legacy` | `tenant.records`, `tenant.record_index` | written as always |
+| `copying` | `tenant.records`, `tenant.record_index` | written; every changed record id is noted in `tenant.records_copy_dirty` |
+| `split` | `tenant.records_v2`, `tenant.record_index_v2` | refused for the app roles; only the migrator writes them |
+
+- **Where the state lives** (migration `0250_records_storage_state.sql`). `storage.defaults` (key
+  `records`, value `legacy` or `split`) is the default of one tenant database; a database is never
+  `copying`. `tenant.storage_state` (key `records`) holds the state of one tenant and wins over the
+  default; most tenants have no row until the online step writes one. The app roles may read both
+  and write neither; `tenant.records_copy_dirty` they may only insert into (through the triggers).
+- **New databases start `split`.** Migration 0250 writes the default `legacy` (it held the switch
+  back until the store served both layouts); migration `0253_records_storage_default.sql` turns
+  it into `split` when `pg_relation_size('tenant.records') = 0`, a database whose old table never
+  held a row (the migrator cannot count rows under forced row-level security). A table that ever
+  held a row keeps its pages, so such a database stays `legacy` until the online step moves it.
+- **Every tenant transaction reads the state once**, in its prologue (`packages/db/src/tenant-db.ts`):
+  the state row and the default row as two sub-selects. It is frozen for the transaction as
+  `tx.storage` (`{ records: 'legacy' | 'copying' | 'split' }`, on both `TenantReadTx` and
+  `TenantWriteTx`). `currentTenantStorage()` (`@erp/db`) returns the same object for the running
+  tenant transaction and throws outside one or after it ended; it is kept in one
+  `AsyncLocalStorage` on `globalThis`, so an online step that loads its own copy of `@erp/db`
+  reads the same transactions. Nested transactions of two tenants each keep their own state.
+- **Helpers** (`@erp/db/storage`, `packages/db/src/storage.ts`, migrator only, for tools and
+  tests): `setRecordStorage(tenantId, value | null)` (one `commitChange`, audit action
+  `record_storage.set`, event `record_storage.changed`), `recordStorageDefault(databaseId)` and
+  `setRecordStorageDefault(databaseId, value)`.
+
+### 2. The shared lock of write transactions
+
+A `read write` transaction of `client` or `admin` runs three statements before its work:
+`app.tenant_id` with its time limits (`statement_timeout`, and `idle_in_transaction_session_timeout`
+when it has a deadline); then `pg_advisory_xact_lock_shared(hashtextextended('erp.records:' ||
+tenant_id, 0))`; then the state, so a state committed while the write waited for the lock is the
+one it sees. The online step and `pnpm db:storage revert` take the same key exclusively; writers
+of that tenant wait meanwhile, within their statement timeout (SQLSTATE `57014`) or their
+deadline (`TransactionTimeoutError`). Reads take no lock and read the state in their second
+statement. Migrator transactions take no shared lock and have no limits.
+
+### 3. The triggers on the old tables
+
+Function `tenant_fn.records_legacy_guard()` with statement-level `after` triggers
+`records_legacy_guard_ins`, `_upd` and `_del` on `tenant.records` and on `tenant.record_index`
+(transition tables; on the index table they note `record_id`). It reads the state of the
+transaction's tenant: `legacy` does nothing; `copying` inserts the changed record ids into
+`tenant.records_copy_dirty`; `split` raises `records of this tenant moved to the split table`
+unless `current_user` is `erp_migrator`. So an old build that still writes the old table while
+its tenant is being copied loses nothing, and a forgotten code path that names the old table
+after the move fails loudly instead of writing rows nobody reads.
+
+### 4. `records_v2`, `record_index_v2` and schema `tenant_part`
+
+- **`tenant.records_v2`** (`0251_records_v2.sql`): the columns and check constraints of
+  `tenant.records` in the same order, then `data_long jsonb not null default '{}'` (an object);
+  primary key `(tenant_id, id)`; `partition by hash (tenant_id)` into
+  `tenant_part.records_v2_p00` to `_p31`. Partial indexes (`where deleted_at is null`) by type and
+  id, by type, owner and id, by type, creation time and id, plus a twin of every other index of
+  `tenant.records`.
+- **`tenant.record_index_v2`** (`0252_record_index_v2.sql`): the columns, primary key
+  `(tenant_id, type_id, record_id, field_id)` and the five partial indexes of
+  `tenant.record_index`, parts `tenant_part.record_index_v2_p00` to `_p31`.
+  `tenant.record_index_fields` (one row per field) is not split.
+- **Schema `tenant_part`** holds the 64 parts. No app role holds anything on it, so the parts are
+  reached only through their parent, whose policy and grants apply (`records_v2`: the four verbs
+  for `erp_client` and `erp_admin`; `record_index_v2`: the four verbs for `erp_client`, `select`
+  for `erp_admin`, as on the old tables). Each parent and each part is protected with
+  `tenant_fn.protect`. `packages/db/test/partitions.test.ts` checks the catalog (no grant, no
+  column grant, `42501` on every part for every app role); `records-v2-twins.test.ts` compares the
+  twins column by column and index by index, so an index added to an old table fails it until
+  its twin exists.
+
+### 5. The seam: one way to name a record table
+
+The record store names its tables only through `packages/records/src/store/get.ts`:
+
+| Name | Returns |
+| --- | --- |
+| `tableOf(type)` | a `json` type: `tenant.records_v2` in `split`, `tenant.records` in `legacy` and `copying`; a typed type: its own table |
+| `jsonRecordTable()` | the table of every `json` type, for code with no type at hand |
+| `indexTableOf()` | `tenant.record_index_v2` in `split`, `tenant.record_index` otherwise |
+| `rowColumns(type)` | the select list of a `RecordRow` over alias `r`; in `split` the values are `(r.data \|\| r.data_long)` when the type has a long-text field |
+
+All of them read `currentTenantStorage()` and **throw outside a tenant transaction**, so every
+statement that names a record table is built inside the transaction that runs it, and no SQL text
+that names one is kept from one transaction to the next. `get`, `getMany`, `labels`, `totals` and
+`list` build their SQL inside `db.read`; the writes (`write.ts`, `holdsOn` in `access.ts`,
+`maintainIndex`), the index fill (`index-fill.ts`) and `insertRawRecord` build it in the
+callbacks of their `commitChange`. `list` and `totals` check their query once before the database
+is touched (the refusals keep their order) and compile it again inside the transaction. Code
+outside the store (CSV, AI, search and its backfill, the usage sweep, the index-fill step) reaches
+records only through the store. The staff export (`tenants.export`) archives the record table of
+the tenant's state only (`records_v2` for `split`, `records` otherwise); `pnpm rehearse:restore`
+follows the same rule.
+
+### 6. Long text in `data_long`
+
+In the `split` layout a save writes the values of `longText` fields into `data_long` and removes
+them from `data`; a patch of other fields leaves `data_long` alone, a clear removes the key from
+both columns. A read takes `coalesce(r.data_long -> id, r.data -> id)` (`fieldSql` in
+`packages/records/src/sql/field-sql.ts`), so a value copied by the online step, still in `data`,
+reads correctly and moves the next time its record is saved; the copy needs no configuration.
+Reads pass the type as the caller sees it (`ReadAccess.visible`), writes and the audit's old
+values the whole type. Outside a tenant transaction `fieldSql` gives the `legacy` SQL, which is
+exact for values in `data` (docs/DECISIONS.md, T02BS05). `legacy` and `copying` tenants keep
+long text in `data` as before.
+
+### 7. The online step `0250_records_split` and `pnpm db:storage`
+
+The step (`packages/db/online/0250_records_split.ts`) calls the engine `splitRecords` of
+`packages/db/src/records-split.ts` with `stepSplitOptions(ctx)`: every tenant of
+`platform.tenants` whatever its status (`ctx.forEachTenant(fn, { all: true })`), as the migrator,
+one tenant at a time. Each stage that writes is one `commitChange` (object `tenant_storage`,
+audit actions `record_storage.begin`, `.copy`, `.catch_up`, `.flip`, `.repair`, event
+`record_storage.changed`):
+
+1. **Begin.** Under the exclusive tenant lock (`lock_timeout` 500 ms, retried after 100 ms, up to
+   600 times): state `copying`. A tenant already `split` is skipped.
+2. **Copy.** Batches of 1,000 old rows by id (`for share`), each into `records_v2` with `on
+   conflict … do update … where version < excluded.version`, with the index rows of those records;
+   `data_long` starts empty. The progress is saved after every batch (`ctx.saveState`).
+3. **Catch up.** While more than 200 ids are noted, 1,000 noted rows at a time are taken out of
+   `records_copy_dirty` and copied again in the same transaction (an id with no old row left is
+   deleted in v2).
+4. **Flip.** Under the exclusive lock: the remaining noted ids, then state `split`.
+5. **Check.** In batches: every old row has a v2 row with the same or a higher version; one that
+   has not is copied by the same rule and counted as `repaired`.
+
+Per database: the tenants are walked until a full walk finds none to move; then
+`storage.defaults` becomes `split`, and one more walk adopts each tenant without a state row
+(made between the last walk and the default change): under the exclusive lock its old rows that
+v2 does not hold are copied with `on conflict do nothing`, then state `split`. A stopped run
+continues where it was; a second run on a finished database changes nothing. Retried SQLSTATEs:
+`55P03` (lock wait) and `40P01` (deadlock). The **log lines** (read by the K3 and rehearsal tools;
+the format is fixed):
+
+```
+records-split: tenant <uuid>: <rows> rows in <ms> ms, longest lock <ms> ms, repaired <n>
+records-split: database <id>: default split after walk <n>
+records-split: done: <tenants> tenants, <rows> rows in <ms> ms, longest lock <ms> ms, repaired <n>
+```
+
+"Longest lock" is the time the exclusive lock was held, from granted to commit, not the wait.
+
+**`pnpm db:storage`** (`tools/db/storage.mjs`, `--target dev|test|split|e2e|perf`):
+
+- `status` reads only. With one tenant database it prints `default <value>`, then `legacy <n>`,
+  `copying <n>`, `split <n>` (the tenants of `platform.tenants` by their effective state); with
+  several, the same under `database <id>: default <value>`. Engine function
+  `recordStorageStatus`.
+- `revert --tenant <uuid>` puts one `split` tenant back on the old tables, an emergency tool
+  (`revertTenantRecords`): one `commitChange` (audit action `record_storage.revert`) under the
+  exclusive lock, waited for up to 10 seconds. Every v2 row goes into `tenant.records` with `data
+  || data_long` as `data` when the old row is missing or older; an old row the split table no
+  longer holds is removed (only for a tenant with a state row); the old index rows are replaced by
+  the v2 ones; state `legacy`. The split tables keep their rows. A `copying` tenant is refused; a
+  `legacy` one is left as it is. A reverted tenant stays `legacy`: the online step does not run
+  again once done.
+
+Order at a release: migrate, deploy the build that reads the state, let the old build end its
+requests, then `pnpm db:online`; confirm with `pnpm db:storage status` (`default split`,
+`legacy 0`, `copying 0`).
+
+### 8. The test layouts
+
+Test databases start `split`. `RECORDS_TEST_LAYOUT=legacy` makes a run `legacy`: the global
+setup (`tools/db/global-setup.mjs`) sets `storage.defaults` of the test tenant databases to the
+run's layout, and `createTestTenant` writes each new tenant's state row with it by one migrator
+statement (not `setRecordStorage`, whose audit and outbox rows tests would count).
+`testRecordLayout()` (`@erp/db/testing`) names the run's layout; `testRecordTable()` and
+`testIndexTable()` (`@erp/records/testing`) the run's tables, for test SQL outside a tenant
+transaction; `recordTablesOf(db)` the tables of one tenant's own state; `insertRawRecord` writes
+the table of the tenant's state. `pnpm test:legacy` runs `packages/records`, the frozen
+permission contract and `packages/server/test/isolation` in the `legacy` layout (`pnpm verify`
+runs everything in `split`). Tests that need both layouts pin their own tenants with
+`setRecordStorage`, and never change the shared database's default or run the step over every
+tenant: the engine takes its tenants and an in-memory default as parameters.
+
+### 9. The check `record-tables`
+
+`pnpm check:record-tables` (`tools/checks/record-tables.mjs`, part of `pnpm check`) fails when a
+file names `tenant.records`, `tenant.records_v2`, `tenant.record_index` or
+`tenant.record_index_v2` outside the seam: in TypeScript and JavaScript the contents of strings
+and template literals, in SQL the text without `--` comments, under `apps`, `packages`, `tools`
+and `templates`. Allowed: `packages/records/src/`, `packages/db/src/records-split.ts`,
+`packages/db/migrations/`, `tools/perf/`, `tools/records/`, `tools/rehearse/`,
+`tools/kpi/k1-selftest.mjs`, `tools/checks/`, and tests (a path segment `test`, `tests`, `e2e` or
+`__tests__`, or a file `*.test.*` or `*.spec.*`). Other tables whose names start the same
+(`record_index_fields`, `records_copy_dirty`, `record_counts`) do not match. One error per hit:
+`<path>:<line>: names <table> outside the record seam (use tableOf / indexTableOf of
+@erp/records)`. Six fixtures under `tools/checks/fixtures/record-tables/` each fail with exactly
+the line of their `expect.txt`.
+
+### 10. Ranges and text in the record index
+
+Design part-02 2.18; it extends "Record index (track T01B)" above.
+
+- Text. `text`, `email`, `phone` and `url` fields are kept too (`INDEX_FIELD_TYPES`), in
+  `v_text`; their entry is `left(<fieldSql>, 200)` (`indexValueSql`, so the write path, the fill
+  and the perf seed hold the same). They serve `eq` and `in` only: the lookup takes the entries
+  equal to the first 200 characters of each value (`=` on `v_text collate "C"` is byte equality,
+  like the filter's `=`), and the full filter then runs on the rows, so values that share their
+  first 200 characters never add a row. Text never walks (`WALK_FIELD_TYPES` is unchanged): the
+  store sorts text by an ICU collation and the index by bytes.
+- Ranges. A top-level `and` part (or the root) that compares a ready number, date or date-time
+  field with a literal (`lt`, `lte`, `gt`, `gte`, the literal on either side) is a range; every
+  such part on one field is one range, at the place of its first part. It is a lookup like `eq`
+  and `in`: one statement whose probe counts at most `lookupMax + 1` entries within every bound,
+  and the rows are read only when there are at most `lookupMax` (20,000); otherwise the walk, then
+  the scan. Counted as `lookup`. A call tries one lookup: the first ready `eq` or `in` part, else
+  the first ready range, so a range never displaces an `eq` or `in` lookup.
+- `suggestIndex(view, query)` (`@erp/records`, `index-plan.ts`) lists the custom fields of a list
+  query whose ready index would let the plan use the index: those of a top-level `eq`, `in` or
+  range part of an index type, then a first sort key of a walk type. It ignores flags, readiness
+  and `RECORD_INDEX`, and names no system field, no long-text field and no field outside the view.
+  The guard of design part-02 2.17 is its user.
+
+### 11. Record counts
+
+Design part-02 2.17 and section 3. The guard below needs to know how many live records a type holds,
+and reading that from the record table on every query would defeat it.
+
+- **Table `tenant.record_counts`** (`0254_record_counts.sql`; design section 3 says `0253`, which
+  `0253_records_storage_default.sql` took): `(tenant_id, type_id)` primary key, `live_count bigint`,
+  `counted_at timestamptz`; protected with `tenant_fn.protect` (its row policy holds every statement
+  to the running tenant). One row per `json` record type that has a live record; no row means 0.
+- **`countLiveByType(tx)`** (`@erp/records`, `store/counts.ts`) counts the live records of every
+  `json` type in one read of the tenant's own table (`tableOf` decides the layout) and returns
+  `{ typeId, count }` for each. It is the only code that counts a whole type.
+- **The job `records.counts`** (`packages/server/src/jobs/records-counts.ts`): queue `bulk`, feature
+  `core`, schedule `records.counts` every 600 seconds for each active tenant. A run counts, then
+  writes through one `commitChange` (audit action `record_counts.refresh`, event
+  `record_counts.refreshed`), but only when a type is new or gone, a count differs, or the oldest
+  row is more than an hour old: a quiet tenant gets at most one audit row an hour, and
+  `counted_at` is at most an hour behind the last count that confirmed it (docs/DECISIONS.md,
+  T02BS11). A tenant with no live `json` record and no row writes nothing.
+- Readers: the guard (`liveCountOf` in `guard.ts`, one statement in the query's own read
+  transaction), the staff procedure `recordStorage.tenant` (section 15) and, later, usage.
+
+### 12. The guard on large lists and totals
+
+Design part-02 2.17; contract `records.md` §6.13, decision 008. Code: `packages/records/src/store/guard.ts`,
+used by `list.ts` and `totals.ts`.
+
+- **Constants:** `GUARD_SLOW_FROM = 25_000` live records, `GUARD_REFUSE_FROM = 50_000`,
+  `GUARD_TIME_LIMIT_MS = 2_000`, `COUNT_CAP = 10_000` (section 13). The limits are module state with a
+  test hook (`setGuardLimits`, `resetGuardLimits`), like the plan limits of `index-plan.ts`; they
+  are not part of `RecordStoreDeps`.
+- **When it applies.** A `list` whose page is found by the scan (also a scan that a lookup or a walk
+  fell back to) and that filters or sorts on a field other than `id`, `ownerId` and `createdAt`
+  (`listNeedsGuard`); and every `totals` with a filter or a grouping (`totalsNeedsGuard`). It reads
+  the type's count from `tenant.record_counts` in the query's own read transaction. Below 25,000
+  nothing changes. The count is of every live record of the type, whatever the caller may read, and
+  never leaves the store.
+- **From 25,000** the guarded statement runs with a `statement_timeout` of 2,000 ms set for it alone
+  (`runGuarded`: a savepoint, the lower of the transaction's own limit and 2,000 ms, restored
+  afterwards). A cancel becomes `QueryLimitError` `QUERY_TOO_SLOW`. A `list` that finishes carries
+  `notice: { code: 'INDEX_SUGGESTED', fields: string[] }` when `suggestIndex` (section 10) names
+  fields whose index is not ready yet; a field already served by a ready index is never named.
+- **From 50,000** a `list` scan for which an index would help is refused before it runs (answer
+  within 100 ms), naming one field: a flagged field whose fill is not ready is
+  `FILTER_INDEX_FILLING` (the caller only has to wait), else the first suggested field is
+  `FILTER_NOT_INDEXED` (an administrator can flag it `indexed`). A query no index can help (a filter
+  on long text, a sort by `updatedAt`, any total) is never refused, only stopped after 2 seconds
+  (`QUERY_TOO_SLOW`); a total never names a field. With `RECORD_INDEX=off` the guard still stops but
+  suggests and refuses nothing.
+- **The three codes** are the `code` of `QueryLimitError` (`@erp/records`, with `typeId` and an
+  optional `field`; the field is absent for `QUERY_TOO_SLOW` with no suggestion). The server maps it
+  (`packages/server/src/procedures/records.ts`) to the API error **`QUERY_LIMIT`**, status 422, with
+  `data: { code, typeId, field? }` (`queryLimitDataSchema` in `@erp/api-contract`), for `records.list`
+  and `records.totals`. Never a count.
+- **What the blocks show today.** The hooks of `@erp/blocks` pass the API error on as an error, so a
+  list, board, chart or figure on a refused or stopped query shows its existing "could not be
+  loaded" state, and the `notice` is not shown. The messages that name the field, the note and the
+  builder's "Indexed" checkbox are new UI and deferred (`autobuild/UI_DEFERRED.md` of the trunk; list in
+  `docs/BUILD_REPORT.md`, "Final build, track T02B").
+- postgres.js fails a whole transaction when any statement in it failed, so a statement the guard
+  stopped always ends its transaction; the store throws `QueryLimitError` out of it
+  (docs/DECISIONS.md, T02BS14).
+
+### 13. The capped count
+
+Design part-02 2.19; contract `records.md` §6.7. A `totals` with a `count` measure and **no `groupBy`**
+reads at most `COUNT_CAP + 1` (10,001) rows with the filter and the read condition applied and
+answers at most 10,000. When the count reached 10,000 or more the result carries **`capped: true`**
+(on `TotalsResult`, not on the measure value, which would have changed an output type;
+docs/DECISIONS.md, T02BS15), and every `count` value of the group is 10,000. Grouped counts, sums
+and averages stay exact. Server code that needs the true number sets **`exactCount: true`** on
+the `TotalsQuery` (the usage sweep, the formula function `COUNT`, the seeded-count check of the K3
+harness); the API schema does not have the field, so a caller of the API cannot set it. The figure
+block shows a capped `count` as "10,000+" in the locale's number format (catalog key
+`records.count.capped`, `{{count}}+`; `figure` only for a `count`, never for a sum).
+
+### 14. The index fill job `records.index.fill`
+
+Design part-02 2.16. `packages/server/src/jobs/records-index-fill.ts`, queue `bulk`, feature `core`.
+
+- **Started by** the event `config.published` (a publish may flag a field `indexed`), and by the
+  schedule `records.index.fill` every 3,600 seconds as a safety net. It replaces the scheduled
+  `record-index-fill` entry of `packages/server/src/cron.ts` and the file
+  `packages/server/src/record-index-fill.ts` (gone; T02BS13). The online step
+  `0101_launch_record_index_fill` still calls `@erp/records` directly for the first release.
+- **One run**, for the tenant of the queue job: loads the published schema and gives every flagged,
+  supported field its state row (`ensureRecordIndexFields`); then fills with `fillRecordIndex` within
+  5 seconds, pages of at most `FILL_PAGE` (1,000) records, each page its own `commitChange`, so a
+  run can stop at any moment and the next one continues at the state row's `fill_after`. Every run
+  fills at least one page before it looks at its budget.
+- **`again`.** The run returns `{ again: { afterSeconds: 60 } }` while part 1's 60-second rule holds
+  every open field (a state row is filled no sooner than 60 seconds after it was made),
+  `{ again: {} }` (at once) while fields remain, and nothing once every flagged field is `ready`.
+  A field that cannot be filled (its type gone, an unsupported type) is dropped, never retried.
+- The job needs a worker or the scheduled call; without a worker the drain mode of the cron
+  routes runs it within about a minute (section 20).
+
+### 15. The staff procedure `recordStorage.tenant`
+
+`packages/api-contract-admin/src/contract.ts` and `packages/server-admin/`. Permission `tenants.read`,
+feature `admin.core`; input `{ tenantId }` (a plain string in the contract, refused with
+`VALIDATION` (422) by the handler unless it is a UUID). Output `{ records: 'legacy' | 'copying' | 'split',
+types: [{ typeId, key, count, countedAt }], filling: [{ typeId, fieldId, createdAt }] }`: the
+tenant's layout (section 1), the counts of `tenant.record_counts` with the type's key from the
+published configuration (null when the type is not in it), and the indexed fields whose state row is
+not `ready`. No record value is returned. The type keys come from a separate read of the tenant's
+configuration, not inside the admin read transaction (the pinned template layers are in the
+platform schema, which the transaction must not join). **Its page is deferred UI**: the section
+"Record storage" of the staff tenant page is not built; staff and Claude read the answer through
+the API.
+
+### 16. Measurements of the track
+
+All readings are in `docs/KPI_LOG.md`; the last acceptance is T02BS21h (`docs/BUILD_REPORT.md`,
+"Final build, track T02B").
+
+- **KS1**, the switch under load: `pnpm rehearse:split` (`tools/rehearse/upgrade.mjs --split`). The
+  rehearsal database starts `legacy`, a load runs on build A, build B takes over, `pnpm db:online`
+  splits every tenant while the load goes on. Pass: 0 failed requests of at least 5,000 and at
+  least 1,000 after the last flip, 0 `repaired`, every tenant `split`, every live row of the split
+  table equal to what the API answered (id, version, values), longest lock at most 500 ms.
+- **KS2**, the split of the tenant with 2,000,000 records, read from the step's log line by
+  `pnpm kpi:k3`: at most 20 minutes, longest exclusive lock at most 500 ms.
+- **KS3**, the guard's timing: the refusal answers within 100 ms and a stop ends within 2.5 s
+  (`ERP_SLOW_TESTS=1 pnpm test packages/records/test/guard`, with the 100,000-record fill; suite
+  `records:slow`).
+- **KS4**, the cost of a save with 0, 3 and 6 indexed fields in both layouts: `pnpm perf:writes`;
+  recorded, no target.
+- **K3 in the split layout.** `pnpm perf:seed` keeps writing the old tables, so `pnpm kpi:k3` moves
+  the seeded data with the real online step and reads the list and the totals on the split tables
+  (`pnpm perf:seed --resplit` resets that move on a seeded `erp_perf`). It vacuums the two parts of
+  the big tenant first, as the seed does for the old tables. **The "not measured" rule** (owner,
+  9 December 2026): a K3 reading taken without a ready record index (the data set's indexed fields
+  not all `ready`, or `RECORD_INDEX=off`, or a result that does not show the split layout) is
+  written as `not measured: <reason>` (value null, pass false) and the command exits 1; it is
+  never a reading. `totals` raises `max_parallel_workers_per_gather` to at least 3 for its read
+  transaction (docs/DECISIONS.md, T02BS18).

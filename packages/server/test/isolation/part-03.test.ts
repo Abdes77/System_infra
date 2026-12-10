@@ -5,6 +5,7 @@
 // cases (2 for attachments, 4, 6, 9, 11 and case 7 for the file jobs) were added by T03S21. The
 // object store is watched (every `read` and `readRange` is counted), so case 4 can show that the
 // public file route reads no object for an attachment id.
+import { testRecordTable } from '@erp/records/testing';
 import './faults.ts';
 import { createHash } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
@@ -177,10 +178,11 @@ async function rowsOf<T = Record<string, unknown>>(
 
 /** Takes the number of record `id` away, as for a record made before its type had `autoNumber`. */
 const unnumber = (t: Tenant, id: string) =>
-  rowsOf(t, 'update tenant.records set data = data - $2::text where id = $1::uuid returning 1', [
-    id,
-    w.shared.numberFieldId,
-  ]);
+  rowsOf(
+    t,
+    `update ${testRecordTable()} set data = data - $2::text where id = $1::uuid returning 1`,
+    [id, w.shared.numberFieldId],
+  );
 
 /** Writes the event `topic` with `payload` into tenant `t`, as the client role. */
 const writeEventIn = (t: Tenant, topic: string, payload: { [key: string]: Json }) =>
@@ -537,7 +539,7 @@ describe('part 03 attacks: the record store', () => {
     const forged = await create(asA(), { [w.shared.nameFieldId]: 'names B file' });
     await rowsOf(
       w.a,
-      `update tenant.records set data = jsonb_set(data, array[$2::text], $3::jsonb)
+      `update ${testRecordTable()} set data = jsonb_set(data, array[$2::text], $3::jsonb)
         where id = $1::uuid returning 1`,
       [forged.id, attachments(), JSON.stringify([b.attachmentFileId])],
     );
@@ -1019,7 +1021,7 @@ describe('part 03 attacks: the record store', () => {
     const copied = await create(asA(), { [w.shared.nameFieldId]: 'copied past the store' });
     await rowsOf(
       w.a,
-      `update tenant.records set data = jsonb_set(data, array[$2::text], $3::jsonb)
+      `update ${testRecordTable()} set data = jsonb_set(data, array[$2::text], $3::jsonb)
         where id = $1::uuid returning 1`,
       [copied.id, attachments(), JSON.stringify([file, w.a.ids.attachmentFileId])],
     );

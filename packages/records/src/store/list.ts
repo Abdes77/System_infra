@@ -1,6 +1,7 @@
 // `list` (docs/contracts/records.md §6.2 to §6.5): server-side filter, sort and keyset paging.
 // The page is found by the plan of `index-plan.ts`: through the shared record index (lookup or
-// walk) or by the scan; the rows and the cursor are the same either way.
+// walk) or by the scan; the rows and the cursor are the same either way. A scan on a large type
+// is guarded (§6.13, `guard.ts`): stopped after a time limit, or refused before it runs.
 import { type TenantReadTx, ValidationError } from '@erp/db';
 import {
   type Expr,
@@ -10,10 +11,13 @@ import {
   type FieldSql,
   LIST_LIMIT_DEFAULT,
   LIST_LIMIT_MAX,
+  type ListNotice,
   type ListQuery,
   type ListResult,
+  QueryLimitError,
   type QueryScope,
   type RecordRow,
+  type RecordTypeDef,
   type Scope,
   SORT_KEYS_MAX,
   type Sort,
@@ -30,11 +34,11 @@ import {
   readSettings,
   rowColumns,
   type StoreContext,
-  selectRows,
   tableOf,
   toRow,
   typeOf,
 } from './get.ts';
+import { guardLevel, listNeedsGuard, liveCountOf, runGuarded } from './guard.ts';
 import {
   type AttemptBase,
   countIndexPlan,
@@ -46,6 +50,8 @@ import {
   lookupStatement,
   planList,
   readyIndexFields,
+  recordIndexOff,
+  suggestIndex,
   type WalkCursor,
   type WalkFallback,
   walkStatement,
@@ -202,12 +208,30 @@ export function scopeOf(ctx: StoreContext, q: { scope?: QueryScope }): Scope {
   };
 }
 
-/** records.md §6.2 to §6.5. */
-export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult> {
-  const type = typeOf(ctx, q?.typeId);
-  const access = readAccess(ctx, type);
-  const limit = limitOf(q.limit);
+/**
+ * The parts of the page statement that depend on the query: the parameters (`$1` the type id), the
+ * conditions, the sort keys and the cursor. Every refusal of §6.2 to §6.4 is thrown here, before
+ * any SQL runs. `list` calls it once before the database is touched (for the refusals, the
+ * fingerprint and the fields an index plan could use) and once more inside its read transaction,
+ * where the SQL it runs is built: field SQL may depend on the tenant's layout (design part-02
+ * 2.15), so no text of the first call reaches the database.
+ */
+interface ListParts {
+  params: unknown[];
+  where: string[];
+  filter: Expr | null;
+  keys: SortKey[];
+  atoms: Atom[];
+  fingerprint: string;
+  cursor: WalkCursor | null;
+}
 
+function listParts(
+  ctx: StoreContext,
+  q: ListQuery,
+  type: RecordTypeDef,
+  access: ReadAccess,
+): ListParts {
   const params: unknown[] = [type.id];
   const where = ['r.type_id = $1::uuid', 'r.deleted_at is null'];
   // The read condition is in every query (permissions.md §3.2) but is written last: PostgreSQL
@@ -250,58 +274,93 @@ export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult>
     cursor = { value: values[0] ?? null, id: at.id };
   }
   where.push(...readCondition);
+  return { params, where, filter, keys, atoms, fingerprint, cursor };
+}
 
-  const order = [...atoms.map((a) => `${a.sql} ${a.dir} nulls last`), 'r.id asc'].join(', ');
-  params.push(limit + 1);
-  const limitRef = `$${params.length}`;
-  // The page is chosen by ids first and its rows are built after: the sort then carries only
-  // the id and its keys, and the row columns (times as text, typed columns as JSON) are
-  // computed for the rows of the page, not for every row that passes the filter (K3,
-  // docs/KPI_LOG.md). The outer order is the same order over the same rows.
-  const text =
-    `select ${rowColumns(type)} from ${tableOf(type)} r ` +
-    `where r.type_id = $1::uuid and r.id in (` +
-    `select r.id from ${tableOf(type)} r where ${where.join(' and ')} ` +
-    `order by ${order} limit ${limitRef}) ` +
-    `order by ${order}`;
+/** records.md §6.2 to §6.5. */
+export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult> {
+  const type = typeOf(ctx, q?.typeId);
+  const access = readAccess(ctx, type);
+  const limit = limitOf(q.limit);
+  // The refusals, before the database is touched; the SQL text of this call is not used.
+  const checked = listParts(ctx, q, type, access);
+  const { keys, fingerprint, cursor } = checked;
 
   // The index is considered only now, after `access.resolve` accepted the filter and the sort
   // (design §2.3 fork 5). Without a field it could use, `list` reads no state row.
   const planQuery: IndexPlanQuery = {
     typeId: type.id,
-    filter,
+    filter: checked.filter,
     sort: keys,
     cursorEmpty: cursor !== null && keys.length > 0 && cursor.value === null,
   };
   const fields = indexFieldsOf(ctx.schema, planQuery);
-  let answer: Answer;
-  if (fields.length === 0) {
-    answer = { raw: await selectRows(ctx, text, params), path: 'scan' };
-  } else {
+  // The guard (§6.13) considers only a list that names a field other than `id`, `ownerId` and
+  // `createdAt`. Its suggestions come from the fields `access.resolve` accepted, so never a hidden
+  // one; with `RECORD_INDEX=off` the index cannot help, so it suggests and refuses nothing.
+  const guarded = listNeedsGuard(checked.filter, keys);
+  const suggested = guarded && !recordIndexOff() ? suggestIndex(ctx.schema, planQuery) : [];
+
+  const answer: Answer = await ctx.db.read(async (tx) => {
+    await readSettings(tx);
+    // Every statement below is built here, in the transaction that runs it.
+    const parts = listParts(ctx, q, type, access);
+    const { params, where, atoms } = parts;
+    const table = tableOf(type);
+    const columns = rowColumns(access.visible);
+    const order = [...atoms.map((a) => `${a.sql} ${a.dir} nulls last`), 'r.id asc'].join(', ');
+    params.push(limit + 1);
+    const limitRef = `$${params.length}`;
+    // The page is chosen by ids first and its rows are built after: the sort then carries only
+    // the id and its keys, and the row columns (times as text, typed columns as JSON) are
+    // computed for the rows of the page, not for every row that passes the filter (K3,
+    // docs/KPI_LOG.md). The outer order is the same order over the same rows.
+    const text =
+      `select ${columns} from ${table} r ` +
+      `where r.type_id = $1::uuid and r.id in (` +
+      `select r.id from ${table} r where ${where.join(' and ')} ` +
+      `order by ${order} limit ${limitRef}) ` +
+      `order by ${order}`;
+    const plain = () => tx.query<RawPageRow>(text, params);
+    // The scan, guarded on a large type. `planned` is true when the plan was the scan from the
+    // start (only then may it be refused); false for a scan after a lookup or a walk fell back.
+    const scan = async (ready: ReadonlySet<string>, planned: boolean): Promise<Scanned> => {
+      if (!guarded) return { raw: await plain() };
+      const level = guardLevel(await liveCountOf(tx, type.id));
+      if (level === 'none') return { raw: await plain() };
+      // A ready index is already there: only the others would help.
+      const help = suggested.filter((id) => !ready.has(id));
+      if (level === 'refuse' && planned && help.length > 0) throw refusal(type, help);
+      const raw = await runGuarded(
+        tx,
+        plain,
+        () => new QueryLimitError('QUERY_TOO_SLOW', type.id, help[0]),
+      );
+      return help.length > 0 ? { raw, notice: { code: 'INDEX_SUGGESTED', fields: help } } : { raw };
+    };
+    if (fields.length === 0) return { ...(await scan(new Set(), true)), path: 'scan' };
+
     // The same rows as the scan's, through a page statement over candidate conditions.
     const base: AttemptBase = {
       tenantId: ctx.db.tenantId,
       params,
       rows: (extra) =>
-        `select ${rowColumns(type)}, row_number() over (order by ${order}) as plan_pos ` +
-        `from ${tableOf(type)} r where r.type_id = $1::uuid and r.id in (` +
-        `select r.id from ${tableOf(type)} r where ${[...where, ...extra].join(' and ')} ` +
+        `select ${columns}, row_number() over (order by ${order}) as plan_pos ` +
+        `from ${table} r where r.type_id = $1::uuid and r.id in (` +
+        `select r.id from ${table} r where ${[...where, ...extra].join(' and ')} ` +
         `order by ${order} limit ${limitRef})`,
     };
-    answer = await ctx.db.read(async (tx) => {
-      await readSettings(tx);
-      const ready = await readyIndexFields(tx, type.id, fields);
-      const choice = planList(ctx.schema, { ...planQuery, ready });
-      return attempt(tx, choice, {
-        base,
-        limit,
-        cursor,
-        oneKey: keys.length === 1,
-        sortSql: atoms[0]?.sql ?? '',
-        scan: () => tx.query<RawPageRow>(text, params),
-      });
+    const ready = await readyIndexFields(tx, type.id, fields);
+    const choice = planList(ctx.schema, { ...planQuery, sort: parts.keys, ready });
+    return attempt(tx, choice, {
+      base,
+      limit,
+      cursor: parts.cursor,
+      oneKey: parts.keys.length === 1,
+      sortSql: atoms[0]?.sql ?? '',
+      scan: () => scan(ready, choice.plan === 'scan'),
     });
-  }
+  });
   countIndexPlan(answer.path, answer.fallback);
   const raw = answer.raw;
 
@@ -311,13 +370,29 @@ export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult>
     raw.length > limit && last
       ? encodeCursor(fingerprint, { k: keys.map((k) => k.keyOf(last)), id: last.id })
       : null;
-  return { rows, nextCursor };
+  return answer.notice ? { rows, nextCursor, notice: answer.notice } : { rows, nextCursor };
+}
+
+/**
+ * §6.13: the refusal of a guarded list from `GUARD_REFUSE_FROM` live records. It names a field the
+ * caller can see: one that is flagged and whose index is still filling when there is one (the
+ * caller only has to wait), else the first field whose index would help. Never a count.
+ */
+function refusal(type: RecordTypeDef, help: readonly string[]): QueryLimitError {
+  const filling = help.find((id) => type.fields.find((f) => f.id === id)?.indexed === true);
+  return filling !== undefined
+    ? new QueryLimitError('FILTER_INDEX_FILLING', type.id, filling)
+    : new QueryLimitError('FILTER_NOT_INDEXED', type.id, help[0]);
 }
 
 type RawPageRow = Parameters<typeof toRow>[1] & Record<string, unknown>;
-/** The rows of the page (at most `limit + 1`) and the path that answered, as counted. */
-interface Answer {
+/** The rows of a scan, and the note of §6.13 when the scan was guarded and an index would help. */
+interface Scanned {
   raw: RawPageRow[];
+  notice?: ListNotice;
+}
+/** The rows of the page (at most `limit + 1`) and the path that answered, as counted. */
+interface Answer extends Scanned {
   path: IndexPlanPath;
   fallback?: WalkFallback;
 }
@@ -345,7 +420,7 @@ async function attempt(
     cursor: WalkCursor | null;
     oneKey: boolean;
     sortSql: string;
-    scan: () => Promise<RawPageRow[]>;
+    scan: () => Promise<Scanned>;
   },
 ): Promise<Answer> {
   const limits = indexPlanLimits();
@@ -382,6 +457,6 @@ async function attempt(
       fallback = 'walkTooFew';
     }
   }
-  const raw = await run.scan();
-  return fallback ? { raw, path: 'scan', fallback } : { raw, path: 'scan' };
+  const scanned = await run.scan();
+  return fallback ? { ...scanned, path: 'scan', fallback } : { ...scanned, path: 'scan' };
 }

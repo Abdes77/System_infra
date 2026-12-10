@@ -49,6 +49,26 @@ function testTenantDatabases(target) {
 }
 
 /**
+ * Sets `storage.defaults` (key `records`) of the test tenant databases to the layout of the run
+ * (`RECORDS_TEST_LAYOUT=legacy`, else `split`), as the local superuser, so tenants made without
+ * `createTestTenant` follow the run. A database without the table is left alone.
+ */
+function setTestRecordDefaults(target) {
+  const value = process.env.RECORDS_TEST_LAYOUT === 'legacy' ? 'legacy' : 'split';
+  for (const db of testTenantDatabases(target)) {
+    psql(
+      `do $$ begin
+         if to_regclass('storage.defaults') is not null then
+           update storage.defaults set value = '${value}', updated_at = now()
+            where key = 'records' and value <> '${value}';
+         end if;
+       end $$`,
+      { db },
+    );
+  }
+}
+
+/**
  * Deletes pointers older than `olderThanMinutes` from `jobs.due` of the test tenant databases,
  * as the local superuser: tests write a pointer with every change and nothing consumes them.
  * A database without the table is left alone.
@@ -114,6 +134,7 @@ export default function setup(project) {
   run('node', ['tools/db/ensure.mjs']);
   const target = process.env.ERP_TEST_ENV === 'split' ? 'split' : 'test';
   run('pnpm', ['db:migrate', '--target', target]);
+  setTestRecordDefaults(target);
   pruneTestPointers(target);
   pruneScratchQueues(target);
   project.provide('staleTenantsClosed', pruneTestTenants(testPlatformDatabase()));

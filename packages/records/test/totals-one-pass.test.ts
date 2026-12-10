@@ -145,10 +145,13 @@ describe.each(STORAGES)('totals in one pass on %s storage', (storage) => {
     });
     await watched.list({ typeId: type.id, limit: 2 });
     await watched.totals({ typeId: type.id, measures: [{ fn: 'count' }] });
-    // A list keeps the server's parallel settings; totals ask for 3 workers (K3 repair, TK3S02).
+    // A list keeps the server's parallel settings; totals ask for at least 3 workers, never
+    // fewer than the server's own setting (K3 repair, TK3S02; T02BS18), at tuple cost 0.01.
+    expect(server?.workers).toBeDefined();
+    const workers = String(Math.max(Number(server?.workers), 3));
     expect(seen).toEqual([
       { jit: 'off', enable_sort: 'on', workers: server?.workers, tuple_cost: server?.tuple_cost },
-      { jit: 'off', enable_sort: 'off', workers: '3', tuple_cost: '0.01' },
+      { jit: 'off', enable_sort: 'off', workers, tuple_cost: '0.01' },
     ]);
     // The settings are local to the read transaction.
     const after = await db.read((tx) => tx.query<Settings>(SETTINGS));

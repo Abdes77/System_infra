@@ -22,6 +22,17 @@ export {
   fileForDownload,
   type HeldFile,
 } from './store/attachments.ts';
+export { countLiveByType, type LiveCount } from './store/counts.ts';
+export {
+  COUNT_CAP,
+  GUARD_REFUSE_FROM,
+  GUARD_SLOW_FROM,
+  GUARD_TIME_LIMIT_MS,
+  type GuardLimits,
+  guardLimits,
+  resetGuardLimits,
+  setGuardLimits,
+} from './store/guard.ts';
 export {
   type AuditBackfillPage,
   backfillVersionsFromAudit,
@@ -37,6 +48,7 @@ export {
   planList,
   recordIndexOff,
   resetIndexPlanCounts,
+  suggestIndex,
 } from './store/index-plan.ts';
 export {
   applyDeleteRules,
