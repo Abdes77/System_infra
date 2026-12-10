@@ -594,24 +594,25 @@ function MeGate({
   );
   // Printing exists for a tenant with `print.templates` whose client has `print.*`; the e-mail
   // preview also needs `print.emails`.
-  const printApi = api.print;
+  // The memo hangs on `api`, not on `api.print`: an oRPC client answers each property read with a
+  // new proxy, which would make a new member (and runtime) on every render.
   const hasPrint =
-    (features?.includes('print.templates') ?? false) && printApi?.templates !== undefined;
+    (features?.includes('print.templates') ?? false) && api.print?.templates !== undefined;
   const hasEmail =
     hasPrint &&
     (features?.includes('print.emails') ?? false) &&
-    printApi?.emailPreview !== undefined;
+    api.print?.emailPreview !== undefined;
   const printLang = useRef<string | null>(null);
   const printer = useMemo(
     () =>
-      hasPrint && printApi
-        ? createPrintRuntime(printApi, {
+      hasPrint && api.print
+        ? createPrintRuntime(api.print, {
             useTenantId: useTenantIdImpl,
             language: () => printLang.current,
             withEmail: hasEmail,
           })
         : undefined,
-    [hasPrint, hasEmail, printApi],
+    [hasPrint, hasEmail, api],
   );
   // The people lookup exists when the client can call `people.list` (feature `core`).
   const hasPeopleList = api.people?.list !== undefined;

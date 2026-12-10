@@ -108,14 +108,16 @@ export function createPrintRuntime(print: PrintApi, options: PrintRuntimeOptions
     },
     useOutput(outputId) {
       const tenantId = useTenantId();
-      // The id whose two minutes are up; polling of that id stops.
-      const [expired, setExpired] = useState<string | null>(null);
+      // The wait of the id shown now: each time an id is shown its two minutes start again, so
+      // an id that timed out before and is shown again is polled anew.
+      const [wait, setWait] = useState<{ id: string; over: boolean } | null>(null);
       useEffect(() => {
         if (outputId === null) return;
-        const timer = setTimeout(() => setExpired(outputId), PRINT_WAIT_MS);
+        setWait({ id: outputId, over: false });
+        const timer = setTimeout(() => setWait({ id: outputId, over: true }), PRINT_WAIT_MS);
         return () => clearTimeout(timer);
       }, [outputId]);
-      const timedOut = outputId !== null && expired === outputId;
+      const timedOut = outputId !== null && wait?.id === outputId && wait.over;
       const q = useQuery({
         queryKey: printOutputKey(tenantId, outputId ?? ''),
         queryFn: () => print.outputGet({ outputId: outputId as string }),

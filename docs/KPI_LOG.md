@@ -543,3 +543,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-10 | T03merge | K3 vs base | branch median total 785.7 ms, base 879.3 ms (ratio 0.894); list p95 median 38.2 ms | not worse than c7b99318; 7 rounds each; absolute 1000 ms met |
 | 2026-12-10 | T10AS09 | K6 | navigation p95 51.5 ms; shell 295.81 kB gzip | target met; visited p95 44.6 ms, hovered p95 51.5 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-10 | T10AS09 | K6 | navigation p95 45.5 ms; shell 295.8 kB gzip | target met; visited p95 41.7 ms, hovered p95 45.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | T10AS09 | K6 | navigation p95 57.8 ms; shell 295.83 kB gzip | target met; visited p95 57.8 ms, hovered p95 43.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | T10AS09 | K6 | navigation p95 49.5 ms; shell 295.83 kB gzip | target met; visited p95 40.3 ms, hovered p95 49.5 ms; browser test e2e/perf/navigation.spec.ts |

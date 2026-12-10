@@ -15,7 +15,7 @@ import {
   usePrint,
 } from '@erp/blocks';
 import { I18nextProvider, initI18n } from '@erp/i18n';
-import { act, type ReactNode } from 'react';
+import { act, type ReactNode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -142,6 +142,42 @@ describe('BlockRuntime.print', () => {
     const withEmails = setup([...PRINT, 'print.emails']);
     await mount(withEmails.api, <RuntimeProbe />);
     expect(printer().useEmailPreview).toBeTypeOf('function');
+  });
+
+  it('keeps one member across renders when the client makes a new print proxy per read', async () => {
+    // An oRPC client answers each property read with a new proxy (review of T10AS09).
+    const { api: plain } = setup(PRINT);
+    const printPart = plain.print;
+    const api = new Proxy(plain, {
+      get(target, key, receiver) {
+        return key === 'print' ? { ...printPart } : Reflect.get(target, key, receiver);
+      },
+    }) as RuntimeApi;
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = createRoot(host);
+    const queryClient = createRuntimeQueryClient();
+    const draw = (n: number) =>
+      root.render(
+        <I18nextProvider i18n={i18n}>
+          <RuntimeDataProvider api={api} queryClient={queryClient}>
+            <RuntimeProbe key="probe" />
+            <span>{n}</span>
+          </RuntimeDataProvider>
+        </I18nextProvider>,
+      );
+    unmount = async () => {
+      await act(async () => root.unmount());
+      host.remove();
+    };
+    await act(async () => draw(1));
+    await flush();
+    const first = seen.print;
+    expect(first).toBeTruthy();
+    await act(async () => draw(2));
+    await flush();
+    expect(host.textContent).toBe('2');
+    expect(seen.print).toBe(first);
   });
 
   it('lists the templates of a record type', async () => {
@@ -347,6 +383,33 @@ describe('useOutput', () => {
     expect(calls).toBeLessThanOrEqual(122);
     await tick(10_000);
     expect(outputGet).toHaveBeenCalledTimes(calls);
+  });
+
+  it('waits two minutes anew for an id that timed out before and is shown again', async () => {
+    const { api, outputGet } = setup(PRINT);
+    outputGet.mockImplementation(async (input: { outputId: string }) =>
+      printOutput(input.outputId, 'running'),
+    );
+    let show: (id: string) => void = () => {};
+    function Switcher() {
+      const [id, setId] = useState('o1');
+      show = setId;
+      return <OutputProbe outputId={id} />;
+    }
+    await mount(api, <Switcher />);
+    await tick(120_000);
+    expect(outputSeen?.error?.code).toBe('print_timeout');
+    await act(async () => show('o2'));
+    await flush();
+    expect(outputSeen?.status).toBe('success');
+    await act(async () => show('o1'));
+    await flush();
+    expect(outputSeen?.status).toBe('success');
+    expect(outputSeen?.error).toBeNull();
+    const before = outputGet.mock.calls.filter(([input]) => input.outputId === 'o1').length;
+    await tick(3_000);
+    const after = outputGet.mock.calls.filter(([input]) => input.outputId === 'o1').length;
+    expect(after).toBeGreaterThan(before);
   });
 
   it('gives a refusal of outputGet as a BlockDataError and stops polling', async () => {
