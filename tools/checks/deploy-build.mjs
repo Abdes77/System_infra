@@ -145,7 +145,12 @@ function call(port, path, headers) {
 
 const firstErrorLine = (stderr) => {
   const lines = stderr.split('\n').map((l) => l.trim());
+  // Node prints an uncaught exception as `<file>:<line>`, the source line, a `^` marker, then the
+  // error itself: the line after the marker is the error (the source line may read `new Error`).
+  const caret = lines.findIndex((l) => /^\^+$/.test(l));
+  const afterCaret = caret >= 0 ? lines.slice(caret + 1).find((l) => l !== '') : undefined;
   return (
+    afterCaret ??
     lines.find((l) => /\b(Error|error)\b|^[A-Z][A-Za-z]*Error/.test(l)) ??
     lines.find((l) => l !== '') ??
     'it exited without output'
