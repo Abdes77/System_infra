@@ -8,8 +8,7 @@ It needs no other track. Step ids `TK3S01`…; requirement ids `QK3.<n>`.
 - With the readiness check repaired (`tools/kpi/k3-ready.mjs`, TFX2), TFX2 measured K3 after merging
   main: list p95 50.9 ms (met), grouped total 1,402.4 ms (MISSED). T03 had recorded 951.6 ms on its
   branch shortly before (merged 8f3c6e6). TFX2 changed nothing on the K3 path.
-- Main merges since T03: T08C? (no: before), T15X (c7b9931), TFX2 (22d72d2); before T03: T08C
-  (18191e2). Check `git log --first-parent origin/main` for the exact list.
+- First-parent main since T03: only TFX2 (22d72d2) merged after T03 (8f3c6e6); before T03: T15X (c7b9931), T08C (18191e2). T03 measured on its branch (containing c7b9931); TFX2 measured after merging main 8f3c6e6. So either TFX2 changed the K3 path after all (its queue lock or test-tenant setup), or the difference is the database state or noise: measure 22d72d2, 8f3c6e6 and c7b9931.
 - The local test database accumulates closed test tenants (autobuild/FINDINGS.md, T02B and TFX2).
 
 ## Requirements
