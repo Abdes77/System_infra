@@ -135,3 +135,28 @@ describe('offDeviceFields', () => {
     expect(offDeviceFields(type({ fields: tagged }))).toEqual([F3, F4]);
   });
 });
+
+describe('typeDigest with link rules (T12CS04, design part 12, 2.10)', () => {
+  const FALSE = { v: 1 as const, root: { op: 'or' as const, args: [] } };
+  const viaRead = (...fields: string[]): TypePolicy['read'] => ({
+    allow: true,
+    when: FALSE,
+    via: fields.map((field) => ({ field })),
+  });
+
+  it('hashes the read rule with its branches: only the branches differ, the digest differs', () => {
+    const digests = [
+      typeDigest(type(), policy({ read: viaRead(F1) })),
+      typeDigest(type(), policy({ read: viaRead(F3) })),
+      typeDigest(type(), policy({ read: viaRead(F1, F3) })),
+      typeDigest(type(), policy({ read: viaRead(F3, F1) })),
+      typeDigest(type(), policy({ read: { allow: true, when: FALSE } })),
+      typeDigest(
+        type(),
+        policy({ read: { allow: true, when: FALSE, via: [{ field: F1, when: ownRecords.when }] } }),
+      ),
+    ];
+    expect(new Set(digests).size).toBe(digests.length);
+    expect(typeDigest(type(), policy({ read: viaRead(F1) }))).toBe(digests[0]);
+  });
+});

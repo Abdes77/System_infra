@@ -719,3 +719,70 @@ describe('a schema change under an unchanged workflow', () => {
     expect(issues(before, after)).toEqual([]);
   });
 });
+
+describe('the link rules of a service role name only what the holder can see (design part 12, 2.10)', () => {
+  const eq = (fieldId: string, value: string) => ({
+    v: 1,
+    root: { op: 'eq', left: { field: fieldId }, right: { value } },
+  });
+  const viaRole = (read: Obj) => ({
+    id: ROLE.tenant,
+    grants: {},
+    rules: { [TICKET]: { read, fields: { [F.secret]: 'hidden' } } },
+  });
+  const issue = (fieldId: string) => ({ kind: 'hidden', typeId: TICKET, action: 'read', fieldId });
+
+  it('reports a branch through a field hidden from the holder, and the fields of its `when`', () => {
+    expect(
+      conditionIssues(holder(), viaRole({ allow: true, via: [{ field: F.secret }] }) as never),
+    ).toEqual([issue(F.secret)]);
+    expect(
+      conditionIssues(
+        holder(),
+        viaRole({ allow: true, when: eq(F.secret, 'x'), via: [{ field: F.subject }] }) as never,
+      ),
+    ).toEqual([issue(F.secret)]);
+    // Through a field the holder sees, on a condition the holder sees: nothing.
+    expect(
+      conditionIssues(
+        holder(),
+        viaRole({ allow: true, when: eq(F.priority, '1'), via: [{ field: F.subject }] }) as never,
+      ),
+    ).toEqual([]);
+  });
+
+  it('only a holder with the same `when` and the same branches learns nothing new', () => {
+    const bySecret = viaRole({ allow: true, via: [{ field: F.secret }] });
+    const same: PublishHolder = {
+      policy: buildAccessPolicy([bySecret as never], { id: USER }),
+      grants: holder().grants,
+    };
+    expect(conditionIssues(same, bySecret as never)).toEqual([]);
+    // Another link rule has the same false `when`: it stands in for nothing.
+    const other: PublishHolder = {
+      policy: buildAccessPolicy([viaRole({ allow: true, via: [{ field: F.subject }] }) as never], {
+        id: USER,
+      }),
+      grants: holder().grants,
+    };
+    expect(other.policy.types[TICKET]?.read.when).toEqual(same.policy.types[TICKET]?.read.when);
+    expect(conditionIssues(other, bySecret as never)).toEqual([issue(F.secret)]);
+    // A holder with the role's `when` but no branches does not stand in either.
+    const plain: PublishHolder = {
+      policy: {
+        types: {
+          [TICKET]: {
+            read: { allow: true, when: { v: 1, root: { op: 'or', args: [] } } },
+            create: { allow: false },
+            update: { allow: false },
+            delete: { allow: false },
+            hidden: [F.secret],
+            readonly: [],
+          },
+        },
+      },
+      grants: holder().grants,
+    };
+    expect(conditionIssues(plain, bySecret as never)).toEqual([issue(F.secret)]);
+  });
+});

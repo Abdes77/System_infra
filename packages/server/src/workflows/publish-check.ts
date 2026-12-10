@@ -29,7 +29,7 @@ import {
   RULE_ACTIONS,
 } from '@erp/permissions';
 import { type Expr, type ExprNode, type Operand, parseExpr } from '@erp/records/expr';
-import type { AccessPolicy, SchemaView } from '@erp/records/model';
+import type { AccessBranch, AccessPolicy, SchemaView } from '@erp/records/model';
 
 /** The plan limit (or override) of the enabled workflows of a tenant. */
 export const WORKFLOWS_ACTIVE_KEY = 'workflows.active';
@@ -142,6 +142,45 @@ const canonicalOf = (when: unknown): string | null => {
 };
 
 /**
+ * The fields a rule's condition reads (design part 12, 2.10): those of `when`, and of each branch
+ * its field and the fields of its `when`; each once, ascending.
+ */
+function conditionFields(when: Expr, via: AccessBranch[] | undefined): string[] {
+  const out = new Set(fieldsOf(parseExpr(when)));
+  for (const branch of via ?? []) {
+    out.add(branch.field);
+    if (branch.when !== undefined) for (const id of fieldsOf(parseExpr(branch.when))) out.add(id);
+  }
+  return [...out].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+}
+
+/** The canonical JSON of a rule's branches in their order; `[]` for none, null for a broken one. */
+const canonicalViaOf = (via: unknown): string | null => {
+  if (via === undefined) return '[]';
+  if (!Array.isArray(via)) return null;
+  try {
+    return JSON.stringify(
+      via.map((b: unknown) => {
+        if (typeof b !== 'object' || b === null || Array.isArray(b)) throw new Error('branch');
+        if (Reflect.ownKeys(b).some((k) => k !== 'field' && k !== 'when'))
+          throw new Error('branch');
+        const { field, when } = b as { field?: unknown; when?: unknown };
+        if (typeof field !== 'string') throw new Error('branch');
+        return when === undefined ? { field } : { field, when: parseExpr(when) };
+      }),
+    );
+  } catch {
+    return null;
+  }
+};
+
+/** Whether two rules have the same branches (both none included), in the same order. */
+const sameVia = (a: unknown, b: unknown): boolean => {
+  const ca = canonicalViaOf(a);
+  return ca !== null && ca === canonicalViaOf(b);
+};
+
+/**
  * The hidden-field rule (2.26) for the conditions of a service role: each field that a condition
  * of an allowing rule of `role` names and that is hidden from the holder (`hiddenFor`), as
  * `{ kind: 'hidden', typeId, action, fieldId }`, each once, by type, action and field. A run as
@@ -167,9 +206,9 @@ export function conditionIssues(holder: PublishHolder, role: RoleDef): CoverIssu
       if (canonical === null) continue;
       const theirs = H?.[action];
       if (theirs?.allow === true && theirs.when !== undefined) {
-        if (canonicalOf(theirs.when) === canonical) continue;
+        if (canonicalOf(theirs.when) === canonical && sameVia(theirs.via, rule.via)) continue;
       }
-      for (const fieldId of fieldsOf(parseExpr(rule.when))) {
+      for (const fieldId of conditionFields(rule.when, rule.via)) {
         if (hidden(typeId, fieldId)) issues.push({ kind: 'hidden', typeId, action, fieldId });
       }
     }

@@ -33,6 +33,11 @@ export type Grants = Record<GrantKey, boolean>;
 
 export const RULE_ACTIONS = ['read', 'create', 'update', 'delete'] as const;
 export type RuleAction = (typeof RULE_ACTIONS)[number];
+/**
+ * The most link-rule branches of one action (design part 12, 2.9, 2.10): a role's `via` lists 1 to
+ * this many `{ field }`, and a policy action with more branches is `{ allow: false }`.
+ */
+export const VIA_BRANCHES_MAX = 20;
 /** `hidden`: neither seen nor written. `readonly`: seen, not written. */
 export type FieldAccess = 'hidden' | 'readonly';
 

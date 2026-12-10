@@ -138,13 +138,52 @@ const canonical = (x: unknown): string | null => {
   }
 };
 
-/** The holder's rule covers the role's allowing rule `role` (§2.12, `action`). */
+/** A member that is present: own, and not `undefined` (JSON has no `undefined`). */
+const has = (x: Record<string, unknown>, key: string): boolean =>
+  Object.hasOwn(x, key) && x[key] !== undefined;
+
+/**
+ * The canonical JSON of a list of branches (design part 12, 2.10), in its order: each entry
+ * `{ field }` or `{ field, when }` with `when` after `parseExpr`. `null` for anything else (not a
+ * list, an entry with another member, a field that is no string, a refused `when`).
+ */
+const canonicalVia = (via: unknown): string | null => {
+  if (!Array.isArray(via)) return null;
+  const out: unknown[] = [];
+  try {
+    for (let i = 0; i < via.length; i++) {
+      const b: unknown = via[i];
+      if (!isObject(b) || Array.isArray(b)) return null;
+      if (Reflect.ownKeys(b).some((k) => k !== 'field' && k !== 'when')) return null;
+      if (typeof b.field !== 'string') return null;
+      out.push(
+        b.when === undefined ? { field: b.field } : { field: b.field, when: parseExpr(b.when) },
+      );
+    }
+  } catch {
+    return null;
+  }
+  return JSON.stringify(out);
+};
+
+/**
+ * The holder's rule covers the role's allowing rule `role` (§2.12, `action`). A holder rule
+ * without `when` covers only when it has no branches either (a rule with `via` always has `when`;
+ * one without is read as allowing nothing more than its branches, fail closed). A role rule with
+ * `via` is covered by an unconditional holder rule, or by one whose canonical `when` and `via`
+ * (in order) are equal to the role's; the `or`-member shortcut does not apply to it, since two
+ * rules with only branches both have the false `when`.
+ */
 function covers(holder: unknown, role: AccessRule): boolean {
   if (!isObject(holder) || holder.allow !== true) return false;
-  if (holder.when === undefined) return true;
+  if (holder.when === undefined) return !has(holder, 'via');
   if (role.when === undefined) return false;
   const mine = canonical(role.when);
   if (mine === null) return false;
+  if (has(role as unknown as Record<string, unknown>, 'via')) {
+    const via = canonicalVia(role.via);
+    return via !== null && canonical(holder.when) === mine && canonicalVia(holder.via) === via;
+  }
   if (canonical(holder.when) === mine) return true;
   let theirs: Expr;
   try {
@@ -168,7 +207,7 @@ function rawWhen(role: RoleDef, typeId: string, action: RuleAction): unknown {
 
 /** A rule without a condition: the only one that covers a condition with role variables. */
 const unconditional = (holder: unknown): boolean =>
-  isObject(holder) && holder.allow === true && holder.when === undefined;
+  isObject(holder) && holder.allow === true && holder.when === undefined && !has(holder, 'via');
 
 const idsOf = (list: unknown): string[] =>
   Array.isArray(list) ? list.filter((id): id is string => typeof id === 'string') : [];

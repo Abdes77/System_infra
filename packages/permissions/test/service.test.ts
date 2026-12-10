@@ -492,3 +492,72 @@ describe('buildServicePolicy rewrites a role variable like user.id (§2.11)', ()
       expect(readOf({ v: 1, root }), JSON.stringify(root)).toEqual({ allow: false });
   });
 });
+
+describe('buildServicePolicy with link rules (§2.11; design part 12, 2.10)', () => {
+  const FALSE: Expr = { v: 1, root: { op: 'or', args: [] } };
+  const F1 = '0190e000-0000-7000-8000-0000000000f1';
+  const F2 = '0190e000-0000-7000-8000-0000000000f2';
+
+  it('each branch carries the rewritten condition; the plain union is rewritten as before', () => {
+    const roles = [
+      roleOf(1, {
+        [T]: { read: { allow: true, when: OWN_RECORDS, via: [{ field: F1 }, { field: F2 }] } },
+      }),
+      roleOf(2, { [T]: { read: { allow: true, when: expr(todo), via: [{ field: F1 }] } } }),
+      roleOf(3, { [T]: { read: { allow: true, when: expr({ op: 'and', args: [todo, own] }) } } }),
+      roleOf(4, { [U]: { update: { allow: true, via: [{ field: F2 }] } } }),
+    ];
+    const before = structuredClone(roles);
+    const policy = buildServicePolicy(roles);
+    expect(roles).toEqual(before);
+    expect(policy.types[T]?.read).toEqual({
+      allow: true,
+      when: expr({ op: 'and', args: [todo, NEVER] }),
+      via: [
+        { field: F1, when: expr(NEVER) },
+        { field: F2, when: expr(NEVER) },
+        { field: F1, when: expr(todo) },
+      ],
+    });
+    expect(policy.types[U]?.update).toEqual({ allow: true, when: FALSE, via: [{ field: F2 }] });
+    expect(JSON.stringify(policy)).not.toContain('user.');
+    // Equal to buildAccessPolicy of the same roles with the conditions rewritten by hand.
+    const byHand = [
+      roleOf(1, {
+        [T]: { read: { allow: true, when: expr(NEVER), via: [{ field: F1 }, { field: F2 }] } },
+      }),
+      roleOf(2, { [T]: { read: { allow: true, when: expr(todo), via: [{ field: F1 }] } } }),
+      roleOf(3, { [T]: { read: { allow: true, when: expr({ op: 'and', args: [todo, NEVER] }) } } }),
+      roleOf(4, { [U]: { update: { allow: true, via: [{ field: F2 }] } } }),
+    ];
+    expect(policy).toEqual(buildAccessPolicy(byHand, { id: USER }));
+    // In any role order.
+    expect(buildServicePolicy([...roles].reverse())).toEqual(policy);
+  });
+
+  it('a refused condition on a link rule allows nothing; a role variable is rewritten too', () => {
+    expect(
+      readOf({ v: 1, root: { op: 'eq', left: { field: 'ownerId' }, right: { var: 'user.x' } } }),
+    ).toEqual({ allow: false });
+    const byUnit = buildServicePolicy([
+      roleOf(1, {
+        [T]: {
+          read: {
+            allow: true,
+            when: expr({ op: 'in', left: { field: 'ownerId' }, right: [{ var: 'user.groups' }] }),
+            via: [{ field: F1 }],
+          } as never,
+        },
+      }),
+    ]);
+    expect(byUnit.types[T]?.read).toEqual({
+      allow: true,
+      when: FALSE,
+      via: [{ field: F1, when: expr(NEVER) }],
+    });
+    const broken = buildServicePolicy([
+      roleOf(1, { [T]: { read: { allow: true, when: 'x', via: [{ field: F1 }] } as never } }),
+    ]);
+    expect(broken.types[T]?.read).toEqual({ allow: false });
+  });
+});
