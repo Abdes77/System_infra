@@ -149,6 +149,41 @@ describe('fakeSource', () => {
     await fake.close(ref);
   });
 
+  it('refuses a ref of its tag that names a database other than its run copy', async () => {
+    const { ref, overrides } = await fake.open({
+      runId: newId(),
+      at: new Date(),
+      databaseIds: ['main'],
+    });
+    const platformCopy = overrides[PLATFORM_DATABASE]?.database as string;
+    const live = fakeSnapshotDatabases().find((d) => d.dbTag === 'p')?.source as string;
+    const otherRun = platformCopy.replace(/^erp_rstrun_[0-9a-f]{12}_/, 'erp_rstrun_0123456789ab_');
+    const forged = [
+      // A live database: reopen would answer it as the snapshot, close would try to drop it.
+      { ...ref, databases: { ...ref.databases, [PLATFORM_DATABASE]: { database: live } } },
+      // Another run's copy of the same tag.
+      { ...ref, databases: { ...ref.databases, [PLATFORM_DATABASE]: { database: otherRun } } },
+      // A host id the fake source never gives.
+      {
+        ...ref,
+        databases: {
+          ...ref.databases,
+          [PLATFORM_DATABASE]: { database: platformCopy, hostId: 'h' },
+        },
+      },
+      { ...ref, runId: 'not-a-uuid' },
+      { ...ref, ids: { ...ref.ids, 'capture:p': 'erp_test' } },
+    ];
+    for (const bad of forged) {
+      expect(await codeOf(fake.reopen(bad))).toBe('source_failed');
+      expect(await codeOf(fake.close(bad))).toBe('source_failed');
+    }
+    // Nothing was dropped: the run's copies are still there.
+    const left = (await listFakeRunCopies({ tag: TAG })).map((r) => r.name);
+    for (const o of Object.values(overrides)) expect(left).toContain(o.database);
+    await fake.close(ref);
+  });
+
   it('is refused in production and against a server that is not local', async () => {
     const prod = fakeSource({ tag: TAG, env: { ...process.env, APP_ENV: 'production' } });
     expect(await codeOf(prod.window())).toBe('source_unavailable');

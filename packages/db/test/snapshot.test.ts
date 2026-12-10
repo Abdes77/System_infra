@@ -12,6 +12,7 @@ import type { TestTenant } from '../src/contract.ts';
 import { newId } from '../src/id.ts';
 import {
   closeSnapshot,
+  commitChange,
   registerSnapshotHostSuffix,
   SnapshotError,
   type SnapshotOverride,
@@ -157,6 +158,19 @@ describe('snapshotTenantDb on a copy', () => {
         }),
       ),
     ).toBe('25006');
+    // A snapshot handle is not a handle of getTenantDb: commitChange refuses it.
+    await expect(
+      commitChange(db, {
+        actor: { userId: null, staffId: null, requestId: 'snapshot-test' },
+        action: 'x.y',
+        object: { kind: 'x', id: '1' },
+        authorize: async () => {},
+        validate: async () => {},
+        apply: async () => 1,
+        audit: () => null,
+        events: () => [],
+      }),
+    ).rejects.toBeInstanceOf(TypeError);
     const platform = snapshotPlatformDb(platformOverride);
     expect(await codeOf(platform.query('create table public.snapshot_probe (x int)'))).toBe(
       '25006',

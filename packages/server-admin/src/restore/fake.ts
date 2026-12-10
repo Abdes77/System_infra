@@ -23,6 +23,9 @@ import {
 type Env = Record<string, string | undefined>;
 
 const CAPTURE_KEY = /^capture:(p|t_[a-z0-9_]{1,24})$/;
+const CAPTURE = /^erp_rstcap_\d{13}_(p|t_[a-z0-9_]{1,24})$/;
+const RUN_COPY = /^erp_rstrun_([0-9a-f]{12})_(p|t_[a-z0-9_]{1,24})$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Runs `fn`, turning a failure of the fake source into a `RestoreSourceError` of its code. */
 async function mapped<T>(fn: () => Promise<T>): Promise<T> {
@@ -43,20 +46,38 @@ export function fakeSource(opts: { tag: string; env?: Env }): RestoreSource {
   const { tag } = opts;
   const env = opts.env ?? process.env;
 
-  /** The captures of `ref`, checked to be this source's. */
-  function capturesOf(ref: RestoreSourceRef): string[] {
-    if (ref?.kind !== 'fake' || ref.ids?.tag !== tag) {
-      throw new RestoreSourceError('source_failed', 'the ref is not one of this fake source');
+  /**
+   * The captures of `ref` and the overrides it names, checked to be this source's: its tag, a run
+   * id, and per database id exactly the run copy `open` makes for that run from one of the ref's
+   * captures. A ref naming any other database (a live one, another run's copy) is refused, so
+   * `reopen` never answers it and `close` never drops it.
+   */
+  function checkedRef(ref: RestoreSourceRef): {
+    captures: string[];
+    overrides: Record<string, SnapshotOverride>;
+  } {
+    const notMine = () =>
+      new RestoreSourceError('source_failed', 'the ref is not one of this fake source');
+    if (ref?.kind !== 'fake' || ref.ids?.tag !== tag) throw notMine();
+    if (typeof ref.runId !== 'string' || !UUID.test(ref.runId)) throw notMine();
+    const run = ref.runId.replaceAll('-', '').toLowerCase().slice(-12);
+    const captures = new Map<string, string>();
+    for (const [key, name] of Object.entries(ref.ids)) {
+      const m = CAPTURE_KEY.exec(key);
+      if (!m?.[1]) continue;
+      if (typeof name !== 'string' || CAPTURE.exec(name)?.[1] !== m[1]) throw notMine();
+      captures.set(m[1], name);
     }
-    return Object.entries(ref.ids)
-      .filter(([key]) => CAPTURE_KEY.test(key))
-      .map(([, name]) => name);
+    const overrides: Record<string, SnapshotOverride> = {};
+    for (const [id, d] of Object.entries(ref.databases ?? {})) {
+      const m = typeof d?.database === 'string' ? RUN_COPY.exec(d.database) : null;
+      if (!m?.[2] || m[1] !== run || !captures.has(m[2]) || d.hostId !== undefined) {
+        throw notMine();
+      }
+      overrides[id] = { database: d.database };
+    }
+    return { captures: [...captures.values()], overrides };
   }
-
-  const overridesOf = (ref: RestoreSourceRef): Record<string, SnapshotOverride> =>
-    Object.fromEntries(
-      Object.entries(ref.databases).map(([id, d]) => [id, { database: d.database }]),
-    );
 
   return {
     kind: 'fake',
@@ -115,20 +136,20 @@ export function fakeSource(opts: { tag: string; env?: Env }): RestoreSource {
         for (const [id, dbTag] of dbOf) {
           ref.databases[id] = { database: copyOf.get(dbTag)?.database as string };
         }
-        return { ref, overrides: overridesOf(ref) };
+        return { ref, overrides: checkedRef(ref).overrides };
       }),
 
     reopen: (ref) =>
       mapped(async () => {
         // A copy that is gone is made again from the same capture: the same content.
-        await openFakeSnapshot({ tag, runId: ref.runId, captures: capturesOf(ref), env });
-        return overridesOf(ref);
+        const { captures, overrides } = checkedRef(ref);
+        await openFakeSnapshot({ tag, runId: ref.runId, captures, env });
+        return overrides;
       }),
 
     close: (ref) =>
       mapped(async () => {
-        capturesOf(ref);
-        const overrides = Object.values(overridesOf(ref));
+        const overrides = Object.values(checkedRef(ref).overrides);
         for (const override of overrides) await closeSnapshot(override);
         const names = [...new Set(overrides.map((o) => o.database as string))];
         await dropFakeDatabases(names, { tag, env });
