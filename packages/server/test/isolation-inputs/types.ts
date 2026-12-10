@@ -99,6 +99,8 @@ export interface TenantIds {
    * `sharedTypeId` with a `print.field` of `nameFieldId`; its title carries the sentinel.
    */
   printPageId: string;
+  /** An e-mail template of this tenant alone: a page whose root is `email.document` over `sharedTypeId`; its title carries the sentinel. */
+  printEmailPageId: string;
   /** A `queued` print output of the owner for `recordId` from `printPageId` (`tenant.print_outputs`). */
   printOutputId: string;
 }

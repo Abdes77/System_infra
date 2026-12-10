@@ -48,18 +48,30 @@ import { png } from '../branding/images.ts';
 import {
   accessOf,
   attachmentOf,
+  grantFeatures,
   HIDING_ROLE,
   IMAGE_FIELD,
   inTenant,
   type PrintWorkspace,
   pageWithRoot,
   printBlock,
+  printObjects,
   printWorkspace,
   republish,
   SECRET_IMAGE,
   TEMPLATES,
 } from '../print/support.ts';
-import { AMOUNT, COMPANY, DEAL, type Member, NAME, objectOf, ROLE_IDS, STAGE } from './support.ts';
+import {
+  AMOUNT,
+  COMPANY,
+  crmWorkspace,
+  DEAL,
+  type Member,
+  NAME,
+  objectOf,
+  ROLE_IDS,
+  STAGE,
+} from './support.ts';
 
 /** A seam of the object store: `missing` makes the server see none. */
 const files = vi.hoisted(() => ({ missing: false }));
@@ -91,6 +103,12 @@ const SHEET = newId();
 const LEGAL = newId();
 /** A print template whose `feature` no plan of the workspace holds. */
 const LACKING = newId();
+/** An e-mail template: the subject holds the name and the amount, the body the amount. */
+const MAIL = newId();
+/** An e-mail template for the role `admin` only. */
+const ADMIN_MAIL = newId();
+/** An e-mail template whose `feature` no plan of the workspace holds. */
+const LACKING_MAIL = newId();
 /** Reads the deals of stage `lead` only. */
 const COND_ROLE = newId();
 /** Reads and updates every deal; `IMAGE_FIELD` is read-only for it. */
@@ -114,6 +132,13 @@ const legal = printBlock(
   { header: [], body: [printBlock('print.field', { fieldId: AMOUNT })], footer: [] },
 );
 
+const mailOf = (subject: string) =>
+  printBlock(
+    'email.document',
+    { typeId: DEAL, subject: { en: subject }, preheader: { en: 'Stage {= stage }' } },
+    { body: [printBlock('print.field', { fieldId: AMOUNT })] },
+  );
+
 /** The objects of the workspace besides `printObjects()`, published again by every publish. */
 function extras(): ConfigObject[] {
   const lacking = pageWithRoot(
@@ -123,8 +148,25 @@ function extras(): ConfigObject[] {
     'Lacking sheet',
   );
   (lacking.body as { feature: string }).feature = 'records.history';
+  const adminMail = pageWithRoot(
+    ADMIN_MAIL,
+    'x_print_admin_mail',
+    mailOf('Admin mail {= name }'),
+    'Admin mail',
+  );
+  (adminMail.body as { roles: string[] }).roles = [ROLE_IDS.admin];
+  const lackingMail = pageWithRoot(
+    LACKING_MAIL,
+    'x_print_lacking_mail',
+    mailOf('Lacking mail'),
+    'Lacking mail',
+  );
+  (lackingMail.body as { feature: string }).feature = 'records.history';
   return [
     pageWithRoot(SHEET, 'x_print_sheet', sheet, 'Logo sheet'),
+    pageWithRoot(MAIL, 'x_print_mail', mailOf('Deal {= name } [{= amount }]'), 'Deal mail'),
+    adminMail,
+    lackingMail,
     pageWithRoot(LEGAL, 'x_print_legal', legal, 'Legal sheet'),
     lacking,
     {
@@ -442,6 +484,173 @@ describe('print.preview', () => {
     expectNotFound(await as(ws.members.admin, SHEET, newId()));
     expectNotFound(await as(ws.members.admin, SHEET, 'not-an-id'));
     expect((await as(ws.members.admin, TEMPLATES.company, company.id)).status).toBe(200);
+  });
+});
+
+interface EmailPreview {
+  subject: string;
+  html: string;
+  text: string;
+}
+
+describe('print.emailPreview', () => {
+  const email = (m: Member, pageId: string, recordId?: string, headers?: Record<string, string>) =>
+    call<EmailPreview>(m, 'print.emailPreview', { pageId, recordId }, headers);
+
+  it('answers the subject, the HTML and the text, and writes nothing', async () => {
+    const before = await inTenant<{ n: number }>(
+      ws.tenantId,
+      `select (select count(*) from tenant.audit_log where tenant_id = $1::uuid)::int
+            + (select count(*) from tenant.print_outputs where tenant_id = $1::uuid)::int as n`,
+      [ws.tenantId],
+    );
+    const res = await email(ws.members.admin, MAIL, deal.id);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(res.data.subject).toBe(`Deal ${deal.values[NAME] as string} [€1,234.00]`);
+    expect(res.data.html).toContain('1,234.00');
+    expect(res.data.html).toMatch(/<html[^>]* lang="en"/);
+    expect(res.data.html).toContain('Stage Lead');
+    expect(res.data.text).toContain('1,234.00');
+    expect(Object.keys(res.data).sort()).toEqual(['html', 'subject', 'text']);
+    const after = await inTenant<{ n: number }>(
+      ws.tenantId,
+      `select (select count(*) from tenant.audit_log where tenant_id = $1::uuid)::int
+            + (select count(*) from tenant.print_outputs where tenant_id = $1::uuid)::int as n`,
+      [ws.tenantId],
+    );
+    expect(after).toEqual(before);
+  });
+
+  it('builds with no record: empty segments and no values', async () => {
+    const res = await email(ws.members.admin, MAIL);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(res.data.subject).toBe('Deal []');
+    expect(res.data.html).not.toContain('1,234');
+  });
+
+  it('prints a field the caller may not see blank in the subject, the HTML and the text', async () => {
+    const res = await email(ws.members.limited, MAIL, deal.id);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(res.data.subject).toBe(`Deal ${deal.values[NAME] as string} []`);
+    for (const part of [res.data.subject, res.data.html, res.data.text]) {
+      expect(part).not.toContain('1,234');
+    }
+  });
+
+  it("is in the caller's language, English when it is not a language of the catalogs", async () => {
+    const fr = await email(ws.members.admin, MAIL, deal.id, {
+      'accept-language': 'fr-FR,fr;q=0.9',
+    });
+    expect(fr.status).toBe(200);
+    expect(fr.data.html).toMatch(/<html[^>]* lang="fr-FR"/);
+    const bad = await email(ws.members.admin, MAIL, deal.id, { 'accept-language': '<x>' });
+    expect(bad.status).toBe(200);
+    expect(bad.data.html).toMatch(/<html[^>]* lang="en"/);
+  });
+
+  it('is NOT_FOUND for a print template, a page out of reach or of a missing feature, and for a record the caller cannot read', async () => {
+    const { admin, sales } = ws.members;
+    for (const pageId of [
+      SHEET,
+      TEMPLATES.deal,
+      TEMPLATES.plain,
+      TEMPLATES.broken,
+      LACKING_MAIL,
+      newId(),
+      'x',
+    ]) {
+      expectNotFound(await email(admin, pageId, deal.id));
+      expectNotFound(await email(admin, pageId));
+    }
+    expectNotFound(await email(sales, ADMIN_MAIL, deal.id));
+    expect((await email(admin, ADMIN_MAIL, deal.id)).status).toBe(200);
+    // A record of another type, none that exists, no id at all.
+    expectNotFound(await email(admin, MAIL, company.id));
+    expectNotFound(await email(admin, MAIL, newId()));
+    expectNotFound(await email(admin, MAIL, 'not-an-id'));
+    // A record the caller's role does not let them read.
+    const mover = ws.mover;
+    await setUserRoles(ws.db, seedActor, mover.userId, [COND_ROLE]);
+    try {
+      const won = await newDeal('Email won', 'won');
+      expectNotFound(await email(mover, MAIL, won.id));
+      expect((await email(mover, MAIL, deal.id)).status).toBe(200);
+    } finally {
+      await setUserRoles(ws.db, seedActor, mover.userId, [ROLE_IDS.viewer]);
+    }
+  });
+
+  it('is NOT_FOUND for every page while the tenant lacks the feature print.emails', async () => {
+    const bare = await crmWorkspace('standard', printObjects());
+    const bareApp = testApp({ roles: createRoleCache({ ttlMs: 0 }) });
+    const res = await callIn<EmailPreview>(
+      bare,
+      bareApp,
+      bare.members.admin,
+      'print.emailPreview',
+      {
+        pageId: TEMPLATES.email,
+      },
+    );
+    expect(res.status, JSON.stringify(res.data)).toBe(404);
+    // Control: the same call once the feature is on (an app made after it was switched on).
+    await grantFeatures(bare.tenantId, ['print.emails']);
+    const on = await callIn<EmailPreview>(
+      bare,
+      testApp({ roles: createRoleCache({ ttlMs: 0 }) }),
+      bare.members.admin,
+      'print.emailPreview',
+      { pageId: TEMPLATES.email },
+    );
+    expect(on.status, JSON.stringify(on.data)).toBe(200);
+  }, 120_000);
+
+  it('builds the draft template for an author under the preview header, the published one for anyone else', async () => {
+    const { admin, sales } = ws.members;
+    const draft = await call<{ draft: { rev: number; doc: { objects: ConfigObject[] } } }>(
+      admin,
+      'builder.draftGet',
+    );
+    expect(draft.status, JSON.stringify(draft.data)).toBe(200);
+    const view = draft.data.draft;
+    const page = view.doc.objects.find((o) => o.id === MAIL);
+    if (!page) throw new Error('the template is not in the draft');
+    const body = page.body as { root: { settings: Record<string, unknown> } };
+    const applied = await call<{ rev: number }>(admin, 'builder.draftApply', {
+      expectedRev: view.rev,
+      ops: [
+        {
+          op: 'update',
+          id: MAIL,
+          body: {
+            ...body,
+            root: {
+              ...body.root,
+              settings: { ...body.root.settings, subject: { en: 'Draft mail {= name }' } },
+            },
+          },
+        },
+      ],
+    });
+    expect(applied.status, JSON.stringify(applied.data)).toBe(200);
+    const subject = async (m: Member, headers?: Record<string, string>) => {
+      const res = await email(m, MAIL, deal.id, headers);
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      return res.data.subject;
+    };
+    const name = deal.values[NAME] as string;
+    try {
+      // Without the right to preview the header is ignored: the published template.
+      expect(await subject(sales, PREVIEW)).toBe(`Deal ${name} [€1,234.00]`);
+      // The author sees the draft with the header and the published template without it.
+      expect(await subject(admin, PREVIEW)).toBe(`Draft mail ${name}`);
+      expect(await subject(admin)).toBe(`Deal ${name} [€1,234.00]`);
+    } finally {
+      const discarded = await call(admin, 'builder.draftDiscard', {
+        expectedRev: applied.data.rev,
+      });
+      expect(discarded.status, JSON.stringify(discarded.data)).toBe(200);
+    }
   });
 });
 

@@ -1,4 +1,5 @@
-// K1, print templates and their files (docs/design/part-10.md section 5, T10A; step T10AS06).
+// K1, print templates and their files (docs/design/part-10.md section 5, T10A; step T10AS06; the
+// e-mail preview `print.emailPreview` is in cases 1, 3 and 4, step T10AS08).
 // Cases 1 and 2 run on the isolation world: tenant A's owner with the ids of tenant B (its
 // template `printPageId`, its record, its output `printOutputId`, its own record type), and A's
 // member with A's owner's output. Cases 3, 4, 7, 9 and 11 need roles that differ in what they
@@ -64,6 +65,10 @@ process.env.FAKE_INBOX_DIR = mkdtempSync(join(tmpdir(), 'k1-print-inbox-'));
 const COMPANY_NAME = objectOf('field', 'name', COMPANY).id;
 /** A print template of deals whose `feature` the workspace's plan does not hold. */
 const LACKING = newId();
+/** An e-mail template of deals for the role `admin` only. */
+const ADMIN_MAIL = newId();
+/** An e-mail template of deals whose `feature` the workspace's plan does not hold. */
+const LACKING_MAIL = newId();
 /** Reads the deals of stage `lead` only. */
 const COND_ROLE = newId();
 /** Reads and updates every deal; `IMAGE_FIELD` is read-only for it. */
@@ -77,8 +82,21 @@ function extras(): ConfigObject[] {
     'Lacking sheet',
   );
   (lacking.body as { feature: string }).feature = 'records.history';
+  const mail = (id: string, key: string) =>
+    pageWithRoot(
+      id,
+      key,
+      printBlock('email.document', { typeId: DEAL, subject: { en: 'K1 mail' } }, { body: [] }),
+      key,
+    );
+  const adminMail = mail(ADMIN_MAIL, 'x_k1_print_admin_mail');
+  (adminMail.body as { roles: string[] }).roles = [ROLE_IDS.admin];
+  const lackingMail = mail(LACKING_MAIL, 'x_k1_print_lacking_mail');
+  (lackingMail.body as { feature: string }).feature = 'records.history';
   return [
     lacking,
+    adminMail,
+    lackingMail,
     {
       id: COND_ROLE,
       kind: 'role',
@@ -199,6 +217,35 @@ describe('T10A: tenant boundary (the isolation world)', () => {
       status(await callAs(app, asA(), path, doc(a.printPageId, b.recordId)), 404);
       status(await callAs(app, asA(), path, doc(b.printPageId, b.recordId)), 404);
     }
+    // print.emailPreview with B's e-mail template and B's record (the template of A, the record
+    // of A and no record are the controls below).
+    const mail = (pageId: string, recordId?: string) => ({ pageId, recordId });
+    status(
+      await callAs(app, asA(), 'print.emailPreview', mail(b.printEmailPageId, a.recordId)),
+      404,
+    );
+    status(
+      await callAs(app, asA(), 'print.emailPreview', mail(a.printEmailPageId, b.recordId)),
+      404,
+    );
+    status(
+      await callAs(app, asA(), 'print.emailPreview', mail(b.printEmailPageId, b.recordId)),
+      404,
+    );
+    // A page of A that is no e-mail template.
+    status(await callAs(app, asA(), 'print.emailPreview', mail(a.printPageId, a.recordId)), 404);
+    // Control: A's e-mail template with A's record, and with no record.
+    for (const recordId of [a.recordId, undefined]) {
+      const email = await callAs(
+        app,
+        asA(),
+        'print.emailPreview',
+        mail(a.printEmailPageId, recordId),
+      );
+      status(email, 200);
+      expect((email.data as { subject: string }).subject).toContain(w.a.sentinel);
+      expectNothingOfB(email);
+    }
     // Control: A's page and A's record.
     const preview = await callAs(app, asA(), 'print.preview', doc(a.printPageId, a.recordId));
     status(preview, 200);
@@ -284,7 +331,7 @@ describe('T10A: tenant boundary (the isolation world)', () => {
 });
 
 describe('T10A: roles, pages and records (a CRM workspace)', () => {
-  it("T10A case 3: print.preview and print.render with a page the caller's roles do not reach, a page that is no template and a page of a missing feature are NOT_FOUND", async () => {
+  it("T10A case 3: print.preview, print.render and print.emailPreview with a page the caller's roles do not reach, a page that is no template and a page of a missing feature are NOT_FOUND", async () => {
     const { admin, sales } = ws.members;
     for (const path of ['print.preview', 'print.render']) {
       status(await inWs(sales, path, doc(TEMPLATES.adminOnly, lead.id)), 404);
@@ -295,6 +342,15 @@ describe('T10A: roles, pages and records (a CRM workspace)', () => {
       status(await inWs(admin, path, doc(TEMPLATES.adminOnly, lead.id)), 200);
       status(await inWs(sales, path, doc(TEMPLATES.deal, lead.id)), 200);
     }
+    // print.emailPreview: the same refusals for an e-mail template.
+    const mail = (pageId: string) => ({ pageId, recordId: lead.id });
+    status(await inWs(sales, 'print.emailPreview', mail(ADMIN_MAIL)), 404);
+    status(await inWs(admin, 'print.emailPreview', mail(TEMPLATES.plain)), 404);
+    status(await inWs(admin, 'print.emailPreview', mail(TEMPLATES.deal)), 404);
+    status(await inWs(admin, 'print.emailPreview', mail(LACKING_MAIL)), 404);
+    // Control: the admin reaches the admin's e-mail, the sales member the e-mail for everyone.
+    status(await inWs(admin, 'print.emailPreview', mail(ADMIN_MAIL)), 200);
+    status(await inWs(sales, 'print.emailPreview', mail(TEMPLATES.email)), 200);
     await runWs();
   });
 
@@ -308,6 +364,13 @@ describe('T10A: roles, pages and records (a CRM workspace)', () => {
       status(await inWs(ws.members.admin, path, doc(TEMPLATES.company, company.id)), 200);
       status(await inWs(mover, path, doc(TEMPLATES.deal, lead.id)), 200);
     }
+    // print.emailPreview: a record of another type and an unreadable one; control the readable lead.
+    status(
+      await inWs(ws.members.admin, 'print.emailPreview', doc(TEMPLATES.email, company.id)),
+      404,
+    );
+    status(await inWs(mover, 'print.emailPreview', doc(TEMPLATES.email, won.id)), 404);
+    status(await inWs(mover, 'print.emailPreview', doc(TEMPLATES.email, lead.id)), 200);
     await setUserRoles(ws.db, seedActor, mover.userId, [ROLE_IDS.viewer]);
     await runWs();
   });

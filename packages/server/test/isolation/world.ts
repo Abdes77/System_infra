@@ -289,6 +289,34 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
           },
         },
       },
+      {
+        id: own.printEmailPageId,
+        kind: 'page',
+        key: 'x_own_print_email',
+        rev: 1,
+        body: {
+          title: en(`${sentinel} mail`),
+          params: [{ name: 'id', type: 'id', required: true }],
+          vars: [],
+          feature: 'print.emails',
+          root: {
+            id: newId(),
+            type: 'email.document',
+            v: 1,
+            settings: { typeId: shared.sharedTypeId, subject: en(`${sentinel} mail {= x_name }`) },
+            slots: {
+              body: [
+                {
+                  id: newId(),
+                  type: 'print.field',
+                  v: 1,
+                  settings: { fieldId: shared.nameFieldId },
+                },
+              ],
+            },
+          },
+        },
+      },
     ],
   };
 }
@@ -455,6 +483,7 @@ async function buildTenant(
     roleId: newId(),
     pageId: newId(),
     printPageId: newId(),
+    printEmailPageId: newId(),
   };
   await commitVersion(db, actor, {
     source: 'provision',
@@ -738,6 +767,7 @@ async function buildTenant(
     pushEndpoint,
     pushSubscriptionId: subscribed.id,
     printPageId: own.printPageId,
+    printEmailPageId: own.printEmailPageId,
     printOutputId,
   };
   const tenant: Tenant = {
@@ -779,6 +809,7 @@ async function buildTenant(
       ids.pushEndpoint,
       ids.pushSubscriptionId,
       ids.printPageId,
+      ids.printEmailPageId,
       ids.printOutputId,
     ],
     draftTypeId: draftType.id,

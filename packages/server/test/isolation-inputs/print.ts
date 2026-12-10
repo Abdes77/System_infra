@@ -6,6 +6,9 @@
 //   tenant alone whose root is `print.document`) and a record of the shared type: B's page and B's
 //   record in place of A's are one case each. The valid `render` queues one more output of A's
 //   owner (the world has one; the limit is 10).
+// - `print.emailPreview` takes the world's e-mail template (`printEmailPageId`, root
+//   `email.document`) and a record of the shared type: B's page and B's record in place of A's
+//   are one case each.
 // - `print.outputGet` and `print.outputDownload` take the owner's output (`printOutputId`). The
 //   world's output is `queued` (no job runs in this suite), so the valid download is the refusal
 //   `print_not_ready` (422) of the owner's own row: B's output in its place is `NOT_FOUND`.
@@ -36,6 +39,10 @@ export const procedures: ProcedureInputs = {
   'print.render': {
     input: doc,
     swap: { printPageId: 'printPageId', recordId: 'recordId' },
+  },
+  'print.emailPreview': {
+    input: (t) => ({ pageId: t.printEmailPageId, recordId: t.recordId }),
+    swap: { printEmailPageId: 'printEmailPageId', recordId: 'recordId' },
   },
   'print.outputGet': {
     input: (t) => ({ outputId: t.printOutputId }),

@@ -1,7 +1,8 @@
 // The server's print folder (design part 10, 4.2 "Server"): who a document is built for, which
 // page is a template, the texts printed on paper, the only way an image reaches a document, the
 // loader of a template's data, the build of a template for one person, its PDF (`renderDocumentPdf`,
-// design 10.1: part 15 imports it from `@erp/server/print`) and the outputs kept for that person.
+// design 10.1: part 15 imports it from `@erp/server/print`), its e-mail (`renderEmailTemplate`,
+// parts 8 and 15) and the outputs kept for that person.
 // Every read is the person's: nothing here reads as the system.
 export { type PrintAccess, printAccess } from './access.ts';
 export {
@@ -13,6 +14,14 @@ export {
   buildPrint,
   type PrintBuildAccess,
 } from './build.ts';
+export {
+  EMAIL_LINE_MAX,
+  emailOf,
+  plainLine,
+  type RenderEmailInput,
+  type RenderedEmail,
+  renderEmailTemplate,
+} from './email.ts';
 export {
   DOCUMENT_IMAGE_BYTES,
   type FieldImageRef,

@@ -10,6 +10,7 @@ import { procedure } from '../meta.ts';
 import { recordRowSchema } from '../schemas/records.ts';
 
 const templates = { feature: 'print.templates', scope: 'tenant' } as const;
+const emails = { feature: 'print.emails', scope: 'tenant' } as const;
 const outputs = { feature: 'core', scope: 'tenant' } as const;
 const attachments = { feature: 'files.attachments', scope: 'tenant' } as const;
 
@@ -105,6 +106,17 @@ export const print = {
   render: procedure({ ...templates, effect: 'change' })
     .input(z.object({ ...docInput, commandId: z.string().max(100).optional() }))
     .output(z.object({ outputId: z.string() })),
+  /**
+   * The subject, HTML and plain text of an e-mail template (a page whose root is
+   * `email.document`) as the caller may see them, built in the request with the builder's
+   * preview header as the preview rules say. Without `recordId` the `{= }` segments and the
+   * blocks that need a record are empty; a field the caller may not see is blank in all three.
+   * A page the caller's configuration does not hold, a page that is no e-mail template and a
+   * record the caller may not read are `NOT_FOUND`. Nothing is written or sent.
+   */
+  emailPreview: procedure({ ...emails, effect: 'read' })
+    .input(z.object({ pageId: z.string().max(100), recordId: z.string().max(100).optional() }))
+    .output(z.object({ subject: z.string(), html: z.string(), text: z.string() })),
   /** One of the caller's own files; another person's or an unknown id is `NOT_FOUND`. */
   outputGet: procedure({ ...outputs, effect: 'read' })
     .input(z.object({ outputId: z.string().max(100) }))

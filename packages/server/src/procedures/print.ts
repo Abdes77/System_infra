@@ -17,8 +17,12 @@
 //   and may write, saved through the caller's own store (`attachStart`, `store.update`,
 //   `attachFinish` of `print/outputs.ts`); on any failure after the first step the file is put
 //   back to an output unless a record claimed it.
-// A page the caller's configuration does not hold, a page that is no `print.document`, and a record
-// the caller's store does not return are `NOT_FOUND`, like an id of another tenant.
+// - emailPreview (T10AS08): the subject, HTML and text of an e-mail template (`emailOf`, which
+//   `renderEmailTemplate` of `print/email.ts` shares), built in the request with the request's own
+//   access as `preview` is, in the caller's language; it writes nothing.
+// A page the caller's configuration does not hold, a page that is no `print.document` (no
+// `email.document` for `emailPreview`), and a record the caller's store does not return are
+// `NOT_FOUND`, like an id of another tenant.
 import { Buffer } from 'node:buffer';
 import type { ResolvedConfig } from '@erp/config';
 import {
@@ -41,6 +45,7 @@ import { cleanFileName } from '../files/detect.ts';
 import { PRINT_RENDER_JOB } from '../jobs/print-render.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { buildPrint } from '../print/build.ts';
+import { emailOf } from '../print/email.ts';
 import { PrintRenderError } from '../print/load.ts';
 import {
   attachFinish,
@@ -296,6 +301,40 @@ export const print = {
         notices: built.notices,
         strictProblems: found.settings.legal === true ? built.hiddenFieldIds : [],
       };
+    }),
+  ),
+
+  emailPreview: impl.print.emailPreview.handler(({ input, context, errors }) =>
+    mapped(errors, async () => {
+      const ctx = tenantContext(context);
+      const lang = requestLang(ctx.headers);
+      const found = findTemplate(ctx.config, input.pageId, 'email.document');
+      if (!found) throw new NotFoundError('unknown template');
+      let built: Awaited<ReturnType<typeof buildPrint>>;
+      try {
+        built = await buildPrint({
+          access: {
+            config: ctx.config,
+            schema: ctx.schema,
+            policy: ctx.policy,
+            features: ctx.features,
+          },
+          store: ctx.store,
+          db: ctx.db,
+          tenantId: ctx.tenant.id,
+          userId: ctx.user.id,
+          pageId: found.page.id,
+          recordId: input.recordId,
+          lang,
+          timeZone: 'UTC',
+          root: 'email.document',
+        });
+      } catch (error) {
+        if (error instanceof PrintRenderError)
+          throw new NotFoundError('unknown template or record');
+        throw error;
+      }
+      return emailOf(built, lang);
     }),
   ),
 
