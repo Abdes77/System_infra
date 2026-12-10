@@ -5,10 +5,12 @@
 import { configureJobs, registerOutboxHandlers } from '@erp/jobs';
 import { outboxHandlers } from '../cron.ts';
 import { reportError } from '../middleware/report.ts';
+import { registerFileJobs } from './file-jobs.ts';
 import { registerInvitationEmailJob } from './invitation-email.ts';
 import { registerNotificationsCleanupJob } from './notifications-cleanup.ts';
 import { registerNotificationsDeliverJob } from './notifications-deliver.ts';
 import { registerNotificationsDigestJob } from './notifications-digest.ts';
+import { registerRecordJobs } from './record-jobs.ts';
 
 /** The message every job failure and every drain error keeps in place of the error's text. */
 export const JOB_MESSAGE_WITHHELD = 'error message withheld';
@@ -33,6 +35,8 @@ export function withholdJobMessage(_text: string): string {
 export function registerServerJobs(): void {
   configureJobs({ scrub: withholdJobMessage, report: reportError });
   registerInvitationEmailJob();
+  registerRecordJobs();
+  registerFileJobs();
   registerNotificationsDeliverJob();
   registerNotificationsDigestJob();
   registerNotificationsCleanupJob();

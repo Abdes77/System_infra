@@ -2,9 +2,10 @@
 // one `Change` passed to `commitChange`: `authorize` asks the policy, `validate` checks the input,
 // `apply` writes the row, `audit` lists the changed field ids with old and new values and
 // `events` emits the record event. A refusal at any stage leaves no row, audit entry or event.
+// With a `commandId` the change is committed through `withCommand` (§6.14): sent again, it is
+// answered without a second write.
 import {
   type Change,
-  commitChange,
   ForbiddenError,
   type Json,
   type TenantWriteTx,
@@ -17,10 +18,10 @@ import {
   type CreateInput,
   FIELD_TYPES,
   type FieldDef,
-  type FieldValue,
   NotFoundError,
   type RecordRow,
   type RecordTypeDef,
+  ReferencedError,
   type RemoveInput,
   type UpdateInput,
   type Values,
@@ -34,7 +35,10 @@ import {
   type WriteAction,
   writeAccessOrNull,
 } from './access.ts';
+import { afterRemove, afterSave, type WriteChanges } from './after-write.ts';
+import { withCommand } from './commands.ts';
 import {
+  get,
   type ReadAccess,
   readAccessOrNull,
   rowColumns,
@@ -44,8 +48,10 @@ import {
   typeOf,
   UUID,
 } from './get.ts';
-import { maintainIndex } from './index-entries.ts';
-import { removeSearchIndex, syncSearchIndex } from './search.ts';
+import { callerVersion, changedSince } from './history.ts';
+import { blockedBy } from './links.ts';
+import { mergePlan, needsHistory, sameValue } from './merge.ts';
+import { assignNumbers, dropNumbered, withoutNumberedRequired } from './numbering.ts';
 
 const VERSION_MAX = 2_147_483_647;
 const IDENT = /^[a-z][a-z0-9_]{0,62}$/;
@@ -59,24 +65,12 @@ const CASTS = {
   uuid: 'uuid',
 } as const;
 
-type Changes = Record<string, [FieldValue | null, FieldValue | null]>;
+type Changes = WriteChanges;
 interface Written {
   row: RecordRow;
   changes: Changes;
 }
 type RawRow = Parameters<typeof toRow>[1];
-
-function sameValue(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
-  if (Array.isArray(a) !== Array.isArray(b)) return false;
-  const ka = Object.keys(a);
-  const kb = Object.keys(b);
-  return (
-    ka.length === kb.length &&
-    ka.every((k) => sameValue((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]))
-  );
-}
 
 /** The stored column text and cast of a field kind. */
 function columnOf(field: FieldDef): string | null {
@@ -121,6 +115,27 @@ function splitValues(type: RecordTypeDef, values: ValuesPatch) {
 }
 
 const asJson = (changes: Changes): Json => changes as unknown as Json;
+
+/**
+ * The answer to a create or update sent again (records.md §6.14): the record as `get` finds it
+ * for the caller now; `NotFoundError` when there is none or the caller may not read it now.
+ */
+async function readAgain(
+  ctx: StoreContext,
+  type: RecordTypeDef,
+  id: string | undefined,
+): Promise<RecordRow> {
+  const row = id !== undefined && readAccessOrNull(ctx, type) ? await get(ctx, type.id, id) : null;
+  if (!row) throw new NotFoundError('record not found');
+  return row;
+}
+
+/** The identifiers of a write, as the command log keeps them. */
+const idsOf = (type: RecordTypeDef, w: Written) => ({
+  typeId: type.id,
+  id: w.row.id,
+  version: w.row.version,
+});
 
 /**
  * The row of a record that exists and that the caller may read (permissions.md §4.3), locked for
@@ -189,7 +204,10 @@ export async function create(
     object: { kind: 'record', id },
     authorize: async () => {
       const allowed = writeAccess(ctx, type, 'create');
-      if (type.fields.some((f) => f.required && allowed.locked.has(f.id))) {
+      // A numbered field is never required of the caller (records.md §6.8): the store gives its
+      // value, so a caller who may not write or see it can still create the record.
+      const mustGive = withoutNumberedRequired(type).fields;
+      if (mustGive.some((f) => f.required && allowed.locked.has(f.id))) {
         throw new ForbiddenError();
       }
       access = allowed;
@@ -202,13 +220,19 @@ export async function create(
         const taken = await tx.query(`select 1 from ${tableOf(type)} where id = $1::uuid`, [id]);
         if (taken.length > 0) issues.push({ path: 'id', code: 'id_taken' });
       }
-      const sent = dropLocked(input.values ?? {}, (access as WriteAccess).locked);
-      const result = validateValues(type, sent, 'create');
+      // A sent number is dropped, like a locked value; the store gives it in `apply` (design D11).
+      const sent = dropNumbered(
+        type,
+        dropLocked(input.values ?? {}, (access as WriteAccess).locked),
+      );
+      const result = validateValues(withoutNumberedRequired(type), sent, 'create');
       issues.push(...result.issues);
       if (issues.length > 0) throw new ValidationError(issues);
       values = result.values;
     },
     apply: async (tx) => {
+      // The next number of every numbered field, from its counter row in this transaction.
+      values = await assignNumbers(tx, type, values);
       const { cols, json, jsonColumn } = splitValues(type, values);
       const names = [
         'tenant_id',
@@ -257,12 +281,15 @@ export async function create(
       const allowed = access as WriteAccess;
       // The condition holds on the row as it is stored, or the insert is rolled back.
       if (!(await holdsOn(tx, type, id, allowed.condition))) throw new ForbiddenError();
-      // The search index and the record index follow the stored row in the same transaction.
-      await syncSearchIndex(tx, type, id, raw.vals);
-      await maintainIndex(tx, type, id);
       const changes: Changes = {};
       for (const [field, value] of Object.entries(values)) changes[field] = [null, value];
       const row = toRow(type, raw, allowed);
+      // The search index, the record index, the link rows of the reference values (design D7)
+      // and the history row follow the stored row in the same transaction.
+      await afterSave(tx, type, id, raw, changes, {
+        ...callerVersion(ctx, type, id, row.version, 'create', changes),
+        commandId: input.commandId ?? null,
+      });
       // The changes are listed in stored form; the row is what the caller may see.
       return { row, changes };
     },
@@ -274,7 +301,14 @@ export async function create(
       },
     ],
   };
-  return (await commitChange(ctx.db, change)).row;
+  // The store makes the record id, so a create's command is for the type; the stored result
+  // names the record a replay reads.
+  return withCommand(ctx, input, change, {
+    object: { kind: 'type', id: type.id },
+    ids: (w) => idsOf(type, w),
+    done: (w) => w.row,
+    again: (stored) => readAgain(ctx, type, stored?.id),
+  });
 }
 
 /**
@@ -304,7 +338,10 @@ function locked(ctx: StoreContext, type: RecordTypeDef, id: string, action: Writ
     locked(): ReadonlySet<string> {
       return (state.access as WriteAccess).locked;
     },
-    /** The write that needs the stored version to be `expected`; conflict when it is not. */
+    /**
+     * The write that needs the stored version to be `expected`; conflict when it is not. `update`
+     * passes the locked row's version once the merge rule allowed the save.
+     */
     async write(
       tx: TenantWriteTx,
       expected: number,
@@ -347,7 +384,7 @@ export async function update(
     authorize: (tx) => step.authorize(tx),
     validate: async () => {
       const issues = expectedVersionIssues(input.expectedVersion);
-      const sent = dropLocked(input.values ?? {}, step.locked());
+      const sent = dropNumbered(type, dropLocked(input.values ?? {}, step.locked()));
       const result = validateValues(type, sent, 'update');
       if (issues.length + result.issues.length > 0) {
         throw new ValidationError([...issues, ...result.issues]);
@@ -356,7 +393,17 @@ export async function update(
     },
     apply: async (tx) => {
       const before = step.state.raw as RawRow;
-      const { cols, json, jsonColumn } = splitValues(type, values);
+      // The version rule (records.md §6.9, design D5): an older `expectedVersion` is merged when
+      // none of the fields this save changes was changed since. The row is locked, so the
+      // history rows of the versions after `expectedVersion` cannot change under this read.
+      const cur = Number(before.version);
+      const exp = input.expectedVersion;
+      const touched = needsHistory(cur, exp) ? await changedSince(tx, type, id, exp, cur) : null;
+      const plan = mergePlan({ version: cur, values: before.vals ?? {} }, exp, values, touched);
+      // The stored row was found through the read rule, so the caller may read it (§4.4).
+      if ('stale' in plan) throw new ConflictError(step.row(before));
+      if ('clash' in plan) throw new ConflictError(step.row(before), undefined, plan.clash);
+      const { cols, json, jsonColumn } = splitValues(type, plan.apply);
       const params: unknown[] = [ctx.actor.userId];
       const sets = ['updated_at = now()', 'updated_by = $1::uuid', 'version = r.version + 1'];
       for (const c of cols) {
@@ -367,19 +414,28 @@ export async function update(
         params.push(JSON.stringify(json));
         sets.push(`${jsonColumn} = jsonb_strip_nulls(r.${jsonColumn} || $${params.length}::jsonb)`);
       }
-      const raw = await step.write(tx, input.expectedVersion, sets, params);
-      // A user cannot move a record out of what they may update: the new row decides too.
+      const raw = await step.write(tx, cur, sets, params);
+      // A user cannot move a record out of what they may update: the new row (the merged row
+      // after a merge) decides too.
       const condition = (step.state.access as WriteAccess).condition;
       if (!(await holdsOn(tx, type, id, condition))) throw new ForbiddenError();
-      await syncSearchIndex(tx, type, id, raw.vals);
-      await maintainIndex(tx, type, id);
       const old: Values = before.vals ?? {};
       const changes: Changes = {};
-      for (const [field, value] of Object.entries(values)) {
+      for (const [field, value] of Object.entries(plan.apply)) {
         const was = old[field] ?? null;
         if (!sameValue(was, value)) changes[field] = [was, value];
       }
-      return { row: step.row(raw), changes };
+      const row = step.row(raw);
+      const version = {
+        ...callerVersion(ctx, type, id, row.version, 'update', changes),
+        commandId: input.commandId ?? null,
+      };
+      // A merged save records the version it was based on.
+      await afterSave(tx, type, id, raw, changes, {
+        ...version,
+        ...(plan.merged ? { baseVersion: exp } : {}),
+      });
+      return { row, changes };
     },
     audit: (w) => ({ typeId: type.id, version: w.row.version, changes: asJson(w.changes) }),
     events: (w) => [
@@ -389,12 +445,17 @@ export async function update(
       },
     ],
   };
-  return (await commitChange(ctx.db, change)).row;
+  return withCommand(ctx, input, change, {
+    object: { kind: 'record', id },
+    ids: (w) => idsOf(type, w),
+    done: (w) => w.row,
+    again: () => readAgain(ctx, type, id),
+  });
 }
 
 /**
  * records.md §6.10: a soft delete under the version rule of `update`; the `delete` rule is checked
- * against the stored row only (permissions.md §4.3).
+ * against the stored row only (permissions.md §4.3); `ReferencedError` after the version check.
  */
 export async function remove(
   ctx: StoreContext,
@@ -426,10 +487,17 @@ export async function remove(
         ],
         [ctx.actor.userId],
       );
-      await removeSearchIndex(tx, type.id, id);
-      // A soft-deleted record has no index entries.
-      await maintainIndex(tx, type, id);
-      return { row: step.row(raw), changes: {} };
+      // After the version check (records.md §6.11): a live record that points at this one through
+      // a field with `onDelete: 'block'` refuses the delete, whoever may see it (design D9); the
+      // refusal rolls the write back. Then the record's own links, its search row and index
+      // entries are released and the history row written.
+      if (await blockedBy(tx, ctx.schema, type, id)) throw new ReferencedError();
+      const row = step.row(raw);
+      await afterRemove(tx, type, id, {
+        ...callerVersion(ctx, type, id, row.version, 'delete', {}),
+        commandId: input.commandId ?? null,
+      });
+      return { row, changes: {} };
     },
     audit: (w) => ({ typeId: type.id, version: w.row.version, changes: {} }),
     events: (w) => [
@@ -439,5 +507,11 @@ export async function remove(
       },
     ],
   };
-  await commitChange(ctx.db, change);
+  // A remove sent again is answered with the id the caller already holds.
+  await withCommand(ctx, input, change, {
+    object: { kind: 'record', id },
+    ids: (w) => idsOf(type, w),
+    done: () => undefined,
+    again: async () => undefined,
+  });
 }

@@ -1387,8 +1387,12 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `records` | `list`, `get`, `totals`, `labels`, `create`, `update`, `remove` |
 | `records` (feature `records.csv`) | `exportCsv`, `importCsv` |
 | `records` (feature `records.search`) | `search` (`query`, `typeIds?`, `limit?`; at most 50 rows, each through `getMany`, matches tested again on the visible fields) |
+| `records` (feature `records.history`) | `history` (`typeId`, `id`, `cursor?`, `limit?`; the versions of a readable record newest first, each cut to the fields the user may see now, records.md §6.13) |
+| `records` (feature `builder`, grant `customize`) | `uniqueStatus` (`typeId`; for each field of the type that the published configuration marks `unique`: `state` `none`/`building`/`active`/`failed`, `duplicates`, `sample` cut to the record ids the caller may read through `store.getMany`) |
+| `records` (feature `builder`, grant `customize`) | `uniqueRecheck` (`fieldId`; resets the state row to `building` and queues `records.unique.build` in one `commitChange`, event `records.unique.recheck`; `VALIDATION` path `fieldId` for a field that is not unique) |
 | `ai` (feature `ai.chat`) | `ask` |
 | `domains` (feature `domains.custom`, grant `customize`) | `list`, `request`, `verify`, `remove` |
+| `files` (feature `files.attachments`) | `uploadStart`, `uploadComplete`, `pending`, `info`, `download` (track T03, design part 3 §4.4: `uploadStart` checks name, type and size, writes a `tenant.file_objects` row `uploading` and answers a 10-minute upload link signed for exactly that file, size, type and hash; `uploadComplete`, only the uploader's unfinished upload, reads size and first 4,096 bytes from the object store outside any transaction, then sets `scanning` and queues `files.scan`, or sets `failed` and removes the object; `pending` lists the caller's unattached files of up to 20 ids; T03S17: `info` and `download` read the record through the caller's store and serve only ids found in the value of an `attachment` field the caller sees, `NOT_FOUND` otherwise; `download` signs a 60-second link only for a `clean` file, inline only for PNG, JPEG, GIF, WebP and PDF, and answers `CONFLICT` `file_not_ready` or `file_blocked` otherwise) |
 | `emailDomains` (feature `email.domains`, grant `customize`) | `list`, `add`, `check`, `remove` |
 | `emailSenders` (feature `email.domains`, grant `customize`) | `list`, `create`, `update`, `remove` |
 | `emailSettings` (feature `email.domains`, grant `customize`) | `get`, `set`, `sendTest` |
@@ -2528,6 +2532,11 @@ Besides: `WORK_QUEUES`, `QUEUE_NAMES`, `DEAD_QUEUE`, `QUEUE_SETTINGS`, `JOB_EXPI
 `JobFailure`. The comment at the top of `queue.ts` is the contract and names all of them
 (`packages/db/test/queue-contract.test.ts` keeps it so).
 
+T03S30a: also `BURST_READY` (1), the `burstWhenReadyExceeds` that `workOptionsFor` passes for
+every queue: a worker loop whose last fetch got a job fetches again at once while more than one
+job of the queue is ready, so only an idle loop waits out `pollingSeconds`; `openQueue` refreshes
+pg-boss's cached ready counts every supervise interval (`queueCacheIntervalSeconds`).
+
 ### 20.6 The names of `@erp/jobs`
 
 | Name | What it is |
@@ -2756,6 +2765,426 @@ Each is a line of `docs/DECISIONS.md` under "Final build, track T02A".
   checks that the case ran.
 - **Not measured on a host.** KJ1 to KJ3 and K4 ran with real worker processes on one machine,
   not at a container host; no container host exists yet (`docs/HUMAN_TODO.md`, item 2.10).
+
+### 20.15 Repeat-safe saves and the daily command sweep (track T03, step T03S05)
+
+`records.create`, `records.update` and `records.remove` take an optional `commandId`
+(records.md §6.14). The store's `withCommand` (`packages/records/src/store/commands.ts`) claims it
+first in `authorize` with `claimCommand` of `@erp/db` (`packages/db/src/command-log.ts`, an
+`insert ... on conflict do nothing` into `tenant.command_log`) and stores `{ typeId, id, version }`
+with `completeCommand` at the end of `apply`; a replay throws an internal error that rolls the
+transaction back and is answered by `get` (create, update) or with the id (remove). The job
+`records.commands.sweep` (`packages/server/src/jobs/record-jobs.ts`, `registerRecordJobs()`;
+queue `bulk`, feature `core`) runs from the schedule of the same name every 86,400 seconds and
+calls `sweepCommands(ctx.db, 14, ctx.commit)`: rows older than 14 days, 5,000 per `Change`
+(`command_log.sweep`, event `command_log.swept`). Tests: `packages/db/test/command-log.test.ts`,
+`packages/records/test/commands/`, `packages/server/test/record-jobs/`,
+`packages/server/test/procedures/records-commands.test.ts`, and the case
+`tenant job records.commands.sweep: …` from `packages/server/test/isolation-jobs/records.ts`.
+
+### 20.16 After-write helpers and the delete rules by job (track T03, step T03S07)
+
+Every write of the record store ends with one of two helpers of
+`packages/records/src/store/after-write.ts`: `afterSave(tx, type, id, raw, changes, version)`
+(search index, record index, link rows of the changed fields, history row) and
+`afterRemove(tx, type, id, version)` (link rows released, search row and index entries removed,
+history row). `create`, `update`, `remove` and the system writes call them and none of the steps
+on their own. After a delete, `applyDeleteRules({ db, schema, now?, commit?, requestId? },
+{ typeId, recordId, limit })` of `packages/records/src/store/links.ts` handles up to `limit` live
+records that point at the deleted record through the link rows, by a field targeting its type:
+one `Change` per record with the system actor (no user, no staff) and no policy, `clear` (the
+field loses the id; an empty list becomes no value, audit `record.update`, event
+`record.updated`), `cascade` (soft delete with the version rise of `remove`, audit
+`record.delete`, event `record.deleted`; a record protected by a live `block` field is cleared
+instead), or a stale link row pruned (audit `records.link.prune`, event `records.link.pruned`);
+the history row's `cause` is `{ kind: 'link', typeId, recordId }`. Each write locks the row and
+plans again; a changed plan rolls it back and the record is planned anew. Only a record of the
+tenant whose row is deleted has rules applied. The job `records.links.apply`
+(`packages/server/src/jobs/record-jobs.ts`; queue `bulk`, feature `core`) takes `record.deleted`,
+loads the published schema (`defaultSchemaOf`), ends at once when no link field targets the type,
+and otherwise works in pages of 200 for about 15 seconds before it continues with
+`{ again: { afterSeconds: 0 } }` (a page is started only when one as long as the longest page of
+the run still ends within the 15 seconds, so slow pages end the run early instead of running into
+the runner's limit of 20 seconds); its writes go through `commitChange(ctx.db, …)` because
+`ctx.commit` would record the event done before the continuation runs (`docs/DECISIONS.md`,
+T03S07). A cascaded delete emits `record.deleted`, which starts the job for that record; a deleted
+record is never touched again, so a cycle of `cascade` fields ends. Tests:
+`packages/records/test/links/delete-rules.test.ts`,
+`packages/records/test/history/system-writes.test.ts`,
+`packages/server/test/record-jobs/links-apply.test.ts`, and the case
+`tenant job records.links.apply: …` from `packages/server/test/isolation-jobs/records.ts`.
+
+The job `records.fields.reconcile` (`packages/server/src/jobs/record-jobs.ts`; queue `bulk`, feature
+`core`) takes `config.published` (publish, rollback and upgrade), loads the published schema
+(`defaultSchemaOf`) and calls `reconcileFieldSettings`; the `jobEvent` of `records.unique.build` for
+each field it starts or stops is added to the events of the same `ctx.commit` change, so the state
+row and the queued build are one transaction, and a second run finds no difference and queues
+nothing. Tests: `packages/server/test/record-jobs/fields-reconcile.test.ts`,
+`packages/server/test/procedures/records-unique.test.ts`.
+
+Automatic numbers (T03S10, design D11; `packages/records/src/store/numbering.ts`): `create` drops a
+value sent for a `text` field with `autoNumber` and `apply` takes the next value of its counter row
+(`tenant.record_counters`, one row per tenant and field, locked until the transaction ends) and
+stores prefix plus the number padded to `digits` (default 5); `update` drops a sent value too.
+`reconcileFieldSettings` returns `{ job: 'records.number.fill', fieldId }` for every numbered field
+on every publish, and then always commits its change so the job `records.fields.reconcile` can queue
+the fills in its events (a create between the publish and the reconcile does not hide the old
+records). The job `records.number.fill { fieldId }` (queue `bulk`, feature `core`) calls
+`fillNumbers` in pages of 200: records without a value, oldest first, one system write each (audit
+row, event `record.updated`, history row `cause.kind = 'number'`, the after-write steps of
+`update`), `again` when its 15 second slice ends. A numbered field is never required of the
+caller: `create` neither reports it missing nor refuses a caller whose policy locks or hides it
+(the rule of permissions.md §4.2 is for fields the caller has to give), and the dry run of
+`records.importCsv` (`dryCheck`) validates a row the same way. Tests:
+`packages/records/test/numbering/`, `packages/server/test/record-jobs/number-fill.test.ts`,
+`packages/server/test/csv/csv-dry-numbered.test.ts`.
+
+`records.uniqueStatus` and `records.uniqueRecheck` judge a field by the published configuration,
+which they load themselves (`packages/server/src/procedures/records-unique.ts`): the schema of a
+request with `x-config-preview` is the open draft. A state row for a field only a draft marks
+would be found by the reconcile of the later publish as known, so no build would ever start. For
+the same reason the recheck takes the row of `tenant.config_state` `for share` in its change and
+compares the published version with the one it read the schema from; a publish that landed in
+between makes it read again (three times at most). Test from a real publish to a refused save:
+`packages/server/test/record-jobs/publish-unique.test.ts`.
+
+### 20.17 The scan job and the daily file sweep (track T03, step T03S16)
+
+`packages/server/src/jobs/file-jobs.ts`, `registerFileJobs()` in `registerServerJobs()`, feature
+`core`. `files.scan { fileId }` (queue `interactive`, queued by `files.uploadComplete` and by the
+sweep) reads the row in one read; a file that is not a `scanning` attachment of the run's tenant
+ends the run. `scanFile` is asked outside any transaction. `clean` or `infected`: one `ctx.commit`
+(`file.scan`, event `files.scanned { fileId, status }`) sets status, `scanned_at`, `scan_detail`;
+the update asks for `status = 'scanning'`, so a verdict already written rolls the change back and
+the run ends. `pending`: nothing is written and the run ends with `again`, after 5, 15, 60, then
+300 seconds counted from the event's `createdAt` (`scanDelaySeconds`); a file `scanning` 24 hours
+after `created_at` becomes `failed` the same way. For `infected` and `failed` the status is
+written first (it already blocks claims and links), then the object is removed, then a second
+change (`file.bytes.remove`, event `files.swept`) sets `deleted_at`.
+`files.sweep` (queue `bulk`, schedule every 86,400 seconds) runs its rules in order, in pages of
+200, each page one `commitChange(ctx.db, …)` behind a `ctx.signal` check, with `again` after a
+slice of 15 seconds: `expired` (`uploading` over 24 hours to `failed`), `scan_timed_out`
+(`scanning` over 24 hours to `failed`, event `files.scanned`), `bytes_left` (`infected` or
+`failed`, older than an hour, `deleted_at` null: bytes removed, then `deleted_at`), `unattached`
+(no record within 24 hours) and `detached` (`detached_at` over 30 days ago): `deleted_at` first,
+then the bytes; `scan_lost` (`scanning` over an hour, not asked again within the hour: a new
+`files.scan`, and `scanned_at` set as the time it was asked again). Every rule asks for
+`kind = 'attachment'`, so logos are never touched; `unattached` and `detached` take only
+`scanning` and `clean` files (`infected` and `failed` ones are `bytes_left`'s). An object the store
+fails to remove does not stop the sweep: its file keeps `deleted_at` null where the order allows,
+the later pages and rules still run, and the run then fails with the store's error. Tests: `packages/server/test/files/scan-job.test.ts`,
+`sweep-job.test.ts`, and the cases `tenant job files.scan: …` and `tenant job files.sweep: …` from
+`packages/server/test/isolation-jobs/files.ts`.
+
+## 24. Records, second pass (track T03)
+
+Track T03 gives every record a history, merges concurrent saves, makes a save sent twice count
+once, keeps the links between records, lets a builder choose what a delete does to a link, marks
+fields unique, numbers records automatically and attaches scanned files to records. Design:
+`docs/design/part-03.md`; requirements Q3.1 to Q3.33 (`autobuild/SPEC.md`). This section says what
+is built, where the build differs from the design is said in place. Sections 20.15 to 20.17 hold
+the step-by-step detail of the command log, the delete rules, the fill jobs and the file jobs.
+
+Under the owner's rule of 9 December 2026 (builder rule 16) the track built no screen and no
+block. Everything below is data, logic, API procedures and background work, proven by API-level
+and unit tests. The screens that were left out (the per-field conflict choice, the widgets of the
+two new field types, the blocks `recordHistory`, `recordRelated` and `fileAttachments`, the schema
+editor controls, four browser specs) are listed in `autobuild/UI_DEFERRED.md`; they are built later
+from the owner's mockups, and the procedures they call are the ones named below.
+
+### 24.1 The seven tables and who writes them
+
+Migrations `0300_record_versions.sql` to `0305_file_objects.sql` (`packages/db/migrations/tenant/`;
+`0302` makes two tables). Every primary key starts with `tenant_id`, every table is protected with
+`tenant_fn.protect`, none has a foreign key, none of `tenant.records`, `tenant.rt_*` or
+`tenant.files` is changed. Each table has a row factory in `packages/db/test/tenant-rows.ts` and its
+grants in `packages/db/test/client-role.extras.json`.
+
+| Table | Holds | Written by |
+| --- | --- | --- |
+| `tenant.record_versions` | one row per create, update or delete: version, action, `changes` in the form of records.md §6.12, `base_version`, `cause`, actor, `command_id`. The app roles may only `select` and `insert` | the record store (`writeVersion` of `store/after-write.ts`) in the write's own transaction; the online step `0300` once, as migrator, from `tenant.audit_log` |
+| `tenant.record_links` | one row per pointed-at id of every `reference` and `multiReference` value | the record store (`syncLinks`, `removeLinks` of `store/links.ts`) in the save's transaction; the delete-rule job; the online step `0301`. No read returns these rows |
+| `tenant.record_unique_fields` | per unique field the state `building`, `active` or `failed`, the number of duplicates, up to 20 sample ids, the build cursor | `reconcileFieldSettings` (a publish), the job `records.unique.build`, `records.uniqueRecheck` |
+| `tenant.record_unique_keys` | one row per held value: the SHA-256 of the value's canonical form, never the value; its primary key `(tenant_id, field_id, value_hash)` is what makes a value unique | the record store on every save (`store/unique.ts`), the build job |
+| `tenant.record_counters` | `next_value` per tenant and automatic-number field | the record store on `create` (`store/numbering.ts`) |
+| `tenant.command_log` | commands already carried out, with identifiers only as result | `claimCommand`, `completeCommand`, `sweepCommands` of `@erp/db` (`packages/db/src/command-log.ts`); `commitChange` is unchanged |
+| `tenant.file_objects` | one row per stored file: `kind` (`attachment` or `logo`), name, type, size, SHA-256, `status`, scan detail, the claiming type, record and field, `attached_at`, `detached_at`, `deleted_at`. The app roles cannot `delete` | the file procedures (the upload columns), the record store (the record columns: `claimFiles`, `detachFiles`), the jobs `files.scan` and `files.sweep`, `storeFile` (logos), `pnpm files:move-logos` |
+
+`writeVersion` lives in `store/history.ts`; `store/after-write.ts` calls it.
+
+### 24.2 History
+
+Every `create`, `update` and `remove` writes one `record_versions` row in its own `commitChange`;
+so does every system write (delete rules, number fill). A system write has neither user nor staff
+id and carries `cause` `{ kind: 'link' | 'number', typeId?, recordId? }`. The audit row and the
+event stay as they were. `store.history(typeId, id, { cursor?, limit? })` and the procedure
+`records.history` (feature `records.history`) read the rows newest first, 25 by default and at most
+100, through today's rules: the record must be one `get` finds for the caller now (otherwise
+`NotFoundError`, `NOT_FOUND`), each entry keeps only the fields the caller may see now that still
+exist in the type, an update entry with nothing visible left is absent (and does not count against
+`limit`), and the staff id never leaves the database, only `staff: true`. Version numbers of the
+entries keep their gaps. Code: `packages/records/src/store/history.ts`. Tests:
+`packages/records/test/history/`, `packages/server/test/procedures/records-history.test.ts`.
+
+### 24.3 Merging concurrent saves (design D5)
+
+An `update` whose `expectedVersion` is older than the stored version succeeds when none of the
+fields it changes was changed by the versions in between, judged from their history rows
+(`mergePlan`, `changedSince` in `store/merge.ts`). The result holds both people's changes and the
+version rises by 1 (the history row's `base_version` is the version the person saw). When a field
+clashes the save is refused with `ConflictError` carrying `current` and `fields` (the ids of the
+clashing fields; the API reply has `fields` only then). The fallback is the refusal of before, a
+`ConflictError` without `fields`: when the history rows of the versions in between are not all
+there (a record older than the online step `0300`, or a gap), when more than `MERGE_MAX_VERSIONS`
+(50) versions lie in between, when `expectedVersion` is ahead of the stored version, and for every
+stale `remove`. The permission rules of the stored row and of the new row run on the merged row. The
+frozen tests `store-write.test.ts` and `enforce-write.test.ts` pass unedited. Tests:
+`packages/records/test/merge/` (28 tests, among them 200 generated pairs: no accepted change is
+lost), `packages/server/test/procedures/records-merge.test.ts`.
+
+`changedSince` lives in `store/history.ts`; `mergePlan` is the one in `store/merge.ts`.
+
+### 24.4 Repeat-safe saves
+
+`records.create`, `records.update` and `records.remove` take an optional `commandId` (a lower-case
+UUID, otherwise a validation error before anything else). The store's `withCommand`
+(`store/commands.ts`) calls `claimCommand` first (an `insert ... on conflict do nothing` into
+`tenant.command_log`), and `completeCommand` stores `{ typeId, id, version }` at the end of the
+write. The same id again from the same user for the same action and object writes nothing and
+returns the record as the caller may read it now (the id for `remove`); an id used by another user,
+action or object is a `ValidationError`, path `commandId`, code `key_reused`; a refused write rolls
+the claim back with itself; two equal requests at the same moment give one write. `sweepCommands`
+deletes rows older than 14 days, 5,000 per change, from the job `records.commands.sweep` (20.15).
+Tests: `packages/db/test/command-log.test.ts`, `packages/records/test/commands/` (each write sent
+three times gives one version step).
+
+### 24.5 Links and the delete rules
+
+`syncLinks` keeps `record_links` equal to the value of every `reference` and `multiReference` field
+in the save's transaction (it removes the rows of ids that left and inserts the ids of the value
+with `on conflict do nothing`); `removeLinks` releases them on delete. The target of a reference is
+still not checked when it is set (D9), and a reference saved at the very moment its target is
+deleted is not seen by that delete.
+
+The delete rule is the field option `onDelete`: `clear` (the default; option unset), `block` or
+`cascade`. With `block`, `remove` of a record that a live record points at through that field is
+refused with `ReferencedError` (API `CONFLICT`, `reason: 'referenced'`) after the version check; a
+record's own links never block it. Otherwise the delete succeeds and the job `records.links.apply`
+(started by the event `record.deleted`) works through the pointing records in pages of 200, one
+`commitChange` per record, with `applyDeleteRules` (`store/links.ts`): `clear` removes the id from
+the field, `cascade` deletes the pointing record (which emits its own `record.deleted`, so a cycle
+ends), and a record that `cascade` would delete but a `block` field protects is cleared instead.
+These writes need no permission of the person who deleted the target, and each has a history row
+with `cause` `{ kind: 'link', typeId, recordId }`, an audit row and an event. Running the job twice
+changes nothing more. Tests: `packages/records/test/links/`, `packages/server/test/record-jobs/`,
+`packages/server/test/procedures/records-referenced.test.ts`.
+
+### 24.6 Unique fields
+
+A field is enforced only when the published configuration marks it `unique` and
+`tenant.record_unique_fields` has a state row: `building` after the publish, `active` when the job
+`records.unique.build` (pages of 500) found no duplicate among the existing records, `failed` with
+the number of duplicates and up to 20 of their record ids when it did. The job `records.fields.reconcile`
+(event `config.published`: publish, rollback and upgrade) calls `reconcileFieldSettings`, which
+makes the state rows, queues the builds in the same commit and, when `unique` was removed, ends
+enforcement and deletes the keys (`failed` also deletes its keys over later calls of the job).
+While `building` and `active` a save whose value another live record holds is refused with
+`ValidationError`, path the field id, code `not_unique`; the error names no record and no value.
+Text, e-mail, phone and URL compare without case; an empty value is never a duplicate; deleting a
+record frees its values; 50 parallel creates of one value give one record (the primary key of
+`record_unique_keys` is the judge, a shared advisory lock on the type orders saves and the first
+build page, and the field's own lock keeps key deletion and key building apart). `unique` is valid
+only on `text`, `number`, `date`, `email`, `phone`, `url` and `reference`, and not together with
+`autoNumber`. `records.uniqueStatus` (`typeId`) answers per unique field `none`, `building`,
+`active` or `failed` with `duplicates` and a `sample` cut to the ids the caller may read;
+`records.uniqueRecheck` (`fieldId`) puts the field back to `building` and queues the build. Both
+need feature `builder` and grant `customize` and judge by the published configuration, never by an
+open draft. Code: `store/unique.ts`, `packages/server/src/procedures/records-unique.ts`. Tests:
+`packages/records/test/unique/`, `packages/server/test/procedures/records-unique.test.ts`,
+`packages/server/test/record-jobs/`.
+
+### 24.7 Automatic numbers
+
+A `text` field with `autoNumber: { prefix?, digits? }` (prefix at most 20 characters of
+`A-Za-z0-9 _./-`, digits 1 to 12, default 5) gets `prefix` plus the next number padded to `digits`
+on `create`; a value sent for it is dropped on create and on update, and the field is never
+required of the caller. The counter row of `record_counters` is locked until the transaction ends,
+so 50 parallel creates give 50 different numbers; gap-free numbering is not promised. After a
+publish the job `records.number.fill { fieldId }` (queued by the reconcile job) numbers the
+existing records without a value, oldest first, one system write each (history `cause` kind
+`number`). Code: `store/numbering.ts`. Tests: `packages/records/test/numbering/`,
+`packages/server/test/record-jobs/number-fill.test.ts`.
+
+### 24.8 The field types and options
+
+`FIELD_TYPES` (`packages/records/src/contract.ts`) has two more types, `multiReference` (an array of
+record ids of the field's `targetTypeId`, at most 100) and `attachment` (an array of file ids, at
+most 20): kind `jsonb`, class `multiChoice`, operators `hasAny` and `hasAll`, not sortable,
+groupable or totalable; values are lower-case, without duplicates, in the given order, and an empty
+array is no value. `hasAny` and `hasAll` accept a left field of either type in the browser's
+evaluation and in SQL. `FieldDef` has three more options, `unique`, `onDelete` and `autoNumber`,
+written in the `field` body of the configuration format (no new format version) and in
+`toSchemaView`; `schemaIssues` reports `invalid_setting` for a misplaced option (unique on another
+type, `unique` with `autoNumber`, `autoNumber` on a non-text field or with a bad prefix or digits,
+`onDelete` on a type that is not a reference). `sampleSchema()` keeps its fourteen fields; the
+gallery has one field of each new type. CSV (`packages/server/src/procedures/csv.ts`): a
+`multiReference` cell is its ids joined by `;`, checked id by id on import and read back the same,
+an `attachment` cell exports the names of the record's files joined by `;`, and an `autoNumber`
+column is ignored on import.
+
+### 24.9 Files
+
+**Adapters** (`packages/server/src/adapters/`). `objectStore()` (`object-store.ts`) is the only
+code that touches file bytes. Callers pass a tenant id and a file id, never a key; the key is
+`t/<tenant id>/<file id>` and both ids must be lower-case UUIDs. With `FILES_S3_BUCKET` set it is
+Amazon S3 (presigned `PUT` links that sign the exact length, type, `x-amz-checksum-sha256` and
+`If-None-Match: *`, so a link cannot replace scanned bytes; presigned `GET` links that set the
+answer's type, disposition and `Cache-Control: private, no-store`). Without a bucket and outside
+production it is the local stand-in: a folder (`FILES_DIR`) with HMAC-signed routes
+`PUT /api/files/local/upload/:token` and `GET /api/files/local/download/:token`
+(`routes/files-local.ts`, which send `X-Content-Type-Options: nosniff`). In production
+(`NODE_ENV` or `APP_ENV` is `production`) without a bucket it is `null`: the routes are not
+mounted and `files.uploadStart` answers `CONFLICT`, `reason: 'files_not_configured'`. `scanFile`
+(`scan.ts`): the stand-in calls a file infected exactly when it holds the EICAR test string; with
+`FILES_SCAN=guardduty` the verdict is the object's `GuardDutyMalwareScanStatus` tag
+(`NO_THREATS_FOUND` clean, `THREATS_FOUND` infected, no tag or any other value pending, never
+clean). A presigned S3 link cannot carry `X-Content-Type-Options`, so every type that is not shown
+inline is a forced download of `application/octet-stream` until a CDN is in front (decision of
+T03S14).
+
+**Upload, scan, download.** `files.uploadStart` (name, size 1 byte to 25 MB, type, SHA-256) checks
+that the extension and the type belong to one allowed type (PDF, PNG, JPEG, GIF, WebP, plain text,
+CSV, DOCX, XLSX, PPTX, ODT, ODS, ZIP), allows at most 50 unfinished uploads per user, writes a row in
+status `uploading` and answers a link that lasts 10 minutes and takes exactly these bytes. The
+browser sends the bytes to the store. `files.uploadComplete` (the uploader's unfinished upload
+only) reads the stored size and first 4,096 bytes (`packages/server/src/files/detect.ts`) outside
+any transaction; wrong bytes make the file `failed`, remove the object and answer `VALIDATION`
+`file_content`; otherwise the file is `scanning` and `files.scan` is queued in the same transaction.
+`files.pending` lists the caller's own unattached files (up to 20 ids). The job sets `clean` or
+`infected` (event `files.scanned`) and removes the bytes of an infected file at once. Statuses:
+`uploading`, `scanning`, `clean`, `infected`, `failed`; only `clean` is ever served. A record save
+claims every newly added id of an `attachment` field in its transaction (`claimFiles` in
+`packages/records/src/store/attachments.ts`): the file must be an attachment of this tenant,
+uploaded by the saving user, held by no record, not deleted, `scanning` or `clean`; anything else is
+`ValidationError`, path the field id, code `unknown_file`, whatever the reason. An id that leaves
+the value and every file of a deleted record is detached (`detached_at`). Files are read only
+through the record: `attachedFiles` and `fileForDownload` in the same file read the record through
+the caller's own store and accept an id only when the field is an `attachment` field the caller
+sees, the id is in the visible value and the row is claimed for exactly that type, record and field;
+the record store's file rows (CSV export) run the same gate, and `files.info` and `files.download`
+only sign the link. A type the caller cannot read at all, a record they cannot read and a field
+they cannot see answer `NOT_FOUND` for both procedures. `files.download` links last 60 seconds, show
+inline only PNG, JPEG, GIF, WebP and PDF when asked and force a download of
+`application/octet-stream` otherwise; a file still scanning is `CONFLICT` `file_not_ready`, an
+infected, failed or deleted one `file_blocked`. Tests: `packages/server/test/files/` (among them
+`seams.test.ts`, which proves the gate seams of T03S21), `packages/records/test/attachments/`,
+`packages/permissions/test/matrix/part-03.test.ts`.
+
+**Cleaning up.** The job `files.sweep` runs daily per tenant (24.10): uploads and scans not finished
+within 24 hours become `failed`, files not attached within 24 hours and files detached more than 30
+days ago lose their bytes (`deleted_at` is set first, then the object; the row stays), and
+`infected` or `failed` files older than an hour whose bytes are still there lose them. Rows are
+never deleted. Every rule asks for `kind = 'attachment'`, so logos are never touched.
+
+**Logos.** `storeFile` and `readFile` (`adapters/files.ts`) keep their signatures. Where an object
+store exists a new file of a kind in `OBJECT_FILE_KINDS` (today `logo`) goes there with a
+`file_objects` row (status `clean`, never scanned); otherwise it stays a row of `tenant.files`.
+`readFile` looks in `file_objects` first and then in `tenant.files`, so every logo URL
+(`GET /api/files/:id`) keeps answering. `pnpm files:move-logos [--target …] [--tenant <id>]`
+(`tools/files/move-logos.ts`) copies existing logos to the store, one `commitChange` per file, skips
+ids that are already in `file_objects`, deletes nothing, and says so and does nothing when there is
+no store.
+
+**Metering, export, deletion.** The daily usage sweep (`packages/server/src/usage-sweep.ts`) writes
+the metric `storage_bytes` per tenant: the size of the live `file_objects` rows (`deleted_at` null)
+whose status is neither `uploading` nor `failed`. The staff export (`tenants.export`) holds the bytes
+of every stored file as `file_objects/<id>` and the count as `objects` in `manifest.json`; a live
+row whose object is missing gets no entry. Tenant deletion removes every object of the tenant from
+the store before the purge; `deleteTenant` run again succeeds.
+
+### 24.10 The jobs
+
+All are defined in `packages/server/src/jobs/` (`registerRecordJobs()`, `registerFileJobs()`, both
+from `registerServerJobs()`), feature `core`, and each has a case `tenant job <name>: …` in
+`packages/server/test/isolation-jobs/`.
+
+| Job | Queue | Started by | Does |
+| --- | --- | --- | --- |
+| `records.links.apply` | `bulk` | event `record.deleted` | `clear` and `cascade` for the records that pointed at the deleted record (24.5) |
+| `records.unique.build` | `bulk` | `enqueueJob` from `records.fields.reconcile` and `records.uniqueRecheck` | writes the keys of the existing records of one field in pages of 500; sets `active` or `failed` (24.6) |
+| `records.number.fill` | `bulk` | `enqueueJob` from `records.fields.reconcile` | numbers the existing records of one field in pages of 200 (24.7) |
+| `records.fields.reconcile` | `bulk` | event `config.published` | brings the state rows and keys of unique fields and the fill jobs of numbered fields in line with the published configuration |
+| `records.commands.sweep` | `bulk` | schedule, every 86,400 seconds | deletes `command_log` rows older than 14 days |
+| `files.scan` | `interactive` | `files.uploadComplete` and `files.sweep` | asks `scanFile` outside any transaction; `clean`, `infected` or, while the verdict is pending, again after 5, 15, 60, then 300 seconds |
+| `files.sweep` | `bulk` | schedule, every 86,400 seconds | the cleaning rules of 24.9 |
+
+The long jobs work in slices of about 15 seconds, commit with `commitChange(ctx.db, …)` behind a
+`ctx.signal` check and continue with `again`; every write can safely be made again.
+
+### 24.11 Procedures and feature keys
+
+Eight procedures: `records.history` (feature `records.history`), `records.uniqueStatus` and
+`records.uniqueRecheck` (feature `builder`, grant `customize`), and `files.uploadStart`,
+`files.uploadComplete`, `files.pending`, `files.info`, `files.download` (feature
+`files.attachments`); the table of section 10 lists them. `records.create`, `records.update` and
+`records.remove` gain `commandId`. Two feature keys, `records.history` and `files.attachments`
+(`packages/config/src/features.ts`), start off and are in no plan. The key `records.relations` of
+the design was not added: it belongs to the block `recordRelated`, which is deferred; the reads that
+block needs (`records.list` with `eq` on a `reference` and `hasAny` on a `multiReference`,
+`records.totals`, `records.labels`) work through the API and are proven in
+`packages/server/test/procedures/records-related.test.ts`. K1 has a case for each of the seven
+tables and eight procedures (`packages/server/test/isolation-inputs/records-part-03.ts` and
+`files.ts`) and the attack cases of design section 5 are in
+`packages/server/test/isolation/part-03.test.ts`; the permission matrix of this part
+(`packages/permissions/test/matrix/part-03.test.ts`, both storage settings) is read by K2 together
+with the frozen one.
+
+### 24.12 The client data layer
+
+The runtime (`packages/runtime/src/data/RuntimeDataProvider.tsx`) sends one `commandId` per user
+action on create, update and remove. A write is repeated at most twice (`MAX_WRITE_RETRIES`, after
+500 ms and 1,000 ms), only when no HTTP answer came (`endedWithoutAnswer`: a `TypeError` or an abort
+without `code` or `status`), always with the same `commandId`; an API error is an answer and is
+never repeated. `BlockDataError` (`packages/blocks/src/hooks.ts`) carries `fields` (the clashing
+fields of a refused merge) and `reason` (for example `referenced`). `BlockRuntime` did not gain
+`useRecordHistory` or `files`: they belong to the deferred screens. The existing form block shows a
+merged save as saved, never asks for a numbered field and keeps its reload message on a `CONFLICT`
+with `fields`; the condition editor converts `hasAny` and `hasAll` on the two new types both ways.
+
+### 24.13 Environment variables
+
+`FILES_S3_BUCKET`, `FILES_S3_REGION` (default `eu-central-1`), `FILES_S3_ACCESS_KEY_ID` and
+`FILES_S3_SECRET_ACCESS_KEY` (secret; empty uses the host's own AWS credentials) select the S3
+store; `FILES_SCAN` (`guardduty` or empty for the EICAR stand-in); `FILES_DIR` (default
+`.tmp/objects`) and `FILES_SIGNING_SECRET` for the local stand-in; `NODE_ENV` (`production` switches
+the stand-in off). Each is explained in `.env.example`. The two live checks run with
+`pnpm test:live files` (`packages/server/test/live/files.live.test.ts`, skipped without the bucket
+variables).
+
+### 24.14 Online steps
+
+`packages/db/online/0300_record_versions.ts` fills the history from `tenant.audit_log` (as
+migrator; one history row per audited record write) and `0301_record_links.ts` writes the link rows
+of existing `reference` values, reading records through the record store. Both are resumable (each,
+stopped after its first page and started again, ends with the rows of an uninterrupted run) and
+repeatable (a second run changes nothing), and saves made while they run are not disturbed. They run
+with `pnpm db:online` after `pnpm db:migrate` in the release that carries this track; the upgrade
+rehearsal (`pnpm kpi:k4`) runs them under load (130 and 218 rows). Tests:
+`packages/server/test/online/`.
+
+### 24.15 Known limits
+
+- A request with `x-config-preview` builds the store on the open draft, so a builder's own saves in
+  the preview judge `unique`, `onDelete: 'block'` and `autoNumber` by the draft. Not a tenant or
+  permission boundary (only a holder of `customize` can preview); recorded in `docs/DECISIONS.md`
+  (T03S13) for a later decision.
+- If removing the bytes of an unattached or detached file fails after `deleted_at` is set, the bytes
+  stay in the private bucket and no later sweep removes them; an upload link lasts 10 minutes, so
+  the uploader could put the bytes of a just-removed infected file back (nobody can download them).
+- Download links point at the bucket's own host until the owner decides on a CDN (design D16).
+- The three side tables of F1 are plain tables, not in hash parts; `record_versions` is not
+  partitioned (design section 10).
+- The screens of this track are not built: see `autobuild/UI_DEFERRED.md`.
 
 ## Part 4 (track T04): one app per role
 

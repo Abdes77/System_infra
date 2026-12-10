@@ -3,7 +3,8 @@
 // the catalog, so a table added later is included at once, except the derived index tables of
 // `DERIVED_TABLES`: they are rebuilt from the records by the fill, so an archive holds none of
 // their rows), the tenant's platform rows, its
-// sign-in rows (read through `../auth/tenant-data.ts`), every file as an entry of its own, and
+// sign-in rows (read through `../auth/tenant-data.ts`), every file as an entry of its own (the
+// bytes of `tenant.files` as `files/<id>`, those of the object store as `file_objects/<id>`), and
 // `manifest.json` with the row count of each table. It is the one staff procedure that returns
 // record data, so it is audited.
 //
@@ -15,6 +16,7 @@ import { PassThrough, Readable, type Writable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createGzip } from 'node:zlib';
 import { authDb, getTenantDb, type Row, type TenantReadTx } from '@erp/db';
+import { objectStore } from '@erp/server/adapters';
 import { exportAuthRows } from '../auth/tenant-data.ts';
 import type { AdminContext } from './base.ts';
 import { impl } from './base.ts';
@@ -147,6 +149,9 @@ export async function exportTenant(tenantId: string, stream: Writable): Promise<
   const now = new Date();
   const tar = tarWriter(gzip, Math.floor(now.getTime() / 1000));
   const counts: Record<string, number> = {};
+  // The files of the object store whose bytes still exist; their bytes are read after the read
+  // transaction, so a slow store holds no database connection.
+  const storedIds: string[] = [];
   try {
     await getTenantDb(tenantId, 'admin').read(async (tx) => {
       for (const table of await catalogTables(tx)) {
@@ -164,8 +169,32 @@ export async function exportTenant(tenantId: string, stream: Writable): Promise<
             await tar.entry(`files/${String(file.id)}`, Buffer.from(bytes?.bytes ?? []));
           }
         }
+        if (table.name === 'file_objects') {
+          for (const file of rows) {
+            if (file.deleted_at === null || file.deleted_at === undefined) {
+              storedIds.push(String(file.id));
+            }
+          }
+        }
       }
     });
+
+    // Without an object store the rows are in the archive and the bytes are not.
+    const store = objectStore();
+    let objects = 0;
+    if (store) {
+      // Only the exported tenant's objects: the key is `t/<this tenant>/<file>`.
+      const owner = tenantId.toLowerCase();
+      for (const fileId of storedIds) {
+        const bytes = await store.read({ tenantId: owner, fileId });
+        if (bytes === null) continue;
+        await tar.entry(
+          `file_objects/${fileId}`,
+          Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
+        );
+        objects += 1;
+      }
+    }
 
     const platform = authDb('admin');
     for (const { table, column, order } of PLATFORM_TABLES) {
@@ -183,7 +212,7 @@ export async function exportTenant(tenantId: string, stream: Writable): Promise<
       await tar.entry(`auth/${name}.jsonl`, jsonLines(rows));
     }
 
-    const manifest = { format: 1, tenantId, exportedAt: now.toISOString(), counts };
+    const manifest = { format: 1, tenantId, exportedAt: now.toISOString(), counts, objects };
     await tar.entry('manifest.json', Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`));
     await tar.end();
     gzip.end();

@@ -70,6 +70,16 @@ export const FEATURES = [
       'Calendar block: records of up to three record types by a date field in a month, week or agenda view; off unless granted',
   },
   {
+    key: 'records.history',
+    description:
+      'The history of a record: who changed which field when, only for the records and fields a user may see now; off unless granted',
+  },
+  {
+    key: 'files.attachments',
+    description:
+      'Files attached to records: upload to object storage, checked by their first bytes and scanned for malware before anyone downloads them; off unless granted',
+  },
+  {
     key: 'device.copy',
     description:
       'Keep a sealed copy of what a user has seen on their device, so the next start shows the last screen at once; off unless granted',

@@ -3,6 +3,7 @@
 import { cronRoute } from './cron.ts';
 import { emailEventsRoute } from './email-events.ts';
 import { filesRoute } from './files.ts';
+import { filesLocalRoute } from './files-local.ts';
 import { handoffRoute } from './handoff.ts';
 import { healthRoute } from './health.ts';
 import { manifestRoute } from './manifest.ts';
@@ -14,6 +15,7 @@ export const routes: readonly RouteModule[] = [
   cronRoute(),
   emailEventsRoute(),
   filesRoute,
+  filesLocalRoute,
   handoffRoute,
   manifestRoute,
 ];

@@ -496,3 +496,48 @@ fails unless this table has a row for that KPI.
 | 2026-12-09 | T15XS11 | KX1 | 6 of 6 golden files equal byte for byte; 111 of 111 planted faults caught by their rule (108 rules) | target met |
 | 2026-12-09 | S081 | K6 | navigation p95 43.3 ms; shell 299.37 kB gzip | target met; visited p95 43.3 ms, hovered p95 30.2 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-10 | S081 | K6 | navigation p95 41.2 ms; shell 300.82 kB gzip | target met; visited p95 35.2 ms, hovered p95 41.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-09 | S083 | K4 | 0 failed of 8183; old session worked; jobs 2455 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | T03S11 | K4 | 0 failed of 8165; old session worked; jobs 2449 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | T03S11 | K4 | 0 failed of 8603; old session worked; jobs 2581 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | T03S30 | K3 | list p95 44.8 ms; total 1001.6 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-09 | T03S30 | K3 | list p95 44 ms; total 1017.9 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-09 | T03S30 | K6 | navigation p95 107.1 ms; shell 269.83 kB gzip | target met; visited p95 52.5 ms, hovered p95 107.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-09 | T03S30 | K4 | 0 failed of 8137; old session worked; jobs 2441 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | T03S30 | K3 | list p95 55.7 ms; total 1063.3 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-09 | T03S30 | K3 | profile, not a gate reading: grouped total of the track-start code (c01fc3d4) 847 to 1199 ms over 14 runs, of this track's code 842 to 1158 ms over 14 runs, list p95 42 to 50 ms for both | `tools/perf/k3-run.ts` of each tree run directly, alternating, on the same `erp_perf`; the logged SQL and parameters of the list and totals statements are byte-identical in both, `EXPLAIN (ANALYZE, BUFFERS)` of the totals: parallel seq scan of 183,334 heap pages about 770 ms of about 900 ms; no product cause, no repair |
+| 2026-12-09 | T03S30a | K3 | list p95 33.8 ms; total 844.9 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-09 | T03S30a | K3 vs base | branch median total 817.4 ms, base 819.3 ms (ratio 0.998); list p95 median 34.2 ms | not worse than c01fc3d4; 7 rounds each; absolute 1000 ms met |
+| 2026-12-09 | T03S30a | K4 | 0 failed of 7784; old session worked; jobs 2335 events, 162 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows | target missed; pnpm rehearse:upgrade |
+| 2026-12-09 | T03S30a | K4 | 0 failed of 7656; old session worked; jobs 2296 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | T03S30a | K6 | navigation p95 89.2 ms; shell 269.83 kB gzip | target met; visited p95 45.9 ms, hovered p95 89.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | T03S30a | K3 | no reading: `pnpm exec tsx tools/perf/k3-run.ts` failed (1) | |
+| 2026-12-10 | T03S30a | K3 | list p95 35.1 ms; total 720.6 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | T03S30a | K3 vs base | branch median total 683.7 ms, base 730.5 ms (ratio 0.936); list p95 median 27.8 ms | not worse than c01fc3d4; 7 rounds each; absolute 1000 ms met |
+| 2026-12-10 | T03S30a | K4 | 0 failed of 7223; old session worked; jobs 2167 events, 165 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows | target missed; pnpm rehearse:upgrade |
+| 2026-12-10 | T03S30a | K4 | 0 failed of 6920; old session worked; jobs 2077 events, 2 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows | target missed; pnpm rehearse:upgrade |
+| 2026-12-10 | T03S30a | K4 | 0 failed of 6689; old session worked; jobs 2008 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows | target met; pnpm rehearse:upgrade |
+| 2026-12-10 | T03S30a | K4 | 0 failed of 6077; old session worked; jobs 1824 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows | target met; pnpm rehearse:upgrade |
+| 2026-12-10 | T03S30a | K6 | navigation p95 88.2 ms; shell 269.83 kB gzip | target met; visited p95 44.5 ms, hovered p95 88.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | T03S30a | K3 | list p95 42 ms; total 827.5 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | T03S30a | K3 vs base | branch median total 820.8 ms, base 834.5 ms (ratio 0.984); list p95 median 40.3 ms | not worse than c01fc3d4; 7 rounds each; absolute 1000 ms met |
+| 2026-12-10 | T03S30a | K4 | 0 failed of 7574; old session worked; jobs 2272 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows | target met; pnpm rehearse:upgrade |
+| 2026-12-10 | T03S30a | K6 | navigation p95 98.5 ms; shell 269.83 kB gzip | target met; visited p95 39.5 ms, hovered p95 98.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | T03S30a | K3 | list p95 35.7 ms; total 885.7 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | T03S30a | K3 vs base | branch median total 827.4 ms, base 828.1 ms (ratio 0.999); list p95 median 34.8 ms | not worse than c01fc3d4; 7 rounds each; absolute 1000 ms met |
+| 2026-12-10 | T03S30a | K4 | 0 failed of 7644; old session worked; jobs 2293 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows | target met; pnpm rehearse:upgrade |
+| 2026-12-10 | T03S30a | K6 | navigation p95 82.3 ms; shell 269.83 kB gzip | target met; visited p95 40.3 ms, hovered p95 82.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | T03S31 | K4 | 0 failed of 7771; old session worked; jobs 2332 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows | target met; pnpm rehearse:upgrade |
+| 2026-12-10 | T03S31 | K6 | navigation p95 102.4 ms; shell 269.83 kB gzip | target met; visited p95 43.2 ms, hovered p95 102.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | T03S31 | K3 | list p95 33.9 ms; total 943.7 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | T03S31 | K4 | 0 failed of 7498; old session worked; jobs 2251 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows | target met; pnpm rehearse:upgrade |
+| 2026-12-10 | T03S31 | K6 | navigation p95 78.5 ms; shell 269.83 kB gzip | target met; visited p95 37.8 ms, hovered p95 78.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | T03S31 | K4 | 0 failed of 7467; old session worked; jobs 2242 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows | target met; pnpm rehearse:upgrade |
+| 2026-12-10 | T03S31 | K6 | navigation p95 92.3 ms; shell 269.83 kB gzip | target met; visited p95 40.9 ms, hovered p95 92.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | T03S31 | K3 | list p95 47.2 ms; total 919.8 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | T03merge | K4 | 0 failed of 5109; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 21 ms, p95 700 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-10 | T03merge | K6 | navigation p95 55.2 ms; shell 294.82 kB gzip | target met; visited p95 55.2 ms, hovered p95 40.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | T03merge | K4 | 0 failed of 5115; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 17 ms, p95 100 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-10 | T03merge | K6 | navigation p95 45.4 ms; shell 294.82 kB gzip | target met; visited p95 45.4 ms, hovered p95 37.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | T03merge | K3 | list p95 37.1 ms; total 951.6 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | T03merge | K3 vs base | branch median total 913.6 ms, base 875.5 ms (ratio 1.044); list p95 median 38.2 ms | not worse than c01fc3d4; 7 rounds each; absolute 1000 ms met |
+| 2026-12-10 | T03merge | K3 vs base | branch median total 785.7 ms, base 879.3 ms (ratio 0.894); list p95 median 38.2 ms | not worse than c7b99318; 7 rounds each; absolute 1000 ms met |

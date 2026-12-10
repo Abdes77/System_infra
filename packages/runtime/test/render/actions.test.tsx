@@ -176,6 +176,7 @@ describe('the seven actions', () => {
       id: 'a',
       expectedVersion: 4,
       values: { title: 'view', note: null },
+      commandId: expect.any(String),
     });
     expect(fake.get).not.toHaveBeenCalled();
 
@@ -186,6 +187,7 @@ describe('the seven actions', () => {
       id: 'b',
       expectedVersion: 9,
       values: { done: true },
+      commandId: expect.any(String),
     });
   });
 

@@ -510,6 +510,158 @@ export const jobsDone = tenantSchema.table(
   (t) => [primaryKey({ columns: [t.tenantId, t.outboxId, t.job] })],
 );
 
+// Part 03 side tables (docs/design/part-03.md 3.1; migrations 0300 to 0305).
+
+/** The history of a record: one row per create, update or delete. Append-only for the app roles. */
+export const recordVersions = tenantSchema.table(
+  'record_versions',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    typeId: uuid('type_id').notNull(),
+    recordId: uuid('record_id').notNull(),
+    version: integer('version').notNull(),
+    action: text('action').notNull(),
+    changes: jsonb('changes').notNull().default(sql`'{}'`),
+    baseVersion: integer('base_version'),
+    cause: jsonb('cause'),
+    actorUserId: uuid('actor_user_id'),
+    actorStaffId: uuid('actor_staff_id'),
+    commandId: uuid('command_id'),
+    at: at('at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.typeId, t.recordId, t.version] }),
+    check('record_versions_version_min', sql`${t.version} >= 1`),
+    check('record_versions_action_check', sql`${t.action} in ('create', 'update', 'delete')`),
+    check('record_versions_changes_object', sql`jsonb_typeof(${t.changes}) = 'object'`),
+  ],
+);
+
+/** Which record points at which record through a reference field. */
+export const recordLinks = tenantSchema.table(
+  'record_links',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    fromTypeId: uuid('from_type_id').notNull(),
+    fromRecordId: uuid('from_record_id').notNull(),
+    fieldId: uuid('field_id').notNull(),
+    toRecordId: uuid('to_record_id').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.fromRecordId, t.fieldId, t.toRecordId] }),
+    index('record_links_to_idx').on(t.tenantId, t.toRecordId, t.fieldId),
+  ],
+);
+
+/** The build state of the unique keys of a field. */
+export const recordUniqueFields = tenantSchema.table(
+  'record_unique_fields',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    fieldId: uuid('field_id').notNull(),
+    typeId: uuid('type_id').notNull(),
+    state: text('state').notNull(),
+    duplicates: integer('duplicates').notNull().default(0),
+    sample: jsonb('sample').notNull().default(sql`'[]'`),
+    cursor: uuid('cursor'),
+    startedAt: at('started_at').notNull().defaultNow(),
+    finishedAt: at('finished_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.fieldId] }),
+    check('record_unique_fields_state_check', sql`${t.state} in ('building', 'active', 'failed')`),
+  ],
+);
+
+/** One row per value of a unique field; the primary key makes the value unique. */
+export const recordUniqueKeys = tenantSchema.table(
+  'record_unique_keys',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    fieldId: uuid('field_id').notNull(),
+    valueHash: text('value_hash').notNull(),
+    typeId: uuid('type_id').notNull(),
+    recordId: uuid('record_id').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.fieldId, t.valueHash] }),
+    index('record_unique_keys_record_idx').on(t.tenantId, t.recordId),
+  ],
+);
+
+/** The next number of an auto-number field. */
+export const recordCounters = tenantSchema.table(
+  'record_counters',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    fieldId: uuid('field_id').notNull(),
+    typeId: uuid('type_id').notNull(),
+    nextValue: bigint('next_value', { mode: 'number' }).notNull().default(1),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.fieldId] }),
+    check('record_counters_next_min', sql`${t.nextValue} >= 1`),
+  ],
+);
+
+/** Commands already carried out, so a repeated command is answered and not run again. */
+export const commandLog = tenantSchema.table(
+  'command_log',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    commandId: uuid('command_id').notNull(),
+    actorUserId: uuid('actor_user_id'),
+    actorStaffId: uuid('actor_staff_id'),
+    action: text('action').notNull(),
+    objectKind: text('object_kind').notNull(),
+    objectId: text('object_id').notNull(),
+    result: jsonb('result'),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.commandId] }),
+    index('command_log_created_idx').on(t.tenantId, t.createdAt),
+  ],
+);
+
+/** Files in object storage: scan state and the record field that claims the file. */
+export const fileObjects = tenantSchema.table(
+  'file_objects',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    kind: text('kind').notNull(),
+    name: text('name').notNull(),
+    contentType: text('content_type').notNull(),
+    size: bigint('size', { mode: 'number' }).notNull(),
+    sha256: text('sha256'),
+    status: text('status').notNull(),
+    scanDetail: text('scan_detail'),
+    scannedAt: at('scanned_at'),
+    uploadedBy: uuid('uploaded_by'),
+    typeId: uuid('type_id'),
+    recordId: uuid('record_id'),
+    fieldId: uuid('field_id'),
+    attachedAt: at('attached_at'),
+    detachedAt: at('detached_at'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    deletedAt: at('deleted_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('file_objects_size_min', sql`${t.size} >= 0`),
+    check(
+      'file_objects_status_check',
+      sql`${t.status} in ('uploading', 'scanning', 'clean', 'infected', 'failed')`,
+    ),
+    index('file_objects_record_idx')
+      .on(t.tenantId, t.recordId)
+      .where(sql`${t.recordId} is not null`),
+    index('file_objects_sweep_idx').on(t.tenantId, t.status, t.createdAt),
+  ],
+);
+
 /**
  * The tenant's own switch for the device copy (docs/design/part-13.md §2.8): `device` or
  * `memory`; no row means `device`. `updatedBy` is null for the system.

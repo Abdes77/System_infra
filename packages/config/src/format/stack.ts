@@ -137,6 +137,9 @@ function fieldDef(object: Extract<LiveObject, { kind: 'field' }>): FieldDef {
     ...(b.column === undefined ? {} : { column: b.column }),
     ...(b.options === undefined ? {} : { options: b.options.map((o) => ({ id: o.id })) }),
     ...(b.targetTypeId === undefined ? {} : { targetTypeId: b.targetTypeId }),
+    ...(b.unique === undefined ? {} : { unique: b.unique }),
+    ...(b.onDelete === undefined ? {} : { onDelete: b.onDelete }),
+    ...(b.autoNumber === undefined ? {} : { autoNumber: { ...b.autoNumber } }),
   };
 }
 
@@ -258,6 +261,7 @@ const SCHEMA_CODES = new Set<string>([
   'invalid_options',
   'invalid_target',
   'invalid_label',
+  'invalid_setting',
 ]);
 
 function schemaRules(schema: SchemaView, issues: IssueList): void {

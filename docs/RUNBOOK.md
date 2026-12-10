@@ -860,6 +860,77 @@ The command also ends that person's staff sessions, so they sign in again. Set `
 
 After that, manage staff in the admin app under Staff: roles at `/staff/roles`, users at `/staff/users`.
 
+## Move old logos to the object store
+
+Before the object store exists every logo is a row of `tenant.files`. Once the bucket variables
+(`FILES_S3_BUCKET` and the three that go with it, `docs/HUMAN_TODO.md` item 5.T03-1) are set, new logos
+go to the bucket and old ones keep being read from the database. `pnpm files:move-logos` copies the
+old ones to the bucket; every logo URL keeps answering while and after it runs, and nothing is
+deleted from `tenant.files`.
+
+**When.** Once, after the bucket variables are set in the environment of the shell you run it from
+and the release that carries them is live. It can be run again at any time and can be stopped and
+started again: a logo whose id is already in `tenant.file_objects` is skipped.
+
+```
+pnpm files:move-logos                       # every tenant of the database in the environment
+pnpm files:move-logos --tenant <tenant id>  # one tenant
+pnpm files:move-logos --target dev          # a local database (dev, test, split, e2e, perf)
+```
+
+Without a bucket in production it prints `no object store (no bucket in production); nothing to
+do` and changes nothing.
+
+**Check it.** The last line is `files:move-logos ok (s3): <n> tenant(s), <m> moved, <k> skipped`; a
+second run says `0 moved`. In the tenant database the two counts match:
+
+```
+select count(*) from tenant.files where kind = 'logo';
+select count(*) from tenant.file_objects where kind = 'logo' and deleted_at is null;
+```
+
+The counts match only when no logo was saved after the bucket came: such a logo is only in
+`tenant.file_objects`, so the second count can be higher. The check that always holds is that no
+old logo is left without its copy; this must give 0:
+
+```
+select count(*) from tenant.files f
+ where f.kind = 'logo'
+   and not exists (select 1 from tenant.file_objects o
+                    where o.tenant_id = f.tenant_id and o.id = f.id);
+```
+
+Then open one tenant's logo URL (`/api/files/<id>`): it must still show the logo. If the command
+stops with an error, read it, fix the cause (usually the bucket variables) and run it again.
+
+## A unique field that failed its check
+
+A field marked `unique` is enforced only once the check of the existing records found no duplicate
+(`docs/ARCHITECTURE.md` section 24.6). If it found some, the state is `failed` and nothing is
+enforced for that field.
+
+1. **Read the state.** As a person with the grant `customize`, call `records.uniqueStatus` with the
+   record type; or in the tenant database:
+
+   ```
+   select field_id, state, duplicates, sample, started_at, finished_at
+     from tenant.record_unique_fields where tenant_id = '<tenant id>';
+   ```
+
+   `building` is a check still running (a large type takes a while; the job works in the
+   background); `active` is enforced; `failed` has `duplicates` (the number) and `sample` (up to
+   20 record ids of duplicates).
+2. **Find the duplicates.** Open the sample records. To see all of them, export the type with
+   `records.exportCsv` and look for repeated values in the column of the field (text, e-mail, phone
+   and URL compare without case). Ask the customer which record to change or delete; never delete
+   one for them.
+3. **Check again.** After the duplicates are gone, call `records.uniqueRecheck` with the field id
+   (the feature `builder` and the grant `customize`). The state goes back to `building`, the job
+   `records.unique.build` runs, and the state becomes `active` or, if some remain, `failed` with
+   the new number.
+4. **If the state stays `building`.** Check that the job workers run (the sections "Run the job
+   workers" and "Failed jobs"): the job is `records.unique.build`, queue `bulk`.
+
 ## Where the service keys live (9 December 2026)
 
 The owner's service keys are Vercel team shared environment variables (encrypted): `RESEND_API_KEY`

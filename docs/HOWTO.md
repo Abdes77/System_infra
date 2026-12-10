@@ -520,6 +520,67 @@ feature). The run has no event; `ctx.idempotencyKey` is `<job>:<tenant id>:<sche
 2. To give it to `support` or another seeded role, where it belongs, add a migration of your part (see "Add a migration") with `array(select distinct unnest(permissions || '{<name>}'))` on that role's row of `staff.roles`, and change `STAFF_ROLES.support` (or that role's entry) in the same change, because the seed and the tests compare the row with it.
 3. Add its label and description to the catalog, in the `admin` namespace (`permissions`), in every locale.
 4. The staff matrix (`packages/server-admin/test/staff-roles/matrix.test.ts`) covers the new name by itself. Run `pnpm verify`.
+
+## Mark a field unique, numbered or with a delete rule
+
+These are options of a field in the configuration (`FieldDef` in `packages/records/src/contract.ts`,
+the `field` body of the format, `docs/ARCHITECTURE.md` section 24). There is no editor control for
+them yet (`autobuild/UI_DEFERRED.md`): set them through `builder.draftApply`, or in the template
+or configuration file, then publish. A misplaced option is reported as the issue `invalid_setting` at its
+field; fix it before you publish.
+
+1. **Unique.** Set `unique: true` on a `text`, `number`, `date`, `email`, `phone`, `url` or
+   `reference` field (not together with `autoNumber`). After the publish the job
+   `records.fields.reconcile` gives the field a state `building` and `records.unique.build` goes
+   through the existing records. `building` and `active`: a save whose value another record holds
+   is refused with `not_unique` (text, e-mail, phone and URL compare without case, an empty value
+   is never a duplicate), and the check writes the keys of the existing records. `active` means the
+   check found no duplicate. `failed` means it found some: nothing is enforced for the field, and
+   the state holds their number and up to 20 record ids. Remove the duplicates, then start
+   the check again with `records.uniqueRecheck`. Taking `unique` away ends enforcement and deletes the keys.
+2. **Numbered.** Set `autoNumber: { prefix?, digits? }` on a `text` field (prefix up to 20 characters
+   of letters, digits, space and `_ . / -`; digits 1 to 12, default 5). New records get
+   `<prefix><number>` and a value sent for the field is dropped; the field is never required of the
+   caller. After the publish the job `records.number.fill` numbers the records that already exist and
+   have no value, oldest first, in the background. Numbers are not gap-free.
+3. **Delete rule.** Set `onDelete` on a `reference` or `multiReference` field: `clear` (the default;
+   leave it unset) empties the link when the target is deleted, `block` refuses to delete a target
+   that a live record still points at (`CONFLICT`, `reason: 'referenced'`), `cascade` deletes the
+   pointing record. The rule applies to deletes after the publish; links of records that already
+   existed are known from the online step `0301` (`pnpm db:online`), and the clearing or cascading
+   itself is done by the job `records.links.apply` shortly after the delete.
+4. **Where the state is seen.** `records.uniqueStatus { typeId }` answers per unique field `none`,
+   `building`, `active` or `failed` with `duplicates` and a sample of record ids the caller may read
+   (it needs the feature `builder` and the grant `customize`). In the tenant database the same is in
+   `tenant.record_unique_fields`; a numbered field has its next number in `tenant.record_counters`.
+5. Prove it: `pnpm test packages/records/test/unique packages/records/test/numbering packages/records/test/links`
+   and `pnpm test packages/server/test/record-jobs`.
+
+## Store a file of a new kind
+
+A later part that stores its own files (generated documents, exports) uses `tenant.file_objects`
+and the object store, and adds a new `kind` of its own. Attachments (`kind = 'attachment'`) and
+logos (`logo`) are the two that exist.
+
+1. Choose the `kind` name and write down who may read a file of it. Add the kind to
+   `OBJECT_FILE_KINDS` in `packages/server/src/adapters/files.ts` if it is a small image written
+   with `storeFile`; otherwise write the file with `objectStore()` (`packages/server/src/adapters/object-store.ts`)
+   and a `file_objects` row made in the same `commitChange`, with the tenant id and the file id
+   only (never a key).
+2. Write the access check of the kind in its own code, as `attachedFiles` and `fileForDownload`
+   (`packages/records/src/store/attachments.ts`) do for attachments: read the thing the file belongs
+   to through the caller's own rules, then accept only an id found there. No procedure may take a
+   file id from the caller alone.
+3. Every download goes through `signDownload` of the object store, after that check, and only for
+   a file whose status allows it (a scanned kind: `clean`). Never hand out a key or the bucket's
+   address in any other way.
+4. The sweep `files.sweep` asks for `kind = 'attachment'`, so a new kind is not cleaned up: write
+   its own rule if its files can be abandoned. The daily metric `storage_bytes`, the staff export
+   and tenant deletion already cover every kind.
+5. Add an entry to `packages/server/test/isolation-inputs/files.ts` (or a case in
+   `packages/server/test/isolation-jobs/files.ts` for a job) with an input that names B's ids as
+   A, and run `pnpm kpi:k1 --gate`, `pnpm test packages/server/test/files` and `pnpm verify`.
+
 ## Send email
 
 Every call of `sendEmail` (`@erp/server/adapters`) chooses whose mail it is. A call that chooses neither or both does not compile and is refused at run time.

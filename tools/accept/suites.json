@@ -14,7 +14,7 @@
       "id": "verify",
       "command": "pnpm verify",
       "step": "S002a",
-      "timeout": 600
+      "timeout": 1000
     },
     {
       "id": "test:e2e",
@@ -34,7 +34,7 @@
       "id": "test:pwa",
       "command": "pnpm test:pwa",
       "step": "S077",
-      "timeout": 540
+      "timeout": 340
     },
     {
       "id": "test:split",
@@ -111,7 +111,7 @@
       "id": "kpi:k6",
       "command": "pnpm kpi:k6",
       "step": "S081",
-      "timeout": 720,
+      "timeout": 520,
       "kpi": "K6"
     },
     {

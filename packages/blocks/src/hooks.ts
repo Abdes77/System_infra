@@ -23,6 +23,10 @@ export interface BlockDataError {
   message: string;
   /** On `CONFLICT`: the record as it is now on the server. */
   current?: RecordRow;
+  /** On `CONFLICT` after a refused merge: the ids of the fields that clash. */
+  fields?: string[];
+  /** On `CONFLICT`: why it was refused, when the server says (for example `referenced`). */
+  reason?: string;
 }
 
 export interface RecordsState {

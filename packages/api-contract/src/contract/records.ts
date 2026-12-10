@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { procedure } from '../meta.ts';
 import {
   exprSchema,
+  historyPageSchema,
   listQuerySchema,
   listResultSchema,
   recordRowSchema,
@@ -15,6 +16,8 @@ import {
 const tenant = { feature: 'core', scope: 'tenant' } as const;
 const csv = { feature: 'records.csv', scope: 'tenant' } as const;
 const search = { feature: 'records.search', scope: 'tenant' } as const;
+const history = { feature: 'records.history', scope: 'tenant' } as const;
+const customize = { feature: 'builder', scope: 'tenant', grant: 'customize' } as const;
 
 export const records = {
   list: procedure({ ...tenant, effect: 'read' })
@@ -31,8 +34,19 @@ export const records = {
   labels: procedure({ ...tenant, effect: 'read' })
     .input(z.object({ typeId: z.string(), ids: z.array(z.string()) }))
     .output(z.record(z.string(), z.string())),
+  /**
+   * `commandId` (on `create`, `update`, `remove`): a UUID the client makes per user action; the
+   * same one sent again writes nothing and answers as the first call would now (records.md §6.14).
+   */
   create: procedure({ ...tenant, effect: 'change' })
-    .input(z.object({ typeId: z.string(), id: z.string().optional(), values: valuesPatchSchema }))
+    .input(
+      z.object({
+        typeId: z.string(),
+        id: z.string().optional(),
+        values: valuesPatchSchema,
+        commandId: z.string().uuid().optional(),
+      }),
+    )
     .output(recordRowSchema),
   update: procedure({ ...tenant, effect: 'change' })
     .input(
@@ -41,12 +55,20 @@ export const records = {
         id: z.string(),
         expectedVersion: z.number().int(),
         values: valuesPatchSchema,
+        commandId: z.string().uuid().optional(),
       }),
     )
     .output(recordRowSchema),
   /** Soft delete. */
   remove: procedure({ ...tenant, effect: 'change' })
-    .input(z.object({ typeId: z.string(), id: z.string(), expectedVersion: z.number().int() }))
+    .input(
+      z.object({
+        typeId: z.string(),
+        id: z.string(),
+        expectedVersion: z.number().int(),
+        commandId: z.string().uuid().optional(),
+      }),
+    )
     .output(z.object({ id: z.string() })),
   /**
    * The records the user sees as CSV text: columns are the visible fields by short key, money as
@@ -103,4 +125,49 @@ export const records = {
       }),
     )
     .output(z.object({ rows: z.array(recordRowSchema) })),
+  /**
+   * The versions of a record the user may read, newest first, each with only the fields the user
+   * may see now; an update that changed only other fields is left out. `limit` 1 to 100 (default
+   * 25); `nextCursor` is absent exactly when no further entry follows. A record the user may not
+   * read, a deleted one included, is `NOT_FOUND`.
+   */
+  history: procedure({ ...history, effect: 'read' })
+    .input(
+      z.object({
+        typeId: z.string(),
+        id: z.string(),
+        cursor: z.string().optional(),
+        limit: z.number().int().optional(),
+      }),
+    )
+    .output(historyPageSchema),
+  /**
+   * For the fields of the type that the published configuration marks `unique`: whether the
+   * mark is enforced (design D10). `none`: no check has started; `building`: the job writes the
+   * keys of the existing records and every save is checked; `active`: enforced; `failed`:
+   * duplicates were found, nothing is enforced. `duplicates` counts them; `sample` holds only
+   * ids of records the caller may read, never a value. An unknown type is `NOT_FOUND`.
+   */
+  uniqueStatus: procedure({ ...customize, effect: 'read' })
+    .input(z.object({ typeId: z.string() }))
+    .output(
+      z.object({
+        fields: z.array(
+          z.object({
+            fieldId: z.string(),
+            state: z.enum(['none', 'building', 'active', 'failed']),
+            duplicates: z.number().int(),
+            sample: z.array(z.string()),
+          }),
+        ),
+      }),
+    ),
+  /**
+   * Asks for the check of a unique field again: the state becomes `building` (cursor, count and
+   * sample cleared) and the job `records.unique.build` is queued. Deletes nothing itself. A field
+   * the published configuration does not mark `unique` is `VALIDATION` at path `fieldId`.
+   */
+  uniqueRecheck: procedure({ ...customize, effect: 'change' })
+    .input(z.object({ fieldId: z.string() }))
+    .output(z.object({ state: z.literal('building') })),
 };

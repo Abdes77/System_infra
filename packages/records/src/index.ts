@@ -11,6 +11,22 @@ export {
   fillRecordIndex,
   type IndexFieldRef,
 } from './index-fill.ts';
+export { afterRemove, afterSave, type WriteChanges } from './store/after-write.ts';
+export {
+  type AttachmentAccess,
+  attachedFiles,
+  claimFiles,
+  type DownloadCheck,
+  type DownloadRefusal,
+  detachFiles,
+  fileForDownload,
+  type HeldFile,
+} from './store/attachments.ts';
+export {
+  type AuditBackfillPage,
+  backfillVersionsFromAudit,
+  hasAuditAfter,
+} from './store/history.ts';
 export { createRecordStore } from './store/index.ts';
 export {
   type IndexPlanChoice,
@@ -23,6 +39,28 @@ export {
   resetIndexPlanCounts,
 } from './store/index-plan.ts';
 export {
+  applyDeleteRules,
+  blockedBy,
+  DELETE_RULES_LIMIT_MAX,
+  type DeleteRulesInput,
+  type DeleteRulesResult,
+  isLinkTarget,
+  removeLinks,
+  type SystemWriteContext,
+  syncLinks,
+} from './store/links.ts';
+export {
+  assignNumbers,
+  dropNumbered,
+  type FillNumbersInput,
+  type FillNumbersResult,
+  fillNumbers,
+  formatNumber,
+  NUMBER_FILL_JOB,
+  NUMBER_PAGE_MAX,
+  withoutNumberedRequired,
+} from './store/numbering.ts';
+export {
   matchesQuery,
   QUERY_WORDS_MAX,
   queryWords,
@@ -32,3 +70,21 @@ export {
   syncSearchIndex,
   tsQueryText,
 } from './store/search.ts';
+export {
+  buildUniqueKeys,
+  type FieldSettingsContext,
+  type FieldSettingsJob,
+  freeUniqueKeys,
+  reconcileFieldSettings,
+  syncUniqueKeys,
+  UNIQUE_BUILD_JOB,
+  UNIQUE_DELETE_PAGE,
+  UNIQUE_PAGE_MAX,
+  UNIQUE_SAMPLE_MAX,
+  type UniqueBuildInput,
+  type UniqueBuildResult,
+  type UniqueState,
+  uniqueCanonical,
+  uniqueHash,
+  wantsKeys,
+} from './store/unique.ts';

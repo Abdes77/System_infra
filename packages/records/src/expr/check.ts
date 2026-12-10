@@ -201,11 +201,12 @@ function checkComparison(
   if (!FIELD_TYPES[type].ops.includes(n.op)) {
     throw new ExprError('operator_not_allowed', `${n.op} on ${type}`);
   }
-  if (
-    (n.op === 'hasAny' || n.op === 'hasAll') &&
-    !('field' in n.left && fieldTypes.get(n.left) === 'multiChoice')
-  ) {
-    throw new ExprError('operator_not_allowed', `${n.op} needs a multiChoice field on the left`);
+  if (n.op === 'hasAny' || n.op === 'hasAll') {
+    // A field of class `multiChoice`: `multiChoice`, `multiReference` or `attachment` (§4.3).
+    const leftType = 'field' in n.left ? fieldTypes.get(n.left) : undefined;
+    if (leftType === undefined || FIELD_TYPES[leftType].class !== 'multiChoice') {
+      throw new ExprError('operator_not_allowed', `${n.op} needs a multiChoice field on the left`);
+    }
   }
   const cls = FIELD_TYPES[type].class;
   const left = bind(n.left, cls, fieldTypes, scope, false);

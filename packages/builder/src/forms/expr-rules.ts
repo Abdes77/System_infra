@@ -102,9 +102,19 @@ function rawOf(field: RuleField, value: Literal): unknown {
   return value;
 }
 
+/** The field types whose value is a list of record or file ids (no options to choose from). */
+const ID_LISTS: ReadonlySet<FieldTypeKey> = new Set(['multiReference', 'attachment']);
+
+/**
+ * The entries of a `hasAny`/`hasAll` rule: option ids of a `multiChoice` field, lower-case UUIDs
+ * of a `multiReference` or `attachment` field; no duplicates, at most 200.
+ */
 function idsOf(field: RuleField, raw: unknown): string[] {
   const list = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(',') : [];
-  const ids = list.map((x) => String(x).trim()).filter((x) => field.options?.includes(x));
+  const trimmed = list.map((x) => String(x).trim());
+  const ids = ID_LISTS.has(field.type)
+    ? trimmed.map((x) => x.toLowerCase()).filter((x) => UUID.test(x))
+    : trimmed.filter((x) => field.options?.includes(x));
   return [...new Set(ids)].slice(0, 200);
 }
 

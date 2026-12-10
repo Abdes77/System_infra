@@ -284,6 +284,8 @@
       "empty": "—",
       "yes": "Yes",
       "no": "No",
+      "files_one": "{{count}} file",
+      "files_other": "{{count}} files",
       "noChoice": "None",
       "search": "Search…",
       "clear": "Clear",
@@ -830,7 +832,9 @@
         "user": "User",
         "email": "Email",
         "phone": "Phone",
-        "url": "Web address"
+        "url": "Web address",
+        "multiReference": "References to several records",
+        "attachment": "Files"
       },
       "type_": {
         "name": "Name",
