@@ -93,14 +93,14 @@
       "name": "Signup, feel, saved configuration",
       "target": "not worse than at the start (K5 3.25 s / 0.56 s, K6 69.7 ms / 271.56 kB, K7 100 %): K5 signup <= 4.5 s and provisioning <= 1.0 s, K6 navigation p95 <= 100 ms and shell <= 280 kB, K7 100 %",
       "how": "pnpm kpi:k5, pnpm kpi:k6, pnpm kpi:k7; node tools/kpi/validate.mjs --pass K5 --pass K6 --pass K7",
-      "step": "T02BS21"
+      "step": "T02BS21b"
     },
     {
       "id": "E2E",
       "name": "Browser suite",
       "target": "100 % pass, none skipped",
       "how": "pnpm test:e2e inside pnpm accept:run --strict",
-      "step": "T02BS21"
+      "step": "T02BS21b"
     }
   ],
   "milestones": [
@@ -1098,15 +1098,62 @@
       }
     },
     {
-      "id": "T02BS21",
+      "id": "T02BS21a",
+      "title": "K6 navigation against main on this machine",
+      "milestone": "M5",
+      "kind": "optimize",
+      "model": "opus",
+      "effort": "high",
+      "why": "T02BS21 blocked on K6 (107.4 then 122.7 ms against a 100 ms bound derived from a start value read on main at another time and load); deciding whether that is machine noise or a regression of this track needs an alternating main-versus-branch measurement on one machine and, if worse, finding the slower request and repairing the product with judgment about transactions and locks, so opus at high; the opus high review is independent (it did not see the work), as docs/REQUIREMENTS.md section 12 requires if the repair touches tenant isolation.",
+      "depends_on": [
+        "T02BS20"
+      ],
+      "covers": [],
+      "checks": [
+        "node -e \"const fs=require('fs');const log=fs.readFileSync('docs/KPI_LOG.md','utf8').split('\\n');const rows=(l)=>log.map(r=>r.split('|').map(c=>c.trim())).filter(c=>c[2]===l&&c[3]==='K6').map(c=>Number(/navigation p95 ([0-9.]+) ms/.exec(c[4])[1])).slice(-3);const m=rows('T02BS21a-main'),b=rows('T02BS21a-branch');if(m.length<3||b.length<3){console.error('need 3 K6 rows labelled T02BS21a-main and 3 labelled T02BS21a-branch in docs/KPI_LOG.md');process.exit(1)}const med=a=>[...a].sort((x,y)=>x-y)[1];const rg=a=>Math.max(...a)-Math.min(...a);const spread=Math.max(rg(m),rg(b));if(med(b)>med(m)+spread){console.error('branch median '+med(b)+' ms is worse than main median '+med(m)+' ms + spread '+spread+' ms');process.exit(1)}const d=[...fs.readFileSync('docs/DECISIONS.md','utf8').split('\\n').filter(l=>l.includes('T02BS21a')).join('\\n').matchAll(/K6 acceptance bound: navigation p95 <= ([0-9.]+) ms/g)].pop();if(!d){console.error('no T02BS21a line with K6 acceptance bound: navigation p95 <= N ms in docs/DECISIONS.md');process.exit(1)}const lim=Math.max(100,med(m)+spread);if(Number(d[1])>lim+0.05){console.error('bound '+d[1]+' ms is looser than max(100, main median + spread) = '+lim+' ms');process.exit(1)}console.log('K6 main '+m.join(', ')+'; branch '+b.join(', ')+'; spread '+spread+'; bound '+d[1])\"",
+        {
+          "cmd": "K6_STEP=T02BS21a-gate pnpm kpi:k6 && node -e \"const fs=require('fs');const k=JSON.parse(fs.readFileSync('autobuild/kpi.json','utf8')).K6;const d=[...fs.readFileSync('docs/DECISIONS.md','utf8').matchAll(/K6 acceptance bound: navigation p95 <= ([0-9.]+) ms/g)].pop();if(!d||!k.value||!(k.value.navP95Ms<=Number(d[1]))||!(k.value.shellKb<=280)){console.error('K6 outside the acceptance bound: '+JSON.stringify(k.value)+', bound '+(d&&d[1])+' ms, shell 280 kB');process.exit(1)}\"",
+          "timeout_s": 1200
+        },
+        "! grep -qF '<K6 bound, T02BS21a>' autobuild/steps/T02BS21b.md && grep -qF 'K6 acceptance bound' autobuild/steps/T02BS21b.md",
+        "git worktree prune && test \"$(git worktree list | wc -l)\" -eq 1",
+        "! pgrep -fa 'tools/dev/stack.mjs|tools/rehearse' | grep -v pgrep | grep -q ."
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "docs/ARCHITECTURE.md",
+        "docs/RUNBOOK.md",
+        "docs/HOWTO.md",
+        "docs/HUMAN_TODO.md",
+        "docs/BUILD_REPORT.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T02BS21b",
       "title": "Acceptance: run and record",
       "milestone": "M5",
       "kind": "accept",
       "model": "haiku",
       "effort": "medium",
-      "why": "Running a fixed list of commands in a fixed order and recording their readings is mechanical; every path it could repair is protected, the gate repeats each command, and a red command is a rescue decision for the session, so haiku at medium without a review.",
+      "why": "Running a fixed list of commands in a fixed order and recording their readings is mechanical; every path it could repair is protected, the gate repeats each command, and a red command is a rescue decision for the session, so haiku at medium without a review. Second attempt of T02BS21 after T02BS21a replaced K6's cross-machine start value by main's reading on this machine; if it fails, rescue, then block or replan, not a plain retry (PLAN_REVIEW C8).",
       "depends_on": [
-        "T02BS20"
+        "T02BS20",
+        "T02BS21a"
       ],
       "covers": [],
       "checks": [
@@ -1115,27 +1162,27 @@
           "timeout_s": 1200
         },
         {
-          "cmd": "K4_STEP=T02BS21 KS1_STEP=T02BS21 K3_STEP=T02BS21 pnpm accept:run --only verify,test:e2e,test:legacy,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k3,rehearse:split,records:slow --strict",
+          "cmd": "K4_STEP=T02BS21b KS1_STEP=T02BS21b K3_STEP=T02BS21b pnpm accept:run --only verify,test:e2e,test:legacy,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k3,rehearse:split,records:slow --strict",
           "timeout_s": 18000
         },
         {
-          "cmd": "K4_STEP=T02BS21 pnpm kpi:k4 && node -e \"const k=require('./autobuild/kpi.json').K4;const d=k.detail||'';const m=/^0 failed of (\\d+)/.exec(d);const tw=/(\\d+) run twice/.exec(d);const lo=/(\\d+) lost/.exec(d);if(!m||Number(m[1])<5000||!tw||Number(tw[1])!==0||!lo||Number(lo[1])>166){console.error(JSON.stringify(k));process.exit(1)}\"",
+          "cmd": "K4_STEP=T02BS21b pnpm kpi:k4 && node -e \"const k=require('./autobuild/kpi.json').K4;const d=k.detail||'';const m=/^0 failed of (\\d+)/.exec(d);const tw=/(\\d+) run twice/.exec(d);const lo=/(\\d+) lost/.exec(d);if(!m||Number(m[1])<5000||!tw||Number(tw[1])!==0||!lo||Number(lo[1])>166){console.error(JSON.stringify(k));process.exit(1)}\"",
           "timeout_s": 2400
         },
         "node tools/checks/kpi-log.mjs KS1 && node tools/checks/kpi-log.mjs KS2 && node tools/checks/kpi-log.mjs KS4 && grep -E '\\| KS2 \\|' docs/KPI_LOG.md | tail -1 | grep -q 'target met'",
         {
-          "cmd": "pnpm kpi:k5",
+          "cmd": "K5_STEP=T02BS21b pnpm kpi:k5",
           "timeout_s": 900
         },
         {
-          "cmd": "pnpm kpi:k6",
+          "cmd": "K6_STEP=T02BS21b pnpm kpi:k6 && node -e \"const fs=require('fs');const k=JSON.parse(fs.readFileSync('autobuild/kpi.json','utf8')).K6;const d=[...fs.readFileSync('docs/DECISIONS.md','utf8').matchAll(/K6 acceptance bound: navigation p95 <= ([0-9.]+) ms/g)].pop();if(!d||!k.value||!(k.value.navP95Ms<=Number(d[1]))||!(k.value.shellKb<=280)){console.error('K6 outside the acceptance bound: '+JSON.stringify(k.value)+', bound '+(d&&d[1])+' ms, shell 280 kB');process.exit(1)}\"",
           "timeout_s": 1200
         },
         {
           "cmd": "pnpm kpi:k7",
           "timeout_s": 600
         },
-        "node -e \"const k=require('./autobuild/kpi.json');const p=/provisioning ([0-9.]+) s/.exec(k.K5.detail||'');const bad=[];if(!(k.K5.value<=4.5))bad.push('K5 signup');if(!p||Number(p[1])>1.0)bad.push('K5 provisioning');if(!(k.K6.value&&k.K6.value.navP95Ms<=100&&k.K6.value.shellKb<=280))bad.push('K6');if(k.K7.value!==100)bad.push('K7');if(bad.length){console.error('worse than the start: '+bad.join(', '));process.exit(1)}\"",
+        "node -e \"const k=require('./autobuild/kpi.json');const p=/provisioning ([0-9.]+) s/.exec(k.K5.detail||'');const bad=[];if(!(k.K5.value<=4.5))bad.push('K5 signup');if(!p||Number(p[1])>1.0)bad.push('K5 provisioning');if(k.K7.value!==100)bad.push('K7');if(bad.length){console.error('worse than the start: '+bad.join(', '));process.exit(1)}\"",
         "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K3 --pass K5 --pass K6 --pass K7",
         "node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed",
         "! pgrep -fa 'tools/dev/stack.mjs|tools/rehearse' | grep -v pgrep | grep -q ."
@@ -1172,7 +1219,7 @@
       "effort": "high",
       "why": "Writing added sections from the code and the step reports into five shared documents is careful prose against a precise list; sonnet at high, proven by heading and keyword checks, the runbook check and a no-deleted-lines check.",
       "depends_on": [
-        "T02BS21"
+        "T02BS21b"
       ],
       "covers": [
         "Q2.47"

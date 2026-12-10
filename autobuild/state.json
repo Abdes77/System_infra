@@ -186,7 +186,8 @@
     },
     "T02BS21": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "rescued": true
     },
     "T02BS22": {
       "status": "todo",
@@ -209,6 +210,16 @@
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "T02BS21a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
+    },
+    "T02BS21b": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -233,17 +244,18 @@
     "T02BS18b",
     "T02BS19",
     "T02BS20",
-    "T02BS21",
+    "T02BS21a",
+    "T02BS21b",
     "T02BS22"
   ],
   "watchdog": "trig_017NGc64Xc2tJsBX4C9k7MNh",
   "runner_started_at": "2026-12-09T03:25:44Z",
   "last_failure": {
-    "id": "T02BS18",
+    "id": "T02BS21",
     "phase": "build",
     "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T02BS18.md) says:\n# T02BS18 · K3 through the split, and KS2\n\nEverything in the brief is built and K3 passes in the split layout. One \"Done when\" item does not\nhold: **the KS2 row says `target missed`**. The split of the 2,000,000-record tenant takes 32 to\n33 minutes against a 20-minute target. The cause is a quadratic plan in the split engine,\n`packages/db/src/records-split.ts`, which is under \"Do not change\" for this step. The details are\nunder \"What blocks\" below.\n\n## Done when\n\n1. **`pnpm verify` exits 0.** I ran it after the last change: `verify: ok`, `EXIT 0`\n   (`Test Files 441 passed | 10 skipped (451)`, `Tests 18109 passed | 19 skipped`).\n   I also ran `pnpm test:legacy` for both layouts after the store repair: `Test Files 52 passed\n   (52)`, `Tests 2800 passed (2800)`, exit 0.\n2. **`pnpm test tools/perf tools/kpi` passes.** Result: `Test Files 17 passed (17)`,\n   `Tests 121 passed (121)`. The tests that cover each item:\n   - KS2 row from a sample `db:online` output, and no row without the big tenant's line:\n     `tools/kpi/test/k3-split.test.ts`, \"the KS2 row\" (met, missed past 20 min or past 500 ms,\n     null without the line).\n   - The reset of `--resplit`: `tools/perf/test/resplit.test.t",
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T02BS21.md) says:\nK6 navigation p95 is above the brief's \"not worse\" bound of 100 ms in both runs (107.4 ms, then 122.7 ms). The run stopped after the second red K6 reading, as the rules require. Steps 6 and 7 (validate, e2e-gate, the rest of K6/K7 checks) were not run.\n\n## Command table (run on the finished code, this branch)\n\n| # | Command | Result | Seconds | Reading |\n| --- | --- | --- | --- | --- |\n| 1 | `pnpm perf:seed --resplit` | exit 0 | 3 | \"records default legacy, tenant.records_v2 ... emptied, progress of 0250_records_split cleared\" |\n| 2 | `K4_STEP=T02BS21 KS1_STEP=T02BS21 K3_STEP=T02BS21 pnpm accept:run --only verify,test:e2e,test:legacy,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k3,rehearse:split,records:slow --strict` | exit 0, all 10 suites pass | 2567 (wall clock) | see rows below |\n| 2a | verify | pass | 535 | |\n| 2b | test:e2e | pass | 1073 | 133 passed, 0 failed, 0 flaky, 0 skipped |\n| 2c | test:legacy | pass | 91.2 | |\n| 2d | check:selftest | pass | 11.7 | |\n| 2e | kpi:k1 | pass | 33.1 | K1 leaks 0 |\n| 2f | kpi:k2 | pass | 8.8 | K2 100 % |\n| 2g | kpi:k3 | pass | 453.7 | K3 list p95 45.6 ms, grouped total 580.6 ms |\n| 2h | frozen:reviewed | pass | 0.1 | |\n| 2i | rehearse:s",
     "log": null,
-    "at": "2026-12-09T23:55:37Z"
+    "at": "2026-12-10T04:06:32Z"
   }
 }
