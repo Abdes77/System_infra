@@ -9,10 +9,19 @@
 // `../isolation/workflows.test.ts`. `workflows.escalate` (T08ES07) escalates the approval its
 // payload names, read in the job's own tenant: A's open approval is escalated in A, while the same
 // event naming B's approval id or C's tenant id finds no approval in A and changes nothing of B or C.
+// `workflows.arm` (T08ES09) takes `config.published { version, source }` of tenant A: here A's
+// version, and the same event naming B's versions and C's tenant id. It reads no id of the event:
+// it compares A's published configuration with A's schedule rows (`tenant.workflow_schedules` of A
+// only), so B's and C's rows stay as they are. `workflows.fire` (T08ES09) fires the schedule row
+// its payload names, read in the job's own tenant: A's workflow (a button workflow, so A has no
+// row of it), B's workflow id and C's tenant id find no row in A, start nothing and change nothing
+// of B or C.
 import type { JobInputs } from './types.ts';
 
 const STEP_TOPIC = 'job.workflows.step';
 const ESCALATE_TOPIC = 'job.workflows.escalate';
+const FIRE_TOPIC = 'job.workflows.fire';
+const AT = '2030-01-01T09:00:00.000Z';
 
 export const jobs: JobInputs = {
   'workflows.step': {
@@ -44,6 +53,21 @@ export const jobs: JobInputs = {
       { topic: ESCALATE_TOPIC, payload: { approvalId: a.approvalId } },
       { topic: ESCALATE_TOPIC, payload: { approvalId: b.approvalId } },
       { topic: ESCALATE_TOPIC, payload: { approvalId: c.tenantId } },
+    ],
+  },
+  'workflows.arm': {
+    events: ({ a, b, c }) => [
+      { topic: 'config.published', payload: { version: a.version, source: 'publish' } },
+      { topic: 'config.published', payload: { version: b.version, source: 'rollback' } },
+      { topic: 'config.published', payload: { version: b.latestVersion, source: 'upgrade' } },
+      { topic: 'config.published', payload: { version: 1, source: c.tenantId } },
+    ],
+  },
+  'workflows.fire': {
+    events: ({ a, b, c }) => [
+      { topic: FIRE_TOPIC, payload: { workflowId: a.workflowId, at: AT } },
+      { topic: FIRE_TOPIC, payload: { workflowId: b.workflowId, at: AT } },
+      { topic: FIRE_TOPIC, payload: { workflowId: c.tenantId, at: AT } },
     ],
   },
 };
