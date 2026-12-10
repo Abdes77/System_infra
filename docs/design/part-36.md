@@ -38,7 +38,7 @@ server or Anthropic is made by the build: fakes and recorded fixtures only.
 | TINB | Unified inbox core: conversations and messages as records, routes from outside to the tenant, email over IMAP and SMTP, test channel, send jobs | merged only (T00, T02A, T03, T07A, T08A) | 16 | today |
 | TINB2 | Meta, WhatsApp and website chat channels | TINB | 14 | after TINB |
 | TINB3 | AI reply and human takeover | TINB | 12 | after TINB, beside TINB2 |
-| TINB4 | AI lead qualification into CRM leads | TINB3 | 9 | after TINB3 |
+| TINB4 | Lead matching across channels and AI lead qualification (section 13) | TINB3 | 11 | after TINB3 |
 
 TINB2 and TINB3 touch different folders (`inbox/channels/meta`, `whatsapp`, `widget` against
 `inbox/ai`, `inbox/handoff`) and may run at the same time. Shared files where more than one of
@@ -461,3 +461,88 @@ K6, K7 not worse; the inbox KPIs of each spec (`pnpm test packages/server/test/i
   and sizes of section 2.
 - `docs/plan/ROADMAP.md` line 643 says part 36 is built last; the owner's decision of 10 December
   2026 moves the inbox forward. The chain session updates the line.
+
+### 13. Lead-centred inbox (owner, 10 December 2026, later the same day)
+
+Source: `docs/DECISIONS.md`, line "OWNER (10 December 2026, in the chain session): the inbox page
+shows leads, not conversations". This section changes sections 3 to 11 where it says so; where it
+is silent they hold.
+
+**L1. The lead is the person; every conversation belongs to one lead.** The record type `lead`
+moves from TINB4 to TINB: TINB adds `templates/crm/objects/lead.json` (type id
+`0190f200-0000-7000-8000-000000036003`, fields `...0363NN`) with the fields the inbox needs, and
+`inbox_conversation` gets the required reference `lead` (`...036111`, indexed, `onDelete: block`).
+TINB4 adds the qualification fields to the same type. The binding (D2) includes the lead type and
+its field keys:
+
+| Key on `lead` | Type | Use |
+| --- | --- | --- |
+| `name` | text, required, label | the person's name as best known |
+| `email` | email | the first email address seen |
+| `phone` | phone | the first phone number seen (E.164) |
+| `channels` | multiChoice (`email`, `whatsapp`, `messenger`, `instagram`, `widget`, `test`) | every platform the person used (the icons) |
+| `last_message_at` | dateTime, indexed | the order of the inbox list |
+| `last_message_preview` | text | the latest message, at most 200 characters |
+| `last_channel` | choice (the kinds) | the platform of the latest message |
+| `assignee` | user, indexed | who handles the person |
+
+**L2. Identities resolve to a lead.** `tenant.inbox_identities` gains `lead_id uuid` (the lead
+record's id) and `lead_type_id uuid`, and a new table `tenant.inbox_identity_keys (tenant_id,
+kind text, value text, identity_id uuid, lead_id uuid, primary key (tenant_id, kind, value,
+identity_id))` with `kind in ('email', 'phone')` holds the normalized keys (lower-case address;
+E.164 by `libphonenumber-js`, MIT) of each identity, indexed on `(tenant_id, kind, value)`. When
+the ingest meets a new identity it looks its keys up: one lead found → that lead; none → a new
+lead record (through the system store, ids first as D3); several leads → the most recently active
+one, and a merge suggestion is recorded for TINB4 (`tenant.inbox_merge_suggestions`, TINB4). Keys
+come from what the channel itself proves: the email channel's sender address, WhatsApp's phone
+number, a widget visitor's address once given; never from free text (TINB4 adds facts found in the
+conversation, as suggestions or after the rules of L5). Resolution and lead creation run in
+`inbox/leads-resolve.ts` (TINB), so every channel adapter of TINB2 uses it unchanged.
+
+**L3. The lead's inbox state.** `tenant.inbox_lead_state (tenant_id, lead_id, type_id,
+unread_count int, last_inbound_at, last_message_at, last_read_at, last_read_by uuid, updated_at,
+primary key (tenant_id, lead_id))`, index `(tenant_id, last_message_at desc)`. The ingest raises
+`unread_count` and updates the lead record's `channels`, `last_message_at`,
+`last_message_preview`, `last_channel`; a member's send and `inbox.leads.markRead` set it to 0.
+Unread is per lead, not per member (a shared inbox; per-member unread is later work).
+
+**L4. Procedures (TINB).**
+
+| Procedure | Feature, grant | Input → output |
+| --- | --- | --- |
+| `inbox.leads.list` | `inbox.core`, none | `{ filter?: { channel?, assignee?, unreadOnly? }, cursor?, limit? (≤ 50) }` → lead rows through `ctx.store.list` on the bound lead type, sorted by `last_message_at` desc, each with `channels`, `last_message_preview`, `last_channel` (record fields the caller may read) and `unreadCount`, `lastInboundAt` from `inbox_lead_state` for the returned ids only |
+| `inbox.leads.timeline` | `inbox.core`, none | `{ leadId, cursor?, limit? (≤ 100) }` → `NOT_FOUND` unless `ctx.store.get(leadType, leadId)` answers; the lead's conversations through `ctx.store.list` (filter `lead = leadId`), their messages through `ctx.store.list` on the message type (filter `conversation in [...]`, at most 200 conversation ids, sorted by `sent_at` desc, keyset on `(sent_at, id)`), each item `{ message row, conversationId, channel, deliveryState }`; conversations the caller cannot read are left out without a sign |
+| `inbox.leads.markRead` | `inbox.core`, none | `{ leadId }` → `{}`; needs read on the lead |
+| `inbox.messages.send` | (changed) | `{ leadId, conversationId?, channel?, text, commandId }`: without `conversationId` the reply goes to the conversation of the lead's latest inbound message, or of `channel` if given; `inbox_no_channel` when the lead has none on that channel |
+
+`inbox.conversations.list` and `.get` stay (the generic record screens and the API use them).
+The messages list per conversation stays.
+
+**L5. TINB4 matches and merges.** `inbox.leads.merge({ keepId, mergeId })` moves the merged
+lead's identities, keys and conversations to the kept lead, fills its empty fields, sums the
+state, and marks the merged lead with status `merged` and a reference `merged_into` (never
+deleted, so links and history stay). Suggestions come from L2 (several leads found) and from facts
+in the conversation (an email or phone the customer wrote that is the key of another lead). A
+suggestion merges by itself only when the key was proven by a channel on both sides (L2); any
+other suggestion waits for a member (`inbox.leads.suggestions.list`, `.accept`, `.dismiss`). The
+qualification of TINB4 reads the whole lead history across conversations (L4's timeline, at most
+the last 200 messages).
+
+**L6. TINB2 and TINB3.** Every TINB2 channel calls `resolveLead` with the keys it proves (WhatsApp:
+the phone; Messenger and Instagram: none, a new lead unless the identity is known; widget: the
+email or phone the visitor gives in the widget's start form). TINB3's reply turn takes as
+context the lead (name, channels) and the last 30 messages of the lead across all its
+conversations, marked by channel, while it answers in the conversation of the inbound message
+and only through its channel.
+
+**L7. What changes elsewhere in this design.** Section 4.2: `lead.json` is TINB's. Section 4.3:
+TINB4's `tenant.inbox_lead_links` is replaced by `tenant.inbox_lead_assessments (tenant_id,
+lead_id, type_id, assessed_seq, assessment_hash, written_values jsonb, updated_at, primary key
+(tenant_id, lead_id))` and `tenant.inbox_merge_suggestions (tenant_id, id, lead_id, other_lead_id,
+reason text, key_kind text, state text, created_at, decided_by, decided_at)`. Section 5: the
+procedures above. Section 6 adds: a timeline never returns a message of a conversation the caller
+cannot read, nor of another lead; a merge needs the update right on both leads; resolution never
+attaches an identity to a lead of another tenant. Section 9 (screens): the inbox page lists leads
+with platform icons; opening one shows its cross-channel timeline (rows in each spec).
+Tables of TINB: `3606_inbox_leads.sql` (the two columns on identities, `inbox_identity_keys`,
+`inbox_lead_state`).

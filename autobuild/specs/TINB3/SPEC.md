@@ -98,6 +98,15 @@ does not answer. A *draft* is an AI reply waiting for a member's approval.
   cannot take it over or approve its draft. `packages/server/test/inbox/ai/injection.test.ts`
   replays the source's adversarial conversations (`ai/src/testing/conversations.ts`) through the
   scripted model.
+- **QINB.53 Replies in the lead's context** (owner, 10 December 2026; design section 13 L6). The
+  turn's context is the lead (name, channels used) and the last 30 messages of the lead across
+  all its conversations, each marked with its platform and time, read through the system store
+  (TINB's `inbox.leads.timeline` logic without a member's policy); the reply is written only in the
+  conversation of the inbound message and sent only through its channel. A member's takeover
+  (QINB.47) holds for the lead: a member who answers the lead on any platform pauses the AI on
+  every conversation of that lead (`ai_paused_until` set on each open thread of the lead in the
+  same change). Tests in `reply.test.ts` (a question asked on WhatsApp answered with a fact the
+  customer gave by email) and `takeover.test.ts`. Steps TINB3S03, TINB3S06, TINB3S07.
 - **QINB.52 No screen, no browser test; ported, recorded.** As TINB's QINB.18 and QINB.19.
 
 ## KPIs of this track

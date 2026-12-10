@@ -17,19 +17,28 @@ All priority 2, state `prepared`, branches `claude/final-build-<id in lower case
 | TINB | Unified inbox core: conversations and messages as records, routes to the tenant, email over IMAP and SMTP, test channel, send jobs | 36 | T00, T02A, T03, T07A, T08A (all merged) | 16 | `autobuild/specs/TINB/SPEC.md` |
 | TINB2 | Meta, WhatsApp and website chat channels | 36 | TINB | 14 | `autobuild/specs/TINB2/SPEC.md` |
 | TINB3 | AI reply and human takeover | 36 | TINB | 12 | `autobuild/specs/TINB3/SPEC.md` |
-| TINB4 | AI lead qualification into CRM leads | 36 | TINB3 | 9 | `autobuild/specs/TINB4/SPEC.md` |
+| TINB4 | Lead matching across channels and AI lead qualification | 36 | TINB3 | 11 | `autobuild/specs/TINB4/SPEC.md` |
 
 Needs, exactly: TINB needs only merged tracks (`T00` checks; `T02A` jobs; `T03` `commandId`,
 history, cascade; `T07A` notify; `T08A` egress and the secret box). It starts today. TINB2 and
 TINB3 need TINB only and may run side by side (different folders). TINB4 needs TINB3 (the model
 seam `inbox/ai/model.ts` and the ported lead-field extraction use it) and, through it, TINB.
 
+Lead-centred (owner, 10 December 2026, later the same day; design section 13): the inbox lists
+leads, not conversations. TINB holds the `lead` record type, `resolveLead` (identities joined by
+channel-proven email and phone keys), the lead state (unread, channels, latest message) and the
+procedures `inbox.leads.list`, `.timeline`, `.markRead` (QINB.90 to QINB.96, added to its running
+steps without renumbering). TINB2 resolves each new channel's identities to the lead (QINB.35);
+TINB3 answers with the lead's cross-channel context and pauses the AI for the whole lead on a
+member's reply (QINB.53); TINB4 matches and merges leads and qualifies on the whole lead history
+(QINB.60 to QINB.71). New dependency: `libphonenumber-js` (MIT) for E.164 keys (TINB).
+
 Unmerged tracks that are not needs but touch the same ground: T13C (AI adapter on
 `@anthropic-ai/sdk`, prepared): TINB3 uses `askModel` as it is on `main` and works with or
 without T13C (design D12). T10D (CRM depth, prepared) edits `templates/crm/objects/roles.json`
 too. T02B (records table split, running) changes the record store's storage, not its API.
 
-Steps total: 51 (TINB 16, TINB2 14, TINB3 12, TINB4 9). Migration numbers: tenant and platform
+Steps total: 53 (TINB 16, TINB2 14, TINB3 12, TINB4 11). Migration numbers: tenant and platform
 `3600`–`3609` TINB, `3610`–`3619` TINB2, `3620`–`3629` TINB3, `3630`–`3639` TINB4. Requirement
 ids `QINB.1`–`QINB.19` (TINB), `QINB.20`–`QINB.39` (TINB2), `QINB.40`–`QINB.59` (TINB3),
 `QINB.60`–`QINB.79` (TINB4).
@@ -128,6 +137,7 @@ Read from the npm registry on 10 December 2026 (`npm view <pkg> license`).
 | `nodemailer` | MIT-0 | SMTP client, runtime, only in `adapters/mail-socket.ts` | TINB |
 | `postal-mime` | MIT-0 | MIME parsing, runtime | TINB |
 | `htmlparser2` | MIT | HTML to text, runtime | TINB |
+| `libphonenumber-js` | MIT | phone keys in E.164, runtime | TINB |
 | `imapkit` | MIT | fake IMAP server, development only | TINB |
 | `smtp-server` | MIT-0 | fake SMTP server, development only | TINB |
 | `@anthropic-ai/sdk` | Apache-2.0 (the registry's field today; T13C's spec says MIT) | not added by these tracks: TINB3 uses the platform's `askModel`; T13C adds it | — |
@@ -150,8 +160,8 @@ For `autobuild/UI_DEFERRED.md` (each track's documents step adds its rows).
 | --- | --- | --- | --- |
 | TINB | TINBS11 | Inbox settings: bound or not, issues by key, "Bind" | `inbox.settings.get`, `inbox.settings.bind` |
 | TINB | TINBS11 | Channels page: list, add, edit, pause, remove a mailbox or test channel (secrets write-only), "Test connection" | `inbox.channels.list`, `.create`, `.update`, `.remove`, `.test` |
-| TINB | TINBS11 | Conversation list: filters (status, channel, assignee), newest first, paging | `inbox.conversations.list` |
-| TINB | TINBS11 | Conversation view: messages with direction, author, delivery state; reply box; status and assignee; retry a failed message | `inbox.conversations.get`, `.setStatus`, `.assign`, `inbox.messages.list`, `.send`, `.retry` |
+| TINB | TINBS11 | Inbox page: leads (not conversations), newest message first, each with the icons of every platform it used, the latest message, the unread count; filters; paging | `inbox.leads.list` |
+| TINB | TINBS11 | Lead view: all the lead's conversations on all platforms as one timeline; reply on the latest or a chosen platform; mark read; conversation status and assignee; retry a failed message | `inbox.leads.timeline`, `inbox.leads.markRead`, `inbox.messages.send`, `.retry`, `inbox.conversations.setStatus`, `.assign` |
 | TINB | TINBS11 | Test channel console: write as a customer, see the answer | `inbox.test.receive`, `inbox.messages.list` |
 | TINB2 | TINB2S10 | Connect WhatsApp: phone number id, business account id, access token (write-only), webhook URL and verify token to copy; status | `inbox.channels.create` (kind `whatsapp`), `connections.*` |
 | TINB2 | TINB2S10 | Connect Messenger or Instagram: page id or Instagram account id, page token (write-only); status | `inbox.channels.create` (kinds `messenger`, `instagram`) |
@@ -160,9 +170,10 @@ For `autobuild/UI_DEFERRED.md` (each track's documents step adds its rows).
 | TINB2 | TINB2S09 | The chat widget itself on the customer's site (embed script, bubble, message list, input) | `POST/GET /api/inbox/widget/*` |
 | TINB2 | TINB2S08 | Attachments in the conversation view (images inline, files to download) | `inbox.messages.list`, `files.*` |
 | TINB3 | TINB3S08 | AI settings: on or off for the tenant, mode per channel (`off`, `draft`, `auto`), persona, hours, guardrails | `inbox.ai.settings.get`, `.set`, `inbox.channels.update` |
-| TINB3 | TINB3S08 | In the conversation view: AI state, "Take over" and "Give back", drafts to approve, edit or discard | `inbox.conversations.takeOver`, `.release`, `inbox.messages.approveDraft`, `.discardDraft` |
-| TINB4 | TINB4S06 | Lead settings: bind the lead map, criteria, service area, scoring | `inbox.settings.bindLeads`, `inbox.leads.settings.get`, `.set` |
-| TINB4 | TINB4S06 | In the conversation view: the assessment (score, qualified, reasons, missing facts), link to the lead, "Assess now" | `inbox.leads.assessment.get`, `inbox.leads.assessNow` |
+| TINB3 | TINB3S08 | In the lead view: AI state, "Take over" and "Give back", drafts to approve, edit or discard | `inbox.conversations.takeOver`, `.release`, `inbox.messages.approveDraft`, `.discardDraft` |
+| TINB4 | TINB4S08 | Lead settings: bind the assessment map, criteria, service area, scoring | `inbox.settings.bindLeads`, `inbox.leads.settings.get`, `.set` |
+| TINB4 | TINB4S08 | In the lead view: the assessment (score, qualified, reasons, missing facts), "Assess now" | `inbox.leads.assessment.get`, `inbox.leads.assessNow` |
+| TINB4 | TINB4S08 | Possible duplicates: two leads side by side with the shared key; merge or dismiss | `inbox.leads.suggestions.list`, `.accept`, `.dismiss`, `inbox.leads.merge` |
 
 ## What remains in TCH after the split
 
@@ -179,7 +190,7 @@ screens for the owner's mockups.
 ## For the chain session (`autobuild/tracks.json`, not edited here)
 
 - Add TINB (needs `T00`, `T02A`, `T03`, `T07A`, `T08A`; 16 steps), TINB2 (needs `TINB`; 14),
-  TINB3 (needs `TINB`; 12), TINB4 (needs `TINB3`; 9); part 36, priority 2, state `prepared`.
+  TINB3 (needs `TINB`; 12), TINB4 (needs `TINB3`; 11); part 36, priority 2, state `prepared`.
 - TCH: scope reduced as above; needs gain `TINB`, `TINB2`, `TINB3`, `TINB4`.
 - Shared files: `templates/crm/objects/roles.json` (TINB, TINB4, T10D); `tools/checks/egress-allow.json`
   (TINB, T13C); `packages/config/src/features.ts`, `packages/server/src/jobs/index.ts`,
@@ -188,6 +199,13 @@ screens for the owner's mockups.
   `pnpm-lock.yaml` (many tracks; a merge keeps both sides, then `pnpm install`).
 
 ## Conflicts and risks
+
+- **TINB is already running** when the lead-centred requirement arrived. QINB.90 to QINB.96 are
+  added to its existing steps (TINBS01 or the next open step for migration `3606`, TINBS02,
+  TINBS07, TINBS09, TINBS11, TINBS13, TINBS16); its planner re-plans the briefs not yet run.
+- **Wrong joins are worse than missed ones.** Two people sharing a phone or an office email
+  would become one lead. Only channel-proven keys join automatically; a merged lead is never
+  deleted (`merged_into`), and undoing a merge is later work.
 
 - **Records as messages: volume.** Every message is a record of a `json` storage type in the
   shared records table. A busy tenant writes thousands a day; K3 is measured at 2,000,000

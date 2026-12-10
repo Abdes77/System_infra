@@ -120,6 +120,18 @@ signed token.
   cannot create a channel on a connection of A; a widget token of tenant A with tenant B's key;
   a token from another origin; an expired and a revoked session; `GET` messages returns nothing
   of another conversation. Jobs in `isolation-jobs/inbox.ts`; `part-36.test.ts` extended.
+- **QINB.35 Every channel resolves to the lead** (owner, 10 December 2026; design section 13
+  L2, L6). Each adapter of this track stages its messages through TINB's `stageInbound`, and the
+  ingest resolves the identity with `resolveLead` and the keys the channel proves: WhatsApp the
+  sender's phone number (E.164); Messenger and Instagram none (a known identity keeps its lead, a
+  new one gets a new lead with the profile name when the Graph returns it); the widget the email or
+  phone the visitor gives in the session start (`POST /api/inbox/widget/session` accepts optional
+  `name`, `email`, `phone`; given values are keys only after the visitor confirms them by the
+  first message, never from later free text). A WhatsApp message from a number that is the phone
+  key of an email lead joins that lead, so its timeline holds both platforms and its `channels`
+  shows both. Tests: `packages/server/test/inbox/leads-channels.test.ts` (one person on WhatsApp,
+  email and the widget ends with one lead and three channels). Steps TINB2S04, TINB2S05,
+  TINB2S09.
 - **QINB.34 No screen, no browser test; ported, recorded.** As TINB's QINB.18 and QINB.19.
 
 ## KPIs of this track
@@ -133,6 +145,7 @@ signed token.
 | KINB4 Meta ingest | every recorded fixture of the source (WhatsApp, Messenger, Instagram) parsed to the source's expected result; 300 mixed webhooks over 3 tenants: 0 lost, 0 duplicates, 0 in a wrong tenant; answer p95 at most 150 ms | `pnpm test packages/server/test/inbox/meta/kpi.test.ts` |
 | KINB5 window | 0 free-text sends outside the window in the window test set | `pnpm test packages/server/test/inbox/send/window.test.ts` |
 | KINB6 widget | 0 accepted requests among the forged, expired, revoked and wrong-origin token cases | `pnpm test packages/server/test/inbox/widget/tokens.test.ts` |
+| KINB13 cross-channel | the leads test set: every person on several channels with a proven shared key has one lead | `pnpm test packages/server/test/inbox/leads-channels.test.ts` |
 | Browser suite | 0 new tests | `git diff --stat origin/main -- e2e` empty |
 
 ## What changes for people using the app
