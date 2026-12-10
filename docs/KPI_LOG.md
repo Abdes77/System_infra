@@ -293,3 +293,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-10 | T02BS21a-gate | K6 | navigation p95 44.1 ms; shell 271.64 kB gzip | target met; visited p95 44.1 ms, hovered p95 39.7 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-10 | T02BS21c-gate | K6 | navigation p95 50.5 ms; shell 271.64 kB gzip | target met; visited p95 50.5 ms, hovered p95 40.2 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-10 | T02BS21c-gate | K6 | navigation p95 49.1 ms; shell 271.64 kB gzip | target met; visited p95 49.1 ms, hovered p95 35.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | T02BS21c-gate | K6 | navigation p95 54.4 ms; shell 271.64 kB gzip | target met; visited p95 54.4 ms, hovered p95 53 ms; browser test e2e/perf/navigation.spec.ts |
