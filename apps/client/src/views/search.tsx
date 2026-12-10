@@ -8,7 +8,7 @@ import { Input } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { api, configQuery } from '../api';
+import { api, configQuery, queryClient } from '../api';
 
 type Config = Awaited<ReturnType<typeof api.config.resolved>>['config'];
 type Page = Config['pages'][number];
@@ -69,7 +69,9 @@ export function SearchBox() {
   const [input, setInput] = useState('');
   const [term, setTerm] = useState('');
   const [open, setOpen] = useState(false);
-  const config = useQuery(configQuery());
+  // The app's configuration, from the app's client: the box is drawn inside the runtime, whose
+  // own client does not hold it (and would read it again at every start).
+  const config = useQuery(configQuery(), queryClient);
 
   useEffect(() => {
     const timer = setTimeout(() => setTerm(input.trim()), DEBOUNCE_MS);

@@ -1,0 +1,428 @@
+// The client's start from the device copy (docs/design/part-13.md 2.10, 2.11, 4.1; Q13.9, Q13.11).
+// `startDevice` runs before the router renders. With a stored profile that `device.open` confirmed
+// it seeds the app's query client with `me`, the configuration and the branding, so the router's
+// loaders ask nothing, and keeps the boot for the shell, which hands it to `AppRuntime`. Without
+// one the app starts as today and, once `me` lists `device.copy` outside a support session, opens
+// a profile in the background and starts writing. Whatever happens, the start never waits longer
+// than `BOOT_DEADLINE_MS` and never fails because of the copy. While the app runs (design 2.9) the
+// copy follows the app's `me` (the feature gone or a support session wipes it, new versions drop
+// the old entries), a sign-out or a refused session lets the boot go, and the tenant's mode is
+// asked again when the page is shown and about every 15 minutes: `memory`, or a refusal that is
+// no time-out, network error, 5xx or `TENANT_LOCKED`, wipes every profile and stops writing.
+import { type BlockNode, type BlockRegistry, preloadBlock } from '@erp/blocks';
+import {
+  BOOT_DEADLINE_MS,
+  BOOT_OPEN_TIMEOUT_MS,
+  type Branding,
+  bootDevice,
+  bootWithoutCopy,
+  type DeviceBoot,
+  type DeviceMe,
+  keepsProfile,
+  pageIdOf,
+  wipeAllDeviceCopies,
+} from '@erp/runtime';
+import type { QueryClient, QueryKey } from '@tanstack/react-query';
+import { useSyncExternalStore } from 'react';
+import { api, brandingQuery, configQuery, meQuery, onAppEvent, queryClient } from './api';
+import { isAppHost } from './host';
+
+/** The feature without which nothing is kept on the device. */
+const DEVICE_FEATURE = 'device.copy';
+/** The limit of the background start without a profile (`device.open`, then the store). */
+const BACKGROUND_LIMIT_MS = BOOT_OPEN_TIMEOUT_MS + BOOT_DEADLINE_MS;
+/** The longest the first render of a start from the copy waits for its page's block code. */
+export const START_BLOCKS_WAIT_MS = 300;
+/** About how often the tenant's mode is asked again while the app is open. */
+export const MODE_RECHECK_MS = 15 * 60_000;
+
+const ME_KEY: QueryKey = meQuery().queryKey;
+const CONFIG_KEY: QueryKey = configQuery().queryKey;
+const BRANDING_KEY: QueryKey = brandingQuery().queryKey;
+
+type Me = Awaited<ReturnType<typeof api.me.get>>;
+type ResolvedAnswer = Awaited<ReturnType<typeof api.config.resolved>>;
+
+/** The boot the shell hands to `AppRuntime`; null for today's way of working. */
+let current: DeviceBoot | null = null;
+const listeners = new Set<() => void>();
+/** The keys seeded from the copy, read again once after the first render. */
+let seeded: QueryKey[] = [];
+let refreshed = false;
+/** The app's client the copy follows; null on `app.<domain>` and before `startDevice`. */
+let appClient: QueryClient | null = null;
+/** Stops what writes the app's client into the current boot's profile. */
+let stopApp: (() => void) | null = null;
+/** Stops the wait for a `me` that lets the background start run. */
+let stopBackground: (() => void) | null = null;
+/** True once the tenant's mode is watched (page shown, the 15-minute timer). */
+let watching = false;
+let rechecking = false;
+/**
+ * Counts the stops (`memory`, a refusal, "keep nothing" saved): a background open begun before
+ * one is not used.
+ */
+let stopped = 0;
+
+function setBoot(boot: DeviceBoot): void {
+  current = boot;
+  for (const listener of listeners) listener();
+  watchMode();
+}
+
+/**
+ * Lets the current boot go: nothing more is written, its profile is wiped and the shell hands
+ * the runtime no boot any more. With `again`, the background start waits for the next `me` that
+ * allows a copy (another sign-in, the feature back).
+ */
+async function releaseBoot(again: boolean): Promise<void> {
+  const boot = current;
+  current = null;
+  stopApp?.();
+  stopApp = null;
+  for (const listener of listeners) listener();
+  if (again && appClient) followWithoutCopy(appClient, false);
+  if (boot) await boot.wipe().catch(() => undefined);
+}
+
+/** `memory`, or a refusal, while the app is open: every profile goes and nothing is written. */
+async function stopCopy(): Promise<void> {
+  stopped += 1;
+  stopBackground?.();
+  stopBackground = null;
+  await releaseBoot(false);
+  await wipeAllDeviceCopies().catch(() => undefined);
+}
+
+// Signed out, or a session the server refused: the boot belongs to that session (api.ts wipes
+// every profile of the address).
+onAppEvent('signed-out', () => void releaseBoot(true));
+onAppEvent('unauthenticated', () => void releaseBoot(true));
+
+/**
+ * The settings page saved "keep nothing" (design 2.8): this browser stops writing and every
+ * profile of the address is wiped at once, without waiting for a reload or the next check.
+ */
+export async function stopDeviceCopy(): Promise<void> {
+  await stopCopy();
+}
+
+/**
+ * The settings page saved "keep a copy": when no profile is open in this page, the background
+ * start opens one at once (as it does for any `me` that allows a copy) instead of at the next start.
+ */
+export function resumeDeviceCopy(): void {
+  if (appClient && !current) followWithoutCopy(appClient);
+}
+
+const TIMED_OUT = Symbol('timed out');
+
+/**
+ * Asks `device.open` again, with no index, for the tenant's mode only (the answer is always
+ * `fresh`; its key is not used): `memory`, or a refusal that is not a time-out, a network error,
+ * a 5xx or `TENANT_LOCKED`, wipes every profile and stops writing. Only while a boot is current.
+ */
+export async function recheckDeviceMode(): Promise<void> {
+  const boot = current;
+  if (!boot || rechecking) return;
+  rechecking = true;
+  try {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const limit = new Promise<typeof TIMED_OUT>((resolve) => {
+      timer = setTimeout(() => resolve(TIMED_OUT), BOOT_OPEN_TIMEOUT_MS);
+    });
+    const outcome = await Promise.race([
+      api.device.open({ storeId: boot.answer.storeId, index: null }).then(
+        (answer) => ({ answer }),
+        (error: unknown) => ({ error }),
+      ),
+      limit,
+    ]).finally(() => clearTimeout(timer));
+    if (outcome === TIMED_OUT || current !== boot) return;
+    if ('error' in outcome) {
+      if (keepsProfile(outcome.error)) return;
+    } else if (outcome.answer?.mode !== 'memory') {
+      return;
+    }
+    await stopCopy();
+  } finally {
+    rechecking = false;
+  }
+}
+
+/** Asks for the tenant's mode whenever the page is shown again, and every `MODE_RECHECK_MS`. */
+function watchMode(): void {
+  if (watching || typeof document === 'undefined') return;
+  watching = true;
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') void recheckDeviceMode();
+  });
+  setInterval(() => void recheckDeviceMode(), MODE_RECHECK_MS);
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/** The boot of this start (or of the background start), when there is one. */
+export function currentDeviceBoot(): DeviceBoot | null {
+  return current;
+}
+
+/** Who a `me` names: its tenant and its user. */
+type Owner = { tenant: { id: string }; user: { id: string } };
+
+/**
+ * The boot, only while `me` is its tenant and user: the boot lives as long as the page, and a
+ * shell drawn later for another sign-in must not be handed (and hydrated from) another user's copy.
+ */
+export function deviceBootFor(me: Owner | null | undefined): DeviceBoot | null {
+  const boot = current;
+  if (!boot || !me) return null;
+  if (me.tenant.id !== boot.me.tenant.id || me.user.id !== boot.me.user.id) return null;
+  return boot;
+}
+
+/**
+ * The boot for a component, while `me` is its tenant and user; it appears when the background
+ * start opened a profile.
+ */
+export function useDeviceBoot(me: Owner | null | undefined): DeviceBoot | null {
+  useSyncExternalStore(subscribe, currentDeviceBoot, currentDeviceBoot);
+  return deviceBootFor(me);
+}
+
+const sameKey = (a: QueryKey, b: QueryKey) => JSON.stringify(a) === JSON.stringify(b);
+
+/** `work`, or `fallback` when it fails or is still running after `ms`. */
+function within<T>(work: Promise<T>, ms: number, fallback: T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<T>((resolve) => {
+    timer = setTimeout(() => resolve(fallback), ms);
+  });
+  return Promise.race([work.catch(() => fallback), limit]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * Starts from the device copy before the first render. Never throws, and never waits longer than
+ * `BOOT_DEADLINE_MS`; on `app.<domain>` it does nothing.
+ */
+export async function startDevice(client: QueryClient = queryClient): Promise<void> {
+  let decided = false;
+  const work = (async () => {
+    if (isAppHost()) {
+      decided = true;
+      return;
+    }
+    appClient = client;
+    const boot = await bootDevice({ open: (input) => api.device.open(input) });
+    // Past the deadline today's start has begun: a late boot is not used.
+    if (decided) return;
+    decided = true;
+    if (boot) seed(client, boot);
+    else followWithoutCopy(client);
+  })();
+  await within(work, BOOT_DEADLINE_MS, undefined);
+  if (decided) return;
+  decided = true;
+  try {
+    followWithoutCopy(client);
+  } catch {
+    // The copy is an optimisation: the app starts as today.
+  }
+}
+
+/** Every node of a block tree, parents first. */
+function nodesOf(node: BlockNode, into: BlockNode[] = []): BlockNode[] {
+  into.push(node);
+  for (const child of node.children ?? []) nodesOf(child, into);
+  for (const nodes of Object.values(node.slots ?? {})) for (const n of nodes) nodesOf(n, into);
+  return into;
+}
+
+/**
+ * Loads the code of the blocks of the page at the address, by the configuration the start from
+ * the copy confirmed, before the first render (KI1, T13AS10). A block whose code is there draws
+ * its stored rows in the first render; one that is not shows a loading placeholder, and React then
+ * holds the rows back until 300 ms after it appeared. So the first render waits for the code, but
+ * never longer than `START_BLOCKS_WAIT_MS`, past which the placeholder costs no more than waiting.
+ * Only code is loaded; nothing is read or asked for. Resolves at once without a boot, without a
+ * stored configuration, or for an address that is no page; never rejects.
+ */
+export async function preloadStartScreen(
+  registry: BlockRegistry,
+  pathname = location.pathname,
+): Promise<void> {
+  const boot = current;
+  if (!boot || boot.config === null) return;
+  const loads: Promise<unknown>[] = [];
+  try {
+    const pageId = pageIdOf(pathname);
+    const page = (boot.config as ResolvedAnswer).config?.pages?.find((p) => p.id === pageId);
+    if (!page) return;
+    for (const node of nodesOf(page.root)) {
+      const def = registry.get(node.type);
+      if (!def || !boot.me.features.includes(def.feature)) continue;
+      // `preloadBlock` keeps the loaded component for the render; the same import tells when.
+      preloadBlock(def);
+      loads.push(Promise.resolve(def.component()).catch(() => undefined));
+    }
+  } catch {
+    // The copy is an optimisation: the page loads its blocks as it renders.
+    return;
+  }
+  if (loads.length === 0) return;
+  // A task later, so that `preloadBlock` has noted each loaded component.
+  const loaded = Promise.all(loads).then(() => new Promise((resolve) => setTimeout(resolve, 0)));
+  await within(loaded, START_BLOCKS_WAIT_MS, undefined);
+}
+
+/** Puts the confirmed `me`, configuration and branding into `client` and keeps the boot. */
+function seed(client: QueryClient, boot: DeviceBoot): void {
+  client.setQueryData(ME_KEY, boot.me);
+  if (boot.config !== null) {
+    client.setQueryData<ResolvedAnswer>(CONFIG_KEY, boot.config as ResolvedAnswer);
+    seeded.push(CONFIG_KEY);
+  }
+  if (boot.branding !== null) {
+    client.setQueryData<Branding>(BRANDING_KEY, boot.branding);
+    seeded.push(BRANDING_KEY);
+  }
+  follow(client, boot);
+  setBoot(boot);
+}
+
+/** True for a `me` under which a copy is kept: it lists `device.copy` outside a support session. */
+const allowsCopy = (me: Me) => me.features.includes(DEVICE_FEATURE) && me.support == null;
+
+/**
+ * Writes `client`'s `me` and configuration into the profile (the boot's store and rules), and the
+ * branding whenever `brandingQuery` succeeds; hands every new `me` of `client` to the boot: one
+ * of another user or that allows no copy lets the boot go (its profile is wiped), new versions
+ * drop the old entries.
+ */
+function follow(client: QueryClient, boot: DeviceBoot): void {
+  stopApp?.();
+  // Subscribed before the writer: a `me` under new versions is followed first, so the writer
+  // stores that very answer under them.
+  const unsubscribe = client.getQueryCache().subscribe((event) => {
+    if (event.type !== 'updated' || event.action.type !== 'success') return;
+    const data = event.query.state.data;
+    if (sameKey(event.query.queryKey, ME_KEY) && data) {
+      if (current !== boot) return;
+      const me = data as Me;
+      // Another user or tenant (another tab signed in), no copy allowed, or a profile the
+      // runtime's `me` already wiped: the boot goes; the next `me` that allows a copy opens one.
+      if (
+        me.tenant.id !== boot.me.tenant.id ||
+        me.user.id !== boot.me.user.id ||
+        !allowsCopy(me) ||
+        boot.wiped
+      ) {
+        void releaseBoot(true);
+      } else void boot.follow(me as DeviceMe);
+      return;
+    }
+    if (event.action.manual || !sameKey(event.query.queryKey, BRANDING_KEY)) return;
+    void boot.store.setBranding(data as Branding).catch(() => undefined);
+  });
+  const stopWriting = boot.persist(client);
+  stopApp = () => {
+    stopWriting();
+    unsubscribe();
+  };
+}
+
+/**
+ * Reads the seeded configuration and branding again, once, in the background: the stored values
+ * were confirmed by versions and features, but the branding has no version. Called after the
+ * shell's first render; the reads wait until the first screen from the copy is drawn (the blocks
+ * of a page load their code first), so nothing is asked before the stored rows are on screen. A
+ * locked workspace asks neither.
+ */
+export function refreshAfterStart(client: QueryClient = queryClient): void {
+  if (refreshed || seeded.length === 0) return;
+  refreshed = true;
+  const keys = seeded;
+  seeded = [];
+  if (client.getQueryData<Me>(ME_KEY)?.locked === true) return;
+  const read = () => {
+    for (const key of keys) {
+      if (sameKey(key, CONFIG_KEY)) void client.prefetchQuery({ ...configQuery(), staleTime: 0 });
+      if (sameKey(key, BRANDING_KEY)) {
+        void client.prefetchQuery({ ...brandingQuery(), staleTime: 0 });
+      }
+    }
+  };
+  const boot = current;
+  if (!boot) {
+    read();
+    return;
+  }
+  void within(boot.drawn(), BOOT_DEADLINE_MS, undefined).then(read);
+}
+
+/**
+ * Today's start: once a successful `me` lists `device.copy` and is no support session,
+ * `device.open` is asked once, with no index, in the background; its profile is then written.
+ * With `held` false only a `me` that arrives from now on counts (after a boot was let go).
+ */
+function followWithoutCopy(client: QueryClient, held = true): void {
+  stopBackground?.();
+  let started = false;
+  const consider = (me: Me | undefined) => {
+    if (started || !me || !allowsCopy(me)) return;
+    started = true;
+    stop();
+    void openInBackground(client).catch(() => undefined);
+  };
+  const unsubscribe = client.getQueryCache().subscribe((event) => {
+    if (event.type !== 'updated' || event.action.type !== 'success') return;
+    if (!sameKey(event.query.queryKey, ME_KEY)) return;
+    consider(event.query.state.data as Me | undefined);
+  });
+  const stop = () => {
+    unsubscribe();
+    if (stopBackground === stop) stopBackground = null;
+  };
+  stopBackground = stop;
+  if (!held) return;
+  const state = client.getQueryState<Me>(ME_KEY);
+  if (state?.status === 'success') consider(state.data);
+}
+
+async function openInBackground(client: QueryClient): Promise<void> {
+  const generation = stopped;
+  const boot = await within(
+    (async () => bootWithoutCopy(await api.device.open({ storeId: null, index: null })))(),
+    BACKGROUND_LIMIT_MS,
+    null,
+  );
+  if (!boot) return;
+  // The copy was stopped while `device.open` was on its way: nothing is written for this page.
+  if (stopped !== generation) {
+    await boot.wipe().catch(() => undefined);
+    return;
+  }
+  // The user may have signed out or changed meanwhile: the profile is only for this `me`, and
+  // none is left behind for a session that is gone.
+  const me = client.getQueryData<Me>(ME_KEY);
+  if (!me || me.tenant.id !== boot.me.tenant.id || me.user.id !== boot.me.user.id) {
+    await boot.wipe().catch(() => undefined);
+    return;
+  }
+  if (!allowsCopy(me)) {
+    await boot.wipe().catch(() => undefined);
+    followWithoutCopy(client, false);
+    return;
+  }
+  follow(client, boot);
+  const branding = client.getQueryState<Branding>(BRANDING_KEY);
+  if (branding?.status === 'success' && branding.data) {
+    void boot.store.setBranding(branding.data).catch(() => undefined);
+  }
+  setBoot(boot);
+}

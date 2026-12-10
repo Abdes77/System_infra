@@ -13,6 +13,7 @@ export const ERROR_CODES = [
   'VALIDATION',
   'CONFLICT',
   'TENANT_LOCKED',
+  'TENANT_READ_ONLY',
   'REFRESH_REQUIRED',
   'SEAT_LIMIT',
   'QUERY_LIMIT',
@@ -23,11 +24,14 @@ export type ErrorCode = (typeof ERROR_CODES)[number];
 export const validationDataSchema = z.object({ issues: z.array(issueSchema) });
 /**
  * `CONFLICT`: a write based on an outdated state. A record write carries `current`, the stored row
- * as the caller may see it (records.md §6.11); a configuration write carries the `reason` of its
- * `ConfigConflictError` (`draft_rev`, `stale_base`, `no_draft`, `not_provisioned`).
+ * as the caller may see it (records.md §6.11), and after a refused merge `fields`, the sorted ids
+ * of the fields the caller sent that someone else changed meanwhile (records.md §6.9,
+ * permissions.md §4.4); a configuration write carries the `reason` of its `ConfigConflictError`
+ * (`draft_rev`, `stale_base`, `no_draft`, `not_provisioned`).
  */
 export const conflictDataSchema = z.object({
   current: recordRowSchema.optional(),
+  fields: z.array(z.string()).optional(),
   reason: z.string().optional(),
 });
 /** `REFRESH_REQUIRED`: the oldest client build the server still accepts. */
@@ -53,6 +57,8 @@ export const ERRORS = {
   VALIDATION: { status: 422, message: 'Invalid input', data: validationDataSchema },
   CONFLICT: { status: 409, message: 'Changed by someone else', data: conflictDataSchema },
   TENANT_LOCKED: { status: 402, message: 'The workspace is locked' },
+  /** The workspace is read-only until its overdue payment is made: only reads answer. */
+  TENANT_READ_ONLY: { status: 402, message: 'The workspace is read-only' },
   REFRESH_REQUIRED: { status: 409, message: 'Reload required', data: refreshRequiredDataSchema },
   SEAT_LIMIT: { status: 402, message: 'No seat left', data: seatLimitDataSchema },
   QUERY_LIMIT: { status: 422, message: 'The query needs an index', data: queryLimitDataSchema },

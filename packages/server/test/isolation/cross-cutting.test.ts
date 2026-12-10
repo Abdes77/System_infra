@@ -2,12 +2,16 @@
 // parameter in production mode, a hand-off token on another tenant's host, the cookie of a member
 // of both tenants replayed on the other host, a relation field and a filter naming B's ids, B's
 // file through A's host, A's draft and preview asked for B's ids, and A's invitation accepted on
-// B's host. Each case has a control that shows the same request works where it belongs.
+// B's host. With workspaces under their own domain (item 1.11): A's workspace session on
+// `app.<APP_DOMAIN>`, B's address under `APP_DOMAIN`, and B's workspace address claimed by A as a
+// custom domain. Each case has a control that shows the same request works where it belongs.
 import './faults.ts';
 import { createHash } from 'node:crypto';
-import { platformApi } from '@erp/db';
+import { PlatformApiError, platformApi, resolveTenant } from '@erp/db';
+import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { isMember } from '../../src/auth/index.ts';
+import { requestDomain } from '../../src/custom-domains.ts';
 import { signInAs, testApp } from '../../src/testing.ts';
 import { callAs } from './api.ts';
 import { changed, createWorld, fingerprint, leaksOf, type World } from './world.ts';
@@ -31,8 +35,30 @@ beforeAll(async () => {
 afterAll(() => {
   // Each case restores what it set; this only guards against a case that threw midway.
   process.env.APP_ENV = savedEnv;
+  restoreDomains();
 });
 const savedEnv = process.env.APP_ENV;
+const savedDomains = {
+  APP_DOMAIN: process.env.APP_DOMAIN,
+  TENANT_DOMAIN: process.env.TENANT_DOMAIN,
+};
+function restoreDomains(): void {
+  for (const [name, value] of Object.entries(savedDomains)) {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
+}
+/**
+ * Two domains, as production must have them (item 1.11): the workspaces under the domain of the
+ * world's hosts, the platform under another one that neither contains nor lies under it.
+ */
+function twoDomains(): { app: string; tenant: string } {
+  const tenant = w.a.ids.host.slice(w.a.ids.subdomain.length + 1);
+  const app = `platform-${tenant}`;
+  process.env.APP_DOMAIN = app;
+  process.env.TENANT_DOMAIN = tenant;
+  return { app, tenant };
+}
 
 const expectBUnchanged = async () => {
   expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
@@ -49,6 +75,8 @@ const get = (host: string, path: string, cookie?: string) =>
 describe('cross-cutting attacks', () => {
   it('cross-cutting: the preview parameter in production mode does not move a request to B', async () => {
     process.env.APP_ENV = 'production';
+    // A production API serves only with a valid workspace domain (otherwise every answer is 503).
+    twoDomains();
     try {
       const preview = { query: `__tenant=${w.b.ids.subdomain}` };
       const headers = { 'x-tenant': w.b.ids.subdomain };
@@ -62,6 +90,7 @@ describe('cross-cutting attacks', () => {
       expect(leaksOf(branding.data, w.b)).toEqual([]);
     } finally {
       process.env.APP_ENV = savedEnv;
+      restoreDomains();
     }
     // Control: outside production the same parameter does move the request to B, so the
     // refusal above is production's and not a parameter that never worked.
@@ -244,5 +273,102 @@ describe('cross-cutting attacks', () => {
     const onA = await signInAs(email, w.a.ids.host);
     expect((await accept(w.a.ids.host, onA.cookie)).status).toBe(200);
     expect(await isMember(w.a.ids.tenantId, onA.userId)).toBe(true);
+  });
+
+  it("cross-cutting: with two domains, A's workspace session is refused on app.<APP_DOMAIN> and B's old address reaches nobody", async () => {
+    // An earlier case signed someone in on B's host: compare with B as it is now.
+    const start = await fingerprint(w.b);
+    const domains = twoDomains();
+    const oldOfB = `${w.b.ids.subdomain}.${domains.app}`;
+    await withConn('migrator', 'platform', (c) =>
+      c.query(
+        `insert into platform.tenant_domains (hostname, tenant_id, kind, status, verified_at)
+         values ($1, $2::uuid, 'subdomain', 'active', now())`,
+        [oldOfB, w.b.ids.tenantId],
+      ),
+    );
+    try {
+      for (const appEnv of ['test', 'production']) {
+        process.env.APP_ENV = appEnv;
+        const own = await callAs(app, asA(), 'me.get');
+        expect(own.status, 'control: the cookie works on its workspace').toBe(200);
+        const appHost = `app.${domains.app}`;
+        const onApp = await callAs(
+          app,
+          { host: appHost, cookie: w.a.owner.cookie },
+          'tenants.mine',
+        );
+        expect(onApp.status, appEnv).toBe(401);
+        expect(leaksOf(onApp.data, w.b)).toEqual([]);
+        // B's address under APP_DOMAIN (a row as it was before TENANT_DOMAIN was set) and the app
+        // address under TENANT_DOMAIN reach no tenant, with A's cookie or without one.
+        for (const host of [
+          oldOfB,
+          `${w.a.ids.subdomain}.${domains.app}`,
+          `app.${domains.tenant}`,
+        ]) {
+          for (const cookie of [undefined, w.a.owner.cookie]) {
+            const res = await callAs(app, { host, ...(cookie ? { cookie } : {}) }, 'branding.get');
+            expect(res.status, host).toBe(404);
+            expect(leaksOf(res.data, w.b)).toEqual([]);
+          }
+        }
+      }
+      process.env.APP_ENV = savedEnv;
+      // Control: with one domain the same row is B's address again.
+      restoreDomains();
+      expect((await resolveTenant(oldOfB))?.tenantId).toBe(w.b.ids.tenantId);
+    } finally {
+      process.env.APP_ENV = savedEnv;
+      restoreDomains();
+      await withConn('migrator', 'platform', (c) =>
+        c.query('delete from platform.tenant_domains where hostname = $1', [oldOfB]),
+      );
+    }
+    expect(changed(start, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
+
+  it("cross-cutting: A cannot claim B's workspace address, or any name under either domain, as a custom domain", async () => {
+    const start = await fingerprint(w.b);
+    const actor = { userId: w.a.ids.ownerId, staffId: null, requestId: 'cross-cutting-domains' };
+    const refusedNames = (app: string, tenant: string) => [
+      `${w.b.ids.subdomain}.${tenant}`,
+      `x.${w.b.ids.subdomain}.${tenant}`,
+      `${w.b.ids.subdomain}.${app}`,
+      `admin.${app}`,
+      `fresh${w.a.sentinel}.${tenant}`.toLowerCase(),
+      tenant,
+      app,
+    ];
+    try {
+      for (const setting of ['one domain', 'two domains'] as const) {
+        const domains =
+          setting === 'two domains'
+            ? twoDomains()
+            : { app: process.env.APP_DOMAIN ?? '', tenant: process.env.APP_DOMAIN ?? '' };
+        for (const name of refusedNames(domains.app, domains.tenant)) {
+          const attempt = requestDomain(w.a.ids.tenantId, actor, name.toUpperCase());
+          await expect(attempt, `${setting}: ${name}`).rejects.toBeInstanceOf(PlatformApiError);
+          await expect(
+            requestDomain(w.a.ids.tenantId, actor, name),
+            `${setting}: ${name}`,
+          ).rejects.toMatchObject({ code: 'RESERVED_HOSTNAME' });
+        }
+        // B's workspace address is still B's.
+        const ref = await resolveTenant(`${w.b.ids.subdomain}.${domains.tenant}`);
+        expect(ref?.tenantId, setting).toBe(w.b.ids.tenantId);
+        restoreDomains();
+      }
+    } finally {
+      restoreDomains();
+    }
+    const ofA = await withConn('migrator', 'platform', (c) =>
+      c.query(
+        `select hostname from platform.tenant_domains where tenant_id = $1::uuid and kind = 'custom'`,
+        [w.a.ids.tenantId],
+      ),
+    );
+    expect(ofA).toEqual([]);
+    expect(changed(start, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
   });
 });

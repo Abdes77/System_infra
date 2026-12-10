@@ -1,9 +1,10 @@
 // `me.get`: who is signed in, where, with what.
 import { platformApi } from '@erp/db';
-import { daysLeft, lockAtOf } from '../billing/index.ts';
+import { daysLeft } from '../billing/index.ts';
 import { permissionsVersion } from '../context.ts';
-import { tenantContext } from '../middleware/context.ts';
+import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
+import { inboxOf } from './notifications.ts';
 
 /** Tenants whose first opening this process has already recorded (`funnel_track` records it once). */
 const opened = new Set<string>();
@@ -21,34 +22,49 @@ async function trackFirstOpen(tenantId: string): Promise<void> {
 
 const iso = (d: Date): string => d.toISOString();
 
+/**
+ * What `me.get` answers for the member of a request: who is signed in, where, with what. Shared
+ * by `me.get` and `device.open`, so the `me` a warm start seeds equals `me.get`'s. It records
+ * nothing (it reads the unread count of the inbox for a tenant with `notifications.inbox`).
+ */
+export async function buildMe(ctx: TenantContext) {
+  const { tenant, user, session, runtime, features, config, configVersion, grants, db } = ctx;
+  const { stage, restrictedAt, shutAt } = runtime.billing;
+  // The alert counts down to the day changes stop (the read-only stage); `locked` is the shut.
+  let billingAlert: { pastDueSince: string; lockAt: string | null; daysLeft: number } | null = null;
+  if (runtime.pastDueSince && restrictedAt && runtime.billingUserId === user.id) {
+    billingAlert = {
+      pastDueSince: iso(runtime.pastDueSince),
+      lockAt: iso(restrictedAt),
+      daysLeft: stage === 'restricted' || stage === 'shut' ? 0 : daysLeft(restrictedAt),
+    };
+  }
+  return {
+    user: { id: user.id, email: user.email, name: user.name },
+    tenant: { id: tenant.id, name: tenant.name, subdomain: tenant.subdomain },
+    roles: config.roles.filter((r) => config.heldRoleIds.includes(r.id)),
+    // The published grants, also under the preview header (design part 4, 2.8).
+    grants: { ...grants },
+    features: [...features],
+    permissionsVersion: permissionsVersion(config.heldRoleIds, configVersion),
+    configVersion,
+    billingAlert,
+    locked: stage === 'shut',
+    stage,
+    readOnlyAt: restrictedAt ? iso(restrictedAt) : null,
+    shutAt: shutAt ? iso(shutAt) : null,
+    support: session.supportStaffId
+      ? { staffId: session.supportStaffId, expiresAt: iso(session.expiresAt) }
+      : null,
+    // Only with the feature: tenants without it answer as before (2.9).
+    ...(features.includes('notifications.inbox') ? { inbox: await inboxOf(db, user.id) } : {}),
+  };
+}
+
 export const me = {
   get: impl.me.get.handler(async ({ context }) => {
-    const { tenant, user, session, runtime, features, config, configVersion } =
-      tenantContext(context);
-    await trackFirstOpen(tenant.id);
-    let billingAlert: { pastDueSince: string; lockAt: string | null; daysLeft: number } | null =
-      null;
-    const lockAt = lockAtOf(runtime);
-    if (runtime.pastDueSince && lockAt && runtime.billingUserId === user.id) {
-      billingAlert = {
-        pastDueSince: iso(runtime.pastDueSince),
-        lockAt: iso(lockAt),
-        daysLeft: runtime.locked ? 0 : daysLeft(lockAt),
-      };
-    }
-    return {
-      user: { id: user.id, email: user.email, name: user.name },
-      tenant: { id: tenant.id, name: tenant.name, subdomain: tenant.subdomain },
-      roles: config.roles.filter((r) => config.heldRoleIds.includes(r.id)),
-      grants: config.grants,
-      features: [...features],
-      permissionsVersion: permissionsVersion(config.heldRoleIds, configVersion),
-      configVersion,
-      billingAlert,
-      locked: runtime.locked,
-      support: session.supportStaffId
-        ? { staffId: session.supportStaffId, expiresAt: iso(session.expiresAt) }
-        : null,
-    };
+    const ctx = tenantContext(context);
+    await trackFirstOpen(ctx.tenant.id);
+    return buildMe(ctx);
   }),
 };

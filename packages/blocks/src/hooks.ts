@@ -23,6 +23,10 @@ export interface BlockDataError {
   message: string;
   /** On `CONFLICT`: the record as it is now on the server. */
   current?: RecordRow;
+  /** On `CONFLICT` after a refused merge: the ids of the fields that clash. */
+  fields?: string[];
+  /** On `CONFLICT`: why it was refused, when the server says (for example `referenced`). */
+  reason?: string;
 }
 
 export interface RecordsState {
@@ -141,6 +145,25 @@ export interface AskRunner {
   ask(messages: readonly AskMessage[]): Promise<AskAnswer>;
 }
 
+/** One member of the tenant as every member sees them: no email, no role. */
+export interface Person {
+  id: string;
+  /** `''` for a member without a name. */
+  name: string;
+}
+/** The members whose name matches a search (`people.list`). */
+export interface PeopleState {
+  status: LoadStatus;
+  people: Person[];
+}
+/** The tenant's people lookup; absent when the runtime's client cannot call `people.list`. */
+export interface PeopleLookup {
+  /** At most 10 members a word of whose name starts with `query`; nothing for an empty query. */
+  usePeople(query: string): PeopleState;
+  /** The names of these user ids, by id; ids of people who are not members are left out. */
+  useNames(ids: readonly string[]): Record<string, string>;
+}
+
 /** The open page as a block sees it. */
 export interface PageScope {
   pageId: string;
@@ -168,6 +191,8 @@ export interface BlockRuntime {
   csv?: CsvTransfer;
   /** The chat's question runner; absent when the tenant does not have the feature `ai.chat`. */
   useAsk?(): AskRunner;
+  /** Members by name (mentions, the `user` field, pickers). */
+  people?: PeopleLookup;
 }
 
 export const BlockRuntimeContext = createContext<BlockRuntime | null>(null);
@@ -212,6 +237,26 @@ export function useCsv(): CsvTransfer | null {
 export function useAsk(): AskRunner | null {
   const runtime = useBlockRuntime('useAsk');
   return runtime.useAsk ? runtime.useAsk() : null;
+}
+const NO_PEOPLE: PeopleState = Object.freeze({
+  status: 'success',
+  people: [],
+}) as PeopleState;
+const NO_NAMES: Record<string, string> = Object.freeze({}) as Record<string, string>;
+
+/** Members whose name matches `query`; empty when the runtime has no people lookup. */
+export function usePeople(query: string): PeopleState {
+  const runtime = useBlockRuntime('usePeople');
+  return runtime.people ? runtime.people.usePeople(query) : NO_PEOPLE;
+}
+/** The names of members by user id; empty when the runtime has no people lookup. */
+export function usePeopleNames(ids: readonly string[]): Record<string, string> {
+  const runtime = useBlockRuntime('usePeopleNames');
+  return runtime.people ? runtime.people.useNames(ids) : NO_NAMES;
+}
+/** Whether the runtime can look people up (the picker of the `user` field needs it). */
+export function hasPeople(): boolean {
+  return useBlockRuntime('hasPeople').people !== undefined;
 }
 /** Page parameters, variables, user and the visible record types. */
 export function usePageScope(): PageScope {

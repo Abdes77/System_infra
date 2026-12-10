@@ -81,6 +81,25 @@ interface ProviderConfig {
   project: string;
   team: string | undefined;
   cnameTarget: string;
+  /** `HOSTING_CNAME_TARGET` is set: tenants are shown it, never the provider's recommendation. */
+  pinnedTarget: boolean;
+}
+
+/** The reason `/api/health` gives while the hosting settings are unfit (`hostingSettingsProblem`). */
+export const HOSTING_CNAME_MISSING = 'hosting-cname-missing';
+
+/**
+ * Why the hosting settings are unfit for production, or null: with `HOSTING_API_TOKEN` set and
+ * `APP_ENV` `production` (case and spaces do not count), `HOSTING_CNAME_TARGET` must be set.
+ * Outside production the default `cname.vercel-dns.com` stands in.
+ */
+export function hostingSettingsProblem(): string | null {
+  if ((process.env.APP_ENV ?? '').trim().toLowerCase() !== 'production') return null;
+  if (!process.env.HOSTING_API_TOKEN) return null;
+  if ((process.env.HOSTING_CNAME_TARGET ?? '').trim() === '') {
+    return 'HOSTING_CNAME_TARGET is not set';
+  }
+  return null;
 }
 
 function providerConfig(): ProviderConfig | null {
@@ -88,11 +107,13 @@ function providerConfig(): ProviderConfig | null {
   if (!token) return null;
   const project = process.env.HOSTING_PROJECT_ID;
   if (!project) throw new Error('hosting: HOSTING_PROJECT_ID is required with HOSTING_API_TOKEN');
+  const pinned = (process.env.HOSTING_CNAME_TARGET ?? '').trim().replace(/\.$/, '');
   return {
     token,
     project,
     team: process.env.HOSTING_TEAM_ID || undefined,
-    cnameTarget: process.env.HOSTING_CNAME_TARGET || DEFAULT_CNAME_TARGET,
+    cnameTarget: pinned || DEFAULT_CNAME_TARGET,
+    pinnedTarget: pinned !== '',
   };
 }
 
@@ -145,7 +166,10 @@ async function providerCheck(cfg: ProviderConfig, hostname: string): Promise<Dom
   if (config.status >= 400) throw new Error(`hosting: the provider answered ${config.status}`);
   const recommended = (config.json.recommendedCNAME as { value?: string }[] | undefined)?.[0]
     ?.value;
-  const target = (recommended ?? cfg.cnameTarget).replace(/\.$/, '');
+  // The configured target wins over the provider's recommendation, which is only the fallback.
+  const target = cfg.pinnedTarget
+    ? cfg.cnameTarget
+    : (recommended ?? cfg.cnameTarget).replace(/\.$/, '');
   return {
     verified: ownership && config.json.misconfigured === false,
     record: { type: 'CNAME', name: hostname, value: target },

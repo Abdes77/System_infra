@@ -1,6 +1,7 @@
-// The record store (docs/contracts/records.md §6). Read side: `list`, `get`, `getMany`, `labels`, `totals`; write side: `create`, `update`, `remove`.
+// The record store (docs/contracts/records.md §6). Read side: `list`, `get`, `getMany`, `labels`, `totals`; write side: `create`, `update`, `remove`; `history` reads what the writes recorded.
 import type { RecordStore, RecordStoreDeps } from '../contract.ts';
 import { get, getMany } from './get.ts';
+import { history } from './history.ts';
 import { labels } from './labels.ts';
 import { list } from './list.ts';
 import { totals } from './totals.ts';
@@ -24,5 +25,6 @@ export function createRecordStore(deps: RecordStoreDeps): RecordStore {
     create: (typeId, input) => create(ctx, typeId, input),
     update: (typeId, id, input) => update(ctx, typeId, id, input),
     remove: (typeId, id, input) => remove(ctx, typeId, id, input),
+    history: (typeId, id, options) => history(ctx, typeId, id, options),
   };
 }

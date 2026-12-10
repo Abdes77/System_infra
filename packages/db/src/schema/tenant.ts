@@ -15,6 +15,7 @@ import {
   numeric,
   pgSchema,
   primaryKey,
+  smallint,
   text,
   timestamp,
   uniqueIndex,
@@ -181,14 +182,169 @@ export const configState = tenantSchema.table(
     draftRev: integer('draft_rev').notNull().default(0),
     draftUpdatedBy: uuid('draft_updated_by'),
     draftUpdatedAt: at('draft_updated_at'),
+    storage: smallint('storage').notNull().default(1),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId] }),
+    check('config_state_storage_check', sql`${t.storage} in (1, 2)`),
     check(
       'config_state_draft_whole',
       sql`(${t.draft} is null) = (${t.draftPins} is null) and (${t.draft} is null) = (${t.draftBaseVersion} is null)`,
     ),
     check('config_state_rev_min', sql`${t.draftRev} >= 0`),
+  ],
+);
+
+/** The tenant's mail settings, one row, created on the first write (part-09.md §3.3). */
+export const emailSettings = tenantSchema.table(
+  'email_settings',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    replyTo: text('reply_to'),
+    alertEmail: text('alert_email'),
+    lastDailyOn: date('last_daily_on'),
+    version: integer('version').notNull().default(1),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId] }),
+    check(
+      'email_settings_reply_to_len',
+      sql`${t.replyTo} is null or char_length(${t.replyTo}) <= 254`,
+    ),
+    check(
+      'email_settings_alert_email_len',
+      sql`${t.alertEmail} is null or char_length(${t.alertEmail}) <= 254`,
+    ),
+  ],
+);
+
+/** Sender addresses on the tenant's verified domains. */
+export const emailSenders = tenantSchema.table(
+  'email_senders',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    localPart: text('local_part').notNull(),
+    domain: text('domain').notNull(),
+    displayName: text('display_name').notNull(),
+    replyTo: text('reply_to'),
+    isDefault: boolean('is_default').notNull().default(false),
+    createdAt: at('created_at').notNull().defaultNow(),
+    createdBy: uuid('created_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check(
+      'email_senders_local_part_check',
+      sql`${t.localPart} ~ '^[a-z0-9]([a-z0-9._+-]{0,62}[a-z0-9])?$'`,
+    ),
+    check('email_senders_display_name_len', sql`char_length(${t.displayName}) between 1 and 80`),
+    uniqueIndex('email_senders_address_idx').on(t.tenantId, t.localPart, t.domain),
+    uniqueIndex('email_senders_default_idx').on(t.tenantId).where(sql`${t.isDefault}`),
+  ],
+);
+
+/** One row per message the app asked the provider to send. `recipient` is personal data. */
+export const emailMessages = tenantSchema.table(
+  'email_messages',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    idempotencyKey: text('idempotency_key').notNull(),
+    kind: text('kind').notNull(),
+    audience: text('audience').notNull(),
+    refKind: text('ref_kind'),
+    refId: text('ref_id'),
+    recipient: text('recipient').notNull(),
+    recipientHash: text('recipient_hash').notNull(),
+    sender: text('sender'),
+    via: text('via'),
+    status: text('status').notNull(),
+    statusAt: at('status_at').notNull().defaultNow(),
+    providerId: text('provider_id'),
+    errorCode: text('error_code'),
+    attachments: smallint('attachments').notNull().default(0),
+    bytes: integer('bytes').notNull().default(0),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('email_messages_idempotency_key_len', sql`char_length(${t.idempotencyKey}) <= 200`),
+    check('email_messages_kind_check', sql`${t.kind} ~ '^[a-z][a-z0-9_.]{0,39}$'`),
+    check('email_messages_audience_check', sql`${t.audience} in ('member', 'external')`),
+    check('email_messages_ref_kind_len', sql`char_length(${t.refKind}) <= 40`),
+    check('email_messages_ref_id_len', sql`char_length(${t.refId}) <= 100`),
+    check('email_messages_via_check', sql`${t.via} in ('own', 'fallback')`),
+    check(
+      'email_messages_status_check',
+      sql`${t.status} in ('sent', 'delayed', 'delivered', 'bounced', 'complained', 'failed', 'held', 'suppressed', 'limited', 'paused', 'invalid')`,
+    ),
+    uniqueIndex('email_messages_key_idx').on(t.tenantId, t.idempotencyKey),
+    index('email_messages_list_idx').on(t.tenantId, t.createdAt.desc(), t.id),
+    index('email_messages_external_day_idx')
+      .on(t.tenantId, t.createdAt)
+      .where(
+        sql`${t.audience} = 'external' and ${t.status} in ('sent', 'delayed', 'delivered', 'bounced', 'complained')`,
+      ),
+    index('email_messages_recipient_idx').on(t.tenantId, t.recipientHash),
+  ],
+);
+
+/** Addresses (by hash) that no longer receive mail from the tenant. */
+export const emailSuppressions = tenantSchema.table(
+  'email_suppressions',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    addressHash: text('address_hash').notNull(),
+    reason: text('reason').notNull(),
+    messageId: uuid('message_id'),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.addressHash] }),
+    check('email_suppressions_reason_check', sql`${t.reason} in ('bounce', 'complaint', 'manual')`),
+  ],
+);
+
+/** Versions stored per object: from `fromVersion` on the document holds `entry` (null: none). */
+export const configObjectRevs = tenantSchema.table(
+  'config_object_revs',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    objectId: uuid('object_id').notNull(),
+    fromVersion: integer('from_version').notNull(),
+    format: smallint('format').notNull(),
+    entry: jsonb('entry'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.objectId, t.fromVersion] }),
+    check('config_object_revs_version_min', sql`${t.fromVersion} >= 1`),
+    check('config_object_revs_format_min', sql`${t.format} >= 1`),
+    check(
+      'config_object_revs_entry_object',
+      sql`${t.entry} is null or jsonb_typeof(${t.entry}) = 'object'`,
+    ),
+  ],
+);
+
+/** The entries in which the open draft differs from the published version. */
+export const configDraftEntries = tenantSchema.table(
+  'config_draft_entries',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    objectId: uuid('object_id').notNull(),
+    format: smallint('format').notNull(),
+    entry: jsonb('entry'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.objectId] }),
+    check('config_draft_entries_format_min', sql`${t.format} >= 1`),
+    check(
+      'config_draft_entries_entry_object',
+      sql`${t.entry} is null or jsonb_typeof(${t.entry}) = 'object'`,
+    ),
   ],
 );
 
@@ -352,4 +508,298 @@ export const jobsDone = tenantSchema.table(
     doneAt: at('done_at').notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.tenantId, t.outboxId, t.job] })],
+);
+
+// Part 03 side tables (docs/design/part-03.md 3.1; migrations 0300 to 0305).
+
+/** The history of a record: one row per create, update or delete. Append-only for the app roles. */
+export const recordVersions = tenantSchema.table(
+  'record_versions',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    typeId: uuid('type_id').notNull(),
+    recordId: uuid('record_id').notNull(),
+    version: integer('version').notNull(),
+    action: text('action').notNull(),
+    changes: jsonb('changes').notNull().default(sql`'{}'`),
+    baseVersion: integer('base_version'),
+    cause: jsonb('cause'),
+    actorUserId: uuid('actor_user_id'),
+    actorStaffId: uuid('actor_staff_id'),
+    commandId: uuid('command_id'),
+    at: at('at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.typeId, t.recordId, t.version] }),
+    check('record_versions_version_min', sql`${t.version} >= 1`),
+    check('record_versions_action_check', sql`${t.action} in ('create', 'update', 'delete')`),
+    check('record_versions_changes_object', sql`jsonb_typeof(${t.changes}) = 'object'`),
+  ],
+);
+
+/** Which record points at which record through a reference field. */
+export const recordLinks = tenantSchema.table(
+  'record_links',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    fromTypeId: uuid('from_type_id').notNull(),
+    fromRecordId: uuid('from_record_id').notNull(),
+    fieldId: uuid('field_id').notNull(),
+    toRecordId: uuid('to_record_id').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.fromRecordId, t.fieldId, t.toRecordId] }),
+    index('record_links_to_idx').on(t.tenantId, t.toRecordId, t.fieldId),
+  ],
+);
+
+/** The build state of the unique keys of a field. */
+export const recordUniqueFields = tenantSchema.table(
+  'record_unique_fields',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    fieldId: uuid('field_id').notNull(),
+    typeId: uuid('type_id').notNull(),
+    state: text('state').notNull(),
+    duplicates: integer('duplicates').notNull().default(0),
+    sample: jsonb('sample').notNull().default(sql`'[]'`),
+    cursor: uuid('cursor'),
+    startedAt: at('started_at').notNull().defaultNow(),
+    finishedAt: at('finished_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.fieldId] }),
+    check('record_unique_fields_state_check', sql`${t.state} in ('building', 'active', 'failed')`),
+  ],
+);
+
+/** One row per value of a unique field; the primary key makes the value unique. */
+export const recordUniqueKeys = tenantSchema.table(
+  'record_unique_keys',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    fieldId: uuid('field_id').notNull(),
+    valueHash: text('value_hash').notNull(),
+    typeId: uuid('type_id').notNull(),
+    recordId: uuid('record_id').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.fieldId, t.valueHash] }),
+    index('record_unique_keys_record_idx').on(t.tenantId, t.recordId),
+  ],
+);
+
+/** The next number of an auto-number field. */
+export const recordCounters = tenantSchema.table(
+  'record_counters',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    fieldId: uuid('field_id').notNull(),
+    typeId: uuid('type_id').notNull(),
+    nextValue: bigint('next_value', { mode: 'number' }).notNull().default(1),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.fieldId] }),
+    check('record_counters_next_min', sql`${t.nextValue} >= 1`),
+  ],
+);
+
+/** Commands already carried out, so a repeated command is answered and not run again. */
+export const commandLog = tenantSchema.table(
+  'command_log',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    commandId: uuid('command_id').notNull(),
+    actorUserId: uuid('actor_user_id'),
+    actorStaffId: uuid('actor_staff_id'),
+    action: text('action').notNull(),
+    objectKind: text('object_kind').notNull(),
+    objectId: text('object_id').notNull(),
+    result: jsonb('result'),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.commandId] }),
+    index('command_log_created_idx').on(t.tenantId, t.createdAt),
+  ],
+);
+
+/** Files in object storage: scan state and the record field that claims the file. */
+export const fileObjects = tenantSchema.table(
+  'file_objects',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    kind: text('kind').notNull(),
+    name: text('name').notNull(),
+    contentType: text('content_type').notNull(),
+    size: bigint('size', { mode: 'number' }).notNull(),
+    sha256: text('sha256'),
+    status: text('status').notNull(),
+    scanDetail: text('scan_detail'),
+    scannedAt: at('scanned_at'),
+    uploadedBy: uuid('uploaded_by'),
+    typeId: uuid('type_id'),
+    recordId: uuid('record_id'),
+    fieldId: uuid('field_id'),
+    attachedAt: at('attached_at'),
+    detachedAt: at('detached_at'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    deletedAt: at('deleted_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('file_objects_size_min', sql`${t.size} >= 0`),
+    check(
+      'file_objects_status_check',
+      sql`${t.status} in ('uploading', 'scanning', 'clean', 'infected', 'failed')`,
+    ),
+    index('file_objects_record_idx')
+      .on(t.tenantId, t.recordId)
+      .where(sql`${t.recordId} is not null`),
+    index('file_objects_sweep_idx').on(t.tenantId, t.status, t.createdAt),
+  ],
+);
+
+/**
+ * The tenant's own switch for the device copy (docs/design/part-13.md §2.8): `device` or
+ * `memory`; no row means `device`. `updatedBy` is null for the system.
+ */
+export const deviceSettings = tenantSchema.table(
+  'device_settings',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    mode: text('mode').notNull().default('device'),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId] }),
+    check('device_settings_mode_check', sql`${t.mode} in ('device', 'memory')`),
+  ],
+);
+
+// Notifications (part 7, migrations 0700 to 0702).
+export const notifications = tenantSchema.table(
+  'notifications',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    userId: uuid('user_id').notNull(),
+    kind: text('kind').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+    actorUserId: uuid('actor_user_id'),
+    typeId: uuid('type_id'),
+    recordId: uuid('record_id'),
+    subject: jsonb('subject').notNull().default(sql`'{}'`),
+    text: jsonb('text'),
+    dedupeKey: text('dedupe_key'),
+    readAt: at('read_at'),
+    archivedAt: at('archived_at'),
+    inbox: boolean('inbox').notNull().default(true),
+    emailState: text('email_state').notNull().default('none'),
+    pushState: text('push_state').notNull().default('none'),
+    emailAt: at('email_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('notifications_kind_len', sql`char_length(${t.kind}) <= 60`),
+    check('notifications_dedupe_len', sql`char_length(${t.dedupeKey}) <= 200`),
+    check('notifications_subject_size', sql`octet_length(${t.subject}::text) <= 2000`),
+    check(
+      'notifications_email_state',
+      sql`${t.emailState} in ('none', 'queued', 'sending', 'sent', 'digest', 'skipped', 'failed')`,
+    ),
+    check(
+      'notifications_push_state',
+      sql`${t.pushState} in ('none', 'queued', 'sent', 'skipped', 'failed')`,
+    ),
+    index('notifications_inbox_idx')
+      .on(t.tenantId, t.userId, t.createdAt.desc(), t.id)
+      .where(sql`${t.archivedAt} is null and ${t.inbox}`),
+    index('notifications_unread_idx')
+      .on(t.tenantId, t.userId)
+      .where(sql`${t.readAt} is null and ${t.archivedAt} is null and ${t.inbox}`),
+    uniqueIndex('notifications_dedupe_idx')
+      .on(t.tenantId, t.userId, t.dedupeKey)
+      .where(sql`${t.dedupeKey} is not null`),
+    index('notifications_digest_idx')
+      .on(t.tenantId, t.userId)
+      .where(sql`${t.emailState} = 'digest'`),
+    index('notifications_age_idx').on(t.tenantId, t.createdAt),
+  ],
+);
+
+export const notificationPrefs = tenantSchema.table(
+  'notification_prefs',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    kind: text('kind').notNull(),
+    inbox: boolean('inbox'),
+    email: text('email'),
+    push: boolean('push'),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.userId, t.kind] }),
+    check('notification_prefs_email', sql`${t.email} in ('off', 'instant', 'digest')`),
+  ],
+);
+
+export const notificationDefaults = tenantSchema.table(
+  'notification_defaults',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    kind: text('kind').notNull(),
+    inbox: boolean('inbox'),
+    email: text('email'),
+    push: boolean('push'),
+    locked: boolean('locked').notNull().default(false),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.kind] }),
+    check('notification_defaults_email', sql`${t.email} in ('off', 'instant', 'digest')`),
+  ],
+);
+
+export const notificationUsers = tenantSchema.table(
+  'notification_users',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    digestHour: smallint('digest_hour').notNull().default(7),
+    timeZone: text('time_zone').notNull().default('UTC'),
+    locale: text('locale'),
+    lastDigestOn: date('last_digest_on'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.userId] }),
+    check('notification_users_digest_hour', sql`${t.digestHour} between 0 and 23`),
+  ],
+);
+
+export const pushSubscriptions = tenantSchema.table(
+  'push_subscriptions',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    userId: uuid('user_id').notNull(),
+    endpoint: text('endpoint').notNull(),
+    endpointHash: text('endpoint_hash').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+    lastOkAt: at('last_ok_at'),
+    failures: integer('failures').notNull().default(0),
+    userAgent: text('user_agent'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('push_subscriptions_endpoint_len', sql`char_length(${t.endpoint}) <= 2000`),
+    check('push_subscriptions_user_agent_len', sql`char_length(${t.userAgent}) <= 300`),
+    uniqueIndex('push_subscriptions_endpoint_key').on(t.tenantId, t.endpointHash),
+    index('push_subscriptions_user_idx').on(t.tenantId, t.userId),
+  ],
 );

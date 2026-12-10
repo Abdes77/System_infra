@@ -18,6 +18,11 @@ import {
   textValid,
 } from './model.ts';
 
+/** The types a person may choose; `multiReference` and `attachment` come with their feature (T03S27). */
+const OFFERED_TYPES: readonly FieldTypeKey[] = FIELD_TYPE_KEYS.filter(
+  (k) => k !== 'multiReference' && k !== 'attachment',
+);
+
 export interface FieldFormProps {
   mode: 'add' | 'edit';
   initial?: FieldDraft;
@@ -97,7 +102,7 @@ export function FieldForm({ mode, initial, taken, targets, onSubmit, onCancel }:
                 set({ type, options: OPTION_TYPES.includes(type) ? draft.options : [] });
               }}
             >
-              {FIELD_TYPE_KEYS.map((k) => (
+              {OFFERED_TYPES.map((k) => (
                 <option key={k} value={k}>
                   {t(`data.type.${k}`)}
                 </option>

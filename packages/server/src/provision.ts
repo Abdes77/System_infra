@@ -12,7 +12,7 @@
 // The tenant row comes before the organization because creating an organization writes its
 // audit row into the tenant's database. The owner is not marked verified here: a user whose
 // address is not proven yet signs in by code on the first sign-in.
-import { ConfigConflictError } from '@erp/config';
+import { CONFIG_SCHEMA_VERSION, ConfigConflictError } from '@erp/config';
 import { commitVersion, getPublished } from '@erp/config/server';
 import { type Actor, getTenantDb, platformApi, type Signup } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -25,7 +25,7 @@ import {
   provisionOrganization,
 } from './auth/index.ts';
 import { organizationExists } from './billing/store.ts';
-import { appDomain } from './domain.ts';
+import { tenantDomain } from './domain.ts';
 
 export type ProvisionRefusal = 'signup_not_found' | 'no_owner' | 'no_template' | 'no_domain';
 
@@ -37,10 +37,15 @@ export class ProvisionError extends Error {
 }
 
 export interface ProvisionOptions {
-  /** The domain workspaces live under; default `APP_DOMAIN` without its port. */
+  /** The domain workspaces live under; default `tenantDomain()` (TENANT_DOMAIN, else APP_DOMAIN). */
   domain?: string;
   /** The sign-in instance; default: the shared one. */
   auth?: ClientAuth;
+  /**
+   * The form the new tenant's configuration is stored in: 1 whole documents, 2 rows per object
+   * (docs/design/part-04.md 2.5); default 2. 1 is for rehearsing the move of existing tenants.
+   */
+  configStorage?: 1 | 2;
 }
 
 export interface Provisioned {
@@ -125,7 +130,7 @@ async function provisionRun(signupId: string, options: ProvisionOptions): Promis
   if (!signup) throw new ProvisionError('signup_not_found');
   if (!signup.userId) throw new ProvisionError('no_owner');
   const ownerId = signup.userId;
-  const domain = options.domain ?? appDomain();
+  const domain = options.domain ?? tenantDomain();
   if (!domain) throw new ProvisionError('no_domain');
   const host = `${signup.subdomain}.${domain}`.toLowerCase();
 
@@ -161,7 +166,8 @@ async function provisionRun(signupId: string, options: ProvisionOptions): Promis
         source: 'provision',
         expectedVersion: null,
         pins: [{ templateId: template.templateId, version: template.version }],
-        doc: { schemaVersion: 1, objects: [] },
+        doc: { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] },
+        storage: options.configStorage ?? 2,
       });
     } catch (error) {
       // A run at the same moment may have made the first version.

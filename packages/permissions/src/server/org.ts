@@ -175,14 +175,44 @@ export async function listOrgUnits(db: TenantDb): Promise<OrgUnit[]> {
   return rows.map(unitOf);
 }
 
-/** The level of a unit: 1 for a root (the number of its ancestors, itself included). */
-async function levelOf(tx: SqlRunner, id: string): Promise<number> {
-  const rows = await tx.query<{ n: number }>(
-    `select count(*)::int as n from tenant.org_unit_closure
-     where tenant_id = $1::uuid and descendant_id = $2::uuid`,
-    [tx.tenantId, id],
+/** What the checks of a save need to know about the new parent, read in one statement. */
+interface ParentFacts {
+  /** Null when the tenant has no unit `parentId`. */
+  archived: boolean | null;
+  /** Whether `parentId` is in the subtree of `id` (itself included): the move makes a cycle. */
+  in_subtree: boolean;
+  /** Edges from `id` down to the deepest unit of its subtree (0 for a leaf or a new unit). */
+  height: number;
+  /** The level of the parent: 1 for a root (the number of its ancestors, itself included). */
+  level: number;
+  [key: string]: unknown;
+}
+
+/**
+ * The facts of `parentId` for a save of `id`. Each sub-select is uncorrelated, so it runs once
+ * whatever the planner estimates. Exported for its tests.
+ */
+export async function parentFactsOf(
+  tx: SqlRunner,
+  id: string,
+  parentId: string,
+): Promise<ParentFacts> {
+  const rows = await tx.query<ParentFacts>(
+    `select
+       (select u.archived_at is not null from tenant.org_units u
+         where u.tenant_id = $1::uuid and u.id = $3::uuid) as archived,
+       exists (select 1 from tenant.org_unit_closure c
+                where c.tenant_id = $1::uuid and c.ancestor_id = $2::uuid
+                  and c.descendant_id = $3::uuid) as in_subtree,
+       (select coalesce(max(c.depth), 0)::int from tenant.org_unit_closure c
+         where c.tenant_id = $1::uuid and c.ancestor_id = $2::uuid) as height,
+       (select count(*)::int from tenant.org_unit_closure c
+         where c.tenant_id = $1::uuid and c.descendant_id = $3::uuid) as level`,
+    [tx.tenantId, id, parentId],
   );
-  return rows[0]?.n ?? 0;
+  const row = rows[0];
+  if (!row) throw new Error(`no facts for org unit ${parentId}`);
+  return row;
 }
 
 /** Edges from a unit down to the deepest unit of its subtree (0 for a leaf). */
@@ -195,19 +225,20 @@ async function heightOf(tx: SqlRunner, id: string): Promise<number> {
   return rows[0]?.n ?? 0;
 }
 
-async function isInSubtree(tx: SqlRunner, root: string, id: string): Promise<boolean> {
-  const rows = await tx.query(
-    `select 1 from tenant.org_unit_closure
-     where tenant_id = $1::uuid and ancestor_id = $2::uuid and descendant_id = $3::uuid`,
-    [tx.tenantId, root, id],
-  );
-  return rows.length > 0;
-}
-
 // ---------- closure writes ----------
+//
+// Every statement reads each set of closure rows it needs once: an uncorrelated `array(...)` or
+// a materialized CTE, never a sub-select the planner may run again for every row of another
+// scan. The planner's estimate of a tenant's rows comes from statistics of the whole table, so
+// in a database of many small tenants it expects one row where a large tenant has thousands;
+// a nested loop on that estimate made a move cost the square of the tenant's closure rows.
 
-/** A new unit: the parent's ancestor rows plus one, and the self row. */
-async function closureAdd(tx: SqlRunner, id: string, parentId: string | null): Promise<void> {
+/** A new unit: the parent's ancestor rows plus one, and the self row. Exported for its tests. */
+export async function closureAdd(
+  tx: SqlRunner,
+  id: string,
+  parentId: string | null,
+): Promise<void> {
   await tx.query(
     `insert into tenant.org_unit_closure (tenant_id, ancestor_id, descendant_id, depth)
      select $1::uuid, $2::uuid, $2::uuid, 0
@@ -222,29 +253,34 @@ async function closureAdd(tx: SqlRunner, id: string, parentId: string | null): P
  * A move of the subtree of `id` under `parentId` (null: to the root). Deletes the rows that
  * link the subtree to its old ancestors, not the rows inside it, then inserts the cross product
  * of the new parent's ancestors (its self row included) and the subtree, with summed depths.
+ * Exported for its tests.
  */
-async function closureMove(tx: SqlRunner, id: string, parentId: string | null): Promise<void> {
-  // The subtree is read once and the rows of each of its units are found through the
-  // (tenant, descendant) index: a plan that pairs every row of the tenant with every unit of the
-  // subtree, as a misjudged tenant row count once chose, grows with the square of the tree.
+export async function closureMove(
+  tx: SqlRunner,
+  id: string,
+  parentId: string | null,
+): Promise<void> {
   await tx.query(
-    `with subtree as materialized (
-       select s.descendant_id from tenant.org_unit_closure s
-        where s.tenant_id = $1::uuid and s.ancestor_id = $2::uuid
-     )
-     delete from tenant.org_unit_closure c
-      using subtree d
-      where c.tenant_id = $1::uuid and c.descendant_id = d.descendant_id
-        and c.ancestor_id not in (select e.descendant_id from subtree e)`,
+    `delete from tenant.org_unit_closure c
+      where c.tenant_id = $1::uuid
+        and c.descendant_id = any (array(
+              select s.descendant_id from tenant.org_unit_closure s
+               where s.tenant_id = $1::uuid and s.ancestor_id = $2::uuid))
+        and c.ancestor_id <> all (array(
+              select s.descendant_id from tenant.org_unit_closure s
+               where s.tenant_id = $1::uuid and s.ancestor_id = $2::uuid))`,
     [tx.tenantId, id],
   );
   if (parentId === null) return;
   await tx.query(
-    `insert into tenant.org_unit_closure (tenant_id, ancestor_id, descendant_id, depth)
-     select $1::uuid, a.ancestor_id, d.descendant_id, a.depth + d.depth + 1
-       from tenant.org_unit_closure a, tenant.org_unit_closure d
-      where a.tenant_id = $1::uuid and a.descendant_id = $3::uuid
-        and d.tenant_id = $1::uuid and d.ancestor_id = $2::uuid`,
+    `with a as materialized (
+       select ancestor_id, depth from tenant.org_unit_closure
+        where tenant_id = $1::uuid and descendant_id = $3::uuid),
+     d as materialized (
+       select descendant_id, depth from tenant.org_unit_closure
+        where tenant_id = $1::uuid and ancestor_id = $2::uuid)
+     insert into tenant.org_unit_closure (tenant_id, ancestor_id, descendant_id, depth)
+     select $1::uuid, a.ancestor_id, d.descendant_id, a.depth + d.depth + 1 from a cross join d`,
     [tx.tenantId, id, parentId],
   );
 }
@@ -324,18 +360,16 @@ export async function saveOrgUnit(
       }
       const parentChanges = creating || before?.parentId !== input.parentId;
       if (parentChanges && input.parentId !== null) {
-        const parent = await unitById(tx, input.parentId);
-        if (parent === null) {
+        // A new unit has no closure rows yet: never a cycle, height 0.
+        const parent = await parentFactsOf(tx, id, input.parentId);
+        if (parent.archived === null) {
           issues.push({ path: 'parentId', code: 'unknown_org_unit' });
-        } else if (!creating && (await isInSubtree(tx, id, parent.id))) {
+        } else if (!creating && parent.in_subtree) {
           issues.push({ path: 'parentId', code: 'cycle' });
-        } else {
-          const height = creating ? 0 : await heightOf(tx, id);
-          if ((await levelOf(tx, parent.id)) + 1 + height > ORG_DEPTH_MAX) {
-            issues.push({ path: 'parentId', code: 'too_deep' });
-          } else if (parent.archived) {
-            issues.push({ path: 'parentId', code: 'archived_org_unit' });
-          }
+        } else if (parent.level + 1 + (creating ? 0 : parent.height) > ORG_DEPTH_MAX) {
+          issues.push({ path: 'parentId', code: 'too_deep' });
+        } else if (parent.archived) {
+          issues.push({ path: 'parentId', code: 'archived_org_unit' });
         }
       } else if (parentChanges && !creating && 1 + (await heightOf(tx, id)) > ORG_DEPTH_MAX) {
         issues.push({ path: 'parentId', code: 'too_deep' });

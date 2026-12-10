@@ -109,7 +109,9 @@ What is true in the code (read it first):
   compare, a changed body) and the outbound rule (another host, `http`, a user-info trick
   `https://api.host@evil.example`, an IP literal, a port).
 - **Q19.10 The tables.** `platform/1900_scripts.sql` and `tenant/1910_script_invocations.sql`
-  exactly as design 3.1 (columns, checks, keys, indexes, the `script_settings` row `(1, null)`,
+  exactly as design 3.1 (columns, checks, keys, indexes, the `script_settings` row `(1, null)`;
+  `script_versions` has `member_id uuid` in place of `grant_id`, as owner, 9 December 2026: staff
+  need no customer permission, so there are no access grants;
   `tenant_fn.protect('script_invocations')`); Drizzle descriptions; the row factory; the extras
   line. `pnpm db:migrate` passes twice; `pnpm check:migrations` passes; K1's census covers the
   table with no new leak.

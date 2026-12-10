@@ -165,7 +165,8 @@ describe('formulaEnv: fields by key', () => {
     expect(info.type).toEqual({ list: { record: COMPANY } });
     expect(info.target).toBeUndefined();
     expect(info.unusable).toBeUndefined();
-    expect(info.filterOps).toBeUndefined();
+    // records.md §2.1 lists the type since T03S02: its condition operators are those of the table.
+    expect(info.filterOps).toEqual(['hasAny', 'hasAll', 'empty']);
   });
 
   it('an attachment and an unknown field type are names the language cannot use', () => {

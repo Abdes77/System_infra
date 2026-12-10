@@ -1,6 +1,18 @@
 // @erp/db. This file holds the contract of docs/contracts/tenancy.md: implementations live in
 // their own files and are re-exported from here.
 
+export {
+  type ClaimResult,
+  COMMAND_ID,
+  COMMAND_LOG_DAYS,
+  COMMAND_SWEEP_BATCH,
+  type CommandClaim,
+  type CommandObject,
+  type CommandResult,
+  claimCommand,
+  completeCommand,
+  sweepCommands,
+} from './command-log.ts';
 export * from './contract.ts';
 
 export { currentDbRole, setDbRole } from './db-role.ts';
@@ -13,7 +25,8 @@ export {
 } from './isolation-probe.ts';
 export { processOutbox } from './outbox.ts';
 export { type AuthDb, authDb, pingDb, platformApi } from './platform-api.ts';
-export { resolveTenant } from './resolve-tenant.ts';
+export { isReservedSubdomain } from './reserved-subdomains.ts';
+export { normaliseHost, resolveTenant } from './resolve-tenant.ts';
 export { assertSafeDbRole } from './role-safety.ts';
 export {
   currentTenantStorage,

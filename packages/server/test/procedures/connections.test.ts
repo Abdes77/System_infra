@@ -9,6 +9,7 @@ import { createTestEgress, startTestServer, type TestServer } from '@erp/egress/
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import { testApp } from '../../src/testing.ts';
+import { type GrantWorkspace, grantWorkspace } from '../permissions/support.ts';
 import { answer, crmWorkspace, type Workspace } from './support.ts';
 
 const API = 'api.example.com';
@@ -201,7 +202,7 @@ describe('who may use the procedures', () => {
     }
   });
 
-  it('answers FORBIDDEN to a member without the grant customize', async () => {
+  it('answers FORBIDDEN to a member without the grant config.edit.workflows', async () => {
     const { id } = await create();
     const viewer = app.as(ws.members.viewer.session, ws.host);
     for (const [path, input] of everyProcedure(id)) {
@@ -220,6 +221,60 @@ describe('who may use the procedures', () => {
     }
     expect((await call('connections.test', { id: 'not-a-uuid' })).status).toBe(404);
   });
+});
+
+describe('the grant that manages connections (design 2.16)', () => {
+  // One published tenant role per grant (permissions/support.ts); the `mover` member holds one.
+  let g: GrantWorkspace;
+  beforeAll(async () => {
+    g = await grantWorkspace({ features: { 'connectors.core': true, 'connectors.http': true } });
+  }, 120_000);
+  const as = <T = unknown>(procedure: string, input?: unknown) =>
+    answer<T>(g.call(g.ws.mover, procedure, input));
+  const adminCreate = async () => {
+    const res = await answer<{ id: string; version: number }>(
+      g.call(g.ws.members.admin, 'connections.create', httpInput()),
+    );
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    return res.data.id;
+  };
+  const versionOf = async (id: string) => {
+    const res = await answer<{ items: ConnectionItem[] }>(
+      g.call(g.ws.members.admin, 'connections.list'),
+    );
+    expect(res.status).toBe(200);
+    return res.data.items.find((c) => c.id === id)?.version;
+  };
+
+  it('answers FORBIDDEN to a member with only config.edit.pages, and changes nothing', async () => {
+    await g.hold('config.edit.pages');
+    const id = await adminCreate();
+    for (const [path, input] of everyProcedure(id)) {
+      expect((await as(path, input)).status, path).toBe(403);
+    }
+    expect(await versionOf(id)).toBe(1);
+  });
+
+  for (const set of ['config.edit.workflows', 'customize'] as const) {
+    it(`lets a member with only ${set} use every procedure`, async () => {
+      await g.hold(set);
+      expect((await as('connections.types')).status).toBe(200);
+      expect((await as('connections.list')).status).toBe(200);
+      const input = httpInput();
+      const made = await as<{ id: string; version: number }>('connections.create', input);
+      expect(made.status, JSON.stringify(made.data)).toBe(200);
+      const { id } = made.data;
+      const changed = await as('connections.update', { id, expectedVersion: 1, name: 'Renamed' });
+      expect(changed.status, JSON.stringify(changed.data)).toBe(200);
+      expect(await versionOf(id)).toBe(2);
+      const tested = await as<{ ok: boolean }>('connections.test', { id });
+      expect(tested.status, JSON.stringify(tested.data)).toBe(200);
+      expect(tested.data.ok).toBe(true);
+      expect((await as('connections.calls', { id })).status).toBe(200);
+      expect((await as('connections.remove', { id })).status).toBe(200);
+      expect(await versionOf(id)).toBeUndefined();
+    });
+  }
 });
 
 describe('connections.types', () => {

@@ -9,7 +9,6 @@ import {
   type DragEndEvent,
   DragOverlay,
   type DragStartEvent,
-  KeyboardSensor,
   MouseSensor,
   TouchSensor,
   useDraggable,
@@ -36,6 +35,7 @@ import {
 } from '../../hooks.ts';
 import { bindScope } from '../list/query.ts';
 import { columnCollision, columnKeyboardOptions } from './dnd.ts';
+import { ColumnKeyboardSensor } from './keyboard.ts';
 import {
   type BoardColumn,
   boardColumns,
@@ -154,7 +154,7 @@ function Board({
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
-    useSensor(KeyboardSensor, columnKeyboardOptions),
+    useSensor(ColumnKeyboardSensor, columnKeyboardOptions),
   );
 
   const move = (row: RecordRow, optionId: string) => {

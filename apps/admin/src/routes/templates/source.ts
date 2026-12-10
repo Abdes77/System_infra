@@ -9,8 +9,20 @@
 //   - `previewApi` adds `config.resolved()`: the draft alone as a stack of its one layer under the
 //     empty document (§3.1, §5), with every feature on, so every page can be drawn. A template has
 //     no records, so its `records` calls answer empty.
-import type { BuilderApi, DraftSource, DraftState, PreviewApi } from '@erp/builder';
-import { type ConfigDoc, FEATURE_KEYS, resolveConfig } from '@erp/config';
+import {
+  allGrants,
+  type BuilderApi,
+  type DraftSource,
+  type DraftState,
+  type PreviewApi,
+} from '@erp/builder';
+import {
+  CONFIG_SCHEMA_VERSION,
+  type ConfigDoc,
+  type ConfigLimits,
+  FEATURE_KEYS,
+  resolveConfig,
+} from '@erp/config';
 import { api } from '../../api';
 
 type Me = Awaited<ReturnType<BuilderApi['me']['get']>>;
@@ -19,6 +31,7 @@ type Me = Awaited<ReturnType<BuilderApi['me']['get']>>;
 export interface EditorTexts {
   discardRefused(): string;
   recordsRefused(): string;
+  themeUploadRefused(): string;
 }
 
 export interface TemplateEditor {
@@ -27,7 +40,15 @@ export interface TemplateEditor {
   previewApi: PreviewApi;
 }
 
-const EMPTY: ConfigDoc = { schemaVersion: 1, objects: [] };
+/** The editor of a template keeps to no size limit (configuration.md §6.7). */
+const NO_LIMITS: ConfigLimits = {
+  objects: Number.POSITIVE_INFINITY,
+  rolesPerItem: Number.POSITIVE_INFINITY,
+  pageNodes: Number.POSITIVE_INFINITY,
+  navDepth: Number.POSITIVE_INFINITY,
+};
+
+const EMPTY: ConfigDoc = { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] };
 
 export function templateEditor(templateId: string, texts: EditorTexts): TemplateEditor {
   let rev = 0;
@@ -39,6 +60,10 @@ export function templateEditor(templateId: string, texts: EditorTexts): Template
     doc: d.doc as unknown as ConfigDoc,
     layers: [],
     issues: d.issues,
+    // A template is not limited in size (configuration.md §6.7).
+    limits: NO_LIMITS,
+    // Staff are checked by their own permissions; the builder shows them everything.
+    grants: allGrants(),
   });
 
   const source: DraftSource = {
@@ -101,11 +126,17 @@ export function templateEditor(templateId: string, texts: EditorTexts): Template
     throw new Error(texts.recordsRefused());
   };
 
+  const refuseUpload = async (): Promise<never> => {
+    throw new Error(texts.themeUploadRefused());
+  };
+
   const builderApi: BuilderApi = {
     me: { get: me },
     // The default `tenantSource` is the only caller, and `source` replaces it.
     builder: new Proxy({} as BuilderApi['builder'], {
       get: (_target, name) => {
+        // A template's theme is edited without files: the editor shows this text.
+        if (name === 'themeUpload') return refuseUpload;
         throw new Error(`the tenant builder API is not used for a template: ${String(name)}`);
       },
     }),
@@ -124,6 +155,11 @@ export function templateEditor(templateId: string, texts: EditorTexts): Template
       exportCsv: refuse,
       importCsv: refuse,
       search: refuse,
+      // The preview has no records, so no record has a history either.
+      history: async () => ({ entries: [] }),
+      // Nothing is enforced in a preview, and nothing can be checked again.
+      uniqueStatus: async () => ({ fields: [] }),
+      uniqueRecheck: refuse,
     },
     config: {
       async resolved() {

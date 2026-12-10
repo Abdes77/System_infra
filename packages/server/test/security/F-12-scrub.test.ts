@@ -33,7 +33,10 @@ describe('F-12: secrets are scrubbed from reports and logs', () => {
     }
     // What is not secret stays.
     expect(envelope).toContain('req-12345678');
-    expect(envelope).toContain('at somewhere (file.ts:1:1)');
+    const event = JSON.parse(envelope.split('\n')[2] as string);
+    expect(event.exception.values[0].stacktrace.frames).toContainEqual(
+      expect.objectContaining({ filename: 'file.ts', function: 'somewhere', lineno: 1, colno: 1 }),
+    );
   });
 
   it('F-12: scrubSecrets replaces each kind and leaves other text alone', () => {

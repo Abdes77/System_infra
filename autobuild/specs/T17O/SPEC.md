@@ -6,7 +6,7 @@ an order and posted against it, closing and cancelling orders, reversing receipt
 recalculation job, and the template content, blocks and pages that show them. Stock is reached only
 through four neutral hooks that track T17S fills. The design is `docs/design/part-17.md` (D2 to D10,
 sections 3.1, 3.3, 4.2, 4.3, 4.5, 4.6, 5, 6, 7, 8, 9, 10); it holds the exact names and this spec points
-at them. Step ids are `T17OS01` to `T17OS24`. Migrations: tenant `1700_purchasing_line_guard.sql`,
+at them. Step ids are `T17OS01` to `T17OS22`. Migrations: tenant `1700_purchasing_line_guard.sql`,
 `1701_purchasing_orders.sql`, `1702_purchasing_receipts.sql`. No online step. Branch
 `claude/final-build-t17o`. Needs: T15I (invoices: the `company` and `product` types and, through it,
 T15D, T15K, T15T, T12D, T12C, T12B, part 14, T03, T07D, T02A) and T17P (`@erp/purchasing`).
@@ -96,24 +96,25 @@ document of type `purchase_receipt` posted against one order; an order line's *o
 - **Q17.23 Isolation and permissions.** K1 cases 1 to 7 and K2 cases 1 to 4 of design section 5; reviewer
   items 1 to 3 examined by an agent that did not see the work.
 - **Q17.24 Hook and blocks.** The optional hook member `purchasing` with T17O's functions
-  (`packages/blocks/src/hooks.ts`, the runtime provider); the blocks `purchasing.lines` and
-  `purchasing.summary` with `document: 'order' | 'receipt'` (design 4.5), feature `purchasing.orders`,
-  lazily loaded, registered in `packages/blocks/src/standard.ts`, described in `docs/BLOCKS.md`, built so
-  that T17I adds the `invoice` variant without rewriting them; catalog namespace `purchasing`; logical
-  directions; no CRM word in block code.
-- **Q17.25 Template pages and roles.** `purchasing_pages.json` (the six pages of design 4.6), the navigation
-  section "Purchasing", the Product page's node of open order lines, `roles.json` with the role `purchasing`
-  and the rules of design 4.6.
-- **Q17.26 Browser test.** `e2e/purchasing.spec.ts`: a supplier marked, an order drafted and placed,
-  received in two receipts (the second refused beyond what is open), a receipt reversed, the order closed;
-  a `viewer` cannot place; the pages in the accessibility scans; `minPassed` raised.
+  (`packages/blocks/src/hooks.ts`, the runtime provider), built so that T17I adds its functions.
+  The blocks `purchasing.lines` and `purchasing.summary` with `document: 'order' | 'receipt'`
+  (design 4.5; feature `purchasing.orders`, lazy, registered in `standard.ts`, `docs/BLOCKS.md`)
+  are deferred to UI_DEFERRED.md (owner, 9 December 2026).
+- **Q17.25 Template pages and roles.** `roles.json` with the role `purchasing` and the rules of
+  design 4.6. `purchasing_pages.json` (the six pages of design 4.6), the navigation section
+  "Purchasing" and the Product page's node of open order lines are deferred to UI_DEFERRED.md
+  (owner, 9 December 2026).
+- **Q17.26 Browser test.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the
+  screens built later: `e2e/purchasing.spec.ts`: a supplier marked, an order drafted and placed,
+  received in two receipts (the second refused beyond what is open), a receipt reversed, the
+  order closed; a `viewer` cannot place; the pages in the accessibility scans; `minPassed`
+  raised.
 - **Q17.27 Speed and upgrade measurements.** `pnpm kpi:k3` not worse than at the start; `pnpm kpi:k4 --gate`
   with the three migrations.
 - **Q17.28 No stock without T17S.** With `inventory.core` on and T17S absent, a receipt of a product of kind
   `goods` moves no stock and writes no `stock_value` (a test that the hooks are the only stock path).
 - **Q17.29 Upgrade.** A test that a tenant on the previous CRM template version, with its own changes
-  (including one to `company` and one to `product`), takes the upgrade and keeps its data and changes; the
-  purchasing pages appear only with the key.
+  (including one to `company` and one to `product`), takes the upgrade and keeps its data and changes; the new types and roles arrive (the purchasing pages, deferred with the screens, will appear only with the key).
 - **Q17.30 Retention and erasure (rule 10).** When T11F or T12I is merged, the four typed tables join
   `RETAINED_ON_DELETION` and `purchase_order` and `purchase_receipt` are marked `retainOnErasure: true`, as
   design section 10 says; otherwise nothing.
@@ -135,7 +136,7 @@ document of type `purchase_receipt` posted against one order; an order line's *o
 | K3 list speed | not worse than at the start | `pnpm kpi:k3` |
 | K4 upgrade | 0 failed requests of at least 5,000 | `pnpm kpi:k4 --gate` |
 | K6 bundle | not worse than at the start | `pnpm kpi:k6 --gate` |
-| KA browser suite | 100 % pass, `e2e/purchasing.spec.ts` included | `pnpm test:e2e` |
+| KA browser suite | 100 % pass (existing files; no new screen, owner 9 December 2026) | `pnpm test:e2e` |
 
 ## What changes for people using the app
 
@@ -173,9 +174,24 @@ Each with a `- CONTRACT` line and the review report of its step naming the file.
 - `post` is a named action on both types; the role `purchasing` holds it (D9).
 - Stock is reached through four hooks with neutral bodies (D4).
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T17OS12 (part), T17OS13 | Blocks `purchasing.lines` and `purchasing.summary` for orders and receipts (design 4.5), feature `purchasing.orders`, lazy, `docs/BLOCKS.md` | the `purchasing` hook → `purchasing.orders.calculate`, `purchasing.orders.place`, close, cancel, the receipt procedures |
+| old T17OS14 (part) | Template `purchasing_pages.json` (six pages of design 4.6), navigation "Purchasing", the Product page's node of open order lines | records procedures, the `purchasing` hook |
+| old T17OS18 | `e2e/purchasing.spec.ts` (supplier marked, order drafted and placed, two receipts with the second refused beyond what is open, a receipt reversed, the order closed; a `viewer` cannot place); accessibility scans | as above |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T17OS14 → T17OS13, T17OS15 → T17OS14, T17OS16 → T17OS15, T17OS17 → T17OS16, T17OS19 → T17OS17, T17OS20 → T17OS18, T17OS21 → T17OS19, T17OS22 → T17OS20, T17OS23 → T17OS21, T17OS24 → T17OS22; removed: T17OS13, T17OS18.
+
 ## Step outline
 
-Tier and effort are suggestions. T17OS01, T17OS02, T17OS03, T17OS07, T17OS08, T17OS10, T17OS15 and T17OS16
+Tier and effort are suggestions. T17OS01, T17OS02, T17OS03, T17OS07, T17OS08, T17OS10, T17OS14 and T17OS15
 change what the database or the store allows, write records as the system, or prove isolation and
 permissions; their review is by Fable at `high`, an agent that did not see the work. Each step leaves
 `pnpm verify` green.
@@ -193,22 +209,19 @@ permissions; their review is by Fable at `high`, an agent that did not see the w
 | T17OS09 | Closing and cancelling | build | `closeOrder`, `cancelOrder`, the handlers, `close.test.ts`. Proven by the test | sonnet, high | opus, high | Q17.19 |
 | T17OS10 | Receipts | build | `receipts.ts` with the three functions and handlers, the allow-list line with its record line; `receipts.test.ts` (every refusal, two receipts, reversal on a closed order, hooks called). Proven by the test, `pnpm test:contract` | opus, high | fable, high | Q17.20, Q17.21, Q17.28 |
 | T17OS11 | Consistency, concurrency, latency | test | `consistency.test.ts` hooked after every purchasing server test (KP3), `concurrency.test.ts` (KP4), `post-latency.test.ts` (KP2). Proven by `pnpm test packages/server/test/purchasing` | opus, high | opus, high | Q17.22 |
-| T17OS12 | Hook member and lines block | build | The `purchasing` hook member and provider; `purchasing.lines` for orders and receipts; tests. Proven by `pnpm test packages/blocks/test/purchasing packages/runtime` | opus, high | opus, medium | Q17.24 |
-| T17OS13 | Summary block | build | `purchasing.summary` for orders and receipts, `docs/BLOCKS.md` entries, tests. Proven by `pnpm test packages/blocks/test/purchasing`, `pnpm kpi:k6 --gate` | sonnet, high | opus, medium | Q17.24 |
-| T17OS14 | Template pages and roles | build | `purchasing_pages.json`, navigation, the Product page node, `roles.json` with `purchasing`. Proven by the template test, `pnpm seed:templates` | sonnet, high | opus, high | Q17.25 |
-| T17OS15 | Isolation cases | test | K1 cases 1 to 7 with their inputs (the job case included). Proven by `pnpm kpi:k1 --gate` | opus, high | fable, high | Q17.23 |
-| T17OS16 | Permission matrix | test | K2 cases 1 to 4. Proven by `pnpm kpi:k2 --gate` | opus, high | fable, high | Q17.23 |
-| T17OS17 | Upgrade test | test | The upgrade test of Q17.29. Proven by `pnpm test packages/server/test/purchasing/upgrade.test.ts` | opus, medium | opus, medium | Q17.29 |
-| T17OS18 | Browser test | test | `e2e/purchasing.spec.ts` (Q17.26); the pages in the accessibility scans; `minPassed` raised. Proven by `pnpm test:e2e`, `pnpm test:a11y` | sonnet, high | opus, medium | Q17.26 |
-| T17OS19 | Integration | integrate | The whole flow with period locks, numbering, two roles, the template and the recalc job through the API; rule 10 items of Q17.30 when their tracks are merged; repairs. Proven by `pnpm verify` | opus, high | opus, high | all, Q17.30 |
-| T17OS20 | Harden | harden | Repairs the reviews left open. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `node tools/checks/frozen.mjs --reviewed` | opus, high | opus, high | Q17.10 to Q17.29 |
-| T17OS21 | Speed and upgrade measurement | test | `pnpm kpi:k3` against the start, `pnpm kpi:k4 --gate` with the three migrations; results in the report | sonnet, medium | none | Q17.27 |
-| T17OS22 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6 --strict`; KP2 to KP4 in the report; `node tools/accept/run.mjs --floor` | sonnet, medium | none | all |
-| T17OS23 | Documents | docs | The lines of Q17.31. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q17.31 |
-| T17OS24 | Closing check | docs | `node tools/checks/findings.mjs --closed T17OS20`, `node tools/checks/e2e-gate.mjs --reviewed`; the report lists what later tracks (T17I, T17S, T17E) rely on and where it is | sonnet, medium | none | all |
+| T17OS12 | Hook member | build | The `purchasing` hook member and provider; tests. Proven by `pnpm test packages/blocks/test/purchasing packages/runtime` | opus, high | opus, medium | Q17.24 |
+| T17OS13 | Roles | build | `roles.json` with `purchasing`. Proven by the template test, `pnpm seed:templates` | sonnet, high | opus, high | Q17.25 |
+| T17OS14 | Isolation cases | test | K1 cases 1 to 7 with their inputs (the job case included). Proven by `pnpm kpi:k1 --gate` | opus, high | fable, high | Q17.23 |
+| T17OS15 | Permission matrix | test | K2 cases 1 to 4. Proven by `pnpm kpi:k2 --gate` | opus, high | fable, high | Q17.23 |
+| T17OS16 | Upgrade test | test | The upgrade test of Q17.29. Proven by `pnpm test packages/server/test/purchasing/upgrade.test.ts` | opus, medium | opus, medium | Q17.29 |
+| T17OS17 | Integration | integrate | The whole flow with period locks, numbering, two roles, the template and the recalc job through the API; rule 10 items of Q17.30 when their tracks are merged; repairs. Proven by `pnpm verify` | opus, high | opus, high | all, Q17.30 |
+| T17OS18 | Harden | harden | Repairs the reviews left open. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `node tools/checks/frozen.mjs --reviewed` | opus, high | opus, high | Q17.10 to Q17.29 |
+| T17OS19 | Speed and upgrade measurement | test | `pnpm kpi:k3` against the start, `pnpm kpi:k4 --gate` with the three migrations; results in the report | sonnet, medium | none | Q17.27 |
+| T17OS20 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6 --strict`; KP2 to KP4 in the report; `node tools/accept/run.mjs --floor` | sonnet, medium | none | all |
+| T17OS21 | Documents | docs | The lines of Q17.31. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q17.31 |
+| T17OS22 | Closing check | docs | `node tools/checks/findings.mjs --closed T17OS18`, `node tools/checks/e2e-gate.mjs --reviewed`; the report lists what later tracks (T17I, T17S, T17E) rely on and where it is | sonnet, medium | none | all |
 
 Order: T17OS01, then T17OS02; T17OS03 after T17OS02; T17OS04 and T17OS05 after T17OS02; T17OS06 after
 T17OS04 and T17OS05; T17OS07 after T17OS06 and T17OS03; T17OS08 after T17OS07; T17OS09 and T17OS10 after
-T17OS08; T17OS11 after T17OS09 and T17OS10; T17OS12 after T17OS08; T17OS13 after T17OS12 and T17OS10;
-T17OS14 after T17OS13; T17OS15 and T17OS16 after T17OS10; T17OS17 after T17OS14; T17OS18 after T17OS14;
-then T17OS19 to T17OS24 in order.
+T17OS08; T17OS11 after T17OS09 and T17OS10; T17OS12 after T17OS08; T17OS13 after T17OS04; T17OS14 and T17OS15 after T17OS10; T17OS16 after T17OS13;
+then T17OS17 to T17OS22 in order.

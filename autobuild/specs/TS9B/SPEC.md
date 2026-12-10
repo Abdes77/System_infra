@@ -112,13 +112,15 @@ Requirement ids `Q32.20` to `Q32.41`; step ids `TS9BS01` and so on; tenant migra
   `test:rollups` (script `pnpm test:rollups`) runs Q32.33, Q32.34 and the maintenance tests in
   both layouts.
 - **Q32.35 Blocks.** `TotalsState.computedAt?` and `advice?` (`packages/blocks/src/hooks.ts`),
-  passed by the runtime; `packages/blocks/src/blocks/shared/TotalsNote.tsx` ("As of {time}" when
-  `computedAt` is more than 60 seconds old; the advice text with `role="note"`), used by `figure`
-  and `chart`; the eight catalog texts of design 4.3 under `blocks:totals.*`; logical CSS only.
+  passed by the runtime. `packages/blocks/src/blocks/shared/TotalsNote.tsx` ("As of {time}" when
+  `computedAt` is more than 60 seconds old; the advice text with `role="note"`), its use by
+  `figure` and `chart` and the eight catalog texts of design 4.3 under `blocks:totals.*` are
+  deferred to UI_DEFERRED.md (owner, 9 December 2026).
 - **Q32.36 Staff.** Procedures `totalsRollups.tenant`, `.create`, `.rebuild`, `.setEnabled`
-  (design 4.3), permission `totals.manage` for role `owner`, staff audit rows, the tenant checks;
-  section "Pre-computed totals" on the tenant page of `apps/admin` with its actions and a create
-  form; staff matrix rows for the four procedures (owner, support, no session).
+  (design 4.3), permission `totals.manage` for role `owner`, staff audit rows, the tenant
+  checks; staff matrix rows for the four procedures (owner, support, no session). The section
+  "Pre-computed totals" on the tenant page of `apps/admin` with its actions and a create form is
+  deferred to UI_DEFERRED.md (owner, 9 December 2026).
 - **Q32.37 Isolation.** The K1 cases of design 5.3 exist and pass, in both layouts where the
   layout matters; the three jobs and four tables have their cases.
 - **Q32.38 Permissions.** `packages/permissions/test/matrix/part-32.test.ts` with at least 300
@@ -128,8 +130,7 @@ Requirement ids `Q32.20` to `Q32.41`; step ids `TS9BS01` and so on; tenant migra
 - **Q32.40 Measured.** `pnpm kpi:totals` (`tools/kpi/totals.mjs`, on the `perf` target after
   `pnpm perf:seed`) turns the feature on for the large perf tenant, plans and builds through the
   jobs, and records KT1, KT3, KT4 in `autobuild/kpi.json` and `docs/KPI_LOG.md`; `--gate` exits 1
-  on a miss. K3 is measured with the feature off and stays at target. Browser test
-  `e2e/totals/stored-totals.spec.ts` (design section 9).
+  on a miss. K3 is measured with the feature off and stays at target. (The browser test `e2e/totals/stored-totals.spec.ts` of design section 9 is deferred to UI_DEFERRED.md, owner 9 December 2026.)
 - **Q32.41 Written down.** `docs/ARCHITECTURE.md` ("Stored totals": tables, the loop, freshness,
   the exactness rule, the advice), `docs/RUNBOOK.md` (switching the key on for a tenant, reading
   the staff section, what the log line `totals.mismatch` means, starting a rebuild),
@@ -187,6 +188,19 @@ frozen test is expected to change.
 - `fresh: true` does not bypass stored totals.
 - The feature key off means stored totals are ignored, not deleted.
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old TS9BS13 (part) | `TotalsNote.tsx` ("As of {time}" when `computedAt` is more than 60 seconds old; the advice with `role="note"`) used by `figure` and `chart`; the eight catalog texts `blocks:totals.*` | `useTotals` (`computedAt`, `advice`) → `records.totals` |
+| old TS9BS14 (part) | Admin: section "Pre-computed totals" on the tenant page with its actions and a create form | admin `totalsRollups.tenant`, `.create`, `.rebuild`, `.setEnabled` |
+| old TS9BS16 (part) | `e2e/totals/stored-totals.spec.ts` (design section 9) | as above |
+
 ## Step outline
 
 Tier and effort are suggestions. Fable reviews the steps that add tenant tables and that decide
@@ -206,10 +220,10 @@ answers under the permission rules.
 | TS9BS10 | The plan job | build | `packages/server/src/totals/plan-tenant.ts`, `jobs/totals-plan.ts` (event, schedule), K1 case, `totals-plan.test.ts` (a published page with a figure on a large type plans a rollup; a role with an own-records rule adds `ownerId`; unused after 7 days). Proven by `pnpm test packages/server/test/background` | opus, high | opus, high | Q32.30 |
 | TS9BS11 | The daily check | build | `checkSlice` in `maintain.ts`, `jobs/totals-check.ts`, K1 case, `totals-check.test.ts` (corruptions found, rebuilt). Proven by `pnpm test packages/server/test/background` | opus, medium | opus, high | Q32.31 |
 | TS9BS12 | The server passes it on | build | `context.ts` options; `records.totals` returns `computedAt`, `advice`; tests through the API (preview header with and without `customize`). Proven by `pnpm test packages/server` | sonnet, high | opus, medium | Q32.28 |
-| TS9BS13 | Blocks show the time and the note | build | `hooks.ts`, the runtime provider, `TotalsNote.tsx`, `figure` and `chart`, catalog texts, tests. Proven by `pnpm test packages/blocks packages/runtime`, `pnpm check` | opus, medium | opus, medium | Q32.35 |
-| TS9BS14 | Staff section | build | The four procedures in `packages/api-contract-admin` and `packages/server-admin/src/totals/`, permission `totals.manage`, the tenant page section in `packages/blocks-staff` and `apps/admin`, staff matrix rows, `packages/server-admin/test/totals.test.ts`. Proven by `pnpm test packages/server-admin`, `pnpm kpi:k2 --gate` | opus, medium | opus, high | Q32.36 |
+| TS9BS13 | The hook gives the time and the advice | build | `hooks.ts` (`computedAt`, `advice`), the runtime provider; tests. Proven by `pnpm test packages/blocks packages/runtime`, `pnpm check` | opus, medium | opus, medium | Q32.35 |
+| TS9BS14 | Staff section | build | The four procedures in `packages/api-contract-admin` and `packages/server-admin/src/totals/`, permission `totals.manage`, staff matrix rows, `packages/server-admin/test/totals.test.ts`. Proven by `pnpm test packages/server-admin`, `pnpm kpi:k2 --gate` | opus, medium | opus, high | Q32.36 |
 | TS9BS15 | Isolation and permission cases | harden | The K1 cases of design 5.3, `part-32.test.ts` (at least 300 cases, both layouts). Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `pnpm test:legacy` | opus, high | opus, high | Q32.37, Q32.38 |
-| TS9BS16 | Measurements and the browser test | build | `tools/kpi/totals.mjs`, script `kpi:totals`, suite entries `kpi:totals` and `test:rollups` in `tools/accept/suites.json`, `e2e/totals/stored-totals.spec.ts`. Proven by `pnpm perf:seed`, `pnpm kpi:totals --gate`, `pnpm kpi:k3 --gate`, `pnpm test:e2e` (servers stopped afterwards) | opus, high | opus, medium | Q32.32, Q32.40 |
+| TS9BS16 | Measurements | build | `tools/kpi/totals.mjs`, script `kpi:totals`, suite entries `kpi:totals` and `test:rollups` in `tools/accept/suites.json`. Proven by `pnpm perf:seed`, `pnpm kpi:totals --gate`, `pnpm kpi:k3 --gate` | opus, high | opus, medium | Q32.32, Q32.40 |
 | TS9BS17 | Acceptance: run and record | accept | `pnpm accept:run --only verify,test:e2e,test:legacy,test:rollups,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k3,kpi:k4,kpi:totals --strict`, then `pnpm kpi:k5` to `pnpm kpi:k7` compared with the start; `node tools/checks/findings.mjs --closed TS9BS17` | sonnet, medium | none | all |
 | TS9BS18 | Documents | docs | Added lines only: `docs/ARCHITECTURE.md`, `docs/RUNBOOK.md`, `docs/HOWTO.md`, `docs/HUMAN_TODO.md`, `docs/BUILD_REPORT.md` (Q32.41) | sonnet, high | none | Q32.41 |
 

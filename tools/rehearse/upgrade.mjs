@@ -1,7 +1,15 @@
 // pnpm rehearse:upgrade: a release goes out while people work (SPEC R51, KPI K4).
 //
-//  1. Database `erp_rehearsal` is rebuilt (dropped, migrated, seeded); build A of the current tree
-//     is made and its API and files are put behind the switch proxy (tools/rehearse/proxy.mjs).
+//  1. Database `erp_rehearsal` is rebuilt (dropped, migrated, seeded with its tenants in the old
+//     form, storage 1: `pnpm seed --storage 1`); the seeded records are then made pre-T03 data
+//     (T03S11): as the migrator, tenant by tenant, their `tenant.record_versions` and
+//     `tenant.record_links` rows are deleted; their audit rows and reference values stay, so the
+//     online steps 0300 and 0301 of step 6 have real work. In acme and in globex a whole-body
+//     override of a page and of a role is published through the store
+//     (tools/rehearse/overrides.ts); the online steps of earlier releases (every step before 0250:
+//     0002, 0100, 0101) run to their end, as the release before left them
+//     (tools/rehearse/online-earlier.ts); build A of the current tree is made and its API and files
+//     are put behind the switch proxy (tools/rehearse/proxy.mjs).
 //  2. The load (tools/rehearse/load.mjs) starts: mixed reads and writes as three seeded users,
 //     at LOAD_RATE requests per second, until the end.
 //  3. A browser session opens on build A and visits the dashboard only.
@@ -9,8 +17,19 @@
 //     is applied with `pnpm db:migrate`.
 //  5. Build B (a later build id) is made and its API started; the proxy switches to B; A is sent
 //     SIGTERM, answers its open requests and stops.
-//  6. The old browser session edits a record and opens the deals board, a block it had not loaded.
-//  7. Once the load made at least MIN_REQUESTS requests it stops; the totals are printed, with the
+//  6. The online steps, under load: `pnpm db:online --target rehearsal` runs to its end, with
+//     0250_records_split (track T02B: the move to the split record tables), 0300_record_versions and 0301_record_links (track T03: the history and the links of the
+//     existing records; the rows each wrote, the `rows` of their maintenance audit rows, go into
+//     `K4_RESULT` as `online.rows`), 0400 (configurations to rows, storage 2) and 0401 (whole-body
+//     overrides to patches); the
+//     steps of earlier releases are done since step 1 and skipped (their waits, such as the 60
+//     seconds of 0101, would only keep the load going and grow the job backlog it leaves). The
+//     rehearsal fails when a step failed, a tenant was reported as failed or skipped
+//     (tools/rehearse/online.mjs), or afterwards a tenant is not in storage 2 with its overrides
+//     as patches (`tools/config/storage.ts --check rows` and `--check patches`, and
+//     `tools/rehearse/overrides.ts --verify`).
+//  7. The old browser session edits a record and opens the deals board, a block it had not loaded.
+//  8. Once the load made at least MIN_REQUESTS requests it stops; the totals are printed, with the
 //     line `K4_RESULT {...}` for tools/kpi/k4.mjs.
 //
 // Workers (T02AS19): beside each API runs a worker of the same build (tools/rehearse/worker.ts,
@@ -32,9 +51,10 @@
 // `--split` (`pnpm rehearse:split`, KPI KS1, docs/design/part-02.md section 9 "K4 for the
 // switch"): the move from the old record tables to the split ones, the way it happens at a
 // release. Step 1 sets `storage.defaults` (key `records`) to `legacy` as the migrator before the
-// seed, so the seed lands in `tenant.records`. After step 6 `pnpm db:online --target rehearsal`
-// runs as a child while the load goes on; its `records-split:` lines are kept and the load marks
-// the time of each tenant line (the flip). The load then stops after at least MIN_REQUESTS
+// seed, so the seed lands in `tenant.records`. In step 6 `pnpm db:online --target rehearsal`
+// (whose first step of this release is 0250_records_split) runs as a child while the load goes
+// on; its `records-split:` lines are kept and the load marks the time of each tenant line (the
+// flip). The load then stops after at least MIN_REQUESTS
 // requests, at least 1,000 after the last flip, and once it has answers for more than 1,000
 // records. Then, for every tenant the load used, as the migrator with the tenant set, each
 // record's live row of `tenant.records_v2` is compared with the last answer the API gave for it
@@ -61,6 +81,7 @@ import {
   parseSplitLine,
   sleep,
 } from './lib.mjs';
+import { earlierSteps, onlineProblems, REQUIRED_STEPS, readOnlineSteps } from './online.mjs';
 
 export const DATABASE = 'erp_rehearsal';
 export const MIN_REQUESTS = 5000;
@@ -166,6 +187,19 @@ export function nextBuildId(previous, now = new Date()) {
   return `${buildTimestamp(new Date(at))}${id.slice(id.indexOf('-'))}`;
 }
 
+/**
+ * As `run`, without blocking this process: the load's progress messages keep arriving while
+ * the command runs, so the requests made meanwhile are counted.
+ */
+async function runAsync(command, args) {
+  const child = spawn(command, args, { cwd: root, env, stdio: 'inherit' });
+  const status = await new Promise((resolve) => {
+    child.once('error', () => resolve(-1));
+    child.once('exit', (code) => resolve(code));
+  });
+  if (status !== 0) throw new Error(`"${command} ${args.join(' ')}" failed (${status})`);
+}
+
 const children = new Set();
 function track(child) {
   children.add(child);
@@ -227,6 +261,54 @@ function startJobWorker(name, id) {
 const sql = (query) => psql(query, { db: DATABASE });
 /** The database's time now, as text (compared with `created_at` in the database). */
 const dbNow = () => sql('select now()::text');
+
+/** The online steps whose written rows the rehearsal reports, by the audit action of their pages. */
+export const ONLINE_STEPS = {
+  '0300_record_versions': 'records.versions.backfill',
+  '0301_record_links': 'records.links.backfill',
+};
+
+/**
+ * Makes the seeded records pre-T03 data: as the migrator (under row security, one tenant at a
+ * time), deletes every row of `tenant.record_versions` and `tenant.record_links`. Their audit rows
+ * and reference values stay. Returns the rows deleted.
+ */
+function makePreT03() {
+  const tenants = sql("select string_agg(id::text, ' ' order by id) from platform.tenants")
+    .split(' ')
+    .filter(Boolean);
+  const removed = { versions: 0, links: 0 };
+  for (const id of tenants) {
+    const [versions, links] = sql(
+      `set role erp_migrator;
+       select set_config('app.tenant_id', ${literal(id)}, false);
+       with v as (delete from tenant.record_versions returning 1),
+            l as (delete from tenant.record_links returning 1)
+       select (select count(*) from v) || ' ' || (select count(*) from l);`,
+    )
+      .split('\n')
+      .pop()
+      .split(' ')
+      .map(Number);
+    removed.versions += versions;
+    removed.links += links;
+  }
+  return removed;
+}
+
+/** The rows the online steps of `ONLINE_STEPS` wrote, from the `rows` of their maintenance audit rows. */
+function onlineRows() {
+  const parts = Object.entries(ONLINE_STEPS).map(
+    ([step, action]) =>
+      `${literal(step)}, coalesce(sum((detail->>'rows')::int) filter (where action = ${literal(action)}), 0)`,
+  );
+  const actions = Object.values(ONLINE_STEPS).map(literal).join(', ');
+  return JSON.parse(
+    sql(
+      `select json_build_object(${parts.join(', ')})::text from tenant.audit_log where action in (${actions})`,
+    ),
+  );
+}
 
 /** Waits for the first heartbeat of the worker of build `id`; resolves to its `seen_at`. */
 async function firstBeat(name, id) {
@@ -656,7 +738,26 @@ async function rehearse() {
     if (value !== 'legacy') throw new Error(`storage.defaults says "${value}", not legacy`);
     log('records default set to legacy before the seed');
   }
-  run('pnpm', ['seed', '--target', 'rehearsal']);
+  run('pnpm', ['seed', '--target', 'rehearsal', '--storage', '1']);
+  const preT03 = makePreT03();
+  log(
+    `pre-T03 data: ${preT03.versions} history and ${preT03.links} link rows of the seeded records removed`,
+  );
+  run('pnpm', ['exec', 'tsx', 'tools/rehearse/overrides.ts', '--publish', '--target', 'rehearsal']);
+  run('pnpm', ['exec', 'tsx', 'tools/rehearse/online-earlier.ts', '--target', 'rehearsal']);
+  {
+    const rows = readOnlineSteps(DATABASE);
+    const earlier = earlierSteps(rows.map((r) => r.id));
+    const problems = onlineProblems(rows, earlier);
+    if (problems.length > 0) {
+      throw new Error(
+        `the online steps of earlier releases did not finish: ${problems.join('; ')}`,
+      );
+    }
+    if (rows.some((r) => !earlier.includes(r.id))) {
+      throw new Error('a step of this release ran before the load');
+    }
+  }
   rmSync(WORK, { recursive: true, force: true });
   mkdirSync(INBOX, { recursive: true });
 
@@ -711,23 +812,59 @@ async function rehearse() {
   const page = await hostRequest(PORT, HOST, '/');
   const scriptB = mainScriptOf(page.text);
 
-  // 6. The old browser session.
+  // 6. The online steps, while the load runs on build B.
+  const t6 = Date.now();
+  const totalBeforeOnline = load.state.total;
+  // --split: the same command as a child whose `records-split:` lines mark each tenant's flip.
+  let online = null;
+  if (SPLIT) {
+    online = await runOnline(load);
+    log(
+      `db:online moved ${online.tenants.length} tenant(s) in ${Date.now() - t6} ms at ${since()} ` +
+        `(last flip after ${online.flipTotal ?? '?'} requests)`,
+    );
+  } else {
+    await runAsync('pnpm', ['db:online', '--target', 'rehearsal']);
+  }
+  const problems = onlineProblems(readOnlineSteps(DATABASE));
+  if (problems.length > 0) {
+    throw new Error(`the online steps did not finish every tenant: ${problems.join('; ')}`);
+  }
+  for (const check of ['rows', 'patches']) {
+    await runAsync('pnpm', [
+      'exec',
+      'tsx',
+      'tools/config/storage.ts',
+      '--check',
+      check,
+      '--target',
+      'rehearsal',
+    ]);
+  }
+  await runAsync('pnpm', [
+    'exec',
+    'tsx',
+    'tools/rehearse/overrides.ts',
+    '--verify',
+    '--target',
+    'rehearsal',
+  ]);
+  const onlineMs = Date.now() - t6;
+  const duringOnline = load.state.total - totalBeforeOnline;
+  const onlineRowsAfter = onlineRows();
+  log(
+    `online steps ${REQUIRED_STEPS.join(', ')} ran in ${onlineMs} ms under load (${duringOnline} request(s) meanwhile) at ${since()}: ` +
+      Object.entries(onlineRowsAfter)
+        .map(([step, n]) => `${step} ${n} rows`)
+        .join(', '),
+  );
+
+  // 7. The old browser session.
   const old = await session.after();
   await session.close();
   const oldSession = old.edited && old.board && old.sameDocument && old.script === session.scriptA;
 
-  // --split: every tenant moved to the split tables while the load goes on.
-  let online = null;
-  if (SPLIT) {
-    const t = Date.now();
-    online = await runOnline(load);
-    log(
-      `db:online moved ${online.tenants.length} tenant(s) in ${Date.now() - t} ms at ${since()} ` +
-        `(last flip after ${online.flipTotal ?? '?'} requests)`,
-    );
-  }
-
-  // 7. The load stops after at least MIN_REQUESTS requests (--split: also at least 1,000 after
+  // 8. The load stops after at least MIN_REQUESTS requests (--split: also at least 1,000 after
   // the last flip, and answers for more records than KS1 compares at least).
   await waitFor(
     'the load',
@@ -768,6 +905,13 @@ async function rehearse() {
     openOnAAtSwitch: openOnA,
     drainMs,
     migrationMs,
+    online: {
+      ms: onlineMs,
+      requests: duringOnline,
+      steps: REQUIRED_STEPS,
+      rows: onlineRowsAfter,
+      preT03,
+    },
     builds: { A: ids.A, B: ids.B },
     jobs,
     workers: { beatB, stopA, stopAMs: stoppedA.ms },

@@ -1,5 +1,6 @@
-// The action editor: one of the five actions of `@erp/config` with its parameters. The values
-// the action hands on are operands: a value, a page variable or a field of the event.
+// The action editor: one of the actions of `@erp/config` with its parameters (the list offers
+// six; `runWorkflow` joins it with the workflow editor, track T08D). The values the action hands
+// on are operands: a value, a page variable or a field of the event.
 import type { Action } from '@erp/config';
 import { useTranslation } from '@erp/i18n';
 import type { Operand } from '@erp/records/expr';
@@ -12,6 +13,7 @@ import { FieldPicker, PagePicker, RecordTypePicker } from './pickers.tsx';
 export const ACTION_DOS = [
   'openPage',
   'openDrawer',
+  'openModal',
   'createRecord',
   'updateRecord',
   'setVariable',
@@ -25,6 +27,7 @@ export function newAction(kind: Action['do']): Action {
   switch (kind) {
     case 'openPage':
     case 'openDrawer':
+    case 'openModal':
       return { do: kind, pageId: '' };
     case 'createRecord':
       return { do: 'createRecord', typeId: '', values: {} };
@@ -32,6 +35,8 @@ export function newAction(kind: Action['do']): Action {
       return { do: 'updateRecord', typeId: '', id: emptyOperand(), values: {} };
     case 'setVariable':
       return { do: 'setVariable', name: '', value: emptyOperand() };
+    case 'runWorkflow':
+      return { do: 'runWorkflow', workflowId: '' };
   }
 }
 
@@ -150,7 +155,7 @@ export function ActionEditor({ value, onChange, label, errors = [] }: ActionEdit
           ))}
         </select>
       </Row>
-      {action.do === 'openPage' || action.do === 'openDrawer' ? (
+      {action.do === 'openPage' || action.do === 'openDrawer' || action.do === 'openModal' ? (
         <>
           <Row label={t('forms.action.page')} errors={[]}>
             <PagePicker

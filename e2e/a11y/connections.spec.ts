@@ -2,10 +2,10 @@
 // dialog with a type chosen, the edit dialog and the calls drawer, in the default language and in
 // the test language. See e2e/a11y/scan.ts.
 import { expect, test } from '@playwright/test';
-import { signIn, unique } from '../helpers';
+import { signIn, tenantHost, unique } from '../helpers';
 import { scanBoth } from './scan';
 
-const ACME = 'acme.localhost:3000';
+const ACME = tenantHost('acme');
 
 test.use({ viewport: { width: 1600, height: 1000 } });
 

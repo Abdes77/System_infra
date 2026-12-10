@@ -5,7 +5,7 @@ of accounts, journal entries written as drafts and posted with a gap-free number
 guarantee that a posted entry balances and never changes, monthly balances kept by the database,
 reversal, ledger settings, the entry blocks and the template content. The design is
 `docs/design/part-18.md` (D2 to D15, sections 3.1, 4.2, 5, 6, 7, 8, 9, 10 "Posting"); it holds the
-exact names and this spec points at them. Step ids are `T18LS01` to `T18LS27`. Migrations: tenant
+exact names and this spec points at them. Step ids are `T18LS01` to `T18LS25`. Migrations: tenant
 `1800_ledger_accounts.sql`, `1801_ledger_balances.sql`, `1802_ledger_journal.sql`,
 `1803_ledger_settings.sql`. No online step. Branch `claude/final-build-t18l`. Needs: T15D
 (document foundations), T12D (named actions), T18P (the ledger package).
@@ -73,18 +73,20 @@ member holding the grant `customize`.
 - **Q18.29 System importers.** permissions.md §6.1, §6.2 and `system-importers.allow.json` with
   `packages/server/src/ledger/post.ts`, `reverse.ts`, `balances.ts`, with a record line.
 - **Q18.30 Settings.** `settings.ts`, `ledger.settings.get`, `ledger.settings.set` (roles of
-  `ACCOUNT_ROLES`, accounts of an allowed kind, `autopost_from`); page
-  `apps/client/src/views/settings/ledger.tsx` at `/settings/ledger` with route and menu line.
-- **Q18.31 Blocks.** The optional hook member `ledger` (`check`, `post`, `reverse`, `settings`) in
-  `packages/blocks/src/hooks.ts` and the runtime provider; blocks `ledger.lines` and `ledger.summary`
-  (design 4.2), registered with feature `ledger.core`, lazily loaded, described in `docs/BLOCKS.md`;
-  catalog namespace `ledger`; logical directions.
-- **Q18.32 Template pages and roles.** `ledger_pages.json`, the navigation section "Accounting", the
-  role rules of design D12 and 4.2 (`admin`, `finance` with `post`; nothing for `sales`, `viewer`).
+  `ACCOUNT_ROLES`, accounts of an allowed kind, `autopost_from`). The page
+  `apps/client/src/views/settings/ledger.tsx` at `/settings/ledger` with route and menu line is
+  deferred to UI_DEFERRED.md (owner, 9 December 2026).
+- **Q18.31 Blocks.** The optional hook member `ledger` (`check`, `post`, `reverse`, `settings`)
+  in `packages/blocks/src/hooks.ts` and the runtime provider; catalog namespace `ledger`. The
+  blocks `ledger.lines` and `ledger.summary` (design 4.2; feature `ledger.core`, lazy,
+  `docs/BLOCKS.md`) are deferred to UI_DEFERRED.md (owner, 9 December 2026).
+- **Q18.32 Template pages and roles.** The role rules of design D12 and 4.2 (`admin`, `finance`
+  with `post`; nothing for `sales`, `viewer`). `ledger_pages.json` and the navigation section
+  "Accounting" are deferred to UI_DEFERRED.md (owner, 9 December 2026).
 - **Q18.33 Isolation and permissions.** K1 cases 1 to 5 and K2 cases 1 to 4 of design section 5;
   reviewer items 1 to 3 examined by an agent that did not see the work.
 - **Q18.34 Upgrade.** A test that a tenant on the previous CRM template version, with its own changes,
-  takes the upgrade and keeps its data and changes; the accounting pages appear only with the key.
+  takes the upgrade and keeps its data and changes; the new types and roles arrive (the accounting pages, deferred with the screens, will appear only with the key).
 - **Q18.35 Documents.** `docs/ARCHITECTURE.md` (the ledger), `docs/BLOCKS.md`, `docs/HOWTO.md` (none
   unless a recipe changed), `docs/RUNBOOK.md` (`verify-balances`; a posting refused for a locked period;
   closing a year by locking `all`), `docs/HUMAN_TODO.md` (the T18L line of design section 8),
@@ -102,7 +104,7 @@ member holding the grant `customize`.
 | K2 permission matrix | 100 % | `pnpm kpi:k2 --gate` |
 | K4 upgrade | 0 failed requests of at least 5,000 | `pnpm kpi:k4 --gate` |
 | K6 bundle | not worse than at the start | `pnpm kpi:k6 --gate` |
-| KA browser suite | 100 % pass, `e2e/ledger.spec.ts` included | `pnpm test:e2e` |
+| KA browser suite | 100 % pass (existing files; no new screen, owner 9 December 2026) | `pnpm test:e2e` |
 
 ## What changes for people using the app
 
@@ -137,6 +139,22 @@ both change permissions.md: each has its own record line with its own hash.
 - Balances only for full ledger readers; everyone else through their own store (D9, D10).
 - Only manual and opening entries are reversed by hand (D13).
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T18LS12 (part) | Client `/settings/ledger` (account roles, accounts of an allowed kind, `autopost_from`; chart install), route and menu line | `ledger.settings.get`, `ledger.settings.set`, `ledger.chart.starters`, `ledger.chart.install` |
+| old T18LS15 (part), T18LS16 | Blocks `ledger.lines` and `ledger.summary` (design 4.2), feature `ledger.core`, lazy, `docs/BLOCKS.md` | the `ledger` hook → `ledger.entries.check`, `ledger.entries.post`, `ledger.entries.reverse`, `ledger.settings.get` |
+| old T18LS17 (part) | Template `ledger_pages.json` and the navigation section "Accounting" | records procedures, the `ledger` hook |
+| old T18LS19 | `e2e/ledger.spec.ts` (install the Swedish chart, map roles, an entry of three lines with its difference, post, its number, reverse); accessibility scans | as above |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T18LS17 → T18LS16, T18LS18 → T18LS17, T18LS20 → T18LS18, T18LS21 → T18LS19, T18LS22 → T18LS20, T18LS23 → T18LS21, T18LS24 → T18LS22, T18LS25 → T18LS23, T18LS26 → T18LS24, T18LS27 → T18LS25; removed: T18LS16, T18LS19.
+
 ## Step outline
 
 Tier and effort are suggestions. T18LS02, T18LS03, T18LS08, T18LS09, T18LS11 and T18LS14 change what
@@ -157,26 +175,23 @@ green.
 | T18LS09 | Reversal | build | `reverse.ts`, `ledger.entries.reverse`, tests (every refusal, dates, status). Proven by `pnpm test packages/server/test/ledger/reverse.test.ts` | opus, high | fable, high | Q18.27 |
 | T18LS10 | Balances, numbers, latency | test | `balances.test.ts` (KL1), `gap-free.test.ts` (KL3), `post-latency.test.ts` (KL4). Proven by the three tests | opus, high | opus, high | Q18.21, Q18.26 |
 | T18LS11 | Figures and the balances rule | build | `balances.ts` (both engines, `fullLedgerReader`, `verifyBalances`), permissions.md §5.2 with its record line; tests of both engines and of every policy shape. Proven by `pnpm test packages/server/test/ledger/sums.test.ts`, `pnpm test:contract` | opus, high | fable, high | Q18.28 |
-| T18LS12 | Settings | build | `settings.ts`, the two procedures, the settings page, route, menu line. Proven by `pnpm test packages/server/test/ledger/settings.test.ts`, `pnpm test apps/client` | sonnet, high | opus, medium | Q18.30 |
+| T18LS12 | Settings | build | `settings.ts`, the two procedures. Proven by `pnpm test packages/server/test/ledger/settings.test.ts` | sonnet, high | opus, medium | Q18.30 |
 | T18LS13 | Handlers complete | build | Every procedure of design 4.2 wired in `procedures/ledger.ts` with feature, grant and action checks; procedure tests. Proven by `pnpm test packages/server/test/ledger` | sonnet, high | opus, medium | Q18.23 to Q18.30 |
 | T18LS14 | Isolation and matrix | test | K1 cases 1 to 5 and K2 cases 1 to 4. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | fable, high | Q18.33 |
-| T18LS15 | Hook and lines block | build | The hook member and provider; `ledger.lines`; tests. Proven by `pnpm test packages/blocks/test/ledger packages/runtime` | opus, high | opus, medium | Q18.31 |
-| T18LS16 | Summary block | build | `ledger.summary`, `docs/BLOCKS.md` entries, tests. Proven by `pnpm test packages/blocks/test/ledger`, `pnpm kpi:k6 --gate` | sonnet, high | opus, medium | Q18.31 |
-| T18LS17 | Template pages and roles | build | `ledger_pages.json`, navigation, `roles.json` rules, the `finance` role if absent. Proven by the template test, `pnpm seed:templates` | sonnet, high | opus, high | Q18.32 |
-| T18LS18 | Upgrade test | test | The upgrade test of Q18.34. Proven by `pnpm test packages/server/test/ledger/upgrade.test.ts` | opus, medium | opus, medium | Q18.34 |
-| T18LS19 | Browser test | test | `e2e/ledger.spec.ts` (install the Swedish chart, map roles, write an entry of three lines, see the difference, post, see the number, reverse); the pages in the accessibility scans; `minPassed` raised. Proven by `pnpm test:e2e`, `pnpm test:a11y` | sonnet, high | opus, medium | Q18.31, Q18.32 |
-| T18LS20 | Verify tool and runbook lines | build | `tools/ledger/verify-balances.mjs` run against the seed; its runbook entry. Proven by `node tools/ledger/verify-balances.mjs` | sonnet, medium | opus, medium | Q18.28 |
-| T18LS21 | Integration | integrate | The whole flow through the API and the template with period locks of part 15 and numbering of part 14; repairs. Proven by `pnpm verify` | opus, high | opus, high | all |
-| T18LS22 | Harden | harden | Repairs the reviews left open. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `node tools/checks/frozen.mjs --reviewed` | opus, high | opus, high | Q18.20 to Q18.34 |
-| T18LS23 | Upgrade measurement | test | `pnpm kpi:k4 --gate` with the four migrations; result in the report | sonnet, medium | none | Q18.20 |
-| T18LS24 | Seed data | build | The local seed (`tools/seed/`) gives the demo tenant the Swedish chart, mapped roles and a dozen posted entries, so the pages show something. Proven by `pnpm seed`, `node tools/ledger/verify-balances.mjs` | sonnet, medium | opus, medium | Q18.25 |
-| T18LS25 | Bundle check | test | `pnpm kpi:k6 --gate`; repairs a regression by lazy loading. Result in the report | sonnet, medium | none | Q18.31 |
-| T18LS26 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6 --strict`; KL1 to KL4 in the report; `node tools/accept/run.mjs --floor` | sonnet, medium | none | all |
-| T18LS27 | Documents | docs | The lines of Q18.35. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q18.35 |
+| T18LS15 | Hook | build | The hook member and provider; tests. Proven by `pnpm test packages/blocks/test/ledger packages/runtime` | opus, high | opus, medium | Q18.31 |
+| T18LS16 | Roles | build | `roles.json` rules, the `finance` role if absent. Proven by the template test, `pnpm seed:templates` | sonnet, high | opus, high | Q18.32 |
+| T18LS17 | Upgrade test | test | The upgrade test of Q18.34. Proven by `pnpm test packages/server/test/ledger/upgrade.test.ts` | opus, medium | opus, medium | Q18.34 |
+| T18LS18 | Verify tool and runbook lines | build | `tools/ledger/verify-balances.mjs` run against the seed; its runbook entry. Proven by `node tools/ledger/verify-balances.mjs` | sonnet, medium | opus, medium | Q18.28 |
+| T18LS19 | Integration | integrate | The whole flow through the API and the template with period locks of part 15 and numbering of part 14; repairs. Proven by `pnpm verify` | opus, high | opus, high | all |
+| T18LS20 | Harden | harden | Repairs the reviews left open. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `node tools/checks/frozen.mjs --reviewed` | opus, high | opus, high | Q18.20 to Q18.34 |
+| T18LS21 | Upgrade measurement | test | `pnpm kpi:k4 --gate` with the four migrations; result in the report | sonnet, medium | none | Q18.20 |
+| T18LS22 | Seed data | build | The local seed (`tools/seed/`) gives the demo tenant the Swedish chart, mapped roles and a dozen posted entries. Proven by `pnpm seed`, `node tools/ledger/verify-balances.mjs` | sonnet, medium | opus, medium | Q18.25 |
+| T18LS23 | Bundle check | test | `pnpm kpi:k6 --gate`; repairs a regression by lazy loading. Result in the report | sonnet, medium | none | Q18.31 |
+| T18LS24 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6 --strict`; KL1 to KL4 in the report; `node tools/accept/run.mjs --floor` | sonnet, medium | none | all |
+| T18LS25 | Documents | docs | The lines of Q18.35. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q18.35 |
 
 Order: T18LS01 first; T18LS02 after it; T18LS03 after T18LS02; T18LS04 after T18LS02; T18LS05 after
 T18LS01; T18LS06 after T18LS04; T18LS07 after T18LS05 and T18LS06; T18LS08 after T18LS07; T18LS09 and
 T18LS10 after T18LS08; T18LS11 after T18LS08; T18LS12 after T18LS07; T18LS13 after T18LS09, T18LS11 and
-T18LS12; T18LS14 after T18LS13; T18LS15 after T18LS13; T18LS16 after T18LS15; T18LS17 after T18LS16;
-T18LS18 and T18LS19 after T18LS17; T18LS20 after T18LS11; T18LS24 after T18LS17; then T18LS21, T18LS22,
-T18LS23, T18LS25, T18LS26, T18LS27 in that order.
+T18LS12; T18LS14 after T18LS13; T18LS15 after T18LS13; T18LS16 after T18LS06; T18LS17 after T18LS16; T18LS18 after T18LS11; T18LS22 after T18LS16; then T18LS19, T18LS20,
+T18LS21, T18LS23, T18LS24, T18LS25 in that order.

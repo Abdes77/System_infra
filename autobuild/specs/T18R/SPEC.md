@@ -3,7 +3,7 @@
 Part 18 of `docs/plan/BUILD_ORDER.md`, work group M5 of `docs/plan/ROADMAP.md`: the trial balance,
 balance sheet, income statement, account statement and journal of a legal entity, as procedures,
 blocks and template pages. The design is `docs/design/part-18.md` (D8 to D10, sections 4.4, 5, 9);
-it holds the exact names and this spec points at them. Step ids are `T18RS01` to `T18RS15`. No
+it holds the exact names and this spec points at them. Step ids are `T18RS01` to `T18RS11`. No
 migration, no online step. Branch `claude/final-build-t18r`. Needs: T18L (the ledger core).
 
 Words: the *balances engine* sums monthly balances and serves full ledger readers only; the *records
@@ -45,12 +45,15 @@ from the entity's start month.
   p95 at most 300 ms (KR1); `--gate` exits 1 on a miss; the reading written to `autobuild/kpi.json`
   and `docs/KPI_LOG.md` the way `tools/kpi/k3.mjs` does.
 - **Q18.67 Blocks.** Hook functions under `ledger` (`periods`, `trialBalance`, `balanceSheet`,
-  `incomeStatement`, `accountStatement`, `journal`); blocks `ledger.trialBalance`,
-  `ledger.balanceSheet`, `ledger.incomeStatement`, `ledger.accountStatement` with the settings of
-  design 4.4 and their own entity and period bar; feature `ledger.reports`; lazily loaded; tables with
-  captions and header cells; amounts aligned to the end; `docs/BLOCKS.md`.
-- **Q18.68 Template pages.** Pages "Trial balance", "Balance sheet", "Income statement", "Journal
-  report" in "Accounting"; `ledger.accountStatement` on the "Account" page; feature `ledger.reports`.
+  `incomeStatement`, `accountStatement`, `journal`); feature `ledger.reports`. The blocks
+  `ledger.trialBalance`, `ledger.balanceSheet`, `ledger.incomeStatement`,
+  `ledger.accountStatement` (settings of design 4.4, entity and period bar, lazy, accessible
+  tables, amounts aligned to the end, `docs/BLOCKS.md`) are deferred to UI_DEFERRED.md (owner, 9
+  December 2026).
+- **Q18.68 Template pages.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the
+  screens built later: Pages "Trial balance", "Balance sheet", "Income statement", "Journal
+  report" in "Accounting"; `ledger.accountStatement` on the "Account" page; feature
+  `ledger.reports`.
 - **Q18.69 Isolation and permissions.** K1 case 9 and K2 case 6 of design section 5.
 - **Q18.70 Documents.** `docs/ARCHITECTURE.md` (ledger reports and the two engines), `docs/BLOCKS.md`,
   `docs/RUNBOOK.md` (`pnpm perf:ledger`), `docs/BUILD_REPORT.md`.
@@ -64,7 +67,7 @@ from the entity's start month.
 | K1 isolation leaks | 0; every `ledger.reports.*` procedure covered | `pnpm kpi:k1 --gate` |
 | K2 permission matrix | 100 % | `pnpm kpi:k2 --gate` |
 | K6 bundle | not worse than at the start | `pnpm kpi:k6 --gate` |
-| KA browser suite | 100 % pass, `e2e/ledger-reports.spec.ts` included | `pnpm test:e2e` |
+| KA browser suite | 100 % pass (existing files; no new screen, owner 9 December 2026) | `pnpm test:e2e` |
 
 ## What changes for people using the app
 
@@ -87,6 +90,20 @@ None.
 - Result lines computed, no closing entries (design D8).
 - Ranges up to ten years.
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T18RS08 (part), T18RS09, T18RS10 | Blocks `ledger.trialBalance` (with its period bar), `ledger.balanceSheet`, `ledger.incomeStatement`, `ledger.accountStatement`: settings of design 4.4, entity and period bar, accessible tables, `docs/BLOCKS.md` | the `ledger` hook → `ledger.reports.periods`, `ledger.trialBalance`, `ledger.reports.balanceSheet`, `ledger.incomeStatement`, `ledger.accountStatement`, journal |
+| old T18RS11, T18RS12 | Template pages "Trial balance", "Balance sheet", "Income statement", "Journal report" in "Accounting", `ledger.accountStatement` on the "Account" page; `e2e/ledger-reports.spec.ts` (each page, a period change, a comparison, an account statement); accessibility scans | as above |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T18RS13 → T18RS09, T18RS14 → T18RS10, T18RS15 → T18RS11; removed: T18RS09, T18RS10, T18RS11, T18RS12.
+
 ## Step outline
 
 Tier and effort are suggestions. No step changes isolation, sign-in or permissions (the engine rule is
@@ -102,16 +119,10 @@ T18L's); T18RS07 is reviewed at `opus` `high` because it proves restricted reade
 | T18RS05 | Engines agree | test | `engines.test.ts` (KR2). Proven by the test | opus, high | opus, high | Q18.65 |
 | T18RS06 | Speed | build | `tools/perf/ledger.ts`, `perf:ledger`, the reading (KR1). Proven by `pnpm perf:ledger --gate` | opus, high | opus, medium | Q18.66 |
 | T18RS07 | Isolation and matrix | test | K1 case 9, K2 case 6. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | opus, high | Q18.69 |
-| T18RS08 | Hook and trial balance block | build | The hook functions, `ledger.trialBalance` with its period bar, tests. Proven by `pnpm test packages/blocks/test/ledger` | opus, high | opus, medium | Q18.67 |
-| T18RS09 | Statement blocks | build | `ledger.balanceSheet`, `ledger.incomeStatement`, tests. Proven by `pnpm test packages/blocks/test/ledger` | sonnet, high | opus, medium | Q18.67 |
-| T18RS10 | Account statement block | build | `ledger.accountStatement`, `docs/BLOCKS.md`, tests. Proven by `pnpm test packages/blocks/test/ledger`, `pnpm kpi:k6 --gate` | sonnet, high | opus, medium | Q18.67 |
-| T18RS11 | Template pages | build | The four pages and the account page node. Proven by the template test, `pnpm seed:templates` | sonnet, high | opus, medium | Q18.68 |
-| T18RS12 | Browser test | test | `e2e/ledger-reports.spec.ts` (each page, a period change, a comparison, an account statement); accessibility scans; `minPassed` raised. Proven by `pnpm test:e2e`, `pnpm test:a11y` | sonnet, high | opus, medium | Q18.67, Q18.68 |
-| T18RS13 | Integration and harden | integrate | Reports on the seed's ledger and on generated ones; repairs. Proven by `pnpm verify`, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | opus, high | all |
-| T18RS14 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k6 --strict`; KR1, KR2 in the report; `node tools/accept/run.mjs --floor` | sonnet, medium | none | all |
-| T18RS15 | Documents | docs | The lines of Q18.70. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q18.70 |
+| T18RS08 | Hook functions | build | The hook functions, tests. Proven by `pnpm test packages/blocks/test/ledger` | opus, high | opus, medium | Q18.67 |
+| T18RS09 | Integration and harden | integrate | Reports on the seed's ledger and on generated ones; repairs. Proven by `pnpm verify`, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | opus, high | all |
+| T18RS10 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k6 --strict`; KR1, KR2 in the report; `node tools/accept/run.mjs --floor` | sonnet, medium | none | all |
+| T18RS11 | Documents | docs | The lines of Q18.70. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q18.70 |
 
 Order: T18RS01 first; T18RS02 after it; T18RS03 and T18RS04 after T18RS02; T18RS05 after T18RS03;
-T18RS06 after T18RS03; T18RS07 after T18RS04; T18RS08 after T18RS02; T18RS09 after T18RS03 and
-T18RS08; T18RS10 after T18RS04 and T18RS08; T18RS11 after T18RS09 and T18RS10; T18RS12 after T18RS11;
-then T18RS13 to T18RS15 in order.
+T18RS06 after T18RS03; T18RS07 after T18RS04; T18RS08 after T18RS03 and T18RS04; then T18RS09 to T18RS11 in order.

@@ -14,27 +14,27 @@
       "id": "verify",
       "command": "pnpm verify",
       "step": "S002a",
-      "timeout": 600
+      "timeout": 1000
     },
     {
       "id": "test:e2e",
       "command": "pnpm test:e2e",
       "step": "S044",
-      "timeout": 1500,
-      "minPassed": 133
+      "timeout": 2100,
+      "minPassed": 184
     },
     {
       "id": "test:a11y",
       "command": "pnpm test:a11y",
       "step": "S080",
       "timeout": 600,
-      "minPassed": 19
+      "minPassed": 29
     },
     {
       "id": "test:pwa",
       "command": "pnpm test:pwa",
       "step": "S077",
-      "timeout": 540
+      "timeout": 340
     },
     {
       "id": "test:split",
@@ -58,7 +58,7 @@
       "id": "rehearse:restore",
       "command": "pnpm rehearse:restore",
       "step": "S084",
-      "timeout": 600
+      "timeout": 300
     },
     {
       "id": "rehearse:recovery",
@@ -89,7 +89,7 @@
       "id": "kpi:k2",
       "command": "pnpm kpi:k2",
       "step": "S023",
-      "timeout": 600,
+      "timeout": 390,
       "kpi": "K2"
     },
     {
@@ -103,7 +103,7 @@
       "id": "kpi:k4",
       "command": "pnpm kpi:k4",
       "step": "S083",
-      "timeout": 900,
+      "timeout": 700,
       "kpi": "K4"
     },
     {
@@ -117,14 +117,14 @@
       "id": "kpi:k6",
       "command": "pnpm kpi:k6",
       "step": "S081",
-      "timeout": 720,
+      "timeout": 520,
       "kpi": "K6"
     },
     {
       "id": "kpi:k7",
       "command": "pnpm kpi:k7",
       "step": "S029",
-      "timeout": 210,
+      "timeout": 120,
       "kpi": "K7"
     },
     {
@@ -141,10 +141,16 @@
       "kpi": "KF1"
     },
     {
+      "id": "kpi:device",
+      "command": "pnpm kpi:device --gate",
+      "step": "T13AS10",
+      "timeout": 200
+    },
+    {
       "id": "kpi:k1:selftest",
       "command": "pnpm kpi:k1:selftest",
       "step": "S087",
-      "timeout": 600
+      "timeout": 300
     },
     {
       "id": "pending:none",
@@ -415,6 +421,24 @@
       "extras": true
     },
     {
+      "id": "findings:closed:T01AS01",
+      "command": "node tools/checks/findings.mjs --closed T01AS01",
+      "step": "T01AS01",
+      "timeout": 30
+    },
+    {
+      "id": "findings:closed:T01AS04",
+      "command": "node tools/checks/findings.mjs --closed T01AS04",
+      "step": "T01AS04",
+      "timeout": 30
+    },
+    {
+      "id": "billing-stage:matrix",
+      "command": "pnpm test packages/server/test/billing-stage/matrix.test.ts",
+      "step": "T01AS05",
+      "timeout": 150
+    },
+    {
       "id": "workflow-format",
       "command": "pnpm test packages/workflow",
       "step": "T08BS07",
@@ -431,6 +455,12 @@
       "command": "ERP_SLOW_TESTS=1 pnpm test packages/records/test/guard packages/server/test/background/records-index-fill-volume.slow.test.ts",
       "step": "T02BS14",
       "timeout": 900
+    },
+    {
+      "id": "workflow-permissions",
+      "command": "pnpm test packages/server/test/workflows/permissions.test.ts packages/server/test/workflows/publish-check.test.ts packages/server/test/workflows/check-procedure.test.ts packages/permissions/test/service.test.ts packages/permissions/test/cover.test.ts packages/permissions/test/workflow-principal-matrix.test.ts packages/config/test/workflow-kind.test.ts packages/config/test/workflow-check.test.ts",
+      "step": "T08CS09",
+      "timeout": 90
     }
   ]
 }

@@ -1,0 +1,1738 @@
+{
+  "version": 1,
+  "project": "erp-final-T01A",
+  "branch": "claude/final-build-t01a",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 900,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus",
+    "fable"
+  ],
+  "requirements": {
+    "Q1.1": "erp_client holds no privilege on schema auth (F-01): the client sign-in instance reaches its tables only through the 38 keyed SECURITY DEFINER functions platform_api.auth_* (design 3.1) through a function adapter that fails closed; no file of packages/server/src names an auth table; select on auth.user, auth.session, auth.member as erp_client fails 42501; sign-in, invitations, members, seats, the Stripe webhook and support sign-in work as before; F-01 closed; R30 reported as met",
+    "Q1.2": "platform_api.branding_set is granted to erp_admin only (F-02, migration 0102): the call as erp_client fails 42501, pnpm seed still sets the acme logo, F-02 closed",
+    "Q1.6": "platform_api.billing_stage gives ok, past_due, restricted or shut with both dates (design 2.5); in restricted every procedure whose effect is not read and that is not lockExempt answers TENANT_READ_ONLY (402), a procedure without effect included, and accepting an invitation is refused; in shut only lockExempt procedures answer; the client shows a banner and hides what cannot be used; staff set shutDays and shutUntil; tenant_runtime is unchanged",
+    "Q1.8": "Custom domains: a pending request expires after 7 days; an active domain is re-checked when its last check is older than 60 minutes; the first failure warns the tenant's admins; 48 hours of unbroken failure deactivate it (hosting removal, audit row, sessions created on that hostname ended, no others); an adapter error is not a failure; in production with HOSTING_API_TOKEN the API needs HOSTING_CNAME_TARGET and tenants see only that name",
+    "Q1.9": "Workspaces are <name>.<TENANT_DOMAIN> (design 2.8): with two domains nothing at or under APP_DOMAIN resolves to a tenant; unset outside production it equals APP_DOMAIN; in production a missing, equal or nested setting stops both APIs and /api/health answers 503 tenant-domain-invalid; reserved names are platform.reserved_subdomains (at least 300) plus the look-alike rule, identical in SQL and TypeScript, enforced at signup, provisioning and resolution; online step 0100 gives existing tenants their new host; the browser suite runs on ws.localhost and sign-in on app.<APP_DOMAIN> hands over to <name>.<TENANT_DOMAIN>",
+    "Q1.12": "Redeeming a support sign-in writes tenant.staff_access through commitChange before the session exists (no row, no session); the tenant's admins get an email from the outbox handler staff_access.started; staffAccess.list (grant manageMembers) and /settings/staff-access show every access, newest first",
+    "Q1.13": "A release waits for its migration: both apps/*/vercel.json switch off automatic deployment of main; ci.yml has a job deploy that needs verify, e2e and migrate, shares a concurrency group with migrate, skips itself without secrets and fails when they are set and the migration did not run; tools/checks/ci-workflow.mjs and deploy-config.mjs require it, with fixtures that prove they fail"
+  },
+  "kpis": [
+    {
+      "id": "K1",
+      "name": "Isolation leaks",
+      "target": "0; every tenant table (10 on this branch) and every tenant procedure (36) covered",
+      "how": "pnpm kpi:k1 --gate, and suite kpi:k1 of pnpm accept:run --strict",
+      "step": "T01AS16"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 %",
+      "how": "pnpm kpi:k2 --gate, and suite kpi:k2",
+      "step": "T01AS16"
+    },
+    {
+      "id": "K4",
+      "name": "Requests failed during an upgrade",
+      "target": "0 of at least 5,000 (the track adds migrations and an online step)",
+      "how": "pnpm kpi:k4 --gate in T01AS15, suite kpi:k4 in T01AS16",
+      "step": "T01AS16"
+    },
+    {
+      "id": "K5-K6",
+      "name": "Signup time and navigation/shell size",
+      "target": "not worse than on main (signup and the shell are touched)",
+      "how": "suites kpi:k5 and kpi:k6 of the acceptance run; node tools/kpi/validate.mjs --pass K5 --pass K6",
+      "step": "T01AS16"
+    },
+    {
+      "id": "KA",
+      "name": "Browser suite",
+      "target": "100 % pass, none skipped, tenants on the second domain",
+      "how": "pnpm test:e2e (suite test:e2e) and node tools/accept/run.mjs --floor",
+      "step": "T01AS16"
+    },
+    {
+      "id": "KB",
+      "name": "Accessibility",
+      "target": "0 serious or critical findings, the staff-access page included",
+      "how": "pnpm test:a11y (suite test:a11y)",
+      "step": "T01AS16"
+    },
+    {
+      "id": "KE",
+      "name": "Stage matrix",
+      "target": "100 % of procedure and stage pairs",
+      "how": "suite billing-stage:matrix: pnpm test packages/server/test/billing-stage/matrix.test.ts",
+      "step": "T01AS16"
+    },
+    {
+      "id": "KG",
+      "name": "Open findings",
+      "target": "F-01 and F-02 closed, none open at high",
+      "how": "suites findings:closed:T01AS01, findings:closed:T01AS04, findings:schema",
+      "step": "T01AS16"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Sign-in data behind keyed functions, the read-only stage, the tenant domain"
+    },
+    {
+      "id": "M2",
+      "title": "Staff access, custom-domain safety, a release that waits for its migration"
+    },
+    {
+      "id": "M3",
+      "title": "Hardening, acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "T01AS01",
+      "title": "F-02: branding_set is staff only",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "A one-line revoke, three callers moved to the admin role and three frozen files edited exactly as the brief words them, so sonnet at high for the frozen-file care; a Fable review because it changes a grant of the client role and a frozen contract.",
+      "depends_on": [],
+      "covers": [
+        "Q1.2"
+      ],
+      "checks": [
+        "pnpm db:migrate && pnpm check:migrations",
+        "pnpm test:contract packages/db/test/contract/client-role.test.ts packages/db/test/contract/platform-api.test.ts",
+        "pnpm test packages/server/test/security/F-02-branding-set.test.ts packages/server/test/isolation",
+        "node tools/checks/findings.mjs --closed T01AS01 && node tools/checks/findings.mjs --schema && node tools/checks/findings.mjs --report",
+        "test \"$(runuser -u postgres -- psql -X -At -d erp_test -c \"select has_function_privilege('erp_client', 'platform_api.branding_set(uuid, jsonb)', 'EXECUTE')::text || '/' || has_function_privilege('erp_admin', 'platform_api.branding_set(uuid, jsonb)', 'EXECUTE')::text\")\" = false/true",
+        {
+          "cmd": "runuser -u postgres -- psql -X -q -d erp_dev -c \"update platform.tenants set branding = branding - 'logoFileId' where subdomain = 'acme'\" && pnpm seed && test -n \"$(runuser -u postgres -- psql -X -At -d erp_dev -c \"select branding->>'logoFileId' from platform.tenants where subdomain = 'acme'\")\"",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "tools/checks/frozen.mjs",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "packages/db/migrations/platform/0001_schemas_and_grants.sql",
+        "packages/db/migrations/platform/0002_platform_tables.sql",
+        "packages/db/migrations/platform/0003_platform_api.sql",
+        "packages/db/migrations/platform/0004_auth_tables.sql",
+        "packages/db/migrations/platform/0005_billing.sql",
+        "packages/db/migrations/platform/0006_staff_tables.sql",
+        "packages/db/migrations/platform/0007_custom_domains.sql",
+        "packages/db/migrations/tenant/0001_schemas_and_protect.sql",
+        "packages/db/migrations/tenant/0002_base_tables.sql",
+        "packages/db/migrations/tenant/0003_purge_tenant.sql",
+        "packages/db/migrations/tenant/0004_records.sql",
+        "packages/db/migrations/tenant/0005_config.sql",
+        "packages/db/migrations/tenant/0006_search_index.sql",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract/client-role.test.ts",
+        "packages/db/test/contract/resolve-tenant.test.ts",
+        "packages/db/test/contract/rls-catalog.test.ts",
+        "packages/db/test/contract/sql-isolation.test.ts",
+        "packages/db/test/contract/support.ts",
+        "packages/db/test/contract/tenant-context.test.ts",
+        "packages/db/test/contract/write-path.test.ts",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T01AS02",
+      "title": "F-01, part 1a: keyed functions for user, session, account, verification",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Sixteen SECURITY DEFINER functions that become the sign-in boundary for identities and sessions, fully specified in the design; opus builds and tests them, Fable reviews every body for a path beyond its key.",
+      "depends_on": [],
+      "covers": [
+        "Q1.1"
+      ],
+      "checks": [
+        "pnpm db:migrate && pnpm check:migrations",
+        "pnpm test packages/db/test/auth-functions.test.ts",
+        "pnpm test:contract packages/db/test/contract/client-role.test.ts packages/db/test/contract/platform-api.test.ts",
+        "pnpm test packages/server/test/isolation packages/server/test/auth/schema.test.ts",
+        "test \"$(runuser -u postgres -- psql -X -At -d erp_test -c \"select count(*) || '/' || count(distinct p.proname) || '/' || count(*) filter (where p.prosecdef and has_function_privilege('erp_client', p.oid, 'EXECUTE')) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'platform_api' and p.proname ~ '^auth_(user|session|account|verification|counter)_'\")\" = 16/16/16",
+        "test \"$(grep -cE '\"EXECUTE on platform_api[.]auth_(user|session|account|verification|counter)_' packages/db/test/contract/client-role.allow.json)\" = 16"
+      ],
+      "protect": [
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "tools/checks/frozen.mjs",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "packages/db/migrations/platform/0001_schemas_and_grants.sql",
+        "packages/db/migrations/platform/0002_platform_tables.sql",
+        "packages/db/migrations/platform/0003_platform_api.sql",
+        "packages/db/migrations/platform/0004_auth_tables.sql",
+        "packages/db/migrations/platform/0005_billing.sql",
+        "packages/db/migrations/platform/0006_staff_tables.sql",
+        "packages/db/migrations/platform/0007_custom_domains.sql",
+        "packages/db/migrations/tenant/0001_schemas_and_protect.sql",
+        "packages/db/migrations/tenant/0002_base_tables.sql",
+        "packages/db/migrations/tenant/0003_purge_tenant.sql",
+        "packages/db/migrations/tenant/0004_records.sql",
+        "packages/db/migrations/tenant/0005_config.sql",
+        "packages/db/migrations/tenant/0006_search_index.sql",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract/client-role.test.ts",
+        "packages/db/test/contract/platform-api.test.ts",
+        "packages/db/test/contract/resolve-tenant.test.ts",
+        "packages/db/test/contract/rls-catalog.test.ts",
+        "packages/db/test/contract/sql-isolation.test.ts",
+        "packages/db/test/contract/support.ts",
+        "packages/db/test/contract/tenant-context.test.ts",
+        "packages/db/test/contract/write-path.test.ts",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "docs/contracts/tenancy.md",
+        "docs/contracts",
+        "packages/server/src"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T01AS19",
+      "title": "F-01, part 1b: keyed functions for organization, member, invitation, subscription",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Twenty-two keyed functions for the tenant-shaped sign-in tables, where a wrong key is a cross-tenant read of members or billing; opus builds them on the pattern of T01AS02, Fable reviews.",
+      "depends_on": [
+        "T01AS02"
+      ],
+      "covers": [
+        "Q1.1"
+      ],
+      "checks": [
+        "pnpm db:migrate && pnpm check:migrations",
+        "pnpm test packages/db/test/auth-functions-org.test.ts packages/db/test/auth-functions.test.ts",
+        "pnpm test:contract packages/db/test/contract/client-role.test.ts packages/db/test/contract/platform-api.test.ts",
+        "pnpm test packages/server/test/isolation",
+        "test \"$(runuser -u postgres -- psql -X -At -d erp_test -c \"select count(*) || '/' || count(distinct p.proname) || '/' || count(*) filter (where p.prosecdef and has_function_privilege('erp_client', p.oid, 'EXECUTE')) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'platform_api' and p.proname ~ '^auth_(organization|member|invitation|subscription|customer)_'\")\" = 22/22/22",
+        "test \"$(runuser -u postgres -- psql -X -At -d erp_test -c \"select count(*) || '/' || count(distinct p.proname) || '/' || count(*) filter (where p.prosecdef and has_function_privilege('erp_client', p.oid, 'EXECUTE')) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'platform_api' and p.proname ~ '^auth_'\")\" = 38/38/38",
+        "test \"$(grep -c '\"EXECUTE on platform_api.auth_' packages/db/test/contract/client-role.allow.json)\" = 38"
+      ],
+      "protect": [
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "tools/checks/frozen.mjs",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "packages/db/migrations/platform/0001_schemas_and_grants.sql",
+        "packages/db/migrations/platform/0002_platform_tables.sql",
+        "packages/db/migrations/platform/0003_platform_api.sql",
+        "packages/db/migrations/platform/0004_auth_tables.sql",
+        "packages/db/migrations/platform/0005_billing.sql",
+        "packages/db/migrations/platform/0006_staff_tables.sql",
+        "packages/db/migrations/platform/0007_custom_domains.sql",
+        "packages/db/migrations/tenant/0001_schemas_and_protect.sql",
+        "packages/db/migrations/tenant/0002_base_tables.sql",
+        "packages/db/migrations/tenant/0003_purge_tenant.sql",
+        "packages/db/migrations/tenant/0004_records.sql",
+        "packages/db/migrations/tenant/0005_config.sql",
+        "packages/db/migrations/tenant/0006_search_index.sql",
+        "packages/db/migrations/platform/0100_launch_auth_functions.sql",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract/client-role.test.ts",
+        "packages/db/test/contract/platform-api.test.ts",
+        "packages/db/test/contract/resolve-tenant.test.ts",
+        "packages/db/test/contract/rls-catalog.test.ts",
+        "packages/db/test/contract/sql-isolation.test.ts",
+        "packages/db/test/contract/support.ts",
+        "packages/db/test/contract/tenant-context.test.ts",
+        "packages/db/test/contract/write-path.test.ts",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "docs/contracts/tenancy.md",
+        "docs/contracts",
+        "packages/server/src"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T01AS03",
+      "title": "F-01, part 2: the function adapter and the census",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Translating the sign-in library's queries onto keyed functions, with the rest of each query applied in JavaScript, paging and a fail-closed rule, needs judgment against a moving library; Fable reviews it because it is the sign-in path of every client request.",
+      "depends_on": [
+        "T01AS02",
+        "T01AS19"
+      ],
+      "covers": [
+        "Q1.1"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/auth packages/server/test/billing packages/server/test/support packages/server/test/security packages/server/test/procedures packages/server/test/ai packages/server/test/handoff.test.ts",
+        "pnpm test:contract packages/server/test/contract",
+        "test -f packages/server/src/auth/adapter-functions.ts && test -f packages/server/src/auth/keys.ts && test -s packages/server/test/auth/census.json && pnpm test packages/server/test/auth/census.test.ts",
+        {
+          "cmd": "mkdir -p .tmp && rm -f .tmp/census.jsonl && AUTH_CENSUS_FILE=$PWD/.tmp/census.jsonl pnpm test packages/server/test/auth packages/server/test/billing packages/server/test/support && node -e \"const fs=require('fs');const k=e=>[e.model,e.operation,e.key].join('|');const c=new Set(JSON.parse(fs.readFileSync('packages/server/test/auth/census.json','utf8')).map(k));const l=fs.readFileSync('.tmp/census.jsonl','utf8').split('\\n').filter(Boolean).map(x=>k(JSON.parse(x)));if(!l.length){console.error('empty census');process.exit(1)}const m=[...new Set(l.filter(x=>!c.has(x)))];if(m.length){console.error(m);process.exit(1)}\"",
+          "timeout_s": 900
+        },
+        "! grep -rniE '(from|join|into|update|table)[[:space:]]+\"?auth\"?\\.' packages/server/src",
+        "pnpm test packages/server/test/isolation",
+        {
+          "cmd": "pnpm test:e2e e2e/signin.spec.ts e2e/members.spec.ts e2e/seats.spec.ts e2e/support.spec.ts",
+          "timeout_s": 1800
+        }
+      ],
+      "protect": [
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "tools/checks/frozen.mjs",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "packages/db/migrations/platform/0001_schemas_and_grants.sql",
+        "packages/db/migrations/platform/0002_platform_tables.sql",
+        "packages/db/migrations/platform/0003_platform_api.sql",
+        "packages/db/migrations/platform/0004_auth_tables.sql",
+        "packages/db/migrations/platform/0005_billing.sql",
+        "packages/db/migrations/platform/0006_staff_tables.sql",
+        "packages/db/migrations/platform/0007_custom_domains.sql",
+        "packages/db/migrations/tenant/0001_schemas_and_protect.sql",
+        "packages/db/migrations/tenant/0002_base_tables.sql",
+        "packages/db/migrations/tenant/0003_purge_tenant.sql",
+        "packages/db/migrations/tenant/0004_records.sql",
+        "packages/db/migrations/tenant/0005_config.sql",
+        "packages/db/migrations/tenant/0006_search_index.sql",
+        "packages/db/migrations/platform/0100_launch_auth_functions.sql",
+        "packages/db/migrations/platform/0107_launch_auth_functions_org.sql",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract/client-role.test.ts",
+        "packages/db/test/contract/platform-api.test.ts",
+        "packages/db/test/contract/resolve-tenant.test.ts",
+        "packages/db/test/contract/rls-catalog.test.ts",
+        "packages/db/test/contract/sql-isolation.test.ts",
+        "packages/db/test/contract/support.ts",
+        "packages/db/test/contract/tenant-context.test.ts",
+        "packages/db/test/contract/write-path.test.ts",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "docs/contracts/tenancy.md",
+        "docs/contracts"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T01AS04",
+      "title": "F-01, part 3: revoke the auth grants, frozen contract, finding closed",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The revoke is small but it rewrites the K1 attack cases, two frozen files and a residual-risk text that must be exactly true; Fable reviews because the client role loses the sign-in tables here.",
+      "depends_on": [
+        "T01AS03"
+      ],
+      "covers": [
+        "Q1.1"
+      ],
+      "checks": [
+        "pnpm db:migrate && pnpm check:migrations",
+        "pnpm test:contract packages/db/test/contract/client-role.test.ts packages/db/test/contract/platform-api.test.ts",
+        "test \"$(runuser -u postgres -- psql -X -At -d erp_test -c \"select (select count(*) from information_schema.role_table_grants where grantee = 'erp_client' and table_schema = 'auth') || '/' || has_schema_privilege('erp_client', 'auth', 'USAGE')::text\")\" = 0/false",
+        "pnpm test packages/server/test/isolation packages/server/test/auth packages/server/test/billing packages/server/test/support tools/accept/test",
+        "node tools/checks/findings.mjs --closed T01AS04 && node tools/checks/findings.mjs --schema && node tools/checks/findings.mjs --report && node tools/checks/report.mjs --extras",
+        "grep -q 'sweep_tenants' docs/contracts/tenancy.md && grep -q 'sweep_tenants' docs/THREAT_MODEL.md",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:e2e e2e/signin.spec.ts e2e/members.spec.ts e2e/seats.spec.ts e2e/support.spec.ts",
+          "timeout_s": 1800
+        }
+      ],
+      "protect": [
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "tools/checks/frozen.mjs",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "packages/db/migrations/platform/0001_schemas_and_grants.sql",
+        "packages/db/migrations/platform/0002_platform_tables.sql",
+        "packages/db/migrations/platform/0003_platform_api.sql",
+        "packages/db/migrations/platform/0004_auth_tables.sql",
+        "packages/db/migrations/platform/0005_billing.sql",
+        "packages/db/migrations/platform/0006_staff_tables.sql",
+        "packages/db/migrations/platform/0007_custom_domains.sql",
+        "packages/db/migrations/tenant/0001_schemas_and_protect.sql",
+        "packages/db/migrations/tenant/0002_base_tables.sql",
+        "packages/db/migrations/tenant/0003_purge_tenant.sql",
+        "packages/db/migrations/tenant/0004_records.sql",
+        "packages/db/migrations/tenant/0005_config.sql",
+        "packages/db/migrations/tenant/0006_search_index.sql",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract/platform-api.test.ts",
+        "packages/db/test/contract/resolve-tenant.test.ts",
+        "packages/db/test/contract/rls-catalog.test.ts",
+        "packages/db/test/contract/sql-isolation.test.ts",
+        "packages/db/test/contract/support.ts",
+        "packages/db/test/contract/tenant-context.test.ts",
+        "packages/db/test/contract/write-path.test.ts",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T01AS05",
+      "title": "Read-only stage: billing_stage, effect on every procedure, enforcement",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Classifying every procedure and moving enforcement onto the new stage touches the request path of every call; opus with a matrix test that pins every procedure and stage pair, and a Fable review because it changes who may change data.",
+      "depends_on": [],
+      "covers": [
+        "Q1.6"
+      ],
+      "checks": [
+        "pnpm db:migrate && pnpm check:migrations",
+        "pnpm test packages/server/test/billing-stage packages/server/test/billing packages/server/test/request-path packages/server/test/procedures packages/api-contract/test",
+        "pnpm test packages/server/test/isolation packages/server-admin/test/overrides",
+        "pnpm test:contract packages/db/test/contract/client-role.test.ts packages/db/test/contract/platform-api.test.ts packages/server/test/contract"
+      ],
+      "protect": [
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "tools/checks/frozen.mjs",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "packages/db/migrations/platform/0001_schemas_and_grants.sql",
+        "packages/db/migrations/platform/0002_platform_tables.sql",
+        "packages/db/migrations/platform/0003_platform_api.sql",
+        "packages/db/migrations/platform/0004_auth_tables.sql",
+        "packages/db/migrations/platform/0005_billing.sql",
+        "packages/db/migrations/platform/0006_staff_tables.sql",
+        "packages/db/migrations/platform/0007_custom_domains.sql",
+        "packages/db/migrations/tenant/0001_schemas_and_protect.sql",
+        "packages/db/migrations/tenant/0002_base_tables.sql",
+        "packages/db/migrations/tenant/0003_purge_tenant.sql",
+        "packages/db/migrations/tenant/0004_records.sql",
+        "packages/db/migrations/tenant/0005_config.sql",
+        "packages/db/migrations/tenant/0006_search_index.sql",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "e2e/nonpayment.spec.ts",
+        "apps"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T01AS10",
+      "title": "Read-only stage in the client app: banner, read-only display, toast",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Screens built against the stage contract T01AS05 fixed, proven by two browser cases and accessibility scans; high effort for the several places; opus reviews that the read-only mapping of config.resolved matches what the server enforces.",
+      "depends_on": [
+        "T01AS05"
+      ],
+      "covers": [
+        "Q1.6"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/billing-stage packages/server/test/procedures packages/blocks/test/chat",
+        {
+          "cmd": "pnpm test:e2e e2e/nonpayment.spec.ts",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pnpm test:a11y",
+          "timeout_s": 1200
+        }
+      ],
+      "protect": [
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "tools/checks/frozen.mjs",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "packages/db/migrations/platform/0001_schemas_and_grants.sql",
+        "packages/db/migrations/platform/0002_platform_tables.sql",
+        "packages/db/migrations/platform/0003_platform_api.sql",
+        "packages/db/migrations/platform/0004_auth_tables.sql",
+        "packages/db/migrations/platform/0005_billing.sql",
+        "packages/db/migrations/platform/0006_staff_tables.sql",
+        "packages/db/migrations/platform/0007_custom_domains.sql",
+        "packages/db/migrations/tenant/0001_schemas_and_protect.sql",
+        "packages/db/migrations/tenant/0002_base_tables.sql",
+        "packages/db/migrations/tenant/0003_purge_tenant.sql",
+        "packages/db/migrations/tenant/0004_records.sql",
+        "packages/db/migrations/tenant/0005_config.sql",
+        "packages/db/migrations/tenant/0006_search_index.sql",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/server/src/middleware/rpc.ts",
+        "packages/server/test/billing-stage/matrix.test.ts",
+        "e2e/a11y/scan.ts",
+        "tools/e2e-gate-allow.json",
+        "packages/api-contract-admin",
+        "packages/server-admin",
+        "apps/admin"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T01AS22",
+      "title": "Read-only stage for staff: shutDays, shutUntil and the stage in the admin app",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Two override fields and the stage shown in the staff packages, on the pattern of the grace fields, proven by server tests and one browser spec; opus reviews the staff contract change.",
+      "depends_on": [
+        "T01AS05"
+      ],
+      "covers": [
+        "Q1.6"
+      ],
+      "checks": [
+        "pnpm test packages/server-admin/test/overrides packages/server-admin/test/tenants",
+        {
+          "cmd": "pnpm test:e2e e2e/admin/overrides.spec.ts",
+          "timeout_s": 1200
+        }
+      ],
+      "protect": [
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "tools/checks/frozen.mjs",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "packages/db/migrations/platform/0001_schemas_and_grants.sql",
+        "packages/db/migrations/platform/0002_platform_tables.sql",
+        "packages/db/migrations/platform/0003_platform_api.sql",
+        "packages/db/migrations/platform/0004_auth_tables.sql",
+        "packages/db/migrations/platform/0005_billing.sql",
+        "packages/db/migrations/platform/0006_staff_tables.sql",
+        "packages/db/migrations/platform/0007_custom_domains.sql",
+        "packages/db/migrations/tenant/0001_schemas_and_protect.sql",
+        "packages/db/migrations/tenant/0002_base_tables.sql",
+        "packages/db/migrations/tenant/0003_purge_tenant.sql",
+        "packages/db/migrations/tenant/0004_records.sql",
+        "packages/db/migrations/tenant/0005_config.sql",
+        "packages/db/migrations/tenant/0006_search_index.sql",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/server/src",
+        "packages/api-contract/src",
+        "apps/client",
+        "tools/e2e-gate-allow.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T01AS06",
+      "title": "Reserved subdomains: the table and the look-alike rule in SQL and TypeScript",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "One rule held identically in SQL and TypeScript and enforced at signup, provisioning and resolution, with a migration guard and a frozen clause; opus builds it against a 1,000-name agreement test, Fable reviews because it decides which names can be a tenant.",
+      "depends_on": [],
+      "covers": [
+        "Q1.9"
+      ],
+      "checks": [
+        "pnpm db:migrate && pnpm check:migrations",
+        "pnpm test packages/db/test/reserved-subdomains.test.ts packages/db/test/platform packages/server/test/signup packages/server-admin/test/tenants",
+        "pnpm test:contract packages/db/test/contract/platform-api.test.ts packages/db/test/contract/resolve-tenant.test.ts",
+        "test \"$(runuser -u postgres -- psql -X -At -d erp_test -c \"select (count(*) >= 300)::text from platform.reserved_subdomains\")\" = true",
+        "node -e \"const fs=require('fs');const d='packages/db/migrations/platform/';const a=fs.readFileSync(d+'0003_platform_api.sql','utf8');const b=fs.readFileSync(d+'0105_launch_tenant_domain.sql','utf8');const block=(t,n)=>{const i=t.indexOf('function '+n+'(');if(i<0)throw new Error('missing '+n);return t.slice(i,t.indexOf('\\$fn\\$;',i)).replace(/--[^\\n]*/g,'').replace(/\\s+/g,' ').trim()};for(const n of ['platform.signup_insert','platform_api.provision_tenant']){const o=block(a,n).replace(/([\\w.]+) in \\('admin', 'app', 'api', 'www', 'staging'\\)/g,'platform.subdomain_reserved(\\$1)');if(o!==block(b,n)){console.error('differs from 0003 beyond the reserved line: '+n);process.exit(1)}}\"",
+        "! grep -rnE \"new Set\\(\\['admin', 'app'\" packages/server/src packages/server-admin/src",
+        "pnpm test packages/server/test/isolation"
+      ],
+      "protect": [
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "tools/checks/frozen.mjs",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "packages/db/migrations/platform/0001_schemas_and_grants.sql",
+        "packages/db/migrations/platform/0002_platform_tables.sql",
+        "packages/db/migrations/platform/0003_platform_api.sql",
+        "packages/db/migrations/platform/0004_auth_tables.sql",
+        "packages/db/migrations/platform/0005_billing.sql",
+        "packages/db/migrations/platform/0006_staff_tables.sql",
+        "packages/db/migrations/platform/0007_custom_domains.sql",
+        "packages/db/migrations/tenant/0001_schemas_and_protect.sql",
+        "packages/db/migrations/tenant/0002_base_tables.sql",
+        "packages/db/migrations/tenant/0003_purge_tenant.sql",
+        "packages/db/migrations/tenant/0004_records.sql",
+        "packages/db/migrations/tenant/0005_config.sql",
+        "packages/db/migrations/tenant/0006_search_index.sql",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract/client-role.allow.json",
+        "packages/db/test/contract/client-role.test.ts",
+        "packages/db/test/contract/rls-catalog.test.ts",
+        "packages/db/test/contract/sql-isolation.test.ts",
+        "packages/db/test/contract/support.ts",
+        "packages/db/test/contract/tenant-context.test.ts",
+        "packages/db/test/contract/write-path.test.ts",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T01AS18",
+      "title": "Tenant domain: TENANT_DOMAIN, resolution, start-up refusal, the online step",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Which hostnames resolve to a tenant is the first gate of isolation, and the rules (ports, case, nesting, production refusal) need judgment plus a resumable online step; opus with attack cases, Fable as the independent review of an isolation change.",
+      "depends_on": [
+        "T01AS06"
+      ],
+      "covers": [
+        "Q1.9"
+      ],
+      "checks": [
+        "pnpm test packages/db/test/resolve-tenant-domain.test.ts packages/server/test/tenant-domain tools/domains packages/server/test/isolation",
+        "pnpm test:contract packages/db/test/contract/resolve-tenant.test.ts packages/db/test/contract/platform-api.test.ts packages/server/test/contract",
+        "pnpm test packages/server/test/signup packages/server/test/domains packages/server/test/request-path packages/server-admin/test/tenants packages/server-admin/test/support",
+        "test -f packages/db/online/0100_launch_tenant_domain_hosts.ts && test -f tools/domains/backfill.ts && grep -q '^TENANT_DOMAIN=' .env.example",
+        {
+          "cmd": "runuser -u postgres -- psql -X -q -d erp_dev -c \"do \\$\\$ begin if to_regclass('meta.online_steps') is not null then delete from meta.online_steps where id = '0100_launch_tenant_domain_hosts'; end if; end \\$\\$\" && APP_DOMAIN=localhost:3000 TENANT_DOMAIN=ws.localhost:3000 pnpm db:online && APP_DOMAIN=localhost:3000 TENANT_DOMAIN=ws.localhost:3000 pnpm db:online && test \"$(runuser -u postgres -- psql -X -At -d erp_dev -c \"select count(*) from platform.tenants t where t.status = 'active' and not exists (select 1 from platform.tenant_domains d where d.tenant_id = t.id and d.hostname = t.subdomain || '.ws.localhost' and d.kind = 'subdomain' and d.status = 'active')\")\" = 0",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "tools/checks/frozen.mjs",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "packages/db/migrations",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract/client-role.allow.json",
+        "packages/db/test/contract/client-role.test.ts",
+        "packages/db/test/contract/rls-catalog.test.ts",
+        "packages/db/test/contract/sql-isolation.test.ts",
+        "packages/db/test/contract/support.ts",
+        "packages/db/test/contract/tenant-context.test.ts",
+        "packages/db/test/contract/write-path.test.ts",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "e2e",
+        "playwright.config.ts",
+        "tools/dev"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T01AS11",
+      "title": "Tenant domain across the stack: dev stack and browser suite on ws.localhost",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Mostly mechanical host changes across the local stack and about forty browser specs, proven by every browser suite and the restore rehearsal; high effort for the breadth; opus reviews the hand-over check and that no test was weakened.",
+      "depends_on": [
+        "T01AS18",
+        "T01AS10",
+        "T01AS04"
+      ],
+      "covers": [
+        "Q1.9"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test:e2e",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pnpm test:pwa",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test:perf",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm rehearse:restore",
+          "timeout_s": 900
+        },
+        "grep -q 'TENANT_DOMAIN' tools/dev/stack.mjs && grep -q 'ws.localhost' playwright.config.ts && grep -q '^TENANT_DOMAIN=ws.localhost' .env.e2e",
+        "! grep -rnE '(acme|globex)\\.localhost' e2e playwright.config.ts playwright.pwa.config.ts playwright.perf.config.ts",
+        "grep -q 'ws.localhost' e2e/signin.spec.ts"
+      ],
+      "protect": [
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "tools/checks/frozen.mjs",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "packages/db/migrations/platform/0001_schemas_and_grants.sql",
+        "packages/db/migrations/platform/0002_platform_tables.sql",
+        "packages/db/migrations/platform/0003_platform_api.sql",
+        "packages/db/migrations/platform/0004_auth_tables.sql",
+        "packages/db/migrations/platform/0005_billing.sql",
+        "packages/db/migrations/platform/0006_staff_tables.sql",
+        "packages/db/migrations/platform/0007_custom_domains.sql",
+        "packages/db/migrations/tenant/0001_schemas_and_protect.sql",
+        "packages/db/migrations/tenant/0002_base_tables.sql",
+        "packages/db/migrations/tenant/0003_purge_tenant.sql",
+        "packages/db/migrations/tenant/0004_records.sql",
+        "packages/db/migrations/tenant/0005_config.sql",
+        "packages/db/migrations/tenant/0006_search_index.sql",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db",
+        "packages/server/src/middleware/host.ts",
+        "tools/checks",
+        "tools/e2e-gate-allow.json",
+        "tools/rehearse",
+        "e2e/a11y/scan.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T01AS09",
+      "title": "Integrate milestone 1: sign-in, read-only stage, tenant domain",
+      "milestone": "M1",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Seams between three slices that each changed sign-in or the request path need judgment; a Fable review because a repair here may touch isolation, sign-in or permission code.",
+      "depends_on": [
+        "T01AS01",
+        "T01AS04",
+        "T01AS10",
+        "T01AS22",
+        "T01AS11"
+      ],
+      "covers": [
+        "Q1.1",
+        "Q1.2",
+        "Q1.6",
+        "Q1.9"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test:e2e",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate && pnpm kpi:k2 --gate",
+          "timeout_s": 1200
+        },
+        "node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed",
+        {
+          "cmd": "runuser -u postgres -- psql -X -q -d erp_dev -c \"do \\$\\$ begin if to_regclass('meta.online_steps') is not null then delete from meta.online_steps where id = '0100_launch_tenant_domain_hosts'; end if; end \\$\\$\" && APP_DOMAIN=localhost:3000 TENANT_DOMAIN=ws.localhost:3000 pnpm db:online && APP_DOMAIN=localhost:3000 TENANT_DOMAIN=ws.localhost:3000 pnpm db:online && test \"$(runuser -u postgres -- psql -X -At -d erp_dev -c \"select count(*) from platform.tenants t where t.status = 'active' and not exists (select 1 from platform.tenant_domains d where d.tenant_id = t.id and d.hostname = t.subdomain || '.ws.localhost' and d.kind = 'subdomain' and d.status = 'active')\")\" = 0",
+          "timeout_s": 900
+        },
+        "pnpm test:contract packages/db/test/contract packages/server/test/contract",
+        "! grep -rniE '(from|join|into|update|table)[[:space:]]+\"?auth\"?\\.' packages/server/src"
+      ],
+      "protect": [
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "tools/checks/frozen.mjs",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept",
+        "tools/e2e-gate-allow.json"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T01AS07",
+      "title": "Staff access: the row before the session, the table, the list procedure",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A new tenant table, a fail-closed write before the support session and a new granted procedure: invariants decided together; Fable reviews because it changes the support sign-in, isolation (a tenant table) and permissions (a grant).",
+      "depends_on": [
+        "T01AS03",
+        "T01AS05"
+      ],
+      "covers": [
+        "Q1.12"
+      ],
+      "checks": [
+        "pnpm db:migrate && pnpm check:migrations",
+        "pnpm test packages/server/test/staff-access packages/server/test/handoff.test.ts packages/server/test/support packages/server-admin/test/support packages/db/test/tenant packages/api-contract/test",
+        "pnpm test:contract packages/db/test/contract packages/server/test/contract",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:e2e e2e/support.spec.ts",
+          "timeout_s": 1200
+        }
+      ],
+      "protect": [
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "tools/checks/frozen.mjs",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "packages/db/migrations/platform/0001_schemas_and_grants.sql",
+        "packages/db/migrations/platform/0002_platform_tables.sql",
+        "packages/db/migrations/platform/0003_platform_api.sql",
+        "packages/db/migrations/platform/0004_auth_tables.sql",
+        "packages/db/migrations/platform/0005_billing.sql",
+        "packages/db/migrations/platform/0006_staff_tables.sql",
+        "packages/db/migrations/platform/0007_custom_domains.sql",
+        "packages/db/migrations/tenant/0001_schemas_and_protect.sql",
+        "packages/db/migrations/tenant/0002_base_tables.sql",
+        "packages/db/migrations/tenant/0003_purge_tenant.sql",
+        "packages/db/migrations/tenant/0004_records.sql",
+        "packages/db/migrations/tenant/0005_config.sql",
+        "packages/db/migrations/tenant/0006_search_index.sql",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "apps"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T01AS20",
+      "title": "Staff access: tenantAdmins, the outbox handler and the email",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "A helper, one outbox handler and an email template against the row and event T01AS07 fixed, proven by tests of recipients and content; opus reviews who is told and what the email reveals.",
+      "depends_on": [
+        "T01AS07"
+      ],
+      "covers": [
+        "Q1.12"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/staff-access packages/server/test/background packages/server/test/auth/emails.test.ts",
+        "! grep -rniE '(from|join|into|update|table)[[:space:]]+\"?auth\"?\\.' packages/server/src"
+      ],
+      "protect": [
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "tools/checks/frozen.mjs",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "packages/db/migrations/platform/0001_schemas_and_grants.sql",
+        "packages/db/migrations/platform/0002_platform_tables.sql",
+        "packages/db/migrations/platform/0003_platform_api.sql",
+        "packages/db/migrations/platform/0004_auth_tables.sql",
+        "packages/db/migrations/platform/0005_billing.sql",
+        "packages/db/migrations/platform/0006_staff_tables.sql",
+        "packages/db/migrations/platform/0007_custom_domains.sql",
+        "packages/db/migrations/tenant/0001_schemas_and_protect.sql",
+        "packages/db/migrations/tenant/0002_base_tables.sql",
+        "packages/db/migrations/tenant/0003_purge_tenant.sql",
+        "packages/db/migrations/tenant/0004_records.sql",
+        "packages/db/migrations/tenant/0005_config.sql",
+        "packages/db/migrations/tenant/0006_search_index.sql",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "apps",
+        "packages/db",
+        "packages/server/src/routes/handoff.ts",
+        "packages/api-contract/src",
+        "packages/server/test/isolation",
+        "packages/server/test/isolation-inputs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T01AS12",
+      "title": "Staff access page in the client app",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One list page built like the members page against the procedure T01AS07 fixed, proven by a browser test and an accessibility scan; opus reviews the access rule of the page and the texts.",
+      "depends_on": [
+        "T01AS07",
+        "T01AS20",
+        "T01AS11"
+      ],
+      "covers": [
+        "Q1.12"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test:e2e e2e/support.spec.ts e2e/members.spec.ts",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pnpm test:a11y",
+          "timeout_s": 1200
+        },
+        "test -f apps/client/src/views/settings/staff-access.tsx && grep -q '/settings/staff-access' apps/client/src/router.tsx && grep -q 'staff-access' e2e/a11y/client.spec.ts && grep -q '^CRON_SECRET=' .env.e2e && grep -q 'runCron' e2e/helpers.ts"
+      ],
+      "protect": [
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "tools/checks/frozen.mjs",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db",
+        "packages/server/src",
+        "packages/api-contract/src",
+        "e2e/a11y/scan.ts",
+        "tools/e2e-gate-allow.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T01AS08",
+      "title": "Custom-domain safety, core: session host, deactivation, the clock rules",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Deleting sessions by host, the platform functions callable by the client role and the 7-day and 48-hour rules are the isolation core of custom domains; opus with attack cases and pure-rule tests, Fable reviews.",
+      "depends_on": [
+        "T01AS02",
+        "T01AS03",
+        "T01AS18"
+      ],
+      "covers": [
+        "Q1.8"
+      ],
+      "checks": [
+        "pnpm db:migrate && pnpm check:migrations",
+        "pnpm test packages/server/test/domain-rules.test.ts packages/server/test/domains packages/server/test/handoff.test.ts packages/server/test/auth packages/db/test/domain-safety.test.ts",
+        "pnpm test:contract packages/db/test/contract packages/server/test/contract",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:e2e e2e/signin.spec.ts e2e/support.spec.ts",
+          "timeout_s": 1500
+        }
+      ],
+      "protect": [
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "tools/checks/frozen.mjs",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "packages/db/migrations/platform/0001_schemas_and_grants.sql",
+        "packages/db/migrations/platform/0002_platform_tables.sql",
+        "packages/db/migrations/platform/0003_platform_api.sql",
+        "packages/db/migrations/platform/0004_auth_tables.sql",
+        "packages/db/migrations/platform/0005_billing.sql",
+        "packages/db/migrations/platform/0006_staff_tables.sql",
+        "packages/db/migrations/platform/0007_custom_domains.sql",
+        "packages/db/migrations/tenant/0001_schemas_and_protect.sql",
+        "packages/db/migrations/tenant/0002_base_tables.sql",
+        "packages/db/migrations/tenant/0003_purge_tenant.sql",
+        "packages/db/migrations/tenant/0004_records.sql",
+        "packages/db/migrations/tenant/0005_config.sql",
+        "packages/db/migrations/tenant/0006_search_index.sql",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract/client-role.allow.json",
+        "packages/db/test/contract/client-role.test.ts",
+        "packages/db/test/contract/platform-api.test.ts",
+        "packages/db/test/contract/resolve-tenant.test.ts",
+        "packages/db/test/contract/rls-catalog.test.ts",
+        "packages/db/test/contract/sql-isolation.test.ts",
+        "packages/db/test/contract/support.ts",
+        "packages/db/test/contract/tenant-context.test.ts",
+        "packages/db/test/contract/write-path.test.ts",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "packages/db/test/contract",
+        "apps"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T01AS21",
+      "title": "Custom-domain safety, the job: expiry, hourly check, warnings, CNAME target",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "The job executes the rules T01AS08 fixed and reviewed, plus three handlers, emails and a start-up rule, all proven by a fake-clock test; opus reviews the order of audit and deactivation and the adapter-error path.",
+      "depends_on": [
+        "T01AS08",
+        "T01AS20",
+        "T01AS18"
+      ],
+      "covers": [
+        "Q1.8"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/custom-domains-safety.test.ts packages/server/test/domains packages/server/test/background packages/server/test/domain-rules.test.ts",
+        "grep -q '^HOSTING_CNAME_TARGET=' .env.example",
+        "! grep -rniE '(from|join|into|update|table)[[:space:]]+\"?auth\"?\\.' packages/server/src"
+      ],
+      "protect": [
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "tools/checks/frozen.mjs",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "packages/db/migrations/platform/0001_schemas_and_grants.sql",
+        "packages/db/migrations/platform/0002_platform_tables.sql",
+        "packages/db/migrations/platform/0003_platform_api.sql",
+        "packages/db/migrations/platform/0004_auth_tables.sql",
+        "packages/db/migrations/platform/0005_billing.sql",
+        "packages/db/migrations/platform/0006_staff_tables.sql",
+        "packages/db/migrations/platform/0007_custom_domains.sql",
+        "packages/db/migrations/tenant/0001_schemas_and_protect.sql",
+        "packages/db/migrations/tenant/0002_base_tables.sql",
+        "packages/db/migrations/tenant/0003_purge_tenant.sql",
+        "packages/db/migrations/tenant/0004_records.sql",
+        "packages/db/migrations/tenant/0005_config.sql",
+        "packages/db/migrations/tenant/0006_search_index.sql",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "apps",
+        "packages/db",
+        "packages/server/src/domain-rules.ts",
+        "packages/server/test/domain-rules.test.ts",
+        "packages/server/src/auth",
+        "packages/server/test/isolation",
+        "packages/server/test/isolation-inputs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T01AS13",
+      "title": "Custom domains page shows the failing and expiry state",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Two output fields and their display on an existing page, proven by a new browser spec; opus reviews that the output change stays additive and the texts come from the catalog.",
+      "depends_on": [
+        "T01AS08",
+        "T01AS11"
+      ],
+      "covers": [
+        "Q1.8"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/domains",
+        {
+          "cmd": "pnpm test:e2e e2e/extras/domains.spec.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test:a11y",
+          "timeout_s": 1200
+        }
+      ],
+      "protect": [
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "tools/checks/frozen.mjs",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db",
+        "packages/server/src/domain-rules.ts",
+        "packages/server/test/custom-domains-safety.test.ts",
+        "e2e/a11y/scan.ts",
+        "tools/e2e-gate-allow.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T01AS14",
+      "title": "A release waits for its migration: CI job deploy and the two checks",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A workflow job, two configuration properties and two check rules with failing fixtures, all specified in the design; opus reviews the job's conditions, which no local command can run.",
+      "depends_on": [],
+      "covers": [
+        "Q1.13"
+      ],
+      "checks": [
+        "node tools/checks/ci-workflow.mjs && node tools/checks/deploy-config.mjs",
+        "pnpm check:selftest",
+        "python3 -c \"import yaml;d=yaml.safe_load(open('.github/workflows/ci.yml'));j=d['jobs']['deploy'];n=j['needs'];assert set(['verify','e2e','migrate'])<=set(n if isinstance(n,list) else [n]);assert j.get('concurrency') and d['jobs']['migrate'].get('concurrency')\"",
+        "for c in missing-deploy-job deploy-without-migrate deploy-other-concurrency; do test -s tools/checks/fixtures/ci-workflow/$c/expect.txt || exit 1; done; test -s tools/checks/fixtures/deploy-config/main-deploys-itself/expect.txt"
+      ],
+      "protect": [
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "tools/checks/frozen.mjs",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages",
+        "e2e",
+        "docs/contracts",
+        "tools/checks/fixtures/ci-workflow/e2e-conditional",
+        "tools/checks/fixtures/ci-workflow/e2e-continue-on-error",
+        "tools/checks/fixtures/ci-workflow/e2e-needs-secret",
+        "tools/checks/fixtures/ci-workflow/e2e-no-concurrency",
+        "tools/checks/fixtures/ci-workflow/e2e-retries",
+        "tools/checks/fixtures/ci-workflow/missing-e2e-job",
+        "tools/checks/fixtures/ci-workflow/missing-gate-reviewed-step",
+        "tools/checks/fixtures/ci-workflow/missing-reviewed-step",
+        "tools/checks/fixtures/ci-workflow/missing-verify",
+        "tools/checks/fixtures/ci-workflow/reviewed-step-unconditional",
+        "tools/checks/fixtures/ci-workflow/verify-runs-browser",
+        "tools/checks/fixtures/ci-workflow/verify-shallow-checkout",
+        "tools/checks/fixtures/deploy-config/no-region"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T01AS15",
+      "title": "Integrate milestone 2, and the upgrade rehearsal",
+      "milestone": "M2",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "The whole track runs together for the first time, with K4 because migrations and an online step were added; opus judges and repairs the seams outside the reviewed core, which is protected (a needed repair there becomes a rescue).",
+      "depends_on": [
+        "T01AS09",
+        "T01AS12",
+        "T01AS13",
+        "T01AS14",
+        "T01AS21"
+      ],
+      "covers": [
+        "Q1.1",
+        "Q1.2",
+        "Q1.6",
+        "Q1.8",
+        "Q1.9",
+        "Q1.12",
+        "Q1.13"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test:e2e",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pnpm test:a11y",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "K4_STEP=T01AS15 pnpm kpi:k4 --gate",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pnpm rehearse:restore",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "runuser -u postgres -- psql -X -q -d erp_dev -c \"do \\$\\$ begin if to_regclass('meta.online_steps') is not null then delete from meta.online_steps where id = '0100_launch_tenant_domain_hosts'; end if; end \\$\\$\" && APP_DOMAIN=localhost:3000 TENANT_DOMAIN=ws.localhost:3000 pnpm db:online && APP_DOMAIN=localhost:3000 TENANT_DOMAIN=ws.localhost:3000 pnpm db:online && test \"$(runuser -u postgres -- psql -X -At -d erp_dev -c \"select count(*) from platform.tenants t where t.status = 'active' and not exists (select 1 from platform.tenant_domains d where d.tenant_id = t.id and d.hostname = t.subdomain || '.ws.localhost' and d.kind = 'subdomain' and d.status = 'active')\")\" = 0",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate && pnpm kpi:k2 --gate && pnpm kpi:k1:selftest",
+          "timeout_s": 1800
+        },
+        "node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed",
+        "! grep -rniE '(from|join|into|update|table)[[:space:]]+\"?auth\"?\\.' packages/server/src"
+      ],
+      "protect": [
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "tools/checks/frozen.mjs",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "packages/db/src",
+        "packages/server/src/auth",
+        "packages/server/src/middleware",
+        "packages/server/src/routes/handoff.ts",
+        "packages/server/src/custom-domains.ts",
+        "packages/server/src/domain.ts",
+        "packages/server/src/tenant-admins.ts",
+        "packages/server/src/domain-rules.ts",
+        "packages/server-admin/src/auth",
+        "packages/permissions",
+        "packages/server/test/isolation",
+        "packages/server/test/isolation-inputs",
+        "packages/db/test/auth-functions.test.ts",
+        "packages/db/test/auth-functions-org.test.ts",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept",
+        "tools/rehearse",
+        "tools/e2e-gate-allow.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T01AS23",
+      "title": "Harden: everything the client role may execute, and the chain attack",
+      "milestone": "M3",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "A pass over every function erp_client may execute and the chain sweep_tenants then keyed reads or inserts, repairing with tests; opus because the design exists and this is checking and fixing, Fable reviews because the findings are isolation and sign-in.",
+      "depends_on": [
+        "T01AS15"
+      ],
+      "covers": [
+        "Q1.1",
+        "Q1.2",
+        "Q1.6",
+        "Q1.8",
+        "Q1.12"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/isolation packages/server/test/security packages/db/test/auth-functions.test.ts packages/db/test/auth-functions-org.test.ts",
+        {
+          "cmd": "pnpm kpi:k1 --gate && pnpm kpi:k1:selftest",
+          "timeout_s": 1200
+        },
+        "pnpm test:contract packages/db/test/contract packages/server/test/contract",
+        "pnpm db:migrate && pnpm check:migrations",
+        "test -s packages/server/test/isolation/client-functions.test.ts && grep -q 'T01AS23' docs/THREAT_MODEL.md",
+        "! grep -rniE '(from|join|into|update|table)[[:space:]]+\"?auth\"?\\.' packages/server/src"
+      ],
+      "protect": [
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "tools/checks/frozen.mjs",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "packages/db/migrations/platform/0001_schemas_and_grants.sql",
+        "packages/db/migrations/platform/0002_platform_tables.sql",
+        "packages/db/migrations/platform/0003_platform_api.sql",
+        "packages/db/migrations/platform/0004_auth_tables.sql",
+        "packages/db/migrations/platform/0005_billing.sql",
+        "packages/db/migrations/platform/0006_staff_tables.sql",
+        "packages/db/migrations/platform/0007_custom_domains.sql",
+        "packages/db/migrations/tenant/0001_schemas_and_protect.sql",
+        "packages/db/migrations/tenant/0002_base_tables.sql",
+        "packages/db/migrations/tenant/0003_purge_tenant.sql",
+        "packages/db/migrations/tenant/0004_records.sql",
+        "packages/db/migrations/tenant/0005_config.sql",
+        "packages/db/migrations/tenant/0006_search_index.sql",
+        "packages/db/test/contract/rls-catalog.test.ts",
+        "packages/db/test/contract/sql-isolation.test.ts",
+        "packages/db/test/contract/tenant-context.test.ts",
+        "packages/db/test/contract/write-path.test.ts",
+        "packages/db/test/contract/support.ts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "apps",
+        "e2e"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T01AS16",
+      "title": "Acceptance: run the track's suites and record them",
+      "milestone": "M3",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Running named commands and recording their results is mechanical once T01AS15 and T01AS23 repaired the seams; an opus review checks the recorded results against the runs and that nothing was weakened.",
+      "depends_on": [
+        "T01AS23"
+      ],
+      "covers": [
+        "Q1.1",
+        "Q1.2",
+        "Q1.6",
+        "Q1.8",
+        "Q1.9",
+        "Q1.12",
+        "Q1.13"
+      ],
+      "checks": [
+        {
+          "cmd": "K4_STEP=T01AS16 K5_STEP=T01AS16 K6_STEP=T01AS16 pnpm accept:run --only verify,test:e2e,test:a11y,test:pwa,check:selftest,frozen:reviewed,e2e-gate:reviewed,findings:schema,findings:closed:T01AS01,findings:closed:T01AS04,billing-stage:matrix,kpi:k1,kpi:k1:selftest,kpi:k2,kpi:k4,kpi:k5,kpi:k6,rehearse:restore --strict",
+          "timeout_s": 7200
+        },
+        "node tools/accept/run.mjs --floor && node tools/accept/run.mjs --check --extras",
+        "pnpm test tools/accept/test",
+        "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K4 --pass K5 --pass K6 --pass K7",
+        {
+          "cmd": "pnpm kpi:k1 --gate && pnpm kpi:k2 --gate",
+          "timeout_s": 1200
+        },
+        "node tools/checks/findings.mjs --closed T01AS01 && node tools/checks/findings.mjs --closed T01AS04 && node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed",
+        "pnpm test:contract packages/db/test/contract/client-role.test.ts",
+        {
+          "cmd": "runuser -u postgres -- psql -X -q -d erp_dev -c \"update platform.tenants set branding = branding - 'logoFileId' where subdomain = 'acme'\" && pnpm seed && test -n \"$(runuser -u postgres -- psql -X -At -d erp_dev -c \"select branding->>'logoFileId' from platform.tenants where subdomain = 'acme'\")\"",
+          "timeout_s": 900
+        },
+        "! grep -rniE '(from|join|into|update|table)[[:space:]]+\"?auth\"?\\.' packages/server/src"
+      ],
+      "protect": [
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "tools/checks",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/rehearse",
+        "tools/e2e-gate-allow.json",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/RUNBOOK.md",
+        "docs/HOWTO.md",
+        "docs/HUMAN_TODO.md",
+        "docs/security",
+        "docs/THREAT_MODEL.md",
+        "packages/db/migrations",
+        "e2e/a11y/scan.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T01AS17",
+      "title": "Documents describe what the track built",
+      "milestone": "M3",
+      "kind": "accept",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Stating twenty-three steps of code exactly in the documents later planners start from is judgment no command fully verifies, so opus; medium because the places and facts are listed in the brief and the checks pin the key words.",
+      "depends_on": [
+        "T01AS16"
+      ],
+      "covers": [
+        "Q1.1",
+        "Q1.2",
+        "Q1.6",
+        "Q1.8",
+        "Q1.9",
+        "Q1.12",
+        "Q1.13"
+      ],
+      "checks": [
+        "node tools/checks/report.mjs --extras && node tools/checks/findings.mjs --report",
+        "for w in auth_session_by_token AUTH_KEY_REQUIRED billing_stage TENANT_READ_ONLY TENANT_DOMAIN reserved_subdomains staff_access domain_deactivate HOSTING_CNAME_TARGET deploy; do grep -q \"$w\" docs/ARCHITECTURE.md || exit 1; done",
+        "grep -q 'pnpm db:online' docs/RUNBOOK.md && grep -q 'deploy' docs/RUNBOOK.md && for w in effect tenantDomain keys.ts; do grep -q \"$w\" docs/HOWTO.md || exit 1; done",
+        "test \"$(grep -c '(from T01A)' docs/HUMAN_TODO.md)\" -ge 6",
+        "python3 -c \"import re;L=open('docs/HUMAN_TODO.md').read().split('\\n');bad=[]\nfor i in ['1.1','1.2','1.8','1.10','1.11','1.13','10.2']:\n s=[n for n,l in enumerate(L) if l.startswith(i+' ')]\n e=[n for n,l in enumerate(L) if s and n>s[0] and (re.match(r'^[0-9]+[.][0-9]+ ',l) or l.startswith('## '))]\n b=L[s[0]:(e[0] if e else len(L))] if s else []\n if not any('Done in track T01A' in x for x in b): bad.append(i)\nassert not bad, bad\"",
+        "grep -q '^## Final build, track T01A' docs/BUILD_REPORT.md"
+      ],
+      "protect": [
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "tools/checks/frozen.mjs",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages",
+        "apps",
+        "e2e",
+        "tools",
+        ".github",
+        "templates",
+        "docs/contracts",
+        "docs/acceptance",
+        "docs/security",
+        "autobuild/kpi.json",
+        "docs/KPI_LOG.md",
+        "docs/THREAT_MODEL.md",
+        "docs/SPEC.md",
+        "docs/BLOCKS.md"
+      ],
+      "review": null
+    }
+  ]
+}

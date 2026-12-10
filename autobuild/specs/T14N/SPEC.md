@@ -2,7 +2,7 @@
 
 Part 14 of `docs/plan/BUILD_ORDER.md`, last piece of work group L1 of `docs/plan/ROADMAP.md`. The
 design is `docs/design/part-14.md` (D11, D12, D17, sections 4.6, 5, 6, 9, 10 "Numbering"); it
-holds the exact names and this spec points at them. Step ids are `T14NS01` to `T14NS07`. No
+holds the exact names and this spec points at them. Step ids are `T14NS01` to `T14NS05`. No
 migration, no online step. Branch `claude/final-build-t14n`. Needs: T07D (number patterns) and
 T14F (the legal-entity field, and through it T14E and T03).
 
@@ -45,10 +45,12 @@ entity's start month; its *label* is the calendar year in which it ends.
   and the procedures `money.numbering.list` and `money.numbering.setNext` with the feature, grant,
   effect, input, output, scope check and errors of design 4.6; feature key `money.numbering`, in
   no plan. Raising inserts a missing row and never lowers one.
-- **Q14.54 Screens.** Page `/settings/numbering` (counters per record type and field, the sample
-  of the next number, raise with confirmation), lazily loaded, in the menu only with the feature and
+- **Q14.54 Screens.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the screens
+  built later: Page `/settings/numbering` (counters per record type and field, the sample of the
+  next number, raise with confirmation), lazily loaded, in the menu only with the feature and
   `customize`; T07D's pattern editor lists the three tokens with `money.numbering` and shows a
-  sample with the default entity; catalog namespace `money`; the page passes the accessibility scan.
+  sample with the default entity; catalog namespace `money`; the page passes the accessibility
+  scan.
 - **Q14.55 Isolation and permissions.** K1 cases 12 and 13, K2 cases 6 and 7 of design section 5;
   reviewer item 9 examined by an agent that did not see the work.
 - **Q14.56 Documents.** `docs/ARCHITECTURE.md` (numbering per entity in the section of T14E),
@@ -64,7 +66,7 @@ entity's start month; its *label* is the calendar year in which it ends.
 | K2 permission matrix | 100 %, cases 6 and 7 included | `pnpm kpi:k2 --gate` |
 | KN1 numbers per entity | 100 % of the cases of `numbers-entity.test.ts`, the 50 parallel creates included | `pnpm test packages/records/test/store/numbers-entity.test.ts` |
 | K3, K6 | not worse than at the start | `pnpm kpi:k3`, `pnpm kpi:k6 --gate` |
-| KA browser suite | 100 % pass, none skipped, `e2e/money-numbering.spec.ts` included | `pnpm test:e2e` |
+| KA browser suite | 100 % pass, none skipped (existing files; no new screen, owner 9 December 2026) | `pnpm test:e2e` |
 
 ## What changes for people using the app
 
@@ -98,6 +100,20 @@ expected to change; if one fails, the step stops and reports.
 - Codes may change; numbers already stored do not (design D17).
 - Raising a counter needs `customize` and the feature; it is audited like every change.
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T14NS03 | Client `/settings/numbering` (counters per record type and field, sample of the next number, raise with confirmation), lazy, menu entry with the feature and `customize`; T07D's pattern editor lists the three tokens with `money.numbering` and shows a sample with the default entity | `money.numbering.list`, `money.numbering.setNext`, `money.context` |
+| old T14NS04 | `e2e/money-numbering.spec.ts` (two entities with fiscal years from July, raise a counter, the next record's number); the page in the `e2e/a11y` scans | as above |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T14NS05 → T14NS03, T14NS06 → T14NS04, T14NS07 → T14NS05; removed: T14NS03, T14NS04.
+
 ## Step outline
 
 Tier and effort are suggestions. T14NS02 changes permissions and isolation (writes to counter rows
@@ -107,11 +123,9 @@ from a procedure) and has a Fable review. Each step leaves `pnpm verify` green.
 | --- | --- | --- | --- | --- | --- | --- |
 | T14NS01 | Entity and fiscal-year tokens | build | The parser, schema cases and `nextPatternNumber` changes in T07D's files; `packages/records/test/store/numbers-entity.test.ts` (KN1); records.md §3.1, §3.2 with a record line. Proven by the test, T07D's number tests unchanged, `pnpm test:contract` | opus, high | opus, high | Q14.50, Q14.51 |
 | T14NS02 | Counters and their procedures | build | `numbering.ts`; `money.numbering.*` in the contract, schemas and handlers; the feature key; the fiscal-year lock in `entities.ts`; isolation inputs; `packages/server/test/money/numbering.test.ts`; K1 cases 12 and 13; K2 case 7. Proven by the test, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | fable, high (permissions and isolation) | Q14.52, Q14.53 |
-| T14NS03 | Screens | build | `apps/client/src/views/settings/numbering.tsx`, route, menu entry; the token help and sample in T07D's pattern editor; catalog. Proven by `pnpm test packages/builder`, `pnpm kpi:k6 --gate` | sonnet, high | opus, medium | Q14.54 |
-| T14NS04 | Browser test | test | `e2e/money-numbering.spec.ts` (two entities with fiscal years from July: their numbers; raise a counter; the next record's number); the page in the `e2e/a11y` scans; `minPassed` raised. Proven by `pnpm test:e2e`, `pnpm test:a11y` | sonnet, high | opus, medium | Q14.54 |
-| T14NS05 | Harden | harden | K2 case 6; repairs of what the review of T14NS02 left open. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `node tools/checks/frozen.mjs --reviewed` | opus, high | opus, high | Q14.55 |
-| T14NS06 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k6 --strict`; `pnpm kpi:k3` compared with the start; KN1 in the step report; `node tools/accept/run.mjs --floor` | sonnet, medium | none | all |
-| T14NS07 | Documents | docs | The added lines of Q14.56. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q14.56 |
+| T14NS03 | Harden | harden | K2 case 6; repairs of what the review of T14NS02 left open. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `node tools/checks/frozen.mjs --reviewed` | opus, high | opus, high | Q14.55 |
+| T14NS04 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k6 --strict`; `pnpm kpi:k3` compared with the start; KN1 in the step report; `node tools/accept/run.mjs --floor` | sonnet, medium | none | all |
+| T14NS05 | Documents | docs | The added lines of Q14.56. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q14.56 |
 
 Order and dependencies: T14NS01 first. T14NS02 after T14NS01 (samples use the new tokens).
-T14NS03 after T14NS02; T14NS04 after T14NS03. T14NS05 after T14NS04. T14NS06, then T14NS07, last.
+T14NS03 after T14NS02. T14NS04, then T14NS05, last.

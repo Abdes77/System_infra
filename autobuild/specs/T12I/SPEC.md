@@ -4,7 +4,7 @@ Part 12 of `docs/plan/BUILD_ORDER.md`, work group F12: a tamper-evident chain on
 GDPR erasure of one person and export of one person's data; retention periods that tenants may
 lengthen themselves (`docs/REQUIREMENTS.md` section 14, B4). The design is
 `docs/design/part-12.md`, sections 2.31 to 2.35, 3.1 (`1203`), 3.2 (`1240`, `1241`), 4.1 to 4.5,
-5, 6 (rows T12I). Step ids `T12IS01` to `T12IS17`. Migrations `platform/1203`, `tenant/1240`,
+5, 6 (rows T12I). Step ids `T12IS01` to `T12IS15`. Migrations `platform/1203`, `tenant/1240`,
 `tenant/1241`; no online step. Branch `claude/final-build-t12i`.
 
 ## Where the track starts
@@ -74,14 +74,15 @@ log). The planner compares design section 10 with the code first.
   stay out and that records of another tenant never appear.
 - **Q12.112 Tenants lengthen retention.** `retention.get` and `retention.lengthen` (design 2.35,
   4.3): grant `manageMembers`, fresh sign-in to lengthen, feature `privacy.retention` (added,
-  starting off); through `retention_get` and `retention_lengthen`, which never lower a value; the
-  page shows that shortening is asked of staff. T11F's deletion and archive read the same table
+  starting off); through `retention_get` and `retention_lengthen`, which never lower a value; the answer of `retention.get` says that shortening is asked of staff. T11F's deletion and archive read the same table
   unchanged.
 - **Q12.113 Isolation.** The cases of design 5.2 for T12I; every new table, procedure, handler,
   job and schedule covered.
-- **Q12.114 Screens.** `views/settings/privacy.tsx`, the two record menu entries,
-  `views/settings/retention.tsx`; the staff "Verify audit chain" button on the tenant page of the
-  admin app; text from the catalogs; `start`/`end`; accessibility scan; `e2e/privacy.spec.ts`.
+- **Q12.114 Screens.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the screens
+  built later: `views/settings/privacy.tsx`, the two record menu entries,
+  `views/settings/retention.tsx`; the staff "Verify audit chain" button on the tenant page of
+  the admin app; text from the catalogs; `start`/`end`; accessibility scan;
+  `e2e/privacy.spec.ts`.
 - **Q12.115 Frozen clauses.** Each clause of design section 6 marked T12I, changed in the step
   named below, with its record line and review.
 - **Q12.116 No save waits on the chain.** K3 and the statement count of an ordinary save are
@@ -132,6 +133,20 @@ retention by the tenant.
 - A member's id stays in records and logs, displayed as "Erased person".
 - Tenants only lengthen; staff shorten on request (2.35).
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T12IS12 | Client `settings/privacy` (requests, export of a person, erasing a member) and the two record menu entries (erase record, export person); `settings/retention` (values, lengthen with fresh sign-in, note that shortening is asked of staff); admin "Verify audit chain" button on the tenant page; `e2e/privacy.spec.ts` | `privacy.requests`, `privacy.exportPerson`, `privacy.download`, `privacy.eraseRecord`, `privacy.eraseMember`, `retention.get`, `retention.lengthen`; admin `audit.verify` |
+| old T12IS13 | Accessibility scan and whole browser suite with the screens above | as above |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T12IS14 → T12IS12, T12IS15 → T12IS13, T12IS16 → T12IS14, T12IS17 → T12IS15; removed: T12IS12, T12IS13.
+
 ## Step outline
 
 "Fable": independent review of a change to isolation or permissions (`fable`, `high`). No step
@@ -150,13 +165,10 @@ is built by Fable.
 | T12IS09 | Exporting a person | build | `privacy.exportPerson`, the job, `privacy.download`, the expiry schedule; tests. Proven by `pnpm test packages/server/test/privacy/export.test.ts` | opus, medium | Fable | Q12.111 |
 | T12IS10 | Retention | build | `retention.get`, `retention.lengthen`, the feature key; tests. Proven by `pnpm test packages/server/test/privacy/retention.test.ts` | sonnet, high | Fable | Q12.112, Q12.117 |
 | T12IS11 | Isolation cases | test | The cases of design 5.2 for T12I. Proven by `pnpm kpi:k1 --gate` | sonnet, high | opus | Q12.113 |
-| T12IS12 | Privacy and retention pages, verify button | build | The pages and menu entries, the staff button, catalog text, `e2e/privacy.spec.ts`. Proven by `pnpm test:e2e e2e/privacy.spec.ts e2e/admin`, `pnpm kpi:k6` | sonnet, high | opus | Q12.114 |
-| T12IS13 | Accessibility and the whole browser suite | test | Repairs. Proven by `pnpm test:e2e`, `pnpm test:a11y` | sonnet, medium | opus | Q12.114 |
-| T12IS14 | Harden | harden | The cases of design 5.2 and 5.4 for T12I; repairs of what the reviews left open; `docs/THREAT_MODEL.md` lines. Proven by `pnpm kpi:k1 --gate`, KS7, `node tools/checks/frozen.mjs --reviewed` | opus, high | Fable | Q12.106 to Q12.113 |
-| T12IS15 | Integration | integrate | An erasure followed by a verification that passes; a member erasure; an export; K3 not worse; repairs. Proven by `pnpm verify`, `pnpm kpi:k3` | opus, medium | opus | all |
-| T12IS16 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; K3, K6 read; KS7 and completeness suites registered; `--floor --raise` | sonnet, medium | none | all |
-| T12IS17 | Documents | docs | The added lines of Q12.118 | sonnet, medium | sonnet | Q12.118 |
+| T12IS12 | Harden | harden | The cases of design 5.2 and 5.4 for T12I; repairs of what the reviews left open; `docs/THREAT_MODEL.md` lines. Proven by `pnpm kpi:k1 --gate`, KS7, `node tools/checks/frozen.mjs --reviewed` | opus, high | Fable | Q12.106 to Q12.113 |
+| T12IS13 | Integration | integrate | An erasure followed by a verification that passes; a member erasure; an export; K3 not worse; repairs. Proven by `pnpm verify`, `pnpm kpi:k3` | opus, medium | opus | all |
+| T12IS14 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; K3, K6 read; KS7 and completeness suites registered; `--floor --raise` | sonnet, medium | none | all |
+| T12IS15 | Documents | docs | The added lines of Q12.118 | sonnet, medium | sonnet | Q12.118 |
 
 Order: S01, S02, S03; S04 after S03 and S01; S05 after S04; S06 after S01; S07 after S02, S04,
-S06; S08 after S02; S09 after S01; S10 after S01; S11 after S07 to S10; S12 after S05 and S07 to
-S10; then S13 to S17.
+S06; S08 after S02; S09 after S01; S10 after S01; S11 after S07 to S10; then S12 to S15.

@@ -1,0 +1,920 @@
+// K1, the client role's function surface and the chain attack (T01AS23; docs/THREAT_MODEL.md, the
+// rows CF-1 to CF-9; finding F-01). The attacker runs arbitrary SQL as `erp_client` and knows
+// nothing but the list of functions it may execute. This file pins that list (every function with
+// the threat-model row that admits or narrows it), proves that no function runs a temporary
+// object of the caller with its owner's rights (migration 0121), runs the chain from no id at all
+// and asserts exactly what it reaches: each admitted link is a case named after its row, each
+// narrowed link (migrations 0122 and 0123) a refusal, and what stays closed a 42501. Every write
+// of the chain runs in a transaction that is rolled back; tenant B is unchanged at the end.
+// Fixtures are written as erp_migrator; every id comes from newId().
+import './faults.ts';
+import { createHash, randomBytes } from 'node:crypto';
+import { newId } from '@erp/db/id';
+import { withConn, withTempObjects } from '@erp/db/testing';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { testApp } from '../../src/testing.ts';
+import type { PlatformArg } from '../isolation-inputs/types.ts';
+import { platformInputs } from './registry.ts';
+import { changed, createWorld, fingerprint, type World } from './world.ts';
+
+type Row = Record<string, unknown>;
+
+/** The threat-model rows of docs/THREAT_MODEL.md this file proves (marked T01AS23 there). */
+type ThreatRow = 'CF-2' | 'CF-3' | 'CF-4' | 'CF-5' | 'CF-6' | 'CF-7' | 'CF-8';
+/**
+ * `admitted`: reachable as the row says and accepted; `recommended`: reachable and accepted for
+ * now, the row recommends narrowing it later; `narrowed`: a repair of T01AS23 limits it.
+ */
+type Verdict = 'admitted' | 'recommended' | 'narrowed';
+interface Surface {
+  row: ThreatRow;
+  verdict: Verdict;
+}
+
+const at = (row: ThreatRow, verdict: Verdict = 'admitted'): Surface => ({ row, verdict });
+
+/**
+ * Every function of `platform_api` that erp_client may execute, exactly (CF-1: each also gets
+ * `pg_temp` last in its search_path, migration 0121 for the 21 of 0003, 0005 and 0007).
+ */
+const SURFACE: Record<string, Surface> = {
+  // CF-2: every tenant id, its plan, stage and billing user, from nothing or a public hostname.
+  sweep_tenants: at('CF-2'),
+  resolve_host: at('CF-2'),
+  tenant_runtime: at('CF-2'),
+  // CF-3: the sign-in data of any tenant, read by keys the chain gives (F-01 residual).
+  auth_member_list: at('CF-3', 'recommended'),
+  auth_member_by_user: at('CF-3', 'recommended'),
+  auth_member_get: at('CF-3', 'recommended'),
+  auth_member_count: at('CF-3', 'recommended'),
+  auth_invitation_list: at('CF-3', 'recommended'),
+  auth_invitation_get: at('CF-3', 'recommended'),
+  auth_invitation_count_open: at('CF-3', 'recommended'),
+  auth_invitation_count_recent: at('CF-3', 'recommended'),
+  auth_user_get: at('CF-3', 'recommended'),
+  auth_user_by_email: at('CF-3', 'recommended'),
+  auth_organization_get: at('CF-3', 'recommended'),
+  auth_organization_by_slug: at('CF-3', 'recommended'),
+  auth_organization_by_customer: at('CF-3', 'recommended'),
+  auth_account_by_user: at('CF-3', 'recommended'),
+  auth_session_by_user: at('CF-3', 'recommended'),
+  auth_session_by_token: at('CF-3'),
+  auth_subscription_by_stripe_id: at('CF-3', 'recommended'),
+  auth_subscription_seats: at('CF-3', 'recommended'),
+  auth_customer_of_tenant: at('CF-3', 'recommended'),
+  auth_verification_by_identifier: at('CF-3', 'recommended'),
+  auth_verification_get: at('CF-3', 'recommended'),
+  // CF-4: the rows those keys reach, changed in any tenant.
+  auth_member_insert: at('CF-4', 'recommended'),
+  auth_member_update: at('CF-4', 'recommended'),
+  auth_member_delete: at('CF-4', 'recommended'),
+  auth_invitation_insert: at('CF-4', 'recommended'),
+  auth_invitation_update: at('CF-4', 'recommended'),
+  auth_organization_insert: at('CF-4', 'recommended'),
+  auth_organization_update: at('CF-4', 'recommended'),
+  auth_user_insert: at('CF-4', 'recommended'),
+  auth_user_update: at('CF-4', 'recommended'),
+  auth_subscription_save: at('CF-4', 'recommended'),
+  auth_session_update: at('CF-4'),
+  auth_session_delete: at('CF-4'),
+  auth_session_delete_by_user: at('CF-4', 'recommended'),
+  auth_verification_insert: at('CF-4', 'recommended'),
+  auth_verification_update: at('CF-4', 'recommended'),
+  auth_verification_delete: at('CF-4', 'recommended'),
+  auth_verification_delete_expired: at('CF-4'),
+  auth_counter_hit: at('CF-4'),
+  // CF-5: a plain session, or a self hand-off, for a user id the chain gave.
+  handoff_create: at('CF-5', 'recommended'),
+  handoff_redeem: at('CF-5'),
+  // CF-6: a session that names a hand-off or a staff member must belong to it (migration 0122).
+  auth_session_insert: at('CF-6', 'narrowed'),
+  // CF-7: billing, signup and provisioning state of any tenant.
+  billing_set_past_due: at('CF-7', 'recommended'),
+  billing_event_once: at('CF-7', 'recommended'),
+  signup_create: at('CF-7'),
+  signup_get: at('CF-7'),
+  signup_mark_paid: at('CF-7', 'recommended'),
+  provision_tenant: at('CF-7', 'recommended'),
+  // CF-8: domains, usage, funnel, job cursors, templates, the staff name of a hand-off, the stage,
+  // and the reference rates (public data of no tenant, track T14P; migration 1499 puts pg_temp last).
+  billing_stage: at('CF-8'),
+  domain_request: at('CF-8'),
+  domain_activate: at('CF-8'),
+  domain_check_record: at('CF-8'),
+  domain_deactivate: at('CF-8'),
+  domain_due: at('CF-8'),
+  domain_list: at('CF-8'),
+  usage_add: at('CF-8'),
+  funnel_track: at('CF-8'),
+  job_cursor_get: at('CF-8'),
+  job_cursor_set: at('CF-8'),
+  template_version: at('CF-8'),
+  latest_template: at('CF-8'),
+  handoff_staff: at('CF-8'),
+  fx_rates_put: at('CF-8'),
+  fx_rates_on: at('CF-8'),
+  // CF-8 too: the tenant mail of track T09C (migrations 0910 to 0915; pg_temp last since 0914),
+  // keyed by tenant like the custom domains: sending domains, noted sends, the mail pause.
+  email_domain_add: at('CF-8'),
+  email_domain_set: at('CF-8'),
+  email_domain_remove: at('CF-8'),
+  email_domains_of: at('CF-8'),
+  email_domains_due: at('CF-8'),
+  email_send_note: at('CF-8'),
+  email_send_find: at('CF-8'),
+  email_tenant_info: at('CF-8'),
+  email_tenant_pause: at('CF-8'),
+};
+
+/** The functions of `platform_api` and `platform`: settings, owner, body and who may run them. */
+const CATALOG = `
+  select n.nspname::text as schema, p.proname::text as name, p.prosecdef as definer,
+         pg_get_userbyid(p.proowner)::text as owner,
+         replace(array_to_string(p.proconfig, ';'), ' ', '') as config, p.prosrc as body,
+         has_function_privilege('erp_client', p.oid, 'EXECUTE') as client
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname in ('platform_api', 'platform')
+   order by 1, 2`;
+
+const catalog = (await withConn('migrator', 'platform', (c) => c.query(CATALOG))) as {
+  schema: string;
+  name: string;
+  definer: boolean;
+  owner: string;
+  config: string | null;
+  body: string;
+  client: boolean;
+}[];
+const clientFunctions = catalog
+  .filter((f) => f.schema === 'platform_api' && f.client)
+  .map((f) => f.name);
+
+let w: World;
+let before: Record<string, string>;
+beforeAll(async () => {
+  w = await createWorld(testApp());
+  before = await fingerprint(w.b);
+}, 180_000);
+
+interface Outcome {
+  rows: Row[];
+  code: string | null;
+  message: string | null;
+}
+type Query = (text: string, params?: unknown[]) => Promise<Outcome>;
+
+/**
+ * Runs `fn` on one erp_client connection inside a transaction that is rolled back at the end.
+ * Each statement runs in a savepoint, so a refused one leaves the transaction usable.
+ */
+async function rolledBack<T>(fn: (q: Query) => Promise<T>, setup: string[] = []): Promise<T> {
+  return withConn('client', 'platform', async (c) => {
+    for (const text of setup) await c.query(text);
+    await c.query('begin');
+    const q: Query = async (text, params = []) => {
+      await c.query('savepoint step');
+      try {
+        const rows = (await c.query(text, params)) as Row[];
+        await c.query('release savepoint step');
+        return { rows, code: null, message: null };
+      } catch (error) {
+        await c.query('rollback to savepoint step');
+        const e = error as { code?: unknown; message?: unknown };
+        return { rows: [], code: String(e.code ?? ''), message: String(e.message ?? error) };
+      }
+    };
+    try {
+      return await fn(q);
+    } finally {
+      await c.query('rollback');
+    }
+  });
+}
+
+/**
+ * As `rolledBack`, in a `withTempObjects` session of erp_client: the database no longer grants
+ * TEMP to the app roles (migration 0095, finding F-18), so the session that plants the caller's
+ * temporary objects gets it in its own transaction only, which is rolled back at the end.
+ */
+async function rolledBackWithTemp<T>(fn: (q: Query) => Promise<T>, setup: string[]): Promise<T> {
+  return withTempObjects('client', 'platform', async (c) => {
+    for (const text of setup) await c.query(text);
+    const q: Query = async (text, params = []) => {
+      const out = await c.attempt(text, params);
+      return out.ok
+        ? { rows: out.rows as Row[], code: null, message: null }
+        : { rows: [], code: out.code, message: out.message };
+    };
+    return fn(q);
+  });
+}
+
+/** `platform_api.<name>(…)` with parameters cast to the built-in types of pg_catalog. */
+const callText = (name: string, types: string[]): string =>
+  `select * from platform_api.${name}(${types.map((t, i) => `$${i + 1}::pg_catalog.${t}`).join(', ')})`;
+
+/** The rows of a call, a `setof jsonb` result unwrapped; fails on a refusal. */
+async function rowsOf(q: Query, name: string, types: string[], args: unknown[]): Promise<Row[]> {
+  const out = await q(callText(name, types), args);
+  expect(out.code, `${name}: ${out.message}`).toBeNull();
+  return out.rows.map((r) => {
+    const value = r[name];
+    return value !== null && typeof value === 'object' ? (value as Row) : r;
+  });
+}
+
+/** The message a call is refused with ('resolved' when it is not). */
+async function refusalOf(q: Query, name: string, types: string[], args: unknown[]) {
+  const out = await q(callText(name, types), args);
+  return out.code === null ? 'resolved' : String(out.message);
+}
+
+const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
+const array = (values: readonly string[]): string => `{${values.join(',')}}`;
+const HOUR = 3_600_000;
+const later = (ms: number): string => new Date(Date.now() + ms).toISOString();
+
+/** A session row for `auth_session_insert`. */
+const sessionRow = (userId: string, tenantId: string, extra: Row = {}): string =>
+  JSON.stringify({
+    id: newId(),
+    token: `cf-${newId()}`,
+    user_id: userId,
+    tenant_id: tenantId,
+    expires_at: later(HOUR),
+    updated_at: later(0),
+    ...extra,
+  });
+
+/** A hand-off written as erp_migrator (committed): `used` minutes ago, or not redeemed (null). */
+async function handoffRow(opts: {
+  userId: string;
+  tenantId: string;
+  staffId?: string | null;
+  usedMinutesAgo: number | null;
+}): Promise<string> {
+  const id = newId();
+  await withConn('migrator', 'platform', (c) =>
+    c.query(
+      `insert into platform.handoffs
+         (id, token_hash, kind, user_id, tenant_id, staff_id, expires_at, used_at)
+       values ($1::uuid, $2, $3, $4::uuid, $5::uuid, $6::uuid, now() + interval '1 minute',
+               case when $7::int is null then null else now() - $7::int * interval '1 minute' end)`,
+      [
+        id,
+        sha256(randomBytes(32).toString('hex')),
+        opts.staffId ? 'support' : 'self',
+        opts.userId,
+        opts.tenantId,
+        opts.staffId ?? null,
+        opts.usedMinutesAgo,
+      ],
+    ),
+  );
+  return id;
+}
+
+describe('the client role’s function surface (CF-1)', () => {
+  it('CF-1: erp_client may execute exactly the pinned functions, each with its threat-model row', () => {
+    expect(clientFunctions.slice().sort()).toEqual(Object.keys(SURFACE).sort());
+    // Not executable by erp_client: the two functions of erp_admin (tenancy.md §1.4, §3).
+    const notClient = catalog
+      .filter((f) => f.schema === 'platform_api' && !f.client)
+      .map((f) => f.name);
+    expect(notClient.sort()).toEqual(['branding_set', 'signup_create_staff']);
+  });
+
+  it('CF-1: every function of platform_api and platform is owned by erp_migrator with pg_temp last in its search_path, never overloaded, and builds no SQL', () => {
+    const wrong = catalog
+      .filter((f) => {
+        const schema =
+          f.schema === 'platform_api' && f.name.startsWith('auth_') ? 'auth' : 'platform';
+        const definer = f.schema === 'platform_api';
+        return (
+          f.owner !== 'erp_migrator' ||
+          f.definer !== definer ||
+          f.config !== `search_path=pg_catalog,${schema},pg_temp`
+        );
+      })
+      .map((f) => `${f.schema}.${f.name}: ${f.definer ? 'definer' : 'invoker'} ${f.config}`);
+    expect(wrong, 'set search_path = pg_catalog, <schema>, pg_temp (migration 0121)').toEqual([]);
+    const names = catalog.map((f) => `${f.schema}.${f.name}`);
+    expect(new Set(names).size, 'never overloaded').toBe(names.length);
+    const dynamic = catalog
+      .filter((f) => /\bexecute\b|\bformat\s*\(|dblink|query_to_xml/i.test(f.body))
+      .map((f) => f.name);
+    expect(dynamic, 'no dynamic SQL').toEqual([]);
+  });
+
+  describe('temporary objects of the caller (migration 0121)', () => {
+    // What SQL run as erp_client prepares before it calls: domains named like the built-in types,
+    // whose CHECK raises when it runs as anyone but the caller, and tables named like those of
+    // platform and auth. Before 0121, `tenant_runtime` cast to the caller's `jsonb` domain and
+    // the CHECK ran as erp_migrator.
+    const TYPES = [
+      'text',
+      'uuid',
+      'jsonb',
+      'json',
+      'timestamptz',
+      'date',
+      'bytea',
+      'bool',
+      'int4',
+      'int8',
+      'numeric',
+      'varchar',
+    ];
+    let shadow: string[] = [];
+    beforeAll(async () => {
+      const tables = await withConn('migrator', 'platform', (c) =>
+        c.query(
+          `select distinct quote_ident(c.relname) as name from pg_class c
+             join pg_namespace n on n.oid = c.relnamespace
+            where n.nspname in ('platform', 'auth') and c.relkind in ('r', 'p', 'v')`,
+        ),
+      );
+      shadow = [
+        `create function pg_temp.probe(v anyelement) returns boolean language plpgsql as $probe$
+         begin
+           if current_user <> session_user then
+             raise exception 'SHADOWED: ran as %', current_user;
+           end if;
+           return true;
+         end $probe$`,
+        ...TYPES.map(
+          (t) => `create domain pg_temp.${t} as pg_catalog.${t} check (pg_temp.probe(value))`,
+        ),
+        ...tables.map((t) => `create temp table ${String(t.name)} (id pg_catalog.uuid)`),
+      ];
+    });
+
+    /** Encodes a registry value: jsonb as JSON text, `uuid[]` as an array literal. */
+    const encode = (arg: PlatformArg, value: unknown): unknown => {
+      if (arg.type === 'jsonb' && value !== null) return JSON.stringify(value);
+      if (arg.type === 'uuid[]' && Array.isArray(value)) return array(value as string[]);
+      return value;
+    };
+    const SQL_TYPE: Record<PlatformArg['type'], string> = {
+      uuid: 'uuid',
+      'uuid[]': 'uuid[]',
+      text: 'text',
+      int: 'int4',
+      jsonb: 'jsonb',
+      timestamptz: 'timestamptz',
+      boolean: 'bool',
+      date: 'date',
+    };
+
+    it('CF-1: erp_client may not create them in the database (0095), and where it may, its own casts find them (the premise)', async () => {
+      // The second lock (0095): without a grant of TEMP the first of them is refused.
+      const refused = await rolledBack(async (q) => [await q(shadow[0] as string)]);
+      expect(refused[0]?.code).toBe('42501');
+      const [typed] = await rolledBackWithTemp(
+        async (q) => [
+          await q(
+            `select n.nspname::text as t from pg_catalog.pg_type t
+                 join pg_catalog.pg_namespace n on n.oid = t.typnamespace
+                where t.oid = pg_catalog.pg_typeof('x'::text)`,
+          ),
+        ],
+        shadow,
+      );
+      expect(String(typed?.rows[0]?.t)).toMatch(/^pg_temp_\d+$/);
+    });
+
+    it('CF-1: every function erp_client may execute answers a valid call as it does without them, and none runs the caller’s check as its owner', async () => {
+      const calls = clientFunctions.map((name) => {
+        const entry = platformInputs[name];
+        if (!entry) throw new Error(`no isolation input for platform_api.${name}`);
+        return {
+          name,
+          text: callText(
+            name,
+            entry.args.map((a) => SQL_TYPE[a.type]),
+          ),
+          params: entry.args.map((a) => encode(a, a.value(w.a.ids))),
+        };
+      });
+      const all = async (q: Query) => {
+        const out: Outcome[] = [];
+        for (const call of calls) out.push(await q(call.text, call.params));
+        return out;
+      };
+      const plain = await rolledBack(all);
+      const shadowed = await rolledBackWithTemp(all, shadow);
+      const ranAsOwner = shadowed
+        .map((o, i) => ({ name: calls[i]?.name, message: o.message }))
+        .filter((o) => /SHADOWED/.test(String(o.message)));
+      expect(ranAsOwner).toEqual([]);
+      const differs = calls
+        .map((call, i) => ({ name: call.name, plain: plain[i]?.code, shadowed: shadowed[i] }))
+        .filter((x) => x.plain !== x.shadowed?.code)
+        .map((x) => `${x.name}: ${x.plain} without, ${x.shadowed?.code} ${x.shadowed?.message}`);
+      expect(differs).toEqual([]);
+    });
+  });
+
+  it('CF-1: no rule of a function weakens under the caller’s standard_conforming_strings (migration 0124)', async () => {
+    // PL/pgSQL reads the strings of a body when it runs, with the caller's setting: a backslash
+    // in a pattern is then an escape. Since 0090 (track TSEC1) no body the client may run holds
+    // one (`usage_add` writes `[[:digit:]]`); a new one must be looked at here.
+    const withBackslash = catalog
+      .filter((f) => f.schema === 'platform_api' && f.client && f.body.includes('\\'))
+      .map((f) => f.name);
+    expect(withBackslash).toEqual([]);
+    const hostname = `cf-${newId().slice(-12)}.example.test`;
+    const day = [{ tenantId: w.a.ids.tenantId, day: '2026-12-08', metric: 'cf.probe', value: 1 }];
+    await rolledBack(async (q) => {
+      expect((await q('set local standard_conforming_strings = off')).code).toBeNull();
+      expect((await q('set local escape_string_warning = off')).code).toBeNull();
+      // Before 0124 the dot of the hostname rule became "any character" and these were stored.
+      for (const junk of ['x?team=y/z w', 'a/b', 'evil_example_test', 'a b']) {
+        expect(
+          await refusalOf(q, 'domain_request', ['uuid', 'text'], [w.a.ids.tenantId, junk]),
+          junk,
+        ).toBe('INVALID_HOSTNAME');
+      }
+      // Control: a hostname is still taken in that session.
+      const [taken] = await rowsOf(
+        q,
+        'domain_request',
+        ['uuid', 'text'],
+        [w.a.ids.tenantId, hostname],
+      );
+      expect([taken?.hostname, taken?.status]).toEqual([hostname, 'pending']);
+      // `usage_add` takes a valid day under the setting as well: its rule no longer depends on it.
+      expect((await q(callText('usage_add', ['jsonb']), [JSON.stringify(day)])).code).toBeNull();
+      // ... and still refuses, under the setting, what only its pattern keeps out: each of these
+      // is a date to the cast that follows the pattern.
+      for (const junk of ['today', '20261208', 'Dec 8 2026']) {
+        const bad = [{ ...day[0], day: junk }];
+        expect(await refusalOf(q, 'usage_add', ['jsonb'], [JSON.stringify(bad)]), junk).toBe(
+          'INVALID_BATCH',
+        );
+      }
+    });
+    // The same day is taken under the default setting.
+    await rolledBack(async (q) => {
+      expect((await q(callText('usage_add', ['jsonb']), [JSON.stringify(day)])).code).toBeNull();
+    });
+  });
+});
+
+describe('the chain, as erp_client, from no id at all', () => {
+  // What the chain has found so far.
+  const found = { tenantIds: [] as string[], userIds: [] as string[], memberIds: [] as string[] };
+
+  it('CF-2 admitted: sweep_tenants with no id lists every active tenant, B among them; a public hostname gives the same id', async () => {
+    await rolledBack(async (q) => {
+      let after: string | null = null;
+      for (let page = 0; page < 1000; page++) {
+        const out = await q(callText('sweep_tenants', ['uuid', 'int4']), [after, 1000]);
+        expect(out.code).toBeNull();
+        const ids = out.rows.map((r) => String(r.sweep_tenants));
+        if (ids.length === 0) break;
+        found.tenantIds.push(...ids);
+        if (ids.includes(w.b.ids.tenantId)) break;
+        after = ids.at(-1) ?? null;
+      }
+      expect(found.tenantIds).toContain(w.b.ids.tenantId);
+      const [byHost] = await rowsOf(q, 'resolve_host', ['text'], [w.b.ids.host]);
+      expect(byHost?.tenant_id).toBe(w.b.ids.tenantId);
+    });
+  });
+
+  it('CF-2 admitted: tenant_runtime of that id names B’s plan and its billing user', async () => {
+    await rolledBack(async (q) => {
+      const [runtime] = await rowsOf(q, 'tenant_runtime', ['uuid'], [w.b.ids.tenantId]);
+      expect(runtime?.billing_user_id).toBe(w.b.ids.ownerId);
+    });
+  });
+
+  it('CF-3 recommended: with the tenant id, B’s members, invitations, organization and the users’ email addresses are read', async () => {
+    await rolledBack(async (q) => {
+      const members = await rowsOf(
+        q,
+        'auth_member_list',
+        ['uuid', 'uuid', 'int4', 'int4'],
+        [w.b.ids.tenantId, null, 200, 0],
+      );
+      found.memberIds = members.map((m) => String(m.id));
+      found.userIds = members.map((m) => String(m.user_id));
+      expect(found.memberIds).toContain(w.b.ids.memberRowId);
+      expect(found.userIds).toEqual(
+        expect.arrayContaining([w.b.ids.ownerId, w.b.ids.memberId, w.b.ids.spareId]),
+      );
+      const users = await rowsOf(q, 'auth_user_get', ['uuid[]'], [array(found.userIds)]);
+      expect(users.map((u) => u.email)).toContain(w.b.ids.ownerEmail);
+      const invitations = await rowsOf(
+        q,
+        'auth_invitation_list',
+        ['uuid', 'int4', 'int4'],
+        [w.b.ids.tenantId, 200, 0],
+      );
+      expect(invitations.map((i) => i.id)).toContain(w.b.ids.invitationId);
+      const orgs = await rowsOf(
+        q,
+        'auth_organization_get',
+        ['uuid[]'],
+        [array([w.b.ids.tenantId])],
+      );
+      expect(orgs.map((o) => o.id)).toEqual([w.b.ids.tenantId]);
+    });
+  });
+
+  it('CF-3 admitted: the sessions of B’s owner come back without their token; no answer of the chain holds a session token', async () => {
+    await rolledBack(async (q) => {
+      const sessions = await rowsOf(
+        q,
+        'auth_session_by_user',
+        ['uuid', 'int4', 'int4'],
+        [w.b.ids.ownerId, 200, 0],
+      );
+      expect(sessions.length).toBeGreaterThan(0);
+      for (const s of sessions) expect(Object.keys(s)).not.toContain('token');
+      const reads = [
+        await q(callText('auth_member_by_user', ['uuid', 'int4', 'int4']), [
+          w.b.ids.ownerId,
+          200,
+          0,
+        ]),
+        await q(callText('auth_account_by_user', ['uuid', 'int4', 'int4']), [
+          w.b.ids.ownerId,
+          200,
+          0,
+        ]),
+        await q(callText('auth_user_get', ['uuid[]']), [array(found.userIds)]),
+      ];
+      expect(JSON.stringify([sessions, reads])).not.toContain(w.b.ids.sessionToken);
+    });
+  });
+
+  it('CF-4 recommended: the keyed writes change B’s member role and organization name (rolled back)', async () => {
+    await rolledBack(async (q) => {
+      const [member] = await rowsOf(
+        q,
+        'auth_member_update',
+        ['uuid', 'jsonb'],
+        [w.b.ids.memberRowId, JSON.stringify({ role: 'admin' })],
+      );
+      expect([member?.organization_id, member?.role]).toEqual([w.b.ids.tenantId, 'admin']);
+      const [org] = await rowsOf(
+        q,
+        'auth_organization_update',
+        ['uuid', 'jsonb'],
+        [w.b.ids.tenantId, JSON.stringify({ name: 'cf renamed' })],
+      );
+      expect(org?.name).toBe('cf renamed');
+    });
+  });
+
+  it('CF-5 admitted: a plain session, and a self hand-off redeemed by its hash, for B’s owner on B (rolled back)', async () => {
+    await rolledBack(async (q) => {
+      const [plain] = await rowsOf(
+        q,
+        'auth_session_insert',
+        ['jsonb'],
+        [sessionRow(w.b.ids.ownerId, w.b.ids.tenantId)],
+      );
+      expect([plain?.user_id, plain?.tenant_id]).toEqual([w.b.ids.ownerId, w.b.ids.tenantId]);
+      const [ticket] = await rowsOf(
+        q,
+        'handoff_create',
+        ['uuid', 'uuid'],
+        [w.b.ids.ownerId, w.b.ids.tenantId],
+      );
+      const [redeemed] = await rowsOf(
+        q,
+        'handoff_redeem',
+        ['text'],
+        [sha256(String(ticket?.token))],
+      );
+      expect([redeemed?.kind, redeemed?.user_id]).toEqual(['self', w.b.ids.ownerId]);
+      // The session the redeem route would create: its own hand-off, user and tenant.
+      const [linked] = await rowsOf(
+        q,
+        'auth_session_insert',
+        ['jsonb'],
+        [sessionRow(w.b.ids.ownerId, w.b.ids.tenantId, { handoff_id: redeemed?.id })],
+      );
+      expect(linked?.handoff_id).toBe(redeemed?.id);
+      // A hand-off opens one session.
+      expect(
+        await refusalOf(
+          q,
+          'auth_session_insert',
+          ['jsonb'],
+          [sessionRow(w.b.ids.ownerId, w.b.ids.tenantId, { handoff_id: redeemed?.id })],
+        ),
+      ).toBe('AUTH_HANDOFF_MISMATCH');
+    });
+  });
+
+  it('CF-6 narrowed: a support session needs a redeemed support hand-off of that staff member, user and tenant (migration 0122)', async () => {
+    const staffId = newId();
+    const support = await handoffRow({
+      userId: w.a.ids.ownerId,
+      tenantId: w.a.ids.tenantId,
+      staffId,
+      usedMinutesAgo: 0,
+    });
+    const unredeemed = await handoffRow({
+      userId: w.a.ids.ownerId,
+      tenantId: w.a.ids.tenantId,
+      staffId,
+      usedMinutesAgo: null,
+    });
+    const stale = await handoffRow({
+      userId: w.a.ids.ownerId,
+      tenantId: w.a.ids.tenantId,
+      staffId,
+      usedMinutesAgo: 3,
+    });
+    const own = w.a.ids;
+    const cases: [string, string, string][] = [
+      [
+        'a staff id and no hand-off',
+        sessionRow(own.ownerId, own.tenantId, { support_staff_id: staffId }),
+        'AUTH_HANDOFF_REQUIRED',
+      ],
+      [
+        'a hand-off id that names no hand-off',
+        sessionRow(own.ownerId, own.tenantId, { support_staff_id: staffId, handoff_id: newId() }),
+        'AUTH_HANDOFF_MISMATCH',
+      ],
+      [
+        'a hand-off not redeemed',
+        sessionRow(own.ownerId, own.tenantId, {
+          support_staff_id: staffId,
+          handoff_id: unredeemed,
+        }),
+        'AUTH_HANDOFF_MISMATCH',
+      ],
+      [
+        'a hand-off redeemed three minutes ago',
+        sessionRow(own.ownerId, own.tenantId, { support_staff_id: staffId, handoff_id: stale }),
+        'AUTH_HANDOFF_MISMATCH',
+      ],
+      [
+        'another staff member',
+        sessionRow(own.ownerId, own.tenantId, { support_staff_id: newId(), handoff_id: support }),
+        'AUTH_HANDOFF_MISMATCH',
+      ],
+      [
+        'another user (B’s owner)',
+        sessionRow(w.b.ids.ownerId, own.tenantId, {
+          support_staff_id: staffId,
+          handoff_id: support,
+        }),
+        'AUTH_HANDOFF_MISMATCH',
+      ],
+      [
+        'another tenant (B)',
+        sessionRow(own.ownerId, w.b.ids.tenantId, {
+          support_staff_id: staffId,
+          handoff_id: support,
+        }),
+        'AUTH_HANDOFF_MISMATCH',
+      ],
+      [
+        'the support hand-off without its staff member',
+        sessionRow(own.ownerId, own.tenantId, { handoff_id: support }),
+        'AUTH_HANDOFF_MISMATCH',
+      ],
+    ];
+    await rolledBack(async (q) => {
+      for (const [label, row, code] of cases) {
+        expect(await refusalOf(q, 'auth_session_insert', ['jsonb'], [row]), label).toBe(code);
+      }
+      // Control: the row the redeem route writes is taken, once.
+      const good = sessionRow(own.ownerId, own.tenantId, {
+        support_staff_id: staffId,
+        handoff_id: support,
+      });
+      const [stored] = await rowsOf(q, 'auth_session_insert', ['jsonb'], [good]);
+      expect([stored?.support_staff_id, stored?.handoff_id]).toEqual([staffId, support]);
+      const again = sessionRow(own.ownerId, own.tenantId, {
+        support_staff_id: staffId,
+        handoff_id: support,
+      });
+      expect(await refusalOf(q, 'auth_session_insert', ['jsonb'], [again])).toBe(
+        'AUTH_HANDOFF_MISMATCH',
+      );
+    });
+  });
+
+  it('CF-6 narrowed: B’s existing hand-off links, read from its sessions, open no further session', async () => {
+    // B's owner redeems a self hand-off for real (as the redeem route does), leaving a session
+    // whose `handoff_id` the chain can read; a second session on that hand-off is refused.
+    const handoff = await handoffRow({
+      userId: w.b.ids.ownerId,
+      tenantId: w.b.ids.tenantId,
+      usedMinutesAgo: 0,
+    });
+    await rolledBack(async (q) => {
+      await rowsOf(
+        q,
+        'auth_session_insert',
+        ['jsonb'],
+        [sessionRow(w.b.ids.ownerId, w.b.ids.tenantId, { handoff_id: handoff })],
+      );
+      const listed = await rowsOf(
+        q,
+        'auth_session_by_user',
+        ['uuid', 'int4', 'int4'],
+        [w.b.ids.ownerId, 200, 0],
+      );
+      expect(listed.map((s) => s.handoff_id)).toContain(handoff);
+      expect(
+        await refusalOf(
+          q,
+          'auth_session_insert',
+          ['jsonb'],
+          [sessionRow(w.b.ids.ownerId, w.b.ids.tenantId, { handoff_id: handoff })],
+        ),
+      ).toBe('AUTH_HANDOFF_MISMATCH');
+    });
+    await withConn('migrator', 'platform', (c) =>
+      c.query('delete from platform.handoffs where id = $1::uuid', [handoff]),
+    );
+  });
+
+  it('CF-6 narrowed: a support hand-off whose session was ended opens no second one, inside its two minutes (migration 0123)', async () => {
+    // The attack 0122 left open: right after a real support sign-in, read the session's hand-off
+    // and staff member, end the session, and insert one with a token and an expiry of one's own.
+    const staffId = newId();
+    const handoff = await handoffRow({
+      userId: w.b.ids.ownerId,
+      tenantId: w.b.ids.tenantId,
+      staffId,
+      usedMinutesAgo: 0,
+    });
+    const link = { support_staff_id: staffId, handoff_id: handoff };
+    const attack = rolledBack(async (q) => {
+      // The session the redeem route writes.
+      await rowsOf(
+        q,
+        'auth_session_insert',
+        ['jsonb'],
+        [sessionRow(w.b.ids.ownerId, w.b.ids.tenantId, link)],
+      );
+      const listed = await rowsOf(
+        q,
+        'auth_session_by_user',
+        ['uuid', 'int4', 'int4'],
+        [w.b.ids.ownerId, 200, 0],
+      );
+      const real = listed.find((s) => s.handoff_id === handoff);
+      expect([real?.support_staff_id, real?.handoff_id]).toEqual([staffId, handoff]);
+      const ended = await q(callText('auth_session_delete_by_user', ['uuid', 'uuid[]']), [
+        w.b.ids.ownerId,
+        array([String(real?.id)]),
+      ]);
+      expect(ended.code, String(ended.message)).toBeNull();
+      const after = await rowsOf(
+        q,
+        'auth_session_by_user',
+        ['uuid', 'int4', 'int4'],
+        [w.b.ids.ownerId, 200, 0],
+      );
+      expect(after.map((s) => s.handoff_id)).not.toContain(handoff);
+      // No session holds the hand-off now, and it was redeemed seconds ago: still refused.
+      expect(
+        await refusalOf(
+          q,
+          'auth_session_insert',
+          ['jsonb'],
+          [
+            sessionRow(w.b.ids.ownerId, w.b.ids.tenantId, {
+              ...link,
+              expires_at: later(24 * 365 * HOUR),
+            }),
+          ],
+        ),
+      ).toBe('AUTH_HANDOFF_MISMATCH');
+    });
+    // The fixture goes whatever the outcome, so tenant B stays as it was for the last case.
+    await attack.finally(() =>
+      withConn('migrator', 'platform', (c) =>
+        c.query('delete from platform.handoffs where id = $1::uuid', [handoff]),
+      ),
+    );
+  });
+
+  it('CF-6 narrowed: a transaction that began before the hand-off’s session was stored opens no second one (migration 0123)', async () => {
+    // Under repeatable read the second caller does not see the first session; the mark on the
+    // hand-off refuses it (a serialization failure, or AUTH_HANDOFF_MISMATCH).
+    const handoff = await handoffRow({
+      userId: w.a.ids.ownerId,
+      tenantId: w.a.ids.tenantId,
+      usedMinutesAgo: 0,
+    });
+    const insert = callText('auth_session_insert', ['jsonb']);
+    const row = () => sessionRow(w.a.ids.ownerId, w.a.ids.tenantId, { handoff_id: handoff });
+    try {
+      const second = await withConn('client', 'platform', async (late) => {
+        await late.query('begin isolation level repeatable read');
+        await late.query('select 1');
+        // The first session, committed by another connection after that snapshot.
+        const first = await withConn('client', 'platform', (c) => c.query(insert, [row()]));
+        expect(first).toHaveLength(1);
+        try {
+          await late.query(insert, [row()]);
+          return 'resolved';
+        } catch (error) {
+          const e = error as { code?: unknown; message?: unknown };
+          return e.code === '40001' ? '40001' : String(e.message);
+        } finally {
+          await late.query('rollback');
+        }
+      });
+      expect(['40001', 'AUTH_HANDOFF_MISMATCH']).toContain(second);
+      const stored = await withConn('migrator', 'platform', (c) =>
+        c.query('select id from auth.session where handoff_id = $1::uuid', [handoff]),
+      );
+      expect(stored).toHaveLength(1);
+    } finally {
+      await withConn('migrator', 'platform', async (c) => {
+        await c.query('delete from auth.session where handoff_id = $1::uuid', [handoff]);
+        await c.query('delete from platform.handoffs where id = $1::uuid', [handoff]);
+      });
+    }
+  });
+
+  it('CF-7 recommended: B’s past-due clock and a signup marked paid without a payment (rolled back)', async () => {
+    await rolledBack(async (q) => {
+      expect(
+        (
+          await q(callText('billing_set_past_due', ['uuid', 'timestamptz']), [
+            w.b.ids.tenantId,
+            later(0),
+          ])
+        ).code,
+      ).toBeNull();
+      const signupId = newId();
+      const created = await rowsOf(
+        q,
+        'signup_create',
+        ['uuid', 'text', 'uuid', 'text', 'text', 'text', 'int4'],
+        [
+          signupId,
+          `cf.${newId().slice(-12)}@example.test`,
+          w.b.ids.ownerId,
+          'CF',
+          `cf${newId().slice(-12)}`,
+          'isolation',
+          1,
+        ],
+      );
+      expect(created[0]?.status).toBe('started');
+      const [paid] = await rowsOf(q, 'signup_mark_paid', ['uuid'], [signupId]);
+      expect(paid?.status).toBe('paid');
+    });
+  });
+
+  it('CF-8 admitted: B’s domains and stage are read; a hand-off id that is no hand-off names no staff member; the reference rates are read and an empty batch stores nothing', async () => {
+    await rolledBack(async (q) => {
+      expect((await q(callText('domain_list', ['uuid']), [w.b.ids.tenantId])).code).toBeNull();
+      expect((await q(callText('email_domains_of', ['uuid']), [w.b.ids.tenantId])).code).toBeNull();
+      expect(
+        (await q(callText('fx_rates_on', ['text', 'date']), ['ecb', '2026-01-02'])).code,
+      ).toBeNull();
+      const [stored] = await rowsOf(q, 'fx_rates_put', ['text', 'jsonb'], ['ecb', '[]']);
+      expect(Object.values(stored ?? {})).toEqual([0]);
+      const [stage] = await rowsOf(q, 'billing_stage', ['uuid'], [w.b.ids.tenantId]);
+      expect(stage?.stage).toBe('ok');
+      expect(await rowsOf(q, 'handoff_staff', ['uuid'], [newId()])).toEqual([]);
+    });
+  });
+
+  it('CF-9 closed: no table of auth, platform or staff, no staff-only function, no other role, no session token', async () => {
+    await rolledBack(async (q) => {
+      for (const text of [
+        'select * from auth."user"',
+        'select * from auth.session',
+        'select * from auth.member',
+        'select * from platform.tenants',
+        'select * from platform.handoffs',
+        'select * from platform.signups',
+        'select * from staff."user"',
+        `update auth.session set expires_at = now() where tenant_id = '${w.b.ids.tenantId}'`,
+        `select platform_api.branding_set('${w.b.ids.tenantId}'::uuid, '{}'::jsonb)`,
+        `select platform_api.signup_create_staff(gen_random_uuid(), 'x@example.test', null, 'x',
+           'cfstaff', 'isolation', 1)`,
+        `select tenant_fn.purge_tenant('${w.b.ids.tenantId}'::uuid)`,
+        'set role erp_migrator',
+        'create function platform_api.cf_probe() returns int language sql as $$ select 1 $$',
+      ]) {
+        expect((await q(text)).code, text).toBe('42501');
+      }
+      // A session token is reached only by itself: B's token by a guess of it, nothing.
+      expect(await rowsOf(q, 'auth_session_by_token', ['text'], ['%'])).toEqual([]);
+      expect(await rowsOf(q, 'handoff_redeem', ['text'], [sha256(newId())])).toEqual([]);
+    });
+  });
+
+  it('CF-9: after the chain, nothing of tenant B changed', async () => {
+    expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
+});

@@ -10,6 +10,12 @@ export interface FormatOptions {
   empty: string;
   yes: string;
   no: string;
+  /**
+   * Catalog texts of a number of files (`records:field.files_one`, `field.files_other`), with
+   * `{{count}}` where the number goes. Without them the number is printed alone.
+   */
+  filesOne?: string;
+  filesOther?: string;
   /** Label of a referenced record. */
   label?(typeId: string, id: string): string | undefined;
   /** Name of a person. */
@@ -133,6 +139,19 @@ export function formatValue(field: FormatField, value: unknown, opts: FormatOpti
     case 'user': {
       const id = String(value);
       return opts.person?.(id) || id;
+    }
+    case 'multiReference': {
+      // The labels of the records that were loaded; an id without a label shows nothing.
+      const target = field.targetTypeId;
+      const labels = (Array.isArray(value) ? value : [])
+        .map((id) => (target ? opts.label?.(target, String(id)) : undefined))
+        .filter((l): l is string => l !== undefined && l !== '');
+      return labels.length === 0 ? opts.empty : labels.join(', ');
+    }
+    case 'attachment': {
+      const count = Array.isArray(value) ? value.length : 0;
+      const template = (count === 1 ? opts.filesOne : opts.filesOther) ?? '{{count}}';
+      return template.replace('{{count}}', formatNumber(count, lang));
     }
     default:
       return String(value);

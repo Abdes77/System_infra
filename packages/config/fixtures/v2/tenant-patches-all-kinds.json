@@ -1,0 +1,162 @@
+{
+  "about": "A patch entry of every kind on version 2 of the apps template: the record type ticket, the field status with an option added and one relabelled, the navigation item home, the page ticket_list, the role agent, the theme, and the workflow new_ticket_alert, whose step 3911 now goes on to a step of the tenant's own (a unit per step).",
+  "on": ["apps-template-v2.json"],
+  "doc": {
+    "schemaVersion": 2,
+    "objects": [
+      {
+        "id": "0190f100-0000-7000-8000-000000003101",
+        "kind": "record_type",
+        "key": "ticket",
+        "rev": 1,
+        "base": {
+          "layer": "0190f100-0000-7000-8000-00000000a004",
+          "rev": 1
+        },
+        "patch": {
+          "set": {
+            "/name/en": "Request",
+            "/pluralName/de": "Tickets"
+          }
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000003202",
+        "kind": "field",
+        "key": "status",
+        "rev": 1,
+        "base": {
+          "layer": "0190f100-0000-7000-8000-00000000a004",
+          "rev": 1
+        },
+        "patch": {
+          "options": {
+            "waiting": {
+              "add": true,
+              "label": {
+                "en": "Waiting"
+              },
+              "place": {
+                "after": "open"
+              }
+            },
+            "closed": {
+              "label": {
+                "en": "Done"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000003301",
+        "kind": "nav_item",
+        "key": "home",
+        "rev": 1,
+        "base": {
+          "layer": "0190f100-0000-7000-8000-00000000a004",
+          "rev": 1
+        },
+        "patch": {
+          "set": {
+            "/label/en": "Start",
+            "/order": 5
+          }
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000003402",
+        "kind": "page",
+        "key": "ticket_list",
+        "rev": 1,
+        "base": {
+          "layer": "0190f100-0000-7000-8000-00000000a004",
+          "rev": 2
+        },
+        "patch": {
+          "set": {
+            "/title/en": "All tickets"
+          },
+          "nodes": {
+            "0190f100-0000-7000-8000-000000003612": {
+              "place": {
+                "parent": "0190f100-0000-7000-8000-000000003611",
+                "slot": "all",
+                "after": "0190f100-0000-7000-8000-000000003613"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000003502",
+        "kind": "role",
+        "key": "agent",
+        "rev": 1,
+        "base": {
+          "layer": "0190f100-0000-7000-8000-00000000a004",
+          "rev": 2
+        },
+        "patch": {
+          "set": {
+            "/grants/manageMembers": true,
+            "/order": 15
+          }
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000003701",
+        "kind": "theme",
+        "key": "theme",
+        "rev": 1,
+        "base": {
+          "layer": "0190f100-0000-7000-8000-00000000a004",
+          "rev": 2
+        },
+        "patch": {
+          "set": {
+            "/appName": "Service desk",
+            "/colors/accent": "#be123c"
+          }
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000003901",
+        "kind": "workflow",
+        "key": "new_ticket_alert",
+        "rev": 1,
+        "base": {
+          "layer": "0190f100-0000-7000-8000-00000000a004",
+          "rev": 1
+        },
+        "patch": {
+          "set": {
+            "/steps/0190f100-0000-7000-8000-000000003911": {
+              "id": "0190f100-0000-7000-8000-000000003911",
+              "type": "notify",
+              "to": {
+                "roles": ["0190f100-0000-7000-8000-000000003502"]
+              },
+              "title": {
+                "en": "{actor} opened {record}"
+              },
+              "record": "trigger",
+              "next": "0190f100-0000-7000-8000-000000003921"
+            },
+            "/steps/0190f100-0000-7000-8000-000000003921": {
+              "id": "0190f100-0000-7000-8000-000000003921",
+              "type": "notify",
+              "to": {
+                "roles": ["0190f100-0000-7000-8000-000000003501"]
+              },
+              "title": {
+                "en": "{record} is new"
+              },
+              "record": "trigger"
+            }
+          }
+        }
+      }
+    ]
+  }
+}

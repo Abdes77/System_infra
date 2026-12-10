@@ -41,6 +41,58 @@ refuses it until both lists match). Add a label under the key `organisation.kind
 `packages/i18n/locales/en.json` and run `pnpm i18n:test-language`. There is no migration: kinds
 are checked in code, and the procedures accept the new kind at once. Run `pnpm verify`.
 
+## Add a limit key
+
+A fair-use number of a tenant (part 4's four are `config.objects`, `config.rolesPerItem`,
+`config.pageNodes`, `config.navDepth`):
+
+1. Add the member, its default and its key in `packages/config/src/limits.ts` (`ConfigLimits`,
+   `DEFAULT_CONFIG_LIMITS`, `CONFIG_LIMIT_KEYS`), or in a file beside it for another package.
+   The key starts with the subject of the work group.
+2. Read it only through `ctx.limits` (`configLimitsOf(ctx.limits)`) where the tenant writes,
+   never when a stored document is read, so nothing already stored is refused. Refuse with
+   `VALIDATION` `too_large` and name the key in the message.
+3. Add it to the list of `apps/admin/src/views/tenants/plan.tsx`, so the plan tab shows it with
+   its default; staff raise it per tenant with the override (`overrides.setLimit`).
+4. Test the default, a raised override and the refusal (`packages/config/test/limits.test.ts`).
+
+## Add a builder grant
+
+A grant is a permission of the builder held through a role.
+
+1. Add the key to `GRANT_KEYS` in `packages/permissions/src/contract.ts` (an edit grant also to
+   `CONFIG_EDIT_GRANT_KEYS`, so that `customize` implies it in `grantsOf`). The grant lists
+   of the merge (`packages/config/src/merge.ts`) and the builder (re-exported by
+   `@erp/config`) follow.
+2. Give each object kind it opens to it in the kind table of `builder.draftApply`
+   (`grantOfKind`, `packages/server/src/procedures/builder.ts`), and name it in the `grant` of
+   the procedures it opens (`packages/api-contract/src/contract/builder.ts`).
+3. Give the builder section its grant (`packages/builder/src/sections.ts`) and the roles editor
+   its label and hint (`builder:roles.grant.<key with dots as underscores>` in every catalog
+   file).
+4. Change `docs/contracts/permissions.md` §1.2 and every frozen test that compares a whole
+   grants object, with their record lines in `docs/DECISIONS.md` (the form of
+   `docs/design/part-00.md`; `pnpm contract:record` writes them where it exists).
+5. Extend `packages/server/test/permissions/builder-grants.test.ts` (every procedure and every
+   operation kind against each grant). A grant is a permission change: it ships only after an
+   independent review by an agent that did not see the work (CLAUDE.md).
+
+## Change the theme's members
+
+The theme is one object of kind `theme` (configuration.md §2.9).
+
+1. Change the body in the format: `ThemeBody` in `packages/config/src/contract.ts`,
+   `themeBodySchema` in `packages/config/src/format/schema.ts` and in
+   `packages/api-contract/src/schemas/config.ts`; add or extend a fixture under
+   `packages/config/fixtures/v2/` (`tenant-theme-modal.json`) and record the frozen clause.
+   A member is optional, so stored themes keep opening.
+2. Give the member its unit in the unit table of the merge (`MEMBERS.theme` in
+   `packages/config/src/merge.ts`: `whole`, or `colors` for a map merged per key) and run
+   `pnpm test packages/config/test/merge-laws.test.ts`.
+3. Read it in `brandingOf` (`packages/server/src/branding.ts`), falling back to the stored
+   branding, and wherever it is shown (the manifest route, `install-meta.ts`).
+4. Edit it in the theme editor (`packages/builder/src/theme-editor/`), with catalog text.
+
 ## Add a migration
 
 Add the next numbered, additive `.sql` file under `packages/db/migrations/platform` or
@@ -57,6 +109,55 @@ resumable; use `forEachTenant(fn)` for each tenant's context. A number is never 
 part of the build uses its own block `<NN>00` to `<NN>99` (`autobuild/CHAIN.md`, rule 1). `0001`
 was the example and may be recorded in older databases; `pnpm db:online` leaves such a row alone.
 Run `pnpm db:online`; progress is kept in `meta.online_steps`. Release the migration first.
+CI never runs online steps: after the release that adds one, run `pnpm db:online` against the
+hosted database (`docs/RUNBOOK.md`, "Release a new build...").
+
+## Set `effect` on a new procedure
+
+Every procedure of `packages/api-contract` names an `effect` in its `meta`, beside `feature` and
+`scope`: `read` (answers without changing anything: lists, gets, search, export), `change`
+(writes tenant or platform data) or `spend` (costs money or quota, such as `ai.ask`). In the
+read-only stage of a workspace that has not paid (`restricted`, `docs/ARCHITECTURE.md` §12)
+`stageRefusal` in `packages/server/src/middleware/rpc.ts` lets only `read` through and answers
+`402 TENANT_READ_ONLY` to everything else; a procedure without `effect` counts as `change` and is
+refused there, and `packages/server/test/billing-stage/matrix.test.ts` fails on it. Mark a
+procedure `lockExempt` only when a shut workspace must still reach it (today `me` and `billing`).
+Add the new procedure's valid call to `packages/server/test/isolation-inputs/` as usual; the
+matrix then calls it in each of the four stages.
+
+## Add an auth function and key
+
+The client role holds nothing in schema `auth` (F-01); the sign-in library reaches it only through
+keyed functions (design part 1, sections 2.1 and 10). When the library needs a lookup or write it
+cannot do yet (a test fails with `AUTH_KEY_REQUIRED` or `AUTH_WRITE_NOT_ALLOWED`):
+
+1. Add a migration in your part's block with `platform_api.auth_<table>_<verb>`: `security
+   definer`, `set search_path = pg_catalog, auth, pg_temp`, owner `erp_migrator`, `revoke all ...
+   from public`, `grant execute` to `erp_client` and `erp_admin`. Follow the key rule of
+   migration `0100`: one key value (or an array of at most 200, else `AUTH_TOO_MANY_KEYS`), null
+   or empty matches nothing, lists ordered by `(created_at, id)` and paged at most 200, writes
+   limited to a writable column list (`AUTH_COLUMN_NOT_WRITABLE`), no dynamic SQL.
+2. Name the function and its key column in `AUTH_KEYS` of `packages/server/src/auth/keys.ts`;
+   `census.test.ts` requires `AUTH_KEYS` to list exactly the functions the migrations create.
+3. Add the function to `docs/contracts/tenancy.md` §1.3 and its `EXECUTE` line to
+   `packages/db/test/contract/client-role.allow.json`. Both are frozen: run `pnpm contract:record`,
+   write the record lines at the end of `docs/DECISIONS.md` and have the change independently
+   reviewed ("How to change a frozen contract"). Never grant a table of `auth` to `erp_client`.
+4. Add its valid call to `packages/server/test/isolation-inputs/platform-api.ts` and its verdict
+   to `SURFACE` in `packages/server/test/isolation/client-functions.test.ts` (with a row in
+   `docs/THREAT_MODEL.md` when it opens a new path).
+5. Run the server suites with `AUTH_CENSUS_FILE=$PWD/.tmp/census.jsonl` and merge the new lines
+   into `packages/server/test/auth/census.json`.
+
+## Build a workspace host
+
+Workspaces live under `TENANT_DOMAIN`, not `APP_DOMAIN`. Build a workspace's host as
+`` `${subdomain}.${tenantDomain()}` `` with `tenantDomain()` of `@erp/server`
+(`packages/server/src/domain.ts`; it falls back to `appDomain()` when `TENANT_DOMAIN` is unset),
+never from `APP_DOMAIN` and never by hand. `tenantDomain()` gives the name in lower case without a
+port (a URL adds scheme and port); `app.` and `admin.` stay on `appDomain()`. Locally
+`TENANT_DOMAIN` is `ws.localhost:<port>`; in browser tests use `tenantHost(name)` of
+`e2e/helpers.ts`. Emails to a tenant's admins go to `tenantAdmins(tenantId)`.
 
 ## Flag a field indexed
 
@@ -219,9 +320,12 @@ fake (`FAKE_EGRESS_DIR`) or `setEgressForTests` under `APP_ENV=test`.
 | `node tools/checks/e2e-gate.mjs --reviewed` | the review report of every entry of `tools/e2e-gate-allow.json` |
 | `pnpm contract:export`, `pnpm bundle:report` | API export; gzipped client shell size |
 | `pnpm i18n:test-language`, `pnpm test:live <name>` | regenerates `ar-XB` from `en`; one live check |
+| `pnpm email:orphans [--remove]` | lists the domains the email provider holds that no row of `platform.email_domains` holds, and with `--remove` deletes them (`docs/RUNBOOK.md`, "Orphan domains at the email provider") |
+| `pnpm test:live email-domain` | adds `LIVE_EMAIL_DOMAIN` at the provider, prints its DNS records, verifies it once they exist, sends one message to `LIVE_EMAIL_TO`, removes it; skipped without the keys |
 | `node tools/checks/findings.mjs --report [--write]` | checks `docs/BUILD_REPORT.md` against the findings file (summary line, rows, the checklist item of an open finding); `--write` rewrites the summary line, the wrong cells and the missing rows first |
 | `node tools/checks/findings.mjs --closed <step id>` | every finding of that step has `closedBy` naming a test file that contains its id |
 | `pnpm secrets:key [kid]` | prints one master key `<kid>:<base64>` for `TENANT_SECRETS_KEYS` (kid defaults to `k1`) |
+| `pnpm exec tsx tools/config/storage.ts --to-rows\|--to-patches\|--to-documents\|--check rows\|--check patches [--tenant <id>]` | moves one tenant's configuration between storage 1 and 2, converts its overrides to patches, or lists the tenants not done (part 4) |
 
 Browser suites share ports, the `erp_e2e` database and `apps/client/dist`: run them one at a
 time, never while `pnpm dev:stack --target e2e` runs. Stop every server you start.
@@ -353,12 +457,196 @@ feature). The run has no event; `ctx.idempotencyKey` is `<job>:<tenant id>:<sche
    does: `syncSchedules` and `runSchedules` on a scratch queue. Prove it: `pnpm test
    packages/jobs/test/schedules.test.ts`, `pnpm kpi:k1 --gate`, `pnpm verify`.
 
+## How to add a definer function
+
+1. Prefer no definer function: it runs with the owner's rights for whoever may call it. When
+   one is needed, it goes in a new migration of your part's block ("Add a migration"), is
+   granted by name (`grant execute on function ... to erp_client, erp_admin`), takes arguments
+   named `p_<name>`, and schema-qualifies every table.
+2. Rule 1: `security definer set search_path = pg_catalog, <its schema>, pg_temp`, `pg_temp`
+   last and only there. Without it PostgreSQL searches the caller's temporary schema first.
+3. Rule 2: every type name carries its schema, in arguments, return types and the body, by its
+   catalog name (`pg_catalog.text`, `pg_catalog.int4`, `pg_catalog.int8`, `pg_catalog.bool`,
+   `pg_catalog.timestamptz`, `platform.signups`): after every `::`; in every plpgsql
+   declaration, one per line; in a column definition list; never `cast(...)`; never a type
+   before a string literal (`'1 day'::pg_catalog.interval`, not `interval '1 day'`); no
+   backslash in the body (`[[:digit:]]`, `[.]`). Text inside dynamic SQL counts. The other
+   forms the test refuses are listed at the top of `packages/db/test/security/definer-rules.ts`.
+4. The same two rules hold for a function that sets a `search_path` without being definer (a
+   helper a definer function calls, a trigger function).
+5. To change an existing function, add a migration with `create or replace function`, the
+   same signature and the grants repeated by name; never edit an applied file.
+6. A complete example:
+
+   ```sql
+   create or replace function platform_api.example_usage_total(
+     p_tenant_id pg_catalog.uuid,
+     p_day pg_catalog.date
+   ) returns pg_catalog.int8
+   language plpgsql
+   security definer
+   set search_path = pg_catalog, platform, pg_temp
+   as $$
+   declare
+     v_total pg_catalog.int8;
+   begin
+     select coalesce(sum(u.value), 0)::pg_catalog.int8
+       into v_total
+       from platform.usage_daily u
+      where u.tenant_id = p_tenant_id and u.day = p_day;
+     return v_total;
+   end;
+   $$;
+
+   revoke all on function platform_api.example_usage_total(pg_catalog.uuid, pg_catalog.date) from public;
+   grant execute on function platform_api.example_usage_total(pg_catalog.uuid, pg_catalog.date)
+     to erp_client, erp_admin;
+   ```
+
+7. Tests: `packages/db/test/security/definer-functions.test.ts` reads the catalog and needs no
+   entry. Give the function its arguments for the isolation suite: a `platform_api` function
+   the client may execute in `functions` of
+   `packages/server/test/isolation-inputs/platform-api.ts`, any other in `definers` of
+   `packages/server/test/isolation-inputs/definer-functions.ts`; without an entry the suite
+   fails. A test that needs temporary objects as an app role uses `withTempObjects` of
+   `@erp/db/testing`, in short sessions.
+8. Prove it: `pnpm db:migrate`, `pnpm test packages/db/test/security`, `pnpm kpi:k1 --gate`,
+   `pnpm verify`. A change to a function the client or the admin role may call needs an
+   independent review (`CLAUDE.md`).
+
 ## Add a staff permission
 
 1. Add the name to `STAFF_PERMISSIONS` in `packages/api-contract-admin/src/roles.ts` and name it in the procedure's `adminProcedure(...)`. The `owner` role holds every name at once, with no migration.
 2. To give it to `support` or another seeded role, where it belongs, add a migration of your part (see "Add a migration") with `array(select distinct unnest(permissions || '{<name>}'))` on that role's row of `staff.roles`, and change `STAFF_ROLES.support` (or that role's entry) in the same change, because the seed and the tests compare the row with it.
 3. Add its label and description to the catalog, in the `admin` namespace (`permissions`), in every locale.
 4. The staff matrix (`packages/server-admin/test/staff-roles/matrix.test.ts`) covers the new name by itself. Run `pnpm verify`.
+
+## Mark a field unique, numbered or with a delete rule
+
+These are options of a field in the configuration (`FieldDef` in `packages/records/src/contract.ts`,
+the `field` body of the format, `docs/ARCHITECTURE.md` section 24). There is no editor control for
+them yet (`autobuild/UI_DEFERRED.md`): set them through `builder.draftApply`, or in the template
+or configuration file, then publish. A misplaced option is reported as the issue `invalid_setting` at its
+field; fix it before you publish.
+
+1. **Unique.** Set `unique: true` on a `text`, `number`, `date`, `email`, `phone`, `url` or
+   `reference` field (not together with `autoNumber`). After the publish the job
+   `records.fields.reconcile` gives the field a state `building` and `records.unique.build` goes
+   through the existing records. `building` and `active`: a save whose value another record holds
+   is refused with `not_unique` (text, e-mail, phone and URL compare without case, an empty value
+   is never a duplicate), and the check writes the keys of the existing records. `active` means the
+   check found no duplicate. `failed` means it found some: nothing is enforced for the field, and
+   the state holds their number and up to 20 record ids. Remove the duplicates, then start
+   the check again with `records.uniqueRecheck`. Taking `unique` away ends enforcement and deletes the keys.
+2. **Numbered.** Set `autoNumber: { prefix?, digits? }` on a `text` field (prefix up to 20 characters
+   of letters, digits, space and `_ . / -`; digits 1 to 12, default 5). New records get
+   `<prefix><number>` and a value sent for the field is dropped; the field is never required of the
+   caller. After the publish the job `records.number.fill` numbers the records that already exist and
+   have no value, oldest first, in the background. Numbers are not gap-free.
+3. **Delete rule.** Set `onDelete` on a `reference` or `multiReference` field: `clear` (the default;
+   leave it unset) empties the link when the target is deleted, `block` refuses to delete a target
+   that a live record still points at (`CONFLICT`, `reason: 'referenced'`), `cascade` deletes the
+   pointing record. The rule applies to deletes after the publish; links of records that already
+   existed are known from the online step `0301` (`pnpm db:online`), and the clearing or cascading
+   itself is done by the job `records.links.apply` shortly after the delete.
+4. **Where the state is seen.** `records.uniqueStatus { typeId }` answers per unique field `none`,
+   `building`, `active` or `failed` with `duplicates` and a sample of record ids the caller may read
+   (it needs the feature `builder` and the grant `customize`). In the tenant database the same is in
+   `tenant.record_unique_fields`; a numbered field has its next number in `tenant.record_counters`.
+5. Prove it: `pnpm test packages/records/test/unique packages/records/test/numbering packages/records/test/links`
+   and `pnpm test packages/server/test/record-jobs`.
+
+## Store a file of a new kind
+
+A later part that stores its own files (generated documents, exports) uses `tenant.file_objects`
+and the object store, and adds a new `kind` of its own. Attachments (`kind = 'attachment'`) and
+logos (`logo`) are the two that exist.
+
+1. Choose the `kind` name and write down who may read a file of it. Add the kind to
+   `OBJECT_FILE_KINDS` in `packages/server/src/adapters/files.ts` if it is a small image written
+   with `storeFile`; otherwise write the file with `objectStore()` (`packages/server/src/adapters/object-store.ts`)
+   and a `file_objects` row made in the same `commitChange`, with the tenant id and the file id
+   only (never a key).
+2. Write the access check of the kind in its own code, as `attachedFiles` and `fileForDownload`
+   (`packages/records/src/store/attachments.ts`) do for attachments: read the thing the file belongs
+   to through the caller's own rules, then accept only an id found there. No procedure may take a
+   file id from the caller alone.
+3. Every download goes through `signDownload` of the object store, after that check, and only for
+   a file whose status allows it (a scanned kind: `clean`). Never hand out a key or the bucket's
+   address in any other way.
+4. The sweep `files.sweep` asks for `kind = 'attachment'`, so a new kind is not cleaned up: write
+   its own rule if its files can be abandoned. The daily metric `storage_bytes`, the staff export
+   and tenant deletion already cover every kind.
+5. Add an entry to `packages/server/test/isolation-inputs/files.ts` (or a case in
+   `packages/server/test/isolation-jobs/files.ts` for a job) with an input that names B's ids as
+   A, and run `pnpm kpi:k1 --gate`, `pnpm test packages/server/test/files` and `pnpm verify`.
+
+## Send email
+
+Every call of `sendEmail` (`@erp/server/adapters`) chooses whose mail it is. A call that chooses neither or both does not compile and is refused at run time.
+
+- **`platform: true`** for mail from the platform itself: sign-in codes, the owner's billing mail, staff mail and alerts. It goes from `EMAIL_FROM`, is not logged per tenant and is not held, limited or suppressed. Pass `tenantId` only to count it for a tenant's `emails_sent` meter.
+- **`tenant: { id, audience, kind, ref?, senderId? }`** for anything a workspace sends: invitations, notifications, workflow emails, invoices.
+  - `audience` is `member` (a person of the workspace; only suppression can stop it) or `external` (anyone else). It decides the trial rule (`held` while the tenant's `email.external` limit is 0), the daily limit (`email.perDay`, default 2,000) and the pause.
+  - `kind` is a short lower-case name (`invoice`, `notification`; letters, digits, `_` and `.`, at most 40). `ref` names the thing the mail is about (`{ kind: 'invoice', id }`); the log and the event `email.status` carry it.
+  - `senderId` is an id from `emailSenders.list`; without it the tenant's default sender is used, and until a domain is verified the fallback sender.
+  - Send the subject, HTML and text rendered for the person; none of them is stored.
+
+Call it from a job and pass the job's idempotency key (`idempotencyKey`): a repeat of a key answers the stored result and does not send again. Call it with no transaction open (the call sends, then writes its own row). At most 10 attachments and 10,485,760 bytes in all, else the result is `invalid`.
+
+What the result says (`EmailResult`):
+
+| `status` | Meaning |
+| --- | --- |
+| `sent` | the provider accepted it; `messageId` is the log row (null for platform mail) and `providerId` the provider's id |
+| `held` | external mail while the tenant is in a trial; not sent, not sent later |
+| `suppressed` | the address bounced, complained or was blocked by the workspace |
+| `limited` | the tenant already sent `email.perDay` external messages today (UTC) |
+| `paused` | the tenant's external sending is paused (bounce or complaint rate, or staff) |
+| `invalid` | an address, the attachments or the reply address are refused |
+
+Each refusal has its own row in the tenant's log and is returned, not thrown. `EmailSendError` is thrown when the provider failed: with `transient: true` (a 429, a 5xx, a timeout or a store failure) nothing was written, so throw it on and let the job retry with the same key; with `transient: false` the provider refused the message for good (a `failed` row is written) or the message is wrong (`invalid_message`). Follow a message with `onEvent('email.status', job)` (`{ messageId, status, kind, ref }`) or `emailMessage(db, messageId)`. Design: `docs/design/part-09.md`, section 10.1.
+
+## What the device copy stores, and how to keep a new kind of answer off it
+
+With the feature `device.copy` the browser keeps a sealed copy of some answers (design:
+`docs/design/part-13.md`). The kinds are chosen by query key in `packages/runtime/src/device/persist.ts`
+(`shapeOf`): `['me']` and `['config']`; `['records', tenant, type, 'list', params]` (its first page,
+when that has at most 100 rows); `['records', tenant, type, 'record', id]`; `['records', tenant,
+type, 'labels', ids]`. Every other key is never written: totals, search, the builder's, billing,
+and so on.
+
+- The rule: a key is stored only when `shapeOf` names it. A new kind of answer is therefore off the
+  device until you add it there, and it is not stored if you do nothing.
+- Fields: a field the server tags off the device is listed in `offDevice` per type by
+  `offDeviceFields` (`packages/server/src/device/digest.ts`), which `device.open` returns in
+  `types`. `persistQueries` removes those values before sealing and keeps no labels of such a type.
+  The tag itself is set by the part that tags fields; there is none yet on this branch.
+- To store a new kind: add its key to `shapeOf`, give its entries a version the server can
+  confirm (an id and a version listed in the sealed index and re-checked through `getMany`, which
+  is the rule of `docs/contracts/permissions.md` §5.3), keep it within 1 MB, and add a case to
+  `packages/runtime/test/device/persist.test.ts` and to the at-rest browser test
+  (`e2e/device/at-rest.spec.ts`). A value computed from other records must have its fields tagged
+  off the device first, because "same id and version" then no longer means "same value".
+- To keep a new kind off: do nothing in the browser; add a test that its key is not written.
+  To keep one field of a type off the device, tag the field.
+
+## How to add a notification kind
+
+1. Define it with `defineNotificationKind` in `packages/server/src/notifications/kinds.ts`: a key
+   (lower case, dots allowed), the feature key it needs (a new key starts off, see "Add a feature
+   key"), the default channels, and optionally `authorText` (text a person writes, for example a
+   comment) and `link` (where the notification leads when it is about no record).
+2. Add its texts to the server catalog `packages/server/src/notifications/locales/en.json`:
+   `<key>.title` (may hold `{record}`, `{actor}`, `{count}`), `<key>.title.noRecord` (shown when the
+   reader cannot see the record), `<key>.body` and `<key>.label` (the name in the settings page).
+   The test that every kind has its texts fails until they exist.
+3. Call `notify(tx, { kind, userIds, actor, typeId, recordId, subject, dedupeKey })` inside the
+   caller's own `commitChange`, or `commitNotify` when the change exists only to notify. Never insert
+   into `tenant.notifications` yourself: the check `notify-only` fails it.
+4. Set a `dedupeKey` when the same event can be reported twice (a repeated key creates nothing).
+   Keep the data to identifiers: a notification stores no title or label.
+5. Run `pnpm test packages/server/test/notifications` and `pnpm verify`.
 
 ## Name a record table in SQL
 

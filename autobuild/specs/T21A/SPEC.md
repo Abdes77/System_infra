@@ -2,7 +2,7 @@
 
 Part 21 of `docs/plan/BUILD_ORDER.md`, work group V1 of `docs/plan/ROADMAP.md`. The design is
 `docs/design/part-21.md` (sections 2.10 to 2.14, 2.19, 4.1, 9, 10); it holds the exact names, and
-this spec points at its sections. Step ids `T21AS01` to `T21AS11`. No migration, no online step.
+this spec points at its sections. Step ids `T21AS01` to `T21AS10`. No migration, no online step.
 Branch `claude/final-build-t21a`.
 
 Words: the *queue* is the list of record changes made on a device and not yet confirmed by the
@@ -99,16 +99,18 @@ procedures a `commandId`; this engine reads those members when present and works
   queue). After each sequence: no command applied twice, no change lost or reordered for one
   record, the server's rows equal the model's, every same-field clash shown as a conflict. A
   failing sequence prints its seed.
-- **Q21.12 The view of changes not sent.** `ChangesView` (design 4.1): two groups ("Needs
-  attention", "Waiting to be sent"), per item type name, record label, time made (the user's
-  locale), changed fields; conflicts with both values per field (`FieldValue`) and "Keep mine" /
-  "Take theirs", then "Send"; refused and old items with the reason, "Send again", "Discard"
-  (asks once) and the values. Buttons and lists have accessible names; everything works by
-  keyboard; logical directions only.
-- **Q21.13 Status and texts.** `OfflineStatus` (design 4.1) with an `aria-live="polite"` text for
-  the four states. Every text of the two views and of the local errors is in catalog namespace
+- **Q21.12 The view of changes not sent.** Deferred to UI_DEFERRED.md (owner, 9 December 2026);
+  kept for the screens built later: `ChangesView` (design 4.1): two groups ("Needs attention",
+  "Waiting to be sent"), per item type name, record label, time made (the user's locale),
+  changed fields; conflicts with both values per field (`FieldValue`) and "Keep mine" / "Take
+  theirs", then "Send"; refused and old items with the reason, "Send again", "Discard" (asks
+  once) and the values. Buttons and lists have accessible names; everything works by keyboard;
+  logical directions only.
+- **Q21.13 Status and texts.** Every text of the local errors is in catalog namespace
   `offlineQueue` of `packages/i18n/locales/en.json` (plurals with `_one`, `_other`), and in the
-  generated test language as `main` does for every namespace.
+  generated test language as `main` does for every namespace. `OfflineStatus` (design 4.1, an
+  `aria-live="polite"` text for the four states) and the texts of the two views are deferred to
+  UI_DEFERRED.md (owner, 9 December 2026).
 - **Q21.14 Documents.** Added lines only: `docs/ARCHITECTURE.md` (section 9: the queue engine and
   what it does not do yet), `docs/HOWTO.md` ("How the offline queue decides what to send"),
   `docs/DECISIONS.md` (the defaults below, one line each).
@@ -151,6 +153,19 @@ Each is decided in the design with its reason.
 - Pending changes stay visible while they wait for the user's decision (Q21.9).
 - The reference-model test uses an own seeded generator, no new dependency (4.1).
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T21AS08 | `ChangesView` (two groups "Needs attention" and "Waiting to be sent"; per item type, record label, time, changed fields; conflicts with both values and "Keep mine" / "Take theirs", then "Send"; refused and old items with reason, "Send again", "Discard") and `OfflineStatus` (four states, `aria-live`); namespace `offlineQueue` | the offline queue of `@erp/runtime` (`pending()`, resolve, send, discard); `records.create`, `records.update`, `records.remove` on replay |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T21AS09 → T21AS08, T21AS10 → T21AS09, T21AS11 → T21AS10; removed: T21AS08.
+
 ## Step outline
 
 Tier and effort are suggestions. "Review" is the step's independent review, by an agent that did
@@ -165,11 +180,10 @@ not see the work. No step builds on Fable. Each step leaves `pnpm verify` green 
 | T21AS05 | Connection and replayer | build | `connection.ts`, `replay.ts`; tests with a fake clock and a fake send. Proven by `pnpm test packages/runtime/test/offline` | opus, high | opus, high | Q21.7, Q21.8 |
 | T21AS06 | Overlay and local answers | build | `overlay.ts`, `local.ts`; `overlay.test.ts`, `local.test.ts` (filters with vars, every sortable type, nulls, ties). Proven by the tests | opus, high | opus, high | Q21.9, Q21.10 |
 | T21AS07 | The reference model | test | `model.test.ts` with the fake server and the seeded generator; repairs of what it finds in the engine, each with a unit test. Proven by `pnpm test packages/runtime/test/offline/model.test.ts` | opus, high | opus, high | Q21.11 |
-| T21AS08 | The two views | build | `ChangesView.tsx`, `OfflineStatus.tsx`, namespace `offlineQueue`; `views/changes-view.test.tsx`, `views/status.test.tsx` (roles, names, keyboard, every state). Proven by `pnpm test packages/runtime/test/offline/views`, `pnpm check` | sonnet, high | opus, medium | Q21.12, Q21.13 |
-| T21AS09 | Harden | harden | A read of the engine end to end against design 2.10 to 2.14; repairs with tests; the exports checked against design 4.1 names. Proven by `pnpm test packages/runtime/test/offline`, `pnpm verify` | opus, high | opus, high | Q21.2 to Q21.11 |
-| T21AS10 | Acceptance: run and record | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed --strict`; `node tools/accept/run.mjs --floor`; `pnpm kpi:k6`, `pnpm kpi:k1`, `pnpm kpi:k2` compared with the start | sonnet, medium | none | all |
-| T21AS11 | Documents | docs | The added lines of Q21.14 | sonnet, medium | sonnet, medium | Q21.14 |
+| T21AS08 | Harden | harden | A read of the engine end to end against design 2.10 to 2.14; repairs with tests; the exports checked against design 4.1 names. Proven by `pnpm test packages/runtime/test/offline`, `pnpm verify` | opus, high | opus, high | Q21.2 to Q21.11 |
+| T21AS09 | Acceptance: run and record | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed --strict`; `node tools/accept/run.mjs --floor`; `pnpm kpi:k6`, `pnpm kpi:k1`, `pnpm kpi:k2` compared with the start | sonnet, medium | none | all |
+| T21AS10 | Documents | docs | The added lines of Q21.14 | sonnet, medium | sonnet, medium | Q21.14 |
 
 Order and dependencies: T21AS01 first. T21AS02 after T21AS01; T21AS03 after T21AS02. T21AS04
 after T21AS01. T21AS05 after T21AS03 and T21AS04. T21AS06 after T21AS01. T21AS07 after T21AS05
-and T21AS06. T21AS08 after T21AS03. T21AS09 after T21AS07 and T21AS08. T21AS10, T21AS11 last.
+and T21AS06. T21AS08 after T21AS07. T21AS09, T21AS10 last.

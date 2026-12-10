@@ -10,6 +10,7 @@ import { testApp } from '@erp/server/testing';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
 import {
+  ADMIN_ROLE,
   auditRows,
   COMPANY,
   COMPANY_FIELDS,
@@ -49,6 +50,11 @@ interface Overrides {
     lockAt: string | null;
     daysLeft: number | null;
     locked: boolean;
+    shutDays: number;
+    shutUntil: string | null;
+    stage: string;
+    restrictedAt: string | null;
+    shutAt: string | null;
   };
 }
 interface Me {
@@ -269,7 +275,8 @@ describe('the grace period', () => {
   it('a lock is lifted by a later date and set again by an earlier one', async () => {
     await pastDue(30);
     expect((await get(ws.tenantId)).billing).toMatchObject({
-      state: 'locked',
+      state: 'shut',
+      stage: 'shut',
       locked: true,
       daysLeft: 0,
     });
@@ -282,7 +289,77 @@ describe('the grace period', () => {
     });
     const earlier = new Date(Date.now() - DAY).toISOString();
     await call('overrides.setGrace', { tenantId: ws.tenantId, graceUntil: earlier });
-    expect((await get(ws.tenantId)).billing).toMatchObject({ state: 'locked', daysLeft: 0 });
+    // Past the grace date but before the shut date: read-only, not shut.
+    expect((await get(ws.tenantId)).billing).toMatchObject({
+      state: 'restricted',
+      stage: 'restricted',
+      locked: false,
+      daysLeft: 0,
+    });
+  });
+
+  it('shutDays and shutUntil move the shut date and the stage; null removes shutUntil', async () => {
+    await pastDue(20);
+    await call('overrides.setGrace', { tenantId: ws.tenantId, graceUntil: null, graceDays: 14 });
+    const base = (await get(ws.tenantId)).billing;
+    const past = new Date(base.pastDueSince as string).getTime();
+    expect(base).toMatchObject({ stage: 'restricted', shutDays: 30, shutUntil: null });
+    expect(new Date(base.restrictedAt as string).getTime()).toBe(past + 14 * DAY);
+    expect(new Date(base.shutAt as string).getTime()).toBe(past + 30 * DAY);
+    // The tenant detail calls a workspace locked only once it is shut, not while read-only.
+    const detailLocked = async () =>
+      (
+        (await call('tenants.get', { tenantId: ws.tenantId })).data as {
+          billing: { locked: boolean };
+        }
+      ).billing.locked;
+    expect(await detailLocked()).toBe(false);
+
+    // A shorter shut period shuts the workspace.
+    const days = await call('overrides.setGrace', { tenantId: ws.tenantId, shutDays: 18 });
+    expect(days.status, JSON.stringify(days.data)).toBe(200);
+    const short = (await get(ws.tenantId)).billing;
+    expect(short).toMatchObject({ stage: 'shut', state: 'shut', locked: true, shutDays: 18 });
+    expect(new Date(short.shutAt as string).getTime()).toBe(past + 18 * DAY);
+    expect((days.data as Overrides).billing.shutDays).toBe(18);
+    expect(await detailLocked()).toBe(true);
+
+    // A fixed date wins over the days, and grace fields stay as they were.
+    const until = new Date(Date.now() + 5 * DAY).toISOString();
+    await call('overrides.setGrace', { tenantId: ws.tenantId, shutUntil: until });
+    const fixed = (await get(ws.tenantId)).billing;
+    expect(fixed).toMatchObject({ stage: 'restricted', shutUntil: until, shutAt: until });
+    expect(fixed.graceDays).toBe(14);
+
+    // Removing the date returns to the days.
+    await call('overrides.setGrace', { tenantId: ws.tenantId, shutUntil: null });
+    expect((await get(ws.tenantId)).billing).toMatchObject({ shutUntil: null, stage: 'shut' });
+    await call('overrides.setGrace', { tenantId: ws.tenantId, shutDays: 30 });
+  });
+
+  it('a grace extension moves the stage back to past due', async () => {
+    await pastDue(20);
+    await call('overrides.setGrace', { tenantId: ws.tenantId, graceUntil: null });
+    expect((await get(ws.tenantId)).billing.stage).toBe('restricted');
+    await call('overrides.setGrace', {
+      tenantId: ws.tenantId,
+      graceUntil: new Date(Date.now() + DAY).toISOString(),
+    });
+    expect((await get(ws.tenantId)).billing).toMatchObject({ stage: 'past_due', state: 'grace' });
+  });
+
+  it('shutDays and shutUntil are written to the audit log', async () => {
+    const target = `tenant:${ws.tenantId}`;
+    const before = (await staffAuditRows(owner.staffId, target)).length;
+    await call('overrides.setGrace', { tenantId: ws.tenantId, shutDays: 40 });
+    await call('overrides.setGrace', {
+      tenantId: ws.tenantId,
+      shutUntil: new Date(Date.now() + 9 * DAY).toISOString(),
+    });
+    const rows = await staffAuditRows(owner.staffId, target);
+    expect(rows.length).toBe(before + 2);
+    expect(JSON.parse(String(rows.at(-2)?.detail)).input).toMatchObject({ shutDays: 40 });
+    await call('overrides.setGrace', { tenantId: ws.tenantId, shutUntil: null, shutDays: 30 });
   });
 
   it('the client server follows the override within its cache time', async () => {
@@ -312,6 +389,15 @@ describe('the grace period', () => {
     expect(bad.status).toBe(422);
     const huge = await call('overrides.setGrace', { tenantId: ws.tenantId, graceDays: 100000 });
     expect(huge.status).toBe(422);
+    expect(
+      (await call('overrides.setGrace', { tenantId: ws.tenantId, shutDays: 100000 })).status,
+    ).toBe(422);
+    expect((await call('overrides.setGrace', { tenantId: ws.tenantId, shutDays: -1 })).status).toBe(
+      400,
+    );
+    expect(
+      (await call('overrides.setGrace', { tenantId: ws.tenantId, shutUntil: 'soon' })).status,
+    ).toBe(422);
   });
 });
 
@@ -447,6 +533,125 @@ describe('the tenant configuration edited by staff', () => {
     });
     expect(discard.status, JSON.stringify(discard.data)).toBe(200);
     expect((discard.data as { open: boolean }).open).toBe(false);
+  });
+
+  it('lets staff change objects of every kind, which the tenant handler judges by grant', async () => {
+    const start = (await call('tenantConfig.draftGet', { tenantId: ws.tenantId })).data as {
+      draft: { rev: number };
+    };
+    const id = () => newId();
+    const ops = [
+      field('x_staff_kinds'),
+      {
+        op: 'add',
+        object: {
+          id: id(),
+          kind: 'record_type',
+          key: 'x_staff_type',
+          body: { name: { en: 'T' }, pluralName: { en: 'Ts' }, storage: 'json' },
+        },
+      },
+      {
+        op: 'add',
+        object: {
+          id: id(),
+          kind: 'nav_item',
+          key: 'x_staff_nav',
+          body: { label: { en: 'N' }, order: 1 },
+        },
+      },
+      {
+        op: 'add',
+        object: {
+          id: id(),
+          kind: 'page',
+          key: 'x_staff_page',
+          body: {
+            title: { en: 'P' },
+            params: [],
+            vars: [],
+            root: { id: id(), type: 'text', v: 1, settings: {} },
+          },
+        },
+      },
+      {
+        op: 'add',
+        object: {
+          id: id(),
+          kind: 'role',
+          key: 'x_staff_role',
+          body: { name: { en: 'R' }, grants: {}, rules: {} },
+        },
+      },
+    ];
+    const applied = await call('tenantConfig.draftApply', {
+      tenantId: ws.tenantId,
+      expectedRev: start.draft.rev,
+      ops,
+    });
+    expect(applied.status, JSON.stringify(applied.data)).toBe(200);
+    const discard = await call('tenantConfig.draftDiscard', {
+      tenantId: ws.tenantId,
+      expectedRev: (applied.data as { rev: number }).rev,
+    });
+    expect(discard.status, JSON.stringify(discard.data)).toBe(200);
+  });
+
+  it("judges a workflow by the tenant's own features, though staff hold every grant (part 8, 2.29)", async () => {
+    const workflow = (trigger: Record<string, unknown>) => {
+      const step = newId();
+      const objectId = newId();
+      return {
+        op: 'add' as const,
+        object: {
+          id: objectId,
+          kind: 'workflow' as const,
+          key: `x_staff_wf_${objectId.slice(-8)}`,
+          body: {
+            name: { en: 'W' },
+            enabled: true,
+            start: step,
+            trigger,
+            runAs: { kind: 'role', roleId: ADMIN_ROLE },
+            steps: [{ id: step, type: 'notify', to: { roles: [ADMIN_ROLE] }, title: { en: 'T' } }],
+          },
+        },
+      };
+    };
+    const record = { kind: 'record', typeId: COMPANY, on: ['created'] };
+    const schedule = { kind: 'schedule', every: 'hour', minute: 5, timeZone: 'UTC' };
+    const apply = async (ops: unknown[]) => {
+      const start = (await call('tenantConfig.draftGet', { tenantId: ws.tenantId })).data as {
+        draft: { rev: number };
+      };
+      return call('tenantConfig.draftApply', {
+        tenantId: ws.tenantId,
+        expectedRev: start.draft.rev,
+        ops,
+      });
+    };
+    const featureOffAt = (res: { status: number; data: unknown }, index: number) => {
+      expect(res.status, JSON.stringify(res.data)).toBe(422);
+      expect(res.data).toMatchObject({
+        data: { issues: [{ path: `ops.${index}`, code: 'feature_off' }] },
+      });
+    };
+    try {
+      // The plan holds no workflow key.
+      featureOffAt(await apply([field('x_staff_before_wf'), workflow(record)]), 1);
+      expect((await setFeature(ws.tenantId, 'workflows.core', true)).status).toBe(200);
+      // `workflows.core` alone: a schedule trigger still needs its own key.
+      featureOffAt(await apply([workflow(schedule)]), 0);
+      const applied = await apply([workflow(record)]);
+      expect(applied.status, JSON.stringify(applied.data)).toBe(200);
+      const discard = await call('tenantConfig.draftDiscard', {
+        tenantId: ws.tenantId,
+        expectedRev: (applied.data as { rev: number }).rev,
+      });
+      expect(discard.status, JSON.stringify(discard.data)).toBe(200);
+    } finally {
+      await setFeature(ws.tenantId, 'workflows.core', null);
+    }
   });
 
   it('works for a tenant whose plan lacks the builder, and refuses a bad op and an unknown tenant', async () => {

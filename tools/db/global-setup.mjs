@@ -10,10 +10,8 @@ function run(cmd, args) {
   if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} failed`);
 }
 
-/** Removes fake-inbox messages of earlier runs: each sign-in reads the whole directory, so it must not grow. */
-function pruneFakeInbox(olderThanMinutes = 5) {
-  const dir = join(root, process.env.FAKE_INBOX_DIR || '.tmp/inbox');
-  const cutoff = Date.now() - olderThanMinutes * 60_000;
+/** Removes the files of `dir` that `keep` does not spare and that were last written before `cutoff`. */
+function removeOld(dir, cutoff, keep = () => false) {
   let names = [];
   try {
     names = readdirSync(dir);
@@ -23,11 +21,25 @@ function pruneFakeInbox(olderThanMinutes = 5) {
   for (const name of names) {
     const file = join(dir, name);
     try {
-      if (name.endsWith('.json') && statSync(file).mtimeMs < cutoff) rmSync(file);
+      if (!keep(name) && statSync(file).mtimeMs < cutoff) rmSync(file);
     } catch {
       // another run removed it first
     }
   }
+}
+
+/**
+ * Removes fake-inbox messages of earlier runs: each sign-in reads the whole directory, so it must
+ * not grow. The idempotency markers the fake email provider keeps in `.keys` go with them: every
+ * send writes one, and each test process walks them all at its first send.
+ */
+export function pruneFakeInbox(
+  olderThanMinutes = 5,
+  dir = join(root, process.env.FAKE_INBOX_DIR || '.tmp/inbox'),
+) {
+  const cutoff = Date.now() - olderThanMinutes * 60_000;
+  removeOld(dir, cutoff, (name) => !name.endsWith('.json'));
+  removeOld(join(dir, '.keys'), cutoff);
 }
 
 /** The tenant databases of the test target: `erp_test`, or the two of `split`. */

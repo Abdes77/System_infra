@@ -62,7 +62,8 @@ export interface ResolveTenantOptions {
   /** A tenant subdomain from query `__tenant` or header `x-tenant`; ignored in production. */
   previewTenant?: string;
 }
-export const RESERVED_SUBDOMAINS = ['admin', 'app', 'api', 'www', 'staging'] as const;
+/** The reserved subdomains (§3); the list and its look-alike rule live in reserved-subdomains.ts. */
+export { RESERVED_SUBDOMAINS } from './reserved-subdomains.ts';
 
 // ---------- platform functions (tenancy.md §3) ----------
 
@@ -77,6 +78,20 @@ export interface TenantRuntime {
   graceUntil: Date | null;
   billingUserId: string | null;
   locked: boolean;
+}
+/**
+ * The non-payment stage of a tenant (`platform_api.billing_stage`, docs/design/part-01.md 2.5):
+ * `ok` while nothing is overdue, `past_due` before `restrictedAt`, `restricted` (read-only) before
+ * `shutAt`, then `shut`.
+ */
+export const BILLING_STAGES = ['ok', 'past_due', 'restricted', 'shut'] as const;
+export type BillingStageName = (typeof BILLING_STAGES)[number];
+export interface BillingStage {
+  stage: BillingStageName;
+  /** When the workspace becomes read-only; null while nothing is overdue. */
+  restrictedAt: Date | null;
+  /** When the workspace shuts; null while nothing is overdue. */
+  shutAt: Date | null;
 }
 export interface TemplateVersion {
   templateId: string;
@@ -114,6 +129,11 @@ export interface Handoff {
   tenantId: string;
   staffId: string | null;
 }
+/** The staff member of a `support` hand-off; `staffName` is null for one made without a name. */
+export interface HandoffStaff {
+  staffId: string;
+  staffName: string | null;
+}
 export interface UsageItem {
   tenantId: string;
   /** `YYYY-MM-DD` (UTC). */
@@ -129,6 +149,8 @@ export type FunnelEvent = 'signup_started' | 'payment_completed' | 'workspace_fi
 export interface PlatformApi {
   resolve_host(host: string): Promise<TenantRef | null>;
   tenant_runtime(tenantId: string): Promise<TenantRuntime | null>;
+  /** The tenant's non-payment stage and its two dates; `TENANT_NOT_FOUND` for an unknown tenant. */
+  billing_stage(tenantId: string): Promise<BillingStage>;
   template_version(templateId: string, version: number): Promise<TemplateVersion | null>;
   latest_template(key: string): Promise<TemplateVersion | null>;
   signup_create(input: SignupInput): Promise<Signup>;
@@ -147,6 +169,8 @@ export interface PlatformApi {
   billing_event_once(eventId: string): Promise<boolean>;
   handoff_create(userId: string, tenantId: string): Promise<HandoffTicket>;
   handoff_redeem(tokenHash: string): Promise<Handoff | null>;
+  /** The staff member of a `support` hand-off; null for a `self` one or an unknown id. */
+  handoff_staff(handoffId: string): Promise<HandoffStaff | null>;
   branding_set(tenantId: string, branding: Branding): Promise<void>;
   usage_add(batch: UsageItem[]): Promise<void>;
   funnel_track(
@@ -174,6 +198,25 @@ export interface PlatformApi {
     remove?: boolean,
   ): Promise<CustomDomain[]>;
   /**
+   * Records the outcome of one check of the tenant's custom domain (docs/design/part-01.md 2.7):
+   * `checkedAt` now; `ok` clears `failingSince`, a failure sets it when it is null. Returns
+   * `failingSince` afterwards. `DOMAIN_NOT_FOUND` when the tenant has no such custom domain.
+   */
+  domain_check_record(tenantId: string, hostname: string, ok: boolean): Promise<Date | null>;
+  /**
+   * Deletes the tenant's custom domain and every session of that tenant created on that
+   * hostname; returns the number of sessions ended. `DOMAIN_NOT_FOUND` when the tenant has no
+   * such custom domain (nothing is deleted then).
+   */
+  domain_deactivate(tenantId: string, hostname: string): Promise<number>;
+  /**
+   * The tenant's custom domains that are pending, or active and checked 60 minutes ago or more
+   * (or never), or failing for 48 hours or more; oldest first.
+   */
+  domain_due(tenantId: string): Promise<DueDomain[]>;
+  /** Every custom domain of the tenant with its clocks; oldest first. */
+  domain_list(tenantId: string): Promise<ListedDomain[]>;
+  /**
    * Stores reference rates of `provider` (`platform.fx_rates`) and returns how many rows it
    * inserted; a stored day and currency is never changed. `INVALID_BATCH` refuses the whole batch
    * (docs/design/part-14.md 3.1): nothing is written.
@@ -184,6 +227,90 @@ export interface PlatformApi {
    * currency; none when nothing is stored on or before it. `UNKNOWN_PROVIDER`.
    */
   fx_rates_on(provider: 'ecb', day: string): Promise<FxRateRow[]>;
+  /**
+   * Adds a pending sending domain to an active tenant (`platform.email_domains`) and returns it.
+   * `INVALID_DOMAIN` (not a lower-case DNS name), `DOMAIN_TAKEN` (a tenant, this one included,
+   * holds it), `TOO_MANY_DOMAINS` (5 per tenant), `TENANT_NOT_FOUND`. The platform's own domains
+   * are the caller's to refuse.
+   */
+  email_domain_add(tenantId: string, domain: string, provider: string): Promise<EmailDomain>;
+  /**
+   * Sets the members of `patch` on the tenant's own domain and returns it; another tenant's or
+   * an unknown domain: null, nothing changes.
+   */
+  email_domain_set(
+    tenantId: string,
+    domain: string,
+    patch: EmailDomainPatch,
+  ): Promise<EmailDomain | null>;
+  /** Deletes the tenant's own domain: true when it was there. */
+  email_domain_remove(tenantId: string, domain: string): Promise<boolean>;
+  /** The tenant's sending domains, by name. */
+  email_domains_of(tenantId: string): Promise<EmailDomain[]>;
+  /** The tenant's sending domains whose next check is due (`nextCheckAt` not in the future). */
+  email_domains_due(tenantId: string): Promise<EmailDomain[]>;
+  /**
+   * Notes the provider's id of a message the tenant sent (a repeated provider id is ignored),
+   * then deletes at most 100 notes of any tenant older than 30 days.
+   */
+  email_send_note(tenantId: string, messageId: string, providerId: string): Promise<void>;
+  /** The tenant and message of a provider's message id; null for an unknown id. */
+  email_send_find(providerId: string): Promise<EmailSend | null>;
+  /** The tenant's name, subdomain, mail pause and last resume. `TENANT_NOT_FOUND`. */
+  email_tenant_info(tenantId: string): Promise<EmailTenantInfo>;
+  /**
+   * Pauses the tenant's external mail unless it is paused already (the first pause stays).
+   * True only when this call paused it, so the caller alerts once.
+   */
+  email_tenant_pause(tenantId: string, reason: EmailPauseReason): Promise<boolean>;
+}
+
+/** A sending domain of a tenant (`platform.email_domains`). */
+export interface EmailDomain {
+  domain: string;
+  tenantId: string;
+  status: 'pending' | 'verified' | 'failed';
+  /** The email provider that registered it (`resend`, say). */
+  provider: string;
+  /** The provider's id of the domain. */
+  providerId: string | null;
+  /** The DNS records the provider asks for, as it gave them. */
+  records: Json[];
+  dmarc: 'missing' | 'none' | 'quarantine' | 'reject' | 'invalid' | null;
+  createdAt: Date;
+  verifiedAt: Date | null;
+  checkedAt: Date | null;
+  nextCheckAt: Date;
+  failedSince: Date | null;
+}
+/** What `email_domain_set` may change; an absent member stays as it is. */
+export type EmailDomainPatch = Partial<
+  Pick<
+    EmailDomain,
+    | 'status'
+    | 'providerId'
+    | 'records'
+    | 'dmarc'
+    | 'verifiedAt'
+    | 'checkedAt'
+    | 'nextCheckAt'
+    | 'failedSince'
+  >
+>;
+/** A row of `platform.email_sends`, as `email_send_find` answers it. */
+export interface EmailSend {
+  tenantId: string;
+  messageId: string;
+}
+export type EmailPauseReason = 'bounce_rate' | 'complaint_rate' | 'staff';
+/** The row of `email_tenant_info`. */
+export interface EmailTenantInfo {
+  name: string;
+  subdomain: string;
+  pausedAt: Date | null;
+  pausedReason: EmailPauseReason | null;
+  /** When staff last resumed the tenant's external mail; null when never. */
+  resumedAt: Date | null;
 }
 
 /** One reference rate to store: 1 base currency = `rate` `currency` on `day`. */
@@ -213,6 +340,20 @@ export interface CustomDomain {
   verifiedAt: Date | null;
 }
 
+/** A custom domain as the rules of `domainAction` read it (`platform_api.domain_due`). */
+export interface DueDomain {
+  hostname: string;
+  status: 'pending' | 'active';
+  requestedAt: Date;
+  checkedAt: Date | null;
+  failingSince: Date | null;
+}
+
+/** A custom domain with its clocks (`platform_api.domain_list`). */
+export interface ListedDomain extends DueDomain {
+  verifiedAt: Date | null;
+}
+
 export type PlatformErrorCode =
   | 'INVALID_SUBDOMAIN'
   | 'RESERVED_SUBDOMAIN'
@@ -230,6 +371,9 @@ export type PlatformErrorCode =
   | 'RESERVED_HOSTNAME'
   | 'HOSTNAME_TAKEN'
   | 'TOO_MANY_DOMAINS'
+  | 'INVALID_DOMAIN'
+  | 'DOMAIN_TAKEN'
+  | 'DOMAIN_NOT_FOUND'
   | 'UNKNOWN_PROVIDER';
 
 // ---------- write path (tenancy.md §5) ----------
@@ -437,7 +581,7 @@ export interface TestTenantOptions {
 export interface TestTenant {
   tenantId: string;
   subdomain: string;
-  /** `<subdomain>.<APP_DOMAIN>`, registered as an active `tenant_domains` row. */
+  /** `<subdomain>.<TENANT_DOMAIN or APP_DOMAIN>`, registered as an active `tenant_domains` row. */
   host: string;
   databaseId: string;
   target: DbTarget;

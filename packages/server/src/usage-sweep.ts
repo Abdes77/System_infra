@@ -1,5 +1,5 @@
-// The daily usage sweep (docs/ARCHITECTURE.md section 12): once a UTC day, every tenant's seats
-// and record count are written to `usage_daily` as the metrics `seats` and `records`. It only
+// The daily usage sweep (docs/ARCHITECTURE.md section 12): once a UTC day, every tenant's seats,
+// record count and stored bytes are written to `usage_daily` as `seats`, `records`, `storage_bytes`. It only
 // counts and returns no record data. A tenant swept today is remembered with a job cursor per
 // tenant, so a second sweep the same day, or a call that continues after a cut-short one, never
 // repeats work; the values are written with `set`, so a repeat could not add up either.
@@ -65,7 +65,19 @@ async function countRecords(tenantId: string, schema: SchemaView): Promise<numbe
   return total;
 }
 
-/** Writes the two metrics of one tenant for today unless that was done; true when it wrote. */
+/** The bytes the tenant stores: live file rows whose upload finished and did not fail. */
+async function storageBytes(tenantId: string): Promise<number> {
+  const [row] = await getTenantDb(tenantId).read((tx) =>
+    tx.query<{ bytes: string | number }>(
+      `select coalesce(sum(size), 0)::bigint as bytes from tenant.file_objects
+        where tenant_id = $1::uuid and deleted_at is null and status not in ('uploading', 'failed')`,
+      [tx.tenantId],
+    ),
+  );
+  return Number(row?.bytes ?? 0);
+}
+
+/** Writes the three metrics of one tenant for today unless that was done; true when it wrote. */
 export async function sweepTenantUsage(
   tenantId: string,
   options: UsageSweepOptions = {},
@@ -80,9 +92,11 @@ export async function sweepTenantUsage(
     tenantId,
     await (options.schemaOf ?? defaultSchemaOf)(tenantId),
   );
+  const bytes = await storageBytes(tenantId);
   await api.usage_add([
     { tenantId, day, metric: 'seats', value: seats, set: true },
     { tenantId, day, metric: 'records', value: records, set: true },
+    { tenantId, day, metric: 'storage_bytes', value: bytes, set: true },
   ]);
   await api.job_cursor_set(name, day);
   return true;

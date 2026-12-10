@@ -1,8 +1,8 @@
 // `connections`: a tenant's connections to outside systems (docs/design/part-08.md 4.2). The
-// request path has checked the feature `connectors.core` and the grant `customize` before a
-// handler runs. Changes go through the store (../connectors/store.ts) and `commitChange`; a test
-// call goes through `callConnector`, which calls the gate with no transaction open. No answer
-// holds a secret value.
+// request path has checked the feature `connectors.core` and the grant `config.edit.workflows`
+// (which `customize` implies) before a handler runs. Changes go through the store
+// (../connectors/store.ts) and `commitChange`; a test call goes through `callConnector`, which
+// calls the gate with no transaction open. No answer holds a secret value.
 import {
   ConnectionConflictError,
   ConnectionInputError,

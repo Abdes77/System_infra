@@ -3,7 +3,7 @@
 Part 15 of `docs/plan/BUILD_ORDER.md`, work group L2 of `docs/plan/ROADMAP.md`: the guarantee
 "a posted document never changes". The design is `docs/design/part-15.md` (D2 to D10, sections
 3.2, 3.5, 4.4, 5, 6, 8, 9, 10 "Typed and document tables"); it holds the exact names and this
-spec points at them. Step ids are `T15DS01` to `T15DS19`. Migrations: tenant
+spec points at them. Step ids are `T15DS01` to `T15DS17`. Migrations: tenant
 `1510_documents_guards.sql`, `1511_period_locks.sql`, `1512_invoicing_tables.sql`,
 `1513_document_renders.sql`. No online step. Branch `claude/final-build-t15d`. Needs: T14N
 (numbering per entity and fiscal year), which brings T07D, T14F, T14E and T03.
@@ -70,9 +70,10 @@ A *period lock* is the last locked day per legal entity and area.
   track; the other track adds its lines); feature key `finance.periods`, in no plan.
 - **Q15.48 Stored files.** `1513_document_renders.sql`; `packages/server/src/finance/renders.ts`
   (`storeDocumentFile`, `documentRenders`, `renderDownloadAllowed`) as design D10 and 4.4.
-- **Q15.49 Periods page.** `apps/client/src/views/settings/periods.tsx` at `/settings/periods`,
-  lazily loaded, in the menu with the feature and `customize`; catalog namespace `finance`; passes
-  the accessibility scan.
+- **Q15.49 Periods page.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the
+  screens built later: `apps/client/src/views/settings/periods.tsx` at `/settings/periods`,
+  lazily loaded, in the menu with the feature and `customize`; catalog namespace `finance`;
+  passes the accessibility scan.
 - **Q15.50 Existing configuration.** `tools/documents/typed-check.mjs` lists every tenant whose
   published configuration has a `table` type the registry refuses; run on the local seed it lists
   none (design 3.5).
@@ -96,7 +97,7 @@ A *period lock* is the last locked day per legal entity and area.
 | K3 list speed | not worse than at the start | `pnpm kpi:k3` |
 | K4 upgrade | 0 failed requests of at least 5,000 | `pnpm kpi:k4 --gate` |
 | K6 bundle | not worse than at the start | `pnpm kpi:k6 --gate` |
-| KA browser suite | 100 % pass, `e2e/finance-periods.spec.ts` included | `pnpm test:e2e` |
+| KA browser suite | 100 % pass (existing files; no new screen, owner 9 December 2026) | `pnpm test:e2e` |
 
 ## What changes for people using the app
 
@@ -132,6 +133,19 @@ with its own record line and Fable review, and says so in its report.
 - Numbers at posting through T07D's counters (design D8); period locks as a date (design D9).
 - The first stored file of a kind is the only one (design D10).
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T15DS11, T15DS12 | Client `/settings/periods`, lazy, menu with the feature and `customize`: periods with lock and reopen with a reason; namespace `finance`; `e2e/finance-periods.spec.ts`; accessibility scan | `finance.periods.list` and the lock and reopen procedures of `finance.periods` |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T15DS13 → T15DS11, T15DS14 → T15DS12, T15DS15 → T15DS13, T15DS16 → T15DS14, T15DS17 → T15DS15, T15DS18 → T15DS16, T15DS19 → T15DS17; removed: T15DS11, T15DS12.
+
 ## Step outline
 
 Tier and effort are suggestions. T15DS01 to T15DS06, T15DS09 and T15DS10 change what the database
@@ -150,17 +164,14 @@ agent that did not see the work. Each step leaves `pnpm verify` green.
 | T15DS08 | Stored files | build | `1513`, factory, extras, tenancy.md §1.4 line extended; `finance/renders.ts`; `renders.test.ts`. Proven by the test, `pnpm db:migrate` | opus, high | opus, high | Q15.48 |
 | T15DS09 | Isolation cases | test | K1 cases 4 to 7 with their inputs. Proven by `pnpm kpi:k1 --gate` | opus, high | fable, high | Q15.51 |
 | T15DS10 | Permission matrix | test | K2 cases 1 to 3 for this track. Proven by `pnpm kpi:k2 --gate` | opus, high | fable, high | Q15.51 |
-| T15DS11 | Periods page | build | `periods.tsx`, route, menu line, catalog `finance`. Proven by `pnpm test apps/client`, `pnpm kpi:k6 --gate` | sonnet, high | opus, medium | Q15.49 |
-| T15DS12 | Browser test | test | `e2e/finance-periods.spec.ts` (lock a month, reopen it with a reason); the page in the accessibility scans; `minPassed` raised. Proven by `pnpm test:e2e`, `pnpm test:a11y` | sonnet, high | opus, medium | Q15.49 |
-| T15DS13 | Existing configuration check | build | `tools/documents/typed-check.mjs` and its test. Proven by running it on the local seed | sonnet, medium | opus, medium | Q15.50 |
-| T15DS14 | Integration | integrate | A scratch document of the invoice type in a test tenant: draft, lines, a system write, a number at posting, the period lock refusing, the posted row refusing a change, a stored file. Proven by `pnpm test packages/server/test/finance/documents-flow.test.ts` | opus, high | opus, high | all |
-| T15DS15 | Harden | harden | Repairs the reviews left open. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `node tools/checks/frozen.mjs --reviewed` | opus, high | opus, high | Q15.40 to Q15.51 |
-| T15DS16 | Speed and upgrade | test | `pnpm kpi:k3` against the start, `pnpm kpi:k4 --gate`; results in the report | sonnet, medium | none | Q15.44 |
-| T15DS17 | Threat model | docs | The `docs/THREAT_MODEL.md` lines of Q15.52 checked by a reviewer against the guards. Proven by `pnpm verify` | sonnet, high | opus, high | Q15.52 |
-| T15DS18 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6 --strict`; KD1, KD2 in the report; `node tools/accept/run.mjs --floor` | sonnet, medium | none | all |
-| T15DS19 | Documents | docs | The other lines of Q15.52. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q15.52 |
+| T15DS11 | Existing configuration check | build | `tools/documents/typed-check.mjs` and its test. Proven by running it on the local seed | sonnet, medium | opus, medium | Q15.50 |
+| T15DS12 | Integration | integrate | A scratch document of the invoice type in a test tenant: draft, lines, a system write, a number at posting, the period lock refusing, the posted row refusing a change, a stored file. Proven by `pnpm test packages/server/test/finance/documents-flow.test.ts` | opus, high | opus, high | all |
+| T15DS13 | Harden | harden | Repairs the reviews left open. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `node tools/checks/frozen.mjs --reviewed` | opus, high | opus, high | Q15.40 to Q15.51 |
+| T15DS14 | Speed and upgrade | test | `pnpm kpi:k3` against the start, `pnpm kpi:k4 --gate`; results in the report | sonnet, medium | none | Q15.44 |
+| T15DS15 | Threat model | docs | The `docs/THREAT_MODEL.md` lines of Q15.52 checked by a reviewer against the guards. Proven by `pnpm verify` | sonnet, high | opus, high | Q15.52 |
+| T15DS16 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6 --strict`; KD1, KD2 in the report; `node tools/accept/run.mjs --floor` | sonnet, medium | none | all |
+| T15DS17 | Documents | docs | The other lines of Q15.52. Proven by `pnpm verify` | sonnet, medium | sonnet, medium | Q15.52 |
 
 Order: T15DS01, then T15DS02; T15DS03 after T15DS02; T15DS04 after T15DS03; T15DS05 after
 T15DS04; T15DS06 after T15DS05; T15DS07 and T15DS08 after T15DS02 (independent of the store
-steps); T15DS09 and T15DS10 after T15DS08 and T15DS06; T15DS11 after T15DS07; T15DS12 after
-T15DS11; T15DS13 after T15DS03; T15DS14 after all of these; then T15DS15 to T15DS19 in order.
+steps); T15DS09 and T15DS10 after T15DS08 and T15DS06; T15DS11 after T15DS03; T15DS12 after all of these; then T15DS13 to T15DS17 in order.

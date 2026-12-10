@@ -23,6 +23,7 @@
   "frozen",
   "e2e-gate",
   "findings --report",
+  "notify-only",
   "egress-only",
   "record-tables",
   "selftest"

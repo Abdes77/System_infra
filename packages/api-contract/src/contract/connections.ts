@@ -2,12 +2,17 @@
 // and 4.2). A tenant administrator lists the connector types, adds, changes, tests and removes
 // connections and reads their recent calls. Secrets are write-only: no procedure returns a
 // value, `list` only says which names are set. Needs the feature `connectors.core` and the
-// grant `customize` (design 2.16: `GRANT_KEYS` has no `config.edit.workflows` yet).
+// grant `config.edit.workflows` (design 2.16: the grant that edits workflows; `customize`
+// implies it), so who may make the platform call outside sits in one grant.
 import { z } from 'zod';
 import { procedure } from '../meta.ts';
 import { jsonObjectSchema } from '../schemas/config.ts';
 
-const manage = { feature: 'connectors.core', scope: 'tenant', grant: 'customize' } as const;
+const manage = {
+  feature: 'connectors.core',
+  scope: 'tenant',
+  grant: 'config.edit.workflows',
+} as const;
 
 /** A setting of a connector or an input of an operation; labels are catalog keys (`connectors`). */
 export const connectorFieldSchema = z.object({
@@ -84,15 +89,19 @@ const idInput = z.object({ id: z.string() });
 
 export const connections = {
   /** The registered connector types; labels are catalog keys of the namespace `connectors`. */
-  types: procedure(manage).output(z.object({ types: z.array(connectorTypeSchema) })),
-  list: procedure(manage).output(z.object({ items: z.array(connectionSchema) })),
+  types: procedure({ ...manage, effect: 'read' }).output(
+    z.object({ types: z.array(connectorTypeSchema) }),
+  ),
+  list: procedure({ ...manage, effect: 'read' }).output(
+    z.object({ items: z.array(connectionSchema) }),
+  ),
   /**
    * Adds a connection with the id the client made (`newId()`); a repeated id answers `CONFLICT`.
    * `VALIDATION` codes: `unknown_connector`, `connector_off`, `key_taken`, `invalid_setting`,
    * `host` (the gate's code in `message`), `unknown_secret`, `secret_too_long`,
    * `secret_invalid`, `secrets_unavailable`.
    */
-  create: procedure(manage)
+  create: procedure({ ...manage, effect: 'change' })
     .input(
       z.object({
         id: z.string(),
@@ -110,7 +119,7 @@ export const connections = {
    * `auth` or `authHeader` changes, every set secret must be given again or cleared
    * (`secrets_required`).
    */
-  update: procedure(manage)
+  update: procedure({ ...manage, effect: 'change' })
     .input(
       z.object({
         id: z.string(),
@@ -123,14 +132,14 @@ export const connections = {
     )
     .output(z.object({ version: z.number().int() })),
   /** Deletes the connection; its call records stay. */
-  remove: procedure(manage)
+  remove: procedure({ ...manage, effect: 'change' })
     .input(idInput)
     .output(z.object({ ok: z.literal(true) })),
   /**
    * Runs the connector's test call and records its result; more than 10 tests of one
    * connection in an hour answer `VALIDATION` `rate_limited`.
    */
-  test: procedure(manage)
+  test: procedure({ ...manage, effect: 'change' })
     .input(idInput)
     .output(
       z.object({
@@ -141,7 +150,7 @@ export const connections = {
       }),
     ),
   /** The calls of a connection, newest first; `cursor` is the `nextCursor` of the page before. */
-  calls: procedure(manage)
+  calls: procedure({ ...manage, effect: 'read' })
     .input(
       z.object({
         id: z.string(),

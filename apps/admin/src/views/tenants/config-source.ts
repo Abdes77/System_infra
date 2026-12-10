@@ -10,7 +10,13 @@
 //   - `previewApi` adds `config.resolved()`: the draft over its template layers, resolved for the
 //     features of the tenant. It gets no tenant records: the staff contract has no procedure that
 //     reads them, so the data hooks of the preview return empty results.
-import { type BuilderApi, type DraftSource, type PreviewApi, tenantSource } from '@erp/builder';
+import {
+  allGrants,
+  type BuilderApi,
+  type DraftSource,
+  type PreviewApi,
+  tenantSource,
+} from '@erp/builder';
 import { type ConfigDoc, type ConfigLayer, effectiveConfig, resolveConfig } from '@erp/config';
 import { api } from '../../api';
 
@@ -19,6 +25,7 @@ type Me = Awaited<ReturnType<BuilderApi['me']['get']>>;
 /** The catalog texts the editor shows as errors; read when needed, in the current language. */
 export interface EditorTexts {
   recordsRefused(): string;
+  themeUploadRefused(): string;
 }
 
 export interface TenantEditor {
@@ -37,7 +44,8 @@ export function tenantEditor(tenantId: string, texts: EditorTexts): TenantEditor
     versions: () => api.tenantConfig.versions({ tenantId }),
     rollback: (input: object) => api.tenantConfig.rollback({ tenantId, ...input } as never),
   } as unknown as BuilderApi['builder'];
-  const source = tenantSource({ builder });
+  // Staff are checked by their permission `config.edit`; the builder shows them every section.
+  const source = tenantSource({ builder }, { grants: allGrants() });
 
   /** The draft over its layers, resolved for the features that are on for the tenant. */
   async function resolved() {
@@ -80,10 +88,16 @@ export function tenantEditor(tenantId: string, texts: EditorTexts): TenantEditor
     throw new Error(texts.recordsRefused());
   };
 
+  const refuseUpload = async (): Promise<never> => {
+    throw new Error(texts.themeUploadRefused());
+  };
+
   const builderApi: BuilderApi = {
     me: { get: me },
     builder: new Proxy({} as BuilderApi['builder'], {
       get: (_target, name) => {
+        // The staff API has no upload of theme files: the editor shows this text.
+        if (name === 'themeUpload') return refuseUpload;
         throw new Error(`the tenant builder API is not used by the staff editor: ${String(name)}`);
       },
     }),
@@ -102,6 +116,11 @@ export function tenantEditor(tenantId: string, texts: EditorTexts): TenantEditor
       exportCsv: refuse,
       importCsv: refuse,
       search: refuse,
+      // The preview has no records, so no record has a history either.
+      history: async () => ({ entries: [] }),
+      // Nothing is enforced in a preview, and nothing can be checked again.
+      uniqueStatus: async () => ({ fields: [] }),
+      uniqueRecheck: refuse,
     },
     config: {
       async resolved() {

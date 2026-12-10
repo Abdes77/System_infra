@@ -1,0 +1,459 @@
+{
+  "about": "Template with every kind of format 2: a record type, fields, navigation limited to a role, pages whose block nodes carry roles at the root's children and in a slot, a list whose row click opens a page as a modal, roles with a home page and an order, and a theme, and a workflow that tells the agents about a new ticket.",
+  "templateId": "0190f100-0000-7000-8000-00000000a004",
+  "version": 1,
+  "doc": {
+    "schemaVersion": 2,
+    "objects": [
+      {
+        "id": "0190f100-0000-7000-8000-000000003101",
+        "kind": "record_type",
+        "key": "ticket",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Ticket"
+          },
+          "pluralName": {
+            "en": "Tickets"
+          },
+          "storage": "json",
+          "labelFieldId": "0190f100-0000-7000-8000-000000003201"
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000003201",
+        "kind": "field",
+        "key": "subject",
+        "rev": 1,
+        "body": {
+          "typeId": "0190f100-0000-7000-8000-000000003101",
+          "type": "text",
+          "name": {
+            "en": "Subject"
+          },
+          "order": 10,
+          "required": true
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000003202",
+        "kind": "field",
+        "key": "status",
+        "rev": 1,
+        "body": {
+          "typeId": "0190f100-0000-7000-8000-000000003101",
+          "type": "choice",
+          "name": {
+            "en": "Status"
+          },
+          "order": 20,
+          "indexed": true,
+          "options": [
+            {
+              "id": "open",
+              "label": {
+                "en": "Open"
+              }
+            },
+            {
+              "id": "closed",
+              "label": {
+                "en": "Closed"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000003301",
+        "kind": "nav_item",
+        "key": "home",
+        "rev": 1,
+        "body": {
+          "label": {
+            "en": "Home"
+          },
+          "order": 10,
+          "icon": "home",
+          "pageId": "0190f100-0000-7000-8000-000000003401"
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000003302",
+        "kind": "nav_item",
+        "key": "tickets",
+        "rev": 1,
+        "body": {
+          "label": {
+            "en": "Tickets"
+          },
+          "order": 20,
+          "icon": "inbox",
+          "pageId": "0190f100-0000-7000-8000-000000003402"
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000003303",
+        "kind": "nav_item",
+        "key": "admin",
+        "rev": 1,
+        "body": {
+          "label": {
+            "en": "Administration"
+          },
+          "order": 90,
+          "icon": "settings",
+          "pageId": "0190f100-0000-7000-8000-000000003404",
+          "roles": ["0190f100-0000-7000-8000-000000003501"]
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000003401",
+        "kind": "page",
+        "key": "home",
+        "rev": 1,
+        "body": {
+          "title": {
+            "en": "Home"
+          },
+          "params": [],
+          "vars": [],
+          "root": {
+            "id": "0190f100-0000-7000-8000-000000003601",
+            "type": "container",
+            "v": 1,
+            "settings": {
+              "layout": "stack"
+            },
+            "children": [
+              {
+                "id": "0190f100-0000-7000-8000-000000003602",
+                "type": "text",
+                "v": 1,
+                "settings": {
+                  "text": {
+                    "en": "Your tickets are on the next page."
+                  }
+                },
+                "roles": ["0190f100-0000-7000-8000-000000003502"]
+              },
+              {
+                "id": "0190f100-0000-7000-8000-000000003603",
+                "type": "text",
+                "v": 1,
+                "settings": {
+                  "text": {
+                    "en": "Administration is in the sidebar."
+                  }
+                },
+                "roles": ["0190f100-0000-7000-8000-000000003501"]
+              },
+              {
+                "id": "0190f100-0000-7000-8000-000000003604",
+                "type": "text",
+                "v": 1,
+                "settings": {
+                  "text": {
+                    "en": "Welcome"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000003402",
+        "kind": "page",
+        "key": "ticket_list",
+        "rev": 1,
+        "body": {
+          "title": {
+            "en": "Tickets"
+          },
+          "params": [],
+          "vars": [
+            {
+              "name": "tab",
+              "type": "text",
+              "initial": "all"
+            }
+          ],
+          "root": {
+            "id": "0190f100-0000-7000-8000-000000003611",
+            "type": "tabs",
+            "v": 1,
+            "settings": {
+              "variable": "tab",
+              "tabs": [
+                {
+                  "value": "all",
+                  "label": {
+                    "en": "All"
+                  }
+                },
+                {
+                  "value": "admin",
+                  "label": {
+                    "en": "Administration"
+                  }
+                }
+              ]
+            },
+            "slots": {
+              "all": [
+                {
+                  "id": "0190f100-0000-7000-8000-000000003612",
+                  "type": "list",
+                  "v": 1,
+                  "settings": {
+                    "typeId": "0190f100-0000-7000-8000-000000003101",
+                    "columns": [
+                      "0190f100-0000-7000-8000-000000003201",
+                      "0190f100-0000-7000-8000-000000003202"
+                    ]
+                  },
+                  "on": {
+                    "rowClick": {
+                      "do": "openModal",
+                      "pageId": "0190f100-0000-7000-8000-000000003403",
+                      "params": {
+                        "id": {
+                          "field": "id"
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "id": "0190f100-0000-7000-8000-000000003613",
+                  "type": "button",
+                  "v": 1,
+                  "settings": {
+                    "label": {
+                      "en": "New ticket"
+                    }
+                  },
+                  "on": {
+                    "click": {
+                      "do": "createRecord",
+                      "typeId": "0190f100-0000-7000-8000-000000003101",
+                      "values": {
+                        "0190f100-0000-7000-8000-000000003201": {
+                          "value": "New ticket"
+                        },
+                        "0190f100-0000-7000-8000-000000003202": {
+                          "value": "open"
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "admin": [
+                {
+                  "id": "0190f100-0000-7000-8000-000000003614",
+                  "type": "button",
+                  "v": 1,
+                  "settings": {
+                    "label": {
+                      "en": "Open administration"
+                    }
+                  },
+                  "roles": ["0190f100-0000-7000-8000-000000003501"],
+                  "on": {
+                    "click": {
+                      "do": "openPage",
+                      "pageId": "0190f100-0000-7000-8000-000000003404"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000003403",
+        "kind": "page",
+        "key": "ticket_detail",
+        "rev": 1,
+        "body": {
+          "title": {
+            "en": "Ticket"
+          },
+          "params": [
+            {
+              "name": "id",
+              "type": "id",
+              "required": true
+            }
+          ],
+          "vars": [],
+          "root": {
+            "id": "0190f100-0000-7000-8000-000000003621",
+            "type": "record_detail",
+            "v": 1,
+            "settings": {
+              "typeId": "0190f100-0000-7000-8000-000000003101",
+              "recordId": {
+                "var": "page.id"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000003404",
+        "kind": "page",
+        "key": "admin",
+        "rev": 1,
+        "body": {
+          "title": {
+            "en": "Administration"
+          },
+          "params": [],
+          "vars": [],
+          "roles": ["0190f100-0000-7000-8000-000000003501"],
+          "root": {
+            "id": "0190f100-0000-7000-8000-000000003631",
+            "type": "text",
+            "v": 1,
+            "settings": {
+              "text": {
+                "en": "Administration"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000003501",
+        "kind": "role",
+        "key": "admin",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Admin"
+          },
+          "grants": {
+            "customize": true,
+            "manageMembers": true
+          },
+          "rules": {
+            "0190f100-0000-7000-8000-000000003101": {
+              "read": {
+                "allow": true
+              },
+              "create": {
+                "allow": true
+              },
+              "update": {
+                "allow": true
+              },
+              "delete": {
+                "allow": true
+              }
+            }
+          },
+          "homePageId": "0190f100-0000-7000-8000-000000003404",
+          "order": 10
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000003502",
+        "kind": "role",
+        "key": "agent",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Agent"
+          },
+          "grants": {},
+          "rules": {
+            "0190f100-0000-7000-8000-000000003101": {
+              "read": {
+                "allow": true
+              },
+              "update": {
+                "allow": true,
+                "when": {
+                  "v": 1,
+                  "root": {
+                    "op": "eq",
+                    "left": {
+                      "field": "0190f100-0000-7000-8000-000000003202"
+                    },
+                    "right": {
+                      "value": "open"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "homePageId": "0190f100-0000-7000-8000-000000003402",
+          "order": 20
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000003701",
+        "kind": "theme",
+        "key": "theme",
+        "rev": 1,
+        "body": {
+          "appName": "Helpdesk",
+          "shortName": "Desk",
+          "colors": {
+            "primary": "#1d4ed8",
+            "accent": "#f59e0b"
+          },
+          "logoFileId": "0190f100-0000-7000-8000-000000003801",
+          "icons": {
+            "s192": "0190f100-0000-7000-8000-000000003802",
+            "s512": "0190f100-0000-7000-8000-000000003803",
+            "maskable512": "0190f100-0000-7000-8000-000000003804"
+          }
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000003901",
+        "kind": "workflow",
+        "key": "new_ticket_alert",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Tell agents about new tickets"
+          },
+          "description": {
+            "en": "Every agent hears of a ticket as soon as it is created."
+          },
+          "enabled": true,
+          "trigger": {
+            "kind": "record",
+            "typeId": "0190f100-0000-7000-8000-000000003101",
+            "on": ["created"]
+          },
+          "runAs": {
+            "kind": "trigger"
+          },
+          "start": "0190f100-0000-7000-8000-000000003911",
+          "steps": [
+            {
+              "id": "0190f100-0000-7000-8000-000000003911",
+              "type": "notify",
+              "to": {
+                "roles": ["0190f100-0000-7000-8000-000000003502"]
+              },
+              "title": {
+                "en": "{actor} created {record}"
+              },
+              "record": "trigger"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

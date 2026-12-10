@@ -2,7 +2,7 @@
 
 Part 21 of `docs/plan/BUILD_ORDER.md`, work group V1 of `docs/plan/ROADMAP.md`. The design is
 `docs/design/part-21.md` (sections 2.4, 2.5, 2.7, 2.19, 3.1, 4.2, 5, 9, 10.4); it holds the exact
-names, and this spec points at its sections. Step ids `T21BS01` to `T21BS08`. Migration of this
+names, and this spec points at its sections. Step ids `T21BS01` to `T21BS07`. Migration of this
 track: tenant `2100` (numbers `2100` to `2109` are this track's). No online step. Branch
 `claude/final-build-t21b`.
 
@@ -83,16 +83,19 @@ exists, the procedures get their rows there.
   the nine procedures; the isolation suite covers the three tables; the attack cases T21B 1 to 8 of
   design 5.2 pass (`packages/server/test/offline/*.test.ts`). K2 gains the grant rows of design 5.3
   where the matrix of procedure grants lives on `main`.
-- **Q21.25 Admin page.** `apps/client/src/views/settings/offline.tsx`, route `/settings/offline`,
-  one line in the settings menu for members with `customize`: the consent text of design 7 (shown
-  before the switch can be turned on, and accepted with it), the window, the roles (all, or
-  chosen from the roles of the configuration), the working sets (record type, scope "every record
-  the user can see" = `filter: null` or "records the user owns" = the expression of design 2.7,
-  row limit), and, for members with `manageMembers`, the devices with user, label, last check and
-  revoke (asks once). Texts in catalog namespace `offlineSettings`; logical directions.
-- **Q21.26 Browser tests.** `e2e/offline-settings.spec.ts`: an admin allows offline use, sets 5
-  days, adds a working set "records the user owns" with 300 rows, sees it after a reload, revokes
-  a device enrolled through the API; a member without `customize` has no menu line and gets
+- **Q21.25 Admin page.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the
+  screens built later: `apps/client/src/views/settings/offline.tsx`, route `/settings/offline`,
+  one line in the settings menu for members with `customize`: the consent text of design 7
+  (shown before the switch can be turned on, and accepted with it), the window, the roles (all,
+  or chosen from the roles of the configuration), the working sets (record type, scope "every
+  record the user can see" = `filter: null` or "records the user owns" = the expression of
+  design 2.7, row limit), and, for members with `manageMembers`, the devices with user, label,
+  last check and revoke (asks once). Texts in catalog namespace `offlineSettings`; logical
+  directions.
+- **Q21.26 Browser tests.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the
+  screens built later: `e2e/offline-settings.spec.ts`: an admin allows offline use, sets 5 days,
+  adds a working set "records the user owns" with 300 rows, sees it after a reload, revokes a
+  device enrolled through the API; a member without `customize` has no menu line and gets
   `FORBIDDEN` from the procedures. The page is in the scans of `e2e/a11y`.
 - **Q21.27 Measurements.** K1, K2 and K4 at target (KPIs below).
 - **Q21.28 No job.** No job, schedule or `outboxHandlers` entry is added; the events have no
@@ -110,7 +113,7 @@ exists, the procedures get their rows there.
 | K1 isolation leaks | 0; three more tenant tables and nine more tenant procedures than at the start, all covered; the 8 cases of design 5.2 (T21B) | `pnpm kpi:k1 --gate` |
 | K2 permission matrix | 100 % | `pnpm kpi:k2 --gate` |
 | K4 requests failed during an upgrade | 0 of at least 5,000 | `pnpm kpi:k4 --gate` |
-| KA browser suite, KB accessibility | 100 % pass, none skipped; 0 serious or critical, the new page scanned | `pnpm test:e2e`, `pnpm test:a11y` |
+| KA browser suite, KB accessibility | 100 % pass, none skipped; 0 serious or critical (existing screens; no new screen, owner 9 December 2026) | `pnpm test:e2e`, `pnpm test:a11y` |
 | K3, K5, K6, K7 | not worse than `autobuild/kpi.json` at the start | `pnpm kpi:k3`, `pnpm kpi:k5`, `pnpm kpi:k6`, `pnpm kpi:k7` |
 
 ## What changes for people using the app
@@ -147,6 +150,19 @@ Each is decided in the design with its reason.
 - Device rows are never deleted by the app (3.1).
 - `last_check_at` is written by T21C's `offline.check` at most once a day (4.3).
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T21BS05 | Client `/settings/offline` (settings-menu line for `customize`): consent text before the switch, the window, the roles, the working sets (type, scope, max rows), the devices with revoke; `e2e/offline-settings.spec.ts`; the page in `e2e/a11y` | `offline.settingsGet`, `offline.settingsSet`, `offline.workingSetSet`, `offline.workingSetRemove`, `offline.devicesAll`, `offline.deviceRevoke` |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T21BS06 → T21BS05, T21BS07 → T21BS06, T21BS08 → T21BS07; removed: T21BS05.
+
 ## Step outline
 
 Tier and effort are suggestions. "Review" is the step's independent review, by an agent that did
@@ -158,10 +174,8 @@ not see the work. No step builds on Fable. Each step leaves `pnpm verify` green 
 | T21BS02 | Settings and working sets | build | `packages/api-contract/src/contract/offline.ts` (four procedures), `packages/server/src/offline/settings.ts`, `procedures/offline.ts`, both index files; isolation inputs for them; `packages/server/test/offline/settings.test.ts` (every validation code, the revocation by settings, audit rows). Proven by that test, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | fable, high | Q21.17, Q21.18, Q21.23 |
 | T21BS03 | Eligibility, enrolment, devices, revocation | build | `eligibility.ts`, `devices.ts`, the other five procedures, their isolation inputs; `packages/server/test/offline/devices.test.ts`. Proven by that test, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | fable, high | Q21.19 to Q21.23, Q21.28 |
 | T21BS04 | Attack cases and the matrix | test | The cases T21B 1 to 8 of design 5.2 in `packages/server/test/offline/isolation.test.ts`; the K2 rows of design 5.3. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | fable, high | Q21.24 |
-| T21BS05 | The admin page | build | `apps/client/src/views/settings/offline.tsx`, route, menu line, namespace `offlineSettings`; `e2e/offline-settings.spec.ts`; the page in `e2e/a11y`. Proven by `pnpm test:e2e e2e/offline-settings.spec.ts`, `pnpm test:a11y` | sonnet, high | opus, medium | Q21.25, Q21.26 |
-| T21BS06 | Harden | harden | A read of the procedures against design 4.2 and 5.4; repairs with tests; `docs/THREAT_MODEL.md` lines. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `pnpm test packages/server/test/offline` | opus, high | fable, high | Q21.17 to Q21.24 |
-| T21BS07 | Acceptance: run and record | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; `node tools/accept/run.mjs --floor --raise`; `pnpm kpi:k3`, `pnpm kpi:k5`, `pnpm kpi:k6`, `pnpm kpi:k7` compared with the start | sonnet, medium | none | Q21.27, all |
-| T21BS08 | Documents | docs | The added lines of Q21.29 | sonnet, medium | sonnet, medium | Q21.29 |
+| T21BS05 | Harden | harden | A read of the procedures against design 4.2 and 5.4; repairs with tests; `docs/THREAT_MODEL.md` lines. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `pnpm test packages/server/test/offline` | opus, high | fable, high | Q21.17 to Q21.24 |
+| T21BS06 | Acceptance: run and record | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; `node tools/accept/run.mjs --floor --raise`; `pnpm kpi:k3`, `pnpm kpi:k5`, `pnpm kpi:k6`, `pnpm kpi:k7` compared with the start | sonnet, medium | none | Q21.27, all |
+| T21BS07 | Documents | docs | The added lines of Q21.29 | sonnet, medium | sonnet, medium | Q21.29 |
 
-Order and dependencies: T21BS01, T21BS02, T21BS03, T21BS04 in that order. T21BS05 after T21BS03.
-T21BS06 after T21BS04 and T21BS05. T21BS07, T21BS08 last.
+Order and dependencies: T21BS01, T21BS02, T21BS03, T21BS04 in that order. T21BS05 after T21BS04. T21BS06, T21BS07 last.

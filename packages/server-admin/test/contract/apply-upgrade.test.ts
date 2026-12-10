@@ -1,8 +1,16 @@
 // Frozen contract test: docs/contracts/configuration.md §10.7 with §7.7 and §7.15 (R17). Template
 // upgrades of real tenants: the scenario of R17 end to end, several tenants in one call, a failing
-// tenant that stops nobody and is reported, the rebase of an open draft, and rollback per tenant.
+// tenant that stops nobody and is reported, the rebase of an open draft, rollback per tenant, and
+// staff's choices on merged patch overrides, each tenant judged with its own (design part 4, 3.4).
 import { effectiveConfig } from '@erp/config';
-import { applyDraftOps, getDraft, getPublished, listVersions, rollback } from '@erp/config/server';
+import {
+  applyDraftOps,
+  getDraft,
+  getPublished,
+  listVersions,
+  publish,
+  rollback,
+} from '@erp/config/server';
 import { newId } from '@erp/db/id';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -82,7 +90,7 @@ describe('applyUpgrade (§10.7)', () => {
       version: 2,
       source: 'upgrade',
       pins: [P2],
-      doc: docOf('tenant-customized-on-v2'),
+      doc: { ...docOf('tenant-customized-on-v2'), schemaVersion: 2 },
     });
     const live = effectiveConfig({
       layers: [layerOf('crm-template-v2')],
@@ -115,12 +123,16 @@ describe('applyUpgrade (§10.7)', () => {
       source: 'rollback',
       pins: [P1],
     });
-    expect(await getPublished(a.db)).toMatchObject({ version: 3, pins: [P1], doc: customized() });
+    expect(await getPublished(a.db)).toMatchObject({
+      version: 3,
+      pins: [P1],
+      doc: { ...customized(), schemaVersion: 2 },
+    });
     expect(await getPublished(b.db)).toMatchObject({
       version: 2,
       source: 'upgrade',
       pins: [P2],
-      doc: docOf('tenant-drawer'),
+      doc: { ...docOf('tenant-drawer'), schemaVersion: 2 },
     });
   });
 
@@ -175,5 +187,106 @@ describe('applyUpgrade (§10.7)', () => {
     const draft = await getDraft(t.db);
     expect(draft).toMatchObject({ open: true, baseVersion: 2, pins: [P2], rev: 2, issues: [] });
     expect(ids(draft?.doc)).toEqual(['301', '402', 'a01', 'a05'].map(id));
+  });
+
+  /** A storage-2 tenant on version 1 whose published page deal_list is a patch (title, button). */
+  async function patched(title: string) {
+    const t = await tenantWith({ schemaVersion: 2, objects: [] }, [P1], 2);
+    const page = layerOf('crm-template-v1').doc.objects.find(
+      (o) => o.id === id('402'),
+    ) as unknown as {
+      body: { title: { en: string }; root: { children: { settings: Record<string, unknown> }[] } };
+    };
+    const body = structuredClone(page.body);
+    body.title.en = title;
+    (body.root.children[1] as { settings: { label: unknown } }).settings.label = {
+      en: 'Add a deal',
+    };
+    const draft = await applyDraftOps(t.db, userActor, {
+      expectedRev: 0,
+      ops: [{ op: 'update', id: id('402'), body } as never],
+    });
+    await publish(t.db, userActor, { baseVersion: 1, expectedRev: draft.rev });
+    const stored = (await getPublished(t.db))?.doc.objects.find((o) => o.id === id('402'));
+    expect(stored).toHaveProperty('patch');
+    return t;
+  }
+  const liveOf = async (t: { db: Parameters<typeof getPublished>[0] }, objectId: string) => {
+    const published = await getPublished(t.db);
+    const live = effectiveConfig({ layers: [layerOf('crm-template-v2')], doc: published?.doc });
+    return live.objects.find((o) => o.id === objectId) as unknown as {
+      body: { title: { en: string }; root: { children: { settings: { label?: unknown } }[] } };
+    };
+  };
+
+  it("choices reach the tenant they name; another tenant's object or a unit it lacks fails only that tenant (§10.7, 3.4)", async () => {
+    // Two tenants on one template share its object ids: the same page is patched in both.
+    const a = await patched('Our deals');
+    const b = await patched('Their deals');
+    const bare = await tenantWith({ schemaVersion: 2, objects: [] }, [P1], 2);
+    const choices = {
+      [a.tenantId]: { [id('402')]: { '/title/en': 'template' as const } },
+      // `bare` has no patch on the page: a choice for it names another tenant's merged object.
+      [bare.tenantId]: { [id('402')]: { '/title/en': 'template' as const } },
+    };
+    const outcomes = await applyUpgrade(
+      [a.tenantId, b.tenantId, bare.tenantId],
+      P2,
+      staffActor,
+      choices,
+    );
+    expect(outcomes.map((o) => [o.tenantId, o.ok ? o.version : o.code])).toEqual([
+      [a.tenantId, 3],
+      [b.tenantId, 3],
+      [bare.tenantId, 'CONFIG_FORMAT'],
+    ]);
+    expect(outcomes[2]).toMatchObject({ issues: [{ path: 'choices', code: 'invalid_shape' }] });
+    expect(await listVersions(bare.db)).toHaveLength(1);
+    // `a` gave its title up and kept its button; `b`, without a choice, kept both.
+    const units = (o: UpgradeOutcome | undefined) =>
+      ok(o).plan.items.find((i) => i.id === id('402'));
+    expect(units(outcomes[0])).toMatchObject({ change: 'merged', fromRev: 1, toRev: 2 });
+    expect(units(outcomes[0])?.units).toContainEqual({
+      unit: '/title/en',
+      status: 'both',
+      take: 'template',
+      base: 'Deals',
+      template: 'Pipeline',
+      tenant: 'Our deals',
+    });
+    expect(units(outcomes[1])?.units).toContainEqual({
+      unit: '/title/en',
+      status: 'both',
+      take: 'tenant',
+      base: 'Deals',
+      template: 'Pipeline',
+      tenant: 'Their deals',
+    });
+    const [pageA, pageB] = [await liveOf(a, id('402')), await liveOf(b, id('402'))];
+    expect(pageA.body.title.en).toBe('Pipeline');
+    expect(pageB.body.title.en).toBe('Their deals');
+    for (const page of [pageA, pageB]) {
+      expect(page.body.root.children[1]?.settings.label).toEqual({ en: 'Add a deal' });
+    }
+  });
+
+  it('a unit choice the status does not allow fails that tenant; a choice for a tenant outside the call refuses it (§10.7, 3.4)', async () => {
+    const a = await patched('Our deals');
+    const b = await patched('Their deals');
+    const [refused, fine] = await applyUpgrade([a.tenantId, b.tenantId], P2, staffActor, {
+      [a.tenantId]: { [id('402')]: { '/title/en': 'drop' } },
+    });
+    expect(refused).toMatchObject({ tenantId: a.tenantId, ok: false, code: 'CONFIG_FORMAT' });
+    expect(fine).toMatchObject({ tenantId: b.tenantId, ok: true, version: 3 });
+    expect(await listVersions(a.db)).toHaveLength(2);
+    const outside = newId();
+    await refuses(
+      () =>
+        applyUpgrade([a.tenantId], P2, staffActor, {
+          [outside]: { [id('402')]: { '/title/en': 'template' } },
+        }),
+      invalid(['choices', 'invalid_shape']),
+    );
+    expect(await listVersions(a.db)).toHaveLength(2);
   });
 });

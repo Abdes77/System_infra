@@ -29,12 +29,21 @@ const opensTransactions = /\.begin\(|\.unsafe\(|\bpostgres\(|\.reserve\(/;
 const ENTRY_FUNCTIONS = [
   'assertSafeDbRole',
   'authDb',
+  // The repeat-safe helper (T03S05): two add fixed statements to a given transaction, the sweep
+  // writes only through commitChange.
+  'claimCommand',
   'commitChange',
+  'completeCommand',
   'currentDbRole',
   'currentTenantStorage',
   'failEvent',
   'getTenantDb',
+  // T01AS06: a pure check of a name against the reserved list; it reaches no database.
+  'isReservedSubdomain',
   'markEventDone',
+  // T01AS08: a pure normalisation of a hostname (lower case, no port, no trailing dot), the one
+  // `resolveTenant` uses; the session host is stored with it. It reaches no database.
+  'normaliseHost',
   'pingDb',
   'platformApi',
   'probeIsolation',
@@ -46,6 +55,7 @@ const ENTRY_FUNCTIONS = [
   'setDbRole',
   'setTransactionLimitMs',
   'settleEvents',
+  'sweepCommands',
   'writeEvent',
   'writePointer',
 ];

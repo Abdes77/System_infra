@@ -10,6 +10,7 @@ import { DbEnvError } from '../src/env.ts';
 import { commitChange, getTenantDb } from '../src/index.ts';
 import {
   assertDispatchConfigured,
+  BURST_READY,
   DEAD_QUEUE,
   dispatchConfigured,
   dispatchDatabaseIds,
@@ -299,6 +300,7 @@ describe('the queue client on a scratch schema, as erp_dispatch', () => {
       localConcurrency: 8,
       groupConcurrency: 2,
       pollingIntervalSeconds: 0.5,
+      burstWhenReadyExceeds: BURST_READY,
     });
     const ids = await Promise.all([ok, cleaned, raw].map((d) => queue.send('interactive', d)));
     const until = Date.now() + 5_000;
@@ -357,6 +359,75 @@ describe('a scratch queue with retryDelay 0 (the zero delays of later test helpe
     const off = (await queueRows(scratch.schema)).find((r) => r.name === 'interactive');
     expect([off?.retry_delay, off?.retry_backoff, off?.retry_delay_max]).toEqual([0, false, null]);
   }, 20_000);
+});
+
+describe('work: a loop that ran a job fetches the next at once (TK4S03)', () => {
+  let scratch: ScratchQueue;
+  beforeAll(async () => {
+    scratch = await scratchQueue();
+  }, 30_000);
+  afterAll(async () => {
+    await scratch?.drop();
+  }, 30_000);
+
+  it('drains one tenant faster than one fetch per polling interval, within the per-tenant and per-worker limits, each job once', async () => {
+    const { queue } = scratch;
+    const settings = QUEUE_SETTINGS.interactive;
+    const busy = randomUUID();
+    const other = randomUUID();
+    const BUSY = 40;
+    const OTHER = 4;
+    for (let i = 0; i < BUSY; i++) await queue.send('interactive', data({ tenantId: busy }));
+    for (let i = 0; i < OTHER; i++) await queue.send('interactive', data({ tenantId: other }));
+    const runs = new Map<string, number>();
+    const running = new Map<string, number>();
+    let runningAll = 0;
+    let peakPerTenant = 0;
+    let peakAll = 0;
+    const started = Date.now();
+    let lastEnd = started;
+    const info = await queue.work('interactive', async (job) => {
+      const { tenantId } = job.data as QueueJobData;
+      runs.set(job.id, (runs.get(job.id) ?? 0) + 1);
+      running.set(tenantId, (running.get(tenantId) ?? 0) + 1);
+      runningAll++;
+      peakPerTenant = Math.max(peakPerTenant, running.get(tenantId) as number);
+      peakAll = Math.max(peakAll, runningAll);
+      await sleep(20);
+      running.set(tenantId, (running.get(tenantId) as number) - 1);
+      runningAll--;
+      lastEnd = Date.now();
+    });
+    expect(info.options).toEqual(workOptionsFor('interactive'));
+    expect(info.id).toMatch(/^[0-9a-f-]{36}$/);
+    const until = Date.now() + 15_000;
+    while (runs.size < BUSY + OTHER && Date.now() < until) await sleep(50);
+    const drainedMs = lastEnd - started;
+    expect(runs.size, `jobs run after ${drainedMs} ms`).toBe(BUSY + OTHER);
+    expect([...runs.values()].every((n) => n === 1)).toBe(true);
+    // One fetch per loop and polling interval gives a tenant its 2 slots once per 0.5 s: the 40
+    // jobs would take at least (40 / 2 - 1) × 0.5 s = 9.5 s. A loop that fetches again after its
+    // job takes them in well under a second; 4 s leaves room for a slow machine.
+    expect(drainedMs).toBeLessThan(4_000);
+    expect(peakPerTenant).toBeLessThanOrEqual(settings.perTenant as number);
+    expect(peakAll).toBeLessThanOrEqual(settings.perWorker);
+    // Every job settled once, by the loop that ran it. pg-boss completes a job after its handler
+    // has returned, so the last ones may still be `active` for a moment when the handlers are done.
+    const states = () =>
+      withConn('dispatch', 'tenant', (c) =>
+        c.query<{ state: string; n: number }>(
+          `select state::text as state, count(*)::int as n from ${scratch.schema}.job
+            where name = 'interactive' group by state order by state`,
+        ),
+      );
+    let rows = await states();
+    const settleUntil = Date.now() + 5_000;
+    while (!(rows.length === 1 && rows[0]?.state === 'completed') && Date.now() < settleUntil) {
+      await sleep(50);
+      rows = await states();
+    }
+    expect(rows).toEqual([{ state: 'completed', n: BUSY + OTHER }]);
+  }, 30_000);
 });
 
 describe('pointers of jobs.due as erp_dispatch', () => {
@@ -482,6 +553,7 @@ describe('the real schema pgboss as erp_dispatch', () => {
         localConcurrency,
         groupConcurrency,
         pollingIntervalSeconds,
+        burstWhenReadyExceeds: BURST_READY,
       });
     }
     expect(workOptionsFor('dead')).toEqual({
@@ -489,8 +561,57 @@ describe('the real schema pgboss as erp_dispatch', () => {
       includeMetadata: true,
       localConcurrency: 1,
       pollingIntervalSeconds: 2,
+      burstWhenReadyExceeds: BURST_READY,
     });
   });
+});
+
+// T03S30a: a worker loop that got a job asks for the next one at once while jobs wait. Without
+// it one tenant's jobs on `bulk` (2 loops, 1 per tenant, polling every 2 s) ran at most one per
+// poll, so 10 jobs took 9 s or more; with it they run back to back.
+describe('a busy worker loop fetches again at once while jobs wait', () => {
+  let scratch: ScratchQueue;
+  beforeAll(async () => {
+    scratch = await scratchQueue(OVERRIDES);
+  }, 30_000);
+  afterAll(async () => {
+    await scratch?.drop();
+  }, 30_000);
+
+  it('runs ten jobs of one tenant on bulk well within one polling interval per job', async () => {
+    const tenantId = randomUUID();
+    const jobs = Array.from({ length: 10 }, () => data({ job: 'test.burst', tenantId }));
+    for (const d of jobs) expect(await scratch.queue.send('bulk', d)).not.toBeNull();
+    // The monitor pass writes the ready count that a queue opened afterwards caches.
+    const until = Date.now() + 10_000;
+    for (;;) {
+      await scratch.queue.supervise();
+      const rows = await withConn('dispatch', 'tenant', (c) =>
+        c.query<{ ready_count: number }>(
+          `select ready_count from ${scratch.schema}.queue where name = 'bulk'`,
+        ),
+      );
+      if (Number(rows[0]?.ready_count) >= jobs.length || Date.now() > until) break;
+      await sleep(200);
+    }
+    const worker = await openQueue({ schema: scratch.schema, superviseIntervalSeconds: 1 });
+    try {
+      const started: number[] = [];
+      await worker.work('bulk', async () => {
+        started.push(Date.now());
+      });
+      const deadline = Date.now() + 15_000;
+      while (started.length < jobs.length && Date.now() < deadline) await sleep(50);
+      expect(started).toHaveLength(jobs.length);
+      // Without the burst the ten runs are at least nine polls of 2 s apart (one tenant, one
+      // job at a time on `bulk`); back to back they take a fraction of one poll.
+      expect(Math.max(...started) - Math.min(...started)).toBeLessThan(
+        QUEUE_SETTINGS.bulk.pollingSeconds * 1000,
+      );
+    } finally {
+      await worker.close({ timeoutMs: 1000 });
+    }
+  }, 40_000);
 });
 
 describe('dispatch configuration', () => {

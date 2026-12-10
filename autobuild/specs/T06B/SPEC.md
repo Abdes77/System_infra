@@ -101,10 +101,11 @@ all in `packages/db/migrations/platform`: `0640_billing_plans.sql`, `0641_billin
   price's lookup key, and the tenant's features and limits follow within 60 seconds. The Stripe
   plugin's plan list comes from `platform.plans`. A completed Checkout session with `tenantId`
   in its metadata attaches the subscription to that tenant and provisions nothing.
-- **Q6.42 Pages.** The billing page shows, with `billing.self_service`, the public plans, the
-  seat field, the preview and a confirm step; without the key it is as today. In `trialing` it
-  shows the days left to holders of `manageMembers` and "add payment" to the billing user. The
-  signup pages show the offer's terms and the code step. Staff have the routes `plans`,
+- **Q6.42 Pages.** Deferred to UI_DEFERRED.md (owner, 9 December 2026); kept for the screens
+  built later: The billing page shows, with `billing.self_service`, the public plans, the seat
+  field, the preview and a confirm step; without the key it is as today. In `trialing` it shows
+  the days left to holders of `manageMembers` and "add payment" to the billing user. The signup
+  pages show the offer's terms and the code step. Staff have the routes `plans`,
   `billing-policies` and `trials` and the new fields in the tenant's plan and billing views.
   Built-in text comes from the catalog; staff-only code stays in the four staff packages.
 - **Q6.43 The sweep.** `billingAdvanceJob()` runs in the `jobs` list at most every 10 minutes:
@@ -125,7 +126,7 @@ all in `packages/db/migrations/platform`: `0640_billing_plans.sql`, `0641_billin
 - **Q6.47 Isolation, sign-in and permissions hold.** Every K1 case and attack case of design
   5.3 exists and passes; the client matrix and the staff matrix have the new procedures; a case
   `tenant job billing.notice: …` exists.
-- **Q6.48 Documents.** As listed in step T06BS16.
+- **Q6.48 Documents.** As listed in step T06BS14.
 
 ## KPIs of this track
 
@@ -155,8 +156,8 @@ stage rules and trial offers, and deleting a tenant cancels its subscriptions.
 ## Frozen clauses changed
 
 Design section 6, rows T06B: `docs/contracts/tenancy.md` §3 (the new functions and
-`billing_stage` in step T06BS02; `trial_offer_resolve` in T06BS07; `signup_mark_trial` and the
-sentence on `provision_tenant` in T06BS08) and `packages/db/test/contract/platform-api.test.ts`
+`billing_stage` in step T06BS02; `trial_offer_resolve` in T06BS06; `signup_mark_trial` and the
+sentence on `provision_tenant` in T06BS07) and `packages/db/test/contract/platform-api.test.ts`
 (the function list, the stage, the trial signup). `tenant_runtime` and its `locked` are not
 changed. Each change with `pnpm contract:record`, its record line and its review; a later step
 that changes the same file writes a new record line.
@@ -176,6 +177,20 @@ the request limits and quotas themselves (T06C: a trial's `limits` are data unti
   off (HUMAN_TODO).
 - A decrease of plan or seats acts at once and is credited on the next invoice.
 
+## Screens for later
+
+Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+until the owner sends the mockups. The screens below were taken out of this track and are listed in
+`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+Existing screens keep working and their tests stay as they are.
+
+| Old step | What the screen must do | API procedures |
+| --- | --- | --- |
+| old T06BS05 | Staff routes `plans`, `billing-policies` and `trials` (list and edit plans, billing policies and trial offers for the three scopes, extend a trial with a reason) and the new fields in the tenant's plan and billing views | admin `plans.list`, `plans.get`, `plans.save`, `plans.setFeature`, `plans.setLimit`, `billingPolicies.list`, `billingPolicies.save`, `trials.offers.list`, `trials.offers.save`, `trials.offers.end`, `trials.extend` |
+| old T06BS10 | Client billing page with `billing.self_service`: public plans, seat field, change preview, confirm step; days left of a trial for `manageMembers` holders and "add payment" for the billing user; signup pages showing the offer's terms and the six-digit code step of a card-less trial | `billing.status`, `billing.plans`, `billing.preview`, `billing.change`, `billing.checkout`, `billing.portal`, `signup.start` (`offer`), `signup.verify` |
+
+Step ids were renumbered when the screens were taken out (the design may still name the old ones): T06BS06 → T06BS05, T06BS07 → T06BS06, T06BS08 → T06BS07, T06BS09 → T06BS08, T06BS11 → T06BS09, T06BS12 → T06BS10, T06BS13 → T06BS11, T06BS14 → T06BS12, T06BS15 → T06BS13, T06BS16 → T06BS14; removed: T06BS05, T06BS10.
+
 ## Step outline
 
 Tier and effort are suggestions. Steps are in the order of what they depend on. Fable is used
@@ -188,24 +203,30 @@ design step: the forks are decided in the design.
 | T06BS02 | The billing state | build | Platform `0641_billing_state.sql`, `PlatformApi` and extras, `packages/db/test/platform/billing-state.test.ts` (every rule and date, existing tenants, notices for the past), `tenancy.md` §3 and `platform-api.test.ts` with their record lines. Proven by the test, `pnpm test:contract` | opus, high | fable, high (permissions: the function that decides what a tenant may do) | Q6.30, Q6.31 |
 | T06BS03 | The state in the server | build | `packages/server/src/tenant-state.ts`, `me.get` and `billing.status` fields, `billingStateSchema`, the extended stage matrix. Proven by `pnpm test packages/server/test/billing-stage`, `pnpm test packages/server/test/request-path` | opus, high | fable, high (permissions: the gate of every request) | Q6.32 |
 | T06BS04 | Staff procedures | build | `plans.*`, `billingPolicies.*`, `overrides.setStage`, `trials.*` in `packages/api-contract-admin` and `packages/server-admin/src/procedures/` (`plans.ts`, `billing-policies.ts`, `trials.ts`, `overrides.ts`), staff matrix rows, `packages/server-admin/test/` (plans, billing-policies, trials). Proven by the tests and `pnpm kpi:k2 --gate` | opus, high | fable, high (permissions: staff procedures) | Q6.33, Q6.34, Q6.35, Q6.46 |
-| T06BS05 | Staff pages | build | Routes `apps/admin/src/routes/plans`, `billing-policies`, `trials`, the tenant views `plan.tsx` and `billing.tsx`, components in `packages/blocks-staff`, catalog text, `e2e/admin/plans.spec.ts`. Proven by `pnpm test:e2e` | sonnet, high | none | Q6.42 |
-| T06BS06 | Stripe calls and the mock | build | `updateSubscription`, `previewChange`, `cancelSubscription`, trial days in `checkoutParams`; the mock's endpoints and events; tests against the mock; the documentation check of Q6.39. Proven by `pnpm test packages/server/test/billing` | opus, medium | none | Q6.39 |
-| T06BS07 | Signup with an offer; the trial with card | build | Platform `0642_billing_offers.sql`, `signup.start` with `offer`, Checkout with trial days, `trial_offer_id` on the tenant, `packages/server/test/signup/trial.test.ts` (resolution order, card trial), `tenancy.md` §3 with its record line. Proven by the test, `pnpm test:contract` | opus, high | opus, high | Q6.36 |
-| T06BS08 | The trial without card | build | Platform `0643_billing_trial_signup.sql`, `signup.verify`, `provision` for a trial signup, the abuse rules, the fall back to a paid signup, tests, `tenancy.md` §3 and `platform-api.test.ts` with their record lines. Proven by `pnpm test packages/server/test/signup`, `pnpm test:contract` | opus, high | fable, high (sign-in: a tenant and a session without payment) | Q6.37 |
-| T06BS09 | Plan and seat changes | build | `billing.plans`, `billing.preview`, `billing.change`, `billing.checkout`, feature key `billing.self_service`, the plan list of the plugin, `tenant_set_plan` from `billing.change` and from `events.ts`, the Checkout session of an existing tenant, isolation inputs, matrix rows, tests. Proven by `pnpm test packages/server/test/billing`, `pnpm kpi:k2 --gate` | opus, high | fable, high (permissions: procedures of the billing user) | Q6.40, Q6.41, Q6.46 |
-| T06BS10 | Billing page and signup pages | build | `apps/client/src/views/billing/billing.tsx`, `apps/client/src/views/signup`, catalog text, `e2e/billing/self-service.spec.ts`, `e2e/billing/trial.spec.ts`. Proven by `pnpm test:e2e` | sonnet, high | none | Q6.42 |
-| T06BS11 | The sweep and the notices | build | `packages/server/src/billing/advance-job.ts` in the `jobs` list, `packages/server/src/jobs/billing-notice.ts`, catalog namespace `billing-mail`, tests (states stored, a trial tenant closed, each notice once, repeat after an hour, a tenant without billing user). Proven by `pnpm test packages/server/test/billing` | opus, high | opus, high | Q6.38, Q6.43, Q6.44 |
-| T06BS12 | Deleting cancels subscriptions | build | `packages/server-admin/src/procedures/delete.ts`, `packages/server-admin/test/delete.test.ts` (cancelled, already cancelled, a failure stops). Proven by the test | opus, medium | opus, medium | Q6.45 |
-| T06BS13 | Isolation and permission hardening | harden | Every case of design 5.3 in `packages/server/test/isolation/` (the platform functions included), the case for `billing.notice`. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k1:selftest`, `pnpm kpi:k2 --gate` | opus, high | opus, high | Q6.47 |
-| T06BS14 | Measurements | build | `tools/kpi/billing.mjs` (`pnpm kpi:billing`, suite `kpi:billing`). Proven by `pnpm kpi:billing --gate`, `pnpm kpi:k4 --gate` | opus, medium | none | KB1 to KB3 |
-| T06BS15 | Acceptance: run and record | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:billing --strict`, then `pnpm kpi:k3`, `pnpm kpi:k5`, `pnpm kpi:k6`, `pnpm kpi:k7` compared with the start | sonnet, medium | none | all |
-| T06BS16 | Documents | docs | Added lines only: `docs/ARCHITECTURE.md` (billing state, policies, trials), `docs/RUNBOOK.md` (making a plan, an offer, a stage override; extending a trial; what the sweep does), `docs/HOWTO.md` (how to add a notice kind), `docs/HUMAN_TODO.md` (design section 8, rows T06B; line 12.8 removed), `docs/BUILD_REPORT.md` | sonnet, high | none | Q6.48 |
+| T06BS05 | Stripe calls and the mock | build | `updateSubscription`, `previewChange`, `cancelSubscription`, trial days in `checkoutParams`; the mock's endpoints and events; tests against the mock; the documentation check of Q6.39. Proven by `pnpm test packages/server/test/billing` | opus, medium | none | Q6.39 |
+| T06BS06 | Signup with an offer; the trial with card | build | Platform `0642_billing_offers.sql`, `signup.start` with `offer`, Checkout with trial days, `trial_offer_id` on the tenant, `packages/server/test/signup/trial.test.ts` (resolution order, card trial), `tenancy.md` §3 with its record line. Proven by the test, `pnpm test:contract` | opus, high | opus, high | Q6.36 |
+| T06BS07 | The trial without card | build | Platform `0643_billing_trial_signup.sql`, `signup.verify`, `provision` for a trial signup, the abuse rules, the fall back to a paid signup, tests, `tenancy.md` §3 and `platform-api.test.ts` with their record lines. Proven by `pnpm test packages/server/test/signup`, `pnpm test:contract` | opus, high | fable, high (sign-in: a tenant and a session without payment) | Q6.37 |
+| T06BS08 | Plan and seat changes | build | `billing.plans`, `billing.preview`, `billing.change`, `billing.checkout`, feature key `billing.self_service`, the plan list of the plugin, `tenant_set_plan` from `billing.change` and from `events.ts`, the Checkout session of an existing tenant, isolation inputs, matrix rows, tests. Proven by `pnpm test packages/server/test/billing`, `pnpm kpi:k2 --gate` | opus, high | fable, high (permissions: procedures of the billing user) | Q6.40, Q6.41, Q6.46 |
+| T06BS09 | The sweep and the notices | build | `packages/server/src/billing/advance-job.ts` in the `jobs` list, `packages/server/src/jobs/billing-notice.ts`, catalog namespace `billing-mail`, tests (states stored, a trial tenant closed, each notice once, repeat after an hour, a tenant without billing user). Proven by `pnpm test packages/server/test/billing` | opus, high | opus, high | Q6.38, Q6.43, Q6.44 |
+| T06BS10 | Deleting cancels subscriptions | build | `packages/server-admin/src/procedures/delete.ts`, `packages/server-admin/test/delete.test.ts` (cancelled, already cancelled, a failure stops). Proven by the test | opus, medium | opus, medium | Q6.45 |
+| T06BS11 | Isolation and permission hardening | harden | Every case of design 5.3 in `packages/server/test/isolation/` (the platform functions included), the case for `billing.notice`. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k1:selftest`, `pnpm kpi:k2 --gate` | opus, high | opus, high | Q6.47 |
+| T06BS12 | Measurements | build | `tools/kpi/billing.mjs` (`pnpm kpi:billing`, suite `kpi:billing`). Proven by `pnpm kpi:billing --gate`, `pnpm kpi:k4 --gate` | opus, medium | none | KB1 to KB3 |
+| T06BS13 | Acceptance: run and record | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:billing --strict`, then `pnpm kpi:k3`, `pnpm kpi:k5`, `pnpm kpi:k6`, `pnpm kpi:k7` compared with the start | sonnet, medium | none | all |
+| T06BS14 | Documents | docs | Added lines only: `docs/ARCHITECTURE.md` (billing state, policies, trials), `docs/RUNBOOK.md` (making a plan, an offer, a stage override; extending a trial; what the sweep does), `docs/HOWTO.md` (how to add a notice kind), `docs/HUMAN_TODO.md` (design section 8, rows T06B; line 12.8 removed), `docs/BUILD_REPORT.md` | sonnet, high | none | Q6.48 |
 
 Order and dependencies: T06BS02 needs T06BS01; T06BS03 needs T06BS02; T06BS04 needs T06BS02;
-T06BS05 needs T06BS04. T06BS06 needs nothing and may run beside the first steps. T06BS07 needs
-T06BS01 and T06BS06; T06BS08 needs T06BS07 and T06BS03. T06BS09 needs T06BS03 and T06BS06;
-T06BS10 needs T06BS08 and T06BS09. T06BS11 needs T06BS03. T06BS12 needs T06BS06. T06BS13 and
-T06BS14 come after every build step.
+T06BS05 needs nothing and may run beside the first steps. T06BS06 needs
+T06BS01 and T06BS05; T06BS07 needs T06BS06 and T06BS03. T06BS08 needs T06BS03 and T06BS05;
+T06BS09 needs T06BS03. T06BS10 needs T06BS05. T06BS11 and
+T06BS12 come after every build step.
 
 Later tracks: T06D needs this track (design 4.4). Files where another track of part 6 also adds
 lines: design 10.7.
+
+## Rule from track T01A (9 December 2026)
+
+Migration `0126` (track T01A) restores `provision_tenant`, `signup_insert` and `domain_request`
+with the safe search path (ending in `pg_temp`) after TSEC1's `0090`. A track that changes any of
+these three functions re-creates it in a migration numbered after `0126` within its own block,
+keeps finding F-02 closed (its test stays green) and keeps the `pg_temp` rule of TSEC1's catalog
+check. Do not reuse migration number `1499` (T01A used it inside part 14's block).

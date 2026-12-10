@@ -1,5 +1,7 @@
 // Layers, the live objects of a stack and the rules on a stack (configuration.md §3.2 to §3.6,
-// §4.2, §4.4). Pure and browser-safe.
+// §4.2, §4.4). Pure and browser-safe. A patch entry (format 2) is applied to the body live below
+// it; when it does not apply cleanly the body below stays live, unpatched (`stale_patch`).
+import { FORMULA_ISSUE_CODES } from '@erp/formula';
 import { type RoleDef, RULE_ACTIONS } from '@erp/permissions';
 import { ExprError, evaluate, type Scope } from '@erp/records/expr';
 import {
@@ -9,6 +11,7 @@ import {
   schemaIssues,
 } from '@erp/records/model';
 import {
+  CONFIG_SCHEMA_VERSION,
   type ConfigDoc,
   type ConfigIssue,
   type ConfigIssueCode,
@@ -17,15 +20,17 @@ import {
   type EffectiveConfig,
   type FieldBody,
   type LiveObject,
-  NAV_DEPTH_MAX,
   OBJECT_KINDS,
   type ObjectKind,
+  type PatchEntry,
   type RecordTypeBody,
   type RoleBody,
   TENANT_KEY_PREFIX,
 } from '../contract.ts';
-import { parseConfigDoc } from './document.ts';
-import { byCodeUnit, IssueList } from './issues.ts';
+import { applyPatch } from '../merge.ts';
+import { workflowFormulaIssues } from '../workflow-check.ts';
+import { documentIssues, parseConfigDoc } from './document.ts';
+import { byCodeUnit, IssueList, isPatchEntry } from './issues.ts';
 import { refsOf } from './refs.ts';
 
 const isLive = (o: ConfigObject): o is LiveObject => o.removed !== true;
@@ -50,10 +55,42 @@ function readDocs(stack: ConfigStack): ReadDoc[] {
   return docs;
 }
 
-/** §3.2: lay one document over the live objects below it. */
-function lay(below: Map<string, Placed>, { layer, doc }: ReadDoc): void {
-  for (const entry of doc.objects) {
-    if (isLive(entry)) below.set(entry.id, { object: entry, layer });
+/**
+ * §3.2: the live object a patch entry makes of the object `l` live below it, or null when it
+ * does not apply: no object below or one of another kind, a unit `applyPatch` skips, or a body
+ * that fails the format of its kind (§4.1). Never a half-applied body.
+ */
+export function patchedObject(entry: PatchEntry, l: LiveObject | undefined): LiveObject | null {
+  if (!l || l.kind !== entry.kind) return null;
+  const { body, skipped } = applyPatch(l.kind, l.body, entry.patch);
+  if (skipped.length > 0) return null;
+  const object = {
+    id: entry.id,
+    kind: entry.kind,
+    key: entry.key,
+    rev: entry.rev,
+    base: entry.base,
+    body,
+  } as LiveObject;
+  const issues = documentIssues({ schemaVersion: CONFIG_SCHEMA_VERSION, objects: [object] });
+  return issues.length === 0 ? object : null;
+}
+
+/**
+ * §3.2: lay one document over the live objects below it. A patch entry that does not apply
+ * leaves the object below live as it is and is passed to `stale`.
+ */
+function lay(
+  below: Map<string, Placed>,
+  { layer, doc }: ReadDoc,
+  stale?: (entry: PatchEntry) => void,
+): void {
+  for (const entry of doc.objects as unknown[] as (ConfigObject | PatchEntry)[]) {
+    if (isPatchEntry(entry)) {
+      const object = patchedObject(entry, below.get(entry.id)?.object);
+      if (object) below.set(entry.id, { object, layer });
+      else stale?.(entry);
+    } else if (isLive(entry)) below.set(entry.id, { object: entry, layer });
     else below.delete(entry.id);
   }
 }
@@ -100,6 +137,9 @@ function fieldDef(object: Extract<LiveObject, { kind: 'field' }>): FieldDef {
     ...(b.column === undefined ? {} : { column: b.column }),
     ...(b.options === undefined ? {} : { options: b.options.map((o) => ({ id: o.id })) }),
     ...(b.targetTypeId === undefined ? {} : { targetTypeId: b.targetTypeId }),
+    ...(b.unique === undefined ? {} : { unique: b.unique }),
+    ...(b.onDelete === undefined ? {} : { onDelete: b.onDelete }),
+    ...(b.autoNumber === undefined ? {} : { autoNumber: { ...b.autoNumber } }),
   };
 }
 
@@ -180,19 +220,25 @@ function entryIssues(docs: ReadDoc[], issues: IssueList): void {
   const names: string[] = [];
   for (const doc of docs) {
     const tenant = doc.layer === null;
-    for (const entry of doc.doc.objects) {
+    for (const entry of doc.doc.objects as unknown[] as (ConfigObject | PatchEntry)[]) {
       const path = `objects.${entry.id}`;
       const l = below.get(entry.id);
       const base = entry.base;
       if (l && (!base || base.layer !== l.layer)) issues.add(path, 'invalid_base');
       if (base && !names.includes(base.layer)) issues.add(path, 'invalid_base');
       if (l && base) {
-        for (const code of permanentChanges(l.object, entry)) issues.add(path, code);
+        // A patch entry is judged by the object it makes; one that does not apply by its head.
+        const after = isPatchEntry(entry) ? (patchedObject(entry, l.object) ?? entry) : entry;
+        for (const code of permanentChanges(l.object, after)) issues.add(path, code);
       }
       const reserved = entry.key.startsWith(TENANT_KEY_PREFIX);
       if (!tenant ? reserved : !base && !reserved) issues.add(path, 'reserved_key');
     }
-    lay(below, doc);
+    lay(below, doc, (entry) => {
+      // A patch entry over an object of another kind is `kind_changed` above, not stale.
+      const l = below.get(entry.id);
+      if (!l || l.object.kind === entry.kind) issues.add(`objects.${entry.id}`, 'stale_patch');
+    });
     if (doc.layer !== null) names.push(doc.layer);
   }
 }
@@ -215,6 +261,7 @@ const SCHEMA_CODES = new Set<string>([
   'invalid_options',
   'invalid_target',
   'invalid_label',
+  'invalid_setting',
 ]);
 
 function schemaRules(schema: SchemaView, issues: IssueList): void {
@@ -224,6 +271,15 @@ function schemaRules(schema: SchemaView, issues: IssueList): void {
     const id = parts[parts.length - 1] as string;
     issues.add(`objects.${id}`, issue.code as ConfigIssueCode);
   }
+}
+
+/** Format 2: a stack has at most one live theme; each but the one with the smallest id is reported. */
+function themeRules(live: LiveObject[], issues: IssueList): void {
+  const themes = live
+    .filter((o) => o.kind === 'theme')
+    .map((o) => o.id)
+    .sort(byCodeUnit);
+  for (const id of themes.slice(1)) issues.add(`objects.${id}`, 'duplicate_theme');
 }
 
 function referenceRules(live: LiveObject[], issues: IssueList): void {
@@ -246,7 +302,6 @@ function nestingRules(live: LiveObject[], issues: IssueList): void {
   for (const o of live) if (o.kind === 'nav_item') items.set(o.id, o.body.parentId);
   for (const id of items.keys()) {
     const seen = new Set<string>([id]);
-    let depth = 1;
     let at = items.get(id);
     while (at !== undefined && items.has(at)) {
       if (at === id) {
@@ -255,10 +310,8 @@ function nestingRules(live: LiveObject[], issues: IssueList): void {
       }
       if (seen.has(at)) break;
       seen.add(at);
-      depth += 1;
       at = items.get(at);
     }
-    if (depth > NAV_DEPTH_MAX) issues.add(`objects.${id}`, 'invalid_nesting');
   }
 }
 
@@ -283,6 +336,42 @@ function conditionRules(live: LiveObject[], schema: SchemaView, issues: IssueLis
   }
 }
 
+const FORMULA_CODES = new Set<string>(FORMULA_ISSUE_CODES);
+
+/** The code at the workflow of an issue of `workflowIssues` (design 4.3, `stack.ts`). */
+const workflowCode = (code: string): ConfigIssueCode =>
+  FORMULA_CODES.has(code)
+    ? 'invalid_formula'
+    : code === 'start_missing'
+      ? code
+      : 'invalid_workflow';
+
+/**
+ * Part 8 (design 2.24, 4.3): what is wrong with each live workflow, at `objects.<id>`. A formula
+ * issue (a name the tree does not know included) is `invalid_formula`, every other issue of
+ * `workflowIssues` `invalid_workflow` but `start_missing` (also with no steps); `run_as_required`
+ * for a schedule or incoming call that does not run as a role; `trigger_needs_type` for a record
+ * trigger whose type is not live (that is a `missing_ref` too).
+ */
+function workflowRules(live: LiveObject[], schema: SchemaView, issues: IssueList): void {
+  const types = new Set(schema.types.map((t) => t.id));
+  for (const o of live) {
+    if (o.kind !== 'workflow') continue;
+    const path = `objects.${o.id}`;
+    const { trigger, runAs, start } = o.body;
+    if ((trigger.kind === 'schedule' || trigger.kind === 'webhook') && runAs.kind !== 'role') {
+      issues.add(path, 'run_as_required');
+    }
+    if (trigger.kind === 'record' && !types.has(trigger.typeId)) {
+      issues.add(path, 'trigger_needs_type');
+    }
+    if (start === undefined) issues.add(path, 'start_missing');
+    for (const issue of workflowFormulaIssues(schema, o.body)) {
+      issues.add(path, workflowCode(issue.code));
+    }
+  }
+}
+
 /** configuration.md §4.2: what is wrong with a stack; empty for a sound one. */
 export function stackIssues(stack: ConfigStack): ConfigIssue[] {
   const docs = readDocs(stack);
@@ -291,9 +380,11 @@ export function stackIssues(stack: ConfigStack): ConfigIssue[] {
   const live = sortedLive(liveOf(docs));
   const schema = toSchemaView({ objects: live });
   duplicateKeys(live, issues);
+  themeRules(live, issues);
   schemaRules(schema, issues);
   referenceRules(live, issues);
   nestingRules(live, issues);
   conditionRules(live, schema, issues);
+  workflowRules(live, schema, issues);
   return issues.toArray();
 }

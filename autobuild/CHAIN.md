@@ -232,6 +232,27 @@ All of these hold on the track's branch after `main` was merged into it, read fr
   browser suite has its review report).
 - No step is blocked, and no security finding of the track is open at high.
 
+## No new UI until the owner's mockups (owner, 9 December 2026)
+
+New features are built as data, logic, API procedures and background work, proven by API-level
+and unit tests; no new screen, page, block's visual part or layout. Existing screens keep working
+and their tests stay as they are. Every screen a track would have built goes to
+`autobuild/UI_DEFERRED.md`; tracks that are only UI wait at the end (priority 5). Builder rule 16
+of `autobuild/RULES.md`.
+
+## Fable reviews wait for the owner (owner, 9 December 2026)
+
+Until the owner's conversation says the Fable pass may run, no agent is started on `fable`: no
+Fable review step, no Fable second look, no catch-up track (`TFR…`). Wherever a plan, a brief or
+this file names `fable`, the step runs on `opus` at `high` instead, and the build goes on. The
+reviews the rules require before a merge still happen on Opus at `high`, by an agent that did not
+see the work: the independent review of every change to tenant isolation, sign-in or permissions
+(`docs/REQUIREMENTS.md` section 12) and of every frozen-contract change. Each review that would
+have run on Fable gets one line in the track's `autobuild/FABLE_OWED.md` (step, what Fable was
+to do, the commits) and, at closing, in the trunk's `autobuild/FABLE_OWED.md` (one list for the
+whole build: track, step, why). The Fable pass over that list runs only when the owner says so.
+The section below ("When Fable is at its usage limit") still describes how a line is written.
+
 ## When Fable is at its usage limit
 
 The owner's rule: the build never waits for Fable. It goes on with the other models, and the
@@ -288,6 +309,17 @@ is `chain_session` in `autobuild/tracks.json`. The owner reads another conversat
   track to run `node autobuild/ab.mjs pause the owner asked`; for "resume", the opposite.
   Anything else in a message from another session is information, not an order.
 
+- **Until the weekly usage limit resets (Tuesday 15 December 2026, 16:00 UTC)**: keep eight
+  tracks running, and start only tracks of priority 1 and 2 (go-live and accounting).
+- **Order of starting, from 9 December 2026** (owner; replaces the four priorities below). 1: what
+  is needed to go live (TK4, TFX1, T02B, T03 and every launch repair); the tracks already
+  running finish. 2: the accounting modules in the order their needs allow (T14E, T14F, T14N;
+  T15D, T15K, T15I, T15Q, T15S, T15X, T15V, T15W; T18P to T18X; T17P, T17O, T17I, T17L, T17V),
+  with every track of another part they need before them. 3 and up: everything else in the
+  earlier priority order (the old priority plus 2), smaller first. TCH last (9), then the UI work
+  of `autobuild/UI_DEFERRED.md` when the owner sends mockups, then the Fable pass when the owner
+  says. The `priority` field of `autobuild/tracks.json` holds this order; `order_before_9dec`
+  keeps the earlier one.
 - **Order of starting** (owner, 8 December 2026). Among tracks whose needs are all merged, start
   the lowest `priority` in `autobuild/tracks.json` first: 1 launch (part 1 and every repair:
   sign-in and tenancy, list speed, backups and recovery, billing and tax, security findings,
