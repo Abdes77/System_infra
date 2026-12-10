@@ -2,7 +2,7 @@
 // print templates of this folder published as the tenant's own objects, and the print features
 // switched on by one `platform.tenant_overrides` row (no test plan has `print.*`). Attachment
 // rows and their bytes are written as the product's upload would leave them.
-import type { ConfigObject, LocalizedText } from '@erp/config';
+import type { BlockNode, ConfigObject, LocalizedText } from '@erp/config';
 import { commitVersion } from '@erp/config/server';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
@@ -240,4 +240,49 @@ export async function attachmentOf(
     [id, name, contentType, bytes.byteLength, userId],
   );
   return id;
+}
+
+/** A block node of `type` (version 1) with `settings` and, for a root, its slots. */
+export function printBlock(
+  type: string,
+  settings: Record<string, unknown>,
+  slots?: Record<string, BlockNode[]>,
+): BlockNode {
+  return { id: newId(), type, v: 1, settings, ...(slots ? { slots } : {}) };
+}
+
+/**
+ * A template page `id` whose root is `root`, with the page parameter `id`, for everyone (step
+ * T10AS16: templates with blocks in their slots, which `templatePage` leaves empty).
+ */
+export function pageWithRoot(id: string, key: string, root: BlockNode, title = key): ConfigObject {
+  return {
+    id,
+    kind: 'page',
+    key,
+    rev: 1,
+    body: {
+      title: { en: title },
+      params: [{ name: 'id', type: 'id', required: true }],
+      vars: [],
+      root,
+      feature: root.type === 'email.document' ? 'print.emails' : 'print.templates',
+    },
+  } as ConfigObject;
+}
+
+/** A field object of deals (`typeId` default `DEAL`). */
+export function dealField(
+  id: string,
+  key: string,
+  body: Record<string, unknown>,
+  typeId: string = DEAL,
+): ConfigObject {
+  return {
+    id,
+    kind: 'field',
+    key,
+    rev: 1,
+    body: { typeId, name: { en: key }, order: 400, ...body },
+  } as ConfigObject;
 }
