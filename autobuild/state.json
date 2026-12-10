@@ -4,7 +4,16 @@
   "started_at": "2026-12-09T03:25:39Z",
   "runner": "016VpDmpAputRprUkDGVxYx9",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T02BS21g",
+    "phase": "review",
+    "attempt": 1,
+    "base": "cf9630be34b6bdb505900e8a6c094aca6837b579",
+    "issued": false,
+    "issued_at": "2026-12-10T12:50:21Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T02BS01": {
       "status": "done",
@@ -260,6 +269,18 @@
       "partial_work": "autobuild/failed/T02BS21f.patch",
       "reason": "its builder reported BLOCKED again after a rescue. Blocked on K5: the signup time is above the brief's bound of 4.5 s in both runs of `pnpm kpi:k5`. Command 1 to command 4 and the K6 and K7 readings are green. Per the red-command rule the list stopped after the second K5 run, so command 6 was not run in this step (see below).",
       "blocked_at": "2026-12-10T12:44:32Z"
+    },
+    "T02BS21g": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "T02BS21h": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T02BS22c": {
+      "status": "todo",
+      "attempts": 0
     }
   },
   "known": [

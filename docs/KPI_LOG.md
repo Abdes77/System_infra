@@ -294,3 +294,15 @@ fails unless this table has a row for that KPI.
 | 2026-12-10 | T02BS21c-gate | K6 | navigation p95 50.5 ms; shell 271.64 kB gzip | target met; visited p95 50.5 ms, hovered p95 40.2 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-10 | T02BS21c-gate | K6 | navigation p95 49.1 ms; shell 271.64 kB gzip | target met; visited p95 49.1 ms, hovered p95 35.9 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-10 | T02BS21c-gate | K6 | navigation p95 54.4 ms; shell 271.64 kB gzip | target met; visited p95 54.4 ms, hovered p95 53 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | T02BS21g-main | K5 | signup 6.95 s; provisioning 1.06 s | target met; mock payment; browser test e2e/signup.spec.ts; main 8f3c6e6e |
+| 2026-12-10 | T02BS21g-branch | K5 | signup 4.79 s; provisioning 0.82 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-10 | T02BS21g-main | K5 | signup 5.21 s; provisioning 0.99 s | target met; mock payment; browser test e2e/signup.spec.ts; main 8f3c6e6e |
+| 2026-12-10 | T02BS21g-branch | K5 | signup 4.77 s; provisioning 0.92 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-10 | T02BS21g-main | K5 | signup 4.93 s; provisioning 1.04 s | target met; mock payment; browser test e2e/signup.spec.ts; main 8f3c6e6e |
+| 2026-12-10 | T02BS21g-branch | K5 | signup 4.8 s; provisioning 0.86 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-10 | T02BS21g-main | K5 | signup 4.88 s; provisioning 0.93 s | target met; mock payment; browser test e2e/signup.spec.ts; main 8f3c6e6e |
+| 2026-12-10 | T02BS21g-branch | K5 | signup 4.7 s; provisioning 0.85 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-10 | T02BS21g-main | K5 | signup 4.95 s; provisioning 0.91 s | target met; mock payment; browser test e2e/signup.spec.ts; main 8f3c6e6e |
+| 2026-12-10 | T02BS21g-branch | K5 | signup 4.05 s; provisioning 0.79 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-10 | T02BS21g-main | K5 | signup 4.6 s; provisioning 0.85 s | target met; mock payment; browser test e2e/signup.spec.ts; main 8f3c6e6e |
+| 2026-12-10 | T02BS21g-branch | K5 | signup 4.36 s; provisioning 0.83 s | target met; mock payment; browser test e2e/signup.spec.ts |
