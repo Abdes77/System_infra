@@ -207,8 +207,12 @@ describe('requestRun', () => {
     expect(await ask({ tenantId: 'not-a-uuid' })).toBe('VALIDATION:invalid_id');
     expect(await ask({ at: 'yesterday' })).toBe('VALIDATION:invalid_time');
     expect(await ask({ at: '2026-01-01T00:00:00' })).toBe('VALIDATION:invalid_time');
+    // A day the month does not have is not rolled over into the next month.
+    expect(await ask({ at: '2026-02-31T00:00:00Z' })).toBe('VALIDATION:invalid_time');
     expect(await ask({ reason: 'ab' })).toBe('VALIDATION:reason_length');
     expect(await ask({ reason: 'x'.repeat(501) })).toBe('VALIDATION:reason_length');
+    // Counted in characters, as the run row's check counts them: two characters, four UTF-16 units.
+    expect(await ask({ reason: '\u{1F600}\u{1F600}' })).toBe('VALIDATION:reason_length');
     expect(await ask({ at: new Date(Date.now() - 30_000).toISOString() })).toBe(
       'VALIDATION:at_in_future',
     );
@@ -415,6 +419,24 @@ describe('cancelRun', () => {
     expect(await codeOf(cancelRun(previewRunId, staff.actor()))).toBe('VALIDATION:not_cancellable');
     expect(await codeOf(cancelRun(newId(), staff.actor()))).toBe('NOT_FOUND:run_not_found');
     expect(await codeOf(cancelRun('nope', staff.actor()))).toBe('VALIDATION:invalid_id');
+  });
+
+  it('refuses a run already ending failed, which then ends failed with one set of rows', async () => {
+    const runId = await request(c);
+    await withConn('admin', 'platform', (conn) =>
+      conn.query(
+        `update platform.tenant_restore_runs
+            set state = 'checking', phase_cursor = jsonb_build_object('failing', 'internal',
+                  'staffAuditId', $2::text)
+          where id = $1`,
+        [runId, newId()],
+      ),
+    );
+    expect(await codeOf(cancelRun(runId, staff.actor(), { source: kit.source }))).toBe(
+      'VALIDATION:not_cancellable',
+    );
+    await runToEnd(runId);
+    await expectFailed(c, runId, 'internal');
   });
 });
 

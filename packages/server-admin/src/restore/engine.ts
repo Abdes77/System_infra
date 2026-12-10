@@ -305,6 +305,9 @@ function timeOf(value: unknown): Date {
   if (typeof value !== 'string' || !ISO_TIME.test(value)) throw refuse('invalid_time');
   const time = Date.parse(value);
   if (!Number.isFinite(time)) throw refuse('invalid_time');
+  // `Date.parse` rolls a day the month does not have over (31 February is 3 March): refused.
+  const [y, m, d] = value.slice(0, 10).split('-').map(Number) as [number, number, number];
+  if (new Date(Date.UTC(y, m - 1, d)).getUTCDate() !== d) throw refuse('invalid_time');
   return new Date(time);
 }
 
@@ -384,7 +387,10 @@ export async function requestRun(
     }
     at = timeOf(input.at);
     reason = typeof input.reason === 'string' ? input.reason.trim() : '';
-    if (reason.length < 3 || reason.length > 500) throw refuse('reason_length');
+    // Counted in characters, as the run row's check counts them (`length(reason)`): a reason
+    // the database would refuse must never reach it, since its error repeats the row.
+    const characters = [...reason].length;
+    if (characters < 3 || characters > 500) throw refuse('reason_length');
     if (at.getTime() > now.getTime() - MIN_AGE_MS) throw refuse('at_in_future');
     tenant = await tenantOf(input.tenantId);
     if (!tenant) throw new RestoreError('NOT_FOUND', 'tenant_not_found');
@@ -894,7 +900,10 @@ export async function cancelRun(
     await finishCancel(before, source);
     return { state: 'cancelled' };
   }
-  if (!BEFORE_SWAP.includes(before.state)) throw refuse('not_cancellable');
+  // A run already ending `failed` (its code kept in the cursor) is not cancelled: it would get
+  // both ends' audit rows. The next `advanceRun` finishes its failure.
+  const failing = (run: RestoreRun) => typeof run.phaseCursor.failing === 'string';
+  if (!BEFORE_SWAP.includes(before.state) || failing(before)) throw refuse('not_cancellable');
   const cursor: JsonObject = {
     staffAuditId: newId(),
     cancelledBy: actor.staffId,
@@ -904,7 +913,7 @@ export async function cancelRun(
     `update platform.tenant_restore_runs
         set state = 'cancelled', error_code = 'cancelled', finished_at = $2::timestamptz,
             phase_cursor = $3::text::jsonb, lease_owner = null, lease_until = null
-      where id = $1::uuid and state = any($4::text[])
+      where id = $1::uuid and state = any($4::text[]) and not (phase_cursor ? 'failing')
       returning ${COLUMNS}`,
     [runId, now.toISOString(), JSON.stringify(cursor), [...BEFORE_SWAP]],
   );
