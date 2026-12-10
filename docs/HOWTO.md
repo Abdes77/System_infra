@@ -658,3 +658,5 @@ and so on.
 ## Check that K3's record index is ready
 
 Run `node tools/kpi/k3-ready.mjs` before and after `pnpm kpi:k3` (exit 0 ready, 1 not ready, 2 cannot check; without 0 the reading is "not measured"), never `psql` in `su -c` inside `$( )` (track TFX2).
+
+Keep a totals statement parallel safe and its per-row work small: `totals` runs with three parallel workers (`readSettings`), and a function marked parallel unsafe or restricted, or one more expression per row, shows up in K3's grouped total; `packages/records/test/totals-k3-repair.test.ts` checks the plan of both K3 statements (track TK3).

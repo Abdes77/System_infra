@@ -545,3 +545,9 @@ fails unless this table has a row for that KPI.
 | 2026-12-10 | TFX2merge | K3 | list p95 50.9 ms; total 1402.4 ms | target missed; with the read condition; 2000000 records, page 50 |
 | 2026-12-10 | TK3S01 | K3 | list p95 31.8 ms; total 1007 ms | target missed; with the read condition; 2000000 records, page 50 |
 | 2026-12-10 | T11BS05 | KF1 | max p95 23.3 ms at 5,000 tenants | target met; p95 at 5,000: first page 3.4 ms, search 23.3 ms, filtered next page 4.3 ms; at 50,000 (no target): first page 7 ms, search 128.7 ms, filtered next page 9.9 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search "Copper Garden" matched 28 at 5,000; page 50 |
+| 2026-12-10 | TK3S02 | K3 | list p95 36.4 ms; total 735.7 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | TK3S02 | K3 | list p95 39.2 ms; total 663.8 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | TK3S02 | K3 | list p95 36.8 ms; total 724.1 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | TK3S02 | K3 | list p95 37.8 ms; total 640.9 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | TK3S02 | K3 | list p95 34.4 ms; total 706.3 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | TK3S02-gate | K3 | list p95 42.5 ms; total 856.5 ms | target met; with the read condition; 2000000 records, page 50 |

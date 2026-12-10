@@ -26,6 +26,9 @@ import {
 } from './get.ts';
 import { scopeOf } from './list.ts';
 
+/** The SQL of `fieldSql` for a date read from JSON (records.md §5); group 1 is the stored text. */
+const JSON_DATE = /^(\(r\.(?:data|extra)->>'[0-9a-f-]{36}'\))::date$/;
+
 const PERIODS: readonly string[] = ['day', 'week', 'month', 'quarter', 'year'] satisfies Period[];
 
 const fail = (path: string, code: string) => new ValidationError([{ path, code }]);
@@ -70,6 +73,11 @@ function checkMeasures(access: ReadAccess, measures: unknown): Checked[] {
  */
 interface Key {
   sql: string;
+  /**
+   * When set, `sql` is a finer key and this is the group key as SQL over that finer key `k`:
+   * the rows are grouped by `sql` first and those groups again by `outer`.
+   */
+  outer?: string;
   /** The position of a choice option over `k`; `null::int` otherwise. */
   ord: string;
   /** The order of the groups over `k` and `ord`. */
@@ -84,6 +92,19 @@ function checkGroupBy(access: ReadAccess, groupBy: unknown, params: unknown[]): 
   if (period !== undefined) {
     if (typeof period !== 'string' || !PERIODS.includes(period) || !info.periods) {
       throw fail('groupBy', 'not_groupable');
+    }
+    // A date has few distinct values (one a day), and reading one from `data` as a date costs
+    // about as much per row as the rest of the grouping. So the rows are grouped by the stored
+    // value first, the text in `data` as it is when the date comes from JSON (records.md §5),
+    // and only those groups are read as dates and truncated to the period: the same groups,
+    // and the same error for a value that is no date (K3 repair, docs/ARCHITECTURE.md).
+    if (info.kind === 'date') {
+      return {
+        sql: JSON_DATE.exec(f.sql)?.[1] ?? f.sql,
+        outer: `date_trunc('${period}', ((k)::date)::timestamp)::date`,
+        ord: 'null::int',
+        order: 'k nulls last',
+      };
     }
     // Truncated in UTC for a date-time and as a plain date otherwise: never in the session zone.
     const local =
@@ -125,24 +146,40 @@ type KeyValue = string | number | boolean | null;
 
 /**
  * The one statement of a totals query. The rows are read once: `p` aggregates them by key and
- * by the currency of every money measure (a row count `n`, and per measured field its sum
- * `s<i>` and the count of rows with a value `n<i>`). `g` is the groups in order, at most one
- * more than `TOTALS_GROUPS_MAX`; money is totalled per currency from `p` and joined to `g` on
- * the key as jsonb (`null` included), which a hash join can use.
+ * by the currency of every money measure (a row count `n`, per measured field its sum `s<i>`,
+ * and for an average the count of rows with a value `n<i>`); with `key.outer` it groups the
+ * rows by the finer key and then those groups by the key. `g` is the groups in order, at most
+ * one more than `TOTALS_GROUPS_MAX`; money is totalled per currency from `p` and joined to `g`
+ * on the key as jsonb (`null` included), which a hash join can use.
+ *
+ * Every aggregate computed per row costs: a sum needs no count, since it has a value exactly
+ * when some row has one (`sum(s<i>) is not null` is `sum(n<i>) > 0`), so `n<i>` is computed
+ * only for an average (K3 repair, docs/ARCHITECTURE.md).
  */
 function totalsSql(base: string, key: Key | null, measures: Checked[]): string {
   const currencies: string[] = [];
   const partial = ['count(*) as n'];
   const sums = ['coalesce(sum(n), 0) as n'];
+  const columns = ['n'];
   for (const [i, m] of measures.entries()) {
     if (!m.f) continue;
-    partial.push(`sum(b.v${i}) as s${i}`, `count(b.v${i}) as n${i}`);
-    sums.push(`sum(s${i}) as s${i}`, `sum(n${i}) as n${i}`);
+    partial.push(`sum(b.v${i}) as s${i}`);
+    sums.push(`sum(s${i}) as s${i}`);
+    columns.push(`s${i}`);
+    if (m.fn === 'avg') {
+      partial.push(`count(b.v${i}) as n${i}`);
+      sums.push(`sum(n${i}) as n${i}`);
+      columns.push(`n${i}`);
+    }
     if (m.f.currencySql) currencies.push(`c${i}`);
   }
-  const p =
-    `select ${['k', ...currencies, ...partial].join(', ')} from (${base}) b ` +
-    `group by ${['k', ...currencies].join(', ')}`;
+  const by = ['k', ...currencies].join(', ');
+  const rows = `select ${[by, ...partial].join(', ')} from (${base}) b group by ${by}`;
+  const p = key?.outer
+    ? `select ${[by, ...columns.map((c) => `sum(${c}) as ${c}`)].join(', ')} from ` +
+      `(select ${[`${key.outer} as k`, ...currencies, ...columns].join(', ')} from (${rows}) f) q ` +
+      `group by ${by}`
+    : rows;
   const limit = TOTALS_GROUPS_MAX + 1;
   const g = key
     ? `select x.*, row_number() over (order by ${key.order}) as rn from ` +
@@ -166,12 +203,13 @@ function totalsSql(base: string, key: Key | null, measures: Checked[]): string {
     } else {
       // Per currency in code order; an average is rounded half away from zero.
       const total = m.fn === 'sum' ? `sum(s${i})` : `round(sum(s${i}) / sum(n${i}))`;
+      const some = m.fn === 'sum' ? `sum(s${i}) is not null` : `sum(n${i}) > 0`;
       out.push(`coalesce(m${i}.list, '[]'::jsonb) as a${i}`);
       joins.push(
         `left join (select kj, jsonb_agg(jsonb_build_object('currency', c, 'amount', t) ` +
           `order by c collate "C") as list from (select ${keyJson('k')} as kj, c${i} as c, ` +
           `${total} as t from p where c${i} is not null group by k, c${i} ` +
-          `having sum(n${i}) > 0) y group by kj) m${i} on m${i}.kj = ${keyJson('g.k')}`,
+          `having ${some}) y group by kj) m${i} on m${i}.kj = ${keyJson('g.k')}`,
       );
     }
   }

@@ -4,7 +4,16 @@
   "started_at": "2026-12-10T16:48:45Z",
   "runner": "016VpDmpKpAB8GT4oWJhxAEq",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TK3S02",
+    "phase": "review",
+    "attempt": 1,
+    "base": "3a71e466622957728fcbcdb45c2da92e58834164",
+    "issued": false,
+    "issued_at": "2026-12-10T18:22:33Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TK3S01": {
       "status": "done",
@@ -16,7 +25,7 @@
     },
     "TK3S02": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TK3S03": {
       "status": "todo",
