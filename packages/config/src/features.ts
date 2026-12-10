@@ -150,6 +150,21 @@ export const FEATURES = [
     description:
       "Email from the workspace's own domain: sending domains, senders, email settings, the email log and suppressions; off unless granted",
   },
+  {
+    key: 'inbox.core',
+    description:
+      'The unified inbox (conversations): its channels, conversations and messages, procedures and jobs; off unless granted',
+  },
+  {
+    key: 'inbox.email',
+    description:
+      'The email channel of the inbox: a mailbox read and answered by the workspace; off unless granted',
+  },
+  {
+    key: 'inbox.test',
+    description:
+      'The test channel of the inbox: messages staged without a provider, to try the inbox; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];
