@@ -1,0 +1,1094 @@
+{
+ "version": 1,
+ "project": "erp-final-T12C",
+ "branch": "claude/final-build-t12c",
+ "verify": "pnpm verify",
+ "verify_timeout_s": 900,
+ "models": [
+  "haiku",
+  "sonnet",
+  "opus",
+  "fable"
+ ],
+ "max_attempts": 4,
+ "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmm2BBNPfXKZfKytJ4V",
+ "requirements": {
+  "Q12.21": "packages/permissions/src/vars.ts: ROLE_VARIABLES (the five of design 2.7), expandRoleVars and parseRoleCondition as 2.7 says (replacement, false for an empty list, chunks of 200, cap ROLE_VARS_MAX_IDS = 10,000, every misuse refused); pure and browser-safe; a table test of every rule",
+  "Q12.22": "PolicyUser gains orgUnits, orgUnitsBelow, groups, colleagues, primaryOrgUnit; buildAccessPolicy expands every condition with them (absent: empty and null); a condition refused after expansion allows nothing; the frozen policy tests pass unchanged",
+  "Q12.23": "Link rules: via on role actions, branches in buildAccessPolicy and TypePolicy (2.10), compiled by the store for reference and multiReference fields with the target's read condition (one step) in every read and write; more than 20 branches refused; both storage settings",
+  "Q12.24": "Field type orgUnit (2.6): value rule as user; unknown_org_unit and archived_org_unit through checkOrgUnitValues; orgUnitDefault 'creator' with actorOrgUnitId through fillDefaultOrgUnit; index type v_id; both storage settings",
+  "Q12.25": "The request path loads attributes through one process-wide 30 s cache only when the published configuration has a role that uses a variable (a flag per configuration version), passes them to the policy and actorOrgUnitId to the store; permissionsVersion with the attributes hash; no extra statement otherwise",
+  "Q12.26": "Configuration accepts role conditions through parseRoleCondition and via (a reference or multiReference field of the type with a live target, at most 20), the field type orgUnit and orgUnitDefault; a broken rule is refused at publish; templates and upgrades carry the members unchanged",
+  "Q12.27": "setUserRoles(db, actor, userId, roleIds, { max? }) with no check above 20; members.setRoles and invitations check roles.perUser (default 200, the tenant's limits) with out_of_range; USER_ROLES_MAX kept, deprecated",
+  "Q12.28": "The builder screens are deferred to autobuild/UI_DEFERRED.md (owner, 9 December 2026); the existing role editor keeps via when it saves a role and the field editor does not offer orgUnit yet",
+  "Q12.29": "packages/permissions/test/matrix/scopes.test.ts with its own reference model, at least 400 cases on both storage settings; K2 reads it",
+  "Q12.30": "The isolation cases of design 5.2 for T12C in packages/server/test/isolation",
+  "Q12.31": "A report-only K3 reading with a 'my units and below' role over a unit field of the K3 data set, in the step report and docs/KPI_LOG.md; K3 not worse than at the start",
+  "Q12.32": "Each frozen clause of design section 6 (rows T12C), and each further pin a step finds, changed in its step with its - CONTRACT line in docs/DECISIONS.md and the step's independent review report",
+  "Q12.33": "Built-in text from the catalogs, start/end only; the client shell does not grow (K6); the accessibility scan of the deferred screens is deferred with them",
+  "Q12.34": "Documents, added lines only: docs/ARCHITECTURE.md sections 6 and 7, docs/HOWTO.md 'Add a role variable', docs/THREAT_MODEL.md (scopes and link rules), and the track's section of docs/BUILD_REPORT.md"
+ },
+ "kpis": [
+  {
+   "id": "K1",
+   "name": "Isolation leaks",
+   "target": "0 leaks; the T12C cases of design 5.2; every tenant table and procedure still covered",
+   "how": "pnpm kpi:k1 --gate (suite kpi:k1), coverage counts read from autobuild/kpi.json K1.detail",
+   "step": "T12CS14"
+  },
+  {
+   "id": "K2",
+   "name": "Permission matrix",
+   "target": "100 % of the frozen cases plus scopes.test.ts (at least 400 new cases)",
+   "how": "pnpm kpi:k2 --gate (suite kpi:k2)",
+   "step": "T12CS14"
+  },
+  {
+   "id": "K3",
+   "name": "List page at volume",
+   "target": "not worse than at the plan commit; the scoped reading reported (report only)",
+   "how": "pnpm kpi:k3 and node tools/kpi/k3-compare.mjs --base <plan commit>; pnpm kpi:k3 --scoped (T12CS11)",
+   "step": "T12CS14"
+  },
+  {
+   "id": "K4",
+   "name": "Requests failed during an upgrade",
+   "target": "0 of at least 5,000",
+   "how": "pnpm kpi:k4 --gate (suite kpi:k4)",
+   "step": "T12CS14"
+  },
+  {
+   "id": "K6",
+   "name": "Client shell size and navigation",
+   "target": "not worse: shell at most 1 kB over the plan commit, navigation p95 <= 150 ms",
+   "how": "pnpm kpi:k6, compared with autobuild/kpi.json of the plan commit",
+   "step": "T12CS14"
+  },
+  {
+   "id": "KA",
+   "name": "Browser suite",
+   "target": "100 % pass, floor raised",
+   "how": "pnpm test:e2e through pnpm accept:run --only test:e2e, then node tools/accept/run.mjs --floor --raise",
+   "step": "T12CS14"
+  },
+  {
+   "id": "KB",
+   "name": "Accessibility",
+   "target": "0 serious findings; every scan passes",
+   "how": "pnpm test:a11y through pnpm accept:run --only test:a11y",
+   "step": "T12CS14"
+  },
+  {
+   "id": "KR1",
+   "name": "Statements per ordinary request",
+   "target": "unchanged for a tenant without variable rules",
+   "how": "pnpm test packages/server/test/request-path/access-attributes.test.ts (suite access-scopes)",
+   "step": "T12CS14"
+  }
+ ],
+ "milestones": [
+  {
+   "id": "M1",
+   "title": "Scopes, link rules, the orgUnit field and roles without a cap: permissions, store, configuration, request path, proof"
+  },
+  {
+   "id": "M2",
+   "title": "Acceptance and documents"
+  }
+ ],
+ "steps": [
+  {
+   "id": "T12CS01",
+   "title": "Role variables: vars.ts and its table test",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Every scope rests on this pure walk (placement rules, the null rule per operator, chunking, the cap), where a slip turns a refusal into access, so opus at high; design 5.4 asks an independent reviewer of exactly this, hence a Fable review (run on opus while the Fable pass waits for the owner).",
+   "depends_on": [],
+   "covers": [
+    "Q12.21"
+   ],
+   "checks": [
+    {
+     "cmd": "pnpm test packages/permissions/test/vars.test.ts",
+     "timeout_s": 300
+    },
+    "for n in 'export const ROLE_VARIABLES' 'export const ROLE_VARS_MAX_IDS' 'export class RoleVarsError' 'export function expandRoleVars' 'export function parseRoleCondition' 'export function usesRoleVars'; do grep -q \"$n\" packages/permissions/src/vars.ts || { echo \"vars.ts lacks $n\"; exit 1; }; done; grep -q 'vars.ts' packages/permissions/src/index.ts",
+    "! grep -nE \"from '(@erp/db|node:)\" packages/permissions/src/vars.ts",
+    "for w in 10001 201 not primaryOrgUnit colleagues; do grep -q \"$w\" packages/permissions/test/vars.test.ts || grep -q \"${w:0:2}_${w:2}\" packages/permissions/test/vars.test.ts || { echo \"vars.test.ts lacks $w\"; exit 1; }; done",
+    "grep -q '^- T12CS01:' docs/DECISIONS.md"
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   },
+   "protect": [
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts",
+    ".github",
+    "packages/db/online",
+    "packages/db/migrations",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/README.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/UI_DEFERRED.md",
+    "tools/contract-baseline.json"
+   ]
+  },
+  {
+   "id": "T12CS02",
+   "title": "The policy takes attributes (buildAccessPolicy, service rewrite)",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Changes how every policy is computed and the service rewrite whose guarantee a run as a role relies on, with three frozen clauses, so opus at high; a Fable review because it is a permission change (REQUIREMENTS section 12) and is the independent review of the frozen change.",
+   "depends_on": [
+    "T12CS01"
+   ],
+   "covers": [
+    "Q12.22",
+    "Q12.32"
+   ],
+   "checks": [
+    {
+     "cmd": "pnpm test packages/permissions",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pnpm test:contract packages/permissions/test/contract",
+     "timeout_s": 600
+    },
+    "test -f packages/permissions/test/policy-vars.test.ts && grep -q 'orgUnitsBelow' packages/permissions/src/contract.ts && grep -q 'expandRoleVars' packages/permissions/src/policy.ts",
+    "h=$(sha256sum docs/contracts/permissions.md | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `docs/contracts/permissions.md`' | grep -qF 'review: autobuild/reports/T12CS02.review.md'"
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   },
+   "protect": [
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts/configuration.md",
+    "docs/contracts/records.md",
+    "docs/contracts/tenancy.md",
+    ".github",
+    "packages/db/online",
+    "packages/db/migrations",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/README.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/UI_DEFERRED.md",
+    "tools/contract-baseline.json",
+    "packages/permissions/test/vars.test.ts"
+   ]
+  },
+  {
+   "id": "T12CS03",
+   "title": "Field type orgUnit: contract, values, unit checks, default, index type",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "A new field type touches two frozen contracts and every list keyed by field type, and adds a tenant-bound check in the write path whose order of refusals is pinned, so opus at high; a Fable review because a unit value is a tenant boundary (design 5.2) and it reviews the frozen changes.",
+   "depends_on": [
+    "T12CS02"
+   ],
+   "covers": [
+    "Q12.24",
+    "Q12.32",
+    "Q12.33"
+   ],
+   "checks": [
+    {
+     "cmd": "pnpm test packages/records packages/print tools/seed packages/blocks/test/fields packages/server/test/csv packages/builder",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pnpm test packages/records/test/org-unit-field",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "pnpm test:contract packages/records/test/contract",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "pnpm test:contract:indexed packages/records/test/contract packages/permissions/test/contract",
+     "timeout_s": 900
+    },
+    "grep -q \"export async function checkOrgUnitValues\" packages/records/src/store/org-units.ts && grep -q \"export async function fillDefaultOrgUnit\" packages/records/src/store/org-units.ts && grep -q \"orgUnit: info('uuid', 'id'\" packages/records/src/contract.ts && grep -q \"orgUnit: 'v_id'\" packages/records/src/store/index-entries.ts",
+    "h=$(sha256sum docs/contracts/records.md | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `docs/contracts/records.md`' | grep -qF 'review: autobuild/reports/T12CS03.review.md'",
+    "h=$(sha256sum packages/records/test/contract/field-types.test.ts | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `packages/records/test/contract/field-types.test.ts`' | grep -qF 'review: autobuild/reports/T12CS03.review.md'"
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   },
+   "protect": [
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract/expr-browser.test.ts",
+    "packages/records/test/contract/expr-cases.json",
+    "packages/records/test/contract/expr-sql.test.ts",
+    "packages/records/test/contract/storage-layout.test.ts",
+    "packages/records/test/contract/store-cases.json",
+    "packages/records/test/contract/store-read.test.ts",
+    "packages/records/test/contract/store-totals.test.ts",
+    "packages/records/test/contract/store-write.test.ts",
+    "packages/records/test/contract/support.ts",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts/configuration.md",
+    "docs/contracts/permissions.md",
+    "docs/contracts/tenancy.md",
+    ".github",
+    "packages/db/online",
+    "packages/db/migrations",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/README.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/UI_DEFERRED.md",
+    "tools/contract-baseline.json",
+    "packages/permissions/test/vars.test.ts",
+    "packages/config/src",
+    "templates"
+   ]
+  },
+  {
+   "id": "T12CS04",
+   "title": "Link rules in the policy and in every function that combines policies",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "The union with branches and the fail-closed treatment of link rules in intersect, cover, service and the publish check are judgment work in shared permission code with four frozen clauses, so opus at high; a Fable review because a wrong comparison lets one link rule stand in for another (REQUIREMENTS section 12).",
+   "depends_on": [
+    "T12CS02"
+   ],
+   "covers": [
+    "Q12.23",
+    "Q12.32"
+   ],
+   "checks": [
+    {
+     "cmd": "pnpm test packages/permissions packages/server/test/workflows/publish-check.test.ts",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pnpm test:contract packages/permissions/test/contract packages/records/test/contract",
+     "timeout_s": 600
+    },
+    "test -f packages/permissions/test/policy-via.test.ts && grep -q 'via?:' packages/records/src/contract.ts",
+    "h=$(sha256sum docs/contracts/records.md | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `docs/contracts/records.md`' | grep -qF 'review: autobuild/reports/T12CS04.review.md'",
+    "h=$(sha256sum docs/contracts/permissions.md | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `docs/contracts/permissions.md`' | grep -qF 'review: autobuild/reports/T12CS04.review.md'"
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   },
+   "protect": [
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts/configuration.md",
+    "docs/contracts/tenancy.md",
+    ".github",
+    "packages/db/online",
+    "packages/db/migrations",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/README.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/UI_DEFERRED.md",
+    "tools/contract-baseline.json",
+    "packages/permissions/test/vars.test.ts",
+    "packages/records/src/store",
+    "packages/config/src"
+   ]
+  },
+  {
+   "id": "T12CS05",
+   "title": "Link rules in the store: reads and writes on both storage settings",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "SQL subqueries over the target's read rule in every read and write, the new-row check that must see new link rows, and a tenant-bound subquery: opus at high; a Fable review because a mistake here leaks records within or across tenants.",
+   "depends_on": [
+    "T12CS03",
+    "T12CS04"
+   ],
+   "covers": [
+    "Q12.23",
+    "Q12.32"
+   ],
+   "checks": [
+    {
+     "cmd": "pnpm test packages/records",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pnpm test packages/records/test/via",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "pnpm test:contract:indexed packages/records/test/contract packages/permissions/test/contract",
+     "timeout_s": 900
+    },
+    "test -d packages/records/test/via && grep -rq 'multiReference' packages/records/test/via && grep -rq 'getMany' packages/records/test/via",
+    "h=$(sha256sum docs/contracts/permissions.md | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `docs/contracts/permissions.md`' | grep -qF 'review: autobuild/reports/T12CS05.review.md'"
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   },
+   "protect": [
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts/configuration.md",
+    "docs/contracts/records.md",
+    "docs/contracts/tenancy.md",
+    ".github",
+    "packages/db/online",
+    "packages/db/migrations",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/README.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/UI_DEFERRED.md",
+    "tools/contract-baseline.json",
+    "packages/permissions/test/vars.test.ts",
+    "packages/records/test/org-unit-field",
+    "packages/permissions/src"
+   ]
+  },
+  {
+   "id": "T12CS06",
+   "title": "Configuration accepts variables, via and orgUnit; the browser sees opaque",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "medium",
+   "why": "Schema members and checks that mirror decisions already made (T12CS01, T12CS03, T12CS04), plus the opaque rule and the template round trip, so opus at medium as the spec sets it; a Fable review because a publish check that accepts what the policy reads differently is a permission hole.",
+   "depends_on": [
+    "T12CS04",
+    "T12CS03"
+   ],
+   "covers": [
+    "Q12.26",
+    "Q12.28",
+    "Q12.32"
+   ],
+   "checks": [
+    {
+     "cmd": "pnpm test packages/config packages/builder",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pnpm test:contract packages/config/test/contract",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "pnpm kpi:k7 --gate",
+     "timeout_s": 600
+    },
+    "test -f packages/config/test/access-rules.test.ts && grep -q 'parseRoleCondition' packages/config/src/format/document.ts && grep -q 'orgUnitDefault' packages/config/src/format/schema.ts && grep -q 'via' packages/builder/src/roles-editor/model.ts",
+    "h=$(sha256sum docs/contracts/configuration.md | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `docs/contracts/configuration.md`' | grep -qF 'review: autobuild/reports/T12CS06.review.md'"
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   },
+   "protect": [
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts/permissions.md",
+    "docs/contracts/records.md",
+    "docs/contracts/tenancy.md",
+    ".github",
+    "packages/db/online",
+    "packages/db/migrations",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/README.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/UI_DEFERRED.md",
+    "tools/contract-baseline.json",
+    "packages/permissions/test/vars.test.ts",
+    "packages/config/fixtures",
+    "templates",
+    "packages/permissions/src",
+    "packages/records/src"
+   ]
+  },
+  {
+   "id": "T12CS07",
+   "title": "The request path: attribute cache, flag per version, actorOrgUnitId, permissionsVersion",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "The loader's caches, the per-version flag, jobs and previews all meet here and the statement count must not move, so opus at high; a Fable review because the attribute cache is a tenant boundary and the source of every variable (design 5.4).",
+   "depends_on": [
+    "T12CS05",
+    "T12CS06"
+   ],
+   "covers": [
+    "Q12.25"
+   ],
+   "checks": [
+    {
+     "cmd": "pnpm test packages/server/test/request-path/access-attributes.test.ts",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "pnpm test packages/config/test/server packages/server/test/permissions packages/server/test/procedures/records.test.ts",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pnpm kpi:k1 --gate",
+     "timeout_s": 1500
+    },
+    "grep -q 'createAttributeCache' packages/config/src/server/loader.ts && grep -q 'actorOrgUnitId' packages/server/src/context.ts && grep -q 'attributesHash' packages/server/src/procedures/me.ts"
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   },
+   "protect": [
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts",
+    ".github",
+    "packages/db/online",
+    "packages/db/migrations",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/README.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/UI_DEFERRED.md",
+    "tools/contract-baseline.json",
+    "packages/permissions/test/vars.test.ts",
+    "packages/permissions/src",
+    "packages/records/src",
+    "packages/records/test/via",
+    "packages/records/test/org-unit-field"
+   ]
+  },
+  {
+   "id": "T12CS08",
+   "title": "Roles without a cap: setUserRoles max, roles.perUser in members and invitations",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "high",
+   "why": "A small, fully specified change (one option, one limit, one frozen case) with tests that pin it, so sonnet at high; a Fable review because it changes who can hold which rights and a frozen test (REQUIREMENTS section 12).",
+   "depends_on": [
+    "T12CS02"
+   ],
+   "covers": [
+    "Q12.27",
+    "Q12.32"
+   ],
+   "checks": [
+    {
+     "cmd": "pnpm test packages/permissions",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pnpm test:contract packages/permissions/test/contract",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "pnpm test packages/server/test/procedures/members-roles-limit.test.ts packages/server/test/procedures/members.test.ts packages/server/test/procedures/many-invitations.test.ts",
+     "timeout_s": 900
+    },
+    "grep -q \"ROLES_PER_USER_DEFAULT = 200\" packages/permissions/src/contract.ts && grep -q '@deprecated' packages/permissions/src/contract.ts && ! grep -q 'USER_ROLES_MAX' packages/server/src/procedures/members.ts",
+    "h=$(sha256sum docs/contracts/permissions.md | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `docs/contracts/permissions.md`' | grep -qF 'review: autobuild/reports/T12CS08.review.md'",
+    "h=$(sha256sum packages/permissions/test/contract/role-cache.test.ts | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `packages/permissions/test/contract/role-cache.test.ts`' | grep -qF 'review: autobuild/reports/T12CS08.review.md'"
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   },
+   "protect": [
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract/enforce-read.test.ts",
+    "packages/permissions/test/contract/enforce-write.test.ts",
+    "packages/permissions/test/contract/matrix-oracle.ts",
+    "packages/permissions/test/contract/matrix.test.ts",
+    "packages/permissions/test/contract/policy.test.ts",
+    "packages/permissions/test/contract/support.ts",
+    "packages/permissions/test/contract/system-importers.allow.json",
+    "packages/permissions/test/contract/system-importers.test.ts",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts/configuration.md",
+    "docs/contracts/records.md",
+    "docs/contracts/tenancy.md",
+    ".github",
+    "packages/db/online",
+    "packages/db/migrations",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/README.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/UI_DEFERRED.md",
+    "tools/contract-baseline.json",
+    "packages/permissions/test/vars.test.ts",
+    "apps"
+   ]
+  },
+  {
+   "id": "T12CS09",
+   "title": "The scope matrix: scopes.test.ts with its own reference model",
+   "milestone": "M1",
+   "kind": "test",
+   "model": "opus",
+   "effort": "high",
+   "why": "An independent reference model of units, colleagues and link rules decides what K2 proves, which is judgment, so opus at high; a Fable review because a matrix that agrees with the code by construction would hide every permission bug of the track.",
+   "depends_on": [
+    "T12CS05"
+   ],
+   "covers": [
+    "Q12.29"
+   ],
+   "checks": [
+    {
+     "cmd": "pnpm test packages/permissions/test/matrix/scopes.test.ts",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "mkdir -p .tmp && pnpm test packages/permissions/test/matrix/scopes.test.ts --reporter=json --outputFile=.tmp/t12c-scopes.json; node -e \"const r=require('./.tmp/t12c-scopes.json');console.log('passed',r.numPassedTests,'failed',r.numFailedTests);if(r.numFailedTests!==0||r.numPassedTests<400)process.exit(1)\"",
+     "timeout_s": 900
+    },
+    "! grep -E \"^import [^t]\" packages/permissions/test/matrix/scopes-oracle.ts | grep -E \"@erp/(records|permissions)|/src/\"",
+    {
+     "cmd": "pnpm kpi:k2 --gate",
+     "timeout_s": 1500
+    }
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   },
+   "protect": [
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts",
+    ".github",
+    "packages/db/online",
+    "packages/db/migrations",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/README.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/UI_DEFERRED.md",
+    "tools/contract-baseline.json",
+    "packages/permissions/test/vars.test.ts",
+    "packages/records/test/via",
+    "packages/records/test/org-unit-field",
+    "packages/permissions/test/matrix/part-03.test.ts",
+    "packages/permissions/test/matrix/part-03-oracle.ts",
+    "tools/kpi"
+   ]
+  },
+  {
+   "id": "T12CS10",
+   "title": "Isolation cases of design 5.2 for T12C",
+   "milestone": "M1",
+   "kind": "test",
+   "model": "sonnet",
+   "effort": "high",
+   "why": "Five attack cases with controls copied from the T12B isolation file's pattern, proven by K1 itself, so sonnet at high; an opus review checks each case really attacks and has its control.",
+   "depends_on": [
+    "T12CS07"
+   ],
+   "covers": [
+    "Q12.30"
+   ],
+   "checks": [
+    {
+     "cmd": "pnpm test:contract packages/server/test/isolation/access-scopes.test.ts packages/server/test/isolation/org-units.test.ts",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pnpm kpi:k1 --gate",
+     "timeout_s": 1500
+    },
+    "node -e \"const d=require('./autobuild/kpi.json').K1.detail;const t=/tenant tables covered (\\d+) of (\\d+)/.exec(d),p=/tenant procedures covered (\\d+) of (\\d+)/.exec(d);console.log(d);if(!t||!p||t[1]!==t[2]||p[1]!==p[2])process.exit(1)\""
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts",
+    ".github",
+    "packages/db/online",
+    "packages/db/migrations",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/README.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/UI_DEFERRED.md",
+    "tools/contract-baseline.json",
+    "packages/permissions/test/vars.test.ts",
+    "tools/kpi"
+   ]
+  },
+  {
+   "id": "T12CS11",
+   "title": "Large types: the report-only scoped K3 reading",
+   "milestone": "M1",
+   "kind": "test",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "A variant of an existing harness with its stand-in field spelled out in the brief and K3 itself untouched, so sonnet at medium; an opus review checks the reading is honest and K3's own measurement unchanged.",
+   "depends_on": [
+    "T12CS07"
+   ],
+   "covers": [
+    "Q12.31"
+   ],
+   "checks": [
+    {
+     "cmd": "pnpm test tools/perf/test tools/kpi/test/k3.test.ts",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "pnpm kpi:k3",
+     "timeout_s": 3600
+    },
+    {
+     "cmd": "pnpm kpi:k3 --scoped",
+     "timeout_s": 3600
+    },
+    "grep -q '| K3 scoped |' docs/KPI_LOG.md && grep -q '^K3 scoped:' autobuild/reports/T12CS11.md && grep -q '^K3:' autobuild/reports/T12CS11.md",
+    "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T12C\" | head -1); git diff --quiet ${base:-HEAD} -- tools/perf/k3-run.ts tools/perf/seed.ts"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts",
+    ".github",
+    "packages/db/online",
+    "packages/db/migrations",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/README.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/UI_DEFERRED.md",
+    "tools/contract-baseline.json",
+    "packages/permissions/test/vars.test.ts",
+    "packages",
+    "tools/perf/k3-run.ts",
+    "tools/perf/seed.ts"
+   ]
+  },
+  {
+   "id": "T12CS12",
+   "title": "Harden: design 5.2 and 5.4 proven, open review findings closed, threat model",
+   "milestone": "M1",
+   "kind": "harden",
+   "model": "opus",
+   "effort": "high",
+   "why": "The security pass needs judgment over the whole track and repairs in shared permission code, so opus at high; a Fable review reading the whole track as one diff is the independent review design 5.4 asks for.",
+   "depends_on": [
+    "T12CS01",
+    "T12CS02",
+    "T12CS03",
+    "T12CS04",
+    "T12CS05",
+    "T12CS06",
+    "T12CS07",
+    "T12CS08",
+    "T12CS09",
+    "T12CS10",
+    "T12CS11"
+   ],
+   "covers": [
+    "Q12.21",
+    "Q12.22",
+    "Q12.23",
+    "Q12.24",
+    "Q12.25",
+    "Q12.26",
+    "Q12.27",
+    "Q12.29",
+    "Q12.30"
+   ],
+   "checks": [
+    {
+     "cmd": "pnpm test packages/permissions packages/records/test/via packages/records/test/org-unit-field packages/config packages/server/test/request-path packages/server/test/permissions packages/server/test/workflows",
+     "timeout_s": 1500
+    },
+    "test -f packages/permissions/test/harden-scopes.test.ts",
+    {
+     "cmd": "pnpm kpi:k1 --gate",
+     "timeout_s": 1500
+    },
+    {
+     "cmd": "pnpm kpi:k2 --gate",
+     "timeout_s": 1500
+    },
+    "node tools/checks/frozen.mjs --reviewed",
+    "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T12C\" | head -1); git diff --numstat ${base:-HEAD} -- docs/THREAT_MODEL.md | awk '$2 != 0 { bad = 1 } END { exit bad }' && git diff --numstat ${base:-HEAD} -- docs/THREAT_MODEL.md | grep -q ."
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   },
+   "protect": [
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts",
+    ".github",
+    "packages/db/online",
+    "packages/db/migrations",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/README.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/UI_DEFERRED.md",
+    "tools/contract-baseline.json",
+    "packages/permissions/test/vars.test.ts",
+    "packages/permissions/test/matrix",
+    "tools/kpi"
+   ]
+  },
+  {
+   "id": "T12CS13",
+   "title": "Integrate: from a published configuration to a scoped list through the API",
+   "milestone": "M1",
+   "kind": "integrate",
+   "model": "opus",
+   "effort": "medium",
+   "why": "One end-to-end API test over decisions already made and tested, the seams it finds, and the brief check for the last two steps, so opus at medium as the spec sets it; an opus review that did not see the work reads the repairs.",
+   "depends_on": [
+    "T12CS12"
+   ],
+   "covers": [
+    "Q12.21",
+    "Q12.22",
+    "Q12.23",
+    "Q12.24",
+    "Q12.25",
+    "Q12.26",
+    "Q12.27",
+    "Q12.28",
+    "Q12.29",
+    "Q12.30"
+   ],
+   "checks": [
+    {
+     "cmd": "pnpm test packages/server/test/procedures/access-scopes.test.ts",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "pnpm test packages/server/test/procedures packages/server/test/permissions packages/builder",
+     "timeout_s": 1500
+    },
+    {
+     "cmd": "pnpm test:e2e",
+     "timeout_s": 2700
+    },
+    "grep -q '^Plan changes needed:' autobuild/reports/T12CS13.md",
+    "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T12C\" | head -1); git diff --numstat ${base:-HEAD} -- docs/ARCHITECTURE.md | awk '$2 != 0 { bad = 1 } END { exit bad }'"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts",
+    ".github",
+    "packages/db/online",
+    "packages/db/migrations",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/README.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/UI_DEFERRED.md",
+    "tools/contract-baseline.json",
+    "packages/permissions/test/vars.test.ts",
+    "e2e",
+    "playwright.config.ts",
+    "apps",
+    "tools/kpi"
+   ]
+  },
+  {
+   "id": "T12CS14",
+   "title": "Acceptance: run and record",
+   "milestone": "M2",
+   "kind": "accept",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "Runs a fixed list of commands, adds one suite entry and raises the floors; code, tests and tools are protected so it can repair or weaken nothing, and the gate re-reads every recorded result, so sonnet at medium without a review; verify runs inside the acceptance command.",
+   "depends_on": [
+    "T12CS13"
+   ],
+   "covers": [
+    "Q12.21",
+    "Q12.22",
+    "Q12.23",
+    "Q12.24",
+    "Q12.25",
+    "Q12.26",
+    "Q12.27",
+    "Q12.29",
+    "Q12.30",
+    "Q12.31",
+    "Q12.32",
+    "Q12.33"
+   ],
+   "checks": [
+    "node -e \"const s=require('./tools/accept/suites.json').suites;const e=s.find((x)=>x.id==='access-scopes');if(!e||e.command!=='pnpm test packages/permissions/test/vars.test.ts packages/records/test/org-unit-field packages/records/test/via packages/server/test/request-path/access-attributes.test.ts'||e.step!=='T12CS07'||!(e.timeout>=60)||e.extras||e.kpi){console.error('suite entry wrong');process.exit(1)}\"",
+    {
+     "cmd": "pnpm accept:run --only access-scopes,frozen:reviewed,e2e-gate:reviewed --strict",
+     "timeout_s": 900
+    },
+    "node -e \"const r=require('./docs/acceptance/suites.json');for(const id of ['verify','test:e2e','test:a11y','frozen:reviewed','e2e-gate:reviewed','kpi:k1','kpi:k2','kpi:k4','access-scopes']){const e=r.find((x)=>x.id===id);if(!e||e.result!=='pass'){console.error('not pass: '+id+' '+JSON.stringify(e));process.exit(1)}}\"",
+    "pnpm test tools/accept/test",
+    "node tools/accept/run.mjs --floor",
+    "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K4 --has K3 --has K6",
+    "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T12C\" | head -1); mkdir -p .tmp && git show ${base:-HEAD}:autobuild/kpi.json > .tmp/t12c-kpi-base.json && node -e \"const b=require('./.tmp/t12c-kpi-base.json').K6.value,n=require('./autobuild/kpi.json').K6.value;console.log('K6 at the start',JSON.stringify(b),'now',JSON.stringify(n));if(!(n.shellKb<=b.shellKb+1&&n.navP95Ms<=150))process.exit(1)\"",
+    "node -e \"const c=require('./docs/acceptance/k3-vs-base.json');console.log(c.verdict,c.ratio);if(c.verdict!=='not worse')process.exit(1)\"",
+    "for l in 'K1:' 'K2:' 'K3:' 'K4:' 'K6:' 'KA:' 'KB:' 'KR1:' 'Steps:' 'Frozen:'; do grep -q \"^$l\" autobuild/reports/T12CS14.md || { echo \"report lacks $l\"; exit 1; }; done",
+    "grep -q '^- T12CS14:' docs/DECISIONS.md",
+    "! pgrep -fa 'tools/dev/stack.mjs|apps/worker/src/main.ts|apps/admin/server/worker.ts|tools/rehearse' | grep -v pgrep | grep -q ."
+   ],
+   "review": null,
+   "skip_verify": true,
+   "protect": [
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts",
+    ".github",
+    "packages/db/online",
+    "packages/db/migrations",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/README.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/UI_DEFERRED.md",
+    "tools/contract-baseline.json",
+    "apps",
+    "packages",
+    "e2e",
+    "templates",
+    "playwright.config.ts",
+    "tools/kpi",
+    "tools/checks",
+    "tools/perf",
+    "tools/rehearse",
+    "tools/e2e",
+    "tools/db",
+    "tools/seed",
+    "tools/accept/run.mjs",
+    "tools/accept/test",
+    "docs/ARCHITECTURE.md",
+    "docs/BUILD_REPORT.md",
+    "docs/HOWTO.md",
+    "docs/THREAT_MODEL.md",
+    "docs/RUNBOOK.md",
+    "docs/HUMAN_TODO.md"
+   ]
+  },
+  {
+   "id": "T12CS15",
+   "title": "Documents: what track T12C built",
+   "milestone": "M2",
+   "kind": "accept",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "Added lines in shared documents, each place and fact named in the brief and the code protected; the checks prove nothing was removed and every name is there, and a sonnet review (as the spec sets it) reads the text against the code. Kind accept, not docs, because the last step must be accept for the plan check (as in T12B and T03).",
+   "depends_on": [
+    "T12CS14"
+   ],
+   "covers": [
+    "Q12.28",
+    "Q12.34"
+   ],
+   "checks": [
+    "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T12C\" | head -1); git diff --numstat ${base:-HEAD} -- docs THIRD_PARTY.md ':!docs/acceptance' ':!docs/KPI_LOG.md' ':!docs/contracts' | awk '$2 != 0 { bad = 1 } END { exit bad }'",
+    "for w in orgUnit orgUnitDefault checkOrgUnitValues fillDefaultOrgUnit actorOrgUnitId expandRoleVars parseRoleCondition ROLE_VARIABLES via attributesHash roles.perUser; do grep -q -e \"$w\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE.md lacks $w\"; exit 1; }; done",
+    "grep -q '^## Add a role variable' docs/HOWTO.md && sed -n '/^## Add a role variable/,/^## /p' docs/HOWTO.md | grep -q 'ROLE_VARIABLES'",
+    "grep -q '^## Final build, track T12C' docs/BUILD_REPORT.md && for n in $(seq 21 34); do sed -n '/^## Final build, track T12C/,$p' docs/BUILD_REPORT.md | grep -q \"^| Q12\\.$n |\" || { echo \"no row Q12.$n\"; exit 1; }; done && sed -n '/^## Final build, track T12C/,$p' docs/BUILD_REPORT.md | grep -q 'autobuild/UI_DEFERRED.md'",
+    "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T12C\" | head -1); node -e \"const {execSync}=require('child_process');const s=require('./package.json').scripts;const d=execSync('git diff '+(process.argv[1]||'HEAD')+' -U0 -- docs',{encoding:'utf8'});const bad=new Set();for(const l of d.split('\\n')){if(!l.startsWith('+')||l.startsWith('+++'))continue;for(const m of l.matchAll(/\\x60pnpm ([a-z][a-z0-9:-]*)/g)){if(!(m[1] in s)&&!['install','exec','dlx','run','test'].includes(m[1]))bad.add(m[1])}}if(bad.size){console.error('no such script: '+[...bad].join(', '));process.exit(1)}\" ${base:-HEAD}",
+    "node tools/checks/report.mjs"
+   ],
+   "review": {
+    "model": "sonnet",
+    "effort": "medium"
+   },
+   "protect": [
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts",
+    ".github",
+    "packages/db/online",
+    "packages/db/migrations",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/README.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/UI_DEFERRED.md",
+    "tools/contract-baseline.json",
+    "packages",
+    "apps",
+    "tools",
+    "e2e",
+    "templates",
+    "package.json",
+    "pnpm-lock.yaml",
+    "docs/acceptance",
+    "docs/KPI_LOG.md",
+    "autobuild/kpi.json"
+   ]
+  }
+ ]
+}
