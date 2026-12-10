@@ -88,4 +88,15 @@ describe('pruneFakeInbox', () => {
     expect((await readdir(dir)).sort()).toEqual(['notes.txt', 'other']);
     expect(existsSync(join(dir, 'missing'))).toBe(false);
   });
+
+  it("removes a message's temporary left by a stopped send, once it is old", async () => {
+    const dir = await inbox();
+    await writeFile(join(dir, '.1-old.json.tmp'), '{"to"', 'utf8');
+    await age(dir, 6);
+    await writeFile(join(dir, '.2-new.json.tmp'), '{"to"', 'utf8');
+
+    pruneFakeInbox(5, dir);
+
+    expect(await readdir(dir)).toEqual(['.2-new.json.tmp']);
+  });
 });

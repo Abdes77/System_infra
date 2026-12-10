@@ -29,8 +29,8 @@ function removeOld(dir, cutoff, keep = () => false) {
 }
 
 /**
- * Removes fake-inbox messages of earlier runs: each sign-in reads the whole directory, so it must
- * not grow. The idempotency markers the fake email provider keeps in `.keys` go with them: every
+ * Removes fake-inbox messages of earlier runs: `readFakeInbox` and the browser helpers read the
+ * whole directory, so it must not grow (`signInAs` opens only what was written since its send). The idempotency markers the fake email provider keeps in `.keys` go with them: every
  * send writes one, and each test process walks them all at its first send.
  */
 export function pruneFakeInbox(
@@ -38,7 +38,8 @@ export function pruneFakeInbox(
   dir = join(root, process.env.FAKE_INBOX_DIR || '.tmp/inbox'),
 ) {
   const cutoff = Date.now() - olderThanMinutes * 60_000;
-  removeOld(dir, cutoff, (name) => !name.endsWith('.json'));
+  // A message's temporary (`.<name>.json.tmp`) is left only by a process that stopped mid-send.
+  removeOld(dir, cutoff, (name) => !name.endsWith('.json') && !name.endsWith('.json.tmp'));
   removeOld(join(dir, '.keys'), cutoff);
 }
 

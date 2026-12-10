@@ -12,10 +12,10 @@
     "detail": "8217 of 8217 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, matrix folder 602)"
   },
   "K3": {
-    "value": 37.1,
+    "value": 50.9,
     "target": "list p95 <= 300 ms, grouped total <= 1000 ms",
-    "pass": true,
-    "detail": "list p95 37.1 ms, grouped total 951.6 ms (2000000 records, page 50; with the read condition; page 1 p95 35.7 ms; page 21 p95 37.1 ms; count and money sum by status 951.6 ms; count by month 725.4 ms)"
+    "pass": false,
+    "detail": "list p95 50.9 ms, grouped total 1402.4 ms (2000000 records, page 50; with the read condition; page 1 p95 50.9 ms; page 21 p95 48 ms; count and money sum by status 1402.4 ms; count by month 1383.4 ms)"
   },
   "K4": {
     "value": 0,
