@@ -240,5 +240,24 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       },
     };
   },
+  comments: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      type_id: newId(),
+      record_id: newId(),
+      author_id: newId(),
+      body: 'x',
+    },
+  }),
+  activity: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      type_id: newId(),
+      record_id: newId(),
+      kind: 'test.entry',
+    },
+  }),
   device_settings: (tenantId) => ({ row: { tenant_id: tenantId, mode: 'memory' } }),
 };

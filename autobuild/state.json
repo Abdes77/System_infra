@@ -3,9 +3,59 @@
   "status": "running",
   "started_at": "2026-12-10T07:01:24Z",
   "runner": "016VpDmkkZavTJDPtKhn171v",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "T07CS01",
+    "phase": "review",
+    "attempt": 1,
+    "base": "3178bce4a00b888008cb087da01dcffe571c5f78",
+    "issued": false,
+    "issued_at": "2026-12-10T07:01:33Z",
+    "idle": 0,
+    "review_try": 1
+  },
+  "steps": {
+    "T07CS01": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "T07CS02a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T07CS02b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T07CS03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T07CS03a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T07CS04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T07CS05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T07CS06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T07CS07": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T07CS08": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "T07CS01",
     "T07CS02a",
