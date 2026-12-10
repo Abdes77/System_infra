@@ -272,3 +272,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-10 | T02BS18b | KS2 | split of 2000000 records in 5.1 min; longest lock 320 ms | target met; 1001 tenants moved |
 | 2026-12-10 | T02BS18b | K3 | list p95 41.8 ms; total 617.9 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-10 | T02BS18b | K3 | list p95 41.4 ms; total 579.5 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | T02BS18b | K3 | list p95 42.6 ms; total 644.3 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
