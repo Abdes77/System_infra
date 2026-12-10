@@ -3,7 +3,7 @@
 // ids, as two tenants on one template have) and each has a record type, a field, a page, a role,
 // records, an invitation, a subscription, a signup, a logo, an uploaded attachment, a staff access
 // row, an `http` connection with a secret, an org unit, a group, a sending domain, a noted email
-// send, a notification and a push subscription of its own. Push is configured for the suite: a
+// send, a notification, a push subscription and a comment of its own. Push is configured for the suite: a
 // VAPID pair of `pnpm push:keys`, the fake push service in a temp folder, and every push host
 // resolving to a public address. Every name, value and address of B carries B's subdomain, so any
 // answer that holds B's data shows it. Each tenant's owner also has three attachments no record
@@ -625,6 +625,18 @@ async function buildTenant(
   const pushEndpoint = `https://fcm.googleapis.com/fcm/send/${sentinel}-${newId()}`;
   const subscribed = await subscribePush(db, actor, user(ownerEmail), pushEndpoint, 'k1-world');
 
+  // A comment of the owner on the tenant's record (T07CS03), posted as the product posts one; its
+  // body carries the sentinel and a mention of the member, so an answer that holds it shows it.
+  const commented = await as.call('comments.create', {
+    typeId: shared.sharedTypeId,
+    recordId,
+    body: `${sentinel} comment for @[${user(email('member'))}]`,
+  });
+  if (commented.status !== 200) {
+    throw new Error(`world: comments.create answered ${commented.status}`);
+  }
+  const commentId = (commented.data as { entry: { id: string } }).entry.id;
+
   const versions = await listVersions(db);
   const ids: TenantIds = {
     tenantId: seeded.tenantId,
@@ -670,6 +682,7 @@ async function buildTenant(
     notificationId,
     pushEndpoint,
     pushSubscriptionId: subscribed.id,
+    commentId,
   };
   const tenant: Tenant = {
     ids,
@@ -709,6 +722,7 @@ async function buildTenant(
       ids.notificationId,
       ids.pushEndpoint,
       ids.pushSubscriptionId,
+      ids.commentId,
     ],
     draftTypeId: draftType.id,
   };

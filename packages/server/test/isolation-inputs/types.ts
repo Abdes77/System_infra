@@ -94,6 +94,11 @@ export interface TenantIds {
   pushEndpoint: string;
   /** The id of that push subscription. */
   pushSubscriptionId: string;
+  /**
+   * A comment of the owner on `recordId` (`comments.create`); its body holds the sentinel and a
+   * mention token of `memberId`.
+   */
+  commentId: string;
 }
 export type IdKind = keyof TenantIds;
 
