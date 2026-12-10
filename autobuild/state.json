@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TRST1S04",
-    "phase": "build",
-    "attempt": 1,
+    "phase": "review",
+    "attempt": 2,
     "base": "be966920295dbca4335bc6b2c50e80086801cdac",
-    "issued": true,
-    "issued_at": "2026-12-10T20:36:06Z"
+    "issued": false,
+    "issued_at": "2026-12-10T21:05:10Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TRST1S01": {
@@ -42,7 +44,7 @@
     },
     "TRST1S04": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 2
     },
     "TRST1S05a": {
       "status": "todo",
@@ -112,5 +114,13 @@
     "TRST1S13"
   ],
   "watchdog": "trig_01LiVmgEfHCrJPb97TRvj3bo",
-  "runner_started_at": "2026-12-10T16:34:31Z"
+  "runner_started_at": "2026-12-10T16:34:31Z",
+  "last_failure": {
+    "id": "TRST1S04",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"pnpm test packages/server-admin/test/restore/neon.test.ts packages/server-admin/test/restore/source.test.ts packages/db/test/snapshot.test.ts\" exited with code 1 (twice in a row). Last output:\n> erp@ test /home/user/System_infra\n> vitest run packages/server-admin/test/restore/neon.test.ts packages/server-admin/test/restore/source.test.ts packages/db/test/snapshot.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n ❯ |node| packages/server-admin/test/restore/source.test.ts (9 tests | 1 failed) 13138ms\n   ❯ fakeSource (7)\n     × opens the latest capture at or before the moment, and closes it 5004ms\n\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  |node| packages/server-admin/test/restore/source.test.ts > fakeSource > opens the latest capture at or before the moment, and closes it\nTestTimeoutError: Test timed out in 5000ms.\nIf this is a long-running test, pass a timeout value as the last argument or configure it globally with \"testTimeout\".\n ❯ packages/server-admin/test/restore/source.test.ts:82:3\n     80|   });\n     81|\n     82|   it('opens the latest capture at or before the moment, and closes it'…\n       |   ^\n     83|     const dbTags = fakeSnapshotDatabases().map((d) => d.dbTag);\n     84|     const cases = [\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n\n\n Test Files  1 failed | 2 passed (3)\n      Tests  1 failed | 36 passed (37)\n   Start at  21:04:55\n   Duration  14.11s (tests 99%, import 1%)\n\n ELIFECYCLE  Test failed. See above for more details.",
+    "log": "autobuild/logs/TRST1S04.build.1.log",
+    "at": "2026-12-10T21:05:10Z"
+  }
 }

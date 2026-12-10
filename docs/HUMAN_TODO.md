@@ -801,3 +801,4 @@ runs no online steps.
    item 2.2 (your yes to the Scale plan) decides it; on the free plan a restore further back is
    refused `at_too_old`.
    - Confirm: the test passes and no branch named `erp-restore-…` is left in the Neon console.
+   - The command built (TRST1S04): `NEON_API_KEY=… NEON_PROJECT_ID=restless-cell-39913324 pnpm test:live restore-neon`, with the admin platform database URL of that project in the environment (its host is replaced by the branch endpoint's).

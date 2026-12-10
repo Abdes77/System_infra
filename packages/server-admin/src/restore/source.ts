@@ -6,10 +6,12 @@
 // The engine opens, reopens and closes snapshots through this interface only.
 //
 // `RESTORE_SOURCE` chooses: `none` (default; every call refused), `fake` (local copies of the
-// databases, `fake.ts`), `neon` (a branch of the Neon project, TRST1S04; refused until then).
+// databases, `fake.ts`), `neon` (a branch of the Neon project, `neon.ts`; refused without
+// `NEON_API_KEY` or `NEON_PROJECT_ID`).
 import type { SnapshotOverride } from '@erp/db';
 import { PLATFORM_DATABASE_ID } from '@erp/db/snapshot-fake';
 import { fakeSource } from './fake.ts';
+import { neonProjectIdFromEnv, neonProjectIdsFromEnv, neonSource } from './neon.ts';
 
 export type RestoreSourceKind = 'none' | 'fake' | 'neon';
 
@@ -76,7 +78,8 @@ function refusingSource(kind: RestoreSourceKind, why: string): RestoreSource {
 
 /**
  * The source `RESTORE_SOURCE` names: `none` when unset or empty, `fake` with the tag `default`,
- * `neon` (refused until TRST1S04). Any other value gives a source that refuses every call.
+ * `neon` with `NEON_API_URL` (default Neon's) and `NEON_API_KEY`, refused without the key or
+ * `NEON_PROJECT_ID`. Any other value gives a source that refuses every call.
  */
 export function restoreSource(
   env: Record<string, string | undefined> = process.env,
@@ -87,11 +90,25 @@ export function restoreSource(
       return refusingSource('none', 'no restore source is configured (RESTORE_SOURCE=none)');
     case 'fake':
       return fakeSource({ tag: 'default', env });
-    case 'neon':
-      return refusingSource('neon', 'the neon restore source is not available yet');
+    case 'neon': {
+      const apiKey = env.NEON_API_KEY?.trim() ?? '';
+      if (!apiKey) return refusingSource('neon', 'NEON_API_KEY is not set');
+      if (!env.NEON_PROJECT_ID?.trim()) return refusingSource('neon', 'NEON_PROJECT_ID is not set');
+      try {
+        return neonSource({
+          apiUrl: env.NEON_API_URL?.trim() || undefined,
+          apiKey,
+          projectIdFor: neonProjectIdFromEnv(env),
+          projectIds: () => neonProjectIdsFromEnv(env),
+        });
+      } catch (error) {
+        if (error instanceof RestoreSourceError) return refusingSource('neon', error.message);
+        throw error;
+      }
+    }
     default:
       return refusingSource('none', 'RESTORE_SOURCE names no known source (none, fake, neon)');
   }
 }
 
-export { fakeSource };
+export { fakeSource, neonSource };

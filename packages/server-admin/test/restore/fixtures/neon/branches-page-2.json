@@ -1,0 +1,23 @@
+{
+  "branches": [
+    {
+      "id": "br-old-two-444444",
+      "project_id": "restless-cell-39913324",
+      "name": "erp-restore-00000000-0000-4000-8000-0000000000a4",
+      "current_state": "ready",
+      "created_at": "2026-12-01T09:00:00Z",
+      "default": false,
+      "protected": false
+    },
+    {
+      "id": "br-mine-555555",
+      "project_id": "restless-cell-39913324",
+      "name": "my-erp-restore-copy",
+      "current_state": "ready",
+      "created_at": "2026-11-01T09:00:00Z",
+      "default": false,
+      "protected": false
+    }
+  ],
+  "pagination": {}
+}

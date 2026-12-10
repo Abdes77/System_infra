@@ -20,6 +20,10 @@
     "reason": "Better Stack Uptime API: GET from the fixed vendor host uptime.betterstack.com with the platform's own token (staff service credits); no tenant setting chooses the host"
   },
   {
+    "file": "packages/server-admin/src/restore/neon.ts",
+    "reason": "Neon API (TRST1S04, restore source): branches, endpoints and projects at the fixed vendor host console.neon.tech (or the operator's NEON_API_URL, environment) with the platform's own key, only in the Authorization header to that host; redirects are refused; no tenant setting chooses the host"
+  },
+  {
     "file": "packages/server/src/adapters/fx.ts",
     "reason": "ECB reference rates: GET of the public rate files from the fixed host www.ecb.europa.eu (or the operator's FX_ECB_URL, environment), no key and no tenant data; no tenant setting chooses the host; redirects only to the same origin"
   },
