@@ -3,9 +3,46 @@
   "status": "running",
   "started_at": "2026-12-10T20:14:39Z",
   "runner": "016VpDmo1RLhnJQ89zXX4QbN",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "TDEPS01",
+    "phase": "review",
+    "attempt": 1,
+    "base": "aa6faa9f11a80beaba631367288d3864e06a37b5",
+    "issued": false,
+    "issued_at": "2026-12-10T20:14:46Z",
+    "idle": 0,
+    "review_try": 1
+  },
+  "steps": {
+    "TDEPS01": {
+      "status": "todo",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm verify"
+      ]
+    },
+    "TDEPS02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TDEPS03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TDEPS04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TDEPS05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TDEPS06": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "TDEPS01",
     "TDEPS02",
