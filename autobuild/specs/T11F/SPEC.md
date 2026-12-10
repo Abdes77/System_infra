@@ -229,3 +229,7 @@ Order: T11FS02 and T11FS03 need T11FS01 (T11FS02 may run beside T11FS01); T11FS0
 T11FS02 and T11FS03; T11FS05 needs T11FS04; T11FS06 needs T11FS02 and T11FS03; T11FS07 needs
 T11FS06; T11FS08 needs T11FS02 and T11FS03; T11FS09 needs T11FS04 to T11FS08; T11FS10 needs
 T11FS09; T11FS11 to T11FS13 come after every build step.
+
+## Note from the inbox design (10 December 2026, chain session)
+
+`platform.inbox_routes` rows (TINB) must be released when a tenant is deleted.

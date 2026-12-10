@@ -172,3 +172,7 @@ is built by Fable.
 
 Order: S01, S02, S03; S04 after S03 and S01; S05 after S04; S06 after S01; S07 after S02, S04,
 S06; S08 after S02; S09 after S01; S10 after S01; S11 after S07 to S10; then S12 to S15.
+
+## Note from the inbox design (10 December 2026, chain session)
+
+Customer identities in `tenant.inbox_identities` (TINB) are personal data: erasure must cover them (and the lead's messages per the erasure rules).

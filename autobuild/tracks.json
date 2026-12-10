@@ -2291,9 +2291,181 @@
       "pr": null
     },
     {
+      "id": "TKNW",
+      "part": 37,
+      "name": "Knowledge base: website crawl, facts, retrieval",
+      "groups": "part 37 recycled modules (owner, 10 December 2026)",
+      "needs": [],
+      "steps_estimate": 14,
+      "state": "prepared",
+      "priority": 3,
+      "branch": "claude/final-build-tknw",
+      "session": null,
+      "pr": null
+    },
+    {
+      "id": "TKNW2",
+      "part": 37,
+      "name": "Knowledge in AI answers; industry playbooks",
+      "groups": "part 37 recycled modules (owner, 10 December 2026)",
+      "needs": [
+        "TKNW",
+        "TINB3",
+        "T13C"
+      ],
+      "steps_estimate": 10,
+      "state": "prepared",
+      "priority": 4,
+      "branch": "claude/final-build-tknw2",
+      "session": null,
+      "pr": null
+    },
+    {
+      "id": "TSCH",
+      "part": 37,
+      "name": "Scheduling: availability engine, bookings, Calendly",
+      "groups": "part 37 recycled modules (owner, 10 December 2026)",
+      "needs": [],
+      "steps_estimate": 14,
+      "state": "prepared",
+      "priority": 4,
+      "branch": "claude/final-build-tsch",
+      "session": null,
+      "pr": null
+    },
+    {
+      "id": "TSCH2",
+      "part": 37,
+      "name": "Booking from the inbox AI; Google and Microsoft calendars",
+      "groups": "part 37 recycled modules (owner, 10 December 2026)",
+      "needs": [
+        "TSCH",
+        "TINB3",
+        "TOAU"
+      ],
+      "steps_estimate": 10,
+      "state": "prepared",
+      "priority": 4,
+      "branch": "claude/final-build-tsch2",
+      "session": null,
+      "pr": null
+    },
+    {
+      "id": "TOAU",
+      "part": 37,
+      "name": "OAuth 2 for connectors",
+      "groups": "part 37 recycled modules (owner, 10 December 2026)",
+      "needs": [],
+      "steps_estimate": 10,
+      "state": "prepared",
+      "priority": 4,
+      "branch": "claude/final-build-toau",
+      "session": null,
+      "pr": null
+    },
+    {
+      "id": "TINT",
+      "part": 37,
+      "name": "Integrations behind one adapter: HubSpot, GoHighLevel, Housecall Pro",
+      "groups": "part 37 recycled modules (owner, 10 December 2026)",
+      "needs": [],
+      "steps_estimate": 14,
+      "state": "prepared",
+      "priority": 4,
+      "branch": "claude/final-build-tint",
+      "session": null,
+      "pr": null
+    },
+    {
+      "id": "TINT2",
+      "part": 37,
+      "name": "Jobber and ServiceTitan",
+      "groups": "part 37 recycled modules (owner, 10 December 2026)",
+      "needs": [
+        "TINT",
+        "TOAU"
+      ],
+      "steps_estimate": 7,
+      "state": "prepared",
+      "priority": 4,
+      "branch": "claude/final-build-tint2",
+      "session": null,
+      "pr": null
+    },
+    {
+      "id": "TEVL",
+      "part": 37,
+      "name": "AI evaluation toolkit",
+      "groups": "part 37 recycled modules (owner, 10 December 2026)",
+      "needs": [],
+      "steps_estimate": 10,
+      "state": "prepared",
+      "priority": 4,
+      "branch": "claude/final-build-tevl",
+      "session": null,
+      "pr": null
+    },
+    {
+      "id": "TEVL2",
+      "part": 37,
+      "name": "Evaluation set for the inbox AI",
+      "groups": "part 37 recycled modules (owner, 10 December 2026)",
+      "needs": [
+        "TEVL",
+        "TINB4"
+      ],
+      "steps_estimate": 6,
+      "state": "prepared",
+      "priority": 4,
+      "branch": "claude/final-build-tevl2",
+      "session": null,
+      "pr": null
+    },
+    {
+      "id": "TSET",
+      "part": 37,
+      "name": "Typed settings registry for modules",
+      "groups": "part 37 recycled modules (owner, 10 December 2026)",
+      "needs": [],
+      "steps_estimate": 10,
+      "state": "prepared",
+      "priority": 4,
+      "branch": "claude/final-build-tset",
+      "session": null,
+      "pr": null
+    },
+    {
+      "id": "TOBX",
+      "part": 37,
+      "name": "Observability extras: route limiter, readiness endpoint",
+      "groups": "part 37 recycled modules (owner, 10 December 2026)",
+      "needs": [],
+      "steps_estimate": 5,
+      "state": "prepared",
+      "priority": 6,
+      "branch": "claude/final-build-tobx",
+      "session": null,
+      "pr": null
+    },
+    {
+      "id": "TWEM",
+      "part": 37,
+      "name": "Chat widget client, logic only",
+      "groups": "part 37 recycled modules (owner, 10 December 2026)",
+      "needs": [
+        "TINB2"
+      ],
+      "steps_estimate": 6,
+      "state": "prepared",
+      "priority": 4,
+      "branch": "claude/final-build-twem",
+      "session": null,
+      "pr": null
+    },
+    {
       "id": "TCH",
       "part": 36,
-      "name": "Channels and lead bot, ported from Abdes77/Customer-Support (branch claude/autobuild, commit 5e75fe3)",
+      "name": "Channels remainder: SMS, Gmail/Microsoft 365 mailboxes, voice notes, photo analysis, phone escalation, automatic follow-ups",
       "groups": "channels, lead bot, handoff, calendar booking, CRM connectors",
       "needs": [
         "TCI",
@@ -2435,7 +2607,19 @@
         "TINB",
         "TINB2",
         "TINB3",
-        "TINB4"
+        "TINB4",
+        "TKNW",
+        "TKNW2",
+        "TSCH",
+        "TSCH2",
+        "TOAU",
+        "TINT",
+        "TINT2",
+        "TEVL",
+        "TEVL2",
+        "TSET",
+        "TOBX",
+        "TWEM"
       ],
       "steps_estimate": 0,
       "state": "waiting",
