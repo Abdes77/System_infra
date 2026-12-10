@@ -60,7 +60,7 @@ describe('the overlay of a patch entry (§3.2)', () => {
     const stack = stackOf('tenant-patches-all-kinds');
     const entries = parseConfigDoc(stack.doc).objects as unknown as PatchEntry[];
     expect(new Set(entries.map((e) => e.kind))).toEqual(
-      new Set(['record_type', 'field', 'nav_item', 'page', 'role', 'theme']),
+      new Set(['record_type', 'field', 'nav_item', 'page', 'role', 'theme', 'workflow']),
     );
     for (const entry of entries) {
       const below = templateObject('apps-template-v2', entry.id.slice(-4));
@@ -89,6 +89,13 @@ describe('the overlay of a patch entry (§3.2)', () => {
     expect((body('3502').grants as Record<string, boolean>).manageMembers).toBe(true);
     expect(body('3701').colors).toEqual({ primary: '#0f766e', accent: '#be123c' });
     expect(body('3701').appName).toBe('Service desk');
+    // A workflow step is a unit of its own: 3911 changed, the tenant's own step 3921 after it.
+    const steps = body('3901').steps as { id: string; next?: string; title: unknown }[];
+    expect(steps.map((s) => [s.id, s.next])).toEqual([
+      [id('3911'), id('3921')],
+      [id('3921'), undefined],
+    ]);
+    expect(steps[0]?.title).toEqual({ en: '{actor} opened {record}' });
   });
 
   it('a page patch changes one settings key, adds a node and moves a node, and keeps the rest', () => {

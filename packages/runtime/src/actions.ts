@@ -1,5 +1,6 @@
-// The six actions a block event can be bound to (configuration.md §2.7, R40): `openPage`,
-// `openDrawer`, `openModal`, `createRecord`, `updateRecord`, `setVariable`. Operands resolve against the event
+// The seven actions a block event can be bound to (configuration.md §2.7, R40): `openPage`,
+// `openDrawer`, `openModal`, `createRecord`, `updateRecord`, `setVariable` and `runWorkflow`, which
+// this runtime ignores with a warning (the engine of part 8 starts workflows). Operands resolve against the event
 // payload (`{ field: name }` reads the payload member `name`), the page parameters, the variables
 // and the user (`{ var: … }`). Nothing else can be bound: any other action is ignored with a
 // console warning.
@@ -121,6 +122,8 @@ export async function runAction(
       await env.changes.updateRecord(a.typeId, id, version, values);
       return;
     }
+    case 'runWorkflow':
+      return ignore(a, 'workflows start with the engine, which this client does not call yet');
     case 'setVariable': {
       if (typeof a.name !== 'string') return ignore(a, 'no variable name');
       env.setVariable(a.name, resolveOperand(a.value, payload, scope));

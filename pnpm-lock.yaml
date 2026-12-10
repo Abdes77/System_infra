@@ -632,12 +632,18 @@ importers:
       '@erp/db':
         specifier: workspace:*
         version: link:../db
+      '@erp/formula':
+        specifier: workspace:*
+        version: link:../formula
       '@erp/permissions':
         specifier: workspace:*
         version: link:../permissions
       '@erp/records':
         specifier: workspace:*
         version: link:../records
+      '@erp/workflow':
+        specifier: workspace:*
+        version: link:../workflow
       zod:
         specifier: 'catalog:'
         version: 4.6.7

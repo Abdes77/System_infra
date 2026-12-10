@@ -93,6 +93,11 @@ function actionPage() {
         ),
         press('unknown', { do: 'runScript', code: 'alert(1)' }),
         press(
+          'workflow',
+          { do: 'runWorkflow', workflowId: 'w1', recordId: { field: 'id' } },
+          { id: 'a' },
+        ),
+        press(
           'modal',
           {
             do: 'openModal',
@@ -132,7 +137,7 @@ async function mount() {
   return fake;
 }
 
-describe('the six actions', () => {
+describe('the seven actions', () => {
   it('openPage goes to the page with its parameters from the payload, page and user', async () => {
     await mount();
     await click(button('openPage'));
@@ -205,6 +210,22 @@ describe('the six actions', () => {
     expect(app?.navigate).not.toHaveBeenCalled();
     expect(fake.create).not.toHaveBeenCalled();
     expect(fake.update).not.toHaveBeenCalled();
+  });
+
+  it('runWorkflow is ignored with a warning that workflows start with the engine', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const fake = await mount();
+    await click(button('workflow'));
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('workflows start with the engine'), {
+      do: 'runWorkflow',
+      workflowId: 'w1',
+      recordId: { field: 'id' },
+    });
+    expect(app?.navigate).not.toHaveBeenCalled();
+    expect(fake.create).not.toHaveBeenCalled();
+    expect(fake.update).not.toHaveBeenCalled();
+    expect(scopeOf('s').vars).toEqual({ mode: 'view' });
   });
 
   it('openModal keeps the page and adds the modal with its parameters', async () => {

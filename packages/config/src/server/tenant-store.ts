@@ -20,6 +20,7 @@ import {
   ConfigFormatError,
   type ConfigIssue,
   type ConfigLayer,
+  type ConfigStack,
   changeIssues,
   ID_PATTERN,
   NOTE_MAX,
@@ -36,6 +37,7 @@ import type {
   DiscardDraftInput,
   DraftOpsCheck,
   DraftView,
+  PublishCheck,
   PublishedConfig,
   PublishInput,
   RollbackInput,
@@ -186,6 +188,47 @@ async function issuesOf(
   const after = { layers, doc };
   const before = { layers: await layersOf(published.pins), doc: published.doc };
   return [...stackIssues(after), ...changeIssues(before, after)];
+}
+
+const ROLE_USER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * `roleIdsOf` of a publish check (§7.3): the role ids of a user in `tenant.user_roles`, read in
+ * the write's transaction, ascending and each once, as `getUserRoleIds` of `@erp/permissions`
+ * gives them (which this package cannot call: it reads outside the write).
+ */
+function roleIdsIn(tx: TenantTx): (userId: string) => Promise<string[]> {
+  return async (userId) => {
+    if (!ROLE_USER_ID.test(userId)) return [];
+    const rows = await tx.query(
+      `select role_id::text as role_id from tenant.user_roles
+        where tenant_id = $1::uuid and user_id = $2::uuid order by role_id`,
+      [tx.tenantId, userId],
+    );
+    return [...new Set(rows.map((r) => String(r.role_id)))].sort();
+  };
+}
+
+/**
+ * Runs the caller's check of a publish or a rollback (§7.3, §7.14, §7.15), if it gave one: last,
+ * under the lock, in the write's transaction; what it throws refuses the write.
+ */
+async function runPublishCheck(
+  tx: TenantTx,
+  check: PublishCheck | undefined,
+  before: { pins: readonly Pin[]; doc: unknown },
+  after: { pins: readonly Pin[]; doc: unknown },
+): Promise<void> {
+  if (!check) return;
+  const stackOf = async (v: { pins: readonly Pin[]; doc: unknown }): Promise<ConfigStack> => ({
+    layers: await layersOf(v.pins),
+    doc: v.doc,
+  });
+  await check({
+    before: await stackOf(before),
+    after: await stackOf(after),
+    roleIdsOf: roleIdsIn(tx),
+  });
 }
 
 async function viewOf(state: State, published: PublishedConfig): Promise<DraftView> {
@@ -410,8 +453,13 @@ export function discardDraft(
   return commitChange(db, change);
 }
 
-/** configuration.md §7.14. */
-export function publish(db: TenantDb, actor: Actor, input: PublishInput): Promise<VersionInfo> {
+/** configuration.md §7.14; `check` runs last, under the lock (§7.3). */
+export function publish(
+  db: TenantDb,
+  actor: Actor,
+  input: PublishInput,
+  check?: PublishCheck,
+): Promise<VersionInfo> {
   let current: Locked | undefined;
   const change: Change<VersionInfo> = {
     actor,
@@ -430,8 +478,10 @@ export function publish(db: TenantDb, actor: Actor, input: PublishInput): Promis
       }
       if (input.expectedRev !== state.draftRev) throw conflict('draft_rev');
       checkNote(input.note);
-      const issues = await issuesOf(state.draftPins, parseConfigDoc(state.draft), head);
+      const draft = parseConfigDoc(state.draft);
+      const issues = await issuesOf(state.draftPins, draft, head);
       if (issues.length > 0) throw new ValidationError(issues);
+      await runPublishCheck(tx, check, head, { pins: state.draftPins, doc: draft });
     },
     async apply(tx) {
       const state = current?.state;
@@ -463,8 +513,13 @@ export function publish(db: TenantDb, actor: Actor, input: PublishInput): Promis
   return commitChange(db, change);
 }
 
-/** configuration.md §7.15. */
-export function rollback(db: TenantDb, actor: Actor, input: RollbackInput): Promise<VersionInfo> {
+/** configuration.md §7.15; `check` runs last, under the lock (§7.3). */
+export function rollback(
+  db: TenantDb,
+  actor: Actor,
+  input: RollbackInput,
+  check?: PublishCheck,
+): Promise<VersionInfo> {
   let current: Locked | undefined;
   let target: PublishedConfig | null = null;
   const change: Change<VersionInfo> = {
@@ -485,6 +540,7 @@ export function rollback(db: TenantDb, actor: Actor, input: RollbackInput): Prom
       target = await loadVersion(tx, toVersion);
       if (!target) throw invalid('toVersion', 'unknown_version');
       checkNote(input.note);
+      await runPublishCheck(tx, check, current.published, target);
     },
     async apply(tx) {
       if (!current || !target) throw new Error('apply before validate');
@@ -622,6 +678,7 @@ export {
   noteOf,
   object as configObject,
   published as publishedEvents,
+  runPublishCheck,
   STATE_COLUMNS,
   shownOf,
   stateOf,

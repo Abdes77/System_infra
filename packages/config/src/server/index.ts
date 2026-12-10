@@ -8,6 +8,8 @@ export type {
   DraftOpsCheck,
   DraftOpsTarget,
   DraftView,
+  PublishCheck,
+  PublishCheckInput,
   PublishedConfig,
   PublishInput,
   RollbackInput,

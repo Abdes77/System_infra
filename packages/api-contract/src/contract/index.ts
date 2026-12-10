@@ -20,6 +20,7 @@ import { records } from './records.ts';
 import { signup } from './signup.ts';
 import { staffAccess } from './staff-access.ts';
 import { tenants } from './tenants.ts';
+import { workflows } from './workflows.ts';
 
 export const contract = {
   me,
@@ -43,6 +44,7 @@ export const contract = {
   emailSuppressions,
   staffAccess,
   connections,
+  workflows,
   device,
   billing,
 };
