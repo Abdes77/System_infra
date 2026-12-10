@@ -493,3 +493,6 @@ fails unless this table has a row for that KPI.
 | 2026-12-09 | S083 | K4 | 0 failed of 5113; old session worked; jobs 1534 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
 | 2026-12-09 | S066 | K5 | signup 3.8 s; provisioning 0.69 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-09 | S081 | K6 | navigation p95 39.8 ms; shell 271.45 kB gzip | target met; visited p95 39.8 ms, hovered p95 35.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-09 | T15XS11 | KX1 | 6 of 6 golden files equal byte for byte; 111 of 111 planted faults caught by their rule (108 rules) | target met |
+| 2026-12-09 | S081 | K6 | navigation p95 43.3 ms; shell 299.37 kB gzip | target met; visited p95 43.3 ms, hovered p95 30.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | S081 | K6 | navigation p95 41.2 ms; shell 300.82 kB gzip | target met; visited p95 35.2 ms, hovered p95 41.2 ms; browser test e2e/perf/navigation.spec.ts |
