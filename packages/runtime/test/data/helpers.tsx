@@ -178,3 +178,64 @@ export function actions(): ReturnType<typeof useAction> {
 }
 
 export const titles = () => [...document.querySelectorAll('li')].map((li) => li.textContent);
+
+/** A built document as `print.preview` answers it. */
+export const previewDoc = (title = 'Invoice A') => ({
+  html: `<h1>${title}</h1>`,
+  headerHtml: null,
+  footerHtml: '<p>1</p>',
+  paper: {
+    widthMm: 210,
+    heightMm: 297,
+    marginsMm: { top: 20, end: 15, bottom: 20, start: 15 },
+    landscape: false,
+  },
+  dir: 'ltr' as const,
+  title,
+  notices: [],
+  strictProblems: [],
+});
+
+/** One file as `print.outputGet` answers it, in `state`. */
+export const printOutput = (
+  id: string,
+  state: 'queued' | 'running' | 'done' | 'failed' | 'expired',
+) => ({
+  id,
+  source: 'print' as const,
+  format: 'pdf' as const,
+  state,
+  title: 'Invoice',
+  createdAt: '2026-01-01T00:00:00.000Z',
+  finishedAt: state === 'done' || state === 'failed' ? '2026-01-01T00:00:05.000Z' : null,
+  expiresAt: '2026-01-08T00:00:00.000Z',
+  size: state === 'done' ? 1234 : null,
+  error: state === 'failed' ? 'renderer_failed' : null,
+  notices: [],
+  attached: false,
+});
+
+/** The `print.*` part of a fake client; each call answers as a working server would. */
+export function fakePrintApi() {
+  const templates = vi.fn(async (_input: { typeId: string }) => ({
+    templates: [{ pageId: 'invoice', title: 'Invoice' }],
+  }));
+  const preview = vi.fn(async (_input: { pageId: string; recordId: string }) => previewDoc());
+  const render = vi.fn(async (_input: { pageId: string; recordId: string }) => ({
+    outputId: 'o1',
+  }));
+  const outputGet = vi.fn(async (input: { outputId: string }) =>
+    printOutput(input.outputId, 'done'),
+  );
+  const outputDownload = vi.fn(async (input: { outputId: string }) => ({
+    url: `https://files.example.test/${input.outputId}.pdf`,
+    expiresAt: '2026-01-01T00:01:00.000Z',
+  }));
+  const emailPreview = vi.fn(async (_input: { pageId: string; recordId?: string }) => ({
+    subject: 'Your invoice',
+    html: '<p>Hello</p>',
+    text: 'Hello',
+  }));
+  const print = { templates, preview, render, outputGet, outputDownload, emailPreview };
+  return { print, templates, preview, render, outputGet, outputDownload, emailPreview };
+}

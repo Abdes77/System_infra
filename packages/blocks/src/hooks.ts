@@ -27,6 +27,8 @@ export interface BlockDataError {
   fields?: string[];
   /** On `CONFLICT`: why it was refused, when the server says (for example `referenced`). */
   reason?: string;
+  /** On `VALIDATION`: what was refused, by input path and code (for example `outputId`, `print_stale`). */
+  issues?: { path: string; code: string }[];
 }
 
 export interface RecordsState {
@@ -162,6 +164,90 @@ export interface PeopleLookup {
   useNames(ids: readonly string[]): Record<string, string>;
 }
 
+/** The paper of a built document: portrait dimensions, margins, and whether to turn the page. */
+export interface PrintPaper {
+  widthMm: number;
+  heightMm: number;
+  marginsMm: { top: number; end: number; bottom: number; start: number };
+  landscape: boolean;
+}
+/** A catalog key of the print namespace and how often it applied; never record data. */
+export interface PrintNotice {
+  key: string;
+  count: number;
+}
+/** The document of a print template for one record, as `print.preview` builds it. */
+export interface PreviewDoc {
+  html: string;
+  headerHtml: string | null;
+  footerHtml: string | null;
+  paper: PrintPaper;
+  dir: 'ltr' | 'rtl';
+  title: string;
+  notices: PrintNotice[];
+  /** The hidden fields a `legal` template uses; empty otherwise. */
+  strictProblems: string[];
+}
+/** One file the user asked for (`PrintOutput` of the API contract). */
+export interface PrintOutputInfo {
+  id: string;
+  source: 'print' | 'report';
+  format: 'pdf' | 'xlsx';
+  /** `queued` and `running` while the job works; `done` with a file; `failed`; `expired`. */
+  state: 'queued' | 'running' | 'done' | 'failed' | 'expired';
+  title: string;
+  /** ISO times (UTC). */
+  createdAt: string;
+  finishedAt: string | null;
+  expiresAt: string;
+  size: number | null;
+  /** The code of a failure (`print_member_missing`, `renderer_failed`, ...). */
+  error: string | null;
+  notices: PrintNotice[];
+  attached: boolean;
+}
+/** The subject, HTML and plain text of an e-mail template, as `print.emailPreview` builds them. */
+export interface EmailPreviewDoc {
+  subject: string;
+  html: string;
+  text: string;
+}
+/**
+ * Print templates and the files made from them (docs/design/part-10.md 4.2 "Client"). Errors are
+ * `BlockDataError`s; a refusal keeps its `issues` (for example `outputId` `print_stale`).
+ */
+export interface PrintRuntime {
+  /** The print templates the user has for records of `typeId`. */
+  useTemplates(typeId: string): {
+    status: LoadStatus;
+    templates: { pageId: string; title: string }[];
+  };
+  /** The document of a template for one record; a null `recordId` asks nothing. */
+  usePreview(input: { pageId: string; recordId: string | null }): {
+    status: LoadStatus;
+    doc: PreviewDoc | null;
+    error: BlockDataError | null;
+  };
+  /** Asks for the PDF; rejects with a `BlockDataError`. */
+  render(input: { pageId: string; recordId: string }): Promise<{ outputId: string }>;
+  /**
+   * One of the user's files; polls each second while it is queued or running, at most two
+   * minutes (then status `error` with code `print_timeout`).
+   */
+  useOutput(outputId: string | null): {
+    status: LoadStatus;
+    output: PrintOutputInfo | null;
+    error: BlockDataError | null;
+  };
+  /** Opens the file's download link; rejects with a `BlockDataError`. */
+  download(outputId: string): Promise<void>;
+  /** The e-mail template for one record (or none); absent without the feature `print.emails`. */
+  useEmailPreview?(input: { pageId: string; recordId: string | null }): {
+    status: LoadStatus;
+    email: EmailPreviewDoc | null;
+  };
+}
+
 /** The open page as a block sees it. */
 export interface PageScope {
   pageId: string;
@@ -191,6 +277,8 @@ export interface BlockRuntime {
   useAsk?(): AskRunner;
   /** Members by name (mentions, the `user` field, pickers). */
   people?: PeopleLookup;
+  /** Print templates and files; absent without the feature `print.templates` or its client. */
+  print?: PrintRuntime;
 }
 
 export const BlockRuntimeContext = createContext<BlockRuntime | null>(null);
@@ -235,6 +323,10 @@ export function useCsv(): CsvTransfer | null {
 export function useAsk(): AskRunner | null {
   const runtime = useBlockRuntime('useAsk');
   return runtime.useAsk ? runtime.useAsk() : null;
+}
+/** Print templates and files; `null` when the runtime offers no printing. */
+export function usePrint(): BlockRuntime['print'] | null {
+  return useBlockRuntime('usePrint').print ?? null;
 }
 const NO_PEOPLE: PeopleState = Object.freeze({
   status: 'success',

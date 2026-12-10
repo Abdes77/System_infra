@@ -46,3 +46,23 @@ export const peopleNamesKey = (tenantId: string, ids: readonly string[]) =>
 /** The name of one user id as `people.list` gave it, or null when they are not a member. */
 export const personKey = (tenantId: string, id: string) =>
   [...peopleKey(tenantId), 'person', id] as const;
+
+// Printing (`print.*`): `['print', tenantId, ...]`, so a tenant switch never reads the previous
+// tenant's templates, previews or files.
+export const printKey = (tenantId: string) => ['print', tenantId] as const;
+
+export const printTemplatesKey = (tenantId: string, typeId: string) =>
+  [...printKey(tenantId), 'templates', typeId] as const;
+
+export const printPreviewKey = (
+  tenantId: string,
+  input: { pageId: string; recordId: string; lang: string | null; timeZone: string },
+) => [...printKey(tenantId), 'preview', input] as const;
+
+export const printEmailKey = (
+  tenantId: string,
+  input: { pageId: string; recordId: string | null },
+) => [...printKey(tenantId), 'email', input] as const;
+
+export const printOutputKey = (tenantId: string, outputId: string) =>
+  [...printKey(tenantId), 'output', outputId] as const;

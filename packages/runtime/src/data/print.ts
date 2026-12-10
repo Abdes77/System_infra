@@ -1,0 +1,167 @@
+// `BlockRuntime.print` (docs/design/part-10.md 4.2 "Client"): print templates, the preview of a
+// document, the PDF a job makes and its download link, and the e-mail preview, from `print.*` of
+// the tenant API. Reads are TanStack queries keyed by tenant (`keys.ts`); `lang` comes from the
+// i18n language and `timeZone` from the browser. Errors reach blocks as `BlockDataError`.
+import type { TenantContract } from '@erp/api-contract';
+import type { PrintOutputInfo, PrintRuntime } from '@erp/blocks';
+import { useTranslation } from '@erp/i18n';
+import type { ContractRouterClient } from '@orpc/contract';
+import { useQuery } from '@tanstack/react-query';
+import { type MutableRefObject, useEffect, useState } from 'react';
+import { RuntimeDataError, toDataError } from './errors.ts';
+import { printEmailKey, printOutputKey, printPreviewKey, printTemplatesKey } from './keys.ts';
+
+/** The part of `print.*` the runtime calls. */
+export type PrintApi = Pick<
+  ContractRouterClient<TenantContract>['print'],
+  'templates' | 'preview' | 'render' | 'outputGet' | 'outputDownload' | 'emailPreview'
+>;
+
+/** How often a queued or running file is asked for. */
+export const PRINT_POLL_MS = 1_000;
+/** How long a file is waited for before `print_timeout`. */
+export const PRINT_WAIT_MS = 120_000;
+
+const mapStatus = (s: 'pending' | 'success' | 'error') => s;
+
+const isWorking = (output: PrintOutputInfo | undefined): boolean =>
+  output?.state === 'queued' || output?.state === 'running';
+
+/** The browser's IANA time zone, or nothing when it does not say. */
+export function browserTimeZone(): string | undefined {
+  try {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return typeof zone === 'string' && zone !== '' ? zone : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The document inputs every build sends: the language, when known, and the time zone. */
+function docOptions(lang: string | null): { lang?: string; timeZone?: string } {
+  const timeZone = browserTimeZone();
+  return {
+    ...(lang ? { lang } : {}),
+    ...(timeZone ? { timeZone } : {}),
+  };
+}
+
+/** The i18n language of the surrounding tree, or null outside an i18n provider. */
+function useLanguage(): string | null {
+  const { i18n } = useTranslation();
+  const lang = (i18n as { language?: unknown } | undefined)?.language;
+  return typeof lang === 'string' && lang !== '' ? lang : null;
+}
+
+/** Keeps `into` at the i18n language, so `render` (not a hook) sends the language shown. */
+export function PrintLanguage({ into }: { into: MutableRefObject<string | null> }): null {
+  const lang = useLanguage();
+  useEffect(() => {
+    into.current = lang;
+  }, [into, lang]);
+  return null;
+}
+
+export interface PrintRuntimeOptions {
+  /** The tenant of the provider (a hook). */
+  useTenantId(): string;
+  /** The i18n language last seen, for `render`. */
+  language(): string | null;
+  /** Whether the tenant has `print.emails` and the client `print.emailPreview`. */
+  withEmail: boolean;
+}
+
+export function createPrintRuntime(print: PrintApi, options: PrintRuntimeOptions): PrintRuntime {
+  const { useTenantId, language, withEmail } = options;
+  const runtime: PrintRuntime = {
+    useTemplates(typeId) {
+      const tenantId = useTenantId();
+      const q = useQuery({
+        queryKey: printTemplatesKey(tenantId, typeId),
+        queryFn: () => print.templates({ typeId }),
+      });
+      return { status: mapStatus(q.status), templates: q.data?.templates ?? [] };
+    },
+    usePreview({ pageId, recordId }) {
+      const tenantId = useTenantId();
+      const lang = useLanguage();
+      const timeZone = browserTimeZone() ?? 'UTC';
+      const q = useQuery({
+        queryKey: printPreviewKey(tenantId, { pageId, recordId: recordId ?? '', lang, timeZone }),
+        queryFn: () => print.preview({ pageId, recordId: recordId as string, ...docOptions(lang) }),
+        enabled: recordId !== null,
+      });
+      if (recordId === null) return { status: 'success', doc: null, error: null };
+      return {
+        status: mapStatus(q.status),
+        doc: q.data ?? null,
+        error: q.error ? toDataError(q.error) : null,
+      };
+    },
+    async render({ pageId, recordId }) {
+      try {
+        const answer = await print.render({ pageId, recordId, ...docOptions(language()) });
+        return { outputId: answer.outputId };
+      } catch (error) {
+        throw toDataError(error);
+      }
+    },
+    useOutput(outputId) {
+      const tenantId = useTenantId();
+      // The id whose two minutes are up; polling of that id stops.
+      const [expired, setExpired] = useState<string | null>(null);
+      useEffect(() => {
+        if (outputId === null) return;
+        const timer = setTimeout(() => setExpired(outputId), PRINT_WAIT_MS);
+        return () => clearTimeout(timer);
+      }, [outputId]);
+      const timedOut = outputId !== null && expired === outputId;
+      const q = useQuery({
+        queryKey: printOutputKey(tenantId, outputId ?? ''),
+        queryFn: () => print.outputGet({ outputId: outputId as string }),
+        enabled: outputId !== null,
+        refetchOnWindowFocus: false,
+        refetchInterval: (query) =>
+          !timedOut && query.state.status === 'success' && isWorking(query.state.data)
+            ? PRINT_POLL_MS
+            : false,
+      });
+      if (outputId === null) return { status: 'success', output: null, error: null };
+      const output = q.data ?? null;
+      if (timedOut && (output === null || isWorking(output)) && !q.error) {
+        return {
+          status: 'error',
+          output,
+          error: new RuntimeDataError('print_timeout', 'The file was not ready in two minutes'),
+        };
+      }
+      return {
+        status: mapStatus(q.status),
+        output,
+        error: q.error ? toDataError(q.error) : null,
+      };
+    },
+    async download(outputId) {
+      let url: string;
+      try {
+        ({ url } = await print.outputDownload({ outputId }));
+      } catch (error) {
+        throw toDataError(error);
+      }
+      window.location.assign(url);
+    },
+  };
+  if (withEmail) {
+    runtime.useEmailPreview = ({ pageId, recordId }) => {
+      const tenantId = useTenantId();
+      const q = useQuery({
+        queryKey: printEmailKey(tenantId, { pageId, recordId }),
+        queryFn: () => print.emailPreview({ pageId, recordId: recordId as string }),
+        enabled: recordId !== null,
+      });
+      if (recordId === null) return { status: 'success', email: null };
+      return { status: mapStatus(q.status), email: q.data ?? null };
+    };
+  }
+  return runtime;
+}
