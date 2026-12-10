@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "finished",
   "started_at": "2026-12-09T03:25:39Z",
   "runner": "016VpDmpAputRprUkDGVxYx9",
   "lean": true,
@@ -328,5 +328,6 @@
     "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T02BS21f.md) says:\nBlocked on K5: the signup time is above the brief's bound of 4.5 s in both runs of `pnpm kpi:k5`. Command 1 to command 4 and the K6 and K7 readings are green. Per the red-command rule the list stopped after the second K5 run, so command 6 was not run in this step (see below).\n\n## Commands, results and readings\n\n| # | Command | Result | Seconds | Reading |\n| --- | --- | --- | --- | --- |\n| 1 | `pnpm perf:seed --resplit` | exit 0 | 2.6 | records default legacy, `tenant.records_v2`, `record_index_v2`, `storage_state`, `records_copy_dirty`, `record_counts` emptied; progress of 0250_records_split cleared |\n| 2 | `K4_STEP=T02BS21f KS1_STEP=T02BS21f K3_STEP=T02BS21f pnpm accept:run --only verify,test:e2e,test:legacy,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k3,rehearse:split,records:slow --strict` | exit 0, all 10 suites pass | 2595 (43 min 15 s) | see the suite rows below |\n| 3 | `K4_STEP=T02BS21f pnpm kpi:k4` | exit 0 | 239.5 (real time) | K4 0 failed of 8231 requests; 0 jobs lost, 0 run twice |\n| 4 | `node tools/checks/kpi-log.mjs KS1 && ... KS2 && ... KS4` | exit 0: \"kpi-log ok\" for KS1, KS2, KS4 | not timed | KS2 row says target met |\n| 5a | `K5_STEP=T02BS21f pnpm kpi:k5` (fir",
     "log": null,
     "at": "2026-12-10T12:44:32Z"
-  }
+  },
+  "finished_at": "2026-12-10T15:42:01Z"
 }
