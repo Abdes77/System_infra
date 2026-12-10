@@ -3,23 +3,22 @@
 ## Outcome
 
 The inbox has its operational tables and the platform map from a provider's account id to one
-tenant, so every later step writes against a fixed schema. Seven tenant tables and one platform
+tenant, so every later step writes against a fixed schema. Eight tenant tables and one platform
 table, created by additive migrations that apply on an empty and on a filled database:
 
 - tenant `3600_inbox_settings.sql` to `3605_inbox_message_parts.sql` exactly as
   `docs/design/part-36.md` 4.1 (columns, defaults, checks, unique and plain indexes, no foreign
-  key, `select tenant_fn.protect('tenant.<name>')`), **plus the lead links of the owner's
-  decision of 10 December 2026** ("the inbox page shows leads", `docs/DECISIONS.md`):
-  - `tenant.inbox_identities` gains `lead_id uuid` (the lead record the identity belongs to;
-    nullable only until ingest has made the lead; repointed when two leads are merged later) and
-    the index `(tenant_id, lead_id)`; also the indexes `(tenant_id, lower(email)) where email is
-    not null` and `(tenant_id, phone) where phone is not null` used to match a person across
-    channels.
-  - `tenant.inbox_threads` gains `lead_id uuid` and the index `(tenant_id, lead_id,
-    last_message_at desc)`.
-  - new `3606_inbox_lead_reads.sql`: `tenant.inbox_lead_reads (tenant_id uuid, lead_id uuid,
-    user_id uuid, read_at timestamptz not null, primary key (tenant_id, lead_id, user_id))`,
-    protected: a member's "read up to" mark per lead, from which the unread count is computed.
+  key, `select tenant_fn.protect('tenant.<name>')`);
+- tenant `3606_inbox_leads.sql` exactly as design 13 L2 and L3 (QINB.91): `lead_id uuid` and
+  `lead_type_id uuid` added to `tenant.inbox_identities` (an identity's lead can be repointed by
+  TINB4's merge, so it is a plain column, not part of a key); `tenant.inbox_identity_keys
+  (tenant_id, kind, value, identity_id, lead_id, primary key (tenant_id, kind, value,
+  identity_id))`, check `kind in ('email', 'phone')`, index `(tenant_id, kind, value)`;
+  `tenant.inbox_lead_state (tenant_id, lead_id, type_id, unread_count int not null default 0,
+  last_inbound_at, last_message_at, last_read_at, last_read_by uuid, updated_at, primary key
+  (tenant_id, lead_id))`, check `unread_count >= 0`, index `(tenant_id, last_message_at desc)`.
+  Both new tables protected. (3606 adds columns to a table 3602 creates in the same release; it
+  is still additive.)
 - platform `3600_inbox_routes.sql`: `platform.inbox_routes` and the four definer functions
   `platform_api.inbox_route_claim`, `inbox_route_release`, `inbox_route_find`,
   `inbox_routes_of` with the semantics of design 4.1 (`ROUTE_TAKEN`, `TENANT_NOT_FOUND`; release
@@ -43,7 +42,7 @@ neither claimed, released nor found as A's).
 
 ## Read
 
-- `docs/design/part-36.md` sections 4.1 and D4 (in `autobuild/SPEC.md` too: QINB.1, QINB.19A)
+- `docs/design/part-36.md` sections 4.1, D4, 13 L2 and L3 (`autobuild/SPEC.md` QINB.1, QINB.91)
 - `docs/HOWTO.md` "Add a migration", "How to add a definer function"
 - `packages/db/migrations/tenant/0911_email.sql` (first 60 lines), `packages/db/migrations/platform/0910_email_domains.sql`, `0915_email_domain_add_no_backslash.sql`
 - `packages/db/src/platform-api.ts` around `email_domain_add` (lines 400–460)
@@ -52,7 +51,7 @@ neither claimed, released nor found as A's).
 
 ## Owns
 
-- `packages/db/migrations/tenant/3600_inbox_settings.sql` … `3606_inbox_lead_reads.sql`, `packages/db/migrations/platform/3600_inbox_routes.sql`
+- `packages/db/migrations/tenant/3600_inbox_settings.sql` … `3606_inbox_leads.sql`, `packages/db/migrations/platform/3600_inbox_routes.sql`
 - `packages/db/src/schema/tenant.ts`, `packages/db/src/schema/platform.ts` (additions), `packages/db/src/platform-api.ts` (additions)
 - `packages/db/test/tenant-rows.ts`, `packages/db/test/client-role.extras.json` (additions)
 - `packages/db/test/inbox-tables.test.ts` (new), `packages/server/test/isolation-inputs/platform-api.ts` (additions)
@@ -66,7 +65,7 @@ neither claimed, released nor found as A's).
 
 ## Interfaces
 
-- Provides the tables of design 4.1 (+ lead columns, `inbox_lead_reads`) to every later step and
+- Provides the tables of design 4.1 and 13 L2/L3 to every later step and
   the four `platformApi().inbox_route_*` methods to TINBS10, TINBS11, TINBS12.
 
 ## Done when
@@ -76,10 +75,12 @@ neither claimed, released nor found as A's).
 - `pnpm test packages/db/test/inbox-tables.test.ts` passes: every check constraint refuses a bad
   value (kind, status, state, direction, payload not null outside `staged`/`draft`, settings over
   8,192 bytes, name length), every unique index refuses a duplicate (channel external id, identity,
-  thread external id, message dedupe), the four functions claim / repeat-claim / `ROUTE_TAKEN` for
+  thread external id, message dedupe, identity key), the identity key kind check and the
+  `unread_count >= 0` check, the four functions claim / repeat-claim / `ROUTE_TAKEN` for
   another tenant / release only own / find / list, `TENANT_NOT_FOUND` for an unknown tenant
 - `pnpm test packages/db/test/security packages/db/test/contract/client-role.test.ts` passes
-- `pnpm kpi:k1 --gate` passes with `tenant tables covered n of n` (run it in the background)
+- `pnpm kpi:k1 --gate` passes with `tenant tables covered n of n`, the eight inbox tables among
+  them (run it in the background)
 - `pnpm kpi:k4 --gate` passes (run it in the background)
 
 ## Out of scope

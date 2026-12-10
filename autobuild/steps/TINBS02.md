@@ -12,28 +12,24 @@ its own keys and from then on only by ids. Three parts:
      (`email`, `whatsapp`, `messenger`, `instagram`, `widget`, `test`; indexed), 03
      `customer_name` text, 04 `customer_email` email, 05 `customer_phone` phone, 06 `status`
      choice (`open`, `pending`, `closed`; required, indexed), 07 `assignee` user indexed, 08
-     `last_message_at` dateTime indexed, 09 `last_message_preview` text, 10 `lead` reference to
-     the lead type (required, indexed, `onDelete: block`).
+     `last_message_at` dateTime indexed, 09 `last_message_preview` text; `10` stays free (TINB3's
+     `ai_state`); 11 `lead` reference to the lead type (`...036111`, required, indexed,
+     `onDelete: block`; design 13 L1, QINB.90).
    - `inbox_message.json`: type `...036002`, label field `preview`; fields `...0362NN`: 01
      `conversation` reference to `inbox_conversation` (required, indexed, `onDelete: cascade`),
      02 `direction` choice (`in`, `out`; required), 03 `author` choice (`customer`, `member`,
      `ai`, `system`; required), 04 `author_user` user, 05 `body` longText, 06 `preview` text, 07
      `sent_at` dateTime (required, indexed), 08 `kind` choice (`text`, `media`, `location`,
      `reaction`, `other`), 09 `email_subject` text.
-   - `lead.json` (owner's decision of 10 December 2026: every conversation belongs to exactly one
-     lead, the person; the design reserved this type and id for TINB4, which now extends it):
-     type `...036003`, key `lead`, label field `name`; fields `...0363NN`: 01 `name` text
-     required, 02 `email` email indexed, 03 `phone` phone indexed, 04 `channels` multiChoice
-     (the six channel keys; indexed), 05 `last_message_at` dateTime indexed, 06
-     `last_message_preview` text, 07 `last_direction` choice (`in`, `out`), 08 `assignee` user
-     indexed. TINB3 and TINB4 add fields from the next free `NN` of each type.
+   - `lead.json` (design 13 L1, QINB.90: the lead is the person; every conversation belongs to
+     one): type `...036003`, key `lead`, label field `name`; fields `...0363NN` in the order of
+     the L1 table: 01 `name` text required, 02 `email` email, 03 `phone` phone, 04 `channels`
+     multiChoice (the six channel keys), 05 `last_message_at` dateTime indexed, 06
+     `last_message_preview` text, 07 `last_channel` choice (the six kinds), 08 `assignee` user
+     indexed. TINB4 adds its qualification fields from `09`.
    - Option ids are the option keys. `roles.json`: each role gets on conversation and message the
      rights it has on `note` (`...000000000105`) and on `lead` those it has on `deal`
      (`...000000000103`). No page, navigation item or layout (builder rule 16).
-   Add one line to `docs/DECISIONS.md`: "TINBS02: the lead of a conversation is the CRM type
-   `lead` (`...036003`, reserved by design 4.2 for TINB4) created now, not `contact`, because the
-   owner's inbox lists leads and TINB4 qualifies the same records; `inbox_conversation.lead` is
-   required with `onDelete: block`, so a conversation always has its lead."
 2. **Binding** `packages/server/src/inbox/binding.ts`: `INBOX_TYPE_KEYS` (`inbox_conversation`,
    `inbox_message`, `lead`), `INBOX_FIELD_KEYS` (per type key: field key → required field type,
    and for references the type key they must target), `resolveBinding(schema)` → `{ bindings,
@@ -56,7 +52,7 @@ its own keys and from then on only by ids. Three parts:
 
 ## Read
 
-- `docs/design/part-36.md` D1, D2, 4.2, 7, 11; `autobuild/SPEC.md` QINB.2–QINB.4, QINB.19A
+- `docs/design/part-36.md` D1, D2, 4.2, 7, 11, 13 L1; `autobuild/SPEC.md` QINB.2–QINB.4, QINB.90
 - `docs/HOWTO.md` "Add a record type to the CRM template", "How to change a frozen contract"
 - `templates/crm/objects/note.json`, `deal.json` (shape), `roles.json` (first role)
 - `packages/server/src/usage-sweep.ts` lines 1–70 (how a system store is built)
@@ -84,7 +80,7 @@ its own keys and from then on only by ids. Three parts:
 ## Interfaces
 
 - Provides `INBOX_FIELD_KEYS`, `resolveBinding`, `readBinding`, `bindInbox`, `inboxRecords` to
-  TINBS07, TINBS09, TINBS11, TINBS17 (design 11).
+  TINBS07, TINBS09, TINBS11, TINBS17 (design 11, 13).
 
 ## Done when
 
@@ -96,7 +92,7 @@ its own keys and from then on only by ids. Three parts:
   its key, a renamed label still binds the same ids, a removed field gives `inbox_binding_stale`,
   the reference target check; the system store throws on an unbound type id
 - `pnpm test:contract packages/permissions/test/contract/system-importers.test.ts` passes
-- `node tools/checks/frozen.mjs` exits 0 and `docs/DECISIONS.md` ends with the record lines and the lead line
+- `node tools/checks/frozen.mjs` exits 0 and `docs/DECISIONS.md` ends with the record lines
 - `pnpm check:no-crm-code` passes
 
 ## Out of scope
