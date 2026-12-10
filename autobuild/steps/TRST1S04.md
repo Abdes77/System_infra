@@ -14,7 +14,9 @@ section 8).
     `parent_timestamp = at` with one read-only endpoint (and an expiry 24 hours ahead where the
     API offers it); waits until the endpoint is ready (bounded wait, then `source_failed`);
     answers per database id the override `{ host: <endpoint host> }` (the database names and
-    roles are those of the parent). Project id: `NEON_PROJECT_ID` for `platform` and `main`,
+    roles are those of the parent). Creating the source registers Neon's endpoint host suffix
+    with `registerSnapshotHostSuffix` of `@erp/db` (TRST1S03's host rule), so only Neon endpoint
+    hosts pass. Project id: `NEON_PROJECT_ID` for `platform` and `main`,
     `NEON_PROJECT_ID_<ID>` for another tenant database (read by computed name); a database
     without one is `source_unavailable`. `ref` holds project, branch and endpoint ids only.
   - `reopen(ref)` gives the overrides again; `close(ref)` deletes the branches; `window()` is now
@@ -31,9 +33,11 @@ section 8).
   close deletes; the window from the retention; sweep deletes only old `erp-restore-*` branches;
   a missing project id; an error answer gives `source_failed` with no key or body in the
   message; no request carries the key to another host.
-- `packages/server-admin/test/live/restore-neon.live.test.ts`, skipped without `NEON_API_KEY`
-  (as `stripe.live.test.ts`; run with `pnpm test:live restore-neon`): a branch at ten minutes
-  ago, `snapshotPlatformDb` with its override answers `select 1`, the branch is deleted.
+- `packages/server-admin/test/live/restore-neon.live.test.ts`, skipped only when `NEON_API_KEY`
+  is missing (as `stripe.live.test.ts`; run with `pnpm test:live restore-neon`; a missing
+  `NEON_PROJECT_ID` with a key is a failure, not a skip): a branch at ten minutes ago,
+  `snapshotPlatformDb` with its override answers `select 1`, the branch is deleted. TRST1S11a
+  adds the dry run of tenant number one once the engine exists.
 - `.env.example`: `NEON_PROJECT_ID`, `NEON_API_URL`, `NEON_API_KEY` (empty values, comments).
 - `docs/HUMAN_TODO.md` already has item 12.TRST1-1 for the live check: add at most one line
   under it if its command differs from what you built (`pnpm test:live restore-neon`).
@@ -51,6 +55,7 @@ was searched and what was used. Copy nothing from n8n.
 
 ## Read
 
+
 - `docs/design/part-38.md` sections 2.3 (`neon`), 2.10 point 5, 8
 - `packages/server-admin/src/restore/source.ts` (TRST1S03)
 - `packages/server-admin/src/credits/uptime.ts` (an allow-listed vendor adapter with injected fetch)
@@ -67,8 +72,9 @@ was searched and what was used. Copy nothing from n8n.
 
 ## Do not change
 
-- `packages/db/test/restore/**`, `packages/db/test/tenant-tables.test.ts`,
-  `packages/server-admin/test/restore/outside.test.ts`.
+- The test files of TRST1S01 to TRST1S03 (`packages/db/test/restore/**`,
+  `packages/db/test/tenant-tables.test.ts`, `packages/db/test/snapshot*.test.ts`,
+  `packages/server-admin/test/restore/outside.test.ts`, `source.test.ts`).
 - Any check under `tools/checks/*.mjs`: the allow list is the only way in.
 
 ## Interfaces
@@ -83,6 +89,18 @@ was searched and what was used. Copy nothing from n8n.
 - `pnpm check` passes (`egress-only`, `env-example`, `db-access` included)
 - the live test is skipped without `NEON_API_KEY` and the report says so under `Skipped:` with
   the `docs/HUMAN_TODO.md` item 12.TRST1-1
+- `neon.test.ts` proves a Neon endpoint host passes the snapshot host rule and another host is
+  refused; the report has the `Fable owed:` line below
+
+## Review (independent) and the Fable line
+
+The adapter holds the platform's Neon key and opens reads of every tenant's data. The review runs
+on opus at high by an agent that did not see the work (Fable is not used, owner 9 December 2026):
+the key only to the Neon host, no key, URL or body in errors or logs, branches always deleted,
+sweep limited to `erp-restore-*`. After the review the orchestrator adds to
+`autobuild/FABLE_OWED.md` the line
+`| TRST1 | TRST1S04 | second look at the independent review of the Neon source (platform key, outside calls, branch clean-up) (done on Opus at high) | git log --oneline --grep '^TRST1S04' |`.
+The builder copies that line into its report under `Fable owed:`.
 
 ## Out of scope
 

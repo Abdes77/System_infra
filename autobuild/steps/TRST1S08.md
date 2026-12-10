@@ -37,28 +37,33 @@ steps (design 2.13, 2.14, 4.1, 4.6).
   `wrong_tenant`; feature off: the run ends `failed` `feature_off`. Otherwise it calls
   `advanceRun` with a 20-second budget and `ctx.signal`, and answers `{ again: { afterSeconds: 1 } }`
   until the run is `done`, `failed`, `cancelled` or `needs_command`.
-- The job's isolation entry, needed now or `packages/server/test/isolation/jobs.test.ts` fails:
-  `packages/server/test/isolation-jobs/tenant-restore.ts` (see its `README.md`): A's event naming
-  A's run (a dry run on a capture) runs it; the same event naming B's and C's runs ends without
-  touching them; `produced` returns the run rows of B and C (unchanged). TRST1S10 adds more.
+- The job's isolation entry, needed now or `packages/server/test/isolation/jobs.test.ts` (in
+  `pnpm verify`) fails: `packages/server/test/isolation-jobs/tenant-restore.ts` (see its
+  `README.md`). A run row and a capture must exist before the events are written, so add an
+  optional `setup?(ids): Promise<void>` to `JobEntry` in
+  `packages/server/test/isolation-jobs/types.ts`, called by `packages/server/test/isolation/jobs.test.ts`
+  before `events` (nothing else in those two files changes). The entry: A's event naming A's run
+  (a dry run on a capture) runs it; the same event naming B's and C's runs ends without touching
+  them; `produced` returns the run rows of B and C (unchanged). TRST1S10 adds more.
 - `tenants.delete` (`delete.ts`): refuses `CONFLICT` `restore_open` while the tenant has a run
   not `done`, `failed` or `cancelled`; `deleteTenant`'s platform transaction deletes the
-  tenant's run rows before `platform.tenants`. `exportTenant` (`export.ts`): `catalogTables`
-  skips `TRANSIENT_TABLES` beside `DERIVED_TABLES`.
-- K2 and the staff matrix: `packages/server-admin/test/staff-roles/matrix.test.ts`,
+  tenant's run rows before `platform.tenants`. (The export skip was made in TRST1S01/TRST1S02.)
+- The staff permission matrix `packages/server-admin/test/staff-roles/matrix.test.ts`,
   `packages/server-admin/test/coverage.test.ts` and `packages/server/test/isolation/staff.test.ts`
   walk the contract and cover the five procedures by themselves (owner allowed, `support` refused
-  `preview`/`start`/`cancel`, a tenant session refused all); make them pass, never edit their rules.
+  `preview`/`start`/`cancel`, a tenant session refused all); make them pass, never edit their
+  rules. (`pnpm kpi:k2` measures the record-store matrices only; the staff matrix is the
+  `staff-roles` suite of the acceptance run.)
 
 Tests in `packages/server-admin/test/restore/procedures.test.ts` (through `staffApp` /
-`adminTestApp` of `src/testing.ts`): preview then the job run to `done` then start then the job
+`adminTestApp` of `src/testing.ts`, tenants and captures from `support.ts`; within 60 seconds): preview then the job run to `done` then start then the job
 to `done`; every error code of design 4.1 once (`invalid_id`, `invalid_time`, `at_in_future`,
 `at_too_old`, `reason_length`, `source_unavailable`, `preview_required`, `preview_expired`,
 `subdomain_mismatch`, `access_review_required`, `not_cancellable`, `feature_off`, `run_open`,
 `NOT_FOUND`); `support` may `get` and `list`, not the rest; the staff audit rows of preview,
 start and cancel and none for `get`/`list`; a swap over the worker's limit leaves
 `needs_command`; the job with a payload naming another tenant's run fails `wrong_tenant` and that
-run is unchanged; `tenants.delete` refuses `restore_open`; an export holds no `restore_stage`.
+run is unchanged; `tenants.delete` refuses `restore_open` and deletes run rows of a closed tenant.
 
 ## Read
 
@@ -69,7 +74,7 @@ run is unchanged; `tenants.delete` refuses `restore_open`; an export holds no `r
   `packages/server-admin/src/jobs/index.ts`
 - `docs/HOWTO.md` "Add a job" (steps 1, 2, 5), "Add a staff permission", "Add a feature key";
   `packages/server/test/isolation-jobs/README.md`, `staff-access.ts`
-- `packages/server-admin/src/restore/engine.ts` (TRST1S05)
+- `packages/server-admin/src/restore/engine.ts` (TRST1S05a), `packages/server-admin/test/restore/support.ts`
 
 ## Owns
 
@@ -80,21 +85,22 @@ run is unchanged; `tenants.delete` refuses `restore_open`; an export holds no `r
   `delete.ts`, `export.ts`, `jobs/index.ts`, `jobs/tenant-restore.ts`, `restore/feature.ts`
 - `packages/config/src/features.ts` (one entry)
 - `packages/server-admin/test/restore/procedures.test.ts`,
-  `packages/server/test/isolation-jobs/tenant-restore.ts`, tests of `export-delete` (added cases)
+  `packages/server/test/isolation-jobs/tenant-restore.ts`; `packages/server/test/isolation-jobs/types.ts`
+  and `packages/server/test/isolation/jobs.test.ts` (the optional `setup` only); tests of
+  `export-delete` (added cases)
 
 ## Do not change
 
-- `packages/db/test/restore/**`, `packages/db/test/tenant-tables.test.ts`,
-  `packages/server-admin/test/restore/outside.test.ts`; frozen files; migrations; `tools/kpi`.
+- The test files of TRST1S01 to TRST1S07 (`support.ts` included); frozen files; migrations; `tools/kpi`.
 
 ## Done when
 
 - `pnpm verify` exits 0
-- `pnpm test packages/server-admin/test/restore/procedures.test.ts packages/server-admin/test/staff-roles packages/server-admin/test/coverage.test.ts packages/server-admin/test/export-delete packages/api-contract-admin` passes
+- `pnpm test packages/server-admin/test/restore/procedures.test.ts packages/server-admin/test/staff-roles/matrix.test.ts packages/server-admin/test/coverage.test.ts packages/server-admin/test/export-delete packages/api-contract-admin` passes
 - `pnpm test packages/server/test/isolation/staff.test.ts packages/server/test/isolation/jobs.test.ts` passes, with a passing case `tenant job staff.tenant_restore.run: ...`
-- `pnpm kpi:k2 --gate` exits 0 (100 %)
 - `pnpm check` passes (`feature-keys`, `staff-jobs`, `literal-text` included)
-- after the tests no `erp_rstcap_...` or `erp_rstrun_...` database is left
+- after the tests no `erp_rstcap_...` or `erp_rstrun_...` database is left; the report has the
+  `Fable owed:` line below
 
 ## Review (independent) and the Fable line
 

@@ -32,10 +32,15 @@ without one appears, so no later track can add a table the restore silently igno
   and an extra entry.
 - `packages/server-admin/test/restore/outside.test.ts`: the platform database and every tenant
   database, every schema except `tenant`, `pg_catalog`, `information_schema`, `pg_toast`,
-  `pg_temp_*` and the scratch queue schemas of tests (`SCRATCH_QUEUE_PREFIX` of
-  `@erp/db/testing`): fails for an unlisted table with one of the three columns (and for
+  `pg_temp_*`, the scratch queue schemas of tests (`SCRATCH_QUEUE_PREFIX` of `@erp/db/testing`)
+  and the schema `tenant_selftest` (written in the test with the reason:
+  `packages/db/test/isolation-probe.test.ts` commits that schema, with `tenant_id` tables, while
+  other files run; it is a test's fixture, not product data): fails for an unlisted table with one of the three columns (and for
   `platform.tenants` unlisted), and for a listed table that does not exist; plus fixture cases
   for `outsideIssues`.
+
+- `exportTenant` (`packages/server-admin/src/procedures/export.ts`): replace the literal
+  `'restore_stage'` TRST1S01 put beside `DERIVED_TABLES` by `TRANSIENT_TABLES` of `@erp/db`.
 
 The tests read the catalog: never hard-code the table list in a test. Tracks running at the same
 time add tables; whichever merges second adds their entries (`autobuild/CHAIN.md`, "Tenant
@@ -51,7 +56,8 @@ tables and the restore manifest").
 ## Owns
 
 - `packages/db/src/tenant-tables.ts`, `packages/db/src/index.ts` (exports)
-- `packages/server-admin/src/restore/outside.ts`
+- `packages/server-admin/src/restore/outside.ts`, `packages/server-admin/src/procedures/export.ts`
+  (the literal only)
 - `packages/db/test/tenant-tables.test.ts`, `packages/server-admin/test/restore/outside.test.ts`
 
 ## Do not change
@@ -63,16 +69,18 @@ tables and the restore manifest").
 
 - Consumes: the tables of TRST1S01 (`restore_stage`, `platform.tenant_restore_runs`).
 - Provides: `TENANT_TABLES`, `RestoreKind`, `TRANSIENT_TABLES` (`@erp/db`) and `RESTORE_OUTSIDE`
-  (design section 10). The engine (TRST1S05, TRST1S06) stages the `restore`, `guard` and
-  `counter` tables with them; `exportTenant` skips `TRANSIENT_TABLES` (TRST1S08).
+  (design section 10). The engine (TRST1S05a to TRST1S06) stages the `restore`, `guard` and
+  `counter` tables with them; `exportTenant` skips `TRANSIENT_TABLES` (this step).
 
 ## Done when
 
 - `pnpm verify` exits 0
-- `pnpm test packages/db/test/tenant-tables.test.ts packages/server-admin/test/restore/outside.test.ts` passes
+- `pnpm test packages/db/test/tenant-tables.test.ts packages/server-admin/test/restore/outside.test.ts packages/server-admin/test/export-delete` passes
 - `pnpm test:split packages/db/test/tenant-tables.test.ts packages/server-admin/test/restore/outside.test.ts` passes
-- the entries match design 2.4 exactly; each `RESTORE_OUTSIDE` entry has a reason
+- the entries match design 2.4 exactly (the gate checks all 13 `keep`, all 25 `restore`,
+  `record_counters` `counter` with `next_value`, `restore_stage` `transient`, `files` `pageRows`
+  20 by importing the file); each `RESTORE_OUTSIDE` entry has a reason
 
 ## Out of scope
 
-- Using the manifest (the engine), the export change (TRST1S08), documents (TRST1S13).
+- Using the manifest (the engine), documents (TRST1S13).

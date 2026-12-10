@@ -23,8 +23,9 @@ other tenant changes (design 2.7, 2.10 point 4, 3.3 `access`).
   - `auth.organization`, `auth.subscription`, `auth.user`, `auth.account`,
     `auth.verification` untouched.
   Every statement is bound to A's organization id; a user who also belongs to tenant B keeps
-  that membership and B's sessions. The order of member roles is the one the sign-in code uses
-  (find it under `packages/server/src/auth`; write the order you used into `docs/DECISIONS.md`).
+  that membership and B's sessions. Role order: `owner` > `admin` > `member`; a comma-separated
+  role (`admin,member`) counts as its highest part; an unknown role ranks lowest. Write this
+  order in `docs/DECISIONS.md` (`- TRST1S07: ...`).
 - Engine wiring (`packages/server-admin/src/restore/`): the dry run's counting adds
   `access.membersRemoved`, `membersNotRestored`, `rolesLowered`, `rolesKeptLive`,
   `invitationsRemoved`, `sessionsEnded` (user ids, from the plan, nothing written); the guard
@@ -40,14 +41,16 @@ live role kept, deleted account not re-added, excluded user not re-added also wi
 `restoreRemovedAccess`, new invitation deleted, old one kept, A's sessions gone); the user in A
 and B keeps B's membership and sessions and every `auth` row naming B is unchanged (primary key,
 `xmin`, `md5(row::text)`); `no_owner_after` refuses; the report's `access` lists match what the
-real run did; a repeated `auth` phase changes nothing. Add the `no_owner_after` case to
-`guards.test.ts`.
+real run did; a repeated `auth` phase changes nothing; the `no_owner_after` case is in this file
+(`guards.test.ts` belongs to TRST1S05a and is not changed). Use the helpers of `support.ts` (its
+tenants have an owner); a new helper goes in a new file. At most one capture; within 60 seconds.
 
 ## Read
 
 - `docs/design/part-38.md` sections 2.7, 2.10, 3.3, 5
 - `packages/server-admin/src/auth/tenant-data.ts` (how the auth rows of a tenant are named and deleted)
-- `packages/server-admin/src/restore/engine.ts`, `count.ts`, `replay.ts`
+- `packages/server-admin/src/restore/engine.ts`, `count.ts`, `replay.ts`, `swap.ts`;
+  `packages/server-admin/test/restore/support.ts`
 - `packages/db/src/snapshot.ts` (`snapshotPlatformDb`)
 - `tools/checks/auth-imports.mjs` lines 1-20
 
@@ -56,26 +59,28 @@ real run did; a repeated `auth` phase changes nothing. Add the `no_owner_after` 
 - `packages/server-admin/src/auth/tenant-restore.ts`
 - the `auth` phase, the `access` report and the `no_owner_after` guard in
   `packages/server-admin/src/restore/`
-- `packages/server-admin/test/restore/auth.test.ts`, `guards.test.ts` (one case added)
+- `packages/server-admin/test/restore/auth.test.ts`, `docs/DECISIONS.md` (lines appended)
 
 ## Do not change
 
-- `packages/db/test/restore/**`, `packages/db/test/tenant-tables.test.ts`,
-  `packages/server-admin/test/restore/outside.test.ts`; frozen files; migrations.
+- The test files of TRST1S01 to TRST1S06 (`guards.test.ts`, `dry-run.test.ts`, `swap.test.ts`,
+  `support.ts` included); frozen files; migrations. Every existing restore test must still pass
+  with the new guard.
 
 ## Interfaces
 
-- Consumes: the engine (TRST1S05) and the swap (TRST1S06), `registerRestoreExcludedUsers`.
+- Consumes: the engine (TRST1S05a, TRST1S05b) and the swap (TRST1S06), `registerRestoreExcludedUsers`.
 - Provides: `access` in the report (TRST1S08's `access_review_required` and the screen of the
   future read it), the `auth` phase.
 
 ## Done when
 
-- `pnpm verify` exits 0
-- `pnpm test packages/server-admin/test/restore/auth.test.ts packages/server-admin/test/restore/guards.test.ts` passes
+- `pnpm verify` exits 0; the report gives its total time
+- `pnpm test packages/server-admin/test/restore` (the whole folder) passes, `auth.test.ts` within 60 seconds
 - `pnpm test:split packages/server-admin/test/restore/auth.test.ts` passes
 - `pnpm check:auth-imports` passes
-- after the tests no `erp_rstcap_...` or `erp_rstrun_...` database is left
+- after the tests no `erp_rstcap_...` or `erp_rstrun_...` database is left; the report has the
+  `Fable owed:` line below
 
 ## Review (independent) and the Fable line
 

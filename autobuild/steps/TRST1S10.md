@@ -27,7 +27,8 @@ as an attacker: for each case, first try to make it leak, then pin the refusal.
   so the case proves the job runs only its own tenant's run: a payload naming a run of B or C
   fails `wrong_tenant` without reading it (B's and C's run rows keep their `xmin`), and nothing
   of B or C changes.
-- Where an attack succeeds, fix the code (never the test) and say so in the report.
+- Where an attack succeeds, fix the code (never a test) and say so in the report. Earlier steps'
+  test files are not changed: add new test files only (the job entry above is an entry, not a test).
 
 ## Read
 
@@ -50,9 +51,8 @@ as an attacker: for each case, first try to make it leak, then pin the refusal.
 
 ## Do not change
 
-- `packages/db/test/restore/**`, `packages/db/test/tenant-tables.test.ts`,
-  `packages/server-admin/test/restore/outside.test.ts`; frozen files; existing migrations;
-  `tools/kpi` (the K1 rules).
+- The test files of TRST1S01 to TRST1S09; frozen files; existing migrations (3800 and 3810
+  included); `tools/kpi` (the K1 rules).
 
 ## Interfaces
 
@@ -66,8 +66,18 @@ as an attacker: for each case, first try to make it leak, then pin the refusal.
 - `pnpm kpi:k1 --gate` exits 0, its detail says every tenant table (with `restore_stage`), every
   tenant procedure and every tenant job (with `staff.tenant_restore.run`) is covered
 - `node tools/kpi/validate.mjs --pass K1` exits 0
-- after the tests no `erp_rstcap_...` or `erp_rstrun_...` database is left
+- after the tests no `erp_rstcap_...` or `erp_rstrun_...` database is left; the report has the
+  `Fable owed:` line below
+
+## Review (independent) and the Fable line
+
+The cases and any fix they force concern tenant isolation (`docs/REQUIREMENTS.md` section 12). The
+review runs on opus at high by an agent that did not see the work (Fable is not used, owner 9
+December 2026): the cases really attack (they would fail against a leaking implementation) and
+each fix is right. After the review the orchestrator adds to `autobuild/FABLE_OWED.md`
+`| TRST1 | TRST1S10 | second look at the independent isolation review of the restore's K1 cases and their fixes (done on Opus at high) | git log --oneline --grep '^TRST1S10' |`.
+The builder copies that line into its report under `Fable owed:`.
 
 ## Out of scope
 
-- The whole-database comparison of KR1 and the rehearsal (TRST1S11).
+- The whole-database comparison of KR1 and the rehearsal (TRST1S11a, TRST1S11b).
