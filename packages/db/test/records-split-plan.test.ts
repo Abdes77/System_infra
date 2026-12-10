@@ -250,4 +250,49 @@ describe('the split engine reaches a large tenant only by index lookups', () => 
       expect(next?.more).toBe(true);
     });
   });
+
+  it('the copy keeps `written` and `current` for a missing, older, equal and newer v2 row', async () => {
+    // Review of T02BS18a: `current` now comes from a subselect instead of a join; it must still
+    // read the v2 row as it was before the statement, and the version rule must hold per row.
+    const [equal, older, newer] = ids.slice(0, 3) as [string, string, string];
+    const missing = ids[COPIED] as string;
+    await asTenant(async (q) => {
+      // The old row of `older` was written since its copy; v2 holds a row of `newer` written since.
+      await q(
+        `update tenant.records set version = 2 where tenant_id = $1::uuid and id = $2::uuid`,
+        [t.tenantId, older],
+      );
+      await q(
+        `update tenant.records_v2 set data_long = '{"x": 1}'::jsonb
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [t.tenantId, older],
+      );
+      await q(
+        `update tenant.records_v2 set version = 3, data = '{"n": -1}'::jsonb
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [t.tenantId, newer],
+      );
+      const rows = await q(SPLIT_SQL.COPY_IDS, [
+        t.tenantId,
+        JSON.stringify([missing, newer, equal, older]),
+      ]);
+      const flags = Object.fromEntries(rows.map((r) => [r.id, [r.written, r.current]]));
+      expect(rows.map((r) => r.id)).toEqual([...rows.map((r) => r.id as string)].sort());
+      expect(flags).toEqual({
+        [missing]: [true, true],
+        [older]: [true, true],
+        [equal]: [false, true],
+        [newer]: [false, false],
+      });
+      const v2 = await q(
+        `select id::text as id, version, data, data_long from tenant.records_v2
+          where tenant_id = $1::uuid and id = any($2::uuid[])`,
+        [t.tenantId, [missing, older, newer]],
+      );
+      const byId = Object.fromEntries(v2.map((r) => [r.id, r]));
+      expect(byId[missing]).toMatchObject({ version: 1, data_long: {} });
+      expect(byId[older]).toMatchObject({ version: 2, data_long: {} });
+      expect(byId[newer]).toMatchObject({ version: 3, data: { n: -1 } });
+    });
+  });
 });
