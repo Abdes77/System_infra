@@ -68,6 +68,12 @@ describe('the timeline entries', () => {
     await expect(log({ n: Number.POSITIVE_INFINITY })).rejects.toThrow();
     await expect(log({ n: null })).rejects.toThrow();
     await expect(log(['x'])).rejects.toThrow();
+    // A member name is an identifier, so free text cannot ride in a name either.
+    await expect(log({ 'Ada Lovelace': 1 })).rejects.toThrow(/member name/);
+    await expect(log({ 'ada@example.test': true })).rejects.toThrow(/member name/);
+    // Only a plain object: a Date or a Map would be stored as something else.
+    await expect(log(new Date())).rejects.toThrow(/plain object/);
+    await expect(log(new Map([['n', 1]]))).rejects.toThrow(/plain object/);
     await expect(log({}, { typeId: 'nope', recordId: newId() })).rejects.toThrow();
     await expect(log({}, { typeId: newId(), recordId: 'nope' })).rejects.toThrow();
     await expect(

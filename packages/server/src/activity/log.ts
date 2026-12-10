@@ -24,6 +24,8 @@ export const ACTIVITY_DATA_MAX_BYTES = 2000;
 const KIND_KEY = /^[a-z][a-z0-9_.]{0,59}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_IDS = 100;
+/** A member name of `data`: an identifier (the `{name}` of a text), never free text. */
+const DATA_NAME = /^[A-Za-z][A-Za-z0-9_]{0,59}$/;
 
 const kinds = new Map<string, ActivityKind>();
 
@@ -54,10 +56,17 @@ const isUuid = (v: unknown): v is string => typeof v === 'string' && UUID.test(v
 
 /** Throws unless `data` is a flat object of ids, finite numbers, booleans and short id arrays. */
 function checkData(data: Json): void {
+  const proto = data !== null && typeof data === 'object' ? Object.getPrototypeOf(data) : undefined;
   if (data === null || typeof data !== 'object' || Array.isArray(data)) {
     throw new Error('logActivity: data must be a flat object');
   }
+  if (proto !== Object.prototype && proto !== null) {
+    throw new Error('logActivity: data must be a plain object');
+  }
   for (const [name, value] of Object.entries(data)) {
+    if (!DATA_NAME.test(name)) {
+      throw new Error('logActivity: a member name of data must be an identifier');
+    }
     if (typeof value === 'number') {
       if (!Number.isFinite(value)) throw new Error(`logActivity: data.${name} is not finite`);
     } else if (typeof value === 'boolean') {
