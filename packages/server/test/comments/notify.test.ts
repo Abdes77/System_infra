@@ -21,7 +21,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readFakeInbox } from '../../src/adapters/email.ts';
 import { COMMENTS_NOTIFY_JOB } from '../../src/comments/jobs.ts';
 import { commentRecipients } from '../../src/comments/recipients.ts';
-import { createComment, deleteComment } from '../../src/comments/store.ts';
+import { createComment, deleteComment, editComment } from '../../src/comments/store.ts';
 import { registerServerJobs } from '../../src/index.ts';
 import { getKind } from '../../src/notifications/kinds.ts';
 import { notificationText } from '../../src/notifications/text.ts';
@@ -440,6 +440,21 @@ describe('comments.notify', () => {
     expect(notifyRuns(await run())).toEqual(['done']);
     expect(await countAll()).toBe(before);
     expect(await notificationsOf(comment.id)).toEqual(first);
+  });
+
+  it('queues nothing on an edit: a mention added by editing tells nobody', async () => {
+    const comment = await post(viewer, 'first words');
+    await run();
+    expect(await kindsOf(comment.id)).toEqual({ [sales.userId]: 'comment.on_owned' });
+    const before = await countAll();
+    const edited = await editComment(await as(viewer), {
+      id: comment.id,
+      body: `first words @[${admin.userId}]`,
+    });
+    expect(edited.mentions.map((m) => m.id)).toEqual([admin.userId]);
+    expect(notifyRuns(await run())).toEqual([]);
+    expect(await countAll()).toBe(before);
+    expect(await kindsOf(comment.id)).toEqual({ [sales.userId]: 'comment.on_owned' });
   });
 
   it('writes nothing without notifications.inbox', async () => {
