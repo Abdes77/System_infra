@@ -11,7 +11,13 @@
 // conversation the message belongs to (or keeps it as the id of a new conversation) in the same
 // transaction that writes the thread row, so a staged row's conversation id means something only
 // once `tenant.inbox_threads` has a row of it.
-import { type Actor, commitChange, type TenantDb, ValidationError } from '@erp/db';
+import {
+  type Actor,
+  commitChange,
+  type TenantDb,
+  type TenantWriteTx,
+  ValidationError,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import { readBinding } from './binding.ts';
 import { type ChannelKind, NormalizedInbound } from './channels/contract.ts';
@@ -38,6 +44,12 @@ export interface StagedInbound {
 export interface StageOptions {
   /** The request id of the audit row; default `inbox.stage`. */
   requestId?: string;
+  /**
+   * More writes of the caller in the same change, run after the staging row is written and only
+   * when it is (the email poll moves its cursor here, so the cursor and the message land
+   * together). Not run for a message staged before.
+   */
+  alsoApply?: (tx: TenantWriteTx) => Promise<void>;
 }
 
 /** Thrown inside the change when the provider id is staged already, so nothing is written. */
@@ -124,6 +136,7 @@ export async function stageInbound(
         );
         // Staged by a delivery at the same moment: roll back, so no audit row nor event is left.
         if (inserted.length === 0) throw new AlreadyStaged();
+        if (options.alsoApply) await options.alsoApply(tx);
       },
       audit: () => ({ channelId: channel.id, kind: channel.kind }),
       events: () => [{ topic: INBOX_MESSAGE_STAGED, payload: { messageId } }],

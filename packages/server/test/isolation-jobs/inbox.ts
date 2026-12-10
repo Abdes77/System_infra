@@ -4,9 +4,16 @@
 // id of A that has no staged row ends without a write, and the same event naming B's record id or
 // C's tenant id finds nothing in A: nothing of B or C is read or changed. The job writes only
 // tenant rows and records of A, so it has no `produced`.
+//
+// The scheduled job `inbox.email.poll` runs on its queued topic with an empty payload (a schedule
+// gives it none, and it reads no payload): it reads the email channels of the run's tenant only
+// and writes their rows, their staged messages and their notifications in A only, so nothing of B
+// or C is read or changed. Its mail goes to the channels' own mailboxes through the mail port;
+// A's channels in this case have none to read, so it produces nothing outside the tenant tables.
 import type { JobInputs } from './types.ts';
 
 const TOPIC = 'inbox.message.staged';
+const POLL_TOPIC = 'job.inbox.email.poll';
 
 export const jobs: JobInputs = {
   'inbox.ingest': {
@@ -15,6 +22,13 @@ export const jobs: JobInputs = {
       { topic: TOPIC, payload: { messageId: b.recordId } },
       { topic: TOPIC, payload: { messageId: b.spareRecordId, tenantId: b.tenantId } },
       { topic: TOPIC, payload: { messageId: c.tenantId } },
+    ],
+  },
+  'inbox.email.poll': {
+    events: ({ b, c }) => [
+      { topic: POLL_TOPIC, payload: {} },
+      { topic: POLL_TOPIC, payload: { tenantId: b.tenantId } },
+      { topic: POLL_TOPIC, payload: { tenantId: c.tenantId } },
     ],
   },
 };

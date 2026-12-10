@@ -4,7 +4,16 @@
   "started_at": "2026-12-10T13:58:38Z",
   "runner": "016VpDmk2Grp1JcSFiJThQwz",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TINBS08",
+    "phase": "review",
+    "attempt": 1,
+    "base": "4bf196f24dee97b028be6aedfbdc3b4c961d6067",
+    "issued": false,
+    "issued_at": "2026-12-10T22:32:39Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TINBS01": {
       "status": "done",
@@ -73,7 +82,18 @@
     },
     "TINBS08": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "skipped_checks": [
+        {
+          "cmd": "pnpm test:live inbox-email",
+          "missing": [
+            "INBOX_LIVE_IMAP_HOST",
+            "INBOX_LIVE_SMTP_HOST",
+            "INBOX_LIVE_USER",
+            "INBOX_LIVE_PASSWORD"
+          ]
+        }
+      ]
     },
     "TINBS09": {
       "status": "todo",

@@ -92,3 +92,17 @@ export const SYSTEM_TEST = defineNotificationKind({
   titleKey: 'system.test.title',
   bodyKey: 'system.test.body',
 });
+
+/**
+ * An inbox channel stopped working (docs/design/part-36.md D14; QINB.16): a mailbox refused its
+ * sign-in or its server could not be reached. Raised for the tenant's administrators by the
+ * email poll (and the channels' reconcile) when the channel turns `error`, once per change of
+ * state; the subject holds the channel id and the error code only.
+ */
+export const INBOX_CHANNEL_ERROR = defineNotificationKind({
+  key: 'inbox.channel.error',
+  feature: 'inbox.core',
+  defaults: { inbox: true, email: 'instant', push: false },
+  titleKey: 'inbox.channel.error.title',
+  bodyKey: 'inbox.channel.error.body',
+});

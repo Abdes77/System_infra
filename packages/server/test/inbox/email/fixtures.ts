@@ -316,3 +316,70 @@ export function withRewrittenHeaders(raw: string, domain = 'mail.provider.exampl
     );
   return `${rewritten}${body}`;
 }
+
+// ---- a mailbox load for the email poll (TINBS08, KPI KINB2) ----
+
+/** One message of a mailbox load: its raw text, its Message-ID (null when it has none). */
+export interface LoadedMail {
+  readonly raw: string;
+  readonly messageId: string | null;
+  readonly automatic: boolean;
+}
+
+/** The i-th customer email of a load, sent at `date`; `withoutId` drops its Message-ID. */
+export function customerMail(i: number, date: Date, withoutId = false): LoadedMail {
+  const messageId = `<load-${i}-${date.getTime()}@example.com>`;
+  const raw = rawEmail({
+    from: `"Customer ${i}" <customer-${i}@example.com>`,
+    subject: `Question number ${i}`,
+    messageId,
+    date: date.toUTCString(),
+    text: `Hello, this is question ${i}. Can you call me back?`,
+  });
+  if (!withoutId) return { raw, messageId, automatic: false };
+  return { raw: raw.replace(/^Message-ID:.*\r\n/m, ''), messageId: null, automatic: false };
+}
+
+/**
+ * The i-th automatic email of a load, sent at `date`: in turn an out-of-office reply, a vacation
+ * responder, a newsletter and a no-reply notification (auto-reply and bulk mail).
+ */
+export function automaticMail(i: number, date: Date): LoadedMail {
+  const id = `<auto-${i}-${date.getTime()}@example.net>`;
+  const kinds: Record<string, string>[] = [
+    { 'Auto-Submitted': 'auto-replied' },
+    { Precedence: 'auto_reply' },
+    { 'List-Unsubscribe': '<https://news.example/u>', Precedence: 'bulk' },
+    {},
+  ];
+  const variant = i % kinds.length;
+  const raw = rawEmail({
+    from: variant === 3 ? 'Shop <no-reply@shop.example>' : `"Pat ${i}" <pat-${i}@example.net>`,
+    subject: variant === 0 ? 'Automatic reply: Question' : `Notice ${i}`,
+    messageId: id,
+    date: date.toUTCString(),
+    headers: kinds[variant],
+    text: 'This message was sent automatically.',
+  });
+  return { raw, messageId: id, automatic: true };
+}
+
+/**
+ * A load of `total` messages, `automatic` of them automatic (spread evenly), every 25th customer
+ * email without a Message-ID; the first sent `total` minutes before `now`, one a minute.
+ */
+export function mailboxLoad(total: number, automatic: number, now: Date): LoadedMail[] {
+  const out: LoadedMail[] = [];
+  const every = automatic > 0 ? Math.floor(total / automatic) : Number.POSITIVE_INFINITY;
+  let autos = 0;
+  for (let i = 0; i < total; i += 1) {
+    const date = new Date(now.getTime() - (total - i) * 60_000);
+    if (autos < automatic && i % every === every - 1) {
+      out.push(automaticMail(i, date));
+      autos += 1;
+    } else {
+      out.push(customerMail(i, date, i % 25 === 24));
+    }
+  }
+  return out;
+}
