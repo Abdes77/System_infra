@@ -3,6 +3,7 @@ import { platformApi } from '@erp/db';
 import { daysLeft } from '../billing/index.ts';
 import { permissionsVersion } from '../context.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
+import { openApprovalCount } from '../workflows/approvals.ts';
 import { impl } from './base.ts';
 import { inboxOf } from './notifications.ts';
 
@@ -25,7 +26,8 @@ const iso = (d: Date): string => d.toISOString();
 /**
  * What `me.get` answers for the member of a request: who is signed in, where, with what. Shared
  * by `me.get` and `device.open`, so the `me` a warm start seeds equals `me.get`'s. It records
- * nothing (it reads the unread count of the inbox for a tenant with `notifications.inbox`).
+ * nothing (it reads the unread count of the inbox for a tenant with `notifications.inbox`, and
+ * the caller's open approvals, counted up to 100, for a tenant with `workflows.approvals`).
  */
 export async function buildMe(ctx: TenantContext) {
   const { tenant, user, session, runtime, features, config, configVersion, grants, db } = ctx;
@@ -58,6 +60,9 @@ export async function buildMe(ctx: TenantContext) {
       : null,
     // Only with the feature: tenants without it answer as before (2.9).
     ...(features.includes('notifications.inbox') ? { inbox: await inboxOf(db, user.id) } : {}),
+    ...(features.includes('workflows.approvals')
+      ? { approvals: { open: await openApprovalCount(db, user.id) } }
+      : {}),
   };
 }
 

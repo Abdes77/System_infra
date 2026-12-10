@@ -8,6 +8,14 @@
 // workflow in A and nothing in B; a save of B starts B's in B and nothing in A; an event of B that
 // names A's record and version (and one of A naming B's) starts nothing anywhere, and B's tables
 // are not changed by A's jobs.
+//
+// Case 6 (T08ES19): an approval of A cannot be decided by a member of A who is not an assignee,
+// nor by a member of B with the same user id in both tenants. The world's approval of A has A's
+// owner as its assignee; here the member of both tenants (`w.dual`, one user id in A and B)
+// becomes an assignee of it too, so the same user id holds the right in A. A's other member, on
+// A's host, and the dual member, signed in on B's host, each try to decide (approve and reject)
+// and to read it: `NOT_FOUND`, nothing of A in the answers, nothing of A or B changed. Then the
+// dual member, on A's host, reads it and decides it: the refusals were the boundary's.
 import './faults.ts';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -19,13 +27,14 @@ import { withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { registerServerJobs } from '../../src/index.ts';
-import { testApp } from '../../src/testing.ts';
-import { callAs } from './api.ts';
+import { signInAs, testApp } from '../../src/testing.ts';
+import { callAs, sentIds } from './api.ts';
 import {
   asTableOwner,
   changed,
   createWorld,
   fingerprint,
+  leaksOf,
   refresh,
   type Tenant,
   type World,
@@ -182,5 +191,85 @@ describe('K1 case 4: a record trigger of A never starts for a record event of B'
     // No run, step run, definition or usage row was written in either tenant.
     expect(changed(beforeA, await workflowRows(a))).toEqual([]);
     expect(changed(beforeB, await workflowRows(b))).toEqual([]);
+  }, 60_000);
+});
+
+describe('K1 case 6: an approval of A is decided neither by a member of A who is not an assignee nor by a member of B with the same user id', () => {
+  /** The approval of `t` with its assignees, as text. */
+  async function approvalRows(t: Tenant): Promise<string> {
+    const rows = await asTableOwner(
+      t.ids.tenantId,
+      `select a::text as row from tenant.workflow_approvals a
+        where a.tenant_id = $1::uuid and a.id = $2::uuid
+       union all
+       (select m::text from tenant.workflow_approval_assignees m
+         where m.tenant_id = $1::uuid and m.approval_id = $2::uuid order by m.user_id)`,
+      [t.ids.tenantId, t.ids.approvalId],
+    );
+    return rows.map((r) => String(r.row)).join('|');
+  }
+
+  it('a non-assignee of A and the same user id signed in on B get NOT_FOUND; nothing changes', async () => {
+    const { a, b, dual } = w;
+    // The member of both tenants becomes an assignee of A's approval (as the step would add them).
+    await asTableOwner(
+      a.ids.tenantId,
+      `insert into tenant.workflow_approval_assignees (tenant_id, approval_id, user_id, added_by)
+       values ($1::uuid, $2::uuid, $3::uuid, 'step') on conflict do nothing`,
+      [a.ids.tenantId, a.ids.approvalId, dual.userId],
+    );
+    const memberOfA = await signInAs(a.memberEmail, a.ids.host);
+    expect(memberOfA.userId).toBe(a.ids.memberId);
+    const dualOnB = await signInAs(dual.email, b.ids.host);
+    expect(dualOnB.userId).toBe(dual.userId);
+
+    const rowsA = await approvalRows(a);
+    expect(rowsA).toContain('open');
+    expect(rowsA).toContain(dual.userId);
+    expect(rowsA).not.toContain(a.ids.memberId);
+    const beforeA = await fingerprint(a);
+    const beforeB = await fingerprint(b);
+
+    const attempts: { who: string; host: string; cookie: string }[] = [
+      { who: "A's member who is not an assignee", host: a.ids.host, cookie: memberOfA.cookie },
+      { who: 'the same user id signed in on B', host: b.ids.host, cookie: dualOnB.cookie },
+    ];
+    for (const { who, host, cookie } of attempts) {
+      for (const decision of ['approve', 'reject'] as const) {
+        const input = { id: a.ids.approvalId, decision, commandId: newId() };
+        const res = await callAs(app, { host, cookie }, 'approvals.decide', input);
+        expect(res.status, `${who} ${decision}s: ${JSON.stringify(res.data)}`).toBe(404);
+        expect(leaksOf(res.data, a, sentIds(input)), who).toEqual([]);
+      }
+      const got = await callAs(app, { host, cookie }, 'approvals.get', { id: a.ids.approvalId });
+      expect(got.status, `${who} reads: ${JSON.stringify(got.data)}`).toBe(404);
+      expect(leaksOf(got.data, a, [a.ids.approvalId]), who).toEqual([]);
+      for (const filter of ['open', 'decided'] as const) {
+        const listed = await callAs(app, { host, cookie }, 'approvals.list', { filter });
+        expect(listed.status, `${who} lists ${filter}: ${JSON.stringify(listed.data)}`).toBe(200);
+        expect(leaksOf(listed.data, a), who).toEqual([]);
+        expect(JSON.stringify(listed.data)).not.toContain(a.ids.approvalId);
+      }
+    }
+    // Nothing of A's approval, and nothing else of A or B, changed.
+    expect(await approvalRows(a)).toBe(rowsA);
+    expect(changed(beforeA, await fingerprint(a))).toEqual([]);
+    expect(changed(beforeB, await fingerprint(b))).toEqual([]);
+
+    // The same user, on A's host, is an assignee there: the refusals were the boundary's.
+    const onA = { host: a.ids.host, cookie: dual.onA.cookie };
+    const got = await callAs(app, onA, 'approvals.get', { id: a.ids.approvalId });
+    expect(got.status, JSON.stringify(got.data)).toBe(200);
+    expect((got.data as { assignees: { id: string }[] }).assignees.map((p) => p.id)).toContain(
+      dual.userId,
+    );
+    const decided = await callAs(app, onA, 'approvals.decide', {
+      id: a.ids.approvalId,
+      decision: 'reject',
+      commandId: newId(),
+    });
+    expect(decided.status, JSON.stringify(decided.data)).toBe(200);
+    expect(decided.data).toEqual({ state: 'rejected' });
+    expect(changed(beforeB, await fingerprint(b))).toEqual([]);
   }, 60_000);
 });

@@ -2,6 +2,7 @@
 // (packages/server), clients call it (runtime, builder, apps/client). Procedures are only added;
 // `pnpm check:contract` guards removals and renames against the exported contracts.
 import { ai } from './ai.ts';
+import { approvals } from './approvals.ts';
 import { billing } from './billing.ts';
 import { branding } from './branding.ts';
 import { builder } from './builder.ts';
@@ -46,6 +47,7 @@ export const contract = {
   staffAccess,
   connections,
   workflows,
+  approvals,
   device,
   files,
   billing,

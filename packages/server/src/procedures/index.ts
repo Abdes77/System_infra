@@ -1,5 +1,6 @@
 // The handlers of the tenant API. A later step adds its procedures here, next to these.
 import { ai } from './ai.ts';
+import { approvals } from './approvals.ts';
 import { billing } from './billing.ts';
 import { branding } from './branding.ts';
 import { builder } from './builder.ts';
@@ -27,6 +28,7 @@ import { workflows } from './workflows.ts';
 export { impl } from './base.ts';
 export const procedures = {
   ai,
+  approvals,
   me,
   billing,
   branding,
