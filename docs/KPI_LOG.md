@@ -306,3 +306,15 @@ fails unless this table has a row for that KPI.
 | 2026-12-10 | T02BS21g-branch | K5 | signup 4.05 s; provisioning 0.79 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-10 | T02BS21g-main | K5 | signup 4.6 s; provisioning 0.85 s | target met; mock payment; browser test e2e/signup.spec.ts; main 8f3c6e6e |
 | 2026-12-10 | T02BS21g-branch | K5 | signup 4.36 s; provisioning 0.83 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-10 | T02BS21h | KS2 | split of 2000000 records in 5.6 min; longest lock 23 ms | target met; 1001 tenants moved |
+| 2026-12-10 | T02BS21h | K3 | list p95 52 ms; total 646 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | T02BS21h | KS1 | 0 failed of 13456, 10875 after the last flip; 3 of 3 tenants split, 0 repaired; 0 of 1383 records differ; longest lock 8 ms | target met; pnpm rehearse:split |
+| 2026-12-10 | T02BS21h | K4 | 0 failed of 6911; old session worked; jobs 2074 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-10 | T02BS21h | K5 | signup 3.87 s; provisioning 0.73 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-10 | T02BS21h | K6 | navigation p95 58.7 ms; shell 271.64 kB gzip | target met; visited p95 58.7 ms, hovered p95 39.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | T02BS21h | KS2 | split of 2000000 records in 3.9 min; longest lock 13 ms | target met; 1001 tenants moved |
+| 2026-12-10 | T02BS21h | K3 | list p95 60.8 ms; total 710.3 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | T02BS21h | KS1 | 0 failed of 14354, 12083 after the last flip; 3 of 3 tenants split, 0 repaired; 0 of 1530 records differ; longest lock 6 ms | target met; pnpm rehearse:split |
+| 2026-12-10 | T02BS21h | K4 | 0 failed of 7627; old session worked; jobs 2288 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-10 | T02BS21h | K5 | signup 4.6 s; provisioning 0.81 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-10 | T02BS21h | K6 | navigation p95 48.2 ms; shell 271.64 kB gzip | target met; visited p95 48.2 ms, hovered p95 44.1 ms; browser test e2e/perf/navigation.spec.ts |

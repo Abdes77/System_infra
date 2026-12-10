@@ -270,8 +270,12 @@
       "review": "applied"
     },
     "T02BS21h": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-10T15:20:20Z",
+      "model": "haiku",
+      "effort": "medium",
+      "review": "none"
     },
     "T02BS22c": {
       "status": "todo",
