@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-10T16:48:45Z",
+  "runner": "016VpDmpKpAB8GT4oWJhxAEq",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "TK3S01",
+    "TK3S02",
+    "TK3S03"
+  ],
+  "watchdog": null
+}
