@@ -4,7 +4,16 @@
   "started_at": "2026-12-09T23:51:23Z",
   "runner": "016VpDmpDPTrdiuhBGoYeFcM",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TFX2S06",
+    "phase": "review",
+    "attempt": 1,
+    "base": "927bfc31b6122469d2625031ab756caef992d530",
+    "issued": false,
+    "issued_at": "2026-12-10T13:01:59Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TFX2S01": {
       "status": "done",
@@ -45,6 +54,14 @@
       "model": "sonnet",
       "effort": "medium",
       "review": "none"
+    },
+    "TFX2S06": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TFX2S07": {
+      "status": "todo",
+      "attempts": 0
     }
   },
   "known": [
