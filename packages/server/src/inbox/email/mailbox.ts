@@ -12,6 +12,7 @@
 import { z } from 'zod';
 import {
   checkSmtp,
+  type ImapMessage,
   type ImapSession,
   MAX_MESSAGE_BYTES,
   type MailCredentials,
@@ -107,6 +108,14 @@ export const MAILBOX_CACHE_BYTES = 16 * 1024 * 1024;
  * message of 10 MiB in flight) and keeps the downloaded bytes, up to MAILBOX_CACHE_BYTES, for
  * the `fetch` that follows; a message past that budget is downloaded again by its `fetch`.
  */
+/**
+ * A message the size listing saw but whose download found nothing (it was expunged in between):
+ * the mail socket answers no bytes for a size it would have downloaded. It is gone, not too large.
+ */
+function vanished(message: ImapMessage): boolean {
+  return message.source === null && message.size <= MAX_MESSAGE_BYTES;
+}
+
 export function mailboxOverSession(session: ImapSession): MailboxPort {
   const cache = new Map<number, MailboxMessage>();
   let cached = 0;
@@ -130,6 +139,8 @@ export function mailboxOverSession(session: ImapSession): MailboxPort {
       while (out.length < Math.max(0, limit)) {
         const [next] = await session.fetchAfter(cursor, 1);
         if (next === undefined || next.uid <= cursor) break;
+        cursor = next.uid;
+        if (vanished(next)) continue;
         const tooLarge = next.source === null || next.size > MAX_MESSAGE_BYTES;
         out.push({ uid: next.uid, size: next.size, tooLarge });
         if (
@@ -140,7 +151,6 @@ export function mailboxOverSession(session: ImapSession): MailboxPort {
           cache.set(next.uid, { uid: next.uid, size: next.size, raw: next.source });
           cached += next.source.byteLength;
         }
-        cursor = next.uid;
       }
       return out;
     },
@@ -153,7 +163,7 @@ export function mailboxOverSession(session: ImapSession): MailboxPort {
         return hit;
       }
       const [found] = await session.fetchAfter(uid - 1, 1);
-      if (found === undefined || found.uid !== uid) return null;
+      if (found === undefined || found.uid !== uid || vanished(found)) return null;
       return {
         uid,
         size: found.size,

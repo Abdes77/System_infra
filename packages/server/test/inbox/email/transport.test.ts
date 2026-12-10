@@ -5,6 +5,8 @@
 // out. No error, result or log line may carry a password, a server's text or an address.
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
+  type ImapMessage,
+  type ImapSession,
   MAX_MESSAGE_BYTES,
   MailSocketError,
   setMailSocketForTests,
@@ -26,6 +28,7 @@ import {
   type EmailChannelSecrets,
   MAILBOX_CACHE_BYTES,
   type MailboxMessage,
+  mailboxOverSession,
   mailTransport,
   messageIdOfRaw,
   openChannelMailbox,
@@ -231,6 +234,39 @@ describe('the mailbox port over IMAP (TLS, like 993)', () => {
       await mailbox.close();
     }
     expect(MAILBOX_CACHE_BYTES).toBeLessThan(2 * MAX_MESSAGE_BYTES);
+  });
+
+  it('leaves out a message expunged between its listing and its download, not as too large', async () => {
+    // The mail socket answers no bytes for a message whose download found nothing; under
+    // 10 MiB that message is gone (expunged), so it is neither listed nor fetched.
+    const bytesOf = (text: string) => new TextEncoder().encode(text);
+    const folder: ImapMessage[] = [
+      { uid: 4, size: 120, source: bytesOf('Message-ID: <four@example.com>\r\n\r\nx') },
+      { uid: 5, size: 120, source: null },
+      { uid: 6, size: MAX_MESSAGE_BYTES + 1, source: null },
+      { uid: 7, size: 120, source: bytesOf('Message-ID: <seven@example.com>\r\n\r\nx') },
+    ];
+    const session: ImapSession = {
+      folders: async () => [],
+      open: async () => ({ uidValidity: '9', uidNext: 8 }),
+      fetchAfter: async (afterUid, limit) =>
+        folder.filter((m) => m.uid > afterUid).slice(0, Math.max(0, limit)),
+      append: async () => undefined,
+      close: async () => undefined,
+    };
+    const mailbox = mailboxOverSession(session);
+    await mailbox.open('INBOX');
+    expect(await mailbox.listAfter(3, 10)).toEqual([
+      { uid: 4, size: 120, tooLarge: false },
+      { uid: 6, size: MAX_MESSAGE_BYTES + 1, tooLarge: true },
+      { uid: 7, size: 120, tooLarge: false },
+    ]);
+    expect(await mailbox.fetch(5)).toBeNull();
+    expect(await mailbox.fetch(6)).toEqual({ uid: 6, size: MAX_MESSAGE_BYTES + 1, raw: null });
+    expect(messageIdOfRaw(bytes(await mailbox.fetch(7)))).toBe('<seven@example.com>');
+    // The limit counts listed messages only: the gone one takes no place.
+    expect((await mailbox.listAfter(3, 2)).map((entry) => entry.uid)).toEqual([4, 6]);
+    await mailbox.close();
   });
 
   it('is refused by the gate for a host it refuses, before any connection', async () => {
