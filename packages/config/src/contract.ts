@@ -450,7 +450,11 @@ export class ConfigConflictError extends Error {
 
 // ---------- resolveConfig (configuration.md §5) ----------
 
-/** `opaque`: allowed under a condition that names a field hidden from this user; the server decides. */
+/**
+ * `opaque`: allowed under a condition the browser is not given, so the server alone decides: it
+ * names a field hidden from this user, the rule carries link rules (`via`), or a held role's
+ * condition names a role variable (configuration.md §5.8).
+ */
 export type ResolvedAccess = { allow: false } | { allow: true; when?: Expr; opaque?: true };
 /** Assignable to `FieldDef` of `@erp/records/model`. */
 export type ResolvedField = FieldBody & { id: string; key: string; readonly: boolean };

@@ -10,6 +10,7 @@ import { getPublished } from '@erp/config/server';
 import { newId } from '@erp/db/id';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ACCESS_RULES_FEATURE, featureIssue } from '../../src/procedures/builder.ts';
 import { testApp } from '../../src/testing.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { crmWorkspace, DEAL, type Member, NAME, objectOf, type Workspace } from './support.ts';
@@ -265,5 +266,186 @@ describe('without the feature access.rules', () => {
       body: { ...add.object.body, rules: scopedRole.body.rules },
     };
     await refused([add, later], 1, 'added, then scoped');
+  });
+});
+
+// The comparison itself, without a database: what each operation is compared with (review of
+// T12CS06). Every operation is judged against the state before the call, so no order of
+// operations in one call writes a governed member the tenant did not already have.
+describe('featureIssue and access.rules', () => {
+  const R = newId();
+  const F = newId();
+  const TEMPLATE = newId();
+  const via = [{ field: COMPANY_FIELD }];
+  const scoped = expr({ op: 'in', left: { field: F }, right: [{ var: 'user.orgUnits' }] });
+  const roleBody = (more: Record<string, unknown> = {}) => ({
+    name: { en: 'Agent' },
+    grants: {},
+    rules: {
+      [DEAL]: {
+        read: { allow: true, when: scoped, via },
+        update: { allow: true, when: scoped },
+        create: { allow: true },
+      },
+    },
+    ...more,
+  });
+  const plainBody = {
+    name: { en: 'Agent' },
+    grants: {},
+    rules: { [DEAL]: { read: { allow: true } } },
+  };
+  const fieldBody = (more: Record<string, unknown> = {}) => ({ ...branchField.body, ...more });
+  const layers = [
+    {
+      templateId: TEMPLATE,
+      version: 1,
+      doc: {
+        schemaVersion: 2,
+        objects: [
+          { id: R, kind: 'role', key: 'agent', rev: 1, body: roleBody() },
+          { id: F, kind: 'field', key: 'branch', rev: 1, body: fieldBody() },
+        ],
+      },
+    },
+  ];
+  const targetOf = (objects: unknown[]) =>
+    ({ layers, doc: { schemaVersion: 2, objects } }) as never;
+  const target = targetOf([]);
+  const update = (id: string, body: unknown) => ({ op: 'update', id, body }) as never;
+  const add = (id: string, kind: string, body: unknown) =>
+    ({ op: 'add', object: { id, kind, key: 'x_new', body } }) as never;
+  const remove = (id: string) => ({ op: 'remove', id }) as never;
+  const restore = (id: string) => ({ op: 'restore', id }) as never;
+  const issue = (t: never, ops: never[], features: string[] = []) => featureIssue(t, ops, features);
+
+  it('passes what leaves the governed members as they were, whatever the order of their keys', () => {
+    expect(issue(target, [update(R, roleBody({ name: { en: 'Renamed' } }))])).toBeNull();
+    expect(
+      issue(target, [update(F, fieldBody({ name: { en: 'Office' }, required: true }))]),
+    ).toBeNull();
+    // The same rules written with their members in another order.
+    const reordered = {
+      grants: {},
+      rules: {
+        [DEAL]: {
+          create: { allow: true },
+          update: { when: scoped, allow: true },
+          read: { via, when: scoped, allow: true },
+        },
+      },
+      name: { en: 'Agent' },
+    };
+    expect(issue(target, [update(R, reordered)])).toBeNull();
+    // A rule beside them that uses nothing of the key may change.
+    const more = roleBody();
+    (more.rules[DEAL] as Record<string, unknown>).delete = { allow: true };
+    (more.rules[DEAL] as Record<string, unknown>).create = { allow: false };
+    expect(issue(target, [update(R, more)])).toBeNull();
+    expect(issue(target, [remove(R), restore(R), remove(F)])).toBeNull();
+  });
+
+  it('refuses every change of a governed member, and none with the key', () => {
+    const rulesOf = (read: unknown, updateRule: unknown = { allow: true, when: scoped }) =>
+      roleBody({ rules: { [DEAL]: { read, update: updateRule, create: { allow: true } } } });
+    const other = expr({ op: 'in', left: { field: F }, right: [{ var: 'user.orgUnitsBelow' }] });
+    const changes: [string, never][] = [
+      [
+        'another link field',
+        update(R, rulesOf({ allow: true, when: scoped, via: [{ field: NAME }] })),
+      ],
+      [
+        'one more link field',
+        update(R, rulesOf({ allow: true, when: scoped, via: [...via, { field: NAME }] })),
+      ],
+      ['the link rule dropped', update(R, rulesOf({ allow: true, when: scoped }))],
+      ['the condition beside the link rule', update(R, rulesOf({ allow: true, via }))],
+      [
+        'another variable',
+        update(R, rulesOf({ allow: true, when: scoped, via }, { allow: true, when: other })),
+      ],
+      [
+        'the variable rule dropped',
+        update(R, rulesOf({ allow: true, when: scoped, via }, { allow: true })),
+      ],
+      [
+        'a link rule on another action',
+        update(R, {
+          ...roleBody(),
+          rules: { [DEAL]: { ...roleBody().rules[DEAL], delete: { allow: true, via } } },
+        }),
+      ],
+      [
+        'a refusing rule with a link rule',
+        update(R, {
+          ...roleBody(),
+          rules: { [DEAL]: { ...roleBody().rules[DEAL], delete: { allow: false, via } } },
+        }),
+      ],
+      [
+        'the rules on another record type',
+        update(R, roleBody({ rules: { [newId()]: roleBody().rules[DEAL] } })),
+      ],
+      ['orgUnitDefault dropped', update(F, { ...fieldBody(), orgUnitDefault: undefined })],
+      ['a new variable role', add(newId(), 'role', roleBody())],
+      ['a new orgUnit field', add(newId(), 'field', fieldBody())],
+    ];
+    for (const [label, op] of changes) {
+      expect(issue(target, [op]), label).toBe(0);
+      expect(issue(target, [op], [ACCESS_RULES_FEATURE]), label).toBeNull();
+    }
+  });
+
+  it('judges every operation against the state before the call', () => {
+    const renamed = roleBody({ name: { en: 'Renamed' } });
+    const changed = roleBody({
+      rules: { [DEAL]: { read: { allow: true, via: [{ field: NAME }] } } },
+    });
+    // An allowed operation first does not open the way for the next one.
+    expect(issue(target, [update(R, renamed), update(R, changed)])).toBe(1);
+    // Removed and added again under the same id: an `add` is compared with nothing.
+    expect(issue(target, [remove(R), add(R, 'role', roleBody())])).toBe(1);
+    // A plain role added and then scoped, and a text field added and then typed anew.
+    const id = newId();
+    expect(issue(target, [add(id, 'role', plainBody), update(id, roleBody())])).toBe(1);
+    const text = fieldBody({ type: 'text', orgUnitDefault: undefined });
+    expect(issue(target, [add(id, 'field', text), update(id, fieldBody())])).toBe(1);
+    expect(
+      issue(target, [add(id, 'field', text), update(id, { ...text, name: { en: 'B' } })]),
+    ).toBeNull();
+  });
+
+  it('compares with the entry of the draft, not with what a restore brings back', () => {
+    // The draft holds the tenant's plain override of the template's role, and a tombstone over
+    // the template's field.
+    const covered = targetOf([
+      {
+        id: R,
+        kind: 'role',
+        key: 'agent',
+        rev: 2,
+        base: { layer: TEMPLATE, rev: 1 },
+        body: plainBody,
+      },
+      {
+        id: F,
+        kind: 'field',
+        key: 'branch',
+        rev: 2,
+        base: { layer: TEMPLATE, rev: 1 },
+        removed: true,
+      },
+    ]);
+    // Writing the template's members again is a change of what the draft had.
+    expect(issue(covered, [update(R, roleBody())])).toBe(0);
+    expect(issue(covered, [update(R, { ...plainBody, name: { en: 'Renamed' } })])).toBeNull();
+    // A restore alone shows the template's body as the template wrote it and passes; an update
+    // after it is still compared with the draft before the call.
+    expect(issue(covered, [restore(R), restore(F)])).toBeNull();
+    expect(issue(covered, [restore(R), update(R, roleBody({ name: { en: 'Renamed' } }))])).toBe(1);
+    expect(issue(covered, [restore(F), update(F, fieldBody({ name: { en: 'Office' } }))])).toBe(1);
+    expect(
+      issue(covered, [restore(R), update(R, { ...plainBody, name: { en: 'Renamed' } })]),
+    ).toBeNull();
   });
 });
