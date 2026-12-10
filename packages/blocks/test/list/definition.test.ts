@@ -10,8 +10,15 @@ import {
   settingsJsonSchema,
 } from '../../src';
 import { listBlock } from '../../src/blocks/list/definition.ts';
-import { andExpr, bindScope, fieldOf, nextSort, totalsQuery } from '../../src/blocks/list/query.ts';
-import { itemType, PRICE, QTY, STATUS, TITLE, TYPE } from './helpers.tsx';
+import {
+  andExpr,
+  bindScope,
+  fieldOf,
+  knownSort,
+  nextSort,
+  totalsQuery,
+} from '../../src/blocks/list/query.ts';
+import { itemType, PRICE, QTY, SECRET, STATUS, TITLE, TYPE } from './helpers.tsx';
 
 const minimal = { typeId: TYPE, columns: [{ field: TITLE }] };
 const scope = { user: { id: null }, now: '2030-01-01T00:00:00.000Z' };
@@ -160,6 +167,22 @@ describe('list block queries', () => {
     expect(nextSort([{ field: QTY, dir: 'asc' }], QTY)).toEqual({ field: QTY, dir: 'desc' });
     expect(nextSort([{ field: QTY, dir: 'desc' }], QTY)).toEqual({ field: QTY, dir: 'asc' });
     expect(nextSort([{ field: QTY, dir: 'desc' }], TITLE)).toEqual({ field: TITLE, dir: 'asc' });
+  });
+
+  it('keeps of a stored sort only the fields the type has, in their order', () => {
+    const type = itemType();
+    expect(
+      knownSort(type, [
+        { field: 'created_at', dir: 'desc' },
+        { field: QTY, dir: 'asc' },
+        { field: SECRET, dir: 'asc' },
+        { field: 'createdAt', dir: 'desc' },
+      ]),
+    ).toEqual([
+      { field: QTY, dir: 'asc' },
+      { field: 'createdAt', dir: 'desc' },
+    ]);
+    expect(knownSort(type, [])).toEqual([]);
   });
 
   it('totals only what the store can total and skips hidden fields', () => {

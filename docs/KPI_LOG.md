@@ -277,3 +277,19 @@ fails unless this table has a row for that KPI.
 | 2026-12-10 | T02BS19 | KS4 | split: 0 fields p50 12 ms / p95 16.7 ms; 3 fields p50 12.5 ms / p95 18.7 ms; 6 fields p50 11.6 ms / p95 16.6 ms | recorded, no target |
 | 2026-12-10 | T02BS19 | KS4 | legacy: 0 fields p50 6.8 ms / p95 10.2 ms; 3 fields p50 8.7 ms / p95 11.5 ms; 6 fields p50 7.3 ms / p95 10.6 ms | recorded, no target |
 | 2026-12-10 | T02BS19 | KS4 | split: 0 fields p50 11.4 ms / p95 14.2 ms; 3 fields p50 11.7 ms / p95 15.9 ms; 6 fields p50 15.6 ms / p95 21.3 ms | recorded, no target |
+| 2026-12-10 | T02BS21a-main | K6 | navigation p95 55.5 ms; shell 294.13 kB gzip | target met; visited p95 55.5 ms, hovered p95 52.1 ms; browser test e2e/perf/navigation.spec.ts; main c7b99318 |
+| 2026-12-10 | T02BS21a-branch | K6 | navigation p95 117.6 ms; shell 271.59 kB gzip | target met; visited p95 45.7 ms, hovered p95 117.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | T02BS21a-main | K6 | navigation p95 46.1 ms; shell 294.13 kB gzip | target met; visited p95 46.1 ms, hovered p95 44.1 ms; browser test e2e/perf/navigation.spec.ts; main c7b99318 |
+| 2026-12-10 | T02BS21a-branch | K6 | navigation p95 91.7 ms; shell 271.58 kB gzip | target met; visited p95 45.2 ms, hovered p95 91.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | T02BS21a-main | K6 | navigation p95 49.9 ms; shell 294.13 kB gzip | target met; visited p95 45.9 ms, hovered p95 49.9 ms; browser test e2e/perf/navigation.spec.ts; main c7b99318 |
+| 2026-12-10 | T02BS21a-branch | K6 | navigation p95 101.2 ms; shell 271.59 kB gzip | target met; visited p95 44.5 ms, hovered p95 101.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | T02BS21a-main | K6 | navigation p95 44.4 ms; shell 294.13 kB gzip | target met; visited p95 44.4 ms, hovered p95 40.4 ms; browser test e2e/perf/navigation.spec.ts; main c7b99318 |
+| 2026-12-10 | T02BS21a-branch | K6 | navigation p95 43.9 ms; shell 271.64 kB gzip | target met; visited p95 43.9 ms, hovered p95 37.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | T02BS21a-main | K6 | navigation p95 44.6 ms; shell 294.13 kB gzip | target met; visited p95 44.6 ms, hovered p95 39.2 ms; browser test e2e/perf/navigation.spec.ts; main c7b99318 |
+| 2026-12-10 | T02BS21a-branch | K6 | navigation p95 43.5 ms; shell 271.65 kB gzip | target met; visited p95 43.5 ms, hovered p95 33.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | T02BS21a-main | K6 | navigation p95 49.4 ms; shell 294.13 kB gzip | target met; visited p95 39.2 ms, hovered p95 49.4 ms; browser test e2e/perf/navigation.spec.ts; main c7b99318 |
+| 2026-12-10 | T02BS21a-branch | K6 | navigation p95 44.4 ms; shell 271.64 kB gzip | target met; visited p95 44.4 ms, hovered p95 35.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | T02BS21a-gate | K6 | navigation p95 44.5 ms; shell 271.64 kB gzip | target met; visited p95 37.2 ms, hovered p95 44.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | T02BS21a-gate | K6 | navigation p95 44.1 ms; shell 271.64 kB gzip | target met; visited p95 44.1 ms, hovered p95 39.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | T02BS21c-gate | K6 | navigation p95 50.5 ms; shell 271.64 kB gzip | target met; visited p95 50.5 ms, hovered p95 40.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | T02BS21c-gate | K6 | navigation p95 49.1 ms; shell 271.64 kB gzip | target met; visited p95 49.1 ms, hovered p95 35.9 ms; browser test e2e/perf/navigation.spec.ts |

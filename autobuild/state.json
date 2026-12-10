@@ -4,7 +4,16 @@
   "started_at": "2026-12-09T03:25:39Z",
   "runner": "016VpDmpAputRprUkDGVxYx9",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T02BS21c",
+    "phase": "review",
+    "attempt": 1,
+    "base": "cad70cc40382119813be08c73c8cd53f59964da7",
+    "issued": false,
+    "issued_at": "2026-12-10T05:58:23Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T02BS01": {
       "status": "done",
@@ -225,6 +234,18 @@
       "attempts": 0,
       "rescue_child": true,
       "reason": "depends on T02BS21a, which was not built"
+    },
+    "T02BS21c": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "T02BS21d": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T02BS22b": {
+      "status": "todo",
+      "attempts": 0
     }
   },
   "known": [

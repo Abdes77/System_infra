@@ -96,6 +96,21 @@ describe('list block', () => {
     expect(q(`th[data-column="${QTY}"]`)?.getAttribute('aria-sort')).toBe('ascending');
   });
 
+  it('asks without a stored sort on a field the type does not have', async () => {
+    // `created_at` is no field (the system field is `createdAt`) and `secret` is hidden from the
+    // user: the record store would refuse either.
+    await show({
+      ...settings,
+      sort: [
+        { field: 'created_at', dir: 'desc' },
+        { field: SECRET, dir: 'asc' },
+        { field: QTY, dir: 'desc' },
+      ],
+    });
+    expect(lastRecords()?.sort).toEqual([{ field: QTY, dir: 'desc' }]);
+    expect(all('tbody tr')).toHaveLength(3);
+  });
+
   it('sorts on the server by a click on a column header', async () => {
     await show();
     await click(q(`th[data-column="${QTY}"] button`));
