@@ -76,6 +76,7 @@
     "worker:staff": "node --import tsx apps/admin/server/worker.ts",
     "print:renderer": "node tools/print/renderer.mjs",
     "print:samples": "tsx tools/print/samples.mjs",
+    "einvoice:samples": "tsx tools/einvoice/samples.ts",
     "test:e2e": "playwright test --trace off",
     "test:a11y": "playwright test e2e/a11y --trace off",
     "test:pwa": "playwright test --config playwright.pwa.config.ts --trace off",

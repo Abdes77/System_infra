@@ -28,6 +28,7 @@ const expected = {
     'formula',
     'money',
     'tax',
+    'einvoice',
   ],
 };
 
