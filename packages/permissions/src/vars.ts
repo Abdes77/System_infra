@@ -65,6 +65,28 @@ const copyMembers = (n: Json): Json =>
 const FALSE = () => ({ op: 'or', args: [] });
 const TRUE = () => ({ op: 'and', args: [] });
 
+/** The id that stands for a variable in a node kept only for the type check (`checked`). */
+const CHECK_ID = '0190e12c-0000-7000-8000-000000000000';
+
+/**
+ * `n` with every role variable replaced by one `{ value: CHECK_ID }` (a list variable too, once
+ * per entry): the node as `parseRoleCondition` checks it, of the same operand classes. `n` is well
+ * formed, so an `in` keeps 1 to 200 entries.
+ */
+function checked(n: Json): Json {
+  const out: Json = {};
+  for (const [key, member] of Object.entries(n)) {
+    if (key === 'right' && Array.isArray(member)) {
+      out[key] = withoutDuplicates(
+        member.map((e) => (roleVarOf(e) ? { value: CHECK_ID } : copy(e))),
+      );
+    } else {
+      out[key] = key !== 'op' && roleVarOf(member) ? { value: CHECK_ID } : copy(member);
+    }
+  }
+  return out;
+}
+
 /** A `user.*` name other than `user.id`: the names this module answers for. */
 const isUserName = (name: unknown): name is string =>
   typeof name === 'string' && name.startsWith('user.') && name !== 'user.id';
@@ -123,7 +145,14 @@ function wellFormed(n: Json, members: readonly string[]): boolean {
 interface Walk {
   attrs: Partial<UserAttributes> | undefined;
   ids: number;
+  /** When set, each node a null or an empty list decides, as `checked` gives it. */
+  decided?: Json[];
 }
+
+/** Notes that `n` (well formed) was decided by a null or an empty list. */
+const decide = (n: Json, w: Walk): void => {
+  w.decided?.push(checked(n));
+};
 
 function count(w: Walk, n: number): void {
   w.ids += n;
@@ -163,7 +192,10 @@ function expandCompare(n: Json, op: string, w: Walk): unknown {
     if (id === null) isNull = true;
     return { value: id };
   });
-  if (isNull) return op === 'ne' ? TRUE() : FALSE();
+  if (isNull) {
+    decide(n, w);
+    return op === 'ne' ? TRUE() : FALSE();
+  }
   return { ...n, left, right };
 }
 
@@ -209,7 +241,10 @@ function expandList(n: Json, op: string, w: Walk): unknown {
     }
   });
   const list = op === 'in' ? withoutDuplicates(out) : out;
-  if (leftNull || list.length === 0) return FALSE();
+  if (leftNull || list.length === 0) {
+    decide(n, w);
+    return FALSE();
+  }
   if (list.length <= LIST_MAX) return { ...n, left, right: list };
   const args: unknown[] = [];
   for (let i = 0; i < list.length; i += LIST_MAX) {
@@ -258,6 +293,32 @@ export function expandRoleVars(when: unknown, attrs?: Partial<UserAttributes>): 
   return { ...when, root: expandNode(when.root, 1, { attrs, ids: 0 }) };
 }
 
+/**
+ * `expandRoleVars`, with the nodes a null `user.primaryOrgUnit` or an empty list decided kept for
+ * the record store's type check (review of T12CS01, closed by T12CS12; design part 12, 5.4). Such
+ * a node becomes its constant as in `expandRoleVars` (records.md §4.5), and when there is one the
+ * root becomes `or [<root>, and [<node>…, or []]]`: the added `and` is false whatever its nodes
+ * give, so every record gets the answer of `expandRoleVars`, but the store still checks each kept
+ * node against the record type (records.md §4.3), with `CHECK_ID` for its variables. So a
+ * comparison the type refuses with an id (`not (<reference> lt user.primaryOrgUnit)`) is refused
+ * for a user without one too, never turned into a constant that allows every record. `empty` of a
+ * variable has no other operand and is not kept. The result is one level deeper and has the kept
+ * nodes more; `parseRoleCondition` checks that form with no id at all, and `parseExpr` refuses it
+ * at run time when it is too deep or too large (fail closed). Used by `buildAccessPolicy`.
+ */
+export function expandRoleVarsChecked(when: unknown, attrs?: Partial<UserAttributes>): unknown {
+  if (Array.isArray(when)) return [...when];
+  if (!isPlainObject(when)) return when;
+  if (own(when, 'v') !== EXPR_VERSION || !Object.hasOwn(when, 'root')) return { ...when };
+  const w: Walk = { attrs, ids: 0, decided: [] };
+  const root = expandNode(when.root, 1, w);
+  if (!w.decided || w.decided.length === 0) return { ...when, root };
+  return {
+    ...when,
+    root: { op: 'or', args: [root, { op: 'and', args: [...w.decided, FALSE()] }] },
+  };
+}
+
 const placeholder = (variable: number, n: number): string =>
   `0190e12c-0000-7000-8000-${(variable * 0x10000 + n).toString(16).padStart(12, '0')}`;
 
@@ -275,23 +336,28 @@ function placeholders(perList: number): Partial<UserAttributes> {
 const ONE_EACH = placeholders(1);
 /** One more than an `in` list holds, so every list variable is chunked. */
 const CHUNKED = placeholders(LIST_MAX + 1);
+/** No id at all: every list empty and `primaryOrgUnit` null, so every node that can be is kept. */
+const NONE: Partial<UserAttributes> = Object.freeze({});
 
 /**
  * Checks a role condition as configuration accepts it: expanded with placeholder ids, then
  * `parseExpr`. Also expanded with 201 ids per list variable, so a condition that is too deep or
- * too large once a list is chunked (records.md §4.1) is refused now. Throws `RoleVarsError` or
- * `ExprError`.
+ * too large once a list is chunked (records.md §4.1) is refused now, and as
+ * `expandRoleVarsChecked` gives it with no id at all (one level deeper, with the kept nodes), so a
+ * condition the run time would refuse for a member without units is refused now too. Throws
+ * `RoleVarsError` or `ExprError`.
  *
  * Whoever accepts a role must also check the returned expression against the record type (its
  * fields, operators and operand types, records.md §4.3), as it holds an id for every variable.
- * At run time a null `user.primaryOrgUnit` replaces its whole node by a constant, so the node's
- * other operand is then not checked: `not (<number field> eq user.primaryOrgUnit)` is refused
- * for a user with a primary unit and true for one without. This check is what keeps such a
- * condition out.
+ * At run time a null `user.primaryOrgUnit` or an empty list replaces its whole node by a constant;
+ * `buildAccessPolicy` keeps the node beside the condition for the store's type check
+ * (`expandRoleVarsChecked`), so `not (<number field> eq user.primaryOrgUnit)` is refused for a
+ * user without a primary unit too; this check keeps such a condition out of the configuration.
  */
 export function parseRoleCondition(when: unknown): Expr {
   const expr = parseExpr(expandRoleVars(when, ONE_EACH));
   parseExpr(expandRoleVars(when, CHUNKED));
+  parseExpr(expandRoleVarsChecked(when, NONE));
   return expr;
 }
 

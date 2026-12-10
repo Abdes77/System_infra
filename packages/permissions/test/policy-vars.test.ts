@@ -32,6 +32,16 @@ const owner = (...right: unknown[]): unknown => ({ op: 'in', left: { field: 'own
 const variable = (name: string) => ({ var: name });
 const todo: ExprNode = { op: 'eq', left: { field: F }, right: { value: 'todo' } };
 const FALSE: ExprNode = { op: 'or', args: [] };
+/** The id that stands for a variable in a node kept for the type check (vars.ts, T12CS12). */
+const CHECK = { value: '0190e12c-0000-7000-8000-000000000000' };
+/**
+ * The root a condition takes when a null or an empty list decided `kept` (T12CS12): the expanded
+ * root, then an `and` that is false whatever its nodes give, holding them for the store's type check.
+ */
+const keeping = (root: ExprNode, ...kept: unknown[]): ExprNode => ({
+  op: 'or',
+  args: [root, { op: 'and', args: [...(kept as ExprNode[]), FALSE] }],
+});
 const DENY: AccessRule = { allow: false };
 
 const ATTRS = {
@@ -122,10 +132,23 @@ describe('buildAccessPolicy replaces role variables with the user attributes (§
     });
     const absent = buildAccessPolicy([lists], { id: USER });
     expect(absent.types[T]).toEqual({
-      read: { allow: true, when: expr({ op: 'or', args: LISTS.map(() => FALSE) }) },
-      update: { allow: true, when: expr({ op: 'not', arg: FALSE }) },
-      delete: { allow: true, when: expr(FALSE) },
-      create: { allow: true, when: expr({ op: 'and', args: [] }) },
+      read: {
+        allow: true,
+        when: expr(
+          keeping({ op: 'or', args: LISTS.map(() => FALSE) }, ...LISTS.map(() => owner(CHECK))),
+        ),
+      },
+      update: { allow: true, when: expr(keeping({ op: 'not', arg: FALSE }, owner(CHECK))) },
+      delete: {
+        allow: true,
+        when: expr(keeping(FALSE, { op: 'eq', left: { field: 'ownerId' }, right: CHECK })),
+      },
+      create: {
+        allow: true,
+        when: expr(
+          keeping({ op: 'and', args: [] }, { op: 'ne', left: { field: 'ownerId' }, right: CHECK }),
+        ),
+      },
       hidden: [],
       readonly: [],
     });
@@ -165,7 +188,7 @@ describe('buildAccessPolicy replaces role variables with the user attributes (§
     const inherited = Object.assign(Object.create({ groups: [OTHER] }), { id: USER }) as PolicyUser;
     expect(readOf([role], inherited)).toEqual({
       allow: true,
-      when: expr({ op: 'not', arg: FALSE }),
+      when: expr(keeping({ op: 'not', arg: FALSE }, owner(CHECK))),
     });
   });
 
@@ -220,7 +243,10 @@ describe('buildAccessPolicy replaces role variables with the user attributes (§
       const role = roleOf(1, { [T]: { read: when(notColleagues), update: when(notPrimary) } });
       const user = { id: USER, colleagues: null, groups: undefined } as unknown as PolicyUser;
       expect(buildAccessPolicy([role], user)).toEqual(buildAccessPolicy([role], { id: USER }));
-      expect(readOf([role], user)).toEqual({ allow: true, when: expr({ op: 'not', arg: FALSE }) });
+      expect(readOf([role], user)).toEqual({
+        allow: true,
+        when: expr(keeping({ op: 'not', arg: FALSE }, owner(CHECK))),
+      });
     });
   });
 

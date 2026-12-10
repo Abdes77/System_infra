@@ -3,6 +3,7 @@
 // order; the off-device fields are those whose `tags` is a non-empty array.
 
 import { createHash } from 'node:crypto';
+import { buildAccessPolicy, ROLE_VARS_MAX_IDS, type RoleDef } from '@erp/permissions';
 import type { FieldDef, RecordTypeDef, TypePolicy } from '@erp/records';
 import { canonicalJson } from '@erp/workflow';
 import { describe, expect, it } from 'vitest';
@@ -158,5 +159,52 @@ describe('typeDigest with link rules (T12CS04, design part 12, 2.10)', () => {
     ];
     expect(new Set(digests).size).toBe(digests.length);
     expect(typeDigest(type(), policy({ read: viaRead(F1) }))).toBe(digests[0]);
+  });
+});
+
+describe('typeDigest with role variables (T12CS12, design part 12, 2.7, 5.4)', () => {
+  // The digest is taken over the store's policy, built with the user's own attributes: a change of
+  // units changes the read rule, so a device drops what it kept under the old one; a condition the
+  // cap refuses gives the refused rule, never the one of another member.
+  const UNIT = (n: number) =>
+    `0190f500-0000-7000-8000-0000000001${n.toString(16).padStart(2, '0')}`;
+  const T = type().id;
+  const scoped = {
+    id: '0190f500-0000-7000-8000-0000000000b1',
+    grants: {},
+    rules: {
+      [T]: {
+        read: {
+          allow: true as const,
+          when: {
+            v: 1,
+            root: { op: 'in', left: { field: F2 }, right: [{ var: 'user.orgUnits' }] },
+          },
+        },
+      },
+    },
+  } as unknown as RoleDef;
+  const digestOf = (orgUnits: string[]) => {
+    const p = buildAccessPolicy([scoped], { id: UNIT(0xff), orgUnits }).types[T] as TypePolicy;
+    return typeDigest(type(), p);
+  };
+
+  it('differs for two members of different units and follows a change of units', () => {
+    const inA = digestOf([UNIT(1)]);
+    expect(digestOf([UNIT(1)])).toBe(inA);
+    expect(digestOf([UNIT(2)])).not.toBe(inA);
+    expect(digestOf([UNIT(1), UNIT(2)])).not.toBe(inA);
+    expect(digestOf([])).not.toBe(inA);
+  });
+
+  it('a member over the cap gets the digest of a refused read, whatever their ids', () => {
+    const many = (start: number) =>
+      Array.from(
+        { length: ROLE_VARS_MAX_IDS + 1 },
+        (_, n) => `0190f500-0000-7000-8000-${(start + n).toString(16).padStart(12, '0')}`,
+      );
+    const refused = typeDigest(type(), policy({ read: { allow: false } }));
+    expect(digestOf(many(0x100000))).toBe(refused);
+    expect(digestOf(many(0x200000))).toBe(refused);
   });
 });

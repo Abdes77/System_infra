@@ -14,7 +14,7 @@ import {
   VIA_BRANCHES_MAX,
 } from './contract.ts';
 import type { UserAttributes } from './org.ts';
-import { expandRoleVars, ROLE_VARIABLES, usesRoleVars } from './vars.ts';
+import { expandRoleVars, expandRoleVarsChecked, ROLE_VARIABLES, usesRoleVars } from './vars.ts';
 
 const DENY: AccessRule = { allow: false };
 /** The most arguments of one `or` node (records.md §4.1). */
@@ -90,9 +90,9 @@ function viaFields(r: Record<string, unknown>): string[] | null | undefined {
 
 /**
  * The checked condition of an allowing action: `'all'` without one, `null` when it is refused.
- * Its role variables are replaced by the user's attributes first. A condition that
- * `expandRoleVars` or `parseExpr` refuses never allows (§2.6), nor does one with a role variable
- * when the attributes are unusable (`attrs` null, §2.1).
+ * Its role variables are replaced by the user's attributes first (`expandRoleVarsChecked`). A
+ * condition that the expansion or `parseExpr` refuses never allows (§2.6), nor does one with a
+ * role variable when the attributes are unusable (`attrs` null, §2.1).
  */
 function conditionOf(r: Record<string, unknown>, attrs: UserAttributes | null): Plain | null {
   if (r.when === undefined) return 'all';
@@ -102,7 +102,9 @@ function conditionOf(r: Record<string, unknown>, attrs: UserAttributes | null): 
       const when: unknown = r.when;
       return usesRoleVars(when) ? null : parseExpr(expandRoleVars(when));
     }
-    return parseExpr(expandRoleVars(r.when, attrs));
+    // The nodes a null or an empty list decides stay beside the condition for the store's type
+    // check (T12CS12): a condition the type refuses with an id is refused without one too.
+    return parseExpr(expandRoleVarsChecked(r.when, attrs));
   } catch {
     return null;
   }
