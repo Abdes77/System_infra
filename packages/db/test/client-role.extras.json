@@ -51,5 +51,6 @@
   "SELECT, INSERT, UPDATE, DELETE on tenant.notification_defaults",
   "SELECT, INSERT, UPDATE, DELETE on tenant.notification_users",
   "SELECT, INSERT, UPDATE, DELETE on tenant.push_subscriptions",
-  "SELECT, INSERT, UPDATE on tenant.device_settings"
+  "SELECT, INSERT, UPDATE on tenant.device_settings",
+  "SELECT, INSERT, UPDATE on tenant.print_outputs"
 ]

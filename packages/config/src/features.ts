@@ -150,6 +150,15 @@ export const FEATURES = [
     description:
       "Email from the workspace's own domain: sending domains, senders, email settings, the email log and suppressions; off unless granted",
   },
+  {
+    key: 'print.templates',
+    description:
+      "Print templates, their preview, PDFs made on the server and the person's files; off unless granted",
+  },
+  {
+    key: 'print.emails',
+    description: 'E-mail templates and their preview; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];
