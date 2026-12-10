@@ -89,5 +89,21 @@ export const OWN_RECORDS: Expr = {
 /** The longest a cached list of role ids is used (R11). */
 export const ROLE_CACHE_TTL_MS = 30_000;
 export const ROLE_CACHE_MAX_ENTRIES = 10_000;
-/** The most roles one user holds in one tenant. */
+/**
+ * The old fixed cap of roles per user. `setUserRoles` no longer checks it; the fair-use limit of a
+ * tenant is `roles.perUser` (`ROLES_PER_USER_KEY`, `rolesPerUserLimit`).
+ * @deprecated Use `roles.perUser` (`rolesPerUserLimit(limits)`); kept because a contract file
+ * never removes a member.
+ */
 export const USER_ROLES_MAX = 20;
+/** The limit key of the most roles one user may hold in a tenant (plan limits, staff override). */
+export const ROLES_PER_USER_KEY = 'roles.perUser';
+/** The default of `roles.perUser`. */
+export const ROLES_PER_USER_DEFAULT = 200;
+/** The tenant's `roles.perUser` when it is a positive integer, else the default. Browser-safe. */
+export function rolesPerUserLimit(limits: Readonly<Record<string, number>> | undefined): number {
+  const value = limits?.[ROLES_PER_USER_KEY];
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+    ? value
+    : ROLES_PER_USER_DEFAULT;
+}

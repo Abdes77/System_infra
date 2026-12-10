@@ -3,7 +3,7 @@
   "hash": "sha256",
   "files": {
     "docs/contracts/configuration.md": "d64cf344fd9b2c58c9bdc93a2adcf7a2897ae31e04cc95828c32d09f84f49d38",
-    "docs/contracts/permissions.md": "91bc0f19eee23c831eae6bd0f40bfdba504f5d8a5d3dbfcab52a003e0c4ffa6c",
+    "docs/contracts/permissions.md": "4da2f36c1cd0c59e7299fd39e000a5a3aba22cc50aa243b302d8b2c4633a9716",
     "docs/contracts/records.md": "809213163f2329cf8b557a7f514ee8f1807391b578d2aedad1bd5989e301380d",
     "docs/contracts/tenancy.md": "b51c0e10e260c2f12684ec222500511ac03c8b057168eca1e748e9891c5ed4bc",
     "packages/blocks/test/contract/boundary.test.tsx": "d7ff5132b04be8b22e0c0f045161ecd11383cd2c5eac9982984a569d376932fe",
@@ -33,7 +33,7 @@
     "packages/permissions/test/contract/matrix-oracle.ts": "981385c0c5f90511d24aee73ed1a9deb6140a004663b039c615968e02db10582",
     "packages/permissions/test/contract/matrix.test.ts": "d7ad5b2de8cd7152b8ccc268395f941a663e2091765ad63488f4f58df33fe8c2",
     "packages/permissions/test/contract/policy.test.ts": "1462fd08807d9268a1c40e998a016944c105679d256fe289a73e91d5768f6bf6",
-    "packages/permissions/test/contract/role-cache.test.ts": "2ec124e8d0a12ac46c2da7eea0cb2e7c3c5dd257b95422ad72da45b3773e8161",
+    "packages/permissions/test/contract/role-cache.test.ts": "98ce16ff10e5b28ac5d3529723093264dbf6f557894c36e87981ab2c6b2b80c0",
     "packages/permissions/test/contract/support.ts": "a062f492ac3ba1c6d68f69185eb7f2f3c2bcf1d09e926aba64f552b7e20917a0",
     "packages/permissions/test/contract/system-importers.allow.json": "5550474d7135954ecf193a95b57039b3a56d5b8d8da5af25ede94773cc46ab26",
     "packages/permissions/test/contract/system-importers.test.ts": "e9c62e4411b5e701ce3a1abef0d75702a0c97daee24ed2ae34f775b2e64f165b",
