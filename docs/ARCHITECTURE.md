@@ -2018,6 +2018,8 @@ The step tag of `pnpm kpi:k3` is `K3_STEP`, else the current step of `autobuild/
 `manual`; a failed run adds the row "no reading: <reason>" and exits 1. Its data set is marked
 `k3-volume-v2` (three indexed fields: `status`, `amount`, `day`).
 
+`tools/kpi/k3-ready.mjs` reads whether the K3 record index is ready (exit 0 ready, 1 not ready, 2 cannot check) and runs `psql` without a shell through `psql()` of `tools/db/lib.mjs`; run it before and after `pnpm kpi:k3` (track TFX2).
+
 `KJ_STEP` labels the three rows of `pnpm kpi:jobs` (default T02AS18); `KJ_PROBE=unsafe` makes its
 probe write the effect outside `ctx.commit`, which must show as double effects (no reading is
 recorded in that run).

@@ -593,3 +593,7 @@ and so on.
 - A walk over every active tenant of the shared database is narrowed to the file's own tenants (a mock of the tenant list that keeps the real query); never time such a walk against a fixed limit (track TFX2).
 - A helper must not read what other files wrote: read only the inbox files written since your own send began (`readFakeInboxSince`), never the whole shared inbox (track TFX2).
 - A deadline that decides a result is read through an injected clock (`EvalContext.clock`), never the wall clock of a busy machine (track TFX2).
+
+## Check that K3's record index is ready
+
+Run `node tools/kpi/k3-ready.mjs` before and after `pnpm kpi:k3` (exit 0 ready, 1 not ready, 2 cannot check; without 0 the reading is "not measured"), never `psql` in `su -c` inside `$( )` (track TFX2).
