@@ -74,8 +74,12 @@
       "review": "applied"
     },
     "T07CS07": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-10T18:55:34Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "T07CS08": {
       "status": "todo",
