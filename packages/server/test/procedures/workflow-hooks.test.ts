@@ -31,7 +31,7 @@ interface Made {
   secret: string;
 }
 
-const W = { hook: newId(), button: newId() };
+const W = { hook: newId(), button: newId(), other: newId() };
 function workflow(key: keyof typeof W, trigger: Record<string, unknown>): ConfigObject {
   const start = newId();
   return {
@@ -61,7 +61,11 @@ beforeAll(async () => {
     workflow('button', { kind: 'button' }),
   ];
   ws = await crmWorkspace('standard', objects);
-  plain = await crmWorkspace('standard', objects);
+  // `plain` also publishes a webhook workflow of its own: another tenant's, as `ws` sees it.
+  plain = await crmWorkspace('standard', [
+    ...objects,
+    workflow('other', { kind: 'webhook', inputs: [] }),
+  ]);
   await overrideFeatures(ws.tenantId, { 'workflows.core': true, 'workflows.incoming': true });
   await overrideFeatures(plain.tenantId, { 'workflows.core': true, 'workflows.incoming': false });
   setHookRuntime(runtimeReader());
@@ -208,6 +212,22 @@ describe('workflowHooks', () => {
     });
     for (const path of ['workflowHooks.rotate', 'workflowHooks.remove']) {
       expect((await call(path, { id: newId() })).status, path).toBe(404);
+    }
+  });
+
+  it("create refuses another tenant's published webhook workflow (NOT_FOUND) and writes nothing", async () => {
+    const res = await call('workflowHooks.create', { id: newId(), workflowId: W.other });
+    expect(res.status, JSON.stringify(res.data)).toBe(404);
+    expect(codeOf(res.data)).toBe('NOT_FOUND');
+    expect(await listed(W.other)).toEqual([]);
+    for (const w of [ws, plain]) {
+      const rows = await w.db.read((tx) =>
+        tx.query(
+          'select id from tenant.workflow_hooks where tenant_id = $1::uuid and workflow_id = $2::uuid',
+          [tx.tenantId, W.other],
+        ),
+      );
+      expect(rows).toEqual([]);
     }
   });
 
