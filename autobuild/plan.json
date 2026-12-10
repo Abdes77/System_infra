@@ -15,7 +15,8 @@
  "requirements": {
   "QFX2.1": "Each flaky test (server-admin overrides/no-record-data.test.ts; the jobs.overview shape: db queue-tables.test.ts 'stats' and server-admin jobs.test.ts 'jobs.overview'; server search/search.test.ts beforeAll; security/F-14-logo-only.test.ts; support/support-signin.test.ts 'is audited with the user and the staff member'; formula corpus-browser.test.ts) is made deterministic by its cause, reproduced on the old code first: never a longer timeout, a fixed sleep, a retry, skip/fixme or a weaker assertion; each passes 20 runs in a row under the full-suite load, recorded in the step report; one that cannot be made to fail in 100 runs under load is recorded with the command and left unchanged",
   "QFX2.2": "A product bug a test reveals is repaired with a test and named in the report; a repair in tenant isolation, sign-in or permissions code gets the independent review (an agent that did not see the work, on Opus at high, a Fable second look owed) and K1 and K2 are run again",
-  "QFX2.3": "Nothing else changes: no migration, no new UI, no frozen contract change, no file outside the step's paths"
+  "QFX2.3": "Nothing else changes: no migration, no new UI, no frozen contract change, no file outside the step's paths",
+  "QFX2.4": "The K3 readiness check works: a command of its own, tools/kpi/k3-ready.mjs, runs its query without a shell (no su quoting) and exits 0 only when RECORD_INDEX is not off, the K3 data set is seeded and every index field state row is ready (the K3 type's status, amount and day among them), 1 when not ready and 2 when it cannot check, never looser than the T08C query; a test that fails on the old T08C command (recorded in the step report) proves it (TFX2S06), and TFX2S07 measures K3 on a ready index, a real reading recorded in autobuild/kpi.json and docs/KPI_LOG.md, where 'not measured' fails the check"
  },
  "kpis": [
   {
@@ -45,6 +46,13 @@
    "target": "100 % (unchanged)",
    "how": "pnpm kpi:k2 --gate in TFX2S01, TFX2S02 and TFX2S04 (there with its line in .tmp/tfx2-accept-k2.log)",
    "step": "TFX2S04"
+  },
+  {
+   "id": "K3",
+   "name": "Speed at volume on a ready record index (list page p95, grouped total)",
+   "target": "a real reading on a ready index (not 'not measured'); list p95 at most 300 ms and grouped total at most 1,000 ms, not worse than the reading at the plan commit (30.9 ms / 813.2 ms); a missed target is reported, not hidden",
+   "how": "node autobuild/steps/tfx2-proof.mjs k3-accept in TFX2S07, run by its builder and again by its gate: pnpm perf:seed, db:migrate and db:online on the perf target, node tools/kpi/k3-ready.mjs exit 0 before and after pnpm kpi:k3, the reading of that run in autobuild/kpi.json and a K3 row in docs/KPI_LOG.md; summary lines in .tmp/tfx2-accept-k3.log, a reading of which the TFX2 section of docs/BUILD_REPORT.md names (k3-report)",
+   "step": "TFX2S07"
   }
  ],
  "milestones": [
@@ -55,6 +63,10 @@
   {
    "id": "M2",
    "title": "Acceptance and documents"
+  },
+  {
+   "id": "M3",
+   "title": "The K3 readiness check (QFX2.4), added after the original steps"
   }
  ],
  "steps": [
@@ -640,6 +652,228 @@
     "templates",
     "packages",
     "tools"
+   ]
+  },
+  {
+   "id": "TFX2S06",
+   "title": "The K3 readiness check: a command of its own without su quoting, tested on the old command",
+   "milestone": "M3",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "Added on 10 December 2026 after TFX2S05 for QFX2.4 (owner's conversation, from the chain session; the run refuses a replan while a step is in progress, so it could not be inserted before TFX2S04): one small command and its test against a contract the brief fixes (the query, the exit codes 0/1/2, the eight case titles, the old T08C command to reproduce with), with no tenant data, sign-in or permissions code, so sonnet at medium; what it could get wrong (a looser verdict, a test that never runs the shell path, a reproduction not done) is caught by the title and live checks, the report guard and an opus review at high that re-runs the old command under the new test.",
+   "depends_on": [],
+   "covers": [
+    "QFX2.3",
+    "QFX2.4"
+   ],
+   "checks": [
+    "node autobuild/steps/tfx2-proof.mjs owned TFX2S06 && node autobuild/steps/tfx2-proof.mjs loosen TFX2S06 && node autobuild/steps/tfx2-proof.mjs kept TFX2S06 && node autobuild/steps/tfx2-proof.mjs report TFX2S06",
+    "f=tools/kpi/test/k3-ready.test.ts; test -f $f || { echo \"$f is missing\"; exit 1; }; for t in 'reads a ready K3 index as ready' 'reads one field that is not ready as not ready' 'reads no index rows as not ready' 'reads a missing K3 marker or type field as not ready' 'reads RECORD_INDEX=off as not ready' 'cannot check a database that does not exist, and never says ready' 'runs through sh -c inside $( ) as a plan check runs it' 'keeps the marker id and the indexed keys of tools/perf/model.ts'; do grep -qF -e \"$t\" $f || { echo \"$f: the case '$t' is missing\"; exit 1; }; done",
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tfx2-proof.mjs proof k3-ready --runs 5 -- pnpm test tools/kpi/test/k3-ready.test.ts && { node tools/kpi/k3-ready.mjs --db erp_k3ready_absent; s=$?; test $s -eq 2 || { echo \"a database that does not exist must read as cannot check (exit 2), got exit $s\"; exit 1; }; }",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm perf:seed && pnpm db:migrate --target perf && pnpm db:online --target perf && node tools/kpi/k3-ready.mjs && { RECORD_INDEX=off node tools/kpi/k3-ready.mjs; s=$?; test $s -eq 1 || { echo \"RECORD_INDEX=off must read as not ready (exit 1), got exit $s\"; exit 1; }; }",
+     "timeout_s": 1800
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "autobuild/steps/tfx2-proof.mjs",
+    "playwright.config.ts",
+    "playwright.perf.config.ts",
+    "playwright.pwa.config.ts",
+    "vitest.config.ts",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "turbo.json",
+    ".env.e2e",
+    ".env.test",
+    ".env.test.split",
+    ".env.example",
+    "packages/db/migrations",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/server/test/contract",
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/records/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts",
+    "tools/contract-baseline.json",
+    "tools/contract-frozen.json",
+    "tools/contract-pending.json",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/README.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/FINDINGS.md",
+    ".github",
+    "docs/acceptance",
+    "docs/BUILD_REPORT.md",
+    "docs/ARCHITECTURE.md",
+    "docs/HOWTO.md",
+    "docs/RUNBOOK.md",
+    "docs/HUMAN_TODO.md",
+    "autobuild/FABLE_OWED.md",
+    "e2e",
+    "apps",
+    "templates",
+    "tools/accept",
+    "tools/autobuild",
+    "tools/backup",
+    "tools/build",
+    "tools/bundle",
+    "tools/checks",
+    "tools/config",
+    "tools/contract",
+    "tools/credits",
+    "tools/dev",
+    "tools/domains",
+    "tools/e2e",
+    "tools/email",
+    "tools/fx",
+    "tools/isolation",
+    "tools/jobs",
+    "tools/perf",
+    "tools/print",
+    "tools/push",
+    "tools/records",
+    "tools/rehearse",
+    "tools/research",
+    "tools/search",
+    "tools/secrets",
+    "tools/seed",
+    "tools/staff",
+    "tools/stripe-mock",
+    "tools/test",
+    "tools/uptime",
+    "tools/verify.mjs",
+    "tools/e2e-gate-allow.json",
+    "packages",
+    "tools/db",
+    "tools/kpi/device.mjs",
+    "tools/kpi/fleet.mjs",
+    "tools/kpi/if-built.mjs",
+    "tools/kpi/job-names.ts",
+    "tools/kpi/jobs-worker.ts",
+    "tools/kpi/jobs.mjs",
+    "tools/kpi/k1-selftest.mjs",
+    "tools/kpi/k1.mjs",
+    "tools/kpi/k2.mjs",
+    "tools/kpi/k3.mjs",
+    "tools/kpi/k4.mjs",
+    "tools/kpi/k5.mjs",
+    "tools/kpi/k6.mjs",
+    "tools/kpi/k7.mjs",
+    "tools/kpi/ki2.vitest.config.mjs",
+    "tools/kpi/lib.mjs",
+    "tools/kpi/suite.mjs",
+    "tools/kpi/validate.mjs",
+    "tools/kpi/test/device.test.ts",
+    "tools/kpi/test/fleet.test.ts",
+    "tools/kpi/test/gate.test.ts",
+    "tools/kpi/test/jobs.test.ts",
+    "tools/kpi/test/k1.test.ts",
+    "tools/kpi/test/k2.test.ts",
+    "tools/kpi/test/k3.test.ts",
+    "tools/kpi/test/k4.test.ts",
+    "tools/kpi/test/k5.test.ts",
+    "tools/kpi/test/k6.test.ts",
+    "tools/kpi/test/k7.test.ts",
+    "tools/kpi/test/kpi.test.ts",
+    "tools/kpi/test/record.test.ts"
+   ]
+  },
+  {
+   "id": "TFX2S07",
+   "title": "K3 acceptance on a ready record index, and its lines in the documents",
+   "milestone": "M3",
+   "kind": "accept",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "The builder runs one prepared command (tfx2-proof.mjs k3-accept, about 1 to 2 minutes on the erp_perf TFX2S06 left) and adds a few document lines copied from its log; the gate measures K3 again, where 'not measured' fails and a missed target is reported, then runs pnpm verify on the tree as it will be committed (skip_verify, so verify comes after the K3 run that writes autobuild/kpi.json and docs/KPI_LOG.md); k3-report ties the section to a logged reading, line searches prove each addition and that no line was removed, and the report checks run, so sonnet at medium without a review; kind accept because it takes the track's last KPI reading.",
+   "depends_on": [
+    "TFX2S06"
+   ],
+   "covers": [
+    "QFX2.3",
+    "QFX2.4"
+   ],
+   "skip_verify": true,
+   "checks": [
+    "node autobuild/steps/tfx2-proof.mjs owned TFX2S07 && node autobuild/steps/tfx2-proof.mjs k3-report",
+    "git diff --numstat HEAD -- docs/BUILD_REPORT.md docs/ARCHITECTURE.md docs/DECISIONS.md docs/HOWTO.md docs/KPI_LOG.md | awk '$2 != 0 { bad = 1 } END { exit bad }' || { echo 'TFX2S07 removed lines from a shared document'; exit 1; }",
+    "test \"$(grep '^## ' docs/BUILD_REPORT.md | tail -n 1)\" = '## Final build, track TFX2' && for w in 'TFX2S06' 'TFX2S07' 'QFX2.4' 'tools/kpi/k3-ready.mjs'; do awk '/^## Final build, track TFX2$/{s=1} s' docs/BUILD_REPORT.md | tr '\\n' ' ' | tr -s ' ' | grep -qF -e \"$w\" || { echo \"docs/BUILD_REPORT.md: the TFX2 section does not name $w\"; exit 1; }; done",
+    "for f in docs/HOWTO.md docs/ARCHITECTURE.md; do git diff -U0 HEAD -- $f | grep -E '^\\+[^+]' | grep -F 'k3-ready.mjs' | grep -q 'TFX2' || { echo \"$f needs an added line naming tools/kpi/k3-ready.mjs, ending (track TFX2)\"; exit 1; }; done",
+    "t=$(git diff -U0 HEAD -- docs/DECISIONS.md | grep -E '^\\+- TFX2S07:'); test \"$(printf '%s\\n' \"$t\" | grep -c .)\" -eq 1 || { echo \"docs/DECISIONS.md: add exactly one line '- TFX2S07: ...'\"; exit 1; }; for w in 'QFX2.4' 'TFX2S06' 'TFX2S07'; do printf '%s' \"$t\" | grep -qF -e \"$w\" || { echo \"docs/DECISIONS.md: the added line '- TFX2S07: ...' does not name $w\"; exit 1; }; done",
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp; node autobuild/steps/tfx2-proof.mjs k3-accept",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm verify",
+     "timeout_s": 900
+    },
+    "node autobuild/steps/tfx2-proof.mjs owned TFX2S07 && node autobuild/steps/tfx2-proof.mjs k3-report && node tools/checks/report.mjs && node tools/checks/report.mjs --extras && node tools/checks/findings.mjs --report"
+   ],
+   "review": null,
+   "protect": [
+    "autobuild/steps/tfx2-proof.mjs",
+    "playwright.config.ts",
+    "playwright.perf.config.ts",
+    "playwright.pwa.config.ts",
+    "vitest.config.ts",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "turbo.json",
+    ".env.e2e",
+    ".env.test",
+    ".env.test.split",
+    ".env.example",
+    "packages/db/migrations",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/server/test/contract",
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/records/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts",
+    "tools/contract-baseline.json",
+    "tools/contract-frozen.json",
+    "tools/contract-pending.json",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/README.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/FINDINGS.md",
+    ".github",
+    "docs/acceptance",
+    "docs/RUNBOOK.md",
+    "docs/HUMAN_TODO.md",
+    "e2e",
+    "apps",
+    "templates",
+    "packages",
+    "tools",
+    "autobuild/FABLE_OWED.md",
+    "docs/FORMULAS.md"
    ]
   }
  ]

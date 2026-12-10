@@ -36,6 +36,7 @@ record that with the command used, and leave it.
 | --- | --- | --- |
 | Repaired tests | 20 runs in a row each | as in QFX2.1 |
 | `pnpm verify`, `pnpm test:e2e` | exit 0 | the commands |
+| K3 on a ready record index (QFX2.4) | a real reading, not "not measured"; list p95 at most 300 ms, grouped total at most 1,000 ms, not worse than the plan commit's | `node autobuild/steps/tfx2-proof.mjs k3-accept` in TFX2S07 |
 
 ## Step outline
 
@@ -43,3 +44,22 @@ record that with the command used, and leave it.
 2. `TFX2S02` (opus, medium): search `beforeAll`, F-14 logo only.
 3. `TFX2S03` (opus, medium): formula corpus in the browser run.
 4. `TFX2S04` (sonnet, medium): acceptance and the documents.
+
+## Added 10 December 2026 (owner's conversation, from the chain session)
+
+- **QFX2.4 The acceptance readiness check for K3 works again.** The check that a K3 reading is
+  taken on a ready record index (`autobuild/CHAIN.md`, "A track is finished when") was an inline
+  plan check, last in T08C (`autobuild/archive/T08C/plan.json` line 837 on the chain branch, step
+  T08CS10b): `ready="$(su postgres -c \"psql -d erp_perf -Atc '...'\" 2>/dev/null)"`. Inside
+  `$( )` the escaped quotes reach `su` as literal characters, `su` stops on `-d` (`su: invalid
+  option -- 'd'`, hidden by `2>/dev/null`), `ready` stays empty and a ready index reads as not
+  ready, so tracks recorded K3 as "not measured". The repair (`TFX2S06`) is a command of its own,
+  `node tools/kpi/k3-ready.mjs [--db <name>]`, with no shell: exit 0 only when `RECORD_INDEX` is
+  not `off`, the K3 data set is seeded and every index field state row is ready (never looser than
+  T08C's query), 1 when not ready, 2 when it cannot check; its test fails with the old command in
+  its `sh -c` case. `TFX2S07` measures K3 with it (a real reading in `autobuild/kpi.json` and
+  `docs/KPI_LOG.md`; "not measured" fails the check; a missed target is reported) and adds the
+  document lines. No check is loosened.
+- The two steps come after `TFX2S05`, in milestone M3: QFX2.4 was approved while the planned steps
+  were running, and the run refuses a replan while a step is in progress, so it could not be put
+  before the acceptance (`TFX2S04`) as first prepared.

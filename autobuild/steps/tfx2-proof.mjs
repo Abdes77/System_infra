@@ -34,6 +34,7 @@
 //       reproduction), a test file changed although its test was not reproduced, and any change
 //       at all when no test of the step was reproduced. For TFX2S04: its five headings and the
 //       seven keys under "Per test".
+//       For TFX2S06 (QFX2.4, added 10 December 2026): the k3-ready lines of its brief.
 //   flaky [--report]       Refuses when autobuild/state.json lists, for a TFX2 step, a proof or
 //       browser-suite check that passed only on its rerun (or, for TFX2S04, pnpm verify); lists the
 //       other rerun passes as reported. With --report: refuses when the TFX2 section of
@@ -41,6 +42,16 @@
 //   sensitive [--owed]     Lists the TFX2 steps whose commits changed tenant-isolation, sign-in or
 //       permissions code; with --owed, refuses when autobuild/FABLE_OWED.md has no row
 //       `| TFX2 | <step> |` for one of them.
+//   k3-accept              K3 measured on a ready record index (QFX2.4, TFX2S07): prepares the K3
+//       data set (pnpm perf:seed, pnpm db:migrate --target perf, pnpm db:online --target perf),
+//       requires `node tools/kpi/k3-ready.mjs` (TFX2S06) to exit 0 before and after `pnpm kpi:k3`,
+//       and the reading of this run recorded (autobuild/kpi.json K3 a number with this run's detail,
+//       a K3 row added to docs/KPI_LOG.md). Anything else is "K3 not measured" and fails. A missed
+//       target is reported, not refused. Summary in .tmp/tfx2-accept-k3.log, outputs in
+//       .tmp/tfx2-accept-k3.out.
+//   k3-report              Refuses when the TFX2 section of docs/BUILD_REPORT.md does not name
+//       QFX2.4, TFX2S06, tools/kpi/k3-ready.mjs and the K3 reading ("list p95 A ms, grouped total
+//       B ms") of one successful k3-accept summary line, or, with none in the log, "K3 not measured".
 // <step> mode reads the step's own work: the working tree (untracked files included) against the
 // parent of the step's first commit (`<step>: ...`), or against HEAD before that commit exists.
 // --track reads the track's own non-merge commits since the plan commit plus the working tree.
@@ -114,6 +125,10 @@ const SPEED = 'packages/formula/test/speed.test.ts';
 const CORPUS_DATA = ['packages/formula/test/corpus/**', 'packages/formula/test/corpus-corrections.json',
   'packages/formula/test/envs.json'];
 
+// QFX2.4: the readiness command of the K3 record index and its test (TFX2S06).
+const K3_READY = 'tools/kpi/k3-ready.mjs';
+const K3_READY_TEST = 'tools/kpi/test/k3-ready.test.ts';
+
 // The tests of each repair step: the report key and the file of each.
 const TESTS = {
   TFX2S01: { 'no-record-data': NRD, 'queue-stats': QT, 'jobs-overview': JOBS },
@@ -145,6 +160,17 @@ const STEPS = {
   TFX2S04: { allow: [], deny: [], kept: [] },
   TFX2S05: {
     allow: ['docs/BUILD_REPORT.md', 'docs/ARCHITECTURE.md', 'docs/HOWTO.md', 'docs/FORMULAS.md', 'autobuild/FABLE_OWED.md'],
+    deny: [],
+    kept: [],
+  },
+  // Added 10 December 2026 (QFX2.4).
+  TFX2S06: {
+    allow: [K3_READY, K3_READY_TEST],
+    deny: [],
+    kept: ['tools/kpi/test/k3.test.ts'],
+  },
+  TFX2S07: {
+    allow: ['docs/BUILD_REPORT.md', 'docs/ARCHITECTURE.md', 'docs/HOWTO.md'],
     deny: [],
     kept: [],
   },
@@ -617,11 +643,33 @@ function cmdReportAccept(file, text) {
   console.log(`report: ${file} has its five headings and the seven keys under "Per test"`);
 }
 
+// TFX2S06 (QFX2.4): the old readiness command reproduced, the new test failing on it, the cause,
+// the new test passing and the new command on the real K3 data set.
+function cmdReportK3Ready(file, text) {
+  const lines = text.split('\n').map((l) => l.trim());
+  const has = (re) => lines.some((l) => re.test(l));
+  const want = [
+    [new RegExp(`${B}Reproduced k3-ready: (natural|forced)\\b`), '"Reproduced k3-ready: natural" (or forced)'],
+    [new RegExp(`${B}Old command k3-ready: .*su postgres -c.{20,}`), '"Old command k3-ready: <the T08C command as you ran it> printed <its output>, on <a ready index>"'],
+    [new RegExp(`${B}Old code under the new test k3-ready: .*\\bfailed\\b`), '"Old code under the new test k3-ready: <the shell case of the test with the old command in place of the new one>: failed <how>"'],
+    [new RegExp(`${B}Cause k3-ready: .{20,}`), '"Cause k3-ready: <why the old command reads a ready index as not ready, in one sentence>"'],
+    [new RegExp(`${B}Test k3-ready: .*\\bpassed\\b`), '"Test k3-ready: <the vitest command and its Tests line>, passed"'],
+    [new RegExp(`${B}Live k3-ready: .*\\bready\\b.*RECORD_INDEX=off.*\\bexit 1\\b`), '"Live k3-ready: <node tools/kpi/k3-ready.mjs on the seeded erp_perf: its line, ready>; RECORD_INDEX=off: exit 1"'],
+  ];
+  const bad = want.filter(([re]) => !has(re)).map(([, what]) => `the line ${what} is missing`);
+  if (bad.length) {
+    console.error(bad.map((b) => `${file}: ${b}`).join('\n'));
+    die('the step report lacks the k3-ready lines of its brief ("Done when")');
+  }
+  console.log(`report: ${file} has the k3-ready lines (reproduced, old command, old code under the new test, cause, test, live)`);
+}
+
 function cmdReport(step) {
   const file = `autobuild/reports/${step}.md`;
   const text = read(file);
   if (text === null) die(`${file} is missing`);
   if (step === 'TFX2S04') return cmdReportAccept(file, text);
+  if (step === 'TFX2S06') return cmdReportK3Ready(file, text);
   const tests = TESTS[step];
   if (!tests) die(`report: ${step} has no tests`);
   const lines = text.split('\n').map((l) => l.trim());
@@ -742,6 +790,80 @@ function cmdSensitive(owed) {
   if (found.length) console.log(`sensitive: autobuild/FABLE_OWED.md has a row for ${found.map(([s]) => s).join(', ')}`);
 }
 
+// ---------- K3 on a ready record index (QFX2.4, TFX2S06 and TFX2S07) ----------
+
+const K3_SUMMARY = /list p95 [\d.]+ ms, grouped total [\d.]+ ms/;
+const K3_LOG = `${TMP}/tfx2-accept-k3.log`;
+
+function cmdK3Accept() {
+  const name = 'accept-k3';
+  const out = `${TMP}/tfx2-${name}.out`;
+  fs.writeFileSync(out, '');
+  const run = (c, args) => {
+    const r = spawnSync(c, args, { encoding: 'utf8', maxBuffer: 1 << 28 });
+    fs.appendFileSync(out, `$ ${[c, ...args].join(' ')} (exit ${r.status ?? r.error?.message})\n${r.stdout || ''}${r.stderr || ''}\n`);
+    return r;
+  };
+  const notMeasured = (why) => {
+    console.error(tail(out, 30));
+    summary(name, `${name}: K3 not measured: ${why}`);
+    process.exit(1);
+  };
+  if (!exists(K3_READY)) notMeasured(`${K3_READY} is missing (TFX2S06)`);
+  for (const args of [['perf:seed'], ['db:migrate', '--target', 'perf'], ['db:online', '--target', 'perf']]) {
+    const r = run('pnpm', args);
+    if (r.status !== 0) notMeasured(`pnpm ${args.join(' ')} exit ${r.status ?? r.error?.message}`);
+  }
+  const ready = (when) => {
+    const r = run('node', [K3_READY]);
+    const last = (t) => (t || '').trim().split('\n').at(-1) || '';
+    const line = last(r.stdout) || last(r.stderr);
+    if (r.status !== 0) notMeasured(`the record index is not ready ${when} the run (node ${K3_READY} exit ${r.status}: ${line})`);
+    return line;
+  };
+  const before = ready('before');
+  const logLines = (read('docs/KPI_LOG.md') || '').split('\n').length;
+  const r = run('pnpm', ['kpi:k3']);
+  const k3Line = ((r.stdout || '').match(/^K3: .*$/m) || [])[0];
+  if (r.status !== 0 || !k3Line) notMeasured(`pnpm kpi:k3 exit ${r.status}${k3Line ? '' : ', no "K3:" line'}`);
+  const after = ready('after');
+  let k3 = null;
+  try {
+    k3 = JSON.parse(read('autobuild/kpi.json')).K3;
+  } catch {}
+  if (!k3 || !Number.isFinite(k3.value) || !k3Line.startsWith(`K3: ${k3.detail}; target`)) {
+    notMeasured('autobuild/kpi.json K3 is not the reading this run printed');
+  }
+  const rows = (read('docs/KPI_LOG.md') || '').split('\n').slice(logLines - 1)
+    .filter((l) => /^\| [^|]+ \| [^|]+ \| K3 \| list p95 [\d.]+ ms; total [\d.]+ ms \|/.test(l));
+  if (!rows.length) notMeasured('docs/KPI_LOG.md has no K3 row of this run');
+  let start = 'no start reading';
+  try {
+    const s = JSON.parse(git('show', `${planCommit()}:autobuild/kpi.json`)).K3;
+    start = `start reading at the plan commit: ${(s.detail || '').match(K3_SUMMARY)?.[0] ?? s.value}`;
+  } catch {}
+  summary(name, `${name}: pnpm kpi:k3 exit 0, ${k3Line} (${k3.pass ? 'target met' : 'target missed'}; ${start}; index before the run: ${before}; after: ${after})`);
+}
+
+// The builder of TFX2S07 copies the reading of its own k3-accept run and the gate measures again,
+// so the section may name the reading of any successful k3-accept line in the log.
+function cmdK3Report() {
+  const text = read('docs/BUILD_REPORT.md') || '';
+  const i = text.indexOf('## Final build, track TFX2');
+  const section = (i < 0 ? '' : text.slice(i)).replace(/\s+/g, ' ');
+  const readings = (read(K3_LOG) || '').split('\n')
+    .filter((l) => /accept-k3: pnpm kpi:k3 exit 0/.test(l))
+    .map((l) => l.match(K3_SUMMARY)?.[0])
+    .filter(Boolean);
+  const bad = ['QFX2.4', 'TFX2S06'].filter((w) => !section.includes(w));
+  if (readings.length) {
+    if (!section.includes(K3_READY)) bad.push(JSON.stringify(K3_READY));
+    if (!readings.some((r) => section.includes(r))) bad.push(`the K3 reading of a successful k3-accept line of ${K3_LOG} (one of ${[...new Set(readings)].map((r) => JSON.stringify(r)).join(', ')})`);
+  } else if (!section.includes('K3 not measured')) bad.push('"K3 not measured" (no successful k3-accept line in the log)');
+  if (bad.length) die(`docs/BUILD_REPORT.md: the TFX2 section does not name ${bad.join(', ')}`);
+  console.log(`k3-report: the TFX2 section names QFX2.4, TFX2S06${readings.length ? `, ${K3_READY} and a K3 reading of ${K3_LOG}` : ' and "K3 not measured"'}`);
+}
+
 const [cmd, ...rest] = process.argv.slice(2);
 if (cmd === 'proof') await cmdProof(rest);
 else if (cmd === 'loosen') cmdLoosen(rest[0] || die('loosen <step>|--track'));
@@ -752,4 +874,6 @@ else if (cmd === 'flaky') cmdFlaky(rest.includes('--report'));
 else if (cmd === 'e2e-accept') await cmdE2eAccept();
 else if (cmd === 'accept-markers') cmdAcceptMarkers();
 else if (cmd === 'sensitive') cmdSensitive(rest.includes('--owed'));
+else if (cmd === 'k3-accept') cmdK3Accept();
+else if (cmd === 'k3-report') cmdK3Report();
 else die('commands: proof, e2e-accept, accept-markers, loosen, kept, owned, report, flaky, sensitive');
