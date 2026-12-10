@@ -40,6 +40,13 @@ export const RUN_ERROR_CODES = [
   'limit_emails',
   /** An approval step finds nobody to ask: no approver it names is a member of the tenant. */
   'no_approvers',
+  /** The tenant's workflows made `workflows.callsPerMonth` connector calls this month (UTC). */
+  'limit_calls',
+  /**
+   * The outside system or the call function refused a connector call for good (a 4xx answer, a
+   * missing or switched-off connection, a refused input or host); the call's code is the detail.
+   */
+  'connector_refused',
 ] as const;
 
 export type RunErrorCode = (typeof RUN_ERROR_CODES)[number];

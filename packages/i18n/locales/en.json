@@ -2403,7 +2403,9 @@
       "too_many_recipients": "The step names more people or addresses than it may reach at once.",
       "invalid_address": "An address this step would email is not a valid email address.",
       "limit_emails": "The workspace sent as many workflow emails today as its plan allows.",
-      "no_approvers": "None of the people this approval step asks is a member of the workspace."
+      "no_approvers": "None of the people this approval step asks is a member of the workspace.",
+      "limit_calls": "The workspace's workflows made as many connector calls this month as its plan allows.",
+      "connector_refused": "The connection or the outside system refused the call this step made."
     },
     "status": {
       "queued": "Queued",

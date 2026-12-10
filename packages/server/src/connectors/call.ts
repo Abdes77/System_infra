@@ -5,6 +5,10 @@
 // the platform's own hosts, calls the gate with no transaction open and writes one call record
 // through `commitChange`. The record holds method, host, the path with its placeholders, status,
 // error code, duration and sizes: never a body, a query, a header or a secret.
+// The gate cleans from an answer only the values it injected; the values a connector names in
+// `cleanSecrets` (the password of a `basic` header a server decodes and echoes) are cleaned here,
+// from the answer's headers and body before the operation reads it, from what it read, and from
+// the call record, with the gate's own placeholder (T08ES08).
 import { randomUUID } from 'node:crypto';
 import type { Json, JsonObject } from '@erp/config';
 import { type Actor, commitChange, resolveTenant, type TenantDb } from '@erp/db';
@@ -16,6 +20,7 @@ import {
   type EgressPolicy,
   type EgressRequest,
   type EgressResponse,
+  redactSecrets,
   validatePolicy,
 } from '@erp/egress';
 import { egress } from '../adapters/egress.ts';
@@ -64,6 +69,68 @@ const SENT_CODES: ReadonlySet<string> = new Set([
 ]);
 
 const isTransientStatus = (status: number): boolean => status === 429 || status >= 500;
+
+/** Cleans every form of the values a connector names from a text; the identity when none. */
+type Clean = (text: string) => string;
+
+/**
+ * The forms a named value can come back in: as it is, percent-encoded, escaped as a JSON string
+ * (also with `\/`), and each of those as its UTF-8 bytes read one by one (how Node decodes a
+ * response header, and how the body is searched).
+ */
+function cleanFormsOf(value: string): string[] {
+  const forms = [value];
+  try {
+    forms.push(encodeURI(value), encodeURIComponent(value));
+  } catch {
+    // A lone surrogate has no percent-encoded form; the value itself is still cleaned.
+  }
+  const json = JSON.stringify(value).slice(1, -1);
+  forms.push(json, json.replace(/\//g, '\\/'));
+  const wire = forms.map((form) => Buffer.from(form, 'utf8').toString('latin1'));
+  return [...new Set([...forms, ...wire])].filter((form) => form !== '');
+}
+
+/** The cleaning of the non-empty values `def.cleanSecrets` names for the opened `values`. */
+function cleanOf(def: ConnectorDef, values: Readonly<Record<string, string>>): Clean {
+  const named = (def.cleanSecrets?.(values) ?? []).filter(
+    (v): v is string => typeof v === 'string' && v !== '',
+  );
+  if (named.length === 0) return (text) => text;
+  const forms: Record<string, string> = {};
+  named.flatMap(cleanFormsOf).forEach((form, i) => {
+    forms[`f${i}`] = form;
+  });
+  return (text) => redactSecrets(text, forms);
+}
+
+/** Every string of a JSON value cleaned. */
+function cleanJson(value: Json, clean: Clean): Json {
+  if (typeof value === 'string') return clean(value);
+  if (Array.isArray(value)) return value.map((item) => cleanJson(item, clean));
+  if (value !== null && typeof value === 'object') {
+    // `fromEntries` defines own properties, so a name like `__proto__` stays a plain key.
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [clean(key), cleanJson(item, clean)]),
+    );
+  }
+  return value;
+}
+
+/** An answer with the named values cleaned from its headers, its body and its record. */
+function cleanResponse(res: EgressResponse, clean: Clean): EgressResponse {
+  const headers: Record<string, string> = {};
+  for (const [name, value] of Object.entries(res.headers)) headers[name] = clean(value);
+  // The body is searched as its bytes read one by one, so any byte sequence comes back unchanged
+  // but for the cleaned stretches.
+  const body = Buffer.from(clean(Buffer.from(res.body).toString('latin1')), 'latin1');
+  return { ...res, headers, body: new Uint8Array(body), call: cleanCall(res.call, clean) };
+}
+
+/** A call record with the named values cleaned from its host and path. */
+function cleanCall(call: EgressCallRecord, clean: Clean): EgressCallRecord {
+  return { ...call, host: clean(call.host), path: clean(call.path) };
+}
 
 function refused(code: string, started: number): ConnectorCallResult {
   return { ok: false, code, ms: Date.now() - started, transient: false };
@@ -233,7 +300,7 @@ async function prepare(
 function secretsOf(
   connection: ConnectionRow,
   def: ConnectorDef,
-): Record<string, string> | { refusal: string } {
+): { secrets: Record<string, string>; clean: Clean } | { refusal: string } {
   let values: Record<string, string> = {};
   try {
     if (connection.secretBox !== null) {
@@ -253,7 +320,10 @@ function secretsOf(
   }
   try {
     // Derived names are added; an opened value of the same name is never replaced.
-    return { ...(def.deriveSecrets?.(values) ?? {}), ...values };
+    return {
+      secrets: { ...(def.deriveSecrets?.(values) ?? {}), ...values },
+      clean: cleanOf(def, values),
+    };
   } catch (error) {
     if (error instanceof ConnectorInputError) return { refusal: 'invalid_input' };
     throw error;
@@ -272,9 +342,12 @@ export async function callConnector(
   if ('refusal' in prepared) return refused(prepared.refusal, started);
   const { connection, def, op } = prepared;
 
-  // 2. The secrets, only for the gate.
-  const secrets = secretsOf(connection, def);
-  if ('refusal' in secrets) return refused(secrets.refusal, started);
+  // 2. The secrets, only for the gate; and the cleaning of the values the connector names.
+  const opened = secretsOf(connection, def);
+  if ('refusal' in opened) return refused(opened.refusal, started);
+  const { secrets, clean } = opened;
+  const record = (row: CallRow) =>
+    writeCallRecord(db, actor, connection, c, { ...row, call: cleanCall(row.call, clean) });
 
   // 3. The request, with the caller's idempotency key and no tenant's own.
   const view = { host: connection.host, settings: connection.settings };
@@ -295,7 +368,7 @@ export async function callConnector(
   // 4. Never the platform's own hosts; then the gate, with no transaction open.
   if (await isPlatformHost([connection.host, urlParts(req.url).host])) {
     const ms = Date.now() - started;
-    await writeCallRecord(db, actor, connection, c, {
+    await record({
       call: recordOfBuilt(connection, req),
       status: null,
       code: 'self_host',
@@ -317,7 +390,7 @@ export async function callConnector(
     const code = checked.ok ? 'host_not_allowed' : checked.code;
     const ms = Date.now() - started;
     const built = recordOfBuilt(connection, req);
-    await writeCallRecord(db, actor, connection, c, {
+    await record({
       call: { ...built, host: urlParts(req.url).host || built.host },
       status: null,
       code,
@@ -328,14 +401,14 @@ export async function callConnector(
     return { ok: false, code, ms, transient: false };
   }
   const gateStarted = Date.now();
-  let res: EgressResponse;
+  let received: EgressResponse;
   try {
-    res = await egress().request({ ...req, secrets }, policy);
+    received = await egress().request({ ...req, secrets }, policy);
   } catch (error) {
     if (!(error instanceof EgressError)) throw error;
     const ms = Date.now() - gateStarted;
     // 6. A refused or failed call is recorded too, with the gate's record when it made one.
-    await writeCallRecord(db, actor, connection, c, {
+    await record({
       call: error.call ?? recordOfBuilt(connection, req),
       status: null,
       code: error.code,
@@ -346,16 +419,17 @@ export async function callConnector(
     return { ok: false, code: error.code, ms, transient: TRANSIENT_CODES.has(error.code) };
   }
 
-  // 5. The answer, recorded before it is read.
+  // 5. The answer, cleaned of the values the connector names, recorded before it is read.
+  const res = cleanResponse(received, clean);
   const failed = res.status >= 400;
   const code = failed ? `http_${res.status}` : null;
-  await writeCallRecord(db, actor, connection, c, {
+  await record({
     call: res.call,
     status: res.status,
     code,
     ms: res.ms,
     requestBytes,
-    responseBytes: res.body.byteLength,
+    responseBytes: received.body.byteLength,
   });
   if (code !== null) {
     return {
@@ -366,5 +440,7 @@ export async function callConnector(
       transient: isTransientStatus(res.status),
     };
   }
-  return { ok: true, status: res.status, output: op.read(res, c.declared), ms: res.ms };
+  // What the operation read is cleaned again: a value it decoded (a JSON escape) is cleaned too.
+  const output = cleanJson(op.read(res, c.declared), clean) as Record<string, Json>;
+  return { ok: true, status: res.status, output, ms: res.ms };
 }

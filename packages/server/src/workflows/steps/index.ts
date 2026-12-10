@@ -18,6 +18,7 @@ export { defineStepRunner, runnerOf, testRunners } from './registry.ts';
 
 // The runners of the step types, one import line each (T08ES04, T08ES06 to T08ES08 add theirs).
 import './approval.ts';
+import './callConnector.ts';
 import './condition.ts';
 import './createRecord.ts';
 import './email.ts';
