@@ -2246,6 +2246,51 @@
       "pr": null
     },
     {
+      "id": "TINB2",
+      "part": 36,
+      "name": "WhatsApp, Messenger, Instagram and website chat channels",
+      "groups": "part 36 split (owner, 10 December 2026)",
+      "needs": [
+        "TINB"
+      ],
+      "steps_estimate": 14,
+      "state": "prepared",
+      "priority": 2,
+      "branch": "claude/final-build-tinb2",
+      "session": null,
+      "pr": null
+    },
+    {
+      "id": "TINB3",
+      "part": 36,
+      "name": "AI replies with human takeover",
+      "groups": "part 36 split (owner, 10 December 2026)",
+      "needs": [
+        "TINB"
+      ],
+      "steps_estimate": 12,
+      "state": "prepared",
+      "priority": 2,
+      "branch": "claude/final-build-tinb3",
+      "session": null,
+      "pr": null
+    },
+    {
+      "id": "TINB4",
+      "part": 36,
+      "name": "Lead matching across channels and AI lead qualification",
+      "groups": "part 36 split (owner, 10 December 2026)",
+      "needs": [
+        "TINB3"
+      ],
+      "steps_estimate": 11,
+      "state": "prepared",
+      "priority": 2,
+      "branch": "claude/final-build-tinb4",
+      "session": null,
+      "pr": null
+    },
+    {
       "id": "TCH",
       "part": 36,
       "name": "Channels and lead bot, ported from Abdes77/Customer-Support (branch claude/autobuild, commit 5e75fe3)",
@@ -2387,7 +2432,10 @@
         "T15R",
         "T17N",
         "TFX2",
-        "TINB"
+        "TINB",
+        "TINB2",
+        "TINB3",
+        "TINB4"
       ],
       "steps_estimate": 0,
       "state": "waiting",
