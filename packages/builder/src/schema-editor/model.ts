@@ -120,8 +120,9 @@ export function fieldBody(
   else delete body.required;
   if (OPTION_TYPES.includes(draft.type)) body.options = draft.options;
   else delete body.options;
-  if (draft.type === 'reference') body.targetTypeId = draft.targetTypeId;
-  else delete body.targetTypeId;
+  if (draft.type === 'reference' || draft.type === 'multiReference') {
+    body.targetTypeId = draft.targetTypeId;
+  } else delete body.targetTypeId;
   return body;
 }
 

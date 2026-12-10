@@ -104,8 +104,14 @@ export interface FieldBody {
   column?: string;
   /** `choice` and `multiChoice`: the options in their order. */
   options?: FieldOption[];
-  /** `reference`: the record type the value points to. */
+  /** `reference` and `multiReference`: the record type the value points to. */
   targetTypeId?: string;
+  /** No two live records hold the same value (records.md §3.1); `FieldDef.unique`. */
+  unique?: boolean;
+  /** `reference` and `multiReference`: what deleting the target does; `FieldDef.onDelete`. */
+  onDelete?: 'clear' | 'block' | 'cascade';
+  /** `text`: the store numbers new records; `FieldDef.autoNumber`. */
+  autoNumber?: { prefix?: string; digits?: number };
 }
 export interface NavItemBody {
   label: LocalizedText;
@@ -381,6 +387,7 @@ export const CONFIG_ISSUE_CODES = [
   'invalid_options',
   'invalid_target',
   'invalid_label',
+  'invalid_setting',
   'kind_changed',
   'key_changed',
   'type_changed',

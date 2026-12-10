@@ -10,6 +10,7 @@ import { connections } from './connections.ts';
 import { device } from './device.ts';
 import { domains } from './domains.ts';
 import { emailDomains, emailLog, emailSenders, emailSettings, emailSuppressions } from './email.ts';
+import { files } from './files.ts';
 import { me } from './me.ts';
 import { members } from './members.ts';
 import { notifications } from './notifications.ts';
@@ -46,6 +47,7 @@ export const contract = {
   connections,
   workflows,
   device,
+  files,
   billing,
 };
 export type TenantContract = typeof contract;

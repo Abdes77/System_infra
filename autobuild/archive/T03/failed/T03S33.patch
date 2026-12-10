@@ -1,0 +1,524 @@
+diff --git a/autobuild/PLAN_REVIEW.md b/autobuild/PLAN_REVIEW.md
+index 081a8a08..094eef56 100644
+--- a/autobuild/PLAN_REVIEW.md
++++ b/autobuild/PLAN_REVIEW.md
+@@ -100,3 +100,4 @@ has no integrate step".
+ ## Changes during the build
+ 
+ - 9 December 2026, after T03S13 (milestone refresh and owner rule 16, `autobuild/RULES.md` builder rule 16): removed the UI-only steps T03S23 (form per-field conflict choice), T03S25 (attachment widgets, `fileAttachments`), T03S26 (`recordHistory`, `recordRelated`), T03S27 (schema and condition editor controls), T03S28 and T03S29 (browser specs of those screens), their screens listed in `autobuild/UI_DEFERRED.md` (21 lines); narrowed T03S22 to `commandId`, retry and the conflict members (now sonnet, opus review) and T03S24 to CSV `multiReference` ids plus an API test of the related-record reads; added T03S33 (opus, integrate) to keep the existing screens working (required numbered field in the form, conflict with `fields`, `hasAny` ids in the condition-editor logic, schema-editor edits keeping the options) and to run the whole unchanged browser suite; repointed T03S30 to T03S21, T03S24, T03S33; T03S31 no longer raises `minPassed`; T03S32 no longer writes `docs/BLOCKS.md` and names `autobuild/UI_DEFERRED.md`; requirements Q3.22 to Q3.27, milestone M4 and KPI KE reworded to their non-UI part. Milestone refresh from T03S13 and the code: T03S17 `detachFiles(tx, type, id)` matched by `type_id` and `record_id`, both calls in `after-write.ts`, the uploader taken from `version.actorUserId`; T03S16 states that `ctx.commit` and `again` do not mix (T03S07 review) and when to use `commitChange(ctx.db, …)`; T03S21 names `foreignValues()`, `w.a.memberEmail`, the world's shared fields, and K2 must exceed 1122 (was "at least 857", already met); interfaces of T03S15 to T03S17 no longer point at removed steps. Review models unchanged. `node autobuild/ab.mjs validate`: valid, 27 steps, 0 errors, the "no harden step" warning answered above.
++- 9 December 2026, rescue of T03S33 (BLOCKED only on `pnpm test:e2e`: `e2e/blocks-actions.spec.ts:61` reads `records.list` right after the optimistic row appears and races the create's commit, lost since the track added three round trips to each create): replaced by T03S33a (build, sonnet high, opus review: apply the saved repairs from `autobuild/failed/T03S33*` — `missingRequired` skips `autoNumber` fields, `idsOf` keeps UUIDs for `multiReference`/`attachment` — with their unit tests; no browser run) and T03S33b (integrate, opus high, opus review as the independent review of the spec change: the spec waits for the server, every assertion kept, a `docs/DECISIONS.md` line, no allow-list entry since it is a correction not an exception, two full `pnpm test:e2e` runs and `e2e-gate --reviewed`); T03S30 now depends on T03S33a and T03S33b; Q3.27 reworded from "every existing spec unchanged" to "kept, none skipped, removed or loosened", naming the one recorded correction.
+diff --git a/packages/blocks/src/blocks/form/model.ts b/packages/blocks/src/blocks/form/model.ts
+index b970ef3e..15aeb60a 100644
+--- a/packages/blocks/src/blocks/form/model.ts
++++ b/packages/blocks/src/blocks/form/model.ts
+@@ -202,13 +202,19 @@ export function isEmpty(value: StoredValue | null | undefined): boolean {
+   );
+ }
+ 
+-/** Ids of the required fields that have no value; a boolean always has one. */
++/**
++ * Ids of the required fields that have no value; a boolean always has one. A numbered field
++ * (`autoNumber`) is never asked for: the record store gives its value (records.md §6.8).
++ */
+ export function missingRequired(
+   fields: readonly ListField[],
+   valueOfField: (id: string) => StoredValue | null | undefined,
+ ): string[] {
+   return fields
+-    .filter((f) => f.field.required && !f.field.readonly && f.field.type !== 'boolean')
++    .filter(
++      (f) =>
++        f.field.required && !f.field.readonly && f.field.type !== 'boolean' && !f.field.autoNumber,
++    )
+     .filter((f) => isEmpty(valueOfField(f.ref)))
+     .map((f) => f.ref);
+ }
+diff --git a/packages/blocks/test/form/store-answers.test.tsx b/packages/blocks/test/form/store-answers.test.tsx
+new file mode 100644
+index 00000000..1022a4bf
+--- /dev/null
++++ b/packages/blocks/test/form/store-answers.test.tsx
+@@ -0,0 +1,204 @@
++// The existing form block with what the record store now answers: a required numbered field
++// (`autoNumber`) the store fills, an update answered with a merged row, and a `CONFLICT` that
++// carries the clashing `fields` of a refused merge. The form keeps today's behaviour; it gains nothing visible.
++import type { BlockNode, ResolvedRecordType } from '@erp/config';
++import type { RecordRow } from '@erp/records/model';
++import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import {
++  BlockBoundary,
++  type BlockDataError,
++  type BlockRegistry,
++  BlockRuntimeContext,
++  createRegistry,
++  type EventPayload,
++  registerStandardBlocks,
++} from '../../src';
++import { formBlock } from '../../src/blocks/form/definition.ts';
++import { missingRequired } from '../../src/blocks/form/model.ts';
++import { fieldOf, type ListField } from '../../src/blocks/list/query.ts';
++import { type Mounted, mount } from '../contract/helpers.tsx';
++import {
++  click,
++  type FormRuntime,
++  formRuntime,
++  formType,
++  QTY,
++  RECORD,
++  row,
++  STATUS,
++  setValue,
++  TITLE,
++  TYPE,
++  wait,
++} from './helpers.tsx';
++
++const NODE_ID = '0190a2c4-0000-7000-8000-0000000000b3';
++const node = (settings: Record<string, unknown>): BlockNode =>
++  ({ id: NODE_ID, type: 'form', v: 1, settings }) as BlockNode;
++const sections = [{ fields: [TITLE, QTY, STATUS] }];
++const edit = { typeId: TYPE, mode: 'edit', recordId: { var: 'page.item' }, sections };
++const create = { typeId: TYPE, mode: 'create', sections };
++
++/** The item type with the title required and numbered by the store. */
++function numberedType(): ResolvedRecordType {
++  const base = formType();
++  return {
++    ...base,
++    fields: base.fields.map((f) =>
++      f.id === TITLE ? { ...f, required: true, autoNumber: { prefix: 'IT-', digits: 4 } } : f,
++    ),
++  } as ResolvedRecordType;
++}
++
++let view: Mounted;
++let registry: BlockRegistry;
++let rt: FormRuntime;
++let emit: ReturnType<typeof vi.fn<(event: string, payload?: EventPayload) => void>>;
++
++beforeAll(async () => {
++  await formBlock.component();
++});
++beforeEach(() => {
++  view = mount();
++  registry = createRegistry();
++  registerStandardBlocks(registry);
++  rt = formRuntime();
++  emit = vi.fn();
++});
++afterEach(() => {
++  view.unmount();
++  vi.restoreAllMocks();
++});
++
++async function show(settings: Record<string, unknown> = edit, runtime = rt) {
++  await view.render(
++    <BlockRuntimeContext.Provider value={runtime.runtime}>
++      <BlockBoundary registry={registry} node={node(settings)} emit={emit} />
++    </BlockRuntimeContext.Provider>,
++  );
++  for (let i = 0; i < 100 && !q('[data-slot="form-block"]'); i++) await wait(10);
++}
++const q = (sel: string) => view.host.querySelector(sel);
++const all = (sel: string) => [...view.host.querySelectorAll(sel)];
++const input = (field: string) => q(`[data-field="${field}"] input, [data-field="${field}"] select`);
++const button = (name: string) =>
++  all('button').find((b) => b.textContent?.trim() === name) as HTMLButtonElement | undefined;
++const submit = () => click(button('Save'));
++
++describe('form block: a required numbered field', () => {
++  it('is never asked for, while a required field without a number still is', () => {
++    const type = numberedType();
++    const fields = [TITLE, QTY].map((ref) => fieldOf(type, ref) as ListField);
++    expect(missingRequired(fields, () => undefined)).toEqual([]);
++    const plain = formType();
++    const plainFields = [TITLE, QTY].map((ref) => fieldOf(plain, ref) as ListField);
++    expect(missingRequired(plainFields, () => undefined)).toEqual([TITLE]);
++    expect(missingRequired(plainFields, () => '')).toEqual([TITLE]);
++    expect(missingRequired(plainFields, () => 'x')).toEqual([]);
++  });
++
++  it('does not block a create: the record is created without it and the store numbers it', async () => {
++    rt = formRuntime({ type: numberedType() });
++    await show(create, rt);
++    await setValue(input(QTY), '5');
++    await submit();
++    expect(q(`[data-field="${TITLE}"] [data-slot="field-required"]`)).toBeNull();
++    expect(rt.creates).toEqual([{ typeId: TYPE, values: { [QTY]: 5 } }]);
++    expect(emit).toHaveBeenCalledWith('saved', expect.objectContaining({ id: row(99).id }));
++  });
++
++  it('does not block an update of a record whose number is empty', async () => {
++    rt = formRuntime({ type: numberedType() });
++    const { [TITLE]: _none, ...rest } = row(7).values;
++    rt.server.row = { ...row(7), values: rest };
++    await show(edit, rt);
++    await setValue(input(QTY), '12');
++    await submit();
++    expect(rt.updates).toEqual([
++      { typeId: TYPE, id: RECORD, expectedVersion: 3, values: { [QTY]: 12 } },
++    ]);
++  });
++});
++
++describe('form block: what the store answers to an update', () => {
++  it('a merged answer leaves the form saved and shows the merged row', async () => {
++    // Another person changed the quantity (version 4); the store merged the person's title.
++    const merged: RecordRow = {
++      ...row(7),
++      version: 5,
++      values: { ...row(7).values, [TITLE]: 'Mine', [QTY]: 100 },
++    };
++    rt.runtime.useAction = () => ({
++      run: async () => {},
++      removeRecord: async () => {},
++      createRecord: async () => row(1),
++      updateRecord: async (typeId, id, expectedVersion, values) => {
++        rt.updates.push({ typeId, id, expectedVersion, values });
++        return merged;
++      },
++    });
++    await show();
++    await setValue(input(TITLE), 'Mine');
++    await submit();
++    expect(rt.updates).toEqual([
++      { typeId: TYPE, id: RECORD, expectedVersion: 3, values: { [TITLE]: 'Mine' } },
++    ]);
++    expect(q('[data-slot="form-saved"]')?.textContent).toBe('Saved.');
++    expect(q('[data-slot="form-conflict"]')).toBeNull();
++    expect(emit).toHaveBeenCalledWith(
++      'saved',
++      expect.objectContaining({ id: RECORD, version: 5, [TITLE]: 'Mine', [QTY]: 100 }),
++    );
++    // The data layer hands the merged row to the block: it is what the form shows.
++    rt.server.row = merged;
++    await show();
++    expect((input(TITLE) as HTMLInputElement).value).toBe('Mine');
++    expect((input(QTY) as HTMLInputElement).value).toBe('100');
++    expect(q('[data-slot="form-saved"]')?.textContent).toBe('Saved.');
++    // The next save starts from the merged version.
++    await setValue(input(QTY), '101');
++    await submit();
++    expect(rt.updates.at(-1)).toMatchObject({ expectedVersion: 5, values: { [QTY]: 101 } });
++  });
++
++  it('a CONFLICT with the clashing fields keeps the message, the marks and the input', async () => {
++    const current: RecordRow = {
++      ...row(7),
++      version: 5,
++      values: { ...row(7).values, [TITLE]: 'Theirs', [QTY]: 7 },
++    };
++    rt.runtime.useAction = () => ({
++      run: async () => {},
++      removeRecord: async () => {},
++      createRecord: async () => row(1),
++      updateRecord: async (typeId, id, expectedVersion, values) => {
++        rt.updates.push({ typeId, id, expectedVersion, values });
++        const error: BlockDataError = {
++          code: 'CONFLICT',
++          message: 'conflict',
++          current,
++          fields: [TITLE],
++        };
++        throw Object.assign(new Error('conflict'), error);
++      },
++    });
++    await show();
++    await setValue(input(TITLE), 'Mine');
++    await setValue(input(QTY), '8');
++    await submit();
++    expect(rt.updates).toHaveLength(1);
++    const message = q('[data-slot="form-conflict"]');
++    expect(message?.textContent).toContain('Someone else changed this record.');
++    expect(message?.textContent).toContain('reload');
++    expect(button('Reload')).toBeTruthy();
++    // The input is kept; the marks are those of `differing` (the person's changed fields whose
++    // value on the server is different), as before: not narrowed to `fields`.
++    expect((input(TITLE) as HTMLInputElement).value).toBe('Mine');
++    expect((input(QTY) as HTMLInputElement).value).toBe('8');
++    expect(all('[data-conflict]').map((e) => e.getAttribute('data-field'))).toEqual([TITLE, QTY]);
++    // No per-field choice: the only control the message adds is the reload button.
++    expect(message?.querySelectorAll('button')).toHaveLength(1);
++    expect(emit).not.toHaveBeenCalled();
++    expect(button('Save')?.disabled).toBe(true);
++  });
++});
+diff --git a/packages/builder/src/forms/expr-rules.ts b/packages/builder/src/forms/expr-rules.ts
+index 935624d9..eef96783 100644
+--- a/packages/builder/src/forms/expr-rules.ts
++++ b/packages/builder/src/forms/expr-rules.ts
+@@ -102,9 +102,19 @@ function rawOf(field: RuleField, value: Literal): unknown {
+   return value;
+ }
+ 
++/** The field types whose value is a list of record or file ids (no options to choose from). */
++const ID_LISTS: ReadonlySet<FieldTypeKey> = new Set(['multiReference', 'attachment']);
++
++/**
++ * The entries of a `hasAny`/`hasAll` rule: option ids of a `multiChoice` field, lower-case UUIDs
++ * of a `multiReference` or `attachment` field; no duplicates, at most 200.
++ */
+ function idsOf(field: RuleField, raw: unknown): string[] {
+   const list = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(',') : [];
+-  const ids = list.map((x) => String(x).trim()).filter((x) => field.options?.includes(x));
++  const trimmed = list.map((x) => String(x).trim());
++  const ids = ID_LISTS.has(field.type)
++    ? trimmed.map((x) => x.toLowerCase()).filter((x) => UUID.test(x))
++    : trimmed.filter((x) => field.options?.includes(x));
+   return [...new Set(ids)].slice(0, 200);
+ }
+ 
+diff --git a/packages/builder/test/forms/expr-id-lists.test.ts b/packages/builder/test/forms/expr-id-lists.test.ts
+new file mode 100644
+index 00000000..c94f9cd2
+--- /dev/null
++++ b/packages/builder/test/forms/expr-id-lists.test.ts
+@@ -0,0 +1,100 @@
++// The condition editor's conversion for the two id-list field types: a `multiReference` or
++// `attachment` field has no options, so `hasAny`/`hasAll` keep the lower-case UUIDs of the value
++// (no duplicates, at most 200) and an existing expression on such a field shows as rules again.
++// `multiChoice` still keeps only its option ids.
++import { type Expr, evaluate } from '@erp/records/expr';
++import type { RecordTypeDef } from '@erp/records/model';
++import { describe, expect, it } from 'vitest';
++import { exprToQuery, queryToExpr, type RuleField } from '../../src';
++
++const RELATED = '0190a2c4-0000-7000-8000-000000000021';
++const FILES = '0190a2c4-0000-7000-8000-000000000022';
++const TAGS = '0190a2c4-0000-7000-8000-000000000023';
++const fields: RuleField[] = [
++  { id: RELATED, type: 'multiReference' },
++  { id: FILES, type: 'attachment' },
++  { id: TAGS, type: 'multiChoice', options: ['red', 'blue'] },
++];
++const uuid = (n: number) => `0190f400-0000-7000-8000-${String(n).padStart(12, '0')}`;
++const A = uuid(1);
++const B = uuid(2);
++
++const listExpr = (field: string, op: 'hasAny' | 'hasAll', ids: string[]): Expr => ({
++  v: 1,
++  root: { op, left: { field }, right: ids.map((value) => ({ value })) },
++});
++const group = (field: string, operator: string, value: unknown) => ({
++  combinator: 'and',
++  rules: [{ field, operator, value }],
++});
++const recordType: RecordTypeDef = {
++  id: '0190a2c4-0000-7000-8000-000000000020',
++  key: 'x_item',
++  storage: 'json',
++  fields: [
++    { id: RELATED, key: 'x_related', type: 'multiReference', targetTypeId: uuid(98) },
++    { id: FILES, key: 'x_files', type: 'attachment' },
++    { id: TAGS, key: 'x_tags', type: 'multiChoice', options: [] },
++  ],
++};
++/** The expression on a record holding only `A` in both id-list fields (checks it too). */
++const onRecordWithA = (expr: Expr) =>
++  evaluate(
++    expr,
++    { type: recordType, row: { values: { [RELATED]: [A], [FILES]: [A] } } },
++    { user: { id: uuid(99) }, now: '2030-01-01T00:00:00.000Z' },
++  );
++
++describe('hasAny and hasAll on an id-list field', () => {
++  for (const [name, field] of [
++    ['multiReference', RELATED],
++    ['attachment', FILES],
++  ] as const) {
++    for (const op of ['hasAny', 'hasAll'] as const) {
++      it(`${op} on a ${name} field converts both ways and is a valid expression`, () => {
++        const expr = listExpr(field, op, [A, B]);
++        const rules = exprToQuery(expr, fields);
++        expect(rules).toEqual(group(field, op, `${A},${B}`));
++        expect(queryToExpr(rules as never, fields)).toEqual(expr);
++        // A valid expression the store runs: the record holds A only.
++        expect(onRecordWithA(expr)).toBe(op === 'hasAny');
++      });
++    }
++
++    it(`keeps the lower-case UUIDs of what is typed on a ${name} field, once each`, () => {
++      const typed = ` ${A.toUpperCase()} , not-an-id,${B},${A},, 123 `;
++      expect(queryToExpr(group(field, 'hasAny', typed), fields)).toEqual(
++        listExpr(field, 'hasAny', [A, B]),
++      );
++      expect(queryToExpr(group(field, 'hasAll', [B, A.toUpperCase()]), fields)).toEqual(
++        listExpr(field, 'hasAll', [B, A]),
++      );
++      // Nothing usable: the rule is incomplete and left out.
++      expect(queryToExpr(group(field, 'hasAny', 'red, blue'), fields)).toBeUndefined();
++    });
++
++    it(`keeps at most 200 ids on a ${name} field`, () => {
++      const many = Array.from({ length: 250 }, (_, i) => uuid(i + 1));
++      const expr = queryToExpr(group(field, 'hasAny', many.join(',')), fields);
++      const right = (expr?.root as { right?: { value: string }[] } | undefined)?.right ?? [];
++      expect(right).toHaveLength(200);
++      expect(right.map((r) => r.value)).toEqual(many.slice(0, 200));
++    });
++
++    it(`an expression with an upper-case id on a ${name} field stays JSON`, () => {
++      // The rules would rewrite the id in lower case: not a faithful view.
++      expect(exprToQuery(listExpr(field, 'hasAny', [A.toUpperCase()]), fields)).toBeNull();
++    });
++  }
++});
++
++describe('hasAny and hasAll on a multiChoice field', () => {
++  it('still keep only the option ids', () => {
++    expect(queryToExpr(group(TAGS, 'hasAny', `red,${A},blue,red,green`), fields)).toEqual(
++      listExpr(TAGS, 'hasAny', ['red', 'blue']),
++    );
++    expect(queryToExpr(group(TAGS, 'hasAll', A), fields)).toBeUndefined();
++    const expr = listExpr(TAGS, 'hasAll', ['blue']);
++    expect(queryToExpr(exprToQuery(expr, fields) as never, fields)).toEqual(expr);
++  });
++});
+diff --git a/packages/builder/test/schema-editor/api-fields.test.tsx b/packages/builder/test/schema-editor/api-fields.test.tsx
+new file mode 100644
+index 00000000..9314bda1
+--- /dev/null
++++ b/packages/builder/test/schema-editor/api-fields.test.tsx
+@@ -0,0 +1,142 @@
++// The field editor on fields made through the API, with what the editor does not offer yet: the
++// types `multiReference` and `attachment` and the options `unique`, `onDelete` and `autoNumber`.
++// Such a field opens in edit mode with its type's catalog name, and a changed name keeps them all.
++import type { DraftOp, FieldBody } from '@erp/config';
++import { stackIssues } from '@erp/config';
++import { afterEach, describe, expect, it } from 'vitest';
++import { draftOf, fieldBody } from '../../src/schema-editor/model.ts';
++import { click, type Mounted, setValue } from '../forms/helpers.tsx';
++import {
++  buttonText,
++  byName,
++  COMPANY,
++  id,
++  layer,
++  live,
++  memorySource,
++  openSection,
++  settle,
++} from './helpers.tsx';
++
++const RELATED = id(720);
++const FILES = id(721);
++const PARENT = id(722);
++const NUMBER = id(723);
++
++const bodies: Record<string, { key: string; body: FieldBody }> = {
++  [RELATED]: {
++    key: 'x_related',
++    body: {
++      typeId: COMPANY,
++      type: 'multiReference',
++      name: { en: 'Related' },
++      order: 20,
++      targetTypeId: COMPANY,
++      onDelete: 'block',
++    },
++  },
++  [FILES]: {
++    key: 'x_files',
++    body: { typeId: COMPANY, type: 'attachment', name: { en: 'Files' }, order: 30 },
++  },
++  [PARENT]: {
++    key: 'x_parent',
++    body: {
++      typeId: COMPANY,
++      type: 'reference',
++      name: { en: 'Parent' },
++      order: 40,
++      targetTypeId: COMPANY,
++      onDelete: 'block',
++      unique: true,
++    },
++  },
++  [NUMBER]: {
++    key: 'x_number',
++    body: {
++      typeId: COMPANY,
++      type: 'text',
++      name: { en: 'Number' },
++      order: 50,
++      required: true,
++      autoNumber: { prefix: 'C-', digits: 5 },
++    },
++  },
++};
++
++/** A memory source whose draft already holds the four fields, as the API would have made them. */
++async function sourceWithFields() {
++  const source = memorySource();
++  const ops: DraftOp[] = Object.entries(bodies).map(([fieldId, { key, body }]) => ({
++    op: 'add',
++    object: { id: fieldId, kind: 'field', key, body },
++  }));
++  await source.apply(source.state(), ops);
++  source.calls.length = 0;
++  expect(stackIssues({ layers: [layer], doc: source.state().doc })).toEqual([]);
++  return source;
++}
++
++let view: Mounted | undefined;
++afterEach(() => {
++  view?.unmount();
++  view = undefined;
++});
++
++const form = (host: HTMLElement) => host.querySelector('[data-slot="field-form"]') as HTMLElement;
++
++async function openCompany() {
++  const opened = await openSection('data', await sourceWithFields());
++  view = opened.view;
++  await click(opened.host.querySelector('[data-slot="type-list"] [data-type-key="company"]'));
++  await settle();
++  return opened;
++}
++
++describe('fields made through the API in the field editor', () => {
++  const cases = [
++    [RELATED, 'Related', 'References to several records'],
++    [FILES, 'Files', 'Files'],
++    [PARENT, 'Parent', 'Reference to a record'],
++    [NUMBER, 'Number', 'Text'],
++  ] as const;
++
++  for (const [fieldId, name, typeName] of cases) {
++    it(`opens ${name} in edit mode with its type's name, and a new name keeps its options`, async () => {
++      const { host, source } = await openCompany();
++      await click(byName(host, `Change field ${name}`));
++      const f = form(host);
++      expect(f.getAttribute('data-mode')).toBe('edit');
++      expect(f.querySelector('[data-slot="field-key"]')?.textContent).toBe(bodies[fieldId]?.key);
++      const shown = [...f.querySelectorAll('dd')].map((d) => d.textContent);
++      expect(shown).toContain(typeName);
++      await setValue(f.querySelector('input[aria-label="Text in en"]'), `${name} renamed`);
++      await click(buttonText(f, 'Save field'));
++      await settle();
++      expect(source.calls).toHaveLength(1);
++      const after = live(source).find((o) => o.id === fieldId) as { body: FieldBody };
++      expect(after.body).toEqual({ ...bodies[fieldId]?.body, name: { en: `${name} renamed` } });
++      expect(stackIssues({ layers: [layer], doc: source.state().doc })).toEqual([]);
++    });
++  }
++
++  it('still offers neither multiReference nor attachment for a new field', async () => {
++    const { host } = await openCompany();
++    await click(buttonText(host, 'Add a field'));
++    const types = [...form(host).querySelectorAll('select option')].map((o) =>
++      o.getAttribute('value'),
++    );
++    expect(types).toContain('reference');
++    expect(types).not.toContain('multiReference');
++    expect(types).not.toContain('attachment');
++  });
++});
++
++describe('fieldBody on an edit', () => {
++  it('spreads the previous body: target, unique, onDelete and autoNumber stay', () => {
++    for (const { key, body } of Object.values(bodies)) {
++      const draft = { ...draftOf(key, body), name: { en: 'Changed' } };
++      expect(fieldBody(COMPANY, draft, 999, body)).toEqual({ ...body, name: { en: 'Changed' } });
++    }
++  });
++});

@@ -116,6 +116,11 @@ export function tenantEditor(tenantId: string, texts: EditorTexts): TenantEditor
       exportCsv: refuse,
       importCsv: refuse,
       search: refuse,
+      // The preview has no records, so no record has a history either.
+      history: async () => ({ entries: [] }),
+      // Nothing is enforced in a preview, and nothing can be checked again.
+      uniqueStatus: async () => ({ fields: [] }),
+      uniqueRecheck: refuse,
     },
     config: {
       async resolved() {

@@ -1,12 +1,15 @@
 // The world of the isolation suite: two tenants, A (the attacker's) and B (the target), built
 // the way the product builds them. Both share one record type with its fields and one role (same
 // ids, as two tenants on one template have) and each has a record type, a field, a page, a role,
-// records, an invitation, a subscription, a signup, a logo, a staff access row, an `http`
-// connection with a secret, an org unit, a group, a sending domain, a noted email send, a
-// notification and a push subscription of its own. Push is configured for the suite: a VAPID pair
-// of `pnpm push:keys`, the fake push service in a temp folder, and every push host resolving to a
-// public address. Every name, value and address of B carries B's subdomain, so any answer that
-// holds B's data shows it.
+// records, an invitation, a subscription, a signup, a logo, an uploaded attachment, a staff access
+// row, an `http` connection with a secret, an org unit, a group, a sending domain, a noted email
+// send, a notification and a push subscription of its own. Push is configured for the suite: a
+// VAPID pair of `pnpm push:keys`, the fake push service in a temp folder, and every push host
+// resolving to a public address. Every name, value and address of B carries B's subdomain, so any
+// answer that holds B's data shows it. Each tenant's owner also has three attachments no record
+// holds (T03S21): an unfinished upload, one completed whose scan was never queued, and a clean one
+// two days old that the daily sweep would remove.
+import { createHash } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -51,6 +54,8 @@ export interface Tenant {
   /** The owner, signed in on `app.<domain>`. */
   ownerApp: TestSession;
   ownerEmail: string;
+  /** The address of the member `ids.memberId` (holds the shared role, as the owner does). */
+  memberEmail: string;
   /** Ids of this tenant alone (not shared with the other tenant): an answer to A never holds one. */
   ownIds: string[];
   /** A record type that exists only in the tenant's open draft. */
@@ -63,7 +68,21 @@ export interface World {
   dual: { userId: string; email: string; onA: TestSession };
   /** A user who is no member of B, signed in on B's host. */
   outsider: TestSession;
-  shared: { sharedTypeId: string; nameFieldId: string; refFieldId: string; roleId: string };
+  shared: {
+    sharedTypeId: string;
+    nameFieldId: string;
+    uniqueFieldId: string;
+    refFieldId: string;
+    /** A `multiReference` field of the shared type, pointing at the shared type (part 03). */
+    multiRefFieldId: string;
+    /** A `reference` field of the shared type with `onDelete: 'cascade'` (part 03). */
+    cascadeFieldId: string;
+    /** A `text` field of the shared type with `autoNumber` (part 03). */
+    numberFieldId: string;
+    /** An `attachment` field of the shared type (part 03). */
+    attachmentFieldId: string;
+    roleId: string;
+  };
 }
 
 /** The plan `isolation` with every tenant feature key (keys added later are added here too), never `admin.core` or `staff`. */
@@ -113,6 +132,19 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
         body: { typeId: shared.sharedTypeId, type: 'text', name: en('Name'), order: 10 },
       },
       {
+        id: shared.uniqueFieldId,
+        kind: 'field',
+        key: 'x_code',
+        rev: 1,
+        body: {
+          typeId: shared.sharedTypeId,
+          type: 'text',
+          name: en('Code'),
+          order: 15,
+          unique: true,
+        },
+      },
+      {
         id: shared.refFieldId,
         kind: 'field',
         key: 'x_link',
@@ -123,6 +155,58 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
           name: en('Link'),
           order: 20,
           targetTypeId: shared.sharedTypeId,
+        },
+      },
+      {
+        id: shared.multiRefFieldId,
+        kind: 'field',
+        key: 'x_links',
+        rev: 1,
+        body: {
+          typeId: shared.sharedTypeId,
+          type: 'multiReference',
+          name: en('Links'),
+          order: 25,
+          targetTypeId: shared.sharedTypeId,
+        },
+      },
+      {
+        id: shared.cascadeFieldId,
+        kind: 'field',
+        key: 'x_parent',
+        rev: 1,
+        body: {
+          typeId: shared.sharedTypeId,
+          type: 'reference',
+          name: en('Parent'),
+          order: 30,
+          targetTypeId: shared.sharedTypeId,
+          onDelete: 'cascade',
+        },
+      },
+      {
+        id: shared.numberFieldId,
+        kind: 'field',
+        key: 'x_number',
+        rev: 1,
+        body: {
+          typeId: shared.sharedTypeId,
+          type: 'text',
+          name: en('Number'),
+          order: 35,
+          autoNumber: { prefix: 'N-', digits: 5 },
+        },
+      },
+      {
+        id: shared.attachmentFieldId,
+        kind: 'field',
+        key: 'x_files',
+        rev: 1,
+        body: {
+          typeId: shared.sharedTypeId,
+          type: 'attachment',
+          name: en('Files'),
+          order: 40,
         },
       },
       {
@@ -212,6 +296,97 @@ const logoBytes = (sentinel: string): Uint8Array =>
     ...new TextEncoder().encode(sentinel),
   ]);
 
+/**
+ * An upload of `who` on `host` started as the product starts one: `files.uploadStart`, then the
+ * bytes to the link (status `uploading`, not completed). The bytes and the name carry `label`.
+ */
+export async function startUpload(
+  app: TestApp,
+  who: TestSession,
+  host: string,
+  label: string,
+): Promise<string> {
+  const bytes = new TextEncoder().encode(`${label} upload`);
+  const started = await app.as(who, host).call('files.uploadStart', {
+    name: `${label}.txt`,
+    size: bytes.byteLength,
+    contentType: 'text/plain',
+    sha256: createHash('sha256').update(bytes).digest('hex'),
+  });
+  if (started.status !== 200) {
+    throw new Error(`world: files.uploadStart answered ${started.status}`);
+  }
+  const { fileId, upload } = started.data as {
+    fileId: string;
+    upload: { url: string; method: string; headers: Record<string, string> };
+  };
+  const put = await app.fetch(
+    new Request(new URL(upload.url, `https://${host}`), {
+      method: upload.method,
+      headers: upload.headers,
+      body: bytes,
+    }),
+  );
+  if (put.status !== 200) throw new Error(`world: the upload answered ${put.status}`);
+  return fileId;
+}
+
+/** Runs `sql` in tenant `tenantId` as the owner of the tables (what a job writes, set by hand). */
+export async function asTableOwner(
+  tenantId: string,
+  sql: string,
+  params: unknown[] = [],
+): Promise<Record<string, unknown>[]> {
+  return withConn('migrator', 'tenant', async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    const rows = await c.query(sql, params);
+    await c.query('commit');
+    return rows;
+  });
+}
+
+/**
+ * An attachment of `who`, uploaded as the product uploads one: `files.uploadStart`, the bytes
+ * to the link, `files.uploadComplete` (status `scanning`, attached to no record, `files.scan`
+ * queued).
+ */
+export async function uploadAttachment(
+  app: TestApp,
+  owner: TestSession,
+  host: string,
+  sentinel: string,
+) {
+  const bytes = new TextEncoder().encode(`${sentinel} attachment`);
+  const as = app.as(owner, host);
+  const started = await as.call('files.uploadStart', {
+    name: `${sentinel}.txt`,
+    size: bytes.byteLength,
+    contentType: 'text/plain',
+    sha256: createHash('sha256').update(bytes).digest('hex'),
+  });
+  if (started.status !== 200) {
+    throw new Error(`world: files.uploadStart answered ${started.status}`);
+  }
+  const { fileId, upload } = started.data as {
+    fileId: string;
+    upload: { url: string; method: string; headers: Record<string, string> };
+  };
+  const put = await app.fetch(
+    new Request(new URL(upload.url, `https://${host}`), {
+      method: upload.method,
+      headers: upload.headers,
+      body: bytes,
+    }),
+  );
+  if (put.status !== 200) throw new Error(`world: the upload answered ${put.status}`);
+  const completed = await as.call('files.uploadComplete', { fileId });
+  if (completed.status !== 200) {
+    throw new Error(`world: files.uploadComplete answered ${completed.status}`);
+  }
+  return fileId;
+}
+
 interface TenantPlan {
   sentinel: string;
   /** Published versions besides the first. */
@@ -293,6 +468,41 @@ async function buildTenant(
     contentType: 'image/png',
     bytes: logoBytes(sentinel),
   });
+  const attachmentFileId = await uploadAttachment(app, owner, seeded.host, sentinel);
+  // The record holds the attachment: the save claims the file for the attachment field.
+  const attached = await as.call('records.update', {
+    typeId: shared.sharedTypeId,
+    id: recordId,
+    expectedVersion: 1,
+    values: { [shared.attachmentFieldId]: [attachmentFileId] },
+  });
+  if (attached.status !== 200) {
+    throw new Error(`world: attaching the file answered ${attached.status}`);
+  }
+  // The scanner's verdict on it, as `files.scan` writes it: the file can be downloaded.
+  await asTableOwner(
+    seeded.tenantId,
+    `update tenant.file_objects set status = 'clean', scanned_at = now()
+      where id = $1::uuid and status = 'scanning'`,
+    [attachmentFileId],
+  );
+  // Three attachments of the owner that no record holds.
+  const uploadingFileId = await startUpload(app, owner, seeded.host, `${sentinel} unfinished`);
+  const unscannedFileId = await startUpload(app, owner, seeded.host, `${sentinel} unscanned`);
+  await asTableOwner(
+    seeded.tenantId,
+    `update tenant.file_objects set status = 'scanning' where id = $1::uuid`,
+    [unscannedFileId],
+  );
+  const staleFileId = await startUpload(app, owner, seeded.host, `${sentinel} stale`);
+  await asTableOwner(
+    seeded.tenantId,
+    `update tenant.file_objects
+        set status = 'clean', scanned_at = now() - interval '2 days',
+            created_at = now() - interval '2 days'
+      where id = $1::uuid`,
+    [staleFileId],
+  );
   const platform = platformApi('client');
   await platformApi('admin').branding_set(seeded.tenantId, { logoFileId: fileId });
   const signup = await platform.signup_create({
@@ -433,6 +643,9 @@ async function buildTenant(
     signupId: signup.id,
     sharedTypeId: shared.sharedTypeId,
     nameFieldId: shared.nameFieldId,
+    uniqueFieldId: shared.uniqueFieldId,
+    numberFieldId: shared.numberFieldId,
+    attachmentFieldId: shared.attachmentFieldId,
     typeId: own.typeId,
     fieldId: own.fieldId,
     pageId: own.pageId,
@@ -440,6 +653,10 @@ async function buildTenant(
     recordId,
     spareRecordId,
     fileId,
+    attachmentFileId,
+    uploadingFileId,
+    unscannedFileId,
+    staleFileId,
     staffAccessId,
     connectionId: connection.id,
     version: Math.max(...versions.map((v) => v.version)),
@@ -461,6 +678,7 @@ async function buildTenant(
     owner,
     ownerApp,
     ownerEmail,
+    memberEmail: email('member'),
     ownIds: [
       ids.tenantId,
       ids.ownerId,
@@ -479,6 +697,10 @@ async function buildTenant(
       ids.recordId,
       ids.spareRecordId,
       ids.fileId,
+      ids.attachmentFileId,
+      ids.uploadingFileId,
+      ids.unscannedFileId,
+      ids.staleFileId,
       ids.staffAccessId,
       ids.connectionId,
       draftType.id,
@@ -540,7 +762,12 @@ export async function createWorld(app: TestApp): Promise<World> {
   const shared = {
     sharedTypeId: newId(),
     nameFieldId: newId(),
+    uniqueFieldId: newId(),
     refFieldId: newId(),
+    multiRefFieldId: newId(),
+    cascadeFieldId: newId(),
+    numberFieldId: newId(),
+    attachmentFieldId: newId(),
     roleId: newId(),
   };
   const dualEmail = `dual.k1${run}@example.test`;

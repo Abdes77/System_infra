@@ -89,6 +89,9 @@
 //   SETTLE_JOB (`@settle`)
 //   queueOptionsFor(name, overrides?), workOptionsFor(name)
 //                                   what `ensureQueues` and `work` pass to pg-boss for a queue.
+//                                   A worker loop that got a job asks for the next one at once
+//                                   while jobs wait (BURST_READY); only an idle loop waits out
+//                                   the polling interval.
 //   jobKey(data)                    `<job>:<ref or tenantId>#<n>`.
 //   parseQueueData(data)            exactly `QueueJobData` or `QueueDataError`.
 //   isQueueJobName(name)            true for a job name the queue takes (data, keys, failures).
@@ -200,6 +203,14 @@ export const CLAIM_SECONDS = 60;
 export const MAX_CLAIM = 500;
 /** The job name of the job that settles events nobody subscribed to. */
 export const SETTLE_JOB = '@settle';
+/**
+ * pg-boss's `burstWhenReadyExceeds` of every queue: a worker loop whose last fetch got a job
+ * fetches again at once while more than this many jobs of the queue are ready (the count pg-boss
+ * caches from its monitor pass, refreshed every supervise interval). Without it a busy loop waits
+ * out the polling interval after each job, so one tenant's jobs ran at most `perTenant` per
+ * interval (4 a second on `interactive`) however short they were (T03S30a).
+ */
+export const BURST_READY = 1;
 
 /** Overrides of `ensureQueues`, for scratch queues in tests only; the product passes none. */
 export interface QueueOverrides {
@@ -235,6 +246,7 @@ export interface QueueWorkOptions {
   localConcurrency: number;
   groupConcurrency?: number;
   pollingIntervalSeconds: number;
+  burstWhenReadyExceeds: number;
 }
 
 /** The worker `work` started. */
@@ -632,6 +644,7 @@ export function workOptionsFor(name: QueueName): QueueWorkOptions {
     localConcurrency: s.perWorker,
     ...(s.perTenant === null ? {} : { groupConcurrency: s.perTenant }),
     pollingIntervalSeconds: s.pollingSeconds,
+    burstWhenReadyExceeds: BURST_READY,
   };
 }
 
@@ -891,6 +904,9 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
     supervise: options.supervise ?? false,
     superviseIntervalSeconds: intervalSeconds,
     monitorIntervalSeconds: intervalSeconds,
+    // The ready counts `burstWhenReadyExceeds` reads are refreshed as often as the monitor writes
+    // them (pg-boss's default is every 60 s).
+    queueCacheIntervalSeconds: intervalSeconds,
     // Our own heartbeats live in `jobs.workers` (design 2.7).
     registerInstance: false,
     useListenNotify: false,

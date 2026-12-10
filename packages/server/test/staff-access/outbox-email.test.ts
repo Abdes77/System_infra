@@ -135,7 +135,10 @@ describe('staff access email', () => {
       run: (tenantId, budget) =>
         tenantId === ws.tenantId ? real.run(tenantId, budget) : Promise.resolve(),
     };
-    const route = testApp({ routes: [cronRoute({ jobs: [job] })] });
+    // The drain of the job queue is off, as in every cron test but cron-drain-default.test.ts: it
+    // would run the due jobs of every test file before (up to DRAIN_BUDGET_MS, 12 s) and is not
+    // what this test is about.
+    const route = testApp({ routes: [cronRoute({ drain: false, jobs: [job] })] });
     const res = await route.fetch(
       new Request(`https://app.${process.env.APP_DOMAIN ?? 'erp.test'}/api/internal/cron`, {
         method: 'POST',

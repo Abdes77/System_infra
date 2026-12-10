@@ -25,22 +25,31 @@ describe('the online steps of the rehearsal', () => {
     ]);
   });
 
-  it('requires both steps of the configuration storage, done, with no tenant failed or skipped', () => {
-    expect(REQUIRED_STEPS).toEqual(['0400_config_object_rows', '0401_config_overrides']);
-    expect(
-      onlineProblems([done(REQUIRED_STEPS[0] as string), done(REQUIRED_STEPS[1] as string)]),
-    ).toEqual([]);
+  it('requires the steps of this release (track T03 and the configuration storage), done, with no tenant failed or skipped', () => {
+    expect(REQUIRED_STEPS).toEqual([
+      '0300_record_versions',
+      '0301_record_links',
+      '0400_config_object_rows',
+      '0401_config_overrides',
+    ]);
+    expect(onlineProblems(REQUIRED_STEPS.map((id) => done(id)))).toEqual([]);
+    const t03 = [done('0300_record_versions'), done('0301_record_links')];
     expect(
       onlineProblems([
+        ...t03,
         done('0400_config_object_rows', { failed: [] }),
         done('0401_config_overrides', { failed: [], skipped: [] }),
       ]),
     ).toEqual([]);
-    expect(onlineProblems([done('0400_config_object_rows')])).toEqual([
+    expect(onlineProblems([...t03, done('0400_config_object_rows')])).toEqual([
       '0401_config_overrides did not run',
     ]);
     expect(
+      onlineProblems([done('0400_config_object_rows'), done('0401_config_overrides')]),
+    ).toEqual(['0300_record_versions did not run', '0301_record_links did not run']);
+    expect(
       onlineProblems([
+        ...t03,
         { id: '0400_config_object_rows', status: 'running', state: null },
         done('0401_config_overrides', {
           failed: [{ tenantId: 't1', reason: 'proof failed' }],
@@ -57,7 +66,9 @@ describe('the online steps of the rehearsal', () => {
   it('runs the steps of earlier releases before the load: every step before the first required one', () => {
     const files = [
       '0401_config_overrides',
+      '0301_record_links',
       '0002_search_index',
+      '0300_record_versions',
       '0400_config_object_rows',
       '0101_launch_record_index_fill',
       '0500_later',

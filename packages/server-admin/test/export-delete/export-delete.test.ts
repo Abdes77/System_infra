@@ -1,13 +1,20 @@
-// Tenant export and deletion (S075): the archive of one tenant holds every row of it and nothing of
-// another; deleting a closed tenant leaves no row of it in any table and none of another changed,
-// its email rows of the platform (T09CS01) included.
+// Tenant export and deletion (S075, T03S20): the archive of one tenant holds every row of it, the
+// bytes of its stored files, and nothing of another; deleting a closed tenant leaves no row and no
+// object of it, and nothing of another changed, its email rows of the platform (T09CS01) included.
+import { existsSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
 import { gunzipSync } from 'node:zlib';
 import type { DbTarget } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { createLocalObjectStore, type LocalObjectStore } from '@erp/server/adapters';
 import { seedTenant } from '@erp/server/testing';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
+import { deleteTenant } from '../../src/procedures/delete.ts';
+import { exportTenant } from '../../src/procedures/export.ts';
 import {
   ADMIN_TEST_HOST,
   type StaffTestSession,
@@ -186,6 +193,62 @@ async function makeTenant(label: string, emails: string[]): Promise<Tenant> {
   };
 }
 
+/** Files of the object store of one tenant: rows of `tenant.file_objects` and their bytes. */
+interface StoredFiles {
+  /** Rows whose bytes still exist, with the bytes the store holds. */
+  live: Map<string, Buffer>;
+  /** A row marked deleted whose bytes are still in the store: the export leaves them out. */
+  deleted: string;
+}
+
+/** Two live stored files (text and binary) and one deleted one, rows and objects. */
+async function storeFiles(
+  store: LocalObjectStore,
+  tenantId: string,
+  text: string,
+): Promise<StoredFiles> {
+  const binary = Buffer.alloc(1500);
+  for (let i = 0; i < binary.length; i++) binary[i] = (i * 7 + text.length) % 256;
+  const live = new Map<string, Buffer>([
+    [newId(), Buffer.from(text, 'utf8')],
+    [newId(), binary],
+  ]);
+  const deleted = newId();
+  await withConn('migrator', TARGET, async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    for (const [id, bytes] of [...live, [deleted, Buffer.from('gone')] as const]) {
+      await c.query(
+        `insert into tenant.file_objects
+           (tenant_id, id, kind, name, content_type, size, status, deleted_at)
+         values ($1, $2, 'attachment', 'f.bin', 'application/octet-stream', $3, 'clean', $4)`,
+        [tenantId, id, bytes.length, id === deleted ? new Date().toISOString() : null],
+      );
+    }
+    await c.query('commit');
+  });
+  for (const [id, bytes] of [...live, [deleted, Buffer.from('gone')] as const]) {
+    await store.write({
+      tenantId,
+      fileId: id,
+      contentType: 'application/octet-stream',
+      bytes: new Uint8Array(bytes),
+    });
+  }
+  return { live, deleted };
+}
+
+/** The whole archive `exportTenant` writes, collected in memory. */
+async function exportBytes(tenantId: string): Promise<Buffer> {
+  const sink = new PassThrough();
+  const chunks: Buffer[] = [];
+  sink.on('data', (chunk: Buffer) => chunks.push(chunk));
+  const ended = new Promise((resolve) => sink.on('end', resolve));
+  await exportTenant(tenantId, sink);
+  await ended;
+  return Buffer.concat(chunks);
+}
+
 /** The entries of a gzip-compressed tar archive: name to bytes. */
 function untar(archive: Buffer): Map<string, Buffer> {
   const tar = gunzipSync(archive);
@@ -221,6 +284,11 @@ describe('tenant export and deletion', () => {
   const shared = `${unique('shared')}@example.test`;
   const onlyA = `${unique('a')}@example.test`;
   const onlyB = `${unique('b')}@example.test`;
+  // One folder for the local object store, shared by both tenants.
+  const objectsDir = mkdtempSync(join(tmpdir(), 'erp-admin-objects-'));
+  const store = createLocalObjectStore(objectsDir);
+  let filesA: StoredFiles;
+  let filesB: StoredFiles;
 
   const exportOf = (session: StaffTestSession, tenantId: string) =>
     app.fetch(
@@ -245,6 +313,10 @@ describe('tenant export and deletion', () => {
     );
 
   beforeAll(async () => {
+    vi.stubEnv('FILES_S3_BUCKET', '');
+    vi.stubEnv('NODE_ENV', 'test');
+    vi.stubEnv('APP_ENV', 'test');
+    vi.stubEnv('FILES_DIR', objectsDir);
     await withConn('migrator', 'platform', (c) =>
       c.query(
         `insert into platform.plans (key, name) values ('standard', 'Standard') on conflict do nothing`,
@@ -254,6 +326,14 @@ describe('tenant export and deletion', () => {
     support = await signInStaff('support');
     a = await makeTenant('xa', [shared, onlyA]);
     b = await makeTenant('xb', [shared, onlyB]);
+    filesA = await storeFiles(store, a.tenantId, 'bytes of A');
+    filesB = await storeFiles(store, b.tenantId, 'bytes of B');
+    a.ids.push(...filesA.live.keys(), filesA.deleted);
+    b.ids.push(...filesB.live.keys(), filesB.deleted);
+  });
+
+  afterAll(() => {
+    vi.unstubAllEnvs();
   });
 
   it('archives every table of A with counts that match, files as entries, and nothing of B', async () => {
@@ -300,8 +380,23 @@ describe('tenant export and deletion', () => {
 
     // Files are entries of their own, and the lines of the table hold no bytes.
     expect(entries.get(`files/${a.fileId}`)?.toString('utf8')).toBe('hello');
+    // Stored files: one entry per row whose bytes still exist, with exactly those bytes; none for
+    // the deleted row (its bytes are still in the store) nor for a row whose object is missing.
+    const stored = [...entries.keys()].filter((k) => k.startsWith('file_objects/')).sort();
+    expect(stored).toEqual([...filesA.live.keys()].map((id) => `file_objects/${id}`).sort());
+    for (const [id, bytes] of filesA.live) {
+      expect(entries.get(`file_objects/${id}`)?.equals(bytes), id).toBe(true);
+    }
+    expect(entries.has(`file_objects/${filesA.deleted}`)).toBe(false);
+    expect((manifest as unknown as { objects: number }).objects).toBe(filesA.live.size);
+    expect(lines(entries.get('tenant/file_objects.jsonl')).map((r) => r.id)).toEqual(
+      expect.arrayContaining([...filesA.live.keys(), filesA.deleted]),
+    );
     expect(entries.size).toBe(
-      1 + Object.keys(manifest.counts).length + (manifest.counts['tenant.files'] as number),
+      1 +
+        Object.keys(manifest.counts).length +
+        (manifest.counts['tenant.files'] as number) +
+        filesA.live.size,
     );
     expect(lines(entries.get('tenant/files.jsonl')).every((f) => !('bytes' in f))).toBe(true);
     expect(lines(entries.get('platform/usage_daily.jsonl'))[0]).toMatchObject({
@@ -323,6 +418,24 @@ describe('tenant export and deletion', () => {
     expect(text).toContain(shared);
     const theirs = [b.stripeSubscriptionId, b.stripeCustomerId, b.subdomain, onlyB, ...b.ids];
     for (const id of theirs.filter((x) => !a.ids.includes(x))) expect(text, id).not.toContain(id);
+  });
+
+  it('exports the rows of stored files without their bytes when there is no object store', async () => {
+    vi.stubEnv('APP_ENV', 'production');
+    try {
+      const entries = untar(await exportBytes(a.tenantId));
+      const manifest = JSON.parse(entries.get('manifest.json')?.toString('utf8') ?? '{}') as {
+        counts: Record<string, number>;
+        objects: number;
+      };
+      expect([...entries.keys()].filter((k) => k.startsWith('file_objects/'))).toEqual([]);
+      expect(manifest.objects).toBe(0);
+      const rows = lines(entries.get('tenant/file_objects.jsonl'));
+      expect(rows).toHaveLength(manifest.counts['tenant.file_objects'] as number);
+      expect(rows.map((r) => r.id)).toEqual(expect.arrayContaining([...filesA.live.keys()]));
+    } finally {
+      vi.stubEnv('APP_ENV', 'test');
+    }
   });
 
   it('refuses support on both procedures, and a bad or unknown id', async () => {
@@ -386,9 +499,23 @@ describe('tenant export and deletion', () => {
         );
       }
     });
+    expect(existsSync(join(objectsDir, 't', a.tenantId))).toBe(true);
     const res = await del(owner, a.tenantId, a.subdomain);
     expect(res.status, JSON.stringify(res.data)).toBe(200);
     expect(res.data).toEqual({ deleted: true });
+
+    // A's objects are gone; B's, in the same folder, are untouched.
+    expect(existsSync(join(objectsDir, 't', a.tenantId))).toBe(false);
+    for (const id of [...filesA.live.keys(), filesA.deleted]) {
+      expect(await store.read({ tenantId: a.tenantId, fileId: id }), id).toBeNull();
+    }
+    for (const [id, bytes] of filesB.live) {
+      expect(
+        Buffer.from((await store.read({ tenantId: b.tenantId, fileId: id })) ?? []).equals(bytes),
+        id,
+      ).toBe(true);
+    }
+    expect(await store.read({ tenantId: b.tenantId, fileId: filesB.deleted })).not.toBeNull();
 
     for (const [table, n] of Object.entries(await tenantCounts(a.tenantId))) {
       expect(n, `tenant.${table}`).toBe(0);
@@ -447,5 +574,20 @@ describe('tenant export and deletion', () => {
       stripeSubscriptionIds: [a.stripeSubscriptionId],
     });
     expect((await del(owner, a.tenantId, a.subdomain)).status).toBe(404);
+  });
+
+  it('deletes again without error when nothing of the tenant is left, and keeps B', async () => {
+    await expect(deleteTenant(a.tenantId)).resolves.toEqual({
+      stripeCustomerId: null,
+      stripeSubscriptionIds: [],
+    });
+    expect(existsSync(join(objectsDir, 't', a.tenantId))).toBe(false);
+    for (const [id, bytes] of filesB.live) {
+      expect(
+        Buffer.from((await store.read({ tenantId: b.tenantId, fileId: id })) ?? []).equals(bytes),
+        id,
+      ).toBe(true);
+    }
+    expect(await platformCount('platform.tenants where id = $1::uuid', b.tenantId)).toBe(1);
   });
 });

@@ -120,6 +120,14 @@ export const fieldBodySchema = z.strictObject({
   column: z.string().optional(),
   options: z.array(z.strictObject({ id: z.string(), label: localizedTextSchema })).optional(),
   targetTypeId: idSchema.optional(),
+  unique: z.boolean().optional(),
+  onDelete: z.enum(['clear', 'block', 'cascade']).optional(),
+  autoNumber: z
+    .strictObject({
+      prefix: z.string().max(20).optional(),
+      digits: z.number().int().min(1).max(12).optional(),
+    })
+    .optional(),
 });
 
 export const navItemBodySchema = z.strictObject({
