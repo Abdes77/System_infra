@@ -371,6 +371,23 @@ describe('POST /api/hooks/:hookId', () => {
     expect(await allRuns()).toBe(before);
   });
 
+  it('drops text PostgreSQL cannot store, and a number the column cannot hold is 413', async () => {
+    // A NUL character or half of a surrogate pair is no text `jsonb` stores: the input is
+    // dropped as not of its type, and the call is still accepted (never a failed statement).
+    const body = '{"title":"a\\u0000b","note":"x\\ud800y","amount":3}';
+    const res = await send(signed('main', body));
+    expect(res.status, await res.clone().text()).toBe(202);
+    const { runId } = (await res.json()) as { runId: string };
+    expect((await runsOf(W.main)).find((r) => r.id === runId)?.input).toEqual({ amount: 3 });
+    // `1e300` is six bytes in the body and 301 digits in PostgreSQL's `jsonb` text: the column's
+    // size check refuses it, which is the same 413 as a body too large, and nothing is started.
+    const before = await allRuns();
+    const big = `{"note":"${'a'.repeat(65_400)}","amount":1e300}`;
+    expect(Buffer.byteLength(big)).toBeLessThanOrEqual(65_536);
+    expect((await send(signed('main', big))).status).toBe(413);
+    expect(await allRuns()).toBe(before);
+  });
+
   it('answers every refusal with the same 404, byte for byte, and starts nothing', async () => {
     const reference = await seen(
       await app.fetch(

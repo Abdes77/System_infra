@@ -267,11 +267,19 @@ async function webhookInputs(tenantId: string, workflowId: string): Promise<Webh
   return body.trigger.inputs;
 }
 
+/**
+ * Text PostgreSQL's `jsonb` does not store: a NUL character, or half of a surrogate pair. Such a
+ * value is not of the type `text` and is dropped, never a failed statement.
+ */
+function unstorable(text: string): boolean {
+  return text.includes('\u0000') || /\p{Cs}/u.test(text);
+}
+
 /** Whether `value` is of the declared type (a date as `YYYY-MM-DD` of a real day). */
 function fits(type: WebhookInput['type'], value: unknown): boolean {
   switch (type) {
     case 'text':
-      return typeof value === 'string';
+      return typeof value === 'string' && !unstorable(value);
     case 'number':
       return typeof value === 'number' && Number.isFinite(value);
     case 'boolean':
@@ -300,10 +308,19 @@ export function keptInputs(
 
 /** The largest `input` of a run, as the text PostgreSQL writes it (`workflow_runs_input_size`). */
 const MAX_RUN_INPUT_BYTES = 65_536;
+const RUN_INPUT_CHECK = 'workflow_runs_input_size';
+
+/** Whether a statement failed on the run's `input` size check (the driver's `constraint_name`). */
+function runInputTooLarge(error: unknown): boolean {
+  const e = error as { code?: unknown; constraint_name?: unknown } | null;
+  return e?.code === '23514' && e.constraint_name === RUN_INPUT_CHECK;
+}
 
 /**
  * Whether the kept inputs fit the run's `input` column. PostgreSQL writes `jsonb` with one space
- * after each `:` and `,`, so each member counts two bytes more than in `JSON.stringify`.
+ * after each `:` and `,`, so each member counts two bytes more than in `JSON.stringify`. It also
+ * writes numbers without an exponent (`1e300` is 301 digits): what only the column's own check
+ * finds is answered by `runInputTooLarge`.
  */
 function fitsRunInput(input: Record<string, Json>): boolean {
   const members = Object.keys(input).length;
@@ -474,6 +491,7 @@ export async function receiveHook(call: HookCall): Promise<HookAnswer> {
     return done.runId === null ? { status: 429 } : { status: 202, runId: done.runId };
   } catch (error) {
     if (error instanceof HookRefusal) return { status: error.status };
+    if (runInputTooLarge(error)) return { status: 413 };
     throw error;
   }
 }
