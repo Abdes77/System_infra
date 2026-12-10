@@ -69,7 +69,40 @@ export function logRow(root, row) {
   appendFileSync(file, `${row}\n`);
 }
 
-if (isMain(import.meta.url)) {
+// The log row of the report-only scoped reading; no K3 entry of autobuild/kpi.json goes with it.
+export function scopedRow(date, tag, r) {
+  const sizes = r.sizes
+    .map((s) => `${s.unitIds} ids: list p95 ${s.listP95Ms} ms, policy build ${s.policyBuildMs} ms`)
+    .join('; ');
+  const plan = Object.entries(r.plan)
+    .filter(([, n]) => n > 0)
+    .map(([k, n]) => `${k} ${n}`)
+    .join(', ');
+  return `| ${date} | ${tag} | K3 scoped | list p95 ${r.listP95Ms} ms | report only; ${r.visible} of ${r.records} records visible, ${r.unitIds} unit ids; plan ${plan || 'none'}; unit field index ${r.unitFieldIndexReady ? 'ready' : 'not ready'} (read conditions are never index candidates); ${sizes} |`;
+}
+
+if (isMain(import.meta.url) && process.argv.includes('--scoped')) {
+  step('pnpm', ['perf:seed']);
+  step('pnpm', ['db:migrate', '--target', 'perf']);
+  step('pnpm', ['db:online', '--target', 'perf']);
+  const out = step('pnpm', ['exec', 'tsx', 'tools/perf/k3-scoped.ts'], true);
+  const line = out.split('\n').find((l) => l.startsWith('K3_SCOPED_RESULT '));
+  if (!line) noReading('the scoped harness printed no K3_SCOPED_RESULT line (not measured)');
+  let r;
+  try {
+    r = JSON.parse(line.slice('K3_SCOPED_RESULT '.length));
+    if (
+      ![r.listP95Ms, r.visible, r.unitIds, r.records].every(Number.isFinite) ||
+      !Array.isArray(r.sizes)
+    ) {
+      throw new Error('a number is missing');
+    }
+  } catch (e) {
+    noReading(`the K3_SCOPED_RESULT line cannot be read (${e.message})`);
+  }
+  logRow(repoRoot, scopedRow(today(), stepTag(repoRoot), r));
+  console.log(`K3 scoped (report only): list p95 ${r.listP95Ms} ms, ${r.visible} visible records`);
+} else if (isMain(import.meta.url)) {
   step('pnpm', ['perf:seed']);
   step('pnpm', ['db:migrate', '--target', 'perf']);
   step('pnpm', ['db:online', '--target', 'perf']);
