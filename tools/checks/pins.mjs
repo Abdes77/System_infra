@@ -107,6 +107,10 @@ const allowedMajor = {
   // Fake IMAP and SMTP servers of the server tests (TINBS04; MIT and MIT-0, development only).
   imapkit: '5',
   'smtp-server': '3',
+  // Reads a raw email (parseEmail) and turns an HTML email into text (TINBS05, design part 36;
+  // MIT-0 and MIT).
+  'postal-mime': '4',
+  htmlparser2: '12',
 };
 
 const errors = [];

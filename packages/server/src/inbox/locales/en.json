@@ -23,7 +23,9 @@
     "window_closed": "The messaging window of this conversation is closed.",
     "send_failed": "The message could not be sent.",
     "login_failed": "The mailbox refused the sign-in.",
-    "connection_failed": "The server could not be reached."
+    "connection_failed": "The server could not be reached.",
+    "email_too_large": "The email is too large to read.",
+    "email_unreadable": "The email could not be read."
   },
   "conversation": {
     "untitled": "Conversation without a subject"
@@ -32,6 +34,22 @@
     "unknown": "Unknown sender"
   },
   "message": {
-    "attachmentsLeftOut": "{count} attachments were left out."
+    "attachmentsLeftOut": "{count} attachments were left out.",
+    "attachmentLeftOut": "1 attachment was left out."
+  },
+  "email": {
+    "replySubjectDefault": "Re: Your message",
+    "bodyCut": "[…the rest of this email was cut]",
+    "greeting": {
+      "hiThere": "Hi there,",
+      "hiName": "Hi {name},",
+      "hello": "Hello,",
+      "helloName": "Hello {name},",
+      "dearName": "Dear {name},"
+    },
+    "quote": {
+      "when": "{date} at {time}",
+      "header": "On {when}, {who} wrote:"
+    }
   }
 }

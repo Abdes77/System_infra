@@ -35,6 +35,7 @@
     "ai": "catalog:",
     "better-auth": "catalog:",
     "hono": "catalog:",
+    "htmlparser2": "catalog:",
     "image-dimensions": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
@@ -42,7 +43,8 @@
     "stripe": "catalog:",
     "zod": "catalog:",
     "imapflow": "catalog:",
-    "nodemailer": "catalog:"
+    "nodemailer": "catalog:",
+    "postal-mime": "catalog:"
   },
   "devDependencies": {
     "@types/react": "catalog:",
