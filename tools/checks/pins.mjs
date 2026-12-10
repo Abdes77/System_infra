@@ -111,6 +111,8 @@ const allowedMajor = {
   // MIT-0 and MIT).
   'postal-mime': '4',
   htmlparser2: '12',
+  // Normalizes a phone number to E.164 for lead resolution (TINBS07, design part 36 13 L2; MIT).
+  'libphonenumber-js': '1',
 };
 
 const errors = [];

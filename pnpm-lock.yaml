@@ -138,6 +138,9 @@ catalogs:
     imapkit:
       specifier: 5.3.2
       version: 5.3.2
+    libphonenumber-js:
+      specifier: 1.13.17
+      version: 1.13.17
     license-checker-rseidelsohn:
       specifier: 5.0.1
       version: 5.0.1
@@ -953,6 +956,9 @@ importers:
       imapflow:
         specifier: 'catalog:'
         version: 2.12.2
+      libphonenumber-js:
+        specifier: 'catalog:'
+        version: 1.13.17
       nodemailer:
         specifier: 'catalog:'
         version: 10.6.1
@@ -4399,6 +4405,9 @@ packages:
   libmime@5.6.5:
     resolution: {integrity: sha512-2mbKYlwUP2mWys7kUE0MBHNdOndOe++8TIdmGXtt/hMYWSgbjHkSIXyC4jCpVSc/sAox3GSxWn1dSmyiQimLNA==}
     engines: {node: '>=20.0.0'}
+
+  libphonenumber-js@1.13.17:
+    resolution: {integrity: sha512-V92dxRHhYTsHF5B6IjR8rtKW6qL7xKuERPFFqZt7XQl8A+NikbwEzjhxGpM+R6JnWjaL7/wokWSdTG/eyYAscQ==}
 
   libqp@3.0.2:
     resolution: {integrity: sha512-24oL5vCMpFd6lGLbD3vPrmcAEGFScDPX9eARY8TXsRVBSde93xP2iG7+8pg5M56Yiu9Uy14hCVN1E+yj5LMtyQ==}
@@ -8936,6 +8945,8 @@ snapshots:
       iconv-lite: 0.7.3
       libbase64: 1.4.1
       libqp: 3.0.2
+
+  libphonenumber-js@1.13.17: {}
 
   libqp@3.0.2: {}
 

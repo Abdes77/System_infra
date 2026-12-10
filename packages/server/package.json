@@ -44,7 +44,8 @@
     "zod": "catalog:",
     "imapflow": "catalog:",
     "nodemailer": "catalog:",
-    "postal-mime": "catalog:"
+    "postal-mime": "catalog:",
+    "libphonenumber-js": "catalog:"
   },
   "devDependencies": {
     "@types/react": "catalog:",
