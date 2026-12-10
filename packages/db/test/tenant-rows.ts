@@ -241,4 +241,63 @@ export const tenantRows: Record<string, TenantRowFactory> = {
     };
   },
   device_settings: (tenantId) => ({ row: { tenant_id: tenantId, mode: 'memory' } }),
+  // Unified inbox (TINB, migrations 3600 to 3606).
+  inbox_settings: (tenantId) => ({ row: { tenant_id: tenantId } }),
+  inbox_channels: (tenantId) => {
+    const id = newId();
+    return {
+      row: {
+        tenant_id: tenantId,
+        id,
+        kind: 'test',
+        name: 'Test channel',
+        external_id: `test-${id}`,
+      },
+    };
+  },
+  inbox_identities: (tenantId) => {
+    const id = newId();
+    return {
+      row: { tenant_id: tenantId, id, channel_id: newId(), external_id: `visitor-${id}` },
+    };
+  },
+  inbox_threads: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      conversation_id: newId(),
+      type_id: newId(),
+      channel_id: newId(),
+      identity_id: newId(),
+    },
+  }),
+  inbox_messages: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      message_id: newId(),
+      type_id: newId(),
+      conversation_id: newId(),
+      channel_id: newId(),
+      direction: 'in',
+      state: 'stored',
+      command_id: newId(),
+    },
+  }),
+  inbox_message_parts: (tenantId) => ({
+    row: { tenant_id: tenantId, message_id: newId(), part: 1, state: 'sent' },
+  }),
+  inbox_identity_keys: (tenantId) => {
+    const id = newId();
+    return {
+      row: {
+        tenant_id: tenantId,
+        kind: 'email',
+        value: `person-${id}@example.test`,
+        identity_id: id,
+        lead_id: newId(),
+      },
+    };
+  },
+  inbox_lead_state: (tenantId) => ({
+    row: { tenant_id: tenantId, lead_id: newId(), type_id: newId() },
+  }),
 };

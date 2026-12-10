@@ -551,6 +551,13 @@ async function buildTenant(
        values ($1, $2::uuid, $3::uuid)`,
       [`k1-send-${seeded.tenantId}`, seeded.tenantId, recordId],
     );
+    // The inbox route of the tenant (TINBS01): the test channel's account named after the tenant
+    // id, held by a channel with the id of its record.
+    await c.query(
+      `insert into platform.inbox_routes (kind, external_id, tenant_id, channel_id)
+       values ('test', $1, $2::uuid, $3::uuid)`,
+      [`k1-route-${seeded.tenantId}`, seeded.tenantId, recordId],
+    );
     return String(row?.id);
   });
   // The keys of the sign-in functions (migration 0100): a session token of the owner on the
@@ -857,6 +864,7 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
       'x::text',
       'platform.email_tenant_state x where x.tenant_id = $1::uuid',
     ],
+    'platform.inbox_routes': ['x::text', 'platform.inbox_routes x where x.tenant_id = $1::uuid'],
   };
   await withConn('migrator', 'platform', async (c) => {
     for (const [name, [expr, from, key]] of Object.entries(platform)) {

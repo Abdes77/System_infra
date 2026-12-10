@@ -9,6 +9,7 @@ import {
   bigint,
   check,
   date,
+  index,
   integer,
   jsonb,
   pgSchema,
@@ -216,3 +217,26 @@ export const billingEvents = platformSchema.table('billing_events', {
   eventId: text('event_id').primaryKey(),
   receivedAt: at('received_at').notNull().defaultNow(),
 });
+
+/**
+ * A provider's account id held by one tenant's inbox channel (track TINB, migration 3600):
+ * reached by erp_client only through `platform_api.inbox_route_*`.
+ */
+export const inboxRoutes = platformSchema.table(
+  'inbox_routes',
+  {
+    kind: text('kind').notNull(),
+    externalId: text('external_id').notNull(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    channelId: uuid('channel_id').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.kind, t.externalId] }),
+    check('inbox_routes_kind_check', sql`${t.kind} ~ '^[a-z][a-z0-9_]{0,39}$'`),
+    check('inbox_routes_external_id_len', sql`char_length(${t.externalId}) between 1 and 320`),
+    index('inbox_routes_tenant_idx').on(t.tenantId),
+  ],
+);
