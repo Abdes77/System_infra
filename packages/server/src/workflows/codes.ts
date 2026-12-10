@@ -29,6 +29,12 @@ export const RUN_ERROR_CODES = [
   'step_unknown',
   /** The step's output or the run's saved values grew over their size limit. */
   'too_large',
+  /** A notify step reaches more than 200 people, or an email step more than 20 addresses. */
+  'too_many_recipients',
+  /** An address of an email step is not a valid email address. */
+  'invalid_address',
+  /** The tenant's workflows sent `workflows.emailsPerDay` emails today (UTC). */
+  'limit_emails',
 ] as const;
 
 export type RunErrorCode = (typeof RUN_ERROR_CODES)[number];

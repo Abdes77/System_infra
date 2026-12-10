@@ -407,6 +407,9 @@ describe('every caller chooses (T09CS13, design 2.23)', () => {
     // tenant mail, design part 9, 2.23).
     'packages/server/src/jobs/notifications-deliver.ts': ['tenant:member'],
     'packages/server/src/jobs/notifications-digest.ts': ['tenant:member'],
+    // T08ES06's email step of a workflow: tenant mail to addresses its formulas compute (part 8,
+    // 2.38), so it is external.
+    'packages/server/src/workflows/steps/email.ts': ['tenant:external'],
   };
 
   it('names platform: true or a tenant with its audience in every call', () => {
