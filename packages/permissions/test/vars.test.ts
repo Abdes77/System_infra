@@ -294,6 +294,24 @@ const primaryRows: Row[] = [
   },
 ];
 
+/**
+ * Every row of `primaryRows` once more under `not` (review of T12CS01): `not` simply negates the
+ * replaced node, whatever the operator and whether the variable is an id or null.
+ */
+const primaryRowsUnderNot: Row[] = primaryRows
+  .filter((row) => !row.name.includes('under not'))
+  .map((row): Row => {
+    const expect = 'result' in row.expect ? { result: !row.expect.result } : row.expect;
+    const under: Row = {
+      name: `${row.name}; the same under not`,
+      when: doc(notOf((row.when as { root: unknown }).root)),
+      expect,
+    };
+    if (row.attrs) under.attrs = row.attrs;
+    if (row.root !== undefined) under.root = notOf(row.root);
+    return under;
+  });
+
 const ROWS: Row[] = [
   // Each of the four list variables.
   {
@@ -326,6 +344,7 @@ const ROWS: Row[] = [
   },
   // The fifth variable, under every operator, is `primaryRows`.
   ...primaryRows,
+  ...primaryRowsUnderNot,
   // A list variable inside not.
   {
     name: 'list variable inside not, holding the owner',
@@ -669,6 +688,142 @@ describe('no expansion turns a refused condition into a valid one', () => {
     expect(() => parseExpr(expandRoleVars(doc(node), { orgUnits: [] }))).toThrow(
       expect.objectContaining({ reason: 'too_complex' }),
     );
+  });
+});
+
+// Review of T12CS01 (design 5.4): rule 4 and the list rules are checked against the expression
+// language itself, not against answers written by hand. The twin of a condition names a native
+// variable (`vars.*`, records.md §4.2) wherever the condition names a role variable: a missing
+// entry is the null operand of §4.5, a list of n ids is n entries. Whatever tree, attributes and
+// record the generator gives, the expanded condition and its twin must give the same answer.
+describe('expansion gives the answer of the null rule of records.md §4.5', () => {
+  const LISTS = ROLE_VARIABLES.filter((r) => r.kind === 'list');
+  const POOL = [UNIT_A, UNIT_B, UNIT_C, OWNER];
+
+  /** mulberry32: the same cases on every run. */
+  const random = (seed: number) => {
+    let a = seed;
+    return (n: number): number => {
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) % n;
+    };
+  };
+
+  it('for 3,000 generated conditions, each on three records', () => {
+    const rnd = random(20261210);
+    const pick = <T>(xs: readonly T[]): T => xs[rnd(xs.length)] as T;
+    const idField = () => pick([f(REF), f('ownerId'), f('id')]);
+    const list = () => v((pick(LISTS) as { name: string }).name);
+    const leaf = (): unknown => {
+      const lit = val(pick(POOL));
+      switch (rnd(9)) {
+        case 0:
+          return { op: pick(['eq', 'ne']), left: idField(), right: PRIMARY };
+        case 1:
+          return { op: pick(['eq', 'ne']), left: PRIMARY, right: pick([idField(), lit, PRIMARY]) };
+        case 2:
+          return {
+            op: pick(['contains', 'startsWith', 'eq', 'ne']),
+            left: f(TEXT),
+            right: PRIMARY,
+          };
+        case 3:
+          return { op: 'in', left: idField(), right: [pick([PRIMARY, lit]), list(), list()] };
+        case 4:
+          return { op: 'in', left: PRIMARY, right: [lit, list()] };
+        case 5:
+          return { op: 'in', left: pick([idField(), v('user.id')]), right: [list(), PRIMARY] };
+        case 6: {
+          const more = rnd(2) === 0 ? [val('red')] : [PRIMARY];
+          return { op: pick(['hasAny', 'hasAll']), left: f(MC), right: [PRIMARY, ...more] };
+        }
+        case 7:
+          return { op: 'empty', arg: pick([PRIMARY, idField()]) };
+        default:
+          return { op: 'in', left: idField(), right: [pick([PRIMARY, list()])] };
+      }
+    };
+    const tree = (depth: number): unknown => {
+      if (depth === 0 || rnd(3) === 0) return leaf();
+      const kind = rnd(3);
+      if (kind === 0) return notOf(tree(depth - 1));
+      const args = Array.from({ length: rnd(3) + 1 }, () => tree(depth - 1));
+      return { op: kind === 1 ? 'and' : 'or', args };
+    };
+
+    type Attrs = Record<string, string[] | string | null>;
+    const twin = (node: unknown, attrs: Attrs, vars: Record<string, string>): unknown => {
+      if (Array.isArray(node)) {
+        return node.flatMap((entry: unknown): unknown[] => {
+          const role = LISTS.find((r) => r.name === (entry as { var?: unknown } | null)?.var);
+          if (!role) return [twin(entry, attrs, vars)];
+          const ids = attrs[role.attribute] as string[];
+          if (ids.length === 0) return [v('vars.none')];
+          return ids.map((id, i) => {
+            vars[`${role.attribute}${i}`] = id;
+            return v(`vars.${role.attribute}${i}`);
+          });
+        });
+      }
+      if (typeof node !== 'object' || node === null) return node;
+      if ((node as { var?: unknown }).var === PRIMARY.var) {
+        if (typeof attrs.primaryOrgUnit === 'string') vars.primary = attrs.primaryOrgUnit;
+        return v('vars.primary');
+      }
+      return Object.fromEntries(
+        Object.entries(node).map(([key, value]) => [key, twin(value, attrs, vars)]),
+      );
+    };
+
+    let compared = 0;
+    let allowed = 0;
+    for (let i = 0; i < 3000; i++) {
+      const when = deepFreeze(doc(tree(3)));
+      const some = () => POOL.filter(() => rnd(2) === 0);
+      const attrs: Attrs = deepFreeze({
+        orgUnits: some(),
+        orgUnitsBelow: some(),
+        groups: some(),
+        colleagues: some(),
+        primaryOrgUnit: rnd(2) === 0 ? null : pick(POOL),
+      });
+      const vars: Record<string, string> = {};
+      const native = parseExpr(twin(when, attrs, vars));
+      const expanded = parseExpr(expandRoleVars(when, attrs as Partial<UserAttributes>));
+      expect(JSON.stringify(expanded)).not.toContain('"var":"vars.');
+      expect(typeof compileExpr(expanded, resolve, SCOPE).sql).toBe('string');
+      const user = { id: rnd(4) === 0 ? null : pick(POOL) };
+      for (let r = 0; r < 3; r++) {
+        const record = {
+          type: TYPE,
+          row: {
+            id: pick(POOL),
+            ownerId: pick(POOL),
+            values: {
+              ...(rnd(3) === 0 ? {} : { [REF]: pick(POOL) }),
+              ...(rnd(3) === 0 ? {} : { [TEXT]: `${pick(POOL)}-north` }),
+              ...(rnd(3) === 0 ? {} : { [MC]: ['red', pick(POOL)] }),
+            },
+          },
+        };
+        const want = evaluate(native, record, { ...SCOPE, user, vars });
+        // The expansion holds the user's values itself: it is evaluated without `vars`.
+        const got = evaluate(expanded, record, { ...SCOPE, user });
+        if (got !== want) {
+          throw new Error(
+            `expanded gives ${got}, the null rule ${want}: ${JSON.stringify({ when, attrs, row: record.row, user })}`,
+          );
+        }
+        compared += 1;
+        if (got) allowed += 1;
+      }
+    }
+    // Both answers occur often, so the comparison is not of one constant.
+    expect(compared).toBe(9000);
+    expect(allowed).toBeGreaterThan(1500);
+    expect(compared - allowed).toBeGreaterThan(1500);
   });
 });
 

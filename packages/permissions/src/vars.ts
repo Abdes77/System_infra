@@ -281,6 +281,13 @@ const CHUNKED = placeholders(LIST_MAX + 1);
  * `parseExpr`. Also expanded with 201 ids per list variable, so a condition that is too deep or
  * too large once a list is chunked (records.md §4.1) is refused now. Throws `RoleVarsError` or
  * `ExprError`.
+ *
+ * Whoever accepts a role must also check the returned expression against the record type (its
+ * fields, operators and operand types, records.md §4.3), as it holds an id for every variable.
+ * At run time a null `user.primaryOrgUnit` replaces its whole node by a constant, so the node's
+ * other operand is then not checked: `not (<number field> eq user.primaryOrgUnit)` is refused
+ * for a user with a primary unit and true for one without. This check is what keeps such a
+ * condition out.
  */
 export function parseRoleCondition(when: unknown): Expr {
   const expr = parseExpr(expandRoleVars(when, ONE_EACH));
