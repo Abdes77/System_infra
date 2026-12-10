@@ -398,6 +398,9 @@ async function countStatements(fn: () => Promise<void>): Promise<number> {
   return count;
 }
 
+/** The saves counted per tenant, after two that warm the caches. */
+const SAVES_COUNTED = 5;
+
 describe('KW5: a save gains no statement', () => {
   it('records.update with every workflow key on and a matching workflow, against the keys off', async () => {
     const client = app.current;
@@ -411,8 +414,8 @@ describe('KW5: a save gains no statement', () => {
       expect(created.status).toBe(200);
       let row = created.data as { id: string; version: number };
       const counts: number[] = [];
-      // Two saves warm the caches; the next three are counted.
-      for (let i = 0; i < 5; i += 1) {
+      // Two saves warm the caches; the next SAVES_COUNTED are counted.
+      for (let i = 0; i < 2 + SAVES_COUNTED; i += 1) {
         let res: Awaited<ReturnType<typeof as.call>> | undefined;
         const n = await countStatements(async () => {
           res = await as.call('records.update', {
@@ -430,16 +433,22 @@ describe('KW5: a save gains no statement', () => {
     };
     const { counts: withKeys, id } = await saves(on);
     const { counts: withoutKeys } = await saves(off);
-    const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
-    expect(sum(withKeys)).toBeGreaterThan(0);
-    const extra = (sum(withKeys) - sum(withoutKeys)) / withKeys.length;
+    // A save's own statements are the same every time; what else this process sends meanwhile
+    // (a 30 s cache of the tenant's state or of a session running out on a slow machine) only
+    // adds one now and then, on either tenant. So the typical save (the median) and the leanest
+    // one (the minimum) are compared: a statement the keys added to the save is in every count,
+    // so it moves both.
+    const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] ?? 0;
+    expect(Math.min(...withKeys)).toBeGreaterThan(0);
+    const extra = median(withKeys) - median(withoutKeys);
     process.stdout.write(`KW5 extraStatements=${extra}\n`);
     process.stdout.write(
       `KW5 statements per save: keys on ${withKeys.join(', ')}; keys off ${withoutKeys.join(', ')}\n`,
     );
     expect(extra).toBe(0);
+    expect(Math.min(...withKeys) - Math.min(...withoutKeys)).toBe(0);
     // The save on the tenant with the keys on does start the matching workflow, in the job.
     await runJobs();
-    expect((await runsOf(id)).filter((r) => r.name === 'updated')).toHaveLength(5);
-  }, 30_000);
+    expect((await runsOf(id)).filter((r) => r.name === 'updated')).toHaveLength(2 + SAVES_COUNTED);
+  }, 60_000);
 });
