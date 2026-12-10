@@ -83,7 +83,8 @@ const TENANT_FEATURES = FEATURE_KEYS.filter(
     key !== 'org.units' &&
     key !== 'notifications.inbox' &&
     key !== 'notifications.email' &&
-    key !== 'notifications.push',
+    key !== 'notifications.push' &&
+    key !== 'records.comments',
 );
 
 /**
