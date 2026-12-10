@@ -404,6 +404,17 @@ describe('workflows.start', () => {
       expect(codeOf(res.data), label).toBe('FORBIDDEN');
       expect(JSON.stringify(res.data), label).not.toContain('Forbidden');
     }
+    // A clicker who may not read the trigger's type at all (no role): FORBIDDEN, not an error.
+    await setUserRoles(ws.db, seedActor, ws.mover.userId, []);
+    try {
+      for (const k of ['click', 'bot'] as const) {
+        const res = await start('auditor', k, won.id);
+        expect(res.status, `${k} without a role: ${JSON.stringify(res.data)}`).toBe(403);
+        expect(codeOf(res.data), k).toBe('FORBIDDEN');
+      }
+    } finally {
+      await setUserRoles(ws.db, seedActor, ws.mover.userId, [AUDITOR_ROLE]);
+    }
     expect(await runCount()).toBe(count);
     // The holder of the role, and a reader of the record, start them.
     await started('sales', 'roles', lead.id);

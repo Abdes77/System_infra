@@ -34,7 +34,7 @@ import {
   workflowFormulaIssues,
 } from '@erp/config';
 import { loadConfigInput } from '@erp/config/server';
-import { type Json, type TenantDb, ValidationError } from '@erp/db';
+import { ForbiddenError, type Json, type TenantDb, ValidationError } from '@erp/db';
 import { grantsOf } from '@erp/permissions';
 import { getUserRoleIds } from '@erp/permissions/server';
 import { NotFoundError } from '@erp/records';
@@ -709,7 +709,8 @@ export const workflows = {
       try {
         readable = (await t.store.get(trigger.typeId, input.recordId)) !== null;
       } catch (error) {
-        if (!(error instanceof NotFoundError)) throw error;
+        // A type unknown to the caller's schema, or one they may not read at all: not readable.
+        if (!(error instanceof NotFoundError || error instanceof ForbiddenError)) throw error;
       }
       if (!readable) throw raise.FORBIDDEN?.();
     }
