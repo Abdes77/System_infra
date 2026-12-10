@@ -67,6 +67,16 @@ describe('k3-ready', () => {
     const r = run(['--db', db]);
     expect(r.status).toBe(1);
     expect(r.stdout).toMatch(/^k3-ready: not ready: /);
+    // The T08C rule covers every row, not only the K3 fields: another tenant's field that is
+    // not ready makes the index not ready too.
+    stage();
+    psql(
+      `insert into tenant.record_index_fields values ('${randomUUID()}', '${type}', '${randomUUID()}', false)`,
+      { db },
+    );
+    const other = run(['--db', db]);
+    expect(other.status).toBe(1);
+    expect(other.stdout).toMatch(/^k3-ready: not ready: 1 of 4 index fields are not ready/);
   });
 
   it('reads no index rows as not ready', () => {

@@ -36,15 +36,17 @@ export function verdict(facts, env = process.env) {
 }
 
 function read(db) {
+  // One statement, so the counts and the T08C test see the same rows (two queries could let a
+  // row added in between make the counts look all ready while the T08C test says not).
   const counts = psql(
-    `select count(*) filter (where ready) || '|' || count(*) from tenant.record_index_fields`,
+    `select count(*) filter (where ready) || '|' || count(*) || '|' ||
+            (count(*) filter (where ready) = count(*) and count(*) > 0)
+       from tenant.record_index_fields`,
     { db },
   );
-  const [ready, total] = counts.split('|').map(Number);
-  const allReady = psql(
-    `select count(*) filter (where ready) = count(*) and count(*) > 0 from tenant.record_index_fields`,
-    { db },
-  );
+  const [readyText, totalText, allReady] = counts.split('|');
+  const ready = Number(readyText);
+  const total = Number(totalText);
   const markerText = psql(`select state::text from perf_seed.marker where id = '${MARKER_ID}'`, {
     db,
   });
