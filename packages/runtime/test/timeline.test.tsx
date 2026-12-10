@@ -524,6 +524,25 @@ const pagesOf = (feeds: { name: string; all: Item[] }[], loaded: number[]) =>
 
 const key = (m: { feed: string; entry: Item }) => `${m.feed}:${m.entry.id}`;
 
+/**
+ * The full merge written independently of `mergeTimeline`: each feed's heads, the newest by
+ * `Date.parse(at)` taken first, the feed named earlier first on equal times.
+ */
+function referenceMerge(feeds: { name: string; all: Item[] }[]): string[] {
+  const heads = feeds.map((f) => [...f.all]);
+  const out: string[] = [];
+  for (;;) {
+    const candidates = heads
+      .map((h, i) => ({ i, e: h[0] }))
+      .filter((c): c is { i: number; e: Item } => c.e !== undefined);
+    if (candidates.length === 0) return out;
+    const newest = Math.max(...candidates.map((c) => Date.parse(c.e.at)));
+    const pick = candidates.find((c) => Date.parse(c.e.at) === newest) as { i: number; e: Item };
+    heads[pick.i]?.shift();
+    out.push(`${feeds[pick.i]?.name}:${pick.e.id}`);
+  }
+}
+
 /** Loads page by page as a block does, checking after each page that only the end grows. */
 function checkPaging(feeds: { name: string; all: Item[] }[], size: number): void {
   const full = mergeTimeline(
@@ -532,6 +551,7 @@ function checkPaging(feeds: { name: string; all: Item[] }[], size: number): void
   expect(full.next).toBeNull();
   expect(full.items).toHaveLength(feeds.reduce((n, f) => n + f.all.length, 0));
   const fullKeys = full.items.map(key);
+  expect(fullKeys).toEqual(referenceMerge(feeds));
 
   // Each feed's first page, then the page of the feed `next` names.
   const loaded = feeds.map((f) => Math.min(size, f.all.length));
