@@ -39,11 +39,16 @@ describe('@erp/print/blocks/settings', () => {
   const { files, packages } = graph(entry);
 
   it('reaches only settings files', () => {
-    expect(files.length).toBeGreaterThan(10);
+    expect(files.length).toBeGreaterThan(15);
+    for (const name of ['lines', 'totals', 'image', 'barcode', 'email']) {
+      expect(files).toContain(`blocks/settings/${name}.ts`);
+    }
     for (const f of files) {
       expect(f, f).toMatch(/^blocks\/settings\//);
       expect(f).not.toMatch(/^(html|svg)\//);
-      expect(f).not.toMatch(/(^|\/)(xlsx|email|walk)\.ts$/);
+      // The writers and the walk at the root of `src` (the settings of `email.document` are
+      // `blocks/settings/email.ts`, which the first check already holds to the settings folder).
+      expect(f).not.toMatch(/^(xlsx|email|walk)\.ts$/);
     }
   });
 

@@ -5,11 +5,20 @@ import type { Scope } from '@erp/records/expr';
 import type { RecordRow } from '@erp/records/model';
 import { registerPrintBlocks } from '../../src/blocks/index.ts';
 import { formatValue } from '../../src/format.ts';
-import { createPrintRegistry, type PrintCtx, type PrintWalk } from '../../src/walk.ts';
+import type { ImageData } from '../../src/model.ts';
+import {
+  createPrintRegistry,
+  type PrintCtx,
+  type PrintImageRef,
+  type PrintListNeed,
+  type PrintWalk,
+} from '../../src/walk.ts';
 
 export const INVOICE = '10000000-0000-4000-8000-000000000001';
 export const COMPANY = '10000000-0000-4000-8000-000000000002';
 export const COUNTRY = '10000000-0000-4000-8000-000000000003';
+/** The line type of `print.lines`: rows that point at an invoice. */
+export const LINE = '10000000-0000-4000-8000-000000000004';
 
 export const F = {
   number: '20000000-0000-4000-8000-000000000001',
@@ -20,6 +29,13 @@ export const F = {
   companyName: '20000000-0000-4000-8000-000000000011',
   country: '20000000-0000-4000-8000-000000000012',
   countryName: '20000000-0000-4000-8000-000000000021',
+  lineInvoice: '20000000-0000-4000-8000-000000000031',
+  lineText: '20000000-0000-4000-8000-000000000032',
+  lineQty: '20000000-0000-4000-8000-000000000033',
+  linePrice: '20000000-0000-4000-8000-000000000034',
+  /** A field of the line type the person cannot see: not in their resolved type. */
+  lineCost: '20000000-0000-4000-8000-000000000035',
+  logo: '20000000-0000-4000-8000-000000000041',
 } as const;
 
 export const INV1 = '30000000-0000-4000-8000-000000000001';
@@ -68,6 +84,12 @@ export const RECORD_TYPES: ResolvedRecordType[] = [
     field(F.country, COMPANY, 'reference', { en: 'Country' }, { targetTypeId: COUNTRY }),
   ]),
   recordType(COUNTRY, 'Country', [field(F.countryName, COUNTRY, 'text', { en: 'Country name' })]),
+  recordType(LINE, 'Line', [
+    field(F.lineInvoice, LINE, 'reference', { en: 'Invoice' }, { targetTypeId: INVOICE }),
+    field(F.lineText, LINE, 'text', { en: 'Description', nl: 'Omschrijving' }),
+    field(F.lineQty, LINE, 'number', { en: 'Quantity' }),
+    field(F.linePrice, LINE, 'money', { en: 'Price' }),
+  ]),
 ];
 
 export function row(typeId: string, id: string, values: RecordRow['values']): RecordRow {
@@ -109,6 +131,15 @@ export interface FakeOptions {
   records?: RecordRow[];
   /** Formula text to its result; a formula not in the map gives `null`. */
   formulas?: Record<string, { text: string; value: unknown }>;
+  /**
+   * Per-row formula results, by `<row id>:<formula>`; checked before `formulas`, so a list's
+   * formula can give each row its own result.
+   */
+  rowFormulas?: Record<string, { text: string; value: unknown }>;
+  /** The rows a list need gives, by its type id; a type not in the map gives `null`. */
+  lists?: Record<string, RecordRow[]>;
+  /** The data of an image, by `logo` or `<fieldId>:<index>`; missing is a refused image. */
+  images?: Record<string, ImageData>;
   labels?: Record<string, string>;
   catalog?: Record<string, string>;
 }
@@ -116,6 +147,8 @@ export interface FakeOptions {
 /** What the fake answered, for the tests that check the calls. */
 export interface FakeCalls {
   formulas: { typeId: string; id: string; formula: string }[];
+  lists: PrintListNeed[];
+  images: PrintImageRef[];
 }
 
 export function fakeCtx(opts: FakeOptions = {}): PrintCtx & { calls: FakeCalls } {
@@ -123,7 +156,7 @@ export function fakeCtx(opts: FakeOptions = {}): PrintCtx & { calls: FakeCalls }
   const records = opts.records ?? RECORDS;
   const labels = opts.labels ?? { [`${COMPANY}:${ACME}`]: 'Acme B.V.' };
   const catalog = opts.catalog ?? { 'print:pageNumber': 'Page {page} of {pages}' };
-  const calls: FakeCalls = { formulas: [] };
+  const calls: FakeCalls = { formulas: [], lists: [], images: [] };
   const label = (typeId: string, id: string) => labels[`${typeId}:${id}`];
   return {
     calls,
@@ -133,15 +166,22 @@ export function fakeCtx(opts: FakeOptions = {}): PrintCtx & { calls: FakeCalls }
     scope: opts.scope ?? SCOPE,
     recordTypes: RECORD_TYPES,
     record: (typeId, id) => records.find((r) => r.typeId === typeId && r.id === id) ?? null,
-    list: () => null,
+    list: (need) => {
+      calls.lists.push(need);
+      return opts.lists?.[need.typeId] ?? null;
+    },
     totals: () => null,
     label,
     person: () => undefined,
     formula: (typeId, id, formula) => {
       calls.formulas.push({ typeId, id, formula });
-      return opts.formulas?.[formula] ?? null;
+      return opts.rowFormulas?.[`${id}:${formula}`] ?? opts.formulas?.[formula] ?? null;
     },
-    image: () => null,
+    image: (ref) => {
+      calls.images.push(ref);
+      const key = ref.kind === 'logo' ? 'logo' : `${ref.fieldId}:${ref.index}`;
+      return opts.images?.[key] ?? null;
+    },
     t: (key, vars) => {
       let text = catalog[key] ?? key;
       for (const [k, v] of Object.entries(vars ?? {})) text = text.replaceAll(`{${k}}`, String(v));
@@ -159,9 +199,15 @@ export function fakeCtx(opts: FakeOptions = {}): PrintCtx & { calls: FakeCalls }
   };
 }
 
-/** A walk with every print block of `@erp/print/blocks` and the feature `print.templates` on. */
-export function printWalk(scope: Scope = SCOPE): PrintWalk {
+/**
+ * A walk with every print block of `@erp/print/blocks` and the feature `print.templates` on
+ * (with `print.emails` too when `features` says so).
+ */
+export function printWalk(
+  scope: Scope = SCOPE,
+  features: readonly string[] = ['print.templates'],
+): PrintWalk {
   const registry = createPrintRegistry();
   registerPrintBlocks(registry);
-  return { registry, features: ['print.templates'], scope };
+  return { registry, features, scope };
 }

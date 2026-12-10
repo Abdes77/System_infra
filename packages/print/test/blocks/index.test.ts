@@ -1,4 +1,4 @@
-// The entry `@erp/print/blocks`: the ten definitions, their feature key, the form metadata of
+// The entry `@erp/print/blocks`: the fifteen definitions, their feature key, the form metadata of
 // every setting, the settings halves and `registerPrintBlocks`.
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
@@ -12,12 +12,21 @@ const TYPES = [
   'print.field',
   'print.value',
   'print.fields',
+  'print.lines',
+  'print.totals',
+  'print.image',
+  'print.barcode',
   'print.columns',
   'print.divider',
   'print.spacer',
   'print.pageBreak',
   'print.pageNumber',
+  'email.document',
 ];
+
+/** `email.document` is the one block of `print.emails`; every other is `print.templates`. */
+const featureOf = (type: string) =>
+  type === 'email.document' ? 'print.emails' : 'print.templates';
 
 type JsonSchema = {
   type?: string;
@@ -39,10 +48,11 @@ function properties(schema: JsonSchema, prefix = ''): [string, JsonSchema][] {
 }
 
 describe('@erp/print/blocks', () => {
-  it('holds exactly the ten blocks of this step, each version 1 of print.templates', () => {
+  it('holds exactly the fifteen blocks of design 4.2, each version 1 of its feature', () => {
     expect(printBlockDefs.map((d) => d.type)).toEqual(TYPES);
+    expect(TYPES).toHaveLength(15);
     for (const def of printBlockDefs) {
-      expect(def.feature, def.type).toBe('print.templates');
+      expect(def.feature, def.type).toBe(featureOf(def.type));
       expect(def.version, def.type).toBe(1);
     }
   });
@@ -70,7 +80,7 @@ describe('@erp/print/blocks', () => {
       expect(def.settings).toBe(half?.settings);
       expect(def.migrate).toBe(half?.migrate);
       expect(def.slots).toEqual(half?.slots);
-      expect(half?.feature).toBe('print.templates');
+      expect(half?.feature).toBe(featureOf(def.type));
     });
   });
 

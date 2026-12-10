@@ -69,7 +69,18 @@ export type PrintNeed =
       /** 1 or 2 reference field ids followed from the record, in order. */
       via?: string[];
     }
-  | ({ source: 'records'; kind: 'list'; max: number } & RecordsQuery)
+  | ({
+      source: 'records';
+      kind: 'list';
+      max: number;
+      /** The field ids the block prints from each row (for `strict` and hidden detection). */
+      fields?: string[];
+      /**
+       * Formulas of purpose `value` on the list's type that the loader evaluates on every row
+       * it loads; the block reads them with `ctx.formula(typeId, row.id, formula)`.
+       */
+      formulas?: string[];
+    } & RecordsQuery)
   | ({ source: 'records'; kind: 'totals' } & TotalsQuery)
   | { source: 'formula'; typeId: string; id: string; formula: string }
   | {
