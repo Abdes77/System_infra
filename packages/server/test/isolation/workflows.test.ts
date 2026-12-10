@@ -16,6 +16,14 @@
 // A's host, and the dual member, signed in on B's host, each try to decide (approve and reject)
 // and to read it: `NOT_FOUND`, nothing of A in the answers, nothing of A or B changed. Then the
 // dual member, on A's host, reads it and decides it: the refusals were the boundary's.
+//
+// Cases 7 and 8 (T08ES10): incoming calls, `POST /api/hooks/:hookId`. Each tenant publishes the
+// same webhook workflow (same id, same key) and gets an endpoint of its own made with `createHook`.
+// A's hook id on B's host (signed with A's secret) is `404` and starts no run in A or B, as is the
+// world's hook of A (T08ES03); A's hook on A's host signed with B's secret is `404`; the same call
+// with A's secret is `202` and starts one run in A only. A replayed call within 10 minutes starts
+// no second run, also with the header's parts re-formatted, and a call signed 301 seconds ago is
+// refused.
 import './faults.ts';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -28,6 +36,8 @@ import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { registerServerJobs } from '../../src/index.ts';
 import { signInAs, testApp } from '../../src/testing.ts';
+import { SIGNATURE_HEADER, signWebhookBody } from '../../src/workflows/hook-signature.ts';
+import { createHook } from '../../src/workflows/hooks.ts';
 import { callAs, sentIds } from './api.ts';
 import {
   asTableOwner,
@@ -56,6 +66,11 @@ const seedActor = { userId: null, staffId: null, requestId: 'k1-workflows-seed' 
 /** The record trigger workflow both tenants publish: the same id and key, by construction. */
 const WATCH_ID = newId();
 const WATCH_STEP = newId();
+/** The webhook workflow both tenants publish (cases 7 and 8): the same id and key. */
+const HOOK_WORKFLOW_ID = newId();
+const HOOK_STEP = newId();
+/** Each tenant's endpoint of the webhook workflow, made with `createHook`, and its secret. */
+const endpoints = new Map<string, { id: string; secret: string }>();
 
 /** Publishes the watching workflow in `t` (through the store, as a template upgrade would). */
 async function publishWatch(t: Tenant, w: World): Promise<void> {
@@ -84,11 +99,43 @@ async function publishWatch(t: Tenant, w: World): Promise<void> {
   await publish(t.db, seedActor, { baseVersion: view.baseVersion, expectedRev: view.rev });
 }
 
+/** Publishes the webhook workflow in `t` (run as the shared role) and makes its endpoint. */
+async function publishHook(t: Tenant, w: World): Promise<void> {
+  const draft = await getDraft(t.db);
+  const view = await applyDraftOps(t.db, seedActor, {
+    expectedRev: draft?.rev ?? 0,
+    ops: [
+      {
+        op: 'add',
+        object: {
+          id: HOOK_WORKFLOW_ID,
+          kind: 'workflow',
+          key: 'x_k1_hook',
+          body: {
+            name: { en: `${t.sentinel} incoming` },
+            enabled: true,
+            trigger: { kind: 'webhook', inputs: [{ name: 'note', type: 'text' }] },
+            runAs: { kind: 'role', roleId: w.shared.roleId },
+            start: HOOK_STEP,
+            steps: [{ id: HOOK_STEP, type: 'condition', when: { formula: '1 = 1' } }],
+          },
+        },
+      } as never,
+    ],
+  });
+  await publish(t.db, seedActor, { baseVersion: view.baseVersion, expectedRev: view.rev });
+  const hook = await createHook(t.db, seedActor, { id: newId(), workflowId: HOOK_WORKFLOW_ID });
+  endpoints.set(t.ids.tenantId, { id: hook.id, secret: hook.secret });
+}
+
 beforeAll(async () => {
   resetJobs();
   registerServerJobs();
   w = await createWorld(app);
-  for (const t of [w.a, w.b]) await publishWatch(t, w);
+  for (const t of [w.a, w.b]) {
+    await publishWatch(t, w);
+    await publishHook(t, w);
+  }
   // The world's own events (its records, its run) are handled before the cases.
   await runJobsUntilIdle({ tenantIds: [w.a.ids.tenantId, w.b.ids.tenantId], maxPasses: 500 });
 }, 240_000);
@@ -270,6 +317,108 @@ describe('K1 case 6: an approval of A is decided neither by a member of A who is
     });
     expect(decided.status, JSON.stringify(decided.data)).toBe(200);
     expect(decided.data).toEqual({ state: 'rejected' });
+    expect(changed(beforeB, await fingerprint(b))).toEqual([]);
+  }, 60_000);
+});
+
+/** The endpoint `createHook` made for `t`. */
+function endpointOf(t: Tenant): { id: string; secret: string } {
+  const found = endpoints.get(t.ids.tenantId);
+  if (!found) throw new Error(`no endpoint of ${t.sentinel}`);
+  return found;
+}
+
+/** `POST /api/hooks/<hookId>` on `host` with `body` and the signature header `signature`. */
+function postHook(
+  host: string,
+  hookId: string,
+  body: string,
+  signature: string,
+): Promise<Response> {
+  return app.fetch(
+    new Request(`https://${host}/api/hooks/${hookId}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', [SIGNATURE_HEADER]: signature },
+      body,
+    }),
+  );
+}
+
+/** The runs of `t` an incoming call started, as `id`. */
+async function webhookRuns(t: Tenant): Promise<string[]> {
+  const rows = await asTableOwner(
+    t.ids.tenantId,
+    `select id::text as id from tenant.workflow_runs
+      where tenant_id = $1::uuid and trigger_kind = 'webhook' order by started_at, id`,
+    [t.ids.tenantId],
+  );
+  return rows.map((r) => String(r.id));
+}
+
+describe('K1 case 7: an incoming call names no hook of another tenant', () => {
+  it('A’s hook id on B’s host is 404 and starts no run in A or B; B’s secret on A’s host is 404', async () => {
+    const { a, b } = w;
+    const hookA = endpointOf(a);
+    const hookB = endpointOf(b);
+    const beforeA = await fingerprint(a);
+    const beforeB = await fingerprint(b);
+    const body = JSON.stringify({ note: `${a.sentinel} call` });
+    const signedA = signWebhookBody(hookA.secret, body, new Date());
+    const refused: [string, Response][] = [
+      ["A's hook id on B's host", await postHook(b.ids.host, hookA.id, body, signedA)],
+      ["A's world hook on B's host", await postHook(b.ids.host, a.ids.hookId, body, signedA)],
+      [
+        "A's hook on A's host signed with B's secret",
+        await postHook(a.ids.host, hookA.id, body, signWebhookBody(hookB.secret, body, new Date())),
+      ],
+      [
+        "B's hook id on A's host signed with B's secret",
+        await postHook(a.ids.host, hookB.id, body, signWebhookBody(hookB.secret, body, new Date())),
+      ],
+    ];
+    for (const [who, res] of refused) {
+      expect(res.status, who).toBe(404);
+      const text = await res.text();
+      expect(leaksOf(text, a, [hookA.id, a.ids.hookId]), who).toEqual([]);
+      expect(leaksOf(text, b, [hookB.id]), who).toEqual([]);
+    }
+    expect(await webhookRuns(a)).toEqual([]);
+    expect(await webhookRuns(b)).toEqual([]);
+    expect(changed(beforeA, await fingerprint(a))).toEqual([]);
+    expect(changed(beforeB, await fingerprint(b))).toEqual([]);
+
+    // The same call on A's host is accepted and starts one run in A, none in B.
+    const accepted = await postHook(a.ids.host, hookA.id, body, signedA);
+    expect(accepted.status, await accepted.clone().text()).toBe(202);
+    const { runId } = (await accepted.json()) as { runId: string };
+    expect(await webhookRuns(a)).toEqual([runId]);
+    expect(await webhookRuns(b)).toEqual([]);
+    expect(changed(beforeB, await fingerprint(b))).toEqual([]);
+  }, 60_000);
+});
+
+describe('K1 case 8: a signed call is accepted once and only while fresh', () => {
+  it('a replay within 10 minutes starts no second run, also re-formatted; 301 seconds old is refused', async () => {
+    const { a, b } = w;
+    const hook = endpointOf(a);
+    const body = JSON.stringify({ note: `${a.sentinel} once` });
+    const signature = signWebhookBody(hook.secret, body, new Date());
+    const first = await postHook(a.ids.host, hook.id, body, signature);
+    expect(first.status, await first.clone().text()).toBe(202);
+    const runs = await webhookRuns(a);
+    const beforeA = await fingerprint(a);
+    const beforeB = await fingerprint(b);
+    const [t, v1] = signature.split(',') as [string, string];
+    for (const replay of [signature, `${v1},${t}`, ` ${t} , ${v1} `, `${t},${v1},x=1`]) {
+      const res = await postHook(a.ids.host, hook.id, body, replay);
+      expect(res.status, replay).toBe(404);
+    }
+    // Signed 301 seconds ago, never sent before: refused.
+    const old = JSON.stringify({ note: `${a.sentinel} late` });
+    const late = signWebhookBody(hook.secret, old, new Date(Date.now() - 301_000));
+    expect((await postHook(a.ids.host, hook.id, old, late)).status).toBe(404);
+    expect(await webhookRuns(a)).toEqual(runs);
+    expect(changed(beforeA, await fingerprint(a))).toEqual([]);
     expect(changed(beforeB, await fingerprint(b))).toEqual([]);
   }, 60_000);
 });

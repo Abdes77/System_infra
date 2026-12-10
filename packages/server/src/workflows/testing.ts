@@ -4,6 +4,7 @@
 import { stepJobHooks } from '../jobs/workflows-step.ts';
 import { triggerJobHooks } from '../jobs/workflows-trigger.ts';
 import type { RuntimeReader } from '../middleware/tenant-state.ts';
+import { hookReceiveHooks } from './hooks.ts';
 import { type StepRunner, testRunners } from './steps/index.ts';
 
 /** Runs `run` for every step of type `type` until `clearTestStepRunners()`. */
@@ -24,4 +25,9 @@ export function setStepRuntime(reader: RuntimeReader | null): void {
 /** The reader of the tenant's state the trigger job uses; null: the shared one again. */
 export function setTriggerRuntime(reader: RuntimeReader | null): void {
   triggerJobHooks.runtime = reader;
+}
+
+/** The reader of the tenant's state incoming calls use; null: the shared one again. */
+export function setHookRuntime(reader: RuntimeReader | null): void {
+  hookReceiveHooks.runtime = reader;
 }
