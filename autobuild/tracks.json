@@ -2227,6 +2227,24 @@
       "order_before_9dec": 4
     },
     {
+      "id": "TRST1",
+      "part": 38,
+      "name": "Restore one tenant to a past moment",
+      "groups": "part 38 (owner, 10 December 2026)",
+      "needs": [
+        "T00",
+        "T02A",
+        "T03",
+        "T12A"
+      ],
+      "steps_estimate": 13,
+      "state": "running",
+      "priority": 2,
+      "branch": "claude/final-build-trst1",
+      "session": null,
+      "pr": null
+    },
+    {
       "id": "TINB",
       "part": 36,
       "name": "Unified inbox core (conversations, routes, email and test channel)",
@@ -2619,7 +2637,8 @@
         "TEVL2",
         "TSET",
         "TOBX",
-        "TWEM"
+        "TWEM",
+        "TRST1"
       ],
       "steps_estimate": 0,
       "state": "waiting",

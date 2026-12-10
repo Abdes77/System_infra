@@ -157,3 +157,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-10T06:23Z started T07C, T10A, T12C, T08E (priority 2, after T03); T07D waits for T02B
 - 2026-12-10T13:30Z TINB started (session_016VpDmk2Grp1JcSFiJThQwz); owner widened the customer-support port to separate modules
 - 2026-12-10T13:46Z part 37 modules added (TKNW..TWEM, 116 steps); TCH cut down; notes to T12I, T11F
+- 2026-12-10T15:57Z TRST1 designed (809df490, 13 steps, part 38); notes to T11F, T12I, TS6E; manifest rule in CHAIN.md
