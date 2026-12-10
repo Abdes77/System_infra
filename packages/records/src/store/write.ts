@@ -52,6 +52,7 @@ import { callerVersion, changedSince } from './history.ts';
 import { blockedBy } from './links.ts';
 import { mergePlan, needsHistory, sameValue } from './merge.ts';
 import { assignNumbers, dropNumbered, withoutNumberedRequired } from './numbering.ts';
+import { checkOrgUnitValues, fillDefaultOrgUnit } from './org-units.ts';
 
 const VERSION_MAX = 2_147_483_647;
 const IDENT = /^[a-z][a-z0-9_]{0,62}$/;
@@ -228,9 +229,20 @@ export async function create(
       const result = validateValues(withoutNumberedRequired(type), sent, 'create');
       issues.push(...result.issues);
       if (issues.length > 0) throw new ValidationError(issues);
+      // Each org unit given must be a live unit of this tenant (design part 12, 2.6).
+      await checkOrgUnitValues(tx, type, result.values);
       values = result.values;
     },
     apply: async (tx) => {
+      // The creator's primary unit fills an empty `orgUnitDefault: 'creator'` field; the condition
+      // below is tested on the row with it.
+      values = await fillDefaultOrgUnit(
+        tx,
+        type,
+        values,
+        ctx.actorOrgUnitId,
+        ctx.actor.userId ?? null,
+      );
       // The next number of every numbered field, from its counter row in this transaction.
       values = await assignNumbers(tx, type, values);
       const { cols, json, jsonColumn } = splitValues(type, values);
@@ -382,13 +394,15 @@ export async function update(
     action: 'record.update',
     object: { kind: 'record', id },
     authorize: (tx) => step.authorize(tx),
-    validate: async () => {
+    validate: async (tx) => {
       const issues = expectedVersionIssues(input.expectedVersion);
       const sent = dropNumbered(type, dropLocked(input.values ?? {}, step.locked()));
       const result = validateValues(type, sent, 'update');
       if (issues.length + result.issues.length > 0) {
         throw new ValidationError([...issues, ...result.issues]);
       }
+      // An org unit that changes must be a live unit of this tenant; one that stays is kept.
+      await checkOrgUnitValues(tx, type, result.values, (step.state.raw as RawRow).vals ?? {});
       values = result.values;
     },
     apply: async (tx) => {

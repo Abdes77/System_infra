@@ -22,6 +22,7 @@ export const FIELD_TYPE_KEYS = [
   'url',
   'multiReference',
   'attachment',
+  'orgUnit',
 ] as const;
 export type FieldTypeKey = (typeof FIELD_TYPE_KEYS)[number];
 
@@ -99,6 +100,7 @@ export const FIELD_TYPES: Readonly<Record<FieldTypeKey, FieldTypeInfo>> = {
   url: info('text', 'text', TEXT_OPS, 'sg'),
   multiReference: info('jsonb', 'multiChoice', ['hasAny', 'hasAll'], ''),
   attachment: info('jsonb', 'multiChoice', ['hasAny', 'hasAll'], ''),
+  orgUnit: info('uuid', 'id', ID_OPS, 'g'),
 };
 
 /** The system values of every record: a field name, its column and the type it behaves as (§2.5). */
@@ -172,6 +174,8 @@ export interface FieldDef {
   onDelete?: 'clear' | 'block' | 'cascade';
   /** `text` only: the store numbers new records, `<prefix><number padded to digits>`. */
   autoNumber?: { prefix?: string; digits?: number };
+  /** `orgUnit` only: `create` fills an empty value with the creator's primary unit (§6.8). */
+  orgUnitDefault?: 'creator';
 }
 export interface RecordTypeDef {
   id: string;
@@ -449,6 +453,11 @@ export interface RecordStoreDeps {
   actor: Actor;
   /** The clock behind the variable `now`; default `() => new Date()`. */
   now?: () => Date;
+  /**
+   * The creator's primary org unit, for `orgUnitDefault: 'creator'` (§6.8): an id, `null` when
+   * the user has none, absent when the caller did not load it (the store then reads it).
+   */
+  actorOrgUnitId?: string | null;
 }
 
 export class NotFoundError extends Error {

@@ -30,6 +30,8 @@ export interface StoreContext {
   policy: AccessPolicy;
   actor: Actor;
   now: () => Date;
+  /** The creator's primary org unit (`RecordStoreDeps.actorOrgUnitId`); absent: not loaded. */
+  actorOrgUnitId?: string | null;
 }
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

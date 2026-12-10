@@ -33,9 +33,9 @@ interface Entry {
 }
 
 describe('which fields the index keeps', () => {
-  it('keeps number, date, date-time, choice, reference and user, each in its column', () => {
+  it('keeps number, date, date-time, choice, reference, user and org unit, each in its column', () => {
     expect([...INDEX_FIELD_TYPES].sort()).toEqual(
-      ['choice', 'date', 'dateTime', 'number', 'reference', 'user'].sort(),
+      ['choice', 'date', 'dateTime', 'number', 'orgUnit', 'reference', 'user'].sort(),
     );
     expect(indexColumnOf({ type: 'number' })).toBe('v_num');
     expect(indexColumnOf({ type: 'date' })).toBe('v_date');
@@ -43,6 +43,7 @@ describe('which fields the index keeps', () => {
     expect(indexColumnOf({ type: 'choice' })).toBe('v_text');
     expect(indexColumnOf({ type: 'reference' })).toBe('v_id');
     expect(indexColumnOf({ type: 'user' })).toBe('v_id');
+    expect(indexColumnOf({ type: 'orgUnit' })).toBe('v_id');
     for (const type of ['text', 'longText', 'money', 'boolean', 'multiChoice', 'email'] as const) {
       expect(indexColumnOf({ type })).toBeNull();
     }

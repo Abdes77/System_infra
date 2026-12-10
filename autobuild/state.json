@@ -4,7 +4,16 @@
   "started_at": "2026-12-10T07:05:33Z",
   "runner": "016VpDmm2BBNPfXKZfKytJ4V",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T12CS03",
+    "phase": "review",
+    "attempt": 2,
+    "base": "0c68578c57034a4535ae7fb5872fd98b18dff50c",
+    "issued": false,
+    "issued_at": "2026-12-10T09:38:32Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T12CS01": {
       "status": "done",
@@ -24,7 +33,10 @@
     },
     "T12CS03": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2,
+      "flaky_checks": [
+        "pnpm verify"
+      ]
     },
     "T12CS04": {
       "status": "todo",
@@ -93,5 +105,13 @@
     "T12CS15"
   ],
   "watchdog": "trig_01UALuQoUXpwHk5WETTd84Zx",
-  "runner_started_at": "2026-12-10T07:05:39Z"
+  "runner_started_at": "2026-12-10T07:05:39Z",
+  "last_failure": {
+    "id": "T12CS03",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The agent changed files it must not touch: packages/blocks/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/config/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/db/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/permissions/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/records/test/contract/expr-browser.test.ts (protected for this step: make the code satisfy these files instead of changing them); packages/records/test/contract/expr-cases.json (protected for this step: make the code satisfy these files instead of changing them); packages/records/test/contract/expr-sql.test.ts (protected for this step: make the code satisfy these files instead of changing them); packages/records/test/contract/storage-layout.test.ts (protected for this step: make the code satisfy these files instead of changing them); packages/records/test/contract/store-cases.json (protected for this step: make the code satisfy these files instead of changing them); packages/records/test/contract/store-read.test.ts (protected for this step: make the code satisfy these files instead of changing them); packages/records/test/contract/store-totals.test.ts (protected for this step: make the code satisfy these files instead of changing them); packages/records/test/contract/store-write.test.ts (protected for this step: make the code satisfy these files instead of changing them); packages/records/test/contract/support.ts (protected for this step: make the code satisfy these files instead of changing them); packages/server/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/server-admin/test/contract (protected for this step: make the code satisfy these files instead of changing them); docs/contracts/configuration.md (protected for this step: make the code satisfy these files instead of changing them); docs/contracts/permissions.md (protected for this step: make the code satisfy these files instead of changing them); docs/contracts/tenancy.md (protected for this step: make the code satisfy these files instead of changing them); .github (protected for this step: make the code satisfy these files instead of changing them); packages/db/online (protected for this step: make the code satisfy these files instead of changing them); packages/db/migrations (protected for this step: make the code satisfy these files instead of changing them); CLAUDE.md (protected for this step: make the code satisfy these files instead of changing them); docs/REQUIREMENTS.md (protected for this step: make the code satisfy these files instead of changing them); docs/OPEN_QUESTIONS.md (protected for this step: make the code satisfy these files instead of changing them); docs/README.md (protected for this step: make the code satisfy these files instead of changing them); docs/plan (protected for this step: make the code satisfy these files instead of changing them); docs/design (protected for this step: make the code satisfy these files instead of changing them); autobuild/archive (protected for this step: make the code satisfy these files instead of changing them); autobuild/specs (protected for this step: make the code satisfy these files instead of changing them); autobuild/UI_DEFERRED.md (protected for this step: make the code satisfy these files instead of changing them); tools/contract-baseline.json (protected for this step: make the code satisfy these files instead of changing them); packages/permissions/test/vars.test.ts (protected for this step: make the code satisfy these files instead of changing them); packages/config/src (protected for this step: make the code satisfy these files instead of changing them); templates (protected for this step: make the code satisfy these files instead of changing them); e2e (protected for this step: make the code satisfy these files instead of changing them). They were restored. Do the work without editing them.",
+    "log": null,
+    "at": "2026-12-10T09:38:32Z"
+  }
 }
