@@ -53,6 +53,8 @@ export interface NeonSourceOptions {
   readyTimeoutMs?: number;
   /** Pause between two readiness polls (default 1 s). */
   pollMs?: number;
+  /** How long one call to Neon may take, answer included (default 30 s). */
+  callTimeoutMs?: number;
   /** Injected for tests. */
   now?: () => Date;
   sleep?: (ms: number) => Promise<void>;
@@ -148,6 +150,7 @@ export function neonSource(options: NeonSourceOptions): RestoreSource {
   const fetchFn = options.fetch ?? globalThis.fetch;
   const readyTimeoutMs = options.readyTimeoutMs ?? 120_000;
   const pollMs = options.pollMs ?? 1_000;
+  const callTimeoutMs = options.callTimeoutMs ?? 30_000;
   const now = options.now ?? (() => new Date());
   const sleep =
     options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
@@ -181,6 +184,8 @@ export function neonSource(options: NeonSourceOptions): RestoreSource {
       Accept: 'application/json',
     };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
+    // Every call is bounded, answer included: a hung connection ends as `source_failed`.
+    const signal = AbortSignal.timeout(callTimeoutMs);
     let response: Response;
     try {
       response = await fetchFn(url.toString(), {
@@ -188,6 +193,7 @@ export function neonSource(options: NeonSourceOptions): RestoreSource {
         headers,
         body: body === undefined ? undefined : JSON.stringify(body),
         redirect: 'error',
+        signal,
       });
     } catch {
       throw failed(what);
@@ -473,6 +479,9 @@ export function neonSource(options: NeonSourceOptions): RestoreSource {
     },
 
     async sweep(olderThan) {
+      // An invalid moment compares false with every date: refused, or every branch would go.
+      if (!(olderThan instanceof Date) || Number.isNaN(olderThan.getTime()))
+        throw unavailable('no sweep moment');
       let removed = 0;
       for (const projectId of allProjects()) {
         for (const branch of await restoreBranches(projectId, NEON_BRANCH_PREFIX)) {

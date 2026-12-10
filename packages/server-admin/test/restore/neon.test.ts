@@ -426,6 +426,40 @@ describe('neonSource', () => {
     ]);
   });
 
+  it('sweep refuses an invalid moment before any call, so it never deletes every branch', async () => {
+    const neon = fakeNeon(() => undefined);
+    const source = neonSource({
+      apiKey: KEY,
+      projectIdFor: projects({ platform: PROJECT }),
+      fetch: neon.fetch,
+    });
+    expect((await codeAndMessage(source.sweep(new Date(Number.NaN)))).code).toBe(
+      'source_unavailable',
+    );
+    expect(neon.calls).toHaveLength(0);
+  });
+
+  it('bounds each call: a hung answer ends as source_failed with no key or URL', async () => {
+    let signal: AbortSignal | undefined;
+    const hung = (async (_input: string | URL | Request, init?: RequestInit) => {
+      signal = init?.signal ?? undefined;
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+      });
+    }) as typeof fetch;
+    const source = neonSource({
+      apiKey: KEY,
+      projectIdFor: projects({ platform: PROJECT }),
+      fetch: hung,
+      callTimeoutMs: 20,
+    });
+    const { code, message } = await codeAndMessage(source.window());
+    expect(signal).toBeInstanceOf(AbortSignal);
+    expect(code).toBe('source_failed');
+    expect(message).not.toContain(KEY);
+    expect(message).not.toMatch(/https?:|console\.neon\.tech/);
+  });
+
   it('refuses a database without a project id with source_unavailable, before any call', async () => {
     const neon = fakeNeon(() => undefined);
     const source = neonSource({
