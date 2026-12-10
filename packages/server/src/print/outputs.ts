@@ -436,6 +436,14 @@ export async function outputForDownload(ctx: TenantContext, outputId: string): P
 /** The file kind of an attachment in `tenant.file_objects`. */
 export const ATTACHMENT_KIND = 'attachment';
 
+/**
+ * An output that expires within this many seconds is not attached (`print_not_ready`): the daily
+ * `print.outputs.cleanup` removes an expired output's bytes before it writes its row, so an
+ * attach that starts at the moment of expiry could otherwise give a record a file whose bytes the
+ * cleanup is removing.
+ */
+export const ATTACH_EXPIRY_MARGIN_SECONDS = 300;
+
 /** Which output and file an attach is about, and whose they are. */
 export interface AttachRef {
   outputId: string;
@@ -453,7 +461,8 @@ export interface AttachTarget {
 
 /**
  * Step 1, one `commitChange`: the file of the person's output becomes kind `attachment` with
- * `created_at` now, only while the output is `done`, unexpired, unattached and holds that file,
+ * `created_at` now, only while the output is `done`, unattached, holds that file and expires more
+ * than `ATTACH_EXPIRY_MARGIN_SECONDS` from now,
  * and the file is the person's clean `print_output` held by no record. Anything else is
  * `ValidationError` `{ path: 'outputId', code: 'print_not_ready' }` and nothing is written.
  */
@@ -473,9 +482,17 @@ export async function attachStart(db: TenantDb, actor: Actor, ref: AttachRef): P
             and f.status = 'clean'
             and o.tenant_id = $1::uuid and o.id = $2::uuid and o.user_id = $4::uuid
             and o.file_id = f.id and o.state = 'done' and o.attached_at is null
-            and o.expires_at > now()
+            and o.expires_at > now() + make_interval(secs => $7::int)
           returning f.id`,
-        [tx.tenantId, ref.outputId, ref.fileId, ref.userId, ATTACHMENT_KIND, PRINT_OUTPUT_KIND],
+        [
+          tx.tenantId,
+          ref.outputId,
+          ref.fileId,
+          ref.userId,
+          ATTACHMENT_KIND,
+          PRINT_OUTPUT_KIND,
+          ATTACH_EXPIRY_MARGIN_SECONDS,
+        ],
       );
       if (rows.length !== 1) throw downloadRefusal('print_not_ready');
     },

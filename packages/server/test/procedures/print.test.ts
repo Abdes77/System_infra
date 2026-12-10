@@ -42,7 +42,7 @@ import { registerServerJobs } from '../../src/index.ts';
 import { FILES_SWEEP_JOB } from '../../src/jobs/file-jobs.ts';
 import { PRINT_OUTPUTS_CLEANUP_JOB } from '../../src/jobs/print-outputs-cleanup.ts';
 import { PRINT_RENDER_JOB } from '../../src/jobs/print-render.ts';
-import { attachStart, readOutput } from '../../src/print/outputs.ts';
+import { ATTACH_EXPIRY_MARGIN_SECONDS, attachStart, readOutput } from '../../src/print/outputs.ts';
 import { testApp } from '../../src/testing.ts';
 import { png } from '../branding/images.ts';
 import {
@@ -1128,6 +1128,21 @@ describe('print.outputAttach', () => {
       { path: 'outputId', code: 'print_not_ready' },
     ]);
     await expectOutputFile(expired.fileId);
+
+    // About to expire (within the margin): the cleanup could be removing its bytes, so no attach.
+    const expiring = await made(admin, rec.id);
+    await inTenant(
+      ws.tenantId,
+      `update tenant.print_outputs
+          set expires_at = now() + make_interval(secs => $3::int)
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      [ws.tenantId, expiring.outputId, ATTACH_EXPIRY_MARGIN_SECONDS - 60],
+    );
+    expect(issuesOf(await attach(admin, expiring.outputId, rec.id))).toEqual([
+      { path: 'outputId', code: 'print_not_ready' },
+    ]);
+    await expectOutputFile(expiring.fileId);
+    expect((await current(rec.id)).values[IMAGE_FIELD] ?? null).toBeNull();
 
     const queued = await render(admin, rec.id);
     expect(issuesOf(await attach(admin, queued, rec.id))).toEqual([
