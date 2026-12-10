@@ -28,6 +28,7 @@ import {
   type ValuesPatch,
 } from '../contract.ts';
 import { validateValues } from '../model/values.ts';
+import { isLongText } from '../sql/field-sql.ts';
 import {
   dropLocked,
   holdsOn,
@@ -81,17 +82,24 @@ function columnOf(field: FieldDef): string | null {
 
 /**
  * A values patch as writes on the row: `cols` (column, SQL cast, parameter) for typed columns,
- * `json` for what lives in `data` or `extra` (a `null` clears a key).
+ * `json` for what lives in `data` or `extra` (a `null` clears a key). In the split layout
+ * (`split`) the long-text values of a `json` type go to `long` instead, and a `null` of one is
+ * listed in `cleared` (design part-02 2.20).
  */
-function splitValues(type: RecordTypeDef, values: ValuesPatch) {
+function splitValues(type: RecordTypeDef, values: ValuesPatch, split: boolean) {
   const cols: { column: string; cast: string; value: unknown }[] = [];
   const json: Record<string, unknown> = {};
+  const long: Record<string, unknown> = {};
+  const cleared: string[] = [];
   const fields = new Map(type.fields.map((f) => [f.id, f]));
   for (const [id, value] of Object.entries(values)) {
     const field = fields.get(id);
     if (!field) throw new Error(`type ${type.key} has no field ${id}`);
     const column = type.storage === 'table' ? columnOf(field) : null;
-    if (column === null) {
+    if (split && isLongText(type, field)) {
+      if (value === null) cleared.push(id);
+      else long[id] = value;
+    } else if (column === null) {
       json[id] = value;
     } else if (field.type === 'money') {
       const money = value as { amount: number; currency: string } | null;
@@ -111,7 +119,7 @@ function splitValues(type: RecordTypeDef, values: ValuesPatch) {
       });
     }
   }
-  return { cols, json, jsonColumn: type.storage === 'json' ? 'data' : 'extra' };
+  return { cols, json, long, cleared, jsonColumn: type.storage === 'json' ? 'data' : 'extra' };
 }
 
 const asJson = (changes: Changes): Json => changes as unknown as Json;
@@ -233,7 +241,11 @@ export async function create(
     apply: async (tx) => {
       // The next number of every numbered field, from its counter row in this transaction.
       values = await assignNumbers(tx, type, values);
-      const { cols, json, jsonColumn } = splitValues(type, values);
+      const { cols, json, long, jsonColumn } = splitValues(
+        type,
+        values,
+        tx.storage.records === 'split',
+      );
       const names = [
         'tenant_id',
         'id',
@@ -263,6 +275,11 @@ export async function create(
         params.push(c.value);
         names.push(c.column);
         marks.push(`$${params.length}::${c.cast}`);
+      }
+      if (tx.storage.records === 'split' && type.storage === 'json') {
+        params.push(JSON.stringify(long));
+        names.push('data_long');
+        marks.push(`$${params.length}::jsonb`);
       }
       let raw: (RawRow & Record<string, unknown>) | undefined;
       try {
@@ -403,16 +420,37 @@ export async function update(
       // The stored row was found through the read rule, so the caller may read it (§4.4).
       if ('stale' in plan) throw new ConflictError(step.row(before));
       if ('clash' in plan) throw new ConflictError(step.row(before), undefined, plan.clash);
-      const { cols, json, jsonColumn } = splitValues(type, plan.apply);
+      const { cols, json, long, cleared, jsonColumn } = splitValues(
+        type,
+        plan.apply,
+        tx.storage.records === 'split',
+      );
       const params: unknown[] = [ctx.actor.userId];
       const sets = ['updated_at = now()', 'updated_by = $1::uuid', 'version = r.version + 1'];
       for (const c of cols) {
         params.push(c.value);
         sets.push(`${c.column} = $${params.length}::${c.cast}`);
       }
+      // A long-text value that is set or cleared leaves `data` too, where a value saved before the
+      // split may still sit: the read takes `data_long` first, then `data` (2.20).
+      const moved = [...Object.keys(long), ...cleared];
+      let from = `r.${jsonColumn}`;
+      if (moved.length > 0) {
+        params.push(JSON.stringify(moved));
+        from = `(r.data - array(select jsonb_array_elements_text($${params.length}::jsonb)))`;
+        const keep =
+          cleared.length > 0
+            ? `(r.data_long - array(select jsonb_array_elements_text($${params.length + 1}::jsonb)))`
+            : 'r.data_long';
+        if (cleared.length > 0) params.push(JSON.stringify(cleared));
+        params.push(JSON.stringify(long));
+        sets.push(`data_long = ${keep} || $${params.length}::jsonb`);
+      }
       if (Object.keys(json).length > 0) {
         params.push(JSON.stringify(json));
-        sets.push(`${jsonColumn} = jsonb_strip_nulls(r.${jsonColumn} || $${params.length}::jsonb)`);
+        sets.push(`${jsonColumn} = jsonb_strip_nulls(${from} || $${params.length}::jsonb)`);
+      } else if (moved.length > 0) {
+        sets.push(`data = ${from}`);
       }
       const raw = await step.write(tx, cur, sets, params);
       // A user cannot move a record out of what they may update: the new row (the merged row

@@ -16,7 +16,11 @@ import {
   measureK1,
 } from '../k1.mjs';
 import {
+  FAULT_TABLES,
   FAULT_VARIABLE,
+  layoutTable,
+  policyFaultProblems,
+  policyFaultSql,
   productSwitches,
   UNCOVERED_JOB,
   uncoveredJobProof,
@@ -264,5 +268,40 @@ describe('K1', () => {
 
   it('finds no product switch in this repository', () => {
     expect(productSwitches()).toEqual([]);
+  });
+});
+
+describe('the policy fault of the K1 self-test', () => {
+  const split = {};
+  const legacy = { RECORDS_TEST_LAYOUT: 'legacy' };
+
+  it('hits the record table the suite uses in each layout, and the other one too', () => {
+    expect(layoutTable(split)).toBe('records_v2');
+    expect(layoutTable(legacy)).toBe('records');
+    expect(FAULT_TABLES).toEqual(['records_v2', 'records']);
+    for (const env of [split, legacy]) {
+      const sql = policyFaultSql(env);
+      for (const table of FAULT_TABLES) {
+        expect(sql).toContain(`drop policy tenant_isolation on tenant.${table};`);
+        expect(sql).toContain(`alter table tenant.${table} disable row level security;`);
+        expect(sql).toContain(`alter table tenant.${table} no force row level security;`);
+      }
+    }
+    expect(policyFaultSql(split)).toContain(`set value = 'split' where key = 'records'`);
+    expect(policyFaultSql(legacy)).toContain(`set value = 'legacy' where key = 'records'`);
+  });
+
+  it("asks for a red case of the layout's table, not only of the other one", () => {
+    const run = (failedTitles: string[]) => ({ red: failedTitles.length > 0, failedTitles });
+    const v2 = 'tenant table records_v2: with no tenant set, no row is reached';
+    const old = 'tenant table records: with no tenant set, no row is reached';
+    expect(policyFaultProblems(run([v2, old]), split)).toEqual([]);
+    expect(policyFaultProblems(run([old]), split)).toEqual([
+      "the policy fault was not caught on tenant.records_v2, the table the suite's tenants use",
+    ]);
+    expect(policyFaultProblems(run([old]), legacy)).toEqual([]);
+    expect(policyFaultProblems(run([v2]), legacy)).toHaveLength(1);
+    // A green run is reported by the harness as green; nothing more here.
+    expect(policyFaultProblems(run([]), split)).toEqual([]);
   });
 });

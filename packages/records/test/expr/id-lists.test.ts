@@ -1,8 +1,10 @@
 // `hasAny` and `hasAll` on a `multiReference` and an `attachment` field (records.md §4.3, §4.4):
 // the check takes a left field of class `multiChoice`, and `evaluate` (browser) and `compileExpr`
 // (SQL, on both storage settings) give the same answer (design part 03, 4.1).
+
 import { getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
 import { createTestTenant, purgeTenant } from '@erp/db/testing';
+import { testRecordTable } from '@erp/records/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   ExprError,
@@ -218,7 +220,7 @@ describe.each(SCHEMA.types.map((t) => [t.storage, t] as const))('on %s storage',
         firstParam: 2,
       },
     );
-    const table = type.storage === 'table' ? `tenant.${type.table}` : 'tenant.records';
+    const table = type.storage === 'table' ? `tenant.${type.table}` : testRecordTable();
     const rows = await db.read((tx) =>
       tx.query(`select (${text}) is true as hit from ${table} r where r.id = $1::uuid`, [
         ids[name],

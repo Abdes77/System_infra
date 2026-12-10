@@ -5,11 +5,12 @@
 // size its link signed.
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { testRecordTable } from '@erp/records/testing';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { MAX_ATTACHMENT_BYTES, type ObjectStore, objectStore } from '../../src/adapters/index.ts';
 import { testApp } from '../../src/testing.ts';
 import { sha256Hex, useLocalStore } from '../files/support.ts';
-import { crmWorkspace, DEAL, NAME, type Workspace } from '../procedures/support.ts';
+import { crmWorkspace, DEAL, NAME, STAGE, type Workspace } from '../procedures/support.ts';
 
 const LIMIT = 2 * 1024 * 1024;
 let ws: Workspace;
@@ -24,7 +25,7 @@ const records = () =>
     await c.query('begin');
     await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
     const rows = await c.query(
-      `select (select count(*) from tenant.records where type_id = $1::uuid)::int as n`,
+      `select (select count(*) from ${testRecordTable()} where type_id = $1::uuid)::int as n`,
       [DEAL],
     );
     await c.query('rollback');
@@ -48,6 +49,20 @@ function jsonOfSize(size: number, wrap: (text: string) => unknown): string {
 const create = (text: string) => ({ json: { typeId: DEAL, values: { [NAME]: text } } });
 
 describe('F-09: request bodies are limited to 2 MB', () => {
+  it('the record count reads the table the store writes (else an unchanged count proves nothing)', async () => {
+    const before = await records();
+    const res = await app.fetch(
+      post(
+        '/api/rpc/records/create',
+        JSON.stringify({
+          json: { typeId: DEAL, values: { [NAME]: 'F-09 deal', [STAGE]: 'lead' } },
+        }),
+      ),
+    );
+    expect(res.status).toBe(200);
+    expect(await records()).toBe((before ?? 0) + 1);
+  });
+
   it('F-09: 2 MB plus one byte to records/create and to sign-in answers 413 and no handler runs', async () => {
     const before = await records();
     const big = jsonOfSize(LIMIT + 1, create);

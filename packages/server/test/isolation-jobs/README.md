@@ -29,6 +29,9 @@ as a case of the job.
        ],
        // Optional: what the job produced outside the tenant tables, read after the run.
        produced: async () => [],
+       // Optional: puts tenant A (its own rows only) into the state in which a run has an
+       // effect, before the events are written.
+       prepare: async () => {},
      },
    };
    ```

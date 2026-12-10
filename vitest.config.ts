@@ -20,7 +20,10 @@ const testFile = '**/*.test.{ts,tsx}';
 // `pnpm test:contract` (ERP_CONTRACT=1) runs everything.
 const pending: string[] = JSON.parse(readFileSync('tools/contract-pending.json', 'utf8'));
 const skipPending = process.env.ERP_CONTRACT === '1' ? [] : pending.flatMap((p) => [p, `${p}/**`]);
-const exclude = [...configDefaults.exclude, ...skipPending];
+// Slow tests (`*.slow.test.ts`, minutes each) stay out of `pnpm test` and `pnpm verify`;
+// ERP_SLOW_TESTS=1 collects them.
+const skipSlow = process.env.ERP_SLOW_TESTS === '1' ? [] : ['**/*.slow.test.{ts,tsx}'];
+const exclude = [...configDefaults.exclude, ...skipPending, ...skipSlow];
 
 // Connection URLs and the rest of the local test environment.
 // `pnpm test:split` (ERP_TEST_ENV=split) uses three databases: .env.test.split.
