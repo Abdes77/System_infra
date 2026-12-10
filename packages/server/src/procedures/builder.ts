@@ -2,9 +2,11 @@
 // request path has already checked the feature `builder` (else NOT_FOUND) and the grant of each
 // procedure's `meta` (else FORBIDDEN), read from the user's published grants (`ctx.grants`).
 // `draftApply` then checks every operation against the grant of the kind of object it touches
-// (design part 4, 4.5) and, after that, against the tenant's features (`featureIssue`); the
+// (design part 4, 4.5, and part 8, 2.29) and, after that, against the tenant's features
+// (`featureIssue`); the
 // handlers otherwise only call the store of `@erp/config/server` and map what it refuses to the
-// codes of `@erp/api-contract`. `themeUpload` checks a file of the theme by its bytes and stores
+// codes of `@erp/api-contract`. `publish` and `rollback` give the store the check of the workflows
+// they make live (`publishCheck`, design part 8, 2.25, 2.26). `themeUpload` checks a file of the theme by its bytes and stores
 // it through the file adapter.
 import { isDeepStrictEqual } from 'node:util';
 import {
@@ -26,14 +28,21 @@ import {
   listVersions,
   loadConfigInput,
   type PreviewOptions,
+  type PublishCheck,
   publish,
   rollback,
 } from '@erp/config/server';
 import { type TenantDb, ValidationError, type ValidationIssue } from '@erp/db';
-import type { GrantKey, Grants } from '@erp/permissions';
+import { type GrantKey, type Grants, grantsOf } from '@erp/permissions';
+import { workflowFeatureUnits } from '@erp/workflow';
 import { imageDimensionsFromData } from 'image-dimensions';
 import { MAX_FILE_BYTES, storeFile } from '../adapters/files.ts';
 import { tenantContext } from '../middleware/context.ts';
+import {
+  publishedHolder,
+  workflowPublishIssues,
+  workflowsActiveOf,
+} from '../workflows/publish-check.ts';
 import { impl } from './base.ts';
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
@@ -53,6 +62,9 @@ export function grantOfKind(kind: string): GrantKey | null {
       return 'config.edit.data';
     case 'role':
       return 'config.edit.roles';
+    // Part 8 (configuration.md §7.3); its features are judged by `featureIssue`.
+    case 'workflow':
+      return 'config.edit.workflows';
     default:
       return null;
   }
@@ -122,12 +134,14 @@ export function forbiddenOp(
 export const ROLE_APPS_FEATURE = 'builder.role_apps';
 /** The feature a tenant needs to touch a `theme` object (and to upload its files). */
 export const THEME_FEATURE = 'builder.theme';
+/** The feature a tenant needs to touch a `workflow` object at all (design part 8, 2.29). */
+export const WORKFLOWS_FEATURE = 'workflows.core';
 
 type Before = { kind: string; body: unknown };
 
 /**
  * The index of the first operation the tenant's features do not allow, or null (design part 4,
- * 4.5). Two rules, each operation judged by both in turn:
+ * 4.5, and part 8, 2.29). Three rules, each operation judged by all of them in turn:
  *
  * Without `builder.theme` an operation may not touch a `theme` object. The kind is read as
  * `forbiddenOp` reads it, never from what the request states about an existing id: an `add`
@@ -143,6 +157,16 @@ type Before = { kind: string; body: unknown };
  * with nothing. `remove` passes, and so does `restore`: it only deletes the tenant's own entry, so
  * what comes back is the body of the layers below as they wrote it. An `update` of an id nobody
  * knows is left to the store, which refuses it.
+ *
+ * An operation that touches a `workflow` object needs `workflows.core`. The kind is read as for
+ * themes: an `add` touches a workflow when it adds one, or when its id is a workflow in the draft,
+ * live below or added as one by an earlier `add` of the call; any other operation when its id is
+ * one of those. An `add` or `update` that touches a workflow also needs every key of
+ * `workflowFeatureUnits` of the body it writes (the trigger's key and each step type's), and a
+ * `restore` every key of the body it shows again: the one live in the layers below, when that is a
+ * workflow. A `remove` needs `workflows.core` only. Every key is read from the body the operation
+ * writes or shows, never from what an earlier operation of the call wrote, so a key cannot be
+ * avoided by splitting a change over two operations.
  */
 export function featureIssue(
   target: DraftOpsTarget,
@@ -151,20 +175,24 @@ export function featureIssue(
 ): number | null {
   const roleApps = features.includes(ROLE_APPS_FEATURE);
   const themes = features.includes(THEME_FEATURE);
-  if (roleApps && themes) return null;
+  const on = (key: string): boolean => features.includes(key);
   // The objects before the call: a later layer wins, a tombstone removes; the draft's entry
   // covers what is below it. `belowKinds` and `entryKinds` keep the kind of each side apart.
   const before = new Map<string, Before>();
   const belowKinds = new Map<string, string>();
+  /** The body live below each id: what a `restore` shows again. */
+  const belowBodies = new Map<string, unknown>();
   for (const layer of target.layers) {
     for (const o of objectsOf(layer.doc)) {
       if (typeof o.id !== 'string') continue;
       if (o.removed === true) {
         before.delete(o.id);
         belowKinds.delete(o.id);
+        belowBodies.delete(o.id);
       } else if (typeof o.kind === 'string') {
         before.set(o.id, { kind: o.kind, body: o.body });
         belowKinds.set(o.id, o.kind);
+        belowBodies.set(o.id, o.body);
       }
     }
   }
@@ -182,10 +210,29 @@ export function featureIssue(
     if (op.op === 'add' && isTheme(op.object.kind)) return true;
     return isTheme(entryKinds.get(id)) || isTheme(belowKinds.get(id)) || isTheme(added.get(id));
   };
+  const isWorkflow = (kind: string | undefined): boolean => kind === 'workflow';
+  const touchesWorkflow = (op: DraftOp): boolean => {
+    const id = op.op === 'add' ? op.object.id : op.id;
+    if (op.op === 'add' && isWorkflow(op.object.kind)) return true;
+    return (
+      isWorkflow(entryKinds.get(id)) || isWorkflow(belowKinds.get(id)) || isWorkflow(added.get(id))
+    );
+  };
+  /** Whether the features hold every key the workflow operation needs. */
+  const workflowAllowed = (op: DraftOp): boolean => {
+    if (!on(WORKFLOWS_FEATURE)) return false;
+    if (op.op === 'add') return workflowFeatureUnits(op.object.body).every(on);
+    if (op.op === 'update') return workflowFeatureUnits(op.body).every(on);
+    if (op.op === 'restore' && isWorkflow(belowKinds.get(op.id))) {
+      return workflowFeatureUnits(belowBodies.get(op.id)).every(on);
+    }
+    return true;
+  };
   const changes = (kind: string, from: unknown, to: unknown): boolean =>
     !isDeepStrictEqual(roleAppUnits(kind, from), roleAppUnits(kind, to));
   for (const [index, op] of ops.entries()) {
     if (!themes && touchesTheme(op)) return index;
+    if (touchesWorkflow(op) && !workflowAllowed(op)) return index;
     if (op.op === 'add') {
       if (!roleApps && changes(op.object.kind, undefined, op.object.body)) return index;
       added.set(op.object.id, op.object.kind);
@@ -254,6 +301,35 @@ export function themeFileOf(input: { purpose: string; contentType: string; data:
     fail({ path: 'data', code: 'icon_size', message: `${side} by ${side} pixels` });
   }
   return { kind: 'app_icon', contentType: 'image/png', bytes };
+}
+
+/** The rights of nobody: what a write with neither a user nor staff behind it is judged with. */
+const NOBODY = { policy: { types: {} }, grants: grantsOf([]) };
+
+/**
+ * The check `publish` and `rollback` give the store (design part 8, 2.25, 2.26, 4.3): it runs
+ * under the store's lock with the published stack and the stack the write makes live, so what it
+ * judges is what is written. Staff (`actor.staffId` set, as on the staff API's `tenantConfig.*`)
+ * meet only the limit `workflows.active`. Anyone else is judged as the user of the actor (never
+ * `ctx.user`, which the staff API fills with a staff id, and never `ctx.policy`, which a preview
+ * replaces), with their roles read in the write's transaction and their rights in the published
+ * configuration. Any issue refuses the write with VALIDATION; nothing is written.
+ */
+export function publishCheck(
+  actor: { userId: string | null; staffId: string | null },
+  limits: Readonly<Record<string, number>>,
+): PublishCheck {
+  const activeLimit = workflowsActiveOf(limits);
+  return async ({ before, after, roleIdsOf }) => {
+    const staff = actor.staffId !== null && actor.staffId !== undefined;
+    const userId = actor.userId;
+    const holder =
+      staff || userId === null || userId === undefined
+        ? NOBODY
+        : publishedHolder(before, await roleIdsOf(userId), userId);
+    const issues = workflowPublishIssues({ holder, staff, activeLimit, before, after });
+    if (issues.length > 0) throw new ValidationError(issues);
+  };
 }
 
 /** Runs a store call and raises the contract error for what the store refused. */
@@ -335,7 +411,8 @@ export const builder = {
   // Every operation needs the grant of the kind it touches, judged on the draft the store
   // applies them to: the store runs the check under its lock, after `expectedRev` matched
   // (else CONFLICT `draft_rev`), so no draft written in between is judged instead. One
-  // operation without its grant refuses the whole call with FORBIDDEN. Then the features: one
+  // operation without its grant refuses the whole call with FORBIDDEN. Then the features (the
+  // theme, block roles and, for a workflow, `workflows.core` and the keys of its body): one
   // operation the tenant's features do not allow refuses the whole call with VALIDATION
   // `feature_off` at its index.
   draftApply: impl.builder.draftApply.handler(({ input, context, errors }) =>
@@ -372,11 +449,16 @@ export const builder = {
   publish: impl.builder.publish.handler(({ input, context, errors }) =>
     mapped(errors, () => {
       const t = tenantContext(context);
-      return publish(t.db, t.actor, {
-        baseVersion: input.baseVersion,
-        expectedRev: input.expectedRev,
-        ...(input.note !== undefined ? { note: input.note } : {}),
-      });
+      return publish(
+        t.db,
+        t.actor,
+        {
+          baseVersion: input.baseVersion,
+          expectedRev: input.expectedRev,
+          ...(input.note !== undefined ? { note: input.note } : {}),
+        },
+        publishCheck(t.actor, t.limits),
+      );
     }),
   ),
 
@@ -387,10 +469,15 @@ export const builder = {
   rollback: impl.builder.rollback.handler(({ input, context, errors }) =>
     mapped(errors, () => {
       const t = tenantContext(context);
-      return rollback(t.db, t.actor, {
-        toVersion: input.toVersion,
-        ...(input.note !== undefined ? { note: input.note } : {}),
-      });
+      return rollback(
+        t.db,
+        t.actor,
+        {
+          toVersion: input.toVersion,
+          ...(input.note !== undefined ? { note: input.note } : {}),
+        },
+        publishCheck(t.actor, t.limits),
+      );
     }),
   ),
 

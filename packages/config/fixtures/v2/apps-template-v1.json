@@ -1,5 +1,5 @@
 {
-  "about": "Template with every kind of format 2: a record type, fields, navigation limited to a role, pages whose block nodes carry roles at the root's children and in a slot, a list whose row click opens a page as a modal, roles with a home page and an order, and a theme.",
+  "about": "Template with every kind of format 2: a record type, fields, navigation limited to a role, pages whose block nodes carry roles at the root's children and in a slot, a list whose row click opens a page as a modal, roles with a home page and an order, and a theme, and a workflow that tells the agents about a new ticket.",
   "templateId": "0190f100-0000-7000-8000-00000000a004",
   "version": 1,
   "doc": {
@@ -415,6 +415,43 @@
             "s512": "0190f100-0000-7000-8000-000000003803",
             "maskable512": "0190f100-0000-7000-8000-000000003804"
           }
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000003901",
+        "kind": "workflow",
+        "key": "new_ticket_alert",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Tell agents about new tickets"
+          },
+          "description": {
+            "en": "Every agent hears of a ticket as soon as it is created."
+          },
+          "enabled": true,
+          "trigger": {
+            "kind": "record",
+            "typeId": "0190f100-0000-7000-8000-000000003101",
+            "on": ["created"]
+          },
+          "runAs": {
+            "kind": "trigger"
+          },
+          "start": "0190f100-0000-7000-8000-000000003911",
+          "steps": [
+            {
+              "id": "0190f100-0000-7000-8000-000000003911",
+              "type": "notify",
+              "to": {
+                "roles": ["0190f100-0000-7000-8000-000000003502"]
+              },
+              "title": {
+                "en": "{actor} created {record}"
+              },
+              "record": "trigger"
+            }
+          ]
         }
       }
     ]

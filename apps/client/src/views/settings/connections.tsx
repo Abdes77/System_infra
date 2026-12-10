@@ -1,10 +1,10 @@
 // `/settings/connections`: the connections of the workspace to outside systems (docs/design/
 // part-08.md 4.2). A tenant administrator lists them, adds one with a form drawn from the
 // connector type, sets or clears its secrets (write-only: the page only shows "Set" or "Not set"),
-// tests it and reads its recent calls. Only for a user who holds `customize` in a workspace that
-// has the feature `connectors.core`; everyone else gets the not-found page. Data comes only from
-// `api.connections.*`. A secret value lives only in the state of an open form and is gone when the
-// form closes.
+// tests it and reads its recent calls. Only for a user who holds `config.edit.workflows` (which
+// `customize` implies) in a workspace that has the feature `connectors.core`; everyone else gets
+// the not-found page. Data comes only from `api.connections.*`. A secret value lives only in the
+// state of an open form and is gone when the form closes.
 import { newId } from '@erp/db/id';
 import { useTranslation } from '@erp/i18n';
 import {
@@ -874,7 +874,8 @@ export function ConnectionsPage() {
   const { t, i18n } = useTranslation('connectors');
   const me = useQuery(meQuery());
   const allowed =
-    me.data?.features.includes('connectors.core') === true && me.data.grants.customize === true;
+    me.data?.features.includes('connectors.core') === true &&
+    me.data.grants['config.edit.workflows'] === true;
   const client = useQueryClient();
   const listing = useQuery({
     queryKey: KEY,

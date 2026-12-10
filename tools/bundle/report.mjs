@@ -2,7 +2,9 @@
 // entry and everything it imports statically (JavaScript and CSS): the client shell's first
 // load. Lazy chunks (blocks, the builder, every dynamic import) are listed apart and are not
 // counted. Writes apps/client/dist/bundle-report.json and prints a table. Pass `--no-build` to
-// read the build that is already in apps/client/dist.
+// read the build that is already in apps/client/dist. The report says `parserInShell` and the
+// command exits 1 when a file of the shell holds the formula parser: it is loaded only where a
+// formula is checked, never on the first load (docs/design/part-07.md 2.12, part 8 2.24).
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
@@ -14,6 +16,16 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const appDir = join(root, 'apps', 'client');
 const distDir = join(appDir, 'dist');
 
+/** Class names of Chevrotain's recognition errors, the formula parser's library; they survive
+ * minification. */
+export const PARSER_MARKERS = ['MismatchedTokenException', 'NoViableAltException'];
+
+/** Whether the bytes of a built file hold the formula parser. */
+export const holdsParser = (bytes) => {
+  const text = Buffer.from(bytes).toString('utf8');
+  return PARSER_MARKERS.some((m) => text.includes(m));
+};
+
 export const kb = (bytes) => Math.round((bytes / 1000) * 100) / 100;
 
 /**
@@ -24,9 +36,11 @@ export function buildReport(manifest, read) {
   const entries = Object.entries(manifest).filter(([, c]) => c.isEntry && !c.isDynamicEntry);
   if (entries.length === 0) throw new Error('the manifest has no entry');
   const sizes = new Map();
+  const parsers = new Set();
   const sizeOf = (file) => {
     if (!sizes.has(file)) {
       const bytes = read(file);
+      if (file.endsWith('.js') && holdsParser(bytes)) parsers.add(file);
       sizes.set(file, {
         file,
         bytes: bytes.length,
@@ -58,11 +72,17 @@ export function buildReport(manifest, read) {
   const total = (files) => files.reduce((n, f) => n + f.gzipBytes, 0);
   const shellFiles = [...shell].map(sizeOf).sort((a, b) => b.gzipBytes - a.gzipBytes);
   const lazyFiles = [...lazy].map(sizeOf).sort((a, b) => b.gzipBytes - a.gzipBytes);
+  const parserFiles = shellFiles
+    .map((f) => f.file)
+    .filter((f) => parsers.has(f))
+    .sort();
   return {
     shellKb: kb(total(shellFiles)),
     shellBytesGzip: total(shellFiles),
     targetKb: SHELL_MAX_KB,
     pass: kb(total(shellFiles)) <= SHELL_MAX_KB,
+    parserInShell: parserFiles.length > 0,
+    parserFiles,
     shell: shellFiles,
     lazy: lazyFiles,
     lazyKb: kb(total(lazyFiles)),
@@ -75,6 +95,9 @@ export function table(report) {
   return [
     `Client shell (entry and static imports), gzip: ${report.shellKb} kB (target <= ${report.targetKb} kB)`,
     rows(report.shell),
+    report.parserInShell
+      ? `The formula parser is in the shell: ${report.parserFiles.join(', ')}`
+      : 'The formula parser is not in the shell.',
     `Lazy chunks (not in the shell), gzip: ${report.lazyKb} kB in ${report.lazy.length} files`,
     rows(report.lazy),
   ].join('\n');
@@ -103,5 +126,9 @@ export async function run({ build: doBuild = true } = {}) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  await run({ build: !process.argv.includes('--no-build') });
+  const report = await run({ build: !process.argv.includes('--no-build') });
+  if (report.parserInShell) {
+    console.error('bundle:report: the formula parser must never reach the client shell');
+    process.exitCode = 1;
+  }
 }

@@ -3,13 +3,13 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "1012 cases, 0 failed; tenant tables covered 32 of 32; tenant procedures covered 79 of 79; tenant jobs covered 8 of 8"
+    "detail": "1018 cases, 0 failed; tenant tables covered 32 of 32; tenant procedures covered 80 of 80; tenant jobs covered 8 of 8"
   },
   "K2": {
     "value": 100,
     "target": "100% of >= 500 cases",
     "pass": true,
-    "detail": "6627 of 6627 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890)"
+    "detail": "7615 of 7615 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988)"
   },
   "K3": {
     "value": 30.9,
@@ -24,25 +24,25 @@
     "detail": "0 failed of 5101 requests (60/s over 85 s; A 562, B 4539; latency p50 30 ms, p95 786 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 29 open request(s) in 270 ms; jobs: 1531 events counted, 0 lost, 0 run twice"
   },
   "K5": {
-    "value": 3.25,
+    "value": 3.8,
     "target": "signup <= 60 s, provisioning <= 5 s",
     "pass": true,
-    "detail": "signup 3.25 s end to end, provisioning 0.56 s (mock payment, e2e/signup.spec.ts)"
+    "detail": "signup 3.8 s end to end, provisioning 0.69 s (mock payment, e2e/signup.spec.ts)"
   },
   "K6": {
     "value": {
-      "navP95Ms": 69.7,
-      "shellKb": 271.56
+      "navP95Ms": 39.8,
+      "shellKb": 271.45
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 69.7 ms (visited 29.7 ms over 60, hovered 69.7 ms over 20, 7 pages); shell 271.56 kB gzip (production build)"
+    "detail": "navigation p95 39.8 ms (visited 39.8 ms over 60, hovered 35.5 ms over 20, 7 pages); shell 271.45 kB gzip (production build)"
   },
   "K7": {
     "value": 100,
     "target": "100% of fixtures",
     "pass": true,
-    "detail": "65 of 65 fixture cases open, 0 fail"
+    "detail": "68 of 68 fixture cases open, 0 fail"
   },
   "K8": {
     "value": null,

@@ -19,6 +19,7 @@ import type {
   DiscardDraftInput,
   DraftOpsCheck,
   DraftView,
+  PublishCheck,
   PublishedConfig,
   PublishInput,
   RollbackInput,
@@ -155,14 +156,24 @@ export function discardDraft(
   return dispatch(db, 1, (store) => store.discardDraft(db, actor, input));
 }
 
-/** configuration.md §7.14. */
-export function publish(db: TenantDb, actor: Actor, input: PublishInput): Promise<VersionInfo> {
-  return dispatch(db, 1, (store) => store.publish(db, actor, input));
+/** configuration.md §7.14; `check` runs last, under the lock (§7.3). */
+export function publish(
+  db: TenantDb,
+  actor: Actor,
+  input: PublishInput,
+  check?: PublishCheck,
+): Promise<VersionInfo> {
+  return dispatch(db, 1, (store) => store.publish(db, actor, input, check));
 }
 
-/** configuration.md §7.15. */
-export function rollback(db: TenantDb, actor: Actor, input: RollbackInput): Promise<VersionInfo> {
-  return dispatch(db, 1, (store) => store.rollback(db, actor, input));
+/** configuration.md §7.15; `check` runs last, under the lock (§7.3). */
+export function rollback(
+  db: TenantDb,
+  actor: Actor,
+  input: RollbackInput,
+  check?: PublishCheck,
+): Promise<VersionInfo> {
+  return dispatch(db, 1, (store) => store.rollback(db, actor, input, check));
 }
 
 /**

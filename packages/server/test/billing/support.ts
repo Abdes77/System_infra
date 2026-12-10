@@ -52,6 +52,7 @@ export async function ensureStandardPlan(): Promise<void> {
         k !== 'device.copy' &&
         k !== 'staff' &&
         !k.startsWith('connectors.') &&
+        !k.startsWith('workflows.') &&
         k !== 'org.units' &&
         k !== 'notifications.inbox' &&
         k !== 'notifications.email' &&
