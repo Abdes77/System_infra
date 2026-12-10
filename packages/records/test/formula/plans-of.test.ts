@@ -232,6 +232,35 @@ describe('formulaHash', () => {
     expect(formulaHash(two, id(42))).not.toBe(formulaHash(one, id(42)));
   });
 
+  it('follows computed fields of other types read through a path or a rollup', () => {
+    const across = (companyFormula: string, lineFormula: string): FormulaPlans => {
+      const schema = schemaWith([
+        f(40, 'score', 'number', { computed: { formula: 'customer.rank', stored: true } }),
+        f(41, 'big', 'money', { computed: { formula: 'SUM(invoice_line.twice)', stored: true } }),
+      ]);
+      const extra = new Map<string, FieldDef>([
+        [COMPANY, f(60, 'rank', 'number', { computed: { formula: companyFormula } })],
+        [LINE, f(61, 'twice', 'money', { computed: { formula: lineFormula } })],
+      ]);
+      return plansOf({
+        types: schema.types.map((t) => {
+          const more = extra.get(t.id);
+          return more === undefined ? t : { ...t, fields: [...t.fields, more] };
+        }),
+      });
+    };
+    const one = across('LEN(name)', 'amount + amount');
+    const rank = across('LEN(name) + 1', 'amount + amount');
+    const twice = across('LEN(name)', 'amount + amount + amount');
+    expect(invoiceOf(one).computed.get(id(40))?.mode).toBe('job');
+    expect(invoiceOf(one).computed.get(id(41))?.mode).toBe('job');
+    // `rank` is read through the path `customer.rank`, `twice` as the measure of the rollup.
+    expect(formulaHash(rank, id(40))).not.toBe(formulaHash(one, id(40)));
+    expect(formulaHash(rank, id(41))).toBe(formulaHash(one, id(41)));
+    expect(formulaHash(twice, id(41))).not.toBe(formulaHash(one, id(41)));
+    expect(formulaHash(twice, id(40))).toBe(formulaHash(one, id(40)));
+  });
+
   it('changes with the mode', () => {
     const read = plansOf(
       schemaWith([f(40, 'x', 'text', { computed: { formula: 'customer.name' } })]),
