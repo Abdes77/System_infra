@@ -4,7 +4,8 @@ Part 8 of `docs/plan/BUILD_ORDER.md`, work group F5 of `docs/plan/ROADMAP.md`: w
 Triggers start runs; each step runs as a job; waits, schedules and escalations are durable
 delayed jobs; approvals have an inbox; incoming calls are signed; limits per plan; run history
 for administrators. The design is `docs/design/part-08.md` (sections 2.30 to 2.44, 3.2, 4.5, 5,
-9). Step ids `T08ES01` to `T08ES17`. Requirement ids `Q8.50` to `Q8.69`. Migrations: tenant
+9). Step ids `T08ES01` to `T08ES22` (22 steps; `T08ES18` to `T08ES22` were added by the plan and
+its review, 10 December 2026). Requirement ids `Q8.50` to `Q8.70`. Migrations: tenant
 `0820` to `0824` (repairs `0825` to `0899`); no platform migration, no online step. Branch
 `claude/final-build-t08e`.
 
@@ -73,8 +74,7 @@ licence "owner's own code", the changes made. `pnpm check:licences` today requir
 the cells are filled; if it refuses that licence cell, the step adds "owner's own code" to its
 accepted values with a line in `docs/DECISIONS.md` and weakens nothing else. The file imports
 only `node:crypto` and holds no third-party code. Porting removes no requirement, test, check,
-KPI or independent review of this spec; the step count stays 20 (the port is a small part of
-T08ES10).
+KPI or independent review of this spec; the port is a small part of T08ES10.
 
 ## Requirements
 
@@ -173,6 +173,14 @@ T08ES10).
   outside": the signing recipe), `docs/RUNBOOK.md` (stuck runs, cancelling all runs of a
   workflow, raising a tenant's limits), `docs/THREAT_MODEL.md` (forged incoming calls, runaway
   automations), `docs/HUMAN_TODO.md`, the release note lines of design section 7.
+- **Q8.70 Open points of T08C** (added by the plan, 10 December 2026; see the last section). A
+  `runAs: trigger` workflow is refused at publish with `run_as_exceeds` when its record steps
+  create or update what the publisher may not, or write a field hidden from or read-only for them
+  (conservative as `coverIssues`: a condition-limited right does not cover); a trigger type,
+  trigger field or value key hidden from the publisher is refused with `missing_ref`;
+  `builder.rollback` applies both; `upgrades.rollback` and template upgrades keep their exemption
+  (design 2.25), pinned by tests and listed as an accepted risk. Each with a test and the
+  independent review.
 
 ## KPIs of this track
 
@@ -199,8 +207,14 @@ read-only workspace runs pause. Push notifications leave through the gate; nobod
 
 ## Frozen clauses changed
 
-None. `commandIdOf` is a new export of `@erp/records` (`contract.ts` may gain members). If a step
-finds a frozen test failing, it stops and reports.
+One, by T08ES18 (owner's standing consent, `docs/DECISIONS.md`): `docs/contracts/configuration.md`
+§7.14 gains appended sentences (no clause number moves) naming `run_as_exceeds` for a `runAs:
+trigger` workflow that writes beyond the acting user and `missing_ref` for hidden names in a
+trigger or a step's `values` (Q8.70). T08ES18 runs `pnpm contract:record`, writes the `- CONTRACT`
+record line with clause `configuration.md §7.14` and review `autobuild/reports/T08ES18.review.md`,
+and is independently reviewed; `node tools/checks/frozen.mjs --reviewed` passes at acceptance. No
+frozen **test** file changes: a step that finds a frozen test failing stops and reports.
+`commandIdOf` is a new export of `@erp/records` (`src/index.ts`; not a frozen file).
 
 ## Out of scope
 
@@ -250,27 +264,34 @@ not see the work. No step builds on Fable. Each step leaves `pnpm verify` green.
 
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
-| T08ES01 | Tables | build | Migrations `0820` to `0824`; Drizzle descriptions; row factories; `client-role.extras.json` lines; `packages/db/test/workflow-tables.test.ts`. Proven by `pnpm db:migrate` twice, `pnpm check:migrations`, `pnpm kpi:k1 --gate`, `pnpm kpi:k4 --gate` | opus, medium | fable, high | Q8.50 |
-| T08ES02 | Principal, start and usage | build | `workflows/principal.ts`, `runs.ts` (`startRun`, definitions by hash), `usage.ts`, `limits` defaults; `test/workflows/principal.test.ts`, `runs.test.ts`, `limits.test.ts`. Proven by those tests | opus, high | fable, high | Q8.51, Q8.52, Q8.63 |
-| T08ES03 | The step job | build | `jobs/workflows-step.ts`, `workflows/steps/index.ts` (`defineStepRunner`, `StepContext`), `plans.ts`, `render.ts`; outcomes, retries, failures, pause, step limit, `definition_stale`, `feature_off`; `cancelRun`, `retryRun`; K1 case for the job. Proven by `pnpm test packages/server/test/workflows/steps.test.ts`, `pnpm kpi:k1 --gate` | opus, high | fable, high | Q8.53 |
-| T08ES04 | Record steps, exactly once | build | Runners `condition`, `createRecord`, `updateRecord`; `test/workflows/exactly-once.test.ts` (KW3). Proven by that test | opus, high | fable, high | Q8.54 |
-| T08ES05 | Record triggers and chain depth | build | `jobs/workflows-trigger.ts`, `workflows/triggers.ts`, `commandIdOf` in `packages/records/src/store/history.ts`; `test/workflows/triggers.test.ts` (KW5 statement count), `chain.test.ts`; K1 cases 4 and the job case. Proven by those tests, `pnpm kpi:k1 --gate` | opus, high | fable, high | Q8.55 |
-| T08ES06 | Wait, notify, email | build | Runners `wait`, `notify`, `email`; the three notification kinds; catalog keys; tests. Proven by `pnpm test packages/server/test/workflows/steps.test.ts` | opus, high | opus, high | Q8.56 |
-| T08ES07 | Approvals | build | Runner `approval`, `workflows/approvals.ts`, `jobs/workflows-escalate.ts`; `approvals.*` procedures in `packages/api-contract/src/contract/approvals.ts` and `packages/server/src/procedures/approvals.ts`, isolation inputs; `me.get` member; `test/workflows/approvals.test.ts`, `test/procedures/approvals.test.ts`; K1 case 6 and the job case. Proven by those tests, `pnpm kpi:k1 --gate` | opus, high | fable, high | Q8.57 |
-| T08ES08 | Connector steps and push through the gate | build | Runner `callConnector`; `adapters/push.ts` on `egress()`; `egress-allow.json` without it; tests. Proven by `pnpm test packages/server/test/workflows packages/server/test/notifications`, `pnpm check` | opus, high | fable, high | Q8.58 |
-| T08ES09 | Schedules | build | `jobs/workflows-arm.ts`, `jobs/workflows-fire.ts`, `workflows/schedules.ts`; `test/workflows/schedules.test.ts` (fake clock); K1 job cases. Proven by that test, `pnpm kpi:k1 --gate` | opus, high | opus, high | Q8.59 |
-| T08ES10 | Incoming calls | build | `routes/hooks.ts` and its line, `workflows/hooks.ts`, `workflows/hook-signature.ts` ported with its `THIRD_PARTY.md` row, `workflowHooks.*` procedures and isolation inputs; `test/workflows/hooks.test.ts`; K1 cases 7 and 8. Proven by those tests, `pnpm kpi:k1 --gate` | opus, high | fable, high | Q8.60 |
-| T08ES11 | Run procedures and button starts | build | `workflows.list`, `runs`, `runGet`, `cancel`, `retry`, `start` in the existing `workflows` contract and handler files; isolation inputs; `test/procedures/workflows.test.ts`; K1 case 5; procedure cases 6 to 10. Proven by those tests, `pnpm kpi:k1 --gate` | opus, high | fable, high | Q8.61, Q8.62 |
-| T08ES12 | The runtime action | build | Case `runWorkflow` in `packages/runtime/src/actions.ts`, `ActionEnv.runWorkflow` in the client app, the toast; tests. Proven by `pnpm test packages/runtime apps/client` | sonnet, high | opus, medium | Q8.62 |
-| T08ES13 | Retention | build | `jobs/workflows-cleanup.ts`; `test/workflows/retention.test.ts`; K1 job case. Proven by that test | sonnet, high | opus, medium | Q8.64 |
-| T08ES14 | Leak and latency | test | `test/workflows/leak.test.ts` (KW2), `test/workflows/latency.test.ts` (KW4). Proven by those tests | opus, medium | opus, high | Q8.66, Q8.68 |
-| T08ES15 | Harden | harden | Every case of design section 5 for this track present and passing; `effect` on the new procedures; `docs/THREAT_MODEL.md` lines; repairs of what earlier reviews left open. The review reads the engine end to end: principal, record effects, approvals, the route, every job against the other tenant. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, KW2, KW3 | opus, high | fable, high | Q8.51 to Q8.62, Q8.66 |
-| T08ES16 | Acceptance: run and record | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6 --strict` and `--only kpi:k3`, with this track's suites (KW2 to KW5, the permission cases) added to `tools/accept/suites.json`; K5, K7 read once | sonnet, medium | none | all |
-| T08ES17 | Documents | docs | The added lines of Q8.69 | sonnet, medium | sonnet, medium | Q8.69 |
+| T08ES01 | Tables | build | Migrations `0820` to `0824`; Drizzle descriptions; row factories; `client-role.extras.json` lines; `packages/db/test/workflow-tables.test.ts`. Proven by `pnpm db:migrate` twice, `pnpm check:migrations`, `pnpm kpi:k1 --gate`, `pnpm kpi:k4 --gate` | opus, medium | opus, high (Fable owed) | Q8.50 |
+| T08ES02 | Principal, start and usage | build | `workflows/principal.ts` (`principalFor`, `principalOf`), `runs.ts` (`startRun`, definitions by hash), `usage.ts`, `limits.ts`; the staff limit-key pattern accepts camelCase keys; `principal.test.ts`, `runs.test.ts`, `limits.test.ts`, `overrides.test.ts` cases | opus, high | opus, high (Fable owed) | Q8.51, Q8.52, Q8.63 |
+| T08ES03 | The step job | build | `jobs/workflows-step.ts`, `workflows/advance.ts` (`advanceRun`, the one writer of progress), `steps/index.ts` (`defineStepRunner`, `StepContext`, `inCommit`), `plans.ts`, `render.ts`, `codes.ts`; engine jobs use feature `core` and check `workflows.*` keys inside; `cancelRun`, `retryRun`; namespace `workflows` in `NAMESPACES`; the K1 world seeded with workflow rows; K1 case for the job. Proven by `steps.test.ts`, `pnpm kpi:k1 --gate` | opus, high | opus, high (Fable owed) | Q8.53 |
+| T08ES04 | Record steps, exactly once | build | Runners `condition`, `createRecord`, `updateRecord`; `record-steps.test.ts`; `exactly-once.test.ts` (KW3, both principal kinds, full body under `ERP_KW=1`, smoke in verify) | opus, high | opus, high (Fable owed) | Q8.54 |
+| T08ES05 | Record triggers and chain depth | build | `jobs/workflows-trigger.ts`, `workflows/triggers.ts`, `commandIdOf`; `triggers.test.ts` (KW5, socket count), `chain.test.ts`; K1 case 4 and the job case | opus, high | opus, high (Fable owed) | Q8.55 |
+| T08ES06 | Wait, notify, email | build | Runners `wait`, `notify`, `email`; the three notification kinds; `wait-notify-email.test.ts` | opus, high | opus, high (Fable owed) | Q8.56 |
+| T08ES07 | Approvals, the engine | build | Runner `approval`, `workflows/approvals.ts` (`decideApproval` through `advanceRun`), `jobs/workflows-escalate.ts`; `test/workflows/approvals.test.ts`; the job case | opus, high | opus, high (Fable owed) | Q8.57 |
+| T08ES19 | Approvals, the API | build | `approvals.*` in `contract/approvals.ts` and `procedures/approvals.ts`; `me.get` `approvals`; isolation inputs; `test/procedures/approvals.test.ts`; K1 case 6 | opus, high | opus, high (Fable owed) | Q8.57, Q8.61 |
+| T08ES08 | Connector steps and push through the gate | build | Runner `callConnector`; push already on the gate (confirmed); the decoded basic-auth echo cleaned in `callConnector`; `connector-step.test.ts` | opus, high | opus, high (Fable owed) | Q8.58 |
+| T08ES09 | Schedules | build | `jobs/workflows-arm.ts`, `jobs/workflows-fire.ts`, `workflows/schedules.ts` (every enabled schedule workflow armed, keys checked at fire time); `schedules.test.ts` (fake clock); K1 job cases | opus, high | opus, high (Fable owed) | Q8.59 |
+| T08ES10 | Incoming calls: signature and route | build | `workflows/hook-signature.ts` ported with its `THIRD_PARTY.md` rows, `workflows/hooks.ts`, `routes/hooks.ts`; receipts keyed on the matched digest; `test/workflows/hooks.test.ts`; K1 cases 7 and 8 | opus, high | opus, high (Fable owed) | Q8.60 |
+| T08ES20 | Incoming calls: procedures | build | `workflowHooks.*` (URL by `tenantDomain()`), isolation inputs, `test/procedures/workflow-hooks.test.ts` | opus, high | opus, high (Fable owed) | Q8.60, Q8.61 |
+| T08ES11 | Run procedures and button starts | build | `workflows.list`, `runs`, `runGet` (step output reduced to identifiers), `cancel`, `retry`, `start`; isolation inputs; `test/procedures/workflows.test.ts`; K1 case 5; procedure cases 6 to 10 | opus, high | opus, high (Fable owed) | Q8.61, Q8.62 |
+| T08ES21 | Integrate | integrate | Everything so far run together, the combined diff read for seams, `integrate.test.ts`, the later briefs checked against the code | opus, high | opus, high (Fable owed) | Q8.53, Q8.66 |
+| T08ES12 | The runtime action | build | Case `runWorkflow` in `packages/runtime/src/actions.ts`, `ActionEnv.runWorkflow` in `packages/runtime/src/render/OpenPageProvider.tsx`, the toast; tests with the real catalog | sonnet, medium | opus, medium | Q8.62 |
+| T08ES13 | Retention | build | `jobs/workflows-cleanup.ts` with the definition race closed; `retention.test.ts`; K1 job case | opus, high | opus, high (Fable owed) | Q8.64 |
+| T08ES18 | Open points of T08C | build | Publish check for `runAs: trigger` and hidden names; `configuration.md` §7.14 sentences with the record line; staff paths pinned by tests | opus, high | opus, high (Fable owed) | Q8.70 |
+| T08ES14 | Leak, latency and the whole flow | test | `leak.test.ts` (KW2), `latency.test.ts` (KW4, full body under `ERP_KW=1`), `flow.test.ts` (the end-to-end proof through the API); suite readings | opus, high | opus, high (Fable owed) | Q8.66, Q8.67, Q8.68 |
+| T08ES15 | Harden | harden | Every case of design section 5; `effect` on the new procedures; `docs/THREAT_MODEL.md` rows; accepted findings in `docs/security/findings.json`; `pnpm verify` at most 850 s; suite readings | opus, xhigh | opus, high (Fable owed) | Q8.51 to Q8.62, Q8.66, Q8.70 |
+| T08ES16 | Acceptance | accept | The suite `workflow-engine` added (seconds taken from `kpi:k1`); the gate runs `accept:run --only verify,test:e2e,test:a11y,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6,workflow-permissions,workflow-engine --strict`, K5 and K7 once, K3 against the start | sonnet, medium | none | all |
+| T08ES22 | Acceptance readings | accept | The readings table from the recorded results | sonnet, low | none | Q8.66 |
+| T08ES17 | Documents | accept | The added lines of Q8.69; the security line regenerated | sonnet, medium | opus, medium | Q8.65, Q8.69 |
 
-Order: S01, S02, S03 in that order. S04, S05, S06, S08 after S03 (S05 after S04: its chain test
-needs a writing step). S07 after S06 (notifications). S09 and S10 after S03. S11 after S04 and
-S07. S12 after S11. S13 after S03. S14 after S08 and S10. S15 after S12 and S14. Then S16, S17.
+Order (plan order, by dependencies): S01, S02, S03, S04, S05, S06, S07, S19, S08, S09, S10, S20,
+S11, S21, S12, S13, S18, S14, S15, S16, S22, S17. Fable reviews run on Opus at high while the
+owner's Fable pass waits; each is a line of `autobuild/FABLE_OWED.md`. Heavy test bodies (KW3,
+KW4) run only with `ERP_KW=1` (in their steps' checks and the suite `workflow-engine`), with a
+smoke case in `pnpm verify`.
 
 ## Added by the chain session (9 December 2026, owner's conversation)
 
