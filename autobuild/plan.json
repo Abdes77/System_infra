@@ -1250,7 +1250,7 @@
           "timeout_s": 600
         },
         "node -e \"const d=require('./autobuild/kpi.json').K1.detail;const t=/tenant tables covered (\\d+) of (\\d+)/.exec(d),p=/tenant procedures covered (\\d+) of (\\d+)/.exec(d),j=/tenant jobs covered (\\d+) of (\\d+)/.exec(d);console.log(d);if(!t||!p||!j||t[1]!==t[2]||p[1]!==p[2]||j[1]!==j[2]||+t[2]<49||+p[2]<98||+j[2]<21)process.exit(1)\"",
-        "grep -q '^Plan changes needed:' autobuild/reports/T07DS12a.md",
+        "grep -qE '^(#+ *)?Plan changes needed:?' autobuild/reports/T07DS12a.md",
         "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07D\" | head -1); git diff --quiet ${base:-HEAD} -- packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract ':(exclude)packages/permissions/test/contract/system-importers.allow.json' ':(exclude)packages/permissions/test/contract/system-importers.test.ts' && test -z \"$(git status --porcelain -- packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract | grep -vE 'packages/permissions/test/contract/system-importers\\.(allow\\.json|test\\.ts)')\"",
         "git diff --quiet HEAD -- docs/contracts tools/contract-frozen.json packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract && test -z \"$(git status --porcelain -- docs/contracts tools/contract-frozen.json packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract)\"",
         "bad=0; for f in packages/records/test/formula/issues.test.ts packages/records/test/formula/plans-of.test.ts packages/config/test/formula-members.test.ts packages/server/test/procedures/builder-formulas.test.ts packages/records/test/formula/classify.test.ts packages/server/test/workflows/publish-check-computed.test.ts packages/records/test/store/not-ready.test.ts packages/server/test/procedures/records-not-ready.test.ts packages/records/test/store/computed.test.ts packages/records/test/store/defaults.test.ts packages/records/test/store/rules.test.ts packages/server/test/procedures/records-rules.test.ts packages/server/test/background/records-formula-reconcile.test.ts packages/server/test/background/records-formula-recalc.test.ts packages/records/test/store/computed-read.test.ts packages/records/test/store/computed-job.test.ts packages/server/test/background/records-formula-recompute.test.ts packages/records/test/store/numbers.test.ts packages/server/test/procedures/formulas.test.ts packages/server/test/background/records-formula-flow.test.ts packages/runtime/test/formulas.test.tsx packages/server/test/formulas-with-features.test.ts packages/records/test/store/computed-kpi.test.ts packages/server/test/jobs/formula-recalc-kpi.test.ts packages/permissions/test/matrix/part-07d.test.ts packages/server/test/isolation/formulas.slow.test.ts packages/db/test/formula-tables.test.ts packages/server/test/isolation/formulas.test.ts packages/server/test/isolation-jobs/formulas.ts packages/server/test/isolation-inputs/formulas.ts packages/server/test/isolation-inputs/records-part-07d.ts; do [ -f \"$f\" ] || continue; if grep -nE '\\b(it|test|describe)\\.(skip|todo|only|skipIf|runIf)\\b|\\b(xit|xtest|xdescribe)\\b' \"$f\"; then bad=1; fi; done; exit $bad",
@@ -1429,6 +1429,10 @@
           "cmd": "pnpm test packages/server/test/formulas-with-features.test.ts packages/server/test/csv packages/server/test/search packages/api-contract",
           "timeout_s": 1200
         },
+        {
+          "cmd": "pnpm test:legacy",
+          "timeout_s": 600
+        },
         "grep -q 'notices' packages/api-contract/src/contract/records.ts && grep -q 'notices' packages/server/src/procedures/csv.ts",
         "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07D\" | head -1); git diff --quiet ${base:-HEAD} -- packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract ':(exclude)packages/permissions/test/contract/system-importers.allow.json' ':(exclude)packages/permissions/test/contract/system-importers.test.ts' && test -z \"$(git status --porcelain -- packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract | grep -vE 'packages/permissions/test/contract/system-importers\\.(allow\\.json|test\\.ts)')\"",
         "git diff --quiet HEAD -- docs/contracts tools/contract-frozen.json packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract && test -z \"$(git status --porcelain -- docs/contracts tools/contract-frozen.json packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract)\"",
@@ -1502,7 +1506,7 @@
       "kind": "optimize",
       "model": "opus",
       "effort": "high",
-      "why": "Measuring KD1 to KD3 honestly, proving a type without formulas issues the same SQL as before and repairing a missed target where it is found is performance judgment, split from hardening (plan review S9), so opus at high; the full measurements, the statement-count test and K4 prove it, and an opus review at medium checks that each measurement measures its KPI.",
+      "why": "Measuring KD1 to KD3 honestly, proving a type without formulas issues the same SQL as before and repairing a missed target where it is found is performance judgment, split from hardening (plan review S9), so opus at high; the full measurements, the statement-count test, test:legacy and K4 prove it, and an opus review at high checks that each measurement measures its KPI and that a speed repair (a cache, a query) cannot answer another tenant or schema.",
       "depends_on": [
         "T07DS12a"
       ],
@@ -1511,6 +1515,10 @@
         {
           "cmd": "pnpm test packages/records/test/store/computed-kpi.test.ts packages/server/test/jobs/formula-recalc-kpi.test.ts",
           "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:legacy",
+          "timeout_s": 600
         },
         {
           "cmd": "COMPUTED_KPI=1 pnpm test packages/records/test/store/computed-kpi.test.ts packages/server/test/jobs/formula-recalc-kpi.test.ts",
@@ -1529,7 +1537,7 @@
       ],
       "review": {
         "model": "opus",
-        "effort": "medium"
+        "effort": "high"
       },
       "protect": [
         "tools/contract-baseline.json",
@@ -1592,7 +1600,7 @@
       "kind": "harden",
       "model": "opus",
       "effort": "high",
-      "why": "Writing a 120-case matrix through the real store and procedures, completing the eight attack cases and holding the suites to their time limits where they can still be repaired is judgment work proven by K1, K2 and the strict acceptance run, so opus at high; the final the independent review the outline gave to Fable runs on opus at high by an agent that did not see the work (owner rule of 9 December 2026, listed in autobuild/FABLE_OWED.md). skip_verify because its first check runs verify itself under its time limit.",
+      "why": "Writing a 120-case matrix through the real store and procedures, completing the eight attack cases and holding the suites to their time limits where they can still be repaired is judgment work proven by K1, K2 and the strict acceptance run, so opus at high; the final the independent review the outline gave to Fable runs on opus at high by an agent that did not see the work (owner rule of 9 December 2026, listed in autobuild/FABLE_OWED.md). skip_verify because its first check runs verify (and test:legacy) itself under the time limits of the suites; the test files of the earlier steps are unprotected here only for data-size and fixture edits.",
       "depends_on": [
         "T07DS01",
         "T07DS02",
@@ -1608,9 +1616,7 @@
         "T07DS11",
         "T07DS12",
         "T07DS12a",
-        "T07DS13",
-        "T07DS14",
-        "T07DS14a"
+        "T07DS14"
       ],
       "covers": [
         "Q7.74"
@@ -1618,7 +1624,7 @@
       "skip_verify": true,
       "checks": [
         {
-          "cmd": "pnpm accept:run --only verify,kpi:k1,kpi:k2 --strict",
+          "cmd": "pnpm accept:run --only verify,test:legacy,kpi:k1,kpi:k2 --strict",
           "timeout_s": 2400
         },
         "node -e \"const e=require('./docs/acceptance/suites.json').find((x)=>x.id==='verify');console.log('verify',e&&e.seconds,'s');if(!e||e.result!=='pass'||!(e.seconds<=900))process.exit(1)\"",
@@ -1632,10 +1638,6 @@
         },
         "for n in 1 2 3 4 5 6 7 8; do cat packages/server/test/isolation/formulas.test.ts packages/server/test/isolation/formulas.slow.test.ts | grep -qF \"T07D attack $n:\" || { echo \"no case T07D attack $n\"; exit 1; }; done",
         "f=packages/permissions/test/matrix/part-07d.test.ts; for w in buildAccessPolicy createRecordStore json table; do grep -q \"$w\" $f || { echo \"matrix lacks $w\"; exit 1; }; done; ! grep -nE 'vi\\.(fn|mock|spyOn)' $f",
-        {
-          "cmd": "pnpm test:legacy",
-          "timeout_s": 600
-        },
         "node -e \"const d=require('./autobuild/kpi.json').K1.detail;const t=/tenant tables covered (\\d+) of (\\d+)/.exec(d),p=/tenant procedures covered (\\d+) of (\\d+)/.exec(d),j=/tenant jobs covered (\\d+) of (\\d+)/.exec(d);console.log(d);if(!t||!p||!j||t[1]!==t[2]||p[1]!==p[2]||j[1]!==j[2]||+t[2]<49||+p[2]<98||+j[2]<21)process.exit(1)\"",
         "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07D\" | head -1); mkdir -p .tmp && git show ${base:-HEAD}:autobuild/kpi.json > .tmp/t07d-kpi-base.json && node -e \"const r=/matrix folder (\\d+)/;const b=r.exec(require('./.tmp/t07d-kpi-base.json').K2.detail||''),k=require('./autobuild/kpi.json').K2,n=r.exec(k.detail||'');console.log('K2 at the plan commit',b&&b[1],'now',n&&n[1]);if(!b||!n||+n[1]<+b[1]+120||k.pass!==true)process.exit(1)\"",
         "node tools/checks/findings.mjs --schema && grep -q 'T07D' docs/THREAT_MODEL.md",
@@ -1677,30 +1679,6 @@
         "packages/server-admin/test/contract",
         "docs/contracts",
         "tools/contract-frozen.json",
-        "packages/records/test/formula/issues.test.ts",
-        "packages/records/test/formula/plans-of.test.ts",
-        "packages/config/test/formula-members.test.ts",
-        "packages/server/test/procedures/builder-formulas.test.ts",
-        "packages/records/test/formula/classify.test.ts",
-        "packages/server/test/workflows/publish-check-computed.test.ts",
-        "packages/records/test/store/not-ready.test.ts",
-        "packages/server/test/procedures/records-not-ready.test.ts",
-        "packages/records/test/store/computed.test.ts",
-        "packages/records/test/store/defaults.test.ts",
-        "packages/records/test/store/rules.test.ts",
-        "packages/server/test/procedures/records-rules.test.ts",
-        "packages/server/test/background/records-formula-reconcile.test.ts",
-        "packages/server/test/background/records-formula-recalc.test.ts",
-        "packages/records/test/store/computed-read.test.ts",
-        "packages/records/test/store/computed-job.test.ts",
-        "packages/server/test/background/records-formula-recompute.test.ts",
-        "packages/records/test/store/numbers.test.ts",
-        "packages/server/test/procedures/formulas.test.ts",
-        "packages/server/test/background/records-formula-flow.test.ts",
-        "packages/runtime/test/formulas.test.tsx",
-        "packages/server/test/formulas-with-features.test.ts",
-        "packages/records/test/store/computed-kpi.test.ts",
-        "packages/server/test/jobs/formula-recalc-kpi.test.ts",
         "packages/records/test/numbering",
         "packages/server/test/isolation/procedures.test.ts",
         "packages/server/test/isolation/tables.test.ts",
@@ -1716,6 +1694,8 @@
       "effort": "medium",
       "why": "Runs the acceptance commands of the spec and of CHAIN.md one at a time and records them, with code, tests and tools protected so it can repair or weaken nothing, so sonnet at medium without a review (plan review M4; precedents T07CS07, T08CS10b): the gate re-runs every command and its checks read every recorded result. skip_verify because its first command runs verify itself.",
       "depends_on": [
+        "T07DS13",
+        "T07DS14a",
         "T07DS15"
       ],
       "covers": [
