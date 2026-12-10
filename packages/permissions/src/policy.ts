@@ -12,34 +12,70 @@ import {
   type RuleAction,
   type TypeRule,
 } from './contract.ts';
+import type { UserAttributes } from './org.ts';
+import { expandRoleVars } from './vars.ts';
 
 const DENY: AccessRule = { allow: false };
+/** The most arguments of one `or` node (records.md §4.1). */
+const OR_MAX_ARGS = 100;
 const byCode = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null;
 
+type Effect = null | 'all' | Expr;
+
+/**
+ * The attributes of `user` that the role variables name (§1.5, §2.1; design part 12, 2.7): its own
+ * members only, an absent list empty and an absent `primaryOrgUnit` null. Nothing else is read.
+ */
+function attributesOf(user: PolicyUser): UserAttributes {
+  const own = <K extends keyof PolicyUser>(key: K): PolicyUser[K] | undefined =>
+    Object.hasOwn(user, key) ? user[key] : undefined;
+  return {
+    orgUnits: own('orgUnits') ?? [],
+    orgUnitsBelow: own('orgUnitsBelow') ?? [],
+    groups: own('groups') ?? [],
+    colleagues: own('colleagues') ?? [],
+    primaryOrgUnit: own('primaryOrgUnit') ?? null,
+  };
+}
+
 /**
  * What one role allows for one action: `null` (nothing), `'all'` (unconditional) or its
- * checked condition. A condition that `parseExpr` refuses never allows (§2.6).
+ * checked condition, its role variables replaced by the user's attributes first. A condition that
+ * `expandRoleVars` or `parseExpr` refuses never allows (§2.6).
  */
-function effect(rule: TypeRule, action: RuleAction): null | 'all' | Expr {
+function effect(rule: TypeRule, action: RuleAction, attrs: UserAttributes): Effect {
   const r: unknown = Object.hasOwn(rule, action) ? rule[action] : undefined;
   if (!isObject(r) || r.allow !== true) return null;
   if (r.when === undefined) return 'all';
   try {
-    return parseExpr(r.when);
+    return parseExpr(expandRoleVars(r.when, attrs));
   } catch {
     return null;
   }
 }
 
-/** Union of the effects of several roles for one action (§2.2). `roots` are in role-id order. */
-function combine(effects: (null | 'all' | Expr)[]): AccessRule {
+/**
+ * One `or` over `roots`, in their order. More than 100 roots are put into `or` nodes of at most 100
+ * each, as often as needed (records.md §4.1 allows 100 arguments per `or`, §2.2).
+ */
+function orOf(roots: ExprNode[]): ExprNode {
+  if (roots.length <= OR_MAX_ARGS) return { op: 'or', args: roots };
+  const groups: ExprNode[] = [];
+  for (let i = 0; i < roots.length; i += OR_MAX_ARGS) {
+    groups.push({ op: 'or', args: roots.slice(i, i + OR_MAX_ARGS) });
+  }
+  return orOf(groups);
+}
+
+/** Union of the effects of several roles for one action (§2.2). `effects` are in role-id order. */
+function combine(effects: Effect[]): AccessRule {
   const allowing = effects.filter((e): e is 'all' | Expr => e !== null);
   if (allowing.length === 0) return DENY;
   if (allowing.includes('all')) return { allow: true };
   const conditions = allowing as Expr[];
   if (conditions.length === 1) return { allow: true, when: conditions[0] as Expr };
-  const root: ExprNode = { op: 'or', args: conditions.map((c) => c.root) };
+  const root = orOf(conditions.map((c) => c.root));
   try {
     return { allow: true, when: parseExpr({ v: 1, root }) };
   } catch {
@@ -68,6 +104,7 @@ function intersection(sets: Set<string>[]): string[] {
 /** permissions.md §2.1 to §2.7. */
 export function buildAccessPolicy(roles: readonly RoleDef[], user: PolicyUser): AccessPolicy {
   if (user.id === null) return { types: {} };
+  const attrs = attributesOf(user);
 
   // A role id that occurs twice counts once, the first; then a fixed order by id (§2.1).
   const seen = new Set<string>();
@@ -92,13 +129,18 @@ export function buildAccessPolicy(roles: readonly RoleDef[], user: PolicyUser): 
       const rule = role.rules[typeId];
       if (isObject(rule)) ruleSets.push(rule);
     }
-    const effects = (action: RuleAction) => ruleSets.map((rule) => effect(rule, action));
-    const [read, create, update, del] = RULE_ACTIONS.map((a) => combine(effects(a)));
+    // Each role's effect is computed once per action: an expansion walks up to 10,000 ids.
+    const rows = ruleSets.map((rule) => {
+      const of = {} as Record<RuleAction, Effect>;
+      for (const action of RULE_ACTIONS) of[action] = effect(rule, action, attrs);
+      return { rule, of };
+    });
+    const [read, create, update, del] = RULE_ACTIONS.map((a) => combine(rows.map((r) => r.of[a])));
 
-    const readers = ruleSets.filter((rule) => effect(rule, 'read') !== null);
-    const writers = ruleSets.filter(
-      (rule) => effect(rule, 'create') !== null || effect(rule, 'update') !== null,
-    );
+    const readers = rows.filter((r) => r.of.read !== null).map((r) => r.rule);
+    const writers = rows
+      .filter((r) => r.of.create !== null || r.of.update !== null)
+      .map((r) => r.rule);
     const hidden = intersection(readers.map((rule) => marked(rule, ['hidden'])));
     const hiddenSet = new Set(hidden);
     const readonly = intersection(

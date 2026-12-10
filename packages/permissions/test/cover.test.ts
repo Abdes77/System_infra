@@ -309,3 +309,58 @@ describe('coverIssues (§2.12)', () => {
     ]);
   });
 });
+
+describe('coverIssues with role variables (§2.12)', () => {
+  const notIn = (name: string): AccessRule =>
+    when({ op: 'not', arg: { op: 'in', left: { field: 'ownerId' }, right: [{ var: name }] } });
+  const notColleagues = roleOf(1, { [T]: { read: notIn('user.colleagues') } });
+  const notGroups = roleOf(2, { [T]: { read: notIn('user.groups') } });
+  const READ_ISSUE = [{ kind: 'action', typeId: T, action: 'read' }];
+
+  it('two different variable conditions do not cover each other, though both expand alike', () => {
+    // Built without attributes, both are `not (or [])`: the same text for different records.
+    expect(holding(notColleagues).policy.types[T]?.read).toEqual(
+      holding(notGroups).policy.types[T]?.read,
+    );
+    expect(coverIssues(holding(notColleagues), notGroups)).toEqual(READ_ISSUE);
+    expect(coverIssues(holding(notGroups), notColleagues)).toEqual(READ_ISSUE);
+    // Nor through the `or` rule of a holder with both and a plain role.
+    const todoReader = roleOf(3, { [T]: { read: TODO } });
+    const both = holding(notColleagues, notGroups, todoReader);
+    expect(coverIssues(both, notGroups)).toEqual(READ_ISSUE);
+    expect(coverIssues(both, todoReader)).toEqual([]);
+  });
+
+  it('an unconditional holder covers both', () => {
+    const reader = roleOf(4, { [T]: { read: ALLOW } });
+    expect(coverIssues(holding(reader), notColleagues)).toEqual([]);
+    expect(coverIssues(holding(reader), notGroups)).toEqual([]);
+    expect(
+      coverIssues({ policy: { types: {}, all: everything() }, grants: NO_GRANTS }, notGroups),
+    ).toEqual([]);
+  });
+
+  it('a variable anywhere in the condition needs an unconditional holder', () => {
+    const mixed = roleOf(5, {
+      [T]: {
+        read: when({
+          op: 'and',
+          args: [
+            onChoice('todo'),
+            { op: 'eq', left: { field: 'ownerId' }, right: { var: 'user.primaryOrgUnit' } },
+          ],
+        }),
+      },
+    });
+    expect(coverIssues(holding(mixed), mixed)).toEqual(READ_ISSUE);
+    expect(coverIssues(holding(roleOf(6, { [T]: { read: TODO } })), mixed)).toEqual(READ_ISSUE);
+    expect(coverIssues(holding(roleOf(6, { [T]: { read: ALLOW } })), mixed)).toEqual([]);
+  });
+
+  it('a refused variable condition allows nothing, so it asks nothing', () => {
+    const refused = roleOf(7, {
+      [T]: { read: when({ op: 'eq', left: { field: 'ownerId' }, right: { var: 'user.groups' } }) },
+    });
+    expect(coverIssues(holding(), refused)).toEqual([]);
+  });
+});

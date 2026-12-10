@@ -54,9 +54,23 @@ export interface RoleDef {
   grants: RoleGrants;
   rules: RoleRules;
 }
-/** The user a policy is built for; `id: null` (nobody signed in) allows nothing. */
+/**
+ * The user a policy is built for; `id: null` (nobody signed in) allows nothing. The other members
+ * are the user's attributes that the role variables of design part 12, 2.7 name (§1.5, §2.1); an
+ * absent list counts as empty and an absent `primaryOrgUnit` as null.
+ */
 export interface PolicyUser {
   id: string | null;
+  /** Ids of the units the user is assigned to (`user.orgUnits`). */
+  orgUnits?: string[];
+  /** Those, plus every unit below an assignment that includes them (`user.orgUnitsBelow`). */
+  orgUnitsBelow?: string[];
+  /** Ids of the user's groups (`user.groups`). */
+  groups?: string[];
+  /** Ids of the members of the user's units below and groups, the user included (`user.colleagues`). */
+  colleagues?: string[];
+  /** The id of the user's primary unit, or null (`user.primaryOrgUnit`). */
+  primaryOrgUnit?: string | null;
 }
 
 /** "Own records only" (§1.5). */
