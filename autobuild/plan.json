@@ -91,16 +91,16 @@
     {
       "id": "K5-K7",
       "name": "Signup, feel, saved configuration",
-      "target": "not worse than at the start (K5 3.25 s / 0.56 s, K6 69.7 ms / 271.56 kB, K7 100 %): K5 signup <= 4.5 s and provisioning <= 1.0 s, K6 navigation p95 <= 100 ms and shell <= 280 kB, K7 100 %",
+      "target": "not worse than at the start (K5 3.25 s / 0.56 s, K6 69.7 ms / 271.56 kB, K7 100 %): K5 signup <= the `K5 acceptance bound` of docs/DECISIONS.md (T02BS21g: the larger of 4.5 s and main's median + spread on this machine) and provisioning <= 1.0 s, K6 navigation p95 <= 100 ms and shell <= 280 kB, K7 100 %",
       "how": "pnpm kpi:k5, pnpm kpi:k6, pnpm kpi:k7; node tools/kpi/validate.mjs --pass K5 --pass K6 --pass K7",
-      "step": "T02BS21f"
+      "step": "T02BS21h"
     },
     {
       "id": "E2E",
       "name": "Browser suite",
       "target": "100 % pass, none skipped",
       "how": "pnpm test:e2e inside pnpm accept:run --strict",
-      "step": "T02BS21f"
+      "step": "T02BS21h"
     }
   ],
   "milestones": [
@@ -1452,6 +1452,166 @@
         "node tools/checks/runbook.mjs",
         "d=$(git diff HEAD -U0 -- docs/ARCHITECTURE.md docs/RUNBOOK.md docs/HOWTO.md docs/HUMAN_TODO.md docs/BUILD_REPORT.md | grep '^-' | grep -vE '^--- (a/|/dev/null)' | grep -vE '^-- \\[ \\] Autobuild could not build step (T02BS21a|T02BS21b|T02BS22) '); test -z \"$d\" || { echo 'lines removed or changed:'; printf '%s\\n' \"$d\"; exit 1; }",
         "! grep -E '^- \\[ \\] Autobuild could not build step (T02BS21a|T02BS21b|T02BS22) ' docs/HUMAN_TODO.md"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "packages",
+        "apps",
+        "tools",
+        "e2e",
+        "templates",
+        "docs/design",
+        "docs/plan",
+        "CLAUDE.md",
+        "docs/README.md",
+        "autobuild/kpi.json"
+      ],
+      "review": null
+    },
+    {
+      "id": "T02BS21g",
+      "title": "K5 signup against main on this machine",
+      "milestone": "M5",
+      "kind": "optimize",
+      "model": "opus",
+      "effort": "high",
+      "why": "T02BS21f passed everything but K5 (signup 4.66 then 4.53 s against a 4.5 s bound derived from a start value of 3.25 s read on main at another time, possibly on another machine; earlier readings in this track 4.16, 5.37 and 4.37 s on a loaded machine), and the track adds a storage-state read to every tenant transaction and a storage-state write at tenant creation, so a real slowdown is possible; deciding noise or regression needs an alternating main-versus-branch measurement on one machine (as T02BS21a did for K6) and, if worse, finding the slower statements and repairing the product with judgment about transactions and locks, so opus at high; the opus high review is independent (it did not see the work), as docs/REQUIREMENTS.md section 12 requires if the repair touches tenant isolation. Unlike T02BS21a it has no check on any brief: T02BS21h reads the bound from the DECISIONS line.",
+      "depends_on": [
+        "T02BS20",
+        "T02BS21c",
+        "T02BS21e"
+      ],
+      "covers": [],
+      "checks": [
+        "node -e \"const fs=require('fs');const log=fs.readFileSync('docs/KPI_LOG.md','utf8').split('\\n');const rows=(l)=>log.map(r=>r.split('|').map(c=>c.trim())).filter(c=>c[2]===l&&c[3]==='K5').map(c=>{const m=/signup ([0-9.]+) s/.exec(c[4]);return m?Number(m[1]):NaN}).filter(n=>Number.isFinite(n)).slice(-3);const m=rows('T02BS21g-main'),b=rows('T02BS21g-branch');if(m.length<3||b.length<3){console.error('need 3 K5 rows labelled T02BS21g-main and 3 labelled T02BS21g-branch in docs/KPI_LOG.md');process.exit(1)}const r2=x=>Math.round(x*100)/100;const med=a=>[...a].sort((x,y)=>x-y)[1];const rg=a=>Math.max(...a)-Math.min(...a);const spread=r2(Math.max(rg(m),rg(b)));if(med(b)>r2(med(m)+spread)+1e-9){console.error('branch signup median '+med(b)+' s is worse than main median '+med(m)+' s + spread '+spread+' s');process.exit(1)}console.log('K5 signup main '+m.join(', ')+'; branch '+b.join(', ')+'; spread '+spread)\"",
+        "node -e \"const fs=require('fs');const log=fs.readFileSync('docs/KPI_LOG.md','utf8').split('\\n');const rows=(l)=>log.map(r=>r.split('|').map(c=>c.trim())).filter(c=>c[2]===l&&c[3]==='K5').map(c=>{const m=/signup ([0-9.]+) s/.exec(c[4]);return m?Number(m[1]):NaN}).filter(n=>Number.isFinite(n)).slice(-3);const m=rows('T02BS21g-main'),b=rows('T02BS21g-branch');if(m.length<3||b.length<3){console.error('need 3 K5 rows of each label');process.exit(1)}const r2=x=>Math.round(x*100)/100;const med=a=>[...a].sort((x,y)=>x-y)[1];const rg=a=>Math.max(...a)-Math.min(...a);const spread=r2(Math.max(rg(m),rg(b)));const lines=fs.readFileSync('docs/DECISIONS.md','utf8').split('\\n').filter(l=>/^- .*T02BS21g/.test(l)&&l.includes('K5 acceptance bound'));const line=lines.pop();const d=line&&[...line.matchAll(/K5 acceptance bound: signup <= ([0-9.]+) s/g)].pop();if(!d){console.error('no T02BS21g line with K5 acceptance bound: signup <= N s in docs/DECISIONS.md');process.exit(1)}if(!line.includes('different machines')){console.error('the T02BS21g bound line does not say it corrects a comparison of readings from different machines');process.exit(1)}const lim=Math.max(4.5,r2(med(m)+spread));if(Math.abs(Number(d[1])-lim)>0.006){console.error('bound '+d[1]+' s is not max(4.5, main median + spread) = '+lim+' s');process.exit(1)}console.log('K5 acceptance bound '+d[1]+' s')\"",
+        "git worktree prune && test \"$(git worktree list | wc -l)\" -eq 1",
+        "! pgrep -fa 'tools/dev/stack.mjs|tools/rehearse' | grep -v pgrep | grep -q ."
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "docs/ARCHITECTURE.md",
+        "docs/RUNBOOK.md",
+        "docs/HOWTO.md",
+        "docs/HUMAN_TODO.md",
+        "docs/BUILD_REPORT.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T02BS21h",
+      "title": "Acceptance: run and record",
+      "milestone": "M5",
+      "kind": "accept",
+      "model": "haiku",
+      "effort": "medium",
+      "why": "Running a fixed list of commands in a fixed order and recording their readings is mechanical; every path it could repair is protected, the gate repeats each command, and a red command is a rescue decision for the session, so haiku at medium without a review. Replaces T02BS21f, which passed everything but K5 (verify, e2e, legacy, K1 0, K2 100 %, K3 56 / 697 ms split, K4 0 failed of 8,231, KS1, KS2 4.5 min, K6 55.6 ms, K7 100 %; signup 4.66 then 4.53 s against 4.5 s); T02BS21g measured main and the branch alternately on this machine and wrote the K5 acceptance bound into docs/DECISIONS.md. The brief and checks are T02BS21f's with the step labels T02BS21h, except that K5 signup is checked in one measure-and-compare command against the bound read from the DECISIONS line `K5 acceptance bound: signup <= N s` (provisioning bound 1.0 s unchanged), so the gate's repeat of a red check measures again, and K5 left the 'worse than the start' check, which keeps K7. The K6 bound (100 ms) is unchanged. If it fails, rescue, then block or replan, not a plain retry (PLAN_REVIEW C8).",
+      "depends_on": [
+        "T02BS20",
+        "T02BS21c",
+        "T02BS21e",
+        "T02BS21g"
+      ],
+      "covers": [],
+      "checks": [
+        {
+          "cmd": "pnpm perf:seed --resplit",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "K4_STEP=T02BS21h KS1_STEP=T02BS21h K3_STEP=T02BS21h pnpm accept:run --only verify,test:e2e,test:legacy,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k3,rehearse:split,records:slow --strict",
+          "timeout_s": 18000
+        },
+        {
+          "cmd": "K4_STEP=T02BS21h pnpm kpi:k4 && node -e \"const k=require('./autobuild/kpi.json').K4;const d=k.detail||'';const m=/^0 failed of (\\d+)/.exec(d);const tw=/(\\d+) run twice/.exec(d);const lo=/(\\d+) lost/.exec(d);if(!m||Number(m[1])<5000||!tw||Number(tw[1])!==0||!lo||Number(lo[1])>166){console.error(JSON.stringify(k));process.exit(1)}\"",
+          "timeout_s": 2400
+        },
+        "node tools/checks/kpi-log.mjs KS1 && node tools/checks/kpi-log.mjs KS2 && node tools/checks/kpi-log.mjs KS4 && grep -E '\\| KS2 \\|' docs/KPI_LOG.md | tail -1 | grep -q 'target met'",
+        {
+          "cmd": "K5_STEP=T02BS21h pnpm kpi:k5 && node -e \"const fs=require('fs');const k=JSON.parse(fs.readFileSync('autobuild/kpi.json','utf8')).K5;const p=/provisioning ([0-9.]+) s/.exec(k.detail||'');const d=[...fs.readFileSync('docs/DECISIONS.md','utf8').matchAll(/K5 acceptance bound: signup <= ([0-9.]+) s/g)].pop();if(!d||!(k.value<=Number(d[1]))||!p||!(Number(p[1])<=1.0)){console.error('K5 outside the acceptance bound: '+JSON.stringify(k)+', signup bound '+(d&&d[1])+' s, provisioning 1.0 s');process.exit(1)}\"",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "K6_STEP=T02BS21h pnpm kpi:k6 && node -e \"const fs=require('fs');const k=JSON.parse(fs.readFileSync('autobuild/kpi.json','utf8')).K6;const d=[...fs.readFileSync('docs/DECISIONS.md','utf8').matchAll(/K6 acceptance bound: navigation p95 <= ([0-9.]+) ms/g)].pop();if(!d||!k.value||!(k.value.navP95Ms<=Number(d[1]))||!(k.value.shellKb<=280)){console.error('K6 outside the acceptance bound: '+JSON.stringify(k.value)+', bound '+(d&&d[1])+' ms, shell 280 kB');process.exit(1)}\"",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm kpi:k7",
+          "timeout_s": 600
+        },
+        "node -e \"const k=require('./autobuild/kpi.json');if(k.K7.value!==100){console.error('worse than the start: K7');process.exit(1)}\"",
+        "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K3 --pass K5 --pass K6 --pass K7",
+        "node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed",
+        "! pgrep -fa 'tools/dev/stack.mjs|tools/rehearse' | grep -v pgrep | grep -q ."
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "packages",
+        "apps",
+        "tools",
+        "e2e",
+        "templates",
+        "playwright.config.ts",
+        "docs/ARCHITECTURE.md",
+        "docs/RUNBOOK.md",
+        "docs/HOWTO.md",
+        "docs/HUMAN_TODO.md",
+        "docs/BUILD_REPORT.md"
+      ],
+      "review": null
+    },
+    {
+      "id": "T02BS22c",
+      "title": "Documents describe what is now built",
+      "milestone": "M5",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Writing added sections from the code and the step reports into five shared documents is careful prose against a precise list; sonnet at high, proven by heading and keyword checks, the runbook check and a no-deleted-lines check; replaces T02BS22b, left out when T02BS21f was blocked on K5, with the same brief and checks, the acceptance readings now T02BS21h's; it also marks done the open HUMAN_TODO block lines of this track (T02BS21a and T02BS21f at least, and any of T02BS21b, T02BS21d, T02BS22 or T02BS22b), the only lines the no-deleted-lines check lets it change, a check confirms the T02BS21a and T02BS21f lines read `- [x] (Resolved ...)`, and it writes hosted-service work as 'Claude, at go-live, with the stored key', which a check confirms for the K3 line.",
+      "depends_on": [
+        "T02BS21h"
+      ],
+      "covers": [
+        "Q2.47"
+      ],
+      "checks": [
+        "grep -q '^## Record storage and large lists (track T02B)' docs/ARCHITECTURE.md && for w in records.counts records.index.fill QUERY_LIMIT suggestIndex exactCount 'pnpm db:storage' recordStorage.tenant; do grep -qF -e \"$w\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE lacks $w\"; exit 1; }; done",
+        "for h in 'Move the records to the split tables after a release' 'Put one workspace back on the old tables' 'A large list cannot be loaded (QUERY_LIMIT)'; do grep -qF \"## $h\" docs/RUNBOOK.md || { echo \"RUNBOOK lacks $h\"; exit 1; }; done",
+        "grep -q '^## Name a record table in SQL' docs/HOWTO.md && grep -q '^## Final build, track T02B' docs/BUILD_REPORT.md",
+        "awk '/^## Final build, track T02B$/{f=1;next} /^## /{f=0} f' docs/BUILD_REPORT.md > .tmp-t02b-report.txt; grep -qF 'UI_DEFERRED.md' .tmp-t02b-report.txt && grep -qF 'recordStorage.tenant' .tmp-t02b-report.txt; s=$?; rm -f .tmp-t02b-report.txt; exit $s",
+        "grep -qF 'pnpm db:storage status' docs/HUMAN_TODO.md && grep -F 'Measure K3 on the real database host' docs/HUMAN_TODO.md | grep -qF 'Claude, at go-live, with the stored key'",
+        "node tools/checks/runbook.mjs",
+        "d=$(git diff HEAD -U0 -- docs/ARCHITECTURE.md docs/RUNBOOK.md docs/HOWTO.md docs/HUMAN_TODO.md docs/BUILD_REPORT.md | grep '^-' | grep -vE '^--- (a/|/dev/null)' | grep -vE '^-- \\[ \\] Autobuild could not build step T02BS[0-9]+[a-z]? '); test -z \"$d\" || { echo 'lines removed or changed:'; printf '%s\\n' \"$d\"; exit 1; }",
+        "! grep -E '^- \\[ \\] Autobuild could not build step T02BS[0-9]+[a-z]? ' docs/HUMAN_TODO.md",
+        "for s in T02BS21a T02BS21f; do grep -qE \"^- \\[x\\] \\(Resolved[^)]*\\) Autobuild could not build step $s \" docs/HUMAN_TODO.md || { echo \"the block line of $s is not marked done in the (Resolved ...) form\"; exit 1; }; done"
       ],
       "protect": [
         "packages/blocks/test/contract",

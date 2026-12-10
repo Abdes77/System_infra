@@ -309,3 +309,54 @@ Three steps are appended, none depending on a blocked or skipped step:
 The `K5-K7` and `E2E` entries of `plan.kpis` point at T02BS21d. All three briefs carry the
 no-new-UI rule (16) and the existing-code note (rule 14). `node autobuild/ab.mjs validate`:
 valid, 27 steps, 0 errors, 0 warnings.
+
+## Rescue after the block of T02BS21f
+
+T02BS21f ("Acceptance: run and record", `autobuild/reports/T02BS21f.md`) passed every command
+but one: verify, the browser suite, legacy, K1 0, K2 100 %, K3 56 / 697 ms in the split layout,
+K4 0 failed of 8,231, KS1, KS2 4.5 min, K6 55.6 ms, K7 100 %. Its K5 rule "signup at most 4.5 s"
+read 4.66 s, then 4.53 s. That bound was derived from a start value of 3.25 s read on `main`
+earlier, possibly on another machine; earlier readings of this track were 4.16 s and
+5.37 / 4.37 s on a loaded machine. The track adds a storage-state read to every tenant
+transaction and a storage-state write at tenant creation, so a real slowdown is possible, and
+the question is the same one T02BS21a answered for K6. T02BS21f and its dependent T02BS22b are
+blocked; T02BS21f's partial work (readings only, no code) is parked in
+`autobuild/failed/T02BS21f.patch` and is not needed, since the acceptance runs again. Both stay
+in the plan as they are. Three steps are appended, none depending on a blocked step:
+
+- **T02BS21g "K5 signup against main on this machine"** (`optimize`, opus `high`, review opus
+  `high`, depends on T02BS20, T02BS21c and T02BS21e): T02BS21a's method for K5. A scratch
+  worktree of `origin/main` in `/tmp/t02bs21g-main`; `pnpm kpi:k5` three times on each tree,
+  alternating, one at a time (shared `erp_e2e` and port 3000), rows labelled `T02BS21g-main` /
+  `T02BS21g-branch` in `docs/KPI_LOG.md`. If the branch's signup median is worse than main's
+  beyond the spread, the cause is found by measurement (which statements of signup and
+  provisioning got slower; a merge-base worktree separates the track from `main`'s newer
+  commits) and repaired in product code with a test, never in `tools/`, the KPI or its bound,
+  then measured again. It writes the `docs/DECISIONS.md` line `K5 acceptance bound: signup <= N s`
+  with N = max(4.5, main median + spread), worded as correcting a cross-machine comparison;
+  provisioning stays at most 1.0 s. Checks: the comparison of the last three rows of each label;
+  the bound line (names T02BS21g, says `different machines`, N equal to the rule within
+  rounding); one worktree; no server; verify as for every step. Unlike T02BS21a it has **no check
+  on any brief** (T02BS21a's placeholder check could not pass, builder rule 11): T02BS21h reads N
+  from the DECISIONS line itself. A repair of `tenant-db.ts` is a change to tenant isolation; its
+  opus `high` reviewer did not see the work, as REQUIREMENTS section 12 requires.
+- **T02BS21h "Acceptance: run and record"**: T02BS21f's brief and checks with the step labels
+  `T02BS21h`, haiku `medium`, no review, depends on T02BS20, T02BS21c, T02BS21e and T02BS21g. The
+  K5 rule now reads the signup bound from the `K5 acceptance bound` line in one
+  measure-and-compare command (`K5_STEP=T02BS21h pnpm kpi:k5 && <signup <= N, provisioning <=
+  1.0 s>`), like the K6 one, so the gate's repeat of a red check measures again; K5 left the
+  "worse than the start" check, which keeps K7. Provisioning (1.0 s) and K6 (100 ms) bounds are
+  unchanged. C8 applies: if it fails, rescue, then block or replan, not a plain retry.
+- **T02BS22c "Documents describe what is now built"**: T02BS22b's brief and checks, sonnet
+  `high`, no review, depends on T02BS21h; the acceptance readings are T02BS21h's. It marks done
+  the open `docs/HUMAN_TODO.md` block lines of this track (T02BS21a's, still open, and
+  T02BS21f's, which also names T02BS22b; any other open `T02BS...` line too) in the file's
+  `- [x] (Resolved ...)` form. Its no-deleted-lines check allows exactly the removal of open
+  `- [ ] Autobuild could not build step T02BS...` lines; a check confirms none stays open, and a
+  new check that the T02BS21a and T02BS21f lines read `- [x] (Resolved ...)`, so they are marked,
+  not deleted.
+
+The `K5-K7` and `E2E` entries of `plan.kpis` point at T02BS21h; the `K5-K7` target names the
+DECISIONS bound for K5 signup. All three briefs carry the no-new-UI rule (16) and the
+existing-code note (rule 14). `node autobuild/ab.mjs validate`: valid, 31 steps, 0 errors,
+0 warnings.
