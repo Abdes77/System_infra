@@ -1,6 +1,7 @@
 // Layers, the live objects of a stack and the rules on a stack (configuration.md §3.2 to §3.6,
 // §4.2, §4.4). Pure and browser-safe. A patch entry (format 2) is applied to the body live below
 // it; when it does not apply cleanly the body below stays live, unpatched (`stale_patch`).
+import { FORMULA_ISSUE_CODES } from '@erp/formula';
 import { type RoleDef, RULE_ACTIONS } from '@erp/permissions';
 import { ExprError, evaluate, type Scope } from '@erp/records/expr';
 import {
@@ -27,6 +28,7 @@ import {
   TENANT_KEY_PREFIX,
 } from '../contract.ts';
 import { applyPatch } from '../merge.ts';
+import { workflowFormulaIssues } from '../workflow-check.ts';
 import { documentIssues, parseConfigDoc } from './document.ts';
 import { byCodeUnit, IssueList, isPatchEntry } from './issues.ts';
 import { refsOf } from './refs.ts';
@@ -330,6 +332,42 @@ function conditionRules(live: LiveObject[], schema: SchemaView, issues: IssueLis
   }
 }
 
+const FORMULA_CODES = new Set<string>(FORMULA_ISSUE_CODES);
+
+/** The code at the workflow of an issue of `workflowIssues` (design 4.3, `stack.ts`). */
+const workflowCode = (code: string): ConfigIssueCode =>
+  FORMULA_CODES.has(code)
+    ? 'invalid_formula'
+    : code === 'start_missing'
+      ? code
+      : 'invalid_workflow';
+
+/**
+ * Part 8 (design 2.24, 4.3): what is wrong with each live workflow, at `objects.<id>`. A formula
+ * issue (a name the tree does not know included) is `invalid_formula`, every other issue of
+ * `workflowIssues` `invalid_workflow` but `start_missing` (also with no steps); `run_as_required`
+ * for a schedule or incoming call that does not run as a role; `trigger_needs_type` for a record
+ * trigger whose type is not live (that is a `missing_ref` too).
+ */
+function workflowRules(live: LiveObject[], schema: SchemaView, issues: IssueList): void {
+  const types = new Set(schema.types.map((t) => t.id));
+  for (const o of live) {
+    if (o.kind !== 'workflow') continue;
+    const path = `objects.${o.id}`;
+    const { trigger, runAs, start } = o.body;
+    if ((trigger.kind === 'schedule' || trigger.kind === 'webhook') && runAs.kind !== 'role') {
+      issues.add(path, 'run_as_required');
+    }
+    if (trigger.kind === 'record' && !types.has(trigger.typeId)) {
+      issues.add(path, 'trigger_needs_type');
+    }
+    if (start === undefined) issues.add(path, 'start_missing');
+    for (const issue of workflowFormulaIssues(schema, o.body)) {
+      issues.add(path, workflowCode(issue.code));
+    }
+  }
+}
+
 /** configuration.md §4.2: what is wrong with a stack; empty for a sound one. */
 export function stackIssues(stack: ConfigStack): ConfigIssue[] {
   const docs = readDocs(stack);
@@ -343,5 +381,6 @@ export function stackIssues(stack: ConfigStack): ConfigIssue[] {
   referenceRules(live, issues);
   nestingRules(live, issues);
   conditionRules(live, schema, issues);
+  workflowRules(live, schema, issues);
   return issues.toArray();
 }

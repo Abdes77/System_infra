@@ -1418,7 +1418,8 @@
         "nav_item": "Navigation item",
         "page": "Page",
         "role": "Role",
-        "theme": "Theme"
+        "theme": "Theme",
+        "workflow": "Workflow"
       },
       "reason": {
         "overridden": "the tenant's own version stays",

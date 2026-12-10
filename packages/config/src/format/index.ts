@@ -11,5 +11,6 @@ export {
   entryHeadSchema,
   localizedTextSchema,
   pageHeadSchema,
+  workflowObjectBodySchema,
 } from './schema.ts';
 export { changeIssues, effectiveConfig, rolesOf, stackIssues, toSchemaView } from './stack.ts';

@@ -1,0 +1,184 @@
+{
+  "about": "A tenant document on version 2 of the apps template with one workflow of each trigger kind: a record trigger on the priority of a ticket, a daily schedule and an incoming call that run as the role agent, and a button on tickets for agents.",
+  "on": ["apps-template-v2.json"],
+  "doc": {
+    "schemaVersion": 2,
+    "objects": [
+      {
+        "id": "0190f108-0000-7000-8000-000000000101",
+        "kind": "workflow",
+        "key": "x_urgent_ticket",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Urgent tickets",
+            "de": "Dringende Tickets"
+          },
+          "enabled": true,
+          "trigger": {
+            "kind": "record",
+            "typeId": "0190f100-0000-7000-8000-000000003101",
+            "on": ["updated"],
+            "fields": ["0190f100-0000-7000-8000-000000003203"],
+            "when": {
+              "formula": "priority >= 3"
+            }
+          },
+          "runAs": {
+            "kind": "trigger"
+          },
+          "start": "0190f108-0000-7000-8000-000000000111",
+          "steps": [
+            {
+              "id": "0190f108-0000-7000-8000-000000000111",
+              "type": "notify",
+              "to": {
+                "roles": ["0190f100-0000-7000-8000-000000003501"]
+              },
+              "title": {
+                "en": "{record} is urgent"
+              },
+              "body": {
+                "en": "{actor} raised the priority."
+              },
+              "record": "trigger"
+            }
+          ]
+        }
+      },
+      {
+        "id": "0190f108-0000-7000-8000-000000000102",
+        "kind": "workflow",
+        "key": "x_daily_review",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Daily review ticket"
+          },
+          "description": {
+            "en": "Every morning a ticket to review the open ones."
+          },
+          "enabled": false,
+          "trigger": {
+            "kind": "schedule",
+            "every": "day",
+            "hour": 7,
+            "minute": 30,
+            "timeZone": "Europe/Stockholm"
+          },
+          "runAs": {
+            "kind": "role",
+            "roleId": "0190f100-0000-7000-8000-000000003502"
+          },
+          "start": "0190f108-0000-7000-8000-000000000121",
+          "steps": [
+            {
+              "id": "0190f108-0000-7000-8000-000000000121",
+              "type": "createRecord",
+              "typeId": "0190f100-0000-7000-8000-000000003101",
+              "values": {
+                "0190f100-0000-7000-8000-000000003201": {
+                  "formula": "\"Review the open tickets\""
+                },
+                "0190f100-0000-7000-8000-000000003203": {
+                  "formula": "1"
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": "0190f108-0000-7000-8000-000000000103",
+        "kind": "workflow",
+        "key": "x_mark_done",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Mark as done"
+          },
+          "enabled": true,
+          "trigger": {
+            "kind": "button",
+            "typeId": "0190f100-0000-7000-8000-000000003101",
+            "roles": ["0190f100-0000-7000-8000-000000003502"]
+          },
+          "runAs": {
+            "kind": "trigger"
+          },
+          "start": "0190f108-0000-7000-8000-000000000131",
+          "steps": [
+            {
+              "id": "0190f108-0000-7000-8000-000000000131",
+              "type": "updateRecord",
+              "target": {
+                "kind": "trigger"
+              },
+              "values": {
+                "0190f100-0000-7000-8000-000000003201": {
+                  "formula": "\"Done: \" & subject"
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": "0190f108-0000-7000-8000-000000000104",
+        "kind": "workflow",
+        "key": "x_web_intake",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Tickets from the web form"
+          },
+          "enabled": true,
+          "trigger": {
+            "kind": "webhook",
+            "inputs": [
+              {
+                "name": "title",
+                "type": "text"
+              },
+              {
+                "name": "urgency",
+                "type": "number"
+              }
+            ]
+          },
+          "runAs": {
+            "kind": "role",
+            "roleId": "0190f100-0000-7000-8000-000000003502"
+          },
+          "start": "0190f108-0000-7000-8000-000000000141",
+          "steps": [
+            {
+              "id": "0190f108-0000-7000-8000-000000000141",
+              "type": "createRecord",
+              "typeId": "0190f100-0000-7000-8000-000000003101",
+              "values": {
+                "0190f100-0000-7000-8000-000000003201": {
+                  "formula": "input.title"
+                },
+                "0190f100-0000-7000-8000-000000003203": {
+                  "formula": "input.urgency"
+                }
+              },
+              "next": "0190f108-0000-7000-8000-000000000142"
+            },
+            {
+              "id": "0190f108-0000-7000-8000-000000000142",
+              "type": "notify",
+              "to": {
+                "roles": ["0190f100-0000-7000-8000-000000003502"]
+              },
+              "title": {
+                "en": "A ticket came in from the web form"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -42,7 +42,7 @@ tax           -> (none)
 workflow      -> (none)
 records       -> db
 permissions   -> records (only /expr and /model), db (only from permissions/server)
-config        -> records (/expr, /model), permissions, db (only from config/server), workflow
+config        -> records (/expr, /model, /formula), permissions, db (only from config/server), workflow, formula (index, parse, check)
 print         -> records (/expr, /model), config
 api-contract  -> records (/expr, /model), permissions, config
 blocks        -> ui, i18n, records (/expr, /model), config, db (/id only), print
@@ -87,7 +87,9 @@ Further rules, each enforced by a check in `pnpm verify`:
   after the store has re-checked the ids and removed hidden fields.
 - `packages/formula` imports no workspace package. `records`, `server` and `server-admin` may
   import it; `blocks`, `runtime` and `builder` only its `index`, `eval` and `print` entries;
-  `config` none (`.dependency-cruiser.cjs`, track T07B).
+  `config` only its `index`,
+  `parse` and `check` entries, `parse` and `check` from `src/workflow-check.ts` only (track T08C)
+  (`.dependency-cruiser.cjs`, track T07B).
 - `packages/money` imports nothing and has no dependency; `records`, `config`, `blocks`,
   `runtime`, `builder` and `server` may import it (any part of it), no other package
   (`.dependency-cruiser.cjs`, track T14P); no package imports it yet (track T14E is the first).
@@ -994,6 +996,9 @@ Pinned by `docs/contracts/permissions.md`.
   (`packages/api-contract/src/contract/org.ts`) sit behind the feature key `org.units`: the lists
   answer any member, the rest need the grant `manageMembers`. The pages are
   `/settings/organisation` and `/settings/groups`.
+- Service policy and cover (track T08C): `buildServicePolicy` and `coverIssues` of `@erp/permissions`
+  (`packages/permissions/src/service.ts`, permissions.md §2.11 and §2.12) are described in section 8,
+  "Workflows in the configuration (track T08C)".
 
 The org-unit closure statements of `packages/permissions/src/server/org.ts` read the subtree once (uncorrelated `array(select …)`, materialized CTEs, one statement for the four checks before a save), because a move cost the square of the tenant's closure rows (track TFX1).
 
@@ -1124,6 +1129,20 @@ and the patch entry: section "Part 4 (track T04): one app per role".)
 - The CRM is `templates/crm/` (`template.json` and `objects/*.json`) and nothing else.
   `pnpm seed:templates` (`tools/seed/templates.mjs`) creates each template under `templates/`
   through the template store and publishes a new version only when its content changed.
+
+### Workflows in the configuration (track T08C)
+
+A workflow is a configuration object. `OBJECT_KINDS` of `@erp/config` holds the kind `workflow` after `theme`, and the page action `runWorkflow` is the seventh action (`ACTION_KINDS` held six since `openModal`). Both are format 2 and carry no new version, so no stored document changes. The body of a workflow is `workflowBodySchema` of `@erp/workflow` (`workflowObjectBodySchema` in `packages/config/src/format/schema.ts` types it as `WorkflowBody`), and `objectBodySchema` of `@erp/api-contract` tries it before the theme's form, which would strip a workflow body to `{}`. Workflows are not in the result of `resolveConfig`. A template change reaches a tenant through patch units, one per step: `/name`, `/description`, `/enabled`, `/trigger`, `/runAs` and `/start` each whole, `/steps/<step id>` for one step, and `/steps` whole when the steps stand in another order, so a tenant's change to one step does not collide with a template's change to another and `start` moves apart from the steps.
+
+The draft check is in `packages/config/src/workflow-check.ts`, the only file of `@erp/config` that imports the formula parser and checker (`@erp/formula/parse` and `check`). `stackIssues` reports for each live workflow, at `objects.<id>`, the codes `invalid_formula`, `invalid_workflow`, `run_as_required`, `start_missing` and `trigger_needs_type`, so a draft with a broken workflow shows it and cannot be published. The formulas are checked with the rules of the purposes `condition` and `value` of `planFormula`; a test compares them. The result is cached by the canonical JSON of the schema view, then by that of the body with the sorted ids of the fields hidden from the user, at most 500 entries. `workflowEnv` (`packages/server/src/workflows/env.ts`) gives the type environment of a formula at a place of a workflow from the same scope, so the draft check, `workflows.check` and the engine of track T08E agree on what a formula may name.
+
+A run as a service role has no user. `buildServicePolicy(roles)` (`@erp/permissions`, permissions.md §2.11) gives the policy of such a run: that of `buildAccessPolicy` with every condition on `user.id` replaced by the constant that allows least where it stands, so it never allows more than any one user holds. `coverIssues(holder, role)` (§2.12) lists why a holder does not hold all of a role: a grant, an action, a hidden or a read-only field. Part 12 replaces the body of `coverIssues` and keeps its name and its result.
+
+`publish` and `rollback` of `@erp/config/server` take the check `workflowPublishIssues` (`packages/server/src/workflows/publish-check.ts`) and run it inside the write's `validate`, under the lock, with the published and the new stack and the acting user's role ids read in the same transaction, so nothing is written on a refusal. The holder is the acting user in the published configuration, never `ctx.policy`, which a preview header replaces. A new or changed workflow, or one whose service role changed, is `run_as_exceeds` when the holder does not hold all of its role or a condition of that role names a field hidden from the holder (`hiddenFor(holder)(typeId, fieldId)`, one predicate shared with `workflows.check`), and `invalid_formula` when a formula names what the holder cannot see; an unchanged workflow is `invalid_formula` too when the write's schema change makes a formula name such a field. `too_many_active` (path `objects`, message `workflows.active`) is reported for everyone when more enabled workflows are live than the limit `workflows.active`, default 50. A template workflow is exempt when neither it nor its service role has an entry in the tenant document, and a staff actor (`actor.staffId` set) is exempt from everything but the limit. `upgrades.rollback` of staff has no check.
+
+The grant `config.edit.workflows` opens draft operations on workflows (`grantOfKind` and `forbiddenOp`), the procedure `workflows.check` and the procedures `connections.*`; `customize` implies it. Five feature keys, all off for a tenant until granted, gate the rest: `workflows.core` (the kind, the check, the editor), `workflows.schedule`, `workflows.incoming`, `workflows.approvals` and `workflows.connectors`. `workflows.check` (`packages/server/src/procedures/workflows.ts`, feature `workflows.core`) takes `id` and `body` and answers `{ issues, features }`: the formula and tree issues with paths and character positions against the caller's draft, with the record types and fields hidden from the caller answered as missing ones, and the feature keys the body needs that are off. It writes nothing.
+
+`packages/config/package.json` has `"sideEffects": false`. The client shell must not hold the formula parser: a static import of it from `@erp/config` raised the shell from 278.16 kB to 317.94 kB gzip. With the flag the bundler drops `workflow-check.ts` from the shell, because nothing the first load imports calls it, and `tools/bundle/report.mjs` refuses a shell that holds the parser (`parserInShell`). Nothing changes on a screen in this track: the editor is track T08D and the engine track T08E.
 
 ## 9. Blocks and runtime
 
@@ -1296,7 +1315,8 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `notifications` (feature `notifications.inbox`, grant `customize`) | `defaultsGet`, `defaultsSet` (the workspace defaults per kind, the kind's own default where none is set; `locked` makes them apply to everyone) |
 | `push` (feature `notifications.push`) | `subscribe`, `unsubscribe` (the caller's own devices only; an endpoint is stored only on a host of `PUSH_HOSTS` whose addresses are public, else `VALIDATION` code `push_host`, and only with the VAPID variables set, else `push_off`; an endpoint another member registered moves to the caller; a support session is refused with `FORBIDDEN`) |
 | `billing` (lock-exempt) | `status`, `portal` |
-| `connections` (feature `connectors.core`, grant `customize`) | `types`, `list`, `create`, `update`, `remove`, `test`, `calls` |
+| `connections` (feature `connectors.core`, grant `config.edit.workflows`) | `types`, `list`, `create`, `update`, `remove`, `test`, `calls` |
+| `workflows` (feature `workflows.core`, grant `config.edit.workflows`) | `check` (`id`, `body`; `{ issues, features }`) |
 
 The theme (T04S21, design part 4, 2.11 and 2.12): `brandingOf` (`packages/server/src/branding.ts`)
 gives the host's tenant's name, short name, logo, colours and icons from its published theme
@@ -2165,7 +2185,7 @@ that does not open for the row as it stands refuses that update (`secrets_unavai
 ### Procedures and pages
 
 Seven procedures `connections.types`, `list`, `create`, `update`, `remove`, `test` and `calls` (section
-10), feature `connectors.core`, scope tenant, grant `customize`. Reads go through `getTenantDb` and
+10), feature `connectors.core`, scope tenant, grant `config.edit.workflows` (track T08C; `customize` implies it). Reads go through `getTenantDb` and
 writes through `commitChange`; `list` returns secret names and whether each is set, never a value;
 secrets are write-only; an update that moves the host or changes `auth` or `authHeader` must give or
 clear every secret again (`secrets_required`); `test` is limited to 10 per connection per hour. The
@@ -2660,7 +2680,8 @@ the code does; where it differs from the design, the code is described and the l
   `config.edit.roles` and `config.publish` (`CONFIG_EDIT_GRANT_KEYS` the four edit keys,
   `CONFIG_GRANT_KEYS` the five `config.*` keys). `grantsOf(roles)`
   (`packages/permissions/src/policy.ts`) gives a `config.*` key `true` when a held role has it
-  or has `customize`; no stored role changed. `config.edit.workflows` gates nothing yet.
+  or has `customize`; no stored role changed. `config.edit.workflows` gates workflows from track T08C
+  (section 8, "Workflows in the configuration (track T08C)").
   `@erp/config` re-exports the keys for `packages/builder`, which may not import
   `@erp/permissions`.
 - `ctx.grants` (`RequestContext.grants`, filled by `withAccess` in

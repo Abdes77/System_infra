@@ -1,8 +1,11 @@
-// K2: the permission matrix (docs/contracts/permissions.md §8 and §2.10). Runs every case of the
-// frozen matrix through the record store on both storage settings, and beside it the preview
-// matrix (`preview-matrix.test.ts`: every ordered pair of role sets under `intersectPolicies`,
-// with `KF9_FULL=1` set for the run), and records the share of passing cases of both. The target
-// is 100% of all cases, with at least 500 of the frozen matrix and 2000 of the preview matrix.
+// K2: the permission matrix (docs/contracts/permissions.md §8, §2.10, §2.11, §2.12). Runs every
+// case of the frozen matrix through the record store on both storage settings, and beside it the
+// preview matrix (`preview-matrix.test.ts`: every ordered pair of role sets under
+// `intersectPolicies`, with `KF9_FULL=1` set for the run) and the workflow principal matrix
+// (`workflow-principal-matrix.test.ts`: every case of the frozen matrix as a run as a role under
+// `buildServicePolicy`, and the generated cases of `coverIssues`), and records the share of
+// passing cases of all three. The target is 100% of all cases, with at least 500 of the frozen
+// matrix, 2000 of the preview matrix and 700 of the workflow principal matrix.
 // With `--gate` the command exits 1 when the target is missed; without it, it exits 0 once measured.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -11,20 +14,27 @@ import { runSuite } from './suite.mjs';
 
 export const K2_SUITE = 'packages/permissions/test/contract/matrix.test.ts';
 export const K2_PREVIEW_SUITE = 'packages/permissions/test/preview-matrix.test.ts';
+export const K2_SERVICE_SUITE = 'packages/permissions/test/workflow-principal-matrix.test.ts';
 /** The frozen matrix alone. */
 export const K2_MIN_CASES = 500;
 /** The preview matrix alone; it reaches this only with `KF9_FULL=1`. */
 export const K2_PREVIEW_MIN_CASES = 2000;
+/** The workflow principal matrix alone (design part 8, section 5). */
+export const K2_SERVICE_MIN_CASES = 700;
 
 // The reading of one run: the share of passing cases in percent, rounded to two decimals.
-// `frozen` and `preview` are the cases each of the two suites ran.
-export function k2Reading({ total, passed, failed, frozen = 0, preview = 0 }) {
+// `frozen`, `preview` and `service` are the cases each of the three suites ran.
+export function k2Reading({ total, passed, failed, frozen = 0, preview = 0, service = 0 }) {
   const value = total > 0 ? Math.round((passed / total) * 10000) / 100 : 0;
   return {
     value,
     pass:
-      frozen >= K2_MIN_CASES && preview >= K2_PREVIEW_MIN_CASES && total > 0 && passed === total,
-    detail: `${passed} of ${total} matrix cases pass, ${failed} fail (frozen matrix ${frozen}, preview matrix ${preview})`,
+      frozen >= K2_MIN_CASES &&
+      preview >= K2_PREVIEW_MIN_CASES &&
+      service >= K2_SERVICE_MIN_CASES &&
+      total > 0 &&
+      passed === total,
+    detail: `${passed} of ${total} matrix cases pass, ${failed} fail (frozen matrix ${frozen}, preview matrix ${preview}, workflow principal matrix ${service})`,
   };
 }
 
@@ -34,10 +44,14 @@ export function casesPerSuite(report) {
     (report.testResults ?? [])
       .filter((file) => String(file.name ?? '').endsWith(suite))
       .reduce((n, file) => n + (file.assertionResults ?? []).length, 0);
-  return { frozen: count(K2_SUITE), preview: count(K2_PREVIEW_SUITE) };
+  return {
+    frozen: count(K2_SUITE),
+    preview: count(K2_PREVIEW_SUITE),
+    service: count(K2_SERVICE_SUITE),
+  };
 }
 
-// Both suites in one Vitest run, the preview matrix in full.
+// The three suites in one Vitest run, the preview matrix in full.
 function fullRun(paths, outFile) {
   spawnSync('pnpm', ['test:contract', ...paths, '--reporter=json', `--outputFile=${outFile}`], {
     cwd: repoRoot,
@@ -48,12 +62,12 @@ function fullRun(paths, outFile) {
 
 // `run` is the seam of `runSuite`: it receives the paths and the report file to write.
 export function measureK2({ run = fullRun } = {}) {
-  let counts = { frozen: 0, preview: 0 };
+  let counts = { frozen: 0, preview: 0, service: 0 };
   const counted = (paths, outFile) => {
     run(paths, outFile);
     if (existsSync(outFile)) counts = casesPerSuite(JSON.parse(readFileSync(outFile, 'utf8')));
   };
-  const summary = runSuite([K2_SUITE, K2_PREVIEW_SUITE], { run: counted });
+  const summary = runSuite([K2_SUITE, K2_PREVIEW_SUITE, K2_SERVICE_SUITE], { run: counted });
   if (counts.frozen < K2_MIN_CASES) {
     throw new Error(
       `K2: the frozen matrix ran ${counts.frozen} cases, at least ${K2_MIN_CASES} required`,

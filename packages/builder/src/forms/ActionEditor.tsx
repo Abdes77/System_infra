@@ -1,5 +1,6 @@
-// The action editor: one of the six actions of `@erp/config` with its parameters. The values
-// the action hands on are operands: a value, a page variable or a field of the event.
+// The action editor: one of the actions of `@erp/config` with its parameters (the list offers
+// six; `runWorkflow` joins it with the workflow editor, track T08D). The values the action hands
+// on are operands: a value, a page variable or a field of the event.
 import type { Action } from '@erp/config';
 import { useTranslation } from '@erp/i18n';
 import type { Operand } from '@erp/records/expr';
@@ -34,6 +35,8 @@ export function newAction(kind: Action['do']): Action {
       return { do: 'updateRecord', typeId: '', id: emptyOperand(), values: {} };
     case 'setVariable':
       return { do: 'setVariable', name: '', value: emptyOperand() };
+    case 'runWorkflow':
+      return { do: 'runWorkflow', workflowId: '' };
   }
 }
 
