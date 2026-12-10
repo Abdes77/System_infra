@@ -1708,6 +1708,11 @@ Besides: `WORK_QUEUES`, `QUEUE_NAMES`, `DEAD_QUEUE`, `QUEUE_SETTINGS`, `JOB_EXPI
 `JobFailure`. The comment at the top of `queue.ts` is the contract and names all of them
 (`packages/db/test/queue-contract.test.ts` keeps it so).
 
+T03S30a: also `BURST_READY` (1), the `burstWhenReadyExceeds` that `workOptionsFor` passes for
+every queue: a worker loop whose last fetch got a job fetches again at once while more than one
+job of the queue is ready, so only an idle loop waits out `pollingSeconds`; `openQueue` refreshes
+pg-boss's cached ready counts every supervise interval (`queueCacheIntervalSeconds`).
+
 ### 20.6 The names of `@erp/jobs`
 
 | Name | What it is |

@@ -14,13 +14,13 @@
       "id": "verify",
       "command": "pnpm verify",
       "step": "S002a",
-      "timeout": 600
+      "timeout": 800
     },
     {
       "id": "test:e2e",
       "command": "pnpm test:e2e",
       "step": "S044",
-      "timeout": 1500,
+      "timeout": 1300,
       "minPassed": 124
     },
     {

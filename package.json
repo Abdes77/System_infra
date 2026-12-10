@@ -44,6 +44,7 @@
     "kpi:k1:selftest": "node tools/kpi/k1-selftest.mjs",
     "kpi:k2": "node tools/kpi/k2.mjs",
     "kpi:k3": "node tools/kpi/k3.mjs",
+    "kpi:k3:compare": "node tools/kpi/k3-compare.mjs",
     "kpi:k4": "node tools/kpi/k4.mjs",
     "kpi:k5": "node tools/kpi/k5.mjs",
     "kpi:k6": "node tools/kpi/k6.mjs",

@@ -358,7 +358,12 @@ describe.each(STORAGES)('merging concurrent saves on %s storage', (storage) => {
     const current = (error as ConflictError).current;
     expect(current).toEqual(await reader.get(type.id, row.id));
     expect(Object.keys(current.values)).not.toContain(f('money'));
-    expect(JSON.stringify(error)).not.toContain('999');
+    // The hidden amount appears nowhere: not as a JSON number or string, and no money value at
+    // all (a bare '999' also matched ids and times that happen to hold those digits).
+    const json = JSON.stringify(error);
+    expect(json).not.toMatch(/[:,[]999[,}\]]/);
+    expect(json).not.toContain('"999"');
+    expect(json).not.toContain('"amount"');
     expect(their.version).toBe(2);
   });
 
