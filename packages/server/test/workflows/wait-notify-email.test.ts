@@ -35,6 +35,7 @@ import {
 } from '../../src/workflows/testing.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import {
+  COMPANY,
   crmWorkspace,
   DEAL,
   NAME,
@@ -48,6 +49,8 @@ process.env.FAKE_INBOX_DIR = mkdtempSync(join(tmpdir(), 'inbox-wf-email-'));
 
 const DESCRIPTION = objectOf('field', 'description', DEAL).id;
 const OWNER = objectOf('field', 'owner', DEAL).id;
+const DEAL_COMPANY = objectOf('field', 'company', DEAL).id;
+const COMPANY_NAME = objectOf('field', 'name', COMPANY).id;
 
 /** A service role that reads deals: the principal of every workflow here. */
 const BOT_ROLE = '0190f300-0000-7000-8000-00000000e601';
@@ -424,6 +427,39 @@ describe('notify', () => {
     expect(await notificationsOf(step.id as string)).toHaveLength(4);
   }, 30_000);
 
+  it('a user field naming someone who is no member any more notifies no one for it', async () => {
+    // A member who owns the deal, then leaves the workspace before the step runs.
+    const former = newId();
+    await withConn('admin', 'platform', async (c) => {
+      await c.query(
+        `insert into auth."user" (id, name, email, email_verified)
+         values ($1::uuid, 'Former', 'former-' || $1::text || '@example.test', true)`,
+        [former],
+      );
+      await c.query(
+        `insert into auth.member (id, organization_id, user_id, role, created_at)
+         values (gen_random_uuid(), $2::uuid, $1::uuid, 'member', now())`,
+        [former, ws.tenantId],
+      );
+    });
+    const d = await deal('Former owner', { [OWNER]: former });
+    await withConn('admin', 'platform', (c) =>
+      c.query('delete from auth.member where organization_id = $1::uuid and user_id = $2::uuid', [
+        ws.tenantId,
+        former,
+      ]),
+    );
+    const runId = await start(W.notify, d.id);
+    await runJobs();
+    const { run, steps } = await state(runId);
+    expect(run.status).toBe('done');
+    expect(steps[0]?.output).toEqual({ recipients: 3, notified: 3 });
+    const rows = await notificationsOf(steps[0]?.id as string);
+    expect(rows.map((r) => r.user_id)).toEqual(
+      [ws.members.viewer.userId, ws.mover.userId, ws.members.admin.userId].sort(),
+    );
+  }, 30_000);
+
   it('more than 200 people fails too_many_recipients and notifies no one', async () => {
     const d = await deal('Tell everyone');
     const runId = await start(W.crowd, d.id);
@@ -451,6 +487,39 @@ describe('email', () => {
     expect(inbox[0]?.subject).toBe('About Mail one');
     expect(inbox[0]?.text).toBe('Hello,\n\nThe deal Mail one is Lead.');
     expect(await emailsToday()).toBe(before + 1);
+  }, 30_000);
+
+  it('renders as the principal: a record the principal cannot read draws as nothing', async () => {
+    // The person who starts the run reads the company; the principal (a role that reads deals
+    // only) does not, so the company's name must not reach the message.
+    const companyName = `Acme ${newId()}`;
+    const company = await sales.create(COMPANY, {
+      values: { [COMPANY_NAME]: companyName } as Parameters<RecordStore['create']>[1]['values'],
+    });
+    expect(await sales.labels(COMPANY, [company.id])).toEqual({ [company.id]: companyName });
+    // The same context object (its evaluator is bound to it), with other templates.
+    setTestStepRunner('email', (ctx: StepContext) =>
+      emailRunner(
+        Object.assign(ctx, {
+          step: {
+            ...ctx.step,
+            subject: { en: 'Deal of [{{ company }}]' },
+            body: { en: 'Company: [{{ company }}], deal: {{ name }}' },
+          } as StepContext['step'],
+        }),
+      ),
+    );
+    const to = address('principal');
+    const d = await deal('Rendered', { [DESCRIPTION]: to, [DEAL_COMPANY]: company.id });
+    const runId = await start(W.email, d.id);
+    await runJobs();
+    clearTestStepRunners();
+    expect((await state(runId)).run.status).toBe('done');
+    const inbox = await readFakeInbox(to);
+    expect(inbox).toHaveLength(1);
+    expect(inbox[0]?.subject).toBe('Deal of []');
+    expect(inbox[0]?.text).toBe('Company: [], deal: Rendered');
+    expect(inbox[0]?.html).not.toContain(companyName);
   }, 30_000);
 
   it('21 addresses fail too_many_recipients and a bad address fails invalid_address', async () => {
