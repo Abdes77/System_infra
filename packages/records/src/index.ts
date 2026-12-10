@@ -25,7 +25,9 @@ export {
 export {
   type AuditBackfillPage,
   backfillVersionsFromAudit,
+  commandIdOf,
   hasAuditAfter,
+  versionActorOf,
 } from './store/history.ts';
 export { createRecordStore } from './store/index.ts';
 export {

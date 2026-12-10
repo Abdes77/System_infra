@@ -2,6 +2,7 @@
 // for a step type in place of the defined one (the registry itself refuses a second definition)
 // and reads the tenant's state through a reader of its own instead of the job's shared one.
 import { stepJobHooks } from '../jobs/workflows-step.ts';
+import { triggerJobHooks } from '../jobs/workflows-trigger.ts';
 import type { RuntimeReader } from '../middleware/tenant-state.ts';
 import { type StepRunner, testRunners } from './steps/index.ts';
 
@@ -18,4 +19,9 @@ export function clearTestStepRunners(): void {
 /** The reader of the tenant's state the step job uses; null: the shared one again. */
 export function setStepRuntime(reader: RuntimeReader | null): void {
   stepJobHooks.runtime = reader;
+}
+
+/** The reader of the tenant's state the trigger job uses; null: the shared one again. */
+export function setTriggerRuntime(reader: RuntimeReader | null): void {
+  triggerJobHooks.runtime = reader;
 }
