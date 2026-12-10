@@ -5,13 +5,19 @@
 // called too, and must contain the sentinel, which shows that the sentinel would be seen. The
 // tenant is closed and deleted last. Every call that changed something left its
 // `platform.staff_audit` row, and no read left one.
+// `templates.versions` and `upgrades.candidates` read the published configuration of every active
+// tenant, one tenant after another, and the shared `erp_test` holds the active tenants of every
+// file running at the same time (about 500 under the full suite): the case's run time grew with
+// them past its 5 s limit (TFX2S01). Their list of active tenants is narrowed to this file's own
+// tenant (`owned`): the list is still the answer of the real query, and every read of tenant data
+// stays real.
 import { gunzipSync } from 'node:zlib';
 import { adminContract, procedurePaths } from '@erp/api-contract-admin';
 import { commitChange, getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { testApp } from '@erp/server/testing';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { changesSomething } from '../../src/audit.ts';
 import {
   ADMIN_TEST_HOST,
@@ -20,6 +26,36 @@ import {
   staffApp,
 } from '../../src/testing.ts';
 import { COMPANY, COMPANY_FIELDS, crmWorkspace, unique, type Workspace } from './support.ts';
+
+const owned = vi.hoisted(() => ({
+  ids: new Set<string>(),
+  /** The lists of active tenants narrowed so far. */
+  narrowed: 0,
+}));
+
+/** The query of the active tenants of `templates.versions` and `upgrades.candidates`. */
+const ACTIVE_TENANTS =
+  /^\s*select id::text as id\b[\s\S]*\bfrom platform\.tenants\s+where status = 'active'/;
+
+vi.mock('@erp/db', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@erp/db')>();
+  return {
+    ...real,
+    authDb(...args: Parameters<typeof real.authDb>) {
+      const db = real.authDb(...args);
+      const query: typeof db.query = async <R extends Record<string, unknown>>(
+        text: string,
+        params?: readonly unknown[],
+      ) => {
+        const rows = await db.query<R>(text, params);
+        if (!ACTIVE_TENANTS.test(text)) return rows;
+        owned.narrowed += 1;
+        return rows.filter((r) => owned.ids.has(String(r.id)));
+      };
+      return { ...db, query };
+    },
+  };
+});
 
 const SENTINEL = 'zq9sentinel7x4k';
 /** Returns record data by design (S075): its archive must hold the sentinel. */
@@ -33,6 +69,7 @@ let owner: StaffTestSession;
 
 beforeAll(async () => {
   ws = await crmWorkspace();
+  owned.ids.add(ws.tenantId);
   owner = await signInStaff('owner');
   const created = await testApp()
     .as(ws.session, ws.host)
@@ -176,6 +213,8 @@ describe('no record data in a staff answer', () => {
       if (res.status === 200) succeeded.push(name);
     };
     for (const name of Object.keys(inputs).filter((n) => !LAST.includes(n))) await callOne(name);
+    // Both walks ran on this file's tenant only.
+    expect(owned.narrowed).toBe(2);
 
     // No credits write succeeded: each was refused for the reason pinned by its input.
     const refusal = (name: string) => {

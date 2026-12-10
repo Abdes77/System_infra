@@ -183,6 +183,12 @@ export type EvalContext = {
   userId: string | null;
   currencyDigits(code: string): number;
   deadlineMs?: number;
+  /**
+   * The time source of the deadline check, in milliseconds. Omitted in production: the meter
+   * then reads `performance.now()`. Tests pass their own clock so the result does not depend on
+   * how busy the machine is (the corpus runs pass a frozen clock).
+   */
+  clock?: () => number;
 };
 
 export type EvalResult = { value: FValue | null; error?: FormulaErrorCode };

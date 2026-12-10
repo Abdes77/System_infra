@@ -604,3 +604,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-10 | T02B-merge | K3 | no reading: `pnpm exec tsx tools/perf/k3-run.ts` failed (1) | |
 | 2026-12-10 | T02B-merge | K4 | 0 failed of 5108; old session worked; jobs 1533 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 76 ms, p95 3203 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
 | 2026-12-10 | T02B-merge | K3 | list p95 56.9 ms; total 646.6 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TFX2S07a | K3 | list p95 57 ms; total 1573.2 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | TFX2merge | K3 | list p95 50.9 ms; total 1402.4 ms | target missed; with the read condition; 2000000 records, page 50 |

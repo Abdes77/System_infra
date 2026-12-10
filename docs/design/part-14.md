@@ -1004,3 +1004,213 @@ read every client part may rely on.
 - The draft of this file (7 December 2026) is replaced: it exported entity helpers through
   `@erp/records/system` (forbidden by permissions.md §6.1), built a second numbering beside
   T07D's, and put the rate source inside the record store.
+
+## Country packs re-cut (9 December 2026)
+
+Owner decisions of 9 December 2026, afternoon, and its correction (`docs/DECISIONS.md`;
+`docs/REQUIREMENTS.md` section 7): accounting and invoicing adapt to the country through **country
+packs** held as data; first packs Sweden (with the EU layer) and the United States; **no generic
+fallback pack and no tax rate typed by a tenant**: rates come only from a pack (maintained by staff,
+tested) or from the tax provider (US). An entity in a country without a pack gets no accounting and no
+invoicing until a pack exists, and the workspace says so. The full list of changed and new tracks is in
+`autobuild/designs/recut-country-packs.md`. This part gains four tracks:
+
+| Track | What it builds | Needs | Steps | Numbers | Spec |
+| --- | --- | --- | ---: | --- | --- |
+| T14C | `@erp/country-packs`: the pack format, vocabulary, validator, JSON Schema, registry with layers, lookups, tax-report arithmetic, fixture packs | none (T14P, T15T merged) | 10 | none | `autobuild/specs/T14C/SPEC.md` |
+| T14S | The Sweden pack and the EU layer (data) | T14C | 9 | none | `autobuild/specs/T14S/SPEC.md` |
+| T14U | The United States pack (data) | T14C | 9 | none | `autobuild/specs/T14U/SPEC.md` |
+| T14K | Packs in a workspace: the applied-pack table, `requirePack`, appliers, four procedures | T14E, T14C | 11 | tenant `1420` | `autobuild/specs/T14K/SPEC.md` |
+
+T14P, T14R (merged), T14E (running), T14F and T14N do not change. T14E continues as it is: the default
+entity it creates has no country and so no pack until an admin sets the country (P1).
+
+**P1. The pack follows the entity's country.** `packFor(entity.country)`; the workspace pack is the
+default entity's. No separate pack choice per tenant, because a country's law does not change with the
+tenant; once a pack is applied the entity's country is fixed (T14K adds the rule to
+`money.entities.update`). Rejected: a generic fallback pack (owner correction: it would mean typed tax
+rates). An entity without a country answers `entity_country_missing`; a country without a pack
+`no_country_pack`. "The provider covers it" alone is not enough in this build: a pack also brings the
+chart, the legal mentions and the numbering rule, so a country the provider covers gets a small pack
+(data and tests only) whose engine is `provider`.
+
+**P2. Packs ship with the code; tenants keep only choices.** A pack is reviewed data in
+`packages/country-packs/packs/<id>/`, changed by a commit with its tests and a new `version`. Nothing of
+a pack is copied into tenant tables except what an applier installs as the tenant's own starting rows
+(accounts of the chart, the tax settings row, the tax-account map), which the tenant may then extend.
+Rates are read live from the pack by day, so a rate change takes effect on its `validFrom` day with no
+tenant write; posted documents keep the code and rate they used. Rejected: packs in a database table
+edited by staff (no review, no tests, and staff screens wait for mockups).
+
+**P3. The format** (`packages/country-packs/src/format.ts`, `PACK_FORMAT = 1`):
+
+```ts
+interface CountryPack {
+  format: 1;
+  id: string;                     // ^[a-z]{2}$ for a country (its ISO code in lower case), 'eu' for the layer
+  kind: 'country' | 'layer';
+  extends?: string[];             // layer ids, merged in order; the pack's own values win
+  countries: string[];            // ISO 3166-1 alpha-2; exactly one for a country pack
+  version: string;                // ^\d{4}-\d{2}-\d{2}(\.\d{1,3})?$, raised at every data change
+  checkedOn: string;              // the day the facts were last checked
+  name: LanguageMap;
+  sources: { topic: string; source: string; url?: string; readOn: string; note?: string }[];
+  locale?: { language: string; numberLocale: string; dateFormat: 'YYYY-MM-DD' | 'MM/DD/YYYY' | 'DD/MM/YYYY' | 'DD.MM.YYYY';
+             currency: string; timeZone: string; weekStart: 1 | 7 };
+  fiscalYear?: { defaultStartMonth: number; allowedStartMonths: number[] };
+  tax?: TaxSection; chart?: ChartSection; reports?: ReportDef[]; invoice?: InvoiceSection;
+  einvoice?: { formats: string[]; default: string | null };   // EINVOICE_FORMATS
+  exports?: string[];                                          // EXPORT_FORMATS
+}
+interface TaxSection {
+  regime: 'eu_vat' | 'us_sales_tax'; engine: 'pack' | 'provider'; provider?: 'stripe_tax';
+  codes: PackTaxCode[];
+  foreign?: { country: string; rateClass: RateClass; rates: DatedRate[] }[];   // layer: other states, for OSS
+  registrationSchemes: ('vat' | 'oss' | 'us_sales_tax')[];
+  exemptions?: { id: string; exemptionCode: string; text: LanguageMap; categories: TaxCategory[] }[];
+  taxClasses?: { id: string; label: LanguageMap; supply: 'goods' | 'services'; providerTaxCode?: string }[];
+  defaults: { sales: string; purchases?: string; taxClassGoods?: string; taxClassServices?: string };
+  regions?: { code: string; name: string; salesTax: boolean }[];
+  nexus?: NexusRule[];
+}
+interface PackTaxCode { code: string; name: LanguageMap; category: TaxCategory; rateClass: RateClass;
+  appliesTo: 'sales' | 'purchases' | 'both'; exemptionCode?: string; exemptionText?: LanguageMap;
+  purchaseKind?: PurchaseKind; rates?: DatedRate[] }            // no rates for a provider engine
+interface DatedRate { validFrom: string; rate: string }         // percent, decimal text, at most 4 decimals
+interface NexusRule { region: string; validFrom: string; salesThreshold: number | null;  // USD minor units
+  transactionThreshold: number | null; combine: 'or' | 'and';
+  period: 'current_or_previous_calendar_year' | 'previous_calendar_year' | 'rolling_12_months' | 'previous_four_quarters';
+  measure: 'gross' | 'retail' | 'taxable' }
+interface ChartSection { id: string; name: LanguageMap;
+  accounts: { number: string; name: LanguageMap; kind: AccountKind; reportLine: string; sruCode?: string; taxCode?: string }[];
+  roles: Record<string, string>;                                // role key -> account number
+  taxAccounts: Record<string, { output?: string; input?: string; reverseOutput?: string; reverseInput?: string }>;
+  reportLabels?: Record<string, LanguageMap>; statementLayout: 'by_nature' | 'by_function';
+  classReportLines?: { prefix: string; kind: AccountKind; reportLine: string }[] }
+type ReportDef =
+  | { id: string; kind: 'tax_return'; name: LanguageMap; periods: ('month' | 'quarter' | 'year')[];
+      rounding: 'whole_units_toward_zero' | 'minor_units'; boxes: BoxDef[] }
+  | { id: string; kind: 'ec_sales_list'; name: LanguageMap }
+  | { id: string; kind: 'jurisdiction_summary'; name: LanguageMap; periods: ('month' | 'quarter' | 'year')[] }
+  | { id: string; kind: 'vendor_1099'; name: LanguageMap; form: 'nec';
+      thresholds: { validFrom: string; amount: number }[]; excludeMethods: string[] };
+type BoxDef = { box: string; label: LanguageMap; sign: 'credit' | 'debit'; sum: FigureSelector[] }
+            | { box: string; label: LanguageMap; formula: { add: string[]; subtract: string[] } };
+interface FigureSelector { role: VatRole; categories?: TaxCategory[]; rateClasses?: RateClass[];
+  purchaseKinds?: (PurchaseKind | 'none')[] }
+interface InvoiceSection {
+  numbering: { gapFree: boolean; perEntity: boolean; perFiscalYear: boolean; suggestedPattern: string;
+               creditNotes: 'same_series' | 'own_series' };
+  legalMentions: { id: string; when: Condition; text: LanguageMap }[];
+  requiredSellerFields: ('vatNumber' | 'registrationNumber' | 'legalName' | 'address')[];
+  requiredBuyerFields: { when: Condition; fields: ('vatNumber' | 'address' | 'region' | 'postalCode')[] }[];
+}
+type Condition = { all: Condition[] } | { any: Condition[] } | { not: Condition }
+  | { fact: 'categories' | 'reasons'; has: string } | { fact: 'kind' | 'sellerCountry'; eq: string }
+  | { fact: 'buyerBusiness' | 'buyerEu' | 'foreignCurrency' | 'sellerFTax'; eq: boolean };
+interface PackFacts { categories: string[]; reasons: string[]; kind: 'invoice' | 'credit_note';
+  sellerCountry: string; buyerBusiness: boolean; buyerEu: boolean; foreignCurrency: boolean; sellerFTax: boolean }
+```
+
+`TaxCategory`, `RateClass` come from `@erp/tax`; `AccountKind`, report line keys, role keys, `VatRole`,
+`PurchaseKind`, the format, export and token lists from `src/vocabulary.ts`. Data files are JSON imported
+with `with { type: 'json' }`; if a tool refuses, `.ts` files holding one `export default` literal (T14CS01
+decides and tests the form). Layers merge: codes by `code`, reports by `id`, mentions by `id`, the pack's
+own entry winning; `foreign` only from layers.
+
+*Validation* (`validatePack`, issue codes): `format`, `id_shape`, `country`, `currency`, `time_zone`,
+`day`, `month`, `rate`, `rate_order`, `rate_category` (non-zero rate outside `S`, `L`), `missing_rates`
+(pack engine), `provider_rates` (provider engine), `duplicate`, `unknown_category`, `unknown_rate_class`,
+`exemption_required`, `unknown_exemption`, `unknown_kind`, `unknown_report_line`, `kind_report_line`,
+`unknown_role`, `role_unmapped`, `unknown_account`, `unknown_tax_code`, `unknown_box`, `box_cycle`,
+`unknown_fact`, `unknown_format`, `unknown_export`, `pattern`, `unknown_region`, `layer_unknown`,
+`layer_cycle`, `not_plain_data`. A registry refuses a pack with any issue, two packs for one country, and
+a layer answered by `packFor`.
+
+**P4. Lookups** (`src/lookups.ts`, all pure): `taxCodesOn(pack, day, appliesTo?)` →
+`(TaxCodeInfo & { packId; packVersion; purchaseKind?; providerRated: boolean })[]` with `id` =
+`<packId>:<code>` and `rate` the rate valid on `day` (`'0'` for a provider-rated code, flagged);
+`findTaxCode(pack, day)` → the `find` of `determineTax` (the own country's codes; for another country of
+the layer a code synthesized from `foreign`: `code` `OSS_<CC>_<RATECLASS>`, category `S`); `rateOn(code,
+day)`; `legalMentions(pack, facts)`; `nexusRule(pack, region, day)`; `reportOf(pack, idOrKind)`;
+`form1099Threshold(pack, year)` (the threshold valid on 31 December of `year`); `defaultsOf(pack)` →
+`{ currency, timeZone, fiscalYearStartMonth, locale }`.
+
+**P5. Tax-report arithmetic.** `evaluateTaxReport(def, figures, currency)`: `figures` are
+`TaxFigure { taxCode; category; rateClass; purchaseKind: string | null; role: VatRole; amount }` (signed,
+debit positive, minor units). A sum box adds the figures its selectors match, negated when `sign` is
+`credit`; with `whole_units_toward_zero` each box is truncated toward zero to whole units of the currency
+(`currencyDigits`); a formula box adds and subtracts the already-rounded boxes, in dependency order;
+answers `{ box, label, amount }[]` in definition order. This replaces `swedishVatBoxes` of T18P.
+
+**P6. Sweden and the EU layer** (T14S): the EU layer holds the member states, `foreign` rates per rate
+class, the mentions `eu-reverse-charge` (`{ fact: 'reasons', has: 'reverse_charge' }`),
+`eu-intra-goods` (`intra_eu_goods`), `eu-export` (`export`), and the `ec-sales-list` report. Sweden
+holds the codes of `starterCodes('SE')` and the fourteen purchase codes of part 17 D16 with their kinds,
+the exemption options (`VATEX-EU-132` for exempt health and education services, `VATEX-EU-AE`,
+`VATEX-EU-IC`, `VATEX-EU-G`, `VATEX-EU-O`, as the builder confirms in EXEMPTION_CODES), the `se-bas`
+chart (part 18 D20's content, now pack data), the return `se-vat-return` (part 18 4.1 "VAT boxes" and
+part 17 D24), the mentions "Godkänd för F-skatt" (`sellerFTax`) and "Omvänd betalningsskyldighet"
+(reverse charge, in Swedish beside the EU text), required seller fields `vatNumber`,
+`registrationNumber`, `legalName`, `address`, numbering gap-free per entity and fiscal year,
+`peppol-bis-billing-3`, `sie4`. The running tracks fit: T15X writes the format the pack names, T15V's
+VIES check serves the `vat` scheme and its access point the Peppol channel; nothing of theirs changes.
+
+**P7. United States** (T14U): regime `us_sales_tax`, engine `provider` (`stripe_tax`), codes `US_ST`,
+`US_EX` (exemption id `us-exempt-sale`, text "Exempt from sales tax"), `US_NT`; regions with
+`salesTax`; nexus rules per state; tax classes with Stripe product tax codes (from memory:
+`txcd_99999999` general tangible goods, `txcd_20030000` general services, `txcd_10000000` electronically
+supplied services, `txcd_10103000` software as a service, `txcd_10201000` digital goods; the builder
+checks them); reports `us-sales-tax-due` and `us-1099-nec`; the `us-gaap-starter` chart (by function,
+gross profit shown); no e-invoice format, no export; fiscal year from any month (T14P's `fiscalYearOf`
+and T14E's `fiscal_year_start_month` already cover it: no new work).
+
+**P8. Stand-ins and `docs/HUMAN_TODO.md` lines.** No account is needed for the packs. Lines: (T14S) a
+Swedish accountant checks the `se-bas` chart, the SKV 4700 boxes and the legal mentions; the BAS terms
+of use are read; (T14U) a US accountant checks the chart, the nexus table (each state's current
+threshold) and the 1099-NEC threshold for the current year; each line names the pack file and the
+`checkedOn` day. Where a source could not be read, the step keeps the value and its `sources` entry says
+`note: 'from memory'`.
+
+**P9. Adding a country** (`docs/HOWTO.md`, "Add a country pack"): create `packs/<cc>/` with the sections
+the country needs, list sources, run `pnpm test packages/country-packs` until `validatePack` is clean,
+add one registry line and a test file `test/packs/<cc>.test.ts` (rates on change days, every role
+mapped, the return's boxes on hand-computed cases), raise nothing else. A country whose tax regime is not
+`eu_vat` or `us_sales_tax` needs a regime added once in `@erp/tax` (`determineSaleTax`), or the provider
+engine.
+
+**P10. Packs in a workspace** (T14K). `1420_money_country_packs.sql`: `tenant.country_pack_entities`
+(`tenant_id uuid not null`, `legal_entity_id uuid not null`, `pack_id text not null` check
+`^[a-z]{2}$`, `pack_version text not null`, `parts jsonb not null default '{}'` check object (part →
+version applied), `applied_at timestamptz not null default now()`, `applied_by uuid`, `version integer
+not null default 1`; primary key `(tenant_id, legal_entity_id)`; `tenant_fn.protect`; `revoke delete`).
+`packages/server/src/packs/`: `packRegistry()`, `usePackRegistryForTests(registry | null)`,
+`entityPack(db, entityId)`, `requirePack(ctx, entityId, area: 'invoicing' | 'accounting' |
+'purchasing')`, `definePackApplier({ part: string, apply(tx, ctx, entity, pack): Promise<void> })`,
+`packAppliers()`. Procedures (group `money`, feature `money.packs`):
+
+| Procedure | Who, effect | Input | Output |
+| --- | --- | --- | --- |
+| `money.packs.list` | member, read | `{}` | `{ packs: { id, name, countries, version, regime, engine }[] }` |
+| `money.packs.status` | member, read | `{ legalEntityId? }` | `{ legalEntityId, country, packId \| null, status: 'ready' \| 'not_applied' \| 'outdated' \| 'no_pack' \| 'no_country', applied: { version, parts, appliedAt } \| null, latestVersion \| null }` |
+| `money.packs.defaults` | member, read | `{ country }` | `{ packId \| null, currency, timeZone, fiscalYearStartMonth, allowedStartMonths, locale }` |
+| `money.packs.apply` | admin, change | `{ legalEntityId, expectedVersion? }` | the row |
+
+`apply` runs every registered applier in order of registration inside one `commitChange`, then upserts
+the row; an applier error rolls everything back.
+
+**P11. Isolation.** New tenant table protected as every other; K1: another tenant's entity id is
+`NOT_FOUND` in all four procedures; the row of tenant A is invisible to B; appliers receive only the
+caller's transaction. K2: `apply` needs `customize`. The reviewer examines that `packRegistry()` holds no
+tenant data (it is code), and that no applier writes outside `commitChange`.
+
+**P12. Interfaces for later parts.** `@erp/country-packs` (P3 to P5) and `@erp/server`'s `requirePack`,
+`entityPack`, `definePackApplier`; error codes `no_country_pack`, `entity_country_missing`,
+`pack_not_applied`, `not_in_pack`. Parts 15, 17 and 18 call `requirePack` before any document or entry
+of an entity and read codes, rates, charts and reports only from the pack.
+
+**Corrections.** `autobuild/tracks.json` gains T14C, T14S, T14U, T14K (part 14, priority 2, prepared;
+needs as the table above); the chain session adds them (this design does not edit it). Section 10
+"Tax (T14E)": part 15 now reads tax codes from the pack, not from tenant tables (part 15's re-cut
+section). T14N stays as it is: the packs' suggested patterns use its tokens, and gap-free numbering is
+part 15's.

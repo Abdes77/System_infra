@@ -7,7 +7,14 @@ wait in a list with Retry and Skip. The design is `docs/design/part-18.md` (D15 
 4.3, 5, 6, 8, 9, 10 "Automatic posting"); it holds the exact names and this spec points at them. Step
 ids are `T18AS01` to `T18AS17`. Migrations: tenant `1810_ledger_tax_accounts.sql`,
 `1811_ledger_postings.sql`. No online step. Branch `claude/final-build-t18a`. Needs: T18L (the ledger
-core), T15I (invoices, payments and their events).
+core, which brings T14K), T15I (invoices, payments and their events).
+
+Re-cut of 9 December 2026 (country packs; `docs/design/part-18.md` section "Country packs re-cut (9
+December 2026)", L4): tax codes are the codes of the entity's country pack, not rows of a tenant table,
+so `tenant.ledger_tax_accounts` is keyed by pack and code text; its starting content comes from the
+pack's `chart.taxAccounts` (filled by the `chart` applier of T18L and by `ledger.taxAccounts.fromPack`).
+US invoices book their sales tax on the account the US pack maps to `US_ST` (one account; jurisdictions
+stay on the invoice tax rows, T15R). Nothing else of the posting rules changes.
 
 Words: a *source* is a document from which an entry is made; a *posting row* records what happened to
 one source (`posted`, `failed`, `skipped`); the *receivable* is what a customer owes on an invoice, in
@@ -22,8 +29,9 @@ the entity's base currency. *Admin* means a member holding the grant `customize`
 - From T15I: `rt_invoice`, `rt_invoice_line`, `rt_invoice_tax` (`docs/design/part-15.md` 3.2 and
   section 10 "Invoices"), `tenant.invoicing_payments`, the events `invoicing.document.posted`,
   `invoicing.payment.recorded`, `invoicing.payment.voided`; the `product` type and the "Invoice" page
-  in the template. From T15K: `tenant.tax_codes`. From part 14: `rateSourceFor`, `convertAmount`.
-- From T18P: `invoiceEntry`, `paymentEntry`, `settlementLine`, `AccountMap`, `starterChart(...).taxAccounts`.
+  in the template. From T15K: `taxCodesAt(db, legalEntityId, day)` (pack codes with category and rate
+  class). From T14K: `entityPack`. From part 14: `rateSourceFor`, `convertAmount`.
+- From T18P: `invoiceEntry`, `paymentEntry`, `settlementLine`, `AccountMap`; the pack's `chart.taxAccounts` (T14C format).
 - From T02A: `defineJob`, `onEvent`, `defineSchedule`, `jobEvent`, queue `automation`, `again`,
   `runJobsUntilIdle`, a K1 case per job.
 - The planner compares every name above with the merged code; where one differs, the merged name is
@@ -31,13 +39,16 @@ the entity's base currency. *Admin* means a member holding the grant `customize`
 
 ## Requirements
 
-- **Q18.40 Tables.** `1810` and `1811` as design 3.2; Drizzle, factories, extras; tenancy.md §1.4 with a
+- **Q18.40 Tables.** `1810` and `1811` as design 3.2, with `tenant.ledger_tax_accounts` keyed
+  `(tenant_id, pack_id, tax_code)` (`pack_id` and `tax_code` text, the latter checked
+  `^[A-Z0-9_]{1,12}$`) in place of `tax_code_id` (design L4); Drizzle, factories, extras; tenancy.md §1.4 with a
   record line.
 - **Q18.41 Feature key and contract.** `ledger.autopost` in `packages/config/src/features.ts`, in no
   plan; `packages/api-contract/src/contract/ledger-autopost.ts` with every procedure of design 4.3,
   joined to the `ledger` group with one import and one member.
 - **Q18.42 Source registry.** `packages/server/src/ledger/sources/index.ts` with `defineLedgerSource`,
-  `ledgerSources`, `loadAccountMap` (roles from the settings, tax accounts by code) as design 4.3.
+  `ledgerSources`, `loadAccountMap` (roles from the settings, tax accounts by the entity's pack and the
+  code) as design 4.3 and L4.
 - **Q18.43 Invoice source.** `sources/invoice.ts`: invoices and credit notes as design 4.3 and the rule
   of design 4.1, product revenue accounts, `document_id`, `receivable_base`, the settlement line when a
   credit closes the invoice.
@@ -50,7 +61,8 @@ the entity's base currency. *Admin* means a member holding the grant `customize`
 - **Q18.46 The sweep.** Schedule `ledger.autopost.sweep` every 3,600 s (design 4.3): last seven days, at
   most 500 per run, `again`.
 - **Q18.47 Procedures.** `ledger.postings.list`, `.retry` (with `rate` and `date`), `.skip` (audited),
-  `ledger.reconcile`, `ledger.postNow`, `ledger.taxAccounts.list`, `.set`, `.installStarter` with the
+  `ledger.reconcile`, `ledger.postNow`, `ledger.taxAccounts.list`, `.set`, `.fromPack` (fills the unmapped codes of the entity's pack from
+  its `chart.taxAccounts`; repeat-safe) with the
   rights of design 4.3.
 - **Q18.48 System importers.** permissions.md §6.1, §6.2 and `system-importers.allow.json` with
   `packages/server/src/ledger/autopost.ts` and the three source files, with a record line.

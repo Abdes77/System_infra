@@ -79,6 +79,14 @@ You build one step of an unattended software build. Nobody is watching and nobod
     AGPL, GPL, LGPL, SSPL, fair-code or business-source project; n8n's nodes may be read to learn
     which API calls a connector needs, never copied. Write in the step report what was searched
     and what was used.
+    When to search (owner, 9 December 2026, to save tokens): only when the step implements
+    something generic and standard (a file format or standard such as UBL/EN 16931, SIE or PDF/A,
+    a protocol, a parser, a known algorithm, a country's published tax or rate data or chart of
+    accounts, a well-known integration API or its SDK, e.g. Stripe Tax). Do not search for
+    platform-specific code (tenant isolation, permissions, record store, audit and outbox, our
+    blocks and contracts) nor for small glue. One short search per qualifying step: installed
+    packages first, then the npm registry; stop at the first good fit; no open-ended browsing.
+    Country packs and US sales tax qualify (published charts of accounts, tax data, Stripe Tax SDK).
 
 15. **The owner's own channels and connectors** (owner, 8 December 2026). Messaging channels
     (email, SMS, WhatsApp, Facebook Messenger, Instagram, website chat), social media

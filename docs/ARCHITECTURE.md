@@ -830,6 +830,7 @@ The language is described in `docs/FORMULAS.md`; the design is `docs/design/part
   purpose fixes it (`PURPOSE_RULES`), and only `computed` and `default` check a stored money
   result for rounding. `loadNeeds` takes `{ schema, policy?, scope? }`; `evalOnRecords` takes
   `{ schema, policy? }` and uses the context's `today` as the rollup filters' scope.
+- `EvalContext.clock` is an optional function returning milliseconds; the evaluation meter (`limits.ts`) reads time through it for the deadline check and reads `performance.now()` when it is absent or not a function, so production keeps the real clock; the corpus runs pass a frozen clock so a busy machine cannot turn a 10,000-step example into `limit_time` (track TFX2).
 
 ## 6b. Money library (track T14P)
 
@@ -2144,6 +2145,8 @@ The step tag of `pnpm kpi:k3` is `K3_STEP`, else the current step of `autobuild/
 `manual`; a failed run adds the row "no reading: <reason>" and exits 1. Its data set is marked
 `k3-volume-v2` (three indexed fields: `status`, `amount`, `day`).
 
+`tools/kpi/k3-ready.mjs` reads whether the K3 record index is ready (exit 0 ready, 1 not ready, 2 cannot check) and runs `psql` without a shell through `psql()` of `tools/db/lib.mjs`; run it before and after `pnpm kpi:k3` (track TFX2).
+
 `KJ_STEP` labels the three rows of `pnpm kpi:jobs` (default T02AS18); `KJ_PROBE=unsafe` makes its
 probe write the effect outside `ctx.commit`, which must show as double effects (no reading is
 recorded in that run).
@@ -2778,6 +2781,7 @@ Each is a line of `docs/DECISIONS.md` under "Final build, track T02A".
   checks that the case ran.
 - **Not measured on a host.** KJ1 to KJ3 and K4 ran with real worker processes on one machine,
   not at a container host; no container host exists yet (`docs/HUMAN_TODO.md`, item 2.10).
+- `claimDue` (`packages/db/src/queue.ts`) locks the pointer rows `for no key update skip locked` instead of `for update`, so a test or tool holding a share lock on a pointer row does not stop another claim; claimed rows and results are unchanged. A worker given `tenantIds` (`packages/jobs/src/worker.ts`) no longer runs the start-up cleanup of the shared `jobs.failures`, so a scoped test worker cannot delete rows other files planted (track TFX2).
 
 ### 20.15 Repeat-safe saves and the daily command sweep (track T03, step T03S05)
 
@@ -3607,6 +3611,7 @@ Design: `docs/design/part-09.md` (section 4.4 and decisions 2.23 to 2.33). Every
 **Staff.** `emailOps.domains`, `emailOps.paused` (`tenants.read`) and `emailOps.pause`, `emailOps.resume` (`tenants.write`; staff audit with the whole reason) are in `api-contract-admin` and `server-admin` only, with the staff page `/email` ("Email": domain counts by status across tenants, the paused tenants and Resume). Answers hold domain names, statuses and tenant names, never an address or a message. `pnpm email:orphans [--remove]` (`tools/email/orphans.mjs`) lists the provider's domains that no row of `platform.email_domains` holds, never counting the platform's own domains, and with `--remove` deletes them; it exits 1 when a removal failed.
 
 **Client.** Route `/settings/email` (`apps/client/src/views/settings/email.tsx`, its own chunk): tabs Domains, Senders, Settings, Log and Suppressions, shown with feature `email.domains` and grant `customize`.
+- The fake email provider (`packages/server/src/adapters/email-provider.ts`) writes each message to a temporary file and renames it into the inbox, so a reader never sees a half-written `.json`; `readFakeInboxSince` (`adapters/email.ts`) opens only the files written since a given moment, which `signInAs` uses so a sign-in no longer reads the whole shared inbox (track TFX2).
 
 ## 23. Notifications and the inbox (track T07A)
 

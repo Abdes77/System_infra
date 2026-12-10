@@ -30,4 +30,7 @@ that touches the code named, which repairs the cause with a test and never loose
 | 9 Dec 2026 | T13A closing | `pnpm kpi:k3` grouped total | 992 ms of 1,000 (one run 1,075 ms) on unchanged query code | watch: the next track that runs K3 reports it; if it misses on a ready index, a repair track |
 | 9 Dec 2026 | T13A closing | browser suite time | 1,905 of 2,100 s | the next track adding browser tests keeps within the limit |
 | 9 Dec 2026 | T13A closing | client `members.tsx`, Welcome page | read data through the runtime's query client instead of the block hooks | the next track touching those screens (no new UI: repair only if a change needs it) |
-| 9 Dec 2026 | T13A closing | `docs/HUMAN_TODO.md` | two items numbered 9.19 (T13A and T09C) | chain session renumbers when both are in main |
+| 9 Dec 2026 | T13A closing | `docs/HUMAN_TODO.md` | two items numbered 9.19 (T13A and T09C) | renumbered: T09C's item is now 9.20 (9 December) |
+| 9 Dec 2026 | TOBS closing | guard against a Sentry SDK or a DSN in the repository | runs only in TOBS's step gates; no permanent `pnpm check` | the next track touching tools/checks: add it to `pnpm check` |
+
+- 9 Dec 2026 (chain): T14E (T14ES02 review) and T15V (T15VS01 review) both changed `closureMove` in `packages/permissions/src/server/org.ts` to cure the slow org-units delete/timeout (also on TFX1's list as the `units.test.ts` flake). Three branches touch it; whichever merges first sets it, the others reconcile at their main merge, with the independent review the permissions rule needs.

@@ -155,33 +155,28 @@ order. Several items change frozen contract files: the owner gave standing conse
 
 ## 2. Accounts
 
-Create each account with your company email and turn on two-factor sign-in for each. Keep every
-password, recovery code and secret (item 5) in a password manager, and keep a printed copy of the
-recovery codes in a safe place: if you lose your phone, that copy is how you get back in.
+**State on 9 December 2026: these accounts exist and their keys are stored** (`docs/ACCOUNTS.md`
+lists each one and where its key is kept; values never enter this repository). The items below
+are **done by Claude at go-live with the stored key**, not by you, except where an item says
+"owner". Owner-only items left in this section: the AWS keys (item 2.7) and the yes to spend
+(Vercel Pro, the domains), and the Stripe live key when the first customer is to pay.
 
-2.1 **Hosting: Vercel** (vercel.com), on the Pro plan: the every-minute scheduled job (item 5.4)
-   needs it. Connect it to the GitHub repository of this project.
-   - Confirm: the repository shows under "Import Git Repository".
-2.2 **Database: Neon** (neon.tech, or another PostgreSQL 16 host) with a project in Frankfurt,
-   region `aws-eu-central-1`, and **PostgreSQL version 16** chosen when the project is created
-   (Neon offers a newer version by default, and the version cannot be changed later without a new
-   project). Move to the Scale plan before the first paying customer: it carries the uptime
-   commitment and the 30-day restore history that the reliability targets need
-   (`docs/plan/STACK.md`).
-   - Confirm: the project page shows the region "Frankfurt" and PostgreSQL 16.
-2.3 **Payment: Stripe** (stripe.com). Fill in the business details; stay in test mode until
-   item 12.1.
-   - Confirm: the Dashboard opens with the "Test mode" switch on.
-2.4 **Email: Resend** (resend.com). Add the domain you send from under Domains (the main domain,
-   or the separate email domain if you bought one in item 4.1; it shows DNS records to add in
-   item 4) and create an API key under API Keys.
-   - Confirm: the domain shows "Verified" after item 4.
-2.5 **Error reporting: Sentry** (sentry.io), one project of type "Node.js" (or "Browser JavaScript")
-   in the EU region. Copy its DSN (Settings, Client Keys).
-   - Confirm: the project shows "Waiting for events".
-2.6 **GitHub**: the repository with this code, with Actions switched on.
-   - Confirm: the Actions tab lists the workflow `ci`.
-2.7 **Backup storage: Amazon Web Services** (aws.amazon.com), an account of your company's own,
+2.1 **Hosting: Vercel**: connected (account `abdes77`, Hobby plan). Claude, at go-live: connect the
+   repository and set the projects up. **Owner**: the yes to move to the Pro plan (the
+   every-minute scheduled job, item 5.4, needs it) and to buy the domains.
+2.2 **Database: Neon**: project `vanyre-erp` exists in Frankfurt, PostgreSQL 16, free plan, empty.
+   Claude, at go-live: roles, migrations, first data (sections 3 and 6). Move to the Scale plan
+   before the first paying customer (**owner**: the yes to spend).
+2.3 **Payment: Stripe**: account exists (Vanyre Group LLC, US), test key stored. Claude does the
+   test-mode setup. The account is already verified (charges and payouts enabled). **Owner**: the
+   live secret key, only when the first real customer is to pay (item 12.1).
+2.4 **Email: Resend**: account and key exist. Claude, at go-live: add the sending domain once the
+   domains are bought (item 4) and verify it.
+2.5 **Error reporting: Sentry**: project `vanyre-group/vanyre-server` (EU) exists, a test error
+   arrived, the DSN is stored. Claude sets `SENTRY_DSN` in the hosting projects at go-live.
+2.6 **GitHub**: the repository is public with Actions running.
+2.7 **Backup storage: Amazon Web Services** (**owner**: the access keys are still missing; once given
+   they are stored as `VANYRE_AWS_ACCESS_KEY_ID` and `VANYRE_AWS_SECRET_ACCESS_KEY`), an account of your company's own,
    for the nightly copies of item 1.12 (`docs/plan/STACK.md`): Claude Code sets up an S3 bucket
    in Stockholm (`eu-north-1`) with write-once storage (Object Lock) and the nightly copy job.
    You create the account and turn on two-factor sign-in for its root user.
@@ -195,16 +190,16 @@ recovery codes in a safe place: if you lose your phone, that copy is how you get
    - (from T01C) Claude Code creates the bucket and the nightly job from `tools/backup/aws/backup.yml`
      and the role `erp_backup`. Confirm: `pnpm backup:live` writes a copy, reads it back and is
      refused when it deletes it.
-2.8 **Uptime monitoring: Better Stack** (betterstack.com), for item 12.12: free to start, the
-   phone-alert licence from the first paying customer (`docs/plan/COSTS.md`).
-   - Confirm: the dashboard opens.
+2.8 **Uptime monitoring: Better Stack**: set up and paused (item 12.12); Claude unpauses it at
+   go-live. The phone-alert licence from the first paying customer (`docs/plan/COSTS.md`;
+   **owner**: the yes to spend).
 2.9 (from T10PS11) **PDF renderer: a private container service** on your container host, in the
    worker's region. Build the image from `tools/print/Dockerfile`, run it with no public address
    and no outbound network, and set `PDF_RENDERER_URL` (its private address) and
    `PDF_RENDERER_AUTH` in the worker's environment (and the client API's). Then run
    `pnpm test:live pdf`. Steps: `docs/RUNBOOK.md`, "Run the PDF renderer".
    - Confirm: `pnpm test:live pdf` passes.
-2.10 (T02A) **A container host for the job workers** (Render, as `docs/plan/STACK.md` plans). Two background workers from this repository: `pnpm worker` and `pnpm worker:staff`, with `DISPATCH_TENANT_DATABASE_URL` (direct URL) on both.
+2.10 (T02A) **A container host for the job workers** (Render, as `docs/plan/STACK.md` plans). Render's key is stored; Claude creates the workers at go-live once the owner says yes to the paid services. Two background workers from this repository: `pnpm worker` and `pnpm worker:staff`, with `DISPATCH_TENANT_DATABASE_URL` (direct URL) on both.
    Variables: those of the client project for the first, those of the admin project for the second. Until then jobs run once a minute inside the cron route (`docs/RUNBOOK.md`, "Run the job workers").
    - Confirm: the staff page Operations shows both workers seen less than 30 seconds ago.
 
@@ -562,7 +557,7 @@ Each needs an account from item 2. The commands run from a computer with the rep
 9.19 (from T13A) Switch `device.copy` on for tenant number one and check a warm start on a phone (open, close, open again).
    - Confirm: the second open shows the last screen at once, then refreshes it; signing out clears it.
 
-9.19 (from T09CS15, track T09C) **Live check of a sending domain.** Needs `RESEND_API_KEY`, a domain
+9.20 (from T09CS15, track T09C) **Live check of a sending domain.** Needs `RESEND_API_KEY`, a domain
    you control (`LIVE_EMAIL_DOMAIN`) and an address that receives one message (`LIVE_EMAIL_TO`).
    Run `pnpm test:live email-domain`: it adds the domain, prints the records to create, and after
    you created them verifies it and sends one message from `check@<domain>` to `LIVE_EMAIL_TO`,
@@ -658,7 +653,9 @@ runs no online steps.
 
 ## 12. Before the first paying customer
 
-12.1 **Live payment verification.** Repeat item 5.3 in Stripe live mode (live key `sk_live_...`,
+12.1 **Owner: the live secret key, only when the first real customer is to pay** (the Stripe
+   account is already verified: charges and payouts enabled, nothing due). Then Claude does the
+   rest with it. **Live payment verification.** Repeat item 5.3 in Stripe live mode (live key `sk_live_...`,
    live price with lookup key `standard`, live webhook and its secret), then make one real signup
    with your own card at `https://app.<domain>`, check that the workspace opens and
    `/settings/members` shows the seats bought, and refund it in Stripe. In test mode first: one
