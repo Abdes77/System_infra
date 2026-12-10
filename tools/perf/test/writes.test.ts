@@ -1,6 +1,10 @@
 // KS4 (T02BS19): the percentile rule and the text of the log rows of `pnpm perf:writes`.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { parseEnv } from 'node:util';
 import { describe, expect, it } from 'vitest';
-import { ks4Row, readingOf, readingText } from '../writes.ts';
+import { repoRoot } from '../../kpi/lib.mjs';
+import { ks4Row, readingOf, readingText, writesEnv } from '../writes.ts';
 
 const readings = {
   '0': { p50: 1.2, p95: 3.4 },
@@ -35,5 +39,45 @@ describe('log rows', () => {
   });
   it('refuses a missing count', () => {
     expect(() => readingText('split', { '0': { p50: 1, p95: 1 } })).toThrow(/no reading for 3/);
+  });
+});
+
+describe('the databases of a run (T02BS20 review)', () => {
+  const file = parseEnv(readFileSync(join(repoRoot, '.env.test'), 'utf8'));
+  const elsewhere = 'postgres://someone:secret@db.example.com:5432/erp';
+
+  it('drops every database URL of the shell and takes those of .env.test', () => {
+    const env = writesEnv(
+      {
+        PATH: '/usr/bin',
+        KS4_STEP: 'T02BS20',
+        MIGRATOR_PLATFORM_DATABASE_URL: elsewhere,
+        CLIENT_TENANT_DATABASE_URL: elsewhere,
+        PLATFORM_DATABASE_URL: elsewhere,
+        TENANT_DATABASE_URL: elsewhere,
+        CLIENT_TENANT_DATABASE_URL_B: elsewhere,
+        TENANT_DATABASE_URL_EU: elsewhere,
+        DISPATCH_TENANT_DATABASE_URL_B: elsewhere,
+      },
+      file,
+    );
+    expect(env.PATH).toBe('/usr/bin');
+    expect(env.KS4_STEP).toBe('T02BS20');
+    const urls = Object.entries(env).filter(([name]) => name.includes('DATABASE_URL'));
+    expect(urls.map(([name]) => name).sort()).toEqual(
+      Object.keys(file)
+        .filter((name) => name.includes('DATABASE_URL'))
+        .sort(),
+    );
+    for (const [name, url] of urls) expect(url, name).toBe(file[name]);
+  });
+
+  it('names only the local test database in .env.test', () => {
+    const urls = Object.entries(file).filter(([name]) => name.includes('DATABASE_URL'));
+    expect(urls.length).toBeGreaterThan(0);
+    for (const [name, url] of urls) {
+      const u = new URL(url);
+      expect([u.hostname, u.pathname], name).toEqual(['localhost', '/erp_test']);
+    }
   });
 });

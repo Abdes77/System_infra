@@ -3,7 +3,9 @@
 // offers a switch that turns a check off (the self-test searches apps/ and packages/*/src).
 //
 //   policy      the database URLs point at the scratch copy K1_SCRATCH_DATABASE, in which the
-//               harness dropped the policy of one tenant table and turned its row security off
+//               harness dropped the policy of the record tables (`records_v2`, the table of the
+//               split layout the suite's tenants use, and `records`) and turned their row
+//               security off
 //   membership  the request path takes a session on its host's tenant without asking whether
 //               the user is a member (module mock of src/middleware/session.ts)
 //   handoff     a hand-off is redeemed on whatever host it arrives at (module mock of

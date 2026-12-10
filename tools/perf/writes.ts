@@ -5,11 +5,15 @@
 // random records through `createRecordStore(...).update` as the client role, each changing every
 // field, after 20 warm-up updates. It prints one line `KS4_RESULT {json}` and appends one row
 // per layout to docs/KPI_LOG.md. The tenants are purged at the end, also after a failure.
+// It reaches the test databases only: every database URL of the process environment is dropped
+// and the variables of .env.test are set over the rest (`writesEnv`), so a URL left in the shell
+// (another database, or a further tenant database `_<ID>`) is never written to.
 // The step tag is `KS4_STEP`, else the current step of autobuild/state.json, else `manual`.
 // Exit 0 when measured, 1 with the reason when not.
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
+import { parseEnv } from 'node:util';
 import { newId } from '../../packages/db/src/id.ts';
 import { getTenantDb } from '../../packages/db/src/index.ts';
 import { setRecordStorage } from '../../packages/db/src/storage.ts';
@@ -174,9 +178,32 @@ async function measureLayout(layout: Layout): Promise<LayoutReadings> {
   }
 }
 
-export async function main(): Promise<void> {
+/** True for the name of a connection variable of packages/db/src/env.ts. */
+const isDatabaseUrl = (name: string): boolean => name.includes('DATABASE_URL');
+
+/**
+ * The environment of a run: `env` without any database URL, with the variables of .env.test
+ * (`file`) over it. The tool then connects to the databases .env.test names and to no other.
+ */
+export function writesEnv(
+  env: Record<string, string | undefined>,
+  file: Record<string, string>,
+): Record<string, string | undefined> {
+  const kept = Object.entries(env).filter(([name]) => !isDatabaseUrl(name));
+  return { ...Object.fromEntries(kept), ...file };
+}
+
+/** Replaces the process environment with `writesEnv` of .env.test, before any connection. */
+function useTestDatabases(): void {
   const envFile = join(repoRoot, '.env.test');
-  if (existsSync(envFile)) process.loadEnvFile(envFile);
+  if (!existsSync(envFile)) throw new Error('.env.test is missing: run on the test databases only');
+  const next = writesEnv(process.env, parseEnv(readFileSync(envFile, 'utf8')));
+  for (const name of Object.keys(process.env)) if (!(name in next)) delete process.env[name];
+  Object.assign(process.env, next);
+}
+
+export async function main(): Promise<void> {
+  useTestDatabases();
   const result: Record<string, LayoutReadings> = {};
   for (const layout of LAYOUTS) result[layout] = await measureLayout(layout);
   console.log(`KS4_RESULT ${JSON.stringify(result)}`);

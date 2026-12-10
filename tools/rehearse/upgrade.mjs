@@ -109,6 +109,17 @@ export function rehearsalDbEnv() {
   return out;
 }
 
+/**
+ * The environment of the rehearsal's commands, servers and workers: `base` without any database
+ * URL of its own, and the rehearsal database's. A URL left in the shell would otherwise stay: a
+ * further tenant database (`<ROLE>_TENANT_DATABASE_URL_<ID>`, `DISPATCH_…_<ID>`) would be walked
+ * by the workers and the online step next to the rehearsal database.
+ */
+export function rehearsalEnv(base = process.env) {
+  const kept = Object.entries(base).filter(([name]) => !name.includes('DATABASE_URL'));
+  return { ...Object.fromEntries(kept), ...rehearsalDbEnv() };
+}
+
 /** One statement on the rehearsal database as the migrator (row-level security applies). */
 function asMigrator(query) {
   const url = `postgres://erp_migrator:${PASSWORDS.migrator}@localhost:5432/${DATABASE}`;
@@ -116,8 +127,7 @@ function asMigrator(query) {
 }
 
 const env = {
-  ...process.env,
-  ...rehearsalDbEnv(),
+  ...rehearsalEnv(),
   APP_DOMAIN: `localhost:${PORT}`,
   APP_ENV: 'development',
   FAKE_INBOX_DIR: INBOX,
