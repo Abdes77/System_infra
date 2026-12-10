@@ -291,8 +291,6 @@ export async function create(
       }
       if (!raw) throw new Error('record insert returned no row');
       const allowed = access as WriteAccess;
-      // The condition holds on the row as it is stored, or the insert is rolled back.
-      if (!(await holdsOn(tx, type, id, allowed.condition))) throw new ForbiddenError();
       const changes: Changes = {};
       for (const [field, value] of Object.entries(values)) changes[field] = [null, value];
       const row = toRow(type, raw, allowed);
@@ -302,6 +300,10 @@ export async function create(
         ...callerVersion(ctx, type, id, row.version, 'create', changes),
         commandId: input.commandId ?? null,
       });
+      // The condition holds on the row as it is stored, or everything above is rolled back. It is
+      // tested after the link rows are written, so a link-rule branch through a `multiReference`
+      // field sees the new value (design part 12, 2.9).
+      if (!(await holdsOn(tx, type, id, allowed.condition))) throw new ForbiddenError();
       // The changes are listed in stored form; the row is what the caller may see.
       return { row, changes };
     },
@@ -429,10 +431,6 @@ export async function update(
         sets.push(`${jsonColumn} = jsonb_strip_nulls(r.${jsonColumn} || $${params.length}::jsonb)`);
       }
       const raw = await step.write(tx, cur, sets, params);
-      // A user cannot move a record out of what they may update: the new row (the merged row
-      // after a merge) decides too.
-      const condition = (step.state.access as WriteAccess).condition;
-      if (!(await holdsOn(tx, type, id, condition))) throw new ForbiddenError();
       const old: Values = before.vals ?? {};
       const changes: Changes = {};
       for (const [field, value] of Object.entries(plan.apply)) {
@@ -449,6 +447,11 @@ export async function update(
         ...version,
         ...(plan.merged ? { baseVersion: exp } : {}),
       });
+      // A user cannot move a record out of what they may update: the new row (the merged row
+      // after a merge) decides too. It is tested after the link rows follow the new values, so a
+      // link-rule branch through a `multiReference` field sees them; a refusal rolls back all.
+      const condition = (step.state.access as WriteAccess).condition;
+      if (!(await holdsOn(tx, type, id, condition))) throw new ForbiddenError();
       return { row, changes };
     },
     audit: (w) => ({ typeId: type.id, version: w.row.version, changes: asJson(w.changes) }),
