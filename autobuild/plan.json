@@ -3,13 +3,12 @@
   "project": "erp-final-T07C",
   "branch": "claude/final-build-t07c",
   "verify": "pnpm verify",
-  "verify_timeout_s": 900,
+  "verify_timeout_s": 1000,
   "max_attempts": 4,
   "models": [
     "haiku",
     "sonnet",
-    "opus",
-    "fable"
+    "opus"
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmkkZavTJDPtKhn171v",
   "requirements": {
@@ -20,7 +19,7 @@
     "Q7.45": "comments.list returns comments and activity entries in one statement, newest first, keyset on (at, id); a deleted comment with replies appears as deleted without body, one without replies does not appear",
     "Q7.46": "Job comments.notify notifies mentioned people, the parent's author and the record's owner, never the author, each once, only readers of the record; kinds comment.mention, comment.reply, comment.on_owned with the design's defaults and catalog texts",
     "Q7.47": "BlockRuntime.timeline and the wrapper useTimeline, provided by the runtime from comments.*, refetched by the 30-second poll, a posted comment applied at once and rolled back on refusal; the frozen hooks test untouched",
-    "Q7.48": "The merge of comments with record history by design 4.5 (never an entry older than the newer oldest-loaded time of a feed that has more) is a pure function tested with paging of both feeds; the block itself is deferred (UI_DEFERRED.md)",
+    "Q7.48": "The merge of comments with record history (design 4.5, as corrected in the plan: nothing shown can later get an entry above it) is a pure function tested with paging of the feeds; the block itself is deferred (UI_DEFERRED.md)",
     "Q7.49": "Composer: deferred to UI_DEFERRED.md (owner, 9 December 2026); recorded as deferred",
     "Q7.50": "Browser proof e2e/timeline.spec.ts and e2e/a11y/timeline.spec.ts: deferred to UI_DEFERRED.md (owner, 9 December 2026); recorded as deferred",
     "Q7.51": "The seven attack cases of design 5 (T07C) and the job case are in the isolation suite; packages/permissions/test/matrix/part-07c.test.ts has at least 40 cases in both storage settings and K2 counts them"
@@ -36,15 +35,15 @@
     {
       "id": "K2",
       "name": "Permission matrix",
-      "target": "100 %, with packages/permissions/test/matrix/part-07c.test.ts (at least 40 cases, both storage settings)",
+      "target": "100 %, with packages/permissions/test/matrix/part-07c.test.ts (at least 40 cases, both storage settings; matrix-folder count at least the plan commit's plus 40)",
       "how": "pnpm kpi:k2 --gate (suite kpi:k2); tools/kpi/k2.mjs already reads the matrix folder",
       "step": "T07CS07"
     },
     {
       "id": "K4",
       "name": "Upgrade under load",
-      "target": "0 failed of at least 5,000 requests with 0720 and 0721 applied",
-      "how": "suite kpi:k4 of pnpm accept:run --strict",
+      "target": "0 failed of at least 5,000 requests with 0720 and 0721 (and a 0722 of T07CS03a, if any) applied",
+      "how": "pnpm kpi:k4 --gate at T07CS06; suite kpi:k4 of pnpm accept:run --strict at T07CS07",
       "step": "T07CS07"
     },
     {
@@ -58,21 +57,25 @@
       "id": "KC1",
       "name": "comments.list first page, 5,000 comments on one record, p95",
       "target": "at most 50 ms",
-      "how": "COMMENTS_KPI=1 pnpm test packages/server/test/comments/kpi.test.ts; row in docs/KPI_LOG.md",
+      "how": "COMMENTS_KPI=1 pnpm test packages/server/test/comments/kpi.test.ts (built and tuned at T07CS03a); row in docs/KPI_LOG.md",
       "step": "T07CS07"
     }
   ],
   "milestones": [
     {
       "id": "M1",
-      "title": "Comments on the server: tables, store, procedures"
+      "title": "Data and core: tables, timeline entries, the comment store"
     },
     {
       "id": "M2",
-      "title": "Notifications for comments and the client hook (no new screen: owner rule 16)"
+      "title": "The API: procedures, isolation cases and KC1"
     },
     {
       "id": "M3",
+      "title": "Notifications for comments and the client hook (no new screen: owner rule 16)"
+    },
+    {
+      "id": "M4",
       "title": "Hardening, acceptance and documents"
     }
   ],
@@ -82,9 +85,9 @@
       "title": "Tables: migrations 0720 and 0721, Drizzle descriptions, row factories, grants",
       "milestone": "M1",
       "kind": "build",
-      "model": "opus",
-      "effort": "medium",
-      "why": "Two tables written out column by column in design 3.2 after the pattern of 0700 and 0005, so opus at medium (the outline's choice) with the commands proving most of it; the review is the independent one of docs/REQUIREMENTS.md section 12 for a change to tenant isolation, which the outline gave to Fable and the owner's rule of 9 December 2026 moves to opus at high.",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Two tables dictated column by column by design 3.2 and the plan line on comments_parent_idx, after the patterns of 0700 and 0005, so sonnet at high (plan review C10, down from the outline's opus at medium) with the commands proving most of it; the review is the independent one of docs/REQUIREMENTS.md section 12 for a change to tenant isolation, which the outline gave to Fable and the owner's rule of 9 December 2026 moves to opus at high.",
       "depends_on": [],
       "covers": [
         "Q7.41"
@@ -96,7 +99,7 @@
         },
         "pnpm check:migrations",
         "test -z \"$(ls packages/db/migrations/tenant | grep -E '^07[2-3][0-9]_' | grep -vxE '0720_comments.sql|0721_activity.sql')\" && for f in 0720_comments 0721_activity; do test -f packages/db/migrations/tenant/$f.sql || exit 1; ! grep -niE 'foreign key|references +tenant|drop +(table|column|index)|rename +(to|column)|create +trigger' packages/db/migrations/tenant/$f.sql || exit 1; done",
-        "for t in comments activity; do grep -rq \"select tenant_fn.protect('tenant.$t')\" packages/db/migrations/tenant/072*.sql || { echo \"no protect for $t\"; exit 1; }; grep -q \"^  $t: (tenantId)\" packages/db/test/tenant-rows.ts || { echo \"no row factory for $t\"; exit 1; }; grep -q \"'$t'\" packages/db/src/schema/tenant.ts || { echo \"no Drizzle table for $t\"; exit 1; }; done; grep -q '\"SELECT, INSERT, UPDATE, DELETE on tenant.comments\"' packages/db/test/client-role.extras.json && grep -q '\"SELECT, INSERT on tenant.activity\"' packages/db/test/client-role.extras.json && grep -q 'comments_record_idx' packages/db/migrations/tenant/0720_comments.sql && grep -q 'activity_record_idx' packages/db/migrations/tenant/0721_activity.sql",
+        "for t in comments activity; do grep -rq \"select tenant_fn.protect('tenant.$t')\" packages/db/migrations/tenant/072*.sql || { echo \"no protect for $t\"; exit 1; }; grep -q \"^  $t: (tenantId)\" packages/db/test/tenant-rows.ts || { echo \"no row factory for $t\"; exit 1; }; grep -q \"'$t'\" packages/db/src/schema/tenant.ts || { echo \"no Drizzle table for $t\"; exit 1; }; done; grep -q '\"SELECT, INSERT, UPDATE, DELETE on tenant.comments\"' packages/db/test/client-role.extras.json && grep -q '\"SELECT, INSERT on tenant.activity\"' packages/db/test/client-role.extras.json && grep -q 'comments_record_idx' packages/db/migrations/tenant/0720_comments.sql && grep -q 'comments_parent_idx' packages/db/migrations/tenant/0720_comments.sql && grep -q 'activity_record_idx' packages/db/migrations/tenant/0721_activity.sql",
         {
           "cmd": "pnpm test packages/db/test/comments-tables.test.ts packages/db/test/tenant packages/server-admin/test/export-delete",
           "timeout_s": 900
@@ -110,7 +113,9 @@
           "timeout_s": 1800
         },
         "node -e \"const d=require('./autobuild/kpi.json').K1.detail;const t=/tenant tables covered (\\d+) of (\\d+)/.exec(d),p=/tenant procedures covered (\\d+) of (\\d+)/.exec(d),j=/tenant jobs covered (\\d+) of (\\d+)/.exec(d);console.log(d);if(!t||!p||!j||t[1]!==t[2]||p[1]!==p[2]||j[1]!==j[2]||+t[2]<41||+p[2]<88||+j[2]<15)process.exit(1)\"",
-        "grep -q '^## Final build, track T07C' docs/DECISIONS.md && test \"$(grep -c '^- T07CS01:' docs/DECISIONS.md)\" -ge 15 && grep '^- T07CS01:' docs/DECISIONS.md | grep -q 'DATA_MODEL' && grep '^- T07CS01:' docs/DECISIONS.md | grep -q 'mergeTimeline'",
+        "grep -q '^## Final build, track T07C' docs/DECISIONS.md && test \"$(grep -c '^- T07C plan:' docs/DECISIONS.md)\" -ge 19",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07C\" | head -1); git diff --quiet ${base:-HEAD} -- 'packages/*/test/contract/*' docs/contracts tools/contract-frozen.json tools/contract-baseline.json tools/contract-pending.json && test -z \"$(git status --porcelain -- 'packages/*/test/contract/*' docs/contracts tools/contract-frozen.json tools/contract-baseline.json tools/contract-pending.json)\"",
+        "bad=0; for f in packages/db/test/comments-tables.test.ts packages/server/test/comments/*.test.ts packages/server/test/procedures/comments.test.ts packages/server/test/isolation/comments.test.ts packages/permissions/test/matrix/part-07c.test.ts packages/runtime/test/timeline.test.tsx; do [ -f \"$f\" ] || continue; if grep -nE '\\b(it|test|describe)\\.(skip|todo|only|skipIf|runIf)\\b|\\b(xit|xtest|xdescribe)\\(' \"$f\"; then bad=1; fi; done; exit $bad",
         "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07C\" | head -1); git diff --numstat ${base:-HEAD} -- docs ':!docs/acceptance' | awk '$2 != 0 { bad = 1 } END { exit bad }'"
       ],
       "review": {
@@ -149,36 +154,58 @@
         "apps",
         "e2e",
         "templates",
+        "packages/db/src/command-log.ts",
+        "packages/db/src/contract.ts",
+        "packages/db/src/db-role.ts",
+        "packages/db/src/env.ts",
+        "packages/db/src/id.ts",
+        "packages/db/src/index.ts",
+        "packages/db/src/isolation-probe.ts",
+        "packages/db/src/migrate.ts",
+        "packages/db/src/online.ts",
+        "packages/db/src/outbox.ts",
+        "packages/db/src/platform-api.ts",
+        "packages/db/src/queue-schema.ts",
+        "packages/db/src/queue.ts",
+        "packages/db/src/reserved-subdomains.ts",
+        "packages/db/src/resolve-tenant.ts",
+        "packages/db/src/role-safety.ts",
+        "packages/db/src/tenant-db.ts",
+        "packages/db/src/testing.ts",
+        "packages/db/src/write-path.ts",
+        "packages/db/src/schema/auth.ts",
+        "packages/db/src/schema/platform.ts",
+        "packages/db/src/schema/staff.ts",
         "packages/server/src",
         "packages/api-contract/src",
         "packages/blocks/src",
-        "packages/runtime/src"
+        "packages/runtime/src",
+        "packages/config/src"
       ]
     },
     {
-      "id": "T07CS02",
-      "title": "Comment store, mentions and timeline entries",
+      "id": "T07CS02a",
+      "title": "Timeline entries: defineActivityKind, logActivity, the feature key records.comments",
       "milestone": "M1",
       "kind": "build",
-      "model": "opus",
+      "model": "sonnet",
       "effort": "high",
-      "why": "The core every later step calls: the read-gated store, one union statement with keyset paging, deleted-with-replies, replay through claimCommand and the activity data rule need judgment, so opus at high as the outline says; its tests prove the behaviour and an opus review at medium reads the rest, the permission-sensitive paths being reviewed independently again at T07CS03 and T07CS06.",
+      "why": "A small, fully specified module (signatures, data rule and test titles written in the brief) split from the store by plan review C11 so the store's judgment work stays on opus; sonnet at high with named tests, and an opus review at medium because the data rule guards that no field value enters the timeline.",
       "depends_on": [
         "T07CS01"
       ],
       "covers": [
-        "Q7.42",
-        "Q7.43",
-        "Q7.45"
+        "Q7.43"
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/server/test/comments",
-          "timeout_s": 900
+          "cmd": "pnpm test packages/server/test/comments/activity.test.ts",
+          "timeout_s": 600
         },
-        "for f in listTimeline createComment editComment deleteComment; do grep -qE \"export (async )?function $f\\b\" packages/server/src/comments/store.ts || { echo \"no $f\"; exit 1; }; done; grep -qE 'export (async )?function parseMentions' packages/server/src/comments/mentions.ts && grep -qE 'export (async )?function defineActivityKind' packages/server/src/activity/log.ts && grep -qE 'export (async )?function logActivity' packages/server/src/activity/log.ts && test -f packages/server/src/activity/locales/en.json && grep -q \"key: 'records.comments'\" packages/config/src/features.ts",
-        "grep -qi 'union all' packages/server/src/comments/store.ts",
-        "test -f packages/server/test/comments/mentions.test.ts && test -f packages/server/test/comments/store.test.ts && test -f packages/server/test/comments/activity.test.ts",
+        "grep -qE 'export function defineActivityKind' packages/server/src/activity/log.ts && grep -qE 'export async function logActivity' packages/server/src/activity/log.ts && test -f packages/server/src/activity/locales/en.json && grep -q \"key: 'records.comments'\" packages/config/src/features.ts",
+        "for t in 'activity: defines a kind' 'activity: a kind defined twice throws' 'activity: an undefined kind throws' 'activity: data with a field value throws' 'activity: data over 2000 bytes throws' \"activity: a row is written in the caller's change\" 'activity: text fills actor and counts'; do grep -qF \"$t\" packages/server/test/comments/activity.test.ts || { echo \"no test: $t\"; exit 1; }; done",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07C\" | head -1); git diff --quiet ${base:-HEAD} -- 'packages/*/test/contract/*' docs/contracts tools/contract-frozen.json tools/contract-baseline.json tools/contract-pending.json && test -z \"$(git status --porcelain -- 'packages/*/test/contract/*' docs/contracts tools/contract-frozen.json tools/contract-baseline.json tools/contract-pending.json)\"",
+        "bad=0; for f in packages/db/test/comments-tables.test.ts packages/server/test/comments/*.test.ts packages/server/test/procedures/comments.test.ts packages/server/test/isolation/comments.test.ts packages/permissions/test/matrix/part-07c.test.ts packages/runtime/test/timeline.test.tsx; do [ -f \"$f\" ] || continue; if grep -nE '\\b(it|test|describe)\\.(skip|todo|only|skipIf|runIf)\\b|\\b(xit|xtest|xdescribe)\\(' \"$f\"; then bad=1; fi; done; exit $bad",
         "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07C\" | head -1); git diff --numstat ${base:-HEAD} -- docs ':!docs/acceptance' | awk '$2 != 0 { bad = 1 } END { exit bad }'"
       ],
       "review": {
@@ -220,22 +247,114 @@
         "packages/db/migrations/tenant/0720_comments.sql",
         "packages/db/migrations/tenant/0721_activity.sql",
         "packages/db/test/comments-tables.test.ts",
-        "packages/db/src/command-log.ts",
+        "packages/db/src",
+        "packages/records/src",
+        "packages/permissions/src",
+        "packages/jobs/src",
+        "packages/server/src/middleware",
+        "packages/server/src/context.ts",
+        "packages/server/src/auth",
+        "packages/server/src/notifications",
+        "packages/server/src/procedures",
+        "packages/server/src/jobs",
         "packages/api-contract/src",
         "packages/blocks/src",
         "packages/runtime/src"
       ]
     },
     {
+      "id": "T07CS02b",
+      "title": "Comment store and mentions",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The core every later step calls: the read-gated store, one union statement with keyset paging over ties, deleted-with-replies, replay through claimCommand need judgment, so opus at high as the outline says; the named tests prove the behaviour and an opus review at medium reads the rest, the permission-sensitive paths being reviewed independently again at T07CS03 and T07CS06.",
+      "depends_on": [
+        "T07CS02a"
+      ],
+      "covers": [
+        "Q7.42",
+        "Q7.45"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/comments",
+          "timeout_s": 900
+        },
+        "for f in listTimeline createComment editComment deleteComment; do grep -qE \"export async function $f\\b\" packages/server/src/comments/store.ts || { echo \"no $f\"; exit 1; }; done; grep -qE 'export function parseMentions' packages/server/src/comments/mentions.ts && grep -q \"export const COMMENTS_NOTIFY_JOB = 'comments.notify'\" packages/server/src/comments/jobs.ts && grep -qi 'union all' packages/server/src/comments/store.ts && ! grep -rqE \"from ['\\\"][./]*jobs/\" packages/server/src/comments",
+        "for t in 'store: not found for all four' 'store: staff forbidden' 'store: 20 mentions' 'store: reply rules' 'store: edit and delete by the author' 'store: remove with customize' 'store: deleted with replies' 'store: deleted without replies is gone' 'store: paging 60 entries' 'store: commandId replay' 'store: audit holds no body' 'store: refusal codes'; do grep -qF \"$t\" packages/server/test/comments/store.test.ts || { echo \"no test: $t\"; exit 1; }; done; test -f packages/server/test/comments/mentions.test.ts",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07C\" | head -1); git diff --quiet ${base:-HEAD} -- 'packages/*/test/contract/*' docs/contracts tools/contract-frozen.json tools/contract-baseline.json tools/contract-pending.json && test -z \"$(git status --porcelain -- 'packages/*/test/contract/*' docs/contracts tools/contract-frozen.json tools/contract-baseline.json tools/contract-pending.json)\"",
+        "bad=0; for f in packages/db/test/comments-tables.test.ts packages/server/test/comments/*.test.ts packages/server/test/procedures/comments.test.ts packages/server/test/isolation/comments.test.ts packages/permissions/test/matrix/part-07c.test.ts packages/runtime/test/timeline.test.tsx; do [ -f \"$f\" ] || continue; if grep -nE '\\b(it|test|describe)\\.(skip|todo|only|skipIf|runIf)\\b|\\b(xit|xtest|xdescribe)\\(' \"$f\"; then bad=1; fi; done; exit $bad",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07C\" | head -1); git diff --numstat ${base:-HEAD} -- docs ':!docs/acceptance' | awk '$2 != 0 { bad = 1 } END { exit bad }'"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/UI_DEFERRED.md",
+        ".dependency-cruiser.cjs",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HOWTO.md",
+        "docs/RUNBOOK.md",
+        "docs/HUMAN_TODO.md",
+        "docs/BLOCKS.md",
+        "apps",
+        "e2e",
+        "templates",
+        "packages/db/migrations/tenant/0720_comments.sql",
+        "packages/db/migrations/tenant/0721_activity.sql",
+        "packages/db/test/comments-tables.test.ts",
+        "packages/server/test/comments/activity.test.ts",
+        "packages/db/src",
+        "packages/records/src",
+        "packages/permissions/src",
+        "packages/jobs/src",
+        "packages/server/src/middleware",
+        "packages/server/src/context.ts",
+        "packages/server/src/auth",
+        "packages/server/src/notifications",
+        "packages/server/src/activity",
+        "packages/server/src/procedures",
+        "packages/server/src/jobs",
+        "packages/api-contract/src",
+        "packages/blocks/src",
+        "packages/runtime/src",
+        "packages/config/src"
+      ]
+    },
+    {
       "id": "T07CS03",
       "title": "Procedures comments.list, create, edit, remove with isolation cases 1, 2, 3, 5, 7",
-      "milestone": "M1",
+      "milestone": "M2",
       "kind": "build",
       "model": "opus",
       "effort": "high",
       "why": "Wiring the store into four procedures, the isolation world's comment and five attack cases need judgment about refusals and fingerprints, so opus at high; the review is the independent one of docs/REQUIREMENTS.md section 12 for a change to permissions and tenant isolation, which the outline gave to Fable and the owner's rule of 9 December 2026 moves to opus at high.",
       "depends_on": [
-        "T07CS02"
+        "T07CS02b"
       ],
       "covers": [
         "Q7.44",
@@ -254,6 +373,8 @@
           "timeout_s": 1800
         },
         "node -e \"const d=require('./autobuild/kpi.json').K1.detail;const t=/tenant tables covered (\\d+) of (\\d+)/.exec(d),p=/tenant procedures covered (\\d+) of (\\d+)/.exec(d),j=/tenant jobs covered (\\d+) of (\\d+)/.exec(d);console.log(d);if(!t||!p||!j||t[1]!==t[2]||p[1]!==p[2]||j[1]!==j[2]||+t[2]<41||+p[2]<92||+j[2]<15)process.exit(1)\"",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07C\" | head -1); git diff --quiet ${base:-HEAD} -- 'packages/*/test/contract/*' docs/contracts tools/contract-frozen.json tools/contract-baseline.json tools/contract-pending.json && test -z \"$(git status --porcelain -- 'packages/*/test/contract/*' docs/contracts tools/contract-frozen.json tools/contract-baseline.json tools/contract-pending.json)\"",
+        "bad=0; for f in packages/db/test/comments-tables.test.ts packages/server/test/comments/*.test.ts packages/server/test/procedures/comments.test.ts packages/server/test/isolation/comments.test.ts packages/permissions/test/matrix/part-07c.test.ts packages/runtime/test/timeline.test.tsx; do [ -f \"$f\" ] || continue; if grep -nE '\\b(it|test|describe)\\.(skip|todo|only|skipIf|runIf)\\b|\\b(xit|xtest|xdescribe)\\(' \"$f\"; then bad=1; fi; done; exit $bad",
         "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07C\" | head -1); git diff --numstat ${base:-HEAD} -- docs ':!docs/acceptance' | awk '$2 != 0 { bad = 1 } END { exit bad }'"
       ],
       "review": {
@@ -293,118 +414,64 @@
         "templates",
         "packages/db/migrations/tenant/0720_comments.sql",
         "packages/db/migrations/tenant/0721_activity.sql",
-        "packages/db/test/comments-tables.test.ts",
         "packages/server/test/isolation/jobs.test.ts",
         "packages/server/test/isolation/procedures.test.ts",
         "packages/server/test/isolation/tables.test.ts",
+        "packages/db/test/comments-tables.test.ts",
+        "packages/server/test/comments/activity.test.ts",
+        "packages/server/test/comments/mentions.test.ts",
+        "packages/server/test/comments/store.test.ts",
+        "packages/db/src",
+        "packages/records/src",
+        "packages/permissions/src",
+        "packages/jobs/src",
+        "packages/server/src/middleware",
+        "packages/server/src/context.ts",
+        "packages/server/src/auth",
+        "packages/server/src/notifications",
+        "packages/server/src/activity",
+        "packages/server/src/jobs",
         "packages/blocks/src",
-        "packages/runtime/src"
+        "packages/runtime/src",
+        "packages/config/src"
       ]
     },
     {
-      "id": "T07CS04",
-      "title": "Notifications for comments: job comments.notify, three kinds, isolation cases 4 and 6",
+      "id": "T07CS03a",
+      "title": "KC1: comments.list speed on a record with 5,000 comments",
       "milestone": "M2",
       "kind": "build",
-      "model": "opus",
+      "model": "sonnet",
       "effort": "high",
-      "why": "Deciding who is told about a record, through each candidate's own store and without systemPolicy, with a dedupe that makes reruns harmless, is judgment work with tests as proof, so opus at high; the review is the independent one of docs/REQUIREMENTS.md section 12 for a change to permissions, which the outline gave to Fable and the owner's rule of 9 December 2026 moves to opus at high.",
+      "why": "A measurement test copied from the notifications KPI test, split out by plan review C9 so a missed target is repaired (query shape, an additive 0722 index) where it is found; sonnet at high follows the exemplar and the COMMENTS_KPI=1 run proves the target, with an opus review at medium for any repair of the statement or a migration.",
       "depends_on": [
         "T07CS03"
       ],
       "covers": [
-        "Q7.46",
-        "Q7.51"
+        "Q7.45"
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/server/test/comments packages/server/test/notifications packages/server/test/isolation/comments.test.ts packages/server/test/isolation/jobs.test.ts",
-          "timeout_s": 1800
+          "cmd": "pnpm test packages/server/test/comments/kpi.test.ts",
+          "timeout_s": 600
         },
-        "for n in 4 6; do grep -qF \"T07C attack $n:\" packages/server/test/isolation/comments.test.ts || { echo \"no case T07C attack $n\"; exit 1; }; done",
-        "for k in comment.mention comment.reply comment.on_owned; do grep -q \"key: '$k'\" packages/server/src/notifications/kinds.ts || { echo \"no kind $k\"; exit 1; }; for s in title title.noRecord label; do grep -q \"\\\"$k.$s\\\"\" packages/server/src/notifications/locales/en.json || { echo \"no text $k.$s\"; exit 1; }; done; done; grep -q 'registerCommentsNotifyJob' packages/server/src/jobs/index.ts && grep -q \"'comments.notify'\" packages/server/test/isolation-jobs/comments.ts && grep -qE 'export (async )?function commentRecipients' packages/server/src/comments/recipients.ts && grep -q 'enqueueJob' packages/server/src/comments/store.ts && ! grep -rqE 'systemPolicy|records/system' packages/server/src/comments packages/server/src/jobs/comments-notify.ts",
+        {
+          "cmd": "COMMENTS_KPI=1 pnpm test packages/server/test/comments/kpi.test.ts",
+          "timeout_s": 900
+        },
+        "grep -q '^COMMENTS_KPI=' .env.example && grep -q 'KC1_TARGET_MS' packages/server/test/comments/kpi.test.ts",
+        {
+          "cmd": "pnpm db:migrate && pnpm db:migrate && pnpm check:migrations",
+          "timeout_s": 300
+        },
+        "test -z \"$(ls packages/db/migrations/tenant | grep -E '^07[2-3][0-9]_' | grep -vxE '0720_comments.sql|0721_activity.sql|0722_[a-z0-9_]+\\.sql')\" && test \"$(ls packages/db/migrations/tenant | grep -cE '^0722_')\" -le 1",
         {
           "cmd": "pnpm kpi:k1 --gate",
           "timeout_s": 1800
         },
-        "node -e \"const d=require('./autobuild/kpi.json').K1.detail;const t=/tenant tables covered (\\d+) of (\\d+)/.exec(d),p=/tenant procedures covered (\\d+) of (\\d+)/.exec(d),j=/tenant jobs covered (\\d+) of (\\d+)/.exec(d);console.log(d);if(!t||!p||!j||t[1]!==t[2]||p[1]!==p[2]||j[1]!==j[2]||+t[2]<41||+p[2]<92||+j[2]<16)process.exit(1)\"",
-        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07C\" | head -1); git diff --numstat ${base:-HEAD} -- docs ':!docs/acceptance' | awk '$2 != 0 { bad = 1 } END { exit bad }'"
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "protect": [
-        "packages/blocks/test/contract",
-        "packages/config/test/contract",
-        "packages/db/test/contract",
-        "packages/permissions/test/contract",
-        "packages/records/test/contract",
-        "packages/server/test/contract",
-        "packages/server-admin/test/contract",
-        "docs/contracts",
-        "tools/contract-frozen.json",
-        "tools/contract-baseline.json",
-        "tools/contract-pending.json",
-        ".github",
-        "CLAUDE.md",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/README.md",
-        "docs/plan",
-        "docs/design",
-        "autobuild/archive",
-        "autobuild/specs",
-        "autobuild/UI_DEFERRED.md",
-        ".dependency-cruiser.cjs",
-        "docs/ARCHITECTURE.md",
-        "docs/BUILD_REPORT.md",
-        "docs/HOWTO.md",
-        "docs/RUNBOOK.md",
-        "docs/HUMAN_TODO.md",
-        "docs/BLOCKS.md",
-        "apps",
-        "e2e",
-        "templates",
-        "packages/db/migrations/tenant/0720_comments.sql",
-        "packages/db/migrations/tenant/0721_activity.sql",
-        "packages/db/test/comments-tables.test.ts",
-        "packages/server/test/isolation/jobs.test.ts",
-        "packages/server/test/isolation/procedures.test.ts",
-        "packages/server/test/isolation/tables.test.ts",
-        "packages/server/src/notifications/notify.ts",
-        "packages/server/src/notifications/recipient.ts",
-        "packages/server/src/notifications/prefs.ts",
-        "packages/blocks",
-        "packages/runtime"
-      ]
-    },
-    {
-      "id": "T07CS05",
-      "title": "Hook useTimeline, the runtime's timeline member and the merge rule",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "opus",
-      "effort": "medium",
-      "why": "A hook in the established pattern of BlockRuntime.people plus a small pure merge function whose rule is written out in the brief, so opus at medium as the outline says; the property-style paging test and the frozen hooks test catch a wrong merge or a broken contract, and an opus review at medium reads the optimistic update.",
-      "depends_on": [
-        "T07CS03"
-      ],
-      "covers": [
-        "Q7.47",
-        "Q7.48"
-      ],
-      "checks": [
-        {
-          "cmd": "pnpm test packages/runtime/test/timeline.test.tsx packages/runtime/test/data packages/runtime/test/device packages/blocks/test",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pnpm test:contract packages/blocks/test/contract",
-          "timeout_s": 600
-        },
-        "grep -q 'timeline?:' packages/blocks/src/hooks.ts && grep -qE 'export function useTimeline' packages/blocks/src/hooks.ts && grep -qE 'export function mergeTimeline' packages/blocks/src/timeline-merge.ts && grep -q 'timeline-merge' packages/blocks/src/index.ts && grep -rq 'records.comments' packages/runtime/src/data && grep -q 'mergeTimeline' packages/runtime/test/timeline.test.tsx",
-        "! grep -q 'timeline' packages/blocks/src/standard.ts && test ! -e packages/blocks/src/blocks/timeline && git diff --quiet HEAD -- packages/runtime/src/device",
+        "node -e \"const d=require('./autobuild/kpi.json').K1.detail;const t=/tenant tables covered (\\d+) of (\\d+)/.exec(d),p=/tenant procedures covered (\\d+) of (\\d+)/.exec(d),j=/tenant jobs covered (\\d+) of (\\d+)/.exec(d);console.log(d);if(!t||!p||!j||t[1]!==t[2]||p[1]!==p[2]||j[1]!==j[2]||+t[2]<41||+p[2]<92||+j[2]<15)process.exit(1)\"",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07C\" | head -1); git diff --quiet ${base:-HEAD} -- 'packages/*/test/contract/*' docs/contracts tools/contract-frozen.json tools/contract-baseline.json tools/contract-pending.json && test -z \"$(git status --porcelain -- 'packages/*/test/contract/*' docs/contracts tools/contract-frozen.json tools/contract-baseline.json tools/contract-pending.json)\"",
+        "bad=0; for f in packages/db/test/comments-tables.test.ts packages/server/test/comments/*.test.ts packages/server/test/procedures/comments.test.ts packages/server/test/isolation/comments.test.ts packages/permissions/test/matrix/part-07c.test.ts packages/runtime/test/timeline.test.tsx; do [ -f \"$f\" ] || continue; if grep -nE '\\b(it|test|describe)\\.(skip|todo|only|skipIf|runIf)\\b|\\b(xit|xtest|xdescribe)\\(' \"$f\"; then bad=1; fi; done; exit $bad",
         "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07C\" | head -1); git diff --numstat ${base:-HEAD} -- docs ':!docs/acceptance' | awk '$2 != 0 { bad = 1 } END { exit bad }'"
       ],
       "review": {
@@ -445,58 +512,79 @@
         "templates",
         "packages/db/migrations/tenant/0720_comments.sql",
         "packages/db/migrations/tenant/0721_activity.sql",
-        "packages/db/test/comments-tables.test.ts",
-        "packages/server",
+        "packages/server/test/comments/activity.test.ts",
+        "packages/server/test/comments/mentions.test.ts",
+        "packages/server/test/comments/store.test.ts",
+        "packages/server/test/procedures/comments.test.ts",
+        "packages/server/test/isolation",
+        "packages/db/src/command-log.ts",
+        "packages/db/src/contract.ts",
+        "packages/db/src/db-role.ts",
+        "packages/db/src/env.ts",
+        "packages/db/src/id.ts",
+        "packages/db/src/index.ts",
+        "packages/db/src/isolation-probe.ts",
+        "packages/db/src/migrate.ts",
+        "packages/db/src/online.ts",
+        "packages/db/src/outbox.ts",
+        "packages/db/src/platform-api.ts",
+        "packages/db/src/queue-schema.ts",
+        "packages/db/src/queue.ts",
+        "packages/db/src/reserved-subdomains.ts",
+        "packages/db/src/resolve-tenant.ts",
+        "packages/db/src/role-safety.ts",
+        "packages/db/src/tenant-db.ts",
+        "packages/db/src/testing.ts",
+        "packages/db/src/write-path.ts",
+        "packages/db/src/schema/auth.ts",
+        "packages/db/src/schema/platform.ts",
+        "packages/db/src/schema/staff.ts",
+        "packages/records/src",
+        "packages/permissions/src",
+        "packages/jobs/src",
+        "packages/server/src/middleware",
+        "packages/server/src/context.ts",
+        "packages/server/src/auth",
+        "packages/server/src/notifications",
+        "packages/server/src/activity",
+        "packages/server/src/procedures",
+        "packages/server/src/jobs",
         "packages/api-contract",
-        "packages/blocks/src/standard.ts",
-        "packages/blocks/src/blocks",
-        "packages/runtime/src/device"
+        "packages/blocks",
+        "packages/runtime",
+        "packages/config/src"
       ]
     },
     {
-      "id": "T07CS06",
-      "title": "Hardening: permission matrix part-07c, every attack case, effect, KC1",
+      "id": "T07CS04",
+      "title": "Notifications for comments: job comments.notify, three kinds, isolation cases 4 and 6",
       "milestone": "M3",
-      "kind": "harden",
+      "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Writing a 40-case matrix through the real store and policy, completing the seven attack cases, walking the design's review list and measuring KC1 is judgment work with K1, K2 and the KPI test as proof, so opus at high; the review is the track's final independent isolation review (docs/REQUIREMENTS.md section 12), which the outline gave to Fable and the owner's rule of 9 December 2026 moves to opus at high.",
+      "why": "Deciding who is told about a record, through each candidate's own store and without systemPolicy, with a dedupe that makes reruns harmless, is judgment work with tests as proof, so opus at high; the review is the independent one of docs/REQUIREMENTS.md section 12 for a change to permissions, which the outline gave to Fable and the owner's rule of 9 December 2026 moves to opus at high.",
       "depends_on": [
-        "T07CS01",
-        "T07CS02",
-        "T07CS03",
-        "T07CS04",
-        "T07CS05"
+        "T07CS03"
       ],
       "covers": [
+        "Q7.46",
         "Q7.51"
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/permissions/test/matrix/part-07c.test.ts packages/server/test/isolation/comments.test.ts packages/server/test/isolation/jobs.test.ts packages/server/test/comments packages/server/test/procedures/comments.test.ts",
+          "cmd": "pnpm test packages/server/test/comments packages/server/test/notifications packages/server/test/isolation/comments.test.ts packages/server/test/isolation/jobs.test.ts",
           "timeout_s": 1800
         },
-        "for n in 1 2 3 4 5 6 7; do grep -qF \"T07C attack $n:\" packages/server/test/isolation/comments.test.ts || { echo \"no case T07C attack $n\"; exit 1; }; done",
+        "for n in 4 6; do grep -qF \"T07C attack $n:\" packages/server/test/isolation/comments.test.ts || { echo \"no case T07C attack $n\"; exit 1; }; done",
+        "for k in comment.mention comment.reply comment.on_owned; do grep -q \"key: '$k'\" packages/server/src/notifications/kinds.ts || { echo \"no kind $k\"; exit 1; }; for s in title title.noRecord label; do grep -q \"\\\"$k.$s\\\"\" packages/server/src/notifications/locales/en.json || { echo \"no text $k.$s\"; exit 1; }; done; done; grep -q 'registerCommentsNotifyJob' packages/server/src/jobs/index.ts && grep -q \"'comments.notify'\" packages/server/test/isolation-jobs/comments.ts && grep -qE 'export async function commentRecipients' packages/server/src/comments/recipients.ts && grep -q 'enqueueJob' packages/server/src/comments/store.ts",
+        "! grep -rqE \"from ['\\\"](@erp/records/system|[./]+records/src/system)\" packages/server/src/comments packages/server/src/jobs/comments-notify.ts && ! grep -rq 'jobs/comments-notify' packages/server/src/comments",
         {
           "cmd": "pnpm kpi:k1 --gate",
           "timeout_s": 1800
         },
         "node -e \"const d=require('./autobuild/kpi.json').K1.detail;const t=/tenant tables covered (\\d+) of (\\d+)/.exec(d),p=/tenant procedures covered (\\d+) of (\\d+)/.exec(d),j=/tenant jobs covered (\\d+) of (\\d+)/.exec(d);console.log(d);if(!t||!p||!j||t[1]!==t[2]||p[1]!==p[2]||j[1]!==j[2]||+t[2]<41||+p[2]<92||+j[2]<16)process.exit(1)\"",
-        {
-          "cmd": "pnpm kpi:k1:selftest",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm kpi:k2 --gate",
-          "timeout_s": 1800
-        },
-        "node -e \"const k=require('./autobuild/kpi.json').K2;const m=/matrix folder (\\d+)/.exec(k.detail||'');console.log(k.detail);if(!k.pass||!m||+m[1]<642)process.exit(1)\"",
-        {
-          "cmd": "COMMENTS_KPI=1 pnpm test packages/server/test/comments/kpi.test.ts",
-          "timeout_s": 900
-        },
-        "grep -q '^COMMENTS_KPI=' .env.example && test \"$(grep -c 'effect' packages/api-contract/src/contract/comments.ts)\" -ge 4",
-        "node tools/checks/findings.mjs --schema && node tools/checks/findings.mjs --inventory && grep -q 'T07C' docs/security/inventory.md && grep -q 'T07C' docs/THREAT_MODEL.md",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07C\" | head -1); git diff --quiet ${base:-HEAD} -- 'packages/*/test/contract/*' docs/contracts tools/contract-frozen.json tools/contract-baseline.json tools/contract-pending.json && test -z \"$(git status --porcelain -- 'packages/*/test/contract/*' docs/contracts tools/contract-frozen.json tools/contract-baseline.json tools/contract-pending.json)\"",
+        "bad=0; for f in packages/db/test/comments-tables.test.ts packages/server/test/comments/*.test.ts packages/server/test/procedures/comments.test.ts packages/server/test/isolation/comments.test.ts packages/permissions/test/matrix/part-07c.test.ts packages/runtime/test/timeline.test.tsx; do [ -f \"$f\" ] || continue; if grep -nE '\\b(it|test|describe)\\.(skip|todo|only|skipIf|runIf)\\b|\\b(xit|xtest|xdescribe)\\(' \"$f\"; then bad=1; fi; done; exit $bad",
         "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07C\" | head -1); git diff --numstat ${base:-HEAD} -- docs ':!docs/acceptance' | awk '$2 != 0 { bad = 1 } END { exit bad }'"
       ],
       "review": {
@@ -537,10 +625,222 @@
         "templates",
         "packages/db/migrations/tenant/0720_comments.sql",
         "packages/db/migrations/tenant/0721_activity.sql",
-        "packages/db/test/comments-tables.test.ts",
         "packages/server/test/isolation/jobs.test.ts",
         "packages/server/test/isolation/procedures.test.ts",
         "packages/server/test/isolation/tables.test.ts",
+        "packages/db/test/comments-tables.test.ts",
+        "packages/server/test/comments/activity.test.ts",
+        "packages/server/test/comments/mentions.test.ts",
+        "packages/server/test/comments/store.test.ts",
+        "packages/server/test/procedures/comments.test.ts",
+        "packages/server/test/comments/kpi.test.ts",
+        "packages/db/src",
+        "packages/records/src",
+        "packages/permissions/src",
+        "packages/jobs/src",
+        "packages/server/src/middleware",
+        "packages/server/src/context.ts",
+        "packages/server/src/auth",
+        "packages/server/src/notifications/index.ts",
+        "packages/server/src/notifications/notify.ts",
+        "packages/server/src/notifications/people.ts",
+        "packages/server/src/notifications/prefs.ts",
+        "packages/server/src/notifications/push-subscriptions.ts",
+        "packages/server/src/notifications/recipient.ts",
+        "packages/server/src/notifications/render.ts",
+        "packages/server/src/notifications/text.ts",
+        "packages/server/src/notifications/vapid.ts",
+        "packages/server/src/activity",
+        "packages/blocks",
+        "packages/runtime",
+        "packages/config/src"
+      ]
+    },
+    {
+      "id": "T07CS05",
+      "title": "Hook useTimeline, the runtime's timeline member and the merge rule",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "A hook in the established pattern of BlockRuntime.people plus a small pure merge function whose corrected rule is written out in the brief, so opus at medium as the outline says; the property-style paging test over two and three feeds, the type assertions and the frozen hooks test catch a wrong merge or a drift, and an opus review at medium reads the optimistic update and the retry.",
+      "depends_on": [
+        "T07CS03"
+      ],
+      "covers": [
+        "Q7.47",
+        "Q7.48"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/runtime/test/timeline.test.tsx packages/runtime/test/data packages/runtime/test/device packages/blocks/test",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/blocks/test/contract",
+          "timeout_s": 600
+        },
+        "grep -q 'timeline?:' packages/blocks/src/hooks.ts && grep -qE 'export function useTimeline' packages/blocks/src/hooks.ts && grep -qE 'export function mergeTimeline' packages/blocks/src/timeline-merge.ts && grep -q 'timeline-merge' packages/blocks/src/index.ts && grep -rq 'records.comments' packages/runtime/src/data && grep -q 'mergeTimeline' packages/runtime/test/timeline.test.tsx && for t in 'merge: a tie at a page boundary' 'merge: a feed with more and nothing loaded hides all' 'merge: a null feed is left out' 'merge: next names the exhausted feed'; do grep -qF \"$t\" packages/runtime/test/timeline.test.tsx || { echo \"no test: $t\"; exit 1; }; done",
+        "! grep -q 'timeline' packages/blocks/src/standard.ts && test ! -e packages/blocks/src/blocks/timeline && git diff --quiet HEAD -- packages/runtime/src/device",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07C\" | head -1); git diff --quiet ${base:-HEAD} -- 'packages/*/test/contract/*' docs/contracts tools/contract-frozen.json tools/contract-baseline.json tools/contract-pending.json && test -z \"$(git status --porcelain -- 'packages/*/test/contract/*' docs/contracts tools/contract-frozen.json tools/contract-baseline.json tools/contract-pending.json)\"",
+        "bad=0; for f in packages/db/test/comments-tables.test.ts packages/server/test/comments/*.test.ts packages/server/test/procedures/comments.test.ts packages/server/test/isolation/comments.test.ts packages/permissions/test/matrix/part-07c.test.ts packages/runtime/test/timeline.test.tsx; do [ -f \"$f\" ] || continue; if grep -nE '\\b(it|test|describe)\\.(skip|todo|only|skipIf|runIf)\\b|\\b(xit|xtest|xdescribe)\\(' \"$f\"; then bad=1; fi; done; exit $bad",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07C\" | head -1); git diff --numstat ${base:-HEAD} -- docs ':!docs/acceptance' | awk '$2 != 0 { bad = 1 } END { exit bad }'"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/UI_DEFERRED.md",
+        ".dependency-cruiser.cjs",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HOWTO.md",
+        "docs/RUNBOOK.md",
+        "docs/HUMAN_TODO.md",
+        "docs/BLOCKS.md",
+        "apps",
+        "e2e",
+        "templates",
+        "packages/db/migrations/tenant/0720_comments.sql",
+        "packages/db/migrations/tenant/0721_activity.sql",
+        "packages/server",
+        "packages/api-contract",
+        "packages/records",
+        "packages/db",
+        "packages/permissions",
+        "packages/blocks/src/standard.ts",
+        "packages/blocks/src/blocks",
+        "packages/runtime/src/device"
+      ]
+    },
+    {
+      "id": "T07CS06",
+      "title": "Hardening: permission matrix part-07c, every attack case, effect, K4",
+      "milestone": "M4",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Writing a 40-case matrix through the real store and policy, completing the seven attack cases, walking the design's review list and running K4 where a failure can still be repaired is judgment work with K1, K2 and K4 as proof, so opus at high; the review is the track's final independent isolation review (docs/REQUIREMENTS.md section 12), which the outline gave to Fable and the owner's rule of 9 December 2026 moves to opus at high.",
+      "depends_on": [
+        "T07CS01",
+        "T07CS02a",
+        "T07CS02b",
+        "T07CS03",
+        "T07CS03a",
+        "T07CS04",
+        "T07CS05"
+      ],
+      "covers": [
+        "Q7.51"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/permissions/test/matrix/part-07c.test.ts packages/server/test/isolation/comments.test.ts packages/server/test/isolation/jobs.test.ts packages/server/test/comments packages/server/test/procedures/comments.test.ts",
+          "timeout_s": 1800
+        },
+        "for n in 1 2 3 4 5 6 7; do grep -qF \"T07C attack $n:\" packages/server/test/isolation/comments.test.ts || { echo \"no case T07C attack $n\"; exit 1; }; done",
+        "f=packages/permissions/test/matrix/part-07c.test.ts; for w in STORAGES buildAccessPolicy createRecordStore commentRecipients; do grep -q \"$w\" $f || { echo \"matrix lacks $w\"; exit 1; }; done; ! grep -nE 'vi\\.(fn|mock|spyOn)' $f && ! grep -q 'server/src/jobs/' $f",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 1800
+        },
+        "node -e \"const d=require('./autobuild/kpi.json').K1.detail;const t=/tenant tables covered (\\d+) of (\\d+)/.exec(d),p=/tenant procedures covered (\\d+) of (\\d+)/.exec(d),j=/tenant jobs covered (\\d+) of (\\d+)/.exec(d);console.log(d);if(!t||!p||!j||t[1]!==t[2]||p[1]!==p[2]||j[1]!==j[2]||+t[2]<41||+p[2]<92||+j[2]<16)process.exit(1)\"",
+        {
+          "cmd": "pnpm kpi:k1:selftest",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 1800
+        },
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07C\" | head -1); mkdir -p .tmp && git show ${base:-HEAD}:autobuild/kpi.json > .tmp/t07c-kpi-base.json && node -e \"const r=/matrix folder (\\d+)/;const b=r.exec(require('./.tmp/t07c-kpi-base.json').K2.detail||''),k=require('./autobuild/kpi.json').K2,n=r.exec(k.detail||'');console.log('K2 at the plan commit',b&&b[1],'now',k.detail);if(!k.pass||!b||!n||+n[1]<+b[1]+40)process.exit(1)\"",
+        {
+          "cmd": "K4_STEP=T07CS06 pnpm kpi:k4 --gate",
+          "timeout_s": 1800
+        },
+        "test \"$(grep -c 'effect' packages/api-contract/src/contract/comments.ts)\" -ge 4",
+        "node tools/checks/findings.mjs --schema && node tools/checks/findings.mjs --inventory && grep -q 'T07C' docs/security/inventory.md && grep -q 'T07C' docs/THREAT_MODEL.md",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07C\" | head -1); git diff --quiet ${base:-HEAD} -- 'packages/*/test/contract/*' docs/contracts tools/contract-frozen.json tools/contract-baseline.json tools/contract-pending.json && test -z \"$(git status --porcelain -- 'packages/*/test/contract/*' docs/contracts tools/contract-frozen.json tools/contract-baseline.json tools/contract-pending.json)\"",
+        "bad=0; for f in packages/db/test/comments-tables.test.ts packages/server/test/comments/*.test.ts packages/server/test/procedures/comments.test.ts packages/server/test/isolation/comments.test.ts packages/permissions/test/matrix/part-07c.test.ts packages/runtime/test/timeline.test.tsx; do [ -f \"$f\" ] || continue; if grep -nE '\\b(it|test|describe)\\.(skip|todo|only|skipIf|runIf)\\b|\\b(xit|xtest|xdescribe)\\(' \"$f\"; then bad=1; fi; done; exit $bad",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07C\" | head -1); git diff --numstat ${base:-HEAD} -- docs ':!docs/acceptance' | awk '$2 != 0 { bad = 1 } END { exit bad }'"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/UI_DEFERRED.md",
+        ".dependency-cruiser.cjs",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HOWTO.md",
+        "docs/RUNBOOK.md",
+        "docs/HUMAN_TODO.md",
+        "docs/BLOCKS.md",
+        "apps",
+        "e2e",
+        "templates",
+        "packages/db/migrations",
+        "packages/server/test/isolation/jobs.test.ts",
+        "packages/server/test/isolation/procedures.test.ts",
+        "packages/server/test/isolation/tables.test.ts",
+        "packages/db/test/comments-tables.test.ts",
+        "packages/server/test/comments/activity.test.ts",
+        "packages/server/test/comments/mentions.test.ts",
+        "packages/server/test/comments/store.test.ts",
+        "packages/server/test/procedures/comments.test.ts",
+        "packages/server/test/comments/kpi.test.ts",
+        "packages/server/test/comments/notify.test.ts",
+        "packages/runtime/test/timeline.test.tsx",
+        "packages/db/src",
+        "packages/records/src",
+        "packages/permissions/src",
+        "packages/jobs/src",
+        "packages/server/src/middleware",
+        "packages/server/src/context.ts",
+        "packages/server/src/auth",
+        "packages/server/src/notifications",
         "tools/kpi",
         "tools/checks"
       ]
@@ -548,11 +848,11 @@
     {
       "id": "T07CS07",
       "title": "Acceptance: run and record",
-      "milestone": "M3",
+      "milestone": "M4",
       "kind": "accept",
-      "model": "opus",
+      "model": "sonnet",
       "effort": "medium",
-      "why": "Runs the acceptance commands of the spec and of CHAIN.md one at a time and records them, with code, tests and tools protected so it can repair or weaken nothing; opus at medium and an opus review at medium as the outline says, the gate re-running every command and reading every recorded result.",
+      "why": "Runs the acceptance commands of the spec and of CHAIN.md one at a time and records them, with code, tests and tools protected so it can repair or weaken nothing, and the gate re-runs every command and reads every recorded result, so sonnet at medium without a review (plan review C5 and C6, the precedents T07AS16 and T03S31); skip_verify because its first command runs verify itself.",
       "depends_on": [
         "T07CS06"
       ],
@@ -562,10 +862,15 @@
         "Q7.46",
         "Q7.51"
       ],
+      "skip_verify": true,
       "checks": [
         {
-          "cmd": "K4_STEP=T07CS07 pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict",
-          "timeout_s": 9000
+          "cmd": "pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2 --strict",
+          "timeout_s": 7200
+        },
+        {
+          "cmd": "K4_STEP=T07CS07 pnpm accept:run --only kpi:k4 --strict",
+          "timeout_s": 2400
         },
         {
           "cmd": "pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7",
@@ -587,12 +892,11 @@
         "node tools/checks/kpi-log.mjs KC1",
         "for l in 'K1:' 'K2:' 'K4:' 'K3:' 'K5:' 'K6:' 'K7:' 'KC1:' 'Browser:' 'GitHub e2e:' 'Steps:' 'Frozen:'; do grep -q \"^$l\" autobuild/reports/T07CS07.md || { echo \"report lacks $l\"; exit 1; }; done",
         "! pgrep -fa 'tools/dev/stack.mjs|apps/worker/src/main.ts|apps/admin/server/worker.ts|tools/rehearse|preview-client' | grep -v pgrep | grep -q .",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07C\" | head -1); git diff --quiet ${base:-HEAD} -- 'packages/*/test/contract/*' docs/contracts tools/contract-frozen.json tools/contract-baseline.json tools/contract-pending.json && test -z \"$(git status --porcelain -- 'packages/*/test/contract/*' docs/contracts tools/contract-frozen.json tools/contract-baseline.json tools/contract-pending.json)\"",
+        "bad=0; for f in packages/db/test/comments-tables.test.ts packages/server/test/comments/*.test.ts packages/server/test/procedures/comments.test.ts packages/server/test/isolation/comments.test.ts packages/permissions/test/matrix/part-07c.test.ts packages/runtime/test/timeline.test.tsx; do [ -f \"$f\" ] || continue; if grep -nE '\\b(it|test|describe)\\.(skip|todo|only|skipIf|runIf)\\b|\\b(xit|xtest|xdescribe)\\(' \"$f\"; then bad=1; fi; done; exit $bad",
         "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07C\" | head -1); git diff --numstat ${base:-HEAD} -- docs ':!docs/acceptance' | awk '$2 != 0 { bad = 1 } END { exit bad }'"
       ],
-      "review": {
-        "model": "opus",
-        "effort": "medium"
-      },
+      "review": null,
       "protect": [
         "packages/blocks/test/contract",
         "packages/config/test/contract",
@@ -648,11 +952,11 @@
     {
       "id": "T07CS08",
       "title": "Documents describe comments and the timeline as built (added lines only)",
-      "milestone": "M3",
+      "milestone": "M4",
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Added lines in five shared documents, each place, fact and name listed in the brief and the code protected, so sonnet at medium as the outline says; the checks prove nothing was removed and every name is there, and an opus review at medium reads the text against the code. Kind accept instead of the outline's docs so the plan ends on an accept step, as T07A did; it carries the requirements deferred by owner rule 16 (Q7.49, Q7.50 and the block of Q7.48) only as rows marked deferred.",
+      "why": "Added lines in six shared documents, each place, fact and name listed verbatim in the brief and the code protected, so sonnet at medium as the outline says; the checks prove nothing was removed and every name is there, and an opus review at medium reads the text against the code. Kind accept instead of the outline's docs so the plan ends on an accept step, as T07A did; it carries the requirements deferred by owner rule 16 (Q7.49, Q7.50 and the block of Q7.48) only as rows marked deferred.",
       "depends_on": [
         "T07CS07"
       ],
@@ -670,15 +974,18 @@
         "Q7.51"
       ],
       "checks": [
-        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07C\" | head -1); git diff --numstat ${base:-HEAD} -- docs ':!docs/acceptance' | awk '$2 != 0 { bad = 1 } END { exit bad }'",
         "grep -q '^## 25. Comments, mentions and the timeline (track T07C)' docs/ARCHITECTURE.md && for w in 0720_comments.sql 0721_activity.sql tenant.comments tenant.activity listTimeline parseMentions defineActivityKind logActivity comments.list comments.notify commentRecipients comment.mention comment.reply comment.on_owned records.comments records.history useTimeline mergeTimeline useRecordHistory UI_DEFERRED.md; do sed -n '/^## 25. Comments, mentions and the timeline/,$p' docs/ARCHITECTURE.md | grep -qF -e \"$w\" || { echo \"ARCHITECTURE.md section 25 lacks $w\"; exit 1; }; done",
         "grep -q '^## How to write an entry into the timeline' docs/HOWTO.md && sed -n '/^## How to write an entry into the timeline/,$p' docs/HOWTO.md | grep -q 'defineActivityKind' && sed -n '/^## How to write an entry into the timeline/,$p' docs/HOWTO.md | grep -q 'logActivity'",
         "grep -q '^## Comments: a mention that notified no one' docs/RUNBOOK.md && grep -q '^## Comments: take a comment down' docs/RUNBOOK.md",
         "grep -q '^## Final build, track T07C' docs/BUILD_REPORT.md && for n in 41 42 43 44 45 46 47 48 49 50 51; do sed -n '/^## Final build, track T07C/,$p' docs/BUILD_REPORT.md | grep -q \"^| Q7\\.$n |\" || { echo \"no row Q7.$n\"; exit 1; }; done && for n in 48 49 50; do sed -n '/^## Final build, track T07C/,$p' docs/BUILD_REPORT.md | grep \"^| Q7\\.$n |\" | grep -qi 'deferred' || { echo \"row Q7.$n does not say deferred\"; exit 1; }; done && sed -n '/^## Final build, track T07C/,$p' docs/BUILD_REPORT.md | grep -q 'KC1'",
+        "grep -q '^12.T07C-1 (from T07CS08)' docs/HUMAN_TODO.md && sed -n '/^12.T07C-1 (from T07CS08)/,/Confirm:/p' docs/HUMAN_TODO.md | grep -q 'records.comments' && sed -n '/^12.T07C-1 (from T07CS08)/,/Confirm:/p' docs/HUMAN_TODO.md | grep -q 'Confirm:'",
         "grep '^- T07CS08:' docs/DECISIONS.md | grep -q 'DATA_MODEL' && grep '^- T07CS08:' docs/DECISIONS.md | grep -q 'rule 16'",
         "f=autobuild/UI_DEFERRED.md; test $(grep -c '^| T07C | ' $f) -ge 3 && for w in timeline useTimeline usePeople e2e/timeline.spec.ts e2e/a11y/timeline.spec.ts; do grep '^| T07C | ' $f | grep -qF -- \"$w\" || { echo \"UI_DEFERRED.md lacks $w\"; exit 1; }; done",
         "node tools/checks/findings.mjs --report",
-        "node -e \"const {execSync}=require('child_process');const s=require('./package.json').scripts;const d=execSync('git diff HEAD -U0 -- docs/RUNBOOK.md docs/HOWTO.md docs/ARCHITECTURE.md docs/BUILD_REPORT.md',{encoding:'utf8'});const bad=new Set();for(const l of d.split('\\n')){if(!l.startsWith('+')||l.startsWith('+++'))continue;for(const m of l.matchAll(/\\x60pnpm ([a-z][a-z0-9:-]*)/g)){if(!(m[1] in s)&&!['install','exec','dlx','run'].includes(m[1]))bad.add(m[1])}}if(bad.size){console.error('no such script: '+[...bad].join(', '));process.exit(1)}\""
+        "node -e \"const {execSync}=require('child_process');const s=require('./package.json').scripts;const d=execSync('git diff HEAD -U0 -- docs/RUNBOOK.md docs/HOWTO.md docs/ARCHITECTURE.md docs/BUILD_REPORT.md docs/HUMAN_TODO.md',{encoding:'utf8'});const bad=new Set();for(const l of d.split('\\n')){if(!l.startsWith('+')||l.startsWith('+++'))continue;for(const m of l.matchAll(/\\x60pnpm ([a-z][a-z0-9:-]*)/g)){if(!(m[1] in s)&&!['install','exec','dlx','run'].includes(m[1]))bad.add(m[1])}}if(bad.size){console.error('no such script: '+[...bad].join(', '));process.exit(1)}\"",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07C\" | head -1); git diff --quiet ${base:-HEAD} -- 'packages/*/test/contract/*' docs/contracts tools/contract-frozen.json tools/contract-baseline.json tools/contract-pending.json && test -z \"$(git status --porcelain -- 'packages/*/test/contract/*' docs/contracts tools/contract-frozen.json tools/contract-baseline.json tools/contract-pending.json)\"",
+        "bad=0; for f in packages/db/test/comments-tables.test.ts packages/server/test/comments/*.test.ts packages/server/test/procedures/comments.test.ts packages/server/test/isolation/comments.test.ts packages/permissions/test/matrix/part-07c.test.ts packages/runtime/test/timeline.test.tsx; do [ -f \"$f\" ] || continue; if grep -nE '\\b(it|test|describe)\\.(skip|todo|only|skipIf|runIf)\\b|\\b(xit|xtest|xdescribe)\\(' \"$f\"; then bad=1; fi; done; exit $bad",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07C\" | head -1); git diff --numstat ${base:-HEAD} -- docs ':!docs/acceptance' | awk '$2 != 0 { bad = 1 } END { exit bad }'"
       ],
       "review": {
         "model": "opus",
@@ -719,7 +1026,6 @@
         "docs/KPI_LOG.md",
         "docs/acceptance",
         "autobuild/kpi.json",
-        "docs/HUMAN_TODO.md",
         "docs/BLOCKS.md"
       ]
     }
