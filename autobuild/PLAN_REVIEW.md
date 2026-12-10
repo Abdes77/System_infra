@@ -191,3 +191,121 @@ lists `fable` only because the done steps T02BS01 to T02BS04 name it as their re
 tooling prints on `fable` for a remaining step (a retry, a rescue retry, a replan, a third
 review try) the session starts on `opus` at `high`; the third-review-on-Fable exception now
 covers no remaining step, and nothing more is owed in `autobuild/FABLE_OWED.md`.
+
+## Rescue of T02BS18
+
+T02BS18 ("K3 through the split, and KS2") built everything and K3 passed, but KS2 measured 32 to
+33 minutes against 20 (`autobuild/reports/T02BS18.md`): the copy batch `COPY_AFTER` of
+`packages/db/src/records-split.ts`, which T02BS18 protects, plans a Merge Left Join that scans
+and sorts the tenant's whole `records_v2` part on every batch of 1,000, so the copy is
+quadratic (1,320 ms per batch at 1,077,000 copied rows; a correlated subselect on
+`(tenant_id, id)` took 30 ms). The replan replaces it with two steps in M5:
+
+- **T02BS18a "The split engine's copy batch stays linear"** (opus high, review opus high): owns
+  `records-split.ts` and its tests; fixes the copy batch (and `COPY_IDS`, built by the same
+  `upsertSql`), checks the engine's other per-batch statements for the same plan shape, keeps
+  every semantic (version rule, `written`/`current`, stop and resume, tenant isolation), and adds
+  `packages/db/test/records-split-plan.test.ts`, which must be shown red on the old statement.
+  Its review is the independent review `docs/REQUIREMENTS.md` section 12 requires (the migrator
+  copies tenant data; the reviewer did not see the work).
+- **T02BS18b "K3 through the split, and KS2"** (opus high, review opus high, same goal, protect
+  list and Done when as T02BS18, depends on T02BS18a): starts with
+  `git apply --3way autobuild/failed/T02BS18.patch` (the blocked attempt's work), then
+  `pnpm perf:seed --resplit && K3_STEP=T02BS18b pnpm kpi:k3 --gate`. Its KS2 check now also
+  requires the last KS2 row to name `T02BS18b`, so an old row cannot pass it. No target changed.
+  C8's clause for T02BS18 applies to T02BS18b: at most one retry on the same model before rescue.
+
+T02BS20's `depends_on` and the K3 and KS2 entries of `plan.kpis` point at T02BS18b; T02BS19's
+brief names T02BS18b. `node autobuild/ab.mjs validate`: valid, 23 steps, 0 errors, 0 warnings.
+
+## Rescue of T02BS21
+
+T02BS21 (acceptance) reported BLOCKED on 10 December 2026: every command passed except its K6
+rule, navigation p95 at most 100 ms, which read 107.4 ms and then 122.7 ms (shell 271.58 kB
+within 280 kB; `tools/kpi/k6.mjs` target 150 ms met). The 100 ms bound came from a start value
+of 69.7 ms read on `main` at another time and possibly on another machine, while this machine
+was heavily loaded (K4 latency p50 25 s) and `main`'s own K6 rows range from 65.4 to 101.6 ms.
+So the reading may be noise or a regression of the track (the storage-state read and shared
+lock per tenant transaction of T02BS01, the guard's count read of T02BS14, statements built in
+the transaction of T02BS03). Not a plain retry (C8): T02BS21 is replaced by two steps.
+
+- **T02BS21a, K6 navigation against main on this machine** (`optimize`, opus `high`, review
+  opus `high`, depends on T02BS20): a scratch worktree of `origin/main` in `/tmp`, sharing
+  `erp_e2e` and the ports with this branch (no prefix setting exists, so the runs are strictly
+  sequential; each rebuilds `erp_e2e`), three `pnpm kpi:k6` runs on each side, alternating,
+  rows labelled `T02BS21a-main` and `T02BS21a-branch` in `docs/KPI_LOG.md`. If the branch's
+  median is worse than main's beyond the spread (the larger range of the two series), it finds
+  the slower request and repairs the product (never the measurement or its bound), with a test,
+  and measures again. It writes one `docs/DECISIONS.md` line with both series and
+  `K6 acceptance bound: navigation p95 <= N ms`, N = max(100, main's median + spread): the start
+  value is replaced by main's reading on this machine. This corrects a check that compared
+  readings from different machines, not a weakening: the branch still may not be worse than main
+  on the same machine beyond run-to-run spread, and the bound is never below the old 100 ms.
+  Checks: the series and the bound recomputed from the log (refused if looser than the rule), a
+  gate run of `kpi:k6` within the bound, the T02BS21b placeholder filled, the worktree removed,
+  no server left. Tools, e2e and the Playwright configs are protected. Its review is the
+  independent review `docs/REQUIREMENTS.md` section 12 requires if a repair touches tenant
+  isolation.
+- **T02BS21b, Acceptance: run and record**: the T02BS21 brief and checks, haiku `medium`, no
+  review, depends on T02BS20 and T02BS21a; it runs everything again, skipping nothing. Step env
+  labels are `T02BS21b`. Its K6 check measures and compares in one command
+  (`K6_STEP=T02BS21b pnpm kpi:k6 && <bound from the DECISIONS line>`, shell at most 280 kB), so
+  the gate's repeat of a red check measures again; K6 left the "worse than the start" check,
+  which keeps K5 and K7. C8 applies to T02BS21b as it did to T02BS21: if it fails, rescue, then
+  block or replan, not a plain retry.
+
+T02BS22 depends on T02BS21b, and the `K5-K7` and `E2E` KPIs name T02BS21b as their step; its
+reading list names the reports up to T02BS21b. Both new briefs carry the no-new-UI rule (16) and
+the existing-code note (rule 14). `node autobuild/ab.mjs validate`: valid, 24 steps, 0 errors,
+0 warnings.
+
+The two sections above were parked with the failed work of T02BS18 and T02BS21 (the replans
+that wrote them were uncommitted when those steps were taken out) and are re-added here from
+`autobuild/failed/T02BS18.patch` and `autobuild/failed/T02BS21.patch`, unchanged.
+
+## Rescue after the block of T02BS21a
+
+T02BS21a ("K6 navigation against main on this machine") did its real work in every attempt
+(`autobuild/reports/T02BS21a.md`): alternating runs found that the branch lacked main's T04S24
+repair (`knownSort`, main commit `b9b4d4c4`; the Notes page's prefetch read with the unknown sort
+`created_at`, got 422 and the click waited for a second read), ported it unchanged with its tests
+(`packages/runtime/src/nav/prefetch.ts`, `packages/blocks/src/blocks/list/query.ts`,
+`Component.tsx`, `packages/blocks/src/index.ts`), and recorded 6 + 6 K6 rows in
+`docs/KPI_LOG.md` (last three: main 44.4, 44.6, 49.4 ms, median 44.6; branch 43.9, 43.5, 44.4 ms,
+median 43.9; spread 5.0 ms) and the `docs/DECISIONS.md` line with `K6 acceptance bound:
+navigation p95 <= 100 ms`. It was blocked by one check of its own that was wrong: it required
+filling a placeholder in `autobuild/steps/T02BS21b.md`, a brief, and briefs are frozen for
+builders (builder rule 11; the guard restores them), so no attempt could pass it. The code,
+the KPI rows and `kpi.json` are parked in `autobuild/failed/T02BS21a.patch` (it applies cleanly;
+after it the seven files equal `b9b4d4c4`); the DECISIONS line and the report stayed in the tree.
+T02BS21b and T02BS22 were skipped as dependents. They and T02BS21a stay in the plan as they are.
+Three steps are appended, none depending on a blocked or skipped step:
+
+- **T02BS21c "Re-apply the K6 repair"** (`optimize`, opus `medium`, review opus `high`, depends
+  on T02BS20): `git apply --3way autobuild/failed/T02BS21a.patch`, keeping what applies and
+  redoing what does not (the port identical to `b9b4d4c4`, its tests, the KPI rows only if
+  missing, the bound line only if absent); `main` is not measured again unless rows are missing.
+  It adds one `docs/DECISIONS.md` line recording that T02BS21a's placeholder check was wrong and
+  was dropped. Checks: the seven files equal `b9b4d4c4`; `pnpm test packages/runtime
+  packages/blocks`; T02BS21a's comparison check unchanged; T02BS21a's gate K6 run, labelled
+  `T02BS21c-gate`; the DECISIONS line; one worktree; no server left. The placeholder check is
+  dropped, which removes a wrong check, not a measurement or a bound: K6 is still compared with
+  main on this machine and still has to meet the bound in T02BS21c's gate and in T02BS21d.
+- **T02BS21d "Acceptance: run and record"**: the T02BS21b brief and checks with the K6 bound
+  written in by this replan (`100 ms; main 44.4, 44.6, 49.4 ms, branch 43.9, 43.5, 44.4 ms on
+  this machine`), haiku `medium`, no review, depends on T02BS20 and T02BS21c; step labels in the
+  env vars are `T02BS21d`. C8 applies: if it fails, rescue, then block or replan, not a plain
+  retry.
+- **T02BS22b "Documents describe what is now built"**: the T02BS22 brief and checks, sonnet
+  `high`, no review, depends on T02BS21d. In addition it marks the `docs/HUMAN_TODO.md` block
+  line of T02BS21a (and any of T02BS21b or T02BS22) done in the file's `- [x] (Resolved ...)`
+  form, since the work is redone; writes anything about the accounts or keys of the hosted
+  services (Vercel, Neon, Resend, Stripe, Render, Sentry, Better Stack, which exist) as
+  "Claude, at go-live, with the stored key", never asking the owner to create them. Its
+  no-deleted-lines check now allows only those open block lines to change, and also catches
+  removed list items, which the old `^-[^-]` pattern let through; a check confirms no open block
+  line remains, and that the K3 line carries the go-live wording.
+
+The `K5-K7` and `E2E` entries of `plan.kpis` point at T02BS21d. All three briefs carry the
+no-new-UI rule (16) and the existing-code note (rule 14). `node autobuild/ab.mjs validate`:
+valid, 27 steps, 0 errors, 0 warnings.

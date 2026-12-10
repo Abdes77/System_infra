@@ -251,7 +251,10 @@
     "T02BS20",
     "T02BS21a",
     "T02BS21b",
-    "T02BS22"
+    "T02BS22",
+    "T02BS21c",
+    "T02BS21d",
+    "T02BS22b"
   ],
   "watchdog": "trig_017NGc64Xc2tJsBX4C9k7MNh",
   "runner_started_at": "2026-12-09T03:25:44Z",
