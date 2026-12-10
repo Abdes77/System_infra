@@ -26,6 +26,7 @@ import {
   setMembership,
   setUserRoles,
 } from '@erp/permissions/server';
+import { recordTablesOf } from '@erp/records/testing';
 import { generateVapidKeys } from '../../../../tools/push/keys.mjs';
 import { storeFile } from '../../src/adapters/files.ts';
 import { setPushLookup } from '../../src/adapters/push.ts';
@@ -739,16 +740,24 @@ export async function refresh(t: Tenant): Promise<void> {
   const versions = await listVersions(t.db);
   t.ids.draftRev = draft?.rev ?? 0;
   t.ids.latestVersion = Math.max(0, ...versions.map((v) => v.version));
+  // The record table of the tenant's own storage state (the seam of @erp/records/testing): the
+  // run's layout for the world's tenants, and still right for a tenant moved to the other one.
+  const { records } = await recordTablesOf(t.db);
   const [row] = await withConn('migrator', 'tenant', async (c) => {
     await c.query('begin');
     await c.query(`select set_config('app.tenant_id', $1, true)`, [t.ids.tenantId]);
-    const rows = await c.query('select version from tenant.records where id = $1::uuid', [
+    const rows = await c.query(`select version from ${records} where id = $1::uuid`, [
       t.ids.recordId,
     ]);
     await c.query('commit');
     return rows;
   });
-  t.ids.recordVersion = Number(row?.version ?? 1);
+  // The record exists from the build on (removal is soft): no row means the table of the run's
+  // layout is not the tenant's, and a version guessed from nothing would prove nothing.
+  if (!row) {
+    throw new Error(`refresh: ${records} holds no row ${t.ids.recordId} of tenant A`);
+  }
+  t.ids.recordVersion = Number(row.version);
   const unit = (await listOrgUnits(t.db)).find((u) => u.id === t.ids.orgUnitId);
   const group = (await listGroups(t.db)).find((g) => g.id === t.ids.groupId);
   t.ids.orgUnitVersion = unit?.version ?? 1;

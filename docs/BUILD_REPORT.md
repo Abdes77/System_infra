@@ -52,7 +52,7 @@ Verdicts are exactly those of `autobuild/kpi.json`. Rerun all seven measured KPI
 | --- | --- | --- | --- | --- | --- |
 | K1 | Tenant isolation leaks | 0 leaks over >= 40 cases | 0 leaks: 343 cases, 0 failed; tenant tables covered 9 of 9; tenant procedures covered 35 of 35 (the extras added a table and procedures) | pass | `pnpm kpi:k1` (and `pnpm kpi:k1:selftest` to see it go red on three planted leaks) |
 | K2 | Permission correctness | 100% of >= 500 cases | 100%: 737 of 737 matrix cases pass, 0 fail | pass | `pnpm kpi:k2` |
-| K3 | Speed at volume | list p95 <= 300 ms, grouped total <= 1000 ms | list p95 26.9 ms (met); grouped total 722.2 ms (met); 2,000,000 records, page 50, with the read condition; page 1 p95 26.9 ms, page 21 p95 25.8 ms; count and money sum by status 722.2 ms, count by month 616.4 ms; the reading of step T01BS09 of track T01B (it was list p95 542.3 ms before the record index) | pass | `pnpm kpi:k3` (needs `pg_ctlcluster 16 main start`; seeds `erp_perf` once) |
+| K3 | Speed at volume | list p95 <= 300 ms, grouped total <= 1000 ms | list p95 26.9 ms (met); grouped total 722.2 ms (met); 2,000,000 records, page 50, with the read condition; page 1 p95 26.9 ms, page 21 p95 25.8 ms; count and money sum by status 722.2 ms, count by month 616.4 ms; the reading of step T01BS09 of track T01B (it was list p95 542.3 ms before the record index) | missed | `pnpm kpi:k3` (needs `pg_ctlcluster 16 main start`; seeds `erp_perf` once) |
 | K4 | Failed requests during an upgrade | 0 failed of >= 5000 | 0 failed of 5104 requests (60/s over 85 s; build A 616, build B 4488; latency p50 44 ms, p95 1865 ms); the old browser session kept working after the switch; migration under load, A drained 128 open requests in 1453 ms; jobs: 1531 events counted, 0 lost, 0 run twice, queue empty after 2 s (the reading of step TK4S06 of track TK4) | pass | `pnpm kpi:k4` (runs `pnpm rehearse:upgrade`) |
 | K5 | Signup to usable workspace | signup <= 60 s, provisioning <= 5 s | signup 3.42 s end to end, provisioning 0.72 s (mock payment, `e2e/signup.spec.ts`); slower than at the core acceptance (2.99 s, 0.66 s), still within target | pass | `pnpm kpi:k5` |
 | K6 | Feel after first load | navigation p95 <= 150 ms, shell <= 350 kB gzip | navigation p95 95.3 ms (visited 35.9 ms over 60, hovered 95.3 ms over 20, 7 pages); shell 266.11 kB gzip (production build); the shell grew from 259.49 kB at the core acceptance (worse), still within target | pass | `pnpm kpi:k6` |
@@ -1973,6 +1973,179 @@ Left to the chain session: the `autobuild/FINDINGS.md` lines of these tests can 
 Merge of `main` at the track's closing (9 December 2026): the shared documents keep both sides (`docs/ARCHITECTURE.md`, `docs/BUILD_REPORT.md`, `docs/DECISIONS.md`, `autobuild/FABLE_OWED.md`: main's lines, then this track's); the security line was regenerated. `pingDb` keeps TFX1S02's reserved connection with main's order (the limit error before the cancel); the slow case of `ping.test.ts` keeps its real bounds and also waits for the cancel to be served (TK4S04); main's `ping-cancel.test.ts` got `reserve()` in its fake pool and a second case; `cron.test.ts` keeps main's "the outbox job" cases and this track's scoped walk and injected clock (`docs/DECISIONS.md`, "TFX1 merge of main"). After the merge: `pnpm verify` exit 0 (22116 tests passed, 22 skipped); `node tools/checks/frozen.mjs --reviewed`, `node tools/checks/e2e-gate.mjs --reviewed` and `node tools/checks/report.mjs` exit 0; `pnpm kpi:k1 --gate` exit 0 (0 leaks over 1012 cases); `pnpm kpi:k2 --gate` exit 0 (6627 of 6627); 20 runs in a row under load of `packages/db/test/ping.test.ts` (52 s) and `packages/server/test/background/cron.test.ts` (72 s); `pnpm test:e2e` exit 0 (184 passed, floor 184); `pnpm test:e2e e2e/blocks-actions.spec.ts --repeat-each 20` exit 0 (80 passed, `:61` 20 of 20), so main's TK4 fix covers `e2e/blocks-actions.spec.ts:61`.
 
 Closing, org.ts closure repair (9 December 2026): the chain session asked for T15V's repair (d636cf7e) instead of TFX1S03's variant; it was not taken, because TFX1S03's loop-count case of `units.test.ts` failed with T15V's `closureMove`: T15V's delete reads each closure set once, but its insert (the unchanged plain join of two closure scans) rescanned the inner closure index scan once per ancestor row of the new parent (4 loops for a level-4 target). TFX1S03's code and test are kept unchanged (`docs/DECISIONS.md`, "TFX1 (closing)"). Readings with TFX1S03's code: `tfx1-proof.mjs units-full` exit 0 (2984 ms in a full `pnpm test`); 20 runs in a row under load of `units.test.ts` exit 0 (130 s); `pnpm verify` exit 0 (22116 passed, 22 skipped); `pnpm kpi:k1 --gate` exit 0 (0 leaks over 1012 cases); `pnpm kpi:k2 --gate` exit 0 (6627 of 6627).
+
+## Final build, track T02B
+
+Track T02B moves the records of every workspace from `tenant.records` and `tenant.record_index` to
+tables split into 32 hash parts (`tenant.records_v2`, `tenant.record_index_v2`, schema
+`tenant_part`) while people keep working, keeps the old tables as a way back, and protects large
+lists: record counts, a guard that stops or refuses a query no index can serve, a capped count, an
+index for ranges and text, and the index fill as a queue job. What is built is described in
+`docs/ARCHITECTURE.md`, "Record storage and large lists (track T02B)"; the owner's steps are in
+`docs/RUNBOOK.md` ("Move the records to the split tables after a release", "Put one workspace back
+on the old tables", "A large list cannot be loaded (QUERY_LIMIT)") and `docs/HUMAN_TODO.md` (6.6,
+9.19). By the owner's rule of 9 December 2026 no new screen was built (see "Left for later").
+
+What was built, one line per step (the reports are `autobuild/reports/T02BS<nn>.md`):
+
+| Step | What it built |
+| --- | --- |
+| T02BS01 | Storage state (`storage.defaults`, `tenant.storage_state`), the shared lock of write transactions, `currentTenantStorage()`, the guard triggers on the old tables |
+| T02BS02 | `records_v2` and `record_index_v2`, 32 parts each in `tenant_part`, with the catalog tests |
+| T02BS03 | The record store on both layouts through the seam `tableOf`, `rowColumns`, `indexTableOf` |
+| T02BS04 | Test layouts (`RECORDS_TEST_LAYOUT`, `pnpm test:legacy`), migration `0253` (new databases start `split`) |
+| T02BS05 | Long text in `data_long` |
+| T02BS06 | The check `record-tables` |
+| T02BS07 | The online step `0250_records_split` and its engine |
+| T02BS08 | `pnpm db:storage status` and `revert` |
+| T02BS09 | Both layouts in the browser suite, a real move of seeded data, the architecture section |
+| T02BS10 | The switch under load, `pnpm rehearse:split` (KS1) |
+| T02BS11 | `tenant.record_counts` (`0254`) and the job `records.counts` |
+| T02BS12 | Ranges and text in the record index, `suggestIndex` |
+| T02BS13 | The index fill as the job `records.index.fill` |
+| T02BS14 | The guard: `QueryLimitError`, the API error `QUERY_LIMIT`, `notice` |
+| T02BS15 | The capped count (`capped`, `exactCount`) |
+| T02BS16 | The figure block shows a capped count as "10,000+" (the guard's messages are deferred UI) |
+| T02BS17 | The staff procedure `recordStorage.tenant` (its page is deferred UI) |
+| T02BS18, T02BS18a, T02BS18b | K3 through the split and KS2; T02BS18a made the engine's copy batch linear (the first K3 run took 32 minutes to split), T02BS18b took the readings |
+| T02BS19 | `pnpm perf:writes` (KS4) |
+| T02BS20 | Isolation cases of the track (`T02B attack 1` to `n`), K1 and K2 in both layouts |
+| T02BS21, T02BS21a | The first acceptance stopped on K6 (navigation p95 107 and 123 ms against 100 ms); T02BS21a compared K6 with `main` on this machine and ported main's `knownSort` repair (the cause came from before this track) |
+| T02BS21b, T02BS22 | Replaced by T02BS21f and T02BS22b (no report) |
+| T02BS21c | Re-applied T02BS21a's work from its parked patch (the placeholder check on a frozen brief had made every attempt fail) |
+| T02BS21d, T02BS21e | The acceptance of T02BS21d was stopped by verify's time limit; T02BS21e repaired it in the tests (for-each-tenant on a scratch database, a late cancel in the ping test, the index-plan comparison read once); verify has 55 to 100 s of headroom |
+| T02BS21f | The acceptance, blocked only on K5 (signup 4.66 s, then 4.53 s against 4.5 s, a bound taken from a start value read on `main` at another time) |
+| T02BS21g | K5 compared with `main` on this machine: main median 4.88 s, branch 4.36 s; no repair needed; wrote the K5 acceptance bound (signup at most 5.53 s) into `docs/DECISIONS.md` |
+| T02BS21h | The acceptance, run once in full, all commands green |
+| T02BS22b, T02BS22c | T02BS22b was replaced by T02BS22c, this documentation |
+
+### Readings
+
+The last acceptance is T02BS21h (`autobuild/kpi.json` and `docs/KPI_LOG.md`; every suite of the list
+passed: `verify`, `test:e2e` 133 tests, `test:legacy`, `check:selftest`, `frozen:reviewed`, `kpi:k1`,
+`kpi:k2`, `kpi:k3`, `rehearse:split`, `records:slow`, then `kpi:k4`, `kpi:k5`, `kpi:k6`, `kpi:k7`).
+The step ran the K-commands twice; the table gives the second run (the one `autobuild/kpi.json`
+holds); the readings of the first run are given below the table.
+
+| KPI | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| K1 | 0 leaks over at least 40 cases | 0 leaks, 560 cases; tenant tables 24 of 24, procedures 49 of 49, jobs 3 of 3 | pass |
+| K2 | 100 % of at least 500 cases | 100 %, 737 of 737 | pass |
+| K3 (split layout, index ready: 3 of 3 fields, 6,000,000 entries) | list p95 at most 300 ms; grouped total at most 1,000 ms | list p95 60.8 ms, grouped total 710.3 ms (2,000,000 records, page 50, with the read condition) | pass |
+| K4 | 0 failed of at least 5,000; 0 jobs run twice; jobs lost at most 166 (decision T02BS10) | 0 failed of 7,627 requests; old browser session kept working; 2,288 job events, 0 lost, 0 run twice | pass |
+| K5 | signup at most 60 s, provisioning at most 5 s; not worse than `main` on this machine (signup at most 5.53 s) | signup 4.6 s, provisioning 0.81 s | pass |
+| K6 | navigation p95 at most 150 ms (acceptance bound 100 ms); shell at most 350 kB gzip | navigation p95 48.2 ms; shell 271.64 kB | pass |
+| K7 | 100 % of fixtures | 100 %, 13 of 13 | pass |
+| KS1 | 0 failed of at least 5,000 requests, 1,000 after the last flip; 0 repaired; no mismatch; lock at most 500 ms | 0 failed of 14,354 requests, 12,083 after the last flip; 3 of 3 tenants split; 0 repaired; 0 of 1,530 records differ; longest lock 6 ms | pass |
+| KS2 | split of 2,000,000 records in at most 20 min; lock at most 500 ms | 3.9 min; longest lock 13 ms; 1,001 tenants moved (the first run of the track took 33 min, repaired by T02BS18a) | pass |
+| KS3 | refusal within 100 ms, stop within 2.5 s | the guard timing cases and the 100,000-record fill of `records:slow` pass | pass |
+| KS4 | recorded, no target | split 0 fields p50 11.4 ms / p95 14.2 ms, 3 fields 11.7 / 15.9 ms, 6 fields 15.6 / 21.3 ms; legacy 6.8 / 10.2, 8.7 / 11.5, 7.3 / 10.6 ms (T02BS19) | recorded |
+
+First T02BS21h run (`docs/KPI_LOG.md`, same day): K3 list p95 52 ms and total 646 ms; K5 signup 3.87 s;
+K6 navigation p95 58.7 ms; KS1 0 failed of 13,456; KS2 5.6 min. Start values of the track (9 December,
+legacy layout): K3 30.9 ms and 813.2 ms; K5 3.25 s and 0.56 s; K6 69.7 ms, shell 271.56 kB. K3 is measured
+in the split layout since this track; a reading without a ready record index is "not measured",
+never a reading. K5 and K6 are compared with `main` on this machine (`docs/DECISIONS.md`, the
+T02BS21a and T02BS21g lines), because a start value read at another time or on another machine
+made the first acceptance fail on a comparison, not on a defect. K8 is measured only after launch.
+
+### Frozen clauses changed
+
+Each has a `CONTRACT` line in `docs/DECISIONS.md` under "Final build, track T02B" and an independent
+review report; `node tools/checks/frozen.mjs --reviewed` passes (52 frozen files).
+
+- `docs/contracts/tenancy.md` §1.4, §4.1 (T02BS01, `autobuild/reports/T02BS01.review.md`): the state in every tenant transaction, the shared lock, the narrow grants.
+- `docs/contracts/records.md` §1.1, §1.3, §1.7 and `packages/records/test/contract/storage-layout.test.ts` (T02BS02, `T02BS02.review.md`): the second home `records_v2`.
+- `docs/contracts/records.md` §7.2 (T02BS03, `T02BS03.review.md`): `insertRawRecord` writes the table of the tenant's state.
+- `docs/contracts/tenancy.md` §9 and `packages/records/test/contract/support.ts` (T02BS04, `T02BS04.review.md`): the test layout.
+- `docs/contracts/records.md` §1.4, §5 (T02BS05, `T02BS05.review.md`): long text in `data_long`.
+- `docs/contracts/tenancy.md` §8 (T02BS07, `T02BS07.review.md`): `forEachTenant(fn, { all: true })`.
+- `docs/contracts/records.md` §2.4 text types (T02BS12, `T02BS12.review.md`).
+- `docs/contracts/records.md` §2.4, §6.2, §6.13 (T02BS14, `T02BS14.review.md`): the guard, `notice`, `QUERY_LIMIT`.
+- `docs/contracts/records.md` §6.7 (T02BS15, `T02BS15.review.md`): the capped count.
+
+### Corrections to the design (`docs/DECISIONS.md`, T02B lines)
+
+- Migration numbers: the counts table is `0254_record_counts.sql` (design `0253`), because `0253_records_storage_default.sql` turns the default of a database whose old table never held a row into `split` (T02BS01, T02BS04, T02BS11).
+- `storage.defaults` is written `legacy` always by `0250`; `records_copy_dirty.seq` is `generated by default`; the guard trigger returns at once on an empty transition table (T02BS01).
+- An app-role write sets its time limits in the first statement and takes the shared lock alone in its second (T02BS01, review).
+- `capped` is on the `totals` result, not on the measure value (T02BS15); the catalog text is `{{count}}+` (T02BS16).
+- The online step adopts a tenant without a state row under the exclusive lock with `on conflict do nothing`, not through `copying` (T02BS07); `revert` refuses a `copying` tenant and removes old rows the split table no longer holds (T02BS08).
+- A text range is a lookup but a range never displaces an `eq` or `in` lookup (T02BS12, review); the guard also watches a scan that a lookup or walk fell back to, and names only fields whose index is not ready (T02BS14).
+- `createTestTenant` writes the state row by one migrator statement, not `setRecordStorage` (T02BS04); `packages/server/src/record-index-fill.ts` is removed (T02BS13).
+- `totals` raises `max_parallel_workers_per_gather` to at least 3 (T02BS18); the copy batch of the engine was made linear (T02BS18a).
+- K4 for this track: 0 failed and 0 run twice, jobs lost at most 166 (T02BS10); K6 and K5 bounds from `main` on this machine (T02BS21a, T02BS21g).
+- The time limits of `tools/accept` grew with each new suite (T02BS04, T02BS10, T02BS14, T02BS18).
+
+### Left for later
+
+- **Deferred UI** (owner's rule of 9 December 2026, no new screen). The lines go to the trunk's
+  `autobuild/UI_DEFERRED.md`, which this branch does not hold:
+  - T02BS16: the guard's messages in the list, board, chart and figure (`FILTER_NOT_INDEXED`,
+    `FILTER_INDEX_FILLING` and `QUERY_TOO_SLOW`, naming the field by its label; today the block shows
+    its existing "could not be loaded" state) | `records.list`, `records.totals`, `config.resolved`.
+  - T02BS16: the quiet note "indexing <field> would make this list faster" for `notice` `INDEX_SUGGESTED` | `records.list`, `config.resolved`.
+  - T02BS16: the "Indexed" checkbox in the builder's field form, for the indexable types | `builder.draftGet`, `builder.draftApply`, `builder.publish`.
+  - T02BS16: the hooks of `@erp/blocks` carry the error's `data` and the first page's `notice`, with the catalog texts `records.query.filterNotIndexed`, `indexFilling`, `tooSlow` and `indexSuggested` | `records.list`, `records.totals`.
+  - T02BS17: the section "Record storage" on the staff tenant page (layout, counts per record type with the time of counting, indexed fields still filling) | `recordStorage.tenant`, `tenants.get`.
+  Until then the owner reads this through `docs/RUNBOOK.md` ("A large list cannot be loaded (QUERY_LIMIT)") and
+  Claude through the API (`recordStorage.tenant`, `records.list`).
+- **K3 on the real database host** through the pooler: Claude, at go-live, with the stored key
+  (`docs/HUMAN_TODO.md` 9.19). The readings above are from the local machine.
+- **The release step**: `pnpm db:online` and `pnpm db:storage status` after each deployment
+  (`docs/HUMAN_TODO.md` 6.6).
+- **The old tables** keep their rows; dropping them, and the `legacy` and `copying` code paths, is a later
+  decision once every hosted database is `split` and the way back is no longer wanted.
+- **An index for totals**: a total is never refused and stops after 2 seconds; no index serves it
+  (part S9). A capped count is not exact: server code uses `exactCount`.
+- **The hosted fill time** of a large index is not measured; only the local fill (100,000 records in the slow test, the K3 data set of 2,000,000) was.
+
+## Final build, track TFX2
+
+Track TFX2 repaired the flaky tests that earlier closings had seen (`autobuild/SPEC.md`, "The tests"): `packages/server-admin/test/overrides/no-record-data.test.ts`, the `stats` case of `packages/db/test/queue-tables.test.ts` (the spec's "jobs.overview shape", checked together with the `jobs.overview` case of `packages/server-admin/test/jobs.test.ts`, which did not fail), the `beforeAll` of `packages/server/test/search/search.test.ts`, `packages/server/test/security/F-14-logo-only.test.ts`, the audit case of `packages/server/test/support/support-signin.test.ts`, and the formula corpus case of `packages/formula/test/corpus-browser.test.ts`. Each is repaired by its cause, reproduced on the old code first where it could be (naturally or with an aid, see the table), without a longer timeout, a sleep, a retry, a skip or a weaker assertion. Something visible changed in one place only: a product bug in the fake (development and test) email provider, which let readers see half-written messages; it now writes a temporary file and renames it. Nothing else a user sees changed. `packages/formula/test/generated.test.ts` was not repaired (see the last paragraph).
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TFX2S01 | Staff side and the job queue: no-record-data and the jobs.overview shape made deterministic | done |
+| TFX2S02 | Tenant-host workspace tests: search beforeAll, F-14 logo only and the support sign-in audit case made deterministic | done |
+| TFX2S03 | The formula corpus in the browser run: its wall-clock deadline made deterministic | done |
+| TFX2S04 | Acceptance of track TFX2: verify, the browser suite, every 20-run proof under load, K1 and K2 | done |
+| TFX2S05 | Documents: the track's section in the build report, decisions, owed reviews, test rules | done |
+| TFX2S06 | The K3 readiness check: a command of its own without su quoting, tested on the old command | done |
+| TFX2S07 | K3 acceptance on a ready record index, and its lines in the documents | replaced by TFX2S07a (blocked: its brief forbade the K3 verdict cell the report check asks for) |
+| TFX2S07a | K3 acceptance on a ready record index, measured once on a quiet machine, the K3 verdict cell as measured, and its lines in the documents | done |
+
+| Test | Cause | Repair | 20 runs in a row under load |
+| --- | --- | --- | --- |
+| `packages/server-admin/test/overrides/no-record-data.test.ts` | `templates.versions` and `upgrades.candidates` read every active tenant of the shared database (about 500 under load), about two thirds of the 5 s case | the test narrows their tenant list to its own tenants with a `vi.mock` of `authDb` (real query, real reads) | 20 in a row passed (88 runs in all, 669 s, 2026-12-10 10:54 UTC) |
+| `packages/db/test/queue-tables.test.ts` (`stats`; also `deleteOlderThan(90)`) | `queue.stats()` counts the whole shared `jobs.due` and `jobs.failures`; other files deleted rows between the two reads; test workers' start-up cleanup deleted a planted old failure | the case holds its rows with row locks under a short SHARE table lock; `claimDue` locks `for no key update skip locked`; a worker with `tenantIds` runs no `jobs.failures` cleanup | 20 in a row passed (183 runs in all, 629 s, 2026-12-10 11:05 UTC) |
+| `packages/server-admin/test/jobs.test.ts` (`jobs.overview`) | none found; not reproduced (100 runs under load, also with an aid) | none; the file is unchanged. Not reproduced, not verified. 100-run command: `node autobuild/steps/tfx2-proof.mjs proof jobs-overview-old --runs 100 --load --skipped 4 -- pnpm test packages/server-admin/test/jobs.test.ts` | 20 in a row passed (78 runs in all, 650 s, 2026-12-10 11:16 UTC) |
+| `packages/server/test/search/search.test.ts` (`beforeAll`) | five `signInAs` per workspace each read and parsed the whole shared fake inbox twice; seen only with an inbox aid (forced), not naturally in 100 runs | `signInAs` opens only inbox files written since its send began (`readFakeInboxSince`). Not reproduced naturally: 100-run command `node autobuild/steps/tfx2-proof.mjs proof search-old --runs 100 --load -- pnpm test packages/server/test/search/search.test.ts` | 20 in a row passed (64 runs in all, 629 s, 2026-12-10 11:26 UTC) |
+| `packages/server/test/security/F-14-logo-only.test.ts` | the same whole-inbox reads (1.5 to 4 s per workspace); a second failure was a product bug: the fake email provider wrote messages in place, so readers saw half-written files | the same `signInAs` change; the fake provider writes a temporary file and renames it | 20 in a row passed (98 runs in all, 626 s, 2026-12-10 11:37 UTC) |
+| `packages/server/test/support/support-signin.test.ts` (audit case) | the same whole-inbox reads in one workspace inside the 5 s body; seen only with an aid (forced) | the same `signInAs` change. Not reproduced naturally: 100-run command `node autobuild/steps/tfx2-proof.mjs proof support-audit-old --runs 100 --load -- pnpm test packages/server/test/support/support-signin.test.ts` | 20 in a row passed (85 runs in all, 592 s, 2026-12-10 11:47 UTC) |
+| `packages/formula/test/corpus-browser.test.ts` (also `corpus.test.ts`) | 10,000-step examples with no `ctx.deadlineMs` ran under the 50 ms wall-clock deadline, so one of the two evaluations gave `limit_time` | optional `EvalContext.clock` (default `performance.now()`); only the corpus runs pass a frozen clock; new `clock.test.ts` | 20 in a row passed (278 runs in all, 643 s, 2026-12-10 11:57 UTC) |
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | exit 0, 22128 tests passed, 22 skipped, 10 December 2026 (TFX2S04) |
+| `pnpm test:e2e` | exit 0, 184 passed (floor 184), 10 December 2026 |
+| `node autobuild/steps/tfx2-proof.mjs flaky`, `loosen --track`, `kept --track`, `sensitive` | exit 0, 10 December 2026 (no proof, browser-suite check or verify passed only on its rerun) |
+| `pnpm kpi:k1 --gate` | exit 0, 0 leaks over 1012 cases, 10 December 2026 |
+| `pnpm kpi:k2 --gate` | exit 0, 6627 of 6627 matrix cases, 10 December 2026 |
+| `node tools/checks/report.mjs` and `--extras` | exit 0, `report: ok`, 10 December 2026 |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0, 52 frozen files, 10 December 2026 |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0, 10 December 2026 |
+| `node autobuild/steps/tfx2-proof.mjs k3-accept` | exit 0, K3: list p95 57 ms (at most 300 ms: met), grouped total 1573.2 ms (at most 1,000 ms: missed), against the start reading list p95 30.9 ms, grouped total 813.2 ms, on a ready index (3003 of 3003 index fields ready before and after), measured once after `idle: ok` (load average 0.02 0.63 1.88), 10 December 2026 (TFX2S07a) |
+
+No check passed only on its rerun in the acceptance (`state.json` has no `flaky_checks` entry of a TFX2 step; `flaky --report` names 0 rerun passes). TFX2S03 reported that `pnpm verify` failed twice at `packages/db/test/reserved-subdomains.test.ts` (5 s timeout, tenants left in `erp_test` by load rounds) and passed after the local test database was recreated; that is a local database state, not a repaired test.
+
+Not verified: GitHub's checks of the track's pull request (GitHub runs them on the pull request only); 20 runs in a row cannot rule out a flake rarer than about 1 in 20; `packages/server-admin/test/jobs.test.ts` (`jobs.overview`) was not reproduced, so it is not verified (its 100-run command is in the table); `search.test.ts` and `support-signin.test.ts` passed 100 natural runs under load and failed only with an inbox aid, so their natural failure was never seen and they are verified on the cause the aid showed.
+
+Left to the chain session: every item under "For the chain session" of TFX2S01 to TFX2S04 and their reviews. About fifty test files build CRM workspaces through `crmWorkspace`; the `signInAs` repair covers them, but the files with two or more workspaces in one hook (`ai/ai.test.ts`, `csv/csv.test.ts`, `device/*.test.ts`, `domains/*.test.ts`, `procedures/connections.test.ts`, `email-senders.test.ts`, `email.test.ts` and more, listed in `autobuild/reports/TFX2S02.md`) are repaired through the helper, not proven one by one. While the `stats` case holds its SHARE lock (tens of ms) it briefly delays pointer inserts across the suite: a wait, not an error. `packages/formula/test/generated.test.ts` also meets `limit_time` on the wall clock (`DEADLINE_MS` 50 ms with `FORMULA_KPI=1`) and was not changed. The local `erp_test` accumulates tenants from load rounds, which slowed `reserved-subdomains.test.ts`; recreate it before a long run. Both sensitive-path steps (TFX2S01, TFX2S02) have their row in `autobuild/FABLE_OWED.md`. The `autobuild/FINDINGS.md` lines of these tests can be marked repaired (by the chain session, not here).
+
+QFX2.4 (added 10 December 2026): T08C's K3 readiness check ran `psql` through `su postgres -c` with escaped quotes inside `$( )`, so `su` stopped on `-d` unseen (stderr went to `/dev/null`) and a ready index read as not ready; tracks then wrote "K3 not measured". TFX2S06 repaired it with `tools/kpi/k3-ready.mjs` and its test, which failed on the old command (`su: invalid option -- 'd'`; `autobuild/reports/TFX2S06.md` and its review). The K3 reading, measured once on a quiet machine by TFX2S07a (after `idle: ok`): list p95 57 ms, grouped total 1573.2 ms, target missed (grouped total over 1,000 ms), against the start reading list p95 30.9 ms, grouped total 813.2 ms. TFX2S07's readings the same day (grouped total 1184.5 ms and 1508.9 ms) were a builder's run and a second run in its gate; the gate no longer measures. The K3 row of the KPI table now says the verdict of `autobuild/kpi.json` (`missed`) while its Reading cell keeps track T01B's reading. TFX2 changed nothing on the K3 path: none of its product files touches the record list, grouping, the record index, `tools/kpi/k3.mjs`, `tools/perf` or a migration (TFX2S07a, step 7). Later plans check K3 with `node tools/kpi/k3-ready.mjs`.
+
+Merge of `main` (10 December 2026, 146 commits of `main`, among them track T03): the shared documents keep both sides; `autobuild/tracks.json` is `main`'s; `autobuild/kpi.json` keeps `main`'s readings and K1, K2 and K3 were measured again on the merged tree. The local `erp_test` (21,082 tenants left by earlier load rounds) was recreated with `pnpm db:setup` before the runs. Readings: `pnpm verify` exit 0 (25,261 passed, 23 skipped, 727 s, first run); `pnpm test:e2e` exit 0 (184 passed, 34.4 min, first run); `pnpm kpi:k1 --gate` exit 0 (0 leaks, 1103 cases; tables 39 of 39, procedures 88 of 88, jobs 15 of 15); `pnpm kpi:k2 --gate` exit 0 (8217 of 8217); K3 on a ready index (`node tools/kpi/k3-ready.mjs`: 3003 of 3003 index fields ready before and after; the run first applied `main`'s online steps `0300_record_versions` and `0301_record_links` to `erp_perf`): list p95 50.9 ms (met), grouped total 1402.4 ms (missed; `main`'s reading was 951.6 ms, TFX2S07a's on this machine 1573.2 ms; TFX2 changes nothing on the K3 path); `node tools/checks/frozen.mjs --reviewed`, `node tools/checks/e2e-gate.mjs --reviewed`, `node tools/checks/report.mjs`: exit 0; `pnpm contract:record`: nothing to record. The track's repaired tests passed once each after the merge (the six named server and database files with `tools/kpi/test/k3-ready.test.ts`: 73 passed, 4 skipped, the split-mode cases of `jobs.test.ts`; `corpus-browser.test.ts` in the browser project: 2 passed). `packages/db/src/queue.ts` keeps TFX2's `for no key update skip locked` claim beside `main`'s `BURST_READY`; `packages/server/src/testing.ts` keeps `signInAs` on `readFakeInboxSince` beside `main`'s new test-plan exclusions; `no-record-data.test.ts` keeps its tenant narrowing beside `main`'s 30 s limit of the last case. No repair was needed.
 
 ## Final build, track T07C
 

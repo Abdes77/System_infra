@@ -334,10 +334,18 @@ export interface ListQuery {
   limit?: number;
   scope?: QueryScope;
 }
+/** §6.13: on a guarded list that finished, the fields whose index would help it. */
+export interface ListNotice {
+  code: 'INDEX_SUGGESTED';
+  /** Field ids, each once; only fields the query names and the caller can see. */
+  fields: string[];
+}
 export interface ListResult {
   rows: RecordRow[];
   /** Null exactly when no row follows. */
   nextCursor: string | null;
+  /** §6.13: present only on a guarded list that an index would help. */
+  notice?: ListNotice;
 }
 export interface TotalsQuery {
   typeId: string;
@@ -345,6 +353,11 @@ export interface TotalsQuery {
   groupBy?: GroupBy;
   measures: Measure[];
   scope?: QueryScope;
+  /**
+   * For server code only (records.md §6.7): without it a `count` without `groupBy` stops at
+   * 10,000. The API schema has no such key, so no request can set it.
+   */
+  exactCount?: boolean;
 }
 export interface MoneyTotal {
   currency: string;
@@ -362,6 +375,11 @@ export interface TotalsResult {
   groups: TotalsGroup[];
   /** True when more than `TOTALS_GROUPS_MAX` groups exist and only the first are returned. */
   truncated: boolean;
+  /**
+   * Present (true) only on a result without `groupBy` whose every `count` value is capped at
+   * 10,000 (records.md §6.7): the number of rows is 10,000 or more.
+   */
+  capped?: true;
 }
 export interface CreateInput {
   /** A lower-case UUID made by the caller with `newId()`; made by the store when absent. */
@@ -487,6 +505,40 @@ export class ReferencedError extends Error {
   constructor(message = 'another record points at this record') {
     super(message);
     this.name = 'ReferencedError';
+  }
+}
+
+/** Why the guard of §6.13 refused or stopped a query. */
+export type QueryLimitCode = 'FILTER_NOT_INDEXED' | 'FILTER_INDEX_FILLING' | 'QUERY_TOO_SLOW';
+export const QUERY_LIMIT_CODES = [
+  'FILTER_NOT_INDEXED',
+  'FILTER_INDEX_FILLING',
+  'QUERY_TOO_SLOW',
+] as const satisfies readonly QueryLimitCode[];
+/**
+ * §6.13: a `list` or `totals` on a large record type that the guard refused (`FILTER_NOT_INDEXED`:
+ * an administrator can flag `field`; `FILTER_INDEX_FILLING`: `field` is flagged and its index is
+ * not ready yet) or stopped after its time limit (`QUERY_TOO_SLOW`). It names a field, never a
+ * count, and is the same whatever the caller may read; `field` is absent for `QUERY_TOO_SLOW`
+ * when no index would help.
+ */
+export class QueryLimitError extends Error {
+  // `declare`: no own property unless set, so `field` is absent, not undefined, without one.
+  declare readonly field?: string;
+  constructor(
+    readonly code: QueryLimitCode,
+    readonly typeId: string,
+    field?: string,
+  ) {
+    super(
+      code === 'QUERY_TOO_SLOW'
+        ? 'the query took too long on a large record type'
+        : code === 'FILTER_INDEX_FILLING'
+          ? 'the index this query needs is being prepared'
+          : 'this query on a large record type needs an indexed field',
+    );
+    this.name = 'QueryLimitError';
+    if (field !== undefined) this.field = field;
   }
 }
 

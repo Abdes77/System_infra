@@ -5,10 +5,12 @@
 // record, a hidden field, a field that is no attachment field and an id that is not in the value
 // are `NOT_FOUND`; a link is given only for a `clean` file; `inline` only for PNG, JPEG, GIF, WebP
 // and PDF; a read-only field still downloads.
+
 import type { ConfigObject } from '@erp/config';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
+import { testRecordTable } from '@erp/records/testing';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LOCAL_DOWNLOAD_PATH, readLocalToken } from '../../src/adapters/object-store.ts';
 import { DOWNLOAD_LINK_SECONDS } from '../../src/procedures/files.ts';
@@ -301,7 +303,7 @@ describe('files.info', () => {
     // The same role reads the files of a record it may read: one it owns.
     const ownedFile = await fileOf(admin, 'owned.txt', 'text/plain');
     const owned = await deal(admin, { [FILES]: [ownedFile] });
-    await inTenant('update tenant.records set owner_id = $2::uuid where id = $1::uuid', [
+    await inTenant(`update ${testRecordTable()} set owner_id = $2::uuid where id = $1::uuid`, [
       owned.id,
       own.userId,
     ]);

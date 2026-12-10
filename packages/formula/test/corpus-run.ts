@@ -181,6 +181,14 @@ function sameResult(a: EvalResult, b: EvalResult): boolean {
   return a.error === b.error && sameValue(a.value, b.value);
 }
 
+/**
+ * The clock of the corpus runs: time never passes, so a result never depends on how busy the
+ * machine is. The deadline is still proven: with `deadlineMs: 0` the check at step 256 finds
+ * 0 >= 0 and stops with `limit_time`; every other deadline is never reached, as the corpus
+ * expects. Only `runExample` uses it; `contextOf` keeps the real clock for its other callers.
+ */
+const frozenClock = (): number => 0;
+
 /** Runs one example. `detail` says what differs; it is empty when the example passes. */
 export function runExample(example: Example): { pass: boolean; detail: string } {
   const failed = (detail: string) => ({ pass: false, detail: `${example.name}: ${detail}` });
@@ -204,9 +212,9 @@ export function runExample(example: Example): { pass: boolean; detail: string } 
     return failed(`expected ${JSON.stringify(expected.issues)}, check gave a plan`);
   }
   const plan = checked.plan;
-  const result = evaluatePlan(plan, contextOf(example, plan));
+  const result = evaluatePlan(plan, { ...contextOf(example, plan), clock: frozenClock });
   const copy = JSON.parse(JSON.stringify(plan)) as Plan;
-  const again = evaluatePlan(copy, contextOf(example, copy));
+  const again = evaluatePlan(copy, { ...contextOf(example, copy), clock: frozenClock });
   if (!sameResult(result, again)) {
     return failed(`the JSON copy of the plan gave ${showResult(again)}, not ${showResult(result)}`);
   }

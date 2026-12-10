@@ -16,10 +16,15 @@ import {
   type RecordTypeDef,
   type SchemaView,
 } from '../src/index.ts';
-import { tableOf } from '../src/store/get.ts';
 import { indexColumnOf, indexValueSql, maintainIndex } from '../src/store/index-entries.ts';
 import { systemPolicy } from '../src/system.ts';
-import { insertRawRecord, sampleSchema } from '../src/testing.ts';
+import {
+  insertRawRecord,
+  recordTablesOf,
+  sampleSchema,
+  testIndexTable,
+  testRecordTable,
+} from '../src/testing.ts';
 
 const STORAGES = ['json', 'table'] as const;
 const ACTOR = { userId: newId(), staffId: null, requestId: 'test.index-fill' };
@@ -122,7 +127,7 @@ async function entriesOf(
     tenantId,
     `select record_id::text, ${column}::text as v,
             num_nonnulls(v_num, v_date, v_time, v_text, v_id) as set
-       from tenant.record_index where type_id = $1::uuid and field_id = $2::uuid`,
+       from ${testIndexTable()} where type_id = $1::uuid and field_id = $2::uuid`,
     [type.id, field.id],
   );
   for (const row of rows) expect(Number(row.set)).toBe(1);
@@ -136,9 +141,14 @@ async function freshOf(
   key: string,
 ): Promise<Map<string, string>> {
   const field = fieldOf(type, key);
+  // The record table of the tenant's layout; a typed type keeps its own table.
+  const table =
+    type.storage === 'json'
+      ? (await recordTablesOf(getTenantDb(tenantId))).records
+      : `tenant."${type.table}"`;
   const rows = await read<{ id: string; v: string }>(
     tenantId,
-    `select r.id::text, (${indexValueSql(type, field)})::text as v from ${tableOf(type)} r
+    `select r.id::text, (${indexValueSql(type, field)})::text as v from ${table} r
       where r.type_id = $1::uuid and r.deleted_at is null
         and (${indexValueSql(type, field)}) is not null`,
     [type.id],
@@ -167,7 +177,7 @@ describe('the fill on json storage', () => {
   let tenant: TestTenant;
   let db: TenantDb;
   const base = sampleType('json');
-  const type = flaggedType(base, ['number', 'text', 'money']);
+  const type = flaggedType(base, ['number', 'long_text', 'money']);
   const view = viewOf(type);
   let ids: string[] = [];
   let live: string[] = [];
@@ -190,9 +200,11 @@ describe('the fill on json storage', () => {
       tenant.tenantId,
       `select id::text, deleted_at is not null as deleted,
               data->>'${idOf(base, 'number')}' as n
-         from tenant.records where type_id = $1::uuid`,
+         from ${testRecordTable()} where type_id = $1::uuid`,
       [base.id],
     );
+    // Every seeded record is in the table read: an empty read would make every record live.
+    expect(rows).toHaveLength(ids.length);
     for (const r of rows) {
       if (r.deleted) dead.add(r.id);
       else if (r.n === null) valueless.add(r.id);
@@ -210,7 +222,7 @@ describe('the fill on json storage', () => {
         `select count(*)::text as n from tenant.audit_log where action = 'record_index.fields'`,
       );
     const added = await ensureRecordIndexFields(db, view);
-    // `text` and `money` are flagged but of types the index does not keep.
+    // `long_text` and `money` are flagged but of types the index does not keep.
     expect(added).toEqual([{ typeId: base.id, fieldId: idOf(base, 'number') }]);
     const state = await stateOf(tenant.tenantId, base);
     expect([...state.keys()]).toEqual(['number']);
@@ -246,15 +258,16 @@ describe('the fill on json storage', () => {
     for (const s of stale) {
       await rawWrite(
         db,
-        `insert into tenant.record_index (tenant_id, type_id, record_id, field_id, v_num)
+        `insert into ${testIndexTable()} (tenant_id, type_id, record_id, field_id, v_num)
          values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5)`,
         [tenant.tenantId, base.id, s.id, field.id, s.v],
       );
     }
-    await rawWrite(db, 'delete from tenant.records where tenant_id = $1::uuid and id = $2::uuid', [
-      tenant.tenantId,
-      gone,
-    ]);
+    await rawWrite(
+      db,
+      `delete from ${testRecordTable()} where tenant_id = $1::uuid and id = $2::uuid`,
+      [tenant.tenantId, gone],
+    );
     live = live.filter((id) => id !== gone);
 
     const calls: FillResult[] = [];
@@ -310,7 +323,7 @@ describe('the fill on json storage', () => {
   it('the entries equal what maintainIndex writes', async () => {
     const filled = await entriesOf(tenant.tenantId, base, 'number');
     // Rewrite every entry of the type through the write path and compare.
-    await rawWrite(db, 'delete from tenant.record_index where type_id = $1::uuid', [base.id]);
+    await rawWrite(db, `delete from ${testIndexTable()} where type_id = $1::uuid`, [base.id]);
     await commitChange(db, {
       actor: ACTOR,
       action: 'test.index_fill',
@@ -380,7 +393,7 @@ describe('the fill on json storage', () => {
     await ensureRecordIndexFields(db, viewOf(flaggedType(base, ['user'])));
     const retyped = viewOf({
       ...base,
-      fields: base.fields.map((f) => (f.key === 'user' ? { ...f, type: 'text' as const } : f)),
+      fields: base.fields.map((f) => (f.key === 'user' ? { ...f, type: 'longText' as const } : f)),
     });
     expect(await fillRecordIndex(db, retyped, unlimited, { now: later })).toMatchObject({
       pages: 0,
@@ -469,4 +482,56 @@ describe.each(STORAGES)('the fill on %s storage, with writes at the same time', 
       await freshOf(tenant.tenantId, base, 'number'),
     );
   }, 120_000);
+});
+
+// Step T02BS12 (design part-02 2.18): text, email, phone and URL fields need nothing new in the
+// fill. A text field flagged before the index kept its type has no state row; pass 1 gives it one
+// and pass 2 fills it, each entry the first 200 characters of the value.
+describe.each(STORAGES)('the fill of text fields on %s storage', (storage) => {
+  let tenant: TestTenant;
+  let db: TenantDb;
+  const base = sampleType(storage);
+  const TEXT_KEYS = ['text', 'email', 'phone', 'url'];
+  const view = viewOf(flaggedType(base, TEXT_KEYS));
+  const prefix = 'p'.repeat(200);
+
+  beforeAll(async () => {
+    tenant = await createTestTenant();
+    db = getTenantDb(tenant.tenantId);
+  });
+  afterAll(async () => {
+    await purgeTenant(tenant.tenantId);
+  });
+
+  it('pass 1 gives each its state row, pass 2 fills it with the first 200 characters', async () => {
+    const ids = await insertMany(db, base, 120, (i) => ({
+      values: {
+        ...(i % 6 === 0 ? {} : { text: i % 3 === 0 ? `${prefix}${i}` : `word ${i % 9}` }),
+        ...(i % 4 === 0
+          ? {}
+          : { email: `${'e'.repeat(i % 2 === 0 ? 230 : 3)}${i % 5}@example.test` }),
+        ...(i % 5 === 0 ? {} : { phone: `+4930${1000 + (i % 11)}` }),
+        ...(i % 7 === 0 ? {} : { url: `https://example.test/${'u'.repeat(240)}/${i % 4}` }),
+      },
+      deleted: i % 13 === 0,
+    }));
+    expect(ids).toHaveLength(120);
+    const added = await ensureRecordIndexFields(db, view);
+    expect(added.map((a) => a.fieldId).sort()).toEqual(TEXT_KEYS.map((k) => idOf(base, k)).sort());
+    const result = await fillRecordIndex(db, view, unlimited, { now: later });
+    expect(result).toMatchObject({ done: true, waiting: false });
+    expect([...result.ready].sort()).toEqual(TEXT_KEYS.map((k) => idOf(base, k)).sort());
+    const state = await stateOf(tenant.tenantId, base);
+    for (const key of TEXT_KEYS) {
+      expect(state.get(key)?.ready, key).toBe(true);
+      const got = await entriesOf(tenant.tenantId, base, key);
+      expect(got.size, key).toBeGreaterThan(50);
+      expect(got, key).toEqual(await freshOf(tenant.tenantId, base, key));
+      for (const v of got.values()) expect(v.length, key).toBeLessThanOrEqual(200);
+    }
+    const texts = [...(await entriesOf(tenant.tenantId, base, 'text')).values()];
+    expect(texts.filter((v) => v === prefix).length).toBeGreaterThan(5);
+    const urls = [...(await entriesOf(tenant.tenantId, base, 'url')).values()];
+    expect(new Set(urls).size).toBe(1);
+  });
 });

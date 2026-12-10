@@ -3,40 +3,40 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "1135 cases, 0 failed; tenant tables covered 41 of 41; tenant procedures covered 92 of 92; tenant jobs covered 16 of 16"
+    "detail": "1134 cases, 0 failed; tenant tables covered 44 of 44; tenant procedures covered 88 of 88; tenant jobs covered 17 of 17"
   },
   "K2": {
     "value": 100,
     "target": "100% of >= 500 cases",
     "pass": true,
-    "detail": "8258 of 8258 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, matrix folder 643)"
+    "detail": "8217 of 8217 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, matrix folder 602)"
   },
   "K3": {
-    "value": 46.8,
+    "value": 56.9,
     "target": "list p95 <= 300 ms, grouped total <= 1000 ms",
     "pass": true,
-    "detail": "list p95 46.8 ms, grouped total 982.5 ms (2000000 records, page 50; with the read condition; page 1 p95 46.8 ms; page 21 p95 43.9 ms; count and money sum by status 982.5 ms; count by month 948.6 ms)"
+    "detail": "list p95 56.9 ms, grouped total 646.6 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 51.5 ms; page 21 p95 56.9 ms; count and money sum by status 646.6 ms; count by month 621 ms; pages found by walk1 231)"
   },
   "K4": {
     "value": 0,
     "target": "0 failed of >= 5000; 0 jobs lost or run twice",
     "pass": true,
-    "detail": "0 failed of 5113 requests (60/s over 85 s; A 914, B 4199; latency p50 83 ms, p95 2558 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 121 open request(s) in 1462 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 130 rows, 0301_record_links 218 rows"
+    "detail": "0 failed of 5108 requests (60/s over 85 s; A 990, B 4118; latency p50 76 ms, p95 3203 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1273 ms; jobs: 1533 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 130 rows, 0301_record_links 218 rows"
   },
   "K5": {
-    "value": 5.07,
+    "value": 3.8,
     "target": "signup <= 60 s, provisioning <= 5 s",
     "pass": true,
-    "detail": "signup 5.07 s end to end, provisioning 0.89 s (mock payment, e2e/signup.spec.ts)"
+    "detail": "signup 3.8 s end to end, provisioning 0.69 s (mock payment, e2e/signup.spec.ts)"
   },
   "K6": {
     "value": {
-      "navP95Ms": 76.8,
-      "shellKb": 296.12
+      "navP95Ms": 45.4,
+      "shellKb": 294.82
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 76.8 ms (visited 56.4 ms over 60, hovered 76.8 ms over 20, 7 pages); shell 296.12 kB gzip (production build)"
+    "detail": "navigation p95 45.4 ms (visited 45.4 ms over 60, hovered 37.2 ms over 20, 7 pages); shell 294.82 kB gzip (production build)"
   },
   "K7": {
     "value": 100,

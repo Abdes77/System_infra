@@ -1,8 +1,14 @@
 // The read side shared by every query of the store, `get` and `getMany` (docs/contracts/records.md
 // §6.1, §6.6, §6.10; docs/contracts/permissions.md §3, §5.1). Field SQL comes from `fieldSql`
 // only; every read runs inside `db.read`; the access policy attaches in `readAccess` only.
+//
+// The seam (docs/design/part-02.md 2.15): `tableOf`, `indexTableOf` and `jsonRecordTable` are the
+// only way to name a record table. They read the storage state of the running tenant transaction
+// (`currentTenantStorage`) and throw outside one, so every statement that names a record table is
+// built inside the transaction that runs it, and no such text is kept for another transaction.
 import {
   type Actor,
+  currentTenantStorage,
   ForbiddenError,
   type TenantDb,
   type TenantReadTx,
@@ -20,7 +26,7 @@ import {
   type SchemaView,
   type Values,
 } from '../contract.ts';
-import { fieldSql } from '../sql/field-sql.ts';
+import { fieldSql, hasLongText } from '../sql/field-sql.ts';
 import { compileCondition, type RowCondition } from './condition.ts';
 
 /** What every query of one store works with. */
@@ -43,9 +49,36 @@ export function typeOf(ctx: StoreContext, typeId: unknown): RecordTypeDef {
   return type;
 }
 
-/** The table of a type, for SQL text (§1.1, §1.5). */
+/** True when the running tenant transaction's records are in the split tables; throws outside one. */
+function splitLayout(): boolean {
+  return currentTenantStorage().records === 'split';
+}
+
+/**
+ * The table of the records of every `json` type for the running tenant transaction (§1.1):
+ * `tenant.records_v2` in the `split` layout, `tenant.records` in `legacy` and `copying`. For code
+ * that has no type at hand. Throws outside a tenant transaction.
+ */
+export function jsonRecordTable(): string {
+  return splitLayout() ? 'tenant.records_v2' : 'tenant.records';
+}
+
+/**
+ * The record index table for the running tenant transaction: `tenant.record_index_v2` in the
+ * `split` layout, `tenant.record_index` otherwise. Throws outside a tenant transaction.
+ */
+export function indexTableOf(): string {
+  return splitLayout() ? 'tenant.record_index_v2' : 'tenant.record_index';
+}
+
+/**
+ * The table of a type, for SQL text (§1.1, §1.5): for a `json` type the table of the running
+ * tenant transaction's layout, for a typed type its own table. Throws outside a tenant
+ * transaction, for a typed type too, so a call site outside its transaction shows itself.
+ */
 export function tableOf(type: RecordTypeDef): string {
-  if (type.storage === 'json') return 'tenant.records';
+  const json = jsonRecordTable();
+  if (type.storage === 'json') return json;
   if (!type.table || !IDENT.test(type.table)) {
     throw new Error(`record type ${type.key} names no valid table`);
   }
@@ -72,7 +105,11 @@ function storedJson(f: FieldSql): string {
 
 /** The custom values of a row as one jsonb object keyed by field id (§1.4, §1.5). */
 function valuesSql(type: RecordTypeDef): string {
-  if (type.storage === 'json') return 'r.data';
+  if (type.storage === 'json') {
+    // In the split layout a long-text value is in `data_long` (a key there wins over one still in
+    // `data`); a type the caller sees without a long-text field names no `data_long` (2.20).
+    return splitLayout() && hasLongText(type) ? '(r.data || r.data_long)' : 'r.data';
+  }
   const parts = ['r.extra'];
   for (const field of type.fields) {
     if (!field.column) continue;
@@ -85,7 +122,10 @@ function valuesSql(type: RecordTypeDef): string {
   return parts.join(' || ');
 }
 
-/** The select list of a `RecordRow` over the row alias `r`. */
+/**
+ * The select list of a `RecordRow` over the row alias `r`. A read passes the type as the caller
+ * sees it (`ReadAccess.visible`), a write the whole type.
+ */
 export function rowColumns(type: RecordTypeDef): string {
   return [
     'r.id::text as id',
@@ -150,10 +190,17 @@ export async function readSettings(
   await tx.query(`select ${settings.join(', ')}`);
 }
 
-/** Runs one select of rows inside `db.read`. */
-export async function selectRows(ctx: StoreContext, text: string, params: unknown[]) {
+/** One statement: its text and its parameters. */
+export interface Statement {
+  text: string;
+  params: unknown[];
+}
+
+/** Runs one select of rows inside `db.read`; the statement is built inside that transaction. */
+export async function selectRows(ctx: StoreContext, build: () => Statement) {
   return ctx.db.read(async (tx) => {
     await readSettings(tx);
+    const { text, params } = build();
     return tx.query<RawRow & Record<string, unknown>>(text, params);
   });
 }
@@ -168,6 +215,8 @@ export interface ReadAccess {
   resolve: FieldResolver;
   /** SQL conditions over `r` for the rows the caller may read (§3.2); pushes their parameters. */
   conditions(params: unknown[]): string[];
+  /** The type as the caller sees it, without the fields hidden from them: what `rowColumns` takes. */
+  visible: RecordTypeDef;
   /** The values the caller may see: fields of the type that are not hidden (§3.4). */
   values(values: Values): Values;
 }
@@ -198,6 +247,7 @@ export function readAccessOrNull(ctx: StoreContext, type: RecordTypeDef): ReadAc
 
   const shown = new Set([...fieldIds].filter((id) => !hidden.has(id)));
   return {
+    visible,
     resolve: (ref) => fieldSql(visible, ref),
     conditions: (params) => (condition ? [condition(params)] : []),
     values: (values) => Object.fromEntries(Object.entries(values).filter(([id]) => shown.has(id))),
@@ -220,15 +270,17 @@ export async function get(
   const type = typeOf(ctx, typeId);
   const access = readAccess(ctx, type);
   if (typeof id !== 'string' || !UUID.test(id)) return null;
-  const params: unknown[] = [type.id, id];
-  const where = [
-    'r.type_id = $1::uuid',
-    'r.id = $2::uuid',
-    'r.deleted_at is null',
-    ...access.conditions(params),
-  ];
-  const text = `select ${rowColumns(type)} from ${tableOf(type)} r where ${where.join(' and ')}`;
-  const [raw] = await selectRows(ctx, text, params);
+  const [raw] = await selectRows(ctx, () => {
+    const params: unknown[] = [type.id, id];
+    const where = [
+      'r.type_id = $1::uuid',
+      'r.id = $2::uuid',
+      'r.deleted_at is null',
+      ...access.conditions(params),
+    ];
+    const text = `select ${rowColumns(access.visible)} from ${tableOf(type)} r where ${where.join(' and ')}`;
+    return { text, params };
+  });
   return raw ? toRow(type, raw, access) : null;
 }
 
@@ -249,15 +301,17 @@ export async function getMany(
   }
   const wanted = [...new Set(ids.filter((id) => typeof id === 'string' && UUID.test(id)))];
   if (wanted.length === 0) return [];
-  const params: unknown[] = [type.id, JSON.stringify(wanted)];
-  const where = [
-    'r.type_id = $1::uuid',
-    'r.id in (select jsonb_array_elements_text($2::jsonb)::uuid)',
-    'r.deleted_at is null',
-    ...access.conditions(params),
-  ];
-  const text = `select ${rowColumns(type)} from ${tableOf(type)} r where ${where.join(' and ')}`;
-  const raw = await selectRows(ctx, text, params);
+  const raw = await selectRows(ctx, () => {
+    const params: unknown[] = [type.id, JSON.stringify(wanted)];
+    const where = [
+      'r.type_id = $1::uuid',
+      'r.id in (select jsonb_array_elements_text($2::jsonb)::uuid)',
+      'r.deleted_at is null',
+      ...access.conditions(params),
+    ];
+    const text = `select ${rowColumns(access.visible)} from ${tableOf(type)} r where ${where.join(' and ')}`;
+    return { text, params };
+  });
   const byId = new Map(raw.map((r) => [r.id, r]));
   const rows: RecordRow[] = [];
   for (const id of wanted) {

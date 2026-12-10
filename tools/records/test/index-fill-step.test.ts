@@ -12,9 +12,12 @@ import { commitChange, getTenantDb, platformApi } from '../../../packages/db/src
 import { loadSteps } from '../../../packages/db/src/online.ts';
 import { createTestTenant, purgeTenant, withConn } from '../../../packages/db/src/testing.ts';
 import type { RecordTypeDef, SchemaView } from '../../../packages/records/src/index.ts';
-import { tableOf } from '../../../packages/records/src/store/get.ts';
 import { indexValueSql } from '../../../packages/records/src/store/index-entries.ts';
-import { insertRawRecord } from '../../../packages/records/src/testing.ts';
+import {
+  insertRawRecord,
+  recordTablesOf,
+  testIndexTable,
+} from '../../../packages/records/src/testing.ts';
 import { fillRecordIndexStep } from '../index-fill.ts';
 
 vi.stubEnv('SAMPLE_FORCE_INDEXED', '');
@@ -26,7 +29,10 @@ const AMOUNT = cid(0x202);
 const STAGE = cid(0x203);
 const NOTE = cid(0x204);
 
-/** A tenant configuration of its own: one type, `x_amount` and `x_stage` flagged `indexed`. */
+/**
+ * A tenant configuration of its own: one type, `x_amount`, `x_stage` and `x_note` flagged
+ * `indexed`; `x_note` is long text, a type the index does not keep.
+ */
 function docWith(indexed: boolean): ConfigDoc {
   const field = (id: string, key: string, type: string, order: number, more = {}) => ({
     id,
@@ -60,7 +66,7 @@ function docWith(indexed: boolean): ConfigDoc {
           { id: 'won', label: { en: 'Won' } },
         ],
       }),
-      field(NOTE, 'x_note', 'text', 40, flag),
+      field(NOTE, 'x_note', 'longText', 40, flag),
     ],
   } as unknown as ConfigDoc;
 }
@@ -125,7 +131,7 @@ async function entries(s: Seeded): Promise<Record<string, string[]>> {
     const rows = await read<{ line: string }>(
       s.tenantId,
       `select record_id::text || ':' || coalesce(v_num::text, v_text) as line
-         from tenant.record_index where field_id = $1::uuid order by 1`,
+         from ${testIndexTable()} where field_id = $1::uuid order by 1`,
       [fieldId],
     );
     out[fieldId] = rows.map((r) => r.line);
@@ -135,13 +141,15 @@ async function entries(s: Seeded): Promise<Record<string, string[]>> {
 /** What `indexValueSql` reads from the live records: a fresh computation. */
 async function fresh(s: Seeded): Promise<Record<string, string[]>> {
   const out: Record<string, string[]> = {};
+  // The type is a json type: its records are in the record table of the tenant's layout.
+  const { records } = await recordTablesOf(s.db);
   for (const fieldId of [AMOUNT, STAGE]) {
     const field = s.type.fields.find((f) => f.id === fieldId);
     if (!field) throw new Error('no field');
     const value = indexValueSql(s.type, field);
     const rows = await read<{ line: string }>(
       s.tenantId,
-      `select r.id::text || ':' || (${value})::text as line from ${tableOf(s.type)} r
+      `select r.id::text || ':' || (${value})::text as line from ${records} r
         where r.type_id = $1::uuid and r.deleted_at is null and (${value}) is not null
         order by 1`,
       [TYPE],

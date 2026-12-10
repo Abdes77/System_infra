@@ -181,6 +181,8 @@ visited and moves up on every page; `ready_at` is set when the field is done. A 
 not ready and whose `fill_after` does not move: check that the scheduled job runs (the section
 "When the scheduled job stops") and that the row is older than 60 seconds.
 
+Since track T02B the scheduled job `record-index-fill` is gone: the fill is the queue job `records.index.fill`, started by every publish of the configuration and once an hour as a safety net (it runs 5 seconds at a time, waits 60 seconds after a field was flagged, and is described under "A large list cannot be loaded (QUERY_LIMIT)"). `pnpm db:online` still fills at the first release.
+
 ## Release a new build and require clients to refresh
 
    A push to `main` is released by the CI job `deploy`, never by Vercel itself (`git.deploymentEnabled.main`
@@ -1029,6 +1031,108 @@ email key) or `failed` rows pile up (check the provider's dashboard).
    settings, once it is built (`autobuild/UI_DEFERRED.md`; until then nobody can).
 4. What people see: no push on their devices until they turn it on again; the inbox and emails are
    not affected.
+
+## Move the records to the split tables after a release
+
+Since track T02B a workspace's records live in one of two places: the old tables, or the new split
+tables (the same records, cut into 32 parts so that a very large workspace stays fast). A release
+that brings the split tables moves every workspace over by itself, while people keep working; the
+old tables are not deleted and keep their rows. Nothing about the move is visible to users. At
+most a save of one workspace waits a few milliseconds, once.
+
+**Steps, at every release** (after `pnpm db:migrate`, see "Run migrations and online steps"):
+
+1. Deploy the new build, then wait until the old build has stopped answering requests.
+2. Run `pnpm db:online` once, with the same variables as `pnpm db:migrate` (the direct address).
+3. Confirm with `pnpm db:storage status`. It must print `default split`, `legacy 0`, `copying 0`
+   (and `split <n>`, the number of workspaces). If you reach several tenant databases, the same
+   lines appear under `database <id>: default split`. A line `database <id>: not reached by this
+   target` means that database's variables are missing; set them and run the command again.
+
+**What the log lines say.** The step prints one line per workspace and a closing line:
+
+```
+records-split: tenant <id>: <rows> rows in <ms> ms, longest lock <ms> ms, repaired <n>
+records-split: database <id>: default split after walk <n>
+records-split: done: <tenants> tenants, <rows> rows in <ms> ms, longest lock <ms> ms, repaired <n>
+```
+
+"Longest lock" is how long saves of that workspace had to wait; it should be a few tens of
+milliseconds (the limit the build was accepted on is 500). "Repaired" counts records the final check
+found missing in the new table and copied; 0 is normal, a small number means a save came from the
+old build at the last moment and was caught, and it is not an error. A line `records-split: tenant
+<id> is in database ..., which this run does not reach` stops the step with an error: that
+tenant's database has no variables in this run; set them and run the step again.
+
+**Stopping and running again.** The step can be stopped at any time (close the terminal, press
+Ctrl-C, lose the connection). Run `pnpm db:online` again: it continues where it stopped and a
+second run on a finished database changes nothing. While a workspace is being moved, the old
+build, if it is still alive, keeps working: its changes are noted and copied again. That is why
+the step is run after the old build has stopped (step 1): it then has almost nothing left to copy
+again.
+
+## Put one workspace back on the old tables
+
+This is an emergency tool, for the case that one workspace shows wrong or missing records after the
+move and Claude has not yet found the cause. It does not repair anything by itself.
+
+```
+pnpm db:storage revert --tenant <workspace id>
+```
+
+Use the same variables as for `pnpm db:online`. What it does: it takes the workspace's lock, copies
+every record of the split tables back into the old tables where the old one is missing or older
+(and removes an old record that was removed later), replaces the old index entries, and marks the
+workspace `legacy`. **While it runs, the workspace's saves wait** until it ends (a save that waits
+longer than its time limit fails with an error, and can be tried again); reading is not stopped. The
+command itself waits up to 10 seconds for the lock. It prints one line `tenant <id>: reverted from split to legacy: ...`.
+A workspace that is `copying` (being moved) is refused: wait until its move ends. A workspace
+that is already `legacy` is left as it is.
+
+**Afterwards the workspace stays `legacy`.** `pnpm db:online` does not run its step again once it is
+done, so nothing moves the workspace back by itself. `pnpm db:storage status` shows it as
+`legacy 1`; that is expected until Claude has found the cause and moved it again. The split tables keep their
+rows. Never run this for all workspaces in a loop.
+
+## A large list cannot be loaded (QUERY_LIMIT)
+
+A workspace that holds many records of one kind (a record type with 25,000 or more) is protected
+against a list or a figure that would take the database too long. A list, board, chart or figure
+then shows "could not be loaded" instead of its content, because the system refused the question or
+stopped it after 2 seconds. In the technical log and the answer of the system the error is called
+`QUERY_LIMIT`, and it has three codes:
+
+- `FILTER_NOT_INDEXED`: the record type has 50,000 or more records and the list filters or sorts by
+  a field that has no index. The list was refused at once (nothing was read). The answer names the
+  field to index.
+- `FILTER_INDEX_FILLING`: the field is already marked `indexed`, but the system is still preparing
+  the index. Nothing is wrong; try again in a few minutes. The answer names the field.
+- `QUERY_TOO_SLOW`: the question was started and stopped after 2 seconds. With a field named, indexing it
+  would help; without one, no index can help (a filter on long text, a sort by the time of the last
+  change, a total) and the list or figure has to ask less, for example filter by an indexed field.
+
+Below 25,000 records of a type nothing is ever stopped or refused. A count of 10,000 or more is shown
+as "10,000+" (not an error). Counts of records are refreshed every 10 minutes.
+
+**To cure it.** Flag the named field `indexed` in the workspace's configuration and publish it: in
+the record type's field set `"indexed": true` (it works for number, date, date-time, choice,
+relation, user, text, email, phone and URL fields), apply the draft and publish (`builder.draftApply`,
+`builder.publish`). The builder screen has no "Indexed" checkbox yet (the screen is deferred), so
+Claude does this through the configuration. Publishing starts the background job
+`records.index.fill`; it waits at least 60 seconds, then fills the index 1,000 records at a time
+for about 5 seconds per run, and runs again until the field is ready. Expect about a minute
+before it starts. On the local machine the build's own test fills 100,000 records in a few
+seconds of work; a type with millions of records takes minutes. The time on the hosted database
+is not measured yet. The job
+needs a worker, or the scheduled call, which runs it within about a minute. The list answers
+normally once the field is ready. Until then the answer is `FILTER_INDEX_FILLING`.
+
+**Staff can read the numbers** through the staff procedure `recordStorage.tenant`: for one
+workspace, whether it is `legacy`, `copying` or `split`, the number of records of each record type
+with the time of the count, and the indexed fields still being filled and since when. (Its page in
+the staff app is not built yet; Claude reads it through the API.) A field that stays "filling" for
+much longer than expected: check that the job queue is running ("Failed jobs", "When no worker is
+alive (drain mode)").
 
 ## Comments: a mention that notified no one
 

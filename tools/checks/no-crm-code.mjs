@@ -4,41 +4,12 @@
 // `companyName` is one identifier and not the word `company`. One exception: in
 // packages/einvoice/src the exact string `cac:Contact` is the UBL element name of a party's contact
 // (design part 15 section 4.2), not CRM code.
-import { finish, lineOf, read, rootFromArgs, sourceFiles } from './lib.mjs';
+import { finish, lineOf, read, rootFromArgs, sourceFiles, tokens } from './lib.mjs';
 
 const root = rootFromArgs();
 const WORDS = new Set(['deal', 'contact', 'company', 'companies']);
 const inString = /(?<![A-Za-z0-9_])(deal|contact|company|companies)(?![A-Za-z0-9_])/gi;
 const ublContact = /(?<![A-Za-z0-9_:])cac:Contact(?![A-Za-z0-9_])/g;
-const identifier = /[A-Za-z_$][\w$]*/y;
-
-/** The identifiers and the string contents of a source text, comments left out: `{ at, text, string }`. */
-export function tokens(text) {
-  const out = [];
-  let i = 0;
-  while (i < text.length) {
-    const c = text[i];
-    const next = text[i + 1];
-    if (c === '/' && next === '/') {
-      while (i < text.length && text[i] !== '\n') i++;
-    } else if (c === '/' && next === '*') {
-      const end = text.indexOf('*/', i + 2);
-      i = end === -1 ? text.length : end + 2;
-    } else if (c === "'" || c === '"' || c === '`') {
-      const start = i + 1;
-      i++;
-      while (i < text.length && text[i] !== c) i += text[i] === '\\' ? 2 : 1;
-      out.push({ at: start, text: text.slice(start, i), string: true });
-      i++;
-    } else if (/[A-Za-z_$]/.test(c)) {
-      identifier.lastIndex = i;
-      const m = identifier.exec(text);
-      out.push({ at: i, text: m[0], string: false });
-      i += m[0].length;
-    } else i++;
-  }
-  return out;
-}
 
 const errors = [];
 const files = sourceFiles(root, {

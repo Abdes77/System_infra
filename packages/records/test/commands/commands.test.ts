@@ -3,6 +3,7 @@
 // same action and object writes nothing and answers as the first call would now, read through
 // the caller's rules. Any other use of the id is `key_reused` and tells nothing of the first. A
 // refused write leaves no claim; two equal requests at once give one write. Both storages.
+
 import {
   type Actor,
   ForbiddenError,
@@ -13,6 +14,7 @@ import {
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
+import { testRecordTable } from '@erp/records/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   type AccessPolicy,
@@ -107,7 +109,7 @@ describe.each(STORAGES)('repeat-safe writes on %s storage', (storage) => {
     (
       await asOwner<{ n: number }>(
         `select count(*)::int as n from ${
-          type.storage === 'json' ? 'tenant.records' : `tenant."${type.table}"`
+          type.storage === 'json' ? testRecordTable() : `tenant."${type.table}"`
         } where type_id = $1::uuid`,
         [type.id],
       )
@@ -338,7 +340,7 @@ describe.each(STORAGES)('repeat-safe writes on %s storage', (storage) => {
       await c.query(`select set_config('app.tenant_id', $1, true)`, [tenant.tenantId]);
       await c.query(
         `update ${
-          type.storage === 'json' ? 'tenant.records' : `tenant."${type.table}"`
+          type.storage === 'json' ? testRecordTable() : `tenant."${type.table}"`
         } set owner_id = $1::uuid where id = $2::uuid`,
         [OTHER, owned.id],
       );
