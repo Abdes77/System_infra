@@ -216,6 +216,20 @@ describe('print.lines print', () => {
     expect(node).toMatchObject({ foot: [['Items', '6.5']] });
   });
 
+  it('sums decimal numbers without binary fraction noise', () => {
+    const s = parse({
+      columns: [col('text'), col('qty', { fieldId: F.lineQty })],
+      totals: [{ columnKey: 'qty', label: { en: 'Items' } }],
+    });
+    const qty = [1.1, 2.2, 0];
+    const lines = LINES.map((l, i) => ({
+      ...l,
+      values: { ...l.values, [F.lineQty]: qty[i] ?? 0 },
+    }));
+    const node = printLines.print(s, fakeCtx({ lists: { [LINE]: lines } }), {});
+    expect(node).toMatchObject({ foot: [['Items', '3.3']] });
+  });
+
   it('sums money per currency: two currencies give two foot lines, never one sum', () => {
     const s = parse({
       columns: [

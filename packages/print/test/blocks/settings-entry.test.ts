@@ -46,9 +46,10 @@ describe('@erp/print/blocks/settings', () => {
     for (const f of files) {
       expect(f, f).toMatch(/^blocks\/settings\//);
       expect(f).not.toMatch(/^(html|svg)\//);
-      // The writers and the walk at the root of `src` (the settings of `email.document` are
-      // `blocks/settings/email.ts`, which the first check already holds to the settings folder).
-      expect(f).not.toMatch(/^(xlsx|email|walk)\.ts$/);
+      expect(f).not.toMatch(/(^|\/)(xlsx|walk)\.ts$/);
+      // The e-mail writer at the root of `src`; `blocks/settings/email.ts` is the settings half
+      // of `email.document`, which the first check already holds to the settings folder.
+      expect(f).not.toMatch(/^email\.ts$/);
     }
   });
 

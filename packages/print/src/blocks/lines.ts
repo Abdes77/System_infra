@@ -62,6 +62,23 @@ function isMoney(v: unknown): v is Money {
 
 const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
+/** Decimal places of a number as written: 2 for `1.25`, 7 for `1e-7`, 0 for an integer. */
+function decimals(n: number): number {
+  const m = /^-?\d+(?:\.(\d+))?(?:e([+-]\d+))?$/.exec(String(n));
+  if (!m) return 0;
+  return Math.max(0, (m[1]?.length ?? 0) - Number(m[2] ?? 0));
+}
+
+/**
+ * The sum of numbers, rounded to the most decimal places of its terms, so binary fractions do
+ * not show (`0.1 + 0.2` totals `0.3`, not `0.30000000000000004`).
+ */
+function sumNumbers(values: readonly number[]): number {
+  const sum = values.reduce((a, b) => a + b, 0);
+  const places = Math.min(15, Math.max(0, ...values.map(decimals)));
+  return Number(sum.toFixed(places));
+}
+
 /** One column as printed: its field (unknown when hidden), and each row's cell and raw value. */
 interface PrintedColumn {
   column: LinesColumn;
@@ -119,7 +136,7 @@ function totalLines(ctx: PrintCtx, c: PrintedColumn): string[] | null {
           ? 'money'
           : null;
   if (kind === 'number') {
-    const sum = present.filter(isNumber).reduce((a, b) => a + b, 0);
+    const sum = sumNumbers(present.filter(isNumber));
     return [ctx.format(c.field ?? { type: 'number' }, sum)];
   }
   if (kind === 'money') {
