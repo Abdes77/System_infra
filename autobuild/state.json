@@ -4,20 +4,15 @@
   "started_at": "2026-12-10T16:48:45Z",
   "runner": "016VpDmpKpAB8GT4oWJhxAEq",
   "lean": true,
-  "current": {
-    "id": "TK3S01",
-    "phase": "review",
-    "attempt": 1,
-    "base": "e02110ce0527f7ec9f1ca49e4a526a6446b3e7bf",
-    "issued": false,
-    "issued_at": "2026-12-10T16:48:54Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TK3S01": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-10T18:22:31Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TK3S02": {
       "status": "todo",
