@@ -121,6 +121,9 @@ describe('fields', () => {
     );
     expect(options).toHaveLength(14);
     expect(options).toContain('multiChoice');
+    // T03S27 offers these two with their feature key.
+    expect(options).not.toContain('multiReference');
+    expect(options).not.toContain('attachment');
   });
 
   it('asks for options on a choice and for a target on a reference', async () => {

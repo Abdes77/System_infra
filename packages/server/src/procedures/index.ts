@@ -9,6 +9,7 @@ import { csvProcedures } from './csv.ts';
 import { device } from './device.ts';
 import { domains } from './domains.ts';
 import { emailDomains, emailLog, emailSenders, emailSettings, emailSuppressions } from './email.ts';
+import { files } from './files.ts';
 import { me } from './me.ts';
 import { members } from './members.ts';
 import { notifications } from './notifications.ts';
@@ -16,10 +17,12 @@ import { org } from './org.ts';
 import { people } from './people.ts';
 import { push } from './push.ts';
 import { records } from './records.ts';
+import { uniqueProcedures } from './records-unique.ts';
 import { searchProcedures } from './search.ts';
 import { signup } from './signup.ts';
 import { staffAccess } from './staff-access.ts';
 import { tenants } from './tenants.ts';
+import { workflows } from './workflows.ts';
 
 export { impl } from './base.ts';
 export const procedures = {
@@ -37,7 +40,8 @@ export const procedures = {
   emailLog,
   emailSuppressions,
   device,
-  records: { ...records, ...csvProcedures, ...searchProcedures },
+  files,
+  records: { ...records, ...csvProcedures, ...searchProcedures, ...uniqueProcedures },
   members,
   org,
   people,
@@ -46,4 +50,5 @@ export const procedures = {
   signup,
   staffAccess,
   tenants,
+  workflows,
 };

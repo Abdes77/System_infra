@@ -1,12 +1,15 @@
 // pnpm rehearse:upgrade: a release goes out while people work (SPEC R51, KPI K4).
 //
 //  1. Database `erp_rehearsal` is rebuilt (dropped, migrated, seeded with its tenants in the old
-//     form, storage 1: `pnpm seed --storage 1`); in acme and in globex a whole-body override of a
-//     page and of a role is published through the store (tools/rehearse/overrides.ts); the
-//     online steps of earlier releases (every step before 0400: 0002, 0101) run to their end, as
-//     the release before left them (tools/rehearse/online-earlier.ts); build A of the current
-//     tree is made and its API and files are put behind the switch proxy
-//     (tools/rehearse/proxy.mjs).
+//     form, storage 1: `pnpm seed --storage 1`); the seeded records are then made pre-T03 data
+//     (T03S11): as the migrator, tenant by tenant, their `tenant.record_versions` and
+//     `tenant.record_links` rows are deleted; their audit rows and reference values stay, so the
+//     online steps 0300 and 0301 of step 6 have real work. In acme and in globex a whole-body
+//     override of a page and of a role is published through the store
+//     (tools/rehearse/overrides.ts); the online steps of earlier releases (every step before 0300:
+//     0002, 0100, 0101) run to their end, as the release before left them
+//     (tools/rehearse/online-earlier.ts); build A of the current tree is made and its API and files
+//     are put behind the switch proxy (tools/rehearse/proxy.mjs).
 //  2. The load (tools/rehearse/load.mjs) starts: mixed reads and writes as three seeded users,
 //     at LOAD_RATE requests per second, until the end.
 //  3. A browser session opens on build A and visits the dashboard only.
@@ -15,7 +18,10 @@
 //  5. Build B (a later build id) is made and its API started; the proxy switches to B; A is sent
 //     SIGTERM, answers its open requests and stops.
 //  6. The online steps, under load: `pnpm db:online --target rehearsal` runs to its end, with
-//     0400 (configurations to rows, storage 2) and 0401 (whole-body overrides to patches); the
+//     0300_record_versions and 0301_record_links (track T03: the history and the links of the
+//     existing records; the rows each wrote, the `rows` of their maintenance audit rows, go into
+//     `K4_RESULT` as `online.rows`), 0400 (configurations to rows, storage 2) and 0401 (whole-body
+//     overrides to patches); the
 //     steps of earlier releases are done since step 1 and skipped (their waits, such as the 60
 //     seconds of 0101, would only keep the load going and grow the job backlog it leaves). The
 //     rehearsal fails when a step failed, a tenant was reported as failed or skipped
@@ -50,7 +56,7 @@ import { buildId, buildTimestamp } from '../build/build-id.mjs';
 import { literal, psql } from '../db/lib.mjs';
 import { freePorts, root } from '../dev/lib.mjs';
 import { codeFor, hostRequest, inboxFor, sleep } from './lib.mjs';
-import { earlierSteps, onlineProblems, readOnlineSteps } from './online.mjs';
+import { earlierSteps, onlineProblems, REQUIRED_STEPS, readOnlineSteps } from './online.mjs';
 
 export const DATABASE = 'erp_rehearsal';
 export const MIN_REQUESTS = 5000;
@@ -210,6 +216,54 @@ function startJobWorker(name, id) {
 const sql = (query) => psql(query, { db: DATABASE });
 /** The database's time now, as text (compared with `created_at` in the database). */
 const dbNow = () => sql('select now()::text');
+
+/** The online steps whose written rows the rehearsal reports, by the audit action of their pages. */
+export const ONLINE_STEPS = {
+  '0300_record_versions': 'records.versions.backfill',
+  '0301_record_links': 'records.links.backfill',
+};
+
+/**
+ * Makes the seeded records pre-T03 data: as the migrator (under row security, one tenant at a
+ * time), deletes every row of `tenant.record_versions` and `tenant.record_links`. Their audit rows
+ * and reference values stay. Returns the rows deleted.
+ */
+function makePreT03() {
+  const tenants = sql("select string_agg(id::text, ' ' order by id) from platform.tenants")
+    .split(' ')
+    .filter(Boolean);
+  const removed = { versions: 0, links: 0 };
+  for (const id of tenants) {
+    const [versions, links] = sql(
+      `set role erp_migrator;
+       select set_config('app.tenant_id', ${literal(id)}, false);
+       with v as (delete from tenant.record_versions returning 1),
+            l as (delete from tenant.record_links returning 1)
+       select (select count(*) from v) || ' ' || (select count(*) from l);`,
+    )
+      .split('\n')
+      .pop()
+      .split(' ')
+      .map(Number);
+    removed.versions += versions;
+    removed.links += links;
+  }
+  return removed;
+}
+
+/** The rows the online steps of `ONLINE_STEPS` wrote, from the `rows` of their maintenance audit rows. */
+function onlineRows() {
+  const parts = Object.entries(ONLINE_STEPS).map(
+    ([step, action]) =>
+      `${literal(step)}, coalesce(sum((detail->>'rows')::int) filter (where action = ${literal(action)}), 0)`,
+  );
+  const actions = Object.values(ONLINE_STEPS).map(literal).join(', ');
+  return JSON.parse(
+    sql(
+      `select json_build_object(${parts.join(', ')})::text from tenant.audit_log where action in (${actions})`,
+    ),
+  );
+}
 
 /** Waits for the first heartbeat of the worker of build `id`; resolves to its `seen_at`. */
 async function firstBeat(name, id) {
@@ -539,6 +593,10 @@ async function rehearse() {
   psql(`create database ${DATABASE} owner erp_migrator`);
   run('pnpm', ['db:migrate', '--target', 'rehearsal']);
   run('pnpm', ['seed', '--target', 'rehearsal', '--storage', '1']);
+  const preT03 = makePreT03();
+  log(
+    `pre-T03 data: ${preT03.versions} history and ${preT03.links} link rows of the seeded records removed`,
+  );
   run('pnpm', ['exec', 'tsx', 'tools/rehearse/overrides.ts', '--publish', '--target', 'rehearsal']);
   run('pnpm', ['exec', 'tsx', 'tools/rehearse/online-earlier.ts', '--target', 'rehearsal']);
   {
@@ -637,8 +695,12 @@ async function rehearse() {
   ]);
   const onlineMs = Date.now() - t6;
   const duringOnline = load.state.total - totalBeforeOnline;
+  const onlineRowsAfter = onlineRows();
   log(
-    `online steps 0400 and 0401 ran in ${onlineMs} ms under load (${duringOnline} request(s) meanwhile) at ${since()}`,
+    `online steps ${REQUIRED_STEPS.join(', ')} ran in ${onlineMs} ms under load (${duringOnline} request(s) meanwhile) at ${since()}: ` +
+      Object.entries(onlineRowsAfter)
+        .map(([step, n]) => `${step} ${n} rows`)
+        .join(', '),
   );
 
   // 7. The old browser session.
@@ -681,7 +743,9 @@ async function rehearse() {
     online: {
       ms: onlineMs,
       requests: duringOnline,
-      steps: ['0400_config_object_rows', '0401_config_overrides'],
+      steps: REQUIRED_STEPS,
+      rows: onlineRowsAfter,
+      preT03,
     },
     builds: { A: ids.A, B: ids.B },
     jobs,

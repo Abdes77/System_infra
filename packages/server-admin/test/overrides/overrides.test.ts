@@ -10,6 +10,7 @@ import { testApp } from '@erp/server/testing';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
 import {
+  ADMIN_ROLE,
   auditRows,
   COMPANY,
   COMPANY_FIELDS,
@@ -594,6 +595,63 @@ describe('the tenant configuration edited by staff', () => {
       expectedRev: (applied.data as { rev: number }).rev,
     });
     expect(discard.status, JSON.stringify(discard.data)).toBe(200);
+  });
+
+  it("judges a workflow by the tenant's own features, though staff hold every grant (part 8, 2.29)", async () => {
+    const workflow = (trigger: Record<string, unknown>) => {
+      const step = newId();
+      const objectId = newId();
+      return {
+        op: 'add' as const,
+        object: {
+          id: objectId,
+          kind: 'workflow' as const,
+          key: `x_staff_wf_${objectId.slice(-8)}`,
+          body: {
+            name: { en: 'W' },
+            enabled: true,
+            start: step,
+            trigger,
+            runAs: { kind: 'role', roleId: ADMIN_ROLE },
+            steps: [{ id: step, type: 'notify', to: { roles: [ADMIN_ROLE] }, title: { en: 'T' } }],
+          },
+        },
+      };
+    };
+    const record = { kind: 'record', typeId: COMPANY, on: ['created'] };
+    const schedule = { kind: 'schedule', every: 'hour', minute: 5, timeZone: 'UTC' };
+    const apply = async (ops: unknown[]) => {
+      const start = (await call('tenantConfig.draftGet', { tenantId: ws.tenantId })).data as {
+        draft: { rev: number };
+      };
+      return call('tenantConfig.draftApply', {
+        tenantId: ws.tenantId,
+        expectedRev: start.draft.rev,
+        ops,
+      });
+    };
+    const featureOffAt = (res: { status: number; data: unknown }, index: number) => {
+      expect(res.status, JSON.stringify(res.data)).toBe(422);
+      expect(res.data).toMatchObject({
+        data: { issues: [{ path: `ops.${index}`, code: 'feature_off' }] },
+      });
+    };
+    try {
+      // The plan holds no workflow key.
+      featureOffAt(await apply([field('x_staff_before_wf'), workflow(record)]), 1);
+      expect((await setFeature(ws.tenantId, 'workflows.core', true)).status).toBe(200);
+      // `workflows.core` alone: a schedule trigger still needs its own key.
+      featureOffAt(await apply([workflow(schedule)]), 0);
+      const applied = await apply([workflow(record)]);
+      expect(applied.status, JSON.stringify(applied.data)).toBe(200);
+      const discard = await call('tenantConfig.draftDiscard', {
+        tenantId: ws.tenantId,
+        expectedRev: (applied.data as { rev: number }).rev,
+      });
+      expect(discard.status, JSON.stringify(discard.data)).toBe(200);
+    } finally {
+      await setFeature(ws.tenantId, 'workflows.core', null);
+    }
   });
 
   it('works for a tenant whose plan lacks the builder, and refuses a bad op and an unknown tenant', async () => {

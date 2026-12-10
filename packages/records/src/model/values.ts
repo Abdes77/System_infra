@@ -19,6 +19,8 @@ const DATE_TIME_RE =
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_RE = /^\+?[0-9]{3,15}$/;
 const CURRENCY_RE = /^[A-Z]{3}$/;
+/** The most entries of a list of ids (records.md §2.2). */
+const MAX_IDS: Readonly<Record<string, number>> = { multiReference: 100, attachment: 20 };
 
 const ok = (value: FieldValue | null): NormalizeResult => ({ ok: true, value });
 const refuse = (code: ValueIssueCode): NormalizeResult => ({ ok: false, code });
@@ -125,6 +127,24 @@ function normalizeString(field: FieldDef, input: string): NormalizeResult {
   }
 }
 
+/**
+ * `multiReference` (record ids) and `attachment` (file ids): an array of UUIDs, stored lower-case,
+ * each once, in the given order; an empty array is no value.
+ */
+function normalizeIds(input: unknown, max: number): NormalizeResult {
+  if (!Array.isArray(input) || input.some((x) => typeof x !== 'string')) {
+    return refuse('invalid_type');
+  }
+  const ids: string[] = [];
+  for (const raw of input as string[]) {
+    const id = raw.trim().toLowerCase();
+    if (!UUID_RE.test(id)) return refuse('invalid_format');
+    if (!ids.includes(id)) ids.push(id);
+  }
+  if (ids.length > max) return refuse('too_long');
+  return ok(ids.length === 0 ? null : ids);
+}
+
 /** records.md §2.2: one value in its stored form, `null` for no value, or why it is refused. */
 export function normalizeValue(field: FieldDef, input: unknown): NormalizeResult {
   if (input === null || input === undefined) return ok(null);
@@ -157,6 +177,9 @@ export function normalizeValue(field: FieldDef, input: unknown): NormalizeResult
       const chosen = options.filter((id) => input.includes(id));
       return ok(chosen.length === 0 ? null : chosen);
     }
+    case 'multiReference':
+    case 'attachment':
+      return normalizeIds(input, MAX_IDS[field.type] as number);
     default:
       return refuse('invalid_type');
   }

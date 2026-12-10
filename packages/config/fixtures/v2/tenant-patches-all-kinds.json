@@ -1,5 +1,5 @@
 {
-  "about": "A patch entry of every kind on version 2 of the apps template: the record type ticket, the field status with an option added and one relabelled, the navigation item home, the page ticket_list, the role agent and the theme.",
+  "about": "A patch entry of every kind on version 2 of the apps template: the record type ticket, the field status with an option added and one relabelled, the navigation item home, the page ticket_list, the role agent, the theme, and the workflow new_ticket_alert, whose step 3911 now goes on to a step of the tenant's own (a unit per step).",
   "on": ["apps-template-v2.json"],
   "doc": {
     "schemaVersion": 2,
@@ -117,6 +117,43 @@
           "set": {
             "/appName": "Service desk",
             "/colors/accent": "#be123c"
+          }
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000003901",
+        "kind": "workflow",
+        "key": "new_ticket_alert",
+        "rev": 1,
+        "base": {
+          "layer": "0190f100-0000-7000-8000-00000000a004",
+          "rev": 1
+        },
+        "patch": {
+          "set": {
+            "/steps/0190f100-0000-7000-8000-000000003911": {
+              "id": "0190f100-0000-7000-8000-000000003911",
+              "type": "notify",
+              "to": {
+                "roles": ["0190f100-0000-7000-8000-000000003502"]
+              },
+              "title": {
+                "en": "{actor} opened {record}"
+              },
+              "record": "trigger",
+              "next": "0190f100-0000-7000-8000-000000003921"
+            },
+            "/steps/0190f100-0000-7000-8000-000000003921": {
+              "id": "0190f100-0000-7000-8000-000000003921",
+              "type": "notify",
+              "to": {
+                "roles": ["0190f100-0000-7000-8000-000000003501"]
+              },
+              "title": {
+                "en": "{record} is new"
+              },
+              "record": "trigger"
+            }
           }
         }
       }

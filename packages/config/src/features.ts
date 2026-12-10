@@ -70,6 +70,16 @@ export const FEATURES = [
       'Calendar block: records of up to three record types by a date field in a month, week or agenda view; off unless granted',
   },
   {
+    key: 'records.history',
+    description:
+      'The history of a record: who changed which field when, only for the records and fields a user may see now; off unless granted',
+  },
+  {
+    key: 'files.attachments',
+    description:
+      'Files attached to records: upload to object storage, checked by their first bytes and scanned for malware before anyone downloads them; off unless granted',
+  },
+  {
     key: 'device.copy',
     description:
       'Keep a sealed copy of what a user has seen on their device, so the next start shows the last screen at once; off unless granted',
@@ -97,6 +107,28 @@ export const FEATURES = [
     key: 'org.units',
     description:
       'Org units (branches, departments, teams) and groups of members, with their settings pages; off unless granted',
+  },
+  {
+    key: 'workflows.core',
+    description:
+      'Workflows in the builder: record and button triggers, every step but approvals and connectors, run history; off unless granted',
+  },
+  {
+    key: 'workflows.schedule',
+    description: 'Workflows started on a schedule; off unless granted',
+  },
+  {
+    key: 'workflows.incoming',
+    description: 'Workflows started by an incoming call to their own address; off unless granted',
+  },
+  {
+    key: 'workflows.approvals',
+    description: 'The approval step of a workflow and the Approvals page; off unless granted',
+  },
+  {
+    key: 'workflows.connectors',
+    description:
+      'The workflow step that calls a connection (with connectors.core and the connector key); off unless granted',
   },
   {
     key: 'notifications.inbox',

@@ -1,14 +1,15 @@
 // @erp/records/testing: helpers for tests and tools (docs/contracts/records.md §7).
 import { commitChange, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import type {
-  FieldDef,
-  FieldTypeKey,
-  RawRecordOptions,
-  RecordRow,
-  RecordTypeDef,
-  SchemaView,
-  Values,
+import {
+  FIELD_TYPES,
+  type FieldDef,
+  type FieldTypeKey,
+  type RawRecordOptions,
+  type RecordRow,
+  type RecordTypeDef,
+  type SchemaView,
+  type Values,
 } from './contract.ts';
 import { indexColumnOf, maintainIndex } from './store/index-entries.ts';
 
@@ -136,7 +137,7 @@ export async function insertRawRecord(
       const money = value as { amount: number; currency: string };
       add(field.column, '::bigint', money.amount);
       add(`${field.column}_currency`, '', money.currency);
-    } else if (field.type === 'multiChoice') {
+    } else if (FIELD_TYPES[field.type].kind === 'jsonb') {
       add(field.column, '::jsonb', json(value));
     } else {
       add(field.column, '', value);

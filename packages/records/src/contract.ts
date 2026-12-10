@@ -20,6 +20,8 @@ export const FIELD_TYPE_KEYS = [
   'email',
   'phone',
   'url',
+  'multiReference',
+  'attachment',
 ] as const;
 export type FieldTypeKey = (typeof FIELD_TYPE_KEYS)[number];
 
@@ -95,6 +97,8 @@ export const FIELD_TYPES: Readonly<Record<FieldTypeKey, FieldTypeInfo>> = {
   email: info('text', 'text', TEXT_OPS, 'sg'),
   phone: info('text', 'text', TEXT_OPS, 'sg'),
   url: info('text', 'text', TEXT_OPS, 'sg'),
+  multiReference: info('jsonb', 'multiChoice', ['hasAny', 'hasAll'], ''),
+  attachment: info('jsonb', 'multiChoice', ['hasAny', 'hasAll'], ''),
 };
 
 /** The system values of every record: a field name, its column and the type it behaves as (§2.5). */
@@ -157,8 +161,17 @@ export interface FieldDef {
   column?: string;
   /** `choice` and `multiChoice`: the options in their order. */
   options?: ChoiceOption[];
-  /** `reference`: the record type the value points to. */
+  /** `reference` and `multiReference`: the record type the value points to. */
   targetTypeId?: string;
+  /**
+   * No two live records of the type hold the same value. Only on `text`, `number`, `date`,
+   * `email`, `phone`, `url` and `reference`; never together with `autoNumber`.
+   */
+  unique?: boolean;
+  /** `reference` and `multiReference`: what happens when the target record is deleted. */
+  onDelete?: 'clear' | 'block' | 'cascade';
+  /** `text` only: the store numbers new records, `<prefix><number padded to digits>`. */
+  autoNumber?: { prefix?: string; digits?: number };
 }
 export interface RecordTypeDef {
   id: string;
@@ -354,14 +367,60 @@ export interface CreateInput {
   /** A lower-case UUID made by the caller with `newId()`; made by the store when absent. */
   id?: string;
   values: ValuesPatch;
+  /**
+   * A lower-case UUID made by the client per user action (records.md §6.14): the same id again,
+   * from the same user for the same action and object, writes nothing and answers as the first.
+   */
+  commandId?: string;
 }
 export interface UpdateInput {
   expectedVersion: number;
   /** A patch: a key sets the field, `null` clears it, an absent field stays. */
   values: ValuesPatch;
+  /** As `CreateInput.commandId` (records.md §6.14). */
+  commandId?: string;
 }
 export interface RemoveInput {
   expectedVersion: number;
+  /** As `CreateInput.commandId` (records.md §6.14). */
+  commandId?: string;
+}
+/** `history`: the default and largest number of entries of a page (records.md §6.13). */
+export const HISTORY_LIMIT_DEFAULT = 25;
+export const HISTORY_LIMIT_MAX = 100;
+/** What a write changed: field id to `[old, new]`, `null` for no value (records.md §6.12). */
+export type FieldChanges = Record<string, [FieldValue | null, FieldValue | null]>;
+/** Why a system write happened: a link of another record, or a number given by the store. */
+export interface HistoryCause {
+  kind: 'link' | 'number';
+  typeId?: string;
+  recordId?: string;
+}
+/**
+ * One version of a record as the reader may see it now (records.md §6.13, permissions.md §3.9):
+ * `changes` holds only fields of the type that the reader may see today.
+ */
+export interface HistoryEntry {
+  /** The record's version after the write. */
+  version: number;
+  /** When the write happened, in the stored date-time form. */
+  at: string;
+  action: 'create' | 'update' | 'delete';
+  /** `staff`: a staff id made the write (the id is never given); `system`: neither a user nor staff. */
+  actor: { userId: string | null; staff: boolean; system: boolean };
+  changes: FieldChanges;
+  cause?: HistoryCause;
+}
+/** Newest first; `nextCursor` is absent exactly when no further entry follows. */
+export interface HistoryPage {
+  entries: HistoryEntry[];
+  nextCursor?: string;
+}
+export interface HistoryOptions {
+  /** The `nextCursor` of the page before. */
+  cursor?: string;
+  /** 1 to `HISTORY_LIMIT_MAX`; default `HISTORY_LIMIT_DEFAULT`. */
+  limit?: number;
 }
 export interface RecordStore {
   list(q: ListQuery): Promise<ListResult>;
@@ -377,6 +436,11 @@ export interface RecordStore {
   update(typeId: string, id: string, input: UpdateInput): Promise<RecordRow>;
   /** Soft delete. */
   remove(typeId: string, id: string, input: RemoveInput): Promise<void>;
+  /**
+   * records.md §6.13: the versions of a record the caller may read, newest first, each cut to the
+   * fields the caller may see now. An unknown or unreadable record is `NotFoundError`.
+   */
+  history(typeId: string, id: string, options?: HistoryOptions): Promise<HistoryPage>;
 }
 export interface RecordStoreDeps {
   db: TenantDb;
@@ -397,12 +461,32 @@ export class NotFoundError extends Error {
 /** A save based on an outdated version. `current` is the stored row as the caller may see it. */
 export class ConflictError extends Error {
   readonly code = 'CONFLICT';
+  /**
+   * After a refused merge (§6.9, §6.11): the sorted ids of the fields this save and a save since
+   * its `expectedVersion` both changed. Only fields the caller sent and may write; absent otherwise.
+   */
+  declare readonly fields?: string[];
   constructor(
     readonly current: RecordRow,
     message = 'the record was changed by someone else',
+    fields?: string[],
   ) {
     super(message);
     this.name = 'ConflictError';
+    if (fields !== undefined) this.fields = fields;
+  }
+}
+
+/**
+ * records.md §6.10, §6.11: a `remove` refused because a live record points at the record through a
+ * field with `onDelete: 'block'`. It names nothing of the pointing record, which the caller may not
+ * be allowed to see.
+ */
+export class ReferencedError extends Error {
+  readonly code = 'REFERENCED';
+  constructor(message = 'another record points at this record') {
+    super(message);
+    this.name = 'ReferencedError';
   }
 }
 

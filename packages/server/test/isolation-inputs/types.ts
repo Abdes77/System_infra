@@ -36,6 +36,12 @@ export interface TenantIds {
   sharedTypeId: string;
   /** The text field of `sharedTypeId` that labels its records (same id in every tenant). */
   nameFieldId: string;
+  /** A text field of `sharedTypeId` marked `unique` (same id in every tenant). */
+  uniqueFieldId: string;
+  /** A text field of `sharedTypeId` with `autoNumber` (same id in every tenant). */
+  numberFieldId: string;
+  /** An `attachment` field of `sharedTypeId` (same id in every tenant); `recordId` holds `attachmentFileId` in it. */
+  attachmentFieldId: string;
   /** A record type of this tenant alone. */
   typeId: string;
   /** A field of this tenant alone (on `typeId`). */
@@ -50,6 +56,18 @@ export interface TenantIds {
   spareRecordId: string;
   /** A stored file (the logo). */
   fileId: string;
+  /**
+   * A completed attachment file (`tenant.file_objects`, kind `attachment`, status `clean`: the
+   * world writes the scanner's verdict) of the owner, held by `recordId` in its field
+   * `attachmentFieldId` (part 03).
+   */
+  attachmentFileId: string;
+  /** An upload of the owner whose bytes are stored and which is not completed (`uploading`). */
+  uploadingFileId: string;
+  /** A completed upload of the owner (`scanning`, bytes stored) whose scan was never queued; no record holds it. */
+  unscannedFileId: string;
+  /** A `clean` attachment of the owner created two days ago that no record holds: the sweep removes it. */
+  staleFileId: string;
   /** A row of `tenant.staff_access` (a support sign-in into the tenant), its staff name the sentinel. */
   staffAccessId: string;
   /** An `http` connection of this tenant alone, with a secret (`connections.*`). */

@@ -90,9 +90,14 @@ const allowedMajor = {
   'big.js': '7',
   // Types of big.js, which ships none (T07B; MIT, development only).
   '@types/big.js': '7',
-  // The s3 driver of the nightly copy, tools/backup/s3.mjs (T01CS09; Apache-2.0, development only).
+  // The s3 driver of the nightly copy, tools/backup/s3.mjs (T01CS09; Apache-2.0, development only),
+  // and the object store of packages/server/src/adapters/object-store.ts (T03S14; Apache-2.0).
   '@aws-sdk/client-s3': '3',
   '@aws-sdk/lib-storage': '3',
+  // Presigned links of the object store (T03S14, design part 3 section 4.5; Apache-2.0).
+  '@aws-sdk/s3-request-presigner': '3',
+  // Finds the type of an upload by its first bytes (T03S15, design part 3 section 4.4; MIT).
+  'file-type': '22',
   // In-memory IndexedDB for the device store tests of @erp/runtime (T13AS04; Apache-2.0, development only).
   'fake-indexeddb': '6',
 };

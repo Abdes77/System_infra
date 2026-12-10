@@ -1,0 +1,188 @@
+// The policy of a service role and what "holds all of a role" means (docs/contracts/permissions.md
+// §2.11, §2.12; design part 8, 2.25, 2.27). Pure: no I/O, no clock, the arguments are not changed.
+// Safe for the browser.
+import { type Expr, type ExprNode, type Operand, parseExpr } from '@erp/records/expr';
+import type { AccessPolicy, AccessRule, TypePolicy } from '@erp/records/model';
+import {
+  GRANT_KEYS,
+  type GrantKey,
+  type Grants,
+  type RoleDef,
+  RULE_ACTIONS,
+  type RuleAction,
+  type TypeRule,
+} from './contract.ts';
+import { buildAccessPolicy, grantsOf } from './policy.ts';
+
+/**
+ * The user id both functions build a policy for. Only "somebody is signed in" matters: the
+ * conditions that could name this id are rewritten before (§2.11) or compared as they are (§2.12).
+ */
+const FIXED_USER_ID = '00000000-0000-7000-8000-000000000000';
+
+/** A condition no record meets: every record has an id. */
+const NEVER: ExprNode = { op: 'empty', arg: { field: 'id' } };
+
+const byCode = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null;
+const isUserId = (o: Operand): boolean => 'var' in o && o.var === 'user.id';
+
+/**
+ * §2.11: every comparison, list or `empty` node with the operand `{ var: 'user.id' }` becomes
+ * `NEVER` under an even number of `not` nodes and `not NEVER` under an odd number. Each node of
+ * the result is new.
+ */
+function withoutUser(node: ExprNode, negated: boolean): ExprNode {
+  const never = (): ExprNode =>
+    negated ? { op: 'not', arg: { op: 'empty', arg: { field: 'id' } } } : structuredClone(NEVER);
+  if ('args' in node) return { op: node.op, args: node.args.map((n) => withoutUser(n, negated)) };
+  if (node.op === 'not') return { op: 'not', arg: withoutUser(node.arg, !negated) };
+  if (node.op === 'empty') return isUserId(node.arg) ? never() : structuredClone(node);
+  const right = Array.isArray(node.right) ? node.right : [node.right];
+  if (isUserId(node.left) || right.some(isUserId)) return never();
+  return structuredClone(node);
+}
+
+/** One action of a role's rule with its condition rewritten; a refused condition is kept. */
+function serviceRule(rule: unknown): unknown {
+  if (!isObject(rule) || rule.when === undefined) return rule;
+  let parsed: Expr;
+  try {
+    parsed = parseExpr(rule.when);
+  } catch {
+    return rule; // refused as it is: it never allows (§2.6)
+  }
+  return { ...rule, when: { v: parsed.v, root: withoutUser(parsed.root, false) } };
+}
+
+function serviceRole(role: RoleDef): RoleDef {
+  if (!isObject(role.rules)) return role;
+  const rules: Record<string, TypeRule> = {};
+  for (const [typeId, rule] of Object.entries(role.rules)) {
+    if (!isObject(rule)) {
+      rules[typeId] = rule;
+      continue;
+    }
+    const next: Record<string, unknown> = { ...rule };
+    for (const action of RULE_ACTIONS) {
+      if (Object.hasOwn(rule, action)) next[action] = serviceRule(rule[action]);
+    }
+    rules[typeId] = next as TypeRule;
+  }
+  return { ...role, rules };
+}
+
+/**
+ * permissions.md §2.11. The policy `roles` give a run without a user: that of
+ * `buildAccessPolicy`, with every condition on `user.id` made the one that allows least where it
+ * stands. `and` and `or` are monotone and `not` flips, so it never allows, for any record, more
+ * than `buildAccessPolicy(roles, { id })` allows for any user id.
+ */
+export function buildServicePolicy(roles: readonly RoleDef[]): AccessPolicy {
+  return buildAccessPolicy(roles.map(serviceRole), { id: FIXED_USER_ID });
+}
+
+/** One reason why a holder does not hold all of a role (§2.12). */
+export interface CoverIssue {
+  kind: 'grant' | 'action' | 'hidden' | 'readonly';
+  grant?: GrantKey;
+  typeId?: string;
+  action?: RuleAction;
+  fieldId?: string;
+}
+
+const KIND_ORDER: readonly CoverIssue['kind'][] = ['grant', 'action', 'hidden', 'readonly'];
+
+function compareIssues(a: CoverIssue, b: CoverIssue): number {
+  const action = (i: CoverIssue): number =>
+    i.action === undefined ? -1 : RULE_ACTIONS.indexOf(i.action);
+  return (
+    KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) ||
+    byCode(a.typeId ?? '', b.typeId ?? '') ||
+    action(a) - action(b) ||
+    byCode(a.fieldId ?? '', b.fieldId ?? '') ||
+    byCode(a.grant ?? '', b.grant ?? '')
+  );
+}
+
+const canonical = (x: unknown): string | null => {
+  try {
+    return JSON.stringify(parseExpr(x));
+  } catch {
+    return null;
+  }
+};
+
+/** The holder's rule covers the role's allowing rule `role` (§2.12, `action`). */
+function covers(holder: unknown, role: AccessRule): boolean {
+  if (!isObject(holder) || holder.allow !== true) return false;
+  if (holder.when === undefined) return true;
+  if (role.when === undefined) return false;
+  const mine = canonical(role.when);
+  if (mine === null) return false;
+  if (canonical(holder.when) === mine) return true;
+  let theirs: Expr;
+  try {
+    theirs = parseExpr(holder.when);
+  } catch {
+    return false;
+  }
+  const root = JSON.stringify(parseExpr(role.when).root);
+  return theirs.root.op === 'or' && theirs.root.args.some((arg) => JSON.stringify(arg) === root);
+}
+
+const idsOf = (list: unknown): string[] =>
+  Array.isArray(list) ? list.filter((id): id is string => typeof id === 'string') : [];
+const allows = (rule: AccessRule | undefined): boolean => rule?.allow === true;
+
+/**
+ * permissions.md §2.12. What of `role` the holder does not hold, each once and sorted: empty means
+ * the holder holds all of the role. Conservative: it reports whenever it cannot show the holder
+ * allows at least as much. Part 12 replaces the body with its delegation rule, keeping the name
+ * and the result shape.
+ */
+export function coverIssues(
+  holder: { policy: AccessPolicy; grants: Grants },
+  role: RoleDef,
+): CoverIssue[] {
+  const issues = new Map<string, CoverIssue>();
+  const add = (issue: CoverIssue): void => {
+    issues.set(JSON.stringify(issue), issue);
+  };
+
+  const wanted = grantsOf([role]);
+  for (const grant of GRANT_KEYS) {
+    if (wanted[grant] === true && holder.grants?.[grant] !== true) add({ kind: 'grant', grant });
+  }
+
+  const R = buildAccessPolicy([role], { id: FIXED_USER_ID });
+  const types: Record<string, TypePolicy> = isObject(holder.policy?.types)
+    ? holder.policy.types
+    : {};
+  for (const typeId of Object.keys(R.types).sort(byCode)) {
+    const mine = R.types[typeId] as TypePolicy;
+    const H: TypePolicy | undefined =
+      (Object.hasOwn(types, typeId) ? types[typeId] : undefined) ?? holder.policy?.all;
+
+    for (const action of RULE_ACTIONS) {
+      if (allows(mine[action]) && !(H && covers(H[action], mine[action]))) {
+        add({ kind: 'action', typeId, action });
+      }
+    }
+    if (!H) continue;
+
+    const roleHides = new Set(mine.hidden);
+    if (allows(mine.read)) {
+      for (const fieldId of idsOf(H.hidden)) {
+        if (!roleHides.has(fieldId)) add({ kind: 'hidden', typeId, fieldId });
+      }
+    }
+    if (allows(mine.create) || allows(mine.update)) {
+      const locked = new Set([...mine.hidden, ...mine.readonly]);
+      for (const fieldId of [...idsOf(H.hidden), ...idsOf(H.readonly)]) {
+        if (!locked.has(fieldId)) add({ kind: 'readonly', typeId, fieldId });
+      }
+    }
+  }
+  return [...issues.values()].sort(compareIssues);
+}

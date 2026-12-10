@@ -18,13 +18,23 @@ export {
 
 import type { Expr, Operand } from '@erp/records/expr';
 import type { FieldTypeKey, StorageKind } from '@erp/records/model';
+import type { WorkflowBody } from '@erp/workflow';
 import type { ConfigLimits } from './limits.ts';
 
 // ---------- documents and objects (configuration.md §1) ----------
 
 /** The format every document is written in; older ones are migrated when read (§11). */
 export const CONFIG_SCHEMA_VERSION = 2;
-export const OBJECT_KINDS = ['record_type', 'field', 'nav_item', 'page', 'role', 'theme'] as const;
+/** `workflow` since part 8 (§1.2, §2.10): format 2 gained the kind without a new version. */
+export const OBJECT_KINDS = [
+  'record_type',
+  'field',
+  'nav_item',
+  'page',
+  'role',
+  'theme',
+  'workflow',
+] as const;
 export type ObjectKind = (typeof OBJECT_KINDS)[number];
 
 /** Ids of objects, block nodes and references: a lower-case UUID. */
@@ -94,8 +104,14 @@ export interface FieldBody {
   column?: string;
   /** `choice` and `multiChoice`: the options in their order. */
   options?: FieldOption[];
-  /** `reference`: the record type the value points to. */
+  /** `reference` and `multiReference`: the record type the value points to. */
   targetTypeId?: string;
+  /** No two live records hold the same value (records.md §3.1); `FieldDef.unique`. */
+  unique?: boolean;
+  /** `reference` and `multiReference`: what deleting the target does; `FieldDef.onDelete`. */
+  onDelete?: 'clear' | 'block' | 'cascade';
+  /** `text`: the store numbers new records; `FieldDef.autoNumber`. */
+  autoNumber?: { prefix?: string; digits?: number };
 }
 export interface NavItemBody {
   label: LocalizedText;
@@ -133,9 +149,10 @@ export const ACTION_KINDS = [
   'updateRecord',
   'setVariable',
   'openModal',
+  'runWorkflow',
 ] as const;
 export type ActionKind = (typeof ACTION_KINDS)[number];
-/** What an event of a block does (R40): one of six, never code. */
+/** What an event of a block does (R40): one of seven, never code. */
 export type Action =
   | { do: 'openPage'; pageId: string; params?: Record<string, Operand> }
   | { do: 'openDrawer'; pageId: string; params?: Record<string, Operand> }
@@ -143,7 +160,9 @@ export type Action =
   | { do: 'updateRecord'; typeId: string; id: Operand; values: Record<string, Operand> }
   | { do: 'setVariable'; name: string; value: Operand }
   /** Format 2: a page shown as a modal; the members of `openDrawer`. */
-  | { do: 'openModal'; pageId: string; params?: Record<string, Operand> };
+  | { do: 'openModal'; pageId: string; params?: Record<string, Operand> }
+  /** Part 8: starts a workflow (the engine, track T08E, runs it); an older client ignores it. */
+  | { do: 'runWorkflow'; workflowId: string; recordId?: Operand };
 
 export interface BlockNode {
   /** Unique within the page. */
@@ -197,6 +216,12 @@ export interface ThemeBody {
   icons?: { s192: string; s512: string; maskable512?: string };
 }
 
+/**
+ * Part 8 (§2.10): a workflow is a configuration object; its body is `WorkflowBody` of
+ * `@erp/workflow`, the format of `docs/WORKFLOWS.md`, shape checked by `workflowBodySchema`.
+ */
+export type { WorkflowBody } from '@erp/workflow';
+
 export interface ObjectBodies {
   record_type: RecordTypeBody;
   field: FieldBody;
@@ -204,6 +229,7 @@ export interface ObjectBodies {
   page: PageBody;
   role: RoleBody;
   theme: ThemeBody;
+  workflow: WorkflowBody;
 }
 export type ObjectBody = ObjectBodies[ObjectKind];
 
@@ -361,11 +387,18 @@ export const CONFIG_ISSUE_CODES = [
   'invalid_options',
   'invalid_target',
   'invalid_label',
+  'invalid_setting',
   'kind_changed',
   'key_changed',
   'type_changed',
   'storage_changed',
   'duplicate_theme',
+  // a live workflow (§4.2, part 8)
+  'invalid_formula',
+  'invalid_workflow',
+  'run_as_required',
+  'start_missing',
+  'trigger_needs_type',
   // a patch entry that does not apply to the object live below it (§3.2, §4.2)
   'stale_patch',
   // operations and store inputs (§6, §7, §9, §10)
@@ -378,6 +411,9 @@ export const CONFIG_ISSUE_CODES = [
   'not_newer',
   // a draft operation on something the tenant's features do not open (`builder.draftApply`)
   'feature_off',
+  // the builder's check of a publish or a rollback (part 8, design 2.25, 4.3)
+  'run_as_exceeds',
+  'too_many_active',
 ] as const;
 export type ConfigIssueCode = (typeof CONFIG_ISSUE_CODES)[number];
 /** The same shape as `ValidationIssue` of `@erp/db`; the stores pass them on in a `ValidationError`. */

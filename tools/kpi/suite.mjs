@@ -14,7 +14,7 @@ export function summarise(report) {
 }
 
 // Vitest exits non-zero when a test fails; the report file is what counts.
-function defaultRun(paths, outFile) {
+export function defaultRun(paths, outFile) {
   spawnSync('pnpm', ['test:contract', ...paths, '--reporter=json', `--outputFile=${outFile}`], {
     cwd: repoRoot,
     stdio: ['ignore', 'inherit', 'inherit'],

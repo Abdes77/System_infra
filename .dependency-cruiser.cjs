@@ -14,6 +14,7 @@ const folders = [
   'packages/config',
   'packages/db',
   'packages/egress',
+  'packages/einvoice',
   'packages/formula',
   'packages/i18n',
   'packages/jobs',
@@ -49,6 +50,7 @@ const T = (name, opts = any) => [p(name), opts];
 const allowed = {
   'packages/db': [],
   'packages/egress': [],
+  'packages/einvoice': [],
   'packages/formula': [],
   'packages/i18n': [],
   'packages/money': [],
@@ -58,7 +60,8 @@ const allowed = {
   'packages/records': [T('db'), T('formula'), T('money')],
   'packages/permissions': [T('records', { subs: exprModel }), T('db', { fromSub: 'server' })],
   'packages/config': [
-    T('records', { subs: exprModel }),
+    T('records', { subs: ['expr', 'model', 'formula'] }),
+    T('formula', { subs: ['index', 'parse', 'check'] }),
     T('permissions'),
     T('db', { fromSub: 'server' }),
     T('money'),
@@ -117,6 +120,7 @@ const allowed = {
     T('money'),
     T('workflow'),
     T('egress'),
+    T('einvoice'),
     T('tax'),
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
@@ -145,7 +149,7 @@ const staff = [
   'apps/admin',
 ];
 // No app imports the worker entry, nor a server-only package (browser code).
-const serverOnly = ['apps/worker', 'packages/egress'];
+const serverOnly = ['apps/worker', 'packages/egress', 'packages/einvoice'];
 for (const f of folders) {
   if (f === 'apps/client') {
     allowed[f] = folders
@@ -217,6 +221,17 @@ for (const f of [
     to: { path: serverSubpath },
   });
 }
+
+// Only the workflow check of `@erp/config` loads the formula parser and checker (design part 7,
+// 2.12; part 8, 2.24): the rest of the package stays free of them, so the client shell is too.
+forbidden.push({
+  name: 'config-parser-only-in-workflow-check',
+  comment:
+    'packages/config/src reaches @erp/formula/parse and /check only from src/workflow-check.ts',
+  severity: 'error',
+  from: { path: '^packages/config/src/', pathNot: '^packages/config/src/workflow-check\\.ts$' },
+  to: { path: `^${subpaths('packages/formula', ['parse', 'check'])}` },
+});
 
 // The admin boundary (R46): apps/client, tests included, reaches no staff-only package.
 forbidden.push({

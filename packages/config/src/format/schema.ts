@@ -5,6 +5,7 @@
 
 import { GRANT_KEYS } from '@erp/permissions';
 import { FIELD_TYPE_KEYS } from '@erp/records/model';
+import { workflowBodySchema } from '@erp/workflow';
 import { z } from 'zod';
 import {
   EVENT_PATTERN,
@@ -17,6 +18,7 @@ import {
   PAGE_PARAMS_MAX,
   PAGE_VARS_MAX,
   TEXT_MAX,
+  type WorkflowBody,
 } from '../contract.ts';
 
 const isPlain = (x: unknown): x is Record<string, unknown> =>
@@ -60,7 +62,7 @@ export const operandSchema = z.union([
 const paramKey = z.string().regex(NAME_PATTERN);
 const operands = <K extends z.ZodType<string>>(keys: K) => z.record(keys, operandSchema);
 
-/** One of the six actions; `setVariable` is checked against the page's variables elsewhere. */
+/** One of the seven actions; `setVariable` is checked against the page's variables elsewhere. */
 export const actionSchema = z.discriminatedUnion('do', [
   z.strictObject({
     do: z.literal('openPage'),
@@ -89,6 +91,11 @@ export const actionSchema = z.discriminatedUnion('do', [
     pageId: idSchema,
     params: operands(paramKey).optional(),
   }),
+  z.strictObject({
+    do: z.literal('runWorkflow'),
+    workflowId: idSchema,
+    recordId: operandSchema.optional(),
+  }),
 ]);
 
 export const eventNameSchema = z.string().regex(EVENT_PATTERN);
@@ -113,6 +120,14 @@ export const fieldBodySchema = z.strictObject({
   column: z.string().optional(),
   options: z.array(z.strictObject({ id: z.string(), label: localizedTextSchema })).optional(),
   targetTypeId: idSchema.optional(),
+  unique: z.boolean().optional(),
+  onDelete: z.enum(['clear', 'block', 'cascade']).optional(),
+  autoNumber: z
+    .strictObject({
+      prefix: z.string().max(20).optional(),
+      digits: z.number().int().min(1).max(12).optional(),
+    })
+    .optional(),
 });
 
 export const navItemBodySchema = z.strictObject({
@@ -223,6 +238,14 @@ export const themeBodySchema = z.strictObject({
     .optional(),
 });
 
+/**
+ * §2.10: the body of a workflow (part 8), `workflowBodySchema` of `@erp/workflow`. Exported from
+ * the package index so that a package that may not import `@erp/workflow` (`@erp/api-contract`)
+ * checks the same shape. Typed with its input too: the schema has no transform, so what it accepts
+ * is a `WorkflowBody` (the API's input types are read from it).
+ */
+export const workflowObjectBodySchema = workflowBodySchema as z.ZodType<WorkflowBody, WorkflowBody>;
+
 /** The bodies of the kinds that are checked by one schema alone; a page also walks its tree. */
 export const bodySchemas = {
   record_type: recordTypeBodySchema,
@@ -230,6 +253,7 @@ export const bodySchemas = {
   nav_item: navItemBodySchema,
   role: roleBodySchema,
   theme: themeBodySchema,
+  workflow: workflowObjectBodySchema,
 } as const;
 
 // ---------- the entry and the document (§1.1, §1.2) ----------

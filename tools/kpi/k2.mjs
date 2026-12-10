@@ -1,43 +1,103 @@
-// K2: the permission matrix (docs/contracts/permissions.md §8 and §2.10). Runs every case of the
-// frozen matrix through the record store on both storage settings, and beside it the preview
-// matrix (`preview-matrix.test.ts`: every ordered pair of role sets under `intersectPolicies`,
-// with `KF9_FULL=1` set for the run), and records the share of passing cases of both. The target
-// is 100% of all cases, with at least 500 of the frozen matrix and 2000 of the preview matrix.
+// K2: the permission matrix (docs/contracts/permissions.md §8, §2.10, §2.11, §2.12; docs/design/
+// part-03.md D18). Runs every case of the frozen matrix through the record store on both storage
+// settings, and beside it the preview matrix (`preview-matrix.test.ts`: every ordered pair of role
+// sets under `intersectPolicies`, with `KF9_FULL=1` set for the run), the workflow principal
+// matrix (`workflow-principal-matrix.test.ts`: every case of the frozen matrix as a run as a role
+// under `buildServicePolicy`, and the generated cases of `coverIssues`) and every
+// `packages/permissions/test/matrix/*.test.ts` (the matrices later parts add beside the frozen
+// one), and records the share of passing cases of all of them. The target is 100% of all cases,
+// with at least 500 of the frozen matrix, 2000 of the preview matrix and 700 of the workflow
+// principal matrix; a matrix file that failed without a failed case (it did not load, or its hooks
+// failed) counts as one failed case.
 // With `--gate` the command exits 1 when the target is missed; without it, it exits 0 once measured.
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { isMain, record, repoRoot, writeReading } from './lib.mjs';
 import { runSuite } from './suite.mjs';
 
 export const K2_SUITE = 'packages/permissions/test/contract/matrix.test.ts';
 export const K2_PREVIEW_SUITE = 'packages/permissions/test/preview-matrix.test.ts';
+export const K2_SERVICE_SUITE = 'packages/permissions/test/workflow-principal-matrix.test.ts';
+/** The folder of the matrices outside the frozen folder: every `*.test.ts` directly in it. */
+export const K2_MATRIX_DIR = 'packages/permissions/test/matrix';
 /** The frozen matrix alone. */
 export const K2_MIN_CASES = 500;
 /** The preview matrix alone; it reaches this only with `KF9_FULL=1`. */
 export const K2_PREVIEW_MIN_CASES = 2000;
+/** The workflow principal matrix alone (design part 8, section 5). */
+export const K2_SERVICE_MIN_CASES = 700;
+
+// The suites one K2 run measures: the frozen matrix, the preview and the workflow principal
+// matrix, then the matrix folder in name order.
+export function k2Suites(root = repoRoot) {
+  const dir = join(root, K2_MATRIX_DIR);
+  const files = existsSync(dir)
+    ? readdirSync(dir, { withFileTypes: true })
+        .filter((e) => e.isFile() && e.name.endsWith('.test.ts'))
+        .map((e) => e.name)
+        .sort()
+    : [];
+  return [
+    K2_SUITE,
+    K2_PREVIEW_SUITE,
+    K2_SERVICE_SUITE,
+    ...files.map((name) => `${K2_MATRIX_DIR}/${name}`),
+  ];
+}
 
 // The reading of one run: the share of passing cases in percent, rounded to two decimals.
-// `frozen` and `preview` are the cases each of the two suites ran.
-export function k2Reading({ total, passed, failed, frozen = 0, preview = 0 }) {
+// `frozen`, `preview` and `service` are the cases each of the three named suites ran; `folder`
+// the cases of the matrix folder.
+export function k2Reading({
+  total,
+  passed,
+  failed,
+  frozen = 0,
+  preview = 0,
+  service = 0,
+  folder = 0,
+}) {
   const value = total > 0 ? Math.round((passed / total) * 10000) / 100 : 0;
   return {
     value,
     pass:
-      frozen >= K2_MIN_CASES && preview >= K2_PREVIEW_MIN_CASES && total > 0 && passed === total,
-    detail: `${passed} of ${total} matrix cases pass, ${failed} fail (frozen matrix ${frozen}, preview matrix ${preview})`,
+      frozen >= K2_MIN_CASES &&
+      preview >= K2_PREVIEW_MIN_CASES &&
+      service >= K2_SERVICE_MIN_CASES &&
+      total > 0 &&
+      passed === total,
+    detail: `${passed} of ${total} matrix cases pass, ${failed} fail (frozen matrix ${frozen}, preview matrix ${preview}, workflow principal matrix ${service}, matrix folder ${folder})`,
   };
 }
 
 /** The cases each suite ran, from the files of a Vitest JSON report. */
 export function casesPerSuite(report) {
-  const count = (suite) =>
-    (report.testResults ?? [])
-      .filter((file) => String(file.name ?? '').endsWith(suite))
+  const files = report.testResults ?? [];
+  const count = (match) =>
+    files
+      .filter((file) => match(String(file.name ?? '')))
       .reduce((n, file) => n + (file.assertionResults ?? []).length, 0);
-  return { frozen: count(K2_SUITE), preview: count(K2_PREVIEW_SUITE) };
+  return {
+    frozen: count((name) => name.endsWith(K2_SUITE)),
+    preview: count((name) => name.endsWith(K2_PREVIEW_SUITE)),
+    service: count((name) => name.endsWith(K2_SERVICE_SUITE)),
+    folder: count((name) => name.includes(`${K2_MATRIX_DIR}/`)),
+  };
 }
 
-// Both suites in one Vitest run, the preview matrix in full.
+// The files of a Vitest JSON report that failed with no failed case: a file that did not load
+// (an import or the building of its cases threw) or whose hooks failed. Such a file reports none
+// of its cases, so without this a broken matrix file would leave a run of the others at 100%.
+export function brokenFiles(report) {
+  return (report?.testResults ?? []).filter(
+    (file) =>
+      file.status === 'failed' &&
+      !(file.assertionResults ?? []).some((test) => test.status === 'failed'),
+  ).length;
+}
+
+// All suites in one Vitest run, the preview matrix in full.
 function fullRun(paths, outFile) {
   spawnSync('pnpm', ['test:contract', ...paths, '--reporter=json', `--outputFile=${outFile}`], {
     cwd: repoRoot,
@@ -46,20 +106,32 @@ function fullRun(paths, outFile) {
   });
 }
 
-// `run` is the seam of `runSuite`: it receives the paths and the report file to write.
-export function measureK2({ run = fullRun } = {}) {
-  let counts = { frozen: 0, preview: 0 };
+// `run` is the seam of `runSuite`: it receives the paths and the report file to write. A failing
+// case of any suite fails the reading, and so does a suite that failed without a case (counted as
+// one failed case each).
+export function measureK2({ run = fullRun, root } = {}) {
+  let counts = { frozen: 0, preview: 0, service: 0, folder: 0 };
+  let broken = 0;
   const counted = (paths, outFile) => {
     run(paths, outFile);
-    if (existsSync(outFile)) counts = casesPerSuite(JSON.parse(readFileSync(outFile, 'utf8')));
+    if (existsSync(outFile)) {
+      const report = JSON.parse(readFileSync(outFile, 'utf8'));
+      counts = casesPerSuite(report);
+      broken = brokenFiles(report);
+    }
   };
-  const summary = runSuite([K2_SUITE, K2_PREVIEW_SUITE], { run: counted });
+  const summary = runSuite(k2Suites(root), { run: counted });
   if (counts.frozen < K2_MIN_CASES) {
     throw new Error(
       `K2: the frozen matrix ran ${counts.frozen} cases, at least ${K2_MIN_CASES} required`,
     );
   }
-  return k2Reading({ ...summary, ...counts });
+  return k2Reading({
+    total: summary.total + broken,
+    passed: summary.passed,
+    failed: summary.failed + broken,
+    ...counts,
+  });
 }
 
 if (isMain(import.meta.url)) {

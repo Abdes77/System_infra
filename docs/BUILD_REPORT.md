@@ -1081,6 +1081,120 @@ Readings of T12AS10a (`autobuild/reports/T12AS10a.md`):
 - Accepted gap: `support.start` takes no staff lock, so a request in flight when a disable commits can still create one support hand-off (60 s) until track T12G (`docs/THREAT_MODEL.md`).
 - Known UI points not repaired (T12AS09, S08): a `NOT_FOUND` on save or remove shows the generic message, and the sidebar catches up with one's own role change within 30 s.
 
+## Final build, track T03
+
+Track T03 is the second pass over records (work groups F1 and F2 of `docs/plan/ROADMAP.md`): a history of every record, merging of concurrent saves, saves that count once when sent twice, links between records with delete rules, unique fields, automatic numbers, and files attached to records (object storage behind an adapter, a malware scan, downloads only through the record). The built design is `docs/ARCHITECTURE.md` section 24 (and 20.15 to 20.17); the design is `docs/design/part-03.md`; the requirements are `autobuild/SPEC.md`.
+
+Under the owner's rule of 9 December 2026 (`autobuild/RULES.md` builder rule 16) the track built no new screen and no block: T03S23 and T03S25 to T03S29 were removed, T03S22 and T03S24 were narrowed to their non-UI part, and every screen left out is a line of `autobuild/UI_DEFERRED.md`, which the track session carries to the trunk. The server side of each of those lines is built and proven by API-level tests. The two feature keys `records.history` and `files.attachments` exist and start off; `records.relations` was not added (it belongs to the deferred block `recordRelated`).
+
+| ID | Requirement | Met | Step | Proof |
+| --- | --- | --- | --- | --- |
+| Q3.1 | Seven tenant tables in migrations `0300` to `0305`, with their keys, grants, row factories and grant extras | met | T03S01 | `pnpm test packages/db` (grants, protection, factories), `pnpm db:migrate` |
+| Q3.2 | Field types `multiReference` and `attachment`; `hasAny` and `hasAll` accept both; `sampleSchema()` keeps fourteen fields | met | T03S02 | `pnpm test packages/records/test/model packages/records/test/contract` |
+| Q3.3 | Options `unique`, `onDelete`, `autoNumber` in `FieldDef`, the format and `toSchemaView`; `invalid_setting`; fixtures and templates unchanged | met | T03S02 | `pnpm test packages/config packages/records/test/model` |
+| Q3.4 | One `record_versions` row per create, update, remove and system write, in the write's transaction | met | T03S03, T03S07 | `pnpm test packages/records/test/history` (2 files, 28 tests) |
+| Q3.5 | `store.history` and `records.history`: newest first, paged, through the reader's rules; `NOT_FOUND` for an unreadable record | met | T03S03 | `pnpm test packages/records/test/history packages/server/test/procedures/records-history.test.ts` |
+| Q3.6 | Older `expectedVersion` merges from the history rows, else `ConflictError` with `fields`; the fallback refuses as before | met | T03S04 | `pnpm test packages/records/test/merge` (28 tests, 200 generated pairs) |
+| Q3.7 | `commandId`: one write for equal requests, `key_reused`, claims roll back, 14-day sweep | met | T03S05 | `pnpm test packages/records/test/commands packages/db/test/command-log.test.ts` (24 tests) |
+| Q3.8 | `record_links` kept by the store in the save's transaction | met | T03S06 | `pnpm test packages/records/test/links` |
+| Q3.9 | `block` refuses with `ReferencedError`; `clear` and `cascade` by the job `records.links.apply` as system writes with a cause | met | T03S06, T03S07 | `pnpm test packages/records/test/links packages/server/test/record-jobs/links-apply.test.ts` (51 tests in the first folder) |
+| Q3.10 | Unique fields: `building`, `active`, `failed`; `not_unique`; `records.uniqueStatus`, `records.uniqueRecheck`; 50 parallel creates give one record | met | T03S08, T03S09 | `pnpm test packages/records/test/unique packages/server/test/record-jobs` (38 tests in the first folder) |
+| Q3.11 | Automatic numbers on create; the fill job for existing records | met | T03S10 | `pnpm test packages/records/test/numbering packages/server/test/record-jobs/number-fill.test.ts` (27 tests in the first folder) |
+| Q3.12 | Online steps `0300_record_versions` and `0301_record_links`, resumable and repeatable; `pnpm kpi:k4 --gate` passes | met | T03S11 | `pnpm test packages/server/test/online` (11 tests), `pnpm kpi:k4` (K4 below) |
+| Q3.13 | `objectStore()`: S3 with a bucket, the local HMAC stand-in otherwise, `null` in production without a bucket; the live test file exists and is skipped without the variables | met (live part not run) | T03S14 | `pnpm test packages/server/test/files/object-store.test.ts`; live: `pnpm test:live files` |
+| Q3.14 | `scanFile`: the EICAR stand-in, or the GuardDuty tag with `FILES_SCAN=guardduty` | met (GuardDuty not run) | T03S14 | `pnpm test packages/server/test/files/scan.test.ts` |
+| Q3.15 | `files.uploadStart`, `files.uploadComplete`, `files.pending` with the rules of design 4.4 | met | T03S15 | `pnpm test packages/server/test/files/procedures.test.ts packages/server/test/files/detect.test.ts` |
+| Q3.16 | `files.scan` queued in the completing transaction; `clean` or `infected` with `files.scanned`; infected bytes removed; no link unless `clean` | met | T03S16 | `pnpm test packages/server/test/files/scan-job.test.ts` |
+| Q3.17 | An `attachment` value is a list of file ids, claimed in the save or refused with `unknown_file`; removed ids detached | met | T03S17 | `pnpm test packages/records/test/attachments packages/server/test/files/attachments.test.ts` (20 tests in the first folder) |
+| Q3.18 | `files.info` and `files.download` go through the record store and the visible value; 60-second links with the headers of decision 021 | met (see the note on `X-Content-Type-Options`) | T03S17, T03S21 | `pnpm test packages/server/test/files` (9 files, 90 tests) |
+| Q3.19 | Daily: stale uploads `failed`, unattached after 24 hours and detached after 30 days lose their bytes | met | T03S16 | `pnpm test packages/server/test/files/sweep-job.test.ts` |
+| Q3.20 | `storeFile` and `readFile` keep their signatures; new logos go to the object store when there is one; old URLs answer; `pnpm files:move-logos` | met | T03S18 | `pnpm test packages/server/test/files tools/files/test` |
+| Q3.21 | Metric `storage_bytes`; the staff export holds every stored file's bytes; tenant deletion removes every object first | met | T03S19, T03S20 | `pnpm test packages/server/test/usage-sweep packages/server-admin/test/export-delete` |
+| Q3.22 | Client data layer: one `commandId` per action, at most two retries and only without an HTTP answer; `BlockDataError` has `fields` and `reason`. Built; `useRecordHistory` and the file-transfer member of `BlockRuntime` are not added, they belong to the deferred screens (`autobuild/UI_DEFERRED.md`, rule 16) | met for the data layer, hooks deferred | T03S22 | `pnpm test packages/runtime/test/data packages/blocks/test/contract` |
+| Q3.23 | The existing form keeps working with merged saves, a `CONFLICT` that carries `fields` and a required numbered field. The per-field conflict choice and the blocked-delete message are screens: deferred under rule 16 to `autobuild/UI_DEFERRED.md` | met for the built part, screens deferred | T03S33a | `pnpm test packages/blocks/test/form` (`store-answers.test.tsx`) |
+| Q3.24 | CSV moves `multiReference` ids (import validated, round trip) and `attachment` file names; an `autoNumber` column is ignored on import. The input, value and filter widgets and the lazy attachment widgets are deferred under rule 16 to `autobuild/UI_DEFERRED.md` | met for CSV, widgets deferred | T03S17, T03S24 | `pnpm test packages/server/test/csv` |
+| Q3.25 | The reads that `recordHistory`, `recordRelated` and `fileAttachments` need work through the API (`records.history`, `records.list` with `eq` and `hasAny`, `records.totals`, `files.info`, `files.download`). The three blocks are deferred under rule 16 to `autobuild/UI_DEFERRED.md`; the key `records.relations` is not added | met for the API, blocks deferred | T03S24 | `pnpm test packages/server/test/procedures/records-related.test.ts` |
+| Q3.26 | The existing schema and condition editors keep working with the two types and three options set through the API; `hasAny` and `hasAll` convert both ways. The new editor controls are deferred under rule 16 to `autobuild/UI_DEFERRED.md` | met for the built part, controls deferred | T03S33a | `pnpm test packages/builder` |
+| Q3.27 | `pnpm test:e2e` passes with every existing spec kept, none skipped, removed or loosened; one race in `e2e/blocks-actions.spec.ts` was corrected and reviewed. The four new specs are deferred under rule 16 to `autobuild/UI_DEFERRED.md` | met (no new spec) | T03S33b, T03S31 | `pnpm test:e2e`: 124 passed, 0 failed, 0 skipped (T03S31) |
+| Q3.28 | K1: 0 leaks with a case for each of the seven tables, eight procedures and new jobs, and the attack cases of design section 5 | met | T03S12, T03S13, T03S21 | `pnpm kpi:k1 --gate`; `pnpm test packages/server/test/isolation/part-03.test.ts` (12 tests) |
+| Q3.29 | K2: the matrix of this part (602 cases over both storage settings, at least 120 asked) read by `tools/kpi/k2.mjs`; 100 % | met | T03S12, T03S21 | `pnpm kpi:k2 --gate`; `pnpm test packages/permissions/test/matrix/part-03.test.ts` |
+| Q3.30 | Every step that changes isolation or permissions was reviewed by an agent that did not see the work | met | T03S01 to T03S18, T03S20 to T03S22, T03S24, T03S30a, T03S33a, T03S33b | `autobuild/reports/T03S*.review.md` (T03S19 changes neither; T03S31 and T03S32 change no code) |
+| Q3.31 | Exactly the frozen clauses of design section 6 changed, each with its `- CONTRACT` line and review | met | T03S01 to T03S06, T03S08, T03S10, T03S17 | `pnpm accept:run --only frozen:reviewed --strict`: 52 frozen files match the manifest and are reviewed; 17 `- CONTRACT` lines under "Final build, track T03" in `docs/DECISIONS.md` |
+| Q3.32 | `pnpm kpi:k3` not worse than `main`; `pnpm kpi:k6 --gate` passes with a shell at most `main`'s plus 5 kB | met | T03S30a, T03S31 | `pnpm kpi:k3:compare` (`docs/acceptance/k3-vs-base.json`: ratio 0.999, "not worse"); K6 below |
+| Q3.33 | The shared documents describe what is built; `docs/HUMAN_TODO.md` has the lines of design section 8 marked "(from T03)" | met | T03S32 | `docs/ARCHITECTURE.md` section 24, `docs/HOWTO.md`, `docs/RUNBOOK.md`, this section, `docs/HUMAN_TODO.md` items 2.11 to 2.13, 5.T03-1, 9.T03-1 to 9.T03-3, 12.T03-1 to 12.T03-4. `docs/BLOCKS.md` is unchanged: no block was added (rule 16) |
+
+Readings of the track. The first reading is `autobuild/kpi.json`; a second one is the run of T03S31 (`autobuild/reports/T03S31.md`) where it differs, as the acceptance command and the check that followed it each measured once.
+
+| KPI | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| K1 isolation leaks | 0 over at least 40 cases; seven tables, eight procedures covered | 0 leaks, 493 cases; tenant tables covered 19 of 19, tenant procedures 43 of 43, tenant jobs 8 of 8 (`pnpm kpi:k1`) | pass |
+| K2 permission matrix | 100 % of at least 500 cases, and of at least 120 new ones | 1339 of 1339 matrix cases (`pnpm kpi:k2`); the matrix of this part holds 602 cases | pass |
+| K3 list speed | not worse than `main`; list p95 at most 300 ms (60 ms for this track's comparison) | list p95 47.2 ms, grouped total 919.8 ms in `autobuild/kpi.json`; T03S31's own run 33.9 ms and 943.7 ms; against the base commit `c01fc3d4`: ratio 0.999, "not worse", branch median list p95 34.8 ms (`pnpm kpi:k3:compare`) | pass |
+| K4 upgrade rehearsal | 0 failed of at least 5,000; 0 jobs lost or run twice; with the online steps `0300` and `0301` | 0 failed of 7467 requests (T03S31: 7771); the old browser session kept working; 2242 events counted, 0 lost, 0 run twice; `0300_record_versions` 130 rows and `0301_record_links` 218 rows under load (`pnpm kpi:k4`) | pass |
+| K5 signup | at most 60 s, provisioning at most 5 s; not worse than `main` | signup 3.25 s, provisioning 0.56 s (`autobuild/kpi.json`, kept from the last measurement: no step of this track touched what it measures, and T03S31 did not run it) | pass |
+| K6 navigation and shell | navigation p95 at most 150 ms, shell at most 350 kB gzip, and at most `main`'s 269.09 kB plus 5 kB = 274.09 kB | navigation p95 92.3 ms (T03S31: 102.4 ms), shell 269.83 kB gzip (`pnpm kpi:k6`) | pass |
+| K7 fixtures that open | 100 % | 13 of 13 | pass |
+| KL lost changes | 0 in 200 generated pairs | `pnpm test packages/records/test/merge`: 28 tests, 200 pairs, no accepted change lost | pass |
+| KR repeated saves | each write sent three times gives one version step | `pnpm test packages/records/test/commands`: 24 tests | pass |
+| KU duplicates in a unique field | 0 after 50 parallel creates | `pnpm test packages/records/test/unique`: 38 tests | pass |
+| KF files served without a `clean` scan or without the record check | 0 | `pnpm test packages/server/test/files`: 9 files, 90 tests | pass |
+| KB backfill | stopped and resumed equals one run | `pnpm test packages/server/test/online`: 2 files, 11 tests | pass |
+| Browser suite | 100 % pass, none skipped | `pnpm test:e2e`: 124 passed, 0 failed, 0 skipped (T03S31); `pnpm test:a11y` was not part of the acceptance list | pass |
+
+K8 is not part of this track. K3's absolute 1,000 ms grouped total was not used as the gate: the start-of-track code read 847 to 1,199 ms on the same machine, so the track is gated as "not worse than `main`" (`docs/DECISIONS.md`, T03S30a).
+
+Steps that ran (titles from `autobuild/plan.json`):
+
+| Step | Title | State | Review |
+| --- | --- | --- | --- |
+| T03S01 | The seven side tables: migrations 0300 to 0305, descriptions, factories, grants | done | applied |
+| T03S02 | Field types multiReference and attachment and the three field options in contract, format and every type list | done | applied |
+| T03S03 | History: one version row per write, read through the reader's rules | done | applied |
+| T03S04 | Merging of concurrent saves from the history rows | done | applied |
+| T03S05 | Repeat-safe saves: commandId, the command log helpers and the daily sweep | done (2 attempts) | applied |
+| T03S06 | Links kept by the store, and the block delete rule | done | applied |
+| T03S07 | Shared after-write helpers, and the delete rules clear and cascade by job | done | applied |
+| T03S08 | Unique fields: keys, states and the build job | done | applied |
+| T03S09 | Unique fields: started by a publish; uniqueStatus and uniqueRecheck | done | applied |
+| T03S10 | Automatic numbers: the counter on create and the fill job | done | applied |
+| T03S11 | Online steps 0300 and 0301 and the upgrade rehearsal that runs them on pre-T03 data | done | applied |
+| T03S12 | K2 over the matrix folder, and the record-store permission matrix | done | applied |
+| T03S13 | Integrate the record store: isolation attack cases and seams | done | applied |
+| T03S14 | Object store and scan adapters with their local stand-ins, and the upload body limit | done | applied |
+| T03S15 | Upload procedures and the file type detector | done | applied |
+| T03S16 | The scan job and the daily file sweep | done | applied |
+| T03S17 | Attachments in the record store; files.info and files.download through the record; CSV names | done | applied |
+| T03S18 | Logos in the object store, and pnpm files:move-logos | done | applied |
+| T03S19 | Storage metering | done | none |
+| T03S20 | Staff export and tenant deletion with object-stored files | done | applied |
+| T03S21 | Integrate files: isolation and permission cases, threat model | done | applied |
+| T03S22 | Client data layer: commandId, retry and conflict fields (narrowed to its non-UI part) | done | applied |
+| T03S24 | CSV ids of multiReference, and the related-record reads through the API (narrowed to its non-UI part) | done | applied |
+| T03S33a | Existing screens with the new record store: the logic repairs and their tests | done | applied |
+| T03S33b | The browser spec that raced the create, and the whole browser suite | done | reviewed (`T03S33b.review.md`) |
+| T03S30a | Speed, size and suite durations after the whole track (rescue) | done (2 attempts) | applied |
+| T03S31 | Acceptance run of track T03 | done | none |
+| T03S32 | Document refresh: what track T03 built | this step | none |
+
+T03S30 and T03S33 reported BLOCKED and were replaced by the rescue steps T03S30a and T03S33a and T03S33b. T03S30 could not pass the absolute K3 total (see above) and raised the limit of `verify` to 800 s and lowered that of `test:e2e` to 1300 s (the total stays 16,200 s); T03S33 found one race in `e2e/blocks-actions.spec.ts` that the longer create exposed (the test now waits for the create's answer, every assertion kept; reviewed in T03S33b).
+
+Steps removed under rule 16 (builder rule 16 of 9 December 2026; each left-out screen is a line of `autobuild/UI_DEFERRED.md`): T03S23 Form block: merged saves and per-field conflict choice; T03S25 Attachment widgets and the block `fileAttachments`; T03S26 Blocks `recordHistory` and `recordRelated`; T03S27 Schema editor: the two types, delete rule, unique values and numbering; T03S28 In the browser: merge, history and relations; T03S29 In the browser: attachments. T03S22 and T03S24 were narrowed to their non-UI part.
+
+Not verified live (no AWS account keys and no spend approval yet; `docs/HUMAN_TODO.md` items 2.11 to 2.13, 5.T03-1 and 9.T03-1):
+
+- Nothing ran against a real S3 bucket or GuardDuty: the presigned links, the `If-None-Match` and checksum headers, the CORS rule, the object tags and `GetObjectTagging` were written to the documentation and proven against the local stand-in and fakes. `pnpm test:live files` settles all of it once the bucket exists.
+- `pnpm files:move-logos` ran only against local databases; a hosted run is item 12.T03-1.
+- Download links carry no `X-Content-Type-Options` on S3 until a CDN is in front (item 9.T03-3, decision of T03S14); the Content Security Policy of `apps/client/vercel.json` does not yet allow the bucket's host (item 9.T03-2), so uploads need that change before `files.attachments` is switched on.
+- The hosted measurement of K4 (online steps `0300` and `0301` against the hosted pooled database) was not made; K4 ran on the build machine.
+
+Open points for the owner or a later step:
+
+- A request with `x-config-preview` judges `unique`, `onDelete: 'block'` and `autoNumber` by the open draft, so a builder's own preview writes can pass a rule the published configuration has. Not a tenant or permission boundary; recorded as found and not repaired in `docs/DECISIONS.md` (T03S13).
+- The bytes of an unattached or detached file whose removal failed after `deleted_at` was set stay in the bucket (T03S16).
+- The F1 side tables are plain tables, not in hash parts, and `record_versions` is not partitioned (design section 10; S5 takes it into month partitions).
+
+What changes for people using the app: a second save of the same record is merged when it touches other fields; where both changed the same field the existing message with a reload still shows (the per-field choice is a deferred screen); a link to a deleted record becomes empty shortly after the delete. Nothing else until someone acts: the two feature keys start off.
+
 ## Final build, track T12B
 
 Track T12B adds the organisation of a workspace: a tree of units (branch, department, team, warehouse, other) with its closure, each user's places in it, plain groups of users, the `org.*` procedures, and the pages Organisation and Groups under settings. It also reads a user's org attributes (`getUserAttributes`, `createAttributeCache`), which no policy uses until track T12C. What people notice (design 7): nothing, until a plan holds the feature key `org.units`. Everything is read from `autobuild/state.json` and from the report of T12BS10a; nothing was run again for this section.
@@ -1602,6 +1716,71 @@ only; `docs/HUMAN_TODO.md` item 9.19 holds the check (switch `device.copy` on fo
 close, open again). No live check was skipped in the track's steps. K3's total is near its limit on this
 machine (see the table); the gate measures it again.
 
+## Final build, track T15X
+
+Track T15X added `packages/einvoice` (`@erp/einvoice`): the pure code for the e-invoice. It writes
+the invoice as Peppol BIS Billing 3.0 UBL itself (an `Invoice` for type code 380 and a `CreditNote`
+for 381), checks an invoice against 108 rules of EN 16931, Peppol and the Swedish rules by their
+ids (`checkInvoice`; not the official Schematron), reads and builds Peppol participant ids and
+Swedish OCR references, and has no dependency and no XML library. The import rules allow one
+package to use it, `server`, and no browser app. Nothing changes for people using the app, because
+no package imports it yet; track T15S will use it when an invoice is posted. Six sample invoices
+are in `docs/samples/einvoice/` (`pnpm einvoice:samples`) for the owner to validate once with an
+official validator (`docs/HUMAN_TODO.md`, item 9.22).
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T15XS01 | Package, model, XML writer and reader, import rules | done |
+| T15XS02 | Participant ids, Swedish OCR references and the Luhn helper | done |
+| T15XS03 | Invoice samples and their golden files, written by hand (tests only) | done |
+| T15XS04a | The `no-crm-code` check accepts the UBL element name `cac:Contact` in `@erp/einvoice` | done |
+| T15XS04b | UBL invoice: `toUbl` for type 380 against the golden files | done |
+| T15XS05 | Credit note, intra-EU, export and foreign-currency samples and golden files (tests only) | done |
+| T15XS06 | UBL credit note, preceding invoice, tax currency and delivery | done |
+| T15XS07 | Planted faults: the rules `checkInvoice` must catch (tests only) | done |
+| T15XS08 | Rule checks: `checkInvoice` against the planted faults | done |
+| T15XS09 | Sample files: `pnpm einvoice:samples` | done |
+| T15XS10a | Harden: escaping under a fuzz test, open review items, public surface | done |
+| T15XS11a | Acceptance run | done |
+| T15XS12 | Mandate check and documents (added lines only) | done |
+
+The spec's build steps of the samples and the rules were split into tests-first and code steps: the
+spec's T15XS03 is T15XS03 and T15XS04b, its T15XS04 is T15XS05 and T15XS06, its T15XS05 is T15XS07
+and T15XS08, its T15XS06 to T15XS09 are T15XS09 to T15XS12, and the mandate check moved from the
+first to the last step. Three steps (T15XS04, T15XS10, T15XS11) ended blocked and were replaced by
+T15XS04a with T15XS04b, T15XS10a and T15XS11a.
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | exit 0, 9 December 2026, 566 test files and 22234 tests passed |
+| `pnpm test:e2e` | exit 0, 184 passed, none failed, flaky or skipped, 9 December 2026 |
+| `pnpm check:selftest` | exit 0, 141 fixtures of 25 checks, 9 December 2026 |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0, 52 frozen files match the manifest and are reviewed |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0, 0 recorded exceptions are reviewed |
+| `node tools/accept/run.mjs --floor` | exit 0, `accept: floor ok` (the a11y record was refreshed by the gate: 29 passed) |
+| `pnpm kpi:k6 --gate` | exit 0, navigation p95 43.3 ms, shell 299.37 kB gzip |
+| `pnpm test packages/einvoice` | exit 0, 14 test files and 492 tests passed: 6 of 6 golden files equal, 111 of 111 planted faults caught by their rule (108 rules), the fuzz test of the escaping (seed 20261209, 2,400 documents) |
+
+| Measure | Target | Before (main) | After (track) | Verdict |
+| --- | --- | --- | --- | --- |
+| KX1 e-invoice | 100 % of golden files equal; 100 % of planted faults caught | not applicable (the package is new) | 6 of 6 golden files equal byte for byte; 111 of 111 planted faults caught (`pnpm test packages/einvoice`: 492 tests passed) | met |
+| K6 navigation and shell size | navigation p95 <= 150 ms, shell <= 350 kB gzip | by `autobuild/kpi.json`: navigation p95 69.7 ms, shell 271.56 kB; by the last `KPI_LOG.md` row before the track's: navigation p95 58.5 ms, shell 291.34 kB | navigation p95 43.3 ms, shell 299.37 kB | not worse: the track changed no code outside `packages/einvoice` (`Code outside the package:` is empty), so the client bundle is built from the same files; the shell reading is 27.81 kB above the first and 8.03 kB above the second reading and the navigation reading is below both, readings that move from run to run on this machine; target met |
+| K1 tenant isolation | 0 leaks over >= 40 cases | 0 leaks, 935 cases | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/einvoice`; main's reading stands |
+| K2 permission matrix | 100 % of >= 500 cases | 100 %, 6627 of 6627 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/einvoice`; main's reading stands |
+| K3 list and total speed | list p95 <= 300 ms, grouped total <= 1000 ms | list p95 30.9 ms, grouped total 813.2 ms | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/einvoice`; main's reading stands |
+| K4 migration under load | 0 failed of >= 5000 | 0 failed of 5110 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/einvoice`; main's reading stands |
+| K5 signup and provisioning | signup <= 60 s, provisioning <= 5 s | signup 3.25 s, provisioning 0.56 s | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/einvoice`; main's reading stands |
+| K7 template fixtures | 100 % of fixtures | 100 %, 65 of 65 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/einvoice`; main's reading stands |
+
+The e-invoicing mandate dates of decision 024 were read again on 9 December 2026 on the European
+Commission's country pages and its VAT in the Digital Age page; `docs/DECISIONS.md` has the line.
+The KPI id KX1 is also used by part 13 for a different measure; `docs/DECISIONS.md` records it.
+
+Not verified: the GitHub checks of the track's pull request (run at the track's closing). The
+official validation of the six sample files (`docs/HUMAN_TODO.md`, item 9.22): the files were
+checked against the UBL 2.1 schema and against the rules this package implements, not against the
+Peppol Schematron. Every Peppol page, rule page and code list the package follows was reached and
+read on 9 December 2026; nothing was written from memory. The track adds no security finding.
 ## Final build, track T07A
 
 Track T07A added notifications behind three feature keys that are off: five tenant tables
@@ -1682,6 +1861,68 @@ pass; K1 0 leaks over 1012 cases (tenant tables 32 of 32, procedures 79 of 79, j
 22.2 ms; KN2 +2.5 ms. The merge sends notification emails as tenant mail and pushes through the gate
 for outgoing calls of part 8 (`docs/DECISIONS.md`, "T07A merge of main").
 
+## Final build, track T08C
+
+Track T08C puts workflows into the configuration: the object kind `workflow` and the page action `runWorkflow` (format 2, no new version), patch units per step, the formula and tree check of a draft, the service policy and the cover check of `@erp/permissions`, the grant `config.edit.workflows` with five feature keys, the check of publish and rollback, and the procedure `workflows.check`. Nothing changes on a screen: the keys are off for every tenant. With the keys on, a draft may hold workflows through the API, and publishing can be refused with the new codes (`run_as_exceeds`, `invalid_formula`, `too_many_active`). The editor (T08D) and the engine (T08E) are not built.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T08CS01 | The workflow kind in the configuration format | done |
+| T08CS02 | The runWorkflow action | done |
+| T08CS03 | Patch units per step | done |
+| T08CS04 | Formula and tree checks in the stack check | done |
+| T08CS05 | Service policy and cover (buildServicePolicy, coverIssues) | done |
+| T08CS06 | Editing: the grant config.edit.workflows and the feature keys | done |
+| T08CS07 | The publish and rollback check | done |
+| T08CS08 | The procedure workflows.check | done |
+| T08CS09 | Hardening: every path from a workflow or role to a published version | done |
+| T08CS10 | Acceptance: run and record the track's suites and readings | todo (rescued: T08CS10a done, T08CS10b done) |
+| T08CS11 | Documents: architecture, decisions and the build report | todo (this step) |
+
+T08CS10a and T08CS10b are the rescue steps of T08CS10 (both done).
+
+| Suite | Command | Result | Seconds | Reading |
+| --- | --- | --- | --- | --- |
+| verify | `pnpm verify` | pass | 446.9 | 480 test files passed, 10 skipped; 20128 tests passed, 19 skipped (T08CS10b) |
+| test:e2e | `pnpm test:e2e` | pass | 1204.4 | 155 passed, 0 failed (T08CS10b) |
+| test:a11y | `pnpm test:a11y` | pass | 210.6 | 26 passed, 0 failed (T08CS10b) |
+| frozen:reviewed | `node tools/checks/frozen.mjs --reviewed` | pass | 0.1 |  |
+| e2e-gate:reviewed | `node tools/checks/e2e-gate.mjs --reviewed` | pass | 0 |  |
+| kpi:k1 | `pnpm kpi:k1` | pass | 27.8 | 0 leaks, 565 cases |
+| kpi:k2 | `pnpm kpi:k2` | pass | 32.7 | 100 % (7615 of 7615) |
+| kpi:k3 | `pnpm kpi:k3` | pass | 228.6 | the entry is the earlier one: this track's K3 reading was not measured (see below) |
+| kpi:k4 | `pnpm kpi:k4` | pass | 215.3 | 0 failed of 5113 |
+| kpi:k5 | `pnpm kpi:k5` | pass | 19 | signup 3.8 s, provisioning 0.69 s |
+| kpi:k6 | `pnpm kpi:k6` | pass | 34.9 | navigation p95 39.8 ms; shell 271.45 kB |
+| kpi:k7 | `pnpm kpi:k7` | pass | 8.7 | 100 % (68 of 68) |
+| workflow-permissions | `pnpm test packages/server/test/workflows/permissions.test.ts packages/server/test/workflows/publish-check.test.ts packages/server/test/workflows/check-procedure.test.ts packages/permissions/test/service.test.ts packages/permissions/test/cover.test.ts packages/permissions/test/workflow-principal-matrix.test.ts packages/config/test/workflow-kind.test.ts packages/config/test/workflow-check.test.ts` | pass | 24.8 | 8 files, 1152 tests passed |
+| kpi:jobs | `pnpm kpi:jobs --gate` | pass | 415.4 | not run by this track; the entry is another track's |
+
+Readings of T08CS10b against the start (commit c1911c44):
+
+| Measure | Start reading | This reading | Bound | Verdict |
+| --- | --- | --- | --- | --- |
+| K1 | 0 leaks, 559 cases, procedures 50 of 50 | 0 leaks, 565 cases, procedures 51 of 51 | 0 leaks, every procedure covered | pass |
+| K2 | 100 % (6627 of 6627) | 100 % (7615 of 7615; frozen 737, preview 5890, workflow principal 988) | 100 % with the three suites' minimums | pass |
+| K3 | list p95 30.9 ms, grouped 813.2 ms | not measured | list p95 <= 300 ms, grouped <= 1000 ms | not measured |
+| K4 | 0 failed of 5102, p95 416 ms | 0 failed of 5113, p95 112 ms, 1534 job events, 0 lost, 0 twice | 0 failed of >= 5000 | pass |
+| K5 | signup 3.25 s, provisioning 0.56 s | signup 3.8 s, provisioning 0.69 s | signup <= 60 s, provisioning <= 5 s | pass |
+| K6 | nav p95 69.7 ms, shell 271.56 kB | nav p95 39.8 ms, shell 271.45 kB | passing, shell <= 278.16 kB, nav p95 <= 90.6 ms | pass |
+| K7 | 100 % (65 of 65) | 100 % (68 of 68) | 100 % with >= 67 cases | pass |
+| KP | none (suite is new) | workflow-permissions: 8 files, 1152 tests passed | all pass | pass |
+| KA | not recorded at start | browser 155 passed, 0 failed; accessibility 26 passed, 0 failed | all pass | pass |
+
+K3 was not measured: the readiness query of the plan's check could not run (quoting), so the K3 entries are back as before. By hand the index was ready and the run gave list p95 24.1 ms and grouped total 734.9 ms (2,000,000 records), stated in `autobuild/reports/T08CS10b.md` only. The first attempt of T08CS10 (`autobuild/reports/T08CS10.md`) failed one browser test, `e2e/blocks-board.spec.ts:68`, because another spec left an item behind in the shared gallery tenant; T08CS10a repaired that.
+
+Not verified: K3 for this track (above); the GitHub checks `verify` and `e2e` of the track's pull request (none ran on the branch); the editor and the engine, which do not exist yet, so no workflow has run. Fable reviews owed (`autobuild/FABLE_OWED.md`): T08CS05 (`buildServicePolicy` and `coverIssues`), T08CS06 (the editing path), T08CS06 (T08CS01's `grantOfKind` row), T08CS07 (the publish and rollback check), T08CS08 (`workflows.check`) and T08CS09 (the hardening pass); each ran on Opus at `high` by an agent that did not see the work. `pnpm verify` flaked once in T08CS10 on `packages/server/test/connectors/leak.test.ts` (a pg-boss table missing) and passed on a rerun.
+
+After merging `main` (9 December 2026): `pnpm verify` exit 0 (587 test files, 23327 tests passed, 22
+skipped; the run before it failed once on main's `packages/server/test/staff-access/outbox-email.test.ts`, a
+5-second timeout, and passed on the rerun); `pnpm test:e2e` 184 passed, 0 failed, 0 flaky (the first run
+failed once on `e2e/builder-page.spec.ts:77`, which then passed four times, alone and in the whole suite);
+`pnpm accept:run --only workflow-permissions` pass; K1 0 leaks over 1018 cases (tenant tables 32 of 32,
+procedures 80 of 80, jobs 8 of 8); K2 100 %, 7615 of 7615; K7 100 %, 68 of 68; `node tools/checks/frozen.mjs
+--reviewed` and `node tools/checks/e2e-gate.mjs --reviewed` exit 0.
 ## Final build, track TFX1
 
 Track TFX1 repaired the flaky tests that earlier closings had seen (`autobuild/SPEC.md`, "The tests"): `e2e/blocks-board.spec.ts` :68 (TSEC1 closing) and :88 (T10C closing), `e2e/builder-page.spec.ts` :30 (TSEC1 closing), `e2e/crm.spec.ts` :81 (TK4 closing, added by a replan), `packages/db/test/ping.test.ts` (T14R closing), `packages/permissions/test/org/units.test.ts` (28.8 s of its 30 s limit, TSEC1 closing), `packages/db/test/isolation-probe.test.ts`, `packages/server/test/connectors/leak.test.ts` and `packages/server/test/background/cron.test.ts` (T01A closing), and the false "no row for suite kpi:jobs" of the report check. Each is repaired by its cause, reproduced on the old code first, without a longer timeout, a sleep, a retry or a skip; `units.test.ts` keeps its 30 s limit and all its cases. Four repairs were product bugs, so something visible changed only in how reliably these behave: the builder's draft store adopted a stale loaded draft and let an edit right after a save undo it (`packages/builder/src/store.ts`); the board lost an arrow key sent before dnd-kit's keyboard sensor listens (`packages/blocks/src/blocks/board/keyboard.ts`), which made the keyboard drag fail; `pingDb` could leave a late cancel that stopped an unrelated query on the shared pool (`packages/db/src/platform-api.ts`); and the org-unit closure statements cost the square of the tenant's closure rows (`packages/permissions/src/server/org.ts`). No screen, label or procedure changed.

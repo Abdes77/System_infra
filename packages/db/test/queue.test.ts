@@ -10,6 +10,7 @@ import { DbEnvError } from '../src/env.ts';
 import { commitChange, getTenantDb } from '../src/index.ts';
 import {
   assertDispatchConfigured,
+  BURST_READY,
   DEAD_QUEUE,
   dispatchConfigured,
   dispatchDatabaseIds,
@@ -299,6 +300,7 @@ describe('the queue client on a scratch schema, as erp_dispatch', () => {
       localConcurrency: 8,
       groupConcurrency: 2,
       pollingIntervalSeconds: 0.5,
+      burstWhenReadyExceeds: BURST_READY,
     });
     const ids = await Promise.all([ok, cleaned, raw].map((d) => queue.send('interactive', d)));
     const until = Date.now() + 5_000;
@@ -570,6 +572,7 @@ describe('the real schema pgboss as erp_dispatch', () => {
         localConcurrency,
         groupConcurrency,
         pollingIntervalSeconds,
+        burstWhenReadyExceeds: BURST_READY,
       });
     }
     expect(workOptionsFor('dead')).toEqual({
@@ -577,8 +580,57 @@ describe('the real schema pgboss as erp_dispatch', () => {
       includeMetadata: true,
       localConcurrency: 1,
       pollingIntervalSeconds: 2,
+      burstWhenReadyExceeds: BURST_READY,
     });
   });
+});
+
+// T03S30a: a worker loop that got a job asks for the next one at once while jobs wait. Without
+// it one tenant's jobs on `bulk` (2 loops, 1 per tenant, polling every 2 s) ran at most one per
+// poll, so 10 jobs took 9 s or more; with it they run back to back.
+describe('a busy worker loop fetches again at once while jobs wait', () => {
+  let scratch: ScratchQueue;
+  beforeAll(async () => {
+    scratch = await scratchQueue(OVERRIDES);
+  }, 30_000);
+  afterAll(async () => {
+    await scratch?.drop();
+  }, 30_000);
+
+  it('runs ten jobs of one tenant on bulk well within one polling interval per job', async () => {
+    const tenantId = randomUUID();
+    const jobs = Array.from({ length: 10 }, () => data({ job: 'test.burst', tenantId }));
+    for (const d of jobs) expect(await scratch.queue.send('bulk', d)).not.toBeNull();
+    // The monitor pass writes the ready count that a queue opened afterwards caches.
+    const until = Date.now() + 10_000;
+    for (;;) {
+      await scratch.queue.supervise();
+      const rows = await withConn('dispatch', 'tenant', (c) =>
+        c.query<{ ready_count: number }>(
+          `select ready_count from ${scratch.schema}.queue where name = 'bulk'`,
+        ),
+      );
+      if (Number(rows[0]?.ready_count) >= jobs.length || Date.now() > until) break;
+      await sleep(200);
+    }
+    const worker = await openQueue({ schema: scratch.schema, superviseIntervalSeconds: 1 });
+    try {
+      const started: number[] = [];
+      await worker.work('bulk', async () => {
+        started.push(Date.now());
+      });
+      const deadline = Date.now() + 15_000;
+      while (started.length < jobs.length && Date.now() < deadline) await sleep(50);
+      expect(started).toHaveLength(jobs.length);
+      // Without the burst the ten runs are at least nine polls of 2 s apart (one tenant, one
+      // job at a time on `bulk`); back to back they take a fraction of one poll.
+      expect(Math.max(...started) - Math.min(...started)).toBeLessThan(
+        QUEUE_SETTINGS.bulk.pollingSeconds * 1000,
+      );
+    } finally {
+      await worker.close({ timeoutMs: 1000 });
+    }
+  }, 40_000);
 });
 
 describe('dispatch configuration', () => {

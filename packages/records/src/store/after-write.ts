@@ -1,0 +1,62 @@
+// The steps every write of the store takes after its row (design part 03, section 4.2): the search
+// index, the record index, the link rows and the history row, in the write's own transaction.
+// `create`, `update` and `remove` of `write.ts` and every system write (`applyDeleteRules` of
+// `links.ts`) call these two functions and nothing of the four steps on their own, so a step added
+// later (files) is added here once and runs on every path. T03S08 added the unique keys: a save
+// writes the keys of its changed unique fields (and is refused with `not_unique` when another
+// record holds the value), a delete frees the record's keys.
+import type { TenantWriteTx } from '@erp/db';
+import type { FieldValue, RecordTypeDef, Values } from '../contract.ts';
+import { claimFiles, detachFiles } from './attachments.ts';
+import { type VersionRow, writeVersion } from './history.ts';
+import { maintainIndex } from './index-entries.ts';
+import { removeLinks, syncLinks } from './links.ts';
+import { removeSearchIndex, syncSearchIndex } from './search.ts';
+import { freeUniqueKeys, syncUniqueKeys } from './unique.ts';
+
+/** Field id to `[old, new]`, stored forms: the `changes` of the write's audit row. */
+export type WriteChanges = Record<string, [FieldValue | null, FieldValue | null]>;
+
+/**
+ * After a create or an update wrote the row of record `id` of `type`: the search index and the
+ * record index follow the stored values `raw.vals`, the link rows follow the changed `reference`
+ * and `multiReference` fields of `changes`, the unique keys follow the changed fields with
+ * `unique` (`ValidationError` `not_unique` when another live record holds a value), the file rows
+ * follow the changed `attachment` fields (`ValidationError` `unknown_file` for an added id that
+ * cannot be claimed by `version.actorUserId`, the saving user; a system write has none), and
+ * `version` is written as the history row.
+ */
+export async function afterSave(
+  tx: TenantWriteTx,
+  type: RecordTypeDef,
+  id: string,
+  raw: { vals?: Values | null },
+  changes: WriteChanges,
+  version: VersionRow,
+): Promise<void> {
+  await syncSearchIndex(tx, type, id, raw.vals ?? {});
+  await maintainIndex(tx, type, id);
+  await syncLinks(tx, type, id, changes);
+  await syncUniqueKeys(tx, type, id, changes);
+  await claimFiles(tx, type, id, { userId: version.actorUserId ?? null }, changes);
+  await writeVersion(tx, version);
+}
+
+/**
+ * After a remove set `deleted_at` on record `id` of `type`: its own link rows and unique keys are
+ * released, its files are detached, its search row and index entries go (a soft-deleted record has none), and `version` is written as
+ * the history row.
+ */
+export async function afterRemove(
+  tx: TenantWriteTx,
+  type: RecordTypeDef,
+  id: string,
+  version: VersionRow,
+): Promise<void> {
+  await removeLinks(tx, type, id);
+  await freeUniqueKeys(tx, type, id);
+  await detachFiles(tx, type, id);
+  await removeSearchIndex(tx, type.id, id);
+  await maintainIndex(tx, type, id);
+  await writeVersion(tx, version);
+}

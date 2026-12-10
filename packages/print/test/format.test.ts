@@ -20,7 +20,13 @@ import {
 import { FIELD_FIXTURES } from './fixtures/fields.ts';
 
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-const texts: Record<string, string> = { 'field.empty': '—', 'field.yes': 'Yes', 'field.no': 'No' };
+const texts: Record<string, string> = {
+  'field.empty': '—',
+  'field.yes': 'Yes',
+  'field.no': 'No',
+  'field.files_one': '{{count}} file',
+  'field.files_other': '{{count}} files',
+};
 const labelOf = (typeId: string, id: string) =>
   typeId === 'type-customer' && id === 'rec-known' ? 'Acme GmbH' : undefined;
 
@@ -45,6 +51,8 @@ describe('formatValue equals printValue', () => {
             empty: '—',
             yes: 'Yes',
             no: 'No',
+            filesOne: '{{count}} file',
+            filesOther: '{{count}} files',
             label: labelOf,
           });
           expect(got).toBe(expected);

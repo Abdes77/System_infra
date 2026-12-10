@@ -48,6 +48,29 @@ export const recordRowSchema = z.object({
   values: valuesSchema,
 });
 
+/** One version of a record as the reader may see it now (records.md §6.13). */
+export const historyEntrySchema = z.object({
+  version: z.number().int(),
+  at: z.string(),
+  action: z.enum(['create', 'update', 'delete']),
+  actor: z.object({ userId: z.string().nullable(), staff: z.boolean(), system: z.boolean() }),
+  changes: z.record(
+    z.string(),
+    z.tuple([fieldValueSchema.nullable(), fieldValueSchema.nullable()]),
+  ),
+  cause: z
+    .object({
+      kind: z.enum(['link', 'number']),
+      typeId: z.string().optional(),
+      recordId: z.string().optional(),
+    })
+    .optional(),
+});
+export const historyPageSchema = z.object({
+  entries: z.array(historyEntrySchema),
+  nextCursor: z.string().optional(),
+});
+
 // ---------- expressions (records.md §4) ----------
 
 export const literalSchema = z.union([z.string(), z.number(), z.boolean(), moneySchema]);

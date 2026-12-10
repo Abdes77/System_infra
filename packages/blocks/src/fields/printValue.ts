@@ -4,6 +4,8 @@ import { text as pickText } from '@erp/i18n';
 import type { FieldValue as StoredValue } from '@erp/records/model';
 import type { PrintContext } from '../contract.ts';
 import {
+  filesKey,
+  filesText,
   formatDate,
   formatDateTime,
   formatMoney,
@@ -48,6 +50,18 @@ export function printValue(
     case 'reference': {
       const id = String(value);
       return (field.targetTypeId && ctx.label(field.targetTypeId, id)) || id;
+    }
+    case 'multiReference': {
+      // The labels of the records that were loaded; an id without a label shows nothing.
+      const target = field.targetTypeId;
+      const labels = (Array.isArray(value) ? value : [])
+        .map((id) => (target ? ctx.label(target, String(id)) : undefined))
+        .filter((l): l is string => l !== undefined && l !== '');
+      return labels.length === 0 ? empty : labels.join(', ');
+    }
+    case 'attachment': {
+      const count = Array.isArray(value) ? value.length : 0;
+      return filesText(ctx.t(filesKey(count)), count, lang);
     }
     default:
       return String(value);
