@@ -1,0 +1,1494 @@
+{
+  "version": 1,
+  "project": "erp-final-T07D",
+  "branch": "claude/final-build-t07d",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmp912vFecqKCjN7cVV",
+  "requirements": {
+    "Q7.53": "Members: FieldDef and the field body take computed, defaultValue, showWhen and the new autoNumber members; record types take rules; toSchemaView carries them; editing them without records.formulas is feature_off",
+    "Q7.54": "formulaIssues gives invalid_formula, formula_type, formula_cycle, too_many_formulas, needs_index and invalid_setting through schemaIssues",
+    "Q7.55": "plansOf returns plans, modes, order and sources, cached by schema object and by formula hash; 1,000 store creations parse each formula once",
+    "Q7.56": "The mode is derived per design 2.21; stored: true only for a formula that reads other records and nothing volatile",
+    "Q7.57": "effectivePolicy hides a computed field when an input is hidden (directly, via another computed field or a relation) and makes every computed field read-only; createRecordStore applies it",
+    "Q7.58": "tenant.computed_fields; fieldReady; unready save fields computed on read; filter, sort, group, totals on an unready stored field is field_not_ready; a read field is unknown_field",
+    "Q7.59": "dropComputed and computeStored inside create and update; values in audit and history; currency_mix refuses; both layouts",
+    "Q7.60": "applyDefaults on create only, for fields without a sent value, also fields the creator may not write; an error gives no default",
+    "Q7.61": "checkRules after computeStored as the system; rule_failed or rule_error with ruleId and no value; computed.ts may import systemPolicy",
+    "Q7.62": "formula.reconcile and formula.recalc: filling, slices in id order without versions, events or history, both indexes right, ready or failed after five runs; writeComputed writes computed fields only",
+    "Q7.63": "RecordStore.computed and records.computed return read fields (and unready job fields with stale) for at most 200 readable ids with partial; store calls independent of the id count",
+    "Q7.64": "tenant.formula_links; formula.recompute on record events incl. the old target of a moved row; RecordStore.recompute; needs_index enforced",
+    "Q7.65": "tenant.record_counter_scopes; nextPatternNumber with the pattern grammar and scopes; no pattern behaves as before; a refused save takes no number",
+    "Q7.66": "formulas.check (draft, expr for showWhen), functions, plans (only plans with visible inputs), status, retry",
+    "Q7.67": "BlockRuntime.formulas with usePlans and useComputed, wrappers and runtime wiring keyed by configVersion; the frozen hooks test untouched",
+    "Q7.68": "Deferred (owner rule 16, autobuild/UI_DEFERRED.md): form block live values, show-when, rule messages, defaults; the data hooks are built (T07DS13)",
+    "Q7.69": "Deferred (owner rule 16): computed fields in list, detail and board; the data hooks are built (T07DS13)",
+    "Q7.70": "Deferred (owner rule 16): FormulaEditor; formulas.check is built (T07DS12)",
+    "Q7.71": "Deferred (owner rule 16): builder forms, rules editor, status line, Formula tab; formulas.check and retry are built (T07DS12)",
+    "Q7.72": "CSV export holds stored computed values, import drops computed columns with a notice, search finds stored text values, history shows them, page actions cannot set them",
+    "Q7.73": "Deferred (owner rule 16): browser suites e2e/formulas.spec.ts and e2e/a11y/formula-editor.spec.ts; no browser test is added",
+    "Q7.74": "The eight attack cases and three job cases of design 5 in the isolation suite; part-07d.test.ts with at least 120 cases in both storage settings, counted by K2",
+    "Q7.75": "Every frozen clause of design 6 changed in its step with its CONTRACT line and review report; no frozen test file other than system-importers.allow.json changes"
+  },
+  "kpis": [
+    {
+      "id": "K1",
+      "name": "Isolation leaks",
+      "target": "0 leaks; every tenant table, procedure and job covered (n of n), at least 49 tables, 98 procedures, 21 jobs with the three new tables, six procedures and three jobs; the eight attack cases and three job cases of design 5 (T07D)",
+      "how": "pnpm kpi:k1 --gate (suite kpi:k1 of pnpm accept:run --strict); coverage counts from autobuild/kpi.json K1 detail",
+      "step": "T07DS16"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 %, with packages/permissions/test/matrix/part-07d.test.ts (at least 120 cases, both storage settings; matrix-folder count at least the plan commit's plus 120)",
+      "how": "pnpm kpi:k2 --gate (suite kpi:k2); tools/kpi/k2.mjs already reads the matrix folder",
+      "step": "T07DS16"
+    },
+    {
+      "id": "K3",
+      "name": "Lists",
+      "target": "not worse than at the plan commit (a reading without a ready record index is 'not measured')",
+      "how": "pnpm accept:run --only kpi:k3, then node tools/kpi/k3-compare.mjs --base <plan commit> when K3 misses",
+      "step": "T07DS16"
+    },
+    {
+      "id": "K4",
+      "name": "Upgrade under load",
+      "target": "0 failed of at least 5,000 requests, 0 jobs lost or run twice, with 0740 to 0742 applied",
+      "how": "K4_STEP=T07DS15 pnpm kpi:k4 --gate at hardening; K4_STEP=T07DS16 pnpm accept:run --only kpi:k4 --strict at acceptance",
+      "step": "T07DS16"
+    },
+    {
+      "id": "K5-K6-K7",
+      "name": "Signup, feel, saved configuration",
+      "target": "not worse than at the plan commit",
+      "how": "pnpm accept:run --only kpi:k5,kpi:k6,kpi:k7 compared with git show <plan commit>:autobuild/kpi.json",
+      "step": "T07DS16"
+    },
+    {
+      "id": "KD1",
+      "name": "create with 10 save fields and 10 rules, p95",
+      "target": "at most 5 ms more than the same type without",
+      "how": "COMPUTED_KPI=1 pnpm test packages/records/test/store/computed-kpi.test.ts (built at T07DS15); row in docs/KPI_LOG.md",
+      "step": "T07DS16"
+    },
+    {
+      "id": "KD2",
+      "name": "Recalculation of 20,000 records with 3 save fields",
+      "target": "at least 1,000 records per second",
+      "how": "COMPUTED_KPI=1 pnpm test packages/server/test/jobs/formula-recalc-kpi.test.ts (built at T07DS15); row in docs/KPI_LOG.md",
+      "step": "T07DS16"
+    },
+    {
+      "id": "KD3",
+      "name": "List p95 on a type with 5 ready save fields",
+      "target": "not worse than the same type without",
+      "how": "COMPUTED_KPI=1 pnpm test packages/records/test/store/computed-kpi.test.ts (built at T07DS15); row in docs/KPI_LOG.md",
+      "step": "T07DS16"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "The record model and the configuration: members, checks, plans, inherited hiding"
+    },
+    {
+      "id": "M2",
+      "title": "The store: readiness, stored values, defaults"
+    },
+    {
+      "id": "M3",
+      "title": "Rules, recalculation, values computed on read"
+    },
+    {
+      "id": "M4",
+      "title": "Values from other records, number patterns, procedures"
+    },
+    {
+      "id": "M5",
+      "title": "Runtime data and other features (no new screen: owner rule 16)"
+    },
+    {
+      "id": "M6",
+      "title": "Hardening, acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "T07DS01",
+      "title": "Members, checks and plans in the record model",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The mode table, the cycle and needs_index rules and the plan cache shape every later step, so opus at high as the outline says; the new tests and the frozen record, config and permission contract suites catch wrong code, and an opus review at high by a fresh agent reads the records.md change and the rules against design 2.21 and 4.6.",
+      "depends_on": [],
+      "covers": [
+        "Q7.54",
+        "Q7.55",
+        "Q7.56",
+        "Q7.75"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/records/test/formula",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/records/test/contract packages/config/test/contract packages/permissions/test/contract",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm bundle:report",
+          "timeout_s": 1200
+        },
+        "grep -qE 'export function formulaIssues' packages/records/src/formula/issues.ts && grep -qE 'export function plansOf' packages/records/src/formula/plans.ts && grep -q 'plansOf' packages/records/src/formula/server.ts && grep -q 'formulaIssues(' packages/records/src/model/schema.ts",
+        "grep -F 'review: autobuild/reports/T07DS01.review.md' docs/DECISIONS.md | grep -qF 'file: `docs/contracts/records.md`' || { echo 'no record line for docs/contracts/records.md'; exit 1; }",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07D\" | head -1); git diff --quiet ${base:-HEAD} -- packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract ':(exclude)packages/permissions/test/contract/system-importers.allow.json' && test -z \"$(git status --porcelain -- packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract | grep -v 'packages/permissions/test/contract/system-importers.allow.json')\"",
+        "test -z \"$( (git diff --name-only HEAD -- docs/contracts packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract; git ls-files --others --exclude-standard -- docs/contracts packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract) | grep -vxE 'docs/contracts/records\\.md')\"",
+        "bad=0; for f in packages/records/test/formula/issues.test.ts packages/records/test/formula/plans-of.test.ts packages/config/test/formula-members.test.ts packages/server/test/procedures/builder-formulas.test.ts packages/records/test/formula/classify.test.ts packages/records/test/store/not-ready.test.ts packages/records/test/store/computed.test.ts packages/records/test/store/defaults.test.ts packages/records/test/store/rules.test.ts packages/server/test/procedures/records-rules.test.ts packages/server/test/jobs/formula-reconcile.test.ts packages/server/test/jobs/formula-recalc.test.ts packages/records/test/store/computed-read.test.ts packages/server/test/jobs/formula-recompute.test.ts packages/records/test/store/numbers.test.ts packages/server/test/procedures/formulas.test.ts packages/runtime/test/formulas.test.tsx packages/server/test/formulas-with-features.test.ts packages/permissions/test/matrix/part-07d.test.ts packages/records/test/store/computed-kpi.test.ts packages/server/test/jobs/formula-recalc-kpi.test.ts packages/db/test/formula-tables.test.ts packages/server/test/isolation/formulas.test.ts packages/server/test/isolation-jobs/formulas.ts packages/server/test/isolation-inputs/formulas.ts packages/server/test/isolation-inputs/records-part-07d.ts; do [ -f \"$f\" ] || continue; if grep -nE '\\b(it|test|describe)\\.(skip|todo|only|skipIf|runIf)\\b|\\b(xit|xtest|xdescribe)\\b' \"$f\"; then bad=1; fi; done; exit $bad",
+        "git diff --numstat HEAD -- docs ':!docs/acceptance' ':!docs/contracts' | awk '$2 != 0 { bad = 1 } END { exit bad }'"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "autobuild/UI_DEFERRED.md",
+        "e2e",
+        ".github",
+        "CLAUDE.md",
+        "tools/accept/suites.json",
+        "tools/kpi",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/config",
+        "packages/formula",
+        "packages/records/src/store"
+      ]
+    },
+    {
+      "id": "T07DS02",
+      "title": "Members in the configuration",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Zod members, toSchemaView, the path mapping and a feature gate that must not be avoidable by splitting operations need judgment, so opus at high as the outline says; the config suites, the frozen configuration contract and the gate tests prove it, and an opus review at high reads the configuration.md change and the gate.",
+      "depends_on": [
+        "T07DS01"
+      ],
+      "covers": [
+        "Q7.53",
+        "Q7.75"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/config packages/server/test/procedures/builder-formulas.test.ts packages/server/test/procedures/builder.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test:contract packages/config/test/contract",
+          "timeout_s": 900
+        },
+        "grep -q \"key: 'records.formulas'\" packages/config/src/features.ts && for m in computed defaultValue showWhen pattern rules; do grep -q \"$m\" packages/config/src/format/schema.ts || { echo \"no $m\"; exit 1; }; done && grep -q 'records.formulas' packages/server/src/procedures/builder.ts",
+        "grep -F 'review: autobuild/reports/T07DS02.review.md' docs/DECISIONS.md | grep -qF 'file: `docs/contracts/configuration.md`' || { echo 'no record line for docs/contracts/configuration.md'; exit 1; }",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07D\" | head -1); git diff --quiet ${base:-HEAD} -- packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract ':(exclude)packages/permissions/test/contract/system-importers.allow.json' && test -z \"$(git status --porcelain -- packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract | grep -v 'packages/permissions/test/contract/system-importers.allow.json')\"",
+        "test -z \"$( (git diff --name-only HEAD -- docs/contracts packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract; git ls-files --others --exclude-standard -- docs/contracts packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract) | grep -vxE 'docs/contracts/configuration\\.md')\"",
+        "bad=0; for f in packages/records/test/formula/issues.test.ts packages/records/test/formula/plans-of.test.ts packages/config/test/formula-members.test.ts packages/server/test/procedures/builder-formulas.test.ts packages/records/test/formula/classify.test.ts packages/records/test/store/not-ready.test.ts packages/records/test/store/computed.test.ts packages/records/test/store/defaults.test.ts packages/records/test/store/rules.test.ts packages/server/test/procedures/records-rules.test.ts packages/server/test/jobs/formula-reconcile.test.ts packages/server/test/jobs/formula-recalc.test.ts packages/records/test/store/computed-read.test.ts packages/server/test/jobs/formula-recompute.test.ts packages/records/test/store/numbers.test.ts packages/server/test/procedures/formulas.test.ts packages/runtime/test/formulas.test.tsx packages/server/test/formulas-with-features.test.ts packages/permissions/test/matrix/part-07d.test.ts packages/records/test/store/computed-kpi.test.ts packages/server/test/jobs/formula-recalc-kpi.test.ts packages/db/test/formula-tables.test.ts packages/server/test/isolation/formulas.test.ts packages/server/test/isolation-jobs/formulas.ts packages/server/test/isolation-inputs/formulas.ts packages/server/test/isolation-inputs/records-part-07d.ts; do [ -f \"$f\" ] || continue; if grep -nE '\\b(it|test|describe)\\.(skip|todo|only|skipIf|runIf)\\b|\\b(xit|xtest|xdescribe)\\b' \"$f\"; then bad=1; fi; done; exit $bad",
+        "git diff --numstat HEAD -- docs ':!docs/acceptance' ':!docs/contracts' | awk '$2 != 0 { bad = 1 } END { exit bad }'"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "autobuild/UI_DEFERRED.md",
+        "e2e",
+        ".github",
+        "CLAUDE.md",
+        "tools/accept/suites.json",
+        "tools/kpi",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/records/test/formula/issues.test.ts",
+        "packages/records/test/formula/plans-of.test.ts",
+        "packages/records/src"
+      ]
+    },
+    {
+      "id": "T07DS03",
+      "title": "Hidden is inherited",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Deciding which computed fields a role may see through own fields, other computed fields and relations is permission logic with no room for a cheaper model, so opus at high; the classify tests, the frozen permission contract and K2 prove it, and the independent review the outline gave to Fable runs on opus at high (owner rule of 9 December 2026, listed in autobuild/FABLE_OWED.md).",
+      "depends_on": [
+        "T07DS01"
+      ],
+      "covers": [
+        "Q7.57",
+        "Q7.75"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/records/test/formula/classify.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:legacy",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm test:contract packages/permissions/test/contract packages/records/test/contract",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm bundle:report",
+          "timeout_s": 1200
+        },
+        "grep -qE 'export function effectivePolicy' packages/records/src/formula/classify.ts && grep -q 'effectivePolicy' packages/records/src/model/index.ts && grep -q 'effectivePolicy' packages/records/src/store/index.ts && grep -q 'effectivePolicy' packages/server/src/context.ts",
+        "grep -F 'review: autobuild/reports/T07DS03.review.md' docs/DECISIONS.md | grep -qF 'file: `docs/contracts/permissions.md`' || { echo 'no record line for docs/contracts/permissions.md'; exit 1; }",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07D\" | head -1); git diff --quiet ${base:-HEAD} -- packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract ':(exclude)packages/permissions/test/contract/system-importers.allow.json' && test -z \"$(git status --porcelain -- packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract | grep -v 'packages/permissions/test/contract/system-importers.allow.json')\"",
+        "test -z \"$( (git diff --name-only HEAD -- docs/contracts packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract; git ls-files --others --exclude-standard -- docs/contracts packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract) | grep -vxE 'docs/contracts/permissions\\.md')\"",
+        "bad=0; for f in packages/records/test/formula/issues.test.ts packages/records/test/formula/plans-of.test.ts packages/config/test/formula-members.test.ts packages/server/test/procedures/builder-formulas.test.ts packages/records/test/formula/classify.test.ts packages/records/test/store/not-ready.test.ts packages/records/test/store/computed.test.ts packages/records/test/store/defaults.test.ts packages/records/test/store/rules.test.ts packages/server/test/procedures/records-rules.test.ts packages/server/test/jobs/formula-reconcile.test.ts packages/server/test/jobs/formula-recalc.test.ts packages/records/test/store/computed-read.test.ts packages/server/test/jobs/formula-recompute.test.ts packages/records/test/store/numbers.test.ts packages/server/test/procedures/formulas.test.ts packages/runtime/test/formulas.test.tsx packages/server/test/formulas-with-features.test.ts packages/permissions/test/matrix/part-07d.test.ts packages/records/test/store/computed-kpi.test.ts packages/server/test/jobs/formula-recalc-kpi.test.ts packages/db/test/formula-tables.test.ts packages/server/test/isolation/formulas.test.ts packages/server/test/isolation-jobs/formulas.ts packages/server/test/isolation-inputs/formulas.ts packages/server/test/isolation-inputs/records-part-07d.ts; do [ -f \"$f\" ] || continue; if grep -nE '\\b(it|test|describe)\\.(skip|todo|only|skipIf|runIf)\\b|\\b(xit|xtest|xdescribe)\\b' \"$f\"; then bad=1; fi; done; exit $bad",
+        "git diff --numstat HEAD -- docs ':!docs/acceptance' ':!docs/contracts' | awk '$2 != 0 { bad = 1 } END { exit bad }'"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "autobuild/UI_DEFERRED.md",
+        "e2e",
+        ".github",
+        "CLAUDE.md",
+        "tools/accept/suites.json",
+        "tools/kpi",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/records/test/formula/issues.test.ts",
+        "packages/records/test/formula/plans-of.test.ts",
+        "packages/config/test/formula-members.test.ts",
+        "packages/server/test/procedures/builder-formulas.test.ts",
+        "packages/permissions/src",
+        "packages/records/src/store/write.ts"
+      ]
+    },
+    {
+      "id": "T07DS04",
+      "title": "Readiness",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A new tenant table, an async readiness check feeding a sync resolver in both storage layouts and an overlay that must not reveal hidden inputs need judgment, so opus at high; the not-ready tests in both layouts, the migration checks and K1 prove it, and an opus review at high (a fresh agent) is the independent review of the table and of the records.md change.",
+      "depends_on": [
+        "T07DS01"
+      ],
+      "covers": [
+        "Q7.58",
+        "Q7.75"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm db:migrate && pnpm db:migrate",
+          "timeout_s": 300
+        },
+        "pnpm check:migrations",
+        "f=packages/db/migrations/tenant/0740_computed_fields.sql; test -f $f && grep -q \"select tenant_fn.protect('tenant.computed_fields')\" $f && ! grep -niE 'foreign key|references +tenant|drop +(table|column|index)|rename +(to|column)|create +trigger' $f && grep -q '^  computed_fields: (tenantId)' packages/db/test/tenant-rows.ts && grep -q \"'computed_fields'\" packages/db/src/schema/tenant.ts && grep -q '\"SELECT, INSERT, UPDATE, DELETE on tenant.computed_fields\"' packages/db/test/client-role.extras.json && grep -q 'export const computedFields' packages/db/src/schema/tenant.ts",
+        "test -z \"$(ls packages/db/migrations/tenant | grep -E '^07[4-9][0-9]_' | grep -vxE '0740_computed_fields.sql|0741_formula_links.sql|0742_record_counter_scopes.sql')\" && test -z \"$(ls packages/db/migrations/platform | grep -E '^07[0-9][0-9]_')\"",
+        {
+          "cmd": "pnpm test packages/records/test/store/not-ready.test.ts packages/db/test/formula-tables.test.ts packages/db/test/tenant",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test:legacy",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 1800
+        },
+        "node -e \"const d=require('./autobuild/kpi.json').K1.detail;const t=/tenant tables covered (\\d+) of (\\d+)/.exec(d),p=/tenant procedures covered (\\d+) of (\\d+)/.exec(d),j=/tenant jobs covered (\\d+) of (\\d+)/.exec(d);console.log(d);if(!t||!p||!j||t[1]!==t[2]||p[1]!==p[2]||j[1]!==j[2]||+t[2]<47||+p[2]<92||+j[2]<18)process.exit(1)\"",
+        "grep -q 'class FieldNotReadyError' packages/records/src/contract.ts && grep -qE 'export (async )?function fieldReady' packages/records/src/store/computed.ts && grep -qE 'export (async )?function overlayFilling' packages/records/src/store/computed.ts && grep -q 'field_not_ready' packages/server/src/procedures/records.ts",
+        "grep -F 'review: autobuild/reports/T07DS04.review.md' docs/DECISIONS.md | grep -qF 'file: `docs/contracts/records.md`' || { echo 'no record line for docs/contracts/records.md'; exit 1; }",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07D\" | head -1); git diff --quiet ${base:-HEAD} -- packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract ':(exclude)packages/permissions/test/contract/system-importers.allow.json' && test -z \"$(git status --porcelain -- packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract | grep -v 'packages/permissions/test/contract/system-importers.allow.json')\"",
+        "test -z \"$( (git diff --name-only HEAD -- docs/contracts packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract; git ls-files --others --exclude-standard -- docs/contracts packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract) | grep -vxE 'docs/contracts/records\\.md')\"",
+        "bad=0; for f in packages/records/test/formula/issues.test.ts packages/records/test/formula/plans-of.test.ts packages/config/test/formula-members.test.ts packages/server/test/procedures/builder-formulas.test.ts packages/records/test/formula/classify.test.ts packages/records/test/store/not-ready.test.ts packages/records/test/store/computed.test.ts packages/records/test/store/defaults.test.ts packages/records/test/store/rules.test.ts packages/server/test/procedures/records-rules.test.ts packages/server/test/jobs/formula-reconcile.test.ts packages/server/test/jobs/formula-recalc.test.ts packages/records/test/store/computed-read.test.ts packages/server/test/jobs/formula-recompute.test.ts packages/records/test/store/numbers.test.ts packages/server/test/procedures/formulas.test.ts packages/runtime/test/formulas.test.tsx packages/server/test/formulas-with-features.test.ts packages/permissions/test/matrix/part-07d.test.ts packages/records/test/store/computed-kpi.test.ts packages/server/test/jobs/formula-recalc-kpi.test.ts packages/db/test/formula-tables.test.ts packages/server/test/isolation/formulas.test.ts packages/server/test/isolation-jobs/formulas.ts packages/server/test/isolation-inputs/formulas.ts packages/server/test/isolation-inputs/records-part-07d.ts; do [ -f \"$f\" ] || continue; if grep -nE '\\b(it|test|describe)\\.(skip|todo|only|skipIf|runIf)\\b|\\b(xit|xtest|xdescribe)\\b' \"$f\"; then bad=1; fi; done; exit $bad",
+        "git diff --numstat HEAD -- docs ':!docs/acceptance' ':!docs/contracts' | awk '$2 != 0 { bad = 1 } END { exit bad }'"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "autobuild/UI_DEFERRED.md",
+        "e2e",
+        ".github",
+        "CLAUDE.md",
+        "tools/accept/suites.json",
+        "tools/kpi",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/records/test/formula/issues.test.ts",
+        "packages/records/test/formula/plans-of.test.ts",
+        "packages/config/test/formula-members.test.ts",
+        "packages/server/test/procedures/builder-formulas.test.ts",
+        "packages/records/test/formula/classify.test.ts",
+        "packages/records/src/store/write.ts"
+      ]
+    },
+    {
+      "id": "T07DS05",
+      "title": "Stored at save",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Placing the computation inside create and update after T03's numbering and merge, on the merged row, in both layouts, is where a subtle ordering mistake corrupts data, so opus at high; the computed tests, test:legacy and the frozen store suites prove it, and an opus review at high reads the order and the records.md §6.8 and §6.9 change.",
+      "depends_on": [
+        "T07DS03",
+        "T07DS04"
+      ],
+      "covers": [
+        "Q7.59",
+        "Q7.75"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/records/test/store",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test:legacy",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm test:contract packages/records/test/contract packages/permissions/test/contract",
+          "timeout_s": 1200
+        },
+        "grep -qE 'export function dropComputed' packages/records/src/store/computed.ts && grep -qE 'export (async )?function computeStored' packages/records/src/store/computed.ts && grep -q 'dropComputed(' packages/records/src/store/write.ts && grep -q 'computeStored(' packages/records/src/store/write.ts",
+        "grep -F 'review: autobuild/reports/T07DS05.review.md' docs/DECISIONS.md | grep -qF 'file: `docs/contracts/records.md`' || { echo 'no record line for docs/contracts/records.md'; exit 1; }",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07D\" | head -1); git diff --quiet ${base:-HEAD} -- packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract ':(exclude)packages/permissions/test/contract/system-importers.allow.json' && test -z \"$(git status --porcelain -- packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract | grep -v 'packages/permissions/test/contract/system-importers.allow.json')\"",
+        "test -z \"$( (git diff --name-only HEAD -- docs/contracts packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract; git ls-files --others --exclude-standard -- docs/contracts packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract) | grep -vxE 'docs/contracts/records\\.md')\"",
+        "bad=0; for f in packages/records/test/formula/issues.test.ts packages/records/test/formula/plans-of.test.ts packages/config/test/formula-members.test.ts packages/server/test/procedures/builder-formulas.test.ts packages/records/test/formula/classify.test.ts packages/records/test/store/not-ready.test.ts packages/records/test/store/computed.test.ts packages/records/test/store/defaults.test.ts packages/records/test/store/rules.test.ts packages/server/test/procedures/records-rules.test.ts packages/server/test/jobs/formula-reconcile.test.ts packages/server/test/jobs/formula-recalc.test.ts packages/records/test/store/computed-read.test.ts packages/server/test/jobs/formula-recompute.test.ts packages/records/test/store/numbers.test.ts packages/server/test/procedures/formulas.test.ts packages/runtime/test/formulas.test.tsx packages/server/test/formulas-with-features.test.ts packages/permissions/test/matrix/part-07d.test.ts packages/records/test/store/computed-kpi.test.ts packages/server/test/jobs/formula-recalc-kpi.test.ts packages/db/test/formula-tables.test.ts packages/server/test/isolation/formulas.test.ts packages/server/test/isolation-jobs/formulas.ts packages/server/test/isolation-inputs/formulas.ts packages/server/test/isolation-inputs/records-part-07d.ts; do [ -f \"$f\" ] || continue; if grep -nE '\\b(it|test|describe)\\.(skip|todo|only|skipIf|runIf)\\b|\\b(xit|xtest|xdescribe)\\b' \"$f\"; then bad=1; fi; done; exit $bad",
+        "git diff --numstat HEAD -- docs ':!docs/acceptance' ':!docs/contracts' | awk '$2 != 0 { bad = 1 } END { exit bad }'"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "autobuild/UI_DEFERRED.md",
+        "e2e",
+        ".github",
+        "CLAUDE.md",
+        "tools/accept/suites.json",
+        "tools/kpi",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/records/test/formula/issues.test.ts",
+        "packages/records/test/formula/plans-of.test.ts",
+        "packages/config/test/formula-members.test.ts",
+        "packages/server/test/procedures/builder-formulas.test.ts",
+        "packages/records/test/formula/classify.test.ts",
+        "packages/records/test/store/not-ready.test.ts",
+        "packages/records/test/numbering"
+      ]
+    },
+    {
+      "id": "T07DS06",
+      "title": "Defaults",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "One function and one call whose place and rules the brief fixes, with a permission subtlety (a default fills a field the creator may not write), so opus at medium as the outline says; the defaults tests in both layouts prove it and an opus review at medium checks that a default cannot become a way to write a locked field.",
+      "depends_on": [
+        "T07DS05"
+      ],
+      "covers": [
+        "Q7.60"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/records/test/store",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test:legacy",
+          "timeout_s": 1800
+        },
+        "grep -qE 'export (async )?function applyDefaults' packages/records/src/store/computed.ts && grep -q 'applyDefaults(' packages/records/src/store/write.ts",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07D\" | head -1); git diff --quiet ${base:-HEAD} -- packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract ':(exclude)packages/permissions/test/contract/system-importers.allow.json' && test -z \"$(git status --porcelain -- packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract | grep -v 'packages/permissions/test/contract/system-importers.allow.json')\"",
+        "git diff --quiet HEAD -- docs/contracts tools/contract-frozen.json packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract && test -z \"$(git status --porcelain -- docs/contracts tools/contract-frozen.json packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract)\"",
+        "bad=0; for f in packages/records/test/formula/issues.test.ts packages/records/test/formula/plans-of.test.ts packages/config/test/formula-members.test.ts packages/server/test/procedures/builder-formulas.test.ts packages/records/test/formula/classify.test.ts packages/records/test/store/not-ready.test.ts packages/records/test/store/computed.test.ts packages/records/test/store/defaults.test.ts packages/records/test/store/rules.test.ts packages/server/test/procedures/records-rules.test.ts packages/server/test/jobs/formula-reconcile.test.ts packages/server/test/jobs/formula-recalc.test.ts packages/records/test/store/computed-read.test.ts packages/server/test/jobs/formula-recompute.test.ts packages/records/test/store/numbers.test.ts packages/server/test/procedures/formulas.test.ts packages/runtime/test/formulas.test.tsx packages/server/test/formulas-with-features.test.ts packages/permissions/test/matrix/part-07d.test.ts packages/records/test/store/computed-kpi.test.ts packages/server/test/jobs/formula-recalc-kpi.test.ts packages/db/test/formula-tables.test.ts packages/server/test/isolation/formulas.test.ts packages/server/test/isolation-jobs/formulas.ts packages/server/test/isolation-inputs/formulas.ts packages/server/test/isolation-inputs/records-part-07d.ts; do [ -f \"$f\" ] || continue; if grep -nE '\\b(it|test|describe)\\.(skip|todo|only|skipIf|runIf)\\b|\\b(xit|xtest|xdescribe)\\b' \"$f\"; then bad=1; fi; done; exit $bad",
+        "git diff --numstat HEAD -- docs ':!docs/acceptance' ':!docs/contracts' | awk '$2 != 0 { bad = 1 } END { exit bad }'"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "protect": [
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "autobuild/UI_DEFERRED.md",
+        "e2e",
+        ".github",
+        "CLAUDE.md",
+        "tools/accept/suites.json",
+        "tools/kpi",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/records/test/formula/issues.test.ts",
+        "packages/records/test/formula/plans-of.test.ts",
+        "packages/config/test/formula-members.test.ts",
+        "packages/server/test/procedures/builder-formulas.test.ts",
+        "packages/records/test/formula/classify.test.ts",
+        "packages/records/test/store/not-ready.test.ts",
+        "packages/records/test/store/computed.test.ts"
+      ]
+    },
+    {
+      "id": "T07DS07",
+      "title": "Rules",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Rules read their inputs as the system inside a save, so a store file joins the systemPolicy allow-list and a refusal must carry nothing but the rule id; that is permission work for opus at high, proven by the rules tests and the frozen permission contract, and the independent review the outline gave to Fable runs on opus at high (listed in autobuild/FABLE_OWED.md).",
+      "depends_on": [
+        "T07DS05"
+      ],
+      "covers": [
+        "Q7.61",
+        "Q7.75"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/records/test/store packages/server/test/procedures/records-rules.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test:legacy",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm test:contract packages/permissions/test/contract packages/records/test/contract",
+          "timeout_s": 1200
+        },
+        "grep -qE 'export (async )?function checkRules' packages/records/src/store/computed.ts && grep -q 'checkRules(' packages/records/src/store/write.ts && grep -q 'ruleId?: string' packages/db/src/contract.ts && grep -q 'ruleId' packages/api-contract/src/schemas/config.ts",
+        "node -e \"const a=require('./packages/permissions/test/contract/system-importers.allow.json');const want=['packages/records/src/store/computed.ts','packages/server/src/provision.ts','packages/server/src/usage-sweep.ts','packages/server-admin/src/procedures/export.ts','packages/server-admin/src/config/upgrade.ts','tools/perf/**','tools/seed/**'].sort();if(JSON.stringify([...a].sort())!==JSON.stringify(want)){console.error(a);process.exit(1)}\"",
+        "! grep -rlE \"from ['\\\"](@erp/records/system|[./]+system(\\.ts)?)['\\\"]\" packages/records/src/store packages/records/src/formula | grep -vx 'packages/records/src/store/computed.ts'",
+        "grep -F 'review: autobuild/reports/T07DS07.review.md' docs/DECISIONS.md | grep -qF 'file: `docs/contracts/permissions.md`' || { echo 'no record line for docs/contracts/permissions.md'; exit 1; }; grep -F 'review: autobuild/reports/T07DS07.review.md' docs/DECISIONS.md | grep -qF 'file: `packages/permissions/test/contract/system-importers.allow.json`' || { echo 'no record line for packages/permissions/test/contract/system-importers.allow.json'; exit 1; }",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07D\" | head -1); git diff --quiet ${base:-HEAD} -- packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract ':(exclude)packages/permissions/test/contract/system-importers.allow.json' && test -z \"$(git status --porcelain -- packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract | grep -v 'packages/permissions/test/contract/system-importers.allow.json')\"",
+        "test -z \"$( (git diff --name-only HEAD -- docs/contracts packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract; git ls-files --others --exclude-standard -- docs/contracts packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract) | grep -vxE 'docs/contracts/permissions\\.md|packages/permissions/test/contract/system-importers\\.allow\\.json')\"",
+        "bad=0; for f in packages/records/test/formula/issues.test.ts packages/records/test/formula/plans-of.test.ts packages/config/test/formula-members.test.ts packages/server/test/procedures/builder-formulas.test.ts packages/records/test/formula/classify.test.ts packages/records/test/store/not-ready.test.ts packages/records/test/store/computed.test.ts packages/records/test/store/defaults.test.ts packages/records/test/store/rules.test.ts packages/server/test/procedures/records-rules.test.ts packages/server/test/jobs/formula-reconcile.test.ts packages/server/test/jobs/formula-recalc.test.ts packages/records/test/store/computed-read.test.ts packages/server/test/jobs/formula-recompute.test.ts packages/records/test/store/numbers.test.ts packages/server/test/procedures/formulas.test.ts packages/runtime/test/formulas.test.tsx packages/server/test/formulas-with-features.test.ts packages/permissions/test/matrix/part-07d.test.ts packages/records/test/store/computed-kpi.test.ts packages/server/test/jobs/formula-recalc-kpi.test.ts packages/db/test/formula-tables.test.ts packages/server/test/isolation/formulas.test.ts packages/server/test/isolation-jobs/formulas.ts packages/server/test/isolation-inputs/formulas.ts packages/server/test/isolation-inputs/records-part-07d.ts; do [ -f \"$f\" ] || continue; if grep -nE '\\b(it|test|describe)\\.(skip|todo|only|skipIf|runIf)\\b|\\b(xit|xtest|xdescribe)\\b' \"$f\"; then bad=1; fi; done; exit $bad",
+        "git diff --numstat HEAD -- docs ':!docs/acceptance' ':!docs/contracts' | awk '$2 != 0 { bad = 1 } END { exit bad }'"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "autobuild/UI_DEFERRED.md",
+        "e2e",
+        ".github",
+        "CLAUDE.md",
+        "tools/accept/suites.json",
+        "tools/kpi",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/permissions/test/contract/enforce-read.test.ts",
+        "packages/permissions/test/contract/enforce-write.test.ts",
+        "packages/permissions/test/contract/matrix-oracle.ts",
+        "packages/permissions/test/contract/matrix.test.ts",
+        "packages/permissions/test/contract/policy.test.ts",
+        "packages/permissions/test/contract/role-cache.test.ts",
+        "packages/permissions/test/contract/support.ts",
+        "packages/permissions/test/contract/system-importers.test.ts",
+        "packages/records/test/formula/issues.test.ts",
+        "packages/records/test/formula/plans-of.test.ts",
+        "packages/config/test/formula-members.test.ts",
+        "packages/server/test/procedures/builder-formulas.test.ts",
+        "packages/records/test/formula/classify.test.ts",
+        "packages/records/test/store/not-ready.test.ts",
+        "packages/records/test/store/computed.test.ts",
+        "packages/records/test/store/defaults.test.ts"
+      ]
+    },
+    {
+      "id": "T07DS08",
+      "title": "Recalculation",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Two jobs that write records as the system in slices, keep both indexes right, restart on a second change and fail after five runs are a state machine with isolation stakes, so opus at high; the job tests, the isolation job cases and K1 prove it, and the independent review the outline gave to Fable runs on opus at high (listed in autobuild/FABLE_OWED.md).",
+      "depends_on": [
+        "T07DS05"
+      ],
+      "covers": [
+        "Q7.62",
+        "Q7.75"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/jobs packages/server/test/isolation/jobs.test.ts packages/records/test/store",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm test:legacy",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 1800
+        },
+        "node -e \"const d=require('./autobuild/kpi.json').K1.detail;const t=/tenant tables covered (\\d+) of (\\d+)/.exec(d),p=/tenant procedures covered (\\d+) of (\\d+)/.exec(d),j=/tenant jobs covered (\\d+) of (\\d+)/.exec(d);console.log(d);if(!t||!p||!j||t[1]!==t[2]||p[1]!==p[2]||j[1]!==j[2]||+t[2]<47||+p[2]<92||+j[2]<20)process.exit(1)\"",
+        "grep -qE 'writeComputed' packages/records/src/index.ts && grep -qE 'recalcComputed' packages/records/src/index.ts && grep -q \"'formula.reconcile'\" packages/server/src/jobs/formula-reconcile.ts && grep -q \"'formula.recalc'\" packages/server/src/jobs/formula-recalc.ts && grep -q \"onEvent('config.published'\" packages/server/src/jobs/formula-reconcile.ts && grep -qi 'formula' packages/server/src/jobs/index.ts && ! grep -q 'writeComputed' packages/records/src/system.ts",
+        "grep -F 'review: autobuild/reports/T07DS08.review.md' docs/DECISIONS.md | grep -qF 'file: `docs/contracts/records.md`' || { echo 'no record line for docs/contracts/records.md'; exit 1; }",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07D\" | head -1); git diff --quiet ${base:-HEAD} -- packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract ':(exclude)packages/permissions/test/contract/system-importers.allow.json' && test -z \"$(git status --porcelain -- packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract | grep -v 'packages/permissions/test/contract/system-importers.allow.json')\"",
+        "test -z \"$( (git diff --name-only HEAD -- docs/contracts packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract; git ls-files --others --exclude-standard -- docs/contracts packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract) | grep -vxE 'docs/contracts/records\\.md')\"",
+        "bad=0; for f in packages/records/test/formula/issues.test.ts packages/records/test/formula/plans-of.test.ts packages/config/test/formula-members.test.ts packages/server/test/procedures/builder-formulas.test.ts packages/records/test/formula/classify.test.ts packages/records/test/store/not-ready.test.ts packages/records/test/store/computed.test.ts packages/records/test/store/defaults.test.ts packages/records/test/store/rules.test.ts packages/server/test/procedures/records-rules.test.ts packages/server/test/jobs/formula-reconcile.test.ts packages/server/test/jobs/formula-recalc.test.ts packages/records/test/store/computed-read.test.ts packages/server/test/jobs/formula-recompute.test.ts packages/records/test/store/numbers.test.ts packages/server/test/procedures/formulas.test.ts packages/runtime/test/formulas.test.tsx packages/server/test/formulas-with-features.test.ts packages/permissions/test/matrix/part-07d.test.ts packages/records/test/store/computed-kpi.test.ts packages/server/test/jobs/formula-recalc-kpi.test.ts packages/db/test/formula-tables.test.ts packages/server/test/isolation/formulas.test.ts packages/server/test/isolation-jobs/formulas.ts packages/server/test/isolation-inputs/formulas.ts packages/server/test/isolation-inputs/records-part-07d.ts; do [ -f \"$f\" ] || continue; if grep -nE '\\b(it|test|describe)\\.(skip|todo|only|skipIf|runIf)\\b|\\b(xit|xtest|xdescribe)\\b' \"$f\"; then bad=1; fi; done; exit $bad",
+        "git diff --numstat HEAD -- docs ':!docs/acceptance' ':!docs/contracts' | awk '$2 != 0 { bad = 1 } END { exit bad }'"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "autobuild/UI_DEFERRED.md",
+        "e2e",
+        ".github",
+        "CLAUDE.md",
+        "tools/accept/suites.json",
+        "tools/kpi",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/records/test/formula/issues.test.ts",
+        "packages/records/test/formula/plans-of.test.ts",
+        "packages/config/test/formula-members.test.ts",
+        "packages/server/test/procedures/builder-formulas.test.ts",
+        "packages/records/test/formula/classify.test.ts",
+        "packages/records/test/store/not-ready.test.ts",
+        "packages/records/test/store/computed.test.ts",
+        "packages/records/test/store/defaults.test.ts",
+        "packages/records/test/store/rules.test.ts",
+        "packages/server/test/procedures/records-rules.test.ts",
+        "packages/server/test/isolation/jobs.test.ts",
+        "packages/jobs/src"
+      ]
+    },
+    {
+      "id": "T07DS09",
+      "title": "Computed on read",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Computing values under the reader's own permissions with a correct partial mark and a call count independent of the ids is permission-sensitive judgment, so opus at high; the store tests in both layouts, the attack case, billing-stage and K1 prove it, and the independent review the outline gave to Fable runs on opus at high (listed in autobuild/FABLE_OWED.md).",
+      "depends_on": [
+        "T07DS03",
+        "T07DS04"
+      ],
+      "covers": [
+        "Q7.63",
+        "Q7.75"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/records/test/store/computed-read.test.ts packages/server/test/isolation/formulas.test.ts packages/server/test/billing-stage packages/api-contract",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm test:legacy",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 1800
+        },
+        "node -e \"const d=require('./autobuild/kpi.json').K1.detail;const t=/tenant tables covered (\\d+) of (\\d+)/.exec(d),p=/tenant procedures covered (\\d+) of (\\d+)/.exec(d),j=/tenant jobs covered (\\d+) of (\\d+)/.exec(d);console.log(d);if(!t||!p||!j||t[1]!==t[2]||p[1]!==p[2]||j[1]!==j[2]||+t[2]<47||+p[2]<93||+j[2]<18)process.exit(1)\"",
+        "grep -qF 'T07D attack 1:' packages/server/test/isolation/formulas.test.ts && grep -q \"'records.computed'\" packages/server/test/isolation-inputs/records-part-07d.ts && grep -qE 'computed\\(' packages/records/src/contract.ts && grep -q 'computed' packages/api-contract/src/contract/records.ts && grep -qE '^\\| `records` \\| `computed`' docs/ARCHITECTURE.md",
+        "grep -F 'review: autobuild/reports/T07DS09.review.md' docs/DECISIONS.md | grep -qF 'file: `docs/contracts/records.md`' || { echo 'no record line for docs/contracts/records.md'; exit 1; }",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07D\" | head -1); git diff --quiet ${base:-HEAD} -- packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract ':(exclude)packages/permissions/test/contract/system-importers.allow.json' && test -z \"$(git status --porcelain -- packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract | grep -v 'packages/permissions/test/contract/system-importers.allow.json')\"",
+        "test -z \"$( (git diff --name-only HEAD -- docs/contracts packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract; git ls-files --others --exclude-standard -- docs/contracts packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract) | grep -vxE 'docs/contracts/records\\.md')\"",
+        "bad=0; for f in packages/records/test/formula/issues.test.ts packages/records/test/formula/plans-of.test.ts packages/config/test/formula-members.test.ts packages/server/test/procedures/builder-formulas.test.ts packages/records/test/formula/classify.test.ts packages/records/test/store/not-ready.test.ts packages/records/test/store/computed.test.ts packages/records/test/store/defaults.test.ts packages/records/test/store/rules.test.ts packages/server/test/procedures/records-rules.test.ts packages/server/test/jobs/formula-reconcile.test.ts packages/server/test/jobs/formula-recalc.test.ts packages/records/test/store/computed-read.test.ts packages/server/test/jobs/formula-recompute.test.ts packages/records/test/store/numbers.test.ts packages/server/test/procedures/formulas.test.ts packages/runtime/test/formulas.test.tsx packages/server/test/formulas-with-features.test.ts packages/permissions/test/matrix/part-07d.test.ts packages/records/test/store/computed-kpi.test.ts packages/server/test/jobs/formula-recalc-kpi.test.ts packages/db/test/formula-tables.test.ts packages/server/test/isolation/formulas.test.ts packages/server/test/isolation-jobs/formulas.ts packages/server/test/isolation-inputs/formulas.ts packages/server/test/isolation-inputs/records-part-07d.ts; do [ -f \"$f\" ] || continue; if grep -nE '\\b(it|test|describe)\\.(skip|todo|only|skipIf|runIf)\\b|\\b(xit|xtest|xdescribe)\\b' \"$f\"; then bad=1; fi; done; exit $bad",
+        "git diff --numstat HEAD -- docs ':!docs/acceptance' ':!docs/contracts' | awk '$2 != 0 { bad = 1 } END { exit bad }'"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "autobuild/UI_DEFERRED.md",
+        "e2e",
+        ".github",
+        "CLAUDE.md",
+        "tools/accept/suites.json",
+        "tools/kpi",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/records/test/formula/issues.test.ts",
+        "packages/records/test/formula/plans-of.test.ts",
+        "packages/config/test/formula-members.test.ts",
+        "packages/server/test/procedures/builder-formulas.test.ts",
+        "packages/records/test/formula/classify.test.ts",
+        "packages/records/test/store/not-ready.test.ts",
+        "packages/records/test/store/computed.test.ts",
+        "packages/records/test/store/defaults.test.ts",
+        "packages/records/test/store/rules.test.ts",
+        "packages/server/test/procedures/records-rules.test.ts",
+        "packages/server/test/jobs/formula-reconcile.test.ts",
+        "packages/server/test/jobs/formula-recalc.test.ts",
+        "packages/server/test/isolation/procedures.test.ts",
+        "packages/server/test/isolation/tables.test.ts",
+        "packages/server/test/isolation/jobs.test.ts"
+      ]
+    },
+    {
+      "id": "T07DS10",
+      "title": "Stored from other records",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Finding the old and new targets of a moved or deleted line, walking dot paths through the record index and computing job values as the system is the hardest data logic of the track, so opus at high; the recompute tests, the migration checks and K1 prove it, and the independent review the outline gave to Fable runs on opus at high (listed in autobuild/FABLE_OWED.md).",
+      "depends_on": [
+        "T07DS08",
+        "T07DS09"
+      ],
+      "covers": [
+        "Q7.64"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm db:migrate && pnpm db:migrate",
+          "timeout_s": 300
+        },
+        "pnpm check:migrations",
+        "f=packages/db/migrations/tenant/0741_formula_links.sql; test -f $f && grep -q \"select tenant_fn.protect('tenant.formula_links')\" $f && ! grep -niE 'foreign key|references +tenant|drop +(table|column|index)|rename +(to|column)|create +trigger' $f && grep -q '^  formula_links: (tenantId)' packages/db/test/tenant-rows.ts && grep -q \"'formula_links'\" packages/db/src/schema/tenant.ts && grep -q '\"SELECT, INSERT, UPDATE, DELETE on tenant.formula_links\"' packages/db/test/client-role.extras.json && grep -q 'export const formulaLinks' packages/db/src/schema/tenant.ts",
+        "test -z \"$(ls packages/db/migrations/tenant | grep -E '^07[4-9][0-9]_' | grep -vxE '0740_computed_fields.sql|0741_formula_links.sql|0742_record_counter_scopes.sql')\" && test -z \"$(ls packages/db/migrations/platform | grep -E '^07[0-9][0-9]_')\"",
+        {
+          "cmd": "pnpm test packages/server/test/jobs packages/server/test/isolation/jobs.test.ts packages/db/test/formula-tables.test.ts packages/records/test/store",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm test:legacy",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 1800
+        },
+        "node -e \"const d=require('./autobuild/kpi.json').K1.detail;const t=/tenant tables covered (\\d+) of (\\d+)/.exec(d),p=/tenant procedures covered (\\d+) of (\\d+)/.exec(d),j=/tenant jobs covered (\\d+) of (\\d+)/.exec(d);console.log(d);if(!t||!p||!j||t[1]!==t[2]||p[1]!==p[2]||j[1]!==j[2]||+t[2]<48||+p[2]<93||+j[2]<21)process.exit(1)\"",
+        "grep -q \"onEvent('record.\\*'\" packages/server/src/jobs/formula-recompute.ts && grep -q \"'formula.recompute'\" packages/server/src/jobs/formula-recompute.ts && grep -qE 'recompute\\(' packages/records/src/contract.ts && grep -q 'formula.recompute' packages/server/test/isolation-jobs/formulas.ts",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07D\" | head -1); git diff --quiet ${base:-HEAD} -- packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract ':(exclude)packages/permissions/test/contract/system-importers.allow.json' && test -z \"$(git status --porcelain -- packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract | grep -v 'packages/permissions/test/contract/system-importers.allow.json')\"",
+        "git diff --quiet HEAD -- docs/contracts tools/contract-frozen.json packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract && test -z \"$(git status --porcelain -- docs/contracts tools/contract-frozen.json packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract)\"",
+        "bad=0; for f in packages/records/test/formula/issues.test.ts packages/records/test/formula/plans-of.test.ts packages/config/test/formula-members.test.ts packages/server/test/procedures/builder-formulas.test.ts packages/records/test/formula/classify.test.ts packages/records/test/store/not-ready.test.ts packages/records/test/store/computed.test.ts packages/records/test/store/defaults.test.ts packages/records/test/store/rules.test.ts packages/server/test/procedures/records-rules.test.ts packages/server/test/jobs/formula-reconcile.test.ts packages/server/test/jobs/formula-recalc.test.ts packages/records/test/store/computed-read.test.ts packages/server/test/jobs/formula-recompute.test.ts packages/records/test/store/numbers.test.ts packages/server/test/procedures/formulas.test.ts packages/runtime/test/formulas.test.tsx packages/server/test/formulas-with-features.test.ts packages/permissions/test/matrix/part-07d.test.ts packages/records/test/store/computed-kpi.test.ts packages/server/test/jobs/formula-recalc-kpi.test.ts packages/db/test/formula-tables.test.ts packages/server/test/isolation/formulas.test.ts packages/server/test/isolation-jobs/formulas.ts packages/server/test/isolation-inputs/formulas.ts packages/server/test/isolation-inputs/records-part-07d.ts; do [ -f \"$f\" ] || continue; if grep -nE '\\b(it|test|describe)\\.(skip|todo|only|skipIf|runIf)\\b|\\b(xit|xtest|xdescribe)\\b' \"$f\"; then bad=1; fi; done; exit $bad",
+        "git diff --numstat HEAD -- docs ':!docs/acceptance' ':!docs/contracts' | awk '$2 != 0 { bad = 1 } END { exit bad }'"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "autobuild/UI_DEFERRED.md",
+        "e2e",
+        ".github",
+        "CLAUDE.md",
+        "tools/accept/suites.json",
+        "tools/kpi",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/records/test/formula/issues.test.ts",
+        "packages/records/test/formula/plans-of.test.ts",
+        "packages/config/test/formula-members.test.ts",
+        "packages/server/test/procedures/builder-formulas.test.ts",
+        "packages/records/test/formula/classify.test.ts",
+        "packages/records/test/store/not-ready.test.ts",
+        "packages/records/test/store/computed.test.ts",
+        "packages/records/test/store/defaults.test.ts",
+        "packages/records/test/store/rules.test.ts",
+        "packages/server/test/procedures/records-rules.test.ts",
+        "packages/server/test/jobs/formula-reconcile.test.ts",
+        "packages/server/test/jobs/formula-recalc.test.ts",
+        "packages/records/test/store/computed-read.test.ts",
+        "packages/server/test/isolation/jobs.test.ts",
+        "packages/jobs/src"
+      ]
+    },
+    {
+      "id": "T07DS11",
+      "title": "Number patterns",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "A pattern grammar and a scoped counter on T03's locked upsert, fully specified by design 2.27 and 4.7, so opus at medium as the outline says; the number tests (concurrency, refused save, month and entity scopes), T03's unchanged numbering tests, the migration checks and K1 prove it, and an opus review at medium is the independent review of the new table.",
+      "depends_on": [
+        "T07DS05"
+      ],
+      "covers": [
+        "Q7.65"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm db:migrate && pnpm db:migrate",
+          "timeout_s": 300
+        },
+        "pnpm check:migrations",
+        "f=packages/db/migrations/tenant/0742_record_counter_scopes.sql; test -f $f && grep -q \"select tenant_fn.protect('tenant.record_counter_scopes')\" $f && ! grep -niE 'foreign key|references +tenant|drop +(table|column|index)|rename +(to|column)|create +trigger' $f && grep -q '^  record_counter_scopes: (tenantId)' packages/db/test/tenant-rows.ts && grep -q \"'record_counter_scopes'\" packages/db/src/schema/tenant.ts && grep -q '\"SELECT, INSERT, UPDATE, DELETE on tenant.record_counter_scopes\"' packages/db/test/client-role.extras.json && grep -q 'export const recordCounterScopes' packages/db/src/schema/tenant.ts",
+        "test -z \"$(ls packages/db/migrations/tenant | grep -E '^07[4-9][0-9]_' | grep -vxE '0740_computed_fields.sql|0741_formula_links.sql|0742_record_counter_scopes.sql')\" && test -z \"$(ls packages/db/migrations/platform | grep -E '^07[0-9][0-9]_')\"",
+        {
+          "cmd": "pnpm test packages/records/test/store/numbers.test.ts packages/records/test/numbering packages/db/test/formula-tables.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test:legacy",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 1800
+        },
+        "node -e \"const d=require('./autobuild/kpi.json').K1.detail;const t=/tenant tables covered (\\d+) of (\\d+)/.exec(d),p=/tenant procedures covered (\\d+) of (\\d+)/.exec(d),j=/tenant jobs covered (\\d+) of (\\d+)/.exec(d);console.log(d);if(!t||!p||!j||t[1]!==t[2]||p[1]!==p[2]||j[1]!==j[2]||+t[2]<49||+p[2]<93||+j[2]<21)process.exit(1)\"",
+        "grep -rqE 'export (async )?function nextPatternNumber' packages/records/src && grep -rqE 'export function parsePattern' packages/records/src",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07D\" | head -1); git diff --quiet ${base:-HEAD} -- packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract ':(exclude)packages/permissions/test/contract/system-importers.allow.json' && test -z \"$(git status --porcelain -- packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract | grep -v 'packages/permissions/test/contract/system-importers.allow.json')\"",
+        "git diff --quiet HEAD -- docs/contracts tools/contract-frozen.json packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract && test -z \"$(git status --porcelain -- docs/contracts tools/contract-frozen.json packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract)\"",
+        "bad=0; for f in packages/records/test/formula/issues.test.ts packages/records/test/formula/plans-of.test.ts packages/config/test/formula-members.test.ts packages/server/test/procedures/builder-formulas.test.ts packages/records/test/formula/classify.test.ts packages/records/test/store/not-ready.test.ts packages/records/test/store/computed.test.ts packages/records/test/store/defaults.test.ts packages/records/test/store/rules.test.ts packages/server/test/procedures/records-rules.test.ts packages/server/test/jobs/formula-reconcile.test.ts packages/server/test/jobs/formula-recalc.test.ts packages/records/test/store/computed-read.test.ts packages/server/test/jobs/formula-recompute.test.ts packages/records/test/store/numbers.test.ts packages/server/test/procedures/formulas.test.ts packages/runtime/test/formulas.test.tsx packages/server/test/formulas-with-features.test.ts packages/permissions/test/matrix/part-07d.test.ts packages/records/test/store/computed-kpi.test.ts packages/server/test/jobs/formula-recalc-kpi.test.ts packages/db/test/formula-tables.test.ts packages/server/test/isolation/formulas.test.ts packages/server/test/isolation-jobs/formulas.ts packages/server/test/isolation-inputs/formulas.ts packages/server/test/isolation-inputs/records-part-07d.ts; do [ -f \"$f\" ] || continue; if grep -nE '\\b(it|test|describe)\\.(skip|todo|only|skipIf|runIf)\\b|\\b(xit|xtest|xdescribe)\\b' \"$f\"; then bad=1; fi; done; exit $bad",
+        "git diff --numstat HEAD -- docs ':!docs/acceptance' ':!docs/contracts' | awk '$2 != 0 { bad = 1 } END { exit bad }'"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "protect": [
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "autobuild/UI_DEFERRED.md",
+        "e2e",
+        ".github",
+        "CLAUDE.md",
+        "tools/accept/suites.json",
+        "tools/kpi",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/records/test/formula/issues.test.ts",
+        "packages/records/test/formula/plans-of.test.ts",
+        "packages/config/test/formula-members.test.ts",
+        "packages/server/test/procedures/builder-formulas.test.ts",
+        "packages/records/test/formula/classify.test.ts",
+        "packages/records/test/store/not-ready.test.ts",
+        "packages/records/test/store/computed.test.ts",
+        "packages/records/test/store/defaults.test.ts",
+        "packages/records/test/store/rules.test.ts",
+        "packages/server/test/procedures/records-rules.test.ts",
+        "packages/server/test/jobs/formula-reconcile.test.ts",
+        "packages/server/test/jobs/formula-recalc.test.ts",
+        "packages/records/test/store/computed-read.test.ts",
+        "packages/server/test/jobs/formula-recompute.test.ts",
+        "packages/records/test/numbering"
+      ]
+    },
+    {
+      "id": "T07DS12",
+      "title": "Procedures",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Five procedures where plans reach browsers only when every input is visible and checks run against the caller's draft need permission judgment, so opus at high; the procedure tests, attack cases 2 and 4, billing-stage, the contract table test and K1 prove it, and the independent review the outline gave to Fable runs on opus at high (listed in autobuild/FABLE_OWED.md).",
+      "depends_on": [
+        "T07DS02",
+        "T07DS03",
+        "T07DS08"
+      ],
+      "covers": [
+        "Q7.66"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/procedures/formulas.test.ts packages/server/test/isolation/formulas.test.ts packages/server/test/billing-stage packages/api-contract",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 1800
+        },
+        "node -e \"const d=require('./autobuild/kpi.json').K1.detail;const t=/tenant tables covered (\\d+) of (\\d+)/.exec(d),p=/tenant procedures covered (\\d+) of (\\d+)/.exec(d),j=/tenant jobs covered (\\d+) of (\\d+)/.exec(d);console.log(d);if(!t||!p||!j||t[1]!==t[2]||p[1]!==p[2]||j[1]!==j[2]||+t[2]<49||+p[2]<98||+j[2]<21)process.exit(1)\"",
+        "for n in 2 4; do grep -qF \"T07D attack $n:\" packages/server/test/isolation/formulas.test.ts || { echo \"no case $n\"; exit 1; }; done; for p in check functions plans status retry; do grep -q \"'formulas.$p'\" packages/server/test/isolation-inputs/formulas.ts || { echo \"no input $p\"; exit 1; }; done; test \"$(grep -c 'effect' packages/api-contract/src/contract/formulas.ts)\" -ge 5 && grep -q \"from './formulas.ts'\" packages/api-contract/src/contract/index.ts && grep -q \"from './formulas.ts'\" packages/server/src/procedures/index.ts && grep -qE '^\\| `formulas`' docs/ARCHITECTURE.md",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07D\" | head -1); git diff --quiet ${base:-HEAD} -- packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract ':(exclude)packages/permissions/test/contract/system-importers.allow.json' && test -z \"$(git status --porcelain -- packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract | grep -v 'packages/permissions/test/contract/system-importers.allow.json')\"",
+        "git diff --quiet HEAD -- docs/contracts tools/contract-frozen.json packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract && test -z \"$(git status --porcelain -- docs/contracts tools/contract-frozen.json packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract)\"",
+        "bad=0; for f in packages/records/test/formula/issues.test.ts packages/records/test/formula/plans-of.test.ts packages/config/test/formula-members.test.ts packages/server/test/procedures/builder-formulas.test.ts packages/records/test/formula/classify.test.ts packages/records/test/store/not-ready.test.ts packages/records/test/store/computed.test.ts packages/records/test/store/defaults.test.ts packages/records/test/store/rules.test.ts packages/server/test/procedures/records-rules.test.ts packages/server/test/jobs/formula-reconcile.test.ts packages/server/test/jobs/formula-recalc.test.ts packages/records/test/store/computed-read.test.ts packages/server/test/jobs/formula-recompute.test.ts packages/records/test/store/numbers.test.ts packages/server/test/procedures/formulas.test.ts packages/runtime/test/formulas.test.tsx packages/server/test/formulas-with-features.test.ts packages/permissions/test/matrix/part-07d.test.ts packages/records/test/store/computed-kpi.test.ts packages/server/test/jobs/formula-recalc-kpi.test.ts packages/db/test/formula-tables.test.ts packages/server/test/isolation/formulas.test.ts packages/server/test/isolation-jobs/formulas.ts packages/server/test/isolation-inputs/formulas.ts packages/server/test/isolation-inputs/records-part-07d.ts; do [ -f \"$f\" ] || continue; if grep -nE '\\b(it|test|describe)\\.(skip|todo|only|skipIf|runIf)\\b|\\b(xit|xtest|xdescribe)\\b' \"$f\"; then bad=1; fi; done; exit $bad",
+        "git diff --numstat HEAD -- docs ':!docs/acceptance' ':!docs/contracts' | awk '$2 != 0 { bad = 1 } END { exit bad }'"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "autobuild/UI_DEFERRED.md",
+        "e2e",
+        ".github",
+        "CLAUDE.md",
+        "tools/accept/suites.json",
+        "tools/kpi",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/records/test/formula/issues.test.ts",
+        "packages/records/test/formula/plans-of.test.ts",
+        "packages/config/test/formula-members.test.ts",
+        "packages/server/test/procedures/builder-formulas.test.ts",
+        "packages/records/test/formula/classify.test.ts",
+        "packages/records/test/store/not-ready.test.ts",
+        "packages/records/test/store/computed.test.ts",
+        "packages/records/test/store/defaults.test.ts",
+        "packages/records/test/store/rules.test.ts",
+        "packages/server/test/procedures/records-rules.test.ts",
+        "packages/server/test/jobs/formula-reconcile.test.ts",
+        "packages/server/test/jobs/formula-recalc.test.ts",
+        "packages/records/test/store/computed-read.test.ts",
+        "packages/server/test/jobs/formula-recompute.test.ts",
+        "packages/records/test/store/numbers.test.ts",
+        "packages/server/test/isolation/procedures.test.ts",
+        "packages/server/test/isolation/tables.test.ts",
+        "packages/server/test/isolation/jobs.test.ts",
+        "packages/records/src"
+      ]
+    },
+    {
+      "id": "T07DS13",
+      "title": "Runtime",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Two hooks in the established pattern of BlockRuntime.people and timeline, with keys, chunking and a stale refetch the brief fixes, so opus at medium as the outline says; the runtime tests, the frozen hooks test and the bundle check prove it, and an opus review at medium checks the types against the contracts.",
+      "depends_on": [
+        "T07DS09",
+        "T07DS12"
+      ],
+      "covers": [
+        "Q7.67",
+        "Q7.68",
+        "Q7.69"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/runtime/test/formulas.test.tsx packages/runtime/test/data packages/runtime/test/device packages/blocks/test",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test:contract packages/blocks/test/contract",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm bundle:report",
+          "timeout_s": 1200
+        },
+        "grep -q 'formulas?:' packages/blocks/src/hooks.ts && grep -qE 'export function useFormulaPlans' packages/blocks/src/hooks.ts && grep -qE 'export function useComputed' packages/blocks/src/hooks.ts && git diff --quiet HEAD -- packages/server packages/blocks/src/blocks apps e2e && test -z \"$(git status --porcelain -- packages/server packages/blocks/src/blocks apps e2e)\"",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07D\" | head -1); git diff --quiet ${base:-HEAD} -- packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract ':(exclude)packages/permissions/test/contract/system-importers.allow.json' && test -z \"$(git status --porcelain -- packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract | grep -v 'packages/permissions/test/contract/system-importers.allow.json')\"",
+        "git diff --quiet HEAD -- docs/contracts tools/contract-frozen.json packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract && test -z \"$(git status --porcelain -- docs/contracts tools/contract-frozen.json packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract)\"",
+        "bad=0; for f in packages/records/test/formula/issues.test.ts packages/records/test/formula/plans-of.test.ts packages/config/test/formula-members.test.ts packages/server/test/procedures/builder-formulas.test.ts packages/records/test/formula/classify.test.ts packages/records/test/store/not-ready.test.ts packages/records/test/store/computed.test.ts packages/records/test/store/defaults.test.ts packages/records/test/store/rules.test.ts packages/server/test/procedures/records-rules.test.ts packages/server/test/jobs/formula-reconcile.test.ts packages/server/test/jobs/formula-recalc.test.ts packages/records/test/store/computed-read.test.ts packages/server/test/jobs/formula-recompute.test.ts packages/records/test/store/numbers.test.ts packages/server/test/procedures/formulas.test.ts packages/runtime/test/formulas.test.tsx packages/server/test/formulas-with-features.test.ts packages/permissions/test/matrix/part-07d.test.ts packages/records/test/store/computed-kpi.test.ts packages/server/test/jobs/formula-recalc-kpi.test.ts packages/db/test/formula-tables.test.ts packages/server/test/isolation/formulas.test.ts packages/server/test/isolation-jobs/formulas.ts packages/server/test/isolation-inputs/formulas.ts packages/server/test/isolation-inputs/records-part-07d.ts; do [ -f \"$f\" ] || continue; if grep -nE '\\b(it|test|describe)\\.(skip|todo|only|skipIf|runIf)\\b|\\b(xit|xtest|xdescribe)\\b' \"$f\"; then bad=1; fi; done; exit $bad",
+        "git diff --numstat HEAD -- docs ':!docs/acceptance' ':!docs/contracts' | awk '$2 != 0 { bad = 1 } END { exit bad }'"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "protect": [
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "autobuild/UI_DEFERRED.md",
+        "e2e",
+        ".github",
+        "CLAUDE.md",
+        "tools/accept/suites.json",
+        "tools/kpi",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/records/test/formula/issues.test.ts",
+        "packages/records/test/formula/plans-of.test.ts",
+        "packages/config/test/formula-members.test.ts",
+        "packages/server/test/procedures/builder-formulas.test.ts",
+        "packages/records/test/formula/classify.test.ts",
+        "packages/records/test/store/not-ready.test.ts",
+        "packages/records/test/store/computed.test.ts",
+        "packages/records/test/store/defaults.test.ts",
+        "packages/records/test/store/rules.test.ts",
+        "packages/server/test/procedures/records-rules.test.ts",
+        "packages/server/test/jobs/formula-reconcile.test.ts",
+        "packages/server/test/jobs/formula-recalc.test.ts",
+        "packages/records/test/store/computed-read.test.ts",
+        "packages/server/test/jobs/formula-recompute.test.ts",
+        "packages/records/test/store/numbers.test.ts",
+        "packages/server/test/procedures/formulas.test.ts",
+        "packages/server",
+        "apps",
+        "packages/blocks/src/blocks"
+      ]
+    },
+    {
+      "id": "T07DS14",
+      "title": "Other features",
+      "milestone": "M5",
+      "kind": "test",
+      "model": "opus",
+      "effort": "medium",
+      "why": "A cross-feature test of CSV, search, history and page actions with small repairs (the import notice) needs judgment about what each feature should show, so opus at medium as the outline says; the test proves it and an opus review at medium checks that it asserts values and that no column can set a computed value.",
+      "depends_on": [
+        "T07DS10",
+        "T07DS11"
+      ],
+      "covers": [
+        "Q7.72"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/formulas-with-features.test.ts packages/server/test/csv packages/server/test/search packages/api-contract",
+          "timeout_s": 1800
+        },
+        "grep -q 'notices' packages/api-contract/src/contract/records.ts && grep -q 'notices' packages/server/src/procedures/csv.ts",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07D\" | head -1); git diff --quiet ${base:-HEAD} -- packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract ':(exclude)packages/permissions/test/contract/system-importers.allow.json' && test -z \"$(git status --porcelain -- packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract | grep -v 'packages/permissions/test/contract/system-importers.allow.json')\"",
+        "git diff --quiet HEAD -- docs/contracts tools/contract-frozen.json packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract && test -z \"$(git status --porcelain -- docs/contracts tools/contract-frozen.json packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract)\"",
+        "bad=0; for f in packages/records/test/formula/issues.test.ts packages/records/test/formula/plans-of.test.ts packages/config/test/formula-members.test.ts packages/server/test/procedures/builder-formulas.test.ts packages/records/test/formula/classify.test.ts packages/records/test/store/not-ready.test.ts packages/records/test/store/computed.test.ts packages/records/test/store/defaults.test.ts packages/records/test/store/rules.test.ts packages/server/test/procedures/records-rules.test.ts packages/server/test/jobs/formula-reconcile.test.ts packages/server/test/jobs/formula-recalc.test.ts packages/records/test/store/computed-read.test.ts packages/server/test/jobs/formula-recompute.test.ts packages/records/test/store/numbers.test.ts packages/server/test/procedures/formulas.test.ts packages/runtime/test/formulas.test.tsx packages/server/test/formulas-with-features.test.ts packages/permissions/test/matrix/part-07d.test.ts packages/records/test/store/computed-kpi.test.ts packages/server/test/jobs/formula-recalc-kpi.test.ts packages/db/test/formula-tables.test.ts packages/server/test/isolation/formulas.test.ts packages/server/test/isolation-jobs/formulas.ts packages/server/test/isolation-inputs/formulas.ts packages/server/test/isolation-inputs/records-part-07d.ts; do [ -f \"$f\" ] || continue; if grep -nE '\\b(it|test|describe)\\.(skip|todo|only|skipIf|runIf)\\b|\\b(xit|xtest|xdescribe)\\b' \"$f\"; then bad=1; fi; done; exit $bad",
+        "git diff --numstat HEAD -- docs ':!docs/acceptance' ':!docs/contracts' | awk '$2 != 0 { bad = 1 } END { exit bad }'"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "protect": [
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "autobuild/UI_DEFERRED.md",
+        "e2e",
+        ".github",
+        "CLAUDE.md",
+        "tools/accept/suites.json",
+        "tools/kpi",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/records/test/formula/issues.test.ts",
+        "packages/records/test/formula/plans-of.test.ts",
+        "packages/config/test/formula-members.test.ts",
+        "packages/server/test/procedures/builder-formulas.test.ts",
+        "packages/records/test/formula/classify.test.ts",
+        "packages/records/test/store/not-ready.test.ts",
+        "packages/records/test/store/computed.test.ts",
+        "packages/records/test/store/defaults.test.ts",
+        "packages/records/test/store/rules.test.ts",
+        "packages/server/test/procedures/records-rules.test.ts",
+        "packages/server/test/jobs/formula-reconcile.test.ts",
+        "packages/server/test/jobs/formula-recalc.test.ts",
+        "packages/records/test/store/computed-read.test.ts",
+        "packages/server/test/jobs/formula-recompute.test.ts",
+        "packages/records/test/store/numbers.test.ts",
+        "packages/server/test/procedures/formulas.test.ts",
+        "packages/runtime/test/formulas.test.tsx",
+        "packages/server/test/csv",
+        "apps",
+        "packages/blocks/src/blocks"
+      ]
+    },
+    {
+      "id": "T07DS15",
+      "title": "Hardening: matrix, attack cases, speed targets",
+      "milestone": "M6",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Writing a 120-case matrix through the real store and procedures, completing the eight attack cases, measuring KD1 to KD3 and running K4 where a failure can still be repaired is judgment work proven by K1, K2, K4 and the KPI tests, so opus at high; the final independent review the outline gave to Fable runs on opus at high (listed in autobuild/FABLE_OWED.md).",
+      "depends_on": [
+        "T07DS01",
+        "T07DS02",
+        "T07DS03",
+        "T07DS04",
+        "T07DS05",
+        "T07DS06",
+        "T07DS07",
+        "T07DS08",
+        "T07DS09",
+        "T07DS10",
+        "T07DS11",
+        "T07DS12",
+        "T07DS13",
+        "T07DS14"
+      ],
+      "covers": [
+        "Q7.74"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/permissions/test/matrix/part-07d.test.ts packages/server/test/isolation/formulas.test.ts packages/server/test/billing-stage",
+          "timeout_s": 1800
+        },
+        "for n in 1 2 3 4 5 6 7 8; do grep -qF \"T07D attack $n:\" packages/server/test/isolation/formulas.test.ts || { echo \"no case T07D attack $n\"; exit 1; }; done",
+        "f=packages/permissions/test/matrix/part-07d.test.ts; for w in buildAccessPolicy createRecordStore json table; do grep -q \"$w\" $f || { echo \"matrix lacks $w\"; exit 1; }; done; ! grep -nE 'vi\\.(fn|mock|spyOn)' $f",
+        {
+          "cmd": "pnpm test:legacy",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 1800
+        },
+        "node -e \"const d=require('./autobuild/kpi.json').K1.detail;const t=/tenant tables covered (\\d+) of (\\d+)/.exec(d),p=/tenant procedures covered (\\d+) of (\\d+)/.exec(d),j=/tenant jobs covered (\\d+) of (\\d+)/.exec(d);console.log(d);if(!t||!p||!j||t[1]!==t[2]||p[1]!==p[2]||j[1]!==j[2]||+t[2]<49||+p[2]<98||+j[2]<21)process.exit(1)\"",
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 1800
+        },
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07D\" | head -1); mkdir -p .tmp && git show ${base:-HEAD}:autobuild/kpi.json > .tmp/t07d-kpi-base.json && node -e \"const r=/matrix folder (\\d+)/;const b=r.exec(require('./.tmp/t07d-kpi-base.json').K2.detail||''),k=require('./autobuild/kpi.json').K2,n=r.exec(k.detail||'');console.log('K2 at the plan commit',b&&b[1],'now',n&&n[1]);if(!b||!n||+n[1]<+b[1]+120||k.pass!==true)process.exit(1)\"",
+        {
+          "cmd": "COMPUTED_KPI=1 pnpm test packages/records/test/store/computed-kpi.test.ts packages/server/test/jobs/formula-recalc-kpi.test.ts",
+          "timeout_s": 1800
+        },
+        "node tools/checks/kpi-log.mjs KD1 && node tools/checks/kpi-log.mjs KD2 && node tools/checks/kpi-log.mjs KD3 && grep -q '^COMPUTED_KPI=' .env.example",
+        {
+          "cmd": "K4_STEP=T07DS15 pnpm kpi:k4 --gate",
+          "timeout_s": 2400
+        },
+        "node tools/checks/findings.mjs --schema && grep -q 'T07D' docs/THREAT_MODEL.md && test \"$(grep -cE \"effect: '(read|change)'\" packages/api-contract/src/contract/formulas.ts)\" -ge 5",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07D\" | head -1); git diff --quiet ${base:-HEAD} -- packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract ':(exclude)packages/permissions/test/contract/system-importers.allow.json' && test -z \"$(git status --porcelain -- packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract | grep -v 'packages/permissions/test/contract/system-importers.allow.json')\"",
+        "git diff --quiet HEAD -- docs/contracts tools/contract-frozen.json packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract && test -z \"$(git status --porcelain -- docs/contracts tools/contract-frozen.json packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract)\"",
+        "bad=0; for f in packages/records/test/formula/issues.test.ts packages/records/test/formula/plans-of.test.ts packages/config/test/formula-members.test.ts packages/server/test/procedures/builder-formulas.test.ts packages/records/test/formula/classify.test.ts packages/records/test/store/not-ready.test.ts packages/records/test/store/computed.test.ts packages/records/test/store/defaults.test.ts packages/records/test/store/rules.test.ts packages/server/test/procedures/records-rules.test.ts packages/server/test/jobs/formula-reconcile.test.ts packages/server/test/jobs/formula-recalc.test.ts packages/records/test/store/computed-read.test.ts packages/server/test/jobs/formula-recompute.test.ts packages/records/test/store/numbers.test.ts packages/server/test/procedures/formulas.test.ts packages/runtime/test/formulas.test.tsx packages/server/test/formulas-with-features.test.ts packages/permissions/test/matrix/part-07d.test.ts packages/records/test/store/computed-kpi.test.ts packages/server/test/jobs/formula-recalc-kpi.test.ts packages/db/test/formula-tables.test.ts packages/server/test/isolation/formulas.test.ts packages/server/test/isolation-jobs/formulas.ts packages/server/test/isolation-inputs/formulas.ts packages/server/test/isolation-inputs/records-part-07d.ts; do [ -f \"$f\" ] || continue; if grep -nE '\\b(it|test|describe)\\.(skip|todo|only|skipIf|runIf)\\b|\\b(xit|xtest|xdescribe)\\b' \"$f\"; then bad=1; fi; done; exit $bad",
+        "git diff --numstat HEAD -- docs ':!docs/acceptance' ':!docs/contracts' | awk '$2 != 0 { bad = 1 } END { exit bad }'"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "autobuild/UI_DEFERRED.md",
+        "e2e",
+        ".github",
+        "CLAUDE.md",
+        "tools/accept/suites.json",
+        "tools/kpi",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/records/test/formula/issues.test.ts",
+        "packages/records/test/formula/plans-of.test.ts",
+        "packages/config/test/formula-members.test.ts",
+        "packages/server/test/procedures/builder-formulas.test.ts",
+        "packages/records/test/formula/classify.test.ts",
+        "packages/records/test/store/not-ready.test.ts",
+        "packages/records/test/store/computed.test.ts",
+        "packages/records/test/store/defaults.test.ts",
+        "packages/records/test/store/rules.test.ts",
+        "packages/server/test/procedures/records-rules.test.ts",
+        "packages/server/test/jobs/formula-reconcile.test.ts",
+        "packages/server/test/jobs/formula-recalc.test.ts",
+        "packages/records/test/store/computed-read.test.ts",
+        "packages/server/test/jobs/formula-recompute.test.ts",
+        "packages/records/test/store/numbers.test.ts",
+        "packages/server/test/procedures/formulas.test.ts",
+        "packages/runtime/test/formulas.test.tsx",
+        "packages/server/test/formulas-with-features.test.ts",
+        "packages/server/test/isolation/procedures.test.ts",
+        "packages/server/test/isolation/tables.test.ts",
+        "packages/server/test/isolation/jobs.test.ts"
+      ]
+    },
+    {
+      "id": "T07DS16",
+      "title": "Acceptance: run and record",
+      "milestone": "M6",
+      "kind": "accept",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Runs the acceptance commands of the spec and of CHAIN.md one at a time and records them, with code, tests and tools protected so it can repair or weaken nothing, so opus at medium as the outline says; the gate re-runs every command and reads every recorded result, and an opus review at medium checks the report against the recorded files. skip_verify because its first command runs verify itself.",
+      "depends_on": [
+        "T07DS15"
+      ],
+      "covers": [
+        "Q7.74",
+        "Q7.75"
+      ],
+      "skip_verify": true,
+      "checks": [
+        {
+          "cmd": "pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2 --strict",
+          "timeout_s": 7200
+        },
+        {
+          "cmd": "K4_STEP=T07DS16 pnpm accept:run --only kpi:k4 --strict",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7",
+          "timeout_s": 3600
+        },
+        {
+          "cmd": "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07D\" | head -1); node -e \"const k=require('./autobuild/kpi.json').K3;process.exit(k.pass||k.value===null?0:1)\" || node tools/kpi/k3-compare.mjs --base ${base:-HEAD}",
+          "timeout_s": 3600
+        },
+        "node tools/accept/run.mjs --floor",
+        {
+          "cmd": "KD_STEP=T07DS16 COMPUTED_KPI=1 pnpm test packages/records/test/store/computed-kpi.test.ts packages/server/test/jobs/formula-recalc-kpi.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm test:legacy",
+          "timeout_s": 1800
+        },
+        "node -e \"const r=require('./docs/acceptance/suites.json');for(const id of ['verify','test:e2e','test:a11y','check:selftest','frozen:reviewed','e2e-gate:reviewed','kpi:k1','kpi:k2','kpi:k4']){const e=r.find((x)=>x.id===id);if(!e||e.result!=='pass'){console.error('not pass: '+id+' '+JSON.stringify(e));process.exit(1)}}\"",
+        "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K4 --pass K5 --pass K6 --pass K7 --has K3",
+        "node -e \"const d=require('./autobuild/kpi.json').K1.detail;const t=/tenant tables covered (\\d+) of (\\d+)/.exec(d),p=/tenant procedures covered (\\d+) of (\\d+)/.exec(d),j=/tenant jobs covered (\\d+) of (\\d+)/.exec(d);console.log(d);if(!t||!p||!j||t[1]!==t[2]||p[1]!==p[2]||j[1]!==j[2]||+t[2]<49||+p[2]<98||+j[2]<21)process.exit(1)\"",
+        "node tools/checks/kpi-log.mjs KD1 && node tools/checks/kpi-log.mjs KD2 && node tools/checks/kpi-log.mjs KD3",
+        "for l in 'K1:' 'K2:' 'K4:' 'K3:' 'K5:' 'K6:' 'K7:' 'KD1:' 'KD2:' 'KD3:' 'Browser:' 'GitHub e2e:' 'Steps:' 'Frozen:'; do grep -q \"^$l\" autobuild/reports/T07DS16.md || { echo \"report lacks $l\"; exit 1; }; done",
+        "! pgrep -fa 'tools/dev/stack.mjs|apps/worker/src/main.ts|apps/admin/server/worker.ts|tools/rehearse|preview-client' | grep -v pgrep | grep -q .",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07D\" | head -1); git diff --quiet ${base:-HEAD} -- packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract ':(exclude)packages/permissions/test/contract/system-importers.allow.json' && test -z \"$(git status --porcelain -- packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract | grep -v 'packages/permissions/test/contract/system-importers.allow.json')\"",
+        "git diff --quiet HEAD -- docs/contracts tools/contract-frozen.json packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract && test -z \"$(git status --porcelain -- docs/contracts tools/contract-frozen.json packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract)\"",
+        "bad=0; for f in packages/records/test/formula/issues.test.ts packages/records/test/formula/plans-of.test.ts packages/config/test/formula-members.test.ts packages/server/test/procedures/builder-formulas.test.ts packages/records/test/formula/classify.test.ts packages/records/test/store/not-ready.test.ts packages/records/test/store/computed.test.ts packages/records/test/store/defaults.test.ts packages/records/test/store/rules.test.ts packages/server/test/procedures/records-rules.test.ts packages/server/test/jobs/formula-reconcile.test.ts packages/server/test/jobs/formula-recalc.test.ts packages/records/test/store/computed-read.test.ts packages/server/test/jobs/formula-recompute.test.ts packages/records/test/store/numbers.test.ts packages/server/test/procedures/formulas.test.ts packages/runtime/test/formulas.test.tsx packages/server/test/formulas-with-features.test.ts packages/permissions/test/matrix/part-07d.test.ts packages/records/test/store/computed-kpi.test.ts packages/server/test/jobs/formula-recalc-kpi.test.ts packages/db/test/formula-tables.test.ts packages/server/test/isolation/formulas.test.ts packages/server/test/isolation-jobs/formulas.ts packages/server/test/isolation-inputs/formulas.ts packages/server/test/isolation-inputs/records-part-07d.ts; do [ -f \"$f\" ] || continue; if grep -nE '\\b(it|test|describe)\\.(skip|todo|only|skipIf|runIf)\\b|\\b(xit|xtest|xdescribe)\\b' \"$f\"; then bad=1; fi; done; exit $bad",
+        "git diff --numstat HEAD -- docs ':!docs/acceptance' ':!docs/contracts' | awk '$2 != 0 { bad = 1 } END { exit bad }'"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "protect": [
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "autobuild/UI_DEFERRED.md",
+        "e2e",
+        ".github",
+        "CLAUDE.md",
+        "tools/accept/suites.json",
+        "tools/kpi",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/records/test/formula/issues.test.ts",
+        "packages/records/test/formula/plans-of.test.ts",
+        "packages/config/test/formula-members.test.ts",
+        "packages/server/test/procedures/builder-formulas.test.ts",
+        "packages/records/test/formula/classify.test.ts",
+        "packages/records/test/store/not-ready.test.ts",
+        "packages/records/test/store/computed.test.ts",
+        "packages/records/test/store/defaults.test.ts",
+        "packages/records/test/store/rules.test.ts",
+        "packages/server/test/procedures/records-rules.test.ts",
+        "packages/server/test/jobs/formula-reconcile.test.ts",
+        "packages/server/test/jobs/formula-recalc.test.ts",
+        "packages/records/test/store/computed-read.test.ts",
+        "packages/server/test/jobs/formula-recompute.test.ts",
+        "packages/records/test/store/numbers.test.ts",
+        "packages/server/test/procedures/formulas.test.ts",
+        "packages/runtime/test/formulas.test.tsx",
+        "packages/server/test/formulas-with-features.test.ts",
+        "packages/permissions/test/matrix/part-07d.test.ts",
+        "packages/records/test/store/computed-kpi.test.ts",
+        "packages/server/test/jobs/formula-recalc-kpi.test.ts",
+        "apps",
+        "packages",
+        "templates",
+        "tools",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HUMAN_TODO.md",
+        "docs/HOWTO.md",
+        "docs/RUNBOOK.md",
+        "docs/DECISIONS.md"
+      ]
+    },
+    {
+      "id": "T07DS17",
+      "title": "Documents",
+      "milestone": "M6",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Added lines in six shared documents, each heading, name and fact listed in the brief and the code protected, so sonnet at medium as the outline says; the checks prove nothing was deleted and every name and heading is there, and an opus review at medium reads the text against the code and the reports.",
+      "depends_on": [
+        "T07DS16"
+      ],
+      "covers": [
+        "Q7.68",
+        "Q7.69",
+        "Q7.70",
+        "Q7.71",
+        "Q7.73",
+        "Q7.75"
+      ],
+      "checks": [
+        "grep -q '^## Computed fields, validation rules and number patterns (track T07D)' docs/ARCHITECTURE.md && for w in computed_fields formula_links record_counter_scopes effectivePolicy dropComputed applyDefaults computeStored checkRules overlayFilling FieldNotReadyError writeComputed formula.reconcile formula.recalc formula.recompute nextPatternNumber records.computed formulas.plans useComputed; do sed -n '/^## Computed fields, validation rules and number patterns (track T07D)/,$p' docs/ARCHITECTURE.md | grep -qF \"$w\" || { echo \"ARCHITECTURE lacks $w\"; exit 1; }; done",
+        "grep -q '^## How to add a computed field to a template' docs/HOWTO.md && grep -q '^## How to read a computed value in a block' docs/HOWTO.md && grep -q '^## Formulas: a computed field is failed' docs/RUNBOOK.md && grep -q '^## Formulas: a recalculation is slow' docs/RUNBOOK.md && sed -n '/^## Formulas: a computed field is failed/,$p' docs/RUNBOOK.md | grep -q 'formulas.retry'",
+        "grep -q '^## Final build, track T07D' docs/BUILD_REPORT.md && for n in $(seq 53 75); do sed -n '/^## Final build, track T07D/,$p' docs/BUILD_REPORT.md | grep -q \"^| Q7\\.$n |\" || { echo \"no row Q7.$n\"; exit 1; }; done && for n in 68 69 70 71 73; do sed -n '/^## Final build, track T07D/,$p' docs/BUILD_REPORT.md | grep \"^| Q7\\.$n |\" | grep -qi 'deferred' || { echo \"row Q7.$n not deferred\"; exit 1; }; done",
+        "grep -q '^12.T07D-1 (from T07DS17' docs/HUMAN_TODO.md && sed -n '/^12.T07D-1 (from T07DS17/,/Confirm:/p' docs/HUMAN_TODO.md | grep -q 'records.formulas' && sed -n '/^12.T07D-1 (from T07DS17/,/Confirm:/p' docs/HUMAN_TODO.md | grep -q 'Confirm:'",
+        "grep '^- T07DS17:' docs/DECISIONS.md | grep -q 'BUILD_ORDER' && grep '^- T07DS17:' docs/DECISIONS.md | grep -q 'rule 16'",
+        "node tools/checks/findings.mjs --report",
+        "node -e \"const {execSync}=require('child_process');const s=require('./package.json').scripts;const d=execSync('git diff HEAD -U0 -- docs/RUNBOOK.md docs/HOWTO.md docs/ARCHITECTURE.md docs/BUILD_REPORT.md docs/HUMAN_TODO.md',{encoding:'utf8'});const bad=new Set();for(const l of d.split('\\n')){if(!l.startsWith('+')||l.startsWith('+++'))continue;for(const m of l.matchAll(/\\x60pnpm ([a-z][a-z0-9:-]*)/g)){if(!s[m[1]]&&!['test','install','exec'].includes(m[1]))bad.add(m[1])}}if(bad.size){console.error('unknown pnpm scripts: '+[...bad].join(', '));process.exit(1)}\"",
+        "git diff --quiet HEAD -- apps packages tools templates e2e docs/plan docs/design autobuild/UI_DEFERRED.md",
+        "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07D\" | head -1); git diff --quiet ${base:-HEAD} -- packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract ':(exclude)packages/permissions/test/contract/system-importers.allow.json' && test -z \"$(git status --porcelain -- packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract | grep -v 'packages/permissions/test/contract/system-importers.allow.json')\"",
+        "git diff --quiet HEAD -- docs/contracts tools/contract-frozen.json packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract && test -z \"$(git status --porcelain -- docs/contracts tools/contract-frozen.json packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract)\"",
+        "bad=0; for f in packages/records/test/formula/issues.test.ts packages/records/test/formula/plans-of.test.ts packages/config/test/formula-members.test.ts packages/server/test/procedures/builder-formulas.test.ts packages/records/test/formula/classify.test.ts packages/records/test/store/not-ready.test.ts packages/records/test/store/computed.test.ts packages/records/test/store/defaults.test.ts packages/records/test/store/rules.test.ts packages/server/test/procedures/records-rules.test.ts packages/server/test/jobs/formula-reconcile.test.ts packages/server/test/jobs/formula-recalc.test.ts packages/records/test/store/computed-read.test.ts packages/server/test/jobs/formula-recompute.test.ts packages/records/test/store/numbers.test.ts packages/server/test/procedures/formulas.test.ts packages/runtime/test/formulas.test.tsx packages/server/test/formulas-with-features.test.ts packages/permissions/test/matrix/part-07d.test.ts packages/records/test/store/computed-kpi.test.ts packages/server/test/jobs/formula-recalc-kpi.test.ts packages/db/test/formula-tables.test.ts packages/server/test/isolation/formulas.test.ts packages/server/test/isolation-jobs/formulas.ts packages/server/test/isolation-inputs/formulas.ts packages/server/test/isolation-inputs/records-part-07d.ts; do [ -f \"$f\" ] || continue; if grep -nE '\\b(it|test|describe)\\.(skip|todo|only|skipIf|runIf)\\b|\\b(xit|xtest|xdescribe)\\b' \"$f\"; then bad=1; fi; done; exit $bad",
+        "git diff --numstat HEAD -- docs ':!docs/acceptance' ':!docs/contracts' | awk '$2 != 0 { bad = 1 } END { exit bad }'"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "protect": [
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "autobuild/UI_DEFERRED.md",
+        "e2e",
+        ".github",
+        "CLAUDE.md",
+        "tools/accept/suites.json",
+        "tools/kpi",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/records/test/formula/issues.test.ts",
+        "packages/records/test/formula/plans-of.test.ts",
+        "packages/config/test/formula-members.test.ts",
+        "packages/server/test/procedures/builder-formulas.test.ts",
+        "packages/records/test/formula/classify.test.ts",
+        "packages/records/test/store/not-ready.test.ts",
+        "packages/records/test/store/computed.test.ts",
+        "packages/records/test/store/defaults.test.ts",
+        "packages/records/test/store/rules.test.ts",
+        "packages/server/test/procedures/records-rules.test.ts",
+        "packages/server/test/jobs/formula-reconcile.test.ts",
+        "packages/server/test/jobs/formula-recalc.test.ts",
+        "packages/records/test/store/computed-read.test.ts",
+        "packages/server/test/jobs/formula-recompute.test.ts",
+        "packages/records/test/store/numbers.test.ts",
+        "packages/server/test/procedures/formulas.test.ts",
+        "packages/runtime/test/formulas.test.tsx",
+        "packages/server/test/formulas-with-features.test.ts",
+        "packages/permissions/test/matrix/part-07d.test.ts",
+        "packages/records/test/store/computed-kpi.test.ts",
+        "packages/server/test/jobs/formula-recalc-kpi.test.ts",
+        "apps",
+        "packages",
+        "templates",
+        "tools"
+      ]
+    }
+  ]
+}
