@@ -9,6 +9,7 @@
 // `definition_stale`, `workflows.core` switched off fails `feature_off` (the job itself runs: its
 // feature is `core`), a member removed fails `principal_gone`; `cancelRun` and `retryRun`.
 import type { ConfigObject } from '@erp/config';
+import { commitVersion, getPublished } from '@erp/config/server';
 import {
   commitChange,
   type JsonObject,
@@ -85,6 +86,8 @@ const S = Object.fromEntries(
     'stale',
     'staleThen',
     'single',
+    'removed',
+    'removedThen',
   ].map((k) => [k, newId()]),
 ) as Record<string, string>;
 const W = {
@@ -94,7 +97,17 @@ const W = {
   hold: newId(),
   stale: newId(),
   single: newId(),
+  removed: newId(),
 };
+/** A field of the tenant's own on deals, removed by a later version in one test. */
+const FLAG = newId();
+const flagField = {
+  id: FLAG,
+  kind: 'field',
+  key: 'x_flag',
+  rev: 1,
+  body: { typeId: DEAL, type: 'text', name: { en: 'Flag' }, order: 900 },
+} as ConfigObject;
 const condition = (id: string, formula: string, then: string, otherwise?: string) => ({
   id,
   type: 'condition',
@@ -132,6 +145,10 @@ const BODIES: Record<keyof typeof W, Body> = {
     notify(S.staleThen as string),
   ]),
   single: bodyOf('One step', S.single as string, [notify(S.single as string)]),
+  removed: bodyOf('Uses a field', S.removed as string, [
+    condition(S.removed as string, 'x_flag = "y"', S.removedThen as string),
+    notify(S.removedThen as string),
+  ]),
 };
 const workflowObjects = (Object.keys(W) as (keyof typeof W)[]).map(
   (k) =>
@@ -157,7 +174,7 @@ const testRunner = async (ctx: StepContext): Promise<StepOutcome> => {
 const FEATURES_ON = { 'workflows.core': true, 'workflows.approvals': true };
 
 beforeAll(async () => {
-  ws = await crmWorkspace('standard', workflowObjects);
+  ws = await crmWorkspace('standard', [flagField, ...workflowObjects]);
   await overrideFeatures(ws.tenantId, FEATURES_ON);
   resetJobs();
   registerServerJobs();
@@ -659,6 +676,42 @@ describe('workflows.step', () => {
       status: 'failed',
       error_code: 'definition_stale',
       error_step_id: S.stale,
+    });
+    expect(steps.map((s) => s.status)).toEqual(['failed']);
+  }, 30_000);
+
+  it('a field removed from the schema by a published version since the run started fails definition_stale', async () => {
+    behaviours.set(S.removed as string, async (ctx) => {
+      const step = ctx.step as { when: { formula: string } };
+      const value = await ctx.evaluate(step.when.formula, 'condition');
+      return { kind: 'done', branch: value === true ? 'then' : 'else' };
+    });
+    // While the field exists the formula plans (and its plan is kept) and the run goes on.
+    const before = await start(W.removed);
+    await runJobs();
+    expect((await state(before)).run).toMatchObject({ status: 'done', error_code: null });
+    const runId = await start(W.removed);
+    // A new version without the field (and without the workflow naming it): the run started
+    // already, so it keeps its body, and its formula no longer plans against the schema now.
+    const published = await getPublished(ws.db);
+    if (!published) throw new Error('no published version');
+    const doc = published.doc as { schemaVersion: number; objects: { id: string }[] };
+    await commitVersion(
+      ws.db,
+      { userId: null, staffId: null, requestId: 'wf-steps-remove-field' },
+      {
+        source: 'upgrade',
+        expectedVersion: published.version,
+        pins: published.pins,
+        doc: { ...doc, objects: doc.objects.filter((o) => o.id !== FLAG && o.id !== W.removed) },
+      },
+    );
+    await runJobs();
+    const { run, steps } = await state(runId);
+    expect(run).toMatchObject({
+      status: 'failed',
+      error_code: 'definition_stale',
+      error_step_id: S.removed,
     });
     expect(steps.map((s) => s.status)).toEqual(['failed']);
   }, 30_000);
