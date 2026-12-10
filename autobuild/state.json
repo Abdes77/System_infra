@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-10T22:36:51Z",
+  "runner": "016VpDmp912vFecqKCjN7cVV",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "T07DS01",
+    "T07DS02",
+    "T07DS03",
+    "T07DS04",
+    "T07DS05",
+    "T07DS06",
+    "T07DS07",
+    "T07DS08",
+    "T07DS09",
+    "T07DS10a",
+    "T07DS10b",
+    "T07DS11",
+    "T07DS12",
+    "T07DS12a",
+    "T07DS13",
+    "T07DS14",
+    "T07DS14a",
+    "T07DS15",
+    "T07DS16",
+    "T07DS17"
+  ],
+  "watchdog": null
+}
