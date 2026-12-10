@@ -56,7 +56,13 @@
     },
     "TFX2S07": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2,
+      "rescued": true
+    },
+    "TFX2S07a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -66,8 +72,16 @@
     "TFX2S04",
     "TFX2S05",
     "TFX2S06",
-    "TFX2S07"
+    "TFX2S07a"
   ],
   "watchdog": "trig_01V7g2Rwkw6CpwXWm5R4adut",
-  "runner_started_at": "2026-12-09T23:51:28Z"
+  "runner_started_at": "2026-12-09T23:51:28Z",
+  "last_failure": {
+    "id": "TFX2S07",
+    "phase": "build",
+    "attempt": 2,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TFX2S07.md) says:\nOne \"Done when\" item cannot hold: `node tools/checks/report.mjs` (and `--extras`) exits 1 because the K3 reading misses its target and the K3 row of another track says \"pass\". The brief forbids editing that row, so it is reported here.\n\n## What was done (attempts 1 and 2; the work is in the working tree)\n\n- `pg_ctlcluster 16 main start`, then `node autobuild/steps/tfx2-proof.mjs k3-accept` exit 0, on a ready index (`node tools/kpi/k3-ready.mjs` exit 0 before and after, 3003 of 3003 index fields ready). Line of my run in `.tmp/tfx2-accept-k3.log`:\n  `13:56:40Z accept-k3: pnpm kpi:k3 exit 0, K3: list p95 44.8 ms, grouped total 1184.5 ms ...; target missed; start reading at the plan commit: list p95 30.9 ms, grouped total 813.2 ms`\n  The gate's second run (13:59:00Z) read list p95 45.2 ms, grouped total 1508.9 ms (also missed); it is now the last line of the log and in `autobuild/kpi.json` and `docs/KPI_LOG.md`.\n- `pnpm verify`: exit 0 (\"verify: ok\", 580 test files passed) in the gate's log `autobuild/logs/TFX2S07.build.1.log`.\n- `node autobuild/steps/tfx2-proof.mjs owned TFX2S07`: exit 0 (every changed file within its paths).\n- `node autobuild/steps/tfx2-proof.mjs k3-report`: exit 0 ",
+    "log": null,
+    "at": "2026-12-10T14:11:26Z"
+  }
 }

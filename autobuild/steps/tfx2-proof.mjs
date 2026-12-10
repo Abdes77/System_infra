@@ -52,6 +52,22 @@
 //   k3-report              Refuses when the TFX2 section of docs/BUILD_REPORT.md does not name
 //       QFX2.4, TFX2S06, tools/kpi/k3-ready.mjs and the K3 reading ("list p95 A ms, grouped total
 //       B ms") of one successful k3-accept summary line, or, with none in the log, "K3 not measured".
+//   Added for TFX2S07a (the rescue of TFX2S07, 10 December 2026):
+//   idle                   Refuses while another load runs on the machine: a vitest, playwright,
+//       pnpm verify/test/kpi/perf/dev:stack process, a tfx2-proof proof, e2e-accept or k3-accept,
+//       or .tmp/tfx2-load.lock present. Its own process and its ancestors are left out. Prints the
+//       load average. Summary in .tmp/tfx2-idle.log.
+//   k3-once                Refuses unless .tmp/tfx2-accept-k3.log has exactly one k3-accept line since
+//       the last `autobuild: replan` commit, that line is successful and the last line of the log,
+//       an `idle: ok` line since that commit comes before it, its reading ("list p95 A ms, grouped
+//       total B ms") starts the detail of autobuild/kpi.json K3 with the same met/missed, and the
+//       TFX2 section of docs/BUILD_REPORT.md names that reading.
+//   k3-cell                Refuses a removed line in docs/BUILD_REPORT.md, docs/ARCHITECTURE.md,
+//       docs/DECISIONS.md, docs/HOWTO.md or docs/KPI_LOG.md (against HEAD), except the first table
+//       row of docs/BUILD_REPORT.md whose first cell is K3 (the row tools/checks/report.mjs
+//       compares), and that row only in its Verdict cell, which must then say the verdict of
+//       autobuild/kpi.json K3 (verdictOf of tools/checks/report.mjs).
+//   report TFX2S07a        The report lines of TFX2S07a's brief.
 // <step> mode reads the step's own work: the working tree (untracked files included) against the
 // parent of the step's first commit (`<step>: ...`), or against HEAD before that commit exists.
 // --track reads the track's own non-merge commits since the plan commit plus the working tree.
@@ -170,6 +186,12 @@ const STEPS = {
     kept: ['tools/kpi/test/k3.test.ts'],
   },
   TFX2S07: {
+    allow: ['docs/BUILD_REPORT.md', 'docs/ARCHITECTURE.md', 'docs/HOWTO.md'],
+    deny: [],
+    kept: [],
+  },
+  // Added 10 December 2026: the rescue of TFX2S07 (same paths).
+  TFX2S07a: {
     allow: ['docs/BUILD_REPORT.md', 'docs/ARCHITECTURE.md', 'docs/HOWTO.md'],
     deny: [],
     kept: [],
@@ -670,6 +692,7 @@ function cmdReport(step) {
   if (text === null) die(`${file} is missing`);
   if (step === 'TFX2S04') return cmdReportAccept(file, text);
   if (step === 'TFX2S06') return cmdReportK3Ready(file, text);
+  if (step === 'TFX2S07a') return cmdReportK3Once(file, text);
   const tests = TESTS[step];
   if (!tests) die(`report: ${step} has no tests`);
   const lines = text.split('\n').map((l) => l.trim());
@@ -846,7 +869,8 @@ function cmdK3Accept() {
 }
 
 // The builder of TFX2S07 copies the reading of its own k3-accept run and the gate measures again,
-// so the section may name the reading of any successful k3-accept line in the log.
+// so the section may name the reading of any successful k3-accept line in the log. (TFX2S07a
+// measures once and its gate does not measure: k3-once ties the section to that one line.)
 function cmdK3Report() {
   const text = read('docs/BUILD_REPORT.md') || '';
   const i = text.indexOf('## Final build, track TFX2');
@@ -864,6 +888,168 @@ function cmdK3Report() {
   console.log(`k3-report: the TFX2 section names QFX2.4, TFX2S06${readings.length ? `, ${K3_READY} and a K3 reading of ${K3_LOG}` : ' and "K3 not measured"'}`);
 }
 
+// ---------- TFX2S07a: one K3 reading on a quiet machine, and the K3 verdict cell ----------
+
+// A process that loads the machine: a test or browser run, a KPI or perf command, a proof.
+const LOAD_RE =
+  /vitest|playwright|tfx2-proof\.mjs (proof|e2e-accept|k3-accept)\b|pnpm(\.c?js)? (verify|test|kpi|perf:|dev:stack|accept:|rehearse)|tools\/kpi\/k\d|tools\/perf\/|tools\/accept\/run/;
+
+function loadProcesses() {
+  const ppidOf = (pid) => {
+    try {
+      const s = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
+      return Number(s.slice(s.lastIndexOf(')') + 2).split(' ')[1]) || 0;
+    } catch {
+      return 0;
+    }
+  };
+  const mine = new Set();
+  for (let pid = process.pid; pid > 1 && !mine.has(pid); pid = ppidOf(pid)) mine.add(pid);
+  const found = [];
+  for (const d of fs.readdirSync('/proc')) {
+    if (!/^\d+$/.test(d) || mine.has(Number(d))) continue;
+    let args = '';
+    try {
+      args = fs.readFileSync(`/proc/${d}/cmdline`, 'utf8').split('\0').filter(Boolean).join(' ');
+    } catch {
+      continue;
+    }
+    if (args && LOAD_RE.test(args)) found.push(`${d} ${args.slice(0, 160)}`);
+  }
+  return found;
+}
+
+function cmdIdle() {
+  const load = (read('/proc/loadavg') || '').split(' ').slice(0, 3).join(' ');
+  const busy = loadProcesses();
+  if (exists(LOCK)) {
+    let held = null;
+    try {
+      held = JSON.parse(read(LOCK));
+    } catch {}
+    const live = held && held.proof && alive(held.proof);
+    busy.push(`${LOCK} present (${live ? `proof pid ${held.proof} alive` : 'stale: its proof is not running'}${held && held.pgid ? `, load group ${held.pgid}` : ''})`);
+  }
+  if (busy.length) {
+    console.error(busy.join('\n'));
+    summary('idle', `idle: busy: ${busy.length} (${busy.map((b) => b.slice(0, 60)).join('; ')}); load average ${load}`);
+    process.exit(1);
+  }
+  summary('idle', `idle: ok (no test, browser, KPI or proof process, no ${LOCK}); load average ${load}`);
+}
+
+const replanTime = () => {
+  const t = git('log', '-1', '--format=%cI', '--grep=^autobuild: replan').trim();
+  return t ? Date.parse(t) : 0;
+};
+const stampOf = (l) => Date.parse(l.split(' ')[0]) || 0;
+const k3Section = () => {
+  const text = read('docs/BUILD_REPORT.md') || '';
+  const i = text.indexOf('## Final build, track TFX2');
+  return (i < 0 ? '' : text.slice(i)).replace(/\s+/g, ' ');
+};
+
+// The one k3-accept line of TFX2S07a, or a refusal.
+function k3OnceLine() {
+  const since = replanTime();
+  const log = (read(K3_LOG) || '').split('\n').filter(Boolean);
+  const runs = log.filter((l) => / accept-k3: /.test(l) && stampOf(l) >= since);
+  if (runs.length !== 1) {
+    die(`${K3_LOG} has ${runs.length} k3-accept lines since the last "autobuild: replan" commit; TFX2S07a measures exactly once (never again for a better number)`);
+  }
+  const line = runs[0];
+  if (!/ accept-k3: pnpm kpi:k3 exit 0\b/.test(line)) die(`the k3-accept line since the replan is not a reading: ${line.slice(0, 300)}`);
+  if (log.at(-1) !== line) die(`the k3-accept line of TFX2S07a is not the last line of ${K3_LOG}`);
+  const idle = (read(`${TMP}/tfx2-idle.log`) || '').split('\n')
+    .filter((l) => / idle: ok\b/.test(l) && stampOf(l) >= since && stampOf(l) <= stampOf(line));
+  if (!idle.length) die(`no "idle: ok" line in ${TMP}/tfx2-idle.log between the replan commit and the k3-accept run (run "tfx2-proof.mjs idle" first)`);
+  return line;
+}
+
+function cmdK3Once() {
+  const line = k3OnceLine();
+  const reading = line.match(K3_SUMMARY)?.[0];
+  if (!reading) die(`no reading in the k3-accept line: ${line.slice(0, 300)}`);
+  let k3 = null;
+  try {
+    k3 = JSON.parse(read('autobuild/kpi.json')).K3;
+  } catch {}
+  const bad = [];
+  if (!k3 || !String(k3.detail || '').startsWith(reading)) bad.push(`autobuild/kpi.json K3 is not the reading "${reading}" (${k3 ? k3.detail : 'no K3'})`);
+  const met = /\btarget met\b/.test(line);
+  if (k3 && Boolean(k3.pass) !== met) bad.push(`autobuild/kpi.json K3 pass is ${k3.pass}, the k3-accept line says target ${met ? 'met' : 'missed'}`);
+  if (!k3Section().includes(reading)) bad.push(`the TFX2 section of docs/BUILD_REPORT.md does not name "${reading}"`);
+  if (bad.length) die(bad.join('; '));
+  console.log(`k3-once: one k3-accept run since the replan, after "idle: ok"; "${reading}" (target ${met ? 'met' : 'missed'}) is in autobuild/kpi.json and the TFX2 section`);
+}
+
+const rawCells = (l) => l.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+const normCell = (c) => c.replace(/^`|`$/g, '').replace(/\*\*/g, '');
+const isRow = (l) => l.trim().startsWith('|');
+
+async function cmdK3Cell() {
+  const { verdictOf } = await import(new URL('../../tools/checks/report.mjs', import.meta.url));
+  const bad = [];
+  for (const f of ['docs/ARCHITECTURE.md', 'docs/DECISIONS.md', 'docs/HOWTO.md', 'docs/KPI_LOG.md']) {
+    const removed = git('diff', '--numstat', 'HEAD', '--', f).trim().split(/\s+/)[1];
+    if (removed && removed !== '0') bad.push(`${f}: ${removed} removed lines`);
+  }
+  const was = git('show', 'HEAD:docs/BUILD_REPORT.md').split('\n');
+  const now = (read('docs/BUILD_REPORT.md') || '').split('\n');
+  const isK3 = (l) => isRow(l) && normCell(rawCells(l)[0]) === 'K3';
+  const wi = was.findIndex(isK3);
+  const ni = now.findIndex(isK3);
+  if (wi < 0 || ni < 0) die('docs/BUILD_REPORT.md: no table row whose first cell is K3');
+  let top = wi;
+  while (top > 0 && isRow(was[top - 1])) top -= 1;
+  const col = rawCells(was[top]).map(normCell).indexOf('Verdict');
+  if (col < 0) die(`docs/BUILD_REPORT.md: the table of the K3 row (line ${wi + 1}) has no Verdict column`);
+  const a = rawCells(was[wi]);
+  const b = rawCells(now[ni]);
+  let k3 = null;
+  try {
+    k3 = JSON.parse(read('autobuild/kpi.json')).K3;
+  } catch {}
+  const verdict = verdictOf(k3);
+  if (a.length !== b.length || a.some((c, i) => i !== col && c !== b[i])) {
+    bad.push(`docs/BUILD_REPORT.md: the K3 row changed outside its Verdict cell (only the Verdict cell may change)`);
+  }
+  if (normCell(b[col] ?? '') !== verdict) bad.push(`docs/BUILD_REPORT.md: the Verdict cell of the K3 row says "${b[col]}", autobuild/kpi.json says "${verdict}"`);
+  // Every other line of HEAD's build report is still there, in order (only lines added).
+  const want = was.map((l, i) => (i === wi ? now[ni] : l));
+  let j = 0;
+  for (const l of now) if (j < want.length && l === want[j]) j += 1;
+  if (j < want.length) bad.push(`docs/BUILD_REPORT.md: line ${j + 1} of HEAD is gone or changed (${JSON.stringify(want[j].slice(0, 80))}); only the K3 Verdict cell may change`);
+  if (bad.length) {
+    console.error(bad.join('\n'));
+    die('the shared documents changed beyond the K3 Verdict cell, or that cell does not say the verdict of autobuild/kpi.json');
+  }
+  console.log(`k3-cell: no removed line except the K3 row of docs/BUILD_REPORT.md (line ${ni + 1}), whose Verdict cell ${a[col] === b[col] ? 'is unchanged' : `changed from "${a[col]}" to "${b[col]}"`}; it says "${verdict}" as autobuild/kpi.json`);
+}
+
+function cmdReportK3Once(file, text) {
+  const lines = text.split('\n').map((l) => l.trim());
+  const has = (re) => lines.some((l) => re.test(l));
+  const line = k3OnceLine();
+  const reading = line.match(K3_SUMMARY)?.[0] || '';
+  const missed = !/\btarget met\b/.test(line);
+  const want = [
+    [/^#+\s*For the chain session\s*$/, 'the heading "## For the chain session"'],
+    [new RegExp(`${B}Idle: .*idle: ok\\b`), '"Idle: <the idle: ok line of .tmp/tfx2-idle.log>"'],
+    [new RegExp(`${B}K3 run: .*accept-k3: pnpm kpi:k3 exit 0.*${reading.replace(/[.]/g, '\\.')}`), `"K3 run: <the k3-accept line of .tmp/tfx2-accept-k3.log, as it is>" (with "${reading}")`],
+    [new RegExp(`${B}K3 verdict cell: .{10,}`), '"K3 verdict cell: <docs/BUILD_REPORT.md line N, from <old> to <new>, or unchanged and why>"'],
+    [new RegExp(`${B}TFX2 product files: .{20,}`), '"TFX2 product files: <every file under packages/, apps/, tools/, templates/, e2e/ that TFX2S01 to TFX2S06 changed>"'],
+    [new RegExp(`${B}K3 path changed by TFX2: (no|yes)\\b.{10,}`), '"K3 path changed by TFX2: no|yes, <which of those files touch the record list or grouping path, or none>"'],
+  ];
+  if (missed) want.push([new RegExp(`${B}Repair track: .*autobuild/FINDINGS\\.md`), '"Repair track: <K3 missed on a ready index; autobuild/FINDINGS.md asks for a repair track>"']);
+  const bad = want.filter(([re]) => !has(re)).map(([, what]) => `the line ${what} is missing`);
+  if (bad.length) {
+    console.error(bad.map((x) => `${file}: ${x}`).join('\n'));
+    die('the step report lacks the lines of its brief ("Done when")');
+  }
+  console.log(`report: ${file} has the idle, K3 run, verdict cell, product files and K3 path lines${missed ? ' and the repair-track line' : ''}`);
+}
+
 const [cmd, ...rest] = process.argv.slice(2);
 if (cmd === 'proof') await cmdProof(rest);
 else if (cmd === 'loosen') cmdLoosen(rest[0] || die('loosen <step>|--track'));
@@ -876,4 +1062,7 @@ else if (cmd === 'accept-markers') cmdAcceptMarkers();
 else if (cmd === 'sensitive') cmdSensitive(rest.includes('--owed'));
 else if (cmd === 'k3-accept') cmdK3Accept();
 else if (cmd === 'k3-report') cmdK3Report();
-else die('commands: proof, e2e-accept, accept-markers, loosen, kept, owned, report, flaky, sensitive');
+else if (cmd === 'idle') cmdIdle();
+else if (cmd === 'k3-once') cmdK3Once();
+else if (cmd === 'k3-cell') await cmdK3Cell();
+else die('commands: proof, e2e-accept, accept-markers, loosen, kept, owned, report, flaky, sensitive, k3-accept, k3-report, idle, k3-once, k3-cell');

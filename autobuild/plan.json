@@ -51,8 +51,8 @@
    "id": "K3",
    "name": "Speed at volume on a ready record index (list page p95, grouped total)",
    "target": "a real reading on a ready index (not 'not measured'); list p95 at most 300 ms and grouped total at most 1,000 ms, not worse than the reading at the plan commit (30.9 ms / 813.2 ms); a missed target is reported, not hidden",
-   "how": "node autobuild/steps/tfx2-proof.mjs k3-accept in TFX2S07, run by its builder and again by its gate: pnpm perf:seed, db:migrate and db:online on the perf target, node tools/kpi/k3-ready.mjs exit 0 before and after pnpm kpi:k3, the reading of that run in autobuild/kpi.json and a K3 row in docs/KPI_LOG.md; summary lines in .tmp/tfx2-accept-k3.log, a reading of which the TFX2 section of docs/BUILD_REPORT.md names (k3-report)",
-   "step": "TFX2S07"
+   "how": "node autobuild/steps/tfx2-proof.mjs k3-accept, run exactly once by the builder of TFX2S07a after tfx2-proof.mjs idle found no other load on the machine: pnpm perf:seed, db:migrate and db:online on the perf target, node tools/kpi/k3-ready.mjs exit 0 before and after pnpm kpi:k3, the reading of that run in autobuild/kpi.json and a K3 row in docs/KPI_LOG.md; its summary line in .tmp/tfx2-accept-k3.log. The gate does not measure again: k3-once requires exactly one k3-accept line since the replan, the last of the log, matching autobuild/kpi.json and named in the TFX2 section of docs/BUILD_REPORT.md; k3-cell and tools/checks/report.mjs require the K3 verdict row of the build report to say the verdict of autobuild/kpi.json",
+   "step": "TFX2S07a"
   }
  ],
  "milestones": [
@@ -796,13 +796,13 @@
    ]
   },
   {
-   "id": "TFX2S07",
-   "title": "K3 acceptance on a ready record index, and its lines in the documents",
+   "id": "TFX2S07a",
+   "title": "K3 acceptance on a ready record index, measured once on a quiet machine, the K3 verdict cell as measured, and its lines in the documents",
    "milestone": "M3",
    "kind": "accept",
    "model": "sonnet",
-   "effort": "medium",
-   "why": "The builder runs one prepared command (tfx2-proof.mjs k3-accept, about 1 to 2 minutes on the erp_perf TFX2S06 left) and adds a few document lines copied from its log; the gate measures K3 again, where 'not measured' fails and a missed target is reported, then runs pnpm verify on the tree as it will be committed (skip_verify, so verify comes after the K3 run that writes autobuild/kpi.json and docs/KPI_LOG.md); k3-report ties the section to a logged reading, line searches prove each addition and that no line was removed, and the report checks run, so sonnet at medium without a review; kind accept because it takes the track's last KPI reading.",
+   "effort": "high",
+   "why": "Rescue of TFX2S07, whose brief forbade the K3 verdict cell that tools/checks/report.mjs compares: the builder checks the machine is quiet (tfx2-proof.mjs idle), runs one prepared command once (k3-accept), re-applies TFX2S07's document lines from autobuild/failed/TFX2S07.patch with the new reading, changes one table cell to the verdict of autobuild/kpi.json and writes a report with a short git survey; every item is proven by a command (k3-once: one run, after idle, its reading in kpi.json and the section; k3-cell: only that cell changed and it says the kpi.json verdict; owned, k3-report, the report lines, line searches, report.mjs and findings.mjs), and the gate no longer measures, so sonnet without a review; high rather than medium because the builder must hold back from a second run, a hand-picked number or a wider edit of another track's row; kind accept because it takes the track's last KPI reading.",
    "depends_on": [
     "TFX2S06"
    ],
@@ -812,20 +812,16 @@
    ],
    "skip_verify": true,
    "checks": [
-    "node autobuild/steps/tfx2-proof.mjs owned TFX2S07 && node autobuild/steps/tfx2-proof.mjs k3-report",
-    "git diff --numstat HEAD -- docs/BUILD_REPORT.md docs/ARCHITECTURE.md docs/DECISIONS.md docs/HOWTO.md docs/KPI_LOG.md | awk '$2 != 0 { bad = 1 } END { exit bad }' || { echo 'TFX2S07 removed lines from a shared document'; exit 1; }",
-    "test \"$(grep '^## ' docs/BUILD_REPORT.md | tail -n 1)\" = '## Final build, track TFX2' && for w in 'TFX2S06' 'TFX2S07' 'QFX2.4' 'tools/kpi/k3-ready.mjs'; do awk '/^## Final build, track TFX2$/{s=1} s' docs/BUILD_REPORT.md | tr '\\n' ' ' | tr -s ' ' | grep -qF -e \"$w\" || { echo \"docs/BUILD_REPORT.md: the TFX2 section does not name $w\"; exit 1; }; done",
+    "node autobuild/steps/tfx2-proof.mjs owned TFX2S07a && node autobuild/steps/tfx2-proof.mjs k3-report && node autobuild/steps/tfx2-proof.mjs k3-once && node autobuild/steps/tfx2-proof.mjs report TFX2S07a",
+    "node autobuild/steps/tfx2-proof.mjs k3-cell",
+    "test \"$(grep '^## ' docs/BUILD_REPORT.md | tail -n 1)\" = '## Final build, track TFX2' && for w in 'TFX2S06' 'TFX2S07a' 'QFX2.4' 'tools/kpi/k3-ready.mjs'; do awk '/^## Final build, track TFX2$/{s=1} s' docs/BUILD_REPORT.md | tr '\\n' ' ' | tr -s ' ' | grep -qF -e \"$w\" || { echo \"docs/BUILD_REPORT.md: the TFX2 section does not name $w\"; exit 1; }; done",
     "for f in docs/HOWTO.md docs/ARCHITECTURE.md; do git diff -U0 HEAD -- $f | grep -E '^\\+[^+]' | grep -F 'k3-ready.mjs' | grep -q 'TFX2' || { echo \"$f needs an added line naming tools/kpi/k3-ready.mjs, ending (track TFX2)\"; exit 1; }; done",
-    "t=$(git diff -U0 HEAD -- docs/DECISIONS.md | grep -E '^\\+- TFX2S07:'); test \"$(printf '%s\\n' \"$t\" | grep -c .)\" -eq 1 || { echo \"docs/DECISIONS.md: add exactly one line '- TFX2S07: ...'\"; exit 1; }; for w in 'QFX2.4' 'TFX2S06' 'TFX2S07'; do printf '%s' \"$t\" | grep -qF -e \"$w\" || { echo \"docs/DECISIONS.md: the added line '- TFX2S07: ...' does not name $w\"; exit 1; }; done",
-    {
-     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp; node autobuild/steps/tfx2-proof.mjs k3-accept",
-     "timeout_s": 1800
-    },
+    "n=$(grep -c '^- TFX2S07:' docs/DECISIONS.md); test \"$n\" -eq 1 || { echo \"docs/DECISIONS.md: needs exactly one line '- TFX2S07: ...' (found $n)\"; exit 1; }; t=$(grep '^- TFX2S07:' docs/DECISIONS.md); for w in 'QFX2.4' 'TFX2S06' 'TFX2S07'; do printf '%s' \"$t\" | grep -qF -e \"$w\" || { echo \"docs/DECISIONS.md: the line '- TFX2S07: ...' does not name $w\"; exit 1; }; done; a=$(git diff -U0 HEAD -- docs/DECISIONS.md | grep -E '^\\+- TFX2S07a:'); test \"$(printf '%s\\n' \"$a\" | grep -c .)\" -eq 1 || { echo \"docs/DECISIONS.md: add exactly one line '- TFX2S07a: ...'\"; exit 1; }; for w in 'K3' 'docs/BUILD_REPORT.md' 'autobuild/kpi.json'; do printf '%s' \"$a\" | grep -qF -e \"$w\" || { echo \"docs/DECISIONS.md: the added line '- TFX2S07a: ...' does not name $w\"; exit 1; }; done",
     {
      "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm verify",
      "timeout_s": 900
     },
-    "node autobuild/steps/tfx2-proof.mjs owned TFX2S07 && node autobuild/steps/tfx2-proof.mjs k3-report && node tools/checks/report.mjs && node tools/checks/report.mjs --extras && node tools/checks/findings.mjs --report"
+    "node autobuild/steps/tfx2-proof.mjs owned TFX2S07a && node autobuild/steps/tfx2-proof.mjs k3-report && node autobuild/steps/tfx2-proof.mjs k3-once && node autobuild/steps/tfx2-proof.mjs k3-cell && node tools/checks/report.mjs && node tools/checks/report.mjs --extras && node tools/checks/findings.mjs --report"
    ],
    "review": null,
    "protect": [
