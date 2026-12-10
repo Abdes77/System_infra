@@ -296,14 +296,25 @@ export async function create(
       const row = toRow(type, raw, allowed);
       // The search index, the record index, the link rows of the reference values (design D7)
       // and the history row follow the stored row in the same transaction.
-      await afterSave(tx, type, id, raw, changes, {
-        ...callerVersion(ctx, type, id, row.version, 'create', changes),
-        commandId: input.commandId ?? null,
-      });
-      // The condition holds on the row as it is stored, or everything above is rolled back. It is
-      // tested after the link rows are written, so a link-rule branch through a `multiReference`
-      // field sees the new value (design part 12, 2.9).
-      if (!(await holdsOn(tx, type, id, allowed.condition))) throw new ForbiddenError();
+      // The condition holds on the row as it is stored, or everything is rolled back. It is
+      // tested once the link rows are written, so a link-rule branch through a `multiReference`
+      // field sees the new value (design part 12, 2.9), and before the unique keys and the files
+      // are claimed: `not_unique` and `unknown_file` come after the permission checks
+      // (records.md §6.8).
+      await afterSave(
+        tx,
+        type,
+        id,
+        raw,
+        changes,
+        {
+          ...callerVersion(ctx, type, id, row.version, 'create', changes),
+          commandId: input.commandId ?? null,
+        },
+        async () => {
+          if (!(await holdsOn(tx, type, id, allowed.condition))) throw new ForbiddenError();
+        },
+      );
       // The changes are listed in stored form; the row is what the caller may see.
       return { row, changes };
     },
@@ -442,16 +453,23 @@ export async function update(
         ...callerVersion(ctx, type, id, row.version, 'update', changes),
         commandId: input.commandId ?? null,
       };
-      // A merged save records the version it was based on.
-      await afterSave(tx, type, id, raw, changes, {
-        ...version,
-        ...(plan.merged ? { baseVersion: exp } : {}),
-      });
       // A user cannot move a record out of what they may update: the new row (the merged row
-      // after a merge) decides too. It is tested after the link rows follow the new values, so a
-      // link-rule branch through a `multiReference` field sees them; a refusal rolls back all.
+      // after a merge) decides too. It is tested once the link rows follow the new values, so a
+      // link-rule branch through a `multiReference` field sees them, and before the unique keys
+      // and the files are claimed (records.md §6.8); a refusal rolls back all.
       const condition = (step.state.access as WriteAccess).condition;
-      if (!(await holdsOn(tx, type, id, condition))) throw new ForbiddenError();
+      // A merged save records the version it was based on.
+      await afterSave(
+        tx,
+        type,
+        id,
+        raw,
+        changes,
+        { ...version, ...(plan.merged ? { baseVersion: exp } : {}) },
+        async () => {
+          if (!(await holdsOn(tx, type, id, condition))) throw new ForbiddenError();
+        },
+      );
       return { row, changes };
     },
     audit: (w) => ({ typeId: type.id, version: w.row.version, changes: asJson(w.changes) }),
