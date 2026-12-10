@@ -31,8 +31,12 @@
       "review": "applied"
     },
     "TFX2S04": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-10T12:31:59Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "TFX2S05": {
       "status": "todo",
