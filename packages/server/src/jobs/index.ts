@@ -10,6 +10,8 @@ import { registerInvitationEmailJob } from './invitation-email.ts';
 import { registerNotificationsCleanupJob } from './notifications-cleanup.ts';
 import { registerNotificationsDeliverJob } from './notifications-deliver.ts';
 import { registerNotificationsDigestJob } from './notifications-digest.ts';
+import { registerPrintOutputsCleanupJob } from './print-outputs-cleanup.ts';
+import { registerPrintRenderJob } from './print-render.ts';
 import { registerRecordJobs } from './record-jobs.ts';
 
 /** The message every job failure and every drain error keeps in place of the error's text. */
@@ -40,5 +42,7 @@ export function registerServerJobs(): void {
   registerNotificationsDeliverJob();
   registerNotificationsDigestJob();
   registerNotificationsCleanupJob();
+  registerPrintRenderJob();
+  registerPrintOutputsCleanupJob();
   registerOutboxHandlers(outboxHandlers);
 }

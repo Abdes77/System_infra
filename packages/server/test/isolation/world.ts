@@ -3,9 +3,9 @@
 // ids, as two tenants on one template have) and each has a record type, a field, a page, a role,
 // records, an invitation, a subscription, a signup, a logo, an uploaded attachment, a staff access
 // row, an `http` connection with a secret, an org unit, a group, a sending domain, a noted email
-// send, a notification and a push subscription of its own. Push is configured for the suite: a
-// VAPID pair of `pnpm push:keys`, the fake push service in a temp folder, and every push host
-// resolving to a public address. Every name, value and address of B carries B's subdomain, so any
+// send, a notification, a push subscription, a print template and a queued print output of its
+// own. Push is configured for the suite: a VAPID pair of `pnpm push:keys`, the fake push service
+// in a temp folder, and every push host resolving to a public address. Every name, value and address of B carries B's subdomain, so any
 // answer that holds B's data shows it. Each tenant's owner also has three attachments no record
 // holds (T03S21): an unfinished upload, one completed whose scan was never queued, and a clean one
 // two days old that the daily sweep would remove.
@@ -30,8 +30,10 @@ import { generateVapidKeys } from '../../../../tools/push/keys.mjs';
 import { storeFile } from '../../src/adapters/files.ts';
 import { setPushLookup } from '../../src/adapters/push.ts';
 import { createConnection } from '../../src/connectors/index.ts';
+import { permissionsVersion } from '../../src/context.ts';
 import { commitNotify } from '../../src/notifications/notify.ts';
 import { subscribePush } from '../../src/notifications/push-subscriptions.ts';
+import { createOutput } from '../../src/print/outputs.ts';
 import { seedTenant, signInAs, type TestApp, type TestSession } from '../../src/testing.ts';
 import type { TenantIds } from '../isolation-inputs/types.ts';
 
@@ -257,6 +259,36 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
           root: { id: newId(), type: 'text', v: 1, settings: { text: en(`${sentinel} text`) } },
         },
       },
+      {
+        id: own.printPageId,
+        kind: 'page',
+        key: 'x_own_print',
+        rev: 1,
+        body: {
+          title: en(`${sentinel} print`),
+          params: [{ name: 'id', type: 'id', required: true }],
+          vars: [],
+          feature: 'print.templates',
+          root: {
+            id: newId(),
+            type: 'print.document',
+            v: 1,
+            settings: { typeId: shared.sharedTypeId },
+            slots: {
+              header: [],
+              body: [
+                {
+                  id: newId(),
+                  type: 'print.field',
+                  v: 1,
+                  settings: { fieldId: shared.nameFieldId },
+                },
+              ],
+              footer: [],
+            },
+          },
+        },
+      },
     ],
   };
 }
@@ -417,7 +449,13 @@ async function buildTenant(
       [seeded.tenantId, user(ownerEmail)],
     ),
   );
-  const own = { typeId: newId(), fieldId: newId(), roleId: newId(), pageId: newId() };
+  const own = {
+    typeId: newId(),
+    fieldId: newId(),
+    roleId: newId(),
+    pageId: newId(),
+    printPageId: newId(),
+  };
   await commitVersion(db, actor, {
     source: 'provision',
     expectedVersion: null,
@@ -626,6 +664,35 @@ async function buildTenant(
   const subscribed = await subscribePush(db, actor, user(ownerEmail), pushEndpoint, 'k1-world');
 
   const versions = await listVersions(db);
+  // A print output the owner asked for (part 10), `queued`: the job `print.render` makes it.
+  const printOutputId = newId();
+  await commitChange(db, {
+    actor: { userId: user(ownerEmail), staffId: null, requestId: actor.requestId },
+    action: 'print.requested',
+    object: { kind: 'print_output', id: printOutputId },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: (tx) =>
+      createOutput(tx, {
+        id: printOutputId,
+        userId: user(ownerEmail),
+        pageId: own.printPageId,
+        typeId: shared.sharedTypeId,
+        recordId,
+        lang: 'en',
+        permVersion: permissionsVersion(
+          [shared.roleId],
+          Math.max(...versions.map((v) => v.version)),
+        ),
+      }),
+    audit: (row) => ({
+      outputId: row.id,
+      pageId: own.printPageId,
+      typeId: shared.sharedTypeId,
+      recordId,
+    }),
+    events: (row) => [{ topic: 'print.requested', payload: { outputId: row.id } }],
+  });
   const ids: TenantIds = {
     tenantId: seeded.tenantId,
     host: seeded.host,
@@ -670,6 +737,8 @@ async function buildTenant(
     notificationId,
     pushEndpoint,
     pushSubscriptionId: subscribed.id,
+    printPageId: own.printPageId,
+    printOutputId,
   };
   const tenant: Tenant = {
     ids,
@@ -709,6 +778,8 @@ async function buildTenant(
       ids.notificationId,
       ids.pushEndpoint,
       ids.pushSubscriptionId,
+      ids.printPageId,
+      ids.printOutputId,
     ],
     draftTypeId: draftType.id,
   };

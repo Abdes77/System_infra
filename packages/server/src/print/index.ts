@@ -1,6 +1,7 @@
 // The server's print folder (design part 10, 4.2 "Server"): who a document is built for, which
 // page is a template, the texts printed on paper, the only way an image reaches a document, the
-// loader of a template's data and the build of a template for one person.
+// loader of a template's data, the build of a template for one person, its PDF (`renderDocumentPdf`,
+// design 10.1: part 15 imports it from `@erp/server/print`) and the outputs kept for that person.
 // Every read is the person's: nothing here reads as the system.
 export { type PrintAccess, printAccess } from './access.ts';
 export {
@@ -34,6 +35,26 @@ export {
   type PrintStrictCode,
   PrintStrictError,
 } from './load.ts';
+export {
+  claimOutput,
+  createOutput,
+  failOutput,
+  finishOutput,
+  type NewOutput,
+  OUTPUT_KEEP_DAYS,
+  type OutputFormat,
+  type OutputRow,
+  type OutputSource,
+  type OutputState,
+  OutputStoreMissingError,
+  outputIn,
+  PDF_CONTENT_TYPE,
+  PRINT_OUTPUT_KIND,
+  readOutput,
+  type StoredOutputFile,
+  storeOutputFile,
+} from './outputs.ts';
+export { type RenderDocumentInput, type RenderedDocument, renderDocumentPdf } from './render.ts';
 export {
   type FoundTemplate,
   findTemplate,
