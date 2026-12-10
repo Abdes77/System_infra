@@ -415,6 +415,253 @@ export const connectorCalls = tenantSchema.table(
   ],
 );
 
+// Workflow engine (docs/design/part-08.md §3.2, migrations 0820 to 0824).
+
+/** Each published body of a workflow, by hash (0820_workflow_runs). */
+export const workflowDefinitions = tenantSchema.table(
+  'workflow_definitions',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    workflowId: uuid('workflow_id').notNull(),
+    hash: text('hash').notNull(),
+    body: jsonb('body').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.workflowId, t.hash] }),
+    check('workflow_definitions_body_size', sql`octet_length(${t.body}::text) <= 262144`),
+  ],
+);
+
+/** One row per run of a workflow (0820_workflow_runs). */
+export const workflowRuns = tenantSchema.table(
+  'workflow_runs',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    workflowId: uuid('workflow_id').notNull(),
+    defHash: text('def_hash').notNull(),
+    configVersion: integer('config_version').notNull(),
+    triggerKind: text('trigger_kind').notNull(),
+    triggerKey: text('trigger_key').notNull(),
+    typeId: uuid('type_id'),
+    recordId: uuid('record_id'),
+    recordVersion: integer('record_version'),
+    event: text('event'),
+    startedBy: uuid('started_by'),
+    principalKind: text('principal_kind').notNull(),
+    principalUserId: uuid('principal_user_id'),
+    principalRoleId: uuid('principal_role_id'),
+    depth: smallint('depth').notNull().default(1),
+    status: text('status').notNull(),
+    errorCode: text('error_code'),
+    errorStepId: uuid('error_step_id'),
+    vars: jsonb('vars').notNull().default({}),
+    input: jsonb('input'),
+    stepsDone: integer('steps_done').notNull().default(0),
+    startedAt: at('started_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    finishedAt: at('finished_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check(
+      'workflow_runs_trigger_kind_check',
+      sql`${t.triggerKind} in ('record', 'schedule', 'button', 'webhook')`,
+    ),
+    check('workflow_runs_trigger_key_length', sql`char_length(${t.triggerKey}) <= 200`),
+    check('workflow_runs_event_check', sql`${t.event} in ('created', 'updated', 'deleted')`),
+    check('workflow_runs_principal_kind_check', sql`${t.principalKind} in ('user', 'role')`),
+    check(
+      'workflow_runs_principal_check',
+      sql`(${t.principalKind} = 'user' and ${t.principalUserId} is not null and ${t.principalRoleId} is null)
+        or (${t.principalKind} = 'role' and ${t.principalRoleId} is not null and ${t.principalUserId} is null)`,
+    ),
+    check('workflow_runs_depth_check', sql`${t.depth} between 1 and 5`),
+    check(
+      'workflow_runs_status_check',
+      sql`${t.status} in ('running', 'waiting', 'paused', 'done', 'failed', 'cancelled')`,
+    ),
+    check('workflow_runs_vars_size', sql`octet_length(${t.vars}::text) <= 32768`),
+    check('workflow_runs_input_size', sql`octet_length(${t.input}::text) <= 65536`),
+    check('workflow_runs_steps_done_check', sql`${t.stepsDone} <= 200`),
+    uniqueIndex('workflow_runs_trigger_idx').on(t.tenantId, t.workflowId, t.triggerKey),
+    index('workflow_runs_list_idx').on(t.tenantId, t.workflowId, t.startedAt.desc(), t.id),
+    index('workflow_runs_open_idx')
+      .on(t.tenantId, t.status)
+      .where(sql`${t.status} in ('running', 'waiting', 'paused')`),
+    index('workflow_runs_age_idx').on(t.tenantId, t.finishedAt),
+    index('workflow_runs_record_idx')
+      .on(t.tenantId, t.recordId)
+      .where(sql`${t.recordId} is not null`),
+  ],
+);
+
+/** One row per step a run reached, in order (0820_workflow_runs). */
+export const workflowStepRuns = tenantSchema.table(
+  'workflow_step_runs',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    runId: uuid('run_id').notNull(),
+    stepId: uuid('step_id').notNull(),
+    seq: integer('seq').notNull(),
+    status: text('status').notNull(),
+    commandId: uuid('command_id').notNull(),
+    outboxId: uuid('outbox_id'),
+    wakeAt: at('wake_at'),
+    emailState: text('email_state').default('none'),
+    output: jsonb('output').notNull().default({}),
+    errorCode: text('error_code'),
+    errorDetail: text('error_detail'),
+    startedAt: at('started_at'),
+    finishedAt: at('finished_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check(
+      'workflow_step_runs_status_check',
+      sql`${t.status} in ('queued', 'running', 'waiting', 'done', 'failed', 'skipped', 'cancelled')`,
+    ),
+    check(
+      'workflow_step_runs_email_state_check',
+      sql`${t.emailState} in ('none', 'sending', 'sent')`,
+    ),
+    check('workflow_step_runs_output_size', sql`octet_length(${t.output}::text) <= 16384`),
+    check('workflow_step_runs_error_detail_length', sql`char_length(${t.errorDetail}) <= 500`),
+    uniqueIndex('workflow_step_runs_seq_idx').on(t.tenantId, t.runId, t.seq),
+    uniqueIndex('workflow_step_runs_command_idx').on(t.tenantId, t.commandId),
+  ],
+);
+
+/** One row per approval a run's step asked for (0821_workflow_approvals). */
+export const workflowApprovals = tenantSchema.table(
+  'workflow_approvals',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    runId: uuid('run_id').notNull(),
+    stepRunId: uuid('step_run_id').notNull(),
+    workflowId: uuid('workflow_id').notNull(),
+    typeId: uuid('type_id'),
+    recordId: uuid('record_id'),
+    title: jsonb('title').notNull(),
+    mode: text('mode').notNull(),
+    state: text('state').notNull().default('open'),
+    dueAt: at('due_at'),
+    escalatedAt: at('escalated_at'),
+    escalateOutboxId: uuid('escalate_outbox_id'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    decidedAt: at('decided_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('workflow_approvals_title_object', sql`jsonb_typeof(${t.title}) = 'object'`),
+    check('workflow_approvals_mode_check', sql`${t.mode} in ('any', 'all')`),
+    check(
+      'workflow_approvals_state_check',
+      sql`${t.state} in ('open', 'approved', 'rejected', 'cancelled')`,
+    ),
+    index('workflow_approvals_run_idx').on(t.tenantId, t.runId),
+    index('workflow_approvals_due_idx').on(t.tenantId, t.state, t.dueAt),
+  ],
+);
+
+/** One row per person asked to decide an approval (0821_workflow_approvals). */
+export const workflowApprovalAssignees = tenantSchema.table(
+  'workflow_approval_assignees',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    approvalId: uuid('approval_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    addedBy: text('added_by').notNull(),
+    decision: text('decision'),
+    comment: text('comment'),
+    decidedAt: at('decided_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.approvalId, t.userId] }),
+    check(
+      'workflow_approval_assignees_added_by_check',
+      sql`${t.addedBy} in ('step', 'escalation')`,
+    ),
+    check(
+      'workflow_approval_assignees_decision_check',
+      sql`${t.decision} in ('approve', 'reject')`,
+    ),
+    check('workflow_approval_assignees_comment_length', sql`char_length(${t.comment}) <= 1000`),
+    index('workflow_approval_assignees_open_idx')
+      .on(t.tenantId, t.userId)
+      .where(sql`${t.decision} is null`),
+  ],
+);
+
+/** One row per workflow with a schedule trigger (0822_workflow_schedules). */
+export const workflowSchedules = tenantSchema.table(
+  'workflow_schedules',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    workflowId: uuid('workflow_id').notNull(),
+    rev: integer('rev').notNull(),
+    spec: jsonb('spec').notNull(),
+    nextAt: at('next_at').notNull(),
+    outboxId: uuid('outbox_id'),
+    lastFiredAt: at('last_fired_at'),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.workflowId] })],
+);
+
+/** One row per incoming-call address of a workflow (0823_workflow_hooks). */
+export const workflowHooks = tenantSchema.table(
+  'workflow_hooks',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    workflowId: uuid('workflow_id').notNull(),
+    secretBox: jsonb('secret_box').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+    createdBy: uuid('created_by'),
+    rotatedAt: at('rotated_at'),
+    disabledAt: at('disabled_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    index('workflow_hooks_workflow_idx').on(t.tenantId, t.workflowId),
+  ],
+);
+
+/** The digest of each signature a hook received, against replays (0823_workflow_hooks). */
+export const workflowHookReceipts = tenantSchema.table(
+  'workflow_hook_receipts',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    hookId: uuid('hook_id').notNull(),
+    digest: text('digest').notNull(),
+    receivedAt: at('received_at').notNull().defaultNow(),
+    runId: uuid('run_id'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.hookId, t.digest] }),
+    index('workflow_hook_receipts_received_idx').on(t.tenantId, t.hookId, t.receivedAt),
+  ],
+);
+
+/** Workflow counters per tenant and UTC day (0824_workflow_usage). */
+export const workflowUsage = tenantSchema.table(
+  'workflow_usage',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    day: date('day').notNull(),
+    runs: integer('runs').notNull().default(0),
+    steps: integer('steps').notNull().default(0),
+    calls: integer('calls').notNull().default(0),
+    emails: integer('emails').notNull().default(0),
+    skippedLimit: integer('skipped_limit').notNull().default(0),
+    skippedChain: integer('skipped_chain').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.day] })],
+);
+
 // Org units and user groups (part 12, migration 1200_org_units).
 export const orgUnits = tenantSchema.table(
   'org_units',

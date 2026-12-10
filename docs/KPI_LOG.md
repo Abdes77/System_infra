@@ -541,3 +541,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-10 | T03merge | K3 | list p95 37.1 ms; total 951.6 ms | target met; with the read condition; 2000000 records, page 50 |
 | 2026-12-10 | T03merge | K3 vs base | branch median total 913.6 ms, base 875.5 ms (ratio 1.044); list p95 median 38.2 ms | not worse than c01fc3d4; 7 rounds each; absolute 1000 ms met |
 | 2026-12-10 | T03merge | K3 vs base | branch median total 785.7 ms, base 879.3 ms (ratio 0.894); list p95 median 38.2 ms | not worse than c7b99318; 7 rounds each; absolute 1000 ms met |
+| 2026-12-10 | T08ES01 | K4 | 0 failed of 5103; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 24 ms, p95 353 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-10 | T08ES01 | K4 | 0 failed of 5102; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 24 ms, p95 244 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
