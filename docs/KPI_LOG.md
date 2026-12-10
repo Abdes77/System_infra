@@ -475,5 +475,20 @@ fails unless this table has a row for that KPI.
 | 2026-12-09 | T13AS10 | KI1 | warm p95 384.9 ms | target met; warm p95 384.9 ms, warm median 341.2 ms, cold median 697.4 ms, warm/cold median 0.49 (at most 0.6); cold p95 737.5 ms; 15 warm and 15 cold runs, 50 rows, production build (e2e/perf/warm-start.spec.ts) |
 | 2026-12-09 | T13AS10 | KI2 | p95 103.6 ms | target met; p95 103.6 ms, median 88.1 ms over 50 calls; 1000 ids over 10 types, every id confirmed (packages/server/test/device/open-timing.ts) |
 | 2026-12-09 | T13AS10 | KI1 | warm p95 385 ms | target met; warm p95 385 ms, warm median 329.2 ms, cold median 661.7 ms, warm/cold median 0.5 (at most 0.6); cold p95 731.9 ms; 15 warm and 15 cold runs, 50 rows, production build (e2e/perf/warm-start.spec.ts) |
+| 2026-12-09 | S083 | K4 | 0 failed of 6186; old session worked; jobs 1855 events, 150 lost, 0 twice | target missed; pnpm rehearse:upgrade |
+| 2026-12-09 | S083 | K4 | 0 failed of 6311; old session worked; jobs 1894 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | T07AS16 | K3 | list p95 38.9 ms; total 889.6 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-09 | S066 | K5 | signup 3.99 s; provisioning 2.08 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-09 | S081 | K6 | navigation p95 97.7 ms; shell 271.36 kB gzip | target met; visited p95 39.3 ms, hovered p95 97.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-09 | T07AS16 | KN1 | p95 28.7 ms over 10,000 notifications | target met (at most 50 ms); T07A inbox list |
+| 2026-12-09 | T07AS16 | KN2 | p95 +4.1 ms (on 31.7 ms, off 27.6 ms) over 10,000 notifications | target met (at most 5 ms more); T07A me.get unread |
+| 2026-12-09 | S083 | K4 | 0 failed of 6368; old session worked; jobs 1911 events, 48 lost, 0 twice | target missed; pnpm rehearse:upgrade |
+| 2026-12-09 | S083 | K4 | 0 failed of 6424; old session worked; jobs 1927 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | T07AS16 | K3 | list p95 38 ms; total 910.9 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-09 | S066 | K5 | signup 3.91 s; provisioning 0.74 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-09 | S081 | K6 | navigation p95 122.9 ms; shell 271.36 kB gzip | target met; visited p95 41.6 ms, hovered p95 122.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-09 | S083 | K4 | 0 failed of 5101; old session worked; jobs 1531 events, 0 lost, 0 twice; latency p50 30 ms, p95 786 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | T07AS16 | KN1 | p95 22.2 ms over 10,000 notifications | target met (at most 50 ms); T07A inbox list; after merging main |
+| 2026-12-09 | T07AS16 | KN2 | p95 +2.5 ms (on 17.5 ms, off 15.0 ms) over 10,000 notifications | target met (at most 5 ms more); T07A me.get unread; after merging main |
 | 2026-12-09 | T15XS11 | KX1 | 6 of 6 golden files equal byte for byte; 111 of 111 planted faults caught by their rule (108 rules) | target met |
 | 2026-12-09 | S081 | K6 | navigation p95 43.3 ms; shell 299.37 kB gzip | target met; visited p95 43.3 ms, hovered p95 30.2 ms; browser test e2e/perf/navigation.spec.ts |

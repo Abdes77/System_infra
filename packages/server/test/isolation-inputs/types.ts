@@ -70,6 +70,12 @@ export interface TenantIds {
   groupId: string;
   /** Read again before every call: the `version` of `groupId`. */
   groupVersion: number;
+  /** A `system.test` notification of the owner about `recordId` (its label carries the sentinel). */
+  notificationId: string;
+  /** The endpoint of the owner's push subscription (a listed host; it carries the sentinel). */
+  pushEndpoint: string;
+  /** The id of that push subscription. */
+  pushSubscriptionId: string;
 }
 export type IdKind = keyof TenantIds;
 

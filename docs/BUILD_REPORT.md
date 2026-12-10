@@ -100,6 +100,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | kpi:k7 | `pnpm kpi:k7` | pass | 1.6 | K7 |
 | kpi:fleet | `pnpm kpi:fleet` | pass | 19.1 | KF1 (track T11B): p95 of the staff tenant list at 5,000 tenants, first page 3.5 ms, search 21.5 ms, filtered next page 6.5 ms (target 200 ms); at 50,000 recorded only, search 116.8 ms; the fleet rows are removed afterwards |
 | kpi:device | `pnpm kpi:device --gate` | pass | 134.2 | KI1 and KI2 (track T13A): the warm start from the device copy, warm p95 387.3 ms with warm/cold median 0.49 (targets 1,000 ms and 0.6), and `device.open` for 1,000 ids over 10 types, p95 117.6 ms (target 250 ms) |
+| kpi:jobs | `pnpm kpi:jobs --gate` | pass | 415.4 | KJ1 to KJ3 (track T02A): no job lost and no effect run twice while the worker is killed 5 times (2000 events, 4000 runs), p95 commit to handler start 1.34 s (target 3 s), p95 wait of one tenant beside another tenant's 2000 queued jobs 1.04 s (target 5 s) |
 | kpi:k1:selftest | `pnpm kpi:k1:selftest` | pass | 53.9 | the isolation suite turns red on each of three planted leaks |
 | pending:none | `node tools/checks/pending.mjs --none` | pass | 0 | no contract test is left pending |
 | frozen:reviewed | `node tools/checks/frozen.mjs --reviewed` | pass | 0 | every frozen file matches its manifest and its changes have a review report |
@@ -1611,7 +1612,7 @@ Swedish OCR references, and has no dependency and no XML library. The import rul
 package to use it, `server`, and no browser app. Nothing changes for people using the app, because
 no package imports it yet; track T15S will use it when an invoice is posted. Six sample invoices
 are in `docs/samples/einvoice/` (`pnpm einvoice:samples`) for the owner to validate once with an
-official validator (`docs/HUMAN_TODO.md`, item 9.20).
+official validator (`docs/HUMAN_TODO.md`, item 9.22).
 
 | Step | Title | Status |
 | --- | --- | --- |
@@ -1662,7 +1663,137 @@ Commission's country pages and its VAT in the Digital Age page; `docs/DECISIONS.
 The KPI id KX1 is also used by part 13 for a different measure; `docs/DECISIONS.md` records it.
 
 Not verified: the GitHub checks of the track's pull request (run at the track's closing). The
-official validation of the six sample files (`docs/HUMAN_TODO.md`, item 9.20): the files were
+official validation of the six sample files (`docs/HUMAN_TODO.md`, item 9.22): the files were
 checked against the UBL 2.1 schema and against the rules this package implements, not against the
 Peppol Schematron. Every Peppol page, rule page and code list the package follows was reached and
 read on 9 December 2026; nothing was written from memory. The track adds no security finding.
+## Final build, track T07A
+
+Track T07A added notifications behind three feature keys that are off: five tenant tables
+(migrations `0700` to `0702`), `notify()` as the one writer of notifications (the check
+`notify-only`), kinds and preferences, the people lookup (`people.list`, `usePeople`, a person picker
+in the `user` field), the procedures of `notifications` and `push`, the reader's text, the jobs
+`notifications.deliver`, `notifications.digest` and `notifications.cleanup`, push on `node:crypto`
+with the worker's listeners and `enablePush` / `disablePush`, the browser specs and the unread count
+on `me.get`. Under owner rule 16 (no new UI until the owner's mockups) the bell, the page `/inbox`,
+the two settings pages and the push button are not built; they are listed in
+`autobuild/UI_DEFERRED.md`. The architecture is in `docs/ARCHITECTURE.md` section 23. Steps
+T07AS10 and T07AS11 were removed by the replan of rule 16.
+
+Requirements of `autobuild/specs/T07A/SPEC.md`:
+
+| Requirement | Step | Result |
+| --- | --- | --- |
+| Q7.1 | T07AS01 | met |
+| Q7.2 | T07AS02 | met |
+| Q7.3 | T07AS02 | met |
+| Q7.4 | T07AS02 | met |
+| Q7.5 | T07AS03 | met |
+| Q7.6 | T07AS04 | met |
+| Q7.7 | T07AS05 | met |
+| Q7.8 | T07AS05 | met |
+| Q7.9 | T07AS06 | met |
+| Q7.10 | T07AS07 | met |
+| Q7.11 | T07AS07 | met |
+| Q7.12 | T07AS08 | met |
+| Q7.13 | T07AS08 | met |
+| Q7.14 | T07AS09 and T07AS18 | met |
+| Q7.15 | none | deferred by owner rule 16 (no new UI), see autobuild/UI_DEFERRED.md |
+| Q7.16 | none | deferred by owner rule 16 (no new UI), see autobuild/UI_DEFERRED.md |
+| Q7.17 | T07AS12 | met for the logic (T07AS12); the button deferred by owner rule 16 |
+| Q7.18 | none | deferred by owner rule 16 (no new UI), see autobuild/UI_DEFERRED.md |
+| Q7.19 | T07AS14 | met |
+| Q7.20 | T07AS15 | met |
+
+Measures (readings of `autobuild/reports/T07AS16.md`, taken on a shared machine; the plan commit is
+`60b0861449dbd109858bc8e804b6f698871e3778`; `autobuild/kpi.json` holds a later K1 to K7 reading, given
+where it differs):
+
+| Measure | Target | Before (plan commit) | After (track) | Verdict |
+| --- | --- | --- | --- | --- |
+| K1 tenant isolation | 0 leaks over >= 40 cases | not recorded in the report | 0 leaks, 564 cases; tenant tables 22 of 22, procedures 53 of 53, jobs 4 of 4 | pass |
+| K2 permission matrix | 100 % of >= 500 cases | not recorded in the report | 100 %, 737 of 737 | pass |
+| K4 migration under load | 0 failed of >= 5000; 0 jobs lost | not applicable | run 1: 6186 requests, 0 failed, 150 jobs lost (the known TK4 flakiness); run 2: 6311 requests, 0 failed, 0 lost, 0 run twice, with `0700` to `0702` applied (`autobuild/kpi.json`: 6424 requests, 0 lost) | run 1 missed, run 2 pass; both reported |
+| K3 list and total speed | list p95 <= 300 ms, grouped total <= 1000 ms | list p95 30.9 ms, grouped 813.2 ms | list p95 38.9 ms, grouped 889.6 ms (`autobuild/kpi.json`: 38 ms, 910.9 ms) | not worse, within targets |
+| K5 signup and provisioning | signup <= 60 s, provisioning <= 5 s | signup 3.25 s, provisioning 0.56 s | signup 3.99 s, provisioning 2.08 s (`autobuild/kpi.json`: 3.91 s, 0.74 s) | not worse, within targets |
+| K6 navigation and shell size | navigation p95 <= 150 ms, shell <= 350 kB gzip | navigation p95 101.6 ms, shell 269.96 kB | navigation p95 97.7 ms, shell 271.36 kB (+1.40 kB, limit 2 kB; `autobuild/kpi.json`: 122.9 ms, 271.36 kB) | not worse |
+| K7 template fixtures | 100 % of fixtures | 13 of 13 | 13 of 13 | not worse |
+| KN1 inbox list | p95 <= 50 ms over 10,000 notifications | not applicable | p95 28.7 ms (100 calls) | met |
+| KN2 `me.get` with the unread count | at most 5 ms more | not applicable | +4.1 ms (p95 on 31.7 ms, off 27.6 ms, 200 calls each) | met |
+| KC check self-test | the `notify-only` fixtures fail as written | not applicable | `pnpm check:selftest` pass | met |
+
+Other readings: `pnpm verify` exit 0 (417 test files, 17533 tests passed, 16 skipped);
+`pnpm test:e2e` 129 passed, 0 failed, 0 flaky; `pnpm test:a11y` 18 passed; `pnpm test:pwa` pass;
+`node tools/checks/frozen.mjs --reviewed` ok (this track changes no frozen file).
+
+Steps not reviewed: T07AS16 (`review: none` in `autobuild/state.json`); every other step is
+reviewed. Flaky checks: `pnpm accept:run --only kpi:k4 --strict` (run 1 lost 150 jobs, run 2 passed).
+
+Stood in for (design section 8): the fake push service (`FAKE_PUSH_DIR`) in place of a real one;
+`PUSH_HOSTS` written from memory; no real device (the live check `pnpm test:live push` skipped for
+no keys and no device); the fake inbox in place of the email provider without a key. The owner's
+items in `docs/HUMAN_TODO.md` from this track: the plans for the three feature keys (item 1.6),
+the live push check (9.20, possible only once the push button exists), checking `PUSH_HOSTS` against
+the services' documentation (9.21) and the sender of notification emails (12.15). The VAPID pair is
+made and stored by Claude at go-live with `pnpm push:keys` (item 5.1).
+
+Not verified: the live push on an iPhone and an Android phone; the GitHub checks of the track's pull
+request (run at the track's closing).
+
+After merging `main` (9 December 2026): `pnpm verify` exit 0 (572 test files, 22091 tests passed, 22
+skipped); `pnpm test:e2e` 184 passed, 0 failed, 0 flaky; `pnpm test:a11y` 29 passed; `pnpm test:pwa`
+pass; K1 0 leaks over 1012 cases (tenant tables 32 of 32, procedures 79 of 79, jobs 8 of 8); K2 100 %,
+6627 of 6627; K4 0 failed of 5101 requests, 1531 job events, 0 lost, 0 run twice (first run); KN1 p95
+22.2 ms; KN2 +2.5 ms. The merge sends notification emails as tenant mail and pushes through the gate
+for outgoing calls of part 8 (`docs/DECISIONS.md`, "T07A merge of main").
+
+## Final build, track TFX1
+
+Track TFX1 repaired the flaky tests that earlier closings had seen (`autobuild/SPEC.md`, "The tests"): `e2e/blocks-board.spec.ts` :68 (TSEC1 closing) and :88 (T10C closing), `e2e/builder-page.spec.ts` :30 (TSEC1 closing), `e2e/crm.spec.ts` :81 (TK4 closing, added by a replan), `packages/db/test/ping.test.ts` (T14R closing), `packages/permissions/test/org/units.test.ts` (28.8 s of its 30 s limit, TSEC1 closing), `packages/db/test/isolation-probe.test.ts`, `packages/server/test/connectors/leak.test.ts` and `packages/server/test/background/cron.test.ts` (T01A closing), and the false "no row for suite kpi:jobs" of the report check. Each is repaired by its cause, reproduced on the old code first, without a longer timeout, a sleep, a retry or a skip; `units.test.ts` keeps its 30 s limit and all its cases. Four repairs were product bugs, so something visible changed only in how reliably these behave: the builder's draft store adopted a stale loaded draft and let an edit right after a save undo it (`packages/builder/src/store.ts`); the board lost an arrow key sent before dnd-kit's keyboard sensor listens (`packages/blocks/src/blocks/board/keyboard.ts`), which made the keyboard drag fail; `pingDb` could leave a late cancel that stopped an unrelated query on the shared pool (`packages/db/src/platform-api.ts`); and the org-unit closure statements cost the square of the tenant's closure rows (`packages/permissions/src/server/org.ts`). No screen, label or procedure changed.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TFX1S01a | Board :68 and builder-page :30: the earlier attempt's repairs restored and proven (board :68 first: it turned main red) | done |
+| TFX1S01b | The board's keyboard drags: CRM board :81 repaired by its cause (a key sent before the drag listens), board :88 one bounded reproduction; each proven, or recorded as not reproduced | done |
+| TFX1S01c | Builder-page :30: the draft store's second bug (an edit right after a save undid it), the parked review fix of TFX1S01a applied and proven | done |
+| TFX1S02 | ping.test.ts: the timeout race removed | done |
+| TFX1S03 | Permissions units.test.ts made fast within its unchanged 30 s limit | done |
+| TFX1S04 | background/cron.test.ts made deterministic (it failed again after T02A's repair) | done |
+| TFX1S05 | isolation-probe.test.ts and connectors/leak.test.ts made deterministic | done |
+| TFX1S06 | report.mjs: the build report gets its kpi:jobs suite row, and a test covers the check | done |
+| TFX1S07 | Acceptance of track TFX1: verify, the browser suite, every 20-run proof under load, K1 and K2 | done |
+| TFX1S08 | Documents: the track's section in the build report, decisions, owed reviews, waiting rules | done |
+
+TFX1S01 (the first plan, `autobuild/reports/TFX1S01.md`) blocked on :88 alone, which it could not reproduce in about 61 runs, and was replaced by TFX1S01a and TFX1S01b. TFX1S01c applied the fix that TFX1S01a's third review had parked (`autobuild/failed/TFX1S01a.review3.patch`).
+
+| Test | Cause | Repair | 20 runs in a row under load |
+| --- | --- | --- | --- |
+| `e2e/blocks-board.spec.ts` :68 | a test fault: a gallery item without status makes a fourth "No value" column, and `toHaveCount(3)` passed only if a poll landed before `records/list` answered | the test waits for that answer | 20 of 20 (with :88 and `e2e/builder-page.spec.ts`: 140 passed, `--repeat-each 20`, 20:21 UTC) |
+| `e2e/blocks-board.spec.ts` :88 (now line 121) | the same lost arrow key as crm :81 (reproduced with a timer-hold aid, 3 of 3 on the old code); its historical message "card not in Open within 5 s" was never seen in that form (61 runs of TFX1S01) | the product repair of the keyboard sensor, unit test `keyboard-listen.test.ts` | 20 of 20 (the same 140-test run) |
+| `e2e/builder-page.spec.ts` :30 | two bugs in the builder draft store: `reload()` adopted a stale loaded draft (TFX1S01a); `baseRef` was set only at the next render, so an edit between a save's answer and the render undid the save (TFX1S01c) | `store.ts`: adopt a loaded draft only when `rev` is not lower; `adopt` sets `baseRef` with `stateRef`; unit tests `stale-load.test.tsx` and `edit-after-save.test.tsx` | 20 of 20 (the same 140-test run) |
+| `e2e/crm.spec.ts` :81 (now line 97) | an arrow key sent before dnd-kit's keyboard sensor adds its listener (a later task) | the product repair in `packages/blocks` board `keyboard.ts`; the spec is unchanged | 20 of 20 (`--repeat-each 20`, 404 s, 20:28 UTC) |
+| `packages/db/test/ping.test.ts` | a ping that timed out gave its connection back at once while the cancel was still travelling, so the late cancel stopped an unrelated query on the shared pool | `pingDb` waits for the cancel; a case holds the cancel in a relay, and a case covers the connection-wait branch | 20 of 20 (50 s, 19:58 UTC) |
+| `packages/permissions/test/org/units.test.ts` | the delete of `closureMove` ran its sub-select for every closure row of the tenant (a nested loop), so the 500-operation case cost the square of the rows; 20.4 to 25.1 s after the other suites | the store's statements in `org.ts` read the subtree once; a new case proves each closure scan runs at most once; the 30 s limit and every case are kept | 20 of 20 (143 s, 20:00 UTC); duration before 28.8 s in a full run, after 3892 ms in a full run (20:06 UTC) and 3.2 to 3.6 s alone |
+| `packages/db/test/isolation-probe.test.ts` | cross-file interference on the shared cluster (other files' roles and schemas) | the file serializes its runs with a session advisory lock and compares only the roles it owns | 20 of 20 (58 s, 20:08 UTC) |
+| `packages/server/test/connectors/leak.test.ts` | the scan as `erp_migrator` was refused on a table owned by another file's scratch role | it scans as the local superuser and passes a table over only when the catalog no longer has its oid | 20 of 20 (168 s, 20:10 UTC) |
+| `packages/server/test/background/cron.test.ts` | the route cases walked every active tenant of the shared `erp_test` (made to fail with 50,000 other tenants; the original message was not kept, so this is the most likely reading, not a verified one) | a `vi.mock` of `@erp/db` scopes the walk to the file's own tenants; the outbox case runs on an injected clock | 20 of 20 (61 s, 20:07 UTC) |
+| Suites table row for the jobs suite `kpi:jobs` (`report.mjs`) | the Suites table of this file had no row for it, so the check printed "no row for suite kpi:jobs" | the row was added; the checker is unchanged and a case of `tools/accept/test` covers it | not applicable: a document check, not a flaky test; its test passes in `pnpm verify` |
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | exit 0, 19001 tests passed, 9 December 2026 |
+| `pnpm test:e2e` | exit 0, 155 passed (floor 133), 9 December 2026 |
+| `node autobuild/steps/tfx1-proof.mjs flaky`, `loosen --track`, `kept --track` | exit 0, 9 December 2026 (the flaky proof reports TFX1S01a's `pnpm verify`, which passed on its rerun; `pnpm verify` was run again in TFX1S07) |
+| `pnpm kpi:k1 --gate` | exit 0, 0 leaks over 565 cases, 9 December 2026 |
+| `pnpm kpi:k2 --gate` | exit 0, 6627 of 6627 matrix cases, 9 December 2026 |
+| `node tools/checks/report.mjs` and `--extras` | exit 0, `report: ok`, 9 December 2026 |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0, 52 frozen files, 9 December 2026 |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0, 9 December 2026 |
+
+Not verified: GitHub's checks of the track's pull request, and every repair against GitHub's runners; 20 runs in a row cannot rule out a flake rarer than about 1 in 20; the original 5 s message of `e2e/blocks-board.spec.ts` :88 ("card not in Open within 5 s") was never reproduced in that form (TFX1S01: about 61 runs on the old code), so :88 is verified only through the lost-arrow-key cause that failed it 3 of 3 with a timer-hold aid; `e2e/crm.spec.ts` :81 was reproduced (`Reproduced crm81: yes`) and is verified on its cause. The cause of `cron.test.ts` is the most likely reading, not a verified one.
+
+Left to the chain session: the `autobuild/FINDINGS.md` lines of these tests can be marked repaired (by the chain session, not here). Run `node tools/checks/report.mjs` in every docs step. `e2e/blocks-actions.spec.ts:61` belongs to TK4: TK4 is merged into `main` and `1e638c8f` (TK4S05) already makes that test wait for the save, so it is not a follow-up of this track; TFX1S01, TFX1S01a and TFX1S01b saw it fail once under load on this branch's older copy, and it should vanish when `main` is merged. Merging `main` will conflict in `packages/db/test/ping.test.ts` (and the header comment of `cron.test.ts`): this track did not take TK4S04's fake-timer rewrite of the slow ping case, because it removes bounds this track keeps; settle it by hand. Other tests seen failing and not looked at: `e2e/blocks-board.spec.ts:149` (timed out under 6x CPU throttling), `e2e/builder-many-roles.spec.ts:58` (failed in CI on `main` 41a52e0), `packages/server-admin/test/overrides/no-record-data.test.ts` ("every staff procedure but the export answers without the sentinel", 5008 ms), `packages/server/test/search/search.test.ts` (`beforeAll` timeout of 10000 ms), `packages/server/test/security/F-14-logo-only.test.ts` (5000 ms), `packages/server/test/support/support-signin.test.ts` ("is audited with the user and the staff member"), a `jobs.overview` case ("has the shape of jobs.overview and counts a waiting job, an active job, a due pointer and an open failure"). `apps/admin/src/routes/templates/source.ts` can label a late template load with the current `rev` (noted by TFX1S01a's review; not a regression). The `--exclude` of `autobuild/steps/tfx1-proof.mjs` has no effect because vitest `projects` ignore the CLI exclude, so the load also runs the file under proof (frozen, not changed). The first plan's report `autobuild/reports/TFX1S01.md` stays as the blocked first attempt.
+
+Merge of `main` at the track's closing (9 December 2026): the shared documents keep both sides (`docs/ARCHITECTURE.md`, `docs/BUILD_REPORT.md`, `docs/DECISIONS.md`, `autobuild/FABLE_OWED.md`: main's lines, then this track's); the security line was regenerated. `pingDb` keeps TFX1S02's reserved connection with main's order (the limit error before the cancel); the slow case of `ping.test.ts` keeps its real bounds and also waits for the cancel to be served (TK4S04); main's `ping-cancel.test.ts` got `reserve()` in its fake pool and a second case; `cron.test.ts` keeps main's "the outbox job" cases and this track's scoped walk and injected clock (`docs/DECISIONS.md`, "TFX1 merge of main"). After the merge: `pnpm verify` exit 0 (22116 tests passed, 22 skipped); `node tools/checks/frozen.mjs --reviewed`, `node tools/checks/e2e-gate.mjs --reviewed` and `node tools/checks/report.mjs` exit 0; `pnpm kpi:k1 --gate` exit 0 (0 leaks over 1012 cases); `pnpm kpi:k2 --gate` exit 0 (6627 of 6627); 20 runs in a row under load of `packages/db/test/ping.test.ts` (52 s) and `packages/server/test/background/cron.test.ts` (72 s); `pnpm test:e2e` exit 0 (184 passed, floor 184); `pnpm test:e2e e2e/blocks-actions.spec.ts --repeat-each 20` exit 0 (80 passed, `:61` 20 of 20), so main's TK4 fix covers `e2e/blocks-actions.spec.ts:61`.
+
+Closing, org.ts closure repair (9 December 2026): the chain session asked for T15V's repair (d636cf7e) instead of TFX1S03's variant; it was not taken, because TFX1S03's loop-count case of `units.test.ts` failed with T15V's `closureMove`: T15V's delete reads each closure set once, but its insert (the unchanged plain join of two closure scans) rescanned the inner closure index scan once per ancestor row of the new parent (4 loops for a level-4 target). TFX1S03's code and test are kept unchanged (`docs/DECISIONS.md`, "TFX1 (closing)"). Readings with TFX1S03's code: `tfx1-proof.mjs units-full` exit 0 (2984 ms in a full `pnpm test`); 20 runs in a row under load of `units.test.ts` exit 0 (130 s); `pnpm verify` exit 0 (22116 passed, 22 skipped); `pnpm kpi:k1 --gate` exit 0 (0 leaks over 1012 cases); `pnpm kpi:k2 --gate` exit 0 (6627 of 6627).

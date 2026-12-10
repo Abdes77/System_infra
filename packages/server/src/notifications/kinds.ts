@@ -1,0 +1,94 @@
+// The kinds of notification (docs/design/part-07.md sections 2.5 and 4.1). A kind is code: its
+// key, the feature a tenant needs for it, its built-in default per channel and the catalog keys
+// of its texts (`notifications/locales/<lang>.json`). Preferences are rows (`prefs.ts`). A kind
+// is defined once, when its module loads; a key defined twice throws there.
+import type { FeatureKey } from '@erp/config';
+
+/** The email channel: none, one email per notification, or the daily digest. */
+export type EmailChannel = 'off' | 'instant' | 'digest';
+export const EMAIL_CHANNELS: readonly EmailChannel[] = ['off', 'instant', 'digest'];
+
+/** The three channels of one user and one kind. */
+export interface Channels {
+  inbox: boolean;
+  email: EmailChannel;
+  push: boolean;
+}
+
+/** What `link` receives: the identifiers of the stored notification, never record data. */
+export interface NotificationLinkInput {
+  id: string;
+  kind: string;
+  typeId: string | null;
+  recordId: string | null;
+  subject: unknown;
+}
+
+export interface NotificationKindDef {
+  /** Lower case, digits, `.` and `_`; at most 60 characters (the column's limit). */
+  key: string;
+  /** The feature a tenant needs for this kind; without it `notify` creates nothing. */
+  feature: FeatureKey;
+  /** The built-in default, the last step of rule 2.5. */
+  defaults: Channels;
+  /** Catalog key of the title; `<titleKey>.noRecord` is the title without a readable record. */
+  titleKey: string;
+  /** Catalog key of the body, if the kind has one. */
+  bodyKey?: string;
+  /** True when a caller may store author text (`text`) with the notification (part 8). */
+  authorText?: boolean;
+  /** The kind's own link, or null; the client builds a record link itself. */
+  link?: (n: NotificationLinkInput) => string | null;
+}
+
+export type NotificationKind = Readonly<NotificationKindDef>;
+
+/** The pattern every kind key matches. */
+export const KIND_KEY = /^[a-z][a-z0-9_.]{0,59}$/;
+
+const kinds = new Map<string, NotificationKind>();
+
+/** Registers a kind; throws on a key that is malformed or defined before. */
+export function defineNotificationKind(def: NotificationKindDef): NotificationKind {
+  if (typeof def.key !== 'string' || !KIND_KEY.test(def.key)) {
+    throw new Error(`defineNotificationKind: the key "${String(def.key)}" is not valid`);
+  }
+  if (kinds.has(def.key)) {
+    throw new Error(`defineNotificationKind: the kind "${def.key}" is defined twice`);
+  }
+  if (!EMAIL_CHANNELS.includes(def.defaults.email)) {
+    throw new Error(`defineNotificationKind: the kind "${def.key}" has no valid email default`);
+  }
+  const kind: NotificationKind = Object.freeze({
+    ...def,
+    defaults: Object.freeze({ ...def.defaults }),
+  });
+  kinds.set(def.key, kind);
+  return kind;
+}
+
+/** Every defined kind, in the order of definition. */
+export function notificationKinds(): NotificationKind[] {
+  return [...kinds.values()];
+}
+
+/** The kind of `key`, or undefined. */
+export function getKind(key: string): NotificationKind | undefined {
+  return kinds.get(key);
+}
+
+/** The kind of `key`; throws for a key no kind has. */
+export function requireKind(key: string): NotificationKind {
+  const kind = kinds.get(key);
+  if (!kind) throw new Error(`notifications: the kind "${String(key)}" is not defined`);
+  return kind;
+}
+
+/** The "send me a test" kind of the notification settings page. */
+export const SYSTEM_TEST = defineNotificationKind({
+  key: 'system.test',
+  feature: 'notifications.inbox',
+  defaults: { inbox: true, email: 'instant', push: true },
+  titleKey: 'system.test.title',
+  bodyKey: 'system.test.body',
+});

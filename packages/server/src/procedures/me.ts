@@ -4,6 +4,7 @@ import { daysLeft } from '../billing/index.ts';
 import { permissionsVersion } from '../context.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
+import { inboxOf } from './notifications.ts';
 
 /** Tenants whose first opening this process has already recorded (`funnel_track` records it once). */
 const opened = new Set<string>();
@@ -24,10 +25,10 @@ const iso = (d: Date): string => d.toISOString();
 /**
  * What `me.get` answers for the member of a request: who is signed in, where, with what. Shared
  * by `me.get` and `device.open`, so the `me` a warm start seeds equals `me.get`'s. It records
- * nothing.
+ * nothing (it reads the unread count of the inbox for a tenant with `notifications.inbox`).
  */
-export function buildMe(ctx: TenantContext) {
-  const { tenant, user, session, runtime, features, config, configVersion, grants } = ctx;
+export async function buildMe(ctx: TenantContext) {
+  const { tenant, user, session, runtime, features, config, configVersion, grants, db } = ctx;
   const { stage, restrictedAt, shutAt } = runtime.billing;
   // The alert counts down to the day changes stop (the read-only stage); `locked` is the shut.
   let billingAlert: { pastDueSince: string; lockAt: string | null; daysLeft: number } | null = null;
@@ -55,6 +56,8 @@ export function buildMe(ctx: TenantContext) {
     support: session.supportStaffId
       ? { staffId: session.supportStaffId, expiresAt: iso(session.expiresAt) }
       : null,
+    // Only with the feature: tenants without it answer as before (2.9).
+    ...(features.includes('notifications.inbox') ? { inbox: await inboxOf(db, user.id) } : {}),
   };
 }
 

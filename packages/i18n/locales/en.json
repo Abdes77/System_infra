@@ -290,6 +290,13 @@
       "loading": "Loading…",
       "noMatches": "No matches"
     },
+    "user": {
+      "search": "Search people…",
+      "clear": "Clear person",
+      "noMatches": "No people match",
+      "loading": "Loading…",
+      "unknown": "Former member"
+    },
     "issue": {
       "invalid_type": "This value has the wrong kind.",
       "invalid_format": "This value is not in the right format.",

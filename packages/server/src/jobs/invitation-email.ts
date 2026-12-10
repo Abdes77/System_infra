@@ -4,32 +4,18 @@
 // while it is pending, unexpired and of this tenant (the organization id is the tenant id). The
 // link is built without a request, on the hostname provisioning stored with the organization,
 // and only when that hostname still resolves to this tenant, active.
-import { resolveTenant } from '@erp/db';
 import { defineJob, type JobContext, jobByName, onEvent } from '@erp/jobs';
 import { sendEmail } from '../adapters/email.ts';
 import { createAuth } from '../auth/index.ts';
-import { instanceOf, secureCookies } from '../auth/instance.ts';
-import { hostOfMetadata } from '../auth/members.ts';
+import { instanceOf } from '../auth/instance.ts';
 import type { ClientAuth } from '../auth/types.ts';
 import { invitationMessage } from '../emails/index.ts';
+import { tenantLink } from './tenant-link.ts';
 
 export const INVITATION_EMAIL_JOB = 'auth.invitation.email';
 export const INVITATION_EMAIL_TOPIC = 'invitation.create';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** A bare hostname in lower case: labels and dots only, so no port, path, user or final dot. */
-const HOSTNAME = /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/;
-
-/** A failure with a fixed code and text: nothing of the invitation or the host is in it. */
-export class InvitationEmailError extends Error {
-  constructor(
-    readonly code: 'no_host',
-    message: string,
-  ) {
-    super(message);
-    this.name = 'InvitationEmailError';
-  }
-}
 
 interface InvitationRow {
   id: string;
@@ -42,39 +28,10 @@ interface InvitationRow {
 interface OrganizationRow {
   id: string;
   name: string;
-  metadata?: unknown;
 }
 interface UserRow {
   name?: string | null;
   email?: string | null;
-}
-
-/** `:<port>` when `APP_DOMAIN` carries a port (a local stack), else empty. */
-function appDomainPort(): string {
-  const port = (process.env.APP_DOMAIN ?? '').trim().match(/:(\d+)$/)?.[1];
-  return port ? `:${port}` : '';
-}
-
-/**
- * The accept link of an invitation of `tenantId`: on the hostname stored with its organization,
- * accepted only while `resolveTenant` answers that hostname with this tenant, active. Throws
- * `no_host` when there is no such hostname.
- */
-async function acceptLink(tenantId: string, metadata: unknown, invitationId: string) {
-  const stored = hostOfMetadata(metadata)?.trim().toLowerCase() ?? null;
-  // `resolveTenant` drops a port and a final dot before it looks the name up, so a stored value
-  // such as `<host>:8443` would be confirmed as `<host>` and then mailed with the port. Only a
-  // bare hostname is taken: what is confirmed is then exactly what the link names.
-  const host = stored && HOSTNAME.test(stored) ? stored : null;
-  const resolved = host ? await resolveTenant(host) : null;
-  if (!host || !resolved || resolved.tenantId !== tenantId || resolved.status !== 'active') {
-    throw new InvitationEmailError(
-      'no_host',
-      'the workspace has no hostname that resolves to it; the invitation was not mailed',
-    );
-  }
-  const scheme = secureCookies() ? 'https' : 'http';
-  return `${scheme}://${host}${appDomainPort()}/accept-invitation?id=${encodeURIComponent(invitationId)}`;
 }
 
 /** The handler of `auth.invitation.email`; `auth` is the sign-in instance (default: shared). */
@@ -96,7 +53,12 @@ export async function sendInvitationEmail(ctx: JobContext, auth?: ClientAuth): P
     where: [{ field: 'id', value: ctx.tenantId }],
   });
   if (!organization) return;
-  const link = await acceptLink(ctx.tenantId, organization.metadata, invitation.id);
+  // On the tenant's stored host, confirmed by `resolveTenant`; none is the failure `no_host`.
+  const link = await tenantLink(
+    ctx.tenantId,
+    `/accept-invitation?id=${encodeURIComponent(invitation.id)}`,
+    auth,
+  );
   const inviter = UUID.test(invitation.inviterId)
     ? await adapter.findOne<UserRow>({
         model: 'user',

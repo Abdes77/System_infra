@@ -2,9 +2,14 @@
 // the way the product builds them. Both share one record type with its fields and one role (same
 // ids, as two tenants on one template have) and each has a record type, a field, a page, a role,
 // records, an invitation, a subscription, a signup, a logo, a staff access row, an `http`
-// connection with a secret, an org unit, a group, a sending domain and a noted email send of its
-// own. Every name, value and address of B carries B's subdomain, so any answer that holds B's
-// data shows it.
+// connection with a secret, an org unit, a group, a sending domain, a noted email send, a
+// notification and a push subscription of its own. Push is configured for the suite: a VAPID pair
+// of `pnpm push:keys`, the fake push service in a temp folder, and every push host resolving to a
+// public address. Every name, value and address of B carries B's subdomain, so any answer that
+// holds B's data shows it.
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { FEATURE_KEYS } from '@erp/config';
 import { applyDraftOps, commitVersion, getDraft, listVersions, publish } from '@erp/config/server';
 import { commitChange, getTenantDb, platformApi, type TenantDb } from '@erp/db';
@@ -18,8 +23,12 @@ import {
   setMembership,
   setUserRoles,
 } from '@erp/permissions/server';
+import { generateVapidKeys } from '../../../../tools/push/keys.mjs';
 import { storeFile } from '../../src/adapters/files.ts';
+import { setPushLookup } from '../../src/adapters/push.ts';
 import { createConnection } from '../../src/connectors/index.ts';
+import { commitNotify } from '../../src/notifications/notify.ts';
+import { subscribePush } from '../../src/notifications/push-subscriptions.ts';
 import { seedTenant, signInAs, type TestApp, type TestSession } from '../../src/testing.ts';
 import type { TenantIds } from '../isolation-inputs/types.ts';
 
@@ -389,6 +398,23 @@ async function buildTenant(
     groupIds: [group.id],
   });
 
+  // A notification of the owner about the tenant's own record, whose label carries the sentinel.
+  const notified = await commitNotify(db, actor, {
+    kind: 'system.test',
+    userIds: [user(ownerEmail)],
+    actorUserId: null,
+    typeId: shared.sharedTypeId,
+    recordId,
+  });
+  const [notificationId] = notified.ids;
+  if (notified.created !== 1 || !notificationId) {
+    throw new Error('world: commitNotify created no notification for the owner');
+  }
+
+  // A device of the owner registered for push; its endpoint carries the sentinel.
+  const pushEndpoint = `https://fcm.googleapis.com/fcm/send/${sentinel}-${newId()}`;
+  const subscribed = await subscribePush(db, actor, user(ownerEmail), pushEndpoint, 'k1-world');
+
   const versions = await listVersions(db);
   const ids: TenantIds = {
     tenantId: seeded.tenantId,
@@ -424,6 +450,9 @@ async function buildTenant(
     orgUnitVersion: unit.version,
     groupId: group.id,
     groupVersion: group.version,
+    notificationId,
+    pushEndpoint,
+    pushSubscriptionId: subscribed.id,
   };
   const tenant: Tenant = {
     ids,
@@ -455,6 +484,9 @@ async function buildTenant(
       draftType.id,
       ids.orgUnitId,
       ids.groupId,
+      ids.notificationId,
+      ids.pushEndpoint,
+      ids.pushSubscriptionId,
     ],
     draftTypeId: draftType.id,
   };
@@ -487,8 +519,22 @@ export async function refresh(t: Tenant): Promise<void> {
   t.ids.groupVersion = group?.version ?? 1;
 }
 
+/**
+ * Push for the suite: a VAPID pair, the fake push service in a temp folder (no push leaves the
+ * process), and the adapter's lookup seam answering a public address for every host.
+ */
+function configurePush(): void {
+  const keys = generateVapidKeys();
+  process.env.VAPID_PUBLIC_KEY = keys.publicKey;
+  process.env.VAPID_PRIVATE_KEY = keys.privateKey;
+  process.env.VAPID_SUBJECT = 'mailto:k1@example.test';
+  process.env.FAKE_PUSH_DIR = mkdtempSync(join(tmpdir(), 'k1-push-'));
+  setPushLookup(async () => [{ address: '142.250.74.10', family: 4 }]);
+}
+
 /** Builds the world: A with one published version, B with three, both with an open draft. */
 export async function createWorld(app: TestApp): Promise<World> {
+  configurePush();
   await ensurePlan();
   const run = hex(10);
   const shared = {
