@@ -93,7 +93,11 @@ describe('design pack registry', () => {
     ] as const) {
       for (const [token, value] of Object.entries(block(selector))) {
         if (token === 'radius') expect(pack?.radius).toBe(value);
-        else expect(pack?.colors[mode][token as 'primary'], `${mode} ${token}`).toBe(value);
+        else if (token.startsWith('design-shadow-')) {
+          // The run-time shadow variables (TDSNS02) hold the pack's shadows, not colours.
+          const size = token.slice('design-shadow-'.length) as 'sm';
+          expect(pack?.shadows[size], `${mode} ${token}`).toBe(value);
+        } else expect(pack?.colors[mode][token as 'primary'], `${mode} ${token}`).toBe(value);
       }
     }
   });
