@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "finished",
   "started_at": "2026-12-10T07:06:29Z",
   "runner": "016VpDmnwxEYtiH2pnaigyjM",
   "lean": true,
@@ -183,5 +183,6 @@
     "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T10AS14.md) says:\n# T10AS14 · Acceptance of track T10A (attempt 2)\n\n## Why BLOCKED: the gate's K3 check in `autobuild/plan.json` is defective\n\nEvery acceptance command passes (see below). The only failing gate command is the K3 check\n(`autobuild/plan.json`, line 1495), and it cannot pass however the step is done:\n\n- In the plan the probe is stored as `su postgres -c \\\\\\\"psql -d erp_perf -Atc '...'\\\\\\\"`, which\n  decodes to the shell text `ready=\"$(su postgres -c \\\"psql -d erp_perf -Atc '...'\\\" 2>/dev/null)\"`.\n  Inside `$( ... )` the quoting starts afresh, so `\\\"` is a literal quote character: `su` gets\n  `-c '\"psql'` and then `-d` as its own option. Run by hand on this machine:\n  ```\n  $ ready=\"$(su postgres -c \\\"psql -d erp_perf -Atc 'select count(*) filter (where ready) = count(*) and count(*) > 0 from tenant.record_index_fields'\\\")\"; echo \"ready=[$ready]\"\n  su: invalid option -- 'd'\n  ready=[]\n  ```\n  The gate hides stderr with `2>/dev/null`, so `ready` is always empty and the check always\n  takes the \"not ready\" branch.\n- The record index really is ready. The same query with correct quoting:\n  ```\n  $ ready=\"$(su postgres -c \"psql -d erp_perf -Atc 'select count(*) filter (where ready) = count(*) ",
     "log": null,
     "at": "2026-12-11T06:20:45Z"
-  }
+  },
+  "finished_at": "2026-12-11T08:24:51Z"
 }
