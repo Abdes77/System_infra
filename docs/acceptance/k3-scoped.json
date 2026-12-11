@@ -1,6 +1,6 @@
 {
-  "step": "TPERFS02b",
-  "at": "2026-12-11T22:28:08.306Z",
+  "step": "TPERFS03",
+  "at": "2026-12-11T23:34:37.539Z",
   "targetMs": 300,
   "records": 2000000,
   "unitFieldIndexReady": true,
@@ -11,7 +11,7 @@
         {
           "unitIds": 13,
           "visible": 520611,
-          "listP95Ms": 67.5,
+          "listP95Ms": 61.9,
           "policyBuildMs": 0.2,
           "plan": {
             "lookup": 0,
@@ -23,7 +23,7 @@
         {
           "unitIds": 201,
           "visible": 520611,
-          "listP95Ms": 71.5,
+          "listP95Ms": 65.3,
           "policyBuildMs": 0.2,
           "plan": {
             "lookup": 0,
@@ -35,8 +35,8 @@
         {
           "unitIds": 2000,
           "visible": 520611,
-          "listP95Ms": 89.1,
-          "policyBuildMs": 1.4,
+          "listP95Ms": 83.1,
+          "policyBuildMs": 1.1,
           "plan": {
             "lookup": 0,
             "walk1": 0,
@@ -47,8 +47,8 @@
         {
           "unitIds": 10000,
           "visible": 520611,
-          "listP95Ms": 197.1,
-          "policyBuildMs": 8.1,
+          "listP95Ms": 197.4,
+          "policyBuildMs": 7.1,
           "plan": {
             "lookup": 0,
             "walk1": 0,
@@ -64,8 +64,8 @@
         {
           "unitIds": 13,
           "visible": 520611,
-          "listP95Ms": 62,
-          "policyBuildMs": 0,
+          "listP95Ms": 56.9,
+          "policyBuildMs": 0.1,
           "plan": {
             "lookup": 0,
             "walk1": 0,
@@ -76,7 +76,7 @@
         {
           "unitIds": 201,
           "visible": 520611,
-          "listP95Ms": 74.3,
+          "listP95Ms": 57.9,
           "policyBuildMs": 0.2,
           "plan": {
             "lookup": 0,
@@ -88,8 +88,8 @@
         {
           "unitIds": 2000,
           "visible": 520611,
-          "listP95Ms": 87,
-          "policyBuildMs": 1.2,
+          "listP95Ms": 81.8,
+          "policyBuildMs": 1.1,
           "plan": {
             "lookup": 0,
             "walk1": 0,
@@ -100,8 +100,8 @@
         {
           "unitIds": 10000,
           "visible": 520611,
-          "listP95Ms": 199.8,
-          "policyBuildMs": 7.7,
+          "listP95Ms": 174.6,
+          "policyBuildMs": 7.3,
           "plan": {
             "lookup": 0,
             "walk1": 0,
@@ -112,6 +112,6 @@
       ]
     }
   ],
-  "worstListP95Ms": 199.8,
+  "worstListP95Ms": 197.4,
   "pass": true
 }
