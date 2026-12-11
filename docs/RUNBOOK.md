@@ -763,11 +763,12 @@ Use this when someone says a PDF "never came", a file is missing from their list
 | `renderer_missing`, `renderer_refused` | no renderer address, or it refused the document | see "Run the PDF renderer" |
 | `print_timeout` | the row stayed `queued` or `running` for an hour: no worker ran the job | check that `pnpm worker` runs (Operations in the staff app) |
 | `print_template_missing`, `print_record_missing`, `print_member_missing` | the template page, the record or the person is gone or unreadable now | nothing to repair; the person asks again from a record they can read |
-| `print_unavailable` | no object store in this environment | set the file store (`FILES_S3_BUCKET`, `docs/HUMAN_TODO.md` item 9.T03-1) |
+| `print_unavailable` | no object store in this environment (the job could not keep the file) | set the file store (`FILES_S3_BUCKET`, `docs/HUMAN_TODO.md` item 9.T03-1) |
+| `print_failed` | the job failed on its last attempt with an error of no known kind | look at the worker's log for the job `print.render`; the person asks again |
 
 **The daily cleanup.** The job `print.outputs.cleanup` (queue `bulk`) runs once a day per tenant by its schedule. It removes the bytes of `done` rows past their expiry, then marks them `expired`; removes the files of `failed` rows; and fails `queued` or `running` rows older than an hour with `print_timeout`. A removal that fails leaves the row `done`, so the next run tries again. It takes at most 1,000 rows a run and runs again at once when it filled a slice. To see that it runs: in the staff app, Operations lists the queues and failed jobs (`jobs.failures`, the code only), and a worker must be alive (`pnpm worker` does the client jobs). Rows `done` with `expires_at` far in the past mean it is not running.
 
-**When the renderer is down.** People see `print_unavailable` or a failed file with `renderer_failed`; the preview in the page keeps working because it is built in the request without the renderer. Nothing is lost: bring the renderer back (see "Run the PDF renderer"; locally `pnpm print:renderer`) and ask again. Rows that stayed `queued` are failed after an hour by the cleanup.
+**When the renderer is down.** People see a failed file with `renderer_failed` or `renderer_timeout`; when no renderer address is configured at all (or no file store), `print.render` is refused with `print_unavailable` and no row is made; the preview in the page keeps working because it is built in the request without the renderer. Nothing is lost: bring the renderer back (see "Run the PDF renderer"; locally `pnpm print:renderer`) and ask again. Rows that stayed `queued` are failed after an hour by the cleanup.
 
 ## Service credits each month
 
