@@ -84,6 +84,8 @@ const byKind = (kind: TenantTableInfo['restore']) =>
     .sort();
 const RESTORE_TABLES = byKind('restore');
 const KEEP_TABLES = byKind('keep');
+/** Swapped as the restore tables once the check phase found them unchanged (design 2.4). */
+const GUARD_TABLES = byKind('guard');
 /** The configuration's tables get their rows from the configuration store, not the factories. */
 const CONFIG_TABLES = [
   'config_versions',
@@ -518,8 +520,10 @@ describe('A real run of A', () => {
       // The swap's counts are the counting phase's: the live rows deleted, the snapshot's inserted.
       const counted = run.report.tables as Record<string, JsonObject>;
       const swapped = (run.report.swap as { tables: Record<string, JsonObject> }).tables;
-      expect(Object.keys(swapped).sort()).toEqual([...RESTORE_TABLES, 'record_counters'].sort());
-      for (const table of RESTORE_TABLES) {
+      expect(Object.keys(swapped).sort()).toEqual(
+        [...RESTORE_TABLES, ...GUARD_TABLES, 'record_counters'].sort(),
+      );
+      for (const table of [...RESTORE_TABLES, ...GUARD_TABLES]) {
         expect([table, swapped[table]]).toEqual([
           table,
           { deleted: counted[table]?.live, inserted: counted[table]?.snapshot },

@@ -557,7 +557,9 @@ describe('the guards of the check phase', () => {
       const runId = await request(late);
       await runToEnd(runId);
       const run = await expectFailed(late, runId, 'tenant_absent_at');
-      expect(run.report.refusals).toEqual(['tenant_absent_at']);
+      // The tenant made after the capture has its record layout row (`storage_state`, a guard
+      // table) only live, so the guard of that table refuses too.
+      expect(run.report.refusals).toEqual(['tenant_absent_at', 'changed_since:storage_state']);
     },
     COPY_CASE_MS,
   );

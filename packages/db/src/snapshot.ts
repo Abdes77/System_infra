@@ -8,7 +8,14 @@
 // Host rule: an override `host` is refused, before any connection, unless it is the host of the
 // configured URL it replaces or ends with a suffix registered by `registerSnapshotHostSuffix`.
 import postgres from 'postgres';
-import type { Row, SqlRunner, TenantDb, TenantReadTx } from './contract.ts';
+import type {
+  RecordStorage,
+  Row,
+  SqlRunner,
+  TenantDb,
+  TenantReadTx,
+  TenantStorage,
+} from './contract.ts';
 import { commandEnv, loadDbEnv } from './env.ts';
 import { databaseIdOf, type Sql } from './tenant-db.ts';
 
@@ -220,6 +227,43 @@ async function readTransaction<T>(
   })) as T;
 }
 
+const RECORD_STORAGES: readonly string[] = ['legacy', 'copying', 'split'] satisfies RecordStorage[];
+
+/**
+ * The tenant's record layout in a snapshot, as `getTenantDb` reads it live (design part-02 2.15):
+ * its `tenant.storage_state` row with key `records`, else the row of `storage.defaults`. A
+ * snapshot taken before either table existed (migration 0250) holds the old table only: `legacy`.
+ */
+async function snapshotStorage(
+  query: SqlRunner['query'],
+  tenantId: string,
+): Promise<TenantStorage> {
+  const [present] = await query<{ state: boolean; defaults: boolean }>(
+    `select to_regclass('tenant.storage_state') is not null as state,
+            to_regclass('storage.defaults') is not null as defaults`,
+  );
+  let value: unknown = null;
+  if (present?.state === true) {
+    const [row] = await query<{ value: string }>(
+      `select s.value from tenant.storage_state s
+        where s.tenant_id = $1::uuid and s.key = 'records'`,
+      [tenantId],
+    );
+    value = row?.value ?? null;
+  }
+  if (value === null && present?.defaults === true) {
+    const [row] = await query<{ value: string }>(
+      `select d.value from storage.defaults d where d.key = 'records'`,
+    );
+    value = row?.value ?? null;
+  }
+  if (value === null) value = 'legacy';
+  if (typeof value !== 'string' || !RECORD_STORAGES.includes(value)) {
+    throw new Error(`unknown record storage state "${String(value)}" in the snapshot`);
+  }
+  return Object.freeze({ records: value as RecordStorage });
+}
+
 /**
  * The tenant's data in a snapshot: `read(fn)` runs one read-only transaction with
  * `app.tenant_id` set, as `getTenantDb` does, as `erp_admin`, on the admin URL of the tenant's
@@ -245,7 +289,9 @@ export function snapshotTenantDb(tenantId: string, override: SnapshotOverride): 
       }
       const url = withOverride(configured, o);
       try {
-        return await readTransaction(poolFor(o, url), tenantId, (query) => fn({ tenantId, query }));
+        return await readTransaction(poolFor(o, url), tenantId, async (query) =>
+          fn({ tenantId, query, storage: await snapshotStorage(query, tenantId) }),
+        );
       } catch (error) {
         throw scrubbed(error, url);
       }
