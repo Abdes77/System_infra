@@ -20,6 +20,7 @@ import {
 } from '../contract.ts';
 import { parseExpr } from '../expr/schema.ts';
 import { compileExpr } from '../sql/compile.ts';
+import { FieldNotReadyError, readinessOf, withReadiness } from './computed.ts';
 import {
   type ReadAccess,
   readAccess,
@@ -45,13 +46,17 @@ const PERIODS: readonly string[] = ['day', 'week', 'month', 'quarter', 'year'] s
 
 const fail = (path: string, code: string) => new ValidationError([{ path, code }]);
 
-/** Resolves a field; an unknown or hidden one is `unknown_field` at `path`. */
-function resolve(access: ReadAccess, ref: unknown, path: string): FieldSql {
+/**
+ * Resolves a field; an unknown or hidden one is `unknown_field` at `path`, a stored computed
+ * field being recalculated `field_not_ready` there.
+ */
+function resolve(access: ReadAccess, ref: unknown, path: 'groupBy' | 'measures'): FieldSql {
   if (typeof ref !== 'string') throw fail(path, 'unknown_field');
   try {
     return access.resolve(ref);
   } catch (e) {
     if (e instanceof ExprError) throw fail(path, e.reason);
+    if (e instanceof FieldNotReadyError) throw e.at(path);
     throw e;
   }
 }
@@ -253,7 +258,9 @@ function totalsParts(
 /** records.md §6.7. */
 export async function totals(ctx: StoreContext, q: TotalsQuery): Promise<TotalsResult> {
   const type = typeOf(ctx, q?.typeId);
-  const access = readAccess(ctx, type);
+  // The states of the type's stored computed fields are read once, before the query is resolved:
+  // a `read` field is unknown here, a stored one being recalculated is `field_not_ready` (§2.4).
+  const access = withReadiness(readAccess(ctx, type), await readinessOf(ctx, type));
   // The refusals, before the database is touched; the SQL text of this call is not used.
   const { measures } = totalsParts(ctx, q, type, access);
 

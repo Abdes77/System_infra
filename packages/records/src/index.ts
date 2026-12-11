@@ -22,6 +22,15 @@ export {
   fileForDownload,
   type HeldFile,
 } from './store/attachments.ts';
+export {
+  FieldNotReadyError,
+  fieldReady,
+  type NotReadyPath,
+  overlayFilling,
+  type Readiness,
+  readinessOf,
+  withReadiness,
+} from './store/computed.ts';
 export { countLiveByType, type LiveCount } from './store/counts.ts';
 export {
   COUNT_CAP,

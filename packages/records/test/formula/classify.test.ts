@@ -9,6 +9,7 @@
 // value sent for a computed field is dropped, also under `systemPolicy()`.
 import { getTenantDb, type TenantDb, type TestTenant, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
+import * as dbTesting from '@erp/db/testing';
 import { createTestTenant, purgeTenant } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type {
@@ -20,6 +21,7 @@ import type {
   TypePolicy,
 } from '../../src/contract.ts';
 import { effectivePolicy as fromClassify } from '../../src/formula/classify.ts';
+import { formulaHash, plansOf } from '../../src/formula/server.ts';
 import { createRecordStore, type RecordStore } from '../../src/index.ts';
 import { effectivePolicy } from '../../src/model/index.ts';
 import { systemPolicy } from '../../src/system.ts';
@@ -392,6 +394,24 @@ describe.each(STORAGES)('effectivePolicy in createRecordStore on %s storage', (s
       { ownerId: USER },
     );
     recordId = row.id;
+    // `number` is a stored computed field: list filters need its row of `tenant.computed_fields`
+    // with the current formula hash and state `ready` (records.md §2.4, T07DS04), written here as
+    // the system the way packages/records/test/store/not-ready.test.ts does.
+    await dbTesting.withConn('admin', tenant.target, async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [tenant.tenantId]);
+      await c.query(
+        `insert into tenant.computed_fields (tenant_id, field_id, type_id, formula_hash, state)
+         values ($1::uuid, $2::uuid, $3::uuid, $4, 'ready')`,
+        [
+          tenant.tenantId,
+          fieldOf('number'),
+          type.id,
+          formulaHash(plansOf(schema), fieldOf('number')),
+        ],
+      );
+      await c.query('commit');
+    });
   });
   afterAll(async () => {
     await purgeTenant(tenant.tenantId);

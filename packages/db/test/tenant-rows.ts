@@ -290,4 +290,13 @@ export const tenantRows: Record<string, TenantRowFactory> = {
     },
   }),
   device_settings: (tenantId) => ({ row: { tenant_id: tenantId, mode: 'memory' } }),
+  computed_fields: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      field_id: newId(),
+      type_id: newId(),
+      formula_hash: createHash('sha256').update('save:1').digest('hex'),
+      state: 'filling',
+    },
+  }),
 };

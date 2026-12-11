@@ -27,6 +27,7 @@ import {
   type Values,
 } from '../contract.ts';
 import { fieldSql, hasLongText } from '../sql/field-sql.ts';
+import { overlayFilling } from './computed.ts';
 import { compileCondition, type RowCondition } from './condition.ts';
 
 /** What every query of one store works with. */
@@ -190,21 +191,6 @@ export async function readSettings(
   await tx.query(`select ${settings.join(', ')}`);
 }
 
-/** One statement: its text and its parameters. */
-export interface Statement {
-  text: string;
-  params: unknown[];
-}
-
-/** Runs one select of rows inside `db.read`; the statement is built inside that transaction. */
-export async function selectRows(ctx: StoreContext, build: () => Statement) {
-  return ctx.db.read(async (tx) => {
-    await readSettings(tx);
-    const { text, params } = build();
-    return tx.query<RawRow & Record<string, unknown>>(text, params);
-  });
-}
-
 /**
  * Where the access policy meets a read (docs/contracts/permissions.md §3): every query of the
  * store asks this once per type, before it validates anything of the query, and uses all three
@@ -270,7 +256,8 @@ export async function get(
   const type = typeOf(ctx, typeId);
   const access = readAccess(ctx, type);
   if (typeof id !== 'string' || !UUID.test(id)) return null;
-  const [raw] = await selectRows(ctx, () => {
+  return ctx.db.read(async (tx) => {
+    await readSettings(tx);
     const params: unknown[] = [type.id, id];
     const where = [
       'r.type_id = $1::uuid',
@@ -279,9 +266,12 @@ export async function get(
       ...access.conditions(params),
     ];
     const text = `select ${rowColumns(access.visible)} from ${tableOf(type)} r where ${where.join(' and ')}`;
-    return { text, params };
+    const [raw] = await tx.query<RawRow & Record<string, unknown>>(text, params);
+    if (!raw) return null;
+    // A stored computed field being recalculated shows the value computed from this row (4.7).
+    const [row] = await overlayFilling(ctx, tx, type, [toRow(type, raw, access)]);
+    return row ?? null;
   });
-  return raw ? toRow(type, raw, access) : null;
 }
 
 /**
@@ -301,7 +291,8 @@ export async function getMany(
   }
   const wanted = [...new Set(ids.filter((id) => typeof id === 'string' && UUID.test(id)))];
   if (wanted.length === 0) return [];
-  const raw = await selectRows(ctx, () => {
+  return ctx.db.read(async (tx) => {
+    await readSettings(tx);
     const params: unknown[] = [type.id, JSON.stringify(wanted)];
     const where = [
       'r.type_id = $1::uuid',
@@ -310,13 +301,14 @@ export async function getMany(
       ...access.conditions(params),
     ];
     const text = `select ${rowColumns(access.visible)} from ${tableOf(type)} r where ${where.join(' and ')}`;
-    return { text, params };
+    const raw = await tx.query<RawRow & Record<string, unknown>>(text, params);
+    const byId = new Map(raw.map((r) => [r.id, r]));
+    const rows: RecordRow[] = [];
+    for (const id of wanted) {
+      const r = byId.get(id);
+      if (r) rows.push(toRow(type, r, access));
+    }
+    // A stored computed field being recalculated shows the value computed from the row (4.7).
+    return overlayFilling(ctx, tx, type, rows);
   });
-  const byId = new Map(raw.map((r) => [r.id, r]));
-  const rows: RecordRow[] = [];
-  for (const id of wanted) {
-    const r = byId.get(id);
-    if (r) rows.push(toRow(type, r, access));
-  }
-  return rows;
 }

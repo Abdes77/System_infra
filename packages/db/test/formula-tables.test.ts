@@ -1,0 +1,210 @@
+// The table of computed fields (part 7, migration 0740; docs/design/part-07.md 3.3) as the client
+// roles see it: the columns and the primary key of design 3.3, the state check, forced row-level
+// security without foreign key or trigger, a row of the factory accepted, another tenant's rows
+// neither seen nor written.
+import { afterAll, describe, expect, it } from 'vitest';
+import type { DbRole, JsonObject, SqlRunner } from '../src/contract.ts';
+import { newTenantId, purgeTenant, tenantDatabases, withConn } from '../src/testing.ts';
+import { countOrCode, DENIED, insertSql, tbl } from './contract/support.ts';
+import { tenantRows } from './tenant-rows.ts';
+
+const CHECK_VIOLATION = '23514';
+const NAME = 'computed_fields';
+const tenant = newTenantId();
+const other = newTenantId();
+afterAll(async () => {
+  await purgeTenant(tenant);
+  await purgeTenant(other);
+});
+
+/** Runs `fn` as `role` with the tenant set, in a transaction that is rolled back. */
+async function asRole<T>(
+  role: DbRole,
+  fn: (c: SqlRunner) => Promise<T>,
+  tenantId: string = tenant,
+): Promise<T[]> {
+  const out: T[] = [];
+  for (const { target } of tenantDatabases()) {
+    out.push(
+      await withConn(role, target, async (c) => {
+        await c.query('begin');
+        await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+        const r = await fn(c);
+        await c.query('rollback');
+        return r;
+      }),
+    );
+  }
+  return out;
+}
+const asClient = <T>(fn: (c: SqlRunner) => Promise<T>): Promise<T[]> => asRole('client', fn);
+
+/** The SQLSTATE an insert fails with, or 'accepted'; the transaction stays usable. */
+async function tryInsert(c: SqlRunner, table: string, row: JsonObject): Promise<string> {
+  await c.query('savepoint attempt');
+  try {
+    const { text, params } = insertSql(table, row);
+    await c.query(text, params);
+    await c.query('release savepoint attempt');
+    return 'accepted';
+  } catch (e) {
+    await c.query('rollback to savepoint attempt');
+    return String((e as { code?: unknown }).code);
+  }
+}
+
+const base = (over: JsonObject = {}): JsonObject => ({
+  ...(tenantRows[NAME]?.(tenant).row ?? {}),
+  ...over,
+});
+
+const TS = 'timestamp with time zone';
+/** [name, data_type, not null, default (null = none)] in the order of design 3.3. */
+const COLUMNS: [string, string, boolean, string | null][] = [
+  ['tenant_id', 'uuid', true, null],
+  ['field_id', 'uuid', true, null],
+  ['type_id', 'uuid', true, null],
+  ['formula_hash', 'text', true, null],
+  ['state', 'text', true, null],
+  ['cursor', 'uuid', false, null],
+  ['done', 'bigint', true, '0'],
+  ['total', 'bigint', false, null],
+  ['error', 'text', false, null],
+  ['started_at', TS, true, 'now()'],
+  ['finished_at', TS, false, null],
+];
+
+describe('the table of computed fields', () => {
+  it('has the columns, the primary key and the state check of design 3.3', async () => {
+    for (const { target } of tenantDatabases()) {
+      await withConn('migrator', target, async (c) => {
+        const cols = await c.query(
+          `select column_name::text as name, data_type::text as type,
+                  is_nullable = 'NO' as not_null, column_default::text as dflt
+             from information_schema.columns
+            where table_schema = 'tenant' and table_name = $1 order by ordinal_position`,
+          [NAME],
+        );
+        expect(cols.map((r) => [r.name, r.type, r.not_null, r.dflt])).toEqual(COLUMNS);
+        const pk = await c.query(
+          `select pg_get_constraintdef(oid) as def from pg_constraint
+            where conrelid = $1::regclass and contype = 'p'`,
+          [`tenant.${NAME}`],
+        );
+        expect(pk.map((r) => r.def)).toEqual(['PRIMARY KEY (tenant_id, field_id)']);
+        const checks = await c.query(
+          `select conname::text as name, pg_get_constraintdef(oid) as def from pg_constraint
+            where conrelid = $1::regclass and contype = 'c' order by 1`,
+          [`tenant.${NAME}`],
+        );
+        expect(checks.map((r) => [r.name, r.def])).toEqual([
+          [
+            'computed_fields_state_check',
+            `CHECK ((state = ANY (ARRAY['filling'::text, 'ready'::text, 'failed'::text])))`,
+          ],
+        ]);
+        const idx = await c.query(
+          `select count(*)::int as n from pg_index where indrelid = $1::regclass
+              and not indisprimary`,
+          [`tenant.${NAME}`],
+        );
+        expect(idx[0]?.n).toBe(0);
+      });
+    }
+  });
+
+  it('forces row-level security with one policy, no foreign key and no trigger', async () => {
+    for (const { target } of tenantDatabases()) {
+      await withConn('migrator', target, async (c) => {
+        const [t] = await c.query(
+          `select c.relrowsecurity as rls, c.relforcerowsecurity as forced,
+              (select count(*)::int from pg_policy p where p.polrelid = c.oid) as policies,
+              (select count(*)::int from pg_constraint k
+                where (k.conrelid = c.oid or k.confrelid = c.oid) and k.contype = 'f') as fks,
+              (select count(*)::int from pg_trigger g
+                where g.tgrelid = c.oid and not g.tgisinternal) as triggers
+             from pg_class c where c.oid = $1::regclass`,
+          [`tenant.${NAME}`],
+        );
+        expect(t).toEqual({ rls: true, forced: true, policies: 1, fks: 0, triggers: 0 });
+      });
+    }
+  });
+
+  it('takes the row of its factory, with the defaults of design 3.3', async () => {
+    for (const r of await asClient(async (c) => {
+      expect(await tryInsert(c, NAME, base())).toBe('accepted');
+      return (
+        await c.query(
+          `select count(*)::int as n, min(done)::int as done, bool_and(started_at is not null) as started
+             from ${tbl(NAME)}`,
+        )
+      )[0];
+    })) {
+      expect(r).toEqual({ n: 1, done: 0, started: true });
+    }
+  });
+
+  it.each(['filling', 'ready', 'failed'])('accepts the state %s', async (state) => {
+    const codes = await asClient((c) => tryInsert(c, NAME, base({ state })));
+    expect(codes).toEqual(codes.map(() => 'accepted'));
+  });
+
+  it.each(['building', 'active', 'Ready', ''])('refuses the state %j', async (state) => {
+    const codes = await asClient((c) => tryInsert(c, NAME, base({ state })));
+    expect(codes).toEqual(codes.map(() => CHECK_VIOLATION));
+  });
+
+  it('refuses a second row for the same field of the same tenant', async () => {
+    const out = await asClient(async (c) => {
+      const row = base();
+      return [await tryInsert(c, NAME, row), await tryInsert(c, NAME, { ...row, state: 'ready' })];
+    });
+    for (const r of out) expect(r).toEqual(['accepted', '23505']);
+  });
+
+  it('lets the client role change and delete a row', async () => {
+    const out = await asClient(async (c) => {
+      const row = base();
+      await tryInsert(c, NAME, row);
+      const upd = await countOrCode(
+        c,
+        `with u as (update ${tbl(NAME)} set state = 'ready', done = 5, finished_at = now()
+                     where field_id = $1 returning 1) select count(*)::int as n from u`,
+        [row.field_id],
+      );
+      const del = await countOrCode(
+        c,
+        `with d as (delete from ${tbl(NAME)} where field_id = $1 returning 1)
+         select count(*)::int as n from d`,
+        [row.field_id],
+      );
+      return [upd, del];
+    });
+    for (const r of out) expect(r).toEqual([1, 1]);
+  });
+
+  it('a row of another tenant is neither seen nor inserted', async () => {
+    for (const { target } of tenantDatabases()) {
+      const row = tenantRows[NAME]?.(other).row ?? {};
+      await withConn('client', target, async (c) => {
+        await c.query('begin');
+        await c.query(`select set_config('app.tenant_id', $1, true)`, [other]);
+        expect(await tryInsert(c, NAME, row)).toBe('accepted');
+        await c.query('commit');
+      });
+      await withConn('client', target, async (c) => {
+        await c.query('begin');
+        await c.query(`select set_config('app.tenant_id', $1, true)`, [tenant]);
+        const seen = await countOrCode(
+          c,
+          `select count(*)::int as n from ${tbl(NAME)} where field_id = $1`,
+          [row.field_id],
+        );
+        expect(seen).toBe(0);
+        expect(await tryInsert(c, NAME, { ...base(), tenant_id: other })).toBe(DENIED);
+        await c.query('rollback');
+      });
+    }
+  });
+});
