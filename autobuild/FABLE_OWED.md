@@ -29,3 +29,4 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | TRST1 | TRST1S03 | second look at the independent review of the snapshot reads (admin credential, host rule) and the fake source's superuser copies (done on Opus at high) | 57acd0c, be96692 |
 | TRST1 | TRST1S04 | second look at the independent review of the Neon source (platform key, outside calls, branch clean-up) (done on Opus at high) | b204f4f, 8404356 |
 | TRST1 | TRST1S05a | second look at the read grant on meta.schema_migrations and meta.online_steps for erp_admin added in packages/db/src/migrate.ts (outside the brief; reviewed on Opus at high) | be3c32d, 290b914 |
+| TRST1 | TRST1S06 | second look at the independent isolation review of the stage and the swap (restore_swap call, applied-row check, config republish, outbox set-aside, replay hooks, pointers) (done on Opus at high) | e3544fe, b911bd7 |
