@@ -130,11 +130,12 @@
       "groups": "foundation for the mockups (owner, 11 December 2026)",
       "needs": [],
       "steps_estimate": 12,
-      "state": "running",
+      "state": "paused",
       "priority": 1,
       "branch": "claude/final-build-tdsn",
       "session": "session_016VpDmoJZyfZKKA7Kx7JMrm",
-      "pr": null
+      "pr": null,
+      "paused_reason": "owner: wait for weekly reset Tue 15 Dec 16:00 UTC; paused at TDSNS08 (not started), 7 of 14 done, head 04fbaf7d; resume: ab.mjs resume, re-enable check-in trig_011MG97bH3DkkjDiQKBjHTe6. Note: TDSNS07 changed K1 test platform-api.test.ts (no-argument definer functions case), covered by independent review TDSNS10."
     },
     {
       "id": "TPERF",
