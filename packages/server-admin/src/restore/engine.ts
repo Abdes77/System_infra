@@ -481,12 +481,27 @@ export async function requestRun(
     );
   } catch (error) {
     // No run is left open without its entry.
-    await platform().query(
+    const [ended] = await platform().query(
       `update platform.tenant_restore_runs
           set state = 'failed', error_code = 'internal', finished_at = $2::timestamptz
-        where id = $1::uuid and state = 'requested'`,
+        where id = $1::uuid and state = 'requested'
+        returning ${COLUMNS}`,
       [runId, now.toISOString()],
     );
+    // A run that ends here still leaves its end in both logs (design 4.4), as every failed run
+    // does: the tenant's `tenant.restore.failed` entry when its database takes it (the request's
+    // own entry is what failed), and the staff row `tenantRestore.finished`. Neither hides the
+    // error the request answers with.
+    if (ended) {
+      const run = runOf(ended);
+      await tenantEntry(
+        run,
+        'tenant.restore.failed',
+        { runId, code: 'internal' },
+        requesterOf(run),
+      ).catch(() => {});
+      await finishedRow(run, newId(), 'failed', 'internal').catch(() => {});
+    }
     throw error;
   }
   return { runId };

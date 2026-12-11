@@ -35,6 +35,7 @@ import {
 import type { ObjectStore } from '@erp/server/adapters';
 import { accessLists, accessPlan } from './access.ts';
 import type { PhaseContext, RestorePhase } from './engine.ts';
+import { RestoreRefusal } from './errors.ts';
 
 /** Keys per page of the counting phase. */
 export const COUNT_PAGE_KEYS = 500;
@@ -609,8 +610,38 @@ async function runStep(ctx: PhaseContext, cursor: Cursor, budget: number): Promi
 }
 
 /**
+ * A real run's access review (design 2.7; TRST1S12): `tenantRestore.start` asked
+ * `confirmAccessChanges` for the users its dry run listed in `access.tenantRolesChanged`, so
+ * that review covers those users only. The real run counts again; when its own list names a user
+ * the dry run's did not (a role row changed between the dry run and the start), or it names any
+ * user and the run was started without `confirmAccessChanges`, the run is refused
+ * `access_review_required` before anything is staged: no tenant role row is given back unseen.
+ */
+async function checkAccessReviewed(ctx: PhaseContext): Promise<void> {
+  const run = ctx.run;
+  if (run.dryRun) return;
+  const changed = strings(part(ctx, 'access').tenantRolesChanged).map((u) => u.toLowerCase());
+  if (changed.length === 0) return;
+  const reviewed = new Set<string>();
+  if (run.previewId !== null) {
+    const [row] = await authDb('admin').query(
+      `select report -> 'access' -> 'tenantRolesChanged' as changed
+         from platform.tenant_restore_runs
+        where id = $1::uuid and tenant_id = $2::uuid and dry_run`,
+      [run.previewId, run.tenantId],
+    );
+    const value = typeof row?.changed === 'string' ? JSON.parse(row.changed) : row?.changed;
+    for (const u of strings(value as Json | undefined)) reviewed.add(u.toLowerCase());
+  }
+  if (run.options.confirmAccessChanges !== true || changed.some((u) => !reviewed.has(u))) {
+    throw new RestoreRefusal('access_review_required');
+  }
+}
+
+/**
  * The `counting` phase: pages of at most `countPageKeys` keys, each saved with the report; on to
- * `finishing` (a dry run) or `staging` once everything is counted.
+ * `finishing` (a dry run) or `staging` once everything is counted (a real run only when its
+ * access changes were reviewed, `checkAccessReviewed`).
  */
 export const countingPhase: RestorePhase = async (ctx) => {
   const pageKeys = ctx.countPageKeys;
@@ -626,7 +657,11 @@ export const countingPhase: RestorePhase = async (ctx) => {
       used += result.used;
       cursor = result.cursor;
     }
-    if (cursor.step === 'done') return { next: ctx.run.dryRun ? 'finishing' : 'staging' };
+    if (cursor.step === 'done') {
+      if (ctx.run.dryRun) return { next: 'finishing' };
+      await checkAccessReviewed(ctx);
+      return { next: 'staging' };
+    }
     await ctx.saveCursor(cursorJson(cursor));
     if (ctx.outOfTime()) return { again: true };
   }

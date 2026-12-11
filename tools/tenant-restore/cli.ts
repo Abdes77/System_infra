@@ -14,9 +14,11 @@
 // `tenant_restore`, then write the staff audit row (`via: 'command'`), then call the engine;
 // `preview`, `start` and `resume` run `advanceRun` to the end in this process with a lease owner
 // of their own (no job) and print one line per phase and a last line `tenant:restore <run id>:
-// <state> ...`. Exit 0 when the run ends `done` or the sub-command succeeded; 1 otherwise, with
-// the line `tenant:restore: <code>` on standard error. Nothing printed holds a URL, a password,
-// a reason or a record value: errors are shown by their code only, never their message.
+// <state> ...`. `status` and `list` ask the feature as `tenantRestore.get` and `.list` do (the
+// run's tenant, the tenant named; without one, only the runs of tenants whose feature is on).
+// Exit 0 when the run ends `done` or the sub-command succeeded; 1 otherwise, with the line
+// `tenant:restore: <code>` on standard error. Nothing printed holds a URL, a password, a reason
+// or a record value: errors are shown by their code only, never their message.
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -35,7 +37,10 @@ import {
   requestRun,
 } from '../../packages/server-admin/src/restore/engine.ts';
 import { failureCode } from '../../packages/server-admin/src/restore/errors.ts';
-import { assertRestoreFeature } from '../../packages/server-admin/src/restore/feature.ts';
+import {
+  assertRestoreFeature,
+  RESTORE_FEATURE,
+} from '../../packages/server-admin/src/restore/feature.ts';
 import {
   type RestoreSource,
   restoreSource,
@@ -333,6 +338,8 @@ async function cancel(p: ParsedCommand, source: RestoreSource, io: Output): Prom
 
 async function status(p: ParsedCommand, io: Output): Promise<number> {
   const run = await runOf(text(p, 'run'));
+  // As `tenantRestore.get`: the run of a tenant whose feature is off is reached by nobody.
+  await assertRestoreFeature(run.tenantId);
   const phase = typeof run.phaseCursor.table === 'string' ? ` table=${run.phaseCursor.table}` : '';
   io.out(`tenant:restore ${run.id}: ${summaryOf(run)}${phase}`);
   return 0;
@@ -341,6 +348,9 @@ async function status(p: ParsedCommand, io: Output): Promise<number> {
 async function list(p: ParsedCommand, io: Output): Promise<number> {
   const tenantId = p.values.tenant === undefined ? undefined : text(p, 'tenant');
   if (tenantId !== undefined && !UUID.test(tenantId)) throw new CliError('invalid_id');
+  // As `tenantRestore.list`: the tenant's feature must be on; without a tenant, only the runs of
+  // the tenants whose feature is on now.
+  if (tenantId !== undefined) await assertRestoreFeature(tenantId);
   const rows = await authDb('admin').query<{
     id: string;
     tenant_id: string;
@@ -353,9 +363,11 @@ async function list(p: ParsedCommand, io: Output): Promise<number> {
     `select id::text as id, tenant_id::text as tenant_id, at, dry_run, state, error_code, via
        from platform.tenant_restore_runs
       where ($1::uuid is null or tenant_id = $1::uuid)
+        and exists (select 1 from platform_api.tenant_runtime(tenant_id) rt
+                     where rt.features ? $2)
       order by created_at desc, id desc
       limit 200`,
-    [tenantId ?? null],
+    [tenantId ?? null, RESTORE_FEATURE],
   );
   for (const r of rows) {
     io.out(
