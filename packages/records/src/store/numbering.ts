@@ -12,7 +12,8 @@ import { type Change, commitChange, type TenantDb, type TenantWriteTx } from '@e
 import type { FieldDef, HistoryCause, RecordTypeDef, SchemaView, Values } from '../contract.ts';
 import { fieldSql } from '../sql/field-sql.ts';
 import { afterSave, type WriteChanges } from './after-write.ts';
-import { rowColumns, tableOf, UUID } from './get.ts';
+import { changedComputed, computedSets, computeStored, hasStored, systemRow } from './computed.ts';
+import { rowColumns, tableOf, type toRow, UUID } from './get.ts';
 import type { SystemWriteContext } from './links.ts';
 import { NUMBER_FILL_JOB } from './unique.ts';
 
@@ -23,6 +24,7 @@ export const NUMBER_PAGE_MAX = 500;
 export const NUMBER_DIGITS_DEFAULT = 5;
 const IDENT = /^[a-z][a-z0-9_]{0,62}$/;
 const NUMBER_REQUEST = NUMBER_FILL_JOB;
+type RawRow = Parameters<typeof toRow>[1];
 
 /** A field whose value the store gives: `text` with the option `autoNumber`. */
 export const isNumbered = (field: FieldDef): boolean =>
@@ -150,7 +152,7 @@ function numberChange(
     authorize: async () => {},
     validate: async () => {},
     apply: async (tx) => {
-      const [before] = await tx.query<{ vals: Values | null; version: number }>(
+      const [before] = await tx.query<RawRow & Record<string, unknown>>(
         `select ${rowColumns(type)} from ${tableOf(type)} r
          where r.type_id = $1::uuid and r.id = $2::uuid and r.deleted_at is null
          for update of r`,
@@ -159,16 +161,35 @@ function numberChange(
       const was = before?.vals?.[field.id];
       if (!before || (was !== undefined && was !== null && was !== '')) throw new Skip();
       const value = await nextNumber(tx, type, field);
-      const params: unknown[] = [now().toISOString()];
+      const at = now().toISOString();
+      // A `save` field that reads the number is computed again on the new row (design part-07
+      // 4.7), and written in this change.
+      const stored: Values = before.vals ?? {};
+      const computed = hasStored(ctx.schema, type)
+        ? changedComputed(
+            stored,
+            computeStored(
+              { schema: ctx.schema, now, actor },
+              type,
+              systemRow(type, before, { [field.id]: value }, at),
+            ),
+          )
+        : {};
+      const params: unknown[] = [at];
       const sets = ['updated_at = $1::timestamptz', 'updated_by = null', 'version = r.version + 1'];
+      const json: Record<string, unknown> = {};
       const column = type.storage === 'table' ? field.column : undefined;
       if (column !== undefined) {
         if (!IDENT.test(column)) throw new Error(`field ${field.key} names no valid column`);
         params.push(value);
         sets.push(`${column} = $${params.length}::text`);
       } else {
+        json[field.id] = value;
+      }
+      sets.push(...computedSets(type, computed, params, json));
+      if (Object.keys(json).length > 0) {
         const data = type.storage === 'json' ? 'data' : 'extra';
-        params.push(JSON.stringify({ [field.id]: value }));
+        params.push(JSON.stringify(json));
         sets.push(`${data} = jsonb_strip_nulls(r.${data} || $${params.length}::jsonb)`);
       }
       const base = params.length;
@@ -182,6 +203,9 @@ function numberChange(
       if (!raw) throw new Skip();
       const version = Number(raw.version);
       const changes: WriteChanges = { [field.id]: [null, value] };
+      for (const [fieldId, next] of Object.entries(computed)) {
+        changes[fieldId] = [stored[fieldId] ?? null, next];
+      }
       const cause: HistoryCause = { kind: 'number' };
       await afterSave(tx, type, id, raw, changes, {
         typeId: type.id,

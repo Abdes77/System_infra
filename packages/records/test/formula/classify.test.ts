@@ -460,12 +460,12 @@ describe.each(STORAGES)('effectivePolicy in createRecordStore on %s storage', (s
         values: { [fieldOf('text')]: 'Sent', [number]: 99 },
       });
       expect(created.values[fieldOf('text')]).toBe('Sent');
-      expect(created.values[number] ?? null).toBeNull();
+      expect(created.values[number]).toBe(0);
       const updated = await store.update(type.id, created.id, {
         expectedVersion: created.version,
         values: { [fieldOf('text')]: 'Again', [number]: 77 },
       });
-      expect(updated.values[number] ?? null).toBeNull();
+      expect(updated.values[number]).toBe(0);
     }
   });
 });

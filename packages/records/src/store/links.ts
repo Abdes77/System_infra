@@ -23,6 +23,7 @@ import type {
   Values,
 } from '../contract.ts';
 import { afterRemove, afterSave } from './after-write.ts';
+import { changedComputed, computedSets, computeStored, hasStored, systemRow } from './computed.ts';
 import { rowColumns, tableOf, type toRow, UUID } from './get.ts';
 import type { VersionRow } from './history.ts';
 
@@ -293,11 +294,15 @@ async function lockedRow(
   return raw;
 }
 
-/** `SET` items that store `patch` (field id to stored link value or null) on a row of `type`. */
+/**
+ * `SET` items that store `patch` (field id to stored link value or null) and the computed values
+ * `computed` (design part-07 4.7) on a row of `type`.
+ */
 function linkSets(
   type: RecordTypeDef,
   patch: Record<string, FieldValue | null>,
   params: unknown[],
+  computed: Record<string, FieldValue | null> = {},
 ): string[] {
   const sets: string[] = [];
   const json: Record<string, FieldValue | null> = {};
@@ -314,6 +319,7 @@ function linkSets(
     params.push(value === null || cast === 'uuid' ? value : JSON.stringify(value));
     sets.push(`${column} = $${params.length}::${cast}`);
   }
+  sets.push(...computedSets(type, computed, params, json));
   if (Object.keys(json).length > 0) {
     // As `update` writes a patch: a key whose value is null is removed.
     const column = type.storage === 'json' ? 'data' : 'extra';
@@ -393,12 +399,20 @@ function clearChange(
         changes[fieldId] = [was, next];
         patch[fieldId] = next;
       }
-      const params: unknown[] = [sys.now().toISOString()];
+      const at = sys.now().toISOString();
+      // A `save` field that reads a cleared reference is computed again on the new row.
+      const computed = hasStored(sys.schema, p.from)
+        ? changedComputed(vals, computeStored(sys, p.from, systemRow(p.from, before, patch, at)))
+        : {};
+      for (const [fieldId, value] of Object.entries(computed)) {
+        changes[fieldId] = [vals[fieldId] ?? null, value];
+      }
+      const params: unknown[] = [at];
       const sets = [
         'updated_at = $1::timestamptz',
         'updated_by = null',
         'version = r.version + 1',
-        ...linkSets(p.from, patch, params),
+        ...linkSets(p.from, patch, params, computed),
       ];
       const raw = await writeRow(tx, p.from, id, Number(before.version), sets, params);
       const version = Number(raw.version);

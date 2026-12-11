@@ -9,10 +9,14 @@ import { type SqlRunner, ValidationError } from '@erp/db';
 import { evaluatePlan } from '@erp/formula/eval';
 import {
   ExprError,
+  FIELD_TYPES,
   type FieldDef,
+  type FieldValue,
+  type Money,
   type RecordRow,
   type RecordTypeDef,
   type SchemaView,
+  type Values,
 } from '../contract.ts';
 import { formulaHash, plansOf, type TypeFormulaPlans } from '../formula/plans.ts';
 import { rowContext } from '../formula/row.ts';
@@ -23,7 +27,9 @@ import {
   rowColumns,
   type StoreContext,
   tableOf,
+  toRow,
 } from './get.ts';
+import { sameValue } from './merge.ts';
 
 /** Where a query names a field that is not ready (records.md §2.4). */
 export type NotReadyPath = 'filter' | 'sort' | 'groupBy' | 'measures';
@@ -265,4 +271,176 @@ export async function overlayFilling(
     }
     return { ...row, values: out };
   });
+}
+
+// ---------- Stored at save (design 2.21, 2.26, 4.7; records.md §6.8, §6.9) ----------
+
+/** A field whose value is a formula's (any mode): its sent value is never taken. */
+const isComputed = (field: FieldDef): boolean =>
+  field.computed !== undefined && field.computed !== null;
+
+/**
+ * `values` without the keys of the computed fields of `type` (any mode, a formula that does not
+ * plan included): the store gives their values, so a sent value is dropped before validation,
+ * like the value of a locked field, also for a caller with `systemPolicy()`.
+ */
+export function dropComputed<T>(type: RecordTypeDef, values: T): T {
+  if (values === null || typeof values !== 'object' || Array.isArray(values)) return values;
+  const computed = new Set(type.fields.filter(isComputed).map((f) => f.id));
+  if (computed.size === 0) return values;
+  return Object.fromEntries(
+    Object.entries(values as Record<string, unknown>).filter(([id]) => !computed.has(id)),
+  ) as T;
+}
+
+/** What `computeStored` needs of its caller: the schema, the clock and the writing user. */
+export interface ComputeContext {
+  schema: SchemaView;
+  now: () => Date;
+  actor: { userId: string | null };
+}
+
+/** True when `type` has a `save` field, so a write computes before it writes. */
+export function hasStored(schema: SchemaView, type: RecordTypeDef): boolean {
+  return (typePlans(schema, type.id)?.order.length ?? 0) > 0;
+}
+
+/** The time of transaction `tx` in the stored date-time form of `created_at` and `updated_at`. */
+export async function txTime(tx: SqlRunner): Promise<string> {
+  const [row] = await tx.query<{ now: string }>(
+    `select to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as now`,
+  );
+  if (!row) throw new Error('the transaction time was not returned');
+  return row.now;
+}
+
+/**
+ * The values of the `save` fields of `type` for `row`, the row as it is written (every stored
+ * value, hidden ones included): each plan evaluated in `order`, each later field reading the
+ * values computed before it. A field without a result maps to `null` (its stored value is
+ * removed); the evaluation error `currency_mix` throws `ValidationError`
+ * `{ path: <field id>, code: 'currency_mix' }`; any other error (`div_zero`, `bad_date`, ...)
+ * gives `null`. `job` and `read` fields are not touched. A `save` plan reads only its own record
+ * and is never volatile, so it needs no load, and of the context only the clock and the user.
+ */
+export function computeStored(
+  ctx: ComputeContext,
+  type: RecordTypeDef,
+  row: RecordRow,
+): Record<string, FieldValue | null> {
+  const plans = typePlans(ctx.schema, type.id);
+  const out: Record<string, FieldValue | null> = {};
+  if (plans === undefined || plans.order.length === 0) return out;
+  const fields = new Map<string, FieldDef>(type.fields.map((f) => [f.id, f]));
+  const now = ctx.now();
+  const base = {
+    now,
+    today: now.toISOString().slice(0, 10),
+    timeZone: 'UTC',
+    userId: ctx.actor.userId,
+    currencyDigits,
+  };
+  const whole: RecordRow = { ...row, values: { ...row.values } };
+  for (const fieldId of plans.order) {
+    const field = fields.get(fieldId);
+    const plan = plans.computed.get(fieldId);
+    if (field === undefined || plan === undefined || plan.mode !== 'save') continue;
+    const result = evaluatePlan(plan.plan, rowContext(type, whole, base));
+    if (result.error === 'currency_mix') {
+      throw new ValidationError([{ path: fieldId, code: 'currency_mix' }]);
+    }
+    const value = result.error === undefined ? fromFValue(field, result.value) : undefined;
+    out[fieldId] = value ?? null;
+    // A later `save` field reads the new value.
+    if (value === undefined) delete whole.values[fieldId];
+    else whole.values[fieldId] = value;
+  }
+  return out;
+}
+
+/**
+ * The row a system write (`applyDeleteRules`, `fillNumbers`) leaves: the stored row `raw` of
+ * `type` with `patch` over its values (a `null` removes the value), `updated_at` = `at`, no
+ * updating user and the next version.
+ */
+export function systemRow(
+  type: RecordTypeDef,
+  raw: Parameters<typeof toRow>[1],
+  patch: Record<string, FieldValue | null>,
+  at: string,
+): RecordRow {
+  const values: Values = { ...(raw.vals ?? {}) };
+  for (const [fieldId, value] of Object.entries(patch)) {
+    if (value === null) Reflect.deleteProperty(values, fieldId);
+    else values[fieldId] = value;
+  }
+  return {
+    ...toRow(type, raw, { values: (v) => v }),
+    updatedAt: at,
+    updatedBy: null,
+    version: Number(raw.version) + 1,
+    values,
+  };
+}
+
+/**
+ * The values of `computed` that differ from the stored values `stored` (a removal only where a
+ * value is stored), as a patch.
+ */
+export function changedComputed(
+  stored: Values,
+  computed: Record<string, FieldValue | null>,
+): Record<string, FieldValue | null> {
+  const out: Record<string, FieldValue | null> = {};
+  for (const [fieldId, value] of Object.entries(computed)) {
+    if (!sameValue(stored[fieldId] ?? null, value)) out[fieldId] = value;
+  }
+  return out;
+}
+
+const SET_IDENT = /^[a-z][a-z0-9_]{0,62}$/;
+const SET_CASTS: Readonly<Record<string, string>> = {
+  text: 'text',
+  numeric: 'numeric',
+  date: 'date',
+  timestamptz: 'timestamptz',
+  boolean: 'boolean',
+};
+
+/**
+ * `SET` items of the system writes (`applyDeleteRules`, `fillNumbers`) for the computed values
+ * `values` of a row of `type`: a column-backed value gets its column (money its amount and its
+ * currency); the others are put into `json`, which the caller writes into `data` or `extra`
+ * together with its own values. A computed field has a type of design 2.20, never a long text.
+ */
+export function computedSets(
+  type: RecordTypeDef,
+  values: Record<string, FieldValue | null>,
+  params: unknown[],
+  json: Record<string, unknown>,
+): string[] {
+  const sets: string[] = [];
+  for (const [fieldId, value] of Object.entries(values)) {
+    const field = type.fields.find((f) => f.id === fieldId);
+    if (!field) throw new Error(`type ${type.key} has no field ${fieldId}`);
+    const column = type.storage === 'table' ? field.column : undefined;
+    if (column === undefined) {
+      json[fieldId] = value;
+      continue;
+    }
+    if (!SET_IDENT.test(column)) throw new Error(`field ${field.key} names no valid column`);
+    if (field.type === 'money') {
+      const money = value as Money | null;
+      params.push(money ? money.amount : null);
+      sets.push(`${column} = $${params.length}::bigint`);
+      params.push(money ? money.currency : null);
+      sets.push(`${column}_currency = $${params.length}::text`);
+      continue;
+    }
+    const cast = SET_CASTS[FIELD_TYPES[field.type].kind];
+    if (cast === undefined) throw new Error(`field ${field.key} has no computed type`);
+    params.push(value);
+    sets.push(`${column} = $${params.length}::${cast}`);
+  }
+  return sets;
 }

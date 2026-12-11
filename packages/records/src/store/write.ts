@@ -38,6 +38,7 @@ import {
 } from './access.ts';
 import { afterRemove, afterSave, type WriteChanges } from './after-write.ts';
 import { withCommand } from './commands.ts';
+import { changedComputed, computeStored, dropComputed, hasStored, txTime } from './computed.ts';
 import {
   get,
   type ReadAccess,
@@ -123,6 +124,16 @@ function splitValues(type: RecordTypeDef, values: ValuesPatch, split: boolean) {
 }
 
 const asJson = (changes: Changes): Json => changes as unknown as Json;
+
+/** The stored values `stored` with `patch` over them: a `null` removes the value. */
+function storedOf(stored: Values, patch: ValuesPatch): Values {
+  const out: Values = { ...stored };
+  for (const [field, value] of Object.entries(patch)) {
+    if (value === null || value === undefined) Reflect.deleteProperty(out, field);
+    else out[field] = value;
+  }
+  return out;
+}
 
 /**
  * The answer to a create or update sent again (records.md §6.14): the record as `get` finds it
@@ -229,9 +240,10 @@ export async function create(
         if (taken.length > 0) issues.push({ path: 'id', code: 'id_taken' });
       }
       // A sent number is dropped, like a locked value; the store gives it in `apply` (design D11).
-      const sent = dropNumbered(
+      // So is a sent computed value: the store computes it in `apply` (design part-07 4.7).
+      const sent = dropComputed(
         type,
-        dropLocked(input.values ?? {}, (access as WriteAccess).locked),
+        dropNumbered(type, dropLocked(input.values ?? {}, (access as WriteAccess).locked)),
       );
       const result = validateValues(withoutNumberedRequired(type), sent, 'create');
       issues.push(...result.issues);
@@ -241,6 +253,23 @@ export async function create(
     apply: async (tx) => {
       // The next number of every numbered field, from its counter row in this transaction.
       values = await assignNumbers(tx, type, values);
+      // The `save` fields, computed on the row as it is inserted (validated values and numbers).
+      if (hasStored(ctx.schema, type)) {
+        const at = await txTime(tx);
+        const computed = computeStored(ctx, type, {
+          id,
+          typeId: type.id,
+          ownerId: ctx.actor.userId,
+          createdAt: at,
+          createdBy: ctx.actor.userId,
+          updatedAt: at,
+          updatedBy: ctx.actor.userId,
+          version: 1,
+          values: storedOf({}, values),
+        });
+        const given = Object.entries(computed).filter(([, v]) => v !== null);
+        values = { ...values, ...Object.fromEntries(given) };
+      }
       const { cols, json, long, jsonColumn } = splitValues(
         type,
         values,
@@ -401,7 +430,10 @@ export async function update(
     authorize: (tx) => step.authorize(tx),
     validate: async () => {
       const issues = expectedVersionIssues(input.expectedVersion);
-      const sent = dropNumbered(type, dropLocked(input.values ?? {}, step.locked()));
+      const sent = dropComputed(
+        type,
+        dropNumbered(type, dropLocked(input.values ?? {}, step.locked())),
+      );
       const result = validateValues(type, sent, 'update');
       if (issues.length + result.issues.length > 0) {
         throw new ValidationError([...issues, ...result.issues]);
@@ -420,9 +452,23 @@ export async function update(
       // The stored row was found through the read rule, so the caller may read it (§4.4).
       if ('stale' in plan) throw new ConflictError(step.row(before));
       if ('clash' in plan) throw new ConflictError(step.row(before), undefined, plan.clash);
+      // The `save` fields, computed on the row as it is written: the stored row with the patch
+      // over it (after a merge, the merged row). Only changed values are written.
+      let patch: ValuesPatch = plan.apply;
+      if (hasStored(ctx.schema, type)) {
+        const stored: Values = before.vals ?? {};
+        const computed = computeStored(ctx, type, {
+          ...toRow(type, before, { values: (v) => v }),
+          updatedAt: await txTime(tx),
+          updatedBy: ctx.actor.userId,
+          version: cur + 1,
+          values: storedOf(stored, plan.apply),
+        });
+        patch = { ...plan.apply, ...changedComputed(stored, computed) };
+      }
       const { cols, json, long, cleared, jsonColumn } = splitValues(
         type,
-        plan.apply,
+        patch,
         tx.storage.records === 'split',
       );
       const params: unknown[] = [ctx.actor.userId];
@@ -459,7 +505,7 @@ export async function update(
       if (!(await holdsOn(tx, type, id, condition))) throw new ForbiddenError();
       const old: Values = before.vals ?? {};
       const changes: Changes = {};
-      for (const [field, value] of Object.entries(plan.apply)) {
+      for (const [field, value] of Object.entries(patch)) {
         const was = old[field] ?? null;
         if (!sameValue(was, value)) changes[field] = [was, value];
       }
