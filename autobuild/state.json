@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-11T15:03:53Z",
+  "runner": "016VpDmmufJcnoXyWkjjfxAd",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "TPERFS05",
+    "TPERFS01",
+    "TPERFS02a",
+    "TPERFS02b",
+    "TPERFS03",
+    "TPERFS04a",
+    "TPERFS04b",
+    "TPERFS06",
+    "TPERFS07"
+  ],
+  "watchdog": null
+}
