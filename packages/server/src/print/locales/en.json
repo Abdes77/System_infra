@@ -39,7 +39,34 @@
       "figure": "Figure",
       "earlier": "Earlier value",
       "change": "Change",
-      "changePercent": "Change (%)"
+      "changePercent": "Change (%)",
+      "pivot": "Pivot",
+      "chart": "Chart",
+      "list": "List"
+    },
+    "firstRows": "First {count} rows",
+    "chart": {
+      "alt": "{measure} by {group}",
+      "altSeries": "{measure} by {group} and {series}"
+    },
+    "compare": {
+      "earlier": "Earlier value",
+      "change": "Change",
+      "changePercent": "Change (%)",
+      "up": "Up",
+      "down": "Down",
+      "same": "No change",
+      "percent": "{value}%"
+    },
+    "params": {
+      "period": "Period",
+      "from": "from",
+      "to": "to",
+      "record": "Record",
+      "choice": "Choice",
+      "user": "Person",
+      "text": "Text",
+      "number": "Number"
     }
   }
 }

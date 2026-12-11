@@ -4,7 +4,7 @@ import { FEATURES, isFeatureKey } from '@erp/config';
 import { describe, expect, it } from 'vitest';
 import * as entry from '../../src/report/index.ts';
 import { createPrintRegistry, definePrint, PrintDefinitionError } from '../../src/walk.ts';
-import { fakeCtx } from '../blocks/fake-ctx.ts';
+import { fakeCtx, row } from '../blocks/fake-ctx.ts';
 import { D, DEAL, REPORT_TYPES, SCOPE, serverText } from './fixtures.ts';
 
 describe('@erp/print/report', () => {
@@ -23,19 +23,38 @@ describe('@erp/print/report', () => {
     expect(entry.REPORT_FORMAT_KEY).toBe('$reportFormat');
   });
 
-  it('holds report.table, version 1 of reports.pages, with a sheet', () => {
-    expect(entry.reportDefs.map((d) => d.type)).toEqual(['report.table']);
-    const [table] = entry.reportDefs;
-    expect(table?.feature).toBe('reports.pages');
-    expect(table?.version).toBe(1);
-    expect(typeof table?.sheet).toBe('function');
-    expect(typeof table?.needs).toBe('function');
+  it('holds the seven report types of design 4.3, version 1, each with a sheet', () => {
+    expect(entry.reportDefs.map((d) => d.type)).toEqual([
+      'report.params',
+      'report.table',
+      'report.pivot',
+      'report.chart',
+      'report.compare',
+      'report.list',
+      'report.export',
+    ]);
+    for (const def of entry.reportDefs) {
+      expect(def.feature, def.type).toBe(
+        def.type === 'report.export' ? 'reports.export' : 'reports.pages',
+      );
+      expect(def.version, def.type).toBe(1);
+      expect(typeof def.sheet, def.type).toBe('function');
+    }
+    const withNeeds = entry.reportDefs.filter((d) => typeof d.needs === 'function');
+    expect(withNeeds.map((d) => d.type)).toEqual([
+      'report.params',
+      'report.table',
+      'report.pivot',
+      'report.chart',
+      'report.compare',
+      'report.list',
+    ]);
   });
 
   it('registers every definition once', () => {
     const registry = createPrintRegistry();
     entry.registerReportBlocks(registry);
-    expect(registry.types()).toEqual(['report.table']);
+    expect(registry.types()).toEqual(entry.reportDefs.map((d) => d.type));
     expect(() => entry.registerReportBlocks(registry)).toThrow(PrintDefinitionError);
   });
 
@@ -98,6 +117,86 @@ describe('the paper texts of the report definitions', () => {
       entry.reportTable.print(settings, ctx, {});
       entry.reportTable.sheet?.(settings, ctx);
     }
+    // The other types: totals with two columns (so the pivot has an "Other") and two series, a
+    // list, and a record, each context noting the texts it is asked for.
+    const listed = (c: typeof ctx) => {
+      const original = c.t;
+      c.t = (key, vars) => {
+        asked.add(key);
+        return original(key, vars);
+      };
+      return c;
+    };
+    const more = listed(
+      fakeCtx({
+        scope: SCOPE,
+        recordTypes: REPORT_TYPES,
+        totals: (need) => ({
+          groups: need.thenBy
+            ? [
+                { key: 'a', key2: 'x', values: [1] },
+                { key: 'a', key2: 'y', values: [2] },
+              ]
+            : need.groupBy
+              ? [
+                  { key: 'x', values: [1] },
+                  { key: 'y', values: [2] },
+                ]
+              : [{ key: null, values: [1] }],
+          truncated: false,
+        }),
+        lists: {
+          [DEAL]: [row(DEAL, '80000000-0000-4000-8000-000000000001', { [D.name]: 'x' })],
+        },
+      }),
+    );
+    const listCtx = more;
+    const pivot = entry.reportPivot.settings.parse({
+      typeId: DEAL,
+      rows: { field: D.stage },
+      columns: { field: D.won },
+      measure: { fn: 'count' },
+      maxColumns: 1,
+      rowTotals: true,
+      columnTotals: true,
+    });
+    const chart = entry.reportChart.settings.parse({
+      typeId: DEAL,
+      groupBy: { field: D.stage },
+      seriesBy: { field: D.won },
+      measure: { fn: 'count' },
+      kind: 'bar',
+    });
+    const compare = entry.reportCompare.settings.parse({
+      typeId: DEAL,
+      dateFieldId: D.closed,
+      fromVar: 'from',
+      toVar: 'to',
+      measure: { fn: 'count' },
+      compareWith: 'previousPeriod',
+    });
+    const list = entry.reportList.settings.parse({ typeId: DEAL, columns: [D.name] });
+    const params = entry.reportParams.settings.parse({
+      items: [
+        { kind: 'period', fromVar: 'from', toVar: 'to', initial: 'none' },
+        { kind: 'record', var: 'r', typeId: DEAL },
+        { kind: 'choice', var: 'c', typeId: DEAL, fieldId: D.stage },
+        { kind: 'user', var: 'u' },
+        { kind: 'text', var: 't' },
+        { kind: 'number', var: 'n' },
+      ],
+    });
+    for (const [def, settings] of [
+      [entry.reportPivot, pivot],
+      [entry.reportChart, chart],
+      [entry.reportCompare, compare],
+      [entry.reportParams, params],
+    ] as const) {
+      def.print(settings as never, more, {});
+      def.sheet?.(settings as never, more);
+    }
+    entry.reportList.print(list, listCtx, {});
+    entry.reportList.sheet?.(list, listCtx);
     entry.buildReportSheets(
       {
         id: 'p',
@@ -119,6 +218,27 @@ describe('the paper texts of the report definitions', () => {
       'reports:sheet.change',
       'reports:sheet.changePercent',
       'reports:other',
+      'reports:firstRows',
+      'reports:chart.alt',
+      'reports:chart.altSeries',
+      'reports:compare.earlier',
+      'reports:compare.change',
+      'reports:compare.changePercent',
+      'reports:compare.up',
+      'reports:compare.down',
+      'reports:compare.same',
+      'reports:compare.percent',
+      'reports:params.period',
+      'reports:params.from',
+      'reports:params.to',
+      'reports:params.record',
+      'reports:params.choice',
+      'reports:params.user',
+      'reports:params.text',
+      'reports:params.number',
+      'reports:sheet.pivot',
+      'reports:sheet.chart',
+      'reports:sheet.list',
       'reports:field.ownerId',
       'reports:field.createdBy',
       'reports:field.updatedAt',

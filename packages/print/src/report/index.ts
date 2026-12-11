@@ -34,9 +34,16 @@
 //   packages/print/test/blocks/fake-ctx.ts and the types of ./fixtures.ts there; a new type adds
 //   itself to the lists of index.test.ts and settings-entry.test.ts.
 import type { PrintRegistry } from '../walk.ts';
+import { reportChart } from './chart.ts';
 import type { ReportDef } from './common.ts';
+import { reportCompare } from './compare.ts';
+import { reportExport } from './export.ts';
+import { reportList } from './list.ts';
+import { reportParams } from './params.ts';
+import { reportPivot } from './pivot.ts';
 import { reportTable } from './table.ts';
 
+export { CHART_WIDTH_PX, chartNeeds, reportChart } from './chart.ts';
 export {
   isMoneyList,
   keyCell,
@@ -56,6 +63,17 @@ export {
   reportFormat,
   storeMeasure,
 } from './common.ts';
+export { type CompareNeeds, compareNeeds, reportCompare } from './compare.ts';
+export { exportPaper, reportExport } from './export.ts';
+export {
+  listCap,
+  listNeed,
+  REPORT_LIST_PDF_ROWS,
+  REPORT_LIST_XLSX_ROWS,
+  reportList,
+} from './list.ts';
+export { paramsNeeds, reportParams } from './params.ts';
+export { type PivotNeeds, pivotNeeds, reportPivot } from './pivot.ts';
 export {
   blockFilter,
   comparisonRange,
@@ -66,8 +84,16 @@ export {
 export { buildReportSheets } from './sheets.ts';
 export { reportTable, tableNeeds } from './table.ts';
 
-/** Every report definition of this entry, in the order of design 4.3 (T10BS12 adds the rest). */
-export const reportDefs: readonly ReportDef<any>[] = [reportTable];
+/** Every report definition of this entry, in the order of design 4.3. */
+export const reportDefs: readonly ReportDef<any>[] = [
+  reportParams,
+  reportTable,
+  reportPivot,
+  reportChart,
+  reportCompare,
+  reportList,
+  reportExport,
+];
 
 /** Registers every report definition of this entry. */
 export function registerReportBlocks(registry: PrintRegistry): void {

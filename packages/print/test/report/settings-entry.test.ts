@@ -60,7 +60,9 @@ describe('@erp/print/report/settings', () => {
   const { files, packages } = graph(entry);
 
   it('reaches only settings files', () => {
-    expect(files).toContain('report/settings/table.ts');
+    for (const name of ['table', 'pivot', 'chart', 'compare', 'list', 'params', 'export']) {
+      expect(files).toContain(`report/settings/${name}.ts`);
+    }
     expect(files).toContain('report/settings/common.ts');
     for (const f of files) {
       expect(f, f).toMatch(/^(report|blocks)\/settings\//);

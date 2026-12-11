@@ -8,10 +8,25 @@ import { z } from 'zod';
 import type { XlsxCell } from '../../src/model.ts';
 import type { ReportDef, ReportSheet } from '../../src/report/common.ts';
 import { buildReportSheets } from '../../src/report/sheets.ts';
-import { definePrint, type PrintWalk } from '../../src/walk.ts';
+import {
+  definePrint,
+  type PrintTotalsNeed,
+  type PrintTotalsResult,
+  type PrintWalk,
+} from '../../src/walk.ts';
 import { buildXlsx } from '../../src/xlsx.ts';
-import { fakeCtx } from '../blocks/fake-ctx.ts';
-import { D, DEAL, node, OPEN, paperCatalog, REPORT_TYPES, reportWalk, SCOPE } from './fixtures.ts';
+import { fakeCtx, row } from '../blocks/fake-ctx.ts';
+import {
+  D,
+  DEAL,
+  node,
+  OPEN,
+  paperCatalog,
+  REPORT_TYPES,
+  reportWalk,
+  SCOPE,
+  WON,
+} from './fixtures.ts';
 
 type Toy = { name?: string; rows?: XlsxCell[][]; boom?: boolean };
 const toySettings = z.object({
@@ -137,6 +152,71 @@ describe('buildReportSheets', () => {
     expect(sheets).toEqual([
       { name: 'Table', columns: [{ title: 'Stage' }, { title: 'Count' }], rows: [['Open', 2]] },
     ]);
+    expect(buildXlsx(sheets).byteLength).toBeGreaterThan(0);
+  });
+
+  it('walks a page holding all seven report types', () => {
+    const totals = (need: PrintTotalsNeed): PrintTotalsResult => ({
+      groups: need.thenBy
+        ? [{ key: OPEN, key2: WON, values: [2] }]
+        : need.groupBy
+          ? [{ key: need.groupBy.field === D.stage ? OPEN : WON, values: [2] }]
+          : [{ key: null, values: [2] }],
+      truncated: false,
+    });
+    const c = fakeCtx({
+      scope: SCOPE,
+      recordTypes: REPORT_TYPES,
+      catalog: paperCatalog(),
+      empty: '—',
+      totals,
+      lists: {
+        [DEAL]: [row(DEAL, '80000000-0000-4000-8000-000000000001', { [D.name]: 'Big deal' })],
+      },
+    });
+    const measure = { fn: 'count' };
+    const root = page(
+      node('report.params', {
+        items: [{ kind: 'period', fromVar: 'from', toVar: 'to', initial: 'none' }],
+      }),
+      node('report.table', {
+        typeId: DEAL,
+        groupBy: { field: D.stage },
+        measures: [{ key: 'n', fn: 'count' }],
+      }),
+      node('report.pivot', {
+        typeId: DEAL,
+        rows: { field: D.stage },
+        columns: { field: D.won },
+        measure,
+      }),
+      node('report.chart', { typeId: DEAL, groupBy: { field: D.stage }, measure, kind: 'bar' }),
+      node('report.compare', {
+        typeId: DEAL,
+        dateFieldId: D.closed,
+        fromVar: 'from',
+        toVar: 'to',
+        measure,
+        compareWith: 'previousPeriod',
+        label: { en: 'Deals' },
+      }),
+      node('report.list', { typeId: DEAL, columns: [D.name] }),
+      node('report.export', { formats: ['pdf', 'xlsx'] }),
+    );
+    const w = reportWalk(SCOPE, { features: ['reports.pages', 'reports.export'] });
+    const { sheets, leftOut } = buildReportSheets(root, w, c);
+    expect(leftOut).toBe(0);
+    expect(sheets.map((s) => s.name)).toEqual([
+      'Parameters',
+      'Table',
+      'Pivot',
+      'Chart',
+      'Figures',
+      'List',
+    ]);
+    expect(sheets[0]?.rows).toEqual([['Period', { date: '2026-03-01' }, { date: '2026-03-31' }]]);
+    expect(sheets[4]?.rows).toEqual([['Deals', 2, 2, 0, 0]]);
+    expect(sheets[5]?.rows).toEqual([['Big deal']]);
     expect(buildXlsx(sheets).byteLength).toBeGreaterThan(0);
   });
 

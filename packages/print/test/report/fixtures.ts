@@ -8,7 +8,7 @@ import type { BlockNode, ResolvedField, ResolvedRecordType } from '@erp/config';
 import type { Scope } from '@erp/records/expr';
 import { registerReportBlocks } from '../../src/report/index.ts';
 import { createPrintRegistry, type PrintWalk } from '../../src/walk.ts';
-import { COMPANY, RECORD_TYPES } from '../blocks/fake-ctx.ts';
+import { COMPANY, type FakeOptions, fakeCtx, RECORD_TYPES } from '../blocks/fake-ctx.ts';
 
 export const DEAL = '50000000-0000-4000-8000-000000000001';
 
@@ -156,4 +156,17 @@ export function paperCatalog(): Record<string, string> {
     if (typeof c !== 'string') walk(`${ns}:`, c);
   }
   return out;
+}
+
+/** A fake context with the deal type, the paper texts of the server, and `more` options. */
+export function reportCtx(more: FakeOptions = {}) {
+  return fakeCtx({
+    scope: SCOPE,
+    recordTypes: REPORT_TYPES,
+    catalog: paperCatalog(),
+    empty: '—',
+    labels: { [`${COMPANY}:${ACME_ID}`]: 'Acme B.V.' },
+    people: { u1: 'Ann Smith' },
+    ...more,
+  });
 }
