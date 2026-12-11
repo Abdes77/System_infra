@@ -1,0 +1,47 @@
+[
+  {
+    "file": "packages/ui/src/theme/theme-provider.tsx",
+    "match": "#000000",
+    "reason": "The readable text colour computed for a tenant's branding colour, not a design colour."
+  },
+  {
+    "file": "packages/ui/src/theme/theme-provider.tsx",
+    "match": "#ffffff",
+    "reason": "The readable text colour computed for a tenant's branding colour, not a design colour."
+  },
+  {
+    "file": "apps/admin/src/qr.tsx",
+    "match": "#000",
+    "reason": "A QR code must stay dark on light to scan."
+  },
+  {
+    "file": "apps/admin/src/qr.tsx",
+    "match": "bg-white",
+    "reason": "A QR code must stay dark on light to scan."
+  },
+  {
+    "file": "apps/client/src/pwa/install-meta.ts",
+    "match": "#0f172a",
+    "reason": "The browser's theme-color before branding loads."
+  },
+  {
+    "file": "packages/runtime/src/print/pdf.tsx",
+    "match": "#666666",
+    "reason": "A printed PDF, not the screen."
+  },
+  {
+    "file": "packages/runtime/src/print/pdf.tsx",
+    "match": "#555555",
+    "reason": "A printed PDF, not the screen."
+  },
+  {
+    "file": "packages/runtime/src/print/pdf.tsx",
+    "match": "#cccccc",
+    "reason": "A printed PDF, not the screen."
+  },
+  {
+    "file": "packages/builder/src/theme-editor/ThemeEditor.tsx",
+    "match": "#000000",
+    "reason": "An <input type=\"color\"> needs a hex value while the field is empty."
+  }
+]

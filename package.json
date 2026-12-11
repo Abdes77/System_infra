@@ -37,6 +37,7 @@
     "check:no-crm-code": "node tools/checks/no-crm-code.mjs",
     "check:record-tables": "node tools/checks/record-tables.mjs",
     "check:logical-css": "node tools/checks/logical-css.mjs",
+    "check:design-colors": "node tools/checks/design-colors.mjs",
     "check:literal-text": "node tools/checks/literal-text.mjs",
     "check:migrations": "node tools/checks/migrations.mjs",
     "check:contract": "node tools/checks/contract.mjs",

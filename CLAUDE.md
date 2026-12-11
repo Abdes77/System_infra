@@ -38,6 +38,7 @@ Short rules for every builder. What the owner wants is docs/REQUIREMENTS.md (it 
 
 - Built-in text comes from a catalog; labels are language maps.
 - Use logical directions: `start/end` never `left/right`.
+- Colours come from design tokens (`packages/ui/src/styles.css`, packs in `@erp/config/design`); `pnpm check` runs `design-colors`.
 
 ## Licences
 

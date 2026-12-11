@@ -1,0 +1,1 @@
+apps/admin/src/panel.tsx:1: arbitrary-color bg-[#123456]
