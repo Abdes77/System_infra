@@ -293,6 +293,40 @@ describe('effectivePolicy: hidden is inherited (§3.10)', () => {
     // systemPolicy() hides nothing, so it does not hide that field either.
     expect(effectivePolicy(systemPolicy(), schema).all?.hidden).toEqual([]);
   });
+
+  it('a system field (own or through a path) is no hidden input; its type still counts', () => {
+    const own = id(61);
+    const viaPath = id(62);
+    const schema: SchemaView = {
+      types: SCHEMA.types.map((t) =>
+        t.id === INVOICE
+          ? {
+              ...t,
+              fields: [
+                ...t.fields,
+                computed(61, 'c_created', 'dateTime', 'created_at'),
+                computed(62, 'c_customer_owner', 'boolean', 'ISBLANK(customer.created_at)'),
+              ],
+            }
+          : t,
+      ),
+    };
+    expect(effectivePolicy(systemPolicy(), schema).all?.hidden).toEqual([]);
+    expect(addedOnInvoice(policyOf(), schema)).toEqual([]);
+    expect(addedOnInvoice(policyOf({ [INVOICE]: { hidden: [F.secret] } }), schema)).toEqual(
+      sorted(C.direct, C.one, C.two),
+    );
+    // The path's target type unreadable, or its reference hidden: hidden as any path field.
+    expect(addedOnInvoice(policyOf({ [COMPANY]: { read: DENY } }), schema)).toEqual(
+      sorted(C.via, C.land, C.overVia, C.cross, viaPath),
+    );
+    expect(addedOnInvoice(policyOf({ [INVOICE]: { hidden: [F.customer] } }), schema)).toEqual(
+      sorted(C.via, C.land, C.overVia, C.cross, viaPath),
+    );
+    expect(effectivePolicy(policyOf(), schema).types[INVOICE]?.readonly).toEqual(
+      expect.arrayContaining([own, viaPath]),
+    );
+  });
 });
 
 // ---------- through the record store ----------

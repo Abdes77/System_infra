@@ -8,7 +8,7 @@
 // records a formula reads are never inherited (decision 017): only type-level and field-level
 // rules are. Safe for the browser: it reads the cached plans of `plansOf`.
 import type { Node, Plan } from '@erp/formula';
-import type { AccessPolicy, SchemaView, TypePolicy } from '../contract.ts';
+import { type AccessPolicy, type SchemaView, SYSTEM_FIELDS, type TypePolicy } from '../contract.ts';
 import { plansOf } from './plans.ts';
 
 /** What a planned formula reads: field ids (on any type) and the other record types it reaches. */
@@ -129,10 +129,15 @@ export function effectivePolicy(policy: AccessPolicy, schema: SchemaView): Acces
     }
     return set;
   };
-  /** A field the policy does not show: unknown, of a type it may not read, or hidden. */
+  /**
+   * A field the policy does not show: unknown, of a type it may not read, or hidden. A system
+   * field (`created_at`, `owner`, ...; its `SYSTEM_FIELDS` name is its id) is never in `H`
+   * (§3.4 counts custom fields only); the type it is read on is in `Reads.types` when it is
+   * reached through a relation, and is the formula's own type otherwise.
+   */
   const hiddenAt = (fieldId: string): boolean => {
     const typeId = ownerOf.get(fieldId);
-    if (typeId === undefined) return true;
+    if (typeId === undefined) return !Object.hasOwn(SYSTEM_FIELDS, fieldId);
     const entry = entryOf(typeId);
     return !readable(entry) || hiddenOf(entry).has(fieldId);
   };

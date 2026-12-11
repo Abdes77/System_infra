@@ -10,6 +10,7 @@ import { type ConfigStack, effectiveConfig, toSchemaView } from '@erp/config';
 import { coverIssues } from '@erp/permissions';
 import { effectivePolicy } from '@erp/records/model';
 import { describe, expect, it } from 'vitest';
+import { workflowCheck } from '../../src/procedures/workflows.ts';
 import {
   conditionIssues,
   hiddenFor,
@@ -202,6 +203,20 @@ describe('the publish check sees computed fields as the store does (§3.10)', ()
     expect(issues(EMPTY, stackOf([seer, workflow(WF.a, bodyOf(ROLE.tenant))]))).toEqual([
       at(WF.a, 'run_as_exceeds'),
     ]);
+  });
+
+  it('workflows.check answers a computed field over a hidden input as publishing does: it does not exist', () => {
+    const check = (formula: string) =>
+      workflowCheck({
+        id: WF.a,
+        body: bodyOf('trigger', formula),
+        draft: EMPTY,
+        holder: holder(),
+        features: ['workflows.core'],
+      }).issues.map((i) => i.code);
+    expect(check('shout = "x"')).toEqual(['unknown_name']);
+    expect(check('twice = "x"')).toEqual(['unknown_name']);
+    expect(check('loud = "x"')).toEqual([]);
   });
 
   it('a schema change that makes a computed field read the hidden input is news for an unchanged workflow', () => {
