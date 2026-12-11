@@ -29,7 +29,7 @@ import {
   RULE_ACTIONS,
 } from '@erp/permissions';
 import { type Expr, type ExprNode, type Operand, parseExpr } from '@erp/records/expr';
-import type { AccessPolicy, SchemaView } from '@erp/records/model';
+import { type AccessPolicy, effectivePolicy, type SchemaView } from '@erp/records/model';
 
 /** The plan limit (or override) of the enabled workflows of a tenant. */
 export const WORKFLOWS_ACTIVE_KEY = 'workflows.active';
@@ -207,20 +207,28 @@ export interface WorkflowPublishInput {
 const formulaKey = (i: { path: string; code: string; from?: number; to?: number }): string =>
   JSON.stringify([i.path, i.code, i.from ?? null, i.to ?? null]);
 
+/** The hidden-field predicate of one schema: the holder's policy as the store applies it there. */
+type HiddenIn = (schema: SchemaView) => (typeId: string, fieldId: string) => boolean;
+
 /**
- * The formula issues `body` has against `schema` with `hidden` that it does not have against
- * `prevSchema` with the same `hidden`: the names of an unchanged workflow that a change of the
- * schema (a reference retargeted, a field removed and another added under its key) made name
+ * The formula issues `body` has against `schema` that it does not have against `prevSchema`, each
+ * with the holder's policy as the store applies it on that schema (`hiddenIn`): the names of an
+ * unchanged workflow that a change of the schema (a reference retargeted, a field removed and
+ * another added under its key, a computed field that now reads a hidden field) made name
  * something hidden from the holder.
  */
 function newFormulaIssues(
   prevSchema: SchemaView,
   schema: SchemaView,
   body: unknown,
-  hidden: (typeId: string, fieldId: string) => boolean,
+  hiddenIn: HiddenIn,
 ) {
-  const was = new Set(workflowFormulaIssues(prevSchema, body, { hidden }).map(formulaKey));
-  return workflowFormulaIssues(schema, body, { hidden }).filter((i) => !was.has(formulaKey(i)));
+  const was = new Set(
+    workflowFormulaIssues(prevSchema, body, { hidden: hiddenIn(prevSchema) }).map(formulaKey),
+  );
+  return workflowFormulaIssues(schema, body, { hidden: hiddenIn(schema) }).filter(
+    (i) => !was.has(formulaKey(i)),
+  );
 }
 
 /**
@@ -260,7 +268,23 @@ export function workflowPublishIssues(input: WorkflowPublishInput): ConfigIssue[
     const schema = toSchemaView(next);
     const prevSchema = toSchemaView(prev);
     const schemaChanged = !isDeepStrictEqual(prevSchema, schema);
-    const hidden = hiddenFor(holder);
+    // The holder's policy as the record store applies it on a schema (permissions.md §3.10): a
+    // computed field that reads a field hidden from the holder is hidden from them too, in a
+    // formula and in a service role's condition. `coverIssues` keeps the policy as built: the
+    // inheritance only adds to `hidden` and adds every computed field to `readonly` on both
+    // sides alike, so comparing the built policies decides the same, and comparing effective
+    // ones would report the computed fields every writing role has read-only.
+    const effective = new Map<SchemaView, PublishHolder>();
+    const seenIn = (s: SchemaView): PublishHolder => {
+      let found = effective.get(s);
+      if (found === undefined) {
+        found = { ...holder, policy: effectivePolicy(holder.policy, s) };
+        effective.set(s, found);
+      }
+      return found;
+    };
+    const hiddenIn: HiddenIn = (s) => hiddenFor(seenIn(s));
+    const hidden = hiddenIn(schema);
     /** The schema of the template layers of `after` alone: staff's work, without the tenant's. */
     let templateSchema: SchemaView | undefined;
     for (const w of enabled) {
@@ -280,9 +304,11 @@ export function workflowPublishIssues(input: WorkflowPublishInput): ConfigIssue[
             }),
           );
           const staffs = new Set(
-            workflowFormulaIssues(templateSchema, w.body, { hidden }).map(formulaKey),
+            workflowFormulaIssues(templateSchema, w.body, {
+              hidden: hiddenIn(templateSchema),
+            }).map(formulaKey),
           );
-          const found = newFormulaIssues(prevSchema, schema, w.body, hidden).filter(
+          const found = newFormulaIssues(prevSchema, schema, w.body, hiddenIn).filter(
             (i) => !staffs.has(formulaKey(i)),
           );
           formulaIssue(`objects.${w.id}`, found);
@@ -296,12 +322,14 @@ export function workflowPublishIssues(input: WorkflowPublishInput): ConfigIssue[
         (roleId !== undefined && roleDiffers(prevRoles.get(roleId), role));
       const path = `objects.${w.id}`;
       if (!changed) {
-        if (schemaChanged) formulaIssue(path, newFormulaIssues(prevSchema, schema, w.body, hidden));
+        if (schemaChanged) {
+          formulaIssue(path, newFormulaIssues(prevSchema, schema, w.body, hiddenIn));
+        }
         continue;
       }
       if (role !== undefined) {
         const def = roleDefOf(role);
-        const exceeds = [...coverIssues(holder, def), ...conditionIssues(holder, def)];
+        const exceeds = [...coverIssues(holder, def), ...conditionIssues(seenIn(schema), def)];
         if (exceeds.length > 0) {
           issues.push({ path, code: 'run_as_exceeds', message: JSON.stringify(exceeds) });
         }

@@ -1,5 +1,6 @@
 // The record store (docs/contracts/records.md §6). Read side: `list`, `get`, `getMany`, `labels`, `totals`; write side: `create`, `update`, `remove`; `history` reads what the writes recorded.
 import type { RecordStore, RecordStoreDeps } from '../contract.ts';
+import { effectivePolicy } from '../formula/classify.ts';
 import { get, getMany } from './get.ts';
 import { history } from './history.ts';
 import { labels } from './labels.ts';
@@ -7,12 +8,15 @@ import { list } from './list.ts';
 import { totals } from './totals.ts';
 import { create, remove, update } from './write.ts';
 
-/** records.md §6.1. */
+/**
+ * records.md §6.1. The store applies `effectivePolicy` to the policy it is given (permissions.md
+ * §3.10): a computed field that reads a hidden field is hidden, every computed field read-only.
+ */
 export function createRecordStore(deps: RecordStoreDeps): RecordStore {
   const ctx = {
     db: deps.db,
     schema: deps.schema,
-    policy: deps.policy,
+    policy: effectivePolicy(deps.policy, deps.schema),
     actor: deps.actor,
     now: deps.now ?? (() => new Date()),
   };
