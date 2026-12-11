@@ -1712,12 +1712,17 @@ describe('T08ES15: case 6 under a preview header', () => {
       expect(asRoles.data).toMatchObject({ code: 'FORBIDDEN' });
       expect(await runIds(g, onCompany)).toEqual([]);
       expect(await runIds(g, untyped)).toEqual([]);
-      // Without a preview, and in a live preview, the untyped button starts its run.
-      for (const headers of [{}, { [PREVIEW_HEADER]: 'live' }]) {
+      // Without a preview, and in a live preview, the untyped button starts its run. The roles
+      // header without a preview header is ignored (§8.2, §8.3; review of T08ES16a): it starts.
+      for (const headers of [
+        {},
+        { [PREVIEW_HEADER]: 'live' },
+        { [PREVIEW_ROLES_HEADER]: LIMITED_ROLE },
+      ]) {
         const res = await start(untyped, headers);
         expect(res.status, `${JSON.stringify(headers)} ${JSON.stringify(res.data)}`).toBe(200);
       }
-      expect(await runIds(g, untyped)).toHaveLength(2);
+      expect(await runIds(g, untyped)).toHaveLength(3);
     } finally {
       await g.discard();
       await seedPublish(g, [
