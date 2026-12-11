@@ -145,8 +145,12 @@
       "rescued": true
     },
     "TRST1S13": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-11T23:19:08Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
     },
     "TRST1S10b": {
       "status": "done",

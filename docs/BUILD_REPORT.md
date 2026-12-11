@@ -1973,3 +1973,67 @@ Left to the chain session: the `autobuild/FINDINGS.md` lines of these tests can 
 Merge of `main` at the track's closing (9 December 2026): the shared documents keep both sides (`docs/ARCHITECTURE.md`, `docs/BUILD_REPORT.md`, `docs/DECISIONS.md`, `autobuild/FABLE_OWED.md`: main's lines, then this track's); the security line was regenerated. `pingDb` keeps TFX1S02's reserved connection with main's order (the limit error before the cancel); the slow case of `ping.test.ts` keeps its real bounds and also waits for the cancel to be served (TK4S04); main's `ping-cancel.test.ts` got `reserve()` in its fake pool and a second case; `cron.test.ts` keeps main's "the outbox job" cases and this track's scoped walk and injected clock (`docs/DECISIONS.md`, "TFX1 merge of main"). After the merge: `pnpm verify` exit 0 (22116 tests passed, 22 skipped); `node tools/checks/frozen.mjs --reviewed`, `node tools/checks/e2e-gate.mjs --reviewed` and `node tools/checks/report.mjs` exit 0; `pnpm kpi:k1 --gate` exit 0 (0 leaks over 1012 cases); `pnpm kpi:k2 --gate` exit 0 (6627 of 6627); 20 runs in a row under load of `packages/db/test/ping.test.ts` (52 s) and `packages/server/test/background/cron.test.ts` (72 s); `pnpm test:e2e` exit 0 (184 passed, floor 184); `pnpm test:e2e e2e/blocks-actions.spec.ts --repeat-each 20` exit 0 (80 passed, `:61` 20 of 20), so main's TK4 fix covers `e2e/blocks-actions.spec.ts:61`.
 
 Closing, org.ts closure repair (9 December 2026): the chain session asked for T15V's repair (d636cf7e) instead of TFX1S03's variant; it was not taken, because TFX1S03's loop-count case of `units.test.ts` failed with T15V's `closureMove`: T15V's delete reads each closure set once, but its insert (the unchanged plain join of two closure scans) rescanned the inner closure index scan once per ancestor row of the new parent (4 loops for a level-4 target). TFX1S03's code and test are kept unchanged (`docs/DECISIONS.md`, "TFX1 (closing)"). Readings with TFX1S03's code: `tfx1-proof.mjs units-full` exit 0 (2984 ms in a full `pnpm test`); 20 runs in a row under load of `units.test.ts` exit 0 (130 s); `pnpm verify` exit 0 (22116 passed, 22 skipped); `pnpm kpi:k1 --gate` exit 0 (0 leaks over 1012 cases); `pnpm kpi:k2 --gate` exit 0 (6627 of 6627).
+
+## Final build, track TRST1
+
+Track TRST1 (part 38, `docs/design/part-38.md`, the owner's line of 10 December 2026) lets staff take one tenant back, in place, to a moment of the last days without touching any other tenant. A staff `owner` switches the feature `tenant_restore` on for that tenant (`overrides.setFeature`), previews (`tenantRestore.preview` or `pnpm tenant:restore preview`), reads a report of the rows that go, come back and stay, and starts the real run with the tenant's typed subdomain. The tenant's rows are copied from a snapshot (a Neon branch in production, a second local database in the build) into `tenant.restore_stage` in pages, then replaced in one transaction by the owner function `tenant_fn.restore_swap`; the audit log and the outbox are never rewound, counters keep the larger value, events written after the restore point are set aside, the published configuration is published again as a new version, memberships are only narrowed, and everyone of the tenant is signed out. A swap that does not fit the worker's transaction limit waits in `needs_command` for `pnpm tenant:restore resume`. Nothing changes for people using the app until staff restore a tenant. No screen was built (owner rule 16): the staff screen waits for the mockups (`autobuild/UI_DEFERRED.md`). The procedure is `docs/RUNBOOK.md`, "Restore one tenant to a past moment"; the design as built is `docs/ARCHITECTURE.md` section 13, "Restore one tenant (track TRST1)"; how to add a table is `docs/HOWTO.md`, "Add a tenant table"; the threats are in `docs/THREAT_MODEL.md`.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TRST1S01 | Tables and owner functions: migrations 3800 and 3810, tenancy clauses, export skip | done |
+| TRST1S02 | Table manifest and coverage tests (`TENANT_TABLES`, `RESTORE_OUTSIDE`) | done |
+| TRST1S03 | Snapshot reads, the fake source and `RestoreSource` | done |
+| TRST1S04 | Neon source with recorded answers and the skipped live test | done |
+| TRST1S05a | Engine: run, lease, phases, `requestRun`, cancel, failure, audit, guards | done |
+| TRST1S05b | Engine: counting phase and the dry-run report | done |
+| TRST1S06 | Engine: stage, swap, outbox set-aside, counters, `config.republish`, replay hooks, pointers | done |
+| TRST1S07 | Sign-in rows: narrow memberships, end sessions, `no_owner_after` | done |
+| TRST1S08 | Staff API, permission `tenants.restore`, feature `tenant_restore` and the staff job | done |
+| TRST1S09 | Command `pnpm tenant:restore` | done |
+| TRST1S10 | Isolation hardening: the K1 cases of design section 5 | done |
+| TRST1S10b | Restore tests hardened against load: per-case timeouts, own clean-up, own staff-log rows | done |
+| TRST1S11a | Integrate: other tenants untouched on both layouts, through the app and the command | done |
+| TRST1S11b | Rehearsal `pnpm rehearse:tenant-restore` at 20,000 records (KR4) | done |
+| TRST1S12 | Independent review of the whole track against design section 5, three fixes | done |
+| TRST1S12a | Acceptance: blocked (verify and `test:split` over their limits); replaced by TRST1S12aa and TRST1S12ab | replaced |
+| TRST1S12aa | The restore tests' share of `pnpm verify` made small enough for the accept limit | done |
+| TRST1S12ab | Acceptance: the track's commands and KPI readings | done |
+| TRST1S13 | Documents: runbook, architecture, how-to, threat model, build report | done |
+
+TRST1S05 and TRST1S11 of the plan were cut into TRST1S05a, TRST1S05b, TRST1S11a and TRST1S11b; TRST1S10b hardened tests that failed under load; TRST1S12a ended blocked and was replaced.
+
+Readings are those of `autobuild/reports/TRST1S12ab.md`.
+
+| Measure | Target | Before (start of the track) | After (track) | Verdict |
+| --- | --- | --- | --- | --- |
+| KR1 other tenants untouched | 0 rows of another tenant changed, added or removed, in every schema of both databases (`test` and `split` targets) | not applicable (the feature is new) | 0 violations, 3915 rows compared outside the restored tenant; `other-tenants.test.ts` passes on both targets; the only new rows that are not the tenant's are the staff audit rows and the run row | met |
+| KR2 fidelity | 0 differences between the restored tenant's `restore` tables and the snapshot | not applicable | 0 of 25 restore tables differ from the capture | met |
+| KR3 coverage | 100 % of tenant tables and of tables naming a tenant outside schema `tenant` classified | not applicable | `tenant-tables.test.ts` and `outside.test.ts` pass on `test` (18 tests) and `split` (19 tests); the K1 reading lists 40 of 40 tenant tables | met |
+| KR4 time | rehearsal tenant of 20,000 records: real run at most 120 s, swap at most 10 s | not applicable | real run 5.1 s, swap 424 ms, dry run 2.1 s (20,000 records, 60 files) | met |
+| K1 tenant isolation | 0 leaks over >= 40 cases | not worse than the last reading before the track | pass: 0 leaks over 1127 cases; tenant tables covered 40 of 40, tenant procedures 88 of 88, tenant jobs 16 of 16 | met |
+| K2 permission matrix | 100 % of >= 500 cases | not worse than the last reading | pass: `pnpm kpi:k2 --gate`, validated by `tools/kpi/validate.mjs`; `staff-roles` suite passes | met |
+| K3 list and total speed | list p95 <= 300 ms, grouped total <= 1000 ms | base `12d8907f`: median total 800 ms | list p95 30.6 ms, grouped total 812 ms at 2,000,000 records; against the base 806.4 ms against 800 ms (ratio 1.008) | not worse |
+| K4 migration under load | 0 failed of >= 5000 | not worse than the last reading | pass: 0 failed of at least 5,000, validated (the track adds migrations 3800 and 3810) | met |
+| K5 signup and provisioning | signup <= 60 s, provisioning <= 5 s | not worse than the last reading | signup 3.72 s, provisioning 0.72 s | not worse |
+| K6 navigation and shell size | navigation p95 <= 150 ms, shell <= 350 kB gzip | not worse than the last reading | navigation p95 46.6 ms, shell 294.89 kB gzip | not worse |
+| K7 template fixtures | 100 % of fixtures | not worse than the last reading | 100 %, 68 of 68 fixture cases open | not worse |
+| Browser suite (`pnpm test:e2e`) | the full count, floor ok, no new browser test | the full count of the last run | passed in 1986.6 s of its 2,100 s limit (95 %), full count, floor ok; no new browser test | unchanged |
+
+`autobuild/kpi.json` and `docs/KPI_LOG.md` hold later or earlier runs of the same measures (for example KR4 4.9 s there, K5 4.09 s, K6 51.4 ms); each moves from run to run and each meets its target.
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | exit 0, 680.4 s in the acceptance run (limit 1000 s); TRST1S12aa measured 813 s and 812 s on fresh and used databases, 678 files and 25,478 tests passed |
+| `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,staff-roles --strict` | exit 0, 9 of 9 suites pass |
+| `pnpm rehearse:tenant-restore --gate --log` | exit 0, 17.2 s |
+| `pnpm kpi:k3`, `pnpm kpi:k5 --gate`, `pnpm kpi:k6 --gate`, `pnpm kpi:k7 --gate` | exit 0 each |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0, 52 frozen files match the manifest and are reviewed |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0, 0 recorded exceptions |
+
+Information only, `pnpm test:split` (the whole suite on the split layout; not a pass condition of this track and dropped from the strict list, `docs/DECISIONS.md`, TRST1S12ab): exit 1 after 626.7 s against the 600 s limit of `tools/accept/suites.json`; 678 files passed and 1 failed. The failure is `packages/server/test/isolation/client-functions.test.ts` case CF-9 (T01A's test, unchanged by the track): on the split layout the platform database has no `tenant_fn` schema, so `select tenant_fn.purge_tenant(...)` as `erp_client` gives `3F000` where the test expects `42501`. All 19 TRST1 test files pass on split. Proposed repairs, for the chain session: take the `purge_tenant` line out of the platform-connection list on split (or accept both codes); raise the suite's limit to about 900 s.
+
+Frozen clauses changed: `docs/contracts/tenancy.md` §1.4 (no privilege on `restore_stage`), §1.7 (`EXECUTE` on `tenant_fn.restore_stage_put`, `restore_stage_clear` and `restore_swap` beside `purge_tenant`) and §2.5 (the sentence on the three restore functions), with its record line in `docs/DECISIONS.md` (sha256 `aa72905f…`) and the independent review `autobuild/reports/TRST1S01.review.md`; `tools/contract-frozen.json` was rebuilt. No file under `packages/*/test/contract/` changed.
+
+Independent reviews, each by an Opus agent at high effort that did not see the work (a Fable second look is owed for each and listed in `autobuild/FABLE_OWED.md`): TRST1S01 (the three owner functions and the tenancy change), TRST1S03 (snapshot reads, host rule, the fake source's superuser copies), TRST1S04 (the Neon source: platform key, outside calls, branch clean-up), TRST1S05a (the read grant on the bookkeeping tables for `erp_admin`), TRST1S06 (stage and swap), TRST1S07 (sign-in rows), TRST1S08 (staff API, permission, feature, job), TRST1S09 (the command), TRST1S10 (the K1 cases) and TRST1S12 (the whole track against design section 5: three fixes, an audit gap in `requestRun`'s failure, a missing re-check of role changes at the real run's counting phase, and the feature check of the command's `status` and `list`). The reviews of the other steps are in `autobuild/reports/TRST1S*.review.md`.
+
+Not verified: the live check on Neon (`docs/HUMAN_TODO.md` item 12.TRST1-1: a branch at a past time, a read-only endpoint and a dry run of tenant number one with the platform's key; the Neon adapter is tested with recorded answers only, and no call has reached Neon); how far back production can restore, which is the Neon plan's history window (item 2.2); GitHub's checks of the track's pull request; a restore of a tenant with erased persons, because T12I's replay hook `privacy.erasures` and its excluded-users provider are not merged (until then a tenant with erasure tables is refused `replay_missing:privacy.erasures`, by design); the `nightly` source and side-by-side copies (TS6E), which are out of scope; the `split` run of the whole suite (above). The restore is rehearsed at 20,000 records only: a tenant with an index and a version row for every record stages more rows. The track adds no security finding.
