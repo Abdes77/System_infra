@@ -204,10 +204,19 @@ describe('shadow colour utilities', () => {
     expect(layer.match(/--tw-shadow-color:/g)?.length ?? 0).toBeGreaterThanOrEqual(3);
   });
 
+  it('recognises a shadow opacity modifier, which a --design-shadow variable ignores too', async () => {
+    const output = await compileStyles(['shadow-sm/50']);
+    const rule = utilityRule(output, 'shadow-sm/50');
+    expect(rule).toContain('--tw-shadow-alpha: 50%;');
+    expect(rule).toContain('--tw-shadow: var(--design-shadow-sm);');
+  });
+
   it('occur nowhere in the sources the apps compile', async () => {
-    // A shadow utility reading a whole --design-shadow variable ignores --tw-shadow-color.
+    // A shadow utility reading a whole --design-shadow variable ignores --tw-shadow-color and
+    // --tw-shadow-alpha, so neither a shadow colour nor a shadow opacity modifier may be used.
     const output = await compileStyles(sourceCandidates());
     expect(utilitiesLayer(output)).not.toBe('');
     expect(utilitiesLayer(output)).not.toContain('--tw-shadow-color:');
+    expect(utilitiesLayer(output)).not.toContain('--tw-shadow-alpha:');
   });
 });
