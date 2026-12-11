@@ -4,16 +4,7 @@
   "started_at": "2026-12-11T11:08:54Z",
   "runner": "016VpDmobM2i6AWTcFaR34bm",
   "lean": true,
-  "current": {
-    "id": "T10BS02",
-    "phase": "review",
-    "attempt": 2,
-    "base": "a829d1af2ebbc370463bca4d2d1e55bfe4cac27c",
-    "issued": false,
-    "issued_at": "2026-12-11T13:24:25Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T10BS01": {
       "status": "done",
@@ -24,8 +15,12 @@
       "review": "applied"
     },
     "T10BS02": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-11T14:26:07Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T10BS12": {
       "status": "todo",
@@ -93,13 +88,5 @@
     "T10BS11"
   ],
   "watchdog": "trig_01165y4GkJjAfg27P6YL7h5b",
-  "runner_started_at": "2026-12-11T11:09:01Z",
-  "last_failure": {
-    "id": "T10BS02",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"for f in range table sheets settings-entry; do test -f packages/print/test/report/$f.test.ts || { echo \"missing packages/print/test/report/$f.test.ts\"; exit 1; }; done && grep -q 'report?: true' packages/print/src/walk.ts && ! grep -rn '@erp/formula' packages/print/src/report/settings\" exited with code 1 (twice in a row). Last output:\npackages/print/src/report/settings/index.ts:4:// `@erp/formula` and no `fflate` (packages/print/test/report/settings-entry.test.ts).",
-    "log": "autobuild/logs/T10BS02.build.1.log",
-    "at": "2026-12-11T13:24:25Z"
-  }
+  "runner_started_at": "2026-12-11T11:09:01Z"
 }

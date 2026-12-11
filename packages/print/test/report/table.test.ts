@@ -437,6 +437,31 @@ describe('report.table print', () => {
     expect(rows({ limit: 1 })).toEqual(['Open']);
   });
 
+  it('sorts by the key descending with thenBy: the groups of one key together, nulls last', () => {
+    const pair = parse({
+      groupBy: { field: D.stage },
+      thenBy: { field: D.owner },
+      sort: { by: 'key', dir: 'desc' },
+    });
+    // The store's order: key, then key2, nulls last on both levels.
+    const { table } = printed(
+      pair,
+      ctx(() => ({
+        groups: [
+          { key: OPEN, key2: 'u1', values: [1] },
+          { key: OPEN, key2: 'u2', values: [2] },
+          { key: OPEN, key2: null, values: [3] },
+          { key: WON, key2: 'u1', values: [4] },
+          { key: WON, key2: null, values: [5] },
+          { key: null, key2: 'u1', values: [6] },
+          { key: null, key2: null, values: [7] },
+        ],
+        truncated: false,
+      })),
+    );
+    expect(table.rows.map((r) => r[2])).toEqual(['4', '5', '2', '1', '3', '6', '7']);
+  });
+
   it('sorts money by the amount of its first currency', () => {
     const money = parse({
       measures: [{ key: 'total', fn: 'sum', field: D.amount }],

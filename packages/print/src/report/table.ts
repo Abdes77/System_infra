@@ -106,10 +106,24 @@ function sorted(settings: TableSettings, groups: readonly PrintTotalsGroup[]): P
   const sign = sort.dir === 'desc' ? -1 : 1;
   if (sort.by === SORT_BY_KEY) {
     if (sort.dir === 'asc') return rows;
-    // The store orders by key (then key2) with nulls last; reversed, nulls stay last.
-    const isNull = (g: PrintTotalsGroup) =>
-      g.key === null || (Object.hasOwn(g, 'key2') && g.key2 === null);
-    return [...rows.filter((g) => !isNull(g)).reverse(), ...rows.filter(isNull)];
+    // The store orders by key, then key2, nulls last on both levels. Reversed: the runs of one
+    // key in reverse (the null key last), and within each run key2 in reverse (null key2 last),
+    // so the groups of one key stay together.
+    const isNull = (k: PrintTotalsGroup['key'] | undefined) => k === null || k === undefined;
+    const runs: PrintTotalsGroup[][] = [];
+    for (const g of rows) {
+      const run = runs[runs.length - 1];
+      if (run?.[0] && run[0].key === g.key) run.push(g);
+      else runs.push([g]);
+    }
+    const within = (run: PrintTotalsGroup[]) => [
+      ...run.filter((g) => !isNull(g.key2)).reverse(),
+      ...run.filter((g) => isNull(g.key2)),
+    ];
+    return [
+      ...runs.filter((r) => !isNull(r[0]?.key)).reverse(),
+      ...runs.filter((r) => isNull(r[0]?.key)),
+    ].flatMap(within);
   }
   const index = settings.measures.findIndex((m) => m.key === sort.by);
   if (index < 0) return rows;
