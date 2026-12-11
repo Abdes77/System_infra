@@ -1,5 +1,5 @@
 import { ChevronRightIcon, ChevronsUpDownIcon } from 'lucide-react';
-import type { ComponentType, MouseEvent, ReactNode } from 'react';
+import { type ComponentType, type MouseEvent, type ReactNode, Suspense } from 'react';
 import { Avatar, AvatarFallback, AvatarImage } from '../components/ui/avatar';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../components/ui/collapsible';
 import {
@@ -253,7 +253,10 @@ export function AppShell({
             {headerStart}
             <UserMenu user={user} items={userMenu} />
           </header>
-          <main className="flex-1 p-4">{children}</main>
+          {/* Content that suspends blanks only the content area: the shell stays drawn. */}
+          <main className="flex-1 p-4">
+            <Suspense fallback={null}>{children}</Suspense>
+          </main>
         </SidebarInset>
       </SidebarProvider>
     </div>

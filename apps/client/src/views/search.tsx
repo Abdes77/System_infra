@@ -4,7 +4,7 @@
 // block whose record comes from one of the page's parameters). Every row, and every field in
 // it, is what the API returned: nothing is filtered or added here.
 import { text, useTranslation } from '@erp/i18n';
-import { Input } from '@erp/ui';
+import { Input, inAppHref } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -178,8 +178,12 @@ export function SearchBox() {
                           href={href}
                           className="hover:bg-accent block rounded-sm px-2 py-1 text-sm"
                           onClick={(event) => {
+                            // A plain click opens the record in the app; a ctrl-, middle- or
+                            // shift-click is the browser's (a new tab or window).
+                            const path = inAppHref(event);
+                            if (path === null) return;
                             event.preventDefault();
-                            open_(href);
+                            open_(path);
                           }}
                         >
                           {title}
