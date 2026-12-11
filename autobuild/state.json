@@ -4,7 +4,16 @@
   "started_at": "2026-12-10T07:06:29Z",
   "runner": "016VpDmnwxEYtiH2pnaigyjM",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T10AS11",
+    "phase": "review",
+    "attempt": 3,
+    "base": "ed7c4ce923e7295aa2a4d30c1dcf07772d7c7182",
+    "issued": false,
+    "issued_at": "2026-12-11T01:22:41Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T10AS01": {
       "status": "done",
@@ -108,7 +117,10 @@
     },
     "T10AS11": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 3,
+      "flaky_checks": [
+        "pnpm verify"
+      ]
     },
     "T10AS12": {
       "status": "todo",
@@ -146,5 +158,13 @@
     "T10AS15"
   ],
   "watchdog": "trig_012w7BfAPbsSgFXqoV9nKRjY",
-  "runner_started_at": "2026-12-10T07:06:38Z"
+  "runner_started_at": "2026-12-10T07:06:38Z",
+  "last_failure": {
+    "id": "T10AS11",
+    "phase": "build",
+    "attempt": 2,
+    "summary": "\"pnpm verify\" exited with code 1 (twice in a row). Last output:\n…push live check skipped: no keys\nlive slack: skipped, LIVE_SLACK_WEBHOOK_PATH is not set (docs/HUMAN_TODO.md section 9)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  |node| packages/records/test/index-plan-statements.test.ts > the statements of list on json storage > a walk at the first size is one statement, with and without a cursor\n FAIL  |node| packages/records/test/index-plan-statements.test.ts > the statements of list on table storage > a walk at the first size is one statement, with and without a cursor\nAssertionError: expected [ 'record_index_pkey', …(3) ] to include 'record_index_v_num_idx'\n ❯ packages/records/test/index-plan-statements.test.ts:407:21\n    405|     expectAttempts(second);\n    406|     const indexes = await indexesOf(tenant.tenantId, second.sent[2] as…\n    407|     expect(indexes).toContain('record_index_v_num_idx');\n       |                     ^\n    408|     expect(\n    409|       indexes.filter((i) => i.startsWith('record_index') && i !== 'rec…\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n\n\n Test Files  1 failed | 692 passed | 14 skipped (707)\n      Tests  2 failed | 25728 passed | 23 skipped (25753)\n   Start at  01:13:59\n   Duration  520.59s (tests 76%, import 21%, environment 2%)\n\n ELIFECYCLE  Test failed. See above for more details.\nverify: FAILED at \"pnpm test\"\n ELIFECYCLE  Command failed with exit code 1.",
+    "log": "autobuild/logs/T10AS11.build.2.log",
+    "at": "2026-12-11T01:22:41Z"
+  }
 }
