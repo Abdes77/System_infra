@@ -1,4 +1,4 @@
-# TDSNS05 · Components read tokens only: hard-coded colours and spacing sizes in packages/ui, packages/blocks and the apps moved to tokens
+# TDSNS05 · Components read tokens only: hard-coded colours and rem sizes in packages/ui, packages/blocks and the apps moved to tokens
 
 ## Outcome
 
@@ -12,13 +12,11 @@ look under pack `default` stays exactly as today (QDSN.5). The audit of 11 Decem
 | `packages/blocks/src/blocks/chart/Component.tsx`, `calendar/entries.ts` | `var(--chart-n, #hex)` | `var(--chart-n)` |
 
 TDSNS02 defined `--destructive-foreground`, `--overlay` and `--chart-1..5` in `styles.css` with
-today's values, so each swap draws the same pixels. Search the scanned folders once more
-(`packages/{ui,blocks,blocks-staff,runtime,builder}/src`, `apps/*/src`, tests excluded) for hex
-literals, `rgb(`/`rgba(`/`hsl(`/`hsla(`/`oklch(` literals, Tailwind palette colour classes
-(`bg-`, `text-`, `border-`, `ring-`, `fill-`, `stroke-`, `from-`, `via-`, `to-`, `outline-`,
-`divide-`, `shadow-`, `accent-`, `caret-`, `decoration-`, `placeholder-` followed by a palette
-name such as `slate`, `gray`, `zinc`, `red`, `blue`, … `black`, `white`) and arbitrary colour values
-(`-[#…]`, `-[rgb(…)]`), and move any other you find to the token with the same value.
+today's values. The first check of this step is the full pattern set the `design-colors` check
+(TDSNS06) will use, over `packages/{ui,blocks,blocks-staff,runtime,builder}/src` and `apps/*/src`
+(tests excluded): hex literals, colour functions (`rgb(`, `hsl(`, `oklch(` …), Tailwind palette
+colour classes and arbitrary colour values. Today it lists exactly the table's lines; move any other
+it lists to the token with the same value.
 
 These stay, because they are not the design's colours; TDSNS06 lists them as the check's exceptions
 with these reasons, so do not change them:
@@ -31,51 +29,55 @@ with these reasons, so do not change them:
 - `packages/builder/src/theme-editor/ThemeEditor.tsx` `#000000`: an `<input type="color">` needs a
   hex value while the field is empty.
 
-Sizes (spec: "colours and sizes"): arbitrary sizes that are a whole multiple of the spacing unit
-(`0.25rem` = 4px) and only there because shadcn/ui wrote them that way move to spacing utilities with
-the same value under pack `default`, so density follows the pack: `p-[3px]` → `p-0.75`,
-`min-w-[8rem]` → `min-w-32`, `max-h-[300px]` → `max-h-75`, `max-h-[40rem]` → `max-h-160` (Tailwind 4
-generates spacing utilities for multiples of 0.25 only; confirm each with the compile helper of
-`apps/client/test/design-tokens.test.ts` or the built CSS). Hairlines and focus rings (`ring-[3px]`,
-`w-[2px]`, `translate-y-[2px]`), the switch height `h-[1.15rem]` (not a multiple of 0.25), the small
-radii (`rounded-[2px]`, `rounded-[4px]`) and font sizes (`text-[0.8rem]`) stay: they are not tokens
-of pack schema 1; say so in one `- TDSNS05:` line.
+Sizes (spec: "colours and sizes"): only arbitrary sizes in `rem` that equal a multiple of the
+spacing unit move to spacing utilities, which then follow a pack's density with the same value under
+`default`: `min-w-[8rem]` → `min-w-32`, `max-h-[40rem]` → `max-h-160`. Sizes written in `px`
+(`p-[3px]`, `max-h-[300px]`, `ring-[3px]`, `w-[2px]`, `translate-y-[2px]`, `rounded-[2px]`,
+`rounded-[4px]`) stay as they are: a spacing utility is in `rem`, which differs from `px` when the
+reader changes the browser's font size. `h-[1.15rem]` (not a multiple of 0.25) and font sizes
+(`text-[0.8rem]`) stay too. Say this in one `- TDSNS05:` line.
+
+**Proof of identity:** `apps/client/test/design-swaps.test.ts` uses the compile helper of
+`apps/client/test/design-tokens.test.ts` (TDSNS02) to compile each old/new pair (`text-white` /
+`text-destructive-foreground`, `bg-black/50` / `bg-overlay`, `min-w-[8rem]` / `min-w-32`,
+`max-h-[40rem]` / `max-h-160`) and asserts that their declarations are equal once each `var(--x)` is
+replaced by its value in pack `default` (colours compared after converting both to sRGB, so
+`#fff` equals `oklch(1 0 0)` and `color-mix(in oklab, #000 50%, transparent)` equals
+`oklch(0 0 0 / 50%)`); and that `var(--chart-n)` resolves to the former fallback hex.
 
 Rule 14 of `autobuild/RULES.md` does not come into play (class swaps in our own components).
 
 ## Read
 
-- The six files of the table and the size lines (`grep -rnoE "\b[a-z-]+-\[[0-9.]+(px|rem)\]"
-  packages/ui/src packages/blocks/src apps/*/src`)
-- `packages/ui/src/styles.css` (the token names TDSNS02 added)
+- The six files of the table; the two size lines (`grep -rnE "min-w-\[8rem\]|max-h-\[40rem\]"
+  packages/ui/src packages/blocks/src`)
+- `packages/ui/src/styles.css` (the token names TDSNS02 added); `apps/client/test/design-tokens.test.ts`
 
 ## Owns
 
 - `packages/ui/src/components/**`, `packages/blocks/src/**`, `packages/blocks-staff/src/**`,
   `packages/runtime/src/**`, `packages/builder/src/**`, `apps/*/src/**`: class and colour swaps only
-- Tests next to the changed components when a test named the old class
+- `apps/client/test/design-swaps.test.ts` (new); tests next to the changed components when a test
+  named the old class
 - `docs/DECISIONS.md`: `- TDSNS05:` lines at the end
 
 ## Do not change
 
 - The paths under `protect` for this step in `autobuild/plan.json`: frozen contract files, the
-  browser suite, `default.json` and the two tests of TDSNS02, the owner's documents.
-- `packages/ui/src/styles.css` (TDSNS02 defined the tokens; a missing token means a missed audit
-  line: report it under Deviations instead).
+  browser suite, `default.json` and the two tests of TDSNS02, `packages/ui/src/styles.css` (a
+  missing token means a missed audit line: report it under Deviations), the owner's documents.
 - The exceptions listed above.
 
 ## Interfaces
 
-- Consumes: the tokens of TDSNS02.
-- Provides: folders free of hard-coded colours outside the exceptions, which TDSNS06's check then
-  keeps free.
+- Consumes: the tokens and the compile helper of TDSNS02; the shell as TDSNS04 left it.
+- Provides: folders free of hard-coded colours outside the exceptions, which TDSNS06's check keeps.
 
 ## Done when
 
 - `pnpm verify` exits 0.
-- `pnpm test packages/ui/test packages/blocks/test` passes.
-- The first check of this step in `autobuild/plan.json` finds none of `text-white`, `bg-black/50` and
-  the five chart hex literals left in `packages/ui/src` and `packages/blocks/src`.
+- `pnpm test packages/ui/test packages/blocks/test apps/client/test/design-swaps.test.ts` passes.
+- The pattern check of this step in `autobuild/plan.json` prints nothing.
 - The browser checks of this step pass unchanged (dialogs, the calendar block and its accessibility
   scan: colour contrast unchanged).
 

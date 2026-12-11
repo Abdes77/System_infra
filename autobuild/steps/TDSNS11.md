@@ -1,84 +1,77 @@
-# TDSNS11 · Both apps apply the chosen pack live: client from the branding answer, admin from the platform default
+# TDSNS11 · Second pack `compact-dark-topbar`: readable colours and switching proven in component tests
 
 ## Outcome
 
-Choosing a design changes the whole of both apps at once, live, without a page reload and without
-remounting the app (the goal of the spec; QDSN.3, QDSN.4). With pack `default` everything looks and
-behaves exactly as before, and the browser suite passes unchanged.
+The second built-in pack (its data came with TDSNS01) proves that choosing a design changes the
+whole look at once (QDSN.5): compact density, dark colours, the top bar layout. Its colours are
+readable, and under `@erp/ui` switching between `default` and it changes colours, density, the dark
+mode and the shell layout live, keeps the branding colours on top, and remounts nothing (QDSN.4,
+QDSN.6).
 
-- **Client app.** `apps/client/package.json` gains `"@erp/config": "workspace:*"` (then
-  `pnpm install`, and commit-ready `pnpm-lock.yaml`). `loadBranding` (`apps/client/src/api.ts`)
-  reads `design` from the `/api/branding/colors` answer (TDSNS08) and keeps it only when
-  `isDesignPackKey` (else `'default'`), so `Branding` gains `design: string`. `Root`
-  (`apps/client/src/views/root.tsx`) passes `design={appliedDesign(designPack(key) ??
-  designPack('default'))}` to `ThemeProvider`, memoised on the key, on the sign-in page and in the
-  workspace alike; while branding loads it keeps today's behaviour (nothing drawn until the first
-  answer, so no flash). `TenantShell` (`apps/client/src/views/shell.tsx`) passes `layout` and
-  `sidebarVariant` from `useDesign()` to `RuntimeShell`. When the branding query's answer changes
-  (a later refetch, or the future picker invalidating `['branding']`), the new pack applies in place.
-- **Admin app.** The platform default (`design.platformGet`, TDSNS08) applies once a staff session
-  exists; the sign-in page keeps `default` and asks nothing extra (the staff API answers
-  `UNAUTHENTICATED` there, and `Root` reacts to that event). Suggested shape: `Root`
-  (`apps/admin/src/views/root.tsx`) holds the design and gives a setter through a small context;
-  `StaffShell` (`apps/admin/src/views/shell.tsx`), which already waits for `staff.me`, reads
-  `design.platformGet` with TanStack Query and sets it; sign-out returns to `default`. `StaffShell`
-  passes `layout` and `sidebarVariant` from `useDesign()` to `AppShell`. A staff role whose
-  `design.platformGet` is refused keeps `default` without an error toast.
-- Imports only from `@erp/config/design` (the browser entry, no schema), so the client shell grows
-  by the two pack files and a few functions (K6: shell at most 350 kB gzip, not worse than main by
-  more than 5 kB).
-- Tests (happy-dom, no browser test): `apps/client/test/design-switch.test.tsx` and
-  `apps/admin/test/design-switch.test.tsx`, rendering the real `Root`/shell components with the API
-  and router stubbed the way the existing tests of each app do (`apps/client/test/home.test.tsx`,
-  `apps/admin/src/views/shell.test.tsx`), prove: with `design: 'default'` the root has
-  `data-design="default"` and no pack variables; an answer switching to `compact-dark-topbar` sets
-  `data-design`, the class `dark` and the top bar, while a stateful child inside the outlet keeps its
-  state and DOM node and `window.location` is untouched (no reload); an unknown key gives `default`;
-  in the admin app the sign-in page shows `default` and the shell the platform default.
+- **Contrast** (`packages/config/test/design/compact-dark-topbar.test.ts`): for the pack's active
+  set (`colors.dark`), each of these pairs has a WCAG 2 contrast ratio of at least 4.5:1, computed
+  in the test with the published formulas (OKLCH → OKLab → linear sRGB with the OKLab matrices,
+  clamped; relative luminance; `(L1 + 0.05) / (L2 + 0.05)`); hex parsed directly; an alpha colour is
+  not part of any pair:
+  `background`/`foreground`, `card`/`card-foreground`, `popover`/`popover-foreground`,
+  `primary`/`primary-foreground`, `secondary`/`secondary-foreground`, `muted`/`muted-foreground`,
+  `background`/`muted-foreground`, `accent`/`accent-foreground`,
+  `destructive`/`destructive-foreground`, `sidebar`/`sidebar-foreground`,
+  `sidebar-primary`/`sidebar-primary-foreground`, `sidebar-accent`/`sidebar-accent-foreground`.
+  Where a pair fails, change the pack's dark colour values (for example a darker `destructive` red
+  under a white `destructive-foreground`) until it passes; no pair is exempted. No new dependency:
+  write the formulas (no `culori` or similar).
+- The same test: the pack parses; `appliedDesign(pack)` gives `mode: 'dark'`, `layout: 'topbar'`,
+  `--spacing: 0.2rem` and only variables that differ from `default`'s dark set.
+- **Switching** (`packages/ui/test/design-switch.test.tsx`): add `"@erp/config": "workspace:*"` to
+  `devDependencies` of `packages/ui/package.json` (tests are outside the import rule of
+  `.dependency-cruiser.cjs`, which skips `packages/*/test/`; `pnpm install` updates
+  `pnpm-lock.yaml`) and import the real `appliedDesign` and `designPack` from `@erp/config/design`,
+  never a copy of them. A `ThemeProvider` around an `AppShell` (with a nested nav) and a stateful
+  page, first with `appliedDesign(default)`, then `appliedDesign(compact-dark-topbar)`, then back,
+  proves: `data-design` follows; the class `dark` and `colorScheme: dark` appear and go; `--spacing`
+  is `0.2rem` and then removed; the shell's `data-layout` is `topbar` then `sidebar` with no layout
+  prop given; a branding `primary` stays on top in both; the page keeps its state and DOM node
+  throughout; `appliedDesign(compact-dark-topbar, 'light')` gives the light set with the top bar.
 
-Rule 14 of `autobuild/RULES.md` does not come into play (wiring of our own packages).
+Rule 14 of `autobuild/RULES.md`: the contrast formulas are published standards (WCAG 2, OKLab);
+installed packages were checked at planning time and none is a dependency of these packages, and the
+review decided against adding one, so write them; say so in the report.
 
 ## Read
 
-- `apps/client/src/api.ts` lines 130 to 170, `apps/client/src/views/root.tsx`, `apps/client/src/views/shell.tsx`
-  lines 100 to 130; `apps/client/test/home.test.tsx` (how the app is rendered in a test)
-- `apps/admin/src/views/root.tsx`, `apps/admin/src/views/shell.tsx`, `apps/admin/src/api.ts` lines 1 to 60,
-  `apps/admin/src/views/shell.test.tsx`
-- `packages/config/src/design/index.ts`; `packages/ui/src/theme/design.ts`
+- `packages/config/src/design/types.ts`, `registry.ts`, `apply.ts`, `packs/default.json`,
+  `packs/compact-dark-topbar.json`
+- `packages/ui/test/theme-design.test.tsx` (TDSNS03) and `app-shell-layout.test.tsx` (TDSNS04): the
+  helpers to reuse
+- `docs/DECISIONS.md`: the `- TDSNS01:` to `- TDSNS04:` lines
 
 ## Owns
 
-- `apps/client/src/**`, `apps/client/package.json`, `apps/admin/src/**`, `pnpm-lock.yaml`
-- `apps/client/test/design-switch.test.tsx`, `apps/admin/test/design-switch.test.tsx`; existing app
-  tests only where a stub must learn the new `design` member (no assertion loosened)
-- This is the track's integrate step: where the apps expose a seam fault in what TDSNS01 to TDSNS10
-  built (`packages/ui/src/theme/**`, `packages/ui/src/layout/**`, `packages/config/src/design/**`,
-  `packages/runtime/src/nav/**`, `apps/client/server/index.ts`), fix it there with a test that fails
-  before the fix, and list it under Deviations; the procedures and their tests of TDSNS08/TDSNS09
-  are not changed here (a fault there goes under Deviations with the failing test).
-- `docs/DECISIONS.md`: `- TDSNS11:` lines at the end
+- `packages/config/src/design/packs/compact-dark-topbar.json` (colour values only)
+- `packages/config/test/design/compact-dark-topbar.test.ts`, `packages/ui/test/design-switch.test.tsx`
+- `packages/ui/package.json` (the one dev dependency), `pnpm-lock.yaml`
+- `docs/DECISIONS.md`: `- TDSNS11:` lines at the end (each colour changed and why)
 
 ## Do not change
 
 - The paths under `protect` for this step in `autobuild/plan.json`: frozen contract files, the
-  browser suite, `default.json` and the two tests of TDSNS02, the owner's documents.
-- Any other path under `packages/` than the seam paths named under Owns.
+  browser suite, `default.json` and the two tests of TDSNS02, `packages/ui/src` (a gap found in the
+  provider or the shell is reported under Deviations with the failing test), the owner's documents.
 
 ## Interfaces
 
-- Consumes: `/api/branding/colors` `design`, `design.platformGet` (TDSNS08); `appliedDesign`,
-  `designPack`, `isDesignPackKey` (TDSNS01); `ThemeProvider` `design`, `useDesign` (TDSNS03);
-  `AppShell` `layout`, `sidebarVariant` (TDSNS04); pack `compact-dark-topbar` (TDSNS10).
-- Provides: the apps as TDSNS12 measures them.
+- Consumes: `appliedDesign`, the registry (TDSNS01); `ThemeProvider`'s `design` (TDSNS03);
+  `AppShell`'s layout from the design (TDSNS04).
+- Provides: a readable `compact-dark-topbar`, which TDSNS12's app tests switch to.
 
 ## Done when
 
 - `pnpm verify` exits 0.
-- `pnpm test apps/client/test apps/admin/test apps/admin/src/views/shell.test.tsx` passes, with the
-  two new files proving the points above.
-- The browser checks of this step pass unchanged (sign-in colours, the builder theme, right-to-left,
-  staff sign-in, both accessibility scans).
+- `pnpm test packages/config/test/design packages/ui/test` passes with the two new test files proving
+  the points above, every listed pair at 4.5:1 or more.
+- `node tools/checks/imports.mjs` exits 0 (no `src/` file of `packages/ui` imports `@erp/config`).
 
 ## Out of scope
 
-- A picker screen (deferred, TDSNS13); the packs and the API themselves.
+- The apps reading the chosen pack (TDSNS12); a picker screen (deferred, TDSNS13).

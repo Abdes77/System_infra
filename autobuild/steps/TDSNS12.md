@@ -1,78 +1,82 @@
-# TDSNS12 · Acceptance of track TDSN: verify, the browser suite unchanged and green, K1, K2, K4, K6, the design KPIs, the build report section
+# TDSNS12 · Both apps apply the chosen pack live: client from the branding answer, admin from the platform default
 
 ## Outcome
 
-The track's acceptance is measured and written down. You run the acceptance commands, quote their
-results and write the track's section of `docs/BUILD_REPORT.md`; you repair nothing (code, tests and
-checks are protected; a failure is reported, not fixed here).
+Choosing a design changes the whole of both apps at once, live, without a page reload and without
+remounting the app (the goal of the spec; QDSN.3, QDSN.4). With pack `default` everything looks and
+behaves exactly as before, and the browser suite passes unchanged.
 
-Run, one at a time (browser suites share ports and a database; start the database first with
-`pg_ctlcluster 16 main start`), and quote the result of each:
+- **Client app.** `apps/client/package.json` gains `"@erp/config": "workspace:*"` (then
+  `pnpm install`; `pnpm-lock.yaml` updated). `loadBranding` (`apps/client/src/api.ts`) reads `design`
+  from the `/api/branding/colors` answer (TDSNS08) and keeps it only when `isDesignPackKey` (else
+  `'default'`), so `Branding` gains `design: string`. On the app host (`isAppHost()`, where no
+  branding is read) the client reads `GET /api/design/default` instead. `Root`
+  (`apps/client/src/views/root.tsx`) passes `design={appliedDesign(designPack(key) ??
+  designPack('default'))}` to `ThemeProvider`, memoised on the key, on the sign-in page and in the
+  workspace alike; while branding loads it keeps today's behaviour (nothing drawn until the first
+  answer, so no flash). `TenantShell` (`apps/client/src/views/shell.tsx`) passes `layout` and
+  `sidebarVariant` from `useDesign()` to `RuntimeShell`. When the branding answer changes (a refetch,
+  or the future picker invalidating `['branding']`), the new pack applies in place.
+- **Admin app.** `Root` (`apps/admin/src/views/root.tsx`) reads `GET /api/design/default` of the admin
+  host (TDSNS09) once at start, with no session, so the sign-in page and the shell show the platform
+  default; a failed read keeps `default` without an error. `StaffShell`
+  (`apps/admin/src/views/shell.tsx`) passes `layout` and `sidebarVariant` from `useDesign()` to
+  `AppShell`.
+- Imports only from `@erp/config/design` (the browser entry, no schema). K6: the client shell stays
+  at most 350 kB gzip and grows by at most 5 kB over main's reading (the third check of this step
+  measures it).
+- Tests (happy-dom, no browser test): `apps/client/test/design-switch.test.tsx` and
+  `apps/admin/test/design-switch.test.tsx`, rendering the real `Root`/shell components with the API
+  and router stubbed the way the existing tests of each app do (`apps/client/test/home.test.tsx`,
+  `apps/admin/src/views/shell.test.tsx`), prove: with `design: 'default'` the root has
+  `data-design="default"` and no pack variables; an answer switching to `compact-dark-topbar` sets
+  `data-design`, the class `dark` and the top bar, while a stateful child inside the outlet keeps its
+  state and DOM node and `window.location` is untouched (no reload); an unknown key gives `default`;
+  the client's app host and the admin sign-in page show the platform default.
 
-1. `pnpm verify`.
-2. The design KPIs: `pnpm test packages/config/test/design packages/ui/test
-   apps/client/test/design-tokens.test.ts apps/client/test/design-switch.test.tsx
-   apps/admin/test/design-switch.test.tsx` (KDSN1 token snapshot and compile test; KDSN2 switching
-   without reload or remount).
-3. The browser suite unchanged: no file under `e2e/`, no `playwright*.config.ts` and no
-   `tools/accept/suites.json` differs from the track's first commit; then `pnpm test:e2e` (about
-   35 minutes: run it in the background and wait) passes with at least `minPassed` of
-   `tools/accept/suites.json` and nothing failed, flaky or skipped.
-4. `pnpm kpi:k1 --gate` and `pnpm kpi:k2 --gate` (the track touched permissions and a tenant table).
-5. `pnpm kpi:k4 --gate` (the track added migrations: `autobuild/CHAIN.md`, "A track is finished when").
-6. `pnpm kpi:k6 --gate`, and K6 against `main`: `git show <first track commit>:autobuild/kpi.json`
-   holds main's reading (about 58 ms, 296.14 kB); the shell may not grow by more than 5 kB gzip.
-7. `node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed`.
-
-The first track commit is `git log --reverse --format=%H --grep='^autobuild: plan for erp-final-TDSN'
-| head -1`.
-
-Write `## Final build, track TDSN` as the last section of `docs/BUILD_REPORT.md`, in the style of the
-sections before it: what the track adds (design packs as data, `@erp/config/design`, the two packs,
-the provider, the shell layouts, the `design-colors` check, `design.packs` and the four procedures,
-`design.manage`), what changes for people using the app (nothing until staff choose another default
-or a workspace with `design.packs` chooses a pack; no new screen), a table of the KPIs with target,
-reading and verdict (KDSN1, KDSN2, K1, K2, K4, K6 with main's reading beside it, `pnpm verify`, the
-browser suite), the steps done and anything blocked, the independent review (TDSNS09, its findings),
-a line `Not verified:` (at least: the look of `compact-dark-topbar` in a real browser, since no
-browser test was added; the pickers, deferred) and a line `Left to the chain session:` (the Fable
-second look of TDSNS09, the `UI_DEFERRED.md` rows). Add `- TDSNS12:` lines to `docs/DECISIONS.md`
-for any reading you had to interpret.
-
-Rule 14 of `autobuild/RULES.md` does not come into play: no code is written.
+Rule 14 of `autobuild/RULES.md` does not come into play (wiring of our own packages).
 
 ## Read
 
-- `autobuild/SPEC.md` (KPIs); `autobuild/plan.json` (`kpis`); the reports `autobuild/reports/TDSNS*.md`
-  (Deviations, Skipped); `autobuild/reports/TDSNS09.md` (findings)
-- The last section of `docs/BUILD_REPORT.md` (`## Final build, track TDEP`) for the style
-- `docs/HOWTO.md` "Commands" (what each KPI command does)
+- `apps/client/src/api.ts` lines 130 to 170, `apps/client/src/host.ts`, `apps/client/src/views/root.tsx`,
+  `apps/client/src/views/shell.tsx` lines 100 to 130; `apps/client/test/home.test.tsx`
+- `apps/admin/src/views/root.tsx`, `apps/admin/src/views/shell.tsx`, `apps/admin/src/views/shell.test.tsx`
+- `packages/config/src/design/index.ts`; `packages/ui/src/theme/design.ts`
 
 ## Owns
 
-- `docs/BUILD_REPORT.md` (the new last section only), `docs/DECISIONS.md` (`- TDSNS12:` lines),
-  `autobuild/kpi.json` and `docs/KPI_LOG.md` (written by the KPI commands themselves)
-- `.tmp/` scratch logs
+- `apps/client/src/**`, `apps/client/package.json`, `apps/admin/src/**`, `pnpm-lock.yaml`
+- `apps/client/test/design-switch.test.tsx`, `apps/admin/test/design-switch.test.tsx`; existing app
+  tests only where a stub must learn the new `design` member (no assertion loosened)
+- This is the track's integrate step: where the apps expose a seam fault in what TDSNS01 to TDSNS11
+  built in `packages/ui/src/theme/**`, `packages/ui/src/layout/**`, `packages/config/src/design/**` or
+  `packages/runtime/src/nav/**`, fix it there with a test that fails before the fix and list it
+  under Deviations. A fault in the routes, procedures or migrations (protected) goes under Deviations
+  with the failing test.
+- `docs/DECISIONS.md`: `- TDSNS12:` lines at the end
 
 ## Do not change
 
-- The paths under `protect` for this step in `autobuild/plan.json`: all code, tests and checks
-  (`packages/`, `apps/`, `tools/`, `e2e/`, `templates/`), frozen contract files, the other shared
-  documents (TDSNS13 writes them), the owner's documents.
+- The paths under `protect` for this step in `autobuild/plan.json`: frozen contract files, the
+  browser suite, `default.json` and the two tests of TDSNS02, the routes and procedures of TDSNS08
+  and TDSNS09 and their tests, the migrations, the isolation suite, the owner's documents.
 
 ## Interfaces
 
-- Consumes: everything TDSNS01 to TDSNS11 built.
-- Provides: the readings in `autobuild/kpi.json` and the build report section, which TDSNS13 and the
-  track session quote.
+- Consumes: `/api/branding/colors` `design`, both `/api/design/default` routes (TDSNS08, TDSNS09);
+  `appliedDesign`, `designPack`, `isDesignPackKey` (TDSNS01); `ThemeProvider` `design`, `useDesign`
+  (TDSNS03); `AppShell` `layout`, `sidebarVariant` (TDSNS04); pack `compact-dark-topbar` (TDSNS11).
+- Provides: the apps as TDSNS14 measures them.
 
 ## Done when
 
 - `pnpm verify` exits 0.
-- Every check of this step in `autobuild/plan.json` passes (the gate runs them again after you).
-- `docs/BUILD_REPORT.md` ends with `## Final build, track TDSN` holding the KPI table, `Not verified:`
-  and `Left to the chain session:`.
+- `pnpm test apps/client/test apps/admin/test apps/admin/src/views/shell.test.tsx` passes, with the
+  two new files proving the points above.
+- The browser checks of this step pass unchanged (sign-in colours, the builder theme, right-to-left,
+  staff sign-in, both accessibility scans), and `pnpm test:pwa` passes.
+- The K6 check of this step passes (targets met, shell at most 5 kB gzip over main).
 
 ## Out of scope
 
-- Repairs (a failing command is reported with its output); the documents of TDSNS13.
+- A picker screen (deferred, TDSNS13); the packs and the API themselves.

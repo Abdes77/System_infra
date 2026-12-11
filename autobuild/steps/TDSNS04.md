@@ -14,21 +14,25 @@
 - `sidebarVariant` reaches `<Sidebar variant=…>` (the variants the component already has).
 - `layout="topbar"`: no sidebar column. The header holds the brand, then the navigation as a
   horizontal bar (a leaf is a link with `aria-current="page"` when active; a branch is a menu holding
-  its children, nested branches included, every entry reachable by keyboard), then `headerStart` and
-  the user menu. On a narrow screen the bar scrolls sideways; nothing is cut off. Logical directions
-  only (`ms-`, `me-`, `start`, `end`; `pnpm check` runs `logical-css`), so `dir="rtl"` mirrors it; no
-  new built-in text (every label comes from the caller, `literal-text`). Only existing visual parts:
-  build it from the components of `packages/ui/src/components/ui` or an installed `radix-ui`
-  primitive; no restyling of anything the `sidebar` layout draws.
+  its children, nested branches as sub-menus, every entry reachable by keyboard), then `headerStart`
+  and the user menu. On a narrow screen the bar scrolls sideways; nothing is cut off. Logical
+  directions only (`ms-`, `me-`, `start`, `end`; `pnpm check` runs `logical-css`), so `dir="rtl"`
+  mirrors it; no new built-in text (every label comes from the caller, `literal-text`). No
+  restyling of anything the `sidebar` layout draws.
+- **Build the menus from the `DropdownMenu` of `packages/ui/src/components/ui/dropdown-menu.tsx`**,
+  which the shell already loads for the user menu (its `DropdownMenuSub` for nested branches), so the
+  top bar adds no new dependency to the shell. Size budget: the top bar adds at most 1 kB gzip to the
+  client shell (TDSNS12 measures the whole track's growth against main, at most 5 kB). Only if the
+  dropdown cannot serve a requirement above (say which in the report) may another installed
+  `radix-ui` primitive be used.
 - Switching between the layouts never remounts the content: keep `SidebarProvider` and the element
   that wraps `<main>` (`SidebarInset`) at the same place in the tree for both layouts (render the
   sidebar or nothing in the same slot), so the page inside keeps its state and its DOM node.
 
-Rule 14 of `autobuild/RULES.md` applies to the horizontal menu (a generic UI widget): look first at
-the installed `radix-ui` (its NavigationMenu or the DropdownMenu already wrapped in
-`dropdown-menu.tsx`), then npm, then GitHub (the shadcn/ui navigation-menu file is MIT); allowed
-licences only, a copied file gets a `THIRD_PARTY.md` row and keeps its copyright notice; nothing from
-n8n or the projects of `docs/SPEC.md` section 4. Write in the report what was searched and used.
+Rule 14 of `autobuild/RULES.md` is satisfied by the installed `DropdownMenu` (an existing package,
+first in the rule's order); copy nothing else unless the exception above applies, and then with a
+`THIRD_PARTY.md` row under an allowed licence, nothing from n8n or the projects of `docs/SPEC.md`
+section 4. Write in the report what you used.
 
 ## Read
 
@@ -40,9 +44,8 @@ n8n or the projects of `docs/SPEC.md` section 4. Write in the report what was se
 
 ## Owns
 
-- `packages/ui/src/layout/**`, `packages/ui/src/components/ui/**` (a new primitive file only if the
-  menu needs one), `packages/ui/src/index.ts`
-- `packages/ui/test/app-shell-layout.test.tsx` (new); `THIRD_PARTY.md` (a row per copied file)
+- `packages/ui/src/layout/**`, `packages/ui/src/index.ts`
+- `packages/ui/test/app-shell-layout.test.tsx` (new); `THIRD_PARTY.md` (only under the exception)
 - `docs/DECISIONS.md`: `- TDSNS04:` lines at the end
 
 ## Do not change
@@ -54,8 +57,8 @@ n8n or the projects of `docs/SPEC.md` section 4. Write in the report what was se
 ## Interfaces
 
 - Consumes: `useDesign()`, `DesignLayout`, `DesignSidebarVariant` (TDSNS03).
-- Provides: `AppShell`'s `layout` and `sidebarVariant` props, used by TDSNS10 (pack
-  `compact-dark-topbar`) and TDSNS11 (both apps pass them from the active design).
+- Provides: `AppShell`'s `layout` and `sidebarVariant` props, used by TDSNS11 (switching tests) and
+  TDSNS12 (both apps pass them from the active design).
 
 ## Done when
 
@@ -71,4 +74,4 @@ n8n or the projects of `docs/SPEC.md` section 4. Write in the report what was se
 
 ## Out of scope
 
-- Which pack uses `topbar` (TDSNS10); passing the layout from the apps (TDSNS11); any new screen.
+- Which pack uses `topbar` (TDSNS01 data, TDSNS11 tests); passing the layout from the apps (TDSNS12).
