@@ -1549,6 +1549,10 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `billing` (lock-exempt) | `status`, `portal` |
 | `connections` (feature `connectors.core`, grant `config.edit.workflows`) | `types`, `list`, `create`, `update`, `remove`, `test`, `calls` |
 | `workflows` (feature `workflows.core`, grant `config.edit.workflows`) | `check` (`id`, `body`; `{ issues, features }`) |
+| `print` (feature `print.templates`) | `templates`, `preview`, `render` (track T10A, design part 10, 4.2: templates are pages of the caller's resolved configuration whose root is `print.document`, any other page and a record the caller's store does not return are `NOT_FOUND`; `preview` builds in the request with the request's own access, `render` is refused under an honoured preview header with `print_preview` and without renderer or file storage with `print_unavailable`, allows 10 queued or running files per person, and queues the job `print.render` that makes the PDF as the person) |
+| `print` (feature `print.emails`) | `emailPreview` (track T10A, design part 10, 4.2: the subject, HTML and text of an e-mail template, a page whose root is `email.document`, built in the request with the request's own access and the preview header as `preview`; a hidden field is blank in all three, a page that is no e-mail template, one the caller's configuration does not hold and a record the caller's store does not return are `NOT_FOUND`; writes and sends nothing) |
+| `print` (feature `core`) | `outputGet`, `outputList`, `outputDownload` (the caller's own files only; `outputDownload` follows the copy rule of permissions.md §5.2: `print_not_ready` until done or after it expired, `print_stale` when the caller's `permissionsVersion` changed or their store no longer returns the record, else a 60-second download link) |
+| `print` (feature `files.attachments`) | `outputAttach` (track T10A, design part 10, 2.21: one of the caller's own `done`, unexpired, unattached outputs that passes the copy rule of `outputDownload`, else `NOT_FOUND`, `print_not_ready` or `print_stale`; the field must be an `attachment` field of the type the caller sees and may write, else `unknown_field`, `not_attachment` or `read_only`; three steps: one `commitChange` makes the file kind `attachment` with `created_at` now, then the caller's `store.update` adds its id to the field (T03's claim, refused as `records.update` refuses), then one `commitChange` sets the output's `attached_at` with audit and event `print.attached`; any failure after the first step puts the kind back to `print_output` unless a record claimed the file, and the daily `print.outputs.cleanup` repairs a crash between the steps; answers `{ row }` as `records.update`) |
 
 The theme (T04S21, design part 4, 2.11 and 2.12): `brandingOf` (`packages/server/src/branding.ts`)
 gives the host's tenant's name, short name, logo, colours and icons from its published theme
@@ -1967,7 +1971,7 @@ projects. Section 20.9 describes the drain; `docs/THREAT_MODEL.md` has the row.
   (track T04): one app per role".)
 - **Hosting.** `apps/client/vercel.json` and `apps/admin/vercel.json` (region `fra1`, every
   other path rewritten to `index.html`, `index.html` and `sw.js` not cached, hashed assets
-  immutable, `/api/*` to the one function `api/index.ts`; the client one has the cron entry,
+  immutable, `/api/*` to the one function `server/hosted.ts`; the client one has the cron entry,
   which calls `GET /api/internal/cron` with `Authorization: Bearer <CRON_SECRET>`). `pnpm check`
   (deploy config) verifies them; `docs/RUNBOOK.md` (checked by `pnpm check`, runbook) has the
   owner's steps.
@@ -2410,7 +2414,7 @@ open. A box that does not open gives one message and no content. Without the var
 sealed or opened (`secrets_unavailable`). The key is set on the client API and the worker only: the
 admin API refuses to start with it set (`packages/server-admin/src/auth/secret.ts`), and
 `tools/dev/stack.mjs` gives it to the client API alone. The hosted admin function never runs that
-start: `hostedFetch` (`apps/admin/server/index.ts`, served by `apps/admin/api/index.ts`) answers
+start: `hostedFetch` (`apps/admin/server/index.ts`, served by `apps/admin/server/hosted.ts`) answers
 every call with 503 and the reason while the variable is set.
 
 The owner of a connection's box is `boxOwner` (`store.ts`): the connection id, its connector, its
@@ -3845,6 +3849,18 @@ push button are not built: owner rule 16 allows no new screen until the owner's 
 listed, with the procedures each calls, in `autobuild/UI_DEFERRED.md`. The three feature keys stay
 off until they exist.
 
+### Print templates and made files (track T10A)
+
+Track T10A builds on `packages/print` (track T10P) and adds the server half (`packages/server/src/print/`, design part 10, 4.2).
+
+- **Templates.** A print template is a page of the caller's resolved configuration whose root block is `print.document`; an e-mail template is one whose root is `email.document`. There is no template table: the page is found in the configuration the caller resolves, so a draft or preview shows the draft. The fifteen print definitions are in `@erp/print/blocks` (`printBlockDefs`, `registerPrintBlocks`); their settings halves are in `@erp/print/blocks/settings`. The scope convention: the printed record is `page.id` and its type `page.$typeId` (`printedRecord`).
+- **Building.** `buildPrint` builds one template for one person: `loadPrintCtx` loads the data a document asks for, every read through the person's own record store, and `loadImage` is the only way an image reaches a document (the same checks as `files.download`). `printAccess` is `recipientAccess` (its `access` member): the roles the person holds now, never `systemPolicy`; someone who is no longer a member is `print_member_missing`.
+- **Preview and PDF.** `print.preview` and `print.emailPreview` build in the request with the request's own access. The PDF is made by the job `print.render` (queue `pdf`), queued by the procedure `print.render` in the change that creates the output row. `renderDocumentPdf` (`@erp/server/print`, for part 15) is the same build plus the renderer, called outside any transaction; `renderEmailTemplate` gives the subject, HTML and text of an e-mail template.
+- **Outputs.** `tenant.print_outputs` (tenant migration `1000`) has one row per file a person asked for, with the state of its job; the file is a `tenant.file_objects` row of kind `print_output`, kept seven days (`OUTPUT_KEEP_DAYS`). The copy rule of `docs/contracts/permissions.md` section 5.2 applies to download and attach: `print_not_ready` until done or after expiry, `print_stale` when the person's `permissionsVersion` changed since the file was made or their store no longer returns the record. The job records the version of the access it built the file with. The daily job `print.outputs.cleanup` (queue `bulk`) removes expired unattached files, failed files and rows stuck in `queued` or `running` for an hour (`print_timeout`).
+- **Procedures.** Eight: `print.templates`, `print.preview`, `print.render` (feature `print.templates`; `render` is a change), `print.emailPreview` (feature `print.emails`), `print.outputGet`, `print.outputList`, `print.outputDownload` (feature `core`) and `print.outputAttach` (feature `files.attachments`, a change). Both `print.*` template features start off for every plan.
+- **Blocks and text.** `BlockRuntime.print` (a `PrintRuntime`) and the hook `usePrint()` of `@erp/blocks` give a block the templates, the preview and the PDF request. Paper texts are in `packages/server/src/print/locales/` (English; `ar` falls back to it); screen texts are in the `print` namespace of the catalog.
+- **Screens.** The screens of this track (the print block screens, the progress dialog, "My files", the builder starters and the document preview) are deferred to the owner's mockups: `autobuild/UI_DEFERRED.md`, rows T10A.
+
 ## K3 repair (track TK3)
 
 TK3S01 measured the K3 grouped-total miss as noise: unchanged code ran the two totals
@@ -4350,3 +4366,26 @@ browser suites `e2e/timeline.spec.ts` and `e2e/a11y/timeline.spec.ts` are not bu
 in `autobuild/UI_DEFERRED.md` (rows `T07C`). The block also needs T03's deferred
 `useRecordHistory`, which does not exist yet. Until the screens exist comments are reachable over
 the API only.
+
+## Deployment build and test hosting (track TDEP)
+
+- **Build output.** `tools/build/functions.mjs <app>` (the `buildCommand` of each
+  `apps/<app>/vercel.json`) writes `apps/<app>/.vercel/output`: `static/` from the Vite build,
+  `functions/api/index.func` (one esbuild bundle of `apps/<app>/server/hosted.ts` with every
+  `@erp/*` package inlined, default export a Node `(req, res)` listener) and `config.json` (the
+  filesystem handle and the crons of `apps/<app>/server/crons.json`). The headers, rewrites and
+  region stay in `vercel.json`, which Vercel merges itself.
+- **Check.** `pnpm check:deploy-build` (`tools/checks/deploy-build.mjs`, part of `pnpm verify`)
+  builds the same way, scans the esbuild metafile and serves the function with plain `node` outside
+  the repository, then calls `/api/health`, the cron route and a session route.
+- **`CRON_MODE`.** A build variable read by `tools/build/functions.mjs`: empty keeps the app's crons
+  in `config.json`; `external` writes none (Vercel Hobby); anything else fails the build.
+- **`DEPLOY_MODE` and `ADMIN_HOST`.** Read only by `packages/server/src/domain.ts` (`deployMode`,
+  `deployModeProblem`, `deployModeTest`, `platformHosts`, `resolveWorkspace`, `staffSettingsRefusal`,
+  `adminHost`), also used by `tools/staff/owner.mjs` (`pnpm staff:owner`). With `DEPLOY_MODE=test`
+  honoured, the nesting rule of `TENANT_DOMAIN` is lifted for one label under a platform domain
+  (`vercel.app`), the platform hosts never resolve to a workspace and self-signup is off.
+- **`deploy-mode-invalid`.** A mode that cannot be honoured makes both APIs answer 503 on every
+  route with this reason (`DEPLOY_MODE_INVALID`), checked before `tenant-domain-invalid`.
+- **Unchanged.** `resolveTenant` (`resolve-tenant.ts`) and the production configuration check
+  (`domainSettingsProblem` with `DEPLOY_MODE` unset) are unchanged.

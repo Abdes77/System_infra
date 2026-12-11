@@ -11,6 +11,8 @@ import { registerInvitationEmailJob } from './invitation-email.ts';
 import { registerNotificationsCleanupJob } from './notifications-cleanup.ts';
 import { registerNotificationsDeliverJob } from './notifications-deliver.ts';
 import { registerNotificationsDigestJob } from './notifications-digest.ts';
+import { registerPrintOutputsCleanupJob } from './print-outputs-cleanup.ts';
+import { registerPrintRenderJob } from './print-render.ts';
 import { registerRecordJobs } from './record-jobs.ts';
 import { registerRecordCountsJob } from './records-counts.ts';
 import { registerRecordIndexFillJob } from './records-index-fill.ts';
@@ -46,5 +48,7 @@ export function registerServerJobs(): void {
   registerNotificationsDigestJob();
   registerNotificationsCleanupJob();
   registerCommentsNotifyJob();
+  registerPrintRenderJob();
+  registerPrintOutputsCleanupJob();
   registerOutboxHandlers(outboxHandlers);
 }

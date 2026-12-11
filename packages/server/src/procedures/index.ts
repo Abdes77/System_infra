@@ -16,6 +16,7 @@ import { members } from './members.ts';
 import { notifications } from './notifications.ts';
 import { org } from './org.ts';
 import { people } from './people.ts';
+import { print } from './print.ts';
 import { push } from './push.ts';
 import { records } from './records.ts';
 import { uniqueProcedures } from './records-unique.ts';
@@ -47,6 +48,7 @@ export const procedures = {
   members,
   org,
   people,
+  print,
   notifications,
   push,
   signup,

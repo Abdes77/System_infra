@@ -65,10 +65,36 @@
    "groups": "repair: flaky tests (9 December 2026)",
    "needs": [],
    "steps_estimate": 4,
-   "state": "running",
+   "state": "merged",
    "priority": 1,
    "branch": "claude/final-build-tfx2",
    "session": "session_016VpDmpDPTrdiuhBGoYeFcM",
+   "pr": null
+  },
+  {
+   "id": "TK3",
+   "part": 0,
+   "name": "K3 grouped total back within its target",
+   "groups": "repair: performance (10 December 2026)",
+   "needs": [],
+   "steps_estimate": 3,
+   "state": "merged",
+   "priority": 1,
+   "branch": "claude/final-build-tk3",
+   "session": "session_016VpDmpKpAB8GT4oWJhxAEq",
+   "pr": null
+  },
+  {
+   "id": "TDEP",
+   "part": 0,
+   "name": "The committed repository deploys as it is; test hosting mode",
+   "groups": "repair: go-live deploy (10 December 2026)",
+   "needs": [],
+   "steps_estimate": 4,
+   "state": "running",
+   "priority": 1,
+   "branch": "claude/final-build-tdep",
+   "session": "session_016VpDmo1RLhnJQ89zXX4QbN",
    "pr": null
   },
   {
@@ -163,7 +189,7 @@
     "T01B"
    ],
    "steps_estimate": 16,
-   "state": "running",
+   "state": "merged",
    "branch": "claude/final-build-t02b",
    "session": "session_016VpDmpAputRprUkDGVxYx9",
    "pr": null,
@@ -323,9 +349,9 @@
     "T03"
    ],
    "steps_estimate": 8,
-   "state": "prepared",
+   "state": "merged",
    "branch": "claude/final-build-t07c",
-   "session": null,
+   "session": "session_016VpDmkkZavTJDPtKhn171v",
    "pr": null,
    "priority": 2,
    "order_before_9dec": 2
@@ -343,9 +369,9 @@
     "T04"
    ],
    "steps_estimate": 17,
-   "state": "prepared",
+   "state": "running",
    "branch": "claude/final-build-t07d",
-   "session": null,
+   "session": "session_016VpDmp912vFecqKCjN7cVV",
    "pr": null,
    "priority": 2,
    "order_before_9dec": 2
@@ -426,9 +452,9 @@
     "T08C"
    ],
    "steps_estimate": 17,
-   "state": "prepared",
+   "state": "running",
    "branch": "claude/final-build-t08e",
-   "session": null,
+   "session": "session_016VpDmomoKuZHwFVwQQBn6P",
    "pr": null,
    "priority": 2,
    "order_before_9dec": 2
@@ -564,9 +590,9 @@
     "T07B"
    ],
    "steps_estimate": 15,
-   "state": "prepared",
+   "state": "running",
    "branch": "claude/final-build-t10a",
-   "session": null,
+   "session": "session_016VpDmnwxEYtiH2pnaigyjM",
    "pr": null,
    "priority": 2,
    "order_before_9dec": 2
@@ -752,9 +778,9 @@
     "T12B"
    ],
    "steps_estimate": 15,
-   "state": "prepared",
+   "state": "running",
    "branch": "claude/final-build-t12c",
-   "session": null,
+   "session": "session_016VpDmm2BBNPfXKZfKytJ4V",
    "pr": null,
    "priority": 2,
    "order_before_9dec": 2
@@ -2227,9 +2253,263 @@
    "order_before_9dec": 4
   },
   {
+   "id": "TRST1",
+   "part": 38,
+   "name": "Restore one tenant to a past moment",
+   "groups": "part 38 (owner, 10 December 2026)",
+   "needs": [
+    "T00",
+    "T02A",
+    "T03",
+    "T12A"
+   ],
+   "steps_estimate": 13,
+   "state": "running",
+   "priority": 2,
+   "branch": "claude/final-build-trst1",
+   "session": "session_016VpDmoqKQv6avCtepH7wfF",
+   "pr": null
+  },
+  {
+   "id": "TINB",
+   "part": 36,
+   "name": "Unified inbox core (conversations, routes, email and test channel)",
+   "groups": "part 36 split (owner, 10 December 2026)",
+   "needs": [
+    "T00",
+    "T02A",
+    "T03",
+    "T07A",
+    "T08A"
+   ],
+   "steps_estimate": 16,
+   "state": "running",
+   "priority": 2,
+   "branch": "claude/final-build-tinb",
+   "session": "session_016VpDmk2Grp1JcSFiJThQwz",
+   "pr": null
+  },
+  {
+   "id": "TINB2",
+   "part": 36,
+   "name": "WhatsApp, Messenger, Instagram and website chat channels",
+   "groups": "part 36 split (owner, 10 December 2026)",
+   "needs": [
+    "TINB"
+   ],
+   "steps_estimate": 14,
+   "state": "prepared",
+   "priority": 2,
+   "branch": "claude/final-build-tinb2",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "TINB3",
+   "part": 36,
+   "name": "AI replies with human takeover",
+   "groups": "part 36 split (owner, 10 December 2026)",
+   "needs": [
+    "TINB"
+   ],
+   "steps_estimate": 12,
+   "state": "prepared",
+   "priority": 2,
+   "branch": "claude/final-build-tinb3",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "TINB4",
+   "part": 36,
+   "name": "Lead matching across channels and AI lead qualification",
+   "groups": "part 36 split (owner, 10 December 2026)",
+   "needs": [
+    "TINB3"
+   ],
+   "steps_estimate": 11,
+   "state": "prepared",
+   "priority": 2,
+   "branch": "claude/final-build-tinb4",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "TKNW",
+   "part": 37,
+   "name": "Knowledge base: website crawl, facts, retrieval",
+   "groups": "part 37 recycled modules (owner, 10 December 2026)",
+   "needs": [],
+   "steps_estimate": 14,
+   "state": "prepared",
+   "priority": 3,
+   "branch": "claude/final-build-tknw",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "TKNW2",
+   "part": 37,
+   "name": "Knowledge in AI answers; industry playbooks",
+   "groups": "part 37 recycled modules (owner, 10 December 2026)",
+   "needs": [
+    "TKNW",
+    "TINB3",
+    "T13C"
+   ],
+   "steps_estimate": 10,
+   "state": "prepared",
+   "priority": 4,
+   "branch": "claude/final-build-tknw2",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "TSCH",
+   "part": 37,
+   "name": "Scheduling: availability engine, bookings, Calendly",
+   "groups": "part 37 recycled modules (owner, 10 December 2026)",
+   "needs": [],
+   "steps_estimate": 14,
+   "state": "prepared",
+   "priority": 4,
+   "branch": "claude/final-build-tsch",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "TSCH2",
+   "part": 37,
+   "name": "Booking from the inbox AI; Google and Microsoft calendars",
+   "groups": "part 37 recycled modules (owner, 10 December 2026)",
+   "needs": [
+    "TSCH",
+    "TINB3",
+    "TOAU"
+   ],
+   "steps_estimate": 10,
+   "state": "prepared",
+   "priority": 4,
+   "branch": "claude/final-build-tsch2",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "TOAU",
+   "part": 37,
+   "name": "OAuth 2 for connectors",
+   "groups": "part 37 recycled modules (owner, 10 December 2026)",
+   "needs": [],
+   "steps_estimate": 10,
+   "state": "prepared",
+   "priority": 4,
+   "branch": "claude/final-build-toau",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "TINT",
+   "part": 37,
+   "name": "Integrations behind one adapter: HubSpot, GoHighLevel, Housecall Pro",
+   "groups": "part 37 recycled modules (owner, 10 December 2026)",
+   "needs": [],
+   "steps_estimate": 14,
+   "state": "prepared",
+   "priority": 4,
+   "branch": "claude/final-build-tint",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "TINT2",
+   "part": 37,
+   "name": "Jobber and ServiceTitan",
+   "groups": "part 37 recycled modules (owner, 10 December 2026)",
+   "needs": [
+    "TINT",
+    "TOAU"
+   ],
+   "steps_estimate": 7,
+   "state": "prepared",
+   "priority": 4,
+   "branch": "claude/final-build-tint2",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "TEVL",
+   "part": 37,
+   "name": "AI evaluation toolkit",
+   "groups": "part 37 recycled modules (owner, 10 December 2026)",
+   "needs": [],
+   "steps_estimate": 10,
+   "state": "prepared",
+   "priority": 4,
+   "branch": "claude/final-build-tevl",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "TEVL2",
+   "part": 37,
+   "name": "Evaluation set for the inbox AI",
+   "groups": "part 37 recycled modules (owner, 10 December 2026)",
+   "needs": [
+    "TEVL",
+    "TINB4"
+   ],
+   "steps_estimate": 6,
+   "state": "prepared",
+   "priority": 4,
+   "branch": "claude/final-build-tevl2",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "TSET",
+   "part": 37,
+   "name": "Typed settings registry for modules",
+   "groups": "part 37 recycled modules (owner, 10 December 2026)",
+   "needs": [],
+   "steps_estimate": 10,
+   "state": "prepared",
+   "priority": 4,
+   "branch": "claude/final-build-tset",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "TOBX",
+   "part": 37,
+   "name": "Observability extras: route limiter, readiness endpoint",
+   "groups": "part 37 recycled modules (owner, 10 December 2026)",
+   "needs": [],
+   "steps_estimate": 5,
+   "state": "prepared",
+   "priority": 6,
+   "branch": "claude/final-build-tobx",
+   "session": null,
+   "pr": null
+  },
+  {
+   "id": "TWEM",
+   "part": 37,
+   "name": "Chat widget client, logic only",
+   "groups": "part 37 recycled modules (owner, 10 December 2026)",
+   "needs": [
+    "TINB2"
+   ],
+   "steps_estimate": 6,
+   "state": "prepared",
+   "priority": 4,
+   "branch": "claude/final-build-twem",
+   "session": null,
+   "pr": null
+  },
+  {
    "id": "TCH",
    "part": 36,
-   "name": "Channels and lead bot, ported from Abdes77/Customer-Support (branch claude/autobuild, commit 5e75fe3)",
+   "name": "Channels remainder: SMS, Gmail/Microsoft 365 mailboxes, voice notes, photo analysis, phone escalation, automatic follow-ups",
    "groups": "channels, lead bot, handoff, calendar booking, CRM connectors",
    "needs": [
     "TCI",
@@ -2367,7 +2647,26 @@
     "T15N",
     "T15R",
     "T17N",
-    "TFX2"
+    "TFX2",
+    "TINB",
+    "TINB2",
+    "TINB3",
+    "TINB4",
+    "TKNW",
+    "TKNW2",
+    "TSCH",
+    "TSCH2",
+    "TOAU",
+    "TINT",
+    "TINT2",
+    "TEVL",
+    "TEVL2",
+    "TSET",
+    "TOBX",
+    "TWEM",
+    "TRST1",
+    "TK3",
+    "TDEP"
    ],
    "steps_estimate": 0,
    "state": "waiting",

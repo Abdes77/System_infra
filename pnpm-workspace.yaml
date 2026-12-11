@@ -77,6 +77,10 @@ catalog:
   "chevrotain": 13.2.0
   "big.js": 7.0.1
   "@types/big.js": 7.0.0
+  # Bundles the hosted function of each app (tools/build/functions.mjs, TDEPS01; MIT).
+  esbuild: 0.28.2
+  # Vercel's own route merging, used by tools/build/test to emulate `vercel build` (TDEPS01; Apache-2.0).
+  "@vercel/routing-utils": 6.6.1
 
 onlyBuiltDependencies:
   - esbuild

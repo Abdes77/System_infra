@@ -1,0 +1,651 @@
+// The data of one printed template, read as one person (design part 10, 2.13, 2.15, 2.16 and 4.2
+// "Server"). `loadPrintCtx` turns the needs of the print walk into the `PrintCtx` the blocks print
+// from. Every read goes through the person's own record store: records by `get`, lists by `list`
+// in pages of 200, totals by `totals`, reference labels by `labels`, formulas by `planFormula`
+// with the person's hidden fields and `evalOnRecords` over the same store; people by `listPeople`
+// (the member list every member may read) and images by `loadImage` (the checks of a download).
+// A field the person may not see is absent from the rows the store returns and prints empty; a
+// formula that names one does not plan and prints empty.
+//
+// `usedFieldIds` are the fields the template reads, worked out from the needs and the schema
+// before anything is loaded, so `strict` (2.15) refuses with `PrintStrictError` before a byte of
+// record data or an image is read. Nothing here reads as the system.
+import type { ResolvedRecordType } from '@erp/config';
+import type { TenantDb } from '@erp/db';
+import { type ImageData, textDir } from '@erp/print';
+import { type FormatField, formatValue } from '@erp/print/format';
+import type {
+  PrintCtx,
+  PrintImageRef,
+  PrintListNeed,
+  PrintNeed,
+  PrintTotalsNeed,
+  PrintTotalsResult,
+  Scope,
+} from '@erp/print/walk';
+import type {
+  AccessPolicy,
+  FieldDef,
+  Operand,
+  RecordRow,
+  RecordStore,
+  SchemaView,
+} from '@erp/records';
+import type { Expr, ExprNode } from '@erp/records/expr';
+import {
+  currencyDigits,
+  evalOnRecords,
+  type FormulaBase,
+  fromFValue,
+  type PlanFormulaResult,
+  planFormula,
+  type RecordResult,
+} from '@erp/records/formula/server';
+import { listPeople, PEOPLE_IDS_MAX } from '../notifications/people.ts';
+import { hiddenFor } from '../workflows/publish-check.ts';
+import { imageBudget, loadImage } from './images.ts';
+import { printText } from './text.ts';
+
+// ---------- errors ----------
+
+export type PrintRenderCode =
+  | 'print_template_missing'
+  | 'print_record_missing'
+  | 'print_member_missing';
+
+/** A document that cannot be built: no template, no record the person may read, no member. */
+export class PrintRenderError extends Error {
+  constructor(
+    readonly code: PrintRenderCode,
+    message: string = code,
+  ) {
+    super(message);
+    this.name = 'PrintRenderError';
+  }
+}
+
+export type PrintStrictCode = 'print_hidden_field' | 'print_image_missing' | 'print_record_missing';
+
+/**
+ * A strict render refused (design 2.15, 10.1): the template reads fields the person may not see
+ * (`print_hidden_field`), or an image of a field they see could not be inlined
+ * (`print_image_missing`). `fieldIds` are those fields, ascending.
+ */
+export class PrintStrictError extends Error {
+  readonly fieldIds: string[];
+  constructor(
+    readonly code: PrintStrictCode,
+    fieldIds: readonly string[],
+  ) {
+    super(`${code}: ${fieldIds.join(', ')}`);
+    this.name = 'PrintStrictError';
+    this.fieldIds = [...fieldIds];
+  }
+}
+
+// ---------- input and result ----------
+
+/** Rows of a list read per call of `store.list`. */
+export const PRINT_LIST_PAGE = 200;
+
+export interface LoadPrintInput {
+  /** The person's record store: every record read of the document goes through it. */
+  store: RecordStore;
+  /** The schema and policy of that store. */
+  schema: SchemaView;
+  policy: AccessPolicy;
+  needs: readonly PrintNeed[];
+  /** The template's scope (`page.$typeId` included); `$typeId` never reaches the store. */
+  scope: Scope;
+  lang: string;
+  timeZone: string;
+  tenantId: string;
+  /** The tenant's database, for images. */
+  db: TenantDb;
+  /** The record types of the person's resolved configuration. */
+  recordTypes: readonly ResolvedRecordType[];
+  /** The tenant's logo, as the caller resolved it. */
+  logoFileId?: string | null | undefined;
+  /** Refuse with `PrintStrictError` instead of printing a hidden field or a missing image. */
+  strict?: boolean | undefined;
+}
+
+export interface LoadedPrint {
+  ctx: PrintCtx;
+  /** Those of `usedFieldIds` the person may not see, ascending. */
+  hiddenFieldIds: string[];
+  /** Every field the template reads, ascending. */
+  usedFieldIds: string[];
+  /** How many lists had more rows than their `max`. */
+  truncated: number;
+}
+
+type Plan = Extract<PlanFormulaResult, { ok: true }>['plan'];
+type FType = Plan['type'];
+type FValue = NonNullable<RecordResult['value']>;
+type QueryScope = Pick<Scope, 'today' | 'page' | 'vars'>;
+
+const SEP = '\u0000';
+const recordKey = (typeId: string, id: string) => `${typeId}${SEP}${id}`;
+const formulaKey = (typeId: string, id: string, formula: string) =>
+  `${typeId}${SEP}${id}${SEP}${formula}`;
+const imageKey = (ref: PrintImageRef): string =>
+  ref.kind === 'logo' ? 'logo' : ['field', ref.typeId, ref.id, ref.fieldId, ref.index].join(SEP);
+const needKey = (need: PrintNeed): string => JSON.stringify(need);
+
+// ---------- used fields ----------
+
+/** The schema's field `fieldId` of `typeId`, if any. */
+function fieldOf(schema: SchemaView, typeId: string | undefined, fieldId: string) {
+  if (typeId === undefined) return undefined;
+  return schema.types.find((t) => t.id === typeId)?.fields.find((f) => f.id === fieldId);
+}
+
+/** The target type of a reference field; undefined when the field is no reference. */
+function targetOf(schema: SchemaView, typeId: string | undefined, fieldId: string) {
+  const field = fieldOf(schema, typeId, fieldId);
+  return field && (field.type === 'reference' || field.type === 'multiReference')
+    ? field.targetTypeId
+    : undefined;
+}
+
+/** Every `{ field }` operand of an expression, at any depth. */
+function exprFields(expr: Expr | undefined): string[] {
+  const out: string[] = [];
+  const operand = (o: Operand | undefined) => {
+    if (o && typeof o === 'object' && 'field' in o && typeof o.field === 'string') {
+      out.push(o.field);
+    }
+  };
+  const visit = (node: ExprNode | undefined): void => {
+    if (!node || typeof node !== 'object') return;
+    const n = node as Record<string, unknown>;
+    if (Array.isArray(n.args)) for (const a of n.args) visit(a as ExprNode);
+    if (n.arg !== undefined) {
+      if (n.op === 'not') visit(n.arg as ExprNode);
+      else operand(n.arg as Operand);
+    }
+    // The two sides of a comparison, read by name so no physical side is spelled out.
+    for (const [name, side] of Object.entries(n)) {
+      if (name === 'args' || name === 'arg' || name === 'op') continue;
+      if (Array.isArray(side)) for (const o of side) operand(o as Operand);
+      else operand(side as Operand);
+    }
+  };
+  visit(expr?.root);
+  return out;
+}
+
+/** The fields one template reads, as (type, field) pairs, each once. */
+class UsedFields {
+  private readonly pairs = new Map<string, { typeId: string; fieldId: string }>();
+
+  add(typeId: string | undefined, fieldId: string): void {
+    // A field reached through something that is no reference has no type: it counts as hidden.
+    const t = typeId ?? '';
+    this.pairs.set(`${t}${SEP}${fieldId}`, { typeId: t, fieldId });
+  }
+
+  /** The reference path `via` from `typeId`, each member used; the type at its end. */
+  path(schema: SchemaView, typeId: string | undefined, via: readonly string[]): string | undefined {
+    let type = typeId;
+    for (const ref of via) {
+      this.add(type, ref);
+      type = targetOf(schema, type, ref);
+    }
+    return type;
+  }
+
+  /** What a formula's plan reads, planned without `hidden`. */
+  formula(schema: SchemaView, typeId: string, src: string): void {
+    let planned: PlanFormulaResult;
+    try {
+      planned = planFormula(schema, typeId, src, 'value');
+    } catch {
+      return;
+    }
+    if (!planned.ok) return;
+    for (const id of planned.plan.deps) this.add(typeId, id);
+    for (const need of planned.plan.needs) {
+      if (need.k === 'via') {
+        const end = this.path(schema, typeId, need.path);
+        for (const id of need.fields) this.add(end, id);
+      } else {
+        this.add(need.typeId, need.fieldId);
+      }
+    }
+  }
+
+  ids(): string[] {
+    return [...new Set([...this.pairs.values()].map((p) => p.fieldId))].sort();
+  }
+
+  hidden(isHidden: (typeId: string, fieldId: string) => boolean): string[] {
+    const out = new Set<string>();
+    for (const p of this.pairs.values()) if (isHidden(p.typeId, p.fieldId)) out.add(p.fieldId);
+    return [...out].sort();
+  }
+}
+
+function usedFieldsOf(schema: SchemaView, needs: readonly PrintNeed[]): UsedFields {
+  const used = new UsedFields();
+  for (const need of needs) {
+    if (need.source === 'records' && need.kind === 'record') {
+      const end = used.path(schema, need.typeId, need.via ?? []);
+      for (const id of need.fields ?? []) used.add(end, id);
+    } else if (need.source === 'records' && need.kind === 'list') {
+      for (const id of need.fields ?? []) used.add(need.typeId, id);
+      for (const id of exprFields(need.filter)) used.add(need.typeId, id);
+      for (const s of need.sort ?? []) used.add(need.typeId, s.field);
+      for (const f of need.formulas ?? []) used.formula(schema, need.typeId, f);
+    } else if (need.source === 'records' && need.kind === 'totals') {
+      for (const id of exprFields(need.filter)) used.add(need.typeId, id);
+      if (need.groupBy) used.add(need.typeId, need.groupBy.field);
+      for (const m of need.measures) if (m.fn !== 'count') used.add(need.typeId, m.field);
+    } else if (need.source === 'formula') {
+      used.formula(schema, need.typeId, need.formula);
+    } else if (need.source === 'image' && need.ref.kind === 'field') {
+      used.add(need.ref.typeId, need.ref.fieldId);
+    }
+  }
+  return used;
+}
+
+// ---------- formula values ----------
+
+const defOf = (type: string, targetTypeId?: string): FieldDef =>
+  ({ id: '', key: '', type, ...(targetTypeId ? { targetTypeId } : {}) }) as FieldDef;
+
+interface Rounding {
+  round(dp: number, rm?: number): FValue;
+}
+
+/** A formula value in the record store's value shape (2.16, decision T10AS03); null for none. */
+function storedOf(type: FType, value: FValue | null): unknown {
+  if (value === null || value === undefined) return null;
+  if (typeof type === 'object') {
+    if ('list' in type) {
+      if (!Array.isArray(value)) return null;
+      const items = value.map((v) => storedOf(type.list, v)).filter((v) => v !== null);
+      return items.length > 0 ? items : null;
+    }
+    return typeof value === 'string' && value !== '' ? value : null;
+  }
+  if (type === 'duration') {
+    const ms = Number(String((value as { ms: unknown }).ms));
+    return Number.isFinite(ms) ? { ms } : null;
+  }
+  if (type === 'money') {
+    const exact = fromFValue(defOf('money'), value);
+    if (exact !== undefined) return exact;
+    // More digits than the currency has: rounded half up to its minor unit for paper.
+    const m = value as { amount: Rounding; currency: string };
+    try {
+      const amount = m.amount.round(currencyDigits(m.currency), 1);
+      return fromFValue(defOf('money'), { amount, currency: m.currency } as FValue) ?? null;
+    } catch {
+      return null;
+    }
+  }
+  return fromFValue(defOf(type), value) ?? null;
+}
+
+/** `h:mm:ss` of a number of milliseconds, as the formula language writes a duration. */
+function durationText(ms: number): string {
+  const sign = ms < 0 ? '-' : '';
+  let rest = Math.round(Math.abs(ms) / 1000);
+  const hours = Math.floor(rest / 3600);
+  rest -= hours * 3600;
+  const minutes = Math.floor(rest / 60);
+  const seconds = rest - minutes * 60;
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${sign}${hours}:${two(minutes)}:${two(seconds)}`;
+}
+
+/** Collects the ids a value of `type` holds that need a label or a person's name. */
+function idsOfValue(
+  type: FType,
+  stored: unknown,
+  labels: Map<string, Set<string>>,
+  people: Set<string>,
+): void {
+  if (stored === null || stored === undefined) return;
+  if (typeof type === 'object' && 'list' in type) {
+    if (Array.isArray(stored)) for (const v of stored) idsOfValue(type.list, v, labels, people);
+    return;
+  }
+  if (typeof stored !== 'string') return;
+  if (typeof type === 'object' && 'record' in type) addTo(labels, type.record, stored);
+  else if (type === 'user') people.add(stored);
+}
+
+function addTo(map: Map<string, Set<string>>, key: string, id: string): void {
+  const set = map.get(key) ?? new Set<string>();
+  set.add(id);
+  map.set(key, set);
+}
+
+/** A choice field of the person's record types by id (its options), else a bare choice. */
+function choiceField(recordTypes: readonly ResolvedRecordType[], fieldId: string, list: boolean) {
+  for (const t of recordTypes) {
+    const f = t.fields.find((x) => x.id === fieldId);
+    if (f) return { ...(f as FormatField), type: list ? 'multiChoice' : 'choice' };
+  }
+  return { type: list ? 'multiChoice' : 'choice' };
+}
+
+/** The text of a formula value as the field of its type prints. */
+function formulaText(
+  type: FType,
+  stored: unknown,
+  format: (field: FormatField, value: unknown) => string,
+  recordTypes: readonly ResolvedRecordType[],
+): string {
+  if (typeof type === 'object') {
+    if ('record' in type) return format({ type: 'reference', targetTypeId: type.record }, stored);
+    if ('choice' in type) return format(choiceField(recordTypes, type.choice, false), stored);
+    const el = type.list;
+    if (typeof el === 'object' && 'record' in el) {
+      return format({ type: 'multiReference', targetTypeId: el.record }, stored);
+    }
+    if (typeof el === 'object' && 'choice' in el) {
+      return format(choiceField(recordTypes, el.choice, true), stored);
+    }
+    return (Array.isArray(stored) ? stored : [])
+      .map((v) => formulaText(el, v, format, recordTypes))
+      .join(', ');
+  }
+  if (type === 'duration') return durationText((stored as { ms: number }).ms);
+  return format({ type }, stored);
+}
+
+// ---------- the loader ----------
+
+/** The scope given to the store: today, the variables and the page without `$typeId`. */
+function queryScope(scope: Scope): QueryScope {
+  const out: QueryScope = {};
+  if (scope.today !== undefined) out.today = scope.today;
+  if (scope.vars !== undefined) out.vars = scope.vars;
+  if (scope.page !== undefined) {
+    const { $typeId: _dropped, ...page } = scope.page;
+    out.page = page;
+  }
+  return out;
+}
+
+/** Reads a list in pages of `PRINT_LIST_PAGE` until `max`; `cut` when more rows exist. */
+async function readList(
+  store: RecordStore,
+  need: PrintListNeed,
+  scope: QueryScope,
+): Promise<{ rows: RecordRow[]; cut: boolean }> {
+  const rows: RecordRow[] = [];
+  let cursor: string | null = null;
+  const max = Math.max(0, Math.floor(need.max));
+  while (rows.length < max) {
+    const page = await store.list({
+      typeId: need.typeId,
+      ...(need.filter ? { filter: need.filter } : {}),
+      ...(need.sort ? { sort: need.sort.map((s) => ({ field: s.field, dir: s.dir })) } : {}),
+      limit: Math.min(PRINT_LIST_PAGE, max - rows.length),
+      ...(cursor ? { cursor } : {}),
+      scope,
+    });
+    rows.push(...page.rows);
+    cursor = page.nextCursor;
+    if (cursor === null) return { rows: rows.slice(0, max), cut: rows.length > max };
+  }
+  return { rows: rows.slice(0, max), cut: true };
+}
+
+/** `ids` in pieces of `size`. */
+function chunks<T>(ids: readonly T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < ids.length; i += size) out.push(ids.slice(i, i + size));
+  return out;
+}
+
+/**
+ * The print context of `needs` as the person of `store` and `policy` may see it. With `strict`, a
+ * used field they may not see throws `PrintStrictError` `print_hidden_field` before anything is
+ * read, and an image of a visible field that holds a file which cannot be inlined throws
+ * `print_image_missing`.
+ */
+export async function loadPrintCtx(input: LoadPrintInput): Promise<LoadedPrint> {
+  const { store, schema, policy, needs, scope, lang, timeZone, recordTypes } = input;
+  const isHidden = hiddenFor({ policy });
+  const used = usedFieldsOf(schema, needs);
+  const usedFieldIds = used.ids();
+  const hiddenFieldIds = used.hidden(isHidden);
+  if (input.strict && hiddenFieldIds.length > 0) {
+    throw new PrintStrictError('print_hidden_field', hiddenFieldIds);
+  }
+
+  const storeScope = queryScope(scope);
+  const records = new Map<string, RecordRow | null>();
+  const read = async (typeId: string, id: string): Promise<RecordRow | null> => {
+    const key = recordKey(typeId, id);
+    if (records.has(key)) return records.get(key) ?? null;
+    let row: RecordRow | null = null;
+    try {
+      row = await store.get(typeId, id);
+    } catch {
+      row = null;
+    }
+    records.set(key, row);
+    return row;
+  };
+
+  // Records: the printed record, then each reference of `via` by `get` of its target type. A
+  // hidden or empty reference (absent from the row the person sees) ends the path.
+  for (const need of needs) {
+    if (need.source !== 'records' || need.kind !== 'record') continue;
+    let row = await read(need.typeId, need.id);
+    let typeId: string | undefined = need.typeId;
+    for (const ref of need.via ?? []) {
+      if (!row || typeId === undefined) break;
+      const next = Object.hasOwn(row.values, ref) ? row.values[ref] : undefined;
+      typeId = targetOf(schema, typeId, ref);
+      if (typeId === undefined || typeof next !== 'string' || next === '') break;
+      row = await read(typeId, next);
+    }
+  }
+
+  // Lists and totals.
+  const lists = new Map<string, RecordRow[] | null>();
+  const totals = new Map<string, PrintTotalsResult | null>();
+  let truncated = 0;
+  for (const need of needs) {
+    if (need.source !== 'records') continue;
+    if (need.kind === 'list') {
+      try {
+        const { rows, cut } = await readList(store, need, storeScope);
+        lists.set(needKey(need), rows);
+        if (cut) truncated += 1;
+      } catch {
+        lists.set(needKey(need), null);
+      }
+    } else if (need.kind === 'totals') {
+      try {
+        const result = await store.totals({
+          typeId: need.typeId,
+          ...(need.filter ? { filter: need.filter } : {}),
+          ...(need.groupBy ? { groupBy: need.groupBy } : {}),
+          measures: need.measures,
+          scope: storeScope,
+        });
+        totals.set(needKey(need), result);
+      } catch {
+        totals.set(needKey(need), null);
+      }
+    }
+  }
+
+  // Formulas: planned once per type and text with the person's hidden fields, evaluated on the
+  // rows that need them through the person's store.
+  const wanted = new Map<
+    string,
+    { typeId: string; formula: string; rows: Map<string, RecordRow> }
+  >();
+  const want = (typeId: string, formula: string, row: RecordRow) => {
+    const key = `${typeId}${SEP}${formula}`;
+    const entry = wanted.get(key) ?? { typeId, formula, rows: new Map<string, RecordRow>() };
+    entry.rows.set(row.id, row);
+    wanted.set(key, entry);
+  };
+  for (const need of needs) {
+    if (need.source === 'formula') {
+      const row = await read(need.typeId, need.id);
+      if (row) want(need.typeId, need.formula, row);
+    } else if (need.source === 'records' && need.kind === 'list') {
+      const rows = lists.get(needKey(need)) ?? [];
+      for (const f of need.formulas ?? []) for (const row of rows) want(need.typeId, f, row);
+    }
+  }
+  const base: FormulaBase = {
+    now: new Date(scope.now),
+    today: scope.today ?? scope.now.slice(0, 10),
+    timeZone,
+    userId: scope.user.id,
+    currencyDigits,
+  };
+  const formulas = new Map<string, { type: FType; stored: unknown }>();
+  for (const entry of wanted.values()) {
+    let planned: PlanFormulaResult;
+    try {
+      planned = planFormula(schema, entry.typeId, entry.formula, 'value', { hidden: isHidden });
+    } catch {
+      continue;
+    }
+    if (!planned.ok) continue;
+    const rows = [...entry.rows.values()];
+    let results: RecordResult[];
+    try {
+      results = await evalOnRecords(store, entry.typeId, rows, planned.plan, base, {
+        schema,
+        policy,
+      });
+    } catch {
+      continue;
+    }
+    rows.forEach((row, i) => {
+      const r = results[i];
+      if (!r || r.error !== undefined) return;
+      const stored = storedOf(planned.plan.type, r.value);
+      if (stored === null) return;
+      formulas.set(formulaKey(entry.typeId, row.id, entry.formula), {
+        type: planned.plan.type,
+        stored,
+      });
+    });
+  }
+
+  // Labels of every reference value loaded, names of every person.
+  const labelIds = new Map<string, Set<string>>();
+  const peopleIds = new Set<string>();
+  const loadedRows: RecordRow[] = [
+    ...[...records.values()].filter((r): r is RecordRow => r !== null),
+    ...[...lists.values()].flatMap((rows) => rows ?? []),
+  ];
+  for (const row of loadedRows) {
+    const type = schema.types.find((t) => t.id === row.typeId);
+    for (const field of type?.fields ?? []) {
+      if (!Object.hasOwn(row.values, field.id)) continue;
+      const value = row.values[field.id];
+      if (field.type === 'reference' && field.targetTypeId && typeof value === 'string') {
+        addTo(labelIds, field.targetTypeId, value);
+      } else if (field.type === 'multiReference' && field.targetTypeId && Array.isArray(value)) {
+        for (const id of value) if (typeof id === 'string') addTo(labelIds, field.targetTypeId, id);
+      } else if (field.type === 'user' && typeof value === 'string') {
+        peopleIds.add(value);
+      }
+    }
+  }
+  for (const f of formulas.values()) idsOfValue(f.type, f.stored, labelIds, peopleIds);
+  const labels = new Map<string, Record<string, string>>();
+  for (const [typeId, ids] of labelIds) {
+    const found: Record<string, string> = {};
+    for (const part of chunks([...ids], 200)) {
+      try {
+        Object.assign(found, await store.labels(typeId, part));
+      } catch {
+        // a type whose labels the person may not read prints the ids' fallback
+      }
+    }
+    labels.set(typeId, found);
+  }
+  const people = new Map<string, string>();
+  for (const part of chunks([...peopleIds], PEOPLE_IDS_MAX)) {
+    for (const p of await listPeople(input.tenantId, { ids: part })) people.set(p.id, p.name);
+  }
+
+  // Images, after the strict check of the fields: one budget for the whole document.
+  const images = new Map<string, ImageData | null>();
+  const budget = imageBudget();
+  const imageAccess = { store, schema, policy };
+  for (const need of needs) {
+    if (need.source !== 'image') continue;
+    const key = imageKey(need.ref);
+    if (images.has(key)) continue;
+    const data =
+      need.ref.kind === 'logo'
+        ? await loadImage(
+            input.db,
+            imageAccess,
+            { kind: 'logo', logoFileId: input.logoFileId },
+            budget,
+          )
+        : await loadImage(input.db, imageAccess, need.ref, budget);
+    images.set(key, data);
+    if (input.strict && data === null && need.ref.kind === 'field') {
+      const row = await read(need.ref.typeId, need.ref.id);
+      const value =
+        row && Object.hasOwn(row.values, need.ref.fieldId) ? row.values[need.ref.fieldId] : null;
+      const held = Array.isArray(value) ? value[need.ref.index] : undefined;
+      if (typeof held === 'string' && held !== '') {
+        throw new PrintStrictError('print_image_missing', [need.ref.fieldId]);
+      }
+    }
+  }
+
+  const t = (key: string, vars?: Record<string, string | number>) => printText(key, lang, vars);
+  const texts = {
+    empty: t('print:empty'),
+    yes: t('print:yes'),
+    no: t('print:no'),
+    filesOne: t('print:filesOne'),
+    filesOther: t('print:filesOther'),
+  };
+  const label = (typeId: string, id: string): string | undefined => {
+    const found = labels.get(typeId);
+    return found && Object.hasOwn(found, id) ? found[id] : undefined;
+  };
+  const person = (userId: string): string | undefined => people.get(userId) || undefined;
+  const format = (field: FormatField, value: unknown): string =>
+    formatValue(field, value, { lang, timeZone, ...texts, label, person });
+
+  const ctx: PrintCtx = {
+    lang,
+    timeZone,
+    dir: textDir(lang),
+    scope,
+    recordTypes,
+    record: (typeId, id) => records.get(recordKey(typeId, id)) ?? null,
+    list: (need) => lists.get(needKey(need)) ?? null,
+    totals: (need: PrintTotalsNeed) => totals.get(needKey(need)) ?? null,
+    label,
+    person,
+    formula: (typeId, id, formula) => {
+      const found = formulas.get(formulaKey(typeId, id, formula));
+      if (!found) return null;
+      return {
+        text: formulaText(found.type, found.stored, format, recordTypes),
+        value: found.stored,
+      };
+    },
+    image: (ref) => images.get(imageKey(ref)) ?? null,
+    t,
+    format,
+  };
+  return { ctx, hiddenFieldIds, usedFieldIds, truncated };
+}

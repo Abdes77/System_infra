@@ -410,6 +410,18 @@ explains each one in one line. Make each secret fresh, for example with
    steps (0400 and 0401)").
    - Confirm: with the same variables, `pnpm exec tsx tools/config/storage.ts --check rows` and
      `pnpm exec tsx tools/config/storage.ts --check patches` both exit 0.
+6.TDEP-1 (from TDEPS05, track TDEP) **The deploy runs the function build.** Each project's
+   `buildCommand` runs `node ../../tools/build/functions.mjs <app>` (`docs/RUNBOOK.md`, "Deploy the
+   repository as it is (track TDEP)"); no step of yours changes.
+   - Confirm: `https://<host>/api/health` answers 200 (item 9.4 as before).
+6.TDEP-2 (from TDEPS05, track TDEP) **Optional: a free test on Vercel Hobby.** Follow
+   `docs/RUNBOOK.md`, "Test hosting on a shared platform domain (track TDEP)" in its order (deploy
+   both projects, `pnpm staff:owner`, add the alias, create the workspace from the staff app), and
+   "Background work without an every-minute cron (track TDEP)": the build variable
+   `CRON_MODE=external` and an external monitor calling `/api/internal/cron` of each project every
+   15 or 30 minutes. Hobby limits to know: a cron at most once a day, and the function duration and
+   regions of the plan. Check the current limits on Vercel's pricing page.
+   - Confirm: both `/api/health` answer 200, and a monitor call with the secret answers 200.
 
 ## 7. Create the first staff owner and enrol the authenticator
 
@@ -601,6 +613,12 @@ Each needs an account from item 2. The commands run from a computer with the rep
    add the header at the CDN when it is put in front.
    - Confirm: an `.html` file attached to a record downloads and is not shown in the browser.
 
+9.23 (from T10AS15) **Look at the template samples.** Run `pnpm print:samples` and open
+   `.tmp/print-samples/template-*.pdf` (English and Arabic): the invoice-like and the other template
+   samples. The build could only show them through the local stand-in, not the real renderer.
+   - Confirm: you looked at each file and say which layout is wrong (a cut line, a wrong order,
+     Arabic not joined or not right to left), or that none is.
+
 ## 10. CI workflow
 
 (from T01A) After a release that adds an online step, Claude Code runs `pnpm db:online` against
@@ -650,6 +668,23 @@ runs no online steps.
    6.43.0 and `standardwebhooks` 1.4.2 (both MIT, read from the npm packages), not as kept from
    memory; what that cannot show is the live service's own answers, which item 9.19 covers.
    - Confirm: you compared the page and the file and wrote down any difference, or that there is none.
+11.TDEP-1 (from TDEPS05, track TDEP) **The function build was proved locally only.** `pnpm
+   check:deploy-build` started the built functions under plain node on one computer; no deploy
+   ran. The first real deploy is the proof. If it fails, look first at the build log of the
+   project (the line of `tools/build/functions.mjs`), then at the function log of
+   `/api/health` (a missing variable or a database role refusal shows there, `docs/RUNBOOK.md`,
+   "First deployment").
+   - Confirm: the first deploy of each project ends with `/api/health` answering 200.
+
+11.3 (from T10AS15) **`print.templates` and `print.emails` are off for every plan.** New feature keys
+   start off: no plan has them until staff give them in the admin app (plans, or an override per
+   customer). Until then print templates, previews, the PDF and e-mail templates do not answer.
+   - Confirm: you gave the two keys to the plan or customer that should print.
+11.4 (from T10AS15) **The T10A screens wait for your mockups.** The screens of track T10A (print
+   block screens, the print button and its dialog, "My files", the builder starters and the document
+   preview) are not built: `autobuild/UI_DEFERRED.md`, rows T10A. The procedures they call exist and
+   are tested.
+   - Confirm: you know these screens come after your mockups.
 
 ## 12. Before the first paying customer
 

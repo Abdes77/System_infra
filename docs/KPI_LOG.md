@@ -678,3 +678,22 @@ fails unless this table has a row for that KPI.
 | 2026-12-11 | manual | K3 | list p95 46.7 ms; total 586.4 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-11 | S083 | K4 | 0 failed of 5110; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 36 ms, p95 620 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-11 | S081 | K6 | navigation p95 52.9 ms; shell 296.24 kB gzip | target met; visited p95 52.9 ms, hovered p95 44.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | T10AS09 | K6 | navigation p95 51.5 ms; shell 295.81 kB gzip | target met; visited p95 44.6 ms, hovered p95 51.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | T10AS09 | K6 | navigation p95 45.5 ms; shell 295.8 kB gzip | target met; visited p95 41.7 ms, hovered p95 45.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | T10AS09 | K6 | navigation p95 57.8 ms; shell 295.83 kB gzip | target met; visited p95 57.8 ms, hovered p95 43.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | T10AS09 | K6 | navigation p95 49.5 ms; shell 295.83 kB gzip | target met; visited p95 40.3 ms, hovered p95 49.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-11 | T10AS14 | K4 | 0 failed of 5103; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 14 ms, p95 53 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-11 | T10AS14 | K6 | navigation p95 37.6 ms; shell 295.83 kB gzip | target met; visited p95 37.6 ms, hovered p95 36.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-11 | T10AS14a | K3 | list p95 30.8 ms; total 744.9 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-11 | S066 | K5 | signup 3.2 s; provisioning 0.64 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-11 | T10AS14 | K4 | 0 failed of 5101; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 13 ms, p95 50 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-11 | T10AS14 | K6 | navigation p95 49.9 ms; shell 295.83 kB gzip | target met; visited p95 49.9 ms, hovered p95 38.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-11 | T10AS14a | K3 | list p95 33.3 ms; total 695.8 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-11 | S066 | K5 | signup 3.55 s; provisioning 0.72 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-11 | S083 | K4 | 0 failed of 5102; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 21 ms, p95 347 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-11 | S081 | K6 | navigation p95 53.2 ms; shell 297.18 kB gzip | target met; visited p95 53.2 ms, hovered p95 39.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-11 | S083 | K4 | 0 failed of 5112; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 21 ms, p95 325 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-11 | S081 | K6 | navigation p95 37.2 ms; shell 297.17 kB gzip | target met; visited p95 37.2 ms, hovered p95 30.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-11 | manual | KS2 | split of 2000000 records in 3.3 min; longest lock 4 ms | target met; 1001 tenants moved |
+| 2026-12-11 | manual | K3 | list p95 33 ms; total 447.3 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-11 | S066 | K5 | signup 3.52 s; provisioning 0.65 s | target met; mock payment; browser test e2e/signup.spec.ts |
