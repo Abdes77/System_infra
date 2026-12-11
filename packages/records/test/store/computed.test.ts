@@ -525,6 +525,64 @@ describe.each(STORAGES)('values stored at save on %s storage', (storage) => {
     );
   });
 
+  it('a system write stores no value on currency_mix instead of failing its job', async () => {
+    const { db, ids, schema, type } = await world();
+    // A record saved before `money` became the formula `price + fee`, its inputs in two currencies.
+    const plain: SchemaView = {
+      types: schema.types.map((t) => ({
+        ...t,
+        fields: t.fields.map((f) =>
+          f.key === 'money'
+            ? (Object.fromEntries(Object.entries(f).filter(([k]) => k !== 'computed')) as FieldDef)
+            : f,
+        ),
+      })),
+    };
+    const target = typeIn(schema, 'json');
+    const t = await storeOf(db, plain).create(target.id, { values: {} });
+    const pointer = await storeOf(db, plain).create(type.id, {
+      values: byKey(type, {
+        reference: t.id,
+        price: eur(100),
+        fee: { amount: 5, currency: 'USD' },
+      }),
+    });
+    // A user's save of it is refused (§6.9) ...
+    const refused = await errorOf(
+      storeOf(db, schema).update(type.id, pointer.id, {
+        expectedVersion: 1,
+        values: byKey(type, { qty: 1 }),
+      }),
+    );
+    expect(issuesOf(refused)).toEqual([{ path: fieldOf(type, 'money'), code: 'currency_mix' }]);
+    // ... but the `clear` delete rule still clears the reference and recomputes the rest.
+    await storeOf(db, schema).remove(target.id, t.id, { expectedVersion: 1 });
+    let more = true;
+    while (more) {
+      ({ more } = await applyDeleteRules(
+        { db, schema },
+        { typeId: target.id, recordId: t.id, limit: 100 },
+      ));
+    }
+    const cleared = await storedOf(db, schema, type, pointer.id);
+    expect(pick(type, cleared, ['reference', 'linked', 'money'])).toEqual({
+      reference: null,
+      linked: 'free',
+      money: null,
+    });
+    // So does the number fill.
+    const numbered = schemaWith(ids, { numbered: true });
+    const serial = fieldOf(type, 'serial');
+    const result = await fillNumbers({ db, schema: numbered }, { fieldId: serial, limit: 10 });
+    expect(result.handled).toBeGreaterThanOrEqual(1);
+    const filled = await storedOf(db, numbered, type, pointer.id);
+    expect(pick(type, filled, ['serial', 'tag', 'money'])).toEqual({
+      serial: 'S00001',
+      tag: 'S-S00001',
+      money: null,
+    });
+  });
+
   it('Q7.55: 1,000 createRecordStore plus create on one schema parse each formula once', async () => {
     const { db, schema, type } = await world();
     const formulas = schema.types.flatMap((t) => t.fields.filter((f) => f.computed !== undefined));

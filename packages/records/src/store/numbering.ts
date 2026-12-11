@@ -172,6 +172,7 @@ function numberChange(
               { schema: ctx.schema, now, actor },
               type,
               systemRow(type, before, { [field.id]: value }, at),
+              { system: true },
             ),
           )
         : {};

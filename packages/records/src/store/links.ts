@@ -402,7 +402,10 @@ function clearChange(
       const at = sys.now().toISOString();
       // A `save` field that reads a cleared reference is computed again on the new row.
       const computed = hasStored(sys.schema, p.from)
-        ? changedComputed(vals, computeStored(sys, p.from, systemRow(p.from, before, patch, at)))
+        ? changedComputed(
+            vals,
+            computeStored(sys, p.from, systemRow(p.from, before, patch, at), { system: true }),
+          )
         : {};
       for (const [fieldId, value] of Object.entries(computed)) {
         changes[fieldId] = [vals[fieldId] ?? null, value];

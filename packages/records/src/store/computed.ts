@@ -322,11 +322,17 @@ export async function txTime(tx: SqlRunner): Promise<string> {
  * `{ path: <field id>, code: 'currency_mix' }`; any other error (`div_zero`, `bad_date`, ...)
  * gives `null`. `job` and `read` fields are not touched. A `save` plan reads only its own record
  * and is never volatile, so it needs no load, and of the context only the clock and the user.
+ *
+ * `opts.system`: the caller is a system write of the store (`applyDeleteRules` with `clear`,
+ * `fillNumbers`), which has nobody to refuse to and is retried by its job; there `currency_mix`
+ * gives `null` like any other error, so one record whose inputs mix currencies cannot stop the
+ * job for good (docs/DECISIONS.md, T07DS05a review).
  */
 export function computeStored(
   ctx: ComputeContext,
   type: RecordTypeDef,
   row: RecordRow,
+  opts: { system?: boolean } = {},
 ): Record<string, FieldValue | null> {
   const plans = typePlans(ctx.schema, type.id);
   const out: Record<string, FieldValue | null> = {};
@@ -346,7 +352,7 @@ export function computeStored(
     const plan = plans.computed.get(fieldId);
     if (field === undefined || plan === undefined || plan.mode !== 'save') continue;
     const result = evaluatePlan(plan.plan, rowContext(type, whole, base));
-    if (result.error === 'currency_mix') {
+    if (result.error === 'currency_mix' && opts.system !== true) {
       throw new ValidationError([{ path: fieldId, code: 'currency_mix' }]);
     }
     const value = result.error === undefined ? fromFValue(field, result.value) : undefined;
