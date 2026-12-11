@@ -448,6 +448,7 @@ explains each one in one line. Make each secret fresh, for example with
 8.3 Open `https://<subdomain>.<tenant-domain>`, sign in with your owner email and the code, and check
    that the CRM dashboard, companies, contacts and the deals board open.
    (from T01A) The tenant's address is `https://<subdomain>.<tenant-domain>`, not under `<domain>`.
+   Workflows: switch the `workflows.*` keys on for tenant number one first (Tenants, your tenant, Overrides, each feature key), then by plan (`docs/REQUIREMENTS.md` C6: tier 2 and above) with the feature override. (from T08ES17)
 
 ## 9. Live checks skipped in the build
 

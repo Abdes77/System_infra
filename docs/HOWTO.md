@@ -196,8 +196,43 @@ and `stepSchemas`) at the same position; loading the module throws when the two 
 
 The form in the editor is `packages/builder/src/workflow-editor/steps/<type>.tsx` (track T08D,
 not built yet). The runner in the engine is `defineStepRunner(type, run)` in
-`packages/server/src/workflows/steps/<type>.ts`, listed in `steps/index.ts` there (track T08E,
-not built yet). End with `pnpm test packages/workflow` and `pnpm verify`.
+`packages/server/src/workflows/steps/<type>.ts`, listed in `steps/index.ts` there. A runner file calls `defineStepRunner` once and
+gets a `StepContext`; it writes records through `ctx.principal.store` with `commandId: ctx.stepRun.commandId`
+(a repeated job then replays the same write), calls the outside only through `callConnector` or
+`egress()`, puts work that must share the step's commit (a notification, rows of its own) in `inCommit`
+of its `StepOutcome`, and fails only with a code of `RUN_ERROR_CODES` (`src/workflows/codes.ts`), whose
+text is in the catalog namespace `workflows`. Add one import line to `steps/index.ts`. End with `pnpm test packages/workflow` and `pnpm verify`.
+
+## Call a workflow from outside
+
+An outside system starts a workflow whose trigger is `webhook` with a signed call:
+`POST https://<tenant host>/api/hooks/<hookId>`. The endpoint is made in Settings, Workflows
+(`workflowHooks.create`); its secret is shown once (`workflowHooks.rotate` makes a new one). The
+tenant needs the keys `workflows.core` and `workflows.incoming`.
+
+Sign the raw body: the header `x-erp-signature` is `t=<unix seconds>,v1=<hex HMAC-SHA256 of
+"<seconds>.<raw body>">`, keyed with the secret. The time must be within 300 seconds of the
+server's. The body is JSON, an object, at most 64 kB; the workflow's declared inputs are its top-level
+members. A signature is accepted once.
+
+```js
+import { createHmac } from 'node:crypto';
+
+const body = JSON.stringify({ invoiceId: 'INV-1042', amount: 1200 });
+const t = Math.floor(Date.now() / 1000);
+const v1 = createHmac('sha256', process.env.HOOK_SECRET).update(`${t}.${body}`).digest('hex');
+const res = await fetch(`https://acme.example.com/api/hooks/${process.env.HOOK_ID}`, {
+  method: 'POST',
+  headers: { 'content-type': 'application/json', 'x-erp-signature': `t=${t},v1=${v1}` },
+  body,
+});
+console.log(res.status, await res.json().catch(() => null));
+```
+
+The answers: `202 { runId }` when a run started; `404` for every refusal (unknown hook, workflow not
+published or enabled, keys off, bad, old or repeated signature, a body that is not a JSON object), all
+alike so a prober learns nothing; `413` for a body over 64 kB; `429` past 120 calls a minute to the
+endpoint.
 
 ## Close a security finding
 

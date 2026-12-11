@@ -1977,3 +1977,98 @@ Left to the chain session: the `autobuild/FINDINGS.md` lines of these tests can 
 Merge of `main` at the track's closing (9 December 2026): the shared documents keep both sides (`docs/ARCHITECTURE.md`, `docs/BUILD_REPORT.md`, `docs/DECISIONS.md`, `autobuild/FABLE_OWED.md`: main's lines, then this track's); the security line was regenerated. `pingDb` keeps TFX1S02's reserved connection with main's order (the limit error before the cancel); the slow case of `ping.test.ts` keeps its real bounds and also waits for the cancel to be served (TK4S04); main's `ping-cancel.test.ts` got `reserve()` in its fake pool and a second case; `cron.test.ts` keeps main's "the outbox job" cases and this track's scoped walk and injected clock (`docs/DECISIONS.md`, "TFX1 merge of main"). After the merge: `pnpm verify` exit 0 (22116 tests passed, 22 skipped); `node tools/checks/frozen.mjs --reviewed`, `node tools/checks/e2e-gate.mjs --reviewed` and `node tools/checks/report.mjs` exit 0; `pnpm kpi:k1 --gate` exit 0 (0 leaks over 1012 cases); `pnpm kpi:k2 --gate` exit 0 (6627 of 6627); 20 runs in a row under load of `packages/db/test/ping.test.ts` (52 s) and `packages/server/test/background/cron.test.ts` (72 s); `pnpm test:e2e` exit 0 (184 passed, floor 184); `pnpm test:e2e e2e/blocks-actions.spec.ts --repeat-each 20` exit 0 (80 passed, `:61` 20 of 20), so main's TK4 fix covers `e2e/blocks-actions.spec.ts:61`.
 
 Closing, org.ts closure repair (9 December 2026): the chain session asked for T15V's repair (d636cf7e) instead of TFX1S03's variant; it was not taken, because TFX1S03's loop-count case of `units.test.ts` failed with T15V's `closureMove`: T15V's delete reads each closure set once, but its insert (the unchanged plain join of two closure scans) rescanned the inner closure index scan once per ancestor row of the new parent (4 loops for a level-4 target). TFX1S03's code and test are kept unchanged (`docs/DECISIONS.md`, "TFX1 (closing)"). Readings with TFX1S03's code: `tfx1-proof.mjs units-full` exit 0 (2984 ms in a full `pnpm test`); 20 runs in a row under load of `units.test.ts` exit 0 (130 s); `pnpm verify` exit 0 (22116 passed, 22 skipped); `pnpm kpi:k1 --gate` exit 0 (0 leaks over 1012 cases); `pnpm kpi:k2 --gate` exit 0 (6627 of 6627).
+
+## Final build, track T08E
+
+Track T08E built the workflow engine: the nine tables of migrations 0820 to 0824, `startRun` and the
+run principal, the step job and the runners of the eight step types, record triggers with chain
+depth, schedules, approvals (engine and procedures), incoming signed calls (`POST /api/hooks/:hookId`
+and the procedures `workflowHooks.*`), the run procedures and button starts, the runtime action
+`runWorkflow`, retention (`workflows.cleanup`), the plan limits, a leak, latency and exactly-once
+suite, and the closing of the three open points T08C handed over (author rights and hidden names at
+publish, template upgrades; finding F-19). The documents it changed are `docs/ARCHITECTURE.md`
+(section "The workflow engine"), `docs/HOWTO.md`, `docs/RUNBOOK.md`, `docs/THREAT_MODEL.md`,
+`docs/HUMAN_TODO.md` and `docs/DECISIONS.md`.
+
+What changes for people: nothing until the keys are on (tenant number one first, then plans, tier 2
+and above). With the keys: administrators get Settings, Workflows (runs, failures with their reason,
+cancel and retry, incoming endpoints with the secret shown once, usage against the plan's limits)
+and Connections; publishing a workflow that runs as a role can be refused with the rights the
+publisher lacks; buttons start a workflow; people asked to approve get a notification and an
+Approvals page; a workflow acts seconds after the change that triggered it, and a record it
+updated shows the person who triggered it (nobody, for a role); in a read-only workspace
+workflows pause and continue when it can write again. Release: additive migrations only, no
+online step, no refresh prompt.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T08ES01 | Tables: migrations 0820 to 0824 | done |
+| T08ES02 | The principal, startRun and usage | done |
+| T08ES03 | The step job | done |
+| T08ES04 | Record steps, exactly once (KW3) | done |
+| T08ES05 | Record triggers and chain depth | done |
+| T08ES06 | Steps wait, notify and email | done |
+| T08ES07 | Approvals: the engine | done |
+| T08ES08 | Connector steps, push through the gate, no credential in any output | done |
+| T08ES09 | Schedules | done |
+| T08ES10 | Incoming calls: the signature and the route | done |
+| T08ES11 | Run procedures and button starts | done |
+| T08ES12 | The runtime action runWorkflow | done |
+| T08ES13 | Retention: workflows.cleanup | done |
+| T08ES14 | Leak, latency and the whole flow at API level | done |
+| T08ES15 | Harden: the engine read end to end | done |
+| T08ES16 | Acceptance: the suite entry, then the gate runs the track's acceptance | replaced by T08ES16a, T08ES16b and T08ES16c (todo) |
+| T08ES16a | Repair: a preview as roles never starts a run | done |
+| T08ES16b | Repair: no event is lost while an old and a new build run together | done |
+| T08ES16c | Acceptance: the suite entry again, then the gate runs the track's acceptance | done |
+| T08ES17 | Documents: what track T08E built | the documents |
+| T08ES18 | Open points of T08C: author rights, hidden names at publish, staff paths | done |
+| T08ES18b | Open point 3 of T08C closed: template upgrades and `upgrades.rollback` run the workflow checks | done |
+| T08ES19 | Approvals: the procedures | done |
+| T08ES20 | Incoming calls: the procedures workflowHooks.* | done |
+| T08ES21 | Integrate: the engine together, seams fixed, later briefs checked | done |
+| T08ES22 | Acceptance readings table | done |
+
+Suites of the gate T08ES16c (`docs/acceptance/suites.json`):
+
+| Suite | Command | Result | Seconds |
+| --- | --- | --- | --- |
+| verify | pnpm verify | pass | 785 |
+| test:e2e | pnpm test:e2e | pass | 2023.2 |
+| test:a11y | pnpm test:a11y | pass | 360.1 |
+| frozen:reviewed | node tools/checks/frozen.mjs --reviewed | pass | 0.3 |
+| e2e-gate:reviewed | node tools/checks/e2e-gate.mjs --reviewed | pass | 0 |
+| kpi:k1 | pnpm kpi:k1 | pass | 80.8 |
+| kpi:k2 | pnpm kpi:k2 | pass | 45.1 |
+| kpi:k4 | pnpm kpi:k4 | pass | 180.4 |
+| kpi:k6 | pnpm kpi:k6 | pass | 134.6 |
+| workflow-permissions | pnpm test of the 8 permission and publish-check test files | pass | 33.5 |
+| workflow-engine | ERP_KW=1 pnpm test of the 6 engine test files (leak, exactly-once, latency, triggers, flow, procedures) | pass | 215.6 |
+| kpi:k5 | pnpm kpi:k5 | pass | 23 |
+| kpi:k7 | pnpm kpi:k7 | pass | 10.6 |
+
+Readings of T08ES22 (`autobuild/reports/T08ES22.md`), against the start of the track:
+
+| id | start reading | this reading | bound | verdict |
+|---|---|---|---|---|
+| K1 | 1103 cases, 0 failed; tables 39 of 39; procedures 88 of 88; jobs 15 of 15 | 1202 cases, 0 failed; tables 48 of 48; procedures 101 of 101; jobs 21 of 21 | 0 leaks; tables 48, procedures 101, jobs 21 all covered | pass |
+| K2 | 100 % (8217 of 8217, 0 fail) | 100 % (8217 of 8217 matrix cases pass, 0 fail) | 100 % | pass |
+| K3 | list p95 median 30.4 ms, grouped total median 780.3 ms (5 rounds); kpi.json at start: list p95 37.1 ms, grouped total 951.6 ms | list p95 median 31.6 ms, grouped total median 807.4 ms (5 rounds), ratio 1.035, verdict "not worse"; kpi.json: list p95 30.4 ms, grouped total 813.4 ms (2000000 records) | not worse than the start by more than 5 % | pass |
+| K4 | 0 failed of 5115 requests; 1534 events, 0 lost, 0 run twice | 0 failed of 5111 requests (60/s over 85 s; latency p50 29 ms, p95 1404 ms); 1534 events counted, 0 lost, 0 run twice | 0 failed of at least 5,000 | pass |
+| K5 | signup 3.8 s, provisioning 0.69 s | signup 5.02 s, provisioning 0.93 s | signup at most 60 s, provisioning at most 5 s | pass |
+| K6 | navigation p95 45.4 ms, shell 294.82 kB gzip | navigation p95 48.2 ms, shell 295.03 kB gzip (production build) | passing, shell at most 295.32 kB | pass |
+| K7 | 68 of 68 fixture cases open, 0 fail (100 %) | 68 of 68 fixture cases open, 0 fail (100 %) | 100 % of at least 68 | pass |
+| KW2 | not measured at the start (no workflow-engine suite) | hits=0 (workflow-engine tail: `KW2 hits=0`) | 0 | pass |
+| KW3 | not measured at the start | duplicates=0 doubleUpdates=0 runs=400 (workflow-engine tail: `KW3 duplicates=0 doubleUpdates=0 runs=400`) | 0 | pass |
+| KW4 | not measured at the start | p95=2065 max=2093 n=100 ms (workflow-engine tail) | p95 at most 3 s | pass |
+| KW5 | not measured at the start | extraStatements=0 (workflow-engine tail: `KW5 extraStatements=0`; 34 statements per save, keys on and off) | 0 | pass |
+| KP | not measured at the start (suite pass, 30.6 s) | workflow-permissions: pass, exit 0, 33.5 s | all pass | pass |
+| KA | test:e2e: 184 passed, 0 failed, 0 flaky, 0 skipped | test:e2e: 184 passed, 0 failed, 0 flaky, 0 skipped, 0 did not run | all pass | pass |
+| KB | test:a11y: 29 passed, 0 failed | test:a11y: 29 passed, 0 failed, 0 flaky, 0 skipped (scan fails on serious or critical findings) | 0 serious or critical | pass |
+
+Not verified: the screens of this track are deferred until the owner's mockups
+(`autobuild/UI_DEFERRED.md`, rows of T08E): the approvals page, the workflow settings and run
+pages, and the browser and accessibility suites `e2e/workflows.spec.ts`, `e2e/approvals.spec.ts`,
+`e2e/a11y/approvals.spec.ts` and `e2e/a11y/workflow-settings.spec.ts`, so the whole flow is proven
+at API level only. Fable reviews owed (`autobuild/FABLE_OWED.md`): none of the rows is of this track
+(its independent reviews were done on Opus at high effort and are recorded in the step reports).
