@@ -12,10 +12,10 @@
     "detail": "8258 of 8258 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, matrix folder 643)"
   },
   "K3": {
-    "value": 39.1,
+    "value": 38.9,
     "target": "list p95 <= 300 ms, grouped total <= 1000 ms",
     "pass": true,
-    "detail": "list p95 39.1 ms, grouped total 595.7 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 39.1 ms; page 21 p95 37.9 ms; count and money sum by status 595.7 ms; count by month 531.8 ms; pages found by walk1 231)"
+    "detail": "list p95 38.9 ms, grouped total 599.5 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 36.2 ms; page 21 p95 38.9 ms; count and money sum by status 599.5 ms; count by month 461.6 ms; pages found by walk1 231)"
   },
   "K4": {
     "value": 0,
@@ -51,10 +51,10 @@
     "notBuilt": "S065"
   },
   "KF1": {
-    "value": 15.3,
+    "value": 23.3,
     "target": "p95 <= 200 ms at 5,000 tenants",
     "pass": true,
-    "detail": "p95 at 5,000: first page 4.5 ms, search 15.3 ms, filtered next page 4.6 ms; at 50,000 (no target): first page 6.9 ms, search 130.2 ms, filtered next page 9.8 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search \"Copper Garden\" matched 28 at 5,000; page 50"
+    "detail": "p95 at 5,000: first page 3.4 ms, search 23.3 ms, filtered next page 4.3 ms; at 50,000 (no target): first page 7 ms, search 128.7 ms, filtered next page 9.9 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search \"Copper Garden\" matched 28 at 5,000; page 50"
   },
   "KJ1": {
     "value": {

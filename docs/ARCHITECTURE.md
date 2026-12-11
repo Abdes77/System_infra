@@ -3718,6 +3718,43 @@ push button are not built: owner rule 16 allows no new screen until the owner's 
 listed, with the procedures each calls, in `autobuild/UI_DEFERRED.md`. The three feature keys stay
 off until they exist.
 
+## K3 repair (track TK3)
+
+TK3S01 measured the K3 grouped-total miss as noise: unchanged code ran the two totals
+statements in about 950 ms, inside a run-to-run spread around the 1,000 ms target, with no
+regressed commit or database state. TK3S02 makes both statements cheaper, without changing what
+they read or return (`packages/records/src/store/totals.ts`, `readSettings` of `get.ts`):
+
+- **Three parallel workers per totals transaction.** `readSettings(tx, { hashGroups: true })`,
+  called only by `totals`, sets `max_parallel_workers_per_gather` to 3 and `parallel_tuple_cost`
+  to 0.01, local to the read transaction like `jit` and `enable_sort`. The scan is bound by the
+  work per row, so the leader and three workers read it in about three quarters of the time of
+  the leader and two. Not four: five busy processes on the four CPUs K3 runs on are no faster.
+  This is a choice about sharing the server: one totals statement over a large type can use four
+  CPUs for under a second, and the workers come from the server-wide pool
+  (`max_parallel_workers`, 8 by default), so at most two such statements run with all their
+  workers at once and a third runs with fewer or none, never waiting. Lists, gets and writes
+  never use the pool, and small types stay below the planner's 8 MB threshold for workers.
+- **A date is grouped by period in two steps.** The rows are grouped by the stored value (the
+  text in `data`, or the date column), and only those groups (one a day at most) are read as
+  dates and truncated to the period. Reading the date from text per row cost about as much as
+  the rest of the grouping. The groups, and the error for a value that is no date, are the
+  same. A date-time keeps the one-step grouping: its stored values are nearly all distinct.
+- **A sum counts no rows.** `n<i>`, the count of rows with a value, is computed only for an
+  average; for a sum, "some row has a value" is `sum(s<i>) is not null`.
+
+Every row still passes the read condition and row level security in the same statement; no
+total is stored anywhere. `packages/records/test/totals-k3-repair.test.ts` holds the results on
+both storage settings and the plan: both K3 statements stay parallel safe with three workers.
+
+After main was merged (track T02B, split record layout): T02BS18 had independently raised
+`max_parallel_workers_per_gather` to at least 3 for the totals transaction. The two settings are
+now one mechanism in `readSettings` (`TOTALS_PARALLEL_WORKERS`, re-exported by `totals.ts` under
+main's name): at least three workers, never fewer than the server's own setting, plus TK3's
+`parallel_tuple_cost` 0.01. The two-step date grouping and the sum without a count apply to the
+split layout unchanged (the date of `records_v2.data` has the same field SQL). Readings with and
+without each piece on the merged tree: `autobuild/archive/TK3/reports/closing-k3.md`.
+
 ## Record storage and large lists (track T02B)
 
 The records of `json` types live in one of two layouts per tenant: the old tables

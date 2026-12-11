@@ -795,6 +795,17 @@ runs no online steps.
    references). They can be stopped and run again. Until `0300` has run, a record's older versions
    have no history and a save from an older tab is refused as before instead of merged.
    - Confirm: the command ends without an error and a second run changes nothing.
+12.TRST1-1 (from TRST1, design part 38) **Restore one tenant, live on Neon.** Done by Claude at
+   go-live with the stored `NEON_API_KEY` (`docs/ACCOUNTS.md`), not by you, once track TRST1 is
+   merged and the database is live. In the admin project and the staff worker set
+   `RESTORE_SOURCE=neon` and `NEON_PROJECT_ID=restless-cell-39913324` (the key is already shared
+   there), redeploy, then run the skipped live check
+   `NEON_API_KEY=… NEON_PROJECT_ID=restless-cell-39913324 pnpm test packages/server-admin/test/live/restore-neon.live.test.ts`:
+   it makes a branch at a time ten minutes ago, opens it read only, runs a dry run of tenant number
+   one, and deletes the branch. How far back a restore can go is the Neon plan's history window:
+   item 2.2 (your yes to the Scale plan) decides it; on the free plan a restore further back is
+   refused `at_too_old`.
+   - Confirm: the test passes and no branch named `erp-restore-…` is left in the Neon console.
 12.T07C-1 (from T07CS08) **Decide which plans hold `records.comments`**: the key starts off and is in no plan.
    Add it to a plan in `tools/seed/platform.mjs` (or grant it to one customer in the admin app, item
    12.13). Mention and reply notifications also need `notifications.inbox` (item 1, the T07A line).
