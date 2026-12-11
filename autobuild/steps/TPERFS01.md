@@ -41,9 +41,18 @@ T12CS06 added `orgUnitDefault` to both places:
   `navItemBodySchema`, `pageHeadSchema`, `roleBodySchema`, `themeBodySchema`), one level of nested
   objects included (an option, `autoNumber`, a page param and variable, the theme's `colors` and
   `icons`, a role's type rule and action rule); and `fieldBodySchema.parse(body)` equals `body`
-  for a field body with every member set. The other kinds were compared by reading and miss
-  nothing; if the test shows a missing member in another kind, add it the same way and name it in
-  the report.
+  for a field body with every member set. For a full body of **every** kind (every member set),
+  `draftOpSchema.parse({ op: 'update', id, body })` and `newObjectSchema.parse({ id, kind, key,
+  body })` give the body back unchanged: `update` bodies go through `objectBodySchema`, a
+  first-match union of non-strict objects, so an earlier member of the union may take a body of
+  another kind and strip it. The other kinds were compared by reading and miss nothing; if the
+  test shows a missing member in another kind, add it the same way and name it in the report.
+- `resolvedFieldSchema` extends `fieldBodySchema`, so after the repair `config.resolve` answers
+  with `unique`, `onDelete` and `autoNumber` too. That is intended: the contract type
+  `ResolvedField = FieldBody & { id, key, readonly }` (`packages/config/src/contract.ts`) already
+  declares them, and the schema was the part out of step. Assert it in `body-members.test.ts`
+  (`resolvedFieldSchema.parse` keeps the three), and name it in the report line `Lost at:` and in
+  a `- TPERFS01:` line of `docs/DECISIONS.md`.
 - `packages/config/test/field-settings-patch.test.ts` (new): for each field member that may
   change, `diffBody` of a body with and without it gives a patch that `isObjectPatch` accepts,
   `applyPatch` gives the changed body back (also when the member is taken away), and
@@ -64,6 +73,9 @@ T12CS06 added `orgUnitDefault` to both places:
   that is live below, the patch form in storage 2), setting and then removing each setting. No
   setting may be refused as `invalid_setting` in a valid case: read the rules in
   `packages/config/src/format/stack.ts` first.
+- **Time budget.** `pnpm verify` runs every test and is near its limit: each new test file adds at
+  most 30 seconds to `pnpm test` (read the file's duration in the vitest output; share one tenant
+  per file where the tests allow). Write the four durations into the report line `Test time:`.
 
 Builder rule 14 of `autobuild/RULES.md` (use existing code): everything here is this platform's
 own configuration format, so no search is needed; use zod and the helpers that are there.
@@ -111,8 +123,9 @@ own configuration format, so no search is needed; use zod and the helpers that a
 - `pnpm test packages/server/test/procedures/builder-field-round-trip.test.ts` passes with at
   least 17 tests, none skipped (the gate counts them).
 - Each new test fails on the code as it was before your repair (try it once; say so in the report).
-- The report has a line `Lost at:` naming every place that lost a member and how it was repaired,
-  and a line `Other kinds:` with the result of the member comparison for the other kinds.
+- The report has a line `Lost at:` naming every place that lost a member and how it was repaired
+  (and that `config.resolve` now carries the three), a line `Other kinds:` with the result of the
+  member comparison for the other kinds, and a line `Test time:` (each new file at most 30 s).
 - `docs/DECISIONS.md` ends with your `- TPERFS01:` lines.
 
 ## Out of scope

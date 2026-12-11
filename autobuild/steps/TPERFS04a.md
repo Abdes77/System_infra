@@ -16,7 +16,7 @@ install, the alternating runs, the result file, the log row, the refusals, the c
 
 - `--base <commit>` (required), `--head <commit>` (absent: the working tree), `--rounds <n>`
   (default 3, at least 3), `--out <file>` (default `docs/acceptance/k4-vs-base.json`), `--gate`,
-  `--keep`, `--head-harness`.
+  `--keep`, `--head-harness`; and `--cause <result file> [<result file> …]` (below).
 - A commit is run from a detached worktree outside the repository (`git worktree add --detach`),
   with its own install; the worktrees are removed at the end (`git worktree remove --force`,
   `git worktree prune`) unless `--keep`. This is the one use of git this step makes; it does not
@@ -31,14 +31,16 @@ install, the alternating runs, the result file, the log row, the refusals, the c
 - `step` is `K4_STEP` when set, else the current step of `autobuild/state.json`, else `manual`
   (as `stepTag` of `tools/kpi/k3.mjs` does with `K3_STEP`); `at` is the ISO time of the end.
 - The result file: `{ step, at, rounds, levelMs: 600, base: { commit, runs, medianP95Ms },
-  head: { commit, worktree, runs, medianP95Ms }, limitMs, verdict }`. `commit` is the full id
+  head: { commit, worktree, runs, medianP95Ms }, limitMs, verdict, specTargetMet }`. `commit` is the full id
   (`null` for the working tree, then `worktree: true`); a run is `{ p50Ms, p95Ms, maxMs, total,
   failed, targetMet, phases }`; `limitMs` is 600, or 1.1 times `base.medianP95Ms` (rounded) when
   that is above 600: "main's level on the same machine" is what `42269c6` reads here; `verdict`
   is `at level` when every head run met K4's target and `head.medianP95Ms <= limitMs`, else
-  `above level`.
+  `above level`. `specTargetMet` is `head.medianP95Ms <= 600`: the spec's target ("≤ 0.6 s on the
+  same machine") is never loosened, so `at level` by the 1.1 times rule is a comparison verdict,
+  reported beside it, never the target met.
 - One row in `docs/KPI_LOG.md`: `| <date> | <step> | K4 p95 | head median <n> ms (<runs>); base
-  <7 characters> median <n> ms (<runs>) | <verdict>; limit <n> ms; node tools/kpi/k4-compare.mjs |`.
+  <7 characters> median <n> ms (<runs>) | <verdict>; limit <n> ms; 0.6 s met|not met; node tools/kpi/k4-compare.mjs |`.
 - Exit code: 0 once measured; with `--gate`, 1 unless the verdict is `at level`.
 - **Where the time goes.** The rehearsal's load (`tools/rehearse/load.mjs`, `upgrade.mjs`) adds
   to `K4_RESULT` a member `latencyBy`: p50, p95, max and count per phase (`before`: until the
@@ -57,20 +59,27 @@ background, waited for with a few blocking waits of up to 9 minutes (a run takes
 
 `K4_STEP=TPERFS04a node tools/kpi/k4-compare.mjs --base 42269c6 --head 70afa92 --rounds 5 --head-harness --out autobuild/reports/TPERFS04a-k4.json`
 
-**The cause** (`autobuild/reports/TPERFS04a-cause.json`). "Steady" is the phases `before` and
-`after` together. Over the runs of each tree take the median of: steady p50, steady p95, total p95.
+**The cause rule, in the tool.** `node tools/kpi/k4-compare.mjs --cause <file> [<file> …]` reads
+result files of one base and one head commit (refusing, exit 1, files of other commits), pools
+their runs, measures nothing, writes nothing, and prints one line `K4_CAUSE {json}`:
+`{ cause, medians: { base: { steadyP50Ms, steadyP95Ms, totalP95Ms }, head: { … } }, runs: { base:
+<n>, head: <n> }, moreNeeded }`. "Steady" is the phases `before` and `after` together. Over the
+runs of each tree take the median of: steady p50, steady p95, total p95. With `n` head runs:
 
 - `request-cost`: head's median steady p50 is at least 1.2 times base's, or head's median steady
-  p95 at least 1.3 times base's, and at least 4 of the 5 head runs lie above base's median of
-  that number.
-- else `stall`: head's median total p95 is at least 1.5 times base's, and at least 4 of the 5
-  head runs lie above base's median total p95.
-- else `none`. If the cause is `none` but head's median total p95 is more than 1.2 times base's,
-  run 3 more rounds into `autobuild/reports/TPERFS04a-k4-more.json` and apply the same rule to
-  all runs of both files (4 of 5 becomes 7 of 8).
+  p95 at least 1.3 times base's, and at least `n - 1` head runs lie above base's median of that
+  number.
+- else `stall`: head's median total p95 is at least 1.5 times base's, and at least `n - 1` head
+  runs lie above base's median total p95.
+- else `none`. `moreNeeded` is true when the cause is `none`, head's median total p95 is more
+  than 1.2 times base's and the files hold fewer than 8 runs of each tree.
 
-The file: `{ cause, medians: { base: { steadyP50Ms, steadyP95Ms, totalP95Ms }, head: { … } },
-runs: { base: <n>, head: <n> }, where, evidence, repair }`. For a cause other than `none`, find
+Unit tests of `--cause` cover each cause, the `n - 1` count (4 of 5, 7 of 8), `moreNeeded` and
+the refusal. **The cause** (`autobuild/reports/TPERFS04a-cause.json`): run `--cause` on
+`TPERFS04a-k4.json`; if `moreNeeded`, run 3 more rounds into
+`autobuild/reports/TPERFS04a-k4-more.json` and run `--cause` on both files. The file is that
+line's object without `moreNeeded`, plus `where`, `evidence` and `repair`; the gate runs `--cause`
+again and compares `cause`, `medians` and `runs`. For a cause other than `none`, find
 **where**: which phase, operation and build carry the difference, then which code (a CPU profile
 of the API under the same load, the statements a request sends, or switching one suspect off in a
 scratch copy outside the repository). Suspects, from `git diff --stat 42269c6 70afa92`:
@@ -110,12 +119,14 @@ rehearsal; follow `k3-compare.mjs`, use `percentiles` of `tools/rehearse/load.mj
 
 - `pnpm verify` exits 0.
 - `pnpm test tools/kpi/test/k4-compare.test.ts tools/kpi/test/k4.test.ts tools/rehearse/test`
-  passes, with cases for the arguments, the medians, `limitMs`, both verdicts, a run that missed
-  K4's target, the refusals, the row, the phases of `latencyBy` and the `--head-harness` refusal.
+  passes, with cases for the arguments, the medians, `limitMs`, both verdicts, `specTargetMet`, a
+  run that missed K4's target, the refusals, the row, the phases of `latencyBy`, the
+  `--head-harness` refusal and the cause rule of `--cause`.
 - `autobuild/reports/TPERFS04a-k4.json` holds at least 5 runs of `42269c6` and 5 of `70afa92`
   (full commit ids), each with `phases`.
-- `autobuild/reports/TPERFS04a-cause.json` has a `cause` of the three, the medians, `where`,
-  `evidence` and `repair`, and the report shows the rule applied to the numbers, run by run.
+- `autobuild/reports/TPERFS04a-cause.json` has a `cause` of the three, the medians and run
+  counts that `--cause` prints for the run files (the gate compares them), `where`, `evidence` and
+  `repair`, and the report shows the rule applied to the numbers, run by run.
 - `git worktree list` shows this repository only, and no server or worker of a rehearsal is
   left running.
 - `docs/DECISIONS.md` ends with your `- TPERFS04a:` lines.

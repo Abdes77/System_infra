@@ -24,7 +24,7 @@ and TPERFS02b. Read each diff (`git show <sha>`), then the files it touched.
    different fields in one `or`, a field on the right side, `ne`, a field of another type, a
    variable left in the list, a refused condition. Break the rule locally (take candidates from
    a part under `or`), see a test of `packages/records/test/scope-index` fail, and put it back;
-   if none fails, add the test.
+   if none fails, add the test (in `packages/records/test/scope-index-review/`).
 2. **The id list.** Null and repeated ids, more than 200 ids (the chunks of
    `expandRoleVars`), 10,000 ids, an empty list, an id that is no unit of the tenant, an id of
    another tenant's unit: the candidates and the rows are those of `RECORD_INDEX=off`.
@@ -45,7 +45,9 @@ and TPERFS02b. Read each diff (`git show <sha>`), then the files it touched.
    its own parameter, same order, never in the text), `ACCESS_PARAMS_MAX` counted as before,
    null entries, money, `hasAny` and `hasAll` untouched, the three limits of
    `via-bound-plan.test.ts` not raised, and the meaning of `in` the same in `evaluate` and in SQL
-   (`expr-cases.json`).
+   (`expr-cases.json`). The unit ids are bound once, as one array parameter, never as a second
+   copy of the read condition's parameters; a read under the largest scope `ACCESS_PARAMS_MAX`
+   allows still runs (PostgreSQL takes at most 65,535 parameters).
 8. **Statement counts.** A read without such a scope sends the statements it sent before
    (`org-unit-field/statements.test.ts`, `packages/server/test/request-path/access-attributes.test.ts`).
 9. **The benchmark is honest** (`tools/perf/k3-scoped.ts`, `tools/kpi/k3.mjs`): the unit field
@@ -55,12 +57,21 @@ and TPERFS02b. Read each diff (`git show <sha>`), then the files it touched.
 10. **K1 and K2 did not shrink**: the case counts in the K1 and K2 details of
     `autobuild/kpi.json` are not lower than at the plan commit
     (`git show $(git log --reverse --format=%H --grep='^autobuild: plan for erp-final-TPERF' | head -1):autobuild/kpi.json`).
-11. **A migration**, if one was added: additive, concurrent, numbered 0260 to 0269, no table.
+11. **A migration**, if one was added: additive, concurrent, numbered 0260 to 0299 and held by no
+    other branch, with the `- TPERFS02b:` line that names rule 1 of `autobuild/CHAIN.md`, no table.
 12. Anything else the diff opens.
 
-**Repair** each real problem with a test that fails before your fix. Keep every passing test as
-it is. If a repair would need a frozen contract file or `packages/permissions/src`, do not
-change it: report it as high severity with what should change.
+**Repair** each real problem with a test that fails before your fix; new tests go into
+`packages/records/test/scope-index-review/` (the folder `scope-index` of TPERFS02b is protected,
+so its tests stay as they are). Keep every passing test as it is. If a repair would need a frozen
+contract file, a protected test or `packages/permissions/src`, do not change it: write it as a
+high finding with what should change. **A high finding you did not repair means
+`STATUS: BLOCKED`**: the track must not finish with it open.
+
+**The `Findings:` line** holds one entry per finding, each ending with a tag of its severity and
+state: `[high fixed]`, `[high open]`, `[medium fixed]`, `[medium open]`, `[low fixed]` or
+`[low open]` (for example `Findings: a scope under or gave candidates, scope-index-review/or.test.ts,
+fixed in index-plan.ts [high fixed]; …`), or exactly `Findings: none`. TPERFS06 reads the tags.
 
 Builder rule 14 of `autobuild/RULES.md` does not come into play (platform-specific code).
 
@@ -77,8 +88,9 @@ Builder rule 14 of `autobuild/RULES.md` does not come into play (platform-specif
 
 ## Owns
 
-- The files TPERFS02a and TPERFS02b changed, for repairs only; new test files under
-  `packages/records/test/scope-index/` and `packages/server/test/isolation/`
+- The files TPERFS02a and TPERFS02b changed, for repairs only (their tests stay as they are);
+  new test files under `packages/records/test/scope-index-review/` and
+  `packages/server/test/isolation/`
 - `docs/DECISIONS.md`: lines `- TPERFS03: …` at the end, one per repair
 - `autobuild/reports/TPERFS03.md`: the lines `Item 1:` to `Item 12:`, a line starting
   `Findings:` (one entry per finding: what, severity high, medium or low, the test, the fix or
@@ -89,8 +101,8 @@ Builder rule 14 of `autobuild/RULES.md` does not come into play (platform-specif
 ## Do not change
 
 - The paths under `protect` for this step in `autobuild/plan.json` (frozen contract files, the
-  tests that say what a scope means, `packages/permissions/src`, the K3 definition, `apps/`,
-  `e2e/`, `templates/`).
+  tests that say what a scope means and TPERFS02b's `packages/records/test/scope-index`,
+  `packages/permissions/src`, the K3 definition, `apps/`, `e2e/`, `templates/`).
 
 ## Interfaces
 
@@ -102,12 +114,25 @@ Builder rule 14 of `autobuild/RULES.md` does not come into play (platform-specif
 ## Done when
 
 - `pnpm verify` exits 0.
-- `pnpm test packages/records/test/scope-index packages/records/test/org-unit-field packages/records/test/via packages/records/test/index-plan.test.ts packages/permissions/test/matrix/scopes.test.ts packages/permissions/test/harden-scopes.test.ts`
-  passes, the protected files unchanged.
+- `pnpm test packages/records/test/scope-index packages/records/test/org-unit-field packages/records/test/via packages/records/test/index-plan.test.ts packages/records/test/index-plan-choice.test.ts packages/records/test/index-plan-statements.test.ts packages/permissions/test/matrix/scopes.test.ts packages/permissions/test/harden-scopes.test.ts packages/server/test/request-path/access-attributes.test.ts`
+  passes (the filter `scope-index` takes `scope-index-review` too; at least 16 tests of
+  `scope-index`, none skipped), the protected files unchanged; `pnpm test:legacy` and
+  `pnpm test:contract packages/records/test/contract packages/permissions/test/contract` pass.
 - `pnpm kpi:k1 --gate` and `pnpm kpi:k2 --gate` exit 0.
-- `K3_STEP=TPERFS03 pnpm kpi:k3 --scoped --gate` exits 0 (in the background; wait for it).
-- The report has `Item 1:` to `Item 12:`, `Findings:` and `Changed sensitive files:`.
+- `K3_STEP=TPERFS03 pnpm kpi:k3 --scoped --gate` exits 0, and `K3_STEP=TPERFS03 pnpm kpi:k3 --gate`
+  exits 0 with `node tools/kpi/k3-ready.mjs` exit 0 before and after (each in the background;
+  wait for it). The gate runs these again only when files under `packages`, `tools` or `apps`
+  changed since the last commit.
+- The report has `Item 1:` to `Item 12:`, `Findings:` (tagged as above, no `[high open]`) and
+  `Changed sensitive files:`.
 - Each repair has a test that failed before it and a `- TPERFS03:` line; `node tools/checks/frozen.mjs` exits 0.
+
+## For the reviewer of this step
+
+You judge only this step's own repairs (`git diff HEAD~1 -- packages tools`) and whether the line
+`Changed sensitive files:` names every changed file under `packages/records/src`; the
+scoped-read change itself was judged here. Write into `autobuild/reports/TPERFS03.review.md` a
+line `Findings:` tagged exactly as above (or `Findings: none`).
 
 ## Out of scope
 

@@ -25,7 +25,15 @@ repair of `in` lists (`packages/records/src/sql/compile.ts`: a field against con
    `entrySql` and the state rows in `tools/perf/seed.ts`), then its state row ready; as the
    migrator with the tenant set; nothing to do when it is already ready; a run that was stopped
    half way is completed by the next one; `vacuum (analyze)` after a fill. The reading is "not
-   measured" (exit 1, a "no reading" row) unless the field is ready.
+   measured" (exit 1, a "no reading" row) unless the field is ready. The fill is the harness's
+   own set-based statement, not the product's `fillRecordIndex`
+   (`packages/records/src/index-fill.ts`): that one commits a `commitChange` per 1,000 records
+   and waits 60 seconds per state row, which over 2,000,000 records would take hours and write
+   audit and outbox rows into the K3 tenant. So a harness test proves the two agree: records
+   written through the store (whose write path calls `maintainIndex`) on a field flagged
+   `indexed`, their entries read, deleted and filled again by the harness's statement, give the
+   same rows of the index table, in both layouts (two tenants pinned with `setRecordStorage` of
+   `@erp/db/storage`, as `packages/records/test/layouts.test.ts` does).
 2. **K3 itself stays what it is.** `tools/perf/model.ts`, `tools/perf/k3-run.ts`,
    `tools/perf/seed.ts` and `tools/kpi/k3-ready.mjs` are not changed. After a scoped run,
    `node tools/kpi/k3-ready.mjs` still exits 0 and `pnpm perf:seed` still answers "already done".
@@ -33,7 +41,9 @@ repair of `in` lists (`packages/records/src/sql/compile.ts`: a field against con
    units and below"): the same query as today (filter, sort, page 1 and a late page, 100 timed
    runs after 5 warm-ups), at the real ids (a quarter of the distinct values) and padded to 201,
    2,000 and 10,000 ids. Per scope and size: list p95, policy build time, the plan counts
-   (`indexPlanCounts`), the visible records.
+   (`indexPlanCounts`), the visible records. A request pays both the policy build and the list,
+   so a size is judged on `listP95Ms + policyBuildMs` (T12CS11 read 0.2 to 3.9 ms of policy
+   build).
 4. **The pages are the right ones.** Once per scope and size, page 1 and the late page are read
    again with `RECORD_INDEX=off` and must hold the same record ids in the same order; a
    difference ends the run with a refusal that says so (no reading).
@@ -43,20 +53,27 @@ repair of `in` lists (`packages/records/src/sql/compile.ts`: a field against con
    `{ step, at, targetMs, records, unitFieldIndexReady, scopes: [{ scope: 'orgUnits' |
    'orgUnitsBelow', sizes: [{ unitIds, visible, listP95Ms, policyBuildMs, plan: { lookup, walk1,
    walk2, scan } }] }], worstListP95Ms, pass }`. `pass` is true exactly when the unit field is
-   ready and every `listP95Ms` of both scopes is at most `targetMs`. The `K3 scoped` row of
+   ready and every `listP95Ms + policyBuildMs` of both scopes is at most `targetMs`. The `K3 scoped` row of
    `docs/KPI_LOG.md` names both scopes, the worst p95 and the verdict; its text no longer says
    "report only" or "read conditions are never index candidates". Nothing is written into
    `autobuild/kpi.json`.
 6. **The gate.** `pnpm kpi:k3 --scoped --gate` exits 1 when `pass` is false; without `--gate` it
    exits 0 once measured.
-7. **The plans.** With `--explain <file>` the harness writes, for each scope at 10,000 ids, every
-   statement `list` sent for page 1 and for the late page, with its `EXPLAIN (ANALYZE, BUFFERS)`
-   (run with the same parameters, as the same database role, the tenant set).
+7. **The plans.** `pnpm exec tsx tools/perf/k3-scoped.ts --explain <file>` (the harness itself,
+   after a `pnpm kpi:k3 --scoped` run has seeded and migrated) prepares as usual (the unit field
+   ready), then writes, for each scope at 10,000 ids, every statement `list` sent for page 1 and
+   for the late page, with its `EXPLAIN (ANALYZE, BUFFERS)` (run with the same parameters, as the
+   same database role, the tenant set). It writes plans only: no timed runs, no
+   `K3_SCOPED_RESULT` line, no `docs/acceptance/k3-scoped.json`, no `docs/KPI_LOG.md` row; exit 0
+   once the file is written.
 
 **Then measure and write down** (one run at a time, each long command in the background, waited
 for with a few blocking waits of up to 9 minutes; the first run seeds 2,000,000 records):
-`K3_STEP=TPERFS02a pnpm kpi:k3 --scoped`, then the harness once more with
-`--explain autobuild/reports/TPERFS02a-explain-before.txt`. Do not make the reading pass here.
+`K3_STEP=TPERFS02a pnpm kpi:k3 --scoped`, then
+`pnpm exec tsx tools/perf/k3-scoped.ts --explain autobuild/reports/TPERFS02a-explain-before.txt`.
+Do not make the reading pass here. The gate does not measure again: it reads your
+`docs/acceptance/k3-scoped.json`, which must be newer than every file under `tools/perf` and
+`tools/kpi`, so take the reading after your last edit there.
 
 Builder rule 14 of `autobuild/RULES.md`: this is the platform's own measurement harness; no search
 is needed. Percentiles and timing: use what `k3-scoped.ts` has.
@@ -68,10 +85,12 @@ is needed. Percentiles and timing: use what `k3-scoped.ts` has.
   (`scopedRow`, `runScoped`, the `--scoped` branch), `tools/kpi/test/k3.test.ts` (the scoped cases)
 - `tools/perf/model.ts`, `tools/perf/seed.ts` (`entrySql`, the state rows, the "already done"
   test), `tools/kpi/k3-ready.mjs` (read only)
-- `packages/records/src/store/index-entries.ts`, `index-plan.ts` (its header), `list.ts`
+- `packages/records/src/store/index-entries.ts` (`maintainIndex`, `indexValueSql`), `index-plan.ts`
+  (its header), `list.ts`
   (`list`, `attempt`); `packages/records/src/sql/compile.ts` (the `in` case);
   `packages/permissions/src/vars.ts` (`expandRoleVars`: more than 200 ids become an `or` of `in`
-  nodes of at most 200)
+  nodes of at most 200); `packages/records/src/index-fill.ts` (its header);
+  `packages/records/test/layouts.test.ts` (two layouts in one run)
 - `autobuild/archive/T12C/reports/T12CS11.md`; `docs/HOWTO.md` "Check that K3's record index is ready"
   and "Name a record table in SQL" (the check `record-tables` reads the harness too)
 
@@ -82,7 +101,8 @@ is needed. Percentiles and timing: use what `k3-scoped.ts` has.
   scoped cases)
 - `docs/acceptance/k3-scoped.json`, `docs/KPI_LOG.md` (rows the command appends)
 - `autobuild/reports/TPERFS02a.md`, `autobuild/reports/TPERFS02a-explain-before.txt`
-- `docs/DECISIONS.md`: lines `- TPERFS02a: …` at the end
+- `docs/DECISIONS.md`: lines `- TPERFS02a: …` at the end (one says that a size is judged on
+  `listP95Ms + policyBuildMs`)
 
 ## Do not change
 
@@ -100,11 +120,13 @@ is needed. Percentiles and timing: use what `k3-scoped.ts` has.
 
 - `pnpm verify` exits 0.
 - `pnpm test tools/perf/test tools/kpi/test/k3.test.ts` passes, with cases for: the schema view
-  (type `orgUnit`, `indexed`), the preparation's statements, both scopes, `pass` (true, false by
-  one size, false by a field that is not ready), the row, `--gate`.
+  (type `orgUnit`, `indexed`), the preparation's statements, the harness fill against
+  `maintainIndex` in both layouts, both scopes, `pass` (true, false by one size, false by the
+  policy build tipping a size over, false by a field that is not ready), the row, `--gate`.
 - `K3_STEP=TPERFS02a pnpm kpi:k3 --scoped` wrote `docs/acceptance/k3-scoped.json` with
-  `unitFieldIndexReady: true`, both scopes and the four sizes each (the gate reads it; `pass` may
-  be false here).
+  `unitFieldIndexReady: true`, both scopes and the four sizes each, after your last change under
+  `tools/perf` and `tools/kpi` (the gate reads it and does not measure again; `pass` may be false
+  here).
 - After it, `node tools/kpi/k3-ready.mjs` exits 0.
 - `autobuild/reports/TPERFS02a-explain-before.txt` holds the plans of both scopes at 10,000 ids.
 - The report has, after the usual lines: a table of every scope and size (p95, plan counts); a

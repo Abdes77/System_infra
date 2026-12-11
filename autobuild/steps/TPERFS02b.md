@@ -41,7 +41,11 @@ along the sort field, and every walked row is tested against the whole id list.
    `packages/records/test/org-unit-field/statements.test.ts` and
    `packages/server/test/request-path/access-attributes.test.ts` hold unchanged).
 4. The ids reach the index part as values, never as SQL text, and every index subquery is bound
-   to the tenant, the type and the field, as `entriesOf` does.
+   to the tenant, the type and the field, as `entriesOf` does. The ids are bound **once**: the
+   index part takes them as one array parameter (`$n::uuid[]`), never as a second copy of the
+   read condition's parameters (a read condition may already bind `ACCESS_PARAMS_MAX`, 20,000,
+   parameters, and PostgreSQL takes at most 65,535). An agreement test reads under the largest
+   scope `ACCESS_PARAMS_MAX` allows.
 5. Nothing about the read condition shows: no notice (`INDEX_SUGGESTED`) or refusal
    (`FILTER_NOT_INDEXED`, `FILTER_INDEX_FILLING`) names a field because the read condition names
    it; the guard and `suggestIndex` keep working from the filter and the sort only. A unit field
@@ -58,12 +62,17 @@ along the sort field, and every walked row is tested against the whole id list.
    `Condition SQL changed:` that says what and why. `packages/permissions/src/vars.ts` is not changed.
 8. No migration is expected (both index tables have `(tenant_id, type_id, field_id, v_id,
    record_id) where v_id is not null`). If the plans prove an index is missing: an additive
-   migration `0260_…sql` in `packages/db/migrations/tenant/` (this track is part 0, but a file
-   that needs the index tables of 0111 and 0252 runs after them: 0256 to 0299 are free on every
-   branch), `create index concurrently` with `-- erp:no-transaction` on the first line,
-   `pnpm db:migrate` and `pnpm check:migrations` pass, the reason in `docs/DECISIONS.md`. No new
-   table (one would also have to be classified in the `TENANT_TABLES` manifest of
-   `docs/design/part-38.md`), no online step.
+   migration `0260_…sql` in `packages/db/migrations/tenant/`, `create index concurrently` with
+   `-- erp:no-transaction` on the first line, `pnpm db:migrate` and `pnpm check:migrations` pass,
+   no new table (one would also have to be classified in the `TENANT_TABLES` manifest of
+   `docs/design/part-38.md`), no online step. The number lies in part 2's block, against rule 1
+   of `autobuild/CHAIN.md` ("Rules that keep parallel tracks from colliding"): this track is part
+   0, but a file that needs the index tables of 0111 and 0252 must run after them. So first make
+   sure that neither `main` nor a running track's branch holds it (read only; it changes no
+   branch of yours):
+   `for b in main $(node -e "console.log(require('./autobuild/tracks.json').tracks.filter((t)=>t.state==='running'&&t.branch).map((t)=>t.branch).join(' '))"); do git fetch -q origin $b 2>/dev/null && git ls-tree -r --name-only origin/$b -- packages/db/migrations | grep -E '/02(5[6-9]|[6-9][0-9])_'; done`
+   (take the next number from 0260 to 0299 that no line names), and write a `- TPERFS02b:` line
+   in `docs/DECISIONS.md` that names CHAIN rule 1, the number and why.
 
 **Tests** (new files under `packages/records/test/scope-index/`, on both storage settings; the
 existing tests named under "Do not change" stay as they are):
@@ -79,8 +88,11 @@ existing tests named under "Do not change" stay as they are):
   holds, and `scan` (or today's plan) where it does not; `EXPLAIN` of its statement names the
   `v_id` index of the index table, or the test bounds the rows read (a tenant with many records
   out of scope and few in scope reads a number of rows that does not grow with the records out
-  of scope).
+  of scope; size that data set to the time budget below).
 - Leak: with the unit field hidden, no result, notice or error names it.
+- **Time budget.** `pnpm verify` runs every test and is near its limit: each new test file adds at
+  most 30 seconds to `pnpm test` (read the durations in the vitest output); write them into the
+  report line `Test time:`.
 
 Builder rule 14 of `autobuild/RULES.md`: this is the platform's own record store; no search.
 
@@ -110,9 +122,11 @@ Builder rule 14 of `autobuild/RULES.md`: this is the platform's own record store
 - The paths under `protect` for this step in `autobuild/plan.json`: frozen contract files; the
   tests that say what a scope means (`packages/permissions/test/matrix`,
   `packages/permissions/test/vars.test.ts`, `packages/permissions/test/harden-scopes.test.ts`,
-  `packages/records/test/org-unit-field`, `packages/records/test/via/via-read.test.ts`,
-  `packages/records/test/index-plan.test.ts`); `packages/permissions/src`; the K3 definition;
-  `apps/`, `e2e/`, `templates/`. If a protected file contradicts the rules above, report
+  `packages/records/test/org-unit-field`, every file of `packages/records/test/via` except
+  `via-bound-plan.test.ts` (rule 7), `packages/records/test/index-plan.test.ts`,
+  `index-plan-choice.test.ts`, `index-plan-statements.test.ts`,
+  `packages/server/test/request-path/access-attributes.test.ts`); `packages/permissions/src`; the
+  K3 definition; `apps/`, `e2e/`, `templates/`. If a protected file contradicts the rules above, report
   `STATUS: BLOCKED` and say exactly where.
 
 ## Done when
@@ -126,11 +140,13 @@ Builder rule 14 of `autobuild/RULES.md`: this is the platform's own record store
 - `K3_STEP=TPERFS02b pnpm kpi:k3 --scoped --gate` exits 0 (run it in the background and wait).
 - `K3_STEP=TPERFS02b pnpm kpi:k3 --gate` exits 0, with `node tools/kpi/k3-ready.mjs` exit 0
   before and after: K3 itself still meets its target.
-- `autobuild/reports/TPERFS02b-explain-after.txt` holds the plans after the repair (the harness
-  with `--explain`), and the report compares them with the plans before, node by node.
+- `autobuild/reports/TPERFS02b-explain-after.txt` holds the plans after the repair
+  (`pnpm exec tsx tools/perf/k3-scoped.ts --explain autobuild/reports/TPERFS02b-explain-after.txt`,
+  plans only, no timed runs), and the report compares them with the plans before, node by node.
 - The report has the lines `Candidates from the read condition:` (the exact rule the code
   applies), `Condition SQL changed:` (what, or `no`), `Migration:` (the file, or `none`) and
-  `Changed sensitive files:` (every changed file under `packages/records/src`).
+  `Changed sensitive files:` (every changed file under `packages/records/src`), and `Test time:`
+  (each new test file at most 30 s).
 
 ## Out of scope
 
