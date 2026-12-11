@@ -1200,8 +1200,11 @@ it fails, the message says:
 - `<call> answered <status>: <body>`: a call did not answer as expected. The checked calls are
   `/api/health` (200 and `ok: true`), the cron route with `CRON_SECRET` (200) and a session route
   (any answer below 500); for the admin, `/api/health` with `TENANT_SECRETS_KEYS` set
-  answers 503. The body and the function's stderr follow the message; `database-unavailable` means
-  the local database is not running (`pg_ctlcluster 16 main start`, then `pnpm db:setup`).
+  answers 503. The body and the function's stderr follow the message. The functions use a scratch
+  database of their own (`erp_deploy_build_<pid>_<hex>`, made and migrated at the start of the run
+  and dropped at its end, never erp_test); `the scratch database could not be made` or
+  `database-unavailable` means the local database is not running (`pg_ctlcluster 16 main start`,
+  then `pnpm db:setup`).
 
 ## Test hosting on a shared platform domain (track TDEP)
 

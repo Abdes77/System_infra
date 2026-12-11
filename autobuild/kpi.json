@@ -96,15 +96,15 @@
     "detail": {
       "admin": {
         "bundleBytes": 13566333,
-        "msToAnswer": 899,
+        "msToAnswer": 893,
         "result": "passed",
-        "seconds": 2.8
+        "seconds": 3.9
       },
       "client": {
         "bundleBytes": 13264640,
-        "msToAnswer": 944,
+        "msToAnswer": 756,
         "result": "passed",
-        "seconds": 1.9
+        "seconds": 1.4
       }
     }
   }

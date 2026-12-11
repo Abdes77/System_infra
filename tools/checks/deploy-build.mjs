@@ -8,7 +8,10 @@
 // then calls it over real HTTP: `/api/health` 200 `{ ok: true }`, the cron route with the
 // CRON_SECRET 200, the session route below 500; and for the admin once more with
 // TENANT_SECRETS_KEYS set, `/api/health` 503. Fixtures pass a folder as the first argument.
-import { spawn } from 'node:child_process';
+// The functions reach a scratch database of their own (`erp_deploy_build_<pid>_<hex>`), created
+// as the local superuser, migrated with the repository's migrator and dropped at the end of the
+// run: the check never depends on the state of erp_test (docs/DECISIONS.md, TDEP closing).
+import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { request } from 'node:http';
@@ -21,6 +24,7 @@ import {
   FUNCTION_EXTERNALS,
   hostedApps,
 } from '../build/functions.mjs';
+import { psql } from '../db/lib.mjs';
 import { recordKdep1 } from '../kpi/kdep1.mjs';
 import { finish, repoRoot } from './lib.mjs';
 
@@ -120,6 +124,75 @@ function testEnv() {
     env[m[1]] = value;
   }
   return env;
+}
+
+/** The prefix of the scratch databases this check creates; no other tool uses it. */
+const SCRATCH_PREFIX = 'erp_deploy_build_';
+const isDbUrlName = (name) => /_DATABASE_URL(_[A-Z0-9_]+)?$/.test(name);
+
+/** `url` with its database replaced by `database` (role, password, host and port kept). */
+function withDatabase(url, database) {
+  const parsed = new URL(url);
+  parsed.pathname = `/${database}`;
+  return parsed.toString();
+}
+
+const pidAlive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error?.code === 'EPERM';
+  }
+};
+
+/** Drops scratch databases left by runs of this check whose process is gone (a killed run). */
+function dropStaleScratch() {
+  const names = psql(
+    `select datname from pg_database where datname like '${SCRATCH_PREFIX}%'`,
+  ).split('\n');
+  for (const name of names) {
+    const m = new RegExp(`^${SCRATCH_PREFIX}(\\d+)_[0-9a-f]+$`).exec(name);
+    if (m && !pidAlive(Number(m[1]))) psql(`drop database if exists ${name} with (force)`);
+  }
+}
+
+/**
+ * Creates and migrates a fresh scratch database as `erp_migrator` (the owner, as `pnpm db:setup`
+ * makes the local databases) and returns its name. Throws with the reason when it cannot.
+ */
+function createScratch(migratorUrl) {
+  dropStaleScratch();
+  const name = `${SCRATCH_PREFIX}${process.pid}_${randomBytes(4).toString('hex')}`;
+  psql(`create database ${name} owner erp_migrator`);
+  const url = withDatabase(migratorUrl, name);
+  // The migrator reads its URLs from the environment; no other database URL may reach it.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !isDbUrlName(k)));
+  const r = spawnSync(
+    process.execPath,
+    ['--import', 'tsx', join(repoRoot, 'packages', 'db', 'src', 'migrate.ts')],
+    {
+      cwd: repoRoot,
+      env: { ...env, MIGRATOR_PLATFORM_DATABASE_URL: url, MIGRATOR_TENANT_DATABASE_URL: url },
+      encoding: 'utf8',
+    },
+  );
+  if (r.error || r.status !== 0) {
+    dropScratch(name);
+    const why = r.error
+      ? r.error.message
+      : `${r.stdout}${r.stderr}`.trim().split('\n').slice(-5).join(' | ');
+    throw new Error(`the migrations failed on ${name}: ${why}`);
+  }
+  return name;
+}
+
+function dropScratch(name) {
+  try {
+    psql(`drop database if exists ${name} with (force)`);
+  } catch (error) {
+    console.error(`deploy-build: could not drop ${name}: ${error?.message ?? error}`);
+  }
 }
 
 /** One HTTP call to the child: `{ status, body }`. */
@@ -254,108 +327,147 @@ if (apps.length === 0) errors.push(`no apps/*/vercel.json under ${root}`);
 const baseEnv = testEnv();
 const domain = baseEnv.APP_DOMAIN ?? 'localhost';
 const started = Date.now();
-for (const app of apps) {
-  const appStart = Date.now();
-  const before = errors.length;
-  const detail = { bundleBytes: null, msToAnswer: null, result: 'failed' };
-  details[app] = detail;
-  const work = mkdtempSync(join(tmpdir(), `erp-deploy-build-${app}-`));
-  try {
-    let out;
+/** The scratch database of this run, made before the first function is served; null until then. */
+let scratch = null;
+let scratchMs = null;
+/** The `.env.test` variables with every database URL pointed at the scratch database. */
+function scratchEnv() {
+  if (scratch === null) {
+    const t = Date.now();
+    scratch = { name: null, error: null };
     try {
-      out = await buildFunctions({ app, root, functionsOnly: true, outDir: join(work, 'build') });
+      const migratorUrl = baseEnv.MIGRATOR_PLATFORM_DATABASE_URL;
+      if (!migratorUrl) throw new Error('.env.test names no MIGRATOR_PLATFORM_DATABASE_URL');
+      scratch.name = createScratch(migratorUrl);
     } catch (error) {
-      errors.push(...buildErrors(app, error));
-      continue;
+      scratch.error = error instanceof Error ? error.message : String(error);
+      errors.push(
+        `the scratch database could not be made: ${scratch.error}\n    ` +
+          'run `pg_ctlcluster 16 main start`, then `pnpm db:setup`',
+      );
     }
-    detail.bundleBytes = statSync(out.files.function).size;
-    errors.push(...scan(app, out));
+    scratchMs = Date.now() - t;
+  }
+  const env = { ...baseEnv };
+  const database = scratch.name ?? `${SCRATCH_PREFIX}missing`;
+  for (const key of Object.keys(env)) {
+    if (isDbUrlName(key) && env[key]) env[key] = withDatabase(env[key], database);
+  }
+  return env;
+}
 
-    // The copy that runs: only the function folder and the harness, outside the repository.
-    const runDir = join(work, 'run');
-    const funcCopy = join(runDir, FUNCTION_DIR);
-    cpSync(join(out.outDir, FUNCTION_DIR), funcCopy, { recursive: true });
-    const harness = join(runDir, 'harness.mjs');
-    cpSync(join(repoRoot, 'tools', 'checks', 'deploy-build-harness.mjs'), harness);
+try {
+  for (const app of apps) {
+    const appStart = Date.now();
+    const before = errors.length;
+    const detail = { bundleBytes: null, msToAnswer: null, result: 'failed' };
+    details[app] = detail;
+    const work = mkdtempSync(join(tmpdir(), `erp-deploy-build-${app}-`));
+    try {
+      let out;
+      try {
+        out = await buildFunctions({ app, root, functionsOnly: true, outDir: join(work, 'build') });
+      } catch (error) {
+        errors.push(...buildErrors(app, error));
+        continue;
+      }
+      detail.bundleBytes = statSync(out.files.function).size;
+      errors.push(...scan(app, out));
 
-    const cronSecret = randomBytes(24).toString('hex');
-    const env = {
-      ...baseEnv,
-      PATH: process.env.PATH ?? '',
-      HOME: process.env.HOME ?? '',
-      APP_ENV: 'test',
-      CRON_SECRET: cronSecret,
-    };
-    delete env.DISPATCH_TENANT_DATABASE_URL;
-    if (app === 'admin') delete env.TENANT_SECRETS_KEYS;
-    const host = `${app === 'admin' ? 'admin' : 'app'}.${domain}`;
+      // The copy that runs: only the function folder and the harness, outside the repository.
+      const runDir = join(work, 'run');
+      const funcCopy = join(runDir, FUNCTION_DIR);
+      cpSync(join(out.outDir, FUNCTION_DIR), funcCopy, { recursive: true });
+      const harness = join(runDir, 'harness.mjs');
+      cpSync(join(repoRoot, 'tools', 'checks', 'deploy-build-harness.mjs'), harness);
 
-    const t0 = Date.now();
-    errors.push(
-      ...(await serve({
-        app,
-        funcCopy,
-        harness,
-        cwd: runDir,
-        env,
-        calls: async (port, stderr) => {
-          const found = [];
-          const health = await call(port, '/api/health', { host });
-          detail.msToAnswer = Date.now() - t0;
-          found.push(
-            ...expectCall(
-              app,
-              'GET /api/health',
-              health,
-              (r) => r.status === 200 && isOkBody(r.body),
-              stderr,
-            ),
-          );
-          const cron = await call(port, '/api/internal/cron', {
-            host,
-            authorization: `Bearer ${cronSecret}`,
-          });
-          found.push(
-            ...expectCall(app, 'GET /api/internal/cron', cron, (r) => r.status === 200, stderr),
-          );
-          const session = await call(port, '/api/auth/get-session', { host });
-          found.push(
-            ...expectCall(app, 'GET /api/auth/get-session', session, (r) => r.status < 500, stderr),
-          );
-          return found;
-        },
-      })),
-    );
+      const cronSecret = randomBytes(24).toString('hex');
+      const env = {
+        ...scratchEnv(),
+        PATH: process.env.PATH ?? '',
+        HOME: process.env.HOME ?? '',
+        APP_ENV: 'test',
+        CRON_SECRET: cronSecret,
+      };
+      delete env.DISPATCH_TENANT_DATABASE_URL;
+      if (app === 'admin') delete env.TENANT_SECRETS_KEYS;
+      const host = `${app === 'admin' ? 'admin' : 'app'}.${domain}`;
 
-    if (app === 'admin' && baseEnv.TENANT_SECRETS_KEYS) {
+      const t0 = Date.now();
       errors.push(
         ...(await serve({
           app,
           funcCopy,
           harness,
           cwd: runDir,
-          env: { ...env, TENANT_SECRETS_KEYS: baseEnv.TENANT_SECRETS_KEYS },
-          calls: async (port, stderr) =>
-            expectCall(
-              app,
-              'GET /api/health with TENANT_SECRETS_KEYS set',
-              await call(port, '/api/health', { host }),
-              (r) => r.status === 503,
-              stderr,
-            ),
+          env,
+          calls: async (port, stderr) => {
+            const found = [];
+            const health = await call(port, '/api/health', { host });
+            detail.msToAnswer = Date.now() - t0;
+            found.push(
+              ...expectCall(
+                app,
+                'GET /api/health',
+                health,
+                (r) => r.status === 200 && isOkBody(r.body),
+                stderr,
+              ),
+            );
+            const cron = await call(port, '/api/internal/cron', {
+              host,
+              authorization: `Bearer ${cronSecret}`,
+            });
+            found.push(
+              ...expectCall(app, 'GET /api/internal/cron', cron, (r) => r.status === 200, stderr),
+            );
+            const session = await call(port, '/api/auth/get-session', { host });
+            found.push(
+              ...expectCall(
+                app,
+                'GET /api/auth/get-session',
+                session,
+                (r) => r.status < 500,
+                stderr,
+              ),
+            );
+            return found;
+          },
         })),
       );
-    } else if (app === 'admin') {
-      errors.push('apps/admin: .env.test names no TENANT_SECRETS_KEYS to prove the 503 with');
+
+      if (app === 'admin' && baseEnv.TENANT_SECRETS_KEYS) {
+        errors.push(
+          ...(await serve({
+            app,
+            funcCopy,
+            harness,
+            cwd: runDir,
+            env: { ...env, TENANT_SECRETS_KEYS: baseEnv.TENANT_SECRETS_KEYS },
+            calls: async (port, stderr) =>
+              expectCall(
+                app,
+                'GET /api/health with TENANT_SECRETS_KEYS set',
+                await call(port, '/api/health', { host }),
+                (r) => r.status === 503,
+                stderr,
+              ),
+          })),
+        );
+      } else if (app === 'admin') {
+        errors.push('apps/admin: .env.test names no TENANT_SECRETS_KEYS to prove the 503 with');
+      }
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+      if (errors.length === before) {
+        detail.result = 'passed';
+        passed++;
+      }
+      detail.seconds = Number(((Date.now() - appStart) / 1000).toFixed(1));
     }
-  } finally {
-    rmSync(work, { recursive: true, force: true });
-    if (errors.length === before) {
-      detail.result = 'passed';
-      passed++;
-    }
-    detail.seconds = Number(((Date.now() - appStart) / 1000).toFixed(1));
   }
+} finally {
+  if (scratch?.name) dropScratch(scratch.name);
 }
 
 if (kpi) {
@@ -368,5 +480,6 @@ finish(
   NAME,
   errors,
   `${apps.length} function(s) built, scanned and served under plain node from a copy outside the ` +
-    `repository (${apps.map((a) => `${a} ${(details[a].bundleBytes / 1024 / 1024).toFixed(1)} MB`).join(', ')}; ${secs} s)`,
+    `repository (${apps.map((a) => `${a} ${(details[a].bundleBytes / 1024 / 1024).toFixed(1)} MB`).join(', ')}; ` +
+    `scratch database made and migrated in ${((scratchMs ?? 0) / 1000).toFixed(1)} s; ${secs} s)`,
 );
