@@ -333,10 +333,8 @@ beforeAll(async () => {
     const a = (await createTestTenant({ database: id })).tenantId;
     const b = (await createTestTenant({ database: id })).tenantId;
     const p: Place = { id, target, a, b, tables };
-    for (const t of tables) {
-      await seedRow(p, t.name, a);
-      await seedRow(p, t.name, b);
-    }
+    // A's and B's rows of a table side by side (each in a transaction of its own).
+    for (const t of tables) await Promise.all([seedRow(p, t.name, a), seedRow(p, t.name, b)]);
     // B's own pages of the run ids A uses: never used or removed by A's calls.
     await asTenant(target, b, async (c) => {
       for (const run of Object.values(RUN)) {
@@ -375,6 +373,11 @@ beforeAll(async () => {
   });
   takenAt = new Date();
   await capture(takenAt);
+  // The changes below are after the restore point (`takenAt` + 1 s, the moment every case
+  // uses). On a small, freshly made test database the capture can end sooner than that, and an
+  // invitation made then would not be after the point (TRST1S12aa).
+  const point = takenAt.getTime() + 1_000;
+  while (Date.now() <= point) await new Promise((resolve) => setTimeout(resolve, 25));
   // After the capture: A gets a new member and the dual user is raised to admin in A; B gets a
   // new member, a new invitation and the dual user is made its owner too. Sessions everywhere.
   await platform(async (c) => {

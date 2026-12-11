@@ -287,11 +287,14 @@ beforeAll(async () => {
   objectsDir = mkdtempSync(join(tmpdir(), 'erp-restore-dry-run-'));
   process.env.FILES_DIR = objectsDir;
   store = createLocalObjectStore(objectsDir);
-  staff = await restoreStaffOwner();
-  a = await seedRestoreTenant('a');
-  b = await seedRestoreTenant('b');
-  s = await seedRestoreTenant('s');
-  q = await seedRestoreTenant('q');
+  // The staff member and the tenants are independent of each other: made side by side.
+  [staff, a, b, s, q] = await Promise.all([
+    restoreStaffOwner(),
+    seedRestoreTenant('a'),
+    seedRestoreTenant('b'),
+    seedRestoreTenant('s'),
+    seedRestoreTenant('q'),
+  ]);
   takenAt = new Date(Date.now() - 180_000);
   at = new Date(takenAt.getTime() + 30_000);
 

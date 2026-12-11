@@ -325,13 +325,19 @@ async function membershipsOf(userId: string): Promise<string[]> {
   return rows.map((r) => r.organization_id).sort();
 }
 
+/** How often `drive` looks again while the run goes on (`again` comes back after one second). */
+const POLL_MS = 200;
+/** How long `drive` waits in all between its looks: 60 waits of 1.1 s, as before. */
+const DRIVE_WAIT_MS = 60 * 1_100;
+
 /** Runs A's jobs (only the restore job is registered) until the run stops. */
 async function drive(runId: string): Promise<RestoreRun> {
-  for (let i = 0; i < 60; i++) {
+  for (let waited = 0; ; waited += POLL_MS) {
     await runJobsUntilIdle({ tenantIds: [a.tenantId] });
     const run = (await loadRestoreRun(runId)) as RestoreRun;
     if (STOP.has(run.state)) return run;
-    await new Promise((resolve) => setTimeout(resolve, 1_100));
+    if (waited >= DRIVE_WAIT_MS) break;
+    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
   }
   throw new Error(`the run ${runId} did not stop`);
 }
@@ -385,28 +391,36 @@ beforeAll(async () => {
   await platformSql('insert into platform.features (key) values ($1) on conflict do nothing', [
     'tenant_restore',
   ]);
-  staff = await restoreStaffOwner();
+  // A first: its seeding makes the plan B's tenant row names. Then the staff member, B and the
+  // shared user, which are independent of each other: made side by side.
   a = await seedRestoreTenant('a');
-  b = await seedTenantB();
-  sharedId = await findOrCreateUser(`shared.${hex()}@restore.test`);
-  for (const tenant of [a, b]) {
-    await addOrganizationMember(tenant.tenantId, sharedId);
-    await insertSession(sharedId, tenant.tenantId);
-    await fillTables(tenant.tenantId, FILL);
-    await writeMail(tenant);
-  }
+  [staff, b, sharedId] = await Promise.all([
+    restoreStaffOwner(),
+    seedTenantB(),
+    findOrCreateUser(`shared.${hex()}@restore.test`),
+  ]);
+  await Promise.all(
+    [a, b].map(async (tenant) => {
+      await addOrganizationMember(tenant.tenantId, sharedId);
+      await insertSession(sharedId, tenant.tenantId);
+      await fillTables(tenant.tenantId, FILL);
+      await writeMail(tenant);
+    }),
+  );
   const takenAt = new Date(Date.now() - 180_000);
   at = new Date(takenAt.getTime() + 30_000);
   captures = await kit.capture(takenAt);
 
   // After the capture: more rows and events in both, a member of both, an invitation in both.
   newcomerId = await findOrCreateUser(`newcomer.${hex()}@restore.test`);
-  for (const tenant of [a, b]) {
-    await fillTables(tenant.tenantId, FILL);
-    await writeMail(tenant);
-    await addOrganizationMember(tenant.tenantId, newcomerId);
-    await insertInvitation(tenant);
-  }
+  await Promise.all(
+    [a, b].map(async (tenant) => {
+      await fillTables(tenant.tenantId, FILL);
+      await writeMail(tenant);
+      await addOrganizationMember(tenant.tenantId, newcomerId);
+      await insertInvitation(tenant);
+    }),
+  );
   await onTenant(a.tenantId, (q) =>
     q(
       `insert into tenant.records (tenant_id, id, type_id, data) values ($1::uuid, $2::uuid,

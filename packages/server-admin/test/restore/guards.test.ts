@@ -168,12 +168,15 @@ async function onLiveMeta(sql: string, params: unknown[] = []) {
 
 beforeAll(async () => {
   await kit.cleanUp();
-  staff = await restoreStaffOwner();
-  a = await seedRestoreTenant('a');
-  l = await seedRestoreTenant('l');
-  c = await seedRestoreTenant('c');
-  f = await seedRestoreTenant('f');
-  g = await seedRestoreTenant('g');
+  // The staff member and the tenants are independent of each other: made side by side.
+  [staff, a, l, c, f, g] = await Promise.all([
+    restoreStaffOwner(),
+    seedRestoreTenant('a'),
+    seedRestoreTenant('l'),
+    seedRestoreTenant('c'),
+    seedRestoreTenant('f'),
+    seedRestoreTenant('g'),
+  ]);
   await onLiveMeta(`create schema if not exists ${META}`);
   await onLiveMeta(
     `create table if not exists ${META}.online_steps (id text primary key,

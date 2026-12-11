@@ -320,18 +320,23 @@ function captureOutput(): { lines: string[]; stop(): void } {
 beforeAll(async () => {
   await kit.cleanUp();
   txLimitBefore = process.env.TENANT_TX_LIMIT_MS;
-  staff = await restoreStaffOwner();
-  a = await seedRestoreTenant('a');
-  b = await seedRestoreTenant('b');
-  r = await seedRestoreTenant('r');
-  t = await seedRestoreTenant('t');
-  q = await seedRestoreTenant('q');
+  // The staff member and the tenants are independent of each other: made side by side.
+  [staff, a, b, r, t, q] = await Promise.all([
+    restoreStaffOwner(),
+    seedRestoreTenant('a'),
+    seedRestoreTenant('b'),
+    seedRestoreTenant('r'),
+    seedRestoreTenant('t'),
+    seedRestoreTenant('q'),
+  ]);
   takenAt = new Date(Date.now() - 180_000);
   at = new Date(takenAt.getTime() + 30_000);
 
-  // Before the capture: a row in every restore and kept table of every tenant.
-  for (const tenant of [a, b, r, t, q])
-    await fillTables(tenant.tenantId, [...FILL_RESTORE, ...KEEP_TABLES]);
+  // Before the capture: a row in every restore and kept table of every tenant (each tenant's
+  // rows in a transaction of its own, the tenants side by side).
+  await Promise.all(
+    [a, b, r, t, q].map((tenant) => fillTables(tenant.tenantId, [...FILL_RESTORE, ...KEEP_TABLES])),
+  );
   // A: a record, two counters, a configuration with an open draft, a mail event before the point.
   const db = getTenantDb(a.tenantId);
   await commitVersion(db, actorOf(a), {
@@ -360,8 +365,9 @@ beforeAll(async () => {
   captures = await kit.capture(takenAt);
 
   // After the capture: another row in every restore and kept table of every tenant.
-  for (const tenant of [a, b, r, t, q])
-    await fillTables(tenant.tenantId, [...FILL_RESTORE, ...KEEP_TABLES]);
+  await Promise.all(
+    [a, b, r, t, q].map((tenant) => fillTables(tenant.tenantId, [...FILL_RESTORE, ...KEEP_TABLES])),
+  );
   // A since: R1 removed, R2 added; counters moved; the configuration upgraded to version 2 and
   // the loader warm at it; a mail event and a staff job event after the point.
   A.staffEvent = newId();

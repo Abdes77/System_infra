@@ -296,12 +296,15 @@ const lists = (run: RestoreRun): JsonObject => {
 const sort = (ids: string[]) => [...ids].sort();
 
 beforeAll(async () => {
-  staff = await restoreStaffOwner();
-  a = await seedRestoreTenant('a');
-  b = await seedRestoreTenant('b');
-  c = await seedRestoreTenant('c');
-  g = await seedRestoreTenant('g');
-  h = await seedRestoreTenant('h');
+  // The staff member and the tenants are independent of each other: made side by side.
+  [staff, a, b, c, g, h] = await Promise.all([
+    restoreStaffOwner(),
+    seedRestoreTenant('a'),
+    seedRestoreTenant('b'),
+    seedRestoreTenant('c'),
+    seedRestoreTenant('g'),
+    seedRestoreTenant('h'),
+  ]);
   takenAt = new Date(Date.now() - 120_000);
   at = new Date(takenAt.getTime() + 30_000);
 

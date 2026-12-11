@@ -89,13 +89,19 @@ async function setFeature(tenantId: string, enabled: boolean | null): Promise<vo
   expect(res.status, JSON.stringify(res.data)).toBe(200);
 }
 
-/** Runs the tenant's jobs until the run stops (`again` comes back after one second). */
+/** How often `drive` looks again while the run goes on (`again` comes back after one second). */
+const POLL_MS = 200;
+/** How long `drive` waits in all between its looks: 40 waits of 1.1 s, as before. */
+const DRIVE_WAIT_MS = 40 * 1_100;
+
+/** Runs the tenant's jobs until the run stops, looking again every `POLL_MS`. */
 async function drive(tenantId: string, runId: string): Promise<RestoreRun> {
-  for (let i = 0; i < 40; i++) {
+  for (let waited = 0; ; waited += POLL_MS) {
     await runJobsUntilIdle({ tenantIds: [tenantId] });
     const run = (await loadRestoreRun(runId)) as RestoreRun;
     if (STOP.has(run.state)) return run;
-    await sleep(1_100);
+    if (waited >= DRIVE_WAIT_MS) break;
+    await sleep(POLL_MS);
   }
   throw new Error(`the run ${runId} did not stop`);
 }
