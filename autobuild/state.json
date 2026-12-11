@@ -42,8 +42,12 @@
       "review": "applied"
     },
     "TDSNS05": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-11T15:11:33Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "none"
     },
     "TDSNS06": {
       "status": "todo",
