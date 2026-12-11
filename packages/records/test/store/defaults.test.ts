@@ -303,6 +303,33 @@ describe.each(STORAGES)('defaults on create on %s storage', (storage) => {
     );
   });
 
+  it('a sent value for a locked field cannot steer a default that reads it', async () => {
+    const { db, schema, type } = await world();
+    const qty = fieldOf(type, 'qty');
+    const store = storeOf(db, schema, rolePolicy(schema, type.id, { readonly: [qty] }));
+    // `double` is `qty * 2` and `ratio` is `10 / qty`: the sent `qty` is dropped before the
+    // defaults are evaluated, so neither default sees the caller's 5.
+    const created = await store.create(type.id, { values: byKey(type, { qty: 5 }) });
+    expect(pick(type, created.values, ['qty', 'double', 'ratio'])).toEqual({
+      qty: null,
+      double: null,
+      ratio: null,
+    });
+  });
+
+  it('a field hidden from the creator gets its default, not returned to the creator', async () => {
+    const { db, schema, type } = await world();
+    const locked = fieldOf(type, 'locked');
+    const store = storeOf(db, schema, rolePolicy(schema, type.id, { hidden: [locked] }));
+    const created = await store.create(type.id, {
+      values: byKey(type, { locked: 'from caller' }),
+    });
+    expect(Object.hasOwn(created.values, locked)).toBe(false);
+    expect(pick(type, await storedOf(db, schema, type, created.id), ['locked'])).toEqual({
+      locked: 'from config',
+    });
+  });
+
   it('an update never applies defaults', async () => {
     const { db, schema, type } = await world();
     const store = storeOf(db, schema);
