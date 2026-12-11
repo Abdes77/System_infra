@@ -1,0 +1,251 @@
+// `inbox`: the unified inbox (docs/design/part-36.md section 5; autobuild/SPEC.md QINB.13 and
+// QINB.15). These are the administrator procedures (TINBS11); the request path has checked the
+// procedure's feature key (`inbox.core`, or `inbox.test` for `inbox.test.receive`) and the grant
+// `customize` before a handler runs. A channel kind has its own key (`inbox.email`,
+// `inbox.test`), which the handler asks for: without it the answer is `VALIDATION`
+// `feature_off`. Channel rows and their routes go through `../inbox/channels/store.ts`; a test
+// of a mailbox talks to the mail servers with no transaction open. No answer holds a secret.
+import { ValidationError } from '@erp/db';
+import { newId } from '@erp/db/id';
+import {
+  bindInbox,
+  type InboxBindings,
+  publishedSchema,
+  readBinding,
+  resolveBinding,
+} from '../inbox/binding.ts';
+import type { NormalizedInbound } from '../inbox/channels/contract.ts';
+import {
+  ChannelConflictError,
+  ChannelNotFoundError,
+  type ChannelRow,
+  createChannel,
+  kindFeature,
+  listChannels,
+  MAX_CHANNEL_TESTS_PER_HOUR,
+  readChannel,
+  recentChannelTestCount,
+  recordChannelTest,
+  removeChannel,
+  tryChannel,
+  updateChannel,
+} from '../inbox/channels/store.ts';
+import { InboxBindingError } from '../inbox/records.ts';
+import { stageInbound } from '../inbox/stage.ts';
+import { type TenantContext, tenantContext } from '../middleware/context.ts';
+import { impl } from './base.ts';
+
+type Raise = Record<string, (options?: { data?: unknown }) => Error>;
+
+/** The contract's error for a refusal of the store; anything else is thrown as it is. */
+function mapped(errors: unknown, error: unknown): unknown {
+  const raise = errors as Raise;
+  if (error instanceof ValidationError) {
+    return raise.VALIDATION?.({ data: { issues: error.issues } }) ?? error;
+  }
+  if (error instanceof InboxBindingError) {
+    return raise.VALIDATION?.({ data: { issues: [{ path: 'inbox', code: error.code }] } }) ?? error;
+  }
+  if (error instanceof ChannelConflictError) {
+    return raise.CONFLICT?.({ data: { reason: error.reason } }) ?? error;
+  }
+  if (error instanceof ChannelNotFoundError) return raise.NOT_FOUND?.() ?? error;
+  return error;
+}
+
+/** Runs a store call and answers its refusals with the contract's errors. */
+async function guarded<T>(errors: unknown, fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (error) {
+    throw mapped(errors, error);
+  }
+}
+
+/** Refuses a kind whose own feature key the tenant lacks (or a kind nobody manages yet). */
+function requireKind(t: TenantContext, kind: string): void {
+  const feature = kindFeature(kind);
+  if (feature === null) throw new ValidationError([{ path: 'kind', code: 'unknown_kind' }]);
+  if (!t.features.includes(feature)) {
+    throw new ValidationError([{ path: 'kind', code: 'feature_off' }]);
+  }
+}
+
+/** The tenant's channel with the id whose kind the tenant may manage; NOT_FOUND otherwise. */
+async function managedChannel(t: TenantContext, id: string): Promise<ChannelRow> {
+  const row = await readChannel(t.db, id);
+  if (row === null) throw new ChannelNotFoundError();
+  requireKind(t, row.kind);
+  return row;
+}
+
+const toBindings = (
+  b: InboxBindings,
+): Record<string, { typeId: string; fields: Record<string, string> }> =>
+  Object.fromEntries(
+    Object.entries(b).map(([key, value]) => [
+      key,
+      { typeId: value.typeId, fields: { ...(value.fields as Record<string, string>) } },
+    ]),
+  );
+
+const HOUR_MS = 3_600_000;
+
+/**
+ * The channel tests this process started in the last hour, by tenant and channel. The limit
+ * counts the larger of these and the recorded tests, and a test takes its place here in the same
+ * synchronous turn as its check, so tests of one channel sent at the same moment cannot all pass
+ * a count none of them has added to yet (as `procedures/connections.ts`). Recorded tests decide
+ * across processes; the record is written after the test.
+ */
+const startedTests = new Map<string, number[]>();
+
+/** Takes a test slot of the channel, or answers false when the hour's limit is reached. */
+function takeTestSlot(slot: string, recorded: number, now = Date.now()): boolean {
+  const recent = (startedTests.get(slot) ?? []).filter((at) => now - at < HOUR_MS);
+  if (Math.max(recorded, recent.length) >= MAX_CHANNEL_TESTS_PER_HOUR) {
+    if (recent.length === 0) startedTests.delete(slot);
+    else startedTests.set(slot, recent);
+    return false;
+  }
+  recent.push(now);
+  startedTests.set(slot, recent);
+  if (startedTests.size > 10_000) {
+    for (const [key, times] of startedTests) {
+      if (times.every((at) => now - at >= HOUR_MS)) startedTests.delete(key);
+    }
+  }
+  return true;
+}
+
+/** The longest text and sender id `inbox.test.receive` takes (the test webhook's own limits). */
+const MAX_RECEIVE_TEXT = 20_000;
+const MAX_RECEIVE_FROM = 200;
+
+export const inbox = {
+  settings: {
+    get: impl.inbox.settings.get.handler(async ({ context }) => {
+      const t = tenantContext(context);
+      const schema = await publishedSchema(t.db.tenantId);
+      const state = await readBinding(t.db, schema);
+      const issues = state.stored === null ? resolveBinding(schema).issues : state.issues;
+      return {
+        bound: state.bindings !== null,
+        bindings: state.stored === null ? null : toBindings(state.stored),
+        issues: issues.map((i) => ({ code: i.code, key: i.key })),
+      };
+    }),
+
+    bind: impl.inbox.settings.bind.handler(async ({ context, errors }) => {
+      const t = tenantContext(context);
+      return guarded(errors, async () => {
+        const bindings = await bindInbox(t.db, t.actor, await publishedSchema(t.db.tenantId));
+        return { bindings: toBindings(bindings) };
+      });
+    }),
+  },
+
+  channels: {
+    list: impl.inbox.channels.list.handler(async ({ context }) => {
+      const t = tenantContext(context);
+      return { items: await listChannels(t.db) };
+    }),
+
+    create: impl.inbox.channels.create.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return guarded(errors, async () => {
+        requireKind(t, input.kind);
+        return createChannel(t.db, t.actor, {
+          kind: input.kind as 'email' | 'test',
+          name: input.name,
+          externalId: input.externalId,
+          settings: input.settings,
+          secrets: input.secrets,
+        });
+      });
+    }),
+
+    update: impl.inbox.channels.update.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return guarded(errors, async () => {
+        await managedChannel(t, input.id);
+        return updateChannel(t.db, t.actor, input);
+      });
+    }),
+
+    remove: impl.inbox.channels.remove.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return guarded(errors, async () => {
+        await managedChannel(t, input.id);
+        await removeChannel(t.db, t.actor, input);
+        return {};
+      });
+    }),
+
+    test: impl.inbox.channels.test.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return guarded(errors, async () => {
+        const row = await managedChannel(t, input.id);
+        const recorded = await recentChannelTestCount(t.db, row.id);
+        // No await between the count and taking the slot.
+        if (!takeTestSlot(`${t.db.tenantId}:${row.id}`, recorded)) {
+          throw new ValidationError([{ path: 'id', code: 'rate_limited' }]);
+        }
+        const outcome = await tryChannel(t.db.tenantId, row);
+        await recordChannelTest(t.db, t.actor, row.id, outcome);
+        return outcome;
+      });
+    }),
+  },
+
+  test: {
+    receive: impl.inbox.test.receive.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return guarded(errors, async () => {
+        const row = await readChannel(t.db, input.channelId);
+        if (row === null) throw new ChannelNotFoundError();
+        if (row.kind !== 'test') {
+          throw new ValidationError([{ path: 'channelId', code: 'not_test_channel' }]);
+        }
+        // The ingest that turns the staged message into records runs under `inbox.core`.
+        if (!t.features.includes('inbox.core')) {
+          throw new ValidationError([{ path: 'channelId', code: 'feature_off' }]);
+        }
+        if (row.status !== 'active') {
+          throw new ValidationError([{ path: 'channelId', code: 'channel_inactive' }]);
+        }
+        const from = input.from.trim();
+        const issues = [
+          ...(from.length === 0 || from.length > MAX_RECEIVE_FROM
+            ? [{ path: 'from', code: 'invalid_from' }]
+            : []),
+          ...(input.text.trim().length === 0 || input.text.length > MAX_RECEIVE_TEXT
+            ? [{ path: 'text', code: 'invalid_text' }]
+            : []),
+        ];
+        if (issues.length > 0) throw new ValidationError(issues);
+        const message: NormalizedInbound = {
+          channel: 'test',
+          externalAccountId: row.externalId,
+          externalMessageId: `console-${newId()}`,
+          externalThreadId: null,
+          sender: { externalId: from, displayName: null, phone: null, email: null },
+          sentAt: new Date().toISOString(),
+          kind: 'text',
+          text: input.text,
+          attachments: [],
+          location: null,
+          interactiveReply: null,
+          reaction: null,
+          replyToExternalMessageId: null,
+          email: null,
+          metadata: {},
+        };
+        const staged = await stageInbound(t.db, { id: row.id, kind: 'test' }, message, {
+          requestId: t.actor.requestId,
+        });
+        return { messageId: staged.messageId };
+      });
+    }),
+  },
+};

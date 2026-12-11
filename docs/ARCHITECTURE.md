@@ -1413,6 +1413,9 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `billing` (lock-exempt) | `status`, `portal` |
 | `connections` (feature `connectors.core`, grant `config.edit.workflows`) | `types`, `list`, `create`, `update`, `remove`, `test`, `calls` |
 | `workflows` (feature `workflows.core`, grant `config.edit.workflows`) | `check` (`id`, `body`; `{ issues, features }`) |
+| `inbox.settings` (feature `inbox.core`, grant `customize`) | `get`, `bind` (track TINB, design part 36 §5: `get` answers `{ bound, bindings, issues }`; `bind` stores the ids of the published types `inbox_conversation`, `inbox_message`, `lead` or answers `VALIDATION` with one issue per key) |
+| `inbox.channels` (feature `inbox.core`, grant `customize`) | `list`, `create`, `update`, `remove`, `test` (the handler also needs the kind's own key, `inbox.email` or `inbox.test`, else `VALIDATION` `feature_off`; `create` needs a binding (`inbox_not_bound`), claims the route of the account in `platform.inbox_routes` before the row is written and releases it when the write fails (`inbox_route_taken` when held); `remove` releases it after the row is gone; secrets are sealed in the row's box and only `secretNames` are answered or audited; `test` at most 10 per channel per hour, `rate_limited`) |
+| `inbox.test` (feature `inbox.test`, grant `customize`) | `receive` (`channelId`, `from`, `text`; stages an inbound message on a test channel with `stageInbound`; `{ messageId }`) |
 
 The theme (T04S21, design part 4, 2.11 and 2.12): `brandingOf` (`packages/server/src/branding.ts`)
 gives the host's tenant's name, short name, logo, colours and icons from its published theme

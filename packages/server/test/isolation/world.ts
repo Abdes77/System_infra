@@ -3,7 +3,9 @@
 // ids, as two tenants on one template have) and each has a record type, a field, a page, a role,
 // records, an invitation, a subscription, a signup, a logo, an uploaded attachment, a staff access
 // row, an `http` connection with a secret, an org unit, a group, a sending domain, a noted email
-// send, a notification and a push subscription of its own. Push is configured for the suite: a
+// send, a notification and a push subscription of its own. Both pin the CRM template (the same ids
+// in both, as two tenants on one template have), so each binds its inbox to the template's inbox
+// types and has a test channel whose route is claimed (track TINB). Push is configured for the suite: a
 // VAPID pair of `pnpm push:keys`, the fake push service in a temp folder, and every push host
 // resolving to a public address. Every name, value and address of B carries B's subdomain, so any
 // answer that holds B's data shows it. Each tenant's owner also has three attachments no record
@@ -13,7 +15,7 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { FEATURE_KEYS } from '@erp/config';
+import { FEATURE_KEYS, type Pin } from '@erp/config';
 import { applyDraftOps, commitVersion, getDraft, listVersions, publish } from '@erp/config/server';
 import { commitChange, getTenantDb, platformApi, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -27,9 +29,12 @@ import {
   setUserRoles,
 } from '@erp/permissions/server';
 import { generateVapidKeys } from '../../../../tools/push/keys.mjs';
+import { readTemplate, seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
 import { storeFile } from '../../src/adapters/files.ts';
 import { setPushLookup } from '../../src/adapters/push.ts';
 import { createConnection } from '../../src/connectors/index.ts';
+import { bindInbox, publishedSchema } from '../../src/inbox/binding.ts';
+import { createChannel } from '../../src/inbox/channels/store.ts';
 import { commitNotify } from '../../src/notifications/notify.ts';
 import { subscribePush } from '../../src/notifications/push-subscriptions.ts';
 import { seedTenant, signInAs, type TestApp, type TestSession } from '../../src/testing.ts';
@@ -387,6 +392,15 @@ export async function uploadAttachment(
   return fileId;
 }
 
+/** The CRM template, seeded (or found seeded) on the platform, as a pin. */
+async function crmPin(): Promise<Pin> {
+  const crm = readTemplate(join(templatesDir, 'crm')) as { id: string };
+  const seeded = await withConn('admin', 'platform', (conn) =>
+    seedTemplate(conn, actor, join(templatesDir, 'crm')),
+  );
+  return { templateId: crm.id, version: seeded.version };
+}
+
 interface TenantPlan {
   sentinel: string;
   /** Published versions besides the first. */
@@ -421,7 +435,7 @@ async function buildTenant(
   await commitVersion(db, actor, {
     source: 'provision',
     expectedVersion: null,
-    pins: [],
+    pins: [await crmPin()],
     doc: provisionDoc(shared, own, sentinel),
     storage: 2,
   });
@@ -528,6 +542,16 @@ async function buildTenant(
     },
     { features: FEATURE_KEYS },
   );
+  // The inbox bound to the published types, and a test channel made the way
+  // `inbox.channels.create` makes it (its route claimed, its signing secret sealed).
+  await bindInbox(db, actor, await publishedSchema(seeded.tenantId));
+  const inboxChannel = await createChannel(db, actor, {
+    kind: 'test',
+    name: `${sentinel} test channel`,
+    externalId: `${sentinel}-test-account`,
+    settings: {},
+    secrets: { secret: `${sentinel}-signing-secret` },
+  });
   const subscriptionId = newId();
   const memberRowId = await withConn('migrator', 'platform', async (c) => {
     await c.query(
@@ -666,6 +690,8 @@ async function buildTenant(
     staleFileId,
     staffAccessId,
     connectionId: connection.id,
+    inboxChannelId: inboxChannel.id,
+    inboxChannelVersion: inboxChannel.version,
     version: Math.max(...versions.map((v) => v.version)),
     draftRev: 0,
     latestVersion: 0,
@@ -710,6 +736,7 @@ async function buildTenant(
       ids.staleFileId,
       ids.staffAccessId,
       ids.connectionId,
+      ids.inboxChannelId,
       draftType.id,
       ids.orgUnitId,
       ids.groupId,
@@ -725,7 +752,7 @@ async function buildTenant(
 
 /**
  * Reads the live values of a tenant again: draft rev, newest version, the versions of the
- * record, the org unit and the group.
+ * record, the inbox channel, the org unit and the group.
  */
 export async function refresh(t: Tenant): Promise<void> {
   const draft = await getDraft(t.db);
@@ -738,10 +765,15 @@ export async function refresh(t: Tenant): Promise<void> {
     const rows = await c.query('select version from tenant.records where id = $1::uuid', [
       t.ids.recordId,
     ]);
+    const channels = await c.query(
+      'select version from tenant.inbox_channels where id = $1::uuid',
+      [t.ids.inboxChannelId],
+    );
     await c.query('commit');
-    return rows;
+    return [{ ...rows[0], channelVersion: channels[0]?.version }];
   });
   t.ids.recordVersion = Number(row?.version ?? 1);
+  t.ids.inboxChannelVersion = Number(row?.channelVersion ?? 1);
   const unit = (await listOrgUnits(t.db)).find((u) => u.id === t.ids.orgUnitId);
   const group = (await listGroups(t.db)).find((g) => g.id === t.ids.groupId);
   t.ids.orgUnitVersion = unit?.version ?? 1;

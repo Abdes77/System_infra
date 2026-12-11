@@ -72,6 +72,10 @@ export interface TenantIds {
   staffAccessId: string;
   /** An `http` connection of this tenant alone, with a secret (`connections.*`). */
   connectionId: string;
+  /** A test channel of this tenant alone (`inbox.channels.*`), its route claimed, its secret sealed. */
+  inboxChannelId: string;
+  /** Read again before every call: the `version` of `inboxChannelId`. */
+  inboxChannelVersion: number;
   /** A published configuration version; tenant B has versions tenant A does not have. */
   version: number;
   /** Read again before every call: the open draft's `rev`. */
