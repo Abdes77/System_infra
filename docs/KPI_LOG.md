@@ -606,6 +606,34 @@ fails unless this table has a row for that KPI.
 | 2026-12-10 | T02B-merge | K3 | list p95 56.9 ms; total 646.6 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-10 | TFX2S07a | K3 | list p95 57 ms; total 1573.2 ms | target missed; with the read condition; 2000000 records, page 50 |
 | 2026-12-10 | TFX2merge | K3 | list p95 50.9 ms; total 1402.4 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | TK3S01 | K3 | list p95 31.8 ms; total 1007 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | T11BS05 | KF1 | max p95 23.3 ms at 5,000 tenants | target met; p95 at 5,000: first page 3.4 ms, search 23.3 ms, filtered next page 4.3 ms; at 50,000 (no target): first page 7 ms, search 128.7 ms, filtered next page 9.9 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search "Copper Garden" matched 28 at 5,000; page 50 |
+| 2026-12-10 | TK3S02 | K3 | list p95 36.4 ms; total 735.7 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | TK3S02 | K3 | list p95 39.2 ms; total 663.8 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | TK3S02 | K3 | list p95 36.8 ms; total 724.1 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | TK3S02 | K3 | list p95 37.8 ms; total 640.9 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | TK3S02 | K3 | list p95 34.4 ms; total 706.3 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | TK3S02-gate | K3 | list p95 42.5 ms; total 856.5 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | TK3S03 | K3 | list p95 35.1 ms; total 653.2 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | TK3S03 | K3 | list p95 34.3 ms; total 641.5 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | TK3S03 | K3 | list p95 38.1 ms; total 662.4 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | TK3S03 | K3 | list p95 33.8 ms; total 681.7 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | TK3S03 | K3 | list p95 32.5 ms; total 645.3 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | TK3S03 | K3 series | 5 of 5 met: grouped totals 653.2, 641.5, 662.4, 681.7, 645.3 ms; list p95 at most 38.1 ms | ready index; cause noise, repair TK3S02 |
+| 2026-12-10 | TK3S03-gate | K3 | list p95 25.4 ms; total 616.1 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | TK3-merge-prep | KS2 | split of 2000000 records in 3.3 min; longest lock 7 ms | target met; 1001 tenants moved |
+| 2026-12-10 | TK3-merge-prep | K3 | list p95 38.7 ms; total 589.1 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TK3-merge | K3 | list p95 37.8 ms; total 596.9 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TK3-merge | K3 | list p95 37.7 ms; total 593.1 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TK3-merge | K3 | list p95 37.4 ms; total 590.4 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TK3-merge | K3 | list p95 39.1 ms; total 594.7 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TK3-merge | K3 | list p95 39.3 ms; total 591.7 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TK3-merge-cmp | K3 | list p95 44.2 ms; total 644.8 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TK3-merge-cmp | K3 | list p95 39.2 ms; total 612.2 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TK3-merge-cmp | K3 | list p95 37.9 ms; total 598 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TK3-merge-cmp | K3 | list p95 40.6 ms; total 627 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TK3-merge-cmp | K3 | list p95 38.9 ms; total 623.5 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TK3-merge-cmp | K3 | list p95 39.2 ms; total 614.3 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-10 | T07CS06 | K4 | 0 failed of 5107; old session worked; jobs 1532 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 23 ms, p95 327 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-10 | T07CS06 | K4 | 0 failed of 5101; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 18 ms, p95 340 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-10 | T07CS06 | K4 | 0 failed of 5107; old session worked; jobs 1532 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 12 ms, p95 38 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
@@ -627,3 +655,8 @@ fails unless this table has a row for that KPI.
 | 2026-12-10 | S081 | K6 | navigation p95 52.2 ms; shell 296.14 kB gzip | target met; visited p95 52.2 ms, hovered p95 42.3 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-10 | S081 | K6 | navigation p95 58.1 ms; shell 296.14 kB gzip | target met; visited p95 58.1 ms, hovered p95 40 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-10 | T07Cmerge | KC1 | p95 37.0 ms over 5,000 comments | target met (at most 50 ms); T07C comments.list, after merging main (T02B, TFX2) |
+| 2026-12-10 | TK3-merge2 | K3 | list p95 39 ms; total 612.8 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TK3-merge2 | K3 | list p95 38.4 ms; total 598.5 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TK3-merge2 | K3 | list p95 39.7 ms; total 600.2 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TK3-merge2 | K3 | list p95 38.7 ms; total 603.9 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TK3-merge2 | K3 | list p95 38.9 ms; total 599.5 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |

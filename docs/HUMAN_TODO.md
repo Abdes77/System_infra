@@ -807,6 +807,7 @@ runs no online steps.
    refused `at_too_old`.
    - Confirm: the test passes and no branch named `erp-restore-…` is left in the Neon console.
 12.T07C-1 (from T07CS08; Claude at go-live, not owner work) **Put `records.comments` in the plans**: the key starts off and is in no plan; Claude adds it at go-live as a staff-app setting (owner rule: the owner gives only keys and the spending yes).
+12.T07C-1 (from T07CS08) **Decide which plans hold `records.comments`**: the key starts off and is in no plan.
    Add it to a plan in `tools/seed/platform.mjs` (or grant it to one customer in the admin app, item
    12.13). Mention and reply notifications also need `notifications.inbox` (item 1, the T07A line).
    The timeline block and its composer are not built yet (`autobuild/UI_DEFERRED.md`), so until then
