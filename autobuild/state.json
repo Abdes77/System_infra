@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-10T22:36:51Z",
   "runner": "016VpDmp912vFecqKCjN7cVV",
   "lean": true,
@@ -187,5 +187,6 @@
     "T07DS17"
   ],
   "watchdog": "trig_01YQANemuMZixsBrDJNBvpjb",
-  "runner_started_at": "2026-12-10T22:36:56Z"
+  "runner_started_at": "2026-12-10T22:36:56Z",
+  "reason": "owner: wait for weekly reset Tue 15 Dec 16:00 UTC; on resume first apply the Plan changes needed of autobuild/reports/T07DS12a.md (milestone refresh), then replan"
 }
