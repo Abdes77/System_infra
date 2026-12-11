@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TRST1S10",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "0e2a5fbcefc6785c88eea7690faf3e5728b63f90",
-    "issued": true,
-    "issued_at": "2026-12-11T07:31:28Z"
+    "issued": false,
+    "issued_at": "2026-12-11T07:31:28Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TRST1S01": {

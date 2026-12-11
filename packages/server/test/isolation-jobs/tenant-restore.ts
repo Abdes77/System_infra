@@ -4,11 +4,14 @@
 // writes one open dry run for each of A, B and C (as the migrator: the isolation world's tenants
 // are too young for a request's restore point). A's event naming A's run runs that dry run on the
 // capture; the same event naming B's and C's runs (also with B's or C's tenant id beside it) reads
-// nothing and fails `wrong_tenant`. `produced` throws when A's run did not end `done` or a run of
-// B or C changed in any column, then answers B's and C's run rows (without their tenant id) and
-// A's state; it also drops the capture and the run copies of the tag and removes B's and C's runs.
+// nothing and fails `wrong_tenant`. `produced` throws when A's run did not end `done`, a run of
+// B or C changed in any column or in its `xmin` (it was never written, locked for update or moved),
+// or an event naming B's or C's run did not end in a failure `wrong_tenant` of A (its row of
+// `jobs.failures`, by the event's outbox id) while A's own event failed; then it answers B's and
+// C's run rows (without their tenant id) and A's state; it also drops the capture and the run
+// copies of the tag and removes B's and C's runs.
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { tenantDatabases, withConn } from '@erp/db/testing';
 import { captureFakeSnapshot } from '../../../../tools/tenant-restore/capture.ts';
 import {
   setRestoreRuntime,
@@ -30,13 +33,44 @@ let before = '';
 const sql = <R extends Record<string, unknown>>(text: string, params: unknown[] = []) =>
   withConn('migrator', 'platform', (c) => c.query<R>(text, params));
 
-/** Every column of B's and C's runs but the tenant id, as text: what must not change. */
+/** Every column of B's and C's runs but the tenant id, and the row version: what must not change. */
 const otherRuns = async () =>
-  sql<{ row: string }>(
-    `select (to_jsonb(r) - 'tenant_id')::text as row from platform.tenant_restore_runs r
+  sql<{ row: string; xmin: string; xmax: string }>(
+    `select (to_jsonb(r) - 'tenant_id')::text as row, r.xmin::text as xmin, r.xmax::text as xmax
+       from platform.tenant_restore_runs r
       where id = any($1::uuid[]) order by id`,
     [[runs.b, runs.c]],
   );
+
+/**
+ * How each event of the case ended, by the run its payload names: the codes of A's rows of
+ * `jobs.failures` for the event's outbox id, in every tenant database (`[]`: it did not fail).
+ */
+async function failuresByRun(tenantA: string): Promise<Record<string, string[]>> {
+  const out: Record<string, string[]> = { [runs.a]: [], [runs.b]: [], [runs.c]: [] };
+  for (const { target } of tenantDatabases()) {
+    await withConn('migrator', target, async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantA]);
+      const events = await c.query<{ id: string; run: string }>(
+        `select id::text as id, payload ->> 'runId' as run from tenant.outbox
+          where tenant_id = $1::uuid and topic = $2 and payload ->> 'runId' = any($3::text[])`,
+        [tenantA, TOPIC, [runs.a, runs.b, runs.c]],
+      );
+      const failures = await c.query<{ outbox_id: string; code: string }>(
+        `select outbox_id::text as outbox_id, code from jobs.failures
+          where tenant_id = $1::uuid and job = $2 and outbox_id = any($3::uuid[])`,
+        [tenantA, TENANT_RESTORE_JOB, events.map((e) => e.id)],
+      );
+      await c.query('commit');
+      for (const e of events) {
+        const codes = failures.filter((f) => f.outbox_id === e.id).map((f) => f.code);
+        out[e.run] = [...(out[e.run] ?? []), ...(codes.length > 0 ? codes : ['none'])];
+      }
+    });
+  }
+  return out;
+}
 
 /** A dry run of `tenantId` to `at`, open (`requested`). */
 async function insertRun(tenantId: string, at: Date): Promise<string> {
@@ -83,7 +117,7 @@ export const jobs: JobInputs = {
       { topic: TOPIC, payload: { runId: runs.b, tenantId: b.tenantId } },
       { topic: TOPIC, payload: { runId: runs.c, tenantId: c.tenantId } },
     ],
-    produced: async () => {
+    produced: async ({ a }: JobCaseIds) => {
       try {
         const [own] = await sql<{ state: string; error_code: string | null }>(
           'select state, error_code from platform.tenant_restore_runs where id = $1::uuid',
@@ -95,7 +129,19 @@ export const jobs: JobInputs = {
         }
         const others = await otherRuns();
         if (JSON.stringify(others) !== before) {
-          throw new Error(`${TENANT_RESTORE_JOB}: a run of B or C changed`);
+          throw new Error(`${TENANT_RESTORE_JOB}: a run of B or C changed (or its row version)`);
+        }
+        // A's own event did not fail; each of the four naming B's or C's run failed `wrong_tenant`.
+        const ended = await failuresByRun(a.tenantId);
+        const expected = {
+          [runs.a]: ['none'],
+          [runs.b]: ['wrong_tenant', 'wrong_tenant'],
+          [runs.c]: ['wrong_tenant', 'wrong_tenant'],
+        };
+        if (JSON.stringify(ended) !== JSON.stringify(expected)) {
+          throw new Error(
+            `${TENANT_RESTORE_JOB}: the events ended ${JSON.stringify(Object.values(ended))}, not ${JSON.stringify(Object.values(expected))}`,
+          );
         }
         return { a: own, others: others.map((r) => JSON.parse(r.row) as unknown) };
       } finally {
