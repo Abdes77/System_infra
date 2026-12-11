@@ -14,6 +14,14 @@
 //   `walkSizes[0]`, then `walkSizes[1]`, then the scan.
 // - `scan`: the plan of `list` without the index. `RECORD_INDEX=off` forces it.
 //
+// A scoped read (step TPERFS02b; design part 12, 2.6) also takes candidates from its read
+// condition: `scopeStepOf` gives the ids of an `in` or `eq` on a flagged `orgUnit` field that the
+// whole read rule implies, `list` reads that field's state row in its transaction, and when it is
+// ready, `scopedAttempt` (list.ts) probes the entries of the filter's lookup and of the scope with
+// `probeStatement`, takes the lookup over the fewer when they are at most `lookupMax`, else walks
+// with `streamWalkStatement`, else scans. A read without such a scope sends the statements of
+// before. The rows still come from record storage with the whole filter and read condition.
+//
 // Each attempt (the lookup, the walk at each size) is one SQL statement: `db.read` runs at READ
 // COMMITTED, so the boundary, the candidates and the rows must share one snapshot. No candidate id
 // leaves the database, and the rows come from the record table only.
@@ -22,6 +30,7 @@
 // they are module state, not part of `RecordStoreDeps`.
 import type { TenantReadTx } from '@erp/db';
 import type {
+  AccessRule,
   Expr,
   ExprNode,
   FieldDef,
@@ -31,8 +40,9 @@ import type {
   SchemaView,
   Sort,
 } from '../contract.ts';
-import { FIELD_TYPES } from '../contract.ts';
+import { ExprError, FIELD_TYPES } from '../contract.ts';
 import { fits } from '../expr/check.ts';
+import { parseExpr } from '../expr/schema.ts';
 import { indexTableOf } from './get.ts';
 import {
   COLUMN_CAST,
@@ -67,6 +77,7 @@ export const DEFAULT_INDEX_PLAN_LIMITS: Readonly<IndexPlanLimits> = Object.freez
  * back from a walk to the scan also counts exactly one reason: `walkTooFew` (the walk at the
  * second size matched fewer than `limit + 1` rows), `walkTooSpread` (more than `spreadFactor` × N
  * candidates) or `walkNotFilled` (fewer than N entries were left and they did not fill the page).
+ * The walk of a scoped read (`streamWalkStatement`) runs at the second size only and counts `walk2`.
  */
 export interface IndexPlanCounts {
   lookup: number;
@@ -390,6 +401,115 @@ export function planList(
   return { plan: lookup ? 'lookup' : walk ? 'walk' : 'scan', lookup, walk };
 }
 
+// ---------- candidates from the read condition (step TPERFS02b) ----------
+
+/**
+ * The candidates a read condition gives (design part 12, 2.6, 2.7): the entries of an `orgUnit`
+ * field holding one of `ids` (at least one). They reach SQL as one `uuid[]` parameter only.
+ */
+export interface ScopeStep {
+  field: FieldDef;
+  column: 'v_id';
+  ids: string[];
+}
+
+const UUID_TEXT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A field of `type` that is `orgUnit`, flagged `indexed`, kept in `v_id`; or null. */
+function scopeField(type: RecordTypeDef, operand: Operand): FieldDef | null {
+  if (!('field' in operand) || typeof operand.field !== 'string') return null;
+  const field = type.fields.find((f) => f.id === operand.field);
+  if (field?.type !== 'orgUnit' || field.indexed !== true) return null;
+  return indexColumnOf(field) === 'v_id' ? field : null;
+}
+
+/**
+ * The id a constant operand holds: a UUID text; `undefined` for anything else (a field, a
+ * variable, another value), which makes the part give no candidates.
+ */
+function constantIds(operand: Operand): string[] | undefined {
+  if (!('value' in operand)) return undefined;
+  return typeof operand.value === 'string' && UUID_TEXT.test(operand.value)
+    ? [operand.value]
+    : undefined;
+}
+
+/** `in` of an `orgUnit` field against constants only: the field and the ids, or null. */
+function scopeIn(type: RecordTypeDef, node: ExprNode): { field: FieldDef; ids: string[] } | null {
+  if (node.op !== 'in' || !Array.isArray(node.right)) return null;
+  const field = scopeField(type, node.left);
+  if (!field) return null;
+  const ids: string[] = [];
+  for (const entry of node.right) {
+    const got = constantIds(entry);
+    if (got === undefined) return null;
+    ids.push(...got);
+  }
+  return { field, ids };
+}
+
+/**
+ * One part of a read condition as candidates (rule 2 of TPERFS02b): `in` or `eq` of one `orgUnit`
+ * field against constants only, or an `or` of at least one argument whose every argument is such
+ * an `in` on the same field (the chunks of more than 200 ids, design part 12, 2.7). Null for
+ * anything else: `not`, a field or a variable on the other side, another field type, an `or`
+ * with any other argument.
+ */
+function scopePartOf(
+  type: RecordTypeDef,
+  node: ExprNode,
+): { field: FieldDef; ids: string[] } | null {
+  if (node.op === 'in') return scopeIn(type, node);
+  if (node.op === 'eq') {
+    const { left, right } = node;
+    const [fieldSide, other] = 'field' in left ? [left, right] : [right, left];
+    if ('field' in other) return null;
+    const field = scopeField(type, fieldSide);
+    const ids = constantIds(other);
+    return field && ids !== undefined ? { field, ids } : null;
+  }
+  if (node.op === 'or' && node.args.length > 0) {
+    let field: FieldDef | null = null;
+    const ids: string[] = [];
+    for (const arg of node.args) {
+      const part = scopeIn(type, arg);
+      if (!part || (field !== null && part.field.id !== field.id)) return null;
+      field = part.field;
+      ids.push(...part.ids);
+    }
+    return field ? { field, ids } : null;
+  }
+  return null;
+}
+
+/**
+ * The candidates the read rule of a type gives, or null (rule 2 of TPERFS02b). Only a rule the
+ * whole of which implies the part: `allow` true, no `via` branch (a branch admits records the
+ * part does not), a `when`, and the part is its root or a top-level `and` part of it (the first
+ * such part that qualifies). The field is an `orgUnit` field of the type, hidden ones included,
+ * flagged `indexed`; whether its state row is ready is read by `list` in the transaction that
+ * runs the statement. Null with `RECORD_INDEX=off`. Pure otherwise: it reads no database, and
+ * nothing it returns reaches a notice, a refusal or `suggestIndex`.
+ */
+export function scopeStepOf(type: RecordTypeDef, rule: AccessRule | undefined): ScopeStep | null {
+  if (recordIndexOff()) return null;
+  if (rule?.allow !== true || rule.when === undefined) return null;
+  if ((rule as { via?: unknown }).via !== undefined) return null;
+  let when: Expr;
+  try {
+    when = parseExpr(rule.when);
+  } catch (e) {
+    if (e instanceof ExprError) return null;
+    throw e;
+  }
+  const parts = when.root.op === 'and' ? when.root.args : [when.root];
+  for (const part of parts) {
+    const found = scopePartOf(type, part);
+    if (found) return { field: found.field, column: 'v_id', ids: found.ids };
+  }
+  return null;
+}
+
 /** The ids among `fieldIds` whose state row is ready: one statement, read once per call. */
 export async function readyIndexFields(
   tx: TenantReadTx,
@@ -427,6 +547,13 @@ export interface AttemptBase {
   /** The parameters of the page statement; `$1` is the type id. */
   params: readonly unknown[];
   rows: PageRows;
+  /**
+   * The test of one candidate, for the walk of a scoped read (`streamWalkStatement`): a boolean
+   * SQL expression, true when the record of the page statement's table whose conditions (type,
+   * `deleted_at`, filter, keyset and read conditions) and `extra` hold exists; `extra` may refer
+   * to the index entry `i`. Its parameters are those of the page.
+   */
+  matches?: (extra: string[]) => string;
 }
 
 function adder(params: unknown[]) {
@@ -438,7 +565,7 @@ function adder(params: unknown[]) {
 
 /** The entries of one field: tenant, type, field and `<col> is not null`, as in the partial indexes of 0111. */
 function entriesOf(
-  base: AttemptBase,
+  base: Pick<AttemptBase, 'tenantId'>,
   field: FieldDef,
   column: IndexColumn,
   add: ReturnType<typeof adder>,
@@ -461,26 +588,14 @@ const RANGE_SQL: Record<RangeOp, string> = { lt: '<', lte: '<=', gt: '>', gte: '
  */
 export function lookupStatement(
   base: AttemptBase,
-  step: LookupStep,
+  step: LookupStep | ScopeStep,
+  /** The most entries taken: `lookupMax`, or for a scoped read the count of its probe. */
   lookupMax: number,
 ): AttemptStatement {
   const params = [...base.params];
   const add = adder(params);
-  const column = `i.${step.column}`;
-  const cast = COLUMN_CAST[step.column];
   const entries = entriesOf(base, step.field, step.column, add);
-  let match: string;
-  if (step.range) {
-    match = step.range
-      .map((b) => `${column} ${RANGE_SQL[b.op]} ${add(b.value, cast)}`)
-      .join(' and ');
-  } else {
-    const values = add(JSON.stringify(step.values ?? []), 'jsonb');
-    const element = isTextIndexField(step.field)
-      ? `left(v::text, ${TEXT_ENTRY_LENGTH})`
-      : `v::${cast}`;
-    match = `${column} = any(array(select ${element} from jsonb_array_elements_text(${values}) as e(v)))`;
-  }
+  const match = lookupMatch(step, add);
   const probeSize = add(lookupMax + 1, 'int');
   const index = indexTableOf();
   const text =
@@ -496,6 +611,54 @@ export function lookupStatement(
     ]) +
     `) x on true order by x.plan_pos`;
   return { text, params };
+}
+
+/**
+ * The entries a lookup takes, over the alias `i`: those of a `LookupStep` (its values or its
+ * range) or of a `ScopeStep`. A scope's ids are one `uuid[]` parameter, never SQL text and never
+ * a second copy of the read condition's parameters (rule 4 of TPERFS02b).
+ */
+function lookupMatch(step: LookupStep | ScopeStep, add: ReturnType<typeof adder>): string {
+  const column = `i.${step.column}`;
+  if ('ids' in step) return `${column} = any(${add(step.ids, 'uuid[]')})`;
+  const cast = COLUMN_CAST[step.column];
+  if (step.range) {
+    return step.range
+      .map((b) => `${column} ${RANGE_SQL[b.op]} ${add(b.value, cast)}`)
+      .join(' and ');
+  }
+  const values = add(JSON.stringify(step.values ?? []), 'jsonb');
+  const element = isTextIndexField(step.field)
+    ? `left(v::text, ${TEXT_ENTRY_LENGTH})`
+    : `v::${cast}`;
+  return `${column} = any(array(select ${element} from jsonb_array_elements_text(${values}) as e(v)))`;
+}
+
+/**
+ * The probe of a scoped read: one statement that counts, for each step, its entries up to
+ * `lookupMax + 1` (`plan_0`, `plan_1`, ...), and reads no record. Only the type id, the tenant,
+ * the fields, the values and the bound are its parameters; the read condition is not in it.
+ */
+export function probeStatement(
+  tenantId: string,
+  typeId: string,
+  steps: readonly (LookupStep | ScopeStep)[],
+  lookupMax: number,
+): AttemptStatement {
+  const params: unknown[] = [typeId];
+  const add = adder(params);
+  const base = { tenantId };
+  const index = indexTableOf();
+  const counts = steps.map((step, n) => {
+    const entries = entriesOf(base, step.field, step.column, add);
+    const match = lookupMatch(step, add);
+    const probeSize = add(lookupMax + 1, 'int');
+    return (
+      `(select count(*)::int from (select 1 from ${index} i where ${entries}` +
+      ` and ${match} limit ${probeSize}) p) as plan_${n}`
+    );
+  });
+  return { text: `select ${counts.join(', ')}`, params };
 }
 
 /** Where the previous page ended, for a walk: the first sort value (not empty) and the row id. */
@@ -560,6 +723,84 @@ export function walkStatement(
     `select plan_state.plan_left, plan_state.plan_cands, x.* from plan_state left join (` +
     base.rows([
       'r.id in (select plan_cand.record_id from plan_cand)',
+      ...recheck,
+      `${opts.sortSql} ${upTo} ${bound}`,
+      `(select plan_state.plan_cands from plan_state) < ${candSize}`,
+    ]) +
+    `) x on true order by x.plan_pos`;
+  return { text, params };
+}
+
+/**
+ * The walk of a scoped read at size `size`, as one statement (step TPERFS02b). The bound and the
+ * candidates are those of `walkStatement`: `plan_head` holds the first `size` entries from the
+ * cursor, `plan_b` the value of the last, and the candidates are the entries from the cursor up
+ * to and including `plan_b`, at most `spreadFactor × size + 1` of them (`plan_cands`). The
+ * candidates are then tested in the order of the index, each against the record with the page's
+ * whole conditions (`base.matches`, the read condition included) and its own sort value equal to
+ * the entry's, until `limit + 1` records matched and every candidate whose value equals the last
+ * match's (`with ties`): every record of the page sorts at or before that value, and every
+ * candidate at or before it was tested, so the page is exact; the walk stops there instead of
+ * reading every candidate. The rows are then read as in `walkStatement`, through `base.rows` with
+ * the whole filter, read condition and order, from the tested ids only.
+ */
+export function streamWalkStatement(
+  base: AttemptBase,
+  step: WalkStep,
+  opts: {
+    size: number;
+    spreadFactor: number;
+    limit: number;
+    cursor: WalkCursor | null;
+    oneKey: boolean;
+    sortSql: string;
+  },
+): AttemptStatement {
+  if (!base.matches) throw new Error('streamWalkStatement: the base has no candidate test');
+  const params = [...base.params];
+  const add = adder(params);
+  const column = `i.${step.column}`;
+  const cast = COLUMN_CAST[step.column];
+  const asc = step.dir === 'asc';
+  const beyond = asc ? '>' : '<';
+  const atOrBeyond = asc ? '>=' : '<=';
+  const upTo = asc ? '<=' : '>=';
+  let entries = entriesOf(base, step.field, step.column, add);
+  const recheck: string[] = [];
+  if (opts.cursor) {
+    const value = add(opts.cursor.value, cast);
+    entries += ` and ${column} ${atOrBeyond} ${value}`;
+    if (opts.oneKey) {
+      entries += ` and (${column} ${beyond} ${value} or i.record_id > ${add(opts.cursor.id, 'uuid')})`;
+    }
+    recheck.push(`${opts.sortSql} ${atOrBeyond} ${value}`);
+  }
+  const size = add(opts.size, 'int');
+  const candSize = add(opts.size * opts.spreadFactor + 1, 'int');
+  const pageSize = add(opts.limit + 1, 'int');
+  const bound = '(select plan_bound.plan_b from plan_bound)';
+  const cands = '(select plan_count.plan_cands from plan_count)';
+  const index = indexTableOf();
+  // `offset 0` keeps the test a subplan run per candidate in index order, so the walk stops at
+  // the page; without it the planner may join every candidate with the record table.
+  const test = base.matches(['r.id = i.record_id', `${opts.sortSql} = ${column}`]);
+  const text =
+    `with plan_head as materialized (` +
+    `select ${column} as v from ${index} i where ${entries}` +
+    ` order by ${column} ${step.dir} limit ${size}), ` +
+    `plan_bound as (select count(*)::int as plan_left, ${asc ? 'max' : 'min'}(plan_head.v) as plan_b` +
+    ` from plan_head), ` +
+    `plan_count as (select count(*)::int as plan_cands from (` +
+    `select 1 from ${index} i where ${entries} and ${column} ${upTo} ${bound}` +
+    ` limit ${candSize}) c), ` +
+    `plan_stream as materialized (` +
+    `select i.record_id from ${index} i where ${entries} and ${column} ${upTo} ${bound}` +
+    ` and ${cands} < ${candSize} and ${test}` +
+    ` order by ${column} ${step.dir} fetch first (${pageSize}) rows with ties), ` +
+    `plan_state as (select plan_bound.plan_left, ${cands} as plan_cands from plan_bound) ` +
+    `select plan_state.plan_left, plan_state.plan_cands, x.* from plan_state left join (` +
+    base.rows([
+      'r.id in (select plan_stream.record_id from plan_stream)',
       ...recheck,
       `${opts.sortSql} ${upTo} ${bound}`,
       `(select plan_state.plan_cands from plan_state) < ${candSize}`,
