@@ -54,3 +54,4 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | TDEP | TDEPS04 | Independent review, section 12 (sign-in and tenant isolation of the test hosting mode; one gap found and fixed: APP_ENV spelled as production) (done on Opus at high) | commit 59d6341d |
 | TDEP | TDEPS04 (review) | Review of the TDEPS04 fix and its tests (done on Opus at high) | commit 2a9fe880 |
 | TDEP | plan (completeness critic) | Completeness critic of the track's plan (run on Opus, 10 December 2026) | `autobuild/archive/TDEP/SPEC.md`, `autobuild/archive/TDEP/steps/` |
+| T12C | CI repair 575dc639 | independent review of `compileExpr` `in` lists (every read and write condition), done on Opus at high; Fable second look owed | `autobuild/archive/T12C/FABLE_OWED.md` |

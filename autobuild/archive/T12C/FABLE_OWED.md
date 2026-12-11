@@ -11,3 +11,4 @@ Fable and are owed a Fable second look when the owner allows it.
 | T12CS13 | independent review (section 12: the step could repair permission code; it repaired none) | reports T12CS13.md, T12CS13.review.md |
 | T12CS14a | independent review (section 12: `packages/permissions/package.json` exports entry; the plan named Opus after the replan) | reports T12CS14a.md, T12CS14a.review.md |
 | merge of main (4537f3e9) | independent review (section 12: `condition.ts` branch table naming after main's split tables) | reports/merge-main.review.md |
+| CI repair 575dc639 | independent review (section 12: `compileExpr` `in` lists as `= any(array)`) | reports/ci-repair.review.md |
