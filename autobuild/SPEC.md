@@ -50,3 +50,12 @@ page is ready (no blank flash).
 1. `TNAVS01` (opus, high): app shell nav links through the router (injected Link or interceptor), tests (QNAV.1, QNAV.5).
 2. `TNAVS02` (opus, high): Suspense inside the content area, keep previous content while pending, both apps; other in-app links (QNAV.2, QNAV.3, QNAV.5).
 3. `TNAVS03` (sonnet, medium): acceptance (K6, verify, e2e) and documents.
+
+## Note from the plan review (11 December 2026)
+
+Out of scope for this track, recorded as a known gap by TNAVS03: pages that render nothing or a
+loading text until their own data arrives (admin `staff/roles.tsx`, `staff/users.tsx`,
+`tenants/detail.tsx`, `tenants/plan.tsx`, `tenants/billing.tsx`, `routes/templates/detail.tsx`;
+client settings pages with a loading text). Moving their data into route loaders would sit
+beside `beforeLoad` (QNAV.4). This track keeps the shell and the previous page while a page's
+code loads; a page's data loading is unchanged.
