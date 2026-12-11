@@ -9,9 +9,13 @@
 // Rules (design 2.24, 4.7; records.md §6.8, §6.9): `checkRules` reads the inputs of a type's
 // rules as the system, through `systemReader`. That is the only use of `systemPolicy()` here.
 import {
+  type Change,
+  commitChange,
+  type OutboxEvent,
   type SqlRunner,
   type TenantDb,
   type TenantReadTx,
+  type TenantWriteTx,
   ValidationError,
   type ValidationIssue,
 } from '@erp/db';
@@ -42,9 +46,13 @@ import {
   type StoreContext,
   tableOf,
   toRow,
+  UUID,
 } from './get.ts';
+import { maintainIndex } from './index-entries.ts';
+import type { SystemWriteContext } from './links.ts';
 import { list } from './list.ts';
 import { sameValue } from './merge.ts';
+import { syncSearchIndex } from './search.ts';
 import { totals } from './totals.ts';
 
 /** Where a query names a field that is not ready (records.md §2.4). */
@@ -423,24 +431,43 @@ export function computeStored(
   opts: { system?: boolean } = {},
 ): Record<string, FieldValue | null> {
   const plans = typePlans(ctx.schema, type.id);
-  const out: Record<string, FieldValue | null> = {};
-  if (plans === undefined || plans.order.length === 0) return out;
-  const fields = new Map<string, FieldDef>(type.fields.map((f) => [f.id, f]));
+  if (plans === undefined || plans.order.length === 0) return {};
   const now = ctx.now();
-  const base = {
+  const base: EvalBase = {
     now,
     today: now.toISOString().slice(0, 10),
     timeZone: 'UTC',
     userId: ctx.actor.userId,
     currencyDigits,
   };
+  return evaluateSave(type, row, plans, plans.order, base, opts.system === true);
+}
+
+/** The context of an evaluation: the clock, the user and the digits of each currency. */
+type EvalBase = Parameters<typeof rowContext>[2];
+
+/**
+ * The evaluation of `computeStored`, for the `save` fields among `fieldIds` (in the order given,
+ * which is `order` or a part of it): each reads the values computed before it; the other values
+ * are those of `row`. `system`: `currency_mix` gives `null` instead of a refusal.
+ */
+function evaluateSave(
+  type: RecordTypeDef,
+  row: RecordRow,
+  plans: TypeFormulaPlans,
+  fieldIds: readonly string[],
+  base: EvalBase,
+  system: boolean,
+): Record<string, FieldValue | null> {
+  const out: Record<string, FieldValue | null> = {};
+  const fields = new Map<string, FieldDef>(type.fields.map((f) => [f.id, f]));
   const whole: RecordRow = { ...row, values: { ...row.values } };
-  for (const fieldId of plans.order) {
+  for (const fieldId of fieldIds) {
     const field = fields.get(fieldId);
     const plan = plans.computed.get(fieldId);
     if (field === undefined || plan === undefined || plan.mode !== 'save') continue;
     const result = evaluatePlan(plan.plan, rowContext(type, whole, base));
-    if (result.error === 'currency_mix' && opts.system !== true) {
+    if (result.error === 'currency_mix' && !system) {
       throw new ValidationError([{ path: fieldId, code: 'currency_mix' }]);
     }
     const value = result.error === undefined ? fromFValue(field, result.value) : undefined;
@@ -537,6 +564,503 @@ export function computedSets(
     sets.push(`${column} = $${params.length}::${cast}`);
   }
   return sets;
+}
+
+// ---------- Recalculation (design 2.22, 2.23, 3.3, 4.7 "Jobs"; records.md §6.15) ----------
+
+/** The most records one slice of `recalcComputed` computes (design 2.23). */
+export const RECALC_PAGE_MAX = 500;
+/** The event of a change whose computed values changed: `{ typeId, ids }` (design 2.23). */
+export const FORMULA_VALUES_CHANGED = 'formula.values.changed';
+/** The event of a change that made fields `ready`: `{ typeId, fieldIds }` (design 4.7). */
+export const FORMULA_RECALCULATED = 'formula.recalculated';
+/** The event of a slice that neither changed a value nor ended a field. */
+export const FORMULA_RECALC_PROGRESS = 'formula.recalc.progress';
+/** The error kept for a field when the failure gave no usable code. */
+export const RECALC_ERROR_DEFAULT = 'recalc_failed';
+const RECALC_REQUEST = 'formula.recalc';
+const RECONCILE_REQUEST = 'formula.reconcile';
+/** An error code as it may be kept: a short word, never a text that could hold a value. */
+const ERROR_CODE = /^[A-Za-z0-9_.-]{1,64}$/;
+
+/** The computed values one record gets: field id to the stored form, `null` removes the value. */
+export interface ComputedChange {
+  id: string;
+  values: Record<string, FieldValue | null>;
+}
+
+type StoredRow = Parameters<typeof toRow>[1] & { vals: Values | null };
+
+/**
+ * Writes computed values as the system, inside the caller's write transaction `tx` (design 2.23;
+ * records.md §6.15). Each change names a record of `type` and values of computed fields of
+ * `type` only: any other key (a field that is not computed, or that `type` does not have) throws
+ * before anything is read. Only live rows are written, each read `for update` first; of the
+ * values, only those that differ from the stored ones are written (a `null` removes a stored
+ * value), as columns, in `extra` or in `data` by the field's place. `version`, `updated_at` and
+ * `updated_by` stay as they are; no history row and no `record.*` event is written. For each row
+ * that changed, the search index and the record index follow its new values. Resolves to the ids
+ * of the rows that changed, in the order of `changes`: the change that holds this call emits
+ * `formula.values.changed { typeId, ids }` with them when there are any.
+ */
+export async function writeComputed(
+  tx: TenantWriteTx,
+  type: RecordTypeDef,
+  changes: readonly ComputedChange[],
+): Promise<string[]> {
+  if (!Array.isArray(changes)) throw new TypeError('writeComputed: changes must be an array');
+  const computed = new Set(type.fields.filter(isComputed).map((f) => f.id));
+  for (const change of changes) {
+    if (typeof change?.id !== 'string' || !UUID.test(change.id)) {
+      throw new TypeError('writeComputed: a record id is not a lower-case UUID');
+    }
+    const values = change.values;
+    if (values === null || typeof values !== 'object' || Array.isArray(values)) {
+      throw new TypeError('writeComputed: values must be an object');
+    }
+    for (const fieldId of Object.keys(values)) {
+      if (!computed.has(fieldId)) {
+        throw new TypeError(`writeComputed: ${fieldId} is not a computed field of ${type.key}`);
+      }
+    }
+  }
+  const wanted = changes.filter((c) => Object.keys(c.values).length > 0);
+  if (wanted.length === 0) return [];
+  const rows = await tx.query<StoredRow & Record<string, unknown>>(
+    `select ${rowColumns(type)} from ${tableOf(type)} r
+      where r.type_id = $1::uuid and r.id = any($2::uuid[]) and r.deleted_at is null
+      order by r.id
+      for update of r`,
+    [type.id, [...new Set(wanted.map((c) => c.id))]],
+  );
+  const stored = new Map<string, Values>(rows.map((r) => [r.id, r.vals ?? {}]));
+  const data = type.storage === 'json' ? 'data' : 'extra';
+  const changed: string[] = [];
+  for (const change of wanted) {
+    const before = stored.get(change.id);
+    if (before === undefined) continue;
+    const patch = changedComputed(before, change.values);
+    if (Object.keys(patch).length === 0) continue;
+    const params: unknown[] = [];
+    const json: Record<string, unknown> = {};
+    const sets = computedSets(type, patch, params, json);
+    if (Object.keys(json).length > 0) {
+      params.push(JSON.stringify(json));
+      sets.push(`${data} = jsonb_strip_nulls(r.${data} || $${params.length}::jsonb)`);
+    }
+    const at = params.length;
+    const [raw] = await tx.query<StoredRow & Record<string, unknown>>(
+      `update ${tableOf(type)} as r set ${sets.join(', ')}
+        where r.type_id = $${at + 1}::uuid and r.id = $${at + 2}::uuid and r.deleted_at is null
+        returning ${rowColumns(type)}`,
+      [...params, type.id, change.id],
+    );
+    if (!raw) continue;
+    stored.set(change.id, raw.vals ?? {});
+    await syncSearchIndex(tx, type, change.id, raw.vals ?? {});
+    await maintainIndex(tx, type, change.id);
+    if (!changed.includes(change.id)) changed.push(change.id);
+  }
+  return changed;
+}
+
+/** Thrown inside a change that finds nothing left to do: it is rolled back, nothing written. */
+class NothingToDo extends Error {
+  constructor() {
+    super('nothing to do');
+    this.name = 'NothingToDo';
+  }
+}
+
+const systemActor = (ctx: SystemWriteContext, request: string) => ({
+  userId: null,
+  staffId: null,
+  requestId: ctx.requestId ?? request,
+});
+
+const commitOf = (ctx: SystemWriteContext) =>
+  ctx.commit ?? (<T>(change: Change<T>) => commitChange(ctx.db, change));
+
+/** The `save` fields of a type with the hash of their current formula. */
+function saveHashes(schema: SchemaView, typeId: string): Map<string, string> {
+  const out = new Map<string, string>();
+  const plans = plansOf(schema);
+  for (const fieldId of plans.types.get(typeId)?.order ?? []) {
+    const hash = formulaHash(plans, fieldId);
+    if (hash !== undefined) out.set(fieldId, hash);
+  }
+  return out;
+}
+
+interface FillingRow {
+  field_id: string;
+  formula_hash: string;
+  cursor: string | null;
+  total: string | null;
+}
+
+/**
+ * The rows of `computed_fields` in state `filling` of the fields of `hashes` (of type `typeId`)
+ * that still carry the hash of their current formula, in field id order; `lock` reads them
+ * `for update`. A row with another hash is left to the run its newer formula started.
+ */
+async function fillingRows(
+  tx: SqlRunner & { readonly tenantId: string },
+  typeId: string,
+  hashes: ReadonlyMap<string, string>,
+  lock: boolean,
+): Promise<FillingRow[]> {
+  const rows = await tx.query<FillingRow & Record<string, unknown>>(
+    `select c.field_id::text as field_id, c.formula_hash, c.cursor::text as cursor,
+            c.total::text as total
+       from tenant.computed_fields c
+      where c.tenant_id = $1::uuid and c.type_id = $2::uuid and c.state = 'filling'
+        and c.field_id = any($3::uuid[])
+      order by c.field_id${lock ? '\n      for update' : ''}`,
+    [tx.tenantId, typeId, [...hashes.keys()]],
+  );
+  return rows.filter((r) => hashes.get(r.field_id) === r.formula_hash);
+}
+
+export interface RecalcInput {
+  /** The record type whose `filling` fields are computed. */
+  typeId: string;
+  /** Records per slice: 1 to `RECALC_PAGE_MAX`. */
+  limit: number;
+}
+
+export interface RecalcResult {
+  /** True when a field is still `filling` after this slice: call again. */
+  more: boolean;
+}
+
+interface Slice {
+  fieldIds: string[];
+  count: number;
+  changed: string[];
+  ready: string[];
+  more: boolean;
+}
+
+/**
+ * One slice of the recalculation of type `typeId` (design 2.22, 2.23; records.md §6.15), a system
+ * write without a policy. The fields are the type's `save` fields whose row of `computed_fields`
+ * is `filling` with the hash of the current formula of `ctx.schema`. In one `commitChange` (action
+ * `formula.recalculated`, audit detail `{ typeId, fieldIds, count }`, no value): the rows of those
+ * fields are read `for update`; up to `limit` live records after the smallest `cursor` are read in
+ * `id` order `for update`, so a save waits for the slice or the slice reads the saved row; each
+ * field is computed, in `order`, for the records above its own cursor, with the evaluation of
+ * `computeStored` (`currency_mix` gives no value); the values that changed are written by
+ * `writeComputed`; each field's `cursor` and `done` advance and `total` is set when it has none.
+ * A field with no live record left after its cursor becomes `ready` with `finished_at` in the
+ * same change. Events: `formula.values.changed { typeId, ids }` when a value changed,
+ * `formula.recalculated { typeId, fieldIds }` when fields became ready, otherwise
+ * `formula.recalc.progress { typeId, fieldIds, count }`. A type that is not in the schema, or has
+ * no such field, writes nothing. `more` is true while a field is still `filling`.
+ */
+export async function recalcComputed(
+  ctx: SystemWriteContext,
+  input: RecalcInput,
+): Promise<RecalcResult> {
+  const { typeId, limit } = input ?? ({} as RecalcInput);
+  if (!Number.isInteger(limit) || limit < 1 || limit > RECALC_PAGE_MAX) {
+    throw new RangeError(`recalcComputed: limit is a whole number, 1 to ${RECALC_PAGE_MAX}`);
+  }
+  const nothing: RecalcResult = { more: false };
+  if (typeof typeId !== 'string' || !UUID.test(typeId)) return nothing;
+  const type = ctx.schema.types.find((t) => t.id === typeId);
+  const plans = typePlans(ctx.schema, typeId);
+  if (type === undefined || plans === undefined) return nothing;
+  const hashes = saveHashes(ctx.schema, typeId);
+  if (hashes.size === 0) return nothing;
+  const pending = await ctx.db.read((tx) => fillingRows(tx, typeId, hashes, false));
+  if (pending.length === 0) return nothing;
+
+  const now = ctx.now ?? (() => new Date());
+  const change: Change<Slice> = {
+    actor: systemActor(ctx, RECALC_REQUEST),
+    action: 'formula.recalculated',
+    object: { kind: 'type', id: typeId },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      const rows = await fillingRows(tx, typeId, hashes, true);
+      if (rows.length === 0) throw new NothingToDo();
+      // The table of a `json` type follows the tenant's storage state, read in the transaction.
+      const table = tableOf(type);
+      const cursors = new Map(rows.map((r) => [r.field_id, r.cursor]));
+      const start = rows.some((r) => r.cursor === null)
+        ? null
+        : (rows.map((r) => r.cursor as string).sort()[0] as string);
+      const records = await tx.query<StoredRow & Record<string, unknown>>(
+        `select ${rowColumns(type)} from ${table} r
+          where r.type_id = $1::uuid and r.deleted_at is null
+            and ($2::uuid is null or r.id > $2::uuid)
+          order by r.id
+          limit $3::int
+          for update of r`,
+        [typeId, start, limit],
+      );
+      // The filling fields in dependency order: a field after every `save` field it reads.
+      const order = plans.order.filter((id) => cursors.has(id));
+      const at = now();
+      const base: EvalBase = {
+        now: at,
+        today: at.toISOString().slice(0, 10),
+        timeZone: 'UTC',
+        userId: null,
+        currencyDigits,
+      };
+      const changes: ComputedChange[] = [];
+      for (const raw of records) {
+        const fields = order.filter((id) => {
+          const cursor = cursors.get(id);
+          return cursor === null || cursor === undefined || raw.id > cursor;
+        });
+        if (fields.length === 0) continue;
+        const row = toRow(type, raw, { values: (v) => v });
+        changes.push({ id: raw.id, values: evaluateSave(type, row, plans, fields, base, true) });
+      }
+      const changed = await writeComputed(tx, type, changes);
+      const last = records.at(-1)?.id ?? start;
+      // Asked even after a short page: a row deleted while the slice waited for its lock leaves
+      // the page short without being the end.
+      const [left] = await tx.query<{ more: boolean }>(
+        `select exists (
+           select 1 from ${table} r
+            where r.type_id = $1::uuid and r.deleted_at is null
+              and ($2::uuid is null or r.id > $2::uuid)) as more`,
+        [typeId, last],
+      );
+      const atEnd = left?.more !== true;
+      let total: string | null = null;
+      if (rows.some((r) => r.total === null)) {
+        const [counted] = await tx.query<{ n: string }>(
+          `select count(*)::text as n from ${table} r
+            where r.type_id = $1::uuid and r.deleted_at is null`,
+          [typeId],
+        );
+        total = counted?.n ?? '0';
+      }
+      const ready: string[] = [];
+      for (const r of rows) {
+        const done = records.filter((x) => r.cursor === null || x.id > r.cursor).length;
+        const lastId = records.at(-1)?.id;
+        const cursor =
+          lastId !== undefined && (r.cursor === null || lastId > r.cursor) ? lastId : r.cursor;
+        await tx.query(
+          `update tenant.computed_fields
+              set cursor = $3::uuid, done = done + $4::bigint,
+                  total = coalesce(total, $5::bigint),
+                  state = case when $6::boolean then 'ready' else state end,
+                  finished_at = case when $6::boolean then now() else finished_at end
+            where tenant_id = $1::uuid and field_id = $2::uuid`,
+          [tx.tenantId, r.field_id, cursor, done, total, atEnd],
+        );
+        if (atEnd) ready.push(r.field_id);
+      }
+      return {
+        fieldIds: rows.map((r) => r.field_id),
+        count: records.length,
+        changed,
+        ready,
+        more: !atEnd,
+      };
+    },
+    audit: (s) => ({ typeId, fieldIds: s.fieldIds, count: s.count }),
+    events: (s) => {
+      const events: OutboxEvent[] = [];
+      if (s.changed.length > 0) {
+        events.push({ topic: FORMULA_VALUES_CHANGED, payload: { typeId, ids: s.changed } });
+      }
+      if (s.ready.length > 0) {
+        events.push({ topic: FORMULA_RECALCULATED, payload: { typeId, fieldIds: s.ready } });
+      }
+      if (events.length === 0) {
+        events.push({
+          topic: FORMULA_RECALC_PROGRESS,
+          payload: { typeId, fieldIds: s.fieldIds, count: s.count },
+        });
+      }
+      return events;
+    },
+  };
+  try {
+    const slice = await commitOf(ctx)(change);
+    return { more: slice.more };
+  } catch (error) {
+    if (error instanceof NothingToDo) return nothing;
+    throw error;
+  }
+}
+
+/** What `reconcileComputed` changed: the fields set `filling` and the rows removed. */
+export interface FormulaReconcilePlan {
+  filling: { fieldId: string; typeId: string }[];
+  removed: string[];
+}
+
+interface StateRow {
+  field_id: string;
+  type_id: string;
+  formula_hash: string;
+}
+
+/** The `save` fields of `schema` with type and hash, and the `job` fields (left alone here). */
+function storedFormulas(schema: SchemaView): {
+  save: Map<string, { typeId: string; hash: string }>;
+  job: Set<string>;
+} {
+  const plans = plansOf(schema);
+  const save = new Map<string, { typeId: string; hash: string }>();
+  const job = new Set<string>();
+  for (const [typeId, tp] of plans.types) {
+    for (const [fieldId, p] of tp.computed) {
+      if (p.mode === 'job') job.add(fieldId);
+      if (p.mode !== 'save') continue;
+      const hash = formulaHash(plans, fieldId);
+      if (hash !== undefined) save.set(fieldId, { typeId, hash });
+    }
+  }
+  return { save, job };
+}
+
+function reconcileDiff(
+  wanted: ReturnType<typeof storedFormulas>,
+  rows: readonly StateRow[],
+): FormulaReconcilePlan {
+  const byField = new Map(rows.map((r) => [r.field_id, r]));
+  const filling: FormulaReconcilePlan['filling'] = [];
+  for (const [fieldId, w] of wanted.save) {
+    const row = byField.get(fieldId);
+    if (row === undefined || row.formula_hash !== w.hash || row.type_id !== w.typeId) {
+      filling.push({ fieldId, typeId: w.typeId });
+    }
+  }
+  const removed = rows
+    .filter((r) => !wanted.save.has(r.field_id) && !wanted.job.has(r.field_id))
+    .map((r) => r.field_id);
+  return { filling, removed };
+}
+
+const STATE_ROWS = `select c.field_id::text as field_id, c.type_id::text as type_id, c.formula_hash
+  from tenant.computed_fields c where c.tenant_id = $1::uuid order by c.field_id`;
+
+/**
+ * Brings the rows of `computed_fields` in line with the stored formulas of `ctx.schema` (design
+ * 2.22, 4.7 `formula.reconcile`), a system write without a policy. A `save` field without a row,
+ * or whose row has another hash, gets the row `filling` with `cursor` null, `done` 0, no `total`,
+ * no `error`, `started_at` now; a row whose field is gone, has no formula or is computed on read
+ * is deleted (the stored values stay). `job` fields are left alone. When nothing differs nothing
+ * is written; otherwise one change (action `formula.reconcile`, event `formula.reconciled`).
+ * Resolves to what changed; the caller queues `formula.recalc` for each type with a field
+ * `filling`, through the events of the same change (`ctx.commit`).
+ */
+export async function reconcileComputed(ctx: SystemWriteContext): Promise<FormulaReconcilePlan> {
+  const wanted = storedFormulas(ctx.schema);
+  const empty: FormulaReconcilePlan = { filling: [], removed: [] };
+  const seen = await ctx.db.read((tx) =>
+    tx.query<StateRow & Record<string, unknown>>(STATE_ROWS, [tx.tenantId]),
+  );
+  const first = reconcileDiff(wanted, seen);
+  if (first.filling.length === 0 && first.removed.length === 0) return empty;
+  const change: Change<FormulaReconcilePlan> = {
+    actor: systemActor(ctx, RECONCILE_REQUEST),
+    action: 'formula.reconcile',
+    object: { kind: 'config', id: ctx.db.tenantId },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      const rows = await tx.query<StateRow & Record<string, unknown>>(`${STATE_ROWS} for update`, [
+        tx.tenantId,
+      ]);
+      const plan = reconcileDiff(wanted, rows);
+      if (plan.filling.length === 0 && plan.removed.length === 0) throw new NothingToDo();
+      for (const { fieldId, typeId } of plan.filling) {
+        await tx.query(
+          `insert into tenant.computed_fields
+             (tenant_id, field_id, type_id, formula_hash, state, cursor, done, total, error,
+              started_at, finished_at)
+           values ($1::uuid, $2::uuid, $3::uuid, $4, 'filling', null, 0, null, null, now(), null)
+           on conflict (tenant_id, field_id) do update
+             set type_id = excluded.type_id, formula_hash = excluded.formula_hash,
+                 state = 'filling', cursor = null, done = 0, total = null, error = null,
+                 started_at = now(), finished_at = null`,
+          [tx.tenantId, fieldId, typeId, wanted.save.get(fieldId)?.hash],
+        );
+      }
+      if (plan.removed.length > 0) {
+        await tx.query(
+          `delete from tenant.computed_fields
+            where tenant_id = $1::uuid and field_id = any($2::uuid[])`,
+          [tx.tenantId, plan.removed],
+        );
+      }
+      return plan;
+    },
+    audit: (plan) => ({
+      filling: plan.filling.map((f) => f.fieldId),
+      removed: plan.removed,
+    }),
+    events: (plan) => [
+      {
+        topic: 'formula.reconciled',
+        payload: { filling: plan.filling.map((f) => f.fieldId), removed: plan.removed },
+      },
+    ],
+  };
+  try {
+    return await commitOf(ctx)(change);
+  } catch (error) {
+    if (error instanceof NothingToDo) return empty;
+    throw error;
+  }
+}
+
+/**
+ * Ends the recalculation of type `typeId` that failed for good (design 4.7: after five failed
+ * runs): every row of the type in state `filling` becomes `failed` with `error` = `code` (a short
+ * code; anything else is kept as `recalc_failed`, so no text that could hold a value is stored)
+ * and `finished_at` now, in one change (action `formula.failed`, event `formula.failed
+ * { typeId, fieldIds, error }`). A type without such a row writes nothing. Resolves to the field
+ * ids it set `failed`.
+ */
+export async function failComputed(
+  ctx: SystemWriteContext,
+  input: { typeId: string; code: string },
+): Promise<string[]> {
+  const { typeId } = input ?? ({} as { typeId: string });
+  if (typeof typeId !== 'string' || !UUID.test(typeId)) return [];
+  const error =
+    typeof input.code === 'string' && ERROR_CODE.test(input.code)
+      ? input.code
+      : RECALC_ERROR_DEFAULT;
+  const change: Change<string[]> = {
+    actor: systemActor(ctx, RECALC_REQUEST),
+    action: 'formula.failed',
+    object: { kind: 'type', id: typeId },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      const rows = await tx.query<{ field_id: string }>(
+        `update tenant.computed_fields
+            set state = 'failed', error = $3, finished_at = now()
+          where tenant_id = $1::uuid and type_id = $2::uuid and state = 'filling'
+          returning field_id::text as field_id`,
+        [tx.tenantId, typeId, error],
+      );
+      if (rows.length === 0) throw new NothingToDo();
+      return rows.map((r) => r.field_id).sort();
+    },
+    audit: (fieldIds) => ({ typeId, fieldIds, error }),
+    events: (fieldIds) => [{ topic: 'formula.failed', payload: { typeId, fieldIds, error } }],
+  };
+  try {
+    return await commitOf(ctx)(change);
+  } catch (e) {
+    if (e instanceof NothingToDo) return [];
+    throw e;
+  }
 }
 
 // ---------- Rules (design 2.24, 4.7; records.md §6.8, §6.9) ----------

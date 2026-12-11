@@ -1,0 +1,73 @@
+// The job `formula.reconcile` (docs/design/part-07.md 2.22, 4.7 "Jobs"; step T07DS08), started by
+// every `config.published` (publish, rollback, upgrade): it compares every stored formula of the
+// published schema (`save` fields; `job` fields join in T07DS10b) by `formulaHash` with the rows
+// of `tenant.computed_fields`. A new or changed hash sets the field's row `filling` from the start
+// and queues `formula.recalc { typeId }` in the same change; a field that lost its formula (or
+// the field itself) loses its row, and its stored values stay. A second publish during a run sets
+// the field `filling` again from the start, so the run restarts with the newer formula.
+import type { Change } from '@erp/db';
+import { defineJob, type JobContext, type JobDef, jobByName, jobEvent, onEvent } from '@erp/jobs';
+import { type FormulaReconcilePlan, reconcileComputed, type SchemaView } from '@erp/records';
+import { defaultSchemaOf } from '../usage-sweep.ts';
+import { FORMULA_RECALC_JOB } from './formula-recalc.ts';
+
+export const FORMULA_RECONCILE_JOB = 'formula.reconcile';
+
+export interface FormulaReconcileOptions {
+  /** The published schema of a tenant; default `defaultSchemaOf`. */
+  schemaOf?: (tenantId: string) => Promise<SchemaView>;
+}
+
+/** The record types a reconcile plan set fields `filling` in, each once, in plan order. */
+function typesOf(plan: unknown): string[] {
+  const filling = (plan as Partial<FormulaReconcilePlan> | null)?.filling;
+  if (!Array.isArray(filling)) return [];
+  const out: string[] = [];
+  for (const f of filling) {
+    const typeId = (f as { typeId?: unknown } | null)?.typeId;
+    if (typeof typeId === 'string' && !out.includes(typeId)) out.push(typeId);
+  }
+  return out;
+}
+
+/**
+ * The handler of `formula.reconcile`: loads the published schema of the tenant the run is for and
+ * calls `reconcileComputed`; each record type with a field set `filling` gets a
+ * `formula.recalc { typeId }` job in the events of the same change, so the state rows and the
+ * queued recalculation are one commit, which also records this event done (`ctx.commit`). The
+ * event's payload is not read: the published schema of the moment is what counts. A run that
+ * finds nothing that differs writes and queues nothing.
+ */
+export async function reconcileFormulas(
+  ctx: JobContext,
+  options: FormulaReconcileOptions = {},
+): Promise<void> {
+  const schema = await (options.schemaOf ?? defaultSchemaOf)(ctx.tenantId);
+  await reconcileComputed({
+    db: ctx.db,
+    schema,
+    requestId: ctx.idempotencyKey,
+    commit: <T>(change: Change<T>): Promise<T> =>
+      ctx.commit({
+        ...change,
+        events: (plan: T) => [
+          ...change.events(plan),
+          ...typesOf(plan).map((typeId) => jobEvent(FORMULA_RECALC_JOB, { typeId })),
+        ],
+      }),
+  });
+}
+
+/** Defines `formula.reconcile` on `config.published`, unless this process knows it already. */
+export function registerFormulaReconcileJob(options: FormulaReconcileOptions = {}): JobDef {
+  const known = jobByName(FORMULA_RECONCILE_JOB);
+  if (known) return known;
+  const job = defineJob({
+    name: FORMULA_RECONCILE_JOB,
+    queue: 'automation',
+    feature: 'core',
+    handler: (ctx) => reconcileFormulas(ctx, options),
+  });
+  onEvent('config.published', job);
+  return job;
+}

@@ -7,6 +7,8 @@ import { outboxHandlers } from '../cron.ts';
 import { reportError } from '../middleware/report.ts';
 import { registerCommentsNotifyJob } from './comments-notify.ts';
 import { registerFileJobs } from './file-jobs.ts';
+import { registerFormulaRecalcJob } from './formula-recalc.ts';
+import { registerFormulaReconcileJob } from './formula-reconcile.ts';
 import { registerInvitationEmailJob } from './invitation-email.ts';
 import { registerNotificationsCleanupJob } from './notifications-cleanup.ts';
 import { registerNotificationsDeliverJob } from './notifications-deliver.ts';
@@ -46,5 +48,7 @@ export function registerServerJobs(): void {
   registerNotificationsDigestJob();
   registerNotificationsCleanupJob();
   registerCommentsNotifyJob();
+  registerFormulaReconcileJob();
+  registerFormulaRecalcJob();
   registerOutboxHandlers(outboxHandlers);
 }

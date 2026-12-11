@@ -23,13 +23,26 @@ export {
   type HeldFile,
 } from './store/attachments.ts';
 export {
+  type ComputedChange,
   FieldNotReadyError,
+  FORMULA_RECALC_PROGRESS,
+  FORMULA_RECALCULATED,
+  FORMULA_VALUES_CHANGED,
+  type FormulaReconcilePlan,
+  failComputed,
   fieldReady,
   type NotReadyPath,
   overlayFilling,
+  RECALC_ERROR_DEFAULT,
+  RECALC_PAGE_MAX,
   type Readiness,
+  type RecalcInput,
+  type RecalcResult,
   readinessOf,
+  recalcComputed,
+  reconcileComputed,
   withReadiness,
+  writeComputed,
 } from './store/computed.ts';
 export { countLiveByType, type LiveCount } from './store/counts.ts';
 export {
