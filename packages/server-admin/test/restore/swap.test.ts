@@ -25,6 +25,7 @@ import {
   commitChange,
   getTenantDb,
   type JsonObject,
+  restoreStagePut,
   TENANT_TABLES,
   type TenantTableInfo,
 } from '@erp/db';
@@ -593,8 +594,11 @@ describe('A real run of A', () => {
 });
 
 describe('A swap over the transaction limit', () => {
+  let cancelledId = '';
+
   it('a cancel during staging leaves no stage', async () => {
     const runId = await realRun(t);
+    cancelledId = runId;
     await stepUntil(runId, (x) => x.state === 'staging' && typeof x.phaseCursor.table === 'string');
     expect(await stagePages(t.tenantId, runId)).toBeGreaterThan(0);
     expect(await cancelRun(runId, staff.actor(), { source: kit.source })).toEqual({
@@ -605,7 +609,11 @@ describe('A swap over the transaction limit', () => {
 
   it('ends in needs_command with nothing live changed; a resume without a limit finishes it', async () => {
     const runId = await realRun(t);
+    // A stage left behind by the earlier, cancelled run is cleared when staging begins.
+    await restoreStagePut(t.tenantId, cancelledId, 'records', 0, ['tenant_id'], '[]');
+    expect(await stagePages(t.tenantId, cancelledId)).toBe(1);
     await stepUntil(runId, (x) => x.state === 'swapping');
+    expect(await stagePages(t.tenantId, cancelledId)).toBe(0);
     const before = await tenantState(t.tenantId);
     let slow = true;
     const off = registerRestoreReplay({
