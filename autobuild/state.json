@@ -4,7 +4,16 @@
   "started_at": "2026-12-10T07:06:12Z",
   "runner": "016VpDmomoKuZHwFVwQQBn6P",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T08ES14",
+    "phase": "review",
+    "attempt": 2,
+    "base": "141145e9a2dd49d0ab2d2a3d9dafa9d94352616b",
+    "issued": false,
+    "issued_at": "2026-12-11T04:50:09Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T08ES01": {
       "status": "done",
@@ -150,7 +159,7 @@
     },
     "T08ES14": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "T08ES15": {
       "status": "todo",
@@ -194,5 +203,13 @@
     "T08ES17"
   ],
   "watchdog": "trig_01J2XcHUTVMPPZVNqtXZo9wf",
-  "runner_started_at": "2026-12-10T07:06:22Z"
+  "runner_started_at": "2026-12-10T07:06:22Z",
+  "last_failure": {
+    "id": "T08ES14",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"grep -Eq '^suite seconds workflow-engine: [0-9]' autobuild/reports/T08ES14.md && grep -Eq '^suite seconds workflow-permissions: [0-9]' autobuild/reports/T08ES14.md\" exited with code 1 (twice in a row). Last output:\n",
+    "log": "autobuild/logs/T08ES14.build.1.log",
+    "at": "2026-12-11T04:50:09Z"
+  }
 }
