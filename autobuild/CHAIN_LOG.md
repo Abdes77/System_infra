@@ -173,3 +173,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-11T16:53Z T08E paused at T08ES16b review, 20/24, head d7f4b4c4
 - 2026-12-11T17:20Z T07D paused after T07DS12a, 14/20, head e7b86d0a; all four paused
 - 2026-12-11T19:18Z owner: finish the workflow too: T08E resumed
+- 2026-12-11T19:47Z TINB merged 9a88351 (PR 44); rule: no inbox.* key on before TINB2

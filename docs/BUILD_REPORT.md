@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 18 findings, 15 closed by a test, 2 accepted, 1 open (F-18).
+- Security: 20 findings, 17 closed by a test, 2 accepted, 1 open (F-18).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -324,6 +324,8 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-16 | low | The url field's refusal of `javascript:` links is untested | closed by S090 (`packages/blocks/test/security/F-16-url-field.test.tsx`) |
 | F-17 | high | A caller's temporary type ran inside SECURITY DEFINER functions as the owner | closed by TSEC1S04 (`packages/server/test/isolation/definer-temp-types.test.ts`) |
 | F-18 | low | PUBLIC keeps TEMP on a database the migrator does not own, and gets it back after a restore | open: second lock only: definer functions no longer run a caller's temporary type (F-17); the owner revokes it by hand (docs/HUMAN_TODO.md item 3.1) |
+| F-19 | medium | An unreadOnly page of inbox.leads.list named a lead the caller may not read in its cursor | closed by TINBS14 (`packages/server/test/isolation/inbox.test.ts`) |
+| F-20 | low | K1 attack case 11 passed with a timeline that took the lead's conversations from the operational rows | closed by TINBS14 (`packages/server/test/isolation/inbox.test.ts`) |
 
 ## Skipped live checks
 
@@ -2458,3 +2460,28 @@ Independent review (TDEPS04): Findings: 1. `APP_ENV` disguised production switch
 Not verified: a real Vercel deployment of the committed repository (the build runs no deploy; see `docs/HUMAN_TODO.md` items 6.TDEP-1, 6.TDEP-2 and 11.TDEP-1), and GitHub's checks of the pull request (GitHub runs them on the pull request only).
 
 Left to the chain session: the Fable-owed rows TDEPS05 added to `autobuild/FABLE_OWED.md` (TDEPS03 review, TDEPS04, TDEPS04 review, the plan's completeness critic). Tracks adding a hosted app (T20A/T20B, `apps/portal`) must use `server/hosted.ts` and the function build. From the reports and reviews of TDEPS01 to TDEPS05: the reports have no "For the chain session" list, so the open items are these. The Stripe webhook guard in `billing/hooks.ts` (finding 2 of TDEPS04). A later step that builds links from the request origin (Stripe return URLs, emailed links) should map `x-forwarded-proto` in `server/hosted.ts` first, because the request URL scheme is `http` under the function launcher (TDEPS01 review). The `/signup` page on the shared address should say that self-signup is off in test hosting (a line for `autobuild/UI_DEFERRED.md`, TDEPS03 review; it calls `signup.start` and `signup.status`). The deploy-build check is slow when `erp_test` holds many tenants; recreate the local test database before a long run.
+## Final build, track TINB
+
+Track TINB builds the unified inbox, centred on the lead: the record types `lead`, `inbox_conversation` and `inbox_message` of the CRM template and their binding; eight tenant tables (migrations 3600 to 3606) and one platform table (`platform.inbox_routes`, 3600); the channel contract and registry; the email channel (IMAP poll over the mail socket of `@erp/egress`, SMTP send, threading, reply cleaning) and a signed test channel with its webhook `POST /api/inbox/hooks/test`; staging, the ingest and lead resolution by proven keys; the send job (parts sent once each); the sweeper and the daily route reconcile; notifications to the assignee; and eighteen `inbox.*` procedures. All keys (`inbox.core`, `inbox.email`, `inbox.test`) are off for every tenant, and no screen was built (rows in `autobuild/UI_DEFERRED.md`). Design: `docs/ARCHITECTURE.md`, "Unified inbox (track TINB)"; adding a channel: `docs/HOWTO.md`; operations: `docs/RUNBOOK.md`.
+
+Readings of TINBS15 (`autobuild/reports/TINBS15.md`, all in `docs/KPI_LOG.md`):
+
+| Measure | Reading | Target | Verdict |
+| --- | --- | --- | --- |
+| verify | pass, 825.6 s | exit 0 | pass |
+| test:e2e | 184 passed, 0 failed, 0 flaky, 2009.8 s; `git diff --stat origin/main -- e2e` empty | no new test, 2,100 s cap | pass |
+| K1 | 0 leaks, 1246 cases; tenant tables 47 of 47, procedures 106 of 106, jobs 20 of 20 | 0 leaks | pass |
+| K2 | 100 % (8344 of 8344) | 100 % | pass |
+| K3 | list p95 38.6 ms, grouped total 1174.5 ms; against the base `42506fca`: ratio 0.992 | not worse than the base | pass on "not worse"; the absolute 1,000 ms is missed on the base too (this machine) |
+| K4 | 0 failed of 5110; 1534 job events, 0 lost, 0 twice | 0 failed of at least 5000 | pass |
+| K5 | signup 5.4 s, provisioning 1.07 s | signup 60 s, provisioning 5 s | pass |
+| K6 | navigation p95 50.6 ms, shell 294.93 kB gzip | not worse than main | pass |
+| K7 | 68 of 68 | 100 % | pass |
+| KINB1 ingest | 600 messages: lost 0, duplicates 0, wrong tenant 0; webhook answer p95 16.5 ms; to stored record p95 2305 ms | 0; 150 ms; 5 s | pass |
+| KINB2 email | 200 messages with a restart and a UIDVALIDITY change: 0 lost, 0 duplicates, 30 automatic skipped | same | pass |
+| KINB3 send | 100 replies, 300 parts: sent twice 0, lost 0 | 0 | pass |
+| KINB12 leads | one lead per person; list p95 44.7 ms over 10,100 leads; timeline p95 51.1 ms over 2,002 messages | 300 ms | pass |
+
+Not verified: the live mailbox. No IMAP and SMTP test mailbox exists, so `pnpm test:live inbox-email` was never run (`docs/HUMAN_TODO.md`, 9.TINB-1); the email channel is proven against a fake IMAP and SMTP server only. No webhook of a real provider was tried (only the test channel exists).
+
+Reviews: every security-relevant step was reviewed by an agent that did not see the work, on Opus at `high` (TINBS01, 02, 04, 07, 09, 10, 11, 12, 14, 17, 18; `autobuild/reports/TINBS*.review.md`). Fable second looks are owed for all eleven (`autobuild/FABLE_OWED.md`). The whole-track isolation review (TINBS14) found F-19 (medium) and F-20 (low), both closed by that step.

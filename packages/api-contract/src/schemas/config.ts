@@ -309,6 +309,8 @@ export const resolvedFieldSchema = fieldBodySchema.extend({
   id: z.string(),
   key: z.string(),
   readonly: z.boolean(),
+  /** `reference` and `multiReference`: what a delete of the target does (records.md §6.10). */
+  onDelete: z.enum(['clear', 'block', 'cascade']).optional(),
 });
 export const resolvedRecordTypeSchema = recordTypeBodySchema.extend({
   id: z.string(),

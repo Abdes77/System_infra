@@ -651,4 +651,38 @@ describe('tenant export and deletion', () => {
     }
     expect(await platformCount('platform.tenants where id = $1::uuid', b.tenantId)).toBe(1);
   });
+
+  it('deletes the inbox routes of the tenant (TINBS01) and keeps those of B', async () => {
+    const subdomain = unique('xr');
+    const { tenantId } = await seedTenant({
+      subdomain,
+      plan: 'standard',
+      users: [`${unique('r')}@example.test`],
+    });
+    const route = (owner: string, account: string) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.inbox_routes (kind, external_id, tenant_id, channel_id)
+           values ('test', $1, $2::uuid, $3::uuid)`,
+          [account, owner, newId()],
+        ),
+      );
+    await route(tenantId, `route-${tenantId}-1`);
+    await route(tenantId, `route-${tenantId}-2`);
+    await route(b.tenantId, `route-${b.tenantId}`);
+    const routesOfB = () =>
+      withConn('migrator', 'platform', (c) =>
+        c.query('select x::text as r from platform.inbox_routes x where x.tenant_id = $1::uuid', [
+          b.tenantId,
+        ]),
+      );
+    const before = await routesOfB();
+    expect(before).toHaveLength(1);
+    await deleteTenant(tenantId);
+    expect(await platformCount('platform.inbox_routes where tenant_id = $1::uuid', tenantId)).toBe(
+      0,
+    );
+    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+    expect(await routesOfB()).toEqual(before);
+  });
 });

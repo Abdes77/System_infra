@@ -612,6 +612,13 @@ Each needs an account from item 2. The commands run from a computer with the rep
    `application/octet-stream`, which keeps a browser from showing it as a page. Nothing to do now;
    add the header at the CDN when it is put in front.
    - Confirm: an `.html` file attached to a record downloads and is not shown in the browser.
+9.TINB-1 (from TINBS08, track TINB) **Live inbox mailbox check.** Needs an IMAP and SMTP test mailbox (any
+   provider with IMAP on port 993 and SMTP on port 587, for example a spare mailbox of your domain's mail
+   host, with an app password if it asks for one). Set `INBOX_LIVE_IMAP_HOST`, `INBOX_LIVE_SMTP_HOST`,
+   `INBOX_LIVE_USER` (the mailbox address) and `INBOX_LIVE_PASSWORD`, then run `pnpm test:live inbox-email`:
+   it logs in over both, sends the mailbox one message and reads it with the email poll. Skipped in the
+   build because no mailbox exists.
+   - Confirm: the command passes.
 
 9.23 (from T10AS15) **Look at the template samples.** Run `pnpm print:samples` and open
    `.tmp/print-samples/template-*.pdf` (English and Arabic): the invoice-like and the other template
