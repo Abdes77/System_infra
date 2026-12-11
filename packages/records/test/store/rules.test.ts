@@ -48,7 +48,7 @@ interface World {
   type: RecordTypeDef;
   /** `rule_customer`: a `country` text; `customer` of `type` points at it. */
   customer: RecordTypeDef;
-  /** `rule_line`: an `amount` number and `parent`, a reference to `type`. */
+  /** `rule_line`: an `amount` number, a `price` money and `parent`, a reference to `type`. */
   line: RecordTypeDef;
   /** The rule ids, in the order of the specs. */
   ruleIds: string[];
@@ -80,6 +80,7 @@ function schemaWith(storage: Storage, rules: RuleSpec[]) {
     labelFieldId: amount,
     fields: [
       { id: amount, key: 'amount', type: 'number' },
+      { id: newId(), key: 'price', type: 'money' },
       { id: newId(), key: 'parent', type: 'reference', targetTypeId: mainId },
     ],
   };
@@ -498,4 +499,46 @@ describe('systemReader: the reads of a rule, inside the write', () => {
     expect(seen.refused).toBeInstanceOf(ValidationError);
     expect(seen.sortAfter).toBe(seen.sortBefore);
   });
+});
+
+describe('a rule whose input cannot be read in full', () => {
+  const tenants: TestTenant[] = [];
+  afterEach(async () => {
+    for (const t of tenants.splice(0)) await purgeTenant(t.tenantId);
+  });
+
+  // Review of T07DS07: a money `MAX` rollup reads at most 2,000 records; past them the loader
+  // gives an empty, `partial` value. A rule must not pass on that empty value.
+  it('refuses with rule_error, never passes on an empty partial rollup', async () => {
+    const tenant = await createTestTenant();
+    tenants.push(tenant);
+    const db = getTenantDb(tenant.tenantId);
+    const { schema, type, line, ruleIds } = schemaWith('json', [
+      { check: 'ISBLANK(MAX(rule_line.price))', at: 'qty' },
+    ]);
+    const store = storeOf(db, schema);
+    const parent = await store.create(type.id, { values: byKey(type, { qty: 1 }) });
+    // 2,001 lines with a price, written in one statement (the store would take minutes).
+    const ids = Array.from({ length: 2001 }, () => newId());
+    const data = JSON.stringify({
+      [fieldOf(line, 'price')]: { amount: 500, currency: 'EUR' },
+      [fieldOf(line, 'parent')]: parent.id,
+    });
+    const { records } = await recordTablesOf(db);
+    await asOwner(
+      tenant,
+      `insert into ${records} (tenant_id, id, type_id, owner_id, created_at, created_by,
+         updated_at, updated_by, version, data)
+       select $1::uuid, i, $2::uuid, null, now(), null, now(), null, 1, $3::jsonb
+         from unnest($4::uuid[]) as i`,
+      [tenant.tenantId, line.id, data, ids],
+    );
+    const e = await errorOf(
+      store.update(type.id, parent.id, { expectedVersion: 1, values: byKey(type, { qty: 2 }) }),
+    );
+    expect(issuesOf(e)).toEqual([
+      { path: fieldOf(type, 'qty'), code: 'rule_error', ruleId: ruleIds[0] },
+    ]);
+    expect((await store.get(type.id, parent.id))?.version).toBe(1);
+  }, 120_000);
 });

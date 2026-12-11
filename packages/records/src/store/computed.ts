@@ -602,8 +602,9 @@ const isLoadRefusal = (e: unknown): boolean =>
  * stored value (hidden ones included) after `computeStored`, on `update` the merged row. What a
  * rule reads of other records (`via`, rollups) is loaded through `systemReader` on `tx`, so its
  * inputs are read without the saver's field rules (design 2.24). A result other than `true` gives
- * the issue `{ path: rule.fieldId ?? '', code: 'rule_failed', ruleId }`; an evaluation error, or
- * a refusal of the store while its inputs load, `code: 'rule_error'`: a rule never passes by
+ * the issue `{ path: rule.fieldId ?? '', code: 'rule_failed', ruleId }`; an evaluation error, an
+ * input that could not be read in full (`partial`), or a refusal of the store while its inputs
+ * load, `code: 'rule_error'`: a rule never passes by
  * failing. All failed rules are thrown together as one `ValidationError`, whose issues carry no
  * value and no message (the client shows the configuration's message by `ruleId`).
  */
@@ -634,7 +635,10 @@ export async function checkRules(
         schema: ctx.schema,
         policy: systemPolicy(),
       });
-      if (result === undefined || result.error !== undefined) code = 'rule_error';
+      // Under `systemPolicy()` nothing is hidden, so `partial` means an input could not be read
+      // in full (a `MIN` or `MAX` rollup still open after its page limit): the rule was not
+      // really evaluated, and an empty rollup must not let it pass.
+      if (result === undefined || result.error !== undefined || result.partial) code = 'rule_error';
       else if (result.value !== true) code = 'rule_failed';
     } catch (e) {
       if (!isLoadRefusal(e)) throw e;
