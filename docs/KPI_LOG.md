@@ -682,3 +682,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-11 | manual | KS2 | split of 2000000 records in 3.3 min; longest lock 4 ms | target met; 1001 tenants moved |
 | 2026-12-11 | manual | K3 | list p95 33 ms; total 447.3 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-11 | S066 | K5 | signup 3.52 s; provisioning 0.65 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-11 | TNAV-merge | K6 | navigation p95 43.7 ms; shell 297.68 kB gzip | target met; visited p95 43.7 ms, hovered p95 40.8 ms; browser test e2e/perf/navigation.spec.ts |
