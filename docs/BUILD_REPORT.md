@@ -52,7 +52,7 @@ Verdicts are exactly those of `autobuild/kpi.json`. Rerun all seven measured KPI
 | --- | --- | --- | --- | --- | --- |
 | K1 | Tenant isolation leaks | 0 leaks over >= 40 cases | 0 leaks: 343 cases, 0 failed; tenant tables covered 9 of 9; tenant procedures covered 35 of 35 (the extras added a table and procedures) | pass | `pnpm kpi:k1` (and `pnpm kpi:k1:selftest` to see it go red on three planted leaks) |
 | K2 | Permission correctness | 100% of >= 500 cases | 100%: 737 of 737 matrix cases pass, 0 fail | pass | `pnpm kpi:k2` |
-| K3 | Speed at volume | list p95 <= 300 ms, grouped total <= 1000 ms | TK3 closing, merged main (a10c716, T02B split layout): list p95 39.3 ms (met); grouped total 596.9 ms (met); 5 official runs in a row on a ready index (3003 of 3003 fields), totals 596.9, 593.1, 590.4, 594.7, 591.7 ms, median 593.1 ms; 2,000,000 records in the split layout, page 50, with the read condition; main without TK3's additions 668.3 to 698.8 ms (`autobuild/archive/TK3/reports/closing-k3.md`). Before the merge, TK3S03: 653.2, 641.5, 662.4, 681.7, 645.3 ms; repair TK3S02 (noise: the two scan-bound grouped statements sat at about 950 ms against the 1,000 ms target) | pass | `pnpm kpi:k3` (needs `pg_ctlcluster 16 main start`; seeds `erp_perf` once) |
+| K3 | Speed at volume | list p95 <= 300 ms, grouped total <= 1000 ms | TK3 closing, merged main (7159fa5e, with T02B split layout and T07C): list p95 39.7 ms (met); grouped total 612.8 ms (met); 5 official runs in a row on a ready index (3003 of 3003 fields), totals 612.8, 598.5, 600.2, 603.9, 599.5 ms, median 600.2 ms; on main a10c716 before T07C: 596.9, 593.1, 590.4, 594.7, 591.7 ms; 2,000,000 records in the split layout, page 50, with the read condition; main without TK3's additions 668.3 to 698.8 ms (`autobuild/archive/TK3/reports/closing-k3.md`). Before the merge, TK3S03: 653.2, 641.5, 662.4, 681.7, 645.3 ms; repair TK3S02 (noise: the two scan-bound grouped statements sat at about 950 ms against the 1,000 ms target) | pass | `pnpm kpi:k3` (needs `pg_ctlcluster 16 main start`; seeds `erp_perf` once) |
 | K4 | Failed requests during an upgrade | 0 failed of >= 5000 | 0 failed of 5104 requests (60/s over 85 s; build A 616, build B 4488; latency p50 44 ms, p95 1865 ms); the old browser session kept working after the switch; migration under load, A drained 128 open requests in 1453 ms; jobs: 1531 events counted, 0 lost, 0 run twice, queue empty after 2 s (the reading of step TK4S06 of track TK4) | pass | `pnpm kpi:k4` (runs `pnpm rehearse:upgrade`) |
 | K5 | Signup to usable workspace | signup <= 60 s, provisioning <= 5 s | signup 3.42 s end to end, provisioning 0.72 s (mock payment, `e2e/signup.spec.ts`); slower than at the core acceptance (2.99 s, 0.66 s), still within target | pass | `pnpm kpi:k5` |
 | K6 | Feel after first load | navigation p95 <= 150 ms, shell <= 350 kB gzip | navigation p95 95.3 ms (visited 35.9 ms over 60, hovered 95.3 ms over 20, 7 pages); shell 266.11 kB gzip (production build); the shell grew from 259.49 kB at the core acceptance (worse), still within target | pass | `pnpm kpi:k6` |
@@ -2212,6 +2212,18 @@ Verdict (`autobuild/archive/TK3/reports/closing-k3.md`):
 | `node tools/checks/frozen.mjs --reviewed` | exit 0, 52 frozen files |
 | `node tools/checks/e2e-gate.mjs --reviewed` | exit 0 |
 | `pnpm test:legacy` | exit 0, 3719 of 3719, after the stand-in fix of TK3's plan check (`docs/DECISIONS.md`) |
+
+**After merging main again (7159fa5e, T07C).** The shared documents keep both sides, and `autobuild/tracks.json` is main's. T07C changed no record-store code. It added migrations `0720_comments` and `0721_activity`, which are on the K3 path, so K3 was measured again with 5 official runs in a row (tag `TK3-merge2`, on a ready index):
+- grouped total 612.8, 598.5, 600.2, 603.9, 599.5 ms, median 600.2 ms, max 612.8 ms;
+- list p95 38.4 to 39.7 ms;
+- all five met the target.
+
+Commands after that merge:
+- `pnpm verify`: exit 0, 702 files passed, 14 skipped.
+- `pnpm test:e2e`: exit 0, 184 passed in 34.4 min.
+- `pnpm kpi:k1 --gate`: exit 0, 0 leaks over 1166 cases, 46 of 46 tables.
+- `pnpm kpi:k2 --gate`: exit 0, 8258 of 8258.
+- `frozen.mjs --reviewed`, `e2e-gate.mjs --reviewed` and `report.mjs`: exit 0.
 
 ## Final build, track T07C
 

@@ -385,5 +385,90 @@
    "cond": true,
    "met": true
   }
- ]
+ ],
+ "afterT07C": {
+  "what": "five runs in a row after merging main 7159fa5e (T07C) into the branch, merge commit 4a9a244e",
+  "runs": [
+   {
+    "variant": "merged2-series",
+    "tag": "TK3-merge2",
+    "started": "2026-12-10T23:49:16.424Z",
+    "secs": 26,
+    "loadavg": 2.1,
+    "before": true,
+    "after": true,
+    "exit": 0,
+    "listP95Ms": 39,
+    "totalMs": 612.8,
+    "status": 612.8,
+    "month": 469.5,
+    "cond": true,
+    "met": true
+   },
+   {
+    "variant": "merged2-series",
+    "tag": "TK3-merge2",
+    "started": "2026-12-10T23:49:42.465Z",
+    "secs": 26,
+    "loadavg": 2.09,
+    "before": true,
+    "after": true,
+    "exit": 0,
+    "listP95Ms": 38.4,
+    "totalMs": 598.5,
+    "status": 598.5,
+    "month": 463.8,
+    "cond": true,
+    "met": true
+   },
+   {
+    "variant": "merged2-series",
+    "tag": "TK3-merge2",
+    "started": "2026-12-10T23:50:08.386Z",
+    "secs": 25,
+    "loadavg": 1.96,
+    "before": true,
+    "after": true,
+    "exit": 0,
+    "listP95Ms": 39.7,
+    "totalMs": 600.2,
+    "status": 600.2,
+    "month": 456.9,
+    "cond": true,
+    "met": true
+   },
+   {
+    "variant": "merged2-series",
+    "tag": "TK3-merge2",
+    "started": "2026-12-10T23:50:33.981Z",
+    "secs": 25,
+    "loadavg": 1.99,
+    "before": true,
+    "after": true,
+    "exit": 0,
+    "listP95Ms": 38.7,
+    "totalMs": 603.9,
+    "status": 603.9,
+    "month": 463.1,
+    "cond": true,
+    "met": true
+   },
+   {
+    "variant": "merged2-series",
+    "tag": "TK3-merge2",
+    "started": "2026-12-10T23:50:59.372Z",
+    "secs": 25,
+    "loadavg": 1.89,
+    "before": true,
+    "after": true,
+    "exit": 0,
+    "listP95Ms": 38.9,
+    "totalMs": 599.5,
+    "status": 599.5,
+    "month": 461.6,
+    "cond": true,
+    "met": true
+   }
+  ]
+ }
 }

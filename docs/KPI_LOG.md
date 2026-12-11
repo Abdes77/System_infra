@@ -655,3 +655,8 @@ fails unless this table has a row for that KPI.
 | 2026-12-10 | S081 | K6 | navigation p95 52.2 ms; shell 296.14 kB gzip | target met; visited p95 52.2 ms, hovered p95 42.3 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-10 | S081 | K6 | navigation p95 58.1 ms; shell 296.14 kB gzip | target met; visited p95 58.1 ms, hovered p95 40 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-10 | T07Cmerge | KC1 | p95 37.0 ms over 5,000 comments | target met (at most 50 ms); T07C comments.list, after merging main (T02B, TFX2) |
+| 2026-12-10 | TK3-merge2 | K3 | list p95 39 ms; total 612.8 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TK3-merge2 | K3 | list p95 38.4 ms; total 598.5 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TK3-merge2 | K3 | list p95 39.7 ms; total 600.2 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TK3-merge2 | K3 | list p95 38.7 ms; total 603.9 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TK3-merge2 | K3 | list p95 38.9 ms; total 599.5 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |

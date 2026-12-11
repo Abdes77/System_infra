@@ -79,6 +79,24 @@ measured: at three workers the default tuple cost leaves the parallel plan only 
 the serial one, which ran about 2.4 s. It is not needed for speed. The verdict covers only this
 machine and this data set: one session, about 15 minutes, no other load.
 
+## After merging main again (7159fa5e, T07C)
+
+Merge commit `4a9a244e`. T07C changed no file of `packages/records`; it added two tenant
+migrations (`0720_comments`, `0721_activity`) and `packages/db/src/schema/tenant.ts`, which are on
+the K3 path, so the five-run series was taken again on the same `erp_perf` (the first run applied
+the two migrations), same driver, tag `TK3-merge2`, after `pnpm test:e2e`:
+
+| run | list p95 (ms) | grouped total (ms) | status statement (ms) | month statement (ms) | load average |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 39 | 612.8 | 612.8 | 469.5 | 2.1 |
+| 2 | 38.4 | 598.5 | 598.5 | 463.8 | 2.09 |
+| 3 | 39.7 | 600.2 | 600.2 | 456.9 | 1.96 |
+| 4 | 38.7 | 603.9 | 603.9 | 463.1 | 1.99 |
+| 5 | 38.9 | 599.5 | 599.5 | 461.6 | 1.89 |
+
+All five met the target: grouped total median 600.2 ms, max 612.8 ms (margin 387 ms); list p95
+38.4 to 39.7 ms. No change against the series before this merge (median 593.1 ms).
+
 ## index-plan-statements
 
 Measured at the chain session's request. T07C reported 4 failures of
