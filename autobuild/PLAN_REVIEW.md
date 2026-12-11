@@ -80,3 +80,39 @@ Planned on 11 December 2026 against `claude/final-build-t10b` at 3114635f (T10A 
 | T10BS10 | opus/high, no review (validate allows it: its checks are the acceptance commands); K3 through `node tools/kpi/k3-ready.mjs`, not ready = unchanged or `value` null with `detail` "not measured"; T10BS11's review raised to opus/high |
 | T10BS05 row | After line 1428 (the `outputAttach` row); reads lines 1420 to 1430 |
 | T10BS11 check | The FABLE_OWED check replaced by a check that the `| T10B | T10BS03 (part) |` row was added to `autobuild/UI_DEFERRED.md` |
+
+## Pending brief corrections (orchestrator, 11 Dec 2026; apply with replan after T10BS03's review, before T10BS13 starts)
+
+```diff
+diff --git a/autobuild/steps/T10BS04.md b/autobuild/steps/T10BS04.md
+index 9fa36c91..575ab778 100644
+--- a/autobuild/steps/T10BS04.md
++++ b/autobuild/steps/T10BS04.md
+@@ -137,3 +137,11 @@ branch and the person's store only; every statement on the row names the tenant
+ hidden field never reaches the bytes; the notification goes to `user_id` only; report files are
+ cleaned up like print files. Each fix you make comes with a test that fails without it, and your
+ review report lists the fixes.
++
++## Correction from earlier steps (orchestrator, after T10BS02)
++
++- T10BS02 made `PrintDef.needs` take an optional third argument filled from the new optional
++  `PrintWalk.recordTypes` and `PrintWalk.timeZone`. `buildPrint`'s report branch must set
++  `recordTypes: access.config.recordTypes` (or the equivalent of the person's resolved
++  configuration) and `timeZone` on the walk; without them ranged report blocks export empty.
++  Test that a ranged `report.table` in an export reads the range in the person's time zone.
+diff --git a/autobuild/steps/T10BS13.md b/autobuild/steps/T10BS13.md
+index c955c908..3f5ef438 100644
+--- a/autobuild/steps/T10BS13.md
++++ b/autobuild/steps/T10BS13.md
+@@ -79,3 +79,10 @@ Fable look is owed in `autobuild/FABLE_OWED.md`). **For the reviewer:** every re
+ the person's store; a hidden field never reaches a value; templates (no flag) behave exactly as
+ before. Each fix you make comes with a test that fails without it, and your review report lists
+ the fixes.
++
++## Correction from earlier steps (orchestrator, after T10BS12's review)
++
++- `ctx.person` only knows people found in loaded rows. The loader also loads (through the person's
++  store, hidden fields removed) the people named in the scope's page variables of person type and
++  in group keys `key`/`key2` of totals over person fields, so a `report.params` person item and a
++  total grouped by a person field print names, not ids. Test both.
+```

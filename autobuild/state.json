@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-11T11:08:54Z",
   "runner": "016VpDmobM2i6AWTcFaR34bm",
   "lean": true,
@@ -9,10 +9,11 @@
     "phase": "review",
     "attempt": 1,
     "base": "73e15c22709311636bbd7c1b74d748b5c327e3fc",
-    "issued": false,
-    "issued_at": "2026-12-11T15:53:38Z",
+    "issued": true,
+    "issued_at": "2026-12-11T16:33:43Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "bd765b0eca460d8ef19d03151b54628edf7d3f40"
   },
   "steps": {
     "T10BS01": {
@@ -101,5 +102,6 @@
     "T10BS11"
   ],
   "watchdog": "trig_01165y4GkJjAfg27P6YL7h5b",
-  "runner_started_at": "2026-12-11T11:09:01Z"
+  "runner_started_at": "2026-12-11T11:09:01Z",
+  "reason": "owner: wait for weekly reset Tue 15 Dec 16:00 UTC"
 }
