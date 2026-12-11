@@ -86,6 +86,9 @@ export function valueFor(field, type, i, ctx) {
     case 'attachment':
       // A file id must name a stored file; the seed uploads none.
       return null;
+    case 'orgUnit':
+      // A unit id must name a live unit of the tenant; the seed makes none.
+      return null;
     case 'user':
       return ctx.ownerId;
     case 'email':

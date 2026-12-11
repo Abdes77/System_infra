@@ -53,6 +53,38 @@ refuses it until both lists match). Add a label under the key `organisation.kind
 `packages/i18n/locales/en.json` and run `pnpm i18n:test-language`. There is no migration: kinds
 are checked in code, and the procedures accept the new kind at once. Run `pnpm verify`.
 
+## Add a role variable
+
+A role variable is a name such as `user.groups` that a role condition may use and that the policy
+replaces by the member's own ids before the condition is checked (`docs/ARCHITECTURE.md` section 7,
+"Scopes and link rules (track T12C)"). Part 20 adds its variables this way.
+
+1. Add one entry to `ROLE_VARIABLES` in `packages/permissions/src/vars.ts`: `name` (`user.<name>`),
+   `kind` (`list` stands as an entry of the right side of `in`, `hasAny` or `hasAll`; `value` stands as
+   any value operand) and `attribute`, the member of `UserAttributes`. The configuration check
+   (`packages/api-contract/src/schemas/config.ts`), `buildAccessPolicy`, `buildServicePolicy` and the
+   attribute flag read this list; none of them names a variable again.
+2. Add the attribute to `UserAttributes` (`packages/permissions/src/org.ts`) and fill it in
+   `getUserAttributes` (`packages/permissions/src/server/org.ts`); add it to `PolicyUser`
+   (`packages/permissions/src/contract.ts`) as an optional member, to `attributesHash`
+   (`packages/server/src/context.ts`) so that a change of it changes `permissionsVersion`, and to the
+   cap `ORG_ATTRIBUTES_CAP` if it is a list. Keep it a plain list of ids or one id or null; a role
+   condition never gets anything else.
+3. A variable may stand where `expandRoleVars` allows it and nowhere else: a list variable only inside
+   the right side of `in`, `hasAny` or `hasAll`, a value variable as a value operand, never on the left
+   and never as a field name. It is replaced on the server only, from the tenant's own tables; nothing a
+   request carries may become its value. A null or empty value decides its node (records.md §4.5);
+   `expandRoleVarsChecked` keeps such a node for the type check.
+4. Add the tests: a row for each rule in `packages/permissions/test/vars.test.ts` (a place where it may
+   stand, a place where it may not, 0, 1, 200, 201 and 10,001 ids), a row in
+   `packages/permissions/test/policy-vars.test.ts`, and a role set that uses it in the scope matrix
+   (`packages/permissions/test/matrix/scopes-oracle.ts`, run by `scopes.test.ts`, read by
+   `pnpm kpi:k2 --gate`), with its two-tenant case in `packages/server/test/isolation/access-scopes.test.ts`.
+5. The list of five names is pinned by `docs/contracts/permissions.md` §1.5 and §2.1 (`PolicyUser`): a new
+   name changes that clause. Change it with its record line in `docs/DECISIONS.md` (the form of
+   `docs/design/part-00.md`; `pnpm contract:record` writes it) and have it independently reviewed, as
+   section 12 of `docs/REQUIREMENTS.md` asks for a change of permissions. Run `pnpm verify`.
+
 ## Add a limit key
 
 A fair-use number of a tenant (part 4's four are `config.objects`, `config.rolesPerItem`,

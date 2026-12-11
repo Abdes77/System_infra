@@ -307,7 +307,9 @@
       "invalid_format": "This value is not in the right format.",
       "too_long": "This value is too long.",
       "out_of_range": "This value is out of range.",
-      "unknown_option": "Choose one of the listed options."
+      "unknown_option": "Choose one of the listed options.",
+      "unknown_org_unit": "Choose a unit of this organization.",
+      "archived_org_unit": "This unit is archived. Choose an active unit."
     },
     "list": {
       "loadMore": "Load more",
@@ -392,6 +394,8 @@
           "too_long": "This value is too long.",
           "out_of_range": "This value is out of range.",
           "unknown_option": "Choose one of the listed options.",
+          "unknown_org_unit": "Choose a unit of this organization.",
+          "archived_org_unit": "This unit is archived. Choose an active unit.",
           "unknown_field": "This column is not known.",
           "unknown_column": "This column is not known.",
           "duplicate_column": "This column is listed twice.",
@@ -960,7 +964,8 @@
         "phone": "Phone",
         "url": "Web address",
         "multiReference": "References to several records",
-        "attachment": "Files"
+        "attachment": "Files",
+        "orgUnit": "Org unit"
       },
       "type_": {
         "name": "Name",

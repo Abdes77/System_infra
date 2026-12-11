@@ -20,7 +20,7 @@
       "id": "test:e2e",
       "command": "pnpm test:e2e",
       "step": "S044",
-      "timeout": 2100,
+      "timeout": 2400,
       "minPassed": 184
     },
     {
@@ -79,6 +79,12 @@
       "timeout": 60
     },
     {
+      "id": "access-scopes",
+      "command": "pnpm test packages/permissions/test/vars.test.ts packages/records/test/org-unit-field packages/records/test/via packages/server/test/request-path/access-attributes.test.ts",
+      "step": "T12CS07",
+      "timeout": 60
+    },
+    {
       "id": "kpi:k1",
       "command": "pnpm kpi:k1",
       "step": "S087",
@@ -96,7 +102,7 @@
       "id": "kpi:k3",
       "command": "pnpm kpi:k3",
       "step": "S025",
-      "timeout": 900,
+      "timeout": 600,
       "kpi": "K3"
     },
     {

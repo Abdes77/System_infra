@@ -34,6 +34,7 @@ const STRING_TYPES = new Set([
   'choice',
   'reference',
   'user',
+  'orgUnit',
   'email',
   'phone',
   'url',
@@ -102,7 +103,8 @@ function normalizeString(field: FieldDef, input: string): NormalizeResult {
     case 'choice':
       return (field.options ?? []).some((o) => o.id === text) ? ok(text) : refuse('unknown_option');
     case 'reference':
-    case 'user': {
+    case 'user':
+    case 'orgUnit': {
       const id = text.toLowerCase();
       return UUID_RE.test(id) ? ok(id) : refuse('invalid_format');
     }
