@@ -9,3 +9,11 @@ export {
   type RuntimeExtension,
   useRecordChanges,
 } from './RuntimeDataProvider.tsx';
+export {
+  type CommentsApi,
+  TIMELINE_PAGE_DEFAULT,
+  TIMELINE_PAGE_MAX,
+  TIMELINE_PAGE_MIN,
+  type TimelinePage,
+  timelineLimit,
+} from './timeline.ts';

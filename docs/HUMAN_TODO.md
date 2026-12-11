@@ -400,6 +400,7 @@ explains each one in one line. Make each secret fresh, for example with
    - Confirm: item 9.4.
 6.5 (T02A) After the first deployment that contains the job workers, run `pnpm jobs:rebuild` once, and `pnpm jobs:rebuild --staff` once, so that events written before it are delivered (`docs/RUNBOOK.md`, "Rebuild the job queue").
    - Confirm: each ends with `jobs:rebuild ok`, and Operations shows no waiting pointer a minute later.
+6.6 (T02B) **Move the records to the split tables.** After each deployment run `pnpm db:online` once the old build has stopped. Confirm: `pnpm db:storage status` prints `default split` and no tenant in `legacy` or `copying`. (`docs/RUNBOOK.md`, "Move the records to the split tables after a release".)
 6.T04-1 (from T04S26, part 4) **The configuration storage steps.** After the release of part 4
    is live (migrations first, then the deploy), run
    `MIGRATOR_PLATFORM_DATABASE_URL=<direct erp_migrator URL> MIGRATOR_TENANT_DATABASE_URL=<direct erp_migrator URL> pnpm db:online`
@@ -542,6 +543,8 @@ Each needs an account from item 2. The commands run from a computer with the rep
    `EXEMPTION_CODES` in `packages/tax/src/categories.ts` with the EN 16931 VATEX code list of the
    European Commission (CEF eInvoicing); they were written from memory.
    - Confirm: every identifier is on the list, or the differences are corrected in `categories.ts`.
+9.19 (T02B) **K3 on the real database host.** Claude, at go-live, with the stored key: Measure K3 on the real database host through the pooler: point the `perf` target at a Neon branch and run `pnpm kpi:k3`; write the reading into `docs/KPI_LOG.md` (decision 007 asks for this measurement of 32 parts, row-level security and the pooler together).
+   - Confirm: `pnpm kpi:k3` ends with a reading, not "not measured", and the row is in `docs/KPI_LOG.md`.
 9.T04-1 (from T04S26, part 4) **The installed app carries the tenant's name and icon.** Needs a
    hosted deployment (item 9.4), an Android phone and an iPhone. In tenant number one, turn on
    `builder.theme` (admin app, the tenant's plan tab, feature override), publish a theme with a
@@ -770,6 +773,8 @@ runs no online steps.
      values decided and the three feature keys on or off as decided.
 
 - [x] (Resolved at the closing of track T02A, 8 December 2026: after main was merged, the acceptance suites pass with `pnpm accept:run --only`, the a11y scans and K3 pass, and T02AS21 was built; see autobuild/archive/T02A/reports/merge-main.md and T02AS21.md.) Autobuild could not build step T02AS20b "Acceptance: run and record": its builder reported BLOCKED again after a rescue. Form: the runner has no `--only` (`grep -c -e "--only" tools/accept/run.mjs` gives 0), so the commands were run themselves, in the brief's order. Logs are in `/home/user/System_infra/.tmp/acc/`. Postgres was started with `pg_ctlcluster 16 main start` (already running). Left out because they depend on it: T02AS21. Brief: autobuild/steps/T02AS20b.md. Its partial work is saved as autobuild/failed/T02AS20b.patch (apply with "git apply").
+- [x] (Resolved by the replan of 10 December 2026: T02BS21c re-applied the parked work, T02BS21g compared K5 with main on this machine, T02BS21h ran the acceptance; see autobuild/reports/T02BS21c.md, T02BS21g.md and T02BS21h.md.) Autobuild could not build step T02BS21a "K6 navigation against main on this machine": it failed every attempt and its one rescue. Last failure: "! grep -qF '<K6 bound, T02BS21a>' autobuild/steps/T02BS21b.md && grep -qF 'K6 acceptance bound' autobuild/steps/T02BS21b.md" exited with code 1 (twice in a row). Last output: Left out because they depend on it: T02BS21b, T02BS22. Brief: autobuild/steps/T02BS21a.md. Its partial work is saved as autobuild/failed/T02BS21a.patch (apply with "git apply").
+- [x] (Resolved by the replan of 10 December 2026: T02BS21c re-applied the parked work, T02BS21g compared K5 with main on this machine, T02BS21h ran the acceptance; see autobuild/reports/T02BS21c.md, T02BS21g.md and T02BS21h.md.) Autobuild could not build step T02BS21f "Acceptance: run and record": its builder reported BLOCKED again after a rescue. Blocked on K5: the signup time is above the brief's bound of 4.5 s in both runs of `pnpm kpi:k5`. Command 1 to command 4 and the K6 and K7 readings are green. Per the red-command rule the list stopped after the second K5 run, so command 6 was not run in this step (see below). Left out because they depend on it: T02BS22b. Brief: autobuild/steps/T02BS21f.md. Its partial work is saved as autobuild/failed/T02BS21f.patch (apply with "git apply").
 
 12.T09C-1 (from T09CS15, track T09C) **Ask Resend about reputation (E2).** Ask Resend whether a tenant
    domain's sending reputation is kept apart from the others on one account (`docs/OPEN_QUESTIONS.md`,
@@ -806,3 +811,20 @@ runs no online steps.
    references). They can be stopped and run again. Until `0300` has run, a record's older versions
    have no history and a save from an older tab is refused as before instead of merged.
    - Confirm: the command ends without an error and a second run changes nothing.
+12.TRST1-1 (from TRST1, design part 38) **Restore one tenant, live on Neon.** Done by Claude at
+   go-live with the stored `NEON_API_KEY` (`docs/ACCOUNTS.md`), not by you, once track TRST1 is
+   merged and the database is live. In the admin project and the staff worker set
+   `RESTORE_SOURCE=neon` and `NEON_PROJECT_ID=restless-cell-39913324` (the key is already shared
+   there), redeploy, then run the skipped live check
+   `NEON_API_KEY=… NEON_PROJECT_ID=restless-cell-39913324 pnpm test packages/server-admin/test/live/restore-neon.live.test.ts`:
+   it makes a branch at a time ten minutes ago, opens it read only, runs a dry run of tenant number
+   one, and deletes the branch. How far back a restore can go is the Neon plan's history window:
+   item 2.2 (your yes to the Scale plan) decides it; on the free plan a restore further back is
+   refused `at_too_old`.
+   - Confirm: the test passes and no branch named `erp-restore-…` is left in the Neon console.
+12.T07C-1 (from T07CS08) **Decide which plans hold `records.comments`**: the key starts off and is in no plan.
+   Add it to a plan in `tools/seed/platform.mjs` (or grant it to one customer in the admin app, item
+   12.13). Mention and reply notifications also need `notifications.inbox` (item 1, the T07A line).
+   The timeline block and its composer are not built yet (`autobuild/UI_DEFERRED.md`), so until then
+   comments are reachable over the API only.
+   - Confirm: a customer with the key calls `comments.list` on a record they can open and gets an answer; one without it gets `NOT_FOUND`.

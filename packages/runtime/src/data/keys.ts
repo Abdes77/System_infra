@@ -47,6 +47,20 @@ export const peopleNamesKey = (tenantId: string, ids: readonly string[]) =>
 export const personKey = (tenantId: string, id: string) =>
   [...peopleKey(tenantId), 'person', id] as const;
 
+// A record's timeline (`comments.list`): `['timeline', tenantId, typeId, recordId, limit]`. Not
+// under `records`, so the device copy never stores it.
+export const timelinePrefix = (tenantId: string) => ['timeline', tenantId] as const;
+
+export const timelineRecordKey = (tenantId: string, typeId: string, recordId: string | null) =>
+  [...timelinePrefix(tenantId), typeId, recordId] as const;
+
+export const timelineKey = (
+  tenantId: string,
+  typeId: string,
+  recordId: string | null,
+  limit: number,
+) => [...timelineRecordKey(tenantId, typeId, recordId), limit] as const;
+
 // Printing (`print.*`): `['print', tenantId, ...]`, so a tenant switch never reads the previous
 // tenant's templates, previews or files.
 export const printKey = (tenantId: string) => ['print', tenantId] as const;

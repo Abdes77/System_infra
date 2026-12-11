@@ -3,9 +3,10 @@
 // ids, as two tenants on one template have) and each has a record type, a field, a page, a role,
 // records, an invitation, a subscription, a signup, a logo, an uploaded attachment, a staff access
 // row, an `http` connection with a secret, an org unit, a group, a sending domain, a noted email
-// send, a notification, a push subscription, a print template and a queued print output of its
-// own. Push is configured for the suite: a VAPID pair of `pnpm push:keys`, the fake push service
-// in a temp folder, and every push host resolving to a public address. Every name, value and address of B carries B's subdomain, so any
+// send, a notification, a push subscription, a comment, a print template and a queued print
+// output of its own. Push is configured for the suite: a VAPID pair of `pnpm push:keys`, the fake
+// push service in a temp folder, and every push host resolving to a public address. Every name,
+// value and address of B carries B's subdomain, so any
 // answer that holds B's data shows it. Each tenant's owner also has three attachments no record
 // holds (T03S21): an unfinished upload, one completed whose scan was never queued, and a clean one
 // two days old that the daily sweep would remove.
@@ -26,6 +27,7 @@ import {
   setMembership,
   setUserRoles,
 } from '@erp/permissions/server';
+import { recordTablesOf } from '@erp/records/testing';
 import { generateVapidKeys } from '../../../../tools/push/keys.mjs';
 import { storeFile } from '../../src/adapters/files.ts';
 import { setPushLookup } from '../../src/adapters/push.ts';
@@ -692,6 +694,18 @@ async function buildTenant(
   const pushEndpoint = `https://fcm.googleapis.com/fcm/send/${sentinel}-${newId()}`;
   const subscribed = await subscribePush(db, actor, user(ownerEmail), pushEndpoint, 'k1-world');
 
+  // A comment of the owner on the tenant's record (T07CS03), posted as the product posts one; its
+  // body carries the sentinel and a mention of the member, so an answer that holds it shows it.
+  const commented = await as.call('comments.create', {
+    typeId: shared.sharedTypeId,
+    recordId,
+    body: `${sentinel} comment for @[${user(email('member'))}]`,
+  });
+  if (commented.status !== 200) {
+    throw new Error(`world: comments.create answered ${commented.status}`);
+  }
+  const commentId = (commented.data as { entry: { id: string } }).entry.id;
+
   const versions = await listVersions(db);
   // A print output the owner asked for (part 10), `queued`: the job `print.render` makes it.
   const printOutputId = newId();
@@ -766,6 +780,7 @@ async function buildTenant(
     notificationId,
     pushEndpoint,
     pushSubscriptionId: subscribed.id,
+    commentId,
     printPageId: own.printPageId,
     printEmailPageId: own.printEmailPageId,
     printOutputId,
@@ -808,6 +823,7 @@ async function buildTenant(
       ids.notificationId,
       ids.pushEndpoint,
       ids.pushSubscriptionId,
+      ids.commentId,
       ids.printPageId,
       ids.printEmailPageId,
       ids.printOutputId,
@@ -827,16 +843,24 @@ export async function refresh(t: Tenant): Promise<void> {
   const versions = await listVersions(t.db);
   t.ids.draftRev = draft?.rev ?? 0;
   t.ids.latestVersion = Math.max(0, ...versions.map((v) => v.version));
+  // The record table of the tenant's own storage state (the seam of @erp/records/testing): the
+  // run's layout for the world's tenants, and still right for a tenant moved to the other one.
+  const { records } = await recordTablesOf(t.db);
   const [row] = await withConn('migrator', 'tenant', async (c) => {
     await c.query('begin');
     await c.query(`select set_config('app.tenant_id', $1, true)`, [t.ids.tenantId]);
-    const rows = await c.query('select version from tenant.records where id = $1::uuid', [
+    const rows = await c.query(`select version from ${records} where id = $1::uuid`, [
       t.ids.recordId,
     ]);
     await c.query('commit');
     return rows;
   });
-  t.ids.recordVersion = Number(row?.version ?? 1);
+  // The record exists from the build on (removal is soft): no row means the table of the run's
+  // layout is not the tenant's, and a version guessed from nothing would prove nothing.
+  if (!row) {
+    throw new Error(`refresh: ${records} holds no row ${t.ids.recordId} of tenant A`);
+  }
+  t.ids.recordVersion = Number(row.version);
   const unit = (await listOrgUnits(t.db)).find((u) => u.id === t.ids.orgUnitId);
   const group = (await listGroups(t.db)).find((g) => g.id === t.ids.groupId);
   t.ids.orgUnitVersion = unit?.version ?? 1;

@@ -25,6 +25,8 @@ export {
   mergeUnitSchema,
   type Overrides,
   overridesSchema,
+  type RecordStorageTenant,
+  recordStorageTenantSchema,
   type StaffRole,
   type StaffRoleSaveInput,
   type StaffUser,

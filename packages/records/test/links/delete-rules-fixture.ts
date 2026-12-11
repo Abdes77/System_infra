@@ -2,9 +2,11 @@
 // with link fields of every rule on both types, the owner's view of the tenant tables, and a loop
 // that applies the rules after a delete the way the job `records.links.apply` does, following
 // every `record.deleted` a cascade emits.
+
 import { type Change, commitChange, type TenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { testRecordTable } from '@erp/records/testing';
 import {
   applyDeleteRules,
   type FieldDef,
@@ -83,7 +85,7 @@ export const asOwner = <T>(tenant: TestTenant, sql: string, params: unknown[] = 
 
 /** The stored `deleted_at`, `version` and values of a record, whatever its state. */
 export const storedRow = async (tenant: TestTenant, type: RecordTypeDef, id: string) => {
-  const table = type.storage === 'json' ? 'tenant.records' : `tenant."${type.table}"`;
+  const table = type.storage === 'json' ? testRecordTable() : `tenant."${type.table}"`;
   const [row] = await asOwner<{ deleted: boolean; version: number; updated_by: string | null }>(
     tenant,
     `select deleted_at is not null as deleted, version, updated_by::text as updated_by

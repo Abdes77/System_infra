@@ -24,6 +24,7 @@ import { newId } from '@erp/db/id';
 import { newTenantId, tenantDatabases, withConn } from '@erp/db/testing';
 import { jobByName, registeredJobs, registerOutboxHandlers } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
+import { recordTablesOf } from '@erp/records/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { countOrCode, DENIED, insertSql } from '../../../db/test/contract/support.ts';
 import { registerStaffJobs } from '../../../server-admin/src/jobs/index.ts';
@@ -191,6 +192,7 @@ async function tenantJobProblems(name: string, entry: JobEntry): Promise<string[
   const was = { b: await fingerprint(w.b), c: await fingerprint(asTenant(c)) };
   const role: DbRole = name.startsWith('staff.') ? 'admin' : 'client';
   const tenantA = w.a.ids.tenantId;
+  await entry.prepare?.(ids);
   for (const event of entry.events(ids)) {
     await writeEventOf(tenantA, event.topic, event.payload, role);
   }
@@ -363,9 +365,8 @@ describe('the generated job case finds a leak', () => {
       registerOutboxHandlers({
         [key]: async () => {
           const db = getTenantDb(target());
-          produced.push(
-            await db.read((tx) => tx.query('select x::text as row from tenant.records x')),
-          );
+          const { records } = await recordTablesOf(db);
+          produced.push(await db.read((tx) => tx.query(`select x::text as row from ${records} x`)));
           await commitChange(
             db,
             changeOf(async () => null),

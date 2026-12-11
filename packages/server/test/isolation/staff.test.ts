@@ -1,9 +1,13 @@
 // K1, the staff boundary: a session of the client app is refused every procedure of the staff
 // contract (401), and the staff role `support` is refused every procedure outside its permissions
 // (403) without a `platform.staff_audit` row. Both lists are generated from the staff contract
-// and the staff roles, so a procedure added to the contract is attacked at once.
+// and the staff roles, so a procedure added to the contract is attacked at once. The staff
+// procedures that read one tenant's database answer with that tenant's rows alone
+// (`recordStorage.tenant`, T02BS17).
 import './faults.ts';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { setRecordStorage } from '@erp/db/storage';
+import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   type AdminMeta,
   adminContract,
@@ -80,4 +84,59 @@ describe('the staff boundary', () => {
       expect(written).toEqual([]);
     });
   }
+});
+
+describe('the staff procedures that read one tenant', () => {
+  const made: string[] = [];
+  afterAll(async () => {
+    for (const id of made) await purgeTenant(id);
+  });
+
+  /** A tenant in `layout` with one counted type and one field being indexed, all its own. */
+  async function storedTenant(layout: 'legacy' | 'split', count: number) {
+    const t = await createTestTenant();
+    made.push(t.tenantId);
+    await setRecordStorage(t.tenantId, layout);
+    const own = { typeId: crypto.randomUUID(), fieldId: crypto.randomUUID(), count };
+    await withConn('migrator', t.target, async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [t.tenantId]);
+      await c.query(
+        `insert into tenant.record_counts (tenant_id, type_id, live_count, counted_at)
+         values ($1::uuid, $2::uuid, $3::bigint, now())`,
+        [t.tenantId, own.typeId, String(count)],
+      );
+      await c.query(
+        `insert into tenant.record_index_fields (tenant_id, type_id, field_id, ready, created_at)
+         values ($1::uuid, $2::uuid, $3::uuid, false, now())`,
+        [t.tenantId, own.typeId, own.fieldId],
+      );
+      await c.query('commit');
+    });
+    return { ...t, layout, own };
+  }
+
+  it("staff procedure recordStorage.tenant: answers with the named tenant's layout, counts and fields being indexed, never another tenant's", async () => {
+    const a = await storedTenant('legacy', 731_591);
+    const b = await storedTenant('split', 842_613);
+    const app = adminTestApp({
+      session: { staffId: crypto.randomUUID(), roleKey: 'support', secondFactor: true },
+    });
+    for (const [mine, theirs] of [
+      [a, b],
+      [b, a],
+    ] as const) {
+      const res = await app.call('recordStorage.tenant', { tenantId: mine.tenantId });
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      expect(res.data).toMatchObject({
+        records: mine.layout,
+        types: [{ typeId: mine.own.typeId, key: null, count: mine.own.count }],
+        filling: [{ typeId: mine.own.typeId, fieldId: mine.own.fieldId }],
+      });
+      const text = JSON.stringify(res.data);
+      for (const value of [theirs.own.typeId, theirs.own.fieldId, String(theirs.own.count)]) {
+        expect(text).not.toContain(value);
+      }
+    }
+  }, 60_000);
 });

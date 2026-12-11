@@ -95,6 +95,11 @@ export interface TenantIds {
   /** The id of that push subscription. */
   pushSubscriptionId: string;
   /**
+   * A comment of the owner on `recordId` (`comments.create`); its body holds the sentinel and a
+   * mention token of `memberId`.
+   */
+  commentId: string;
+  /**
    * A print template of this tenant alone (part 10): a page whose root is `print.document` over
    * `sharedTypeId` with a `print.field` of `nameFieldId`; its title carries the sentinel.
    */

@@ -20,6 +20,9 @@ const fakes = vi.hoisted(() => ({
 vi.mock('@erp/db', async (original) => {
   const real = await original<typeof import('@erp/db')>();
   const tx = {
+    // The tenant's record layout (tenancy.md §4.1), which the export reads to leave out the
+    // record table the tenant does not use.
+    storage: { records: 'split' as const },
     async query(sql: string) {
       if (sql.includes('from pg_class')) return [{ name: 'file_objects', oid: '1' }];
       if (sql.includes('indisprimary')) return [{ column: 'tenant_id' }, { column: 'id' }];
