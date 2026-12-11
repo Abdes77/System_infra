@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "finished",
   "started_at": "2026-12-10T13:58:38Z",
   "runner": "016VpDmk2Grp1JcSFiJThQwz",
   "lean": true,
@@ -198,5 +198,6 @@
     "TINBS16"
   ],
   "watchdog": "trig_01HSM5j6CStG4pciseFt6ThL",
-  "runner_started_at": "2026-12-10T13:58:46Z"
+  "runner_started_at": "2026-12-10T13:58:46Z",
+  "finished_at": "2026-12-11T17:20:06Z"
 }
