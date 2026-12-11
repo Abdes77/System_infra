@@ -555,3 +555,7 @@ fails unless this table has a row for that KPI.
 | 2026-12-11 | T02AS18 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 328.1 s) |
 | 2026-12-11 | T02AS18 | KJ2 | p95 2.38 s | target met; pnpm kpi:jobs (whole run 328.1 s) |
 | 2026-12-11 | T02AS18 | KJ3 | p95 1.35 s | target met; pnpm kpi:jobs (whole run 328.1 s) |
+| 2026-12-11 | T08ES16b | K4 | 0 failed of 5111; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 34 ms, p95 857 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-11 | T02AS18 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 313.8 s) |
+| 2026-12-11 | T02AS18 | KJ2 | p95 1.38 s | target met; pnpm kpi:jobs (whole run 313.8 s) |
+| 2026-12-11 | T02AS18 | KJ3 | p95 1.07 s | target met; pnpm kpi:jobs (whole run 313.8 s) |

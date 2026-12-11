@@ -21,7 +21,7 @@
     "value": 0,
     "target": "0 failed of >= 5000; 0 jobs lost or run twice",
     "pass": true,
-    "detail": "0 failed of 5117 requests (60/s over 85 s; A 1139, B 3978; latency p50 48 ms, p95 2836 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 127 open request(s) in 1533 ms; jobs: 1536 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 130 rows, 0301_record_links 218 rows"
+    "detail": "0 failed of 5111 requests (60/s over 85 s; A 582, B 4529; latency p50 34 ms, p95 857 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 23 open request(s) in 148 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 130 rows, 0301_record_links 218 rows"
   },
   "K5": {
     "value": 3.8,
@@ -63,19 +63,19 @@
     },
     "target": "0 lost, 0 effects twice: 2000 events x 2 jobs, worker killed 5 times",
     "pass": true,
-    "detail": "2000 events over 20 tenants, 4000 runs (2 probe jobs each); 5 kills with SIGKILL while jobs ran, each of a worker that had written effects: 10917 (50 effects), 10965 (71 effects), 11009 (43 effects), 11049 (66 effects), 11104 (47 effects); 0 lost, 0 database effects twice; all in after 165 s"
+    "detail": "2000 events over 20 tenants, 4000 runs (2 probe jobs each); 5 kills with SIGKILL while jobs ran, each of a worker that had written effects: 1883 (42 effects), 1931 (72 effects), 1971 (66 effects), 2016 (74 effects), 2055 (97 effects); 0 lost, 0 database effects twice; all in after 153 s"
   },
   "KJ2": {
-    "value": 2.38,
+    "value": 1.38,
     "target": "p95 commit to handler start <= 3 s over 500 events",
     "pass": true,
-    "detail": "p95 2.38 s, p50 0.87 s, max 4.7 s from commit to handler start over 500 events (100 ms apart, one worker)"
+    "detail": "p95 1.38 s, p50 0.83 s, max 2.68 s from commit to handler start over 500 events (100 ms apart, one worker)"
   },
   "KJ3": {
-    "value": 1.35,
+    "value": 1.07,
     "target": "p95 wait <= 5 s for another tenant's 100 events beside 2000 queued automation jobs",
     "pass": true,
-    "detail": "p95 1.35 s, p50 1.03 s, max 2.63 s wait of 100 automation jobs of one tenant (committed 1000 ms apart) while another tenant had 2000 automation jobs queued (1408 not yet started at the end)"
+    "detail": "p95 1.07 s, p50 0.76 s, max 1.61 s wait of 100 automation jobs of one tenant (committed 1000 ms apart) while another tenant had 2000 automation jobs queued (1403 not yet started at the end)"
   },
   "KI1": {
     "value": 385,

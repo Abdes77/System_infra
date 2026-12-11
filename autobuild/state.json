@@ -1,20 +1,10 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-10T07:06:12Z",
   "runner": "016VpDmomoKuZHwFVwQQBn6P",
   "lean": true,
-  "current": {
-    "id": "T08ES16b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "4bd02b3db6bd415005e92de204ceda7fe04dc602",
-    "issued": true,
-    "issued_at": "2026-12-11T16:53:29Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "98c7762431b2b37115b2076dc58c86debd02a04f"
-  },
+  "current": null,
   "steps": {
     "T08ES01": {
       "status": "done",
@@ -202,12 +192,16 @@
       "review": "applied"
     },
     "T08ES16b": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "rescue_child": true,
       "flaky_checks": [
         "pnpm verify"
-      ]
+      ],
+      "done_at": "2026-12-11T20:01:34Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T08ES16c": {
       "status": "todo",
@@ -250,6 +244,5 @@
     "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T08ES16.md) says:\nThe step's own work is done and its three checks hold. The gate's acceptance run fails, and the\ncause is outside what this brief may change. The cause is a real product regression from\nT08ES05 (`workflows.trigger` on `record.*`), not flakiness. Both are explained below.\n\n## Done when\n\n- `node tools/accept/run.mjs --check --extras` exits 0:\n  `accept: suites.json ok`, exit=0 (run in attempt 3).\n- `node autobuild/steps/suite-budget.mjs` exits 0: `suite-budget ok`, exit=0 (run in attempt 3).\n- `git status --short`: my own changes are only `tools/accept/suites.json` and\n  `docs/DECISIONS.md` (plus this report). The other modified files\n  (`autobuild/kpi.json`, `autobuild/state.json`, `docs/KPI_LOG.md`,\n  `docs/acceptance/suites.json`) were written by the gate's `accept:run`, the KPI tools and the\n  orchestrator. Attempt 2 also recorded one `workflow-engine` entry in\n  `docs/acceptance/suites.json`, because `--check --extras` needs it (see its DECISIONS line).\n\nThe suite change (kept from attempts 1 and 2, unchanged):\n- New entry `workflow-engine`, step T08ES15, timeout 360 s. The T08ES15 reading is 216 s, and\n  360 s is 1.67 times that. Twice the reading would be 440 s, but `kpi:k1` ca",
     "log": null,
     "at": "2026-12-11T14:06:01Z"
-  },
-  "reason": "owner: wait for weekly reset Tue 15 Dec 16:00 UTC"
+  }
 }
