@@ -4,14 +4,7 @@
   "started_at": "2026-12-10T16:34:26Z",
   "runner": "016VpDmoqKQv6avCtepH7wfF",
   "lean": true,
-  "current": {
-    "id": "TRST1S12a",
-    "phase": "build",
-    "attempt": 1,
-    "base": "85021618f15b02628f310b9f65029848b7887bdb",
-    "issued": true,
-    "issued_at": "2026-12-11T16:31:57Z"
-  },
+  "current": null,
   "steps": {
     "TRST1S01": {
       "status": "done",
@@ -148,7 +141,8 @@
     },
     "TRST1S12a": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 1,
+      "rescued": true
     },
     "TRST1S13": {
       "status": "todo",
@@ -161,6 +155,16 @@
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "TRST1S12aa": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
+    },
+    "TRST1S12ab": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -179,9 +183,18 @@
     "TRST1S11a",
     "TRST1S11b",
     "TRST1S12",
-    "TRST1S12a",
+    "TRST1S12aa",
+    "TRST1S12ab",
     "TRST1S13"
   ],
   "watchdog": "trig_01LiVmgEfHCrJPb97TRvj3bo",
-  "runner_started_at": "2026-12-10T16:34:31Z"
+  "runner_started_at": "2026-12-10T16:34:31Z",
+  "last_failure": {
+    "id": "TRST1S12a",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TRST1S12a.md) says:\nEight of the ten suites in the strict run pass. Two do not: `verify` and `test:split`. Both causes are outside the track's restore code. Neither can be fixed under this step's \"Owns\" list, because the fix is either a test file or `tools/accept/suites.json`. Every other item holds.\n\n## Commands\n\n1. `pnpm accept:run --only verify,test:e2e,test:split,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,staff-roles --strict` exited 1 (\"accept: not passed: verify,test:split\").\n   - pass: test:e2e 2079.8 s (184 passed, 0 failed, 0 flaky), check:selftest 15.9 s, staff-roles 21 s, kpi:k1 93.4 s, kpi:k2 45.4 s, kpi:k4 182.7 s, frozen:reviewed, e2e-gate:reviewed.\n   - fail: verify (timed out at its 1000 s limit), test:split (timed out at its 600 s limit).\n   - I ran `pnpm accept:run --only verify` a second time. It timed out again at 1000.1 s. `docs/acceptance/suites.json` holds these honest `fail` entries.\n2. `node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K4` exited 0 (\"validate: autobuild/kpi.json ok\").\n3. KR test files `pnpm test packages/server-admin/test/restore/other-tenants.test.ts packages/db/test/tenant-tables.test.ts packages/server-admin/test/restore/outs",
+    "log": null,
+    "at": "2026-12-11T18:37:53Z"
+  }
 }

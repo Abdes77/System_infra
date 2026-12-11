@@ -38,7 +38,8 @@ rewritten (`autobuild/CHAIN.md` rule 4).
   `functions.test.ts`, `auth.test.ts`, `procedures.test.ts`).
 - `docs/BUILD_REPORT.md`: `## Final build, track TRST1`, as the other tracks' sections: steps,
   KPI rows (KR1 to KR4, K1, K2, K3, K4, K5, K6, K7, browser suite) with the readings of
-  `autobuild/reports/TRST1S12a.md`, the frozen clauses changed, what is not verified (the Neon
+  `autobuild/reports/TRST1S12ab.md` (with its `Split:` result as information, and the verify time
+  of `TRST1S12aa.md`), the frozen clauses changed, what is not verified (the Neon
   live check, `docs/HUMAN_TODO.md` 12.TRST1-1), the independent reviews done on Opus.
 - `docs/HUMAN_TODO.md`: no change (TRST1S11a aligned item 12.TRST1-1 with what was built).
 - Your report also carries, for the chain session to copy into the trunk:
@@ -54,7 +55,7 @@ rewritten (`autobuild/CHAIN.md` rule 4).
 
 - `docs/design/part-38.md` sections 1, 2, 4, 5, 7
 - `autobuild/SPEC.md` sections "What changes for people using the app", "Screens for later"
-- `autobuild/reports/TRST1S11a.md`, `TRST1S11b.md`, `TRST1S12.md`, `TRST1S12a.md`
+- `autobuild/reports/TRST1S11a.md`, `TRST1S11b.md`, `TRST1S12.md`, `TRST1S12aa.md`, `TRST1S12ab.md`
 - `docs/ARCHITECTURE.md` section 13 (headings) and section 3 (headings), `docs/RUNBOOK.md`
   headings, `docs/HOWTO.md` "Add a migration", `docs/BUILD_REPORT.md` "## Final build, track TFX1"
   (the shape), `docs/THREAT_MODEL.md` headings, `autobuild/UI_DEFERRED.md`, `autobuild/FABLE_OWED.md`
