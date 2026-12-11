@@ -131,14 +131,18 @@ export function parseCommand(argv: readonly string[]): ParsedCommand {
   const command = args[0];
   if (command === undefined || !Object.hasOwn(COMMANDS, command)) throw usage();
   const spec = COMMANDS[command] as { takes: string[]; needs: string[] };
-  let parsed: ReturnType<typeof parseArgs<{ options: typeof OPTIONS }>>;
-  try {
-    parsed = parseArgs({
+  // The type of the call itself: `parseArgs<{ options }>` without `allowPositionals` types the
+  // positionals as `[]`, which a program with other Node types refuses (server-admin's tests).
+  const parse = () =>
+    parseArgs({
       args: args.slice(1),
       options: OPTIONS,
       allowPositionals: true,
       strict: true,
     });
+  let parsed: ReturnType<typeof parse>;
+  try {
+    parsed = parse();
   } catch {
     throw usage();
   }

@@ -113,8 +113,15 @@
       "review": "applied"
     },
     "TRST1S11a": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-11T13:00:42Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
     },
     "TRST1S11b": {
       "status": "todo",
