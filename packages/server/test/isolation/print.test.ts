@@ -31,6 +31,7 @@ import { jobEvent } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import type { RecordRow } from '@erp/records';
+import { recordTablesOf } from '@erp/records/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type * as ObjectStoreModule from '../../src/adapters/object-store.ts';
 import { objectStore } from '../../src/adapters/object-store.ts';
@@ -598,9 +599,10 @@ describe('T10A: roles, pages and records (a CRM workspace)', () => {
     // record of this tenant.
     const bFile = w.b.ids.attachmentFileId;
     const stored = [ids.clean, ids.infected, ids.svg, ids.svgAsPng, bFile, ids.elsewhere];
+    const { records } = await recordTablesOf(ws.db);
     const forged = await inTenant(
       ws.tenantId,
-      `update tenant.records set data = jsonb_set(data, array[$2::text], $3::jsonb)
+      `update ${records} set data = jsonb_set(data, array[$2::text], $3::jsonb)
         where tenant_id = $4::uuid and id = $1::uuid returning 1`,
       [rec.id, IMAGE_FIELD, JSON.stringify(stored), ws.tenantId],
     );
