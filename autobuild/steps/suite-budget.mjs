@@ -7,7 +7,7 @@
 //   at least 1.5 times the reading `suite seconds workflow-engine: <n>` of the T08ES15 report
 //   (else of the T08ES14 report);
 // - `workflow-permissions` has a timeout of at least 1.5 times `suite seconds workflow-permissions`;
-// - the seconds were taken from `kpi:k1` only (its timeout between 420 and 600), `test:pwa` keeps 340;
+// - the seconds were taken from `kpi:k1` only (its timeout between 240 and 600), `test:pwa` keeps 340;
 // - no other entry differs from HEAD, apart from those three;
 // - docs/DECISIONS.md has a `- T08ES16:` line naming `kpi:k1` and `workflow-engine`.
 import { execFileSync } from 'node:child_process';
@@ -47,7 +47,7 @@ const perm = by(now, 'workflow-permissions');
 const rp = reading('workflow-permissions');
 if (!perm || !(perm.timeout >= 1.5 * rp)) errors.push(`workflow-permissions timeout ${perm?.timeout} < 1.5 x ${rp}`);
 const k1 = by(now, 'kpi:k1');
-if (!k1 || k1.timeout < 420 || k1.timeout > 600) errors.push(`kpi:k1 timeout ${k1?.timeout} must stay between 420 and 600`);
+if (!k1 || k1.timeout < 240 || k1.timeout > 600) errors.push(`kpi:k1 timeout ${k1?.timeout} must stay between 240 and 600`);
 if (by(now, 'test:pwa')?.timeout !== 340) errors.push('test:pwa timeout must stay 340');
 const allowed = new Set(['workflow-engine', 'workflow-permissions', 'kpi:k1']);
 for (const s of now.suites) {

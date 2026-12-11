@@ -23,7 +23,9 @@
 // a record id only when the caller's store reads that record, never a value nor a connector's
 // declared output. `cancel` and `retry` are the engine's `cancelRun` and `retryRun`; `start` is
 // `startRun` with the request's tenant state, after the checks of 2.36 made with the caller's own
-// roles and store.
+// roles and store in the published configuration. T08ES15: a preview never starts a run when it
+// is read-only (a click in the builder's preview changes nothing: `FORBIDDEN`), and in a `live`
+// preview the record is read with the clicker's published rights, never the draft's.
 import { isDeepStrictEqual } from 'node:util';
 import {
   type ConfigStack,
@@ -47,6 +49,7 @@ import {
   workflowFeatureUnits,
   workflowRefs,
 } from '@erp/workflow';
+import { accessFor, PREVIEW_HEADER, previewOptions } from '../context.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { workflowLimitsOf } from '../workflows/limits.ts';
 import { publishedConfig } from '../workflows/principal.ts';
@@ -506,6 +509,27 @@ async function startableButton(t: TenantContext, workflowId: string): Promise<Wo
   return workflowFeatureUnits(body).every((key) => on.has(key)) ? body : null;
 }
 
+/**
+ * The clicker's record store in the **published** configuration: the request's own unless the
+ * request is a preview, whose store a draft may widen (T08ES15). The roles are read now, as the
+ * trigger's role check reads them.
+ */
+async function publishedStore(t: TenantContext) {
+  if (previewOptions(t.headers.get(PREVIEW_HEADER), t.features, t.grants) === null) return t.store;
+  const roles = { get: getUserRoleIds, clear: () => {} };
+  const access = await accessFor(
+    {
+      tenantId: t.tenant.id,
+      user: { id: t.user.id },
+      features: t.features,
+      db: t.db,
+      actor: t.actor,
+    },
+    { roles },
+  );
+  return access.store;
+}
+
 /** The run of `workflowId` a button click `commandId` started, and who started it; else null. */
 async function clickedRun(db: TenantDb, workflowId: string, commandId: string) {
   const [row] = await db.read((tx) =>
@@ -698,6 +722,10 @@ export const workflows = {
     const t = tenantContext(context);
     const body = await startableButton(t, input.workflowId);
     if (!body || body.trigger.kind !== 'button') throw raise.NOT_FOUND?.();
+    // A read-only preview changes nothing, a run included (T08ES15).
+    if (previewOptions(t.headers.get(PREVIEW_HEADER), t.features, t.grants)?.readOnly === true) {
+      throw raise.FORBIDDEN?.();
+    }
     const trigger = body.trigger;
     // The clicker's own roles in the published configuration (never a preview's).
     if (trigger.roles !== undefined && trigger.roles.length > 0) {
@@ -705,11 +733,13 @@ export const workflows = {
       if (!trigger.roles.some((roleId) => held.has(roleId))) throw raise.FORBIDDEN?.();
     }
     if (input.recordId !== undefined) {
-      // The clicker must read the record (also for a run as a service role), of the trigger's type.
+      // The clicker must read the record (also for a run as a service role), of the trigger's
+      // type, with their published rights (a `live` preview's draft may widen the request's).
       if (trigger.typeId === undefined) throw raise.FORBIDDEN?.();
       let readable = false;
       try {
-        readable = (await t.store.get(trigger.typeId, input.recordId)) !== null;
+        const store = await publishedStore(t);
+        readable = (await store.get(trigger.typeId, input.recordId)) !== null;
       } catch (error) {
         // A type unknown to the caller's schema, or one they may not read at all: not readable.
         if (!(error instanceof NotFoundError || error instanceof ForbiddenError)) throw error;

@@ -1610,3 +1610,112 @@ describe('procedure cases 6 to 10: runs through the API and the jobs', () => {
     }
   }, 60_000);
 });
+
+// ---------- T08ES15: the button reads the clicker's published rights, whatever preview ----------
+
+describe('T08ES15: case 6 under a preview header', () => {
+  /** The ids of the runs of `workflowId` in the tenant of `g`. */
+  const runIds = (g: GrantWorkspace, workflowId: string) =>
+    withConn('admin', 'tenant', async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [g.ws.tenantId]);
+      const rows = await c.query(
+        `select id::text as id from tenant.workflow_runs
+          where tenant_id = $1::uuid and workflow_id = $2::uuid order by id`,
+        [g.ws.tenantId, workflowId],
+      );
+      await c.query('commit');
+      return rows.map((r) => String(r.id));
+    });
+
+  it('case 6: a read-only preview starts no run, and a live preview whose draft widens the clicker reads with their published rights: FORBIDDEN, no run', async () => {
+    const g = rights;
+    await g.discard();
+    const companyName = objectOf('field', 'name', COMPANY).id;
+    // Two button workflows as the service role that reads companies: on companies, and untyped.
+    const onCompany = newId();
+    const untyped = newId();
+    const button = (id: string, trigger: Record<string, unknown>) => ({
+      op: 'add',
+      object: {
+        id,
+        kind: 'workflow',
+        key: `x_wf_${id.slice(-8)}`,
+        body: serviceBody(SVC.company, { trigger }),
+      },
+    });
+    await seedPublish(g, [
+      button(onCompany, { kind: 'button', typeId: COMPANY }),
+      button(untyped, { kind: 'button' }),
+    ]);
+    const made = await g.call(g.ws.members.admin, 'records.create', {
+      typeId: COMPANY,
+      values: { [companyName]: 'T08ES15 company' },
+    });
+    expect(made.status, JSON.stringify(made.data)).toBe(200);
+    const company = (made.data as { id: string }).id;
+    // The mover publishes and edits roles, reads deals but no company; their draft widens their
+    // own role to read companies.
+    await holdWithDeals(g, ['config.edit.roles', 'config.edit.workflows', 'config.publish']);
+    const published = await getPublished(g.ws.db);
+    const own = published?.doc.objects.find((o) => o.id === LIMITED_ROLE);
+    const ownBody = (own as { body?: { rules: Record<string, unknown> } } | undefined)?.body;
+    expect(ownBody, 'the limited role is the tenant’s').toBeDefined();
+    const d = await g.draft();
+    const widened = await g.call(g.ws.mover, 'builder.draftApply', {
+      expectedRev: d.rev,
+      ops: [
+        {
+          op: 'update',
+          id: LIMITED_ROLE,
+          body: { ...ownBody, rules: { ...ownBody?.rules, [COMPANY]: { read: allow } } },
+        },
+      ],
+    });
+    expect(widened.status, JSON.stringify(widened.data)).toBe(200);
+    const start = (workflowId: string, headers: Record<string, string>, recordId?: string) =>
+      g.call(
+        g.ws.mover,
+        'workflows.start',
+        { workflowId, ...(recordId !== undefined ? { recordId } : {}), commandId: newId() },
+        headers,
+      );
+    const readsCompany = async (headers: Record<string, string>) => {
+      const res = await g.call(
+        g.ws.mover,
+        'records.get',
+        { typeId: COMPANY, id: company },
+        headers,
+      );
+      return res.status === 200 && res.data !== null;
+    };
+    try {
+      // Controls: the live preview reads the company; the published rights do not.
+      expect(await readsCompany({})).toBe(false);
+      expect(await readsCompany({ [PREVIEW_HEADER]: 'live' })).toBe(true);
+      for (const value of ['1', 'live']) {
+        const res = await start(onCompany, { [PREVIEW_HEADER]: value }, company);
+        expect(res.status, `${value} ${JSON.stringify(res.data)}`).toBe(403);
+        expect(res.data, value).toMatchObject({ code: 'FORBIDDEN' });
+        expect(JSON.stringify(res.data)).not.toContain('T08ES15 company');
+      }
+      const readOnly = await start(untyped, { [PREVIEW_HEADER]: '1' });
+      expect(readOnly.status, JSON.stringify(readOnly.data)).toBe(403);
+      expect(readOnly.data).toMatchObject({ code: 'FORBIDDEN' });
+      expect(await runIds(g, onCompany)).toEqual([]);
+      expect(await runIds(g, untyped)).toEqual([]);
+      // Without a preview, and in a live preview, the untyped button starts its run.
+      for (const headers of [{}, { [PREVIEW_HEADER]: 'live' }]) {
+        const res = await start(untyped, headers);
+        expect(res.status, `${JSON.stringify(headers)} ${JSON.stringify(res.data)}`).toBe(200);
+      }
+      expect(await runIds(g, untyped)).toHaveLength(2);
+    } finally {
+      await g.discard();
+      await seedPublish(g, [
+        { op: 'remove', id: onCompany },
+        { op: 'remove', id: untyped },
+      ]);
+    }
+  }, 120_000);
+});

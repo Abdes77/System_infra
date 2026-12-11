@@ -17,7 +17,8 @@
 // row of it), B's workflow id and C's tenant id find no row in A, start nothing and change nothing
 // of B or C. `workflows.cleanup` (T08ES13) runs on its queued topic with an empty payload (a
 // schedule gives it none): it deletes old rows of the run's tenant only, so nothing of B or C is
-// read or changed.
+// read or changed; the same topic with a payload naming B's tenant, run and approval, or C's
+// tenant, is read no differently (T08ES15: every job has events naming B's and C's ids).
 import type { JobInputs } from './types.ts';
 
 const STEP_TOPIC = 'job.workflows.step';
@@ -74,6 +75,13 @@ export const jobs: JobInputs = {
     ],
   },
   'workflows.cleanup': {
-    events: () => [{ topic: CLEANUP_TOPIC, payload: {} }],
+    events: ({ b, c }) => [
+      { topic: CLEANUP_TOPIC, payload: {} },
+      {
+        topic: CLEANUP_TOPIC,
+        payload: { tenantId: b.tenantId, runId: b.runId, approvalId: b.approvalId },
+      },
+      { topic: CLEANUP_TOPIC, payload: { tenantId: c.tenantId } },
+    ],
   },
 };

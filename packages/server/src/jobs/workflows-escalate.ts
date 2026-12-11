@@ -7,6 +7,8 @@
 //      (named users, holders of named roles, user fields evaluated as the run's principal at the
 //      step's place; members now, each once; the first 200). A principal that is gone resolves
 //      nobody: the task is left as it is (the run fails at its next step anyway).
+//   A tenant that cannot write (billing stage `restricted` or `shut`) is not escalated now: the
+//   job comes back in an hour (`again`), as a writing step waits (2.41, T08ES15).
 //   3. One `ctx.commit` (audit action and event `approval.escalate`, identifiers only): the task,
 //      locked, still open and not escalated, gets the people who are not assignees yet
 //      (`added_by 'escalation'`; the assignees it has are kept), the notification
@@ -14,7 +16,7 @@
 //      assignee who is named again has the approval's own notification already), and
 //      `escalated_at`. It stays open.
 import type { JsonObject, TenantDb } from '@erp/db';
-import { defineJob, type JobContext, jobByName } from '@erp/jobs';
+import { defineJob, type JobContext, type JobResult, jobByName } from '@erp/jobs';
 import type { Step, WorkflowBody } from '@erp/workflow';
 import { type RuntimeReader, runtimeReader } from '../middleware/tenant-state.ts';
 import { MAX_RECIPIENTS, notify } from '../notifications/notify.ts';
@@ -33,7 +35,7 @@ import {
 } from '../workflows/runs.ts';
 import type { StepContext } from '../workflows/steps/index.ts';
 import { recipientsOf } from '../workflows/steps/notify.ts';
-import { stepJobHooks } from './workflows-step.ts';
+import { PAUSE_SECONDS, stepJobHooks } from './workflows-step.ts';
 
 export { WORKFLOWS_ESCALATE_JOB };
 
@@ -140,13 +142,16 @@ interface Escalated {
   notified: number;
 }
 
-async function runEscalate(ctx: JobContext): Promise<void> {
+async function runEscalate(ctx: JobContext): Promise<JobResult> {
   const approvalId = approvalIdOf(ctx);
   if (!approvalId) return;
   const state = await runtimeOf().get(ctx.tenantId);
   if (!state?.features.includes('workflows.approvals')) return;
   const loaded = await load(ctx.db, approvalId);
   if (!loaded) return;
+  // A tenant that cannot write adds no assignee and sends nothing until it can (2.41).
+  const stage = state.billing.stage;
+  if (stage === 'restricted' || stage === 'shut') return { again: { afterSeconds: PAUSE_SECONDS } };
   const step = loaded.body?.steps.find((s) => s.id === loaded.stepRun.stepId);
   const people = step?.type === 'approval' ? await escalationPeople(ctx, loaded, step, state) : [];
   if (people === null) return;

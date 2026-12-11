@@ -75,7 +75,8 @@ export type StepOutcome =
   | { kind: 'wait'; until: Date }
   /** An approval waits for a decision. */
   | { kind: 'hold'; inCommit?: InCommit }
-  | { kind: 'fail'; code: RunErrorCode; detail?: string };
+  /** `inCommit` records what the step did before it failed (its output is not kept). */
+  | { kind: 'fail'; code: RunErrorCode; detail?: string; inCommit?: InCommit };
 
 export type StepRunner = (ctx: StepContext) => Promise<StepOutcome>;
 

@@ -13,7 +13,9 @@
 //   4. The outcome: `invalid` fails `invalid_address`; otherwise done with `output.email` (`sent`,
 //      or the first refusal: `held`, `suppressed`, `limited`, `paused`) and, in the step's
 //      commit, `email_state = 'sent'` and today's `emails` + the messages sent. A transient
-//      `EmailSendError` is thrown (the job is retried with the same keys).
+//      `EmailSendError` is thrown (the job is retried with the same keys). A failure after some
+//      messages went (a permanent refusal of a later address) still adds those to today's
+//      `emails` in the step's commit (T08ES15), so a step cannot send past the day's limit.
 import { createHash } from 'node:crypto';
 import { commitChange } from '@erp/db';
 import type { Step } from '@erp/workflow';
@@ -115,6 +117,27 @@ export function emailKeyOf(stepRunId: string, address: string): string {
   return `${stepRunId}:${digest}`;
 }
 
+/**
+ * The failure `code` of a step that sent some of its messages: today's `emails` gets the ones
+ * sent in the step's commit, as a step that ends `done` adds them.
+ */
+function failedAfter(results: readonly EmailResult[], code: 'invalid_address', detail?: string) {
+  const sent = results.filter((r) => r.status === 'sent').length;
+  const outcome: StepOutcome = {
+    kind: 'fail',
+    code,
+    ...(detail === undefined ? {} : { detail }),
+    ...(sent === 0
+      ? {}
+      : {
+          async inCommit(tx) {
+            await addUsage(tx, { emails: sent });
+          },
+        }),
+  };
+  return outcome;
+}
+
 const escapeHtml = (text: string): string =>
   text
     .replaceAll('&', '&amp;')
@@ -177,12 +200,12 @@ defineStepRunner('email', async (ctx) => {
     } catch (error) {
       // The provider refused the message for good: the address is what it refuses.
       if (error instanceof EmailSendError && !error.transient) {
-        return { kind: 'fail', code: 'invalid_address', detail: error.code };
+        return failedAfter(results, 'invalid_address', error.code);
       }
       throw error;
     }
   }
-  if (results.some((r) => r.status === 'invalid')) return { kind: 'fail', code: 'invalid_address' };
+  if (results.some((r) => r.status === 'invalid')) return failedAfter(results, 'invalid_address');
   const sent = results.filter((r) => r.status === 'sent').length;
   const refused = results.find((r) => r.status !== 'sent');
   return {

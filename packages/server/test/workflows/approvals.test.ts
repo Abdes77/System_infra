@@ -669,6 +669,43 @@ describe('workflows.escalate without workflows.approvals', () => {
   }, 30_000);
 });
 
+describe('workflows.escalate in a tenant that cannot write (T08ES15)', () => {
+  it('adds nobody and sends nothing while the billing stage is restricted or shut; comes back in an hour', async () => {
+    const d = await deal('Escalate read-only');
+    const runId = await start(W.esc, d.id);
+    await runJobs();
+    const { approval } = await state(runId);
+    const real = runtimeReader();
+    for (const stage of ['restricted', 'shut'] as const) {
+      setStepRuntime({
+        async get(tenantId) {
+          const s = await real.get(tenantId);
+          return s && { ...s, billing: { ...s.billing, stage } };
+        },
+      });
+      try {
+        const result = await callHandler(
+          WORKFLOWS_ESCALATE_JOB,
+          approval.escalate_outbox_id as string,
+        );
+        expect(result, stage).toEqual({ again: { afterSeconds: 3600 } });
+      } finally {
+        setStepRuntime(runtimeReader());
+      }
+      const after = await state(runId);
+      expect(after.approval, stage).toMatchObject({ state: 'open', escalated_at: null });
+      expect(
+        after.assignees.map((a) => a.added_by),
+        stage,
+      ).toEqual(['step']);
+      expect(await notificationsOf(approval.id as string), stage).toHaveLength(1);
+    }
+    // Once the tenant can write again, the same job escalates.
+    await callHandler(WORKFLOWS_ESCALATE_JOB, approval.escalate_outbox_id as string);
+    expect((await state(runId)).approval.escalated_at).not.toBeNull();
+  }, 30_000);
+});
+
 describe('cancelRun', () => {
   it('a cancelled run cancels its task, its escalation and its notifications', async () => {
     const d = await deal('Cancel');

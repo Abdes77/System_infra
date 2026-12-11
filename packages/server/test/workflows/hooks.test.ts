@@ -401,7 +401,12 @@ describe('POST /api/hooks/:hookId', () => {
     const before = await allRuns();
     const body = '{"title":"refused"}';
     const main = hookOf('main');
-    const now = new Date();
+    // The signed times are taken when each call is made, never once for the list: on a loaded
+    // machine the calls before them take seconds, which would bring a time "301 seconds ahead"
+    // back into the 300-second window (T08ES15). Whole seconds, as the header carries them: the
+    // time ahead is 302 seconds past the start of this second, so it is more than 300 seconds
+    // ahead of the server's clock even when that clock reaches the next second first.
+    const second = () => Math.floor(Date.now() / 1000) * 1000;
     const tenantDomain = ws.host.slice(ws.host.indexOf('.') + 1);
     const causes: [string, () => Promise<Response>][] = [
       ['an unknown hook id', () => send({ ...signed('main', body), hookId: newId() })],
@@ -420,11 +425,11 @@ describe('POST /api/hooks/:hookId', () => {
       ['a changed body', () => send({ ...signed('main', body), body: '{"title":"changed"}' })],
       [
         'a call 301 seconds old',
-        () => send(signed('main', body, { at: new Date(now.getTime() - 301_000) })),
+        () => send(signed('main', body, { at: new Date(second() - 301_000) })),
       ],
       [
         'a call 301 seconds ahead',
-        () => send(signed('main', body, { at: new Date(now.getTime() + 301_000) })),
+        () => send(signed('main', body, { at: new Date(second() + 302_000) })),
       ],
       ['a JSON array', () => send(signed('main', '[{"title":"x"}]'))],
       ['a JSON string', () => send(signed('main', '"title"'))],
@@ -436,7 +441,7 @@ describe('POST /api/hooks/:hookId', () => {
           send({
             hookId: main.id,
             body: new Uint8Array([0x7b, 0xff, 0x7d]),
-            signature: signWebhookBody(main.secret, '{�}', now),
+            signature: signWebhookBody(main.secret, '{�}', new Date()),
           }),
       ],
       ['the app host', () => send({ ...signed('main', body), host: `app.erp.test` })],

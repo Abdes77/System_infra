@@ -629,6 +629,36 @@ describe('email', () => {
     expect(await readFakeInbox(to)).toHaveLength(1);
     expect(await emailsToday()).toBe(before);
   }, 30_000);
+
+  it('T08ES15: a permanent refusal after a message went fails the step and still counts that message', async () => {
+    const first = address('pair-first');
+    const second = address('pair-second');
+    setTestStepRunner('email', async (ctx) => {
+      // The provider refused the second address before: its key answers a permanent refusal.
+      await asOwner((tx) =>
+        tx.query(
+          `insert into tenant.email_messages
+             (tenant_id, id, idempotency_key, kind, audience, recipient, recipient_hash, status,
+              error_code)
+           values ($1::uuid, $2::uuid, $3, 'workflow', 'external', $4, 'x', 'failed', 'provider_422')`,
+          [tx.tenantId, newId(), emailKeyOf(ctx.stepRun.id, second), second],
+        ),
+      );
+      // The same step with a second address after the first (the evaluator stays bound to ctx).
+      Object.assign(ctx, { step: { ...ctx.step, to: [f('description'), f(`"${second}"`)] } });
+      return emailRunner(ctx);
+    });
+    const before = await emailsToday();
+    const runId = await start(W.email, (await deal('Pair', { [DESCRIPTION]: first })).id);
+    await runJobs();
+    const { run, steps } = await state(runId);
+    expect(run).toMatchObject({ status: 'failed', error_code: 'invalid_address' });
+    expect(steps[0]).toMatchObject({ status: 'failed', error_code: 'invalid_address' });
+    expect(await readFakeInbox(first)).toHaveLength(1);
+    expect(await readFakeInbox(second)).toHaveLength(0);
+    // The message that went is in today's count, in the commit that failed the step.
+    expect(await emailsToday()).toBe(before + 1);
+  }, 30_000);
 });
 
 describe('codes and kinds', () => {

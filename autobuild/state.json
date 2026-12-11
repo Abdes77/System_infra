@@ -4,7 +4,17 @@
   "started_at": "2026-12-10T07:06:12Z",
   "runner": "016VpDmomoKuZHwFVwQQBn6P",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T08ES15",
+    "phase": "review",
+    "attempt": 2,
+    "base": "6a25cee39cb64e12bcaecdd6057b01bdf535d8df",
+    "issued": false,
+    "issued_at": "2026-12-11T08:54:10Z",
+    "top": true,
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T08ES01": {
       "status": "done",
@@ -158,7 +168,12 @@
     },
     "T08ES15": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2,
+      "rescued": true,
+      "retried": true,
+      "flaky_checks": [
+        "pnpm verify"
+      ]
     },
     "T08ES16": {
       "status": "todo",
@@ -198,5 +213,13 @@
     "T08ES17"
   ],
   "watchdog": "trig_01J2XcHUTVMPPZVNqtXZo9wf",
-  "runner_started_at": "2026-12-10T07:06:22Z"
+  "runner_started_at": "2026-12-10T07:06:22Z",
+  "last_failure": {
+    "id": "T08ES15",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T08ES15.md) says:\n# T08ES15 · Harden: the engine read end to end\n\nverify seconds: 918\nsuite seconds workflow-engine: 217\nsuite seconds workflow-permissions: 33\n\nBlocked on item 7 only. `pnpm verify` exits 0, but it takes 918 s on this machine and the limit\nis 850 s. The track's own test files are about 133 s of the suite's 1,262 s of test time.\n`pnpm check` alone takes about 149 s. So moving the track's heavy bodies behind `ERP_KW=1`, the\nfix the brief names, cannot bring the run under 850 s (details under \"Time\"). One of two things\nis needed: a faster machine (T08ES21 reported a 524.62 s test stage for nearly the same suite),\nor a plan change that raises the limit. Every other item holds.\n\nI read the engine end to end, as tenant B, as a member without rights and as a crash. That\ncovered every file of `packages/server/src/workflows/**`, the six jobs `src/jobs/workflows-*.ts`,\n`src/routes/hooks.ts`, the procedures `src/procedures/{workflows,approvals,workflow-hooks}.ts`\nand the review reports of T08ES01 to T08ES21. Three paths did not hold. Each is repaired with a\ntest, and each test fails on the code before the repair (checked by putting the old code back):\n\n1. **A button click in a preview started ",
+    "log": null,
+    "at": "2026-12-11T08:53:36Z"
+  }
 }

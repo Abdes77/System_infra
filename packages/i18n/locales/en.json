@@ -2414,6 +2414,28 @@
       "limit_calls": "The workspace's workflows made as many connector calls this month as its plan allows.",
       "connector_refused": "The connection or the outside system refused the call this step made."
     },
+    "callErrors": {
+      "generic": "The request could not be completed. Try again.",
+      "forbidden": "You are not allowed to do this.",
+      "not_found": "This is no longer there, or you cannot see it.",
+      "conflict": "Someone changed this at the same time. Look again and retry.",
+      "tenant_read_only": "The workspace is read-only for now, so nothing can be started or changed.",
+      "invalid": "Something in the request is not valid.",
+      "limit_runs": "The workspace has used all the workflow runs its plan allows this month.",
+      "command_used": "This click was already used by someone else. Try again.",
+      "not_failed": "Only a failed run can be started again.",
+      "not_open": "This approval is no longer open.",
+      "decided": "You already decided this approval the other way.",
+      "too_long": "The comment is too long.",
+      "id_taken": "An endpoint with this id exists already.",
+      "secrets_unavailable": "Secrets cannot be stored right now. Try again later.",
+      "too_many_active": "The workspace has as many enabled workflows as its plan allows.",
+      "run_as_exceeds": "The workflow would do more than you are allowed to do yourself.",
+      "missing_ref": "The workflow names a record type, field or role that does not exist or that you cannot see.",
+      "invalid_formula": "A formula of the workflow does not work, or names something you cannot see.",
+      "run_as_required": "A workflow started on a schedule or by an incoming call must run as a role.",
+      "trigger_needs_type": "The trigger needs a record type you can see."
+    },
     "status": {
       "queued": "Queued",
       "running": "Running",

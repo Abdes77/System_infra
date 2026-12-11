@@ -106,5 +106,29 @@
     "step": "open",
     "severity": "low",
     "fix": "The privilege belongs to the database, not to its content, so migration 0095 cannot revoke it where erp_migrator is not the owner, and a restored or copied database has it again while the migration is recorded as applied. Nothing reads it on a running database. A later step adds has_database_privilege(<role>, current_database(), 'TEMP') to pnpm isolation:probe beside create_database."
+  },
+  {
+    "id": "F-19",
+    "step": "accepted",
+    "severity": "medium",
+    "fix": "None by design (T08ES18 point 3): a template upgrade is staff's work and meets no builder check (design part 8 §2.25, configuration.md §7.14 \"staff meet only the last\"), so a template role a tenant's own workflow runs as can be widened by an upgrade while that workflow stays enabled; the widened role is judged at the tenant's next publish that changes such a workflow, and `upgrades.rollback` restores only the version live just before the newest upgrade. Should the owner want more: the upgrade lists the tenant workflows whose service role it widens and keeps them disabled until a member who covers the role publishes them again."
+  },
+  {
+    "id": "F-20",
+    "step": "accepted",
+    "severity": "low",
+    "fix": "Accepted in T08ES15: the limit of 120 calls a minute per endpoint counts accepted calls (their receipts); a refused call writes nothing, so nothing counts it, and it costs one indexed read, one opening of the endpoint's box and one HMAC. Every refusal answers the same 404 body, but an unknown or removed endpoint answers before its box is opened, so the time of the answer can tell that an endpoint id exists on the host's tenant; ids are random UUIDs and nothing starts without the secret. Should it matter: count refused calls per endpoint and client address in memory, and open a stand-in box for an unknown id."
+  },
+  {
+    "id": "F-21",
+    "step": "accepted",
+    "severity": "low",
+    "fix": "Accepted in T08ES15: design part 8 §2.42 and §4.5 give workflows.retry to the grant config.edit.workflows; the failed step runs again from the definition the run is pinned to, with a new command id, as the run's own principal, re-checked at the step (a person still a member, a role still live, the keys still on). The holder chooses when, never what. Should the owner want more: a run as the triggering person is retried only by that person or by someone whose rights cover theirs."
+  },
+  {
+    "id": "F-22",
+    "step": "accepted",
+    "severity": "low",
+    "fix": "Accepted in T08ES15 (left by the review of T08ES04): the repeated job replays the write with the step run's command id, so nothing is written twice, but the record store answers a replay by reading the record again through the caller's rules (records.md §6.14); a principal that may create but not read, or whose update moves the record out of its read rule, gets not_found and the run fails although its write happened once. A change belongs to the records contract (answer a replay with the written row without the read rule)."
   }
 ]

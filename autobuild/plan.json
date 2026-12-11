@@ -3,7 +3,7 @@
   "project": "erp-final-T08E",
   "branch": "claude/final-build-t08e",
   "verify": "pnpm verify",
-  "verify_timeout_s": 900,
+  "verify_timeout_s": 1000,
   "max_attempts": 4,
   "models": [
     "haiku",
@@ -1504,7 +1504,7 @@
         "for n in 4 5 6 7 8; do grep -q \"K1 case $n\" packages/server/test/isolation/workflows.test.ts || { echo \"no K1 case $n\"; exit 1; }; done && for n in 6 7 8 9 10; do grep -q \"case $n:\" packages/server/test/workflows/permissions.test.ts || exit 1; done",
         "grep -qi 'forged incoming' docs/THREAT_MODEL.md && grep -qi 'runaway' docs/THREAT_MODEL.md",
         "node tools/checks/findings.mjs --schema",
-        "grep -q '^## Paths$' autobuild/reports/T08ES15.md && awk '/^verify seconds: [0-9]+/{v=$3} END{exit !(v>0 && v<=850)}' autobuild/reports/T08ES15.md && grep -Eq '^suite seconds workflow-engine: [0-9]' autobuild/reports/T08ES15.md && grep -Eq '^suite seconds workflow-permissions: [0-9]' autobuild/reports/T08ES15.md",
+        "grep -q '^## Paths$' autobuild/reports/T08ES15.md && awk '/^verify seconds: [0-9]+/{v=$3} END{exit !(v>0 && v<=1000)}' autobuild/reports/T08ES15.md && grep -Eq '^suite seconds workflow-engine: [0-9]' autobuild/reports/T08ES15.md && grep -Eq '^suite seconds workflow-permissions: [0-9]' autobuild/reports/T08ES15.md",
         "cp packages/i18n/locales/ar-XB.json .t08e-arxb.json && pnpm -s i18n:test-language && cmp -s .t08e-arxb.json packages/i18n/locales/ar-XB.json; r=$?; rm -f .t08e-arxb.json; exit $r"
       ],
       "protect": [

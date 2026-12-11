@@ -9,7 +9,8 @@
 //   that time (`enqueueJob` with `runAt`; a past time runs at once); the run is `waiting`;
 // - `hold`: the step run and the run are `waiting` (an approval waits for a decision);
 // - `fail`: the step run and the run are `failed` with the code (`error_detail` at most 500
-//   characters, never a record value; the run's `error_step_id` is the step).
+//   characters, never a record value; the run's `error_step_id` is the step); its `inCommit`
+//   records what the step did before it failed (the emails an email step sent, T08ES15).
 // A wait or a hold counts its step when it ends (`done`); a failure counts nothing.
 import type { Json, JsonObject, TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -171,8 +172,18 @@ export async function advanceRun(
   const now = await lockOpen(tx, run.id, stepRun.id);
   const startedAt = opts.startedAt ?? null;
   switch (outcome.kind) {
-    case 'fail':
-      return failStep(tx, now.run, now.stepRun, outcome.code, outcome.detail, startedAt);
+    case 'fail': {
+      const failed = await failStep(
+        tx,
+        now.run,
+        now.stepRun,
+        outcome.code,
+        outcome.detail,
+        startedAt,
+      );
+      if (outcome.inCommit) await outcome.inCommit(tx);
+      return failed;
+    }
     case 'wait': {
       const until = outcome.until;
       if (!(until instanceof Date) || Number.isNaN(until.getTime())) {

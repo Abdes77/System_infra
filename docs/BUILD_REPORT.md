@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 18 findings, 15 closed by a test, 2 accepted, 1 open (F-18).
+- Security: 22 findings, 15 closed by a test, 6 accepted, 1 open (F-18).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -321,6 +321,10 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-16 | low | The url field's refusal of `javascript:` links is untested | closed by S090 (`packages/blocks/test/security/F-16-url-field.test.tsx`) |
 | F-17 | high | A caller's temporary type ran inside SECURITY DEFINER functions as the owner | closed by TSEC1S04 (`packages/server/test/isolation/definer-temp-types.test.ts`) |
 | F-18 | low | PUBLIC keeps TEMP on a database the migrator does not own, and gets it back after a restore | open: second lock only: definer functions no longer run a caller's temporary type (F-17); the owner revokes it by hand (docs/HUMAN_TODO.md item 3.1) |
+| F-19 | medium | A template upgrade can widen the role a tenant's own workflow runs as without a cover check | accepted: accepted by the spec: docs/design/part-08.md §2.25 and docs/contracts/configuration.md §7.14 (staff meet only the last check); templates and their upgrades are staff's work, and the tenant's next change of such a workflow is cover-checked (T08ES18 point 3, accepted in T08ES15) |
+| F-20 | low | Refused incoming calls are not rate limited, and an unknown endpoint is refused faster than a bad signature | accepted: low: a refusal tells at most that a random endpoint id exists, never its secret or any tenant data, and a refused call costs one read and one HMAC, no more than any other unsigned request |
+| F-21 | low | workflows.retry runs a failed step again as the run's principal for any holder of config.edit.workflows | accepted: low: the step repeats the published definition the run is pinned to, as its principal re-checked at the step; the grant holder decides only when it runs again |
+| F-22 | low | After a crash between a record write and its step's commit, the repeated step can answer not_found | accepted: low: nothing is written twice and nothing is shown that the principal may not read; only the run's outcome says not_found for a write that happened |
 
 ## Skipped live checks
 
