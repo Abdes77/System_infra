@@ -422,12 +422,13 @@
         "T04"
       ],
       "steps_estimate": 17,
-      "state": "running",
+      "state": "paused",
       "branch": "claude/final-build-t07d",
       "session": "session_016VpDmp912vFecqKCjN7cVV",
       "pr": null,
       "priority": 2,
-      "order_before_9dec": 2
+      "order_before_9dec": 2,
+      "paused_reason": "owner: wait for weekly reset Tue 15 Dec 16:00 UTC; paused after T07DS12a (done, reviewed), 14 of 20 done, head e7b86d0a; resume: ab.mjs resume, re-enable trig_01YQANemuMZixsBrDJNBvpjb; milestone refresh of T07DS12a \"Plan changes needed\" first, then T07DS13."
     },
     {
       "id": "T08A",
