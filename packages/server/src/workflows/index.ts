@@ -2,6 +2,7 @@
 // `registerServerJobs()` through `registerWorkflowJobs()`. Loading this module loads the runners
 // of the step types (`steps/index.ts`). Later steps add their jobs here (`workflows.cleanup`).
 import { registerWorkflowsArmJob } from '../jobs/workflows-arm.ts';
+import { registerWorkflowsCleanupJob } from '../jobs/workflows-cleanup.ts';
 import { registerWorkflowsEscalateJob } from '../jobs/workflows-escalate.ts';
 import { registerWorkflowsFireJob } from '../jobs/workflows-fire.ts';
 import { registerWorkflowsStepJob } from '../jobs/workflows-step.ts';
@@ -15,4 +16,5 @@ export function registerWorkflowJobs(): void {
   registerWorkflowsEscalateJob();
   registerWorkflowsArmJob();
   registerWorkflowsFireJob();
+  registerWorkflowsCleanupJob();
 }

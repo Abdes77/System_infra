@@ -289,6 +289,9 @@ const INSERT_RUN = `insert into tenant.workflow_runs
 const INSERT_DEFINITION = `insert into tenant.workflow_definitions (tenant_id, workflow_id, hash, body)
   values ($1::uuid, $2::uuid, $3, $4::jsonb)
   on conflict do nothing`;
+/** Holds the definition row until the run commits, so `workflows.cleanup` cannot delete it. */
+const LOCK_DEFINITION = `select 1 from tenant.workflow_definitions
+  where tenant_id = $1::uuid and workflow_id = $2::uuid and hash = $3 for key share`;
 const INSERT_STEP_RUN = `insert into tenant.workflow_step_runs
   (tenant_id, id, run_id, step_id, seq, status, command_id, outbox_id)
   values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 1, 'queued', $5::uuid, $6::uuid)`;
@@ -349,7 +352,11 @@ async function writeRun(
     input,
   ]);
   if (inserted.length === 0) return null;
-  await tx.query(INSERT_DEFINITION, [tx.tenantId, s.workflowId, hash, canonicalJson(body)]);
+  // T08ES13: the definition stays locked until the run commits (`workflows.cleanup` skips it); a
+  // row a cleanup deleted meanwhile is written again.
+  do {
+    await tx.query(INSERT_DEFINITION, [tx.tenantId, s.workflowId, hash, canonicalJson(body)]);
+  } while ((await tx.query(LOCK_DEFINITION, [tx.tenantId, s.workflowId, hash])).length === 0);
   await addUsage(tx, { runs: 1 });
   const outboxId = await enqueueJob(tx, WORKFLOWS_STEP_JOB, { runId, stepRunId });
   await tx.query(INSERT_STEP_RUN, [

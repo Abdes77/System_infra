@@ -15,12 +15,15 @@
 // only), so B's and C's rows stay as they are. `workflows.fire` (T08ES09) fires the schedule row
 // its payload names, read in the job's own tenant: A's workflow (a button workflow, so A has no
 // row of it), B's workflow id and C's tenant id find no row in A, start nothing and change nothing
-// of B or C.
+// of B or C. `workflows.cleanup` (T08ES13) runs on its queued topic with an empty payload (a
+// schedule gives it none): it deletes old rows of the run's tenant only, so nothing of B or C is
+// read or changed.
 import type { JobInputs } from './types.ts';
 
 const STEP_TOPIC = 'job.workflows.step';
 const ESCALATE_TOPIC = 'job.workflows.escalate';
 const FIRE_TOPIC = 'job.workflows.fire';
+const CLEANUP_TOPIC = 'job.workflows.cleanup';
 const AT = '2030-01-01T09:00:00.000Z';
 
 export const jobs: JobInputs = {
@@ -69,5 +72,8 @@ export const jobs: JobInputs = {
       { topic: FIRE_TOPIC, payload: { workflowId: b.workflowId, at: AT } },
       { topic: FIRE_TOPIC, payload: { workflowId: c.tenantId, at: AT } },
     ],
+  },
+  'workflows.cleanup': {
+    events: () => [{ topic: CLEANUP_TOPIC, payload: {} }],
   },
 };
