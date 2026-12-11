@@ -201,13 +201,15 @@ gets a `StepContext`; it writes records through `ctx.principal.store` with `comm
 (a repeated job then replays the same write), calls the outside only through `callConnector` or
 `egress()`, puts work that must share the step's commit (a notification, rows of its own) in `inCommit`
 of its `StepOutcome`, and fails only with a code of `RUN_ERROR_CODES` (`src/workflows/codes.ts`), whose
-text is in the catalog namespace `workflows`. Add one import line to `steps/index.ts`. End with `pnpm test packages/workflow` and `pnpm verify`.
+text is in the catalog namespace `workflows`. A step type that changes anything is also added to
+`WRITING_STEP_TYPES` in `steps/index.ts`, so its run waits as `paused` while the tenant cannot write.
+Add one import line to `steps/index.ts`. End with `pnpm test packages/workflow` and `pnpm verify`.
 
 ## Call a workflow from outside
 
 An outside system starts a workflow whose trigger is `webhook` with a signed call:
-`POST https://<tenant host>/api/hooks/<hookId>`. The endpoint is made in Settings, Workflows
-(`workflowHooks.create`); its secret is shown once (`workflowHooks.rotate` makes a new one). The
+`POST https://<tenant host>/api/hooks/<hookId>`. The endpoint is made with `workflowHooks.create`
+(in Settings, Workflows once that screen is built, `autobuild/UI_DEFERRED.md`); its secret is shown once (`workflowHooks.rotate` makes a new one). The
 tenant needs the keys `workflows.core` and `workflows.incoming`.
 
 Sign the raw body: the header `x-erp-signature` is `t=<unix seconds>,v1=<hex HMAC-SHA256 of

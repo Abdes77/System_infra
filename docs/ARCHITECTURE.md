@@ -2370,7 +2370,7 @@ The files of `packages/server/src/workflows/` and what each owns:
 | `hooks.ts`, `hook-signature.ts` | incoming endpoints, `receiveHook`, signing and checking of `x-erp-signature` |
 | `limits.ts`, `usage.ts` | the four plan limits and their defaults; the day's usage counts |
 | `plans.ts`, `render.ts`, `env.ts` | formula plans against the current schema, `{{ formula }}` templates, the formula type environment |
-| `publish-check.ts` | what a publish, rollback or template upgrade checks of the workflows it makes live |
+| `publish-check.ts` | what a publish or rollback checks of the workflows it makes live, and the helpers the template upgrade's `workflowUpgradeIssues` (`packages/server-admin/src/config/upgrade-check.ts`) uses |
 | `codes.ts`, `errors.ts` | `RUN_ERROR_CODES` (each with its text in catalog namespace `workflows`) and `RunFailure` |
 | `testing.ts`, `index.ts` | test seams (never imported by product code); `registerWorkflowJobs()`, listed in `registerServerJobs()` |
 

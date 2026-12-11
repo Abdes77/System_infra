@@ -1038,6 +1038,7 @@ Use this when a workflow's run does not finish, or a person says "nothing happen
 1. Find it: `workflows.runs` (Settings, Workflows, Runs) filtered by workflow and status; the run's
    drawer (`workflows.runGet`) lists its step runs, each with its status and error code (the text of
    each code is in the catalog namespace `workflows`).
+   The Settings screen is not built yet (`autobuild/UI_DEFERRED.md`): call the procedure.
 2. Read the status. `running` is a step in progress or queued: wait a minute, the job `workflows.step`
    retries a transient error five times. `waiting` is a `wait` step until its time or an `approval`
    until a decision (or its escalation): nothing is wrong. `paused` means the tenant could not write
@@ -1047,10 +1048,16 @@ Use this when a workflow's run does not finish, or a person says "nothing happen
    id, so a record written before the failure is not written twice). A run that failed with
    `principal_gone`, `role_gone` or `definition_stale` fails again until the person, the role or the
    formula is repaired.
+   Correction to this item: `workflows.retry` takes a `failed` run only and starts the step it
+   failed at as a new step run with a new command id; what the failed attempt already committed is
+   not undone, so check the step's record before you retry.
 4. Dead letters: a `workflows.step`, `workflows.trigger`, `workflows.fire`, `workflows.arm` or
    `workflows.escalate` job that failed its last attempt is in the jobs list of the admin app
    (Operations) with its error text; fix the cause (for example a feature key or a connection),
    then retry the job there or `workflows.retry` the run.
+   Correction to this item: those jobs are rows of the staff procedure `jobs.failures` (filter
+   by tenant), retried with `jobs.retry`. A `workflows.step` job never ends there: on its last
+   attempt it fails the step and the run with `retries_exhausted`, so `workflows.retry` the run.
 
 ## Workflows: cancel all runs of a workflow
 
@@ -1074,3 +1081,4 @@ workflows). The tenant's plan sets them; staff raise one for one tenant with the
 2. `overrides.setLimit` with the tenant, the key (one of the four above) and a whole number above
    zero. The change shows within the tenant's runtime cache time.
 3. Take the override off with the same procedure to go back to the plan's value.
+   Pass `value: null` to take it off (a value of 0 also counts as unset: the plan's value applies).
