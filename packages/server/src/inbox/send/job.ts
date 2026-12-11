@@ -124,6 +124,21 @@ class RunCutOff extends Error {
   }
 }
 
+/** A part's provider id could not be stored: no later part is sent; the claim runs out. */
+class PartNotStored extends Error {
+  readonly code = 'inbox_send_part_not_stored';
+  constructor() {
+    super('inbox.send: a part was sent and its id not stored');
+    this.name = 'PartNotStored';
+  }
+}
+
+/** Whether a part after `index` has still to be sent (no stored provider id). */
+function hasUnsentAfter(index: number, count: number, stored: Map<number, SentPart>): boolean {
+  for (let next = index + 1; next < count; next += 1) if (!stored.has(next)) return true;
+  return false;
+}
+
 /** Thrown inside a change to roll it back when the row is no longer in the expected state. */
 class NotClaimed extends Error {
   constructor() {
@@ -239,8 +254,11 @@ export async function runSend(ctx: JobContext, options: SendOptions = {}): Promi
       sentAt: result.sentAt,
     };
     await sendHooks.afterSend?.(index, messageId);
-    await storePart(ctx.db, ctx.actor, messageId, plan.channel.id, part);
+    const kept = await storePart(ctx.db, ctx.actor, messageId, plan.channel.id, part);
     sent.push(part);
+    // No next part leaves before this one's id is stored: the run stops and its claim runs out,
+    // so at most this one part is in the duplicate window. A last part is recorded by the finish.
+    if (!kept && hasUnsentAfter(index, plan.parts.length, stored)) throw new PartNotStored();
     await sendHooks.afterPart?.(index, messageId);
   }
   if (failure) {
@@ -471,7 +489,7 @@ export function createEmailSendThrottle() {
                     date_trunc('day', now() at time zone 'utc') at time zone 'utc' as day_start)
            select count(*) filter (where coalesce(m.sent_at, m.updated_at) >= w.hour_start)::int
                     as hour,
-                  count(*)::int as day,
+                  count(m.message_id)::int as day,
                   ceil(extract(epoch from (w.hour_start + interval '1 hour' - now())))::int
                     as hour_left,
                   ceil(extract(epoch from (w.day_start + interval '1 day' - now())))::int
@@ -557,9 +575,9 @@ export async function sendPart(
 }
 
 /**
- * Stores a part's provider id before the next part is sent, and renews the claim. A failure here
- * is not thrown: the part went out, and failing the run now would send it again; the finish
- * records it with the others.
+ * Stores a part's provider id before the next part is sent, and renews the claim. Resolves to
+ * false when that failed: the part went out, so it is not failed here; the run sends no later
+ * part (`PartNotStored`), and a last part is recorded by the finish with the others.
  */
 async function storePart(
   db: TenantDb,
@@ -567,7 +585,7 @@ async function storePart(
   messageId: string,
   channelId: string,
   part: SentPart,
-): Promise<void> {
+): Promise<boolean> {
   try {
     await commitChange(db, {
       actor,
@@ -586,8 +604,10 @@ async function storePart(
       audit: () => ({ part: part.part }),
       events: () => [{ topic: 'inbox.message.part', payload: { messageId, part: part.part } }],
     });
+    return true;
   } catch {
-    // Recorded by the finish; see above.
+    // See above: the caller stops before the next part.
+    return false;
   }
 }
 

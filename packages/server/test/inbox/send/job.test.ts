@@ -11,7 +11,7 @@
 //
 // KINB3 runs in its full form (100 replies of 3 parts, a failure forced after each part) with
 // `INBOX_KPI=1`; a plain `pnpm test` (and so `pnpm verify`) runs the same case on 10 replies.
-import { commitChange, type Json } from '@erp/db';
+import { commitChange, type Json, registerPreCommitCheck } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import type { JobContext, JobResult } from '@erp/jobs';
@@ -423,6 +423,53 @@ describe('inbox.send: exactly once per part', () => {
     expect((await partsOf(t, id))[0]?.external_id).toBe(transport.deliveries[0]?.externalMessageId);
   });
 
+  it('a part whose id cannot be stored stops the run before the next part; a last part is recorded by the finish', async () => {
+    const t = await fresh();
+    const { conversationId } = await conversation(t);
+    const id = await reply(t, conversationId, threeParts('S'));
+    // The first store of a part of this message fails (the database refuses it once).
+    let refused = 0;
+    const failStore = (messageId: string) =>
+      registerPreCommitCheck(async (change) => {
+        if (change.action === 'inbox.message.part' && change.object.id === messageId && !refused) {
+          refused += 1;
+          throw new Error('store refused');
+        }
+      });
+    let remove = failStore(id);
+    try {
+      const error = await send(t, id).catch((e: unknown) => e);
+      expect((error as { code?: unknown }).code).toBe('inbox_send_part_not_stored');
+    } finally {
+      remove();
+    }
+    // Part 0 went out, its id was not stored, and part 1 was not sent.
+    expect(transport.attempts).toBe(1);
+    expect(await partsOf(t, id)).toEqual([]);
+    expect((await outRow(t, id))?.state).toBe('sending');
+    await expireClaim(t, id);
+    await send(t, id);
+    // Part 0 again with its key (dropped by the channel), then parts 1 and 2: each once.
+    expect(transport.deliveries.map((d) => d.idempotencyKey)).toEqual(
+      [0, 1, 2].map((p) => `inbox.send:${id}:${p}`),
+    );
+    expect(transport.attempts).toBe(4);
+    expect((await outRow(t, id))?.state).toBe('sent');
+
+    // A one-part message: the part's store fails, the finish records it.
+    refused = 0;
+    const single = await reply(t, conversationId, 'just one part');
+    remove = failStore(single);
+    try {
+      await send(t, single);
+    } finally {
+      remove();
+    }
+    expect(refused).toBe(1);
+    expect((await outRow(t, single))?.state).toBe('sent');
+    expect((await partsOf(t, single)).map((p) => p.part)).toEqual([0]);
+  });
+
   it(`KINB3: ${REPLIES} replies of ${KPI_PARTS} parts with a failure forced after each part: 0 parts sent twice, 0 lost`, async () => {
     const t = await fresh();
     const { conversationId } = await conversation(t);
@@ -587,7 +634,8 @@ describe('inbox.send: email', () => {
     expect(row?.external_id).toBe(header(raw, 'Message-ID'));
     expect((await partsOf(t, id)).map((p) => p.external_id)).toEqual([row?.external_id]);
 
-    // The next reply names the whole thread, our first reply included.
+    // The next reply answers the same customer message: the same In-Reply-To and References
+    // (our first reply is not in that message's chain), and a Message-ID of its own.
     const second = await reply(t, conversationId, 'One more thing.');
     await send(t, second);
     const next = fake.sent[1]?.raw ?? '';
