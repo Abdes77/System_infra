@@ -118,11 +118,22 @@
     },
     "T12CS14": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "rescued": true
     },
     "T12CS15": {
       "status": "todo",
       "attempts": 0
+    },
+    "T12CS14a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
+    },
+    "T12CS14b": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -139,9 +150,18 @@
     "T12CS11",
     "T12CS12",
     "T12CS13",
-    "T12CS14",
+    "T12CS14a",
+    "T12CS14b",
     "T12CS15"
   ],
   "watchdog": "trig_01UALuQoUXpwHk5WETTd84Zx",
-  "runner_started_at": "2026-12-10T07:05:39Z"
+  "runner_started_at": "2026-12-10T07:05:39Z",
+  "last_failure": {
+    "id": "T12CS14",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T12CS14.md) says:\nBlocked on one item: K6 shell is 1.75 kB over the plan commit (limit 1 kB). Everything else holds.\n\nDone when:\n- Suites of item 2 recorded pass in docs/acceptance/suites.json, at later than plan commit 79b9d780 (2026-12-10T07:05:33Z); test:e2e at 2026-12-11T02:49:29Z, from T12CS13's run (e2e-gate:reviewed passed, so it is current for the code tree).\n- `node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K4 --has K3 --has K6`: \"validate: autobuild/kpi.json ok\", exit 0.\n- K6 296.57 kB vs 294.82 kB at plan commit (+1.75 kB, see the K6 line and Deviations); navigation p95 42.2 ms.\n- docs/acceptance/k3-vs-base.json: step T12CS14, base 79b9d7802e9f0a9328acf732fb25a3b88b5ce493, verdict not worse.\n- `node tools/accept/run.mjs --floor`: \"accept: floor ok\", exit 0.\n\n| Suite / command | Exit | Seconds | Reading |\n| --- | --- | --- | --- |\n| verify | 0 | 600.7 | pass (limit 1000) |\n| test:a11y | 0 | 337.3 | 29 passed, 0 failed |\n| frozen:reviewed | 0 | 0.2 | 52 frozen files match and are reviewed |\n| e2e-gate:reviewed | 0 | 0 | pass |\n| kpi:k1 | 0 | 53.4 | 0 leaks |\n| kpi:k2 | 0 | 25.9 | 100 % |\n| kpi:k4 | 0 | 175.9 | 0 of 5114 failed |\n| kpi:k6 | 0 | 125.1 | pass |\n| access-scopes | 0 | 6.",
+    "log": null,
+    "at": "2026-12-11T03:22:49Z"
+  }
 }

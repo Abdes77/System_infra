@@ -34,56 +34,56 @@
    "name": "Isolation leaks",
    "target": "0 leaks; the T12C cases of design 5.2; every tenant table and procedure still covered",
    "how": "pnpm kpi:k1 --gate (suite kpi:k1), coverage counts read from autobuild/kpi.json K1.detail",
-   "step": "T12CS14"
+   "step": "T12CS14b"
   },
   {
    "id": "K2",
    "name": "Permission matrix",
    "target": "100 % of the frozen cases plus scopes.test.ts (at least 400 new cases)",
    "how": "pnpm kpi:k2 --gate (suite kpi:k2)",
-   "step": "T12CS14"
+   "step": "T12CS14b"
   },
   {
    "id": "K3",
    "name": "List page at volume",
    "target": "not worse than at the plan commit; the scoped reading reported (report only)",
    "how": "pnpm kpi:k3 and node tools/kpi/k3-compare.mjs --base <plan commit>; pnpm kpi:k3 --scoped (T12CS11)",
-   "step": "T12CS14"
+   "step": "T12CS14b"
   },
   {
    "id": "K4",
    "name": "Requests failed during an upgrade",
    "target": "0 of at least 5,000",
    "how": "pnpm kpi:k4 --gate (suite kpi:k4)",
-   "step": "T12CS14"
+   "step": "T12CS14b"
   },
   {
    "id": "K6",
    "name": "Client shell size and navigation",
    "target": "not worse: shell at most 1 kB over the plan commit, navigation p95 <= 150 ms",
    "how": "pnpm kpi:k6, compared with autobuild/kpi.json of the plan commit",
-   "step": "T12CS14"
+   "step": "T12CS14b"
   },
   {
    "id": "KA",
    "name": "Browser suite",
    "target": "100 % pass, floor raised",
    "how": "pnpm test:e2e through pnpm accept:run --only test:e2e, then node tools/accept/run.mjs --floor --raise",
-   "step": "T12CS14"
+   "step": "T12CS14b"
   },
   {
    "id": "KB",
    "name": "Accessibility",
    "target": "0 serious findings; every scan passes",
    "how": "pnpm test:a11y through pnpm accept:run --only test:a11y",
-   "step": "T12CS14"
+   "step": "T12CS14b"
   },
   {
    "id": "KR1",
    "name": "Statements per ordinary request",
    "target": "unchanged for a tenant without variable rules",
    "how": "pnpm test packages/server/test/request-path/access-attributes.test.ts (suite access-scopes)",
-   "step": "T12CS14"
+   "step": "T12CS14b"
   }
  ],
  "milestones": [
@@ -905,15 +905,94 @@
    ]
   },
   {
-   "id": "T12CS14",
+   "id": "T12CS14a",
+   "title": "Shell size repair",
+   "milestone": "M2",
+   "kind": "optimize",
+   "model": "opus",
+   "effort": "high",
+   "why": "Finding which of the track's modules reached the client shell and moving them out without changing behaviour takes judgment across package boundaries, the bundler and possibly permission code, so opus at high; the K6 reading, test:pwa, the browser suite and protected tests prove it, and an opus review at high (independent, REQUIREMENTS section 12, if permission or isolation code moves; Fable waits for the owner, CHAIN.md) checks that nothing but import paths and chunk boundaries changed.",
+   "depends_on": [
+    "T12CS13"
+   ],
+   "covers": [
+    "Q12.33"
+   ],
+   "checks": [
+    {
+     "cmd": "K6_STEP=T12CS14a pnpm kpi:k6",
+     "timeout_s": 900
+    },
+    "node -e \"const k=require('./autobuild/kpi.json').K6;const r=require('./apps/client/dist/bundle-report.json');const base=294.82;console.log('K6 plan commit shell',base,'kB; now',JSON.stringify(k&&k.value),'bundle report',r.shellKb);if(!k||!k.value||k.value.shellKb!==r.shellKb||!(k.value.shellKb<=295.82)||!(k.value.navP95Ms<=150))process.exit(1)\"",
+    {
+     "cmd": "pnpm accept:run --only test:pwa --strict",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pnpm accept:run --only test:e2e --strict",
+     "timeout_s": 2700
+    },
+    "test \"$(git worktree list | wc -l)\" -eq 1 || { git worktree list; echo 'remove the base worktree'; exit 1; }",
+    "grep -q '^K6:' autobuild/reports/T12CS14a.md && grep -q '^Touched:' autobuild/reports/T12CS14a.md && grep -q '^- T12CS14a:' docs/DECISIONS.md",
+    "! pgrep -fa 'tools/dev/stack.mjs|apps/worker/src/main.ts|apps/admin/server/worker.ts|tools/rehearse' | grep -v pgrep | grep -q ."
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts",
+    ".github",
+    "packages/db/online",
+    "packages/db/migrations",
+    "CLAUDE.md",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/README.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/UI_DEFERRED.md",
+    "tools/contract-baseline.json",
+    "*.test.ts",
+    "*.test.tsx",
+    "*.spec.ts",
+    "*.snap",
+    "e2e",
+    "playwright.config.ts",
+    "playwright.perf.config.ts",
+    "playwright.pwa.config.ts",
+    "tools/kpi",
+    "tools/bundle",
+    "tools/accept",
+    "tools/checks",
+    "tools/e2e",
+    "docs/ARCHITECTURE.md",
+    "docs/BUILD_REPORT.md",
+    "docs/HOWTO.md",
+    "docs/THREAT_MODEL.md",
+    "docs/RUNBOOK.md",
+    "docs/HUMAN_TODO.md"
+   ]
+  },
+  {
+   "id": "T12CS14b",
    "title": "Acceptance: run and record",
    "milestone": "M2",
    "kind": "accept",
    "model": "sonnet",
    "effort": "medium",
-   "why": "Runs a fixed list of commands, adds one suite entry and raises the floors; code, tests and tools are protected so it can repair or weaken nothing, and the gate re-reads every recorded result with its time and commit, so sonnet at medium without a review; verify runs inside the acceptance command.",
+   "why": "Runs a fixed list of commands, adds one suite entry and raises the floors; code, tests and tools are protected so it can repair or weaken nothing, and the gate re-reads every recorded result with its time and commit, so sonnet at medium without a review; verify runs inside the acceptance command. It runs after T12CS14a, the repair of the shell size that blocked the first attempt (T12CS14).",
    "depends_on": [
-    "T12CS13"
+    "T12CS14a"
    ],
    "covers": [
     "Q12.21",
@@ -936,14 +1015,14 @@
      "timeout_s": 900
     },
     "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T12C\" | head -1); pd=$(git log -1 --format=%cI ${base:-HEAD}); node -e \"const r=require('./docs/acceptance/suites.json');const pd=Date.parse(process.argv[1]);for(const id of ['verify','test:e2e','test:a11y','frozen:reviewed','e2e-gate:reviewed','kpi:k1','kpi:k2','kpi:k4','kpi:k6','access-scopes']){const e=r.find((x)=>x.id===id);if(!e||e.result!=='pass'||!(Date.parse(e.at)>pd)){console.error('not pass after the plan commit: '+id+' '+JSON.stringify(e&&{result:e.result,at:e.at}));process.exit(1)}}\" \"$pd\"",
-    "paths='apps packages e2e templates tools/e2e playwright.config.ts package.json pnpm-lock.yaml'; c13=$(git log --format=%H --grep='^T12CS13: Integrate' -1); d1=$(git log -1 --format=%cI ${c13:-HEAD}^ -- $paths 2>/dev/null); d2=$(git log -1 --format=%cI HEAD -- $paths); clean=0; if [ -n \"$c13\" ] && git diff --quiet $c13 HEAD -- $paths; then clean=1; fi; node -e \"const e=require('./docs/acceptance/suites.json').find((x)=>x.id==='test:e2e');const at=Date.parse(e&&e.at);const [d1,d2,clean]=process.argv.slice(1);console.log('e2e at',e&&e.at,'newest code before T12CS13',d1,'newest code',d2,'unchanged since T12CS13',clean);if(!e||e.result!=='pass'||!((clean==='1'&&at>Date.parse(d1))||at>Date.parse(d2)))process.exit(1)\" \"$d1\" \"$d2\" \"$clean\"",
+    "paths='apps packages e2e templates tools/e2e playwright.config.ts package.json pnpm-lock.yaml'; c13=$(git log --format=%H --grep='^T12CS14a: Shell size repair' -1); d1=$(git log -1 --format=%cI ${c13:-HEAD}^ -- $paths 2>/dev/null); d2=$(git log -1 --format=%cI HEAD -- $paths); clean=0; if [ -n \"$c13\" ] && git diff --quiet $c13 HEAD -- $paths; then clean=1; fi; node -e \"const e=require('./docs/acceptance/suites.json').find((x)=>x.id==='test:e2e');const at=Date.parse(e&&e.at);const [d1,d2,clean]=process.argv.slice(1);console.log('e2e at',e&&e.at,'newest code before T12CS14a',d1,'newest code',d2,'unchanged since T12CS14a',clean);if(!e||e.result!=='pass'||!((clean==='1'&&at>Date.parse(d1))||at>Date.parse(d2)))process.exit(1)\" \"$d1\" \"$d2\" \"$clean\"",
     "pnpm test tools/accept/test",
     "node tools/accept/run.mjs --floor",
     "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K4 --has K3 --has K6",
     "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T12C\" | head -1); mkdir -p .tmp && git show ${base:-HEAD}:autobuild/kpi.json > .tmp/t12c-kpi-base.json && node -e \"const b=require('./.tmp/t12c-kpi-base.json').K6.value,n=require('./autobuild/kpi.json').K6.value;console.log('K6 at the start',JSON.stringify(b),'now',JSON.stringify(n));if(!(n.shellKb<=b.shellKb+1&&n.navP95Ms<=150))process.exit(1)\"",
-    "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T12C\" | head -1); node -e \"const c=require('./docs/acceptance/k3-vs-base.json');console.log(c.step,c.verdict,c.ratio,c.base&&c.base.commit);if(c.verdict!=='not worse'||c.step!=='T12CS14'||!c.base||c.base.commit!==process.argv[1])process.exit(1)\" \"$base\"",
-    "for l in 'K1:' 'K2:' 'K3:' 'K4:' 'K6:' 'KA:' 'KB:' 'KR1:' 'Verify:' 'Steps:' 'Frozen:'; do grep -q \"^$l\" autobuild/reports/T12CS14.md || { echo \"report lacks $l\"; exit 1; }; done",
-    "grep -q '^- T12CS14:' docs/DECISIONS.md",
+    "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T12C\" | head -1); node -e \"const c=require('./docs/acceptance/k3-vs-base.json');console.log(c.step,c.verdict,c.ratio,c.base&&c.base.commit);if(c.verdict!=='not worse'||c.step!=='T12CS14b'||!c.base||c.base.commit!==process.argv[1])process.exit(1)\" \"$base\"",
+    "for l in 'K1:' 'K2:' 'K3:' 'K4:' 'K6:' 'KA:' 'KB:' 'KR1:' 'Verify:' 'Steps:' 'Frozen:'; do grep -q \"^$l\" autobuild/reports/T12CS14b.md || { echo \"report lacks $l\"; exit 1; }; done",
+    "grep -q '^- T12CS14b:' docs/DECISIONS.md",
     "! pgrep -fa 'tools/dev/stack.mjs|apps/worker/src/main.ts|apps/admin/server/worker.ts|tools/rehearse' | grep -v pgrep | grep -q ."
    ],
    "review": null,
@@ -999,7 +1078,7 @@
    "kind": "accept",
    "model": "sonnet",
    "effort": "medium",
-   "why": "Added lines in shared documents, each place and fact named in the brief and the code protected; the checks prove nothing was removed, every name is there, the report check and pnpm check pass, so no review and no verify run (documents only). Kind accept, not docs, because the last step must be accept for the plan check (as in T12B and T03); it depends on T12CS13 only, so a blocked acceptance still gets its documents with readings marked not measured.",
+   "why": "Added lines in shared documents, each place and fact named in the brief and the code protected; the checks prove nothing was removed, every name is there, the report check and pnpm check pass, so no review and no verify run (documents only). Kind accept, not docs, because the last step must be accept for the plan check (as in T12B and T03); it depends on T12CS13 only, so a blocked shell repair (T12CS14a) or acceptance (T12CS14b) still gets its documents with readings marked not measured; it runs after both because steps run in plan order.",
    "depends_on": [
     "T12CS13"
    ],
