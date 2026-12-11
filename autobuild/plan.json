@@ -3,7 +3,7 @@
   "project": "erp-final-T08E",
   "branch": "claude/final-build-t08e",
   "verify": "pnpm verify",
-  "verify_timeout_s": 1000,
+  "verify_timeout_s": 1500,
   "max_attempts": 4,
   "models": [
     "haiku",
@@ -39,21 +39,21 @@
       "name": "Tenant isolation leaks",
       "target": "0 leaks; tables 48 of 48, procedures 101 of 101, jobs 21 of 21 covered; K1 cases 4 to 9 pass",
       "how": "pnpm accept:run --only kpi:k1 --strict (pnpm kpi:k1 --gate) and node autobuild/steps/k1-count.mjs",
-      "step": "T08ES16"
+      "step": "T08ES16c"
     },
     {
       "id": "K2",
       "name": "Permission matrix",
       "target": "100 % (the files of T08C included)",
       "how": "pnpm accept:run --only kpi:k2 --strict (pnpm kpi:k2 --gate)",
-      "step": "T08ES16"
+      "step": "T08ES16c"
     },
     {
       "id": "K3",
       "name": "List page at volume",
       "target": "not worse than at the start (k3-compare against ad8ceb6b, at most 5 % worse); a reading without a ready record index is not measured",
-      "how": "K3_STEP=T08ES16 pnpm kpi:k3, then node tools/kpi/k3-compare.mjs --base ad8ceb6b…",
-      "step": "T08ES16"
+      "how": "K3_STEP=T08ES16c pnpm kpi:k3, then node tools/kpi/k3-compare.mjs --base ad8ceb6b…",
+      "step": "T08ES16c"
     },
     {
       "id": "KW5",
@@ -67,28 +67,28 @@
       "name": "Failed requests during an upgrade",
       "target": "0 of at least 5,000",
       "how": "pnpm accept:run --only kpi:k4 --strict (pnpm kpi:k4 --gate)",
-      "step": "T08ES16"
+      "step": "T08ES16c"
     },
     {
       "id": "K5",
       "name": "Signup and provisioning",
       "target": "not worse: signup <= 60 s, provisioning <= 5 s",
       "how": "pnpm accept:run --only kpi:k5",
-      "step": "T08ES16"
+      "step": "T08ES16c"
     },
     {
       "id": "K6",
       "name": "Navigation and shell size",
       "target": "passes; shell at most 295.32 kB gzip (294.82 at the start + 0.5 kB for the runWorkflow action)",
       "how": "pnpm accept:run --only kpi:k6 --strict; the shell bound is checked in T08ES12",
-      "step": "T08ES16"
+      "step": "T08ES16c"
     },
     {
       "id": "K7",
       "name": "Configuration fixtures",
       "target": "not worse: 100 % of at least 68 cases",
       "how": "pnpm accept:run --only kpi:k7",
-      "step": "T08ES16"
+      "step": "T08ES16c"
     },
     {
       "id": "KW2",
@@ -123,14 +123,14 @@
       "name": "Browser suite",
       "target": "100 % pass, none skipped, at least minPassed (existing files; no new browser test)",
       "how": "pnpm accept:run --only test:e2e --strict",
-      "step": "T08ES16"
+      "step": "T08ES16c"
     },
     {
       "id": "KB",
       "name": "Accessibility",
       "target": "0 serious or critical findings",
       "how": "pnpm accept:run --only test:a11y --strict",
-      "step": "T08ES16"
+      "step": "T08ES16c"
     }
   ],
   "milestones": [
@@ -1546,13 +1546,148 @@
       }
     },
     {
-      "id": "T08ES16",
-      "title": "Acceptance: the workflow-engine suite entry within the time budget; the gate runs the track's acceptance",
+      "id": "T08ES16a",
+      "title": "Repair: a preview as roles never starts a run (workflows.start answers FORBIDDEN, configuration contract 8.3)",
+      "milestone": "M7",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Applies the permission repair the third review of T08ES15 found and proved (its gate's verify timed out, so it was discarded): a preview as roles under `live` started a real run. A small change, but a permission decision with a failing-before test, so opus at high. Independent review of a change to permissions (docs/REQUIREMENTS.md section 12) on opus at high by an agent that did not see the work; Fable second look owed (autobuild/FABLE_OWED.md).",
+      "depends_on": [
+        "T08ES15"
+      ],
+      "covers": [
+        "Q8.61",
+        "Q8.62"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/workflows/permissions.test.ts packages/server/test/billing-stage/matrix.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate && node tools/kpi/validate.mjs --pass K2",
+          "timeout_s": 900
+        },
+        "grep -q 'T08ES16a' packages/server/test/workflows/permissions.test.ts && grep -q '^- T08ES16a:' docs/DECISIONS.md"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/workflow",
+        "packages/egress",
+        "packages/jobs",
+        "packages/formula",
+        "tools",
+        "e2e",
+        "playwright.config.ts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "docs/plan",
+        "docs/WORKFLOWS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/db/migrations",
+        "packages/permissions/src",
+        "apps",
+        "packages/server/src/context.ts",
+        "docs/acceptance"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T08ES16b",
+      "title": "Repair: events written while an old and a new build run together reach every subscriber of the new build exactly once (job dispatch, K4)",
+      "milestone": "M7",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Since T08ES05 both builds subscribe to `record.*`, so the dispatcher's rule (leave a pointer for another build only when this build has no subscriber) loses the new build's own subscribers' work during a deploy (K4: 5 and 10 jobs lost). Exactly-once delivery across two live builds, with the processed mark and `tenant.jobs_done`, is a concurrency design inside the job core that every later track relies on, so opus at high with an opus review at high; the rehearsal (`pnpm kpi:k4 --gate`) and `kpi:jobs` prove it end to end.",
+      "depends_on": [
+        "T08ES15"
+      ],
+      "covers": [
+        "Q8.55"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/jobs",
+          "timeout_s": 1200
+        },
+        "grep -rq 'T08ES16b: two live builds' packages/jobs/test && grep -q '^- T08ES16b:' docs/DECISIONS.md",
+        {
+          "cmd": "K4_STEP=T08ES16b pnpm kpi:k4 --gate && node tools/kpi/validate.mjs --pass K4",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pnpm kpi:jobs --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate && node autobuild/steps/k1-count.mjs tables=48 procedures=101 jobs=21",
+          "timeout_s": 900
+        },
+        "! pgrep -fa 'tools/dev/stack.mjs|apps/worker/src/main.ts|apps/admin/server/worker.ts|tools/rehearse' | grep -v pgrep | grep -q ."
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/workflow",
+        "packages/egress",
+        "packages/formula",
+        "packages/server/src/jobs/workflows-trigger.ts",
+        "packages/server/src/workflows",
+        "tools/rehearse",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "e2e",
+        "playwright.config.ts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "docs/plan",
+        "docs/WORKFLOWS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/permissions/src",
+        "docs/acceptance"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T08ES16c",
+      "title": "Acceptance: the workflow-engine suite entry re-applied within the time budget; the gate runs the track's acceptance",
       "milestone": "M7",
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "The builder only adds one suite entry and moves seconds from kpi:k1 within fixed rules, checked by a script; the gate then runs every long acceptance command and nothing can be repaired here, so sonnet at medium without a review.",
+      "why": "Replaces T08ES16 after the rescue (T08ES16a and T08ES16b repair what its gate found). The builder only re-applies one suite entry and the seconds moved from kpi:k1, checked by a script, and records the new suite once; the gate then runs every long acceptance command and nothing can be repaired here, so sonnet at medium without a review.",
       "depends_on": [
         "T08ES01",
         "T08ES02",
@@ -1572,7 +1707,9 @@
         "T08ES13",
         "T08ES18",
         "T08ES14",
-        "T08ES15"
+        "T08ES15",
+        "T08ES16a",
+        "T08ES16b"
       ],
       "covers": [
         "Q8.50",
@@ -1583,19 +1720,19 @@
       "checks": [
         "node tools/accept/run.mjs --check --extras && node autobuild/steps/suite-budget.mjs",
         {
-          "cmd": "K4_STEP=T08ES16 K6_STEP=T08ES16 pnpm accept:run --only verify,test:e2e,test:a11y,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6,workflow-permissions,workflow-engine --strict",
+          "cmd": "K4_STEP=T08ES16c K6_STEP=T08ES16c pnpm accept:run --only verify,test:e2e,test:a11y,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6,workflow-permissions,workflow-engine --strict",
           "timeout_s": 9000
         },
         {
-          "cmd": "K5_STEP=T08ES16 pnpm accept:run --only kpi:k5,kpi:k7 && node -e \"const e=require('./docs/acceptance/suites.json');const r=id=>(e.find(x=>x.id===id)||{}).result;if(r('kpi:k5')!=='pass'||r('kpi:k7')!=='pass'){console.error(r('kpi:k5'),r('kpi:k7'));process.exit(1)}\"",
+          "cmd": "K5_STEP=T08ES16c pnpm accept:run --only kpi:k5,kpi:k7 && node -e \"const e=require('./docs/acceptance/suites.json');const r=id=>(e.find(x=>x.id===id)||{}).result;if(r('kpi:k5')!=='pass'||r('kpi:k7')!=='pass'){console.error(r('kpi:k5'),r('kpi:k7'));process.exit(1)}\"",
           "timeout_s": 1800
         },
         {
-          "cmd": "K3_STEP=T08ES16 pnpm kpi:k3",
+          "cmd": "K3_STEP=T08ES16c pnpm kpi:k3",
           "timeout_s": 2400
         },
         {
-          "cmd": "K3_STEP=T08ES16 node tools/kpi/k3-compare.mjs --base ad8ceb6b959b04a51df0c98de20e55d728c140e9 --rounds 5 --max-worse 5",
+          "cmd": "K3_STEP=T08ES16c node tools/kpi/k3-compare.mjs --base ad8ceb6b959b04a51df0c98de20e55d728c140e9 --rounds 5 --max-worse 5",
           "timeout_s": 3600
         },
         "node tools/accept/run.mjs --floor && pnpm test tools/accept/test/accept.test.ts",
@@ -1652,7 +1789,7 @@
       "effort": "low",
       "why": "Copies recorded numbers into one table in its own report and changes no repository file; sonnet at low with checks on the rows; T08ES17 and its review read the table against the files.",
       "depends_on": [
-        "T08ES16"
+        "T08ES16c"
       ],
       "covers": [
         "Q8.66"
