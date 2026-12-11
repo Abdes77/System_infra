@@ -143,9 +143,13 @@
       "attempts": 0
     },
     "T10AS14a": {
-      "status": "todo",
-      "attempts": 0,
-      "rescue_child": true
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-11T08:15:14Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "none"
     }
   },
   "known": [
