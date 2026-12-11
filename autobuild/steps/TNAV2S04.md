@@ -1,5 +1,22 @@
 # TNAV2S04 · The chunk settings pages load chunk and data in their route loaders, with tests
 
+## Earlier attempts (rescue replan, 11 December 2026)
+
+Two earlier attempts built this step; their code is saved in `autobuild/failed/TNAV2S04.patch`
+and their `- TNAV2S04:` lines are already in `docs/DECISIONS.md` (keep them, do not add them
+twice; replace the last one, about the failing PWA case, with a line saying how it was fixed).
+Start with `git apply autobuild/failed/TNAV2S04.patch` and check the result against this brief.
+Everything passed except one case of `pnpm test:pwa`: `e2e/pwa/pwa.spec.ts`, the builder part of
+"a chunk that cannot be loaded shows the prompt, and a block chunk its placeholder" (about line
+218). Since TNAV2S02 the `/builder` loader waits for the builder chunk, so a failed chunk shows the
+route's `ErrorView` in the content area as well as the refresh prompt; both have `role="alert"`,
+and the unscoped `builderPage.getByRole('alert')` matches two elements (Playwright strict mode).
+This step may change that one assertion, and nothing else under `e2e/`: scope it to the refresh
+prompt (`[data-slot="refresh-prompt"]`, `apps/client/src/pwa/refresh-prompt.tsx`) and keep it
+asserting that the prompt is visible, has `role="alert"` and contains "A new version is
+available". Do not skip, loosen or remove the case, and do not touch the `/p/` part of it. Then
+run every "Done when" item, `pnpm test:pwa` included, and write the report.
+
 ## Outcome
 
 In the client app, going to `/settings/members`, `/settings/groups`, `/settings/domain`,
@@ -64,6 +81,8 @@ Constraints specific to this step:
 
 ## Owns
 
+- `e2e/pwa/pwa.spec.ts`: only the one builder assertion described under "Earlier attempts".
+
 - `apps/client/src/router.tsx` (these five routes: `gcTime`, `loader`, `pendingComponent`),
   `apps/client/src/page-chunk.tsx` (backward-compatible extension only)
 - In `members.tsx`, `groups.tsx`, `domain.tsx`, `email.tsx`, `email/domains.tsx`,
@@ -71,6 +90,8 @@ Constraints specific to this step:
   check lines
 - `apps/client/test/page-data-chunks.test.tsx` (new); lines at the end of `docs/DECISIONS.md`
   (`- TNAV2S04: …`)
+- `apps/client/src/views/settings/org-deps.ts`: adding the app's `queryClient` to `orgDeps` (the
+  groups loader needs it; the earlier attempts did this)
 
 ## Do not change
 

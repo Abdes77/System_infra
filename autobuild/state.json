@@ -33,7 +33,8 @@
     },
     "TNAV2S04": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 0,
+      "rescued": true
     },
     "TNAV2S05": {
       "status": "todo",
@@ -48,5 +49,13 @@
     "TNAV2S05"
   ],
   "watchdog": "trig_012qy4vMRMzYonvs6WxWTBWj",
-  "runner_started_at": "2026-12-11T16:27:46Z"
+  "runner_started_at": "2026-12-11T16:27:46Z",
+  "last_failure": {
+    "id": "TNAV2S04",
+    "phase": "build",
+    "attempt": 2,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TNAV2S04.md) says:\nTNAV2S04: the five settings pages that are their own chunks (members, groups, domain, email and connections) now load both their chunk and their data in their route loaders. Every \"Done when\" item holds except `pnpm test:pwa`. One PWA case fails, and it fails on HEAD too, without this step's changes. The cause is TNAV2S02's builder loader together with a protected e2e locator (details below). The fix belongs in `e2e/pwa/pwa.spec.ts`, which is protected for this step.\n\n## What is blocking\n\n`pnpm test:pwa`: 8 passed, 1 failed. The failing case is `e2e/pwa/pwa.spec.ts:193`, \"a chunk that cannot be loaded shows the prompt, and a block chunk its placeholder\", at line 218:\n\n```\nError: strict mode violation: getByRole('alert') resolved to 2 elements:\n  1) <div role=\"alert\" data-slot=\"refresh-prompt\" ...>   (A new version is available.)\n  2) <section role=\"alert\" class=\"flex min-h-svh ...\">   (ErrorView: Something went wrong / Sign out)\n```\n\n- **It fails on HEAD too.** I saved my nine changed source files, put their HEAD versions back, ran `pnpm test:pwa --grep \"a chunk that cannot be loaded\"` (same strict-mode failure, exit 1), then restored my files. `git diff --stat` matched before and ",
+    "log": null,
+    "at": "2026-12-11T22:06:02Z"
+  }
 }
