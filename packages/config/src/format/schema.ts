@@ -102,12 +102,32 @@ export const eventNameSchema = z.string().regex(EVENT_PATTERN);
 
 // ---------- bodies (§2.2 to §2.8) ----------
 
+/** The longest text of a formula (docs/design/part-07.md 4.6). */
+export const FORMULA_TEXT_MAX = 4000;
+/** The most rules of a record type (docs/design/part-07.md 4.6). */
+export const RULES_MAX = 50;
+/** The longest number pattern of `autoNumber` (docs/design/part-07.md 2.27). */
+export const NUMBER_PATTERN_MAX = 60;
+/** The text of a formula; what it means is judged by the schema rule (records.md §3.2). */
+const formulaSchema = z.string().min(1).max(FORMULA_TEXT_MAX);
+
 export const recordTypeBodySchema = z.strictObject({
   name: localizedTextSchema,
   pluralName: localizedTextSchema,
   storage: z.enum(['json', 'table']),
   table: z.string().optional(),
   labelFieldId: idSchema.optional(),
+  rules: z
+    .array(
+      z.strictObject({
+        id: idSchema,
+        check: formulaSchema,
+        message: localizedTextSchema,
+        fieldId: idSchema.optional(),
+      }),
+    )
+    .max(RULES_MAX)
+    .optional(),
 });
 
 export const fieldBodySchema = z.strictObject({
@@ -126,8 +146,14 @@ export const fieldBodySchema = z.strictObject({
     .strictObject({
       prefix: z.string().max(20).optional(),
       digits: z.number().int().min(1).max(12).optional(),
+      pattern: z.string().max(NUMBER_PATTERN_MAX).optional(),
+      dateFieldId: idSchema.optional(),
+      perFieldId: idSchema.optional(),
     })
     .optional(),
+  computed: z.strictObject({ formula: formulaSchema, stored: z.boolean().optional() }).optional(),
+  defaultValue: z.strictObject({ formula: formulaSchema }).optional(),
+  showWhen: z.strictObject({ formula: formulaSchema }).optional(),
 });
 
 export const navItemBodySchema = z.strictObject({

@@ -85,6 +85,18 @@ export interface RecordTypeBody {
   table?: string;
   /** A field of this type whose value labels a record. */
   labelFieldId?: string;
+  /** Formulas a record must satisfy to be saved, at most 50; `RecordTypeDef.rules`. */
+  rules?: RecordRuleBody[];
+}
+/** A rule of a record type (docs/design/part-07.md 4.6): `check` is a boolean formula. */
+export interface RecordRuleBody {
+  /** A lower-case UUID, unique within the type. */
+  id: string;
+  check: string;
+  /** Shown when the rule does not hold. */
+  message: LocalizedText;
+  /** The field the message is shown at. */
+  fieldId?: string;
 }
 export interface FieldOption {
   id: string;
@@ -110,8 +122,23 @@ export interface FieldBody {
   unique?: boolean;
   /** `reference` and `multiReference`: what deleting the target does; `FieldDef.onDelete`. */
   onDelete?: 'clear' | 'block' | 'cascade';
-  /** `text`: the store numbers new records; `FieldDef.autoNumber`. */
-  autoNumber?: { prefix?: string; digits?: number };
+  /**
+   * `text`: the store numbers new records; `FieldDef.autoNumber`. `pattern`, `dateFieldId` and
+   * `perFieldId` are the number patterns of docs/design/part-07.md 2.27.
+   */
+  autoNumber?: {
+    prefix?: string;
+    digits?: number;
+    pattern?: string;
+    dateFieldId?: string;
+    perFieldId?: string;
+  };
+  /** The value is computed by a formula; `FieldDef.computed` (docs/design/part-07.md 2.20, 2.21). */
+  computed?: { formula: string; stored?: boolean };
+  /** A formula that gives the value of a new record that has none; `FieldDef.defaultValue`. */
+  defaultValue?: { formula: string };
+  /** A boolean formula: the field is shown when it is true; `FieldDef.showWhen`. */
+  showWhen?: { formula: string };
 }
 export interface NavItemBody {
   label: LocalizedText;
@@ -414,6 +441,11 @@ export const CONFIG_ISSUE_CODES = [
   // the builder's check of a publish or a rollback (part 8, design 2.25, 4.3)
   'run_as_exceeds',
   'too_many_active',
+  // the formulas of record types and fields (§4.2, records.md §3.2, docs/design/part-07.md 4.6)
+  'formula_type',
+  'formula_cycle',
+  'too_many_formulas',
+  'needs_index',
 ] as const;
 export type ConfigIssueCode = (typeof CONFIG_ISSUE_CODES)[number];
 /** The same shape as `ValidationIssue` of `@erp/db`; the stores pass them on in a `ValidationError`. */

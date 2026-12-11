@@ -151,6 +151,11 @@ export const FEATURES = [
       'Comments on a record with replies and @mentions, and the timeline of comments and entries; off unless granted',
   },
   {
+    key: 'records.formulas',
+    description:
+      'Computed fields, default values, show-when conditions, validation rules and number patterns: editing them and the formula procedures; off unless granted',
+  },
+  {
     key: 'email.domains',
     description:
       "Email from the workspace's own domain: sending domains, senders, email settings, the email log and suppressions; off unless granted",

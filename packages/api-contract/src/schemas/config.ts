@@ -61,6 +61,17 @@ export const recordTypeBodySchema = z.object({
   storage: storageKindSchema,
   table: z.string().optional(),
   labelFieldId: z.string().optional(),
+  /** Part 7 (configuration.md §2.2): formulas a record must satisfy to be saved. */
+  rules: z
+    .array(
+      z.object({
+        id: z.string(),
+        check: z.string(),
+        message: localizedTextSchema,
+        fieldId: z.string().optional(),
+      }),
+    )
+    .optional(),
 });
 export const fieldOptionSchema = z.object({ id: z.string(), label: localizedTextSchema });
 export const fieldBodySchema = z.object({
@@ -73,6 +84,22 @@ export const fieldBodySchema = z.object({
   column: z.string().optional(),
   options: z.array(fieldOptionSchema).optional(),
   targetTypeId: z.string().optional(),
+  // Part 3 (configuration.md §2.3).
+  unique: z.boolean().optional(),
+  onDelete: z.enum(['clear', 'block', 'cascade']).optional(),
+  autoNumber: z
+    .object({
+      prefix: z.string().optional(),
+      digits: z.number().optional(),
+      pattern: z.string().optional(),
+      dateFieldId: z.string().optional(),
+      perFieldId: z.string().optional(),
+    })
+    .optional(),
+  // Part 7 (configuration.md §2.3): the formulas of a field.
+  computed: z.object({ formula: z.string(), stored: z.boolean().optional() }).optional(),
+  defaultValue: z.object({ formula: z.string() }).optional(),
+  showWhen: z.object({ formula: z.string() }).optional(),
 });
 export const navItemBodySchema = z.object({
   label: localizedTextSchema,

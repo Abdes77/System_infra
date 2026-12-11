@@ -84,7 +84,8 @@ const TENANT_FEATURES = FEATURE_KEYS.filter(
     key !== 'notifications.inbox' &&
     key !== 'notifications.email' &&
     key !== 'notifications.push' &&
-    key !== 'records.comments',
+    key !== 'records.comments' &&
+    key !== 'records.formulas',
 );
 
 /**
