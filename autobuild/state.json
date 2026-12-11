@@ -4,20 +4,15 @@
   "started_at": "2026-12-11T16:27:40Z",
   "runner": "016VpDmmiJvkpVA2aW7iLsHt",
   "lean": true,
-  "current": {
-    "id": "TNAV2S01",
-    "phase": "review",
-    "attempt": 1,
-    "base": "84ec33c6e32e2741a284f3344b1c17bf16e9391d",
-    "issued": false,
-    "issued_at": "2026-12-11T16:27:48Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TNAV2S01": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-11T17:36:29Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TNAV2S02": {
       "status": "todo",
