@@ -28,7 +28,7 @@ import { fileURLToPath } from 'node:url';
 import { localDbEnv } from '../../packages/db/src/env.ts';
 import { psql, superuser } from '../db/lib.mjs';
 import { logRow } from '../kpi/k3.mjs';
-import { repoRoot, writeReading } from '../kpi/lib.mjs';
+import { isMain, repoRoot, writeReading } from '../kpi/lib.mjs';
 
 const root = join(fileURLToPath(import.meta.url), '..', '..', '..');
 const DATABASE = 'erp_rehearsal';
@@ -50,16 +50,8 @@ const TARGETS = {
 /** The only tables whose new or changed rows may be other than A's: the run's own records. */
 const ALLOWED_NOT_A = ['platform.tenant_restore_runs', 'platform.staff_audit'];
 
-const argv = process.argv.slice(2);
-const flags = new Set(argv);
-const gate = flags.has('--gate');
-const log = flags.has('--log');
-for (const a of flags) {
-  if (a !== '--gate' && a !== '--log') {
-    console.error('usage: pnpm rehearse:tenant-restore [--log] [--gate]');
-    process.exit(1);
-  }
-}
+let gate = false;
+let log = false;
 
 const rehearsalEnv = localDbEnv('rehearsal');
 const env: Record<string, string | undefined> = {
@@ -69,20 +61,31 @@ const env: Record<string, string | undefined> = {
   APP_DOMAIN: 'localhost:3000',
   RESTORE_SOURCE: 'fake',
 };
-// The connections of `@erp/db` read the process environment when they open: set it first.
-Object.assign(process.env, env);
 
 const superUrl = (db: string): string =>
   `postgres://${superuser.name}:${superuser.password}@localhost:5432/${db}`;
 const migratorUrl = rehearsalEnv.MIGRATOR_TENANT_DATABASE_URL as string;
 
+/** A step of the rehearsal itself failed (not a KPI reading that missed its target). */
 let failed = false;
-function check(name: string, ok: boolean, detail = ''): boolean {
+/**
+ * Prints one check line. A missed KPI reading (`kpi`) does not count as a failed rehearsal: the
+ * rehearsal measured, and only `--gate` turns the miss into exit 1.
+ */
+function check(name: string, ok: boolean, detail = '', kpi = false): boolean {
   console.log(
     `rehearse:tenant-restore ${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` (${detail})` : ''}`,
   );
-  if (!ok) failed = true;
+  if (!ok && !kpi) failed = true;
   return ok;
+}
+
+/**
+ * The exit code: 1 when the rehearsal itself failed; with `--gate`, also 1 when KR1, KR2 or KR4
+ * missed. A measured miss without `--gate` exits 0 (as the other KPI tools do).
+ */
+export function exitCode(r: { failed: boolean; gate: boolean; met: boolean }): 0 | 1 {
+  return r.failed || (r.gate && !r.met) ? 1 : 0;
 }
 
 function run(command: string, args: string[]): void {
@@ -102,14 +105,14 @@ type Rows = Record<string, unknown>[];
 
 // ---- the fingerprint of every row (KR1) ----
 
-interface Print {
+export interface Print {
   table: string;
   /** `xmin` and `md5(row::text)`. */
   print: string;
   /** The row is A's: its tenant column holds A, or (a queue job) its data names A. */
   isA: boolean;
 }
-type Fingerprint = Map<string, Print>;
+export type Fingerprint = Map<string, Print>;
 
 async function fingerprintOf(
   sql: Sql,
@@ -178,7 +181,7 @@ interface Comparison {
   allowed: Record<string, number>;
 }
 
-function compare(then: Fingerprint, now: Fingerprint): Comparison {
+export function compare(then: Fingerprint, now: Fingerprint): Comparison {
   const violations: string[] = [];
   const allowed: Record<string, number> = {};
   const allow = (table: string) => {
@@ -586,6 +589,7 @@ async function main(): Promise<void> {
           .map(([t, n]) => `${t} ${n}`)
           .join(', ') || 'none'
       }, ${stray.length} stray staff rows`,
+      true,
     );
     for (const v of violations.slice(0, 10)) console.log(`rehearse:tenant-restore     ${v}`);
 
@@ -619,6 +623,7 @@ async function main(): Promise<void> {
       "KR2 acme's restore tables equal the capture",
       different.length === 0,
       `${restoreTables.length} tables, ${different.length} differ${different.length ? `: ${different.join(', ')}` : ''}`,
+      true,
     );
 
     // 5c. KR4.
@@ -628,6 +633,7 @@ async function main(): Promise<void> {
       'KR4 time',
       kr4Ok,
       `real run ${secs(realMs)} s (at most ${REAL_MAX_S} s), swap ${Math.round(swapMs)} ms (at most ${SWAP_MAX_MS} ms), ${recordsBefore} records`,
+      true,
     );
 
     const counts = `${recordsBefore} records, ${filesBefore} files`;
@@ -662,7 +668,8 @@ async function main(): Promise<void> {
   }
   if (!result) throw new Error('the rehearsal did not finish');
 
-  const ok = !failed && result.kr1.pass && result.kr2.pass && result.kr4.pass;
+  const met = result.kr1.pass && result.kr2.pass && result.kr4.pass;
+  const ok = !failed && met;
   console.log(`rehearse:tenant-restore ${ok ? 'ok' : 'FAIL'} ${result.line}`);
   if (log) {
     const date = new Date().toISOString().slice(0, 10);
@@ -684,7 +691,7 @@ async function main(): Promise<void> {
       );
     }
   }
-  process.exit(failed || (gate && !ok) ? 1 : 0);
+  process.exit(exitCode({ failed, gate, met }));
 }
 
 interface Reading {
@@ -694,8 +701,21 @@ interface Reading {
   note: string;
 }
 
-main().catch((e: unknown) => {
-  console.error(e);
-  console.log('rehearse:tenant-restore FAIL (the rehearsal stopped before its checks ended)');
-  process.exit(1);
-});
+if (isMain(import.meta.url)) {
+  const flags = new Set(process.argv.slice(2));
+  gate = flags.has('--gate');
+  log = flags.has('--log');
+  for (const a of flags) {
+    if (a !== '--gate' && a !== '--log') {
+      console.error('usage: pnpm rehearse:tenant-restore [--log] [--gate]');
+      process.exit(1);
+    }
+  }
+  // The connections of `@erp/db` read the process environment when they open: set it first.
+  Object.assign(process.env, env);
+  main().catch((e: unknown) => {
+    console.error(e);
+    console.log('rehearse:tenant-restore FAIL (the rehearsal stopped before its checks ended)');
+    process.exit(1);
+  });
+}

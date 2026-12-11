@@ -102,9 +102,9 @@
     "detail": "0 of 25 restore tables differ from the capture; 20000 records, 60 files; config version 2 left out"
   },
   "KR4": {
-    "value": 7.3,
+    "value": 5.8,
     "target": "real run <= 120 s, swap <= 10 s (20,000 records)",
     "pass": true,
-    "detail": "real run 7.3 s, swap 490 ms; 20000 records, 60 files; dry run 3.1 s; phases: auth 0.0 s, staging 3.2 s, checking 0.0 s, counting 2.1 s, snapshot 0.3 s, swapping 0.5 s, finishing 0.2 s, requested 0.0 s"
+    "detail": "real run 5.8 s, swap 497 ms; 20000 records, 60 files; dry run 2.7 s; phases: auth 0.0 s, staging 2.6 s, checking 0.0 s, counting 1.6 s, snapshot 0.1 s, swapping 0.5 s, finishing 0.1 s, requested 0.0 s"
   }
 }

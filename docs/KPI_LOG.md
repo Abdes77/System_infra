@@ -547,3 +547,6 @@ fails unless this table has a row for that KPI.
 | 2026-12-11 | TRST1S11b | KR1 | 0 rows of 3915 changed outside acme | target met; platform.staff_audit 4 new; 25059 rows fingerprinted in every schema; pnpm rehearse:tenant-restore |
 | 2026-12-11 | TRST1S11b | KR2 | 0 of 25 restore tables differ from the capture | target met; 20000 records, 60 files; config version 2 left out; pnpm rehearse:tenant-restore |
 | 2026-12-11 | TRST1S11b | KR4 | real run 7.3 s, swap 490 ms | target met; 20000 records, 60 files; dry run 3.1 s; phases: auth 0.0 s, staging 3.2 s, checking 0.0 s, counting 2.1 s, snapshot 0.3 s, swapping 0.5 s, finishing 0.2 s, requested 0.0 s; pnpm rehearse:tenant-restore |
+| 2026-12-11 | TRST1S11b | KR1 | 0 rows of 3915 changed outside acme | target met; platform.staff_audit 4 new; 25059 rows fingerprinted in every schema; pnpm rehearse:tenant-restore |
+| 2026-12-11 | TRST1S11b | KR2 | 0 of 25 restore tables differ from the capture | target met; 20000 records, 60 files; config version 2 left out; pnpm rehearse:tenant-restore |
+| 2026-12-11 | TRST1S11b | KR4 | real run 5.8 s, swap 497 ms | target met; 20000 records, 60 files; dry run 2.7 s; phases: auth 0.0 s, staging 2.6 s, checking 0.0 s, counting 1.6 s, snapshot 0.1 s, swapping 0.5 s, finishing 0.1 s, requested 0.0 s; pnpm rehearse:tenant-restore |
