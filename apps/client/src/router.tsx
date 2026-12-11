@@ -9,12 +9,11 @@ import {
   Outlet,
   redirect,
 } from '@tanstack/react-router';
-import { type ComponentType, use } from 'react';
-import { configQuery, emitAppEvent, errorCode, meQuery, myTenantsQuery, queryClient } from './api';
+import { configQuery, errorCode, meQuery, myTenantsQuery, queryClient } from './api';
 import { isAppHost } from './host';
-import { isChunkLoadError } from './pwa/chunk-errors';
+import { pageChunk } from './page-chunk';
 import { BillingPage } from './views/billing/billing';
-import { BuilderPage } from './views/builder';
+import { BuilderPage, BuilderPending, loadBuilderPage } from './views/builder';
 import { ErrorView } from './views/error';
 import { Home } from './views/home';
 import { LoginPage } from './views/login';
@@ -29,38 +28,6 @@ import { StaffAccessPage } from './views/settings/staff-access';
 import { TenantShell } from './views/shell';
 import { SignupDonePage } from './views/signup/done';
 import { SignupPage } from './views/signup/signup';
-
-/**
- * A page that is a chunk of its own (K6: not in the shell's first load). The route's `loader`
- * awaits `load()`, so the router keeps the current page, and the shell, on screen until the chunk
- * has arrived, then draws the page at once (QNAV.2). A chunk that cannot be loaded raises the
- * refresh prompt and fails the route's load (its error view, in the content area); the next visit
- * tries again. Should the page be drawn before its chunk is there, it suspends inside the shell's
- * content area.
- */
-function pageChunk<P extends object>(importer: () => Promise<ComponentType<P>>) {
-  let Loaded: ComponentType<P> | undefined;
-  let loading: Promise<void> | undefined;
-  const load = (): Promise<void> => {
-    if (Loaded) return Promise.resolve();
-    loading ??= importer().then(
-      (component) => {
-        Loaded = component;
-      },
-      (error: unknown) => {
-        loading = undefined;
-        if (isChunkLoadError(error)) emitAppEvent('refresh-required');
-        throw error;
-      },
-    );
-    return loading;
-  };
-  function ChunkPage(props: P) {
-    if (!Loaded) use(load());
-    return Loaded ? <Loaded {...props} /> : null;
-  }
-  return Object.assign(ChunkPage, { load });
-}
 
 // The settings pages for members, the groups and the domain are their own chunks: the start
 // never needs them, so they stay out of the shell's first load (K6, the shell size; T13AS10).
@@ -133,6 +100,11 @@ const pageRoute = createRoute({
 const builderRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/builder',
+  // The builder's code and a fresh draft, for a user the page lets in, before the page shows
+  // (QNAV2.1). No cached match: every visit waits for a fresh draft.
+  gcTime: 0,
+  loader: () => loadBuilderPage(),
+  pendingComponent: BuilderPending,
   component: () => (isAppHost() ? <NotFound /> : <BuilderPage />),
 });
 
