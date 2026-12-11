@@ -53,6 +53,14 @@ describe('parseDesignPack', () => {
     ]);
   });
 
+  it('refuses a colour token that is not a string as a bad colour', () => {
+    for (const bad of [5, null, { r: 0 }]) {
+      expect(codes(packWith((p) => (p.colors.light.primary = bad)))).toEqual([
+        { path: 'colors.light.primary', code: 'bad_color' },
+      ]);
+    }
+  });
+
   it.each([
     'oklch(1 0 0); background:url(x)',
     'var(--x)',

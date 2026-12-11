@@ -131,6 +131,11 @@ export function parseDesignPack(input: unknown): DesignPackParse {
       issues.push({ path: joined, code: isToken ? 'missing_token' : 'missing_key' });
       continue;
     }
+    if (path[0] === 'colors' && path.length === 3) {
+      // A colour token that is present but not a string (a number, null, an object) is a bad colour.
+      issues.push({ path: joined, code: 'bad_color' });
+      continue;
+    }
     if (issue.code === 'invalid_value' && (path[0] === 'layout' || path[0] === 'components')) {
       issues.push({ path: joined, code: 'unknown_variant' });
       continue;

@@ -4,23 +4,18 @@
   "started_at": "2026-12-11T10:33:43Z",
   "runner": "016VpDmoJZyfZKKA7Kx7JMrm",
   "lean": true,
-  "current": {
-    "id": "TDSNS01",
-    "phase": "review",
-    "attempt": 1,
-    "base": "21766c9e13eb2a23aca1868545273bd9083081be",
-    "issued": false,
-    "issued_at": "2026-12-11T10:33:55Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TDSNS01": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "flaky_checks": [
         "pnpm verify"
-      ]
+      ],
+      "done_at": "2026-12-11T11:43:16Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TDSNS02": {
       "status": "todo",

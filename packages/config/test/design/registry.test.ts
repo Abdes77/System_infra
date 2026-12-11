@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BUILT_IN_DESIGN_PACKS,
   DEFAULT_DESIGN_PACK_KEY,
+  type DesignPack,
   designPack,
   designPackList,
   isDesignPackKey,
@@ -57,6 +58,16 @@ describe('design pack registry', () => {
     expect(isDesignPackKey('nope')).toBe(false);
     expect(isDesignPackKey(1)).toBe(false);
     expect(isDesignPackKey(undefined)).toBe(false);
+  });
+
+  it('keeps the built-in packs immutable', () => {
+    const pack = designPack('default') as DesignPack;
+    expect(Object.isFrozen(BUILT_IN_DESIGN_PACKS)).toBe(true);
+    expect(Object.isFrozen(pack.colors.light)).toBe(true);
+    expect(() => {
+      pack.colors.light.primary = '#000';
+    }).toThrow(TypeError);
+    expect(designPack('default')?.colors.light.primary).toBe('oklch(0.205 0 0)');
   });
 
   it('lists default first, then by key', () => {

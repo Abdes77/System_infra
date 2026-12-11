@@ -7,7 +7,17 @@ import type { DesignPack } from './types.ts';
 
 export const DEFAULT_DESIGN_PACK_KEY = 'default';
 
-export const BUILT_IN_DESIGN_PACKS: readonly DesignPack[] = Object.freeze([
+// Deep-frozen: the server shares these objects between every tenant and request, so no caller may
+// change a built-in pack in place.
+function deepFreeze<T>(value: T): T {
+  if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
+    for (const child of Object.values(value)) deepFreeze(child);
+    Object.freeze(value);
+  }
+  return value;
+}
+
+export const BUILT_IN_DESIGN_PACKS: readonly DesignPack[] = deepFreeze([
   defaultPack as DesignPack,
   compactDarkTopbar as DesignPack,
 ]);
