@@ -736,3 +736,10 @@ fails unless this table has a row for that KPI.
 | 2026-12-11 | TINBS15 | K3 | list p95 32.2 ms; total 918 ms | target met; with the read condition; 2000000 records, page 50 |
 | 2026-12-11 | TINBS15 | K5 | signup 3.76 s; provisioning 0.84 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-11 | TINBS15 | K6 | navigation p95 48.2 ms; shell 294.93 kB gzip | target met; visited p95 48.2 ms, hovered p95 37.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-11 | S083 | K4 | 0 failed of 5113; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 31 ms, p95 1254 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-11 | S083 | K4 | 0 failed of 5111; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 25 ms, p95 364 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-11 | TINB merge | KINB1 | 600 messages (1000 posts) over 3 tenants: lost 0, duplicates 0, wrong tenant 0; webhook answer p95 26.9 ms; to stored record p95 4305 ms | target met (150 ms; 5 s); after merging main; INBOX_KPI=1 pnpm test packages/server/test/inbox/kpi.test.ts |
+| 2026-12-11 | TINB merge | KINB2 | 200 fixture messages, forced restart and UIDVALIDITY change: 0 lost, 0 duplicates | target met; after merging main; INBOX_KPI=1 pnpm test packages/server/test/inbox/email/poll.test.ts |
+| 2026-12-11 | TINB merge | KINB3 | 100 replies, 300 parts, 600 attempts: 0 sent twice, 0 lost | target met; after merging main; INBOX_KPI=1 pnpm test packages/server/test/inbox/send/job.test.ts |
+| 2026-12-11 | TINB merge | KINB12 | leads.list p95 79.6 ms over 10,100 leads; timeline p95 71.0 ms over 2,002 messages | target met (300 ms); after merging main; INBOX_KPI=1 pnpm test packages/server/test/inbox/leads-kpi.test.ts |
+| 2026-12-11 | TINB merge | Browser suite | 184 of 184 passed in 1983.5 s; `git diff --stat origin/main -- e2e` empty | target met; after merging main; pnpm accept:run --only test:e2e |
