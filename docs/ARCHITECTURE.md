@@ -1820,6 +1820,21 @@ projects. Section 20.9 describes the drain; `docs/THREAT_MODEL.md` has the row.
   (`packages/runtime/src/nav/prefetch.ts`; a list with `knownSort`, section "Part 4 (track
   T04): one app per role"). `pnpm bundle:report` sums the gzipped shell (the
   entry and its static imports) into `apps/client/dist/bundle-report.json`.
+- **Navigation without page reloads (track TNAV).** A click on an in-app link no longer loads the
+  document. `inAppHref(event, origin?)` of `@erp/ui` (`packages/ui/src/layout/in-app-link.ts`) is the
+  one click rule: the click is not `defaultPrevented`, is the primary button with no modifier key,
+  is on an `a[href]` without `download`, whose `target` is empty or `_self`, whose `href` is not a
+  hash and whose URL has the page's origin; it returns the path, else `null` and the browser acts.
+  `AppShell` takes an optional `onNavigate(href)`: a plain click on a sidebar link is prevented,
+  `onNavigate` is called and the phone sheet closes. In admin it is the router
+  (`router.history.push`, `StaffShell`); in the client `RuntimeShell` passes it, opening `/p/`
+  paths through the runtime's `navigate`, and decides the same way for `/p/` links in its content
+  area. The content area of `AppShell` (`<main>`) holds a `Suspense` with no fallback, so a
+  suspending page blanks only that area, never the shell. The client's lazy settings pages
+  (`members`, `groups`, `domain`, `email`, `connections`) are loaded by their route's `loader`
+  (`pageChunk` in `apps/client/src/router.tsx`) before they are shown, so the previous page stays
+  visible meanwhile; a failed chunk raises `refresh-required`. Search results use `inAppHref` too.
+  `@erp/ui` does not depend on the router. Sign-in, host rules and permissions are unchanged.
 - **Languages.** Built-in text comes from `packages/i18n/locales/<lang>.json`, served as
   `/locales/<lang>.json` and loaded at run time. `ar-XB` is the generated test language
   (`pnpm i18n:test-language`): right-to-left, every text replaced. `pnpm check` (literal text)

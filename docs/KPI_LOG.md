@@ -660,3 +660,6 @@ fails unless this table has a row for that KPI.
 | 2026-12-10 | TK3-merge2 | K3 | list p95 39.7 ms; total 600.2 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-10 | TK3-merge2 | K3 | list p95 38.7 ms; total 603.9 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-10 | TK3-merge2 | K3 | list p95 38.9 ms; total 599.5 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-11 | TNAVS03 | K6 | navigation p95 49.6 ms; shell 296.35 kB gzip | target met; visited p95 49.6 ms, hovered p95 35.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-11 | TNAVS03 | QNAV nav click | no document load: 27 tests passed | packages/ui/test/in-app-link.test.tsx, packages/ui/test/app-shell.test.tsx, packages/runtime/test/render/nav.test.tsx, apps/admin/test/shell-navigation.test.tsx, apps/client/test/navigation.test.tsx, apps/client/test/search-links.test.tsx |
+| 2026-12-11 | TNAVS03 | K6 | navigation p95 55.7 ms; shell 296.35 kB gzip | target met; visited p95 55.7 ms, hovered p95 49.8 ms; browser test e2e/perf/navigation.spec.ts |
