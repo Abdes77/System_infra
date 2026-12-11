@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TRST1S09",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "2903702bc01b6aeedcb4218a0bc5a90635a606ff",
-    "issued": true,
-    "issued_at": "2026-12-11T05:30:40Z"
+    "issued": false,
+    "issued_at": "2026-12-11T05:30:40Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TRST1S01": {
@@ -99,7 +101,10 @@
     },
     "TRST1S09": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm verify"
+      ]
     },
     "TRST1S10": {
       "status": "todo",
