@@ -23,6 +23,7 @@ import {
   ValidationError,
   type ValidationIssue,
 } from '@erp/db';
+import type { Need } from '@erp/formula';
 import { evaluatePlan } from '@erp/formula/eval';
 import {
   type ComputedValue,
@@ -1236,7 +1237,8 @@ function readOrder(
  * it did not exist. Then evaluates the type's `read` plans (all, or those among `fieldIds`; any
  * other id is ignored) with `evalOnRecords` over `reader` and the store's policy, one field at a
  * time for all rows together, so the store calls do not grow with the number of ids; `partial`
- * comes from the loader, and from a `read` field read in turn. A `job` field that is not ready
+ * comes from the loader, from a `read` field read in turn, and is set for a formula that reads a
+ * `read` field of another record (stored nowhere, so the loader has no value for it). A `job` field that is not ready
  * answers its stored value (as the caller may see it) with `stale: true`. A field `ctx.policy`
  * hides (`effectivePolicy` hides every computed field over a hidden input) is never computed nor
  * answered. The volatile values come from the store's clock, the UTC day and the actor.
@@ -1298,6 +1300,19 @@ export async function readComputed(
   // The rows as later `read` fields read them: each computed value is put in before the next.
   const whole: RecordRow[] = rows.map((r) => ({ ...r, values: { ...r.values } }));
   const partialOf = new Map<string, boolean[]>();
+  // A `read` field of another record is stored nowhere, so the loader finds no value for it: a
+  // formula that reads one through a relation cannot be complete and is marked `partial`.
+  const isReadField = (id: string): boolean => {
+    const typeOfField = reads.get(id)?.typeId;
+    if (typeOfField === undefined) return false;
+    return typePlans(ctx.schema, typeOfField)?.computed.get(id)?.mode === 'read';
+  };
+  const readsOtherReadField = (plan: { needs: readonly Need[] }): boolean =>
+    plan.needs.some((need) =>
+      need.k === 'via'
+        ? need.fields.some(isReadField)
+        : isReadField(need.fieldId) || (need.measure !== undefined && isReadField(need.measure)),
+    );
   for (const fieldId of order) {
     const field = fields.get(fieldId);
     const plan = plans.computed.get(fieldId);
@@ -1310,10 +1325,11 @@ export async function readComputed(
     const inherited = (reads.get(fieldId)?.reads ?? [])
       .map((dep) => partialOf.get(dep))
       .filter((p): p is boolean[] => p !== undefined);
+    const missing = readsOtherReadField(plan.plan);
     const partials: boolean[] = [];
     results.forEach((r, i) => {
       const row = whole[i] as RecordRow;
-      const partial = r.partial || inherited.some((p) => p[i] === true);
+      const partial = r.partial || missing || inherited.some((p) => p[i] === true);
       partials.push(partial);
       const value = r.error === undefined ? fromFValue(field, r.value) : undefined;
       if (value === undefined) delete row.values[fieldId];

@@ -448,3 +448,60 @@ describe.each(STORAGES)('fields computed on read, records of the %s sample type'
     expect(member).toEqual(few.got);
   });
 });
+
+describe('a read field over a read field of another record (review of T07DS09a)', () => {
+  // `client.stamp` is computed on read (`NOW()`), so it is stored nowhere: the loader finds no
+  // value for it on the customer it reads. `R.cstamp` (`customer.stamp`) therefore cannot be
+  // complete and is marked `partial`; `R.own` (`number + 1`, its own record) is not.
+  const clientId = newId();
+  const C: RecordTypeDef = {
+    id: clientId,
+    key: 'client',
+    storage: 'json',
+    fields: [
+      { id: newId(), key: 'country', type: 'text' },
+      { id: newId(), key: 'stamp', type: 'dateTime', computed: { formula: 'NOW()' } },
+    ],
+  };
+  C.labelFieldId = (C.fields[0] as FieldDef).id;
+  const base = sampleSchema();
+  const sample = base.types.find((t) => t.storage === 'json') as RecordTypeDef;
+  const R: RecordTypeDef = {
+    ...sample,
+    fields: [
+      ...sample.fields,
+      { id: newId(), key: 'customer', type: 'reference', targetTypeId: clientId },
+      { id: newId(), key: 'cstamp', type: 'dateTime', computed: { formula: 'customer.stamp' } },
+      { id: newId(), key: 'ccountry', type: 'text', computed: { formula: 'customer.country' } },
+      { id: newId(), key: 'chain', type: 'dateTime', computed: { formula: 'cstamp' } },
+    ],
+  };
+  const schema: SchemaView = { types: [...base.types.map((t) => (t.id === R.id ? R : t)), C] };
+  let tenant: TestTenant;
+  let db: TenantDb;
+  let row: RecordRow;
+
+  beforeAll(async () => {
+    tenant = await createTestTenant();
+    db = getTenantDb(tenant.tenantId);
+    const client = await insertRawRecord(db, C.id, byKey(C, { country: 'FR' }), { schema });
+    row = await insertRawRecord(db, R.id, byKey(R, { number: 1, customer: client.id }), {
+      schema,
+    });
+  }, 60_000);
+
+  afterAll(async () => {
+    await purgeTenant(tenant.tenantId);
+  });
+
+  it('marks partial a value that reads a read field through another record, and what reads it', async () => {
+    const plans = plansOf(schema);
+    expect(plans.types.get(C.id)?.computed.get(fieldOf(C, 'stamp'))?.mode).toBe('read');
+    expect(plans.types.get(R.id)?.computed.get(fieldOf(R, 'cstamp'))?.mode).toBe('read');
+    const store = createRecordStore({ db, schema, policy: systemPolicy(), actor, now: () => NOW });
+    const got = await store.computed(R.id, [row.id]);
+    expect(got[row.id]?.[fieldOf(R, 'cstamp')]).toMatchObject({ partial: true });
+    expect(got[row.id]?.[fieldOf(R, 'chain')]).toMatchObject({ partial: true });
+    expect(got[row.id]?.[fieldOf(R, 'ccountry')]).toEqual({ value: 'FR', partial: false });
+  });
+});
