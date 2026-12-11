@@ -165,15 +165,26 @@ beforeAll(async () => {
 afterAll(async () => {
   if (txLimitBefore === undefined) delete process.env.TENANT_TX_LIMIT_MS;
   else process.env.TENANT_TX_LIMIT_MS = txLimitBefore;
+  // The database names never hold the tag: this file's are its captures (named before the clean
+  // up) and the copies of its runs (`erp_rstrun_<last 12 hex of the run id>_`).
+  const captures = [...(await kit.leftovers()), ...(await capKit.leftovers())];
   await kit.cleanUp();
   await capKit.cleanUp();
   expect(await kit.leftovers()).toEqual([]);
   expect(await capKit.leftovers()).toEqual([]);
+  const runs = await sql<{ id: string }>(
+    'select id::text as id from platform.tenant_restore_runs where tenant_id = any($1::uuid[])',
+    [[t, n, c, o].filter(Boolean).map((x) => x.tenantId)],
+  );
+  const copies = runs.map((r) => `erp_rstrun_${r.id.replaceAll('-', '').slice(-12)}_`);
+  expect(captures.length).toBeGreaterThan(0);
   const left = await sql<{ datname: string }>(
     `select datname from pg_database where datname like 'erp\\_rstcap\\_%' or datname like 'erp\\_rstrun\\_%'`,
   );
-  // Files running beside this one keep their own tags; none of this file's tags is left.
-  expect(left.filter((d) => d.datname.includes('cli_restore'))).toEqual([]);
+  // Files running beside this one keep their own tags; none of this file's databases is left.
+  expect(
+    left.filter((d) => captures.includes(d.datname) || copies.some((p) => d.datname.startsWith(p))),
+  ).toEqual([]);
 }, HOOK_MS);
 
 describe('usage', () => {
