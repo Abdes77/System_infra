@@ -425,3 +425,7 @@ need nothing unmerged wait only for a free place. No designer is left to start.
 ## Tenant tables and the restore manifest (10 December 2026)
 
 Once TRST1 is merged, every new tenant table must be classified in its `TENANT_TABLES` manifest (restore, keep, counter, guard or transient; `docs/design/part-38.md`); its coverage tests fail otherwise. Tracks that merge after TRST1 classify their own tables at their main merge.
+
+## Postponed until the weekly reset (owner, 11 December 2026)
+
+Until Tue 15 December 16:00 UTC only TPERF, TNAV2, TRST1 and TINB run; TDSN, T07D, T08E and T10B pause after their current step; nothing new starts except a priority-1 repair of a red main. At the reset: resume the paused tracks first, then the normal order (TINB2, TINB3, TINB4, then the rest).
