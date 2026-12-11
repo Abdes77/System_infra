@@ -66,6 +66,8 @@ export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me' | 'reco
   ai?: Pick<ContractRouterClient<TenantContract>['ai'], 'ask'>;
   /** Members by name (`people.list`); a client without it offers no people lookup. */
   people?: Pick<ContractRouterClient<TenantContract>['people'], 'list'>;
+  /** Starts a button workflow (`workflows.start`); a client without it cannot run one. */
+  workflows?: Pick<ContractRouterClient<TenantContract>['workflows'], 'start'>;
 };
 
 /** What the page runtime (S049) adds: the actions and the page scope. */

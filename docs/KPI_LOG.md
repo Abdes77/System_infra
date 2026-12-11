@@ -544,3 +544,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-10 | T08ES01 | K4 | 0 failed of 5103; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 24 ms, p95 353 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-10 | T08ES01 | K4 | 0 failed of 5102; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 24 ms, p95 244 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
 | 2026-12-10 | T08ES01 | K4 | 0 failed of 5112; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 23 ms, p95 856 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-11 | T08ES12 | K6 | navigation p95 31.7 ms; shell 295.03 kB gzip | target met; visited p95 31.7 ms, hovered p95 27.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-11 | T08ES12 | K6 | navigation p95 50.8 ms; shell 295.03 kB gzip | target met; visited p95 50.8 ms, hovered p95 37.4 ms; browser test e2e/perf/navigation.spec.ts |

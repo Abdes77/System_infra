@@ -2387,6 +2387,13 @@
     "saveFailed": "The setting could not be saved. Try again."
   },
   "workflows": {
+    "started": "Workflow started",
+    "startErrors": {
+      "forbidden": "You are not allowed to run this workflow.",
+      "not_found": "The workflow or the record was not found.",
+      "limit_runs": "The workspace has used all the workflow runs its plan allows this month.",
+      "generic": "The workflow could not be started."
+    },
     "errors": {
       "principal_gone": "The person this workflow runs as is no longer a member of the workspace.",
       "role_gone": "The role this workflow runs as no longer exists.",
