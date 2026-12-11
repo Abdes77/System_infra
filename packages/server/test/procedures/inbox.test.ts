@@ -676,6 +676,17 @@ describe('inbox.messages.send', () => {
     });
     expect(again.row.id).toBe(sent.row.id);
     expect(await outboundCount()).toBe(before);
+
+    // Another member with that command id gets key_reused: neither the first message nor a send.
+    const reused = await call(
+      'inbox.messages.send',
+      { leadId: people.pat.leadId, text: 'From the desk', commandId },
+      desk,
+    );
+    expect(reused.status).toBe(422);
+    expect(codesOf(reused.data)).toEqual(['key_reused']);
+    expect(JSON.stringify(reused.data)).not.toContain(sent.row.id);
+    expect(await outboundCount()).toBe(before);
   });
 
   it('sends by channel, and answers inbox_no_channel for a channel the lead has no conversation on', async () => {

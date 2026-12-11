@@ -258,7 +258,8 @@ export const inbox = {
      * the lead's; `FORBIDDEN` without the create right on messages; `VALIDATION` codes
      * `inbox_no_channel` (the lead has no readable conversation there), `required`, `too_long`
      * (path `text`), `inbox_send_limit` (path `channel`). The same `commandId` again answers the
-     * first message and queues nothing.
+     * first message and queues nothing; a `commandId` of another user's message is `VALIDATION`
+     * code `key_reused` (path `commandId`).
      */
     send: procedure({ ...member, effect: 'change' })
       .input(

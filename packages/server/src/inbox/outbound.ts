@@ -90,18 +90,37 @@ class Replayed extends Error {
   }
 }
 
-/** The outbound row an earlier call wrote with `commandId`, answered as that call did. */
+/**
+ * The outbound row an earlier call wrote with `commandId`, answered as that call did. The id is
+ * the record's create command id, so it is the earlier caller's only (records.md §6.14): when
+ * `tenant.command_log` names another user or staff id for it, the answer is `ValidationError`
+ * `key_reused`, as the store's own claim would answer, and nothing of that message is returned.
+ * Without a log row (the record not written yet, or the row swept) the earlier row is answered.
+ */
 async function earlierOf(
-  read: (sql: string, params: unknown[]) => Promise<{ message_id: string; state: string }[]>,
+  read: (
+    sql: string,
+    params: unknown[],
+  ) => Promise<{ message_id: string; state: string; same_actor: boolean }[]>,
   commandId: string,
+  actor: Actor,
 ): Promise<QueuedOutbound | null> {
   const [row] = await read(
-    `select message_id, state from tenant.inbox_messages
-      where tenant_id = $1::uuid and command_id = $2::uuid and direction = 'out'
-      order by created_at limit 1`,
-    [commandId],
+    `select m.message_id, m.state,
+            (l.command_id is null
+              or (l.actor_user_id is not distinct from $3::uuid
+                  and l.actor_staff_id is not distinct from $4::uuid)) as same_actor
+       from tenant.inbox_messages m
+       left join tenant.command_log l
+         on l.tenant_id = m.tenant_id and l.command_id = m.command_id
+      where m.tenant_id = $1::uuid and m.command_id = $2::uuid and m.direction = 'out'
+      order by m.created_at limit 1`,
+    [commandId, actor.userId ?? null, actor.staffId ?? null],
   );
   if (!row) return null;
+  if (!row.same_actor) {
+    throw new ValidationError([{ path: 'commandId', code: 'key_reused' }]);
+  }
   return {
     messageId: row.message_id,
     commandId,
@@ -155,6 +174,7 @@ export async function queueOutbound(
     const earlier = await earlierOf(
       (sql, params) => db.read((tx) => tx.query(sql, [tx.tenantId, ...params])),
       given,
+      actor,
     );
     if (earlier) return earlier;
   }
@@ -179,6 +199,7 @@ export async function queueOutbound(
           const earlier = await earlierOf(
             (sql, params) => tx.query(sql, [tx.tenantId, ...params]),
             given,
+            actor,
           );
           if (earlier) throw new Replayed(earlier);
         }
