@@ -1,0 +1,229 @@
+// The workflow checks of a template upgrade and of `upgrades.rollback` (T08ES18b, closing T08C's
+// open point 3 and finding F-19; design part 8, 2.25 as the owner changed it on 11 December 2026;
+// configuration.md §7.15, §10.7). An upgrade has no author, so what each workflow is judged against
+// is what it ran as before the write: a workflow the tenant holds (it or its service role) and that
+// the write makes new or changes may run as no more than it did. Staff's work alone (a template
+// workflow on a template role the tenant has no entry for) is not judged, nor is what the
+// template's own version of a workflow gives, except a widened role. Built on the publish check's
+// helpers (`@erp/server`, `publish-check.ts`). Pure: no I/O; the stacks are not changed.
+import { isDeepStrictEqual } from 'node:util';
+import {
+  CONFIG_SCHEMA_VERSION,
+  type ConfigIssue,
+  type ConfigStack,
+  type EffectiveConfig,
+  effectiveConfig,
+  type LiveObject,
+  toSchemaView,
+  workflowFormulaIssues,
+} from '@erp/config';
+import { buildAccessPolicy, coverIssues, grantsOf } from '@erp/permissions';
+import {
+  conditionIssues,
+  entryIds,
+  hiddenFor,
+  hiddenNames,
+  type PublishHolder,
+  roleDefOf,
+  roleDiffers,
+  type TriggerWriteIssue,
+  WORKFLOWS_ACTIVE_KEY,
+  type WorkflowName,
+  type WorkflowWrite,
+  workflowNames,
+  workflowWrites,
+} from '@erp/server';
+
+export interface WorkflowUpgradeInput {
+  /** The published stack. */
+  before: ConfigStack;
+  /** The stack the upgrade or rollback makes live. */
+  after: ConfigStack;
+  /** `workflowsActiveOf(<the tenant's limits>)`. */
+  activeLimit: number;
+}
+
+type LiveWorkflow = LiveObject<'workflow'>;
+type LiveRole = LiveObject<'role'>;
+
+const byId = <K extends LiveObject['kind']>(
+  effective: EffectiveConfig,
+  kind: K,
+): Map<string, Extract<LiveObject, { kind: K }>> =>
+  new Map(
+    effective.objects
+      .filter((o): o is Extract<LiveObject, { kind: K }> => o.kind === kind)
+      .map((o) => [o.id, o]),
+  );
+
+/** The user id `coverIssues` builds a role with, so that an unchanged role covers itself. */
+const ROLE_USER_ID = '00000000-0000-7000-8000-000000000000';
+
+/** The rights of nobody: what a workflow on a role that was not live before is judged against. */
+const NOBODY: PublishHolder = { policy: { types: {} }, grants: grantsOf([]) };
+
+/** The rights a role gave before the write: the holder of a workflow that runs as it. */
+const holderOf = (role: LiveRole | undefined): PublishHolder => {
+  if (role === undefined) return NOBODY;
+  const def = roleDefOf(role);
+  return { policy: buildAccessPolicy([def], { id: ROLE_USER_ID }), grants: grantsOf([def]) };
+};
+
+/** A formula issue as the message of `invalid_formula` keeps it, for comparing. */
+const formulaKey = (i: { path: string; code: string; from?: number; to?: number }): string =>
+  JSON.stringify([i.path, i.code, i.from ?? null, i.to ?? null]);
+
+/** A name compared by its record type and field, never by its path. */
+const nameKey = (n: WorkflowName): string => JSON.stringify([n.typeId, n.fieldId ?? null]);
+
+/**
+ * A write compared by action, record type and field, never by step id or path. An `update` whose
+ * type is not known has no key: it is never covered.
+ */
+const writeKey = (w: WorkflowWrite): string | null => {
+  if ('action' in w) {
+    if (w.typeId === undefined) return null;
+    return JSON.stringify(['action', w.action, w.typeId]);
+  }
+  return JSON.stringify(['field', w.typeId, w.field]);
+};
+
+/**
+ * The issues of a template upgrade or an `upgrades.rollback` that makes `after` live in place of
+ * the published `before` (T08ES18b). Each live, enabled workflow of `after` that the tenant
+ * document of `after` holds (it or its service role, as publish decides) and that the write makes
+ * new or changes (its body, or its service role's grants or rules) is judged against what it ran
+ * as in `before`:
+ * - run as a role R: the holder is R as it was in `before` (nobody when R was not live there);
+ *   `run_as_exceeds` when R in `after` is not covered by it (`coverIssues`, then
+ *   `conditionIssues`), `missing_ref` for a name hidden from it, `invalid_formula` for a formula
+ *   naming what it cannot see; what the template's own version of the workflow gives against the
+ *   same holder is staff's work and is removed from the last two, never from the first;
+ * - run as the triggering user: no holder is fixed, so `run_as_exceeds` for each write (a create or
+ *   update of a record type, a field of its `values`) and `missing_ref` for each trigger name that
+ *   neither its body in `before` nor the template's own version has.
+ * Workflows in the order of `effectiveConfig(after)`, per workflow `run_as_exceeds`, `missing_ref`,
+ * `invalid_formula`; then `too_many_active` when more workflows of `after` are live and enabled
+ * (templates included) than `activeLimit`.
+ */
+export function workflowUpgradeIssues(input: WorkflowUpgradeInput): ConfigIssue[] {
+  const { before, after, activeLimit } = input;
+  const next = effectiveConfig(after);
+  const prev = effectiveConfig(before);
+  const enabled = next.objects.filter(
+    (o): o is LiveWorkflow => o.kind === 'workflow' && o.body.enabled === true,
+  );
+  const own = entryIds(after.doc);
+  const prevWorkflows = byId(prev, 'workflow');
+  const prevRoles = byId(prev, 'role');
+  const nextRoles = byId(next, 'role');
+  const schema = toSchemaView(next);
+  /** The template layers of `after` alone, with an empty tenant document: staff's work. */
+  let template:
+    | { workflows: Map<string, LiveWorkflow>; schema: ReturnType<typeof toSchemaView> }
+    | undefined;
+  const templateOf = () => {
+    if (template === undefined) {
+      const staffs = effectiveConfig({
+        layers: after.layers,
+        doc: { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] },
+      });
+      template = { workflows: byId(staffs, 'workflow'), schema: toSchemaView(staffs) };
+    }
+    return template;
+  };
+  const issues: ConfigIssue[] = [];
+
+  for (const w of enabled) {
+    const runAs = w.body.runAs;
+    const roleId = runAs?.kind === 'role' ? runAs.roleId : undefined;
+    // Staff's work alone: the template grants it.
+    if (!own.has(w.id) && (roleId === undefined || !own.has(roleId))) continue;
+    const was = prevWorkflows.get(w.id);
+    const role = roleId === undefined ? undefined : nextRoles.get(roleId);
+    const changed =
+      was === undefined ||
+      !isDeepStrictEqual(was.body, w.body) ||
+      (roleId !== undefined && roleDiffers(prevRoles.get(roleId), role));
+    if (!changed) continue;
+    const path = `objects.${w.id}`;
+    const staffs = templateOf().workflows.get(w.id);
+
+    if (roleId !== undefined) {
+      const holder = holderOf(prevRoles.get(roleId));
+      if (role !== undefined) {
+        const def = roleDefOf(role);
+        const exceeds = [...coverIssues(holder, def), ...conditionIssues(holder, def)];
+        if (exceeds.length > 0) {
+          issues.push({ path, code: 'run_as_exceeds', message: JSON.stringify(exceeds) });
+        }
+      }
+      const staffNames = new Set(
+        staffs === undefined ? [] : hiddenNames(holder, staffs.body).map(nameKey),
+      );
+      const names = hiddenNames(holder, w.body).filter((n) => !staffNames.has(nameKey(n)));
+      if (names.length > 0) {
+        issues.push({
+          path,
+          code: 'missing_ref',
+          message: JSON.stringify(names.map((n) => n.path)),
+        });
+      }
+      const hidden = hiddenFor(holder);
+      const staffFormulas = new Set(
+        staffs === undefined
+          ? []
+          : workflowFormulaIssues(templateOf().schema, staffs.body, { hidden }).map(formulaKey),
+      );
+      const found = workflowFormulaIssues(schema, w.body, { hidden }).filter(
+        (i) => !staffFormulas.has(formulaKey(i)),
+      );
+      if (found.length > 0) {
+        issues.push({
+          path,
+          code: 'invalid_formula',
+          message: JSON.stringify(found.map((i) => ({ path: i.path, code: i.code }))),
+        });
+      }
+      continue;
+    }
+
+    if (runAs?.kind === 'trigger') {
+      const known = [was?.body, staffs?.body].filter((b) => b !== undefined);
+      const coveredWrites = new Set(
+        known.flatMap((b) => workflowWrites(b).map(writeKey)).filter((k) => k !== null),
+      );
+      const exceeds: TriggerWriteIssue[] = [];
+      for (const write of workflowWrites(w.body)) {
+        const key = writeKey(write);
+        if (key !== null && coveredWrites.has(key)) continue;
+        exceeds.push(
+          'action' in write
+            ? { step: write.step, action: write.action }
+            : { step: write.step, field: write.field },
+        );
+      }
+      if (exceeds.length > 0) {
+        issues.push({ path, code: 'run_as_exceeds', message: JSON.stringify(exceeds) });
+      }
+      const coveredNames = new Set(
+        known.flatMap((b) => workflowNames(b, { triggerOnly: true }).map(nameKey)),
+      );
+      const names = workflowNames(w.body, { triggerOnly: true }).filter(
+        (n) => !coveredNames.has(nameKey(n)),
+      );
+      if (names.length > 0) {
+        issues.push({
+          path,
+          code: 'missing_ref',
+          message: JSON.stringify(names.map((n) => n.path)),
+        });
+      }
+    }
+  }
+
+  if (enabled.length > activeLimit) {
+    issues.push({ path: 'objects', code: 'too_many_active', message: WORKFLOWS_ACTIVE_KEY });
+  }
+  return issues;
+}

@@ -2,8 +2,10 @@
 // a template. `plan` shows the change list of each tenant and writes nothing (a patch override the
 // template changed is `merged`, with its units); `apply` is `applyUpgrade` with staff's optional
 // `choices` per tenant (one tenant at a time, a failing tenant stops nobody); `rollback` undoes
-// the newest upgrade of one tenant with the ordinary `rollback` of the tenant store (§7.15). All need
-// `upgrades.run`; `apply` and `rollback` are audited by the app (target `tenants:<ids>`/`tenant:<id>`).
+// the newest upgrade of one tenant with the ordinary `rollback` of the tenant store (§7.15), checked
+// under the store's lock by `workflowUpgradeIssues` (T08ES18b, F-19: the restored workflows run as
+// no more than they did in the upgraded version). All need `upgrades.run`; `apply` and `rollback` are
+// audited by the app (target `tenants:<ids>`/`tenant:<id>`).
 import {
   ConfigConflictError,
   ConfigFormatError,
@@ -13,9 +15,15 @@ import {
   type Pin,
   planUpgrade,
 } from '@erp/config';
-import { getPublished, listVersions, rollback } from '@erp/config/server';
+import { getPublished, listVersions, type PublishCheck, rollback } from '@erp/config/server';
 import { type Actor, authDb, getTenantDb, platformApi, ValidationError } from '@erp/db';
-import { applyUpgrade, UPGRADE_TENANTS_MAX, upgradeCurrentOf } from '../config/index.ts';
+import {
+  applyUpgrade,
+  UPGRADE_TENANTS_MAX,
+  upgradeCurrentOf,
+  workflowsActiveOfTenant,
+  workflowUpgradeIssues,
+} from '../config/index.ts';
 import { type AdminContext, impl } from './base.ts';
 
 const actorOf = (context: AdminContext): Actor => ({
@@ -168,16 +176,31 @@ export const upgradesRollback = impl.upgrades.rollback.handler(
       if (newest.source !== 'upgrade') {
         throw (errors as Raise).CONFLICT?.({ data: { reason: 'not_upgraded' } });
       }
-      const info = await rollback(db, actorOf(context), {
-        toVersion: newest.version - 1,
-        note: 'Rollback of the template upgrade',
-      });
+      const check = upgradeRollbackCheck(await workflowsActiveOfTenant(input.tenantId));
+      const info = await rollback(
+        db,
+        actorOf(context),
+        { toVersion: newest.version - 1, note: 'Rollback of the template upgrade' },
+        check,
+      );
       return { tenantId: input.tenantId, version: info.version, pins: info.pins };
     } catch (error) {
       return raised(errors, error);
     }
   },
 );
+
+/**
+ * The check `upgrades.rollback` gives the store (§7.15, T08ES18b): `workflowUpgradeIssues` on the
+ * published stack and the target version's, read under the store's lock; any issue refuses the
+ * rollback with `ValidationError`, and nothing is written.
+ */
+function upgradeRollbackCheck(activeLimit: number): PublishCheck {
+  return async ({ before, after }) => {
+    const issues = workflowUpgradeIssues({ before, after, activeLimit });
+    if (issues.length > 0) throw new ValidationError(issues);
+  };
+}
 
 type CandidateRow = { id: string; name: string; subdomain: string };
 

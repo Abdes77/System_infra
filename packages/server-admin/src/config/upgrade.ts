@@ -3,7 +3,9 @@
 // also rebases an open draft); a tenant that fails stops nobody. Staff's choices on merged patch
 // overrides (design part 4, 3.4) are given per tenant, and each tenant is planned with its own
 // only. Rolling an upgrade back is the ordinary `rollback` of `@erp/config/server` to the version
-// before it (§7.15).
+// before it (§7.15). Before `commitVersion` the plan's stack is checked against the published one
+// by `workflowUpgradeIssues` (T08ES18b, F-19): a tenant-held workflow the upgrade changes runs as
+// no more than it did, and no more workflows are live than the tenant's `workflows.active`.
 import {
   ConfigConflictError,
   type ConfigIssue,
@@ -17,6 +19,8 @@ import {
 } from '@erp/config';
 import { commitVersion, getDraft, getPublished, getStoredDraft } from '@erp/config/server';
 import { type Actor, getTenantDb, platformApi, ValidationError } from '@erp/db';
+import { workflowsActiveOf } from '@erp/server';
+import { workflowUpgradeIssues } from './upgrade-check.ts';
 
 /** The result for one tenant; a failed tenant wrote nothing. */
 export type UpgradeOutcome =
@@ -98,7 +102,19 @@ export async function upgradeCurrentOf(
   return { current, version: published.version, hasDraft: draft.open };
 }
 
-/** One tenant: read, plan and write the upgraded version. Throws when the tenant fails. */
+/**
+ * The limit `workflows.active` of a tenant, read as `tenantConfig.*` reads its limits
+ * (`tenant_runtime(...).limits`; none when no row is found).
+ */
+export async function workflowsActiveOfTenant(tenantId: string): Promise<number> {
+  const runtime = await platformApi('admin').tenant_runtime(tenantId);
+  return workflowsActiveOf(runtime?.limits ?? {});
+}
+
+/**
+ * One tenant: read, plan, check and write the upgraded version. Throws when the tenant fails. The
+ * check is pure; `commitVersion` refuses `stale_base` if the published version moved meanwhile.
+ */
 async function upgradeOne(
   tenantId: string,
   target: ConfigLayer,
@@ -110,6 +126,16 @@ async function upgradeOne(
   const plan = planUpgrade(current, target, choices);
   if (plan.issues.length > 0) {
     throw new ValidationError(plan.issues, 'the upgraded configuration has issues');
+  }
+  const pinned = current.layers.findIndex((l) => l.templateId === target.templateId);
+  const layers = current.layers.map((l, n) => (n === pinned ? target : l));
+  const issues = workflowUpgradeIssues({
+    before: { layers: current.layers, doc: current.doc },
+    after: { layers, doc: plan.doc },
+    activeLimit: await workflowsActiveOfTenant(tenantId),
+  });
+  if (issues.length > 0) {
+    throw new ValidationError(issues, 'the upgraded workflows have issues');
   }
   const info = await commitVersion(db, actor, {
     source: 'upgrade',

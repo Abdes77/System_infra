@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-10T07:06:12Z",
   "runner": "016VpDmomoKuZHwFVwQQBn6P",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T08ES18b",
+    "phase": "review",
+    "attempt": 1,
+    "base": "eed90ecb8229ecd91505ed2044fd398f688634b6",
+    "issued": false,
+    "issued_at": "2026-12-11T20:11:20Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T08ES01": {
       "status": "done",
@@ -211,7 +220,7 @@
     },
     "T08ES18b": {
       "status": "todo",
-      "attempts": 0,
+      "attempts": 1,
       "rescue_child": true,
       "corrected": 1
     }
@@ -252,6 +261,5 @@
     "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T08ES16.md) says:\nThe step's own work is done and its three checks hold. The gate's acceptance run fails, and the\ncause is outside what this brief may change. The cause is a real product regression from\nT08ES05 (`workflows.trigger` on `record.*`), not flakiness. Both are explained below.\n\n## Done when\n\n- `node tools/accept/run.mjs --check --extras` exits 0:\n  `accept: suites.json ok`, exit=0 (run in attempt 3).\n- `node autobuild/steps/suite-budget.mjs` exits 0: `suite-budget ok`, exit=0 (run in attempt 3).\n- `git status --short`: my own changes are only `tools/accept/suites.json` and\n  `docs/DECISIONS.md` (plus this report). The other modified files\n  (`autobuild/kpi.json`, `autobuild/state.json`, `docs/KPI_LOG.md`,\n  `docs/acceptance/suites.json`) were written by the gate's `accept:run`, the KPI tools and the\n  orchestrator. Attempt 2 also recorded one `workflow-engine` entry in\n  `docs/acceptance/suites.json`, because `--check --extras` needs it (see its DECISIONS line).\n\nThe suite change (kept from attempts 1 and 2, unchanged):\n- New entry `workflow-engine`, step T08ES15, timeout 360 s. The T08ES15 reading is 216 s, and\n  360 s is 1.67 times that. Twice the reading would be 440 s, but `kpi:k1` ca",
     "log": null,
     "at": "2026-12-11T14:06:01Z"
-  },
-  "reason": "orchestrator: add a step for T08C open point 3 before T08ES16c"
+  }
 }

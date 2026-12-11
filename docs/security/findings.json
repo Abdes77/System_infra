@@ -203,10 +203,10 @@
     "severity": "medium",
     "boundary": "Workflows acting for a person or a role (part 8)",
     "where": "packages/server-admin/src/procedures/upgrades.ts, packages/server-admin/src/config/upgrade.ts, packages/server/src/workflows/publish-check.ts",
-    "fix": "None by design (T08ES18 point 3): a template upgrade is staff's work and meets no builder check (design part 8 §2.25, configuration.md §7.14 \"staff meet only the last\"), so a template role a tenant's own workflow runs as can be widened by an upgrade while that workflow stays enabled; the widened role is judged at the tenant's next publish that changes such a workflow, and `upgrades.rollback` restores only the version live just before the newest upgrade. Should the owner want more: the upgrade lists the tenant workflows whose service role it widens and keeps them disabled until a member who covers the role publishes them again.",
-    "test": "packages/server-admin/test/upgrades/upgrades.test.ts (\"open point 3\": the upgrade is applied, the tenant's next publish that changes the workflow is cover-checked against the widened role, and after upgrades.rollback the live workflows and roles are those of the version before the upgrade)",
-    "step": "accepted",
-    "reason": "accepted by the spec: docs/design/part-08.md §2.25 and docs/contracts/configuration.md §7.14 (staff meet only the last check); templates and their upgrades are staff's work, and the tenant's next change of such a workflow is cover-checked (T08ES18 point 3, accepted in T08ES15)"
+    "fix": "Closed in T08ES18b at the owner's decision of 11 December 2026: a template upgrade (`applyUpgrade`, before `commitVersion`) and `upgrades.rollback` (a `PublishCheck` under the store's lock) run `workflowUpgradeIssues` (`packages/server-admin/src/config/upgrade-check.ts`), which judges each tenant-held workflow the write makes new or changes against what it ran as before: run as a role, its role may not be widened (`run_as_exceeds`) nor name what that role could not see (`missing_ref`, `invalid_formula`); run as the triggering user, it may write and name nothing that neither its body before nor the template's own version had; and `too_many_active` above the tenant's limit. Any issue fails that tenant with VALIDATION and writes nothing (configuration.md §7.15, §10.7).",
+    "test": "packages/server-admin/test/upgrades/upgrades.test.ts (\"T08ES18b\", F-19: an upgrade widening the role a tenant's own workflow runs as fails that tenant with VALIDATION run_as_exceeds and writes nothing while a tenant whose workflow is disabled is upgraded; upgrades.rollback that would widen the role again is refused; too_many_active above the tenant's limit) and packages/server-admin/test/upgrades/upgrade-check.test.ts (each rule of workflowUpgradeIssues)",
+    "step": "T08ES18b",
+    "closedBy": "packages/server-admin/test/upgrades/upgrades.test.ts"
   },
   {
     "id": "F-20",

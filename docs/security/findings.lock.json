@@ -109,9 +109,9 @@
   },
   {
     "id": "F-19",
-    "step": "accepted",
+    "step": "T08ES18b",
     "severity": "medium",
-    "fix": "None by design (T08ES18 point 3): a template upgrade is staff's work and meets no builder check (design part 8 §2.25, configuration.md §7.14 \"staff meet only the last\"), so a template role a tenant's own workflow runs as can be widened by an upgrade while that workflow stays enabled; the widened role is judged at the tenant's next publish that changes such a workflow, and `upgrades.rollback` restores only the version live just before the newest upgrade. Should the owner want more: the upgrade lists the tenant workflows whose service role it widens and keeps them disabled until a member who covers the role publishes them again."
+    "fix": "Closed in T08ES18b at the owner's decision of 11 December 2026: a template upgrade (`applyUpgrade`, before `commitVersion`) and `upgrades.rollback` (a `PublishCheck` under the store's lock) run `workflowUpgradeIssues` (`packages/server-admin/src/config/upgrade-check.ts`), which judges each tenant-held workflow the write makes new or changes against what it ran as before: run as a role, its role may not be widened (`run_as_exceeds`) nor name what that role could not see (`missing_ref`, `invalid_formula`); run as the triggering user, it may write and name nothing that neither its body before nor the template's own version had; and `too_many_active` above the tenant's limit. Any issue fails that tenant with VALIDATION and writes nothing (configuration.md §7.15, §10.7)."
   },
   {
     "id": "F-20",

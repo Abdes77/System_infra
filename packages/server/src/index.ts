@@ -52,6 +52,24 @@ export {
   type WorkflowLimits,
   workflowLimitsOf,
 } from './workflows/limits.ts';
+export {
+  conditionIssues,
+  entryIds,
+  hiddenFor,
+  hiddenNameIssues,
+  hiddenNames,
+  type PublishHolder,
+  roleDefOf,
+  roleDiffers,
+  type TriggerWriteIssue,
+  triggerWriteIssues,
+  WORKFLOWS_ACTIVE_KEY,
+  type WorkflowName,
+  type WorkflowWrite,
+  workflowNames,
+  workflowsActiveOf,
+  workflowWrites,
+} from './workflows/publish-check.ts';
 
 /** The Stripe client of the product (`@erp/server-admin` uses this type: it has no `stripe` dependency). */
 export type StripeClient = ReturnType<typeof stripeClient>;

@@ -101,7 +101,7 @@ const byId = <K extends LiveObject['kind']>(
   );
 
 /** The ids of the entries of a tenant document (whole bodies, patches and tombstones alike). */
-function entryIds(doc: unknown): Set<string> {
+export function entryIds(doc: unknown): Set<string> {
   const objects = (doc as { objects?: unknown } | null)?.objects;
   const ids = new Set<string>();
   if (!Array.isArray(objects)) return ids;
@@ -183,14 +183,15 @@ export function conditionIssues(holder: PublishHolder, role: RoleDef): CoverIssu
   return issues;
 }
 
-const roleDefOf = (role: LiveRole): RoleDef => ({
+/** The definition (`RoleDef`) of a live role: its id, grants and rules. */
+export const roleDefOf = (role: LiveRole): RoleDef => ({
   id: role.id,
   grants: role.body.grants,
   rules: role.body.rules,
 });
 
 /** Whether a role's definition (its grants and rules) differs between two versions. */
-const roleDiffers = (before: LiveRole | undefined, after: LiveRole | undefined): boolean =>
+export const roleDiffers = (before: LiveRole | undefined, after: LiveRole | undefined): boolean =>
   before === undefined ||
   after === undefined ||
   !isDeepStrictEqual(before.body.grants, after.body.grants) ||
@@ -209,25 +210,21 @@ const ascending = (values: Iterable<string>): string[] =>
   [...values].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 
 /**
- * The writes of a workflow that runs as the triggering user (`runAs: { kind: 'trigger' }`) that the
- * holder may not make themselves (T08ES18, T08C's open point 1), so that its author cannot make a
- * wider user's action carry out what the author may not. For each `createRecord` step, in the
- * order of `steps`: `{ step, action: 'create' }` when the holder's entry for its `typeId` does not
- * allow `create` on every record; for each `updateRecord` step `{ step, action: 'update' }` the
- * same for the type of its target (`trigger`: the trigger's `typeId`; `var`: the `typeId` of the
- * `createRecord` whose `saveAs` it names; `formula`: its `typeId`), or when that type is not known.
- * Then, for a known type, `{ step, field }` for each key of `values` (ascending) hidden from the
- * holder (`hiddenFor`) or in their `readonly` for the type. Conservative as `coverIssues` is
- * (permissions.md §2.12): a right limited by a condition does not cover the step's write, which
- * carries none. A body whose shape fails gives nothing (the stack's own issues refuse it).
+ * What a workflow's record steps write, in the order of `steps` (T08ES18b): for each `createRecord`
+ * step `{ step, action: 'create', typeId }`, for each `updateRecord` step `{ step, action: 'update',
+ * typeId }` with the type of its target (`trigger`: the trigger's `typeId`; `var`: the `typeId` of
+ * the `createRecord` whose `saveAs` it names; `formula`: its `typeId`), `typeId` undefined when that
+ * type is not known; then, for a known type, `{ step, typeId, field }` for each key of `values`,
+ * ascending. A body whose shape fails gives nothing (the stack's own issues refuse it).
  */
-export function triggerWriteIssues(holder: PublishHolder, body: unknown): TriggerWriteIssue[] {
+export type WorkflowWrite =
+  | { step: string; action: 'create' | 'update'; typeId: string | undefined }
+  | { step: string; typeId: string; field: string };
+
+export function workflowWrites(body: unknown): WorkflowWrite[] {
   const parsed = workflowBodySchema.safeParse(body);
   if (!parsed.success) return [];
   const { trigger, steps } = parsed.data;
-  const { types, all } = holder.policy;
-  const entryOf = (typeId: string) => (Object.hasOwn(types, typeId) ? types[typeId] : all);
-  const hidden = hiddenFor(holder);
   const saved = new Map<string, string>();
   for (const step of steps) {
     if (step.type === 'createRecord' && step.saveAs !== undefined) {
@@ -236,7 +233,7 @@ export function triggerWriteIssues(holder: PublishHolder, body: unknown): Trigge
   }
   const triggerType =
     trigger.kind === 'record' || trigger.kind === 'button' ? trigger.typeId : undefined;
-  const issues: TriggerWriteIssue[] = [];
+  const writes: WorkflowWrite[] = [];
   for (const step of steps) {
     let action: 'create' | 'update';
     let typeId: string | undefined;
@@ -255,12 +252,44 @@ export function triggerWriteIssues(holder: PublishHolder, body: unknown): Trigge
     } else {
       continue;
     }
-    const entry = typeId === undefined ? undefined : entryOf(typeId);
-    if (!allowsAll(entry?.[action])) issues.push({ step: step.id, action });
+    writes.push({ step: step.id, action, typeId });
     if (typeId === undefined) continue;
-    const readonly = new Set(Array.isArray(entry?.readonly) ? entry.readonly : []);
     for (const field of ascending(Object.keys(step.values))) {
-      if (hidden(typeId, field) || readonly.has(field)) issues.push({ step: step.id, field });
+      writes.push({ step: step.id, typeId, field });
+    }
+  }
+  return writes;
+}
+
+/**
+ * The writes of a workflow that runs as the triggering user (`runAs: { kind: 'trigger' }`) that the
+ * holder may not make themselves (T08ES18, T08C's open point 1), so that its author cannot make a
+ * wider user's action carry out what the author may not. For each `createRecord` step, in the
+ * order of `steps`: `{ step, action: 'create' }` when the holder's entry for its `typeId` does not
+ * allow `create` on every record; for each `updateRecord` step `{ step, action: 'update' }` the
+ * same for the type of its target (`trigger`: the trigger's `typeId`; `var`: the `typeId` of the
+ * `createRecord` whose `saveAs` it names; `formula`: its `typeId`), or when that type is not known.
+ * Then, for a known type, `{ step, field }` for each key of `values` (ascending) hidden from the
+ * holder (`hiddenFor`) or in their `readonly` for the type. Conservative as `coverIssues` is
+ * (permissions.md §2.12): a right limited by a condition does not cover the step's write, which
+ * carries none. A body whose shape fails gives nothing (the stack's own issues refuse it).
+ */
+export function triggerWriteIssues(holder: PublishHolder, body: unknown): TriggerWriteIssue[] {
+  const { types, all } = holder.policy;
+  const entryOf = (typeId: string) => (Object.hasOwn(types, typeId) ? types[typeId] : all);
+  const hidden = hiddenFor(holder);
+  const issues: TriggerWriteIssue[] = [];
+  for (const write of workflowWrites(body)) {
+    if ('action' in write) {
+      const entry = write.typeId === undefined ? undefined : entryOf(write.typeId);
+      if (!allowsAll(entry?.[write.action]))
+        issues.push({ step: write.step, action: write.action });
+    } else {
+      const entry = entryOf(write.typeId);
+      const readonly = Array.isArray(entry?.readonly) ? entry.readonly : [];
+      if (hidden(write.typeId, write.field) || readonly.includes(write.field)) {
+        issues.push({ step: write.step, field: write.field });
+      }
     }
   }
   return issues;
@@ -272,6 +301,43 @@ export function triggerWriteIssues(holder: PublishHolder, body: unknown): Trigge
  */
 const NO_FIELD = '';
 
+/** A record type (`fieldId` undefined) or field that a workflow names, at a path of its body. */
+export interface WorkflowName {
+  path: string;
+  typeId: string;
+  fieldId?: string;
+}
+
+/**
+ * The names `hiddenNameIssues` judges, in the order of `workflowRefs` (T08ES18b): the trigger's
+ * `typeId` (record or button), each `trigger.fields` entry, and each key of a step's `values` on
+ * the record type the step writes (a key whose type is not known is left out). With
+ * `{ triggerOnly: true }` only the trigger's.
+ */
+export function workflowNames(body: unknown, opts: { triggerOnly?: boolean } = {}): WorkflowName[] {
+  const names: WorkflowName[] = [];
+  for (const ref of workflowRefs(body)) {
+    if (ref.kind === 'record_type' && ref.path === 'trigger.typeId') {
+      names.push({ path: ref.path, typeId: ref.id });
+    } else if (ref.kind === 'field' && ref.typeId !== undefined) {
+      const named =
+        ref.path.startsWith('trigger.fields.') ||
+        (opts.triggerOnly !== true && /^steps\.[^.]+\.values\./.test(ref.path));
+      if (named) names.push({ path: ref.path, typeId: ref.typeId, fieldId: ref.id });
+    }
+  }
+  return names;
+}
+
+/**
+ * The names of a workflow hidden from the holder (`hiddenFor`), in the order of `workflowNames`:
+ * a record type when the holder cannot read it at all, a field when it is hidden from them.
+ */
+export function hiddenNames(holder: PublishHolder, body: unknown): WorkflowName[] {
+  const hidden = hiddenFor(holder);
+  return workflowNames(body).filter((n) => hidden(n.typeId, n.fieldId ?? NO_FIELD));
+}
+
 /**
  * The body paths of the names of a workflow hidden from the holder (T08ES18, T08C's open point 2;
  * design 2.26), in the order of `workflowRefs`: the trigger's `typeId` when the holder cannot read
@@ -281,18 +347,7 @@ const NO_FIELD = '';
  * do not exist.
  */
 export function hiddenNameIssues(holder: PublishHolder, body: unknown): string[] {
-  const hidden = hiddenFor(holder);
-  const paths: string[] = [];
-  for (const ref of workflowRefs(body)) {
-    if (ref.kind === 'record_type' && ref.path === 'trigger.typeId') {
-      if (hidden(ref.id, NO_FIELD)) paths.push(ref.path);
-    } else if (ref.kind === 'field' && ref.typeId !== undefined) {
-      const named =
-        ref.path.startsWith('trigger.fields.') || /^steps\.[^.]+\.values\./.test(ref.path);
-      if (named && hidden(ref.typeId, ref.id)) paths.push(ref.path);
-    }
-  }
-  return paths;
+  return hiddenNames(holder, body).map((n) => n.path);
 }
 
 export interface WorkflowPublishInput {
