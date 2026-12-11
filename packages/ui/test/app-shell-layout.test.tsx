@@ -237,3 +237,17 @@ it('switching sidebar → topbar → sidebar keeps the content state and its DOM
   expect(host.querySelector('[data-slot="sidebar-inset"]')).toBe(inset);
   expect(counter.textContent).toBe('3');
 });
+
+it('a nested branch’s chevron is the sub-trigger’s last child and turns round right to left', async () => {
+  render(
+    <ThemeProvider lang="ar" dir="rtl">
+      <Shell layout="topbar" />
+    </ThemeProvider>,
+  );
+  await key(triggerOf('Sales'), 'Enter');
+  const deals = triggerOf('Deals');
+  // The sub-menu opens towards the end (left in RTL); the chevron must point the same way.
+  expect(deals?.lastElementChild?.tagName.toLowerCase()).toBe('svg');
+  expect(deals?.className.split(/\s+/)).toContain('rtl:[&>svg:last-child]:rotate-180');
+  expect(deals?.closest('[dir="rtl"]')).not.toBeNull();
+});

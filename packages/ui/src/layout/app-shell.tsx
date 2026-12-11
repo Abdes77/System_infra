@@ -160,7 +160,11 @@ function TopMenuEntry({ item }: { item: NavItem }) {
   if (item.children?.length) {
     return (
       <DropdownMenuSub>
-        <DropdownMenuSubTrigger data-active={holdsActive(item) || undefined}>
+        {/* The trigger's own chevron (its last child) points to where the sub-menu opens. */}
+        <DropdownMenuSubTrigger
+          data-active={holdsActive(item) || undefined}
+          className="rtl:[&>svg:last-child]:rotate-180"
+        >
           {Icon ? <Icon /> : null}
           <span>{item.label}</span>
         </DropdownMenuSubTrigger>
@@ -226,7 +230,8 @@ function TopNavEntry({ item }: { item: NavItem }) {
 /** The navigation as a horizontal bar; on a narrow screen it scrolls sideways. */
 function TopNav({ nav }: { nav: NavGroup[] }) {
   return (
-    <nav data-slot="top-nav" className="min-w-0 flex-1 overflow-x-auto">
+    // `p-0.5` keeps the entries' 2px focus ring inside the scroll box, which clips what overflows.
+    <nav data-slot="top-nav" className="min-w-0 flex-1 overflow-x-auto p-0.5">
       <div className="flex w-max items-center gap-1">
         {nav.map((group) => (
           <div key={group.key} className="flex shrink-0 items-center gap-1">
