@@ -21,6 +21,7 @@ import { performance } from 'node:perf_hooks';
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { testIndexTable, testRecordTable } from '@erp/records/testing';
 import { ensureRecordIndexFields, fillRecordIndex } from '@erp/records';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type InboxBindings, publishedSchema, readBinding } from '../../src/inbox/binding.ts';
@@ -192,7 +193,7 @@ async function seedLeads(t: KpiTenant): Promise<void> {
   await asMigrator(t.tenantId, async (q) => {
     await q(
       `with seeded as (
-         insert into tenant.records (tenant_id, id, type_id, data)
+         insert into ${testRecordTable()} (tenant_id, id, type_id, data)
          select $1::uuid, gen_random_uuid(), $2::uuid,
                 jsonb_build_object(
                   $3::text, 'KPI lead ' || g,
@@ -232,7 +233,7 @@ async function seedMessages(
   await asMigrator(t.tenantId, async (q) => {
     await q(
       `with seeded as (
-         insert into tenant.records (tenant_id, id, type_id, data)
+         insert into ${testRecordTable()} (tenant_id, id, type_id, data)
          select $1::uuid, gen_random_uuid(), $2::uuid,
                 jsonb_build_object(
                   $3::text, case when g % 2 = 0 then $11::text else $13::text end,
@@ -290,8 +291,8 @@ async function fillIndex(t: KpiTenant): Promise<void> {
   );
   expect(Number(notReady[0]?.n)).toBe(0);
   await asMigrator(t.tenantId, async (q) => {
-    await q('analyze tenant.records');
-    await q('analyze tenant.record_index');
+    await q(`analyze ${testRecordTable()}`);
+    await q(`analyze ${testIndexTable()}`);
     await q('analyze tenant.inbox_lead_state');
     await q('analyze tenant.inbox_messages');
   });
@@ -324,28 +325,28 @@ async function removeBulk(t: KpiTenant): Promise<void> {
   await asMigrator(t.tenantId, async (q) => {
     await q(
       `create temp table kinb12_bulk on commit drop as
-         select id from tenant.records
+         select id from ${testRecordTable()}
           where tenant_id = $1::uuid
             and ((type_id = $2::uuid and data ->> $3::text like 'KPI lead %')
               or (type_id = $4::uuid and data ->> $5::text like 'KPI message body %'))`,
       [t.tenantId, lead.typeId, lead.fields.name, message.typeId, message.fields.body],
     );
     for (const [table, column] of [
-      ['record_index', 'record_id'],
-      ['inbox_lead_state', 'lead_id'],
-      ['inbox_messages', 'message_id'],
-      ['records', 'id'],
+      [testIndexTable(), 'record_id'],
+      ['tenant.inbox_lead_state', 'lead_id'],
+      ['tenant.inbox_messages', 'message_id'],
+      [testRecordTable(), 'id'],
     ] as const) {
       await q(
-        `delete from tenant.${table} where tenant_id = $1::uuid
+        `delete from ${table} where tenant_id = $1::uuid
             and ${column} in (select id from kinb12_bulk)`,
         [t.tenantId],
       );
     }
   });
   await asMigrator(t.tenantId, async (q) => {
-    await q('analyze tenant.records');
-    await q('analyze tenant.record_index');
+    await q(`analyze ${testRecordTable()}`);
+    await q(`analyze ${testIndexTable()}`);
   });
 }
 
@@ -389,7 +390,7 @@ describe(`inbox leads (KINB12${FULL ? '' : ', short form'})`, () => {
       expect(distinct.size, 'one lead per person, none shared').toBe(PEOPLE);
       const records = await rows<{ n: number }>(
         t,
-        `select count(*)::int as n from tenant.records
+        `select count(*)::int as n from ${testRecordTable()}
           where tenant_id = $1::uuid and type_id = $2::uuid and deleted_at is null`,
         [t.bindings.lead.typeId],
       );

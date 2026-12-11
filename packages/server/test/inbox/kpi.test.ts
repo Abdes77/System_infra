@@ -15,6 +15,7 @@ import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
+import { testIndexTable, testRecordTable } from '@erp/records/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sealChannelSecrets } from '../../src/inbox/channels/secrets.ts';
 import { signTestWebhook, type TestWebhookBody } from '../../src/inbox/channels/test/webhook.ts';
@@ -162,9 +163,13 @@ describe(`inbox ingest (${FULL ? 'KINB1, 600 messages' : 'short form, 30 message
       }
       const ran = await runJobsUntilIdle({ tenantIds });
       expect(ran.every((r) => tenantIds.includes(r.tenantId))).toBe(true);
-      expect(ran.filter((r) => r.outcome !== 'done').map((r) => `${r.job} ${r.outcome}`)).toEqual(
-        [],
-      );
+      // The record index fill of main (records.index.fill) waits out its 60-second rule with
+      // `again` after a publish; every other run, the ingest's above all, ends done.
+      const waiting = (r: (typeof ran)[number]) =>
+        r.job === 'records.index.fill' && r.outcome === 'again';
+      expect(
+        ran.filter((r) => r.outcome !== 'done' && !waiting(r)).map((r) => `${r.job} ${r.outcome}`),
+      ).toEqual([]);
     }
     expect([...statuses.keys()]).toEqual([204]);
 
@@ -184,13 +189,13 @@ describe(`inbox ingest (${FULL ? 'KINB1, 600 messages' : 'short form, 30 message
         t,
         `select m.external_id, m.state, r.id::text as record_id, r.created_at, r::text as record
            from tenant.inbox_messages m
-           left join tenant.records r
+           left join ${testRecordTable()} r
              on r.tenant_id = m.tenant_id and r.id = m.message_id and r.deleted_at is null
           where m.tenant_id = $1::uuid and m.direction = 'in'`,
       );
       const [records] = await rows<{ n: number }>(
         t,
-        `select count(*)::int as n from tenant.records
+        `select count(*)::int as n from ${testRecordTable()}
           where tenant_id = $1::uuid and type_id = $2::uuid and deleted_at is null`,
         [t.bindings.inbox_message.typeId],
       );

@@ -8,6 +8,7 @@ import { commitVersion } from '@erp/config/server';
 import { commitChange, getTenantDb, type Json, type TenantDb, type TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { testIndexTable, testRecordTable } from '@erp/records/testing';
 import type { JobContext } from '@erp/jobs';
 import type { RecordRow, SchemaView } from '@erp/records';
 import { readTemplate, seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
@@ -39,8 +40,6 @@ const KPI_FILLED_TABLES = [
   'inbox_identity_keys',
   'inbox_identities',
   'inbox_threads',
-  'record_index',
-  'records',
 ] as const;
 
 /**
@@ -56,11 +55,15 @@ export async function removeKpiRows(tenantIds: readonly string[]): Promise<numbe
     await withConn('migrator', 'tenant', async (c) => {
       await c.query('begin');
       await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
-      for (const table of KPI_FILLED_TABLES) {
-        await c.query(`delete from tenant.${table} where tenant_id = $1::uuid`, [tenantId]);
+      for (const table of [
+        ...KPI_FILLED_TABLES.map((t) => `tenant.${t}`),
+        testIndexTable(),
+        testRecordTable(),
+      ]) {
+        await c.query(`delete from ${table} where tenant_id = $1::uuid`, [tenantId]);
       }
       const [row] = await c.query<{ n: number }>(
-        'select count(*)::int as n from tenant.records where tenant_id = $1::uuid',
+        `select count(*)::int as n from ${testRecordTable()} where tenant_id = $1::uuid`,
         [tenantId],
       );
       left += row?.n ?? 0;
@@ -68,8 +71,8 @@ export async function removeKpiRows(tenantIds: readonly string[]): Promise<numbe
     });
   }
   await withConn('migrator', 'tenant', async (c) => {
-    await c.query('analyze tenant.records');
-    await c.query('analyze tenant.record_index');
+    await c.query(`analyze ${testRecordTable()}`);
+    await c.query(`analyze ${testIndexTable()}`);
   });
   return left;
 }
