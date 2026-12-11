@@ -223,7 +223,8 @@ describe('with records.formulas', () => {
       expect(
         await check(admin, { formula: cross, purpose: 'computed', stored: true }),
       ).toMatchObject({ ok: true, mode: 'job' });
-      // A field of the draft computed on read makes its reader `read`.
+      // A field of the draft computed on save keeps its reader `save` (one computed on read
+      // makes it `read`: the draft test below).
       expect(
         await check(admin, { formula: 'x_double + 1', purpose: 'computed', fieldType: 'number' }),
       ).toMatchObject({ ok: true, mode: 'save' });
@@ -314,6 +315,21 @@ describe('with records.formulas', () => {
               body: { typeId: DEAL, type: 'number', name: { en: 'Draft only' }, order: 950 },
             },
           },
+          {
+            op: 'add',
+            object: {
+              id: newId(),
+              kind: 'field',
+              key: 'x_draft_now',
+              body: {
+                typeId: DEAL,
+                type: 'number',
+                name: { en: 'Draft now' },
+                order: 951,
+                computed: { formula: 'YEAR(TODAY())' },
+              },
+            },
+          },
         ] as never,
       });
       expect(await check(admin, input)).toEqual({
@@ -321,6 +337,20 @@ describe('with records.formulas', () => {
         resultType: 'number',
         mode: 'save',
         issues: [],
+      });
+      // A formula over a draft field computed on read is computed on read too, and cannot be
+      // stored (design 2.21), though it reads only its own record and nothing volatile itself.
+      const overRead = { formula: 'x_draft_now + 1', purpose: 'computed', fieldType: 'number' };
+      expect(await check(admin, overRead)).toEqual({
+        ok: true,
+        resultType: 'number',
+        mode: 'read',
+        issues: [],
+      });
+      expect(await check(admin, { ...overRead, stored: true })).toEqual({
+        ok: false,
+        resultType: 'number',
+        issues: [{ code: 'invalid_setting', from: 0, to: overRead.formula.length }],
       });
       // Not yet published: the published plans do not know it.
       const plans = await call<{ types: Record<string, TypePlans> }>(admin, 'formulas.plans');
