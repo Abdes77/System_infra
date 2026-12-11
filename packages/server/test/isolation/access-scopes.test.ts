@@ -26,6 +26,7 @@ import {
   setMembership,
   setUserRoles,
 } from '@erp/permissions/server';
+import { recordTablesOf } from '@erp/records/testing';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { signInAs, type TestSession, testApp } from '../../src/testing.ts';
 import { type Answer, callAs } from './api.ts';
@@ -151,11 +152,13 @@ async function insertContact(
   const data: Record<string, unknown> = { [CONTACT_NAME]: name };
   if (acct) data[CONTACT_ACCT] = acct;
   if (accts.length > 0) data[CONTACT_ACCTS] = accts;
+  // The record table of the tenant's own storage layout (design part-02 2.15).
+  const { records } = await recordTablesOf(t.db);
   await withConn('migrator', 'tenant', async (c) => {
     await c.query('begin');
     await c.query(`select set_config('app.tenant_id', $1, true)`, [t.ids.tenantId]);
     await c.query(
-      `insert into tenant.records
+      `insert into ${records}
          (tenant_id, id, type_id, owner_id, created_at, created_by, updated_at, updated_by, version, data)
        values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, now(), $4::uuid, now(), $4::uuid, 1, $5::jsonb)`,
       [t.ids.tenantId, id, CONTACT, t.ids.ownerId, JSON.stringify(data)],
@@ -178,10 +181,11 @@ async function insertContact(
 }
 
 async function contactVersion(t: Tenant, id: string): Promise<number> {
+  const { records } = await recordTablesOf(t.db);
   const rows = await withConn('migrator', 'tenant', async (c) => {
     await c.query('begin');
     await c.query(`select set_config('app.tenant_id', $1, true)`, [t.ids.tenantId]);
-    const found = await c.query('select version from tenant.records where id = $1::uuid', [id]);
+    const found = await c.query(`select version from ${records} where id = $1::uuid`, [id]);
     await c.query('commit');
     return found;
   });

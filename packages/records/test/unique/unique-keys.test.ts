@@ -3,9 +3,11 @@
 // writes of the delete rules keep `tenant.record_unique_keys`, and a value another live record of
 // the type holds is refused with `not_unique`, naming no record and no value. On both storage
 // settings, with `unique` on every field type that may carry it.
+
 import { getTenantDb, type TenantDb, type TestTenant, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant } from '@erp/db/testing';
+import { testRecordTable } from '@erp/records/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { reconcileFieldSettings } from '../../src/index.ts';
 import {
@@ -77,7 +79,7 @@ describe.each(STORAGES)('unique keys on %s storage', (storage) => {
     for (const r of refused) expect(isNotUnique(r.reason, [f('text')])).toBe(true);
     const live = await asOwner(
       tenant,
-      `select r.id from ${type.storage === 'json' ? 'tenant.records' : 'tenant."rt_sample"'} r
+      `select r.id from ${type.storage === 'json' ? testRecordTable() : 'tenant."rt_sample"'} r
        where r.type_id = $1::uuid and r.deleted_at is null and ${
          type.storage === 'json' ? `r.data ->> '${f('text')}'` : 'r.c_text'
        } = $2`,

@@ -5,9 +5,11 @@
 // would. Everything goes through `testApp` and the procedures; the only direct write is the change
 // of an account's owner, for which no procedure exists (records.md: the owner is the creator).
 // The attribute cache runs on a clock the test moves (`AppDeps.attributes`, T12CS07).
+import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { createAttributeCache, createRoleCache } from '@erp/permissions/server';
+import { recordTablesOf } from '@erp/records/testing';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { testApp } from '../../src/testing.ts';
 import { overrideFeatures } from '../permissions/support.ts';
@@ -347,7 +349,9 @@ describe('from a published configuration to a scoped list, through the API', () 
     expect(branchDeal).toEqual({ status: 200, data: null });
 
     // The account changes owner: its deals are gone for the member on the next request.
-    await inTenant('update tenant.records set owner_id = $2::uuid where id = $1::uuid', [
+    // The record table of the tenant's own storage layout (design part-02 2.15).
+    const { records } = await recordTablesOf(getTenantDb(ws.tenantId));
+    await inTenant(`update ${records} set owner_id = $2::uuid where id = $1::uuid`, [
       mine.id,
       admin().userId,
     ]);

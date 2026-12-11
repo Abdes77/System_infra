@@ -37,6 +37,8 @@ export type CompiledRule = { condition: RowCondition | null } | null;
 type RuleContext = Pick<StoreContext, 'actor' | 'now' | 'schema' | 'policy' | 'db'>;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** A typed type's table name, as `tableOf` (get.ts) accepts it. */
+const TABLE = /^[a-z][a-z0-9_]{0,62}$/;
 const LINK_TYPES: ReadonlySet<string> = new Set(['reference', 'multiReference']);
 
 /**
@@ -106,6 +108,24 @@ function targetRead(ctx: RuleContext, target: RecordTypeDef): CompiledRule {
   return condition === null ? null : { condition };
 }
 
+/** The table name a branch built outside a tenant transaction gets: no statement can run with it. */
+const NO_TABLE = '"no tenant transaction"';
+
+/**
+ * The table of a branch's target for the running tenant transaction (`tableOf`, get.ts). A
+ * condition is also built outside one, where its text is never run: the parameter count of
+ * `withinBound` and the refusal pass of `list` and `totals` (their SQL is built again inside the
+ * transaction). There `tableOf` throws, and the branch names `NO_TABLE`, so such text fails if
+ * it is ever run. A typed target's table name is checked when the branch compiles.
+ */
+function branchTable(target: RecordTypeDef): string {
+  try {
+    return tableOf(target);
+  } catch {
+    return NO_TABLE;
+  }
+}
+
 /**
  * One branch `{ field, when? }` over the rows of `type` (design part 12, 2.9), or null when it
  * holds on no row: `field` is no `reference` or `multiReference` field of the type, its target is
@@ -122,12 +142,10 @@ function compileBranch(
   if (!field || !LINK_TYPES.has(field.type) || !UUID.test(field.id)) return null;
   const target = ctx.schema.types.find((t) => t.id === field.targetTypeId);
   if (!target || !UUID.test(target.id)) return null;
-  let table: string;
-  try {
-    table = tableOf(target);
-  } catch {
-    return null;
-  }
+  // The target's table is named when the condition is built, inside the transaction that runs
+  // it (`tableOf` reads that transaction's storage layout, get.ts); here only a typed target's
+  // table name is checked, as `tableOf` checks it.
+  if (target.storage !== 'json' && (!target.table || !TABLE.test(target.table))) return null;
   const read = targetRead(ctx, target);
   if (read === null) return null;
   let own: RowCondition | null = null;
@@ -155,6 +173,7 @@ function compileBranch(
         'r.deleted_at is null',
       ];
       if (read.condition) parts.push(read.condition(params));
+      const table = branchTable(target);
       return `select r.id from ${table} r where ${parts.join(' and ')}`;
     };
     const link =

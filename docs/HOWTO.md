@@ -679,3 +679,61 @@ and so on.
 4. Set a `dedupeKey` when the same event can be reported twice (a repeated key creates nothing).
    Keep the data to identifiers: a notification stores no title or label.
 5. Run `pnpm test packages/server/test/notifications` and `pnpm verify`.
+
+## Name a record table in SQL
+
+A record of a `json` type is in one of two tables, depending on the storage state of its tenant
+(`docs/ARCHITECTURE.md`, "Record storage and large lists (track T02B)"). SQL that names a record
+table does it **only through** `tableOf(type)`, `rowColumns(type)` and `indexTableOf()` of
+`packages/records/src/store/get.ts` (`jsonRecordTable()` when no type is at hand), and only inside
+the tenant transaction that runs the statement: they read `currentTenantStorage()` and throw
+outside a transaction. Build the SQL text inside the callback of `db.read`, `db.write` or
+`commitChange`; never keep a statement that names a record table from one transaction to the next.
+A table written out by hand (`tenant.records`, `tenant.records_v2`, `tenant.record_index`,
+`tenant.record_index_v2`) is refused by the check `record-tables`
+(`pnpm check:record-tables`), except in `packages/records/src/`, `packages/db/src/records-split.ts`,
+`packages/db/migrations/`, `tools/perf/`, `tools/records/`, `tools/rehearse/`,
+`tools/kpi/k1-selftest.mjs`, `tools/checks/` and in tests (a path segment `test`, `tests`, `e2e` or
+`__tests__`, or a file `*.test.*` or `*.spec.*`).
+
+Tests that write or read record rows outside a transaction use `testRecordTable()` and
+`testIndexTable()` of `@erp/records/testing` (the tables of the run's layout, `split` unless
+`RECORDS_TEST_LAYOUT=legacy`); `recordTablesOf(db)` gives the tables of one tenant's own state, and
+`insertRawRecord` writes the right one. Run the suites that must hold in both layouts with
+`pnpm test:legacy` as well as `pnpm verify`. A test that needs both layouts at once pins its own
+tenants with `setRecordStorage` and never changes the shared database's default.
+
+A side table keyed by record id (links, unique keys, history) needs nothing else: record ids are
+the same in both layouts, so it is keyed by `(tenant_id, record_id)` and the record itself is read
+through the record store, never by naming a record table. A new record index must be added to both `tenant.records` and `tenant.records_v2` (the test
+`packages/db/test/records-v2-twins.test.ts` fails until its twin exists).
+
+## Write a test that runs beside the whole suite
+
+- A count or total taken from a table other files share (`jobs.due`, `jobs.failures`) is compared only after the rows it depends on are held with row locks under a short table lock, or the test counts only rows it owns (track TFX2).
+- A walk over every active tenant of the shared database is narrowed to the file's own tenants (a mock of the tenant list that keeps the real query); never time such a walk against a fixed limit (track TFX2).
+- A helper must not read what other files wrote: read only the inbox files written since your own send began (`readFakeInboxSince`), never the whole shared inbox (track TFX2).
+- A deadline that decides a result is read through an injected clock (`EvalContext.clock`), never the wall clock of a busy machine (track TFX2).
+
+## Check that K3's record index is ready
+
+Run `node tools/kpi/k3-ready.mjs` before and after `pnpm kpi:k3` (exit 0 ready, 1 not ready, 2 cannot check; without 0 the reading is "not measured"), never `psql` in `su -c` inside `$( )` (track TFX2).
+
+Keep a totals statement parallel safe and its per-row work small: `totals` runs with three parallel workers (`readSettings`), and a function marked parallel unsafe or restricted, or one more expression per row, shows up in K3's grouped total; `packages/records/test/totals-k3-repair.test.ts` checks the plan of both K3 statements (track TK3).
+
+## How to write an entry into the timeline
+
+1. Define the kind with `defineActivityKind({ key, feature, textKey })` in
+   `packages/server/src/activity/log.ts`'s way: a key in lower case (digits, `.`, `_`; at most 60
+   characters), the feature key a tenant needs to see the entry (a new key starts off, see "Add a
+   feature key"), and the catalog key of its text.
+2. Add the text to `packages/server/src/activity/locales/en.json` under `textKey`. `{actor}` in
+   it is filled with the actor's name and a `{name}` with the numeric member `name` of `data`
+   (a count); any other placeholder stays as written.
+3. Call `logActivity(tx, ...)` inside the caller's own `commitChange`, with the type id, record id,
+   kind, actor and `data`. `data` may hold identifiers (uuids), whole numbers from 0 (counts) and
+   booleans, at most 2,000 bytes; never a field value or text a person wrote.
+4. The entry appears in `comments.list` as `k: 'event'` for everyone who may read the record and
+   whose tenant has the kind's feature (and `records.comments`). Field changes are not logged this
+   way: they stay in `records.history`.
+5. Run `pnpm test packages/server/test/comments` and `pnpm verify`.

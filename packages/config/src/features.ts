@@ -151,6 +151,11 @@ export const FEATURES = [
       'The push channel of notifications: a short neutral alert on the devices a person switched on; off unless granted',
   },
   {
+    key: 'records.comments',
+    description:
+      'Comments on a record with replies and @mentions, and the timeline of comments and entries; off unless granted',
+  },
+  {
     key: 'email.domains',
     description:
       "Email from the workspace's own domain: sending domains, senders, email settings, the email log and suppressions; off unless granted",

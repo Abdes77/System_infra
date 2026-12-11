@@ -56,18 +56,21 @@ describe.each(STORAGES)('link rules on writes, %s storage', (storage) => {
   };
 
   /** Everything a write leaves behind, counted in the tenant. */
-  const trace = async () =>
-    (
+  const trace = async () => {
+    // The contact table in the tenant's own layout (`tableOf` names it inside a transaction).
+    const table = await db.read(async () => tableOf(contact));
+    return (
       await asOwner<Record<string, number>>(
         tenant,
         `select (select count(*) from tenant.audit_log)::int as audit,
           (select count(*) from tenant.outbox)::int as outbox,
           (select count(*) from tenant.record_versions)::int as versions,
           (select count(*) from tenant.record_links)::int as links,
-          (select count(*) from ${tableOf(contact)} where type_id = $1::uuid)::int as records`,
+          (select count(*) from ${table} where type_id = $1::uuid)::int as records`,
         [contact.id],
       )
     )[0];
+  };
   /** The `to_record_id` of the link rows of `id`, sorted. */
   const linksOf = async (id: string) =>
     (

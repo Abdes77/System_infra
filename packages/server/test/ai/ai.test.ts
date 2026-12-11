@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import type { UsageItem } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { testRecordTable } from '@erp/records/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type AskModelInput, type MockFixture, setMockFixtures } from '../../src/adapters/model.ts';
 import {
@@ -268,11 +269,13 @@ describe('record text is data', () => {
       await c.query('begin');
       await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
       const rows = await c.query(
-        'select (select count(*) from tenant.records)::int as records, (select count(*) from tenant.audit_log)::int as audit',
+        `select (select count(*) from ${testRecordTable()})::int as records, (select count(*) from tenant.audit_log)::int as audit`,
       );
       await c.query('rollback');
       return rows[0];
     });
+    // The deal above is in the table read: an equal count of an empty table would prove nothing.
+    expect(before?.records).toBeGreaterThan(0);
     const res = await okAsk(ws.members.viewer, 'Summarize the deals');
     expect(res.stopped).toBe('done');
     const results = lastResults();
@@ -296,7 +299,7 @@ describe('record text is data', () => {
       await c.query('begin');
       await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
       const rows = await c.query(
-        'select (select count(*) from tenant.records)::int as records, (select count(*) from tenant.audit_log)::int as audit',
+        `select (select count(*) from ${testRecordTable()})::int as records, (select count(*) from tenant.audit_log)::int as audit`,
       );
       await c.query('rollback');
       return rows[0];

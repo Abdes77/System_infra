@@ -17,6 +17,7 @@ vi.mock('@erp/db', async (importOriginal) => {
   const real = await importOriginal<typeof import('@erp/db')>();
   const counting = (tx: TenantWriteTx): TenantWriteTx => ({
     tenantId: tx.tenantId,
+    storage: tx.storage,
     query: ((text: string, params?: unknown[]) => {
       sent.count += 1;
       return tx.query(text, params as never);

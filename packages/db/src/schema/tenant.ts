@@ -803,3 +803,50 @@ export const pushSubscriptions = tenantSchema.table(
     index('push_subscriptions_user_idx').on(t.tenantId, t.userId),
   ],
 );
+
+// Comments and timeline entries (part 7, migrations 0720 and 0721).
+export const comments = tenantSchema.table(
+  'comments',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    typeId: uuid('type_id').notNull(),
+    recordId: uuid('record_id').notNull(),
+    parentId: uuid('parent_id'),
+    authorId: uuid('author_id').notNull(),
+    body: text('body').notNull(),
+    mentions: uuid('mentions').array().notNull().default(sql`'{}'::uuid[]`),
+    createdAt: at('created_at').notNull().defaultNow(),
+    editedAt: at('edited_at'),
+    deletedAt: at('deleted_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('comments_body_len', sql`char_length(${t.body}) <= 10000`),
+    check('comments_mentions_max', sql`cardinality(${t.mentions}) <= 20`),
+    check('comments_not_own_parent', sql`${t.parentId} is distinct from ${t.id}`),
+    index('comments_record_idx').on(t.tenantId, t.typeId, t.recordId, t.createdAt.desc(), t.id),
+    index('comments_parent_idx').on(t.tenantId, t.parentId).where(sql`${t.parentId} is not null`),
+  ],
+);
+
+export const activity = tenantSchema.table(
+  'activity',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    typeId: uuid('type_id').notNull(),
+    recordId: uuid('record_id').notNull(),
+    kind: text('kind').notNull(),
+    actorUserId: uuid('actor_user_id'),
+    at: at('at').notNull().defaultNow(),
+    data: jsonb('data').notNull().default(sql`'{}'`),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('activity_kind_len', sql`char_length(${t.kind}) <= 60`),
+    check('activity_data_size', sql`octet_length(${t.data}::text) <= 2000`),
+    check('activity_data_object', sql`jsonb_typeof(${t.data}) = 'object'`),
+    index('activity_record_idx').on(t.tenantId, t.typeId, t.recordId, t.at.desc(), t.id),
+  ],
+);

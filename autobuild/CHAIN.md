@@ -421,3 +421,7 @@ See `autobuild/tracks.json` (the list and state of every track) and `node autobu
 Designs (8 December 2026, 08:00 UTC): every part is designed (0 to 21, 30 to 34), on Opus for
 parts 8 to 33. Each design cut its part into tracks (`autobuild/tracks.json`); the tracks that
 need nothing unmerged wait only for a free place. No designer is left to start.
+
+## Tenant tables and the restore manifest (10 December 2026)
+
+Once TRST1 is merged, every new tenant table must be classified in its `TENANT_TABLES` manifest (restore, keep, counter, guard or transient; `docs/design/part-38.md`); its coverage tests fail otherwise. Tracks that merge after TRST1 classify their own tables at their main merge.

@@ -555,3 +555,126 @@ fails unless this table has a row for that KPI.
 | 2026-12-11 | T12CS14b | K3 | list p95 34.4 ms; total 807.5 ms | target met; with the read condition; 2000000 records, page 50 |
 | 2026-12-11 | T12CS14b | K3 vs base | branch median total 843.9 ms, base 817.4 ms (ratio 1.032); list p95 median 36.2 ms | not worse than 79b9d780; 3 rounds each; absolute 1000 ms met |
 | 2026-12-11 | T12CS14b | K3 vs base | branch median total 804.4 ms, base 814.3 ms (ratio 0.988); list p95 median 33 ms | not worse than 79b9d780; 3 rounds each; absolute 1000 ms met |
+| 2026-12-09 | T02BS10 | KS1 | 0 failed of 14537, 9621 after the last flip; 3 of 3 tenants split, 0 repaired; 0 of 1486 records differ; longest lock 18 ms | target met; pnpm rehearse:split |
+| 2026-12-09 | T02BS10 | K4 | 0 failed of 8346; old session worked; jobs 2503 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | T02BS10 | KS1 | 0 failed of 14347, 9522 after the last flip; 3 of 3 tenants split, 0 repaired; 0 of 1477 records differ; longest lock 16 ms | target met; pnpm rehearse:split |
+| 2026-12-09 | T02BS10 | K4 | 0 failed of 7202; old session worked; jobs 2161 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-09 | T02BS18 | KS2 | split of 2000000 records in 31.9 min; longest lock 6 ms | target missed; 1001 tenants moved |
+| 2026-12-09 | T02BS18 | K3 | list p95 62.4 ms; total 939 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-09 | T02BS18 | KS2 | split of 2000000 records in 33.0 min; longest lock 7 ms | target missed; 1001 tenants moved |
+| 2026-12-09 | T02BS18 | K3 | list p95 69.3 ms; total 1068.5 ms | target missed; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-09 | T02BS18 | K3 | list p95 67.8 ms; total 980.4 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | T02BS18b | KS2 | split of 2000000 records in 5.1 min; longest lock 320 ms | target met; 1001 tenants moved |
+| 2026-12-10 | T02BS18b | K3 | list p95 41.8 ms; total 617.9 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | T02BS18b | K3 | list p95 41.4 ms; total 579.5 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | T02BS18b | K3 | list p95 42.6 ms; total 644.3 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | T02BS19 | KS4 | legacy: 0 fields p50 6.5 ms / p95 9.8 ms; 3 fields p50 6.9 ms / p95 9.4 ms; 6 fields p50 8.2 ms / p95 12.2 ms | recorded, no target |
+| 2026-12-10 | T02BS19 | KS4 | split: 0 fields p50 12 ms / p95 16.7 ms; 3 fields p50 12.5 ms / p95 18.7 ms; 6 fields p50 11.6 ms / p95 16.6 ms | recorded, no target |
+| 2026-12-10 | T02BS19 | KS4 | legacy: 0 fields p50 6.8 ms / p95 10.2 ms; 3 fields p50 8.7 ms / p95 11.5 ms; 6 fields p50 7.3 ms / p95 10.6 ms | recorded, no target |
+| 2026-12-10 | T02BS19 | KS4 | split: 0 fields p50 11.4 ms / p95 14.2 ms; 3 fields p50 11.7 ms / p95 15.9 ms; 6 fields p50 15.6 ms / p95 21.3 ms | recorded, no target |
+| 2026-12-10 | T02BS21a-main | K6 | navigation p95 55.5 ms; shell 294.13 kB gzip | target met; visited p95 55.5 ms, hovered p95 52.1 ms; browser test e2e/perf/navigation.spec.ts; main c7b99318 |
+| 2026-12-10 | T02BS21a-branch | K6 | navigation p95 117.6 ms; shell 271.59 kB gzip | target met; visited p95 45.7 ms, hovered p95 117.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | T02BS21a-main | K6 | navigation p95 46.1 ms; shell 294.13 kB gzip | target met; visited p95 46.1 ms, hovered p95 44.1 ms; browser test e2e/perf/navigation.spec.ts; main c7b99318 |
+| 2026-12-10 | T02BS21a-branch | K6 | navigation p95 91.7 ms; shell 271.58 kB gzip | target met; visited p95 45.2 ms, hovered p95 91.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | T02BS21a-main | K6 | navigation p95 49.9 ms; shell 294.13 kB gzip | target met; visited p95 45.9 ms, hovered p95 49.9 ms; browser test e2e/perf/navigation.spec.ts; main c7b99318 |
+| 2026-12-10 | T02BS21a-branch | K6 | navigation p95 101.2 ms; shell 271.59 kB gzip | target met; visited p95 44.5 ms, hovered p95 101.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | T02BS21a-main | K6 | navigation p95 44.4 ms; shell 294.13 kB gzip | target met; visited p95 44.4 ms, hovered p95 40.4 ms; browser test e2e/perf/navigation.spec.ts; main c7b99318 |
+| 2026-12-10 | T02BS21a-branch | K6 | navigation p95 43.9 ms; shell 271.64 kB gzip | target met; visited p95 43.9 ms, hovered p95 37.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | T02BS21a-main | K6 | navigation p95 44.6 ms; shell 294.13 kB gzip | target met; visited p95 44.6 ms, hovered p95 39.2 ms; browser test e2e/perf/navigation.spec.ts; main c7b99318 |
+| 2026-12-10 | T02BS21a-branch | K6 | navigation p95 43.5 ms; shell 271.65 kB gzip | target met; visited p95 43.5 ms, hovered p95 33.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | T02BS21a-main | K6 | navigation p95 49.4 ms; shell 294.13 kB gzip | target met; visited p95 39.2 ms, hovered p95 49.4 ms; browser test e2e/perf/navigation.spec.ts; main c7b99318 |
+| 2026-12-10 | T02BS21a-branch | K6 | navigation p95 44.4 ms; shell 271.64 kB gzip | target met; visited p95 44.4 ms, hovered p95 35.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | T02BS21a-gate | K6 | navigation p95 44.5 ms; shell 271.64 kB gzip | target met; visited p95 37.2 ms, hovered p95 44.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | T02BS21a-gate | K6 | navigation p95 44.1 ms; shell 271.64 kB gzip | target met; visited p95 44.1 ms, hovered p95 39.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | T02BS21c-gate | K6 | navigation p95 50.5 ms; shell 271.64 kB gzip | target met; visited p95 50.5 ms, hovered p95 40.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | T02BS21c-gate | K6 | navigation p95 49.1 ms; shell 271.64 kB gzip | target met; visited p95 49.1 ms, hovered p95 35.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | T02BS21c-gate | K6 | navigation p95 54.4 ms; shell 271.64 kB gzip | target met; visited p95 54.4 ms, hovered p95 53 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | T02BS21g-main | K5 | signup 6.95 s; provisioning 1.06 s | target met; mock payment; browser test e2e/signup.spec.ts; main 8f3c6e6e |
+| 2026-12-10 | T02BS21g-branch | K5 | signup 4.79 s; provisioning 0.82 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-10 | T02BS21g-main | K5 | signup 5.21 s; provisioning 0.99 s | target met; mock payment; browser test e2e/signup.spec.ts; main 8f3c6e6e |
+| 2026-12-10 | T02BS21g-branch | K5 | signup 4.77 s; provisioning 0.92 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-10 | T02BS21g-main | K5 | signup 4.93 s; provisioning 1.04 s | target met; mock payment; browser test e2e/signup.spec.ts; main 8f3c6e6e |
+| 2026-12-10 | T02BS21g-branch | K5 | signup 4.8 s; provisioning 0.86 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-10 | T02BS21g-main | K5 | signup 4.88 s; provisioning 0.93 s | target met; mock payment; browser test e2e/signup.spec.ts; main 8f3c6e6e |
+| 2026-12-10 | T02BS21g-branch | K5 | signup 4.7 s; provisioning 0.85 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-10 | T02BS21g-main | K5 | signup 4.95 s; provisioning 0.91 s | target met; mock payment; browser test e2e/signup.spec.ts; main 8f3c6e6e |
+| 2026-12-10 | T02BS21g-branch | K5 | signup 4.05 s; provisioning 0.79 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-10 | T02BS21g-main | K5 | signup 4.6 s; provisioning 0.85 s | target met; mock payment; browser test e2e/signup.spec.ts; main 8f3c6e6e |
+| 2026-12-10 | T02BS21g-branch | K5 | signup 4.36 s; provisioning 0.83 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-10 | T02BS21h | KS2 | split of 2000000 records in 5.6 min; longest lock 23 ms | target met; 1001 tenants moved |
+| 2026-12-10 | T02BS21h | K3 | list p95 52 ms; total 646 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | T02BS21h | KS1 | 0 failed of 13456, 10875 after the last flip; 3 of 3 tenants split, 0 repaired; 0 of 1383 records differ; longest lock 8 ms | target met; pnpm rehearse:split |
+| 2026-12-10 | T02BS21h | K4 | 0 failed of 6911; old session worked; jobs 2074 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-10 | T02BS21h | K5 | signup 3.87 s; provisioning 0.73 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-10 | T02BS21h | K6 | navigation p95 58.7 ms; shell 271.64 kB gzip | target met; visited p95 58.7 ms, hovered p95 39.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | T02BS21h | KS2 | split of 2000000 records in 3.9 min; longest lock 13 ms | target met; 1001 tenants moved |
+| 2026-12-10 | T02BS21h | K3 | list p95 60.8 ms; total 710.3 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | T02BS21h | KS1 | 0 failed of 14354, 12083 after the last flip; 3 of 3 tenants split, 0 repaired; 0 of 1530 records differ; longest lock 6 ms | target met; pnpm rehearse:split |
+| 2026-12-10 | T02BS21h | K4 | 0 failed of 7627; old session worked; jobs 2288 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
+| 2026-12-10 | T02BS21h | K5 | signup 4.6 s; provisioning 0.81 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-10 | T02BS21h | K6 | navigation p95 48.2 ms; shell 271.64 kB gzip | target met; visited p95 48.2 ms, hovered p95 44.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | manual | KS1 | 0 failed of 10932, 10314 after the last flip; 3 of 3 tenants split, 0 repaired; 0 of 1104 records differ; longest lock 14 ms | target met; pnpm rehearse:split |
+| 2026-12-10 | T02B-merge | KS2 | split of 2000000 records in 3.2 min; longest lock 23 ms | target met; 1001 tenants moved |
+| 2026-12-10 | T02B-merge | K3 | no reading: `pnpm exec tsx tools/perf/k3-run.ts` failed (1) | |
+| 2026-12-10 | T02B-merge | K4 | 0 failed of 5108; old session worked; jobs 1533 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 76 ms, p95 3203 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-10 | T02B-merge | K3 | list p95 56.9 ms; total 646.6 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TFX2S07a | K3 | list p95 57 ms; total 1573.2 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | TFX2merge | K3 | list p95 50.9 ms; total 1402.4 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | TK3S01 | K3 | list p95 31.8 ms; total 1007 ms | target missed; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | T11BS05 | KF1 | max p95 23.3 ms at 5,000 tenants | target met; p95 at 5,000: first page 3.4 ms, search 23.3 ms, filtered next page 4.3 ms; at 50,000 (no target): first page 7 ms, search 128.7 ms, filtered next page 9.9 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search "Copper Garden" matched 28 at 5,000; page 50 |
+| 2026-12-10 | TK3S02 | K3 | list p95 36.4 ms; total 735.7 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | TK3S02 | K3 | list p95 39.2 ms; total 663.8 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | TK3S02 | K3 | list p95 36.8 ms; total 724.1 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | TK3S02 | K3 | list p95 37.8 ms; total 640.9 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | TK3S02 | K3 | list p95 34.4 ms; total 706.3 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | TK3S02-gate | K3 | list p95 42.5 ms; total 856.5 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | TK3S03 | K3 | list p95 35.1 ms; total 653.2 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | TK3S03 | K3 | list p95 34.3 ms; total 641.5 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | TK3S03 | K3 | list p95 38.1 ms; total 662.4 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | TK3S03 | K3 | list p95 33.8 ms; total 681.7 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | TK3S03 | K3 | list p95 32.5 ms; total 645.3 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | TK3S03 | K3 series | 5 of 5 met: grouped totals 653.2, 641.5, 662.4, 681.7, 645.3 ms; list p95 at most 38.1 ms | ready index; cause noise, repair TK3S02 |
+| 2026-12-10 | TK3S03-gate | K3 | list p95 25.4 ms; total 616.1 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | TK3-merge-prep | KS2 | split of 2000000 records in 3.3 min; longest lock 7 ms | target met; 1001 tenants moved |
+| 2026-12-10 | TK3-merge-prep | K3 | list p95 38.7 ms; total 589.1 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TK3-merge | K3 | list p95 37.8 ms; total 596.9 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TK3-merge | K3 | list p95 37.7 ms; total 593.1 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TK3-merge | K3 | list p95 37.4 ms; total 590.4 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TK3-merge | K3 | list p95 39.1 ms; total 594.7 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TK3-merge | K3 | list p95 39.3 ms; total 591.7 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TK3-merge-cmp | K3 | list p95 44.2 ms; total 644.8 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TK3-merge-cmp | K3 | list p95 39.2 ms; total 612.2 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TK3-merge-cmp | K3 | list p95 37.9 ms; total 598 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TK3-merge-cmp | K3 | list p95 40.6 ms; total 627 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TK3-merge-cmp | K3 | list p95 38.9 ms; total 623.5 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TK3-merge-cmp | K3 | list p95 39.2 ms; total 614.3 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | T07CS06 | K4 | 0 failed of 5107; old session worked; jobs 1532 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 23 ms, p95 327 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-10 | T07CS06 | K4 | 0 failed of 5101; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 18 ms, p95 340 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-10 | T07CS06 | K4 | 0 failed of 5107; old session worked; jobs 1532 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 12 ms, p95 38 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-10 | T07CS06 | K4 | 0 failed of 5108; old session worked; jobs 1533 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 30 ms, p95 935 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-10 | T07CS07 | K4 | 0 failed of 5110; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 56 ms, p95 1529 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-10 | T07CS07 | K3 | list p95 46.2 ms; total 956.4 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | S066 | K5 | signup 5.01 s; provisioning 0.82 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-10 | S081 | K6 | navigation p95 50 ms; shell 296.12 kB gzip | target met; visited p95 47.2 ms, hovered p95 50 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | T07CS07 | KC1 | p95 39.1 ms over 5,000 comments | target met (at most 50 ms); T07C comments.list |
+| 2026-12-10 | T07CS07 | K4 | 0 failed of 5113; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 83 ms, p95 2558 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-10 | T07CS07 | K3 | list p95 46.8 ms; total 982.5 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-10 | S066 | K5 | signup 5.07 s; provisioning 0.89 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-10 | S081 | K6 | navigation p95 76.8 ms; shell 296.12 kB gzip | target met; visited p95 56.4 ms, hovered p95 76.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | S083 | K4 | 0 failed of 5113; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 24 ms, p95 391 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-10 | S083 | K4 | 0 failed of 5112; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 25 ms, p95 376 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-10 | manual | KS2 | split of 2000000 records in 3.5 min; longest lock 9 ms | target met; 1001 tenants moved |
+| 2026-12-10 | manual | K3 | list p95 39.1 ms; total 595.7 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | S066 | K5 | signup 3.9 s; provisioning 0.76 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-10 | S081 | K6 | navigation p95 52.2 ms; shell 296.14 kB gzip | target met; visited p95 52.2 ms, hovered p95 42.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | S081 | K6 | navigation p95 58.1 ms; shell 296.14 kB gzip | target met; visited p95 58.1 ms, hovered p95 40 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-10 | T07Cmerge | KC1 | p95 37.0 ms over 5,000 comments | target met (at most 50 ms); T07C comments.list, after merging main (T02B, TFX2) |
+| 2026-12-10 | TK3-merge2 | K3 | list p95 39 ms; total 612.8 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TK3-merge2 | K3 | list p95 38.4 ms; total 598.5 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TK3-merge2 | K3 | list p95 39.7 ms; total 600.2 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TK3-merge2 | K3 | list p95 38.7 ms; total 603.9 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-10 | TK3-merge2 | K3 | list p95 38.9 ms; total 599.5 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-11 | manual | KS2 | split of 2000000 records in 4.8 min; longest lock 12 ms | target met; 1001 tenants moved |
+| 2026-12-11 | manual | K3 | list p95 46.7 ms; total 586.4 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-11 | S083 | K4 | 0 failed of 5110; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 36 ms, p95 620 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-11 | S081 | K6 | navigation p95 52.9 ms; shell 296.24 kB gzip | target met; visited p95 52.9 ms, hovered p95 44.8 ms; browser test e2e/perf/navigation.spec.ts |

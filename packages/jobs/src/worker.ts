@@ -63,6 +63,8 @@ export interface StartWorkerOptions {
   /**
    * Test seam: dispatch only the pointers of these tenants, and queue scheduled jobs only for
    * them (tests share one database). With `tenantIds` and no `scheduleNames` no schedule runs.
+   * With `tenantIds` the worker deletes no old row of `jobs.failures`: the table is shared, and a
+   * test that plants an old failure deletes it itself.
    */
   tenantIds?: readonly string[];
   /** Sync and claim only these of the registered schedules (with `dispatch`, client only). */
@@ -219,6 +221,8 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
     await queue.beat({ id, kind, queues, build, startedAt });
   };
 
+  /** A worker scoped to `tenantIds` (a test) leaves the shared `jobs.failures` alone. */
+  const cleans = options.tenantIds === undefined;
   const cleanup = (queue: Queue) =>
     queue.failures
       .deleteOlderThan(FAILURE_DAYS)
@@ -271,7 +275,7 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
     }
     const q = queue;
     open.set(databaseId, q);
-    void cleanup(q);
+    if (cleans) void cleanup(q);
     if (dispatch) {
       const dispatchOptions = options.tenantIds
         ? { tenantIds: options.tenantIds, workerIds: [id] }
@@ -345,7 +349,7 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
     }
   }, BEAT_MS);
   const cleanups = setInterval(() => {
-    for (const q of open.values()) void cleanup(q);
+    if (cleans) for (const q of open.values()) void cleanup(q);
   }, CLEANUP_EVERY_MS);
 
   console.log(

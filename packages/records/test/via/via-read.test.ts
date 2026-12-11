@@ -350,5 +350,7 @@ describe.each(STORAGES)('link rules on reads, %s storage', (storage) => {
     const withBranch = policy({ allow: true, when: at, via: [{ field: f(contact, 'account') }] });
     expect(count(withBranch)).toBeNull();
     await refused(withBranch);
-  });
+    // Since the merge of main (T02B), a json type is read from `tenant.records_v2` (32 hash parts):
+    // a read with 20,000 parameters takes about 3.5 s there, against 0.25 s on a typed table.
+  }, 30_000);
 });

@@ -17,6 +17,7 @@ import {
 } from '../../src/index.ts';
 import { indexPlanCounts, resetIndexPlanCounts } from '../../src/store/index-plan.ts';
 import { systemPolicy } from '../../src/system.ts';
+import { recordTablesOf } from '../../src/testing.ts';
 import { ADDED, asOwner, STORAGES, typeIn, unitIn, unitSchema } from './fixture.ts';
 
 const COUNT = 12;
@@ -72,6 +73,8 @@ describe.each(STORAGES)('an orgUnit field in the index on %s storage', (storage)
   });
 
   it('keeps one entry per record with a value, in v_id only', async () => {
+    // The index table of the tenant's own storage layout (design part-02 2.15).
+    const { index } = await recordTablesOf(getTenantDb(tenant.tenantId));
     const entries = await asOwner<{
       record_id: string;
       v_id: string | null;
@@ -80,7 +83,7 @@ describe.each(STORAGES)('an orgUnit field in the index on %s storage', (storage)
       tenant,
       `select record_id::text as record_id, v_id::text as v_id,
               num_nonnulls(v_num, v_date, v_time, v_text)::int as others
-         from tenant.record_index where type_id = $1::uuid and field_id = $2::uuid`,
+         from ${index} where type_id = $1::uuid and field_id = $2::uuid`,
       [type.id, UNIT],
     );
     const want = rows
@@ -98,7 +101,7 @@ describe.each(STORAGES)('an orgUnit field in the index on %s storage', (storage)
     rows[0] = moved;
     const [entry] = await asOwner<{ v_id: string }>(
       tenant,
-      `select v_id::text as v_id from tenant.record_index
+      `select v_id::text as v_id from ${index}
         where type_id = $1::uuid and field_id = $2::uuid and record_id = $3::uuid`,
       [type.id, UNIT, first.id],
     );

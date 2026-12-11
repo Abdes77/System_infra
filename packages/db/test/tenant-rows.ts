@@ -45,11 +45,21 @@ export const tenantRows: Record<string, TenantRowFactory> = {
     row: { tenant_id: tenantId, user_id: newId(), role_id: newId() },
   }),
   records: (tenantId) => ({ row: { tenant_id: tenantId, id: newId(), type_id: newId() } }),
+  records_v2: (tenantId) => ({ row: { tenant_id: tenantId, id: newId(), type_id: newId() } }),
   rt_sample: (tenantId) => ({ row: { tenant_id: tenantId, id: newId(), type_id: newId() } }),
   search_index: (tenantId) => ({
     row: { tenant_id: tenantId, type_id: newId(), record_id: newId(), tsv: "'test'" },
   }),
   record_index: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      type_id: newId(),
+      record_id: newId(),
+      field_id: newId(),
+      v_num: 1,
+    },
+  }),
+  record_index_v2: (tenantId) => ({
     row: {
       tenant_id: tenantId,
       type_id: newId(),
@@ -167,6 +177,26 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   jobs_done: (tenantId) => ({
     row: { tenant_id: tenantId, outbox_id: newId(), job: 'test.job' },
   }),
+  // Never the key `records`: a test tenant may have that row already (design part-02 2.15).
+  storage_state: (tenantId) => ({
+    row: { tenant_id: tenantId, key: `k1.${newId()}`, value: 'test' },
+  }),
+  // `seq` is part of the key, so the row names it; far above what the identity hands out.
+  records_copy_dirty: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      seq: 1_000_000_000_000 + Math.floor(Math.random() * 1_000_000_000_000),
+      id: newId(),
+    },
+  }),
+  record_counts: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      type_id: newId(),
+      live_count: 3,
+      counted_at: '2026-12-09T10:00:00.000Z',
+    },
+  }),
   record_versions: (tenantId) => ({
     row: {
       tenant_id: tenantId,
@@ -240,5 +270,24 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       },
     };
   },
+  comments: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      type_id: newId(),
+      record_id: newId(),
+      author_id: newId(),
+      body: 'x',
+    },
+  }),
+  activity: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      type_id: newId(),
+      record_id: newId(),
+      kind: 'test.entry',
+    },
+  }),
   device_settings: (tenantId) => ({ row: { tenant_id: tenantId, mode: 'memory' } }),
 };

@@ -17,7 +17,6 @@ import {
   type RecordTypeDef,
   type SchemaView,
 } from '../src/index.ts';
-import { tableOf } from '../src/store/get.ts';
 import {
   type IndexPlanCounts,
   type IndexPlanLimits,
@@ -27,7 +26,13 @@ import {
   setIndexPlanLimits,
 } from '../src/store/index-plan.ts';
 import { systemPolicy } from '../src/system.ts';
-import { insertRawRecord, sampleSchema } from '../src/testing.ts';
+import {
+  insertRawRecord,
+  recordTablesOf,
+  sampleSchema,
+  testIndexTable,
+  testRecordTable,
+} from '../src/testing.ts';
 import { STORAGES, sampleType, valuesById } from './contract/support.ts';
 
 const COUNT = 240;
@@ -38,8 +43,12 @@ const DATES = ['2026-01-05', '2026-02-05', '2026-03-05', '2026-04-05', '2026-05-
 const OPTIONS = ['todo', 'doing', 'done'];
 const NOW = new Date('2026-07-01T00:00:00.000Z');
 
-/** The kinds of statement a `list` call sends. */
-type Kind = 'settings' | 'state' | 'lookup' | 'walk' | 'scan';
+/**
+ * The kinds of statement a `list` call sends. `count` is the live count the guard reads before a
+ * scan of a list that names a custom field (records.md §6.13, step T02BS14); below 25,000 records
+ * it changes nothing else.
+ */
+type Kind = 'settings' | 'state' | 'count' | 'lookup' | 'walk' | 'scan';
 interface Sent {
   text: string;
   params: unknown[];
@@ -47,6 +56,7 @@ interface Sent {
 const kindOf = (text: string): Kind => {
   if (text.startsWith('select set_config(')) return 'settings';
   if (text.includes('tenant.record_index_fields')) return 'state';
+  if (text.includes('tenant.record_counts')) return 'count';
   if (text.includes('plan_probe')) return 'lookup';
   if (text.includes('plan_head')) return 'walk';
   return 'scan';
@@ -114,9 +124,9 @@ function pageParts(scan: string): { where: string; order: string; limit: string 
   return { where: m[1] as string, order: m[2] as string, limit: m[3] as string };
 }
 
-/** Every `tenant.record_index` part of an attempt names tenant, type, field and `<col> is not null`. */
+/** Every index-table part of an attempt names tenant, type, field and `<col> is not null`. */
 function expectIndexConditions(s: Sent, tenantId: string, type: RecordTypeDef): void {
-  const parts = s.text.split('from tenant.record_index i where ').slice(1);
+  const parts = s.text.split(`from ${testIndexTable()} i where `).slice(1);
   expect(parts.length, 'the attempt reads the index').toBeGreaterThan(0);
   const fieldIds = new Set(type.fields.map((f) => f.id));
   for (const part of parts) {
@@ -132,6 +142,19 @@ function expectIndexConditions(s: Sent, tenantId: string, type: RecordTypeDef): 
 }
 
 /** The index names of the plan of `s`, run as `erp_admin` with sequential scans discouraged. */
+/**
+ * The name an index has on `tenant.record_index`: a plan on `record_index_v2` names the index of
+ * one of its 32 parts (`record_index_v2_p07_tenant_id_type_id_field_id_v_num_record_idx`), which
+ * is the part's copy of `record_index_v_num_idx`.
+ */
+function logicalIndex(name: string): string {
+  const m =
+    /^record_index_v2_p\d\d_(?:tenant_id_type_id_field_id_(v_[a-z]+)_rec[a-z_]*|(pkey))$/.exec(
+      name,
+    );
+  return m ? `record_index_${m[1] ?? m[2]}${m[1] ? '_idx' : ''}` : name;
+}
+
 async function indexesOf(tenantId: string, s: Sent): Promise<string[]> {
   return withConn('admin', 'tenant', async (c) => {
     await c.query('begin');
@@ -143,7 +166,9 @@ async function indexesOf(tenantId: string, s: Sent): Promise<string[]> {
         s.params,
       );
       const plan = JSON.stringify(row?.['QUERY PLAN']);
-      return [...plan.matchAll(/"Index Name":"([a-z_]+)"/g)].map((m) => m[1] as string);
+      return [...plan.matchAll(/"Index Name":"([a-z0-9_]+)"/g)].map((m) =>
+        logicalIndex(m[1] as string),
+      );
     } finally {
       await c.query('rollback');
     }
@@ -160,6 +185,7 @@ afterEach(() => {
 describe.each(STORAGES)('the statements of list on %s storage', (storage) => {
   let tenant: TestTenant;
   let db: TenantDb;
+  let table: string;
   const type = sampleType(storage);
   const f = (key: string): string => {
     const field = type.fields.find((x) => x.key === key);
@@ -208,6 +234,8 @@ describe.each(STORAGES)('the statements of list on %s storage', (storage) => {
   beforeAll(async () => {
     tenant = await createTestTenant();
     db = getTenantDb(tenant.tenantId);
+    // The record table of the tenant's layout; a typed type keeps its own table.
+    table = type.storage === 'json' ? (await recordTablesOf(db)).records : `tenant."${type.table}"`;
     // Ready entries and state rows of the six supported fields, written by insertRawRecord.
     vi.stubEnv('SAMPLE_FORCE_INDEXED', '1');
     try {
@@ -258,7 +286,7 @@ describe.each(STORAGES)('the statements of list on %s storage', (storage) => {
     // sometimes left out, so PostgreSQL guessed one row for it and chose the primary key.
     await withConn('migrator', 'tenant', async (c) => {
       await c.query('set default_statistics_target = 10000');
-      await c.query('analyze tenant.records, tenant.rt_sample, tenant.record_index');
+      await c.query(`analyze ${testRecordTable()}, tenant.rt_sample, ${testIndexTable()}`);
     });
   }, 60_000);
   afterAll(async () => {
@@ -292,7 +320,7 @@ describe.each(STORAGES)('the statements of list on %s storage', (storage) => {
     } finally {
       process.env.RECORD_INDEX = prior;
     }
-    expect(offStore.sent.map((s) => kindOf(s.text))).toEqual(['settings', 'scan']);
+    expect(offStore.sent.map((s) => kindOf(s.text))).toEqual(['settings', 'count', 'scan']);
     const { store, sent } = storeOf(policy);
     const before = indexPlanCounts();
     const result = await store.list(query);
@@ -316,7 +344,7 @@ describe.each(STORAGES)('the statements of list on %s storage', (storage) => {
       sent,
       kinds: sent.map((s) => kindOf(s.text)),
       counts,
-      off: offStore.sent[1] as Sent,
+      off: offStore.sent.find((s) => kindOf(s.text) === 'scan') as Sent,
     };
   }
 
@@ -328,7 +356,7 @@ describe.each(STORAGES)('the statements of list on %s storage', (storage) => {
     for (const s of attempts) {
       expect(s.text).toContain(` r where ${page.where} and r.id in (select plan_`);
       expect(s.text).toContain(`order by ${page.order} limit ${page.limit})`);
-      expect(s.text).toContain(`from ${tableOf(type)} r where r.type_id = $1::uuid`);
+      expect(s.text).toContain(`from ${table} r where r.type_id = $1::uuid`);
       expect(s.params.slice(0, c.off.params.length)).toEqual(c.off.params);
       expectIndexConditions(s, tenant.tenantId, type);
     }
@@ -339,6 +367,14 @@ describe.each(STORAGES)('the statements of list on %s storage', (storage) => {
   const eq = (key: string, value: string | number) => ({
     v: 1 as const,
     root: { op: 'eq' as const, left: { field: f(key) }, right: { value } },
+  });
+  /**
+   * A filter on `text` the index cannot serve: `text` is kept by the index since T02BS12, so an
+   * `eq` on it would be a lookup; `startsWith` matches the same records here.
+   */
+  const starts = (key: string, value: string) => ({
+    v: 1 as const,
+    root: { op: 'startsWith' as const, left: { field: f(key) }, right: { value } },
   });
 
   it('with RECORD_INDEX=off or no usable field: the settings and the scan, no state row read', async () => {
@@ -354,11 +390,11 @@ describe.each(STORAGES)('the statements of list on %s storage', (storage) => {
     } finally {
       process.env.RECORD_INDEX = '';
     }
-    expect(offStore.sent.map((s) => kindOf(s.text))).toEqual(['settings', 'scan']);
+    expect(offStore.sent.map((s) => kindOf(s.text))).toEqual(['settings', 'count', 'scan']);
     expect(countsSince(before)).toEqual({ scan: 1 });
 
     const c = await call(q({ sort: [{ field: f('text'), dir: 'asc' }], limit: 10 }), {});
-    expect(c.kinds).toEqual(['settings', 'scan']);
+    expect(c.kinds).toEqual(['settings', 'count', 'scan']);
     expect(c.counts).toEqual({ scan: 1 });
     expect(c.sent.some((s) => s.text.includes('record_index'))).toBe(false);
   });
@@ -434,7 +470,7 @@ describe.each(STORAGES)('the statements of list on %s storage', (storage) => {
   it('a walk at the second size sends two attempts', async () => {
     const c = await call(
       q({
-        filter: eq('text', 'tenth'),
+        filter: starts('text', 'tenth'),
         sort: [{ field: f('date_time'), dir: 'asc' }],
         limit: 5,
       }),
@@ -449,10 +485,14 @@ describe.each(STORAGES)('the statements of list on %s storage', (storage) => {
 
   it('a walk that falls back: the attempts, then the scan', async () => {
     const tooFew = await call(
-      q({ filter: eq('text', 'rare'), sort: [{ field: f('date_time'), dir: 'asc' }], limit: 5 }),
+      q({
+        filter: starts('text', 'rare'),
+        sort: [{ field: f('date_time'), dir: 'asc' }],
+        limit: 5,
+      }),
       { walkSizes: [10, 20] },
     );
-    expect(tooFew.kinds).toEqual(['settings', 'state', 'walk', 'walk', 'scan']);
+    expect(tooFew.kinds).toEqual(['settings', 'state', 'walk', 'walk', 'count', 'scan']);
     expect(tooFew.counts).toEqual({ scan: 1, walkTooFew: 1 });
     expectAttempts(tooFew);
 
@@ -460,22 +500,111 @@ describe.each(STORAGES)('the statements of list on %s storage', (storage) => {
       walkSizes: [5, 20],
       spreadFactor: 2,
     });
-    expect(spread.kinds).toEqual(['settings', 'state', 'walk', 'scan']);
+    expect(spread.kinds).toEqual(['settings', 'state', 'walk', 'count', 'scan']);
     expect(spread.counts).toEqual({ scan: 1, walkTooSpread: 1 });
     expectAttempts(spread);
 
     const notFilled = await call(
-      q({ filter: eq('text', 'tenth'), sort: [{ field: f('number'), dir: 'asc' }], limit: 50 }),
+      q({ filter: starts('text', 'tenth'), sort: [{ field: f('number'), dir: 'asc' }], limit: 50 }),
       { walkSizes: [1000, 2000] },
     );
-    expect(notFilled.kinds).toEqual(['settings', 'state', 'walk', 'scan']);
+    expect(notFilled.kinds).toEqual(['settings', 'state', 'walk', 'count', 'scan']);
     expect(notFilled.counts).toEqual({ scan: 1, walkNotFilled: 1 });
     expectAttempts(notFilled);
   });
 
+  it('a range is a lookup of one statement over the range of the entries', async () => {
+    const range = (key: string, parts: [string, string | number][]) => ({
+      v: 1 as const,
+      root: {
+        op: 'and' as const,
+        args: parts.map(([op, value]) => ({
+          op: op as 'gt',
+          left: { field: f(key) },
+          right: { value },
+        })),
+      },
+    });
+    const c = await call(
+      q({
+        filter: range('number', [
+          ['gte', 3],
+          ['lt', 6],
+        ]),
+        sort: [{ field: f('text'), dir: 'asc' }],
+        limit: 10,
+      }),
+      { lookupMax: 1000 },
+    );
+    expect(c.kinds).toEqual(['settings', 'state', 'lookup']);
+    expect(c.counts).toEqual({ lookup: 1 });
+    expect(c.result.rows).toHaveLength(10);
+    expectAttempts(c);
+    const probe = c.sent[2] as Sent;
+    expect(probe.text).toMatch(/i\.v_num >= \$\d+::numeric and i\.v_num < \$\d+::numeric limit/);
+    expect(await indexesOf(tenant.tenantId, probe)).toContain('record_index_v_num_idx');
+
+    // A date range with the literal on the left (`'2026-03-05' <= date`), open at the top.
+    const dates = await call(
+      q({
+        filter: {
+          v: 1,
+          root: { op: 'lte', left: { value: '2026-03-05' }, right: { field: f('date') } },
+        },
+        limit: 5,
+      }),
+      { lookupMax: 1000 },
+    );
+    expect(dates.kinds).toEqual(['settings', 'state', 'lookup']);
+    expect((dates.sent[2] as Sent).text).toMatch(/i\.v_date >= \$\d+::date limit/);
+    expectAttempts(dates);
+
+    // More entries in the range than `lookupMax`: the walk, then nothing else.
+    const wide = await call(
+      q({
+        filter: range('date_time', [['gt', '2026-01-01T00:10:00.000Z']]),
+        sort: [{ field: f('number'), dir: 'asc' }],
+        limit: 5,
+      }),
+      { lookupMax: 20, walkSizes: [40, 200] },
+    );
+    expect(wide.kinds).toEqual(['settings', 'state', 'lookup', 'walk']);
+    expect(wide.counts).toEqual({ walk1: 1 });
+    expectAttempts(wide);
+  });
+
+  it('a text lookup compares the first 200 characters, and text never walks', async () => {
+    const c = await call(
+      q({
+        filter: {
+          v: 1,
+          root: {
+            op: 'in',
+            left: { field: f('text') },
+            right: [{ value: 'rare' }, { value: `${'r'.repeat(200)}tail` }],
+          },
+        },
+        sort: [{ field: f('date'), dir: 'asc' }],
+        limit: 3,
+      }),
+      { lookupMax: 1000 },
+    );
+    expect(c.kinds).toEqual(['settings', 'state', 'lookup']);
+    expect(c.counts).toEqual({ lookup: 1 });
+    expect(c.result.rows.length).toBeGreaterThan(0);
+    expectAttempts(c);
+    expect((c.sent[2] as Sent).text).toContain('i.v_text = any(array(select left(v::text, 200)');
+    expect(await indexesOf(tenant.tenantId, c.sent[2] as Sent)).toContain(
+      'record_index_v_text_idx',
+    );
+    // Sorting by a ready text field is the scan.
+    const sorted = await call(q({ sort: [{ field: f('text'), dir: 'desc' }], limit: 5 }), {});
+    expect(sorted.kinds).toEqual(['settings', 'count', 'scan']);
+  });
+
   it('a field without a ready state row is not used', async () => {
     const c = await call(q({ filter: eq('user', OTHER), limit: 20 }), {});
-    expect(c.kinds).toEqual(['settings', 'state', 'scan']);
+    expect(c.kinds).toEqual(['settings', 'state', 'count', 'scan']);
     expect(c.counts).toEqual({ scan: 1 });
   });
 
@@ -493,7 +622,7 @@ describe.each(STORAGES)('the statements of list on %s storage', (storage) => {
     }
     expect(emptyCursor, 'a page that ends on a record without a number').not.toBeNull();
     const c = await call({ ...query, cursor: emptyCursor as string }, {});
-    expect(c.kinds).toEqual(['settings', 'scan']);
+    expect(c.kinds).toEqual(['settings', 'count', 'scan']);
     expect(c.counts).toEqual({ scan: 1 });
     expect(c.result.rows.length).toBeGreaterThan(0);
   });
