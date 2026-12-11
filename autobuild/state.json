@@ -4,16 +4,7 @@
   "started_at": "2026-12-11T10:33:43Z",
   "runner": "016VpDmoJZyfZKKA7Kx7JMrm",
   "lean": true,
-  "current": {
-    "id": "TDSNS03",
-    "phase": "review",
-    "attempt": 1,
-    "base": "c6f1f99229c7d3dd9b03695263923e278bee0d0e",
-    "issued": false,
-    "issued_at": "2026-12-11T12:45:45Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TDSNS01": {
       "status": "done",
@@ -35,8 +26,12 @@
       "review": "applied"
     },
     "TDSNS03": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-11T13:45:49Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TDSNS04": {
       "status": "todo",
