@@ -613,6 +613,12 @@ Each needs an account from item 2. The commands run from a computer with the rep
    add the header at the CDN when it is put in front.
    - Confirm: an `.html` file attached to a record downloads and is not shown in the browser.
 
+9.23 (from T10AS15) **Look at the template samples.** Run `pnpm print:samples` and open
+   `.tmp/print-samples/template-*.pdf` (English and Arabic): the invoice-like and the other template
+   samples. The build could only show them through the local stand-in, not the real renderer.
+   - Confirm: you looked at each file and say which layout is wrong (a cut line, a wrong order,
+     Arabic not joined or not right to left), or that none is.
+
 ## 10. CI workflow
 
 (from T01A) After a release that adds an online step, Claude Code runs `pnpm db:online` against
@@ -669,6 +675,16 @@ runs no online steps.
    `/api/health` (a missing variable or a database role refusal shows there, `docs/RUNBOOK.md`,
    "First deployment").
    - Confirm: the first deploy of each project ends with `/api/health` answering 200.
+
+11.3 (from T10AS15) **`print.templates` and `print.emails` are off for every plan.** New feature keys
+   start off: no plan has them until staff give them in the admin app (plans, or an override per
+   customer). Until then print templates, previews, the PDF and e-mail templates do not answer.
+   - Confirm: you gave the two keys to the plan or customer that should print.
+11.4 (from T10AS15) **The T10A screens wait for your mockups.** The screens of track T10A (print
+   block screens, the print button and its dialog, "My files", the builder starters and the document
+   preview) are not built: `autobuild/UI_DEFERRED.md`, rows T10A. The procedures they call exist and
+   are tested.
+   - Confirm: you know these screens come after your mockups.
 
 ## 12. Before the first paying customer
 
