@@ -36,56 +36,56 @@
       "name": "Tenant isolation leaks",
       "target": "0 leaks; every tenant table (40), procedure (96) and job (17) covered",
       "how": "pnpm accept:run --only kpi:k1 --strict (as pnpm kpi:k1 --gate)",
-      "step": "T10AS14"
+      "step": "T10AS14a"
     },
     {
       "id": "K2",
       "name": "Permission matrix",
       "target": "100 % with part-10a.test.ts counted (at least 60 cases per storage)",
       "how": "pnpm accept:run --only kpi:k2 --strict (as pnpm kpi:k2 --gate)",
-      "step": "T10AS14"
+      "step": "T10AS14a"
     },
     {
       "id": "K4",
       "name": "Upgrade under load",
       "target": "passes with migration 1000: 0 failed of >= 5000 requests",
       "how": "pnpm accept:run --only kpi:k4 --strict (as pnpm kpi:k4 --gate)",
-      "step": "T10AS14"
+      "step": "T10AS14a"
     },
     {
       "id": "K6",
       "name": "Navigation and shell size",
       "target": "not worse: passes, shell <= 297 kB gzip (294.82 kB at the start), navigation p95 <= 59 ms (45.4 ms + 30 %)",
       "how": "pnpm accept:run --only kpi:k6 --strict (as pnpm kpi:k6 --gate)",
-      "step": "T10AS14"
+      "step": "T10AS14a"
     },
     {
       "id": "K3",
       "name": "Speed at volume",
       "target": "not worse (list p95 <= 300 ms, grouped total <= 1000 ms); a reading without a ready record index is recorded as not measured",
       "how": "pnpm accept:run --only kpi:k3",
-      "step": "T10AS14"
+      "step": "T10AS14a"
     },
     {
       "id": "K5",
       "name": "Signup and provisioning",
       "target": "not worse: signup <= 60 s, provisioning <= 5 s",
       "how": "pnpm accept:run --only kpi:k5",
-      "step": "T10AS14"
+      "step": "T10AS14a"
     },
     {
       "id": "K7",
       "name": "Configuration fixtures",
       "target": "not worse: 100 % of fixtures open",
       "how": "pnpm accept:run --only kpi:k7",
-      "step": "T10AS14"
+      "step": "T10AS14a"
     },
     {
       "id": "KA1",
       "name": "print.render to done for the sample template, p95 of 10 runs",
       "target": "<= 5000 ms",
       "how": "KA1_RUN=1 pnpm test packages/server/test/print/kpi.test.ts (worker in the test; skipped by pnpm verify without KA1_RUN) writes .tmp/print-kpi/KA1.json with the fake renderer and KA1-standin.json with PDF_RENDERER_URL at the stand-in; T10AS14 reports both (lines KA1 and KA1_STANDIN) and T10AS15 copies them into docs/BUILD_REPORT.md",
-      "step": "T10AS14"
+      "step": "T10AS14a"
     }
   ],
   "milestones": [
@@ -1436,7 +1436,7 @@
       ]
     },
     {
-      "id": "T10AS14",
+      "id": "T10AS14a",
       "title": "Acceptance of track T10A: suites, K1 to K7, KA1 (fake and stand-in) and the GitHub job",
       "milestone": "M6",
       "kind": "accept",
@@ -1492,8 +1492,8 @@
         "node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed",
         "node -e \"const k=JSON.parse(require('fs').readFileSync('.tmp/print-kpi/KA1.json','utf8'));if(!(typeof k.value==='number'&&Array.isArray(k.runs)&&k.runs.length===10&&k.pass===true&&k.value<=5000)){console.error(JSON.stringify(k));process.exit(1)}\"",
         "node -e \"const v=require('./autobuild/kpi.json').K6.value;if(!v||v.shellKb>297||v.navP95Ms>59){console.error(JSON.stringify(v));process.exit(1)}\"",
-        "ready=\"$(su postgres -c \\\"psql -d erp_perf -Atc 'select count(*) filter (where ready) = count(*) and count(*) > 0 from tenant.record_index_fields'\\\" 2>/dev/null)\"; if [ \"$ready\" = t ] && [ \"${RECORD_INDEX:-}\" != off ]; then node -e \"const k=require('./autobuild/kpi.json').K3;if(!(typeof k.value==='number'&&k.value<=300)){console.error(JSON.stringify(k));process.exit(1)}\" && grep -Eq '^\\| K3 \\|' autobuild/reports/T10AS14.md; else node -e \"const cp=require('child_process');const u=require('util');const now=require('./autobuild/kpi.json').K3;const was=JSON.parse(cp.execSync('git show HEAD:autobuild/kpi.json',{encoding:'utf8'})).K3;if(!u.isDeepStrictEqual(now,was)){console.error('the record index is not ready, so K3 must stay as HEAD has it');process.exit(1)}\" && grep -Eq '^\\| K3 \\|.*not measured' autobuild/reports/T10AS14.md; fi",
-        "r=autobuild/reports/T10AS14.md; for l in 'KA1: ' 'KA1_STANDIN: ' 'GITHUB_E2E: ' 'Repairs:'; do test \"$(grep -c \"^$l\" $r)\" = 1 || { echo \"need exactly one line $l\"; exit 1; }; done && for k in K1 K2 K3 K4 K5 K6 K7 KA1; do grep -q \"^| $k |\" $r || { echo \"no row $k\"; exit 1; }; done",
+        "ready=\"$(su postgres -c \"psql -d erp_perf -Atc 'select count(*) filter (where ready) = count(*) and count(*) > 0 from tenant.record_index_fields'\" 2>/dev/null)\"; if [ \"$ready\" = t ] && [ \"${RECORD_INDEX:-}\" != off ]; then node -e \"const k=require('./autobuild/kpi.json').K3;if(!(typeof k.value==='number'&&k.value<=300)){console.error(JSON.stringify(k));process.exit(1)}\" && grep -Eq '^\\| K3 \\|' autobuild/reports/T10AS14a.md; else node -e \"const cp=require('child_process');const u=require('util');const now=require('./autobuild/kpi.json').K3;const was=JSON.parse(cp.execSync('git show HEAD:autobuild/kpi.json',{encoding:'utf8'})).K3;if(!u.isDeepStrictEqual(now,was)){console.error('the record index is not ready, so K3 must stay as HEAD has it');process.exit(1)}\" && grep -Eq '^\\| K3 \\|.*not measured' autobuild/reports/T10AS14a.md; fi",
+        "r=autobuild/reports/T10AS14a.md; for l in 'KA1: ' 'KA1_STANDIN: ' 'GITHUB_E2E: ' 'Repairs:'; do test \"$(grep -c \"^$l\" $r)\" = 1 || { echo \"need exactly one line $l\"; exit 1; }; done && for k in K1 K2 K3 K4 K5 K6 K7 KA1; do grep -q \"^| $k |\" $r || { echo \"no row $k\"; exit 1; }; done",
         "! pgrep -fa 'tools/dev/stack.mjs|apps/worker/src/main.ts|apps/admin/server/worker.ts|tools/rehearse|tools/print/renderer.mjs' | grep -v pgrep | grep -q ."
       ],
       "review": null,
@@ -1569,7 +1569,7 @@
       "effort": "medium",
       "why": "Added lines only, each place and fact named in the brief and checked by the report and owner-docs checks and searches, with all code protected, so sonnet at medium as the spec says; the opus review at medium compares the texts with the code and also reads T10AS14's readings and repairs, which had no review of their own.",
       "depends_on": [
-        "T10AS14"
+        "T10AS14a"
       ],
       "covers": [
         "Q10.31",
@@ -1585,12 +1585,12 @@
           "timeout_s": 900
         },
         "node tools/checks/report.mjs --extras && node tools/checks/owner-docs.mjs",
-        "git diff --numstat HEAD -- docs/ARCHITECTURE.md docs/HOWTO.md docs/RUNBOOK.md docs/HUMAN_TODO.md docs/DECISIONS.md autobuild/FABLE_OWED.md | awk '$2 != 0 { bad = 1 } END { exit bad }' && git diff --numstat HEAD -- docs/BUILD_REPORT.md | awk '$2 > 8 { bad = 1 } END { exit bad }'",
-        "for w in print_outputs renderDocumentPdf print.outputs.cleanup usePrint print_stale '@erp/print/blocks' UI_DEFERRED.md; do git diff HEAD -- docs/ARCHITECTURE.md | grep '^+' | grep -qF -- \"$w\" || { echo \"ARCHITECTURE lines lack $w\"; exit 1; }; done",
+        "export B=$(git log --format='%H %s' | grep -v ' T10AS15' | head -1 | cut -d' ' -f1) && git diff --numstat \"$B\" -- docs/ARCHITECTURE.md docs/HOWTO.md docs/RUNBOOK.md docs/HUMAN_TODO.md docs/DECISIONS.md autobuild/FABLE_OWED.md | awk '$2 != 0 { bad = 1 } END { exit bad }' && git diff --numstat \"$B\" -- docs/BUILD_REPORT.md | awk '$2 > 8 { bad = 1 } END { exit bad }'",
+        "export B=$(git log --format='%H %s' | grep -v ' T10AS15' | head -1 | cut -d' ' -f1) && for w in print_outputs renderDocumentPdf print.outputs.cleanup usePrint print_stale '@erp/print/blocks' UI_DEFERRED.md; do git diff \"$B\" -- docs/ARCHITECTURE.md | grep '^+' | grep -qF -- \"$w\" || { echo \"ARCHITECTURE lines lack $w\"; exit 1; }; done",
         "grep -q '^## How to print from a job$' docs/HOWTO.md && grep -q '^## Print outputs, their cleanup and renderer failures$' docs/RUNBOOK.md && test \"$(grep '^## ' docs/BUILD_REPORT.md | tail -n 1)\" = '## Final build, track T10A' && test \"$(grep -c '(from T10AS15)' docs/HUMAN_TODO.md)\" -ge 2",
         "for s in T10AS01 T10AS04 T10AS16 T10AS05 T10AS06 T10AS07 T10AS08 T10AS11 T10AS12; do grep -q \"^| T10A | $s |\" autobuild/FABLE_OWED.md || { echo \"no FABLE_OWED row for $s\"; exit 1; }; done",
         "test \"$(grep -c '^- T10AS15:' docs/DECISIONS.md)\" -ge 4 && grep '^- T10AS15:' docs/DECISIONS.md | grep -q UI_DEFERRED",
-        "node -e \"const {execSync}=require('child_process');const s=require('./package.json').scripts;const d=execSync('git diff HEAD -U0 -- docs',{encoding:'utf8'});const bad=new Set();for(const l of d.split('\\n')){if(!l.startsWith('+')||l.startsWith('+++'))continue;for(const m of l.matchAll(/\\x60pnpm ([a-z][a-z0-9:-]*)/g)){if(!(m[1] in s)&&!['install','exec','dlx','run'].includes(m[1]))bad.add(m[1])}}if(bad.size){console.error('no such script: '+[...bad].join(', '));process.exit(1)}\""
+        "export B=$(git log --format='%H %s' | grep -v ' T10AS15' | head -1 | cut -d' ' -f1) && node -e \"const {execSync}=require('child_process');const s=require('./package.json').scripts;const d=execSync('git diff '+process.env.B+' -U0 -- docs',{encoding:'utf8'});const bad=new Set();for(const l of d.split('\\n')){if(!l.startsWith('+')||l.startsWith('+++'))continue;for(const m of l.matchAll(/\\x60pnpm ([a-z][a-z0-9:-]*)/g)){if(!(m[1] in s)&&!['install','exec','dlx','run'].includes(m[1]))bad.add(m[1])}}if(bad.size){console.error('no such script: '+[...bad].join(', '));process.exit(1)}\""
       ],
       "review": {
         "model": "opus",
