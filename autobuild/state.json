@@ -4,7 +4,16 @@
   "started_at": "2026-12-10T13:58:38Z",
   "runner": "016VpDmk2Grp1JcSFiJThQwz",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TINBS10",
+    "phase": "review",
+    "attempt": 1,
+    "base": "d2765bea16e0cdc1fc237d55dcd7daa68d861345",
+    "issued": false,
+    "issued_at": "2026-12-11T01:52:19Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TINBS01": {
       "status": "done",
@@ -111,7 +120,7 @@
     },
     "TINBS10": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TINBS11": {
       "status": "todo",
