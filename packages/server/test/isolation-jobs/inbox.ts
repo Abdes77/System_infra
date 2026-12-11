@@ -16,11 +16,23 @@
 // outbound row ends without a write, and the same event naming B's record id (with B's tenant id
 // beside it) or C's tenant id finds nothing in A: nothing of B or C is read, sent or changed. Its
 // parts go out through A's own channels only; with no row there is nothing to send.
+//
+// The schedule `inbox.sweep` runs on its queued topic with an empty payload (it reads none): it
+// reads and writes the rows of `tenant.inbox_messages` of the run's tenant only, and its events
+// name A's message ids only, so nothing of B or C is read or changed.
+//
+// The schedule `inbox.routes.reconcile` runs on its queued topic with an empty payload: it reads
+// A's routes through `platform_api.inbox_routes_of(A)` and A's channel rows, releases and claims
+// routes for A only, and writes A's channel rows. What it produced outside the tenant tables is
+// A's routes in `platform.inbox_routes`, which must name nothing of B or C.
+import { platformApi } from '@erp/db';
 import type { JobInputs } from './types.ts';
 
 const TOPIC = 'inbox.message.staged';
 const POLL_TOPIC = 'job.inbox.email.poll';
 const SEND_TOPIC = 'job.inbox.send';
+const SWEEP_TOPIC = 'job.inbox.sweep';
+const RECONCILE_TOPIC = 'job.inbox.routes.reconcile';
 
 export const jobs: JobInputs = {
   'inbox.ingest': {
@@ -45,5 +57,20 @@ export const jobs: JobInputs = {
       { topic: SEND_TOPIC, payload: { messageId: b.spareRecordId, tenantId: b.tenantId } },
       { topic: SEND_TOPIC, payload: { messageId: c.tenantId } },
     ],
+  },
+  'inbox.sweep': {
+    events: ({ b, c }) => [
+      { topic: SWEEP_TOPIC, payload: {} },
+      { topic: SWEEP_TOPIC, payload: { tenantId: b.tenantId } },
+      { topic: SWEEP_TOPIC, payload: { tenantId: c.tenantId } },
+    ],
+  },
+  'inbox.routes.reconcile': {
+    events: ({ b, c }) => [
+      { topic: RECONCILE_TOPIC, payload: {} },
+      { topic: RECONCILE_TOPIC, payload: { tenantId: b.tenantId } },
+      { topic: RECONCILE_TOPIC, payload: { tenantId: c.tenantId } },
+    ],
+    produced: ({ a }) => platformApi().inbox_routes_of(a.tenantId),
   },
 };

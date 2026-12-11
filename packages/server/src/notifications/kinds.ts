@@ -106,3 +106,17 @@ export const INBOX_CHANNEL_ERROR = defineNotificationKind({
   titleKey: 'inbox.channel.error.title',
   bodyKey: 'inbox.channel.error.body',
 });
+
+/**
+ * A customer wrote in a conversation (docs/design/part-36.md D14; QINB.16): raised by the ingest
+ * (`inbox/ingest.ts`) in the change that stores the message, for the conversation's assignee (else
+ * its lead's), only when that member may read the conversation now; one per conversation and hour
+ * (`dedupeKey`). The record is the conversation; the subject holds its id and the message id only.
+ */
+export const INBOX_MESSAGE_RECEIVED = defineNotificationKind({
+  key: 'inbox.message.received',
+  feature: 'inbox.core',
+  defaults: { inbox: true, email: 'digest', push: true },
+  titleKey: 'inbox.message.received.title',
+  bodyKey: 'inbox.message.received.body',
+});

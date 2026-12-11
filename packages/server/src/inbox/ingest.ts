@@ -27,8 +27,11 @@
 //      `last_channel` (and its empty email and phone): a value only moves forward in time, so a
 //      repeat changes nothing.
 //   5. Finish with the run's one `ctx.commit`: the thread's counters, `inbox_lead_state` (unread
-//      + 1, the times), the row `stored` with `payload` cleared, and the event
-//      `inbox.message.stored`.
+//      + 1, the times), the row `stored` with `payload` cleared, the event
+//      `inbox.message.stored` and the notification `inbox.message.received` (QINB.16, TINBS12)
+//      for the conversation's assignee, else the lead's, when that member may read the
+//      conversation now (`recipientAccess`, read before the change with no transaction open);
+//      one per conversation and hour (`dedupeKey`).
 // Every write before step 5 uses `commitChange(ctx.db, …)`: the runner records an event-triggered
 // run done at its first `ctx.commit`, so a retry after an earlier `ctx.commit` would stop there.
 // A blocked identity's message ends `skipped`; a closed conversation is never reopened (the
@@ -52,6 +55,9 @@ import {
   type SchemaView,
   type ValuesPatch,
 } from '@erp/records';
+import { INBOX_MESSAGE_RECEIVED } from '../notifications/kinds.ts';
+import { notify } from '../notifications/notify.ts';
+import { recipientAccess } from '../notifications/recipient.ts';
 import type { InboxBindings } from './binding.ts';
 import { CHANNEL_KINDS, type ChannelKind, NormalizedInbound } from './channels/contract.ts';
 import {
@@ -89,6 +95,8 @@ export const ingestHooks: { afterStep: ((step: 2 | 3 | 4, messageId: string) => 
 export interface IngestOptions {
   /** The record types of the tenant; default its published configuration (`inboxRecords`). */
   schemaOf?: (tenantId: string) => Promise<SchemaView>;
+  /** The clock of the notification's hour (`dedupeKey`); default the time now. */
+  now?: () => Date;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -211,9 +219,63 @@ async function ingestOnce(
   await updateLead(store, bindings, leadId, channel.kind, message, keys, at, preview);
   await ingestHooks.afterStep?.(4, messageId);
 
+  // Who hears about it: read before step 5, with no transaction open.
+  const notice = await receivedNotice(
+    ctx,
+    store,
+    bindings,
+    conversationId,
+    leadId,
+    (options.now ?? (() => new Date()))(),
+  );
+
   // 5. The run's one `ctx.commit`.
   checkCut(ctx);
-  await finish(ctx, messageId, conversationId, leadId, bindings.lead.typeId, at);
+  await finish(ctx, messageId, conversationId, leadId, bindings.lead.typeId, at, notice);
+}
+
+/** The member to notify of a received message, and the key that keeps it to one an hour. */
+interface ReceivedNotice {
+  userId: string;
+  typeId: string;
+  dedupeKey: string;
+}
+
+/** The `dedupeKey` of `inbox.message.received`: one per conversation and UTC hour. */
+export function receivedDedupeKey(conversationId: string, at: Date): string {
+  return `${INBOX_MESSAGE_RECEIVED.key}:${conversationId}:${at.toISOString().slice(0, 13)}`;
+}
+
+/**
+ * The conversation's assignee, else its lead's; null when there is none, they are not a member
+ * of the tenant now, or their own store does not answer the conversation (they may not read it).
+ */
+async function receivedNotice(
+  ctx: JobContext,
+  store: RecordStore,
+  bindings: InboxBindings,
+  conversationId: string,
+  leadId: string,
+  now: Date,
+): Promise<ReceivedNotice | null> {
+  const conversation = bindings.inbox_conversation;
+  const row = await store.get(conversation.typeId, conversationId);
+  let userId = userOf(row?.values[conversation.fields.assignee]);
+  if (userId === null) {
+    const lead = await store.get(bindings.lead.typeId, leadId);
+    userId = userOf(lead?.values[bindings.lead.fields.assignee]);
+  }
+  if (userId === null) return null;
+  const recipient = await recipientAccess(ctx.db, ctx.tenantId, userId, ctx.actor.requestId);
+  if (!recipient) return null;
+  const readable = await recipient.store.getMany(conversation.typeId, [conversationId]);
+  if (readable.length === 0) return null;
+  return { userId, typeId: conversation.typeId, dedupeKey: receivedDedupeKey(conversationId, now) };
+}
+
+/** A user field's value as a user id, or null. */
+function userOf(value: unknown): string | null {
+  return typeof value === 'string' && UUID.test(value.toLowerCase()) ? value.toLowerCase() : null;
 }
 
 function checkCut(ctx: JobContext): void {
@@ -515,6 +577,7 @@ async function finish(
   leadId: string,
   leadTypeId: string,
   at: string,
+  notice: ReceivedNotice | null,
 ): Promise<void> {
   try {
     await ctx.commit({
@@ -552,6 +615,16 @@ async function finish(
                  updated_at = now()`,
           [tx.tenantId, leadId, leadTypeId, at],
         );
+        if (notice) {
+          await notify(tx, {
+            kind: INBOX_MESSAGE_RECEIVED.key,
+            userIds: [notice.userId],
+            typeId: notice.typeId,
+            recordId: conversationId,
+            subject: { conversationId, messageId },
+            dedupeKey: notice.dedupeKey,
+          });
+        }
       },
       audit: () => ({ conversationId, leadId }),
       events: () => [
