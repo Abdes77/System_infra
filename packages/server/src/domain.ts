@@ -6,7 +6,23 @@
 // hostname (`app.<domain>`, secure cookies on `localhost`) uses the domain without it.
 // `packages/db/src/resolve-tenant.ts` reads the same two variables with the same rule (`@erp/db`
 // cannot import this file).
+//
+// Test hosting (QDEP.2, `DEPLOY_MODE=test`): a free test deployment on a shared platform domain
+// (`PLATFORM_DOMAINS`, fixed here, never read from the environment): `TENANT_DOMAIN` is that
+// domain, the client project's host `APP_DOMAIN` and the admin project's host `ADMIN_HOST` are each
+// one label under it. The mode is decided here only (`deployModeProblem`, `deployModeTest`); every
+// other place asks these functions. A `DEPLOY_MODE` that is not honoured makes both APIs serve
+// nothing (`deploy-mode-invalid`), and while `DEPLOY_MODE` is set at all the platform's own hosts
+// never resolve to a workspace (`resolveWorkspace`). With `DEPLOY_MODE` unset nothing changes.
+import {
+  RESERVED_SUBDOMAINS,
+  type ResolveTenantOptions,
+  resolveTenant,
+  type TenantRef,
+} from '@erp/db';
 import { HOSTING_CNAME_MISSING, hostingSettingsProblem } from './adapters/hosting.ts';
+
+type Env = Record<string, string | undefined>;
 
 /** A domain setting as hostnames are compared with it: trimmed, lower case, no port, no trailing dot. */
 function domainOf(value: string | undefined): string {
@@ -65,6 +81,9 @@ function refusalApplies(): boolean {
  * `TENANT_DOMAIN=ws.localhost:<port>` under `APP_DOMAIN=localhost:<port>`.
  */
 export function domainSettingsProblem(): string | null {
+  // The honoured test shape lies one under the other by design (QDEP.2); `deployModeProblem`
+  // checked it more narrowly than this rule would.
+  if (deployModeTest()) return null;
   if (!refusalApplies()) return null;
   const app = appDomain();
   const tenant = domainOf(process.env.TENANT_DOMAIN);
@@ -82,6 +101,142 @@ export function domainSettingsProblem(): string | null {
 /** The reason `/api/health` gives while `domainSettingsProblem()` is not null. */
 export const TENANT_DOMAIN_INVALID = 'tenant-domain-invalid';
 
+/** The reason `/api/health` gives while `deployModeProblem()` is not null. */
+export const DEPLOY_MODE_INVALID = 'deploy-mode-invalid';
+
+/**
+ * The shared platform domains a test deployment may live under: fixed in code, never read from
+ * the environment, so no setting can widen the test mode to another domain.
+ */
+export const PLATFORM_DOMAINS: readonly string[] = Object.freeze(['vercel.app']);
+
+/** `DEPLOY_MODE` trimmed and in lower case; an empty string when unset or blank. */
+export function deployMode(env: Env = process.env): string {
+  return (env.DEPLOY_MODE ?? '').trim().toLowerCase();
+}
+
+/** `ADMIN_HOST` (the admin project's own host in test mode) as domains are compared. */
+export function adminHost(env: Env = process.env): string {
+  return domainOf(env.ADMIN_HOST);
+}
+
+/** The listed reserved names (tenancy.md §3), which no platform host of test hosting may be. */
+const RESERVED_NAMES: ReadonlySet<string> = new Set(RESERVED_SUBDOMAINS);
+
+/**
+ * The `APP_ENV` values that switch on local-only defaults (a public sign-in secret, fixtures):
+ * never on a hosted test, which uses `staging`.
+ */
+const LOCAL_APP_ENVS = new Set(['development', 'test']);
+
+/** The one label of `host` directly under `domain`, or null when it is not exactly one label. */
+function labelUnder(host: string, domain: string): string | null {
+  if (!isUnder(host, domain)) return null;
+  const label = host.slice(0, -(domain.length + 1));
+  return label === '' || label.includes('.') ? null : label;
+}
+
+/**
+ * Why `DEPLOY_MODE` cannot be honoured, or null (also when it is unset). It is honoured only when
+ * all hold: it is `test`; `APP_ENV` is set, not `production` (case and spaces do not count) and
+ * not a local one (`development`, `test`); `TENANT_DOMAIN` is exactly one of `PLATFORM_DOMAINS`;
+ * `APP_DOMAIN` and `ADMIN_HOST` are hostnames, each exactly one label under it, not a listed
+ * reserved name (`app`, `admin`, `www`, ...; a look-alike such as `erp-test-admin` is allowed, and
+ * never resolves to a workspace anyway), and different from each other. `VERCEL_ENV=production`
+ * alone does not refuse it: every production deployment of a free Vercel project carries it.
+ */
+export function deployModeProblem(env: Env = process.env): string | null {
+  const mode = deployMode(env);
+  if (mode === '') return null;
+  if (mode !== 'test') return 'DEPLOY_MODE is not a known mode (only test)';
+  const appEnv = (env.APP_ENV ?? '').trim().toLowerCase();
+  if (appEnv === '') return 'DEPLOY_MODE=test needs APP_ENV (staging)';
+  if (appEnv === 'production') return 'DEPLOY_MODE=test is refused with APP_ENV=production';
+  if (LOCAL_APP_ENVS.has(appEnv)) {
+    return 'DEPLOY_MODE=test is refused with a local APP_ENV (development, test): use staging';
+  }
+  const tenant = domainOf(env.TENANT_DOMAIN);
+  if (!PLATFORM_DOMAINS.includes(tenant)) {
+    return `DEPLOY_MODE=test needs TENANT_DOMAIN to be a shared platform domain (${PLATFORM_DOMAINS.join(', ')})`;
+  }
+  const app = domainOf(env.APP_DOMAIN);
+  const admin = adminHost(env);
+  for (const [name, host] of [
+    ['APP_DOMAIN', app],
+    ['ADMIN_HOST', admin],
+  ] as const) {
+    if (host === '') return `DEPLOY_MODE=test needs ${name}`;
+    if (!HOSTNAME.test(host)) return `${name} is not a hostname`;
+    const label = labelUnder(host, tenant);
+    if (label === null) return `DEPLOY_MODE=test needs ${name} to be one label under TENANT_DOMAIN`;
+    if (RESERVED_NAMES.has(label)) return `${name} is a reserved name`;
+  }
+  if (app === admin) return 'DEPLOY_MODE=test needs APP_DOMAIN and ADMIN_HOST to differ';
+  return null;
+}
+
+/** Whether the test hosting mode is on: `DEPLOY_MODE=test` and `deployModeProblem()` is null. */
+export function deployModeTest(env: Env = process.env): boolean {
+  return deployMode(env) === 'test' && deployModeProblem(env) === null;
+}
+
+/**
+ * The client's platform address: `APP_DOMAIN` itself in test mode, else `app.<APP_DOMAIN>`; an
+ * empty string when `APP_DOMAIN` is unset and `fallback` is empty.
+ */
+export function platformAppHost(fallback = ''): string {
+  const domain = appDomain(fallback);
+  if (domain === '') return '';
+  return deployModeTest() ? domain : `app.${domain}`;
+}
+
+/**
+ * The platform's own hosts that lie where a workspace could: `APP_DOMAIN` and `ADMIN_HOST` while
+ * `DEPLOY_MODE` is set (honoured or not); none while it is unset, where the rules of
+ * `resolveTenant` already keep the platform's addresses apart.
+ */
+export function platformHosts(env: Env = process.env): string[] {
+  if (deployMode(env) === '') return [];
+  return [domainOf(env.APP_DOMAIN), adminHost(env)].filter((h) => h !== '');
+}
+
+/** Whether `hostname` (any case, a port, a trailing dot) is one of `platformHosts()`. */
+export function isPlatformHost(hostname: string): boolean {
+  const hosts = platformHosts();
+  return hosts.length > 0 && hosts.includes(domainOf(hostname));
+}
+
+/** Whether a workspace named `subdomain` would take one of `platformHosts()`. */
+export function isPlatformSubdomain(subdomain: string): boolean {
+  const domain = tenantDomain();
+  return domain !== '' && isPlatformHost(`${subdomain.trim().toLowerCase()}.${domain}`);
+}
+
+/** Whether `resolveTenant` honours a preview name (tenancy.md §4.2, the same rule). */
+const previewHonoured = (): boolean => {
+  const env = (process.env.APP_ENV ?? '').trim().toLowerCase();
+  return env !== '' && env !== 'production';
+};
+
+/**
+ * `resolveTenant`, except that a platform host (`platformHosts()`) is never a workspace, by its
+ * hostname or by an honoured preview name. Every caller in this package that turns a hostname
+ * into a tenant goes through it: a `tenant_domains` row for a platform host changes nothing.
+ */
+export async function resolveWorkspace(
+  hostname: string,
+  opts: ResolveTenantOptions = {},
+): Promise<TenantRef | null> {
+  if (platformHosts().length > 0) {
+    const preview =
+      opts.previewTenant && previewHonoured()
+        ? `${opts.previewTenant.trim().toLowerCase()}.${tenantDomain()}`
+        : null;
+    if (isPlatformHost(preview ?? hostname)) return null;
+  }
+  return resolveTenant(hostname, opts);
+}
+
 /** Why the client API refuses to serve: the reason `/api/health` gives, and a line for the log. */
 export interface SettingsRefusal {
   reason: string;
@@ -89,10 +244,25 @@ export interface SettingsRefusal {
 }
 
 /**
- * The first unfit setting of the client API, or null: the tenant domain (`tenant-domain-invalid`),
- * then the hosting's CNAME target (`hosting-cname-missing`).
+ * The first unfit setting of the staff API, or null: the test hosting mode
+ * (`deploy-mode-invalid`), then the tenant domain (`tenant-domain-invalid`).
+ */
+export function staffSettingsRefusal(): SettingsRefusal | null {
+  const mode = deployModeProblem();
+  if (mode !== null) return { reason: DEPLOY_MODE_INVALID, problem: mode };
+  const domain = domainSettingsProblem();
+  if (domain !== null) return { reason: TENANT_DOMAIN_INVALID, problem: domain };
+  return null;
+}
+
+/**
+ * The first unfit setting of the client API, or null: the test hosting mode
+ * (`deploy-mode-invalid`), the tenant domain (`tenant-domain-invalid`), then the hosting's CNAME
+ * target (`hosting-cname-missing`).
  */
 export function settingsRefusal(): SettingsRefusal | null {
+  const mode = deployModeProblem();
+  if (mode !== null) return { reason: DEPLOY_MODE_INVALID, problem: mode };
   const domain = domainSettingsProblem();
   if (domain !== null) return { reason: TENANT_DOMAIN_INVALID, problem: domain };
   const hosting = hostingSettingsProblem();
