@@ -550,3 +550,19 @@ fails unless this table has a row for that KPI.
 | 2026-12-11 | TRST1S11b | KR1 | 0 rows of 3915 changed outside acme | target met; platform.staff_audit 4 new; 25059 rows fingerprinted in every schema; pnpm rehearse:tenant-restore |
 | 2026-12-11 | TRST1S11b | KR2 | 0 of 25 restore tables differ from the capture | target met; 20000 records, 60 files; config version 2 left out; pnpm rehearse:tenant-restore |
 | 2026-12-11 | TRST1S11b | KR4 | real run 5.8 s, swap 497 ms | target met; 20000 records, 60 files; dry run 2.7 s; phases: auth 0.0 s, staging 2.6 s, checking 0.0 s, counting 1.6 s, snapshot 0.1 s, swapping 0.5 s, finishing 0.1 s, requested 0.0 s; pnpm rehearse:tenant-restore |
+| 2026-12-11 | S083 | K4 | 0 failed of 5115; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 25 ms, p95 354 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-11 | TRST1S11b | KR1 | 0 rows of 3915 changed outside acme | target met; platform.staff_audit 4 new; 25059 rows fingerprinted in every schema; pnpm rehearse:tenant-restore |
+| 2026-12-11 | TRST1S11b | KR2 | 0 of 25 restore tables differ from the capture | target met; 20000 records, 60 files; config version 2 left out; pnpm rehearse:tenant-restore |
+| 2026-12-11 | TRST1S11b | KR4 | real run 5.1 s, swap 424 ms | target met; 20000 records, 60 files; dry run 2.1 s; phases: auth 0.0 s, staging 2.3 s, checking 0.1 s, counting 1.3 s, snapshot 0.2 s, swapping 0.4 s, finishing 0.1 s, requested 0.0 s; pnpm rehearse:tenant-restore |
+| 2026-12-11 | TRST1S12ab | K3 | list p95 30.6 ms; total 812 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-11 | TRST1S12ab | K3 vs base | branch median total 806.4 ms, base 800 ms (ratio 1.008); list p95 median 30.8 ms | not worse than 12d8907f; 3 rounds each; absolute 1000 ms met |
+| 2026-12-11 | S066 | K5 | signup 3.72 s; provisioning 0.72 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-11 | S081 | K6 | navigation p95 46.6 ms; shell 294.89 kB gzip | target met; visited p95 46.6 ms, hovered p95 40.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-11 | S083 | K4 | 0 failed of 5104; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 23 ms, p95 152 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-11 | TRST1S11b | KR1 | 0 rows of 3915 changed outside acme | target met; platform.staff_audit 4 new; 25059 rows fingerprinted in every schema; pnpm rehearse:tenant-restore |
+| 2026-12-11 | TRST1S11b | KR2 | 0 of 25 restore tables differ from the capture | target met; 20000 records, 60 files; config version 2 left out; pnpm rehearse:tenant-restore |
+| 2026-12-11 | TRST1S11b | KR4 | real run 4.9 s, swap 430 ms | target met; 20000 records, 60 files; dry run 2.8 s; phases: auth 0.0 s, staging 2.1 s, checking 0.0 s, counting 1.4 s, snapshot 0.3 s, swapping 0.4 s, finishing 0.1 s, requested 0.0 s; pnpm rehearse:tenant-restore |
+| 2026-12-11 | TRST1S12ab | K3 | list p95 31.8 ms; total 812.6 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-11 | TRST1S12ab | K3 vs base | branch median total 801.4 ms, base 808.6 ms (ratio 0.991); list p95 median 33.3 ms | not worse than 12d8907f; 3 rounds each; absolute 1000 ms met |
+| 2026-12-11 | S066 | K5 | signup 4.09 s; provisioning 0.8 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-11 | S081 | K6 | navigation p95 51.4 ms; shell 294.89 kB gzip | target met; visited p95 51.4 ms, hovered p95 44.2 ms; browser test e2e/perf/navigation.spec.ts |
