@@ -180,13 +180,38 @@ export function toRow(
  * every row, `data` included, and spills the sort to disk; with sorting discouraged it groups
  * with a hash table per parallel worker, which still spills to disk when there really are that
  * many groups. Sorts it cannot avoid (the order of the groups) still run.
+ *
+ * `hashGroups` also lets that aggregate read the rows with at least `TOTALS_PARALLEL_WORKERS`
+ * parallel workers (the server default is 2; never lowered below the server's own setting) and
+ * prices the few partial groups a worker passes on at `TOTALS_PARALLEL_TUPLE_COST` (default
+ * 0.1). The scan of a large type is bound by the work per row, so the leader and three workers
+ * read it in about three quarters of the time of the leader and two, in both layouts (T02BS18
+ * and the K3 repair, docs/ARCHITECTURE.md "K3 repair (track TK3)"). The default tuple cost
+ * prices the partial groups as if there were hundreds of thousands (the guess above), which
+ * leaves the parallel plan only 1.7% cheaper than a serial scan at three workers; the lower cost
+ * is the real price of a few hundred partial groups. Not four workers: with the leader that is
+ * five busy processes on the four CPUs K3 is measured on, no faster than four, and at the default
+ * tuple cost the planner then picks the serial plan (about 2.4 s). Fairness: the workers come
+ * from the server-wide pool (`max_parallel_workers`, 8 by default), so at most two totals over
+ * large types run with all their workers at once, and a later one runs with fewer or none, never
+ * waiting; a list or a write never uses that pool, and a small type is never planned in parallel.
  */
+export const TOTALS_PARALLEL_WORKERS = 3;
+export const TOTALS_PARALLEL_TUPLE_COST = 0.01;
+
 export async function readSettings(
   tx: TenantReadTx,
   opts: { hashGroups?: boolean } = {},
 ): Promise<void> {
   const settings = [`set_config('jit', 'off', true)`];
-  if (opts.hashGroups) settings.push(`set_config('enable_sort', 'off', true)`);
+  if (opts.hashGroups) {
+    settings.push(
+      `set_config('enable_sort', 'off', true)`,
+      `set_config('max_parallel_workers_per_gather', greatest(current_setting(` +
+        `'max_parallel_workers_per_gather')::int, ${TOTALS_PARALLEL_WORKERS})::text, true)`,
+      `set_config('parallel_tuple_cost', '${TOTALS_PARALLEL_TUPLE_COST}', true)`,
+    );
+  }
   await tx.query(`select ${settings.join(', ')}`);
 }
 

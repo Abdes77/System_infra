@@ -5,6 +5,7 @@ import { ai } from './ai.ts';
 import { billing } from './billing.ts';
 import { branding } from './branding.ts';
 import { builder } from './builder.ts';
+import { comments } from './comments.ts';
 import { config } from './config.ts';
 import { connections } from './connections.ts';
 import { device } from './device.ts';
@@ -38,6 +39,7 @@ export const contract = {
   people,
   notifications,
   push,
+  comments,
   emailDomains,
   emailSenders,
   emailSettings,

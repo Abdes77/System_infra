@@ -1134,6 +1134,35 @@ the staff app is not built yet; Claude reads it through the API.) A field that s
 much longer than expected: check that the job queue is running ("Failed jobs", "When no worker is
 alive (drain mode)").
 
+## Comments: a mention that notified no one
+
+A person was mentioned (or replied to, or owns the record) and sees nothing in their inbox. Check in
+order:
+
+1. The tenant has the features `records.comments` and `notifications.inbox` (admin app, the
+   customer's features). Without `notifications.inbox` the job runs and writes nothing.
+2. The person may read the record: `comments.notify` tells only people whose own record store
+   answers the record now. Someone who lost the right, left the tenant or is not a member is skipped
+   on purpose. A mention of an id that is not a member of the tenant stays plain text.
+3. Their notification preferences for `comment.mention`, `comment.reply` or `comment.on_owned`
+   (the inbox channel may be off). Also, the author is never told, and a person gets one
+   notification per comment, with the first kind that fits them.
+4. The job `comments.notify`: look at "Failed jobs" (`jobs.failures`) and the job tables as in
+   "Notifications: an email stuck in "sending"" and check that a worker is alive. A run that
+   finishes cleanly with nobody to tell is normal. A second run of the same comment creates
+   nothing (dedupe key `comment:<id>`).
+5. Do not insert into `tenant.notifications` by hand.
+
+## Comments: take a comment down
+
+A member with the grant `customize` (or the comment's author) removes a comment with
+`comments.remove` (the comment id and the record's type and record id). The row stays: `body` and
+`mentions` are emptied and `deleted_at` is set, so replies keep their place; nothing else of the
+text is kept. The audit log has the row `comment.deleted` with identifiers only. A deleted comment
+with no live reply no longer appears in `comments.list`; with one it appears as deleted, without a
+body. A support session writes nothing. The tenant's feature `records.comments` must be on for the
+call.
+
 ## Deploy the repository as it is (track TDEP)
 
 A plain Vercel deploy of the committed repository works; nothing is built by hand. The

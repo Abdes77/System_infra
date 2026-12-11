@@ -92,3 +92,31 @@ export const SYSTEM_TEST = defineNotificationKind({
   titleKey: 'system.test.title',
   bodyKey: 'system.test.body',
 });
+
+// The kinds of comments (docs/design/part-07.md 4.5, T07C): a comment's people are told once each,
+// with the first kind that fits them (`../comments/recipients.ts`). The notification holds the
+// comment's id only; its text never leaves the timeline (2.4).
+
+/** Someone mentioned the recipient in a comment on a record they may read. */
+export const COMMENT_MENTION = defineNotificationKind({
+  key: 'comment.mention',
+  feature: 'records.comments',
+  defaults: { inbox: true, email: 'instant', push: true },
+  titleKey: 'comment.mention.title',
+});
+
+/** Someone replied to the recipient's comment. */
+export const COMMENT_REPLY = defineNotificationKind({
+  key: 'comment.reply',
+  feature: 'records.comments',
+  defaults: { inbox: true, email: 'digest', push: false },
+  titleKey: 'comment.reply.title',
+});
+
+/** Someone commented on a record the recipient owns. */
+export const COMMENT_ON_OWNED = defineNotificationKind({
+  key: 'comment.on_owned',
+  feature: 'records.comments',
+  defaults: { inbox: true, email: 'digest', push: false },
+  titleKey: 'comment.on_owned.title',
+});

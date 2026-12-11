@@ -5,6 +5,7 @@
 import { configureJobs, registerOutboxHandlers } from '@erp/jobs';
 import { outboxHandlers } from '../cron.ts';
 import { reportError } from '../middleware/report.ts';
+import { registerCommentsNotifyJob } from './comments-notify.ts';
 import { registerFileJobs } from './file-jobs.ts';
 import { registerInvitationEmailJob } from './invitation-email.ts';
 import { registerNotificationsCleanupJob } from './notifications-cleanup.ts';
@@ -44,5 +45,6 @@ export function registerServerJobs(): void {
   registerNotificationsDeliverJob();
   registerNotificationsDigestJob();
   registerNotificationsCleanupJob();
+  registerCommentsNotifyJob();
   registerOutboxHandlers(outboxHandlers);
 }

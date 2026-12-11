@@ -825,3 +825,9 @@ runs no online steps.
    item 2.2 (your yes to the Scale plan) decides it; on the free plan a restore further back is
    refused `at_too_old`.
    - Confirm: the test passes and no branch named `erp-restore-…` is left in the Neon console.
+12.T07C-1 (from T07CS08) **Decide which plans hold `records.comments`**: the key starts off and is in no plan.
+   Add it to a plan in `tools/seed/platform.mjs` (or grant it to one customer in the admin app, item
+   12.13). Mention and reply notifications also need `notifications.inbox` (item 1, the T07A line).
+   The timeline block and its composer are not built yet (`autobuild/UI_DEFERRED.md`), so until then
+   comments are reachable over the API only.
+   - Confirm: a customer with the key calls `comments.list` on a record they can open and gets an answer; one without it gets `NOT_FOUND`.

@@ -78,7 +78,7 @@
    "groups": "repair: performance (10 December 2026)",
    "needs": [],
    "steps_estimate": 3,
-   "state": "running",
+   "state": "merged",
    "priority": 1,
    "branch": "claude/final-build-tk3",
    "session": "session_016VpDmpKpAB8GT4oWJhxAEq",
@@ -91,10 +91,10 @@
    "groups": "repair: go-live deploy (10 December 2026)",
    "needs": [],
    "steps_estimate": 4,
-   "state": "prepared",
+   "state": "running",
    "priority": 1,
    "branch": "claude/final-build-tdep",
-   "session": null,
+   "session": "session_016VpDmo1RLhnJQ89zXX4QbN",
    "pr": null
   },
   {
@@ -349,7 +349,7 @@
     "T03"
    ],
    "steps_estimate": 8,
-   "state": "running",
+   "state": "merged",
    "branch": "claude/final-build-t07c",
    "session": "session_016VpDmkkZavTJDPtKhn171v",
    "pr": null,
@@ -369,9 +369,9 @@
     "T04"
    ],
    "steps_estimate": 17,
-   "state": "prepared",
+   "state": "running",
    "branch": "claude/final-build-t07d",
-   "session": null,
+   "session": "session_016VpDmp912vFecqKCjN7cVV",
    "pr": null,
    "priority": 2,
    "order_before_9dec": 2

@@ -1418,6 +1418,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `notifications` (feature `notifications.inbox`) | `list`, `markRead`, `archive`, `test`, `prefsGet`, `prefsSet` (the caller's own rows only; titles built for the reader under the reader's permissions; `list` newest first with an opaque cursor and `unread` up to 100; `prefsGet` gives the effective channels per kind, `locked`, the digest hour and time zone, `emailEnabled` and `push.enabled` with the VAPID public key; `prefsSet` refuses a locked kind with code `locked`) |
 | `notifications` (feature `notifications.inbox`, grant `customize`) | `defaultsGet`, `defaultsSet` (the workspace defaults per kind, the kind's own default where none is set; `locked` makes them apply to everyone) |
 | `push` (feature `notifications.push`) | `subscribe`, `unsubscribe` (the caller's own devices only; an endpoint is stored only on a host of `PUSH_HOSTS` whose addresses are public, else `VALIDATION` code `push_host`, and only with the VAPID variables set, else `push_off`; an endpoint another member registered moves to the caller; a support session is refused with `FORBIDDEN`) |
+| `comments` (feature `records.comments`) | `list`, `create`, `edit`, `remove` (only when the record store's `get` answers the record for the caller, else `NOT_FOUND`; `edit` by the author, `remove` by the author or grant `customize`; a support session writes nothing) |
 | `billing` (lock-exempt) | `status`, `portal` |
 | `connections` (feature `connectors.core`, grant `config.edit.workflows`) | `types`, `list`, `create`, `update`, `remove`, `test`, `calls` |
 | `workflows` (feature `workflows.core`, grant `config.edit.workflows`) | `check` (`id`, `body`; `{ issues, features }`) |
@@ -3717,6 +3718,43 @@ push button are not built: owner rule 16 allows no new screen until the owner's 
 listed, with the procedures each calls, in `autobuild/UI_DEFERRED.md`. The three feature keys stay
 off until they exist.
 
+## K3 repair (track TK3)
+
+TK3S01 measured the K3 grouped-total miss as noise: unchanged code ran the two totals
+statements in about 950 ms, inside a run-to-run spread around the 1,000 ms target, with no
+regressed commit or database state. TK3S02 makes both statements cheaper, without changing what
+they read or return (`packages/records/src/store/totals.ts`, `readSettings` of `get.ts`):
+
+- **Three parallel workers per totals transaction.** `readSettings(tx, { hashGroups: true })`,
+  called only by `totals`, sets `max_parallel_workers_per_gather` to 3 and `parallel_tuple_cost`
+  to 0.01, local to the read transaction like `jit` and `enable_sort`. The scan is bound by the
+  work per row, so the leader and three workers read it in about three quarters of the time of
+  the leader and two. Not four: five busy processes on the four CPUs K3 runs on are no faster.
+  This is a choice about sharing the server: one totals statement over a large type can use four
+  CPUs for under a second, and the workers come from the server-wide pool
+  (`max_parallel_workers`, 8 by default), so at most two such statements run with all their
+  workers at once and a third runs with fewer or none, never waiting. Lists, gets and writes
+  never use the pool, and small types stay below the planner's 8 MB threshold for workers.
+- **A date is grouped by period in two steps.** The rows are grouped by the stored value (the
+  text in `data`, or the date column), and only those groups (one a day at most) are read as
+  dates and truncated to the period. Reading the date from text per row cost about as much as
+  the rest of the grouping. The groups, and the error for a value that is no date, are the
+  same. A date-time keeps the one-step grouping: its stored values are nearly all distinct.
+- **A sum counts no rows.** `n<i>`, the count of rows with a value, is computed only for an
+  average; for a sum, "some row has a value" is `sum(s<i>) is not null`.
+
+Every row still passes the read condition and row level security in the same statement; no
+total is stored anywhere. `packages/records/test/totals-k3-repair.test.ts` holds the results on
+both storage settings and the plan: both K3 statements stay parallel safe with three workers.
+
+After main was merged (track T02B, split record layout): T02BS18 had independently raised
+`max_parallel_workers_per_gather` to at least 3 for the totals transaction. The two settings are
+now one mechanism in `readSettings` (`TOTALS_PARALLEL_WORKERS`, re-exported by `totals.ts` under
+main's name): at least three workers, never fewer than the server's own setting, plus TK3's
+`parallel_tuple_cost` 0.01. The two-step date grouping and the sum without a count apply to the
+split layout unchanged (the date of `records_v2.data` has the same field SQL). Readings with and
+without each piece on the merged tree: `autobuild/archive/TK3/reports/closing-k3.md`.
+
 ## Record storage and large lists (track T02B)
 
 The records of `json` types live in one of two layouts per tenant: the old tables
@@ -4083,6 +4121,108 @@ All readings are in `docs/KPI_LOG.md`; the last acceptance is T02BS21h (`docs/BU
   written as `not measured: <reason>` (value null, pass false) and the command exits 1; it is
   never a reading. `totals` raises `max_parallel_workers_per_gather` to at least 3 for its read
   transaction (docs/DECISIONS.md, T02BS18).
+
+## 25. Comments, mentions and the timeline (track T07C)
+
+Track T07C added comments on records, mentions, the timeline entries besides field changes and
+the notifications they cause, behind the feature `records.comments` (off, in no plan). Facts here
+are from the code and the reports of T07CS01 to T07CS07; section 10 already holds the `comments`
+row of the procedure table.
+
+### 25.1 Tables
+
+| Table | Migration | What it holds |
+| --- | --- | --- |
+| `tenant.comments` | `0720_comments.sql` | one row per comment: `type_id`, `record_id`, `parent_id`, `author_id`, `body` (at most 10,000 characters, a check), `mentions uuid[]` (at most 20, a check), `created_at`, `edited_at`, `deleted_at` |
+| `tenant.activity` | `0721_activity.sql` | one row per timeline entry: `type_id`, `record_id`, `kind` (at most 60 characters), `actor_user_id`, `at`, `data jsonb` (an object of at most 2,000 bytes, checks) |
+
+Both start their primary key with `tenant_id` and are protected with `tenant_fn.protect`; neither
+has a foreign key. `tenant.activity` is append-only for the app roles: `erp_client` and
+`erp_admin` have `select` and `insert` only. Indexes: `comments_record_idx` on `(tenant_id,
+type_id, record_id, created_at desc, id)`, `comments_parent_idx` on `(tenant_id, parent_id)`
+where `parent_id` is not null (added to design 3.2, to ask whether a deleted comment has a reply),
+and `activity_record_idx` on `(tenant_id, type_id, record_id, at desc, id)`. Drizzle descriptions,
+row factories and `client-role.extras.json` lines are as for the other tenant tables.
+
+### 25.2 The comment store
+
+`packages/server/src/comments/store.ts` holds `listTimeline`, `createComment`, `editComment` and
+`deleteComment`. A `CommentCaller` carries the tenant database, the caller's record store, the
+actor, the tenant's feature keys, the language, `canRemoveAny` (the grant `customize`) and
+`people(ids)` (names of those ids that are members now). Every function first reads the record
+with `store.get(typeId, recordId)`; a record the store does not answer, an unknown type or a type
+the caller may not read at all is `NotFoundError`, so a body leaves the server only for someone
+who may read its record. The order of refusals is not found, forbidden (a staff actor writes
+nothing; `edit` is for the author; `remove` for the author or `customize`), then invalid.
+
+- A mention token is `@[<user id>]` (a uuid in any case). `parseMentions` (`mentions.ts`) gives the
+  ids, lower case, each once; the store keeps in `mentions` only those `people` names as members,
+  at most 20 (`too_many_mentions`); other tokens stay as text. `body` may not be empty
+  (`empty`) or longer than 10,000 characters (`too_long`), counted in code points.
+- One level of replies: a reply's parent is a comment of the same record that has no parent.
+- Deleting keeps the row, sets `deleted_at` and empties `body` and `mentions`. The list shows a
+  deleted comment only while it has a reply that is not deleted, as `deleted: true` without a body.
+- `createComment` with a repeated `commandId` uses `claimCommand` and `completeCommand` and answers
+  the first comment. Writes go through `commitChange`; audit actions `comment.created`,
+  `comment.edited`, `comment.deleted` and the events hold identifiers, never a body.
+- `listTimeline` returns comments and entries in one statement, newest first, keyset on `(at, id)`
+  with an opaque cursor; the limit is 25 by default and at most 50. Times are UTC text to the
+  millisecond, as in `records.history`.
+
+### 25.3 Timeline entries
+
+`defineActivityKind({ key, feature, textKey })` (`packages/server/src/activity/log.ts`) registers a
+kind; `logActivity(tx, ...)` writes one row of `tenant.activity` inside the caller's own
+`commitChange` and throws for a kind that is not defined. `data` is a flat plain object whose
+members are identifiers (`/^[A-Za-z][A-Za-z0-9_]{0,59}$/`) with values that are uuids, whole
+numbers from 0, booleans or short arrays of ids, at most 2,000 bytes (checked in code and by the
+table); no field value can enter the timeline through it. The text of an entry comes from the
+catalog `packages/server/src/activity/locales/en.json` through `textKey`, in the reader's language.
+Entries of kinds whose feature the tenant lacks are not listed.
+
+### 25.4 Procedures and feature
+
+`comments.list` (effect `read`), `comments.create`, `comments.edit` and `comments.remove` (effect
+`change`) are in `packages/api-contract/src/contract/comments.ts`, all with the feature
+`records.comments`. A tenant without it gets `NOT_FOUND`. Each answers only when the caller's
+record store answers the record.
+
+### 25.5 The job `comments.notify`
+
+`createComment` queues `comments.notify` in the transaction that writes the comment, with the
+payload `{ id: <comment id> }`. The job reads the comment (an id that is not a uuid, of another
+tenant or of a deleted comment ends it with nothing written). The record's owner is learned
+through the author's record store (`recipientAccess` of the author, then `get`), never by SQL on
+record tables; an author who can no longer read the record names no owner. `commentRecipients`
+(`comments/recipients.ts`) takes the mentioned members (`comment.mention`), then the parent
+comment's author (`comment.reply`), then the owner (`comment.on_owned`); the comment's author never,
+each person once with the first kind that names them, and only people whose own store (built as a
+request of theirs builds it) answers `get` for the record now. Each kind with people gets one
+`commitNotify` with the dedupe key `comment:<id>`, so a second run creates nothing. A notification
+holds the comment's id, never its text. `notify` writes nothing without `notifications.inbox`.
+
+### 25.6 The client
+
+`BlockRuntime.timeline` and the wrapper `useTimeline(typeId, recordId, options)` of `@erp/blocks`
+(`packages/runtime/src/data/timeline.ts` provides it from `comments.*`): it refetches with the
+30-second poll, shows a posted comment at once and takes it back on refusal. Only `post` repeats a
+call that got no answer (it alone has a `commandId`); a `limit` outside 5 to 50 is held inside it.
+
+The timeline has two feeds. Comments and activity entries come from `comments.list`; field
+changes come only from `records.history` (feature `records.history`, T03), and are never copied
+into `tenant.comments` or `tenant.activity` (the rule of design 4.5 as built). The browser merges
+the feeds with `mergeTimeline` of `@erp/blocks` (`timeline-merge.ts`, a pure function): it takes
+the newest next entry of each feed by time, on a tie the feed named first, and stops as soon as a
+feed that has more has no loaded entry left, naming it in `next`; so nothing shown can later get an
+entry above it.
+
+### 25.7 Screens deferred (owner rule 16)
+
+The block `timeline`, its composer (text area, `@` people combobox, reply, edit, delete) and their
+browser suites `e2e/timeline.spec.ts` and `e2e/a11y/timeline.spec.ts` are not built; they are listed
+in `autobuild/UI_DEFERRED.md` (rows `T07C`). The block also needs T03's deferred
+`useRecordHistory`, which does not exist yet. Until the screens exist comments are reachable over
+the API only.
 
 ## Deployment build and test hosting (track TDEP)
 
