@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-11T10:33:43Z",
+  "runner": "016VpDmoJZyfZKKA7Kx7JMrm",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "TDSNS01",
+    "TDSNS02",
+    "TDSNS03",
+    "TDSNS04",
+    "TDSNS05",
+    "TDSNS06",
+    "TDSNS07",
+    "TDSNS08",
+    "TDSNS09",
+    "TDSNS10",
+    "TDSNS11",
+    "TDSNS12",
+    "TDSNS13",
+    "TDSNS14"
+  ],
+  "watchdog": null
+}
