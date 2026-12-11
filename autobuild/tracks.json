@@ -133,7 +133,7 @@
       "state": "running",
       "priority": 1,
       "branch": "claude/final-build-tperf",
-      "session": null,
+      "session": "session_016VpDmmufJcnoXyWkjjfxAd",
       "pr": null
     },
     {
