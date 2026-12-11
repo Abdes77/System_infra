@@ -4,136 +4,136 @@
 
 In the client app, going to `/settings/members`, `/settings/groups`, `/settings/domain`,
 `/settings/email` or `/settings/connections` keeps the previous page on screen until the page's
-chunk and its data are both loaded. The page then draws with its data on its first paint,
-without its loading text. These five pages are each their own chunk. Since TNAV their route
-loaders already await the chunk (TNAV's `pageChunk` holder; TNAV2S02 may have moved it into a
-module of its own, see its report). Now the loader also loads the page's data, after
+chunk and its fresh data are both loaded, on every visit. The page then draws with its data on
+its first paint, without its loading text. These pages are their own chunks; since TNAV their
+route loaders await the chunk through `pageChunk`, which TNAV2S02 moved to
+`apps/client/src/page-chunk.tsx`. Now the loader also loads the page's data, after
 `authRoute.beforeLoad` and only for a user the page lets in. Spec: `autobuild/SPEC.md`, QNAV2.1
 to QNAV2.4.
 
-The pattern is TNAV2S02's (read `autobuild/reports/TNAV2S02.md`):
-
-- `me` is read only from the cache that `authRoute.beforeLoad` filled, never fetched. Without
-  it, load nothing; that is how the app host is left out without a new `isAppHost()` call.
-- The loader copies the page's check and fetches nothing for a user the page refuses.
-- It never throws an API error; it leaves the failure in the cache for the page's error state.
-- No second request on mount, and no error shown as loading again (`retryOnMount`). Do it at the
-  page's use site, recorded in DECISIONS.
-- No pending component and no `pendingMs`.
-
-The five pages (verify, do not trust blindly):
+The pattern is TNAV2S02's (`autobuild/reports/TNAV2S02.md`) under "The rules" of
+`autobuild/steps/TNAV2S01.md`: `gcTime: 0` on each of the five routes; fresh data awaited; `me`
+read only from the cache (none: load nothing, which leaves out the app host without a new
+`isAppHost()`); the page's check copied; API errors left to the page, `UNAUTHENTICATED` removed
+from the cache; `refetchOnMount: false` and `retryOnMount: false` on the page-level queries; a
+`pendingComponent` (in `router.tsx`) drawing the page's existing loading text, same catalog key,
+element and classes; no `pendingMs`/`pendingMinMs`.
 
 | Route | File | Page's check (unchanged) | Data its first paint needs | Loading text |
 | --- | --- | --- | --- | --- |
-| `/settings/members` | `members.tsx` | `grants.manageMembers === true` | `members.list` (`KEY` `['members']`, `membersQuery`); `configQuery` is already cached | line 253 |
+| `/settings/members` | `members.tsx` | `grants.manageMembers === true` | `members.list` (`KEY` `['members']`, `membersQuery`); `configQuery` is cached | line 253 |
 | `/settings/groups` | `groups.tsx` | feature `org.units` and `manageMembers` | `org.groupsList` (`GROUPS` `['org','groups']`) | line 286 |
 | `/settings/domain` | `domain.tsx` | feature `domains.custom` and `grants.customize` | `domains.list` (`KEY` `['domains']`) | line 174 |
-| `/settings/email` | `email.tsx` | feature `email.domains` and `grants.customize` | the first tab's `emailDomains.list` (`DOMAINS_KEY` in `email/domains.tsx`) | `email/domains.tsx` line 163 |
-| `/settings/connections` | `connections.tsx` | feature `connectors.core` and `grants['config.edit.workflows']` | `connections.list` (`KEY`) and `connections.types` (`TYPES_KEY`) | line 951 |
+| `/settings/email` | `email.tsx` | feature `email.domains` and `grants.customize` | the first tab's `emailDomains.list` (`DOMAINS_KEY`, `email/domains.tsx`) | `email/domains.tsx` line 163 |
+| `/settings/connections` | `connections.tsx` | feature `connectors.core` and `grants['config.edit.workflows']` | `connections.list` (`KEY`), `connections.types` (`TYPES_KEY`) | line 951 |
 
+The email domains list is a tab (rule 4): `refetchOnMount: false` (no second request after the
+loader) but the default `retryOnMount`, so reopening the tab after an error asks again; after a
+loader error its first paint may show the loading text before the error (accepted, record it).
 Email's other tabs load when opened (not a navigation) and keep their loading text; name them.
 
-Constraints that are specific to this step:
+Constraints specific to this step:
 
-- K6, the shell size. The data loader of a chunk page must live in that chunk. For example, the
-  page module exports a function that, given `me` and the query client, loads what the page
-  needs, and the holder hands it to the route's loader once the chunk is in. If `router.tsx`
-  imported the page's query options from the page module, the page would move into the shell.
-  `groups.tsx` gets its data layer as the `deps` prop (`org-deps.ts`): a page chunk that imported
-  `api.ts` or TanStack Query itself once grew the shell past K6's 1 kB (`docs/DECISIONS.md`,
-  T12BS06, T12BS07). Keep it that way, and give the groups loader the same `orgDeps`. A check
-  requires `shellKb` at most 298.79.
-- TNAV's holder behaviour stays. A chunk that cannot be loaded raises `refresh-required` and fails
-  the route's load (`ErrorView` in the content area), and the next visit tries again. There is no
-  document reload, and each page stays its own chunk.
-- `apps/client/test/navigation.test.tsx` (TNAV, protected) mocks each page module with only its
-  page export, through a fake API that has no `members`, `org`, `domains`, `emailDomains` or
-  `connections` procedures. It must pass unchanged, so a module without a data loader is simply
-  not preloaded.
-- Each page keeps its check, query and states, so it works without the loader
-  (`email-page.test.tsx`, `connections.test.tsx` render pages directly; unchanged, they pass).
+- K6: the data loader of a chunk page lives in that chunk (if `router.tsx` imported a page's query
+  options, the page would move into the shell). The page module exports, for example,
+  `loadData(me, queryClient)`; `pageChunk` gets an optional second argument or reads the export
+  once the chunk is in. Extend `page-chunk.tsx` only backward-compatibly: `builder.tsx` and
+  `org-pages.tsx` use it and are protected here. `groups.tsx` gets its data layer as the `deps`
+  prop (`org-deps.ts`): a chunk that imported `api.ts` or TanStack Query itself once grew the shell
+  past K6's 1 kB (`docs/DECISIONS.md`, T12BS06, T12BS07); give its loader `orgDeps`. Ceiling:
+  `shellKb` at most 298.79. If it is above and your own additions are not the cause, report
+  BLOCKED with the growth of each step (TNAV2S02, S03, yours) measured with `pnpm bundle:report`.
+- Vitest module mocks throw on a missing export (only a `get` trap): `navigation.test.tsx` (TNAV,
+  protected) mocks each page module with only its page export and a fake API without these
+  procedures. The holder tests for the data loader with `'loadData' in mod` (or `Reflect.has`) and
+  never reads or destructures a missing export; that test passes unchanged.
+- TNAV's holder behaviour stays: a chunk that cannot be loaded raises `refresh-required`, fails the
+  route's load (`ErrorView`), the next visit tries again; no document reload; each page its own
+  chunk. Each page keeps its check, query and states (`email-page.test.tsx` and
+  `connections.test.tsx` render pages directly and pass unchanged).
 
 ## Read
 
-- `autobuild/SPEC.md`; `autobuild/reports/TNAV2S02.md` and its `.review.md`
-- `apps/client/src/router.tsx` (and the holder module if TNAV2S02 made one), `apps/client/src/pwa/chunk-errors.ts`
-- The five pages, around the lines above: `members.tsx` lines 30-45 and 125-140, `groups.tsx`
-  lines 30-35 and 255-300 and 390-405, `domain.tsx` lines 25-110, `email.tsx`, `email/domains.tsx`
-  lines 20-35 and 100-115, `connections.tsx` lines 45-50 and 870-890; `org-deps.ts`
-- `apps/client/test/navigation.test.tsx` (its module mocks) and `apps/client/test/page-data-builder.test.tsx` (set-up to copy)
+- `autobuild/SPEC.md`; `autobuild/steps/TNAV2S01.md` ("The rules", "Done when");
+  `autobuild/reports/TNAV2S02.md` and its `.review.md`
+- `apps/client/src/router.tsx`, `apps/client/src/page-chunk.tsx`, `apps/client/src/pwa/chunk-errors.ts`
+- `members.tsx` (30-45, 125-140, 245-256), `groups.tsx` (30-35, 255-300, 390-405), `domain.tsx`
+  (25-110, 165-176), `email.tsx`, `email/domains.tsx` (20-35, 100-165), `connections.tsx` (45-50,
+  870-890, 945-953), `org-deps.ts`, all under `apps/client/src/views/settings/`
+- `apps/client/test/navigation.test.tsx` (its module mocks), `apps/client/test/page-data-builder.test.tsx`
 
 ## Owns
 
-- `apps/client/src/router.tsx` (holder, loaders of these five routes); TNAV2S02's holder module
+- `apps/client/src/router.tsx` (these five routes: `gcTime`, `loader`, `pendingComponent`),
+  `apps/client/src/page-chunk.tsx` (backward-compatible extension only)
 - In `members.tsx`, `groups.tsx`, `domain.tsx`, `email.tsx`, `email/domains.tsx`,
-  `connections.tsx`: the exported data loader and the shared query options with their use sites.
-  Not the check lines.
-- `apps/client/test/page-data-chunks.test.tsx` (new)
-- One line at the end of `docs/DECISIONS.md` per choice (`- TNAV2S04: …`)
+  `connections.tsx`: the exported data loader, shared query options and their use sites; not the
+  check lines
+- `apps/client/test/page-data-chunks.test.tsx` (new); lines at the end of `docs/DECISIONS.md`
+  (`- TNAV2S04: …`)
 
 ## Do not change
 
-- QNAV2.2, checked as in TNAV2S01: the `beforeLoad` blocks and `hasSession` stay as at HEAD; no
-  removed or changed line may name sign-in, host, permission or refusal code (each route's
-  `component` line, which names `isAppHost` and `NotFound`, keeps its holder's name); no added guard or
-  pending line; the `isAppHost()` count is unchanged. If a page cannot be fixed without such a
-  change, leave it, add a `- TNAV2S04:` line, and name it in the report.
-- `org-pages.tsx`, `organisation.tsx`, `staff-access.tsx`, `device.tsx`, `billing/**` (TNAV2S03),
+- QNAV2.2, the same guard as TNAV2S01; each route's `component` line (it names `isAppHost` and
+  `NotFound`) keeps its holder's name. If a page cannot be fixed without such a change, leave it,
+  add a `- TNAV2S04:` line and name it in the report.
+- `org-pages.tsx`, `organisation.tsx`, `staff-access.tsx`, `device.tsx`, `billing/**`,
   `member-org.tsx`, `builder.tsx`, `packages/builder`, `apps/admin/**`, `api.ts`, `host.ts`,
-  `shell.tsx`, `root.tsx`, `pwa/**`. The tests of TNAV, TNAV2S01 to TNAV2S03 and the existing
-  client tests. No new screen, restyling, catalog text, browser test or dependency. Frozen
-  contract files. `tools/**`. The shared documents other than DECISIONS.
+  `shell.tsx`, `root.tsx`, `pwa/**`; the tests of TNAV and TNAV2S01-S03 and the existing client
+  tests. No new screen, restyling, catalog text, browser test or dependency; frozen contract
+  files; `tools/**`; shared documents other than DECISIONS.
 
 ## Existing code first (builder rule 14 of `autobuild/RULES.md`)
 
-Installed code only: TanStack Router's `loader`, TanStack Query and TNAV's holder. No package,
-nothing copied. Say so in the report.
+Installed code only: TanStack Router, TanStack Query, `pageChunk`. No package, nothing copied.
 
 ## Tests (QNAV2.4; vitest with happy-dom, set up as `page-data-builder.test.tsx`)
 
-`apps/client/test/page-data-chunks.test.tsx` uses the real client router and shell. Each page
-module is held back by a gate (as in `navigation.test.tsx`, but the mocked module keeps its real
-data loader, or the real module is used with its chunk gated, as you prefer; say which). The
-fake API's calls are held by gates too. A `PAGES` table writes out the five paths (a check greps
-them), and every case loops over all five. Exact titles:
+`apps/client/test/page-data-chunks.test.tsx`: the real client router and shell; each page
+module's import held by a gate (`vi.doMock` of the page module awaiting the gate and returning
+`vi.importActual`, so its real data loader runs); the fake API's calls held by gates; gates
+released within the 1000 ms pending delay. A `PAGES` table writes out the five paths (grepped);
+every case loops over all five. Keep it fast; give its duration. Exact titles:
 
-- `keeps the previous page visible until the next page's chunk and data have loaded`: held
-  chunk, then held data. The previous page stays visible in both phases.
-- `draws each settings page with its data on first paint, without a loading text`: use a
-  `MutationObserver` on the content area. No state shows the page's loading text, and the first
-  state without the previous page shows the data.
-- `fetches no page data for a user the page refuses, and still shows NotFound`: for each page,
-  each part of its check turned off.
+- `keeps the previous page visible until the next page's chunk and data have loaded` (held
+  chunk, then held data: the previous page stays in both phases)
+- `draws each settings page with its data on first paint, without a loading text` (`MutationObserver`)
+- `fetches no page data for a user the page refuses, and still shows NotFound` (each part of
+  each check turned off)
 - `fetches no page data for a signed-out user, on the app host or for a locked workspace`
 - `shows the page's own error state when its data cannot be loaded`
 - `asks the API once for each query of a navigation`
+- `waits again for the data on a second visit` (visit, leave, `queryClient.removeQueries()`, back
+  with the calls held: the previous page stays)
+- `asks again when the email domains tab is reopened after an error`
+- `sends a cold start to the sign-in page when the page's data call answers UNAUTHENTICATED`
 
 No skipped or focused cases (checked).
 
 ## For the reviewer (opus at high, an agent that did not see the work)
 
-Confirm for each of the five pages that its data loader's condition equals the page's own check,
-that nothing is fetched for a redirected, locked, app-host or refused user, that guards and
-check lines are unchanged, that chunk errors still raise `refresh-required`, and the shell size.
+Confirm for each of the five pages that its data loader's condition equals the page's own check;
+nothing fetched for a redirected, locked, app-host or refused user; guards and check lines
+unchanged; chunk errors still raise `refresh-required`; `page-chunk.tsx` stays
+backward-compatible; every visit waits; the shell size.
 
 ## Done when
 
-- `pnpm verify` exits 0.
+- `pnpm verify` exits 0 (12 to 14 minutes: run it in the background and wait).
 - `pnpm test apps/client/test/page-data-chunks.test.tsx apps/client/test/page-data-builder.test.tsx apps/client/test/navigation.test.tsx apps/client/test/email-page.test.tsx apps/client/test/connections.test.tsx apps/client/test/device.test.ts`
   passes with the titles and paths above.
-- The QNAV2.2 checks pass, and neither app names a pending component or `pendingMs`.
-- `pnpm bundle:report` gives `shellKb` at most 298.79. Each of the five pages is still its own
-  chunk (name the chunk sizes in the report).
+- The QNAV2.2 guard and the pending grep of TNAV2S01's "Done when" exit 0.
+- `pnpm bundle:report` gives `shellKb` at most 298.79; each page still its own chunk (sizes in
+  the report).
 - `pnpm test:pwa` exits 0.
 - `pnpm test:e2e e2e/members.spec.ts e2e/connections.spec.ts e2e/email-settings.spec.ts e2e/org-units.spec.ts e2e/extras/domains.spec.ts e2e/seats.spec.ts e2e/a11y/email-settings.spec.ts e2e/a11y/connections.spec.ts e2e/a11y/client.spec.ts`
-  exits 0. Run it after `pg_ctlcluster 16 main start` and `pnpm db:setup`, in the background,
-  then wait.
-- Your report has one line per page: its loader, the check it copies, the data, and the loading
-  text it no longer shows.
+  exits 0 (after `pg_ctlcluster 16 main start` and `pnpm db:setup`; in the background, then wait).
+- Before reporting, run every command of this step's `checks` in `autobuild/plan.json` except the
+  browser suites (the `node -e` line of TNAV2S01 with `TNAV2S04`) and fix what fails.
+- Your report has one line per page: loader, copied check, data, loading text no longer shown.
 
 ## Out of scope
 
-- TNAV2S03's four pages, the builder, the admin pages.
-- Tabs and dialogs that load after the first paint (email's other tabs, `member-org.tsx`, the
-  connection calls panel). Name them in the report.
-- The documents (TNAV2S05).
+- TNAV2S03's four pages, the builder, the admin pages, the documents.
+- Tabs and dialogs after the first paint (email's other tabs, `member-org.tsx`, the connection
+  calls panel): name them in the report.

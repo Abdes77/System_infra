@@ -8,17 +8,19 @@ rule 4: what other tracks wrote is never rewritten). No product code changes in 
 command fails, report `STATUS: BLOCKED` with the failing test names and the last 30 lines of its
 output; never repair, skip or loosen anything.
 
-**A retry.** Your prompt may say that an earlier attempt failed on a command of item 1. If
-`git diff HEAD -- packages apps e2e templates tools` is also empty, report `STATUS: BLOCKED` at
-once, quoting that failure: running it again on the same code cannot change it. Reuse the outputs
-an earlier attempt left in `.tmp/tnav2-*` when no code changed, and run again only what is
-missing.
+**A retry.** If your prompt says an earlier attempt failed on any command, yours or the gate's
+(the timed full `pnpm test:e2e`, its 2,100 s cap, `pnpm kpi:k6 --gate`, `pnpm test:pwa`, a test
+file), and `git diff HEAD -- packages apps e2e templates tools` is empty, report
+`STATUS: BLOCKED` at once, quoting that failure (for a timing miss, the seconds against the
+2,100 s cap): running it again on the same code cannot change it. Only a failed document check
+is yours to fix on a retry. Reuse the outputs an earlier attempt left in `.tmp/tnav2-*` when no
+code changed, and run again only what is missing.
 
 **1. Run, one at a time** (after `pg_ctlcluster 16 main start` and `pnpm db:setup`). Keep each
 output in `.tmp/tnav2-<name>.log`, and run the long ones in the background, then wait.
 
-- `pnpm verify`
-- `K6_STEP=TNAV2S05 pnpm kpi:k6`, once (about 10 minutes). It writes K6 to `autobuild/kpi.json`
+- `pnpm verify` (12 to 14 minutes: in the background, then wait)
+- `K6_STEP=TNAV2S05 pnpm kpi:k6`, once (about 2 minutes). It writes K6 to `autobuild/kpi.json`
   and one row to `docs/KPI_LOG.md` itself. Never write those two by hand.
 - `pnpm test:pwa`
 - `node tools/checks/frozen.mjs --reviewed` and `node tools/checks/e2e-gate.mjs --reviewed`
@@ -26,8 +28,9 @@ output in `.tmp/tnav2-<name>.log`, and run the long ones in the background, then
   These are TNAV2's five files, which prove KNAV2.1 (listed pages never render empty), and
   TNAV's six.
 
-Do not run the full `pnpm test:e2e`. The gate runs it after you, timed, and fails it above
-2,100 s. The gate also measures K6 again (`pnpm kpi:k6 --gate`). The `kpi.json` that is
+Do not run the full `pnpm test:e2e`. After you, the gate measures K6 again
+(`pnpm kpi:k6 --gate`), then runs the full suite, writes its seconds to
+`.tmp/tnav2-e2e-seconds` and fails a reading above 2,100 s in a check of its own. The `kpi.json` that is
 committed is the gate's run, and its K6 row lands in `docs/KPI_LOG.md` beside yours.
 
 **2. K6 against main.** At the plan commit (`c0ca4054`), `main`'s reading in
@@ -47,16 +50,23 @@ each file. Take the facts from the step reports.
   that starts `- **Navigation without page reloads (track TNAV).**`. It starts
   `- **Page data before the page shows (track TNAV2).**` and covers, for both apps:
   - route `loader`s run after the unchanged `beforeLoad` checks and fill the app's query client;
-  - the previous page stays until they resolve, and no pending component is set;
+  - `gcTime: 0` on those routes, so every visit waits; the previous page stays until they
+    resolve, and a client route whose page has a loading text shows that text as its pending
+    component after the router's default delay (admin pages have none);
   - a loader reads `me` only from the cache and copies the page's own check;
-  - API errors are left to the page's error state;
+  - API errors are left to the page's error state; `UNAUTHENTICATED` is removed from the cache
+    so the app still goes to `/login`;
   - the builder's preloaded draft;
-  - how chunk pages carry their data loader.
+  - how chunk pages carry their data loader (`apps/client/src/page-chunk.tsx`).
 - `docs/DECISIONS.md`: lines at the very end starting `- TNAV2S05:`.
   - One names `K6`, with your reading against main's (57 ms, 297.79 kB) and the "not worse" rule
     of item 2.
-  - One names the `pending component`: none was added, so the previous page stays until the
-    data is ready. A slow request shows no progress sign, which is left for the owner's mockups.
+  - One names `/` and `/p/` as left under QNAV2.2: `/` with a configured home page draws
+    nothing and goes on in an effect (`apps/client/src/views/home.tsx` line 24); doing it in the
+    route needs a `redirect(`, which QNAV2.2 forbids. A `/p/` page draws its title at once while
+    its blocks show their own loading texts (for example
+    `packages/blocks/src/blocks/list/Component.tsx` line 267); blocks get data only through the
+    hooks of `@erp/blocks` and the runtime is out of this track's scope.
   - One per page that a step left out under QNAV2.2, if any.
 - `docs/KPI_LOG.md`: besides the K6 row of the command, one row
   `| <date> | TNAV2S05 | QNAV2 page data | first paint with data: <n> tests passed | <the five TNAV2 test files> |`.
@@ -74,9 +84,8 @@ each file. Take the facts from the step reports.
     done. That is `/builder`, `/settings/organisation`, `/settings/members`,
     `/settings/staff-access`, `/settings/groups`, `/settings/domain`, `/settings/email`,
     `/settings/connections`, `/settings/device` and `/billing`, each with the loading text it
-    showed and what its loader now loads. Add `/` and `/p/` as unchanged: `/` reads the
-    configuration that `beforeLoad` already holds. A `/p/` page draws its title and blocks at
-    once, and blocks get data only through the hooks of `@erp/blocks`;
+    showed and what its loader now loads. Add `/` and `/p/` as left under QNAV2.2, with the
+    reasons of the DECISIONS line above (not as "unchanged and fine");
   - the six admin pages and what their loaders load;
   - the loading texts left, because they come after the first paint: tabs, dialogs, the email
     page's other tabs, the builder's feature list, other admin pages and tabs;
@@ -97,8 +106,7 @@ Rule 14 of `autobuild/RULES.md` does not come into play: no code is written.
 - Added lines in `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`, `docs/KPI_LOG.md` and
   `docs/BUILD_REPORT.md`.
 - `autobuild/kpi.json` and the K6 row of `docs/KPI_LOG.md`, as `pnpm kpi:k6` writes them.
-- Your report. It ends with the lines for the trunk's `autobuild/UI_DEFERRED.md` (rule 16): "a
-  progress sign while a slow page's data loads (track TNAV2)".
+- Your report (no `UI_DEFERRED.md` line: no screen was left out).
 
 ## Do not change
 
@@ -110,7 +118,7 @@ Rule 14 of `autobuild/RULES.md` does not come into play: no code is written.
 
 ## Done when
 
-- `pnpm verify` exits 0.
+- `pnpm verify` exits 0 (in the background, then wait).
 - `K6_STEP=TNAV2S05 pnpm kpi:k6` ran once. `autobuild/kpi.json` K6 has `shellKb` at most 298.79
   and `pass: true`, and your reading against 85.5 ms is in the report.
 - `pnpm test:pwa` exits 0.
@@ -119,12 +127,15 @@ Rule 14 of `autobuild/RULES.md` does not come into play: no code is written.
 - `node tools/checks/report.mjs` and `node tools/checks/findings.mjs --report` exit 0.
 - The document lines of item 3 exist, with 0 removed lines (the plan checks them, the
   BUILD_REPORT section by each path named above).
+- Before reporting, run every command of this step's `checks` in `autobuild/plan.json` except the
+  K6 gate run and the full browser suite (the `node -e` line of `autobuild/steps/TNAV2S01.md`
+  with `TNAV2S05`) and fix what is yours to fix (the documents).
 - Your report gives each command, its exit code and the line of output that proves it, and the
   list of client pages with what was done for each.
 
 ## Out of scope
 
 - Repairs of any kind: a failure is reported as BLOCKED.
-- The full browser suite (the gate runs it).
+- The full browser suite and the K6 gate run (the gate runs them).
 - The pull request and the merge of `main` (the track session).
 - Other KPIs.
