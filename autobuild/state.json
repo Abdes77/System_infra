@@ -4,16 +4,7 @@
   "started_at": "2026-12-10T20:14:39Z",
   "runner": "016VpDmo1RLhnJQ89zXX4QbN",
   "lean": true,
-  "current": {
-    "id": "TDEPS03",
-    "phase": "review",
-    "attempt": 2,
-    "base": "dd9cee6a9a56200b3399f5f8844a26fde63ab042",
-    "issued": false,
-    "issued_at": "2026-12-10T23:53:46Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TDEPS01": {
       "status": "done",
@@ -35,8 +26,12 @@
       "review": "applied"
     },
     "TDEPS03": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-11T00:50:40Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TDEPS04": {
       "status": "todo",
@@ -60,13 +55,5 @@
     "TDEPS06"
   ],
   "watchdog": "trig_01WfG9LJPMs4dAQ14JmQnYhH",
-  "runner_started_at": "2026-12-10T20:14:43Z",
-  "last_failure": {
-    "id": "TDEPS03",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"pnpm verify\" exited with code 1 (twice in a row). Last output:\n…y/allow-missing-file fails as expected\nselftest: egress-only/allow-without-reason fails as expected\nselftest: egress-only/child-process-import fails as expected\nselftest: egress-only/deep-egress-import fails as expected\nselftest: egress-only/dgram-import fails as expected\nselftest: egress-only/dynamic-import-http2 fails as expected\nselftest: egress-only/global-fetch fails as expected\nselftest: egress-only/globalthis-fetch fails as expected\nselftest: egress-only/ky-import fails as expected\nselftest: egress-only/node-https-import fails as expected\nselftest: egress-only/seam-outside-test fails as expected\nselftest: egress-only/testing-import-in-src fails as expected\nselftest: egress-only/testing-import-in-src-test-folder fails as expected\nselftest: egress-only/undici-import fails as expected\nselftest: egress-only/websocket fails as expected\nselftest: record-tables/db-src fails as expected\nselftest: record-tables/index-v2 fails as expected\nselftest: record-tables/mixed fails as expected\nselftest: record-tables/server-src fails as expected\nselftest: record-tables/sql fails as expected\nselftest: record-tables/tools-src fails as expected\nselftest: deploy-build/startup-throw fails as expected\nselftest: deploy-build/ts-import fails as expected\nselftest: deploy-build/unresolved-erp fails as expected\nselftest ok: 155 fixtures of 28 checks\ncheck failed: deploy-build\n ELIFECYCLE  Command failed with exit code 1.\nverify: FAILED at \"pnpm check\"\n ELIFECYCLE  Command failed with exit code 1.",
-    "log": "autobuild/logs/TDEPS03.build.1.log",
-    "at": "2026-12-10T23:53:46Z"
-  }
+  "runner_started_at": "2026-12-10T20:14:43Z"
 }
