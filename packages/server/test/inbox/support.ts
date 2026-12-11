@@ -28,6 +28,52 @@ export interface InboxTenant {
   bindings: InboxBindings;
 }
 
+/**
+ * The tables a KPI run of the inbox fills, in the order `removeKpiRows` empties them: the inbox
+ * rows that name records first, the records and their index last.
+ */
+const KPI_FILLED_TABLES = [
+  'inbox_message_parts',
+  'inbox_messages',
+  'inbox_lead_state',
+  'inbox_identity_keys',
+  'inbox_identities',
+  'inbox_threads',
+  'record_index',
+  'records',
+] as const;
+
+/**
+ * Removes the rows a full KPI run (`INBOX_KPI=1`) made in its own tenants and analyzes, so the
+ * database the other test files share keeps the shape of their own data: the records the full
+ * forms of KINB1, KINB3 and KINB12 left behind changed the plans
+ * `packages/records/test/index-plan-statements.test.ts` checks (TINBS15). Answers the records
+ * left in those tenants (0).
+ */
+export async function removeKpiRows(tenantIds: readonly string[]): Promise<number> {
+  let left = 0;
+  for (const tenantId of tenantIds) {
+    await withConn('migrator', 'tenant', async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+      for (const table of KPI_FILLED_TABLES) {
+        await c.query(`delete from tenant.${table} where tenant_id = $1::uuid`, [tenantId]);
+      }
+      const [row] = await c.query<{ n: number }>(
+        'select count(*)::int as n from tenant.records where tenant_id = $1::uuid',
+        [tenantId],
+      );
+      left += row?.n ?? 0;
+      await c.query('commit');
+    });
+  }
+  await withConn('migrator', 'tenant', async (c) => {
+    await c.query('analyze tenant.records');
+    await c.query('analyze tenant.record_index');
+  });
+  return left;
+}
+
 /** One write of a test, through `commitChange` (audit row and outbox event included). */
 export function inChange<T>(db: TenantDb, apply: (tx: TenantWriteTx) => Promise<T>): Promise<T> {
   return commitChange(db, {

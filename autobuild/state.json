@@ -161,8 +161,12 @@
       "review": "applied"
     },
     "TINBS15": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-11T16:02:41Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "none"
     },
     "TINBS16": {
       "status": "todo",

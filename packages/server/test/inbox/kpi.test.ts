@@ -21,7 +21,14 @@ import { signTestWebhook, type TestWebhookBody } from '../../src/inbox/channels/
 import { registerServerJobs } from '../../src/index.ts';
 import { INBOX_TEST_HOOK_PATH } from '../../src/routes/inbox-hooks.ts';
 import { type TestApp, testApp } from '../../src/testing.ts';
-import { grantFeatures, type InboxTenant, inboxTenant, inChange, rows } from './support.ts';
+import {
+  grantFeatures,
+  type InboxTenant,
+  inboxTenant,
+  inChange,
+  removeKpiRows,
+  rows,
+} from './support.ts';
 
 const FULL = process.env.INBOX_KPI === '1';
 /** Messages per tenant. */
@@ -95,7 +102,8 @@ afterAll(async () => {
     await c.query('delete from jobs.due where tenant_id = any($1::uuid[])', [ids]);
   });
   resetJobs();
-}, 60_000);
+  if (FULL) expect(await removeKpiRows(ids)).toBe(0);
+}, 120_000);
 
 /** Posts one signed body; answers the status and how long the answer took. */
 async function post(t: HookTenant, body: TestWebhookBody): Promise<{ status: number; ms: number }> {

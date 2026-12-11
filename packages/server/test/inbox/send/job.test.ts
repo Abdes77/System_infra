@@ -56,6 +56,7 @@ import {
   inChange,
   jobContext,
   messageRow,
+  removeKpiRows,
   rows,
   testMessage,
   unique,
@@ -92,7 +93,8 @@ afterAll(async () => {
     await c.query('delete from jobs.failures where tenant_id = any($1::uuid[])', [tenants]);
     await c.query('delete from jobs.due where tenant_id = any($1::uuid[])', [tenants]);
   });
-}, 30_000);
+  if (FULL) expect(await removeKpiRows(tenants)).toBe(0);
+}, 120_000);
 
 async function fresh(): Promise<InboxTenant> {
   const t = await inboxTenant('insend');

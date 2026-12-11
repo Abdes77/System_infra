@@ -30,7 +30,14 @@ import { ingestStaged } from '../../src/inbox/ingest.ts';
 import { INBOX_TEST_HOOK_PATH } from '../../src/routes/inbox-hooks.ts';
 import { testApp } from '../../src/testing.ts';
 import { answer, crmWorkspace, type Workspace } from '../procedures/support.ts';
-import { grantFeatures, type InboxTenant, inChange, jobContext, rows } from './support.ts';
+import {
+  grantFeatures,
+  type InboxTenant,
+  inChange,
+  jobContext,
+  removeKpiRows,
+  rows,
+} from './support.ts';
 
 const FULL = process.env.INBOX_KPI === '1';
 const TENANTS = 3;
@@ -348,7 +355,8 @@ afterAll(async () => {
     for (const c of t.channels)
       await platformApi().inbox_route_release(t.tenantId, 'test', c.account);
   }
-});
+  if (FULL) expect(await removeKpiRows(tenants.map((t) => t.tenantId))).toBe(0);
+}, 120_000);
 
 describe(`inbox leads (KINB12${FULL ? '' : ', short form'})`, () => {
   it('every person writing on two channels with one address or number has exactly one lead', async () => {
