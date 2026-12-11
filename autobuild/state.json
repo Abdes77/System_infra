@@ -4,16 +4,7 @@
   "started_at": "2026-12-10T20:14:39Z",
   "runner": "016VpDmo1RLhnJQ89zXX4QbN",
   "lean": true,
-  "current": {
-    "id": "TDEPS04",
-    "phase": "review",
-    "attempt": 3,
-    "base": "4bedf0174f8140dc7841876e2ee25881ade2c4a6",
-    "issued": false,
-    "issued_at": "2026-12-11T02:36:21Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TDEPS01": {
       "status": "done",
@@ -43,8 +34,12 @@
       "review": "applied"
     },
     "TDEPS04": {
-      "status": "todo",
-      "attempts": 3
+      "status": "done",
+      "attempts": 3,
+      "done_at": "2026-12-11T03:39:41Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TDEPS05": {
       "status": "todo",
@@ -64,13 +59,5 @@
     "TDEPS06"
   ],
   "watchdog": "trig_01WfG9LJPMs4dAQ14JmQnYhH",
-  "runner_started_at": "2026-12-10T20:14:43Z",
-  "last_failure": {
-    "id": "TDEPS04",
-    "phase": "build",
-    "attempt": 2,
-    "summary": "\"pnpm verify\" timed out after 900s. Last output:\n…\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />",
-    "log": "autobuild/logs/TDEPS04.build.2.log",
-    "at": "2026-12-11T02:36:21Z"
-  }
+  "runner_started_at": "2026-12-10T20:14:43Z"
 }
