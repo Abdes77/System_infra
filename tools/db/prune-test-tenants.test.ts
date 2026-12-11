@@ -1,11 +1,23 @@
 // pruneTestTenants closes old active tenants only, once, and the global setup of this run pruned.
-import { describe, expect, inject, it } from 'vitest';
-import { createTestTenant, withConn } from '../../packages/db/src/testing.ts';
-import { pruneTestTenants, testPlatformDatabase } from './prune-test-tenants.mjs';
+// deleteClosedTestTenants deletes closed tenants with every row they own (the tenant tables of
+// every tenant database, the job rows, the platform and sign-in rows) and never touches anything
+// but a local test database (assertLocalTestDatabases).
+import { randomUUID } from 'node:crypto';
+import { afterEach, beforeAll, describe, expect, inject, it } from 'vitest';
+import { createTestTenant, tenantDatabases, withConn } from '../../packages/db/src/testing.ts';
+import { SETUP_DELETE } from './global-setup.mjs';
+import { literal, psql } from './lib.mjs';
+import {
+  assertLocalTestDatabases,
+  deleteClosedTestTenants,
+  pruneTestTenants,
+  testPlatformDatabase,
+} from './prune-test-tenants.mjs';
 
 declare module 'vitest' {
   export interface ProvidedContext {
     staleTenantsClosed: number;
+    staleTenantsDeleted: number;
   }
 }
 
@@ -69,6 +81,476 @@ describe('pruneTestTenants', () => {
 
   it('was run by the global setup of this run', () => {
     const n = inject('staleTenantsClosed');
+    expect(Number.isInteger(n)).toBe(true);
+    expect(n).toBeGreaterThanOrEqual(0);
+  });
+});
+
+// ---------- deleting ----------
+
+const platformDb = testPlatformDatabase();
+const tenantDbNames = (): string[] => [...new Set(tenantDatabases().map((d) => d.name))];
+
+/** Makes the tenant a closed one: made `createdMin` and closed `closedMin` minutes ago. */
+async function age(id: string, createdMin: number, closedMin: number | null): Promise<void> {
+  await withConn('migrator', 'platform', (conn) =>
+    conn.query(
+      `update platform.tenants
+          set created_at = now() - make_interval(mins => $2::int),
+              status = case when $3::int is null then 'active' else 'closed' end,
+              closed_at = case when $3::int is null then null
+                               else now() - make_interval(mins => $3::int) end
+        where id = $1::uuid`,
+      [id, createdMin, closedMin],
+    ),
+  );
+}
+
+const YEARS = 365 * 24 * 60;
+
+async function present(id: string): Promise<boolean> {
+  return withConn('migrator', 'platform', async (conn) => {
+    const rows = await conn.query('select 1 from platform.tenants where id = $1::uuid', [id]);
+    return rows.length === 1;
+  });
+}
+
+/** Rows of the tenant in every table of the schema `tenant` (read from the catalog) of every tenant database, and in `jobs`. */
+function tenantSideRows(id: string): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const db of tenantDbNames()) {
+    const lines = psql(
+      `select c.relname || '|' ||
+              (xpath('/row/n/text()', query_to_xml(
+                 format('select count(*) as n from tenant.%I where tenant_id = %L', c.relname, '${id}'),
+                 false, true, '')))[1]::text
+         from pg_class c join pg_namespace n on n.oid = c.relnamespace
+        where n.nspname = 'tenant' and c.relkind in ('r', 'p')
+       union all
+       select 'jobs.' || t || '|' ||
+              (xpath('/row/n/text()', query_to_xml(
+                 format('select count(*) as n from jobs.%I where tenant_id = %L', t, '${id}'),
+                 false, true, '')))[1]::text
+         from unnest(array['due', 'failures']) t
+        where to_regclass('jobs.' || t) is not null`,
+      { db },
+    ).split('\n');
+    for (const line of lines.filter(Boolean)) {
+      const [name, n] = line.split('|');
+      if (Number(n) > 0) out[`${db}.${name}`] = Number(n);
+    }
+  }
+  return out;
+}
+
+/** Rows of the tenant in every table of `platform` and `auth` with a `tenant_id` column, and in the sign-in tables that name it differently. */
+function platformSideRows(id: string): Record<string, number> {
+  const lines = psql(
+    `select t || '|' ||
+            (xpath('/row/n/text()', query_to_xml(
+               format('select count(*) as n from %s where %s = %L', t, col, '${id}'),
+               false, true, '')))[1]::text
+       from (
+         select c.table_schema || '.' || c.table_name as t, 'tenant_id' as col
+           from information_schema.columns c
+           join information_schema.tables x
+             on x.table_schema = c.table_schema and x.table_name = c.table_name
+          where c.column_name = 'tenant_id' and c.table_schema in ('platform', 'auth')
+            and x.table_type = 'BASE TABLE'
+         union all select 'platform.tenants', 'id'
+         union all select 'auth.organization', 'id'
+         union all select 'auth.member', 'organization_id'
+         union all select 'auth.invitation', 'organization_id'
+         union all select 'auth.session', 'active_organization_id'
+         union all select 'auth.subscription', 'reference_id'
+       ) q`,
+    { db: platformDb },
+  ).split('\n');
+  const out: Record<string, number> = {};
+  for (const line of lines.filter(Boolean)) {
+    const [name, n] = line.split('|');
+    if (Number(n) > 0) out[String(name)] = Number(n);
+  }
+  return out;
+}
+
+const allRows = (id: string): Record<string, number> => ({
+  ...tenantSideRows(id),
+  ...platformSideRows(id),
+});
+
+/** A tenant with rows in several tenant tables of every tenant database, job rows and sign-in rows. */
+async function seedTenant(): Promise<string> {
+  const { tenantId } = await createTestTenant();
+  for (const db of tenantDatabases()) {
+    await withConn('migrator', db.target, async (conn) => {
+      await conn.query('begin');
+      try {
+        await conn.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+        await conn.query(
+          `insert into tenant.records (tenant_id, id, type_id) values ($1::uuid, $2::uuid, $3::uuid)`,
+          [tenantId, randomUUID(), randomUUID()],
+        );
+        await conn.query(
+          `insert into tenant.config_state (tenant_id, published_version) values ($1::uuid, 1)
+           on conflict (tenant_id) do nothing`,
+          [tenantId],
+        );
+        await conn.query(
+          `insert into tenant.org_units (tenant_id, id, kind, name)
+           values ($1::uuid, $2::uuid, 'unit', '{"en":"Unit"}')`,
+          [tenantId, randomUUID()],
+        );
+        await conn.query('commit');
+      } catch (error) {
+        await conn.query('rollback');
+        throw error;
+      }
+    });
+  }
+  for (const db of tenantDbNames()) {
+    psql(
+      `insert into jobs.due (tenant_id, outbox_id, topic) values (${literal(tenantId)}, gen_random_uuid(), 'x.test');
+       insert into jobs.failures (id, queue, job, tenant_id, attempts, code, message)
+       values (gen_random_uuid(), 'q', 'j', ${literal(tenantId)}, 1, 'c', 'm')`,
+      { db },
+    );
+  }
+  const [user, member, invitation, session, subscription] = Array.from({ length: 5 }, randomUUID);
+  psql(
+    `insert into auth."user" (id, name, email) values (${literal(user)}, 'Prune', ${literal(`${user}@prune.test`)});
+     insert into auth.organization (id, name, slug, created_at)
+       values (${literal(tenantId)}, 'Org', ${literal(`o${user}`)}, now());
+     insert into auth.member (id, organization_id, user_id, role, created_at)
+       values (${literal(member)}, ${literal(tenantId)}, ${literal(user)}, 'owner', now());
+     insert into auth.invitation (id, organization_id, email, expires_at, inviter_id)
+       values (${literal(invitation)}, ${literal(tenantId)}, 'x@prune.test', now() + interval '1 day', ${literal(user)});
+     insert into auth.session (id, expires_at, token, updated_at, user_id, active_organization_id, tenant_id)
+       values (${literal(session)}, now() + interval '1 day', ${literal(`tok-${session}`)}, now(), ${literal(user)}, ${literal(tenantId)}, ${literal(tenantId)});
+     insert into auth.subscription (id, plan, reference_id)
+       values (${literal(subscription)}, 'standard', ${literal(tenantId)});
+     insert into platform.service_credits
+       (tenant_id, month, availability_pct, fee_minor, currency, credit_pct, credit_minor, state)
+       values (${literal(tenantId)}, '2026-01-01', 99.9, 1000, 'USD', 0, 0, 'none')`,
+    { db: platformDb },
+  );
+  return tenantId;
+}
+
+describe('deleteClosedTestTenants: what is deleted', () => {
+  let id = '';
+  let bystander = '';
+  let before: Record<string, number> = {};
+  let result: { deleted: number; failed: number; left: number };
+
+  beforeAll(async () => {
+    id = await seedTenant();
+    bystander = await seedTenant();
+    await age(id, 3 * 60, 2 * 60);
+    expect(Object.keys(allRows(id)).length).toBeGreaterThan(8);
+    before = allRows(bystander);
+    result = await deleteClosedTestTenants();
+  }, 120_000);
+
+  it('removes the tenant row and reports the run (a)', async () => {
+    expect(await present(id)).toBe(false);
+    expect(result.deleted).toBeGreaterThanOrEqual(1);
+    expect(result.failed).toBe(0);
+    expect(result.left).toBe(0);
+  });
+
+  it('leaves no row in any table of the schema tenant of any tenant database, nor in jobs (b)', () => {
+    expect(tenantSideRows(id)).toEqual({});
+  });
+
+  it('leaves no row in the platform and sign-in tables (c)', () => {
+    expect(platformSideRows(id)).toEqual({});
+  });
+
+  it("leaves an active tenant's rows as they were (d)", async () => {
+    expect(await present(bystander)).toBe(true);
+    expect(allRows(bystander)).toEqual(before);
+  });
+});
+
+describe('deleteClosedTestTenants: cutoffs and the time limit', () => {
+  /** A clock that lets `allow` checks of the time limit pass, then runs past any limit. */
+  function clockAllowing(allow: number): () => number {
+    let calls = 0;
+    return () => (calls++ <= allow ? 0 : 1e12);
+  }
+
+  it('touches no tenant inside a cutoff, and the long cutoffs differ from the short one (d)', async () => {
+    const justClosed = await seedTenant();
+    await age(justClosed, 3 * 60, 0);
+    const active = await seedTenant();
+    await age(active, 3 * 60, null);
+    const closed30 = await seedTenant();
+    await age(closed30, 3 * 60, 30);
+    const created90 = await seedTenant();
+    await age(created90, 90, 70);
+    const old = await seedTenant();
+    await age(old, 4 * 60, 3 * 60);
+    const before = Object.fromEntries(
+      [justClosed, active, closed30, created90].map((t) => [t, allRows(t)]),
+    );
+
+    const { timeLimitMs: _unused, ...setupCutoffs } = SETUP_DELETE;
+    const first = await deleteClosedTestTenants(setupCutoffs);
+    expect(first.failed).toBe(0);
+    expect(await present(old)).toBe(false);
+    for (const t of [justClosed, active, closed30, created90]) {
+      expect(await present(t)).toBe(true);
+      expect(allRows(t)).toEqual(before[t]);
+    }
+
+    const second = await deleteClosedTestTenants({
+      closedMinutes: 5,
+      createdMinutes: 0,
+    });
+    expect(second.failed).toBe(0);
+    expect(await present(closed30)).toBe(false);
+    expect(await present(created90)).toBe(false);
+    expect(tenantSideRows(closed30)).toEqual({});
+    expect(platformSideRows(created90)).toEqual({});
+    for (const t of [justClosed, active]) {
+      expect(await present(t)).toBe(true);
+      expect(allRows(t)).toEqual(before[t]);
+    }
+  }, 120_000);
+
+  it('stops at the time limit, the next run continues, a further one finds nothing (d, f)', async () => {
+    const first = await seedTenant();
+    await age(first, 10 * YEARS, 10 * YEARS - 60);
+    const second = await seedTenant();
+    await age(second, 10 * YEARS, 10 * YEARS - 120);
+    const bystander = await seedTenant();
+    await age(bystander, 3 * 60, null);
+    const before = allRows(bystander);
+
+    const stopped = await deleteClosedTestTenants({
+      timeLimitMs: 1000,
+      groupSize: 1,
+      clock: clockAllowing(1),
+    });
+    expect(stopped.deleted).toBe(1);
+    expect(stopped.left).toBeGreaterThanOrEqual(1);
+    expect(await present(first)).toBe(false);
+    expect(await present(second)).toBe(true);
+    expect(allRows(second)).not.toEqual({});
+
+    const next = await deleteClosedTestTenants();
+    expect(next).toEqual({ deleted: expect.any(Number), failed: 0, left: 0 });
+    expect(next.deleted).toBeGreaterThanOrEqual(1);
+    expect(await present(second)).toBe(false);
+    expect(allRows(second)).toEqual({});
+
+    expect(await deleteClosedTestTenants()).toEqual({
+      deleted: 0,
+      failed: 0,
+      left: 0,
+    });
+    expect(await present(bystander)).toBe(true);
+    expect(allRows(bystander)).toEqual(before);
+  }, 120_000);
+
+  it('points a tenant of a database this target does not have at main and deletes it', async () => {
+    const stray = (await createTestTenant({ database: 'nodb' })).tenantId;
+    await age(stray, 10 * YEARS, 10 * YEARS - 60);
+    try {
+      expect(await deleteClosedTestTenants()).toEqual({ deleted: 1, failed: 0, left: 0 });
+      expect(await present(stray)).toBe(false);
+      expect(allRows(stray)).toEqual({});
+    } finally {
+      psql(
+        `delete from platform.tenant_domains where tenant_id = ${literal(stray)};
+         delete from platform.tenants where id = ${literal(stray)};
+         delete from platform.databases where id = 'nodb'`,
+        { db: platformDb },
+      );
+    }
+  }, 120_000);
+
+  it('skips a tenant that fails, counts it and goes on; the next run is clean (f)', async () => {
+    const broken = (await createTestTenant()).tenantId;
+    await age(broken, 10 * YEARS, 10 * YEARS - 60);
+    const good = await seedTenant();
+    await age(good, 10 * YEARS, 10 * YEARS - 120);
+    // The platform refuses to delete the one tenant, as a row that blocks the delete would.
+    const trigger = `prune_test_block_${broken.replaceAll('-', '')}`;
+    psql(
+      `create function platform.${trigger}() returns trigger language plpgsql as
+         $$ begin
+              if old.id = ${literal(broken)}::uuid then raise exception 'blocked for a test'; end if;
+              return old;
+            end $$;
+       create trigger ${trigger} before delete on platform.tenants
+         for each row execute function platform.${trigger}()`,
+      { db: platformDb },
+    );
+    try {
+      const errors: string[] = [];
+      const run = await deleteClosedTestTenants({
+        groupSize: 1,
+        onError: (tenant: string) => errors.push(tenant),
+      });
+      expect(errors).toEqual([broken]);
+      expect(run.failed).toBe(1);
+      expect(run.left).toBe(1);
+      expect(await present(good)).toBe(false);
+      expect(await present(broken)).toBe(true);
+    } finally {
+      psql(`drop trigger ${trigger} on platform.tenants; drop function platform.${trigger}()`, {
+        db: platformDb,
+      });
+    }
+    // The failed run left the tenant without its rows; the next run deletes it.
+    expect(await deleteClosedTestTenants()).toEqual({ deleted: 1, failed: 0, left: 0 });
+    expect(await present(broken)).toBe(false);
+    expect(await deleteClosedTestTenants()).toEqual({ deleted: 0, failed: 0, left: 0 });
+  }, 120_000);
+
+  it('rejects cutoffs that are not whole numbers from 0', async () => {
+    await expect(deleteClosedTestTenants({ closedMinutes: -1 })).rejects.toThrow();
+    await expect(deleteClosedTestTenants({ createdMinutes: 1.5 })).rejects.toThrow();
+    await expect(deleteClosedTestTenants({ timeLimitMs: -5 })).rejects.toThrow();
+  });
+});
+
+// ---------- the guard ----------
+
+const HOSTED = 'postgres://u:p@db.example.invalid/erp';
+const LOCAL_PLATFORM = 'postgres://erp_admin:erp_admin_local@localhost:5432/erp_test';
+
+describe('assertLocalTestDatabases (e)', () => {
+  const refused = /^prune-test-tenants: refused/;
+  const cases: [string, Record<string, string>][] = [
+    ['a hosted host in a platform URL', { ADMIN_PLATFORM_DATABASE_URL: HOSTED }],
+    ['a hosted host in a plain URL variable', { DATABASE_URL: HOSTED }],
+    ['a hosted host in a tenant URL', { CLIENT_TENANT_DATABASE_URL_B: HOSTED }],
+    [
+      'a database outside the list',
+      { ADMIN_TENANT_DATABASE_URL: 'postgres://u:p@localhost/erp_dev' },
+    ],
+    [
+      'a tenant database in a platform URL',
+      {
+        ADMIN_PLATFORM_DATABASE_URL: 'postgres://u:p@localhost/erp_test_tenant',
+      },
+    ],
+    [
+      'the platform database in a tenant URL',
+      {
+        ADMIN_TENANT_DATABASE_URL: 'postgres://u:p@localhost/erp_test_platform',
+      },
+    ],
+    ['a URL that does not parse', { MIGRATOR_PLATFORM_DATABASE_URL: 'not a url' }],
+    [
+      'a host given as a parameter',
+      {
+        ADMIN_PLATFORM_DATABASE_URL: `${LOCAL_PLATFORM}?host=db.example.invalid`,
+      },
+    ],
+    [
+      'two hosts',
+      {
+        ADMIN_PLATFORM_DATABASE_URL: 'postgres://u:p@localhost,db.example.invalid/erp_test',
+      },
+    ],
+    ['PGHOST at a hosted host', { PGHOST: 'db.example.invalid' }],
+    ['PGHOSTADDR at a hosted host', { PGHOSTADDR: '203.0.113.7' }],
+    ['PGSERVICE', { PGSERVICE: 'prod' }],
+    ['PGSERVICEFILE', { PGSERVICEFILE: '/etc/pg_service.conf' }],
+    ['APP_ENV=production', { APP_ENV: 'production' }],
+    ['VERCEL_ENV=production', { VERCEL_ENV: 'production' }],
+    ['an object-store bucket', { FILES_S3_BUCKET: 'prod-files' }],
+  ];
+
+  it.each(cases)('refuses %s', (_name, env) => {
+    expect(() => assertLocalTestDatabases(env)).toThrow(refused);
+  });
+
+  it('accepts the local test URLs, a socket path and an unset or empty variable', () => {
+    expect(() =>
+      assertLocalTestDatabases({
+        ADMIN_PLATFORM_DATABASE_URL: LOCAL_PLATFORM,
+        PLATFORM_DATABASE_URL: 'postgres://u:p@127.0.0.1:5432/erp_test_platform',
+        ADMIN_TENANT_DATABASE_URL: 'postgres://u:p@[::1]:5432/erp_test_tenant',
+        ADMIN_TENANT_DATABASE_URL_B: 'postgres://u:p@localhost/erp_test_tenant_b',
+        MIGRATOR_TENANT_DATABASE_URL: '',
+        PGHOST: '/var/run/postgresql',
+        PGHOSTADDR: '127.0.0.1',
+        APP_ENV: 'test',
+        VERCEL_ENV: 'preview',
+      }),
+    ).not.toThrow();
+    expect(() => assertLocalTestDatabases({})).not.toThrow();
+  });
+
+  describe('through deleteClosedTestTenants', () => {
+    const saved: Record<string, string | undefined> = {};
+    const touched = new Set<string>();
+    const setEnv = (patch: Record<string, string>) => {
+      for (const [name, value] of Object.entries(patch)) {
+        if (!touched.has(name)) saved[name] = process.env[name];
+        touched.add(name);
+        process.env[name] = value;
+      }
+    };
+    const restore = (names: Iterable<string>) => {
+      for (const name of [...names]) {
+        if (saved[name] === undefined) delete process.env[name];
+        else process.env[name] = saved[name];
+        touched.delete(name);
+      }
+    };
+    afterEach(() => restore(touched));
+
+    it('refuses each case with the old tenant still there afterwards', async () => {
+      const old = await seedTenant();
+      await age(old, 3 * 60, 2 * 60);
+      for (const [name, env] of cases) {
+        setEnv(env);
+        try {
+          await expect(deleteClosedTestTenants(), name).rejects.toThrow(refused);
+        } finally {
+          restore(Object.keys(env));
+        }
+        expect(await present(old), name).toBe(true);
+        expect(tenantSideRows(old), name).not.toEqual({});
+      }
+      const run = await deleteClosedTestTenants();
+      expect(run.failed).toBe(0);
+      expect(await present(old)).toBe(false);
+    }, 120_000);
+
+    it('refuses a hosted URL of the environment as received although the local one would fill it', async () => {
+      const old = await seedTenant();
+      await age(old, 3 * 60, 2 * 60);
+      setEnv({ ADMIN_PLATFORM_DATABASE_URL: HOSTED, MIGRATOR_PLATFORM_DATABASE_URL: '' });
+      try {
+        await expect(deleteClosedTestTenants()).rejects.toThrow(refused);
+      } finally {
+        restore(['ADMIN_PLATFORM_DATABASE_URL', 'MIGRATOR_PLATFORM_DATABASE_URL']);
+      }
+      expect(await present(old)).toBe(true);
+      expect((await deleteClosedTestTenants()).failed).toBe(0);
+      expect(await present(old)).toBe(false);
+    }, 60_000);
+
+    it('refuses when the platform database is not the one of the target', async () => {
+      const other = testPlatformDatabase() === 'erp_test' ? 'erp_test_platform' : 'erp_test';
+      setEnv({
+        ADMIN_PLATFORM_DATABASE_URL: `postgres://u:p@localhost/${other}`,
+      });
+      await expect(deleteClosedTestTenants()).rejects.toThrow(refused);
+    });
+  });
+});
+
+describe('the global setup deleted stale tenants', () => {
+  it('provides how many (the delete ran, or was refused and logged)', () => {
+    const n = inject('staleTenantsDeleted');
     expect(Number.isInteger(n)).toBe(true);
     expect(n).toBeGreaterThanOrEqual(0);
   });
