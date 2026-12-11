@@ -541,6 +541,20 @@ fails unless this table has a row for that KPI.
 | 2026-12-10 | T03merge | K3 | list p95 37.1 ms; total 951.6 ms | target met; with the read condition; 2000000 records, page 50 |
 | 2026-12-10 | T03merge | K3 vs base | branch median total 913.6 ms, base 875.5 ms (ratio 1.044); list p95 median 38.2 ms | not worse than c01fc3d4; 7 rounds each; absolute 1000 ms met |
 | 2026-12-10 | T03merge | K3 vs base | branch median total 785.7 ms, base 879.3 ms (ratio 0.894); list p95 median 38.2 ms | not worse than c7b99318; 7 rounds each; absolute 1000 ms met |
+| 2026-12-10 | T12CS11 | K3 scoped | list p95 215.1 ms | report only; 520611 of 2000000 records visible, 13 unit ids; plan walk2 210; unit field index not ready (read conditions are never index candidates); 13 ids: list p95 215.1 ms, policy build 0.2 ms; 201 ids: list p95 264.6 ms, policy build 0.2 ms; 2000 ids: list p95 685.2 ms, policy build 0.9 ms; 10000 ids: list p95 2394.7 ms, policy build 3.9 ms |
+| 2026-12-10 | T12CS11 | K3 scoped | list p95 219.8 ms | report only; 520611 of 2000000 records visible, 13 unit ids; plan walk2 210; unit field index not ready (read conditions are never index candidates); 13 ids: list p95 219.8 ms, policy build 0.2 ms; 201 ids: list p95 274.5 ms, policy build 0.2 ms; 2000 ids: list p95 717.4 ms, policy build 1.1 ms; 10000 ids: list p95 2400.1 ms, policy build 8 ms |
+| 2026-12-10 | T12CS11 | K3 scoped | list p95 268.6 ms | report only; 520611 of 2000000 records visible, 13 unit ids; plan walk2 210; unit field index not ready (read conditions are never index candidates); 13 ids: list p95 268.6 ms, policy build 0.2 ms; 201 ids: list p95 289.2 ms, policy build 0.2 ms; 2000 ids: list p95 862.2 ms, policy build 1.2 ms; 10000 ids: list p95 2362.6 ms, policy build 6.5 ms |
+| 2026-12-11 | T12CS14a | K6 | navigation p95 33.6 ms; shell 294.93 kB gzip | target met; visited p95 31.6 ms, hovered p95 33.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-11 | T12CS14a | K6 | navigation p95 38.1 ms; shell 294.93 kB gzip | target met; visited p95 38.1 ms, hovered p95 32 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-11 | T12CS14a | K6 | navigation p95 52.6 ms; shell 294.93 kB gzip | target met; visited p95 52.6 ms, hovered p95 38.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-11 | T12CS14a | K6 | navigation p95 43.7 ms; shell 294.92 kB gzip | target met; visited p95 43.7 ms, hovered p95 37.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-11 | T12CS14a | K6 | navigation p95 55.2 ms; shell 294.92 kB gzip | target met; visited p95 55.2 ms, hovered p95 47.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-11 | T12CS14a | K6 | navigation p95 51.3 ms; shell 294.93 kB gzip | target met; visited p95 51.3 ms, hovered p95 43.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-11 | S083 | K4 | 0 failed of 5109; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 23 ms, p95 281 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-11 | S081 | K6 | navigation p95 46.9 ms; shell 294.93 kB gzip | target met; visited p95 46.9 ms, hovered p95 40.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-11 | T12CS14b | K3 | list p95 34.4 ms; total 807.5 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-11 | T12CS14b | K3 vs base | branch median total 843.9 ms, base 817.4 ms (ratio 1.032); list p95 median 36.2 ms | not worse than 79b9d780; 3 rounds each; absolute 1000 ms met |
+| 2026-12-11 | T12CS14b | K3 vs base | branch median total 804.4 ms, base 814.3 ms (ratio 0.988); list p95 median 33 ms | not worse than 79b9d780; 3 rounds each; absolute 1000 ms met |
 | 2026-12-09 | T02BS10 | KS1 | 0 failed of 14537, 9621 after the last flip; 3 of 3 tenants split, 0 repaired; 0 of 1486 records differ; longest lock 18 ms | target met; pnpm rehearse:split |
 | 2026-12-09 | T02BS10 | K4 | 0 failed of 8346; old session worked; jobs 2503 events, 0 lost, 0 twice | target met; pnpm rehearse:upgrade |
 | 2026-12-09 | T02BS10 | KS1 | 0 failed of 14347, 9522 after the last flip; 3 of 3 tenants split, 0 repaired; 0 of 1477 records differ; longest lock 16 ms | target met; pnpm rehearse:split |
@@ -660,6 +674,10 @@ fails unless this table has a row for that KPI.
 | 2026-12-10 | TK3-merge2 | K3 | list p95 39.7 ms; total 600.2 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-10 | TK3-merge2 | K3 | list p95 38.7 ms; total 603.9 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-10 | TK3-merge2 | K3 | list p95 38.9 ms; total 599.5 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-11 | manual | KS2 | split of 2000000 records in 4.8 min; longest lock 12 ms | target met; 1001 tenants moved |
+| 2026-12-11 | manual | K3 | list p95 46.7 ms; total 586.4 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-11 | S083 | K4 | 0 failed of 5110; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 36 ms, p95 620 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-11 | S081 | K6 | navigation p95 52.9 ms; shell 296.24 kB gzip | target met; visited p95 52.9 ms, hovered p95 44.8 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-10 | T10AS09 | K6 | navigation p95 51.5 ms; shell 295.81 kB gzip | target met; visited p95 44.6 ms, hovered p95 51.5 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-10 | T10AS09 | K6 | navigation p95 45.5 ms; shell 295.8 kB gzip | target met; visited p95 41.7 ms, hovered p95 45.5 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-10 | T10AS09 | K6 | navigation p95 57.8 ms; shell 295.83 kB gzip | target met; visited p95 57.8 ms, hovered p95 43.4 ms; browser test e2e/perf/navigation.spec.ts |
@@ -679,3 +697,6 @@ fails unless this table has a row for that KPI.
 | 2026-12-11 | manual | KS2 | split of 2000000 records in 3.3 min; longest lock 4 ms | target met; 1001 tenants moved |
 | 2026-12-11 | manual | K3 | list p95 33 ms; total 447.3 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-11 | S066 | K5 | signup 3.52 s; provisioning 0.65 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-11 | manual | K3 | list p95 51.4 ms; total 585.6 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-11 | S083 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 36 ms, p95 1402 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-11 | S081 | K6 | navigation p95 55.1 ms; shell 297.59 kB gzip | target met; visited p95 55.1 ms, hovered p95 40.1 ms; browser test e2e/perf/navigation.spec.ts |

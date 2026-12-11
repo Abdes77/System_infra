@@ -527,6 +527,33 @@ describe.each(STORAGES)('loading formula needs with %s related records', (storag
         { value: '0', partial: false },
       ]);
     });
+
+    it('treats a read rule with link rules (`via`) as conditional (design part 12, 2.10)', async () => {
+      // A rule with `via` always has `when`; `conditional` needs nothing more to mark the rows.
+      // The store reads everything here, so only the policy given to the loader differs.
+      const viaPolicy: AccessPolicy = {
+        types: {
+          [S.id]: readAll({
+            read: {
+              allow: true,
+              when: { v: 1, root: { op: 'or', args: [] } },
+              via: [{ field: ref }],
+            },
+          }),
+        },
+      };
+      const open = storeWith(systemPolicy());
+      expect(
+        shown(await run([a, c], `COUNT(${sKey})`, { store: open, policy: viaPolicy })),
+      ).toEqual([
+        { value: '3', partial: true },
+        { value: '0', partial: true },
+      ]);
+      expect(shown(await run([a, c], `COUNT(${sKey})`, { store: open }))).toEqual([
+        { value: '3', partial: false },
+        { value: '0', partial: false },
+      ]);
+    });
   });
 
   describe('more than 2,000 related records', () => {

@@ -96,6 +96,10 @@ function roleRefs(body: RoleBody, refs: Ref[], conditions: string[]): void {
     for (const action of RULE_ACTIONS) {
       const when = rule[action]?.when;
       if (when) conditions.push(...conditionFields(when));
+      // A link rule's field (design part 12, 2.9) is a field of the rule's record type.
+      for (const { field } of rule[action]?.via ?? []) {
+        refs.push({ id: field, kind: 'field', inType: typeId });
+      }
     }
   }
 }

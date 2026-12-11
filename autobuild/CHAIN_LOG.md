@@ -165,3 +165,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-11T00:49Z TK3 merged a0e1981 (PR 39); review test gaps added as T12D steps (QT12D-TK3.1-4) and a TS9B note
 - 2026-12-11T09:51Z TDEP merged fdcfdbe (PR 40)
 - 2026-12-11T10:31Z T10A merged 42269c6 (PR 41); HUMAN_TODO 11.TDEP-1 done (test deploy from committed build)
+- 2026-12-11T13:57Z T12C merged 70afa92 (PR 42); Fable-done line; TPERF approved (P1)

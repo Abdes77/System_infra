@@ -72,6 +72,7 @@ export {
   NUMBER_PAGE_MAX,
   withoutNumberedRequired,
 } from './store/numbering.ts';
+export { checkOrgUnitValues, fillDefaultOrgUnit } from './store/org-units.ts';
 export {
   matchesQuery,
   QUERY_WORDS_MAX,

@@ -28,6 +28,13 @@ that every proof below is a test file that exists or a finding that exists.
    job's AWS credentials, the two heartbeat addresses (`BACKUP_HEARTBEAT_URL`,
    `BACKUP_VERIFY_HEARTBEAT_URL`) and the URL of the copy role `erp_backup`, which bypasses
    row-level security.
+9. Org attributes of a member (track T12C): the units they are assigned to, the units below
+   those, their groups, their colleagues and their primary unit, read by `getUserAttributes` from
+   the tenant's own tables (`tenant.org_units`, the closure, memberships and groups) and cached
+   30 s per tenant and user. They are the values of the role variables (`user.orgUnits`,
+   `user.orgUnitsBelow`, `user.groups`, `user.colleagues`, `user.primaryOrgUnit`), replaced on the
+   server only, so they decide which records a scoped role reads; the browser never receives them
+   (only the hash in `permissionsVersion`).
 
 ## Actors
 
@@ -145,6 +152,14 @@ control is missing or unproven.
 | Reading records as another user (T07A) | the deliver or digest job shows a recipient a record label they may not read, or reads with roles the recipient does not hold, or mails a former member | `recipientAccess` (`packages/server/src/notifications/recipient.ts`) calls `accessFor` of `context.ts` (the request's code; roles are read, never given) and is null for a non-member; the jobs render under that store | `packages/server/test/notifications/deliver.test.ts`, `packages/server/test/notifications/digest.test.ts`, `packages/server/test/isolation/notifications.test.ts`, `packages/server/test/isolation/jobs.test.ts` |
 | Push in the service worker (T07A) | a push carries tenant data to a device, or a notification click opens another origin | pushes have no body; the worker shows its own neutral text and opens `/inbox` of its own origin (`apps/client/src/pwa/sw.ts`, `apps/client/src/pwa/sw-push.ts`); no browser spec (owner rule 16) | `apps/client/test/sw-push.test.ts`, `apps/client/test/push.test.ts` |
 | Secret `VAPID_PRIVATE_KEY` (T07A) | the push signing key leaks into a log line, an error, an answer or a fake push file | read only by `vapidConfig` (`packages/server/src/notifications/vapid.ts`); errors of `vapidHeader` name no key; `prefsGet` returns the public key only | `packages/server/test/notifications/push-adapter.test.ts`, `packages/server/test/procedures/notifications.test.ts` |
+| Role variables (track T12C) | a request names its own units, groups or colleagues: `scope.vars` or `scope.page` of a list naming `orgUnits` or `user.orgUnits`, a request header, a filter with `{ var: 'user.orgUnits' }`, attribute members on the user given to `loadAccess`, or a member of two tenants whose units of B reach A's policy | variables are replaced on the server only, by `expandRoleVars` inside `buildAccessPolicy`, with `getUserAttributes` of the request tenant's own database read through the attribute cache; nothing of the request is read for them; a `user.*` variable in a filter is refused by the API's expression schema (400) and by `parseExpr`, never expanded | `packages/server/test/permissions/harden-request-input.test.ts`, `packages/server/test/request-path/access-attributes.test.ts`, `packages/server/test/isolation/access-scopes.test.ts` |
+| Role variables (track T12C) | an expansion turns a refused condition into an allowing one: a misplaced or unknown variable, a malformed node, attributes not of their type, or a null primary unit or an empty list in front of a comparison the record type refuses (under `not`, every record) | a node holding a variable is rewritten only when well formed; a node a null or an empty list decides becomes its constant and is also kept, beside the root in an `and` that is always false (`or [<root>, and [<node>…, or []]]`), so the store's type check still refuses it (T12CS12); unusable attributes refuse every variable condition; a refused condition allows nothing and leaves the union of the other roles as it was | `packages/permissions/test/harden-scopes.test.ts`, `packages/permissions/test/vars.test.ts`, `packages/permissions/test/policy-vars.test.ts` |
+| Role variables (track T12C) | a list keeps its other entries when a variable gives none (`<number> in [user.groups, 5]` for a member without a group), so the type check no longer sees an id and accepts what it refuses with one (under `not`, nearly every record) | such a list node is kept beside the root like a decided one (`expandRoleVarsChecked`), with the fixed check id where the variable stood, so the store's type check refuses it with and without ids (T12CS12 review) | `packages/permissions/test/harden-scopes.test.ts` |
+| Role variables (track T12C) | a member with very many units or colleagues makes a condition or a query unbounded | at most 10,000 ids per condition, all variables and occurrences together, in `in` nodes of 200; over the cap, past the depth or size of records.md §4.1 once chunked, or a union past 200 nodes, the rule or the action is refused; a compiled rule binding more than 20,000 parameters never allows | `packages/permissions/test/harden-scopes.test.ts`, `packages/permissions/test/vars.test.ts`, `packages/records/test/via/via-read.test.ts` |
+| Link rules (track T12C) | `via` reaches records of another tenant, follows a chain or a cycle, or uses a read rule other than the user's own | one step: the target's own branches are never followed; the subquery names the store's tenant, the target type and live rows, every id a parameter; the target's read condition comes from the same policy, built for the same user; at most 20 branches; a malformed `via` allows nothing; the new row of a write is checked before unique keys and files are claimed | `packages/permissions/test/harden-scopes.test.ts`, `packages/records/test/via/via-read.test.ts`, `packages/records/test/via/via-compile.test.ts`, `packages/records/test/via/via-refusal-order.test.ts`, `packages/server/test/isolation/access-scopes.test.ts` |
+| Attribute cache (track T12C) | attributes of one tenant answer another, or stay stale without bound | the key is the tenant id and the user id; an entry is read again after 30 s; beyond 10,000 entries the one loaded longest ago goes; each call gets its own copy; `permissionsVersion` hashes the attributes, so the browser clears its data when they change | `packages/permissions/test/harden-scopes.test.ts`, `packages/permissions/test/org/attributes.test.ts`, `packages/server/test/request-path/access-attributes.test.ts`, `packages/server/test/isolation/access-scopes.test.ts` |
+| Policy readers outside the store (track T12C) | the resolved configuration, a preview as roles, a run as a role, the workflow publish check or the device copy turns a link rule or a variable condition into a wider one, or leaks attributes | the resolved configuration is built with the user id only and marks such a rule `opaque`; `intersectPolicies` never carries a branch and reads a rule with branches and no `when` as false; `buildServicePolicy` makes every variable condition the one that allows least; `coverIssues` lets only an unconditional rule cover a variable condition, and `conditionIssues` judges a branch's field against what the holder cannot see; the device digest is taken over the user's own policy and `device.open` re-checks every id through `getMany` | `packages/config/test/access-rules.test.ts`, `packages/permissions/test/intersect.test.ts`, `packages/permissions/test/service.test.ts`, `packages/permissions/test/cover.test.ts`, `packages/server/test/workflows/publish-check.test.ts`, `packages/server/test/device/digest.test.ts`, `packages/server/test/device/open-scopes.test.ts`, `packages/permissions/test/harden-scopes.test.ts` |
+| `orgUnit` values (track T12C) | a record of A is given a unit of B, or a list filter of A names B's units | a unit value is checked against the tenant's own live units on create and update, a merged update too (`unknown_org_unit`, `archived_org_unit`); a filter runs inside A's rows only | `packages/records/test/org-unit-field/writes.test.ts`, `packages/server/test/isolation/access-scopes.test.ts` |
 | Comments read through the record store (T07C) | a member lists, posts on, edits or removes comments of a record of another tenant, of a type they may not read or outside their read condition; edits or removes another author's comment; reads the body of a deleted comment | every operation first calls the caller's `store.get` for the record (`NOT_FOUND` when it does not answer); `edit` only by the author, `remove` by the author or a holder of `customize`, audited; a deleted comment keeps no body (`packages/server/src/comments/store.ts`, `packages/server/src/procedures/comments.ts`) | `packages/permissions/test/matrix/part-07c.test.ts`, `packages/server/test/isolation/comments.test.ts`, `packages/server/test/comments/store.test.ts`, `packages/server/test/procedures/comments.test.ts` |
 | Mention and reply notifications only to readers (T07C) | a mention, a reply or ownership tells a member of another tenant, a former member or a member who may not read the record that the comment exists; the job run with another tenant's comment id reads it | `commentRecipients` keeps only people whose own store answers `get` for the record; the job reads the comment in its own tenant only and learns the owner through the author's store (`packages/server/src/comments/recipients.ts`, `packages/server/src/jobs/comments-notify.ts`) | `packages/permissions/test/matrix/part-07c.test.ts`, `packages/server/test/comments/notify.test.ts`, `packages/server/test/isolation/comments.test.ts`, `packages/server/test/isolation/jobs.test.ts` |
 | Timeline entries (T07C) | a field value, also of a hidden field, reaches the timeline through an activity entry or a copy of record versions | `logActivity` takes identifiers and counts only; `comments.list` reads `tenant.comments` and `tenant.activity` only; field changes come from `records.history` (`packages/server/src/activity/log.ts`) | `packages/server/test/comments/activity.test.ts`, `packages/server/test/comments/hardening.test.ts` |
@@ -206,6 +221,38 @@ is named after its row.
   plants again. Until then every tenant's reference rates stay at the last stored day. The repair
   is `pnpm fx:load --replace <planted day>`, then `pnpm fx:load --history` for the days missed
   (`packages/server/test/money/fx-path.test.ts`, "the residual risk").
+- Scopes and link rules (track T12C), what they protect and what they do not:
+  - Role variables are replaced on the server only, from the tenant's own tables; nothing a
+    request carries becomes an attribute.
+  - The cap fails closed: a member with more than 10,000 units, units below or colleagues in one
+    condition sees nothing through that rule (the other roles still count). A union past the
+    200-node ceiling of records.md §4.1, reachable now that a member may hold more than 20 roles
+    (`roles.perUser`, default 200), allows nothing for that action, also what a plain role alone
+    would allow. A member of a very large tenant gets less, never more.
+  - A member with no primary unit matches every record under `ne` or `not eq` on
+    `user.primaryOrgUnit`: a null is no unit, so "not my primary unit" holds (records.md §4.5, the
+    meaning of the condition). The configuration accepts such a condition as written.
+  - A condition a null primary unit or an empty list decides keeps the decided comparisons beside
+    it for the store's type check, one level deeper (T12CS12). Configuration refuses a condition
+    that this form makes too deep or too large; a run-time combination of that form with chunked
+    lists that passes the ceiling of records.md §4.1 allows nothing for that role (less, never more).
+  - Link rules are one step deep, bound to the tenant and bounded in parameters. A link role reads
+    the linked records of the target records the holder reads through all their roles, which can
+    be more than the member who granted the role reads (design part 12, 2.9).
+  - A change of units or groups reaches every answer within 30 s, like a change of roles; the
+    workflow publish check judges the holder by attributes up to 30 s old.
+  - The browser is told `opaque` for a rule with a variable or a link rule and never gets the
+    condition. The resolved configuration is built without attributes, so when a member's
+    variable condition is refused at run time (the cap) the store hides more than the browser
+    was told: the browser may hold the definition of such a field, never its value.
+  - A preview as roles carries no branch: a link rule shows less there than it gives.
+  - Not covered yet: per-record sharing, deny rules and the delegation rule (track T12D).
+  - A record outside a member's scope is answered as one that does not exist (`records.get` gives
+    `null`, `records.list` leaves it out), so a scope never tells which ids exist. A create or an
+    update whose new row leaves the scope is `FORBIDDEN` and rolled back (T12CS13).
+  - The limit `roles.perUser` is a fair-use number staff may raise (`overrides.setLimit`); a member
+    with many roles gets the union of them, bounded by the 200-node ceiling above, and cannot hold
+    more than the limit through `members.setRoles` or an invitation.
 - Out of scope here: penetration testing of a deployed system (the owner decided on 7 December
   2026 that there is no paid penetration test; security review is done by independent Claude
   reviews, `docs/REQUIREMENTS.md` section 12), and the host's own protections (DDoS, TLS).
