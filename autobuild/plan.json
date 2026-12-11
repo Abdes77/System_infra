@@ -426,13 +426,13 @@
       ]
     },
     {
-      "id": "T07DS05",
-      "title": "Stored at save",
+      "id": "T07DS05a",
+      "title": "Stored at save (rescued: classify test expects the stored 0)",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Placing the computation inside create and update after T03's numbering and merge, on the merged row, in both layouts, and in the two other write paths of the store, is where a subtle ordering mistake corrupts data, so opus at high; the computed tests, test:legacy and the frozen store suites prove it, and an opus review at high reads the order and the records.md and permissions.md changes.",
+      "why": "Placing the computation inside create and update after T03's numbering and merge, on the merged row, in both layouts, and in the two other write paths of the store, is where a subtle ordering mistake corrupts data, so opus at high; the computed tests, test:legacy and the frozen store suites prove it, and an opus review at high reads the order and the records.md and permissions.md changes. Rescued after attempt 1: the frozen classify test expected no value for a save field; it may change exactly two expectations to the stored 0.",
       "depends_on": [
         "T07DS03",
         "T07DS04a"
@@ -460,7 +460,8 @@
         "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07D\" | head -1); git diff --quiet ${base:-HEAD} -- packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract ':(exclude)packages/permissions/test/contract/system-importers.allow.json' ':(exclude)packages/permissions/test/contract/system-importers.test.ts' && test -z \"$(git status --porcelain -- packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract | grep -vE 'packages/permissions/test/contract/system-importers\\.(allow\\.json|test\\.ts)')\"",
         "test -z \"$( (git diff --name-only HEAD -- docs/contracts packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract; git ls-files --others --exclude-standard -- docs/contracts packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract) | grep -vxE 'docs/contracts/records\\.md|docs/contracts/permissions\\.md')\"",
         "bad=0; for f in packages/records/test/formula/issues.test.ts packages/records/test/formula/plans-of.test.ts packages/config/test/formula-members.test.ts packages/server/test/procedures/builder-formulas.test.ts packages/records/test/formula/classify.test.ts packages/server/test/workflows/publish-check-computed.test.ts packages/records/test/store/not-ready.test.ts packages/server/test/procedures/records-not-ready.test.ts packages/records/test/store/computed.test.ts packages/records/test/store/defaults.test.ts packages/records/test/store/rules.test.ts packages/server/test/procedures/records-rules.test.ts packages/server/test/background/records-formula-reconcile.test.ts packages/server/test/background/records-formula-recalc.test.ts packages/records/test/store/computed-read.test.ts packages/records/test/store/computed-job.test.ts packages/server/test/background/records-formula-recompute.test.ts packages/records/test/store/numbers.test.ts packages/server/test/procedures/formulas.test.ts packages/server/test/background/records-formula-flow.test.ts packages/runtime/test/formulas.test.tsx packages/server/test/formulas-with-features.test.ts packages/records/test/store/computed-kpi.test.ts packages/server/test/jobs/formula-recalc-kpi.test.ts packages/permissions/test/matrix/part-07d.test.ts packages/server/test/isolation/formulas.slow.test.ts packages/db/test/formula-tables.test.ts packages/server/test/isolation/formulas.test.ts packages/server/test/isolation-jobs/formulas.ts packages/server/test/isolation-inputs/formulas.ts packages/server/test/isolation-inputs/records-part-07d.ts; do [ -f \"$f\" ] || continue; if grep -nE '\\b(it|test|describe)\\.(skip|todo|only|skipIf|runIf)\\b|\\b(xit|xtest|xdescribe)\\b' \"$f\"; then bad=1; fi; done; exit $bad",
-        "git diff --numstat HEAD -- docs ':!docs/acceptance' ':!docs/contracts' | awk '$2 != 0 { bad = 1 } END { exit bad }'"
+        "git diff --numstat HEAD -- docs ':!docs/acceptance' ':!docs/contracts' | awk '$2 != 0 { bad = 1 } END { exit bad }'",
+        "git diff --numstat HEAD -- packages/records/test/formula/classify.test.ts | awk '$1 > 2 || $2 > 2 { bad = 1 } END { exit bad }' && test \"$(grep -c 'values\\[number\\]).toBe(0)' packages/records/test/formula/classify.test.ts)\" -ge 2 && pnpm test packages/records/test/formula/classify.test.ts"
       ],
       "review": {
         "model": "opus",
@@ -497,7 +498,6 @@
         "packages/records/test/formula/plans-of.test.ts",
         "packages/config/test/formula-members.test.ts",
         "packages/server/test/procedures/builder-formulas.test.ts",
-        "packages/records/test/formula/classify.test.ts",
         "packages/server/test/workflows/publish-check-computed.test.ts",
         "packages/records/test/store/not-ready.test.ts",
         "packages/server/test/procedures/records-not-ready.test.ts",
@@ -513,7 +513,7 @@
       "effort": "medium",
       "why": "One function and one call whose place and rules the brief fixes, so opus at medium as the outline says; but a default fills a field the creator may not write, a permission matter with a permissions.md change, so the independent review by a fresh agent runs on opus at high (plan review M1).",
       "depends_on": [
-        "T07DS05"
+        "T07DS05a"
       ],
       "covers": [
         "Q7.60"
@@ -586,7 +586,7 @@
       "effort": "high",
       "why": "Rules read their inputs as the system inside a save, through a tx-backed loader, so a store file joins the systemPolicy allow-list (and the frozen test that pins it) and a refusal must carry nothing but the rule id; that is permission work for opus at high, proven by the rules tests and the frozen permission contract, and the independent review the outline gave to Fable runs on opus at high by an agent that did not see the work (owner rule of 9 December 2026, listed in autobuild/FABLE_OWED.md).",
       "depends_on": [
-        "T07DS05"
+        "T07DS05a"
       ],
       "covers": [
         "Q7.61",
@@ -674,7 +674,7 @@
       "why": "Two jobs that write records as the system in locked slices, keep both indexes right, restart on a second change and fail after five runs are a state machine with isolation stakes, so opus at high; the job tests in both layouts, the isolation job cases and K1 prove it, and the independent review the outline gave to Fable runs on opus at high by an agent that did not see the work (owner rule of 9 December 2026, listed in autobuild/FABLE_OWED.md).",
       "depends_on": [
         "T07DS02",
-        "T07DS05"
+        "T07DS05a"
       ],
       "covers": [
         "Q7.62",
@@ -1030,7 +1030,7 @@
       "effort": "high",
       "why": "A pattern grammar and a scoped counter on T03's locked upsert inside the save, with a new tenant table, so opus at high (plan review M2, up from the outline's medium); the number tests (concurrency, refused save, month and entity scopes), T03's unchanged numbering tests, the bundle check, the migration checks and K1 prove it, and an opus review at high is the independent review of the new table.",
       "depends_on": [
-        "T07DS05",
+        "T07DS05a",
         "T07DS06",
         "T07DS07"
       ],
@@ -1225,7 +1225,7 @@
         "T07DS02",
         "T07DS03",
         "T07DS04a",
-        "T07DS05",
+        "T07DS05a",
         "T07DS06",
         "T07DS07",
         "T07DS08",
@@ -1606,7 +1606,7 @@
         "T07DS02",
         "T07DS03",
         "T07DS04a",
-        "T07DS05",
+        "T07DS05a",
         "T07DS06",
         "T07DS07",
         "T07DS08",

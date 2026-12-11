@@ -37,7 +37,8 @@
     },
     "T07DS05": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "rescued": true
     },
     "T07DS06": {
       "status": "todo",
@@ -107,6 +108,11 @@
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "T07DS05a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -114,7 +120,7 @@
     "T07DS02",
     "T07DS03",
     "T07DS04a",
-    "T07DS05",
+    "T07DS05a",
     "T07DS06",
     "T07DS07",
     "T07DS08",
@@ -132,5 +138,13 @@
     "T07DS17"
   ],
   "watchdog": "trig_01YQANemuMZixsBrDJNBvpjb",
-  "runner_started_at": "2026-12-10T22:36:56Z"
+  "runner_started_at": "2026-12-10T22:36:56Z",
+  "last_failure": {
+    "id": "T07DS05",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T07DS05.md) says:\n# T07DS05 · Stored at save\n\nThe step is built: code, tests, contract sentences and record lines. One frozen test of an earlier\nstep (T07DS03) now fails, and only because this step does what its brief asks. I may not edit that\nfile (\"Do not change: the tests of T07DS01 to T07DS04\"), so the step is BLOCKED on that one change.\n\n## What is wrong with the frozen test\n\n`packages/records/test/formula/classify.test.ts`, the case \"effectivePolicy in createRecordStore on\njson|table storage > a value sent for a computed field is dropped, under systemPolicy() too\", lines\n463 and 468:\n\n```ts\nexpect(created.values[number] ?? null).toBeNull();\n...\nexpect(updated.values[number] ?? null).toBeNull();\n```\n\n`number` there is a computed field with formula `LEN(phone)` (`computedSample()`), so its mode is\n`save`. The test was written in T07DS03, before any computed value was stored, so \"dropped\" could\nonly show up as \"no value\". This step stores the `save` value on every create and update. The\ncreate sends no `phone`, and docs/FORMULAS.md says \"`LEN(text)`: the number of characters; empty\ngives 0\". So the stored value is `0`. The sent `99` and `77` are still dropped, which is what the\ntest is meant to p",
+    "log": null,
+    "at": "2026-12-11T03:34:27Z"
+  }
 }
