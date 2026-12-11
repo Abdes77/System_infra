@@ -4,16 +4,7 @@
   "started_at": "2026-12-10T07:05:33Z",
   "runner": "016VpDmm2BBNPfXKZfKytJ4V",
   "lean": true,
-  "current": {
-    "id": "T12CS14a",
-    "phase": "review",
-    "attempt": 2,
-    "base": "a84a401efeffcd1f3ec11477d60adbef6f8191b3",
-    "issued": false,
-    "issued_at": "2026-12-11T04:47:40Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T12CS01": {
       "status": "done",
@@ -135,9 +126,13 @@
       "attempts": 0
     },
     "T12CS14a": {
-      "status": "todo",
+      "status": "done",
       "attempts": 2,
-      "rescue_child": true
+      "rescue_child": true,
+      "done_at": "2026-12-11T07:35:12Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T12CS14b": {
       "status": "todo",
@@ -164,13 +159,5 @@
     "T12CS15"
   ],
   "watchdog": "trig_01UALuQoUXpwHk5WETTd84Zx",
-  "runner_started_at": "2026-12-10T07:05:39Z",
-  "last_failure": {
-    "id": "T12CS14a",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"pnpm verify\" exited with code 1 (twice in a row). Last output:\n…ted machine: docs/HUMAN_TODO.md section 9)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\npush live check skipped: no keys\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nlive slack: skipped, LIVE_SLACK_WEBHOOK_PATH is not set (docs/HUMAN_TODO.md section 9)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  |node| packages/db/test/reserved-subdomains.test.ts > reserved subdomains (tenancy.md §3, item 1.11) > the guard of 0105 raises on a tenant whose subdomain is reserved\nTestTimeoutError: Test timed out in 5000ms.\nIf this is a long-running test, pass a timeout value as the last argument or configure it globally with \"testTimeout\".\n ❯ packages/db/test/reserved-subdomains.test.ts:291:3\n    289|   });\n    290|\n    291|   it('the guard of 0105 raises on a tenant whose subdomain is reserved…\n       |   ^\n    292|     const text = readFileSync(MIGRATION, 'utf8');\n    293|     const start = text.indexOf('do $guard$');\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n\n\n Test Files  1 failed | 687 passed | 14 skipped (702)\n      Tests  1 failed | 29449 passed | 24 skipped (29474)\n   Start at  04:36:35\n   Duration  664.29s (tests 77%, import 20%, environment 2%)\n\n ELIFECYCLE  Test failed. See above for more details.\nverify: FAILED at \"pnpm test\"\n ELIFECYCLE  Command failed with exit code 1.",
-    "log": "autobuild/logs/T12CS14a.build.1.log",
-    "at": "2026-12-11T04:47:40Z"
-  }
+  "runner_started_at": "2026-12-10T07:05:39Z"
 }
