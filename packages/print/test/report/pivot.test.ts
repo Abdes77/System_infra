@@ -118,6 +118,12 @@ describe('report.pivot settings', () => {
     expect(ok(base({ typeId: 'deal' }))).toBe(false);
   });
 
+  it('keeps the measure to the members of block figure: fn and field', () => {
+    // Design 4.3: `measure` is `{ fn; field? }` as block `figure`; a heading is not one of them.
+    const s = parse({ measure: { fn: 'sum', field: D.amount, label: { en: 'Amount' } } });
+    expect(s.measure).toEqual({ fn: 'sum', field: D.amount });
+  });
+
   it('is version 1 of reports.pages, migrated by parsing', () => {
     expect(reportPivot.type).toBe('report.pivot');
     expect(reportPivot.version).toBe(1);
