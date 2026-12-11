@@ -34,3 +34,7 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | T02B | T02BS17 | Independent review (permissions: new staff path into one tenant data, tenants.read) (done on Opus at high) | commits 32b7f6e..0a6e52b |
 | T02B | T02BS18a | Independent review (isolation: the migrator copy-batch statements of the split engine) (done on Opus at high) | commits 8f8c8d0..2a40774 |
 | T02B | T02BS20 | Independent review (isolation hardening of the whole track: attack cases, K1 self-test, tool env isolation) (done on Opus at high) | commits 28fa363..abfea3c |
+| TDEP | TDEPS03 (review) | Independent review (sign-in host rules: the test hosting mode, the platform hosts, self-signup off) (done on Opus at high) | commits b163b873..4bedf017 |
+| TDEP | TDEPS04 | Independent review, section 12 (sign-in and tenant isolation of the test hosting mode; one gap found and fixed: APP_ENV spelled as production) (done on Opus at high) | commit 59d6341d |
+| TDEP | TDEPS04 (review) | Review of the TDEPS04 fix and its tests (done on Opus at high) | commit 2a9fe880 |
+| TDEP | plan (completeness critic) | Completeness critic of the track's plan (run on Opus, 10 December 2026) | `autobuild/SPEC.md`, `autobuild/steps/TDEPS*.md` |
