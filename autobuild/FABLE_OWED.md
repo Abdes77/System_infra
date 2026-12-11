@@ -25,3 +25,4 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | TFX1 | TFX1S03 | independent review of the units repair: the closure statements of `packages/permissions/src/server/org.ts` (done on Opus at high) | `git log --oneline --grep '^TFX1S03'`: 9efe8847, 64f264d4 |
 | TFX1 | TFX1S05 | independent review of the isolation-probe and leak repairs (done on Opus at high) | `git log --oneline --grep '^TFX1S05'`: 5dbea8be, 6e27a94e |
 | T15X | plan review | completeness critic of the plan done on Opus (Fable reviews wait for the owner); no step of the track changes isolation, sign-in or permissions | `autobuild/archive/T15X/FABLE_OWED.md` |
+| T12C | T12CS13 | independent review (section 12, permissions: the step may repair permission code; it repaired none) done on Opus at high under the owner rule of 9 December; Fable second look owed | `autobuild/archive/T12C/` (reports T12CS13.md, T12CS13.review.md) |
