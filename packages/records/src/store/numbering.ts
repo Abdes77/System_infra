@@ -8,11 +8,24 @@
 // The counter row is one row per tenant and field; the upsert that takes a number locks it until
 // the transaction ends, so two creates never get the same number, and a create that is rolled
 // back gives its number back. Numbers are not promised to be gap-free.
+//
+// A field whose `autoNumber` has a `pattern` (docs/design/part-07.md 2.27, 4.7) counts per field
+// and scope in `tenant.record_counter_scopes` instead, with the same statement: the scope is
+// `<period>|<per>`, the year or month of the record's date that the pattern names and the stored
+// value of `perFieldId`. Only the date parts and the counter reach the number.
 import { type Change, commitChange, type TenantDb, type TenantWriteTx } from '@erp/db';
 import type { FieldDef, HistoryCause, RecordTypeDef, SchemaView, Values } from '../contract.ts';
+import { formatPattern, parsePattern, patternPeriod } from '../model/pattern.ts';
 import { fieldSql } from '../sql/field-sql.ts';
 import { afterSave, type WriteChanges } from './after-write.ts';
-import { changedComputed, computedSets, computeStored, hasStored, systemRow } from './computed.ts';
+import {
+  changedComputed,
+  computedSets,
+  computeStored,
+  hasStored,
+  systemRow,
+  txTime,
+} from './computed.ts';
 import { rowColumns, tableOf, type toRow, UUID } from './get.ts';
 import type { SystemWriteContext } from './links.ts';
 import { NUMBER_FILL_JOB } from './unique.ts';
@@ -79,9 +92,73 @@ async function nextNumber(
   return formatNumber(field, Number(row.n));
 }
 
+// ---------- patterns (docs/design/part-07.md 2.27, 4.7) ----------
+
+/** A numbered field whose number follows `autoNumber.pattern`. */
+export const hasPattern = (field: FieldDef): boolean =>
+  isNumbered(field) && typeof field.autoNumber?.pattern === 'string';
+
+/** The record a pattern number is taken for: its type, its values and when it was created. */
+export interface PatternRow {
+  typeId: string;
+  /** The values by field id, after defaults: `dateFieldId` and `perFieldId` are read here. */
+  values: Readonly<Record<string, unknown>>;
+  /** The creation time (ISO, UTC); the transaction's time when absent (a create). */
+  createdAt?: string;
+}
+
+const DAY = /^\d{4}-\d{2}-\d{2}/;
+const SCOPE_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** The day (`YYYY-MM-DD`, UTC) a pattern number of `row` is dated: `dateFieldId`, or creation. */
+async function patternDay(tx: TenantWriteTx, field: FieldDef, row: PatternRow): Promise<string> {
+  const dateFieldId = field.autoNumber?.dateFieldId;
+  const dated = dateFieldId === undefined ? undefined : row.values[dateFieldId];
+  if (typeof dated === 'string' && DAY.test(dated)) return dated.slice(0, 10);
+  const created = row.createdAt ?? (await txTime(tx));
+  return new Date(created).toISOString().slice(0, 10);
+}
+
+/**
+ * The next number of `field` by its pattern for `row` (design part-07 4.7), taken in `tx`: the
+ * counter of the scope `<period>|<per>` (period `YYYY-MM` for `{MM}`, `YYYY` for `{YYYY}` or
+ * `{YY}`, else empty; per the stored option id or record id of `perFieldId`, else empty) is the
+ * upsert of T03 on `tenant.record_counter_scopes`, whose row stays locked until `tx` ends: two
+ * saves never get one number, and a save rolled back gives its number back.
+ */
+export async function nextPatternNumber(
+  tx: TenantWriteTx,
+  field: FieldDef,
+  row: PatternRow,
+): Promise<string> {
+  const pattern = parsePattern(field.autoNumber?.pattern);
+  if (!pattern) throw new Error(`field ${field.key} has no valid number pattern`);
+  const day = await patternDay(tx, field, row);
+  const perFieldId = field.autoNumber?.perFieldId;
+  const per = perFieldId === undefined ? undefined : row.values[perFieldId];
+  // An option id or a record id; anything else (never stored for a sound schema) counts as none.
+  const scope = `${patternPeriod(pattern, day)}|${typeof per === 'string' && SCOPE_ID.test(per) ? per : ''}`;
+  const [counter] = await tx.query<{ n: string }>(
+    `insert into tenant.record_counter_scopes (tenant_id, field_id, scope, type_id, next_value)
+     values ($1::uuid, $2::uuid, $3::text, $4::uuid, 2)
+     on conflict (tenant_id, field_id, scope) do update
+       set next_value = tenant.record_counter_scopes.next_value + 1
+     returning (next_value - 1)::text as n`,
+    [tx.tenantId, field.id, scope, row.typeId],
+  );
+  if (!counter) throw new Error('record counter returned no value');
+  return formatPattern(pattern, day, Number(counter.n));
+}
+
+/** The next number of `field` for `row`: by its pattern, or T03's counter. */
+const numberOf = (tx: TenantWriteTx, type: RecordTypeDef, field: FieldDef, row: PatternRow) =>
+  hasPattern(field) ? nextPatternNumber(tx, field, row) : nextNumber(tx, type, field);
+
 /**
  * `values` of a create with the next number of every numbered field of `type` (design D11), taken
- * in the create's own transaction `tx`. A type without such a field changes nothing.
+ * in the create's own transaction `tx`. A type without such a field changes nothing. A field with
+ * a pattern is numbered by `nextPatternNumber` on `values` (after defaults), the others by T03's
+ * counter.
  */
 export async function assignNumbers<V extends Record<string, unknown>>(
   tx: TenantWriteTx,
@@ -91,7 +168,7 @@ export async function assignNumbers<V extends Record<string, unknown>>(
   const out: Record<string, unknown> = { ...values };
   // Field id order, so two creates of one type lock their counters in the same order.
   for (const field of numberedFields(type).sort((a, b) => a.id.localeCompare(b.id))) {
-    out[field.id] = await nextNumber(tx, type, field);
+    out[field.id] = await numberOf(tx, type, field, { typeId: type.id, values });
   }
   return out as V;
 }
@@ -160,7 +237,11 @@ function numberChange(
       );
       const was = before?.vals?.[field.id];
       if (!before || (was !== undefined && was !== null && was !== '')) throw new Skip();
-      const value = await nextNumber(tx, type, field);
+      const value = await numberOf(tx, type, field, {
+        typeId: type.id,
+        values: before.vals ?? {},
+        createdAt: before.created_at,
+      });
       const at = now().toISOString();
       // A `save` field that reads the number is computed again on the new row (design part-07
       // 4.7), and written in this change.
@@ -235,6 +316,8 @@ function numberChange(
  * `{ kind: 'number' }`, the after-write steps of `update`). A field that is gone or no longer
  * numbered, and a call that finds no record without a number, change nothing; a record numbered
  * or deleted meanwhile is left alone. `more` is true when records without a number were left.
+ * A field with a pattern numbers each record by the pattern, dated by its `dateFieldId` value or
+ * its creation day; records that have a number keep it (design part-07 4.7).
  */
 export async function fillNumbers(
   ctx: SystemWriteContext,

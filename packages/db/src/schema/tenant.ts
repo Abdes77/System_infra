@@ -605,6 +605,26 @@ export const recordCounters = tenantSchema.table(
   ],
 );
 
+/**
+ * The next number of an auto-number field with a pattern, per scope `<period>|<per>` (part 7,
+ * migration 0742; docs/design/part-07.md 2.27, 3.3).
+ */
+export const recordCounterScopes = tenantSchema.table(
+  'record_counter_scopes',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    fieldId: uuid('field_id').notNull(),
+    scope: text('scope').notNull(),
+    typeId: uuid('type_id').notNull(),
+    nextValue: bigint('next_value', { mode: 'number' }).notNull().default(1),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.fieldId, t.scope] }),
+    check('record_counter_scopes_scope_max', sql`char_length(${t.scope}) <= 120`),
+    check('record_counter_scopes_next_min', sql`${t.nextValue} >= 1`),
+  ],
+);
+
 /** Commands already carried out, so a repeated command is answered and not run again. */
 export const commandLog = tenantSchema.table(
   'command_log',

@@ -2,6 +2,7 @@
 import type { ValidationIssue } from '@erp/db';
 import type { FieldDef, RecordTypeDef, SchemaView } from '../contract.ts';
 import { formulaIssues } from '../formula/issues.ts';
+import { parsePattern } from './pattern.ts';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const KEY_RE = /^[a-z][a-z0-9_]{0,39}$/;
@@ -39,6 +40,28 @@ function settingsSound(field: FieldDef): boolean {
     ) {
       return false;
     }
+  }
+  return true;
+}
+
+/**
+ * Whether the pattern members of `field.autoNumber` fit (docs/design/part-07.md 4.6): a pattern
+ * `parsePattern` takes, never together with `prefix` or `digits`; `dateFieldId` a `date` field of
+ * `type`; `perFieldId` a `choice` or `reference` field of `type`.
+ */
+function patternSound(type: RecordTypeDef, field: FieldDef): boolean {
+  const { autoNumber } = field;
+  if (typeof autoNumber !== 'object' || autoNumber === null) return true;
+  const { pattern, dateFieldId, perFieldId, prefix, digits } = autoNumber;
+  const typeOf = (id: unknown) => type.fields.find((f) => f.id === id)?.type;
+  if (pattern !== undefined) {
+    if (parsePattern(pattern) === null) return false;
+    if (prefix !== undefined || digits !== undefined) return false;
+  }
+  if (dateFieldId !== undefined && typeOf(dateFieldId) !== 'date') return false;
+  if (perFieldId !== undefined) {
+    const kind = typeOf(perFieldId);
+    if (kind !== 'choice' && kind !== 'reference') return false;
   }
   return true;
 }
@@ -120,6 +143,7 @@ export function schemaIssues(schema: SchemaView): ValidationIssue[] {
         add(at, 'invalid_target');
       }
       if (!settingsSound(field)) add(at, 'invalid_setting');
+      if (!patternSound(type, field)) add(`${at}.autoNumber`, 'invalid_setting');
     }
   }
   // Formulas, computed fields and rules (docs/design/part-07.md 4.6), at the member's path.

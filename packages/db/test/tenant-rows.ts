@@ -307,4 +307,7 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       target_record_id: newId(),
     },
   }),
+  record_counter_scopes: (tenantId) => ({
+    row: { tenant_id: tenantId, field_id: newId(), scope: '2026|', type_id: newId() },
+  }),
 };

@@ -4,7 +4,16 @@
   "started_at": "2026-12-10T22:36:51Z",
   "runner": "016VpDmp912vFecqKCjN7cVV",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T07DS11",
+    "phase": "review",
+    "attempt": 2,
+    "base": "9481d86a45e6e72c1339f6ff0cf43b914db124aa",
+    "issued": false,
+    "issued_at": "2026-12-11T12:27:54Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T07DS01": {
       "status": "done",
@@ -87,7 +96,7 @@
     },
     "T07DS11": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "T07DS12": {
       "status": "todo",
@@ -174,11 +183,11 @@
   "watchdog": "trig_01YQANemuMZixsBrDJNBvpjb",
   "runner_started_at": "2026-12-10T22:36:56Z",
   "last_failure": {
-    "id": "T07DS09",
+    "id": "T07DS11",
     "phase": "build",
     "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T07DS09.md) says:\nStep T07DS09 \"Computed on read\". Everything in the brief is built and its own checks pass. The one\nblocker is a protected test of an earlier step: it lists every member of `RecordStore`, so the\n`computed` member the brief asks for makes it fail. That test file cannot be edited in this step.\n\n## Blocker: `packages/records/test/formula/load.test.ts` (protected in this step's plan entry)\n\nWhat is wrong with it: in `describe('store calls')` (around lines 404-431) the expected call count\nis an object literal that names every member of the store with `0`:\n`{ list, get, totals, labels, getMany, create, update, remove, history, ...expected }`. The\ncounting wrapper (`counting`, line ~96) is built from `Object.keys(store)` of a real\n`createRecordStore` store, so any member added to the store adds a key with value `0` to `calls`\nand `toEqual(want)` fails. Adding members is allowed (`contract.ts`: members may be added), and\ndesign 4.7 asks for two: `computed` (this step) and `recompute` (T07DS10a). So this test fails for\nany step that follows the design. The 18 failures are all \"… costs the same on 1, 10 and 50 rows\",\non both storages, in `pnpm verify` and in `pnpm test:legacy`. Example:\n`expe",
-    "log": null,
-    "at": "2026-12-11T08:17:19Z"
+    "summary": "\"grep -q 'export function parsePattern' packages/records/src/model/pattern.ts && ! grep -q '@erp/db' packages/records/src/model/pattern.ts && grep -qE 'export async function nextPatternNumber' packages/records/src/store/numbering.ts\" exited with code 1 (twice in a row). Last output:\n",
+    "log": "autobuild/logs/T07DS11.build.1.log",
+    "at": "2026-12-11T12:27:54Z"
   }
 }

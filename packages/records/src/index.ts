@@ -11,6 +11,15 @@ export {
   fillRecordIndex,
   type IndexFieldRef,
 } from './index-fill.ts';
+export {
+  formatPattern,
+  type NumberPattern,
+  PATTERN_DIGITS_DEFAULT,
+  PATTERN_MAX,
+  type PatternPart,
+  parsePattern,
+  patternPeriod,
+} from './model/pattern.ts';
 export { afterRemove, afterSave, type WriteChanges } from './store/after-write.ts';
 export {
   type AttachmentAccess,
@@ -102,8 +111,11 @@ export {
   type FillNumbersResult,
   fillNumbers,
   formatNumber,
+  hasPattern,
   NUMBER_FILL_JOB,
   NUMBER_PAGE_MAX,
+  nextPatternNumber,
+  type PatternRow,
   withoutNumberedRequired,
 } from './store/numbering.ts';
 export {
