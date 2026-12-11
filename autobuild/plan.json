@@ -342,13 +342,13 @@
       ]
     },
     {
-      "id": "T07DS04",
-      "title": "Readiness",
+      "id": "T07DS04a",
+      "title": "Readiness (rescued: test setup of T07DS03 may gain a ready row)",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "A new tenant table, an async readiness check feeding a sync resolver in both layouts, a cache that survives a rollback A-B-A and an overlay that must not reveal hidden inputs need judgment, so opus at high; the not-ready tests in both layouts, the migration checks and K1 prove it, and an opus review at high by a fresh agent is the independent review of the table and of the records.md change.",
+      "why": "A new tenant table, an async readiness check feeding a sync resolver in both layouts, a cache that survives a rollback A-B-A and an overlay that must not reveal hidden inputs need judgment, so opus at high; the not-ready tests in both layouts, the migration checks and K1 prove it, and an opus review at high by a fresh agent is the independent review of the table and of the records.md change. Rescued after attempt 1: the plan froze classify.test.ts, whose list filter on a computed field now needs the field to be ready; the replacement may add a ready computed_fields row to that test setup only (lines added, none removed).",
       "depends_on": [
         "T07DS01",
         "T07DS03"
@@ -383,7 +383,8 @@
         "base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T07D\" | head -1); git diff --quiet ${base:-HEAD} -- packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract ':(exclude)packages/permissions/test/contract/system-importers.allow.json' ':(exclude)packages/permissions/test/contract/system-importers.test.ts' && test -z \"$(git status --porcelain -- packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract | grep -vE 'packages/permissions/test/contract/system-importers\\.(allow\\.json|test\\.ts)')\"",
         "test -z \"$( (git diff --name-only HEAD -- docs/contracts packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract; git ls-files --others --exclude-standard -- docs/contracts packages/blocks/test/contract packages/config/test/contract packages/db/test/contract packages/permissions/test/contract packages/records/test/contract packages/server/test/contract packages/server-admin/test/contract) | grep -vxE 'docs/contracts/records\\.md')\"",
         "bad=0; for f in packages/records/test/formula/issues.test.ts packages/records/test/formula/plans-of.test.ts packages/config/test/formula-members.test.ts packages/server/test/procedures/builder-formulas.test.ts packages/records/test/formula/classify.test.ts packages/server/test/workflows/publish-check-computed.test.ts packages/records/test/store/not-ready.test.ts packages/server/test/procedures/records-not-ready.test.ts packages/records/test/store/computed.test.ts packages/records/test/store/defaults.test.ts packages/records/test/store/rules.test.ts packages/server/test/procedures/records-rules.test.ts packages/server/test/background/records-formula-reconcile.test.ts packages/server/test/background/records-formula-recalc.test.ts packages/records/test/store/computed-read.test.ts packages/records/test/store/computed-job.test.ts packages/server/test/background/records-formula-recompute.test.ts packages/records/test/store/numbers.test.ts packages/server/test/procedures/formulas.test.ts packages/server/test/background/records-formula-flow.test.ts packages/runtime/test/formulas.test.tsx packages/server/test/formulas-with-features.test.ts packages/records/test/store/computed-kpi.test.ts packages/server/test/jobs/formula-recalc-kpi.test.ts packages/permissions/test/matrix/part-07d.test.ts packages/server/test/isolation/formulas.slow.test.ts packages/db/test/formula-tables.test.ts packages/server/test/isolation/formulas.test.ts packages/server/test/isolation-jobs/formulas.ts packages/server/test/isolation-inputs/formulas.ts packages/server/test/isolation-inputs/records-part-07d.ts; do [ -f \"$f\" ] || continue; if grep -nE '\\b(it|test|describe)\\.(skip|todo|only|skipIf|runIf)\\b|\\b(xit|xtest|xdescribe)\\b' \"$f\"; then bad=1; fi; done; exit $bad",
-        "git diff --numstat HEAD -- docs ':!docs/acceptance' ':!docs/contracts' | awk '$2 != 0 { bad = 1 } END { exit bad }'"
+        "git diff --numstat HEAD -- docs ':!docs/acceptance' ':!docs/contracts' | awk '$2 != 0 { bad = 1 } END { exit bad }'",
+        "git diff --numstat HEAD -- packages/records/test/formula/classify.test.ts | awk '$2 != 0 { bad = 1 } END { exit bad }' && pnpm test packages/records/test/formula/classify.test.ts"
       ],
       "review": {
         "model": "opus",
@@ -420,7 +421,6 @@
         "packages/records/test/formula/plans-of.test.ts",
         "packages/config/test/formula-members.test.ts",
         "packages/server/test/procedures/builder-formulas.test.ts",
-        "packages/records/test/formula/classify.test.ts",
         "packages/server/test/workflows/publish-check-computed.test.ts",
         "packages/records/src/store/write.ts"
       ]
@@ -435,7 +435,7 @@
       "why": "Placing the computation inside create and update after T03's numbering and merge, on the merged row, in both layouts, and in the two other write paths of the store, is where a subtle ordering mistake corrupts data, so opus at high; the computed tests, test:legacy and the frozen store suites prove it, and an opus review at high reads the order and the records.md and permissions.md changes.",
       "depends_on": [
         "T07DS03",
-        "T07DS04"
+        "T07DS04a"
       ],
       "covers": [
         "Q7.55",
@@ -759,7 +759,7 @@
       "why": "Computing values under the reader's own permissions with a correct partial mark and a call count independent of the ids is permission-sensitive judgment, so opus at high; the store tests in both layouts, the attack case, billing-stage and K1 prove it, and the independent review the outline gave to Fable runs on opus at high by an agent that did not see the work (owner rule of 9 December 2026, listed in autobuild/FABLE_OWED.md).",
       "depends_on": [
         "T07DS03",
-        "T07DS04"
+        "T07DS04a"
       ],
       "covers": [
         "Q7.63",
@@ -1224,7 +1224,7 @@
         "T07DS01",
         "T07DS02",
         "T07DS03",
-        "T07DS04",
+        "T07DS04a",
         "T07DS05",
         "T07DS06",
         "T07DS07",
@@ -1605,7 +1605,7 @@
         "T07DS01",
         "T07DS02",
         "T07DS03",
-        "T07DS04",
+        "T07DS04a",
         "T07DS05",
         "T07DS06",
         "T07DS07",

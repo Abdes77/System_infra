@@ -1,0 +1,1389 @@
+diff --git a/autobuild/kpi.json b/autobuild/kpi.json
+index 5c3d3cb0..5619e25a 100644
+--- a/autobuild/kpi.json
++++ b/autobuild/kpi.json
+@@ -3,7 +3,7 @@
+     "value": 0,
+     "target": "0 leaks over >= 40 cases",
+     "pass": true,
+-    "detail": "1166 cases, 0 failed; tenant tables covered 46 of 46; tenant procedures covered 92 of 92; tenant jobs covered 18 of 18"
++    "detail": "1170 cases, 0 failed; tenant tables covered 47 of 47; tenant procedures covered 92 of 92; tenant jobs covered 18 of 18"
+   },
+   "K2": {
+     "value": 100,
+diff --git a/docs/contracts/records.md b/docs/contracts/records.md
+index 22789498..c4789b19 100644
+--- a/docs/contracts/records.md
++++ b/docs/contracts/records.md
+@@ -102,7 +102,7 @@ Pins R35 to R37, and the record side of R7, R8, R23 and R43. Types and constants
+   - `url`: trimmed; more than 2000 characters `too_long`; must parse as a URL with protocol `http:` or `https:`, otherwise `invalid_format`; stored as trimmed.
+   - `multiReference` (record ids) and `attachment` (file ids): an array of strings, otherwise `invalid_type`; each entry trimmed and lower-cased, a UUID, otherwise `invalid_format`; stored without duplicates in the given order (the first place of an id counts); more than 100 entries (`multiReference`) or 20 (`attachment`) after duplicates are removed `too_long`; an empty array gives `null`. Whether the records or files exist is not checked here.
+ - **2.3** `validateValues(type, input, mode): { values, issues }` checks the values of a create or an update; `input` is keyed by field id. Per key: no field of the type has that id (a short key included) → issue `unknown_field`; a refused value → issue with the code of §2.2; a value that normalizes to `null` on a `required` field → `required`. With `mode: 'create'` every `required` field missing from `input` is `required` too, and `values` holds only the fields that have a value. With `mode: 'update'` the input is a patch: `values` holds a normalized value for a field to set and `null` for a field to clear; a field that is not in `input` is not in `values`. Every issue is `{ path: <the key as given>, code }`; a key with an issue is not in `values`.
+-- **2.4** `FieldDef.indexed` asks storage to keep filters, sorting and grouping on that field fast. How is an implementation matter of a later step. The flag also acts on text, email, phone and URL fields, for `eq` and `in` (never for sorting). `indexed` never changes the rows of a result: every frozen suite must pass unchanged with every sample field marked `indexed` (`pnpm test:contract:indexed`, §7.1). From 50,000 live records of the type it decides whether a list that needs the field is allowed (§6.13).
++- **2.4** `FieldDef.indexed` asks storage to keep filters, sorting and grouping on that field fast. How is an implementation matter of a later step. The flag also acts on text, email, phone and URL fields, for `eq` and `in` (never for sorting). `indexed` never changes the rows of a result: every frozen suite must pass unchanged with every sample field marked `indexed` (`pnpm test:contract:indexed`, §7.1). From 50,000 live records of the type it decides whether a list that needs the field is allowed (§6.13). A field computed on read (mode `read`) does not exist for filters, sorting, grouping and totals: naming it there is `unknown_field`, as for a field the type does not have. A stored computed field (mode `save` or `job`) that is being recalculated (its row of `tenant.computed_fields` lacks the hash of the current formula or state `ready`) refuses them with a `ValidationError` whose one issue is `{ path: 'filter' | 'sort' | 'groupBy' | 'measures', code: 'field_not_ready' }` (`FieldNotReadyError` of `@erp/records`).
+ - **2.5** System fields. A field is named by a `FieldRef`: the id of a custom field or one of the names in `SYSTEM_FIELDS`. Each system field behaves as a field of the given type: `id` (`reference`), `ownerId`, `createdBy`, `updatedBy` (`user`), `createdAt`, `updatedAt` (`dateTime`), `version` (`number`). Exceptions: `id` is sortable and not groupable. `deleted_at` is not a field.
+ 
+ ## 3. Schema and policy (`@erp/records/model`)
+diff --git a/packages/db/migrations/tenant/0740_computed_fields.sql b/packages/db/migrations/tenant/0740_computed_fields.sql
+new file mode 100644
+index 00000000..6cd71982
+--- /dev/null
++++ b/packages/db/migrations/tenant/0740_computed_fields.sql
+@@ -0,0 +1,21 @@
++-- Computed fields (part 7, docs/design/part-07.md 2.22 and 3.3): the state of a stored computed
++-- field (mode `save` or `job`) per tenant. A field is ready when its row has the hash of the
++-- current formula and state `ready`; until then nothing filters, sorts, groups or totals on it.
++-- `formula_hash` is the sha256 hex of mode, a colon and the formula text (and the hashes of the
++-- computed fields it reads); `cursor` is the last record id done, rows being passed in id order.
++create table tenant.computed_fields (
++  tenant_id uuid not null,
++  field_id uuid not null,
++  type_id uuid not null,
++  formula_hash text not null,
++  state text not null,
++  cursor uuid,
++  done bigint not null default 0,
++  total bigint,
++  error text,
++  started_at timestamptz not null default now(),
++  finished_at timestamptz,
++  primary key (tenant_id, field_id),
++  constraint computed_fields_state_check check (state in ('filling', 'ready', 'failed'))
++);
++select tenant_fn.protect('tenant.computed_fields');
+diff --git a/packages/db/src/schema/tenant.ts b/packages/db/src/schema/tenant.ts
+index 5c1e845c..e71e2438 100644
+--- a/packages/db/src/schema/tenant.ts
++++ b/packages/db/src/schema/tenant.ts
+@@ -850,3 +850,25 @@ export const activity = tenantSchema.table(
+     index('activity_record_idx').on(t.tenantId, t.typeId, t.recordId, t.at.desc(), t.id),
+   ],
+ );
++
++// The state of a stored computed field (part 7, migration 0740; docs/design/part-07.md 3.3).
++export const computedFields = tenantSchema.table(
++  'computed_fields',
++  {
++    tenantId: uuid('tenant_id').notNull(),
++    fieldId: uuid('field_id').notNull(),
++    typeId: uuid('type_id').notNull(),
++    formulaHash: text('formula_hash').notNull(),
++    state: text('state').notNull(),
++    cursor: uuid('cursor'),
++    done: bigint('done', { mode: 'number' }).notNull().default(0),
++    total: bigint('total', { mode: 'number' }),
++    error: text('error'),
++    startedAt: at('started_at').notNull().defaultNow(),
++    finishedAt: at('finished_at'),
++  },
++  (t) => [
++    primaryKey({ columns: [t.tenantId, t.fieldId] }),
++    check('computed_fields_state_check', sql`${t.state} in ('filling', 'ready', 'failed')`),
++  ],
++);
+diff --git a/packages/db/test/client-role.extras.json b/packages/db/test/client-role.extras.json
+index a10655be..7980460e 100644
+--- a/packages/db/test/client-role.extras.json
++++ b/packages/db/test/client-role.extras.json
+@@ -60,5 +60,6 @@
+   "SELECT, INSERT, UPDATE, DELETE on tenant.push_subscriptions",
+   "SELECT, INSERT, UPDATE on tenant.device_settings",
+   "SELECT, INSERT, UPDATE, DELETE on tenant.comments",
+-  "SELECT, INSERT on tenant.activity"
++  "SELECT, INSERT on tenant.activity",
++  "SELECT, INSERT, UPDATE, DELETE on tenant.computed_fields"
+ ]
+diff --git a/packages/db/test/formula-tables.test.ts b/packages/db/test/formula-tables.test.ts
+new file mode 100644
+index 00000000..7998f14a
+--- /dev/null
++++ b/packages/db/test/formula-tables.test.ts
+@@ -0,0 +1,210 @@
++// The table of computed fields (part 7, migration 0740; docs/design/part-07.md 3.3) as the client
++// roles see it: the columns and the primary key of design 3.3, the state check, forced row-level
++// security without foreign key or trigger, a row of the factory accepted, another tenant's rows
++// neither seen nor written.
++import { afterAll, describe, expect, it } from 'vitest';
++import type { DbRole, JsonObject, SqlRunner } from '../src/contract.ts';
++import { newTenantId, purgeTenant, tenantDatabases, withConn } from '../src/testing.ts';
++import { countOrCode, DENIED, insertSql, tbl } from './contract/support.ts';
++import { tenantRows } from './tenant-rows.ts';
++
++const CHECK_VIOLATION = '23514';
++const NAME = 'computed_fields';
++const tenant = newTenantId();
++const other = newTenantId();
++afterAll(async () => {
++  await purgeTenant(tenant);
++  await purgeTenant(other);
++});
++
++/** Runs `fn` as `role` with the tenant set, in a transaction that is rolled back. */
++async function asRole<T>(
++  role: DbRole,
++  fn: (c: SqlRunner) => Promise<T>,
++  tenantId: string = tenant,
++): Promise<T[]> {
++  const out: T[] = [];
++  for (const { target } of tenantDatabases()) {
++    out.push(
++      await withConn(role, target, async (c) => {
++        await c.query('begin');
++        await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
++        const r = await fn(c);
++        await c.query('rollback');
++        return r;
++      }),
++    );
++  }
++  return out;
++}
++const asClient = <T>(fn: (c: SqlRunner) => Promise<T>): Promise<T[]> => asRole('client', fn);
++
++/** The SQLSTATE an insert fails with, or 'accepted'; the transaction stays usable. */
++async function tryInsert(c: SqlRunner, table: string, row: JsonObject): Promise<string> {
++  await c.query('savepoint attempt');
++  try {
++    const { text, params } = insertSql(table, row);
++    await c.query(text, params);
++    await c.query('release savepoint attempt');
++    return 'accepted';
++  } catch (e) {
++    await c.query('rollback to savepoint attempt');
++    return String((e as { code?: unknown }).code);
++  }
++}
++
++const base = (over: JsonObject = {}): JsonObject => ({
++  ...(tenantRows[NAME]?.(tenant).row ?? {}),
++  ...over,
++});
++
++const TS = 'timestamp with time zone';
++/** [name, data_type, not null, default (null = none)] in the order of design 3.3. */
++const COLUMNS: [string, string, boolean, string | null][] = [
++  ['tenant_id', 'uuid', true, null],
++  ['field_id', 'uuid', true, null],
++  ['type_id', 'uuid', true, null],
++  ['formula_hash', 'text', true, null],
++  ['state', 'text', true, null],
++  ['cursor', 'uuid', false, null],
++  ['done', 'bigint', true, '0'],
++  ['total', 'bigint', false, null],
++  ['error', 'text', false, null],
++  ['started_at', TS, true, 'now()'],
++  ['finished_at', TS, false, null],
++];
++
++describe('the table of computed fields', () => {
++  it('has the columns, the primary key and the state check of design 3.3', async () => {
++    for (const { target } of tenantDatabases()) {
++      await withConn('migrator', target, async (c) => {
++        const cols = await c.query(
++          `select column_name::text as name, data_type::text as type,
++                  is_nullable = 'NO' as not_null, column_default::text as dflt
++             from information_schema.columns
++            where table_schema = 'tenant' and table_name = $1 order by ordinal_position`,
++          [NAME],
++        );
++        expect(cols.map((r) => [r.name, r.type, r.not_null, r.dflt])).toEqual(COLUMNS);
++        const pk = await c.query(
++          `select pg_get_constraintdef(oid) as def from pg_constraint
++            where conrelid = $1::regclass and contype = 'p'`,
++          [`tenant.${NAME}`],
++        );
++        expect(pk.map((r) => r.def)).toEqual(['PRIMARY KEY (tenant_id, field_id)']);
++        const checks = await c.query(
++          `select conname::text as name, pg_get_constraintdef(oid) as def from pg_constraint
++            where conrelid = $1::regclass and contype = 'c' order by 1`,
++          [`tenant.${NAME}`],
++        );
++        expect(checks.map((r) => [r.name, r.def])).toEqual([
++          [
++            'computed_fields_state_check',
++            `CHECK ((state = ANY (ARRAY['filling'::text, 'ready'::text, 'failed'::text])))`,
++          ],
++        ]);
++        const idx = await c.query(
++          `select count(*)::int as n from pg_index where indrelid = $1::regclass
++              and not indisprimary`,
++          [`tenant.${NAME}`],
++        );
++        expect(idx[0]?.n).toBe(0);
++      });
++    }
++  });
++
++  it('forces row-level security with one policy, no foreign key and no trigger', async () => {
++    for (const { target } of tenantDatabases()) {
++      await withConn('migrator', target, async (c) => {
++        const [t] = await c.query(
++          `select c.relrowsecurity as rls, c.relforcerowsecurity as forced,
++              (select count(*)::int from pg_policy p where p.polrelid = c.oid) as policies,
++              (select count(*)::int from pg_constraint k
++                where (k.conrelid = c.oid or k.confrelid = c.oid) and k.contype = 'f') as fks,
++              (select count(*)::int from pg_trigger g
++                where g.tgrelid = c.oid and not g.tgisinternal) as triggers
++             from pg_class c where c.oid = $1::regclass`,
++          [`tenant.${NAME}`],
++        );
++        expect(t).toEqual({ rls: true, forced: true, policies: 1, fks: 0, triggers: 0 });
++      });
++    }
++  });
++
++  it('takes the row of its factory, with the defaults of design 3.3', async () => {
++    for (const r of await asClient(async (c) => {
++      expect(await tryInsert(c, NAME, base())).toBe('accepted');
++      return (
++        await c.query(
++          `select count(*)::int as n, min(done)::int as done, bool_and(started_at is not null) as started
++             from ${tbl(NAME)}`,
++        )
++      )[0];
++    })) {
++      expect(r).toEqual({ n: 1, done: 0, started: true });
++    }
++  });
++
++  it.each(['filling', 'ready', 'failed'])('accepts the state %s', async (state) => {
++    const codes = await asClient((c) => tryInsert(c, NAME, base({ state })));
++    expect(codes).toEqual(codes.map(() => 'accepted'));
++  });
++
++  it.each(['building', 'active', 'Ready', ''])('refuses the state %j', async (state) => {
++    const codes = await asClient((c) => tryInsert(c, NAME, base({ state })));
++    expect(codes).toEqual(codes.map(() => CHECK_VIOLATION));
++  });
++
++  it('refuses a second row for the same field of the same tenant', async () => {
++    const out = await asClient(async (c) => {
++      const row = base();
++      return [await tryInsert(c, NAME, row), await tryInsert(c, NAME, { ...row, state: 'ready' })];
++    });
++    for (const r of out) expect(r).toEqual(['accepted', '23505']);
++  });
++
++  it('lets the client role change and delete a row', async () => {
++    const out = await asClient(async (c) => {
++      const row = base();
++      await tryInsert(c, NAME, row);
++      const upd = await countOrCode(
++        c,
++        `with u as (update ${tbl(NAME)} set state = 'ready', done = 5, finished_at = now()
++                     where field_id = $1 returning 1) select count(*)::int as n from u`,
++        [row.field_id],
++      );
++      const del = await countOrCode(
++        c,
++        `with d as (delete from ${tbl(NAME)} where field_id = $1 returning 1)
++         select count(*)::int as n from d`,
++        [row.field_id],
++      );
++      return [upd, del];
++    });
++    for (const r of out) expect(r).toEqual([1, 1]);
++  });
++
++  it('a row of another tenant is neither seen nor inserted', async () => {
++    for (const { target } of tenantDatabases()) {
++      const row = tenantRows[NAME]?.(other).row ?? {};
++      await withConn('client', target, async (c) => {
++        await c.query('begin');
++        await c.query(`select set_config('app.tenant_id', $1, true)`, [other]);
++        expect(await tryInsert(c, NAME, row)).toBe('accepted');
++        await c.query('commit');
++      });
++      await withConn('client', target, async (c) => {
++        await c.query('begin');
++        await c.query(`select set_config('app.tenant_id', $1, true)`, [tenant]);
++        const seen = await countOrCode(
++          c,
++          `select count(*)::int as n from ${tbl(NAME)} where field_id = $1`,
++          [row.field_id],
++        );
++        expect(seen).toBe(0);
++        expect(await tryInsert(c, NAME, { ...base(), tenant_id: other })).toBe(DENIED);
++        await c.query('rollback');
++      });
++    }
++  });
++});
+diff --git a/packages/db/test/tenant-rows.ts b/packages/db/test/tenant-rows.ts
+index 04091af3..8113eede 100644
+--- a/packages/db/test/tenant-rows.ts
++++ b/packages/db/test/tenant-rows.ts
+@@ -290,4 +290,13 @@ export const tenantRows: Record<string, TenantRowFactory> = {
+     },
+   }),
+   device_settings: (tenantId) => ({ row: { tenant_id: tenantId, mode: 'memory' } }),
++  computed_fields: (tenantId) => ({
++    row: {
++      tenant_id: tenantId,
++      field_id: newId(),
++      type_id: newId(),
++      formula_hash: createHash('sha256').update('save:1').digest('hex'),
++      state: 'filling',
++    },
++  }),
+ };
+diff --git a/packages/records/src/index.ts b/packages/records/src/index.ts
+index 1e53ace6..a58451ad 100644
+--- a/packages/records/src/index.ts
++++ b/packages/records/src/index.ts
+@@ -22,6 +22,15 @@ export {
+   fileForDownload,
+   type HeldFile,
+ } from './store/attachments.ts';
++export {
++  FieldNotReadyError,
++  fieldReady,
++  type NotReadyPath,
++  overlayFilling,
++  type Readiness,
++  readinessOf,
++  withReadiness,
++} from './store/computed.ts';
+ export { countLiveByType, type LiveCount } from './store/counts.ts';
+ export {
+   COUNT_CAP,
+diff --git a/packages/records/src/store/computed.ts b/packages/records/src/store/computed.ts
+new file mode 100644
+index 00000000..a241bf46
+--- /dev/null
++++ b/packages/records/src/store/computed.ts
+@@ -0,0 +1,268 @@
++// Readiness of stored computed fields (docs/design/part-07.md 2.21, 2.22, 3.3, 4.7 "Reads"). A
++// stored computed field (mode `save` or `job`) is ready when its row of `tenant.computed_fields`
++// has the hash of the current formula (`formulaHash` of `plansOf`) and state `ready`. Until then
++// nothing filters, sorts, groups or totals on it (`FieldNotReadyError`), and a read shows the
++// value of a `save` field computed from the row just read (`overlayFilling`). A field computed on
++// read (`read`) has no stored value: the resolver of a query treats it as a field the type does
++// not have. Every statement here runs on the tenant transaction it is given.
++import { type SqlRunner, ValidationError } from '@erp/db';
++import { evaluatePlan } from '@erp/formula/eval';
++import {
++  ExprError,
++  type FieldDef,
++  type RecordRow,
++  type RecordTypeDef,
++  type SchemaView,
++} from '../contract.ts';
++import { formulaHash, plansOf, type TypeFormulaPlans } from '../formula/plans.ts';
++import { rowContext } from '../formula/row.ts';
++import { currencyDigits, fromFValue } from '../formula/values.ts';
++import {
++  type ReadAccess,
++  readAccessOrNull,
++  rowColumns,
++  type StoreContext,
++  tableOf,
++} from './get.ts';
++
++/** Where a query names a field that is not ready (records.md §2.4). */
++export type NotReadyPath = 'filter' | 'sort' | 'groupBy' | 'measures';
++
++/**
++ * A filter, sort, grouping or measure on a stored computed field that is being recalculated
++ * (records.md §2.4). A `ValidationError` with the one issue `{ path, code: 'field_not_ready' }`,
++ * so every caller that maps `ValidationError` answers it without a change.
++ */
++export class FieldNotReadyError extends ValidationError {
++  readonly fieldId: string;
++  constructor(fieldId: string, path: NotReadyPath = 'filter') {
++    super([{ path, code: 'field_not_ready' }], 'field not ready');
++    this.name = 'FieldNotReadyError';
++    this.fieldId = fieldId;
++  }
++  /** The same refusal at another place of the query. */
++  at(path: NotReadyPath): FieldNotReadyError {
++    return new FieldNotReadyError(this.fieldId, path);
++  }
++}
++
++/** A transaction of the tenant: a read or a write one. */
++type TenantTx = SqlRunner & { readonly tenantId: string };
++
++/**
++ * Positive answers, per published version: the schema object is the generation (a new version
++ * is a new object), so a rollback A to B to A, whose row is `filling` again with hash A, is
++ * never answered from the entry of the first A. Keyed inside by tenant, field and hash.
++ */
++const readyCache = new WeakMap<SchemaView, Set<string>>();
++
++const typePlans = (schema: SchemaView, typeId: string): TypeFormulaPlans | undefined =>
++  plansOf(schema).types.get(typeId);
++
++/** The stored computed fields (`save` and `job`) of a type, in the order of its plans. */
++function storedFieldsOf(schema: SchemaView, type: RecordTypeDef): string[] {
++  const plans = typePlans(schema, type.id);
++  if (plans === undefined) return [];
++  const out: string[] = [];
++  for (const [id, p] of plans.computed) if (p.mode !== 'read') out.push(id);
++  return out;
++}
++
++/** The fields of a type computed on read. */
++function readFieldsOf(schema: SchemaView, type: RecordTypeDef): Set<string> {
++  const plans = typePlans(schema, type.id);
++  const out = new Set<string>();
++  if (plans === undefined) return out;
++  for (const [id, p] of plans.computed) if (p.mode === 'read') out.add(id);
++  return out;
++}
++
++interface Pending {
++  fieldId: string;
++  hash: string;
++  key: string;
++}
++
++/** The fields among `fieldIds` (stored computed fields) whose positive answer is not cached. */
++function uncached(ctx: StoreContext, fieldIds: readonly string[]): Pending[] {
++  const plans = plansOf(ctx.schema);
++  const known = readyCache.get(ctx.schema);
++  const out: Pending[] = [];
++  for (const fieldId of fieldIds) {
++    const hash = formulaHash(plans, fieldId);
++    if (hash === undefined) continue;
++    const key = `${ctx.db.tenantId}|${fieldId}|${hash}`;
++    if (known?.has(key) !== true) out.push({ fieldId, hash, key });
++  }
++  return out;
++}
++
++/** Reads the rows of `pending` once; caches the ready ones and answers the others. */
++async function notReadyAmong(
++  ctx: StoreContext,
++  tx: TenantTx,
++  pending: readonly Pending[],
++): Promise<Set<string>> {
++  const out = new Set<string>();
++  if (pending.length === 0) return out;
++  const rows = await tx.query<{ field_id: string; formula_hash: string; state: string }>(
++    `select c.field_id::text as field_id, c.formula_hash, c.state from tenant.computed_fields c
++      where c.tenant_id = $1::uuid and c.field_id = any($2::uuid[])`,
++    [tx.tenantId, pending.map((p) => p.fieldId)],
++  );
++  const byField = new Map(rows.map((r) => [r.field_id, r]));
++  let known = readyCache.get(ctx.schema);
++  for (const p of pending) {
++    const row = byField.get(p.fieldId);
++    if (row !== undefined && row.formula_hash === p.hash && row.state === 'ready') {
++      if (known === undefined) {
++        known = new Set();
++        readyCache.set(ctx.schema, known);
++      }
++      known.add(p.key);
++    } else {
++      out.add(p.fieldId);
++    }
++  }
++  return out;
++}
++
++/** The stored computed fields among `fieldIds` that are not ready; no query when all are cached. */
++async function notReadyOf(
++  ctx: StoreContext,
++  tx: TenantTx,
++  fieldIds: readonly string[],
++): Promise<Set<string>> {
++  return notReadyAmong(ctx, tx, uncached(ctx, fieldIds));
++}
++
++/**
++ * True when SQL may use the values of `fieldId` of `type`: at once for a field without a stored
++ * formula (no `computed`, or mode `read`); otherwise when its row of `computed_fields` has the
++ * hash of the current formula and state `ready`. A positive answer is cached for the process.
++ */
++export async function fieldReady(
++  ctx: StoreContext,
++  tx: TenantTx,
++  type: RecordTypeDef,
++  fieldId: string,
++): Promise<boolean> {
++  if (!storedFieldsOf(ctx.schema, type).includes(fieldId)) return true;
++  return !(await notReadyOf(ctx, tx, [fieldId])).has(fieldId);
++}
++
++/** What the resolver of one query knows of a type's computed fields. */
++export interface Readiness {
++  /** Fields computed on read: unknown to filters, sorting, grouping and totals. */
++  read: ReadonlySet<string>;
++  /** Stored computed fields that are not ready. */
++  notReady: ReadonlySet<string>;
++}
++
++/**
++ * The readiness of a type's computed fields for one query, read once before the query is
++ * resolved (the resolver is synchronous). A type without stored computed fields, or whose fields
++ * are all cached as ready, costs no query.
++ */
++export async function readinessOf(ctx: StoreContext, type: RecordTypeDef): Promise<Readiness> {
++  const read = readFieldsOf(ctx.schema, type);
++  const pending = uncached(ctx, storedFieldsOf(ctx.schema, type));
++  const notReady =
++    pending.length === 0
++      ? new Set<string>()
++      : await ctx.db.read((tx) => notReadyAmong(ctx, tx, pending));
++  return { read, notReady };
++}
++
++/**
++ * The read access whose resolver answers a `read` field as a field the type does not have
++ * (`unknown_field`, the message of `fieldSql`) and throws `FieldNotReadyError` for a stored
++ * computed field that is not ready. A hidden field stays `unknown_field` either way: the access's
++ * own resolver is asked first.
++ */
++export function withReadiness(access: ReadAccess, readiness: Readiness): ReadAccess {
++  if (readiness.read.size === 0 && readiness.notReady.size === 0) return access;
++  return {
++    ...access,
++    resolve: (ref) => {
++      if (readiness.read.has(ref)) throw new ExprError('unknown_field', 'unknown field');
++      const f = access.resolve(ref);
++      if (readiness.notReady.has(ref)) throw new FieldNotReadyError(ref);
++      return f;
++    },
++  };
++}
++
++interface RawValues {
++  id: string;
++  vals: Record<string, unknown> | null;
++}
++
++/**
++ * For `save` fields of `type` that are not ready, replaces the stored value of each row by the
++ * value computed from the row: evaluated from the full stored values (read again here, hidden
++ * fields included), in dependency order, then cut to the fields the reader may see, so a hidden
++ * input never shows. An evaluation error gives no value (design 2.26). `rows` are the rows of a
++ * read of the store (after `toRow`); the result is in the same order.
++ */
++export async function overlayFilling(
++  ctx: StoreContext,
++  tx: TenantTx,
++  type: RecordTypeDef,
++  rows: RecordRow[],
++): Promise<RecordRow[]> {
++  if (rows.length === 0) return rows;
++  const plans = typePlans(ctx.schema, type.id);
++  if (plans === undefined || plans.order.length === 0) return rows;
++  const notReady = await notReadyOf(ctx, tx, plans.order);
++  const filling = plans.order.filter((id) => notReady.has(id));
++  if (filling.length === 0) return rows;
++  const access = readAccessOrNull(ctx, type);
++  if (access === null) return rows;
++  // The fields of `filling` the reader may see; the others are never written into a row.
++  const shown = new Set(
++    Object.keys(access.values(Object.fromEntries(filling.map((id) => [id, 0])))),
++  );
++  if (shown.size === 0) return rows;
++
++  const full = await tx.query<RawValues & Record<string, unknown>>(
++    `select ${rowColumns(type)} from ${tableOf(type)} r
++      where r.type_id = $1::uuid and r.id = any($2::uuid[])`,
++    [type.id, rows.map((r) => r.id)],
++  );
++  const stored = new Map(full.map((r) => [r.id, r.vals ?? {}]));
++  const fields = new Map<string, FieldDef>(type.fields.map((f) => [f.id, f]));
++  const now = ctx.now();
++  const base = {
++    now,
++    today: now.toISOString().slice(0, 10),
++    timeZone: 'UTC',
++    userId: ctx.actor.userId,
++    currencyDigits,
++  };
++  return rows.map((row) => {
++    const values = stored.get(row.id);
++    if (values === undefined) return row;
++    const whole: RecordRow = { ...row, values: { ...values } as RecordRow['values'] };
++    const out = { ...row.values };
++    for (const fieldId of filling) {
++      const field = fields.get(fieldId);
++      const plan = plans.computed.get(fieldId)?.plan;
++      if (field === undefined || plan === undefined) continue;
++      let value: ReturnType<typeof fromFValue>;
++      try {
++        const r = evaluatePlan(plan, rowContext(type, whole, base));
++        value = r.error === undefined ? fromFValue(field, r.value) : undefined;
++      } catch {
++        value = undefined;
++      }
++      // A later `save` field reads the new value, as a save computes it.
++      if (value === undefined) delete whole.values[fieldId];
++      else whole.values[fieldId] = value;
++      if (!shown.has(fieldId)) continue;
++      if (value === undefined) delete out[fieldId];
++      else out[fieldId] = value;
++    }
++    return { ...row, values: out };
++  });
++}
+diff --git a/packages/records/src/store/get.ts b/packages/records/src/store/get.ts
+index 66060647..831d128a 100644
+--- a/packages/records/src/store/get.ts
++++ b/packages/records/src/store/get.ts
+@@ -27,6 +27,7 @@ import {
+   type Values,
+ } from '../contract.ts';
+ import { fieldSql, hasLongText } from '../sql/field-sql.ts';
++import { overlayFilling } from './computed.ts';
+ import { compileCondition, type RowCondition } from './condition.ts';
+ 
+ /** What every query of one store works with. */
+@@ -190,21 +191,6 @@ export async function readSettings(
+   await tx.query(`select ${settings.join(', ')}`);
+ }
+ 
+-/** One statement: its text and its parameters. */
+-export interface Statement {
+-  text: string;
+-  params: unknown[];
+-}
+-
+-/** Runs one select of rows inside `db.read`; the statement is built inside that transaction. */
+-export async function selectRows(ctx: StoreContext, build: () => Statement) {
+-  return ctx.db.read(async (tx) => {
+-    await readSettings(tx);
+-    const { text, params } = build();
+-    return tx.query<RawRow & Record<string, unknown>>(text, params);
+-  });
+-}
+-
+ /**
+  * Where the access policy meets a read (docs/contracts/permissions.md §3): every query of the
+  * store asks this once per type, before it validates anything of the query, and uses all three
+@@ -270,7 +256,8 @@ export async function get(
+   const type = typeOf(ctx, typeId);
+   const access = readAccess(ctx, type);
+   if (typeof id !== 'string' || !UUID.test(id)) return null;
+-  const [raw] = await selectRows(ctx, () => {
++  return ctx.db.read(async (tx) => {
++    await readSettings(tx);
+     const params: unknown[] = [type.id, id];
+     const where = [
+       'r.type_id = $1::uuid',
+@@ -279,9 +266,12 @@ export async function get(
+       ...access.conditions(params),
+     ];
+     const text = `select ${rowColumns(access.visible)} from ${tableOf(type)} r where ${where.join(' and ')}`;
+-    return { text, params };
++    const [raw] = await tx.query<RawRow & Record<string, unknown>>(text, params);
++    if (!raw) return null;
++    // A stored computed field being recalculated shows the value computed from this row (4.7).
++    const [row] = await overlayFilling(ctx, tx, type, [toRow(type, raw, access)]);
++    return row ?? null;
+   });
+-  return raw ? toRow(type, raw, access) : null;
+ }
+ 
+ /**
+@@ -301,7 +291,8 @@ export async function getMany(
+   }
+   const wanted = [...new Set(ids.filter((id) => typeof id === 'string' && UUID.test(id)))];
+   if (wanted.length === 0) return [];
+-  const raw = await selectRows(ctx, () => {
++  return ctx.db.read(async (tx) => {
++    await readSettings(tx);
+     const params: unknown[] = [type.id, JSON.stringify(wanted)];
+     const where = [
+       'r.type_id = $1::uuid',
+@@ -310,13 +301,14 @@ export async function getMany(
+       ...access.conditions(params),
+     ];
+     const text = `select ${rowColumns(access.visible)} from ${tableOf(type)} r where ${where.join(' and ')}`;
+-    return { text, params };
++    const raw = await tx.query<RawRow & Record<string, unknown>>(text, params);
++    const byId = new Map(raw.map((r) => [r.id, r]));
++    const rows: RecordRow[] = [];
++    for (const id of wanted) {
++      const r = byId.get(id);
++      if (r) rows.push(toRow(type, r, access));
++    }
++    // A stored computed field being recalculated shows the value computed from the row (4.7).
++    return overlayFilling(ctx, tx, type, rows);
+   });
+-  const byId = new Map(raw.map((r) => [r.id, r]));
+-  const rows: RecordRow[] = [];
+-  for (const id of wanted) {
+-    const r = byId.get(id);
+-    if (r) rows.push(toRow(type, r, access));
+-  }
+-  return rows;
+ }
+diff --git a/packages/records/src/store/list.ts b/packages/records/src/store/list.ts
+index 062b429a..791ceafb 100644
+--- a/packages/records/src/store/list.ts
++++ b/packages/records/src/store/list.ts
+@@ -27,6 +27,7 @@ import {
+ import { fits, isMoney } from '../expr/check.ts';
+ import { parseExpr } from '../expr/schema.ts';
+ import { compileExpr } from '../sql/compile.ts';
++import { FieldNotReadyError, overlayFilling, readinessOf, withReadiness } from './computed.ts';
+ import { decodeCursor, encodeCursor, invalidCursor, queryFingerprint } from './cursor.ts';
+ import {
+   type ReadAccess,
+@@ -118,6 +119,7 @@ function sortKeys(access: ReadAccess, sort: unknown, params: unknown[]): SortKey
+       f = access.resolve(field);
+     } catch (e) {
+       if (e instanceof ExprError) throw issue('sort', e.reason);
++      if (e instanceof FieldNotReadyError) throw e.at('sort');
+       throw e;
+     }
+     if (!FIELD_TYPES[f.type].sortable && field !== 'id') throw issue('sort', 'not_sortable');
+@@ -280,7 +282,9 @@ function listParts(
+ /** records.md §6.2 to §6.5. */
+ export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult> {
+   const type = typeOf(ctx, q?.typeId);
+-  const access = readAccess(ctx, type);
++  // The states of the type's stored computed fields are read once, before the query is resolved:
++  // a `read` field is unknown here, a stored one being recalculated is `field_not_ready` (§2.4).
++  const access = withReadiness(readAccess(ctx, type), await readinessOf(ctx, type));
+   const limit = limitOf(q.limit);
+   // The refusals, before the database is touched; the SQL text of this call is not used.
+   const checked = listParts(ctx, q, type, access);
+@@ -301,7 +305,7 @@ export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult>
+   const guarded = listNeedsGuard(checked.filter, keys);
+   const suggested = guarded && !recordIndexOff() ? suggestIndex(ctx.schema, planQuery) : [];
+ 
+-  const answer: Answer = await ctx.db.read(async (tx) => {
++  const page = async (tx: TenantReadTx): Promise<Answer> => {
+     await readSettings(tx);
+     // Every statement below is built here, in the transaction that runs it.
+     const parts = listParts(ctx, q, type, access);
+@@ -360,11 +364,16 @@ export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult>
+       sortSql: atoms[0]?.sql ?? '',
+       scan: () => scan(ready, choice.plan === 'scan'),
+     });
++  };
++  const { answer, rows } = await ctx.db.read(async (tx) => {
++    const answer = await page(tx);
++    // A stored computed field being recalculated shows the value computed from the row (4.7).
++    const shown = answer.raw.slice(0, limit).map((r) => toRow(type, r, access));
++    return { answer, rows: await overlayFilling(ctx, tx, type, shown) };
+   });
+   countIndexPlan(answer.path, answer.fallback);
+   const raw = answer.raw;
+ 
+-  const rows = raw.slice(0, limit).map((r) => toRow(type, r, access));
+   const last = rows.at(-1);
+   const nextCursor =
+     raw.length > limit && last
+diff --git a/packages/records/src/store/totals.ts b/packages/records/src/store/totals.ts
+index 73ec1d3a..44519ed7 100644
+--- a/packages/records/src/store/totals.ts
++++ b/packages/records/src/store/totals.ts
+@@ -20,6 +20,7 @@ import {
+ } from '../contract.ts';
+ import { parseExpr } from '../expr/schema.ts';
+ import { compileExpr } from '../sql/compile.ts';
++import { FieldNotReadyError, readinessOf, withReadiness } from './computed.ts';
+ import {
+   type ReadAccess,
+   readAccess,
+@@ -45,13 +46,17 @@ const PERIODS: readonly string[] = ['day', 'week', 'month', 'quarter', 'year'] s
+ 
+ const fail = (path: string, code: string) => new ValidationError([{ path, code }]);
+ 
+-/** Resolves a field; an unknown or hidden one is `unknown_field` at `path`. */
+-function resolve(access: ReadAccess, ref: unknown, path: string): FieldSql {
++/**
++ * Resolves a field; an unknown or hidden one is `unknown_field` at `path`, a stored computed
++ * field being recalculated `field_not_ready` there.
++ */
++function resolve(access: ReadAccess, ref: unknown, path: 'groupBy' | 'measures'): FieldSql {
+   if (typeof ref !== 'string') throw fail(path, 'unknown_field');
+   try {
+     return access.resolve(ref);
+   } catch (e) {
+     if (e instanceof ExprError) throw fail(path, e.reason);
++    if (e instanceof FieldNotReadyError) throw e.at(path);
+     throw e;
+   }
+ }
+@@ -253,7 +258,9 @@ function totalsParts(
+ /** records.md §6.7. */
+ export async function totals(ctx: StoreContext, q: TotalsQuery): Promise<TotalsResult> {
+   const type = typeOf(ctx, q?.typeId);
+-  const access = readAccess(ctx, type);
++  // The states of the type's stored computed fields are read once, before the query is resolved:
++  // a `read` field is unknown here, a stored one being recalculated is `field_not_ready` (§2.4).
++  const access = withReadiness(readAccess(ctx, type), await readinessOf(ctx, type));
+   // The refusals, before the database is touched; the SQL text of this call is not used.
+   const { measures } = totalsParts(ctx, q, type, access);
+ 
+diff --git a/packages/records/test/store/not-ready.test.ts b/packages/records/test/store/not-ready.test.ts
+new file mode 100644
+index 00000000..8aa39ca9
+--- /dev/null
++++ b/packages/records/test/store/not-ready.test.ts
+@@ -0,0 +1,382 @@
++// Readiness of stored computed fields (step T07DS04; docs/design/part-07.md 2.21, 2.22, 4.7
++// "Reads"; records.md §2.4). On both storage settings (`pnpm test:legacy` runs the legacy
++// layout): a `save` field whose row of `tenant.computed_fields` is `filling` (or `ready` with an
++// old hash) shows the value computed from the row in `get`, `getMany` and `list`, and a filter,
++// sort, grouping or measure on it is refused with `FieldNotReadyError` at the right path; `ready`
++// with the current hash reads and filters the stored value; a `read` field is `unknown_field` in
++// all four places; a hidden input stays hidden in the overlay; the rollback A to B to A is never
++// answered from the first A's cached answer. The rows of `computed_fields` are written by the
++// test as the system (no job writes them yet).
++import { getTenantDb, type TenantDb, type TestTenant, ValidationError } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
++import { afterEach, describe, expect, it } from 'vitest';
++import { formulaHash, plansOf } from '../../src/formula/server.ts';
++import {
++  type AccessPolicy,
++  createRecordStore,
++  type Expr,
++  type FieldDef,
++  FieldNotReadyError,
++  fieldReady,
++  type RecordStore,
++  type RecordTypeDef,
++  type SchemaView,
++} from '../../src/index.ts';
++import type { StoreContext } from '../../src/store/get.ts';
++import { systemPolicy } from '../../src/system.ts';
++import { insertRawRecord, sampleSchema } from '../../src/testing.ts';
++
++const STORAGES = ['json', 'table'] as const;
++type Storage = (typeof STORAGES)[number];
++const base = sampleSchema();
++
++/** The ids of the fields this file adds to each sample type. */
++const IDS = Object.fromEntries(
++  STORAGES.map((s) => [
++    s,
++    {
++      secret: newId(),
++      double: newId(),
++      plus: newId(),
++      tsecret: newId(),
++      stamp: newId(),
++      yearly: newId(),
++    },
++  ]),
++) as Record<Storage, Record<'secret' | 'double' | 'plus' | 'tsecret' | 'stamp' | 'yearly', string>>;
++
++/**
++ * The sample schema with `secret` (a plain number), and `double` (`number * factor`), `plus`
++ * (`double + 1`) and `tsecret` (`secret * 3`) of mode `save`, `stamp` and `yearly` of mode `read`.
++ * `formulas: false` gives the same fields without formulas (to write stale stored values).
++ */
++function schemaWith(opts: { factor?: number; formulas?: boolean } = {}): SchemaView {
++  const formulas = opts.formulas !== false;
++  const c = (formula: string) => (formulas ? { computed: { formula } } : {});
++  return {
++    types: base.types.map((t) => {
++      const id = IDS[t.storage];
++      const added: FieldDef[] = [
++        { id: id.secret, key: 'secret', type: 'number' },
++        { id: id.double, key: 'double', type: 'number', ...c(`number * ${opts.factor ?? 2}`) },
++        { id: id.plus, key: 'plus', type: 'number', ...c('double + 1') },
++        { id: id.tsecret, key: 'tsecret', type: 'number', ...c('secret * 3') },
++        { id: id.stamp, key: 'stamp', type: 'dateTime', ...c('NOW()') },
++        { id: id.yearly, key: 'yearly', type: 'number', ...c('number + YEAR(TODAY())') },
++      ];
++      return { ...t, fields: [...t.fields, ...added] };
++    }),
++  };
++}
++
++const typeIn = (schema: SchemaView, storage: Storage): RecordTypeDef =>
++  schema.types.find((t) => t.storage === storage) as RecordTypeDef;
++const fieldOf = (t: RecordTypeDef, key: string): string =>
++  (t.fields.find((f) => f.key === key) as FieldDef).id;
++
++const actor = { userId: newId(), staffId: null, requestId: 'test.not-ready' };
++const storeOf = (db: TenantDb, schema: SchemaView, policy: AccessPolicy = systemPolicy()) =>
++  createRecordStore({ db, schema, policy, actor });
++
++/** A policy that reads everything but hides `hidden` on the type `typeId`. */
++function hiding(typeId: string, hidden: string[]): AccessPolicy {
++  const all = systemPolicy().all as NonNullable<AccessPolicy['all']>;
++  return { types: { [typeId]: { ...all, hidden } }, all };
++}
++
++/** Writes the state row of a computed field as the system (the job of T07DS08 does later). */
++async function setState(
++  tenant: TestTenant,
++  type: RecordTypeDef,
++  fieldId: string,
++  hash: string,
++  state: 'filling' | 'ready' | 'failed',
++): Promise<void> {
++  await withConn('admin', tenant.target, async (c) => {
++    await c.query('begin');
++    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenant.tenantId]);
++    await c.query(
++      `insert into tenant.computed_fields (tenant_id, field_id, type_id, formula_hash, state)
++       values ($1::uuid, $2::uuid, $3::uuid, $4, $5)
++       on conflict (tenant_id, field_id) do update
++         set formula_hash = excluded.formula_hash, state = excluded.state,
++             started_at = now(), finished_at = null`,
++      [tenant.tenantId, fieldId, type.id, hash, state],
++    );
++    await c.query('commit');
++  });
++}
++
++const hashOf = (schema: SchemaView, fieldId: string): string =>
++  formulaHash(plansOf(schema), fieldId) as string;
++
++/** The error a promise rejects with. */
++async function errorOf(p: Promise<unknown>): Promise<unknown> {
++  try {
++    await p;
++  } catch (e) {
++    return e;
++  }
++  throw new Error('expected a refusal');
++}
++
++/** `field > value` as a filter. */
++const gt = (field: string, value: number): Expr => ({
++  v: 1,
++  root: { op: 'gt', left: { field }, right: { value } },
++});
++const eq = (field: string, value: number): Expr => ({
++  v: 1,
++  root: { op: 'eq', left: { field }, right: { value } },
++});
++
++describe.each(STORAGES)('stored computed fields being recalculated, %s storage', (storage) => {
++  const tenants: TestTenant[] = [];
++  afterEach(async () => {
++    for (const t of tenants.splice(0)) await purgeTenant(t.tenantId);
++  });
++
++  const schema = schemaWith();
++  const type = typeIn(schema, storage);
++  const number = fieldOf(type, 'number');
++  const id = IDS[storage];
++
++  /** A tenant with two records whose computed fields hold stale values. */
++  async function world() {
++    const tenant = await createTestTenant();
++    tenants.push(tenant);
++    const db = getTenantDb(tenant.tenantId);
++    const plain = schemaWith({ formulas: false });
++    const stale = { [id.double]: 999, [id.plus]: 0, [id.tsecret]: 1 };
++    const a = await insertRawRecord(
++      db,
++      type.id,
++      { [number]: 5, [id.secret]: 7, ...stale },
++      { schema: plain },
++    );
++    const b = await insertRawRecord(
++      db,
++      type.id,
++      { [number]: 1, [id.secret]: 2, ...stale },
++      { schema: plain },
++    );
++    return { tenant, db, a: a.id, b: b.id };
++  }
++
++  /** Every `save` field of the type `filling` with its current hash. */
++  async function filling(tenant: TestTenant, s: SchemaView = schema) {
++    for (const f of [id.double, id.plus, id.tsecret]) {
++      await setState(tenant, type, f, hashOf(s, f), 'filling');
++    }
++  }
++
++  /** The refusals of a filter, sort, grouping and measure on `field`. */
++  async function refusals(store: RecordStore, field: string) {
++    return [
++      await errorOf(store.list({ typeId: type.id, filter: gt(field, 0) })),
++      await errorOf(store.list({ typeId: type.id, sort: [{ field, dir: 'asc' }] })),
++      await errorOf(
++        store.totals({ typeId: type.id, measures: [{ fn: 'count' }], groupBy: { field } }),
++      ),
++      await errorOf(store.totals({ typeId: type.id, measures: [{ fn: 'sum', field }] })),
++      await errorOf(
++        store.totals({ typeId: type.id, measures: [{ fn: 'count' }], filter: gt(field, 0) }),
++      ),
++    ];
++  }
++
++  it('overlays the computed value in get, getMany and list while the field is filling', async () => {
++    const { tenant, db, a, b } = await world();
++    await filling(tenant);
++    const store = storeOf(db, schema);
++    const want = { [id.double]: 10, [id.plus]: 11, [id.tsecret]: 21 };
++    expect((await store.get(type.id, a))?.values).toMatchObject(want);
++    const many = await store.getMany(type.id, [b, a]);
++    expect(many.map((r) => r.id)).toEqual([b, a]);
++    expect(many[0]?.values).toMatchObject({ [id.double]: 2, [id.plus]: 3, [id.tsecret]: 6 });
++    expect(many[1]?.values).toMatchObject(want);
++    const page = await store.list({ typeId: type.id, sort: [{ field: number, dir: 'desc' }] });
++    expect(page.rows.map((r) => r.id)).toEqual([a, b]);
++    expect(page.rows[0]?.values).toMatchObject(want);
++    expect(page.rows[1]?.values).toMatchObject({ [id.double]: 2, [id.plus]: 3 });
++  });
++
++  it('also overlays a field that has no row of computed_fields yet', async () => {
++    const { db, a } = await world();
++    const row = await storeOf(db, schema).get(type.id, a);
++    expect(row?.values).toMatchObject({ [id.double]: 10, [id.plus]: 11 });
++  });
++
++  it('refuses a filter, sort, grouping and measure with field_not_ready at the right path', async () => {
++    const { tenant, db } = await world();
++    await filling(tenant);
++    const errors = await refusals(storeOf(db, schema), id.double);
++    for (const [i, path] of ['filter', 'sort', 'groupBy', 'measures', 'filter'].entries()) {
++      const e = errors[i];
++      expect(e, path).toBeInstanceOf(FieldNotReadyError);
++      expect(e, path).toBeInstanceOf(ValidationError);
++      expect((e as FieldNotReadyError).fieldId).toBe(id.double);
++      expect((e as FieldNotReadyError).issues).toEqual([{ path, code: 'field_not_ready' }]);
++    }
++  });
++
++  it('counts ready with an old hash as not ready', async () => {
++    const { tenant, db, a } = await world();
++    await setState(tenant, type, id.double, hashOf(schemaWith({ factor: 3 }), id.double), 'ready');
++    const store = storeOf(db, schema);
++    const e = await errorOf(store.list({ typeId: type.id, filter: gt(id.double, 0) }));
++    expect(e).toBeInstanceOf(FieldNotReadyError);
++    expect((await store.get(type.id, a))?.values[id.double]).toBe(10);
++  });
++
++  it('counts a failed field as not ready', async () => {
++    const { tenant, db } = await world();
++    await setState(tenant, type, id.double, hashOf(schema, id.double), 'failed');
++    const e = await errorOf(
++      storeOf(db, schema).list({ typeId: type.id, filter: gt(id.double, 0) }),
++    );
++    expect(e).toBeInstanceOf(FieldNotReadyError);
++  });
++
++  it('reads and filters the stored value when ready with the current hash', async () => {
++    const { tenant, db, a, b } = await world();
++    for (const f of [id.double, id.plus, id.tsecret]) {
++      await setState(tenant, type, f, hashOf(schema, f), 'ready');
++    }
++    const store = storeOf(db, schema);
++    expect((await store.get(type.id, a))?.values).toMatchObject({ [id.double]: 999, [id.plus]: 0 });
++    const page = await store.list({
++      typeId: type.id,
++      filter: eq(id.double, 999),
++      sort: [{ field: id.double, dir: 'asc' }],
++    });
++    expect(page.rows.map((r) => r.id).sort()).toEqual([a, b].sort());
++    const totals = await store.totals({
++      typeId: type.id,
++      measures: [{ fn: 'sum', field: id.double }],
++      groupBy: { field: id.plus },
++    });
++    expect(totals.groups).toEqual([{ key: 0, values: [1998] }]);
++  });
++
++  it('answers a read field as unknown_field in all four places, like a field it does not have', async () => {
++    const { db } = await world();
++    const store = storeOf(db, schema);
++    for (const field of [id.stamp, id.yearly]) {
++      const errors = await refusals(store, field);
++      const none = await refusals(store, newId());
++      for (const [i, path] of ['filter', 'sort', 'groupBy', 'measures', 'filter'].entries()) {
++        expect(errors[i], path).not.toBeInstanceOf(FieldNotReadyError);
++        expect((errors[i] as ValidationError).issues, path).toEqual(
++          (none[i] as ValidationError).issues,
++        );
++        expect((errors[i] as ValidationError).issues[0]?.code, path).toBe('unknown_field');
++      }
++    }
++  });
++
++  it('keeps a hidden input hidden in the overlay, and its computed field unknown', async () => {
++    const { tenant, db, a } = await world();
++    await filling(tenant);
++    const store = storeOf(db, schema, hiding(type.id, [id.secret]));
++    const row = await store.get(type.id, a);
++    expect(row?.values[id.double]).toBe(10);
++    expect(row?.values[id.plus]).toBe(11);
++    expect(Object.keys(row?.values ?? {})).not.toContain(id.secret);
++    expect(Object.keys(row?.values ?? {})).not.toContain(id.tsecret);
++    const page = await store.list({ typeId: type.id });
++    for (const r of page.rows) {
++      expect(Object.keys(r.values)).not.toContain(id.secret);
++      expect(Object.keys(r.values)).not.toContain(id.tsecret);
++    }
++    // A hidden computed field that is not ready is a field the type does not have, never
++    // `field_not_ready`, which would tell that it exists.
++    const e = await errorOf(store.list({ typeId: type.id, filter: gt(id.tsecret, 0) }));
++    expect(e).not.toBeInstanceOf(FieldNotReadyError);
++    expect((e as ValidationError).issues[0]?.code).toBe('unknown_field');
++  });
++
++  it('never answers a rollback A to B to A from the cached answer of the first A', async () => {
++    const { tenant, db, a } = await world();
++    const schemaA = schemaWith({ factor: 2 });
++    const schemaB = schemaWith({ factor: 3 });
++    const hashA = hashOf(schemaA, id.double);
++    const hashB = hashOf(schemaB, id.double);
++    expect(hashA).not.toBe(hashB);
++    const filter = { typeId: type.id, filter: gt(id.double, 0) };
++
++    await setState(tenant, type, id.double, hashA, 'ready');
++    expect((await storeOf(db, schemaA).list(filter)).rows).toHaveLength(2);
++
++    // B is published and recalculated.
++    await setState(tenant, type, id.double, hashB, 'filling');
++    expect(await errorOf(storeOf(db, schemaB).list(filter))).toBeInstanceOf(FieldNotReadyError);
++    await setState(tenant, type, id.double, hashB, 'ready');
++    expect((await storeOf(db, schemaB).list(filter)).rows).toHaveLength(2);
++
++    // A again: a new published version, the same hash A, its row back to `filling`.
++    const schemaA2 = structuredClone(schemaA);
++    await setState(tenant, type, id.double, hashA, 'filling');
++    expect(hashOf(schemaA2, id.double)).toBe(hashA);
++    const store = storeOf(db, schemaA2);
++    expect(await errorOf(store.list(filter))).toBeInstanceOf(FieldNotReadyError);
++    expect((await store.get(type.id, a))?.values[id.double]).toBe(10);
++
++    await setState(tenant, type, id.double, hashA, 'ready');
++    expect((await storeOf(db, schemaA2).list(filter)).rows).toHaveLength(2);
++  });
++
++  it('costs no query for a type without stored computed fields, nor for a cached answer', async () => {
++    const { tenant, db, a } = await world();
++    let reads = 0;
++    const counting: TenantDb = {
++      tenantId: db.tenantId,
++      read: (fn) => {
++        reads += 1;
++        return db.read(fn);
++      },
++    };
++    const plain = schemaWith({ formulas: false });
++    const plainStore = storeOf(counting, plain);
++    await plainStore.list({ typeId: type.id, filter: gt(id.double, 0) });
++    expect(reads).toBe(1);
++    await plainStore.totals({ typeId: type.id, measures: [{ fn: 'sum', field: id.double }] });
++    expect(reads).toBe(2);
++
++    // A transaction that refuses every statement: `fieldReady` must not touch it.
++    const noQuery = {
++      tenantId: db.tenantId,
++      query: async () => {
++        throw new Error('no query expected');
++      },
++    };
++    const ctxOf = (s: SchemaView): StoreContext => ({
++      db,
++      schema: s,
++      policy: systemPolicy(),
++      actor,
++      now: () => new Date(),
++    });
++    const plainType = typeIn(plain, storage);
++    expect(await fieldReady(ctxOf(plain), noQuery, plainType, id.double)).toBe(true);
++    expect(await fieldReady(ctxOf(schema), noQuery, type, number)).toBe(true);
++    expect(await fieldReady(ctxOf(schema), noQuery, type, id.stamp)).toBe(true);
++
++    // Once ready, the answer is cached for this published version: no further query.
++    const cached = schemaWith();
++    for (const f of [id.double, id.plus, id.tsecret]) {
++      await setState(tenant, type, f, hashOf(cached, f), 'ready');
++    }
++    const ctx = ctxOf(cached);
++    expect(await db.read((tx) => fieldReady(ctx, tx, type, id.double))).toBe(true);
++    expect(await fieldReady(ctx, noQuery, type, id.double)).toBe(true);
++    const store = storeOf(counting, cached);
++    await store.list({ typeId: type.id });
++    reads = 0;
++    await store.list({ typeId: type.id, filter: gt(id.double, 0) });
++    await store.list({ typeId: type.id, filter: gt(id.double, 0) });
++    await store.get(type.id, a);
++    expect(reads).toBe(3);
++  });
++});
+diff --git a/packages/server/test/procedures/records-not-ready.test.ts b/packages/server/test/procedures/records-not-ready.test.ts
+new file mode 100644
+index 00000000..0e32e155
+--- /dev/null
++++ b/packages/server/test/procedures/records-not-ready.test.ts
+@@ -0,0 +1,166 @@
++// `field_not_ready` through the procedures (step T07DS04; docs/design/part-07.md 2.22, 4.7;
++// records.md §2.4): a filter, sort, grouping or measure on a stored computed field that is being
++// recalculated is answered `VALIDATION` with `{ issues: [{ path, code: 'field_not_ready' }] }` by
++// `records.list`, `records.totals` and `records.exportCsv`, without a change to `mapped`; a field
++// computed on read is `unknown_field` there; once the field is ready with the hash of its current
++// formula, the same calls answer. The deal of the CRM template gets a `save` field and a `read`
++// field; the state rows are written as the system (no job writes them yet).
++import type { ConfigObject } from '@erp/config';
++import { loadAccess } from '@erp/config/server';
++import { withConn } from '@erp/db/testing';
++import { formulaHash, plansOf } from '@erp/records/formula/server';
++import { beforeAll, describe, expect, it } from 'vitest';
++import { testApp } from '../../src/testing.ts';
++import {
++  answer,
++  crmWorkspace,
++  DEAL,
++  type Member,
++  NAME,
++  PROBABILITY,
++  STAGE,
++  type Workspace,
++} from './support.ts';
++
++const DOUBLE = '0190f300-0000-7000-8000-000000074001';
++const YEARLY = '0190f300-0000-7000-8000-000000074002';
++
++const computedField = (id: string, key: string, formula: string, order: number) =>
++  ({
++    id,
++    kind: 'field',
++    key,
++    rev: 1,
++    body: { typeId: DEAL, type: 'number', name: { en: key }, order, computed: { formula } },
++  }) as ConfigObject;
++
++interface Failure {
++  code: string;
++  status: number;
++  data?: { issues?: { path: string; code: string }[] };
++}
++
++const app = testApp();
++let ws: Workspace;
++const call = <T>(m: Member, path: string, input: unknown) =>
++  answer<T>(app.as(m.session, ws.host).call(path, input));
++
++/** Turns `records.csv` on for the tenant before its first call (the tenant state is cached). */
++async function grantCsv(tenantId: string): Promise<void> {
++  await withConn('migrator', 'platform', async (c) => {
++    await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
++      'records.csv',
++    ]);
++    await c.query(
++      `insert into platform.tenant_overrides (tenant_id, features)
++       values ($1, '{"records.csv": true}'::jsonb)
++       on conflict (tenant_id) do update
++         set features = platform.tenant_overrides.features || '{"records.csv": true}'::jsonb`,
++      [tenantId],
++    );
++  });
++}
++
++/** Writes the state row of a computed field as the system. */
++const setState = (fieldId: string, hash: string, state: string) =>
++  withConn('migrator', 'tenant', async (c) => {
++    await c.query('begin');
++    await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
++    await c.query(
++      `insert into tenant.computed_fields (tenant_id, field_id, type_id, formula_hash, state)
++       values (current_setting('app.tenant_id')::uuid, $1::uuid, $2::uuid, $3, $4)
++       on conflict (tenant_id, field_id) do update
++         set formula_hash = excluded.formula_hash, state = excluded.state`,
++      [fieldId, DEAL, hash, state],
++    );
++    await c.query('commit');
++  });
++
++/** The hash of the published formula of `fieldId`, from the tenant's own schema. */
++async function publishedHash(fieldId: string): Promise<string> {
++  const access = await loadAccess({
++    tenantId: ws.tenantId,
++    user: { id: ws.members.admin.userId },
++    features: [],
++  });
++  return formulaHash(plansOf(access.schema), fieldId) as string;
++}
++
++const above = (field: string) => ({
++  v: 1,
++  root: { op: 'gt', left: { field }, right: { value: 0 } },
++});
++
++/** The calls that name `field` in each of the four places, with the path each must answer. */
++const PLACES = (field: string): [string, string, Record<string, unknown>][] => [
++  ['filter', 'records.list', { typeId: DEAL, filter: above(field) }],
++  ['sort', 'records.list', { typeId: DEAL, sort: [{ field, dir: 'asc' }] }],
++  ['groupBy', 'records.totals', { typeId: DEAL, measures: [{ fn: 'count' }], groupBy: { field } }],
++  ['measures', 'records.totals', { typeId: DEAL, measures: [{ fn: 'sum', field }] }],
++  ['filter', 'records.totals', { typeId: DEAL, measures: [{ fn: 'count' }], filter: above(field) }],
++  ['filter', 'records.exportCsv', { typeId: DEAL, filter: above(field) }],
++  ['sort', 'records.exportCsv', { typeId: DEAL, sort: [{ field, dir: 'desc' }] }],
++];
++
++beforeAll(async () => {
++  ws = await crmWorkspace('standard', [
++    computedField(DOUBLE, 'x_double', 'probability * 2', 900),
++    computedField(YEARLY, 'x_yearly', 'probability + YEAR(TODAY())', 910),
++  ]);
++  await grantCsv(ws.tenantId);
++  const created = await call<{ id: string }>(ws.members.admin, 'records.create', {
++    typeId: DEAL,
++    values: { [NAME]: 'Not ready', [STAGE]: 'lead', [PROBABILITY]: 40 },
++  });
++  expect(created.status, JSON.stringify(created.data)).toBe(200);
++});
++
++describe('a stored computed field being recalculated, through the procedures', () => {
++  it.each(PLACES(DOUBLE))(
++    '%s of %s answers VALIDATION field_not_ready',
++    async (path, proc, input) => {
++      await setState(DOUBLE, await publishedHash(DOUBLE), 'filling');
++      const res = await call<Failure>(ws.members.admin, proc, input);
++      expect(res.status, JSON.stringify(res.data)).toBe(422);
++      expect(res.data.code).toBe('VALIDATION');
++      expect(res.data.data).toEqual({ issues: [{ path, code: 'field_not_ready' }] });
++    },
++  );
++
++  it.each(PLACES(YEARLY))(
++    '%s of %s answers a read field as unknown_field',
++    async (path, proc, input) => {
++      const res = await call<Failure>(ws.members.admin, proc, input);
++      expect(res.status, JSON.stringify(res.data)).toBe(422);
++      expect(res.data.code).toBe('VALIDATION');
++      expect(res.data.data?.issues?.map((i) => [i.path, i.code])).toEqual([
++        [path, 'unknown_field'],
++      ]);
++    },
++  );
++
++  it('shows the computed value in records.get while the field is filling', async () => {
++    await setState(DOUBLE, await publishedHash(DOUBLE), 'filling');
++    const page = await call<{ rows: { id: string }[] }>(ws.members.admin, 'records.list', {
++      typeId: DEAL,
++      filter: { v: 1, root: { op: 'eq', left: { field: PROBABILITY }, right: { value: 40 } } },
++    });
++    expect(page.status).toBe(200);
++    const id = page.data.rows[0]?.id as string;
++    const row = await call<{ values: Record<string, unknown> }>(ws.members.admin, 'records.get', {
++      typeId: DEAL,
++      id,
++    });
++    expect(row.status).toBe(200);
++    expect(row.data.values[DOUBLE]).toBe(80);
++  });
++  // Last: a positive answer is cached for the published version (a later `filling` of the same
++  // hash comes only with a new version, design 2.22).
++  it('answers the same calls once the field is ready with the hash of its formula', async () => {
++    await setState(DOUBLE, await publishedHash(DOUBLE), 'ready');
++    for (const [, proc, input] of PLACES(DOUBLE)) {
++      const res = await call<unknown>(ws.members.admin, proc, input);
++      expect(res.status, `${proc} ${JSON.stringify(res.data)}`).toBe(200);
++    }
++  });
++});
+diff --git a/tools/contract-frozen.json b/tools/contract-frozen.json
+index 69117a96..314dbcf2 100644
+--- a/tools/contract-frozen.json
++++ b/tools/contract-frozen.json
+@@ -4,7 +4,7 @@
+   "files": {
+     "docs/contracts/configuration.md": "c0dc932dbc1e83293e7c503d7545e050efd974569d4d0eaa071172760daa5602",
+     "docs/contracts/permissions.md": "2978dd74ffd95084e2b37057be386249b785a33a9e5445ba71d23cf1e2549542",
+-    "docs/contracts/records.md": "e08d75a044887307de5f89884595621d0df73efcfb89f5187d6f59985909ccc8",
++    "docs/contracts/records.md": "848f81f54577972838919cdaa813824e80e57bbb33cc2996cf5c015ab89cc5a8",
+     "docs/contracts/tenancy.md": "df2e431760dff3177299f2e6dc9256635f7342ff8f0552a5f98e589d8702fcaa",
+     "packages/blocks/test/contract/boundary.test.tsx": "d7ff5132b04be8b22e0c0f045161ecd11383cd2c5eac9982984a569d376932fe",
+     "packages/blocks/test/contract/define.test.ts": "9ba332da0a0de47cafe59c29a40ccdd7c3d02459aeea33d6cf9f3a03f01d0e2d",

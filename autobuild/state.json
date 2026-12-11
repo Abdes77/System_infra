@@ -32,7 +32,8 @@
     },
     "T07DS04": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "rescued": true
     },
     "T07DS05": {
       "status": "todo",
@@ -97,13 +98,18 @@
     "T07DS17": {
       "status": "todo",
       "attempts": 0
+    },
+    "T07DS04a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
     "T07DS01",
     "T07DS02",
     "T07DS03",
-    "T07DS04",
+    "T07DS04a",
     "T07DS05",
     "T07DS06",
     "T07DS07",
@@ -122,5 +128,13 @@
     "T07DS17"
   ],
   "watchdog": "trig_01YQANemuMZixsBrDJNBvpjb",
-  "runner_started_at": "2026-12-10T22:36:56Z"
+  "runner_started_at": "2026-12-10T22:36:56Z",
+  "last_failure": {
+    "id": "T07DS04",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T07DS04.md) says:\n# T07DS04 · Readiness\n\nEverything in the brief is built. One frozen test from an earlier step fails. The test is\n`packages/records/test/formula/classify.test.ts` (T07DS03), and this step may not edit it. It\nexpects a filter on a stored computed field to work when the field has no row in\n`tenant.computed_fields`. This step must refuse that filter with `field_not_ready` (Q7.58, design\n3.3: \"a field is ready when its row has the hash of the current formula and state `ready`\").\n\n## What is wrong with the frozen file\n\n`packages/records/test/formula/classify.test.ts`, the test \"effectivePolicy in createRecordStore\non json|table storage > a computed field over a visible input is read like any field\" (lines 400\nto 411):\n- `computedSample()` makes the sample `number` field computed (`LEN(phone)`), which is mode `save`.\n- The tenant has no row of `tenant.computed_fields` for that field. No job writes such rows yet\n  (T07DS08), and the test writes none.\n- The test then runs `store.list({ filter: number eq 8 })` and expects one row.\n\nUnder T07DS04 the field is not ready, so the filter throws\n`FieldNotReadyError` (`{ path: 'filter', code: 'field_not_ready' }`). The `get` half of the same\ntest s",
+    "log": null,
+    "at": "2026-12-11T01:59:02Z"
+  }
 }
