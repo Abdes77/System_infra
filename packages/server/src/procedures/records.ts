@@ -78,6 +78,11 @@ export const records = {
       return { id: input.id };
     }),
   ),
+  computed: impl.records.computed.handler(({ input, context, errors }) =>
+    mapped(errors, () =>
+      tenantContext(context).store.computed(input.typeId, input.ids, input.fieldIds),
+    ),
+  ),
   history: impl.records.history.handler(({ input, context, errors }) =>
     mapped(errors, () => {
       const { typeId, id, ...options } = input;

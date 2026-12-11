@@ -490,7 +490,28 @@ export interface RecordStore {
    * fields the caller may see now. An unknown or unreadable record is `NotFoundError`.
    */
   history(typeId: string, id: string, options?: HistoryOptions): Promise<HistoryPage>;
+  /**
+   * records.md §1.9, docs/design/part-07.md 2.21, 4.7: for at most `GET_MANY_IDS_MAX` ids, the
+   * values of the type's fields computed on read (`read`), and of its `job` fields that are not
+   * ready (their stored value, `stale: true`), of the records the caller may read, computed under
+   * the caller's permissions. All of them, or those among `fieldIds`; an id the caller may not
+   * read is absent, and a field hidden from the caller is never computed nor answered.
+   */
+  computed(typeId: string, ids: string[], fieldIds?: string[]): Promise<ComputedValues>;
 }
+/**
+ * One value of `RecordStore.computed`: `null` for no value; `partial` when something the reader
+ * may not see was left out of its inputs; `error` the formula's evaluation error; `stale` for the
+ * stored value of a `job` field that is being recalculated.
+ */
+export interface ComputedValue {
+  value: FieldValue | null;
+  partial: boolean;
+  error?: string;
+  stale?: boolean;
+}
+/** `RecordStore.computed`: record id to field id to its value. */
+export type ComputedValues = Record<string, Record<string, ComputedValue>>;
 export interface RecordStoreDeps {
   db: TenantDb;
   schema: SchemaView;

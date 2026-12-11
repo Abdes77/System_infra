@@ -425,6 +425,7 @@ describe.each(STORAGES)('loading formula needs with %s related records', (storag
         update: 0,
         remove: 0,
         history: 0,
+        computed: 0,
         ...expected,
       };
       for (const calls of seen) expect(calls).toEqual(want);

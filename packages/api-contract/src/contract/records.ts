@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { procedure } from '../meta.ts';
 import {
   exprSchema,
+  fieldValueSchema,
   historyPageSchema,
   listQuerySchema,
   listResultSchema,
@@ -34,6 +35,36 @@ export const records = {
   labels: procedure({ ...tenant, effect: 'read' })
     .input(z.object({ typeId: z.string(), ids: z.array(z.string()) }))
     .output(z.record(z.string(), z.string())),
+  /**
+   * For the records among `ids` (1 to 200) that the user may read: the values of the type's
+   * fields computed on read, and of its stored (`job`) fields being recalculated (their stored
+   * value with `stale: true`), all of them or those among `fieldIds` (at most 100), computed under
+   * the user's permissions (docs/design/part-07.md 2.21, 4.7). An id the user may not read is
+   * absent; a field hidden from the user is never answered. `partial`: something the user may not
+   * see was left out of the inputs; `error`: the formula's evaluation error (the value is empty).
+   */
+  computed: procedure({ ...tenant, effect: 'read' })
+    .input(
+      z.object({
+        typeId: z.string(),
+        ids: z.array(z.string()).min(1).max(200),
+        fieldIds: z.array(z.string()).max(100).optional(),
+      }),
+    )
+    .output(
+      z.record(
+        z.string(),
+        z.record(
+          z.string(),
+          z.object({
+            value: fieldValueSchema.nullable(),
+            partial: z.boolean(),
+            error: z.string().optional(),
+            stale: z.boolean().optional(),
+          }),
+        ),
+      ),
+    ),
   /**
    * `commandId` (on `create`, `update`, `remove`): a UUID the client makes per user action; the
    * same one sent again writes nothing and answers as the first call would now (records.md §6.14).

@@ -8,6 +8,9 @@
 //
 // Rules (design 2.24, 4.7; records.md §6.8, §6.9): `checkRules` reads the inputs of a type's
 // rules as the system, through `systemReader`. That is the only use of `systemPolicy()` here.
+//
+// Computed on read (design 2.21, 4.7; records.md §1.9): `readComputed` evaluates the `read`
+// fields of the records the caller may read, through the caller's own store and policy.
 import {
   type Change,
   commitChange,
@@ -22,10 +25,12 @@ import {
 } from '@erp/db';
 import { evaluatePlan } from '@erp/formula/eval';
 import {
+  type ComputedValue,
   ExprError,
   FIELD_TYPES,
   type FieldDef,
   type FieldValue,
+  GET_MANY_IDS_MAX,
   type Money,
   QueryLimitError,
   type RecordRow,
@@ -47,6 +52,7 @@ import {
   type StoreContext,
   tableOf,
   toRow,
+  typeOf,
   UUID,
 } from './get.ts';
 import { maintainIndex } from './index-entries.ts';
@@ -1189,4 +1195,142 @@ export async function checkRules(
     if (code !== undefined) issues.push({ path, code, ruleId: rule.id });
   }
   if (issues.length > 0) throw new ValidationError(issues);
+}
+
+// ---------- Computed on read (design 2.18, 2.21, 4.7; records.md §1.9) ----------
+
+/** The reads `readComputed` makes: the rows, and whatever the formulas need of other records. */
+export type ComputedReader = Pick<RecordStore, 'getMany' | 'list' | 'totals'>;
+
+/**
+ * The `read` fields among `fieldIds` with every `read` field of the same type that they read,
+ * directly or through another one, in dependency order (a field after each it reads). Only
+ * fields of `candidates` are taken: the visible `read` fields of the type. A dependency that is
+ * hidden is never among them, and `effectivePolicy` hides every field that reads one.
+ */
+function readOrder(
+  schema: SchemaView,
+  candidates: ReadonlySet<string>,
+  fieldIds: readonly string[],
+): string[] {
+  const fields = plansOf(schema).fields;
+  const out: string[] = [];
+  const done = new Set<string>();
+  const visit = (id: string, depth: number): void => {
+    // Plans hold no cycle; the depth bound only guards against a malformed plan.
+    if (done.has(id) || !candidates.has(id) || depth > candidates.size) return;
+    for (const dep of fields.get(id)?.reads ?? []) visit(dep, depth + 1);
+    if (done.has(id)) return;
+    done.add(id);
+    out.push(id);
+  };
+  for (const id of fieldIds) visit(id, 0);
+  return out;
+}
+
+/**
+ * `RecordStore.computed` (records.md §1.9; design 2.21, 4.7). For at most `GET_MANY_IDS_MAX`
+ * ids (more is the `ValidationError` of `getMany`, also for a type the caller may not read):
+ * reads the rows through `reader.getMany`, the caller's own store, so an id the caller may not
+ * read (of another tenant, deleted, outside a read condition) is absent from the answer as if
+ * it did not exist. Then evaluates the type's `read` plans (all, or those among `fieldIds`; any
+ * other id is ignored) with `evalOnRecords` over `reader` and the store's policy, one field at a
+ * time for all rows together, so the store calls do not grow with the number of ids; `partial`
+ * comes from the loader, and from a `read` field read in turn. A `job` field that is not ready
+ * answers its stored value (as the caller may see it) with `stale: true`. A field `ctx.policy`
+ * hides (`effectivePolicy` hides every computed field over a hidden input) is never computed nor
+ * answered. The volatile values come from the store's clock, the UTC day and the actor.
+ */
+export async function readComputed(
+  ctx: StoreContext,
+  reader: ComputedReader,
+  typeId: string,
+  ids: string[],
+  fieldIds?: string[],
+): Promise<Record<string, Record<string, ComputedValue>>> {
+  const type = typeOf(ctx, typeId);
+  if (!Array.isArray(ids) || ids.length > GET_MANY_IDS_MAX) {
+    throw new ValidationError([{ path: 'ids', code: 'out_of_range' }]);
+  }
+  const access = readAccessOrNull(ctx, type);
+  if (access === null) return {};
+  const visible = new Set(access.visible.fields.map((f) => f.id));
+  const asked =
+    fieldIds === undefined || !Array.isArray(fieldIds)
+      ? null
+      : new Set(fieldIds.filter((id): id is string => typeof id === 'string'));
+
+  const plans = typePlans(ctx.schema, type.id);
+  const readable = new Set<string>();
+  const wantedRead: string[] = [];
+  const jobFields: string[] = [];
+  for (const [id, p] of plans?.computed ?? []) {
+    if (!visible.has(id)) continue;
+    if (p.mode === 'read') readable.add(id);
+    if (asked !== null && !asked.has(id)) continue;
+    if (p.mode === 'read') wantedRead.push(id);
+    else if (p.mode === 'job') jobFields.push(id);
+  }
+  const pending = uncached(ctx, jobFields);
+  const notReady =
+    pending.length === 0
+      ? new Set<string>()
+      : await ctx.db.read((tx) => notReadyAmong(ctx, tx, pending));
+  const stale = jobFields.filter((id) => notReady.has(id));
+
+  const rows = await reader.getMany(type.id, ids);
+  const out: Record<string, Record<string, ComputedValue>> = {};
+  for (const row of rows) out[row.id] = {};
+  if (rows.length === 0 || plans === undefined) return out;
+
+  const order = readOrder(ctx.schema, readable, wantedRead);
+  const answered = new Set(wantedRead);
+  const fields = new Map<string, FieldDef>(type.fields.map((f) => [f.id, f]));
+  const reads = plansOf(ctx.schema).fields;
+  const now = ctx.now();
+  const base = {
+    now,
+    today: now.toISOString().slice(0, 10),
+    timeZone: 'UTC',
+    userId: ctx.actor.userId,
+    currencyDigits,
+  };
+  // The rows as later `read` fields read them: each computed value is put in before the next.
+  const whole: RecordRow[] = rows.map((r) => ({ ...r, values: { ...r.values } }));
+  const partialOf = new Map<string, boolean[]>();
+  for (const fieldId of order) {
+    const field = fields.get(fieldId);
+    const plan = plans.computed.get(fieldId);
+    if (field === undefined || plan === undefined) continue;
+    // `loadNeeds` calls only the members of `ComputedReader`.
+    const results = await evalOnRecords(reader as RecordStore, type.id, whole, plan.plan, base, {
+      schema: ctx.schema,
+      policy: ctx.policy,
+    });
+    const inherited = (reads.get(fieldId)?.reads ?? [])
+      .map((dep) => partialOf.get(dep))
+      .filter((p): p is boolean[] => p !== undefined);
+    const partials: boolean[] = [];
+    results.forEach((r, i) => {
+      const row = whole[i] as RecordRow;
+      const partial = r.partial || inherited.some((p) => p[i] === true);
+      partials.push(partial);
+      const value = r.error === undefined ? fromFValue(field, r.value) : undefined;
+      if (value === undefined) delete row.values[fieldId];
+      else row.values[fieldId] = value;
+      if (!answered.has(fieldId)) return;
+      const entry: ComputedValue = { value: value ?? null, partial };
+      if (r.error !== undefined) entry.error = r.error;
+      (out[row.id] as Record<string, ComputedValue>)[fieldId] = entry;
+    });
+    partialOf.set(fieldId, partials);
+  }
+  for (const row of rows) {
+    const answer = out[row.id] as Record<string, ComputedValue>;
+    for (const fieldId of stale) {
+      const stored = Object.hasOwn(row.values, fieldId) ? row.values[fieldId] : undefined;
+      answer[fieldId] = { value: stored ?? null, partial: false, stale: true };
+    }
+  }
+  return out;
 }

@@ -1,6 +1,7 @@
-// The record store (docs/contracts/records.md §6). Read side: `list`, `get`, `getMany`, `labels`, `totals`; write side: `create`, `update`, `remove`; `history` reads what the writes recorded.
+// The record store (docs/contracts/records.md §6). Read side: `list`, `get`, `getMany`, `labels`, `totals`, `computed`; write side: `create`, `update`, `remove`; `history` reads what the writes recorded.
 import type { RecordStore, RecordStoreDeps } from '../contract.ts';
 import { effectivePolicy } from '../formula/classify.ts';
+import { readComputed } from './computed.ts';
 import { get, getMany } from './get.ts';
 import { history } from './history.ts';
 import { labels } from './labels.ts';
@@ -20,7 +21,7 @@ export function createRecordStore(deps: RecordStoreDeps): RecordStore {
     actor: deps.actor,
     now: deps.now ?? (() => new Date()),
   };
-  return {
+  const store: RecordStore = {
     list: (q) => list(ctx, q),
     get: (typeId, id) => get(ctx, typeId, id),
     labels: (typeId, ids) => labels(ctx, typeId, ids),
@@ -30,5 +31,8 @@ export function createRecordStore(deps: RecordStoreDeps): RecordStore {
     update: (typeId, id, input) => update(ctx, typeId, id, input),
     remove: (typeId, id, input) => remove(ctx, typeId, id, input),
     history: (typeId, id, options) => history(ctx, typeId, id, options),
+    // The loader reads through this very store, so under the caller's (effective) policy.
+    computed: (typeId, ids, fieldIds) => readComputed(ctx, store, typeId, ids, fieldIds),
   };
+  return store;
 }
