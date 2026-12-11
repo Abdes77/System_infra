@@ -14,7 +14,13 @@
     "breadcrumb": "Breadcrumb",
     "more": "More",
     "commandTitle": "Command palette",
-    "commandDescription": "Search for a command to run."
+    "commandDescription": "Search for a command to run.",
+    "design": {
+      "packs": {
+        "default": "Standard",
+        "compact-dark-topbar": "Compact dark, top bar"
+      }
+    }
   },
   "auth": {
     "signIn": "Sign in",

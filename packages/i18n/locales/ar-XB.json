@@ -14,7 +14,13 @@
     "breadcrumb": "⟦Ɓŕéáðçŕüɱƀ⟧",
     "more": "⟦Ṁöŕé⟧",
     "commandTitle": "⟦Çöɱɱáñð þáļéţţé⟧",
-    "commandDescription": "⟦Šéáŕçĥ ƒöŕ á çöɱɱáñð ţö ŕüñ.⟧"
+    "commandDescription": "⟦Šéáŕçĥ ƒöŕ á çöɱɱáñð ţö ŕüñ.⟧",
+    "design": {
+      "packs": {
+        "default": "⟦Šţáñðáŕð⟧",
+        "compact-dark-topbar": "⟦Çöɱþáçţ ðáŕķ, ţöþ ƀáŕ⟧"
+      }
+    }
   },
   "auth": {
     "signIn": "⟦Šíĝñ íñ⟧",
