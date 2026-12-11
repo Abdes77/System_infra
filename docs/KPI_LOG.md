@@ -550,3 +550,8 @@ fails unless this table has a row for that KPI.
 | 2026-12-11 | T12CS14a | K6 | navigation p95 43.7 ms; shell 294.92 kB gzip | target met; visited p95 43.7 ms, hovered p95 37.5 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-11 | T12CS14a | K6 | navigation p95 55.2 ms; shell 294.92 kB gzip | target met; visited p95 55.2 ms, hovered p95 47.6 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-11 | T12CS14a | K6 | navigation p95 51.3 ms; shell 294.93 kB gzip | target met; visited p95 51.3 ms, hovered p95 43.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-11 | S083 | K4 | 0 failed of 5109; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 23 ms, p95 281 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-11 | S081 | K6 | navigation p95 46.9 ms; shell 294.93 kB gzip | target met; visited p95 46.9 ms, hovered p95 40.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-11 | T12CS14b | K3 | list p95 34.4 ms; total 807.5 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-11 | T12CS14b | K3 vs base | branch median total 843.9 ms, base 817.4 ms (ratio 1.032); list p95 median 36.2 ms | not worse than 79b9d780; 3 rounds each; absolute 1000 ms met |
+| 2026-12-11 | T12CS14b | K3 vs base | branch median total 804.4 ms, base 814.3 ms (ratio 0.988); list p95 median 33 ms | not worse than 79b9d780; 3 rounds each; absolute 1000 ms met |
