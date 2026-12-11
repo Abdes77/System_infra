@@ -55,6 +55,8 @@ export async function deleteTenant(
     await tx.query('delete from platform.email_tenant_state where tenant_id = $1::uuid', [
       tenantId,
     ]);
+    // Inbox routes (TINBS01): they reference platform.tenants without a cascade.
+    await tx.query('delete from platform.inbox_routes where tenant_id = $1::uuid', [tenantId]);
     await tx.query('delete from platform.tenants where id = $1::uuid', [tenantId]);
     const deleted: DeletedTenant = {
       stripeCustomerId: removed.stripeCustomerId,

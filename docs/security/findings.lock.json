@@ -106,5 +106,17 @@
     "step": "open",
     "severity": "low",
     "fix": "The privilege belongs to the database, not to its content, so migration 0095 cannot revoke it where erp_migrator is not the owner, and a restored or copied database has it again while the migration is recorded as applied. Nothing reads it on a running database. A later step adds has_database_privilege(<role>, current_database(), 'TEMP') to pnpm isolation:probe beside create_database."
+  },
+  {
+    "id": "F-19",
+    "step": "TINBS14",
+    "severity": "medium",
+    "fix": "The unreadOnly page read a keyset page of tenant.inbox_lead_state, dropped the leads store.getMany did not return, and ended its cursor on the last state row read, so a member who may not read a lead got that lead's id and the time of its latest message in the base64url cursor (design 13 L4: state only for ids the store returned). unreadLeads now reads state rows in chunks until the page holds its limit of rows the store returned and the filter meets, the rows end, or UNREAD_SCAN_MAX (1000) rows were read, and its cursor names only the last state row whose lead the store returned in that call; with none to name the list ends there."
+  },
+  {
+    "id": "F-20",
+    "step": "TINBS14",
+    "severity": "low",
+    "fix": "The closed conversation case 11 relies on was a record without a thread row, so a timeline that read the lead's conversations from tenant.inbox_threads and tenant.inbox_identities instead of the member's ctx.store.list still passed the case. The case's setup now gives the closed conversation its thread on the world lead's identity, as the ingest makes every conversation, so such a timeline shows the closed conversation's message and the case fails."
   }
 ]

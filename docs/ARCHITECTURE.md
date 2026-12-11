@@ -1553,6 +1553,12 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `print` (feature `print.emails`) | `emailPreview` (track T10A, design part 10, 4.2: the subject, HTML and text of an e-mail template, a page whose root is `email.document`, built in the request with the request's own access and the preview header as `preview`; a hidden field is blank in all three, a page that is no e-mail template, one the caller's configuration does not hold and a record the caller's store does not return are `NOT_FOUND`; writes and sends nothing) |
 | `print` (feature `core`) | `outputGet`, `outputList`, `outputDownload` (the caller's own files only; `outputDownload` follows the copy rule of permissions.md §5.2: `print_not_ready` until done or after it expired, `print_stale` when the caller's `permissionsVersion` changed or their store no longer returns the record, else a 60-second download link) |
 | `print` (feature `files.attachments`) | `outputAttach` (track T10A, design part 10, 2.21: one of the caller's own `done`, unexpired, unattached outputs that passes the copy rule of `outputDownload`, else `NOT_FOUND`, `print_not_ready` or `print_stale`; the field must be an `attachment` field of the type the caller sees and may write, else `unknown_field`, `not_attachment` or `read_only`; three steps: one `commitChange` makes the file kind `attachment` with `created_at` now, then the caller's `store.update` adds its id to the field (T03's claim, refused as `records.update` refuses), then one `commitChange` sets the output's `attached_at` with audit and event `print.attached`; any failure after the first step puts the kind back to `print_output` unless a record claimed the file, and the daily `print.outputs.cleanup` repairs a crash between the steps; answers `{ row }` as `records.update`) |
+| `inbox.settings` (feature `inbox.core`, grant `customize`) | `get`, `bind` (track TINB, design part 36 §5: `get` answers `{ bound, bindings, issues }`; `bind` stores the ids of the published types `inbox_conversation`, `inbox_message`, `lead` or answers `VALIDATION` with one issue per key) |
+| `inbox.channels` (feature `inbox.core`, grant `customize`) | `list`, `create`, `update`, `remove`, `test` (the handler also needs the kind's own key, `inbox.email` or `inbox.test`, else `VALIDATION` `feature_off`; `create` needs a binding (`inbox_not_bound`), claims the route of the account in `platform.inbox_routes` before the row is written and releases it when the write fails (`inbox_route_taken` when held); `remove` releases it after the row is gone; secrets are sealed in the row's box and only `secretNames` are answered or audited; `test` at most 10 per channel per hour, `rate_limited`) |
+| `inbox.test` (feature `inbox.test`, grant `customize`) | `receive` (`channelId`, `from`, `text`; stages an inbound message on a test channel with `stageInbound`; `{ messageId }`) |
+| `inbox.conversations` (feature `inbox.core`, no grant) | `list`, `get`, `setStatus`, `assign` (TINBS17, design part 36 §5: records only through the caller's `ctx.store`, each row with its thread's `channelKind` and `state` for the ids the store returned; a conversation the caller may not read is `NOT_FOUND`, a write without the update right `FORBIDDEN`, a stale `expectedVersion` `CONFLICT`) |
+| `inbox.messages` (feature `inbox.core`, no grant) | `list`, `send`, `retry` (TINBS17: `list` answers one readable conversation's messages, newest first, with each message's delivery state; `send` takes `leadId`, optional `conversationId` or `channel`, `text`, `commandId` and replies in the conversation of the lead's latest inbound message, or the lead's on `channel`, `inbox_no_channel` otherwise, recorded with the member's own store through `queueOutbound`, the same `commandId` answering the first message; `retry` queues a readable `failed` outbound message again, `inbox_not_failed` otherwise) |
+| `inbox.leads` (feature `inbox.core`, no grant) | `list`, `timeline`, `markRead` (TINBS17, design part 36 §13 L4, `packages/server/src/inbox/leads.ts`: `list` answers readable leads by `last_message_at` desc, at most 50, filters `channel`, `assignee`, `unreadOnly` (a keyset page over `inbox_lead_state` re-checked by `getMany`), with `unreadCount` and `lastInboundAt` for the returned ids; `timeline` answers one readable lead's messages across its readable conversations, `sent_at` desc, at most 100, its filter built from the conversation ids the store returned; `markRead` needs the read right on the lead and sets unread to 0 with `last_read_at`, `last_read_by`) |
 
 The theme (T04S21, design part 4, 2.11 and 2.12): `brandingOf` (`packages/server/src/branding.ts`)
 gives the host's tenant's name, short name, logo, colours and icons from its published theme
@@ -4404,3 +4410,77 @@ the API only.
   route with this reason (`DEPLOY_MODE_INVALID`), checked before `tenant-domain-invalid`.
 - **Unchanged.** `resolveTenant` (`resolve-tenant.ts`) and the production configuration check
   (`domainSettingsProblem` with `DEPLOY_MODE` unset) are unchanged.
+## Unified inbox (track TINB)
+
+The inbox brings what customers write on any channel into the record store, one lead at a time. Built by track TINB (`autobuild/SPEC.md` QINB.1 to QINB.96, design `docs/design/part-36.md` sections 5, 11 and 13). This track builds the email channel (IMAP and SMTP) and a test channel; WhatsApp, Messenger, Instagram and the widget (TINB2), AI replies (TINB3) and qualification (TINB4) come later and use the interfaces below. Feature keys, all off for a new tenant: `inbox.core` (every procedure and job except those named below), `inbox.email` (the email channel and its poll), `inbox.test` (the test channel's console `inbox.test.receive`; its webhook needs `inbox.core` and `inbox.test`). No screen: the rows are in `autobuild/UI_DEFERRED.md`.
+
+### The lead-centred model
+
+- Three record types of the CRM template (`templates/crm/objects`): `lead` (the person), `inbox_conversation` (one thread on one channel; required reference `lead`, `onDelete: block`) and `inbox_message`. They are ordinary records: read and written through the record store with the caller's rights. A tenant must publish a CRM version that holds them and call `inbox.settings.bind`, which stores, in `tenant.inbox_settings`, the type ids and field ids it found (`inbox_type_missing`, `inbox_field_missing`, `inbox_field_type` otherwise). A later change that breaks the binding makes the member procedures answer `inbox_binding_stale`; messages are still staged.
+- Identities and keys: `tenant.inbox_identities` is one person as one channel knows them (channel, provider id, name, `lead_id`, `lead_type_id`). `tenant.inbox_identity_keys` holds the keys the channel proved for it: kind `email` (lower case) or `phone` (E.164, `libphonenumber-js`). Which kinds a channel proves is `PROVEN_KEY_KINDS` in `inbox/leads-resolve.ts` (email: the sender address; test channel: its `email` and `phone` fields); a key the channel does not prove is dropped, never taken from the message text.
+- `resolveLead(db, channel, identity, keys)`: one lead found by key is used; none gives a new lead record created through the system store (ids first, `commandId`); several take the most recently active one. Per-key advisory locks (`leadLockKeys`) keep two people arriving at once from making two leads. Every conversation the ingest creates carries its lead.
+- Lead state: `tenant.inbox_lead_state` (unread count, last inbound time) is operational state, per lead. The ingest raises `unread_count` and updates the lead record's `channels`, `last_message_at`, `last_message_preview`, `last_channel`; a member's send, or `inbox.leads.markRead`, sets unread to 0 (unread is per lead, for everyone). Procedures return operational state only for ids the record store returned in the same call.
+- `inboxRecords(tenantId)` (`packages/server/src/inbox/records.ts`) is the system store for the inbox: it opens the record store as the system principal, with the binding, for the ingest, the sender and the sweeper. It is the one importer of `@erp/records/system` in this track (`docs/contracts/permissions.md` §6.1, record line in `docs/DECISIONS.md`); members never use it: their procedures use `ctx.store`. It throws `InboxTypeNotBoundError` or `InboxBindingError`.
+
+### Tables
+
+Tenant migrations `3600_inbox_settings` (binding, per-tenant limits), `3601_inbox_channels` (channel rows: kind, name, provider account id, status, non-secret settings, sealed secrets, `last_ok_at`, `last_error_code`, version), `3602_inbox_identities`, `3603_inbox_threads` (the thread behind a conversation: channel, state `open` or `closed`, provider thread id, email cursor), `3604_inbox_messages` (staged payload, direction, delivery state, provider id with a unique key per channel, one row per message record), `3605_inbox_message_parts` (the parts of an outbound message, each sent once) and `3606_inbox_leads` (`inbox_identity_keys`, `inbox_lead_state`, the lead columns of the identities). Platform migration `3600_inbox_routes`: `platform.inbox_routes (kind, external_id) -> tenant_id, channel_id`, unique per account, read and written only through `platform_api.inbox_route_claim`, `_release`, `_find` and `_routes_of` (definer functions; `packages/db/src/platform-api.ts`). Every tenant table starts its key with `tenant_id`, is protected with `tenant_fn.protect`, and is in `client-role.extras.json`.
+
+### Routes and the webhook
+
+A channel's provider account is claimed in `platform.inbox_routes` before its row is written and released when the write fails or the channel is removed; a second tenant claiming the same account gets `inbox_route_taken` (`ROUTE_TAKEN`). `POST /api/inbox/hooks/test` (`packages/server/src/routes/inbox-hooks.ts`) is the test channel's webhook: it reads the account id from the unproven body for one use (`inbox_route_find('test', id)`), opens that tenant's channel, checks the signature with the channel's secret, and only then stages the message with `stageInbound`; an unknown account, a feature off or a bad signature all answer 401 and write nothing. The host of the request never decides the tenant. Later webhook kinds add a route kind and a path the same way.
+
+### Jobs and events
+
+| Job | Queue and feature | Runs on | What it does |
+| --- | --- | --- | --- |
+| `inbox.ingest` | interactive, `inbox.core` | event `inbox.message.staged` | turns a staged message into lead, conversation and message records; lead state; notifies the assignee (`notify.ts`) |
+| `inbox.email.poll` | automation, `inbox.email` | schedule, 60 s | reads each email channel's mailbox over the mail socket, stages new mail, moves the cursor in the same change; handles a UIDVALIDITY change; sets the channel to `error` with `last_error_code` on a sign-in or connection failure |
+| `inbox.send` | interactive, `inbox.core` | topic `job.inbox.send`, queued by `queueOutbound` | sends the parts of an outbound message one by one with an idempotency key per part, records delivery state, suppresses automatic mail, retries |
+| `inbox.sweep` | automation, `inbox.core` | schedule, 300 s | recovers messages stuck in `staged` or `sending` |
+| `inbox.routes.reconcile` | automation, `inbox.core` | schedule, daily | compares `platform.inbox_routes` with the tenant's channel rows: releases orphans older than 900 s, claims a missing route; a conflict is reported as `inbox_route_taken`; event `inbox.routes.reconciled` |
+
+Other events: `inbox.email.polled`, `inbox.message.stored` and the delivery events of the send job. All five jobs have entries in `packages/server/test/isolation-jobs/inbox.ts`.
+
+### The mail socket
+
+`packages/egress/src/socket.ts` (`resolveSocketTarget`, `createSocketResolver`, `checkSocketHost`) is the outgoing-call gate for raw TCP: a host is resolved once, refused when it is private, loopback or link-local, and the connection goes to the resolved address, so a name that later points inside cannot be reached. Only `packages/server/src/inbox/email/mailbox.ts` (`imapflow`, `nodemailer`) opens a mail connection, through it; the `egress-only` check and its fixture `imapflow-import` refuse any other importer. Secrets (IMAP and SMTP passwords, the test channel's signing secret) are sealed in the channel row, write-only: no answer holds a value, only `secretNames`.
+
+The file that imports `imapflow` and `nodemailer` is `packages/server/src/adapters/mail-socket.ts` (the `egress-only` check's `MAIL_HOME`), not `inbox/email/mailbox.ts`: `mailbox.ts` holds the email channel's mailbox and SMTP ports and opens every connection through that adapter's checked socket (correction of the review of TINBS16).
+
+### The system store of the inbox
+
+`inbox/records.ts` holds `inboxRecords`; `inbox/ingest.ts`, `inbox/outbound.ts` (`queueOutbound`: the record first with the caller's own store, ids first, then the parts and the job), `inbox/sweep.ts` and `inbox/leads.ts` use it or the caller's store as named. Writes to tenant tables go through `commitChange` (audit row and outbox entry in one transaction); the record writes of the ingest carry a `commandId` so a replay makes no second record.
+
+### The eighteen procedures
+
+Contract: `packages/api-contract/src/contract/inbox.ts`; handlers: `packages/server/src/procedures/inbox.ts`. "admin" is the grant `customize`; "member" has no grant, and the caller's record rights decide (not readable gives `NOT_FOUND`, no create or update right gives `FORBIDDEN`).
+
+| Procedure | Feature | Grant | Input -> output |
+| --- | --- | --- | --- |
+| `inbox.settings.get` | `inbox.core` | admin | none -> `{ bound, bindings, issues }` |
+| `inbox.settings.bind` | `inbox.core` | admin | none -> `{ bindings }` |
+| `inbox.channels.list` | `inbox.core` | admin | none -> `{ items: channel[] }` |
+| `inbox.channels.create` | `inbox.core` | admin | `{ kind, name, externalId, settings?, secrets? }` -> channel |
+| `inbox.channels.update` | `inbox.core` | admin | `{ id, expectedVersion, name?, status?, settings?, secrets? }` -> channel |
+| `inbox.channels.remove` | `inbox.core` | admin | `{ id, expectedVersion }` -> `{}` |
+| `inbox.channels.test` | `inbox.core` | admin | `{ id }` -> `{ ok, code }` |
+| `inbox.test.receive` | `inbox.test` | admin | `{ channelId, from, text }` -> `{ messageId }` |
+| `inbox.conversations.list` | `inbox.core` | member | `{ filter?, sort?, cursor?, limit?, scope? }` -> `{ items, nextCursor }` |
+| `inbox.conversations.get` | `inbox.core` | member | `{ id }` -> conversation item |
+| `inbox.conversations.setStatus` | `inbox.core` | member | `{ id, expectedVersion, status }` -> conversation item |
+| `inbox.conversations.assign` | `inbox.core` | member | `{ id, expectedVersion, userId \| null }` -> conversation item |
+| `inbox.messages.list` | `inbox.core` | member | `{ conversationId, cursor?, limit? }` -> `{ items, nextCursor }` |
+| `inbox.messages.send` | `inbox.core` | member | `{ leadId, conversationId?, channel?, text, commandId }` -> message item |
+| `inbox.messages.retry` | `inbox.core` | member | `{ messageId }` -> `{ state }` |
+| `inbox.leads.list` | `inbox.core` | member | `{ filter?: { channel?, assignee?, unreadOnly? }, cursor?, limit? <= 50 }` -> `{ items: lead item[], nextCursor }` |
+| `inbox.leads.timeline` | `inbox.core` | member | `{ leadId, cursor?, limit? <= 100 }` -> `{ items: message item[], nextCursor }` |
+| `inbox.leads.markRead` | `inbox.core` | member | `{ leadId }` -> `{}` |
+
+`inbox.leads.timeline` pages on `(sent_at, id)` across the lead's conversations; conversations the caller cannot read are left out without a sign; a cursor belongs to the set of conversations it was made for (`invalid_cursor` after a new conversation). `inbox.channels.create` also refuses a kind whose own key (`inbox.email`, `inbox.test`) the tenant lacks (`feature_off`).
+
+### What TINB2 to TINB4 rely on
+
+- A channel is a `ChannelAdapter` (`inbox/channels/contract.ts`: `kind`, `capabilities`, optional `verify` and `parse` for a webhook, `send(channel, parts, idempotencyKey)`, optional `sendTyping`, `markRead`, `fetchAttachment`), registered in `inbox/channels/registry.ts`. Inbound mail or a webhook is normalized to `NormalizedInbound` and staged with `stageInbound(db, channel, message, options)` (idempotent per provider id; `alsoApply` writes the caller's cursor in the same change). The ingest, the send job and the procedures never mention a channel kind except through the adapter, the key table `PROVEN_KEY_KINDS` and the feature key table in `channels/store.ts`.
+- TINB2 adds adapters, route kinds and webhook routes, attachments, and the messaging window policy (`MessagingWindowPolicy`, `window_closed`). TINB3 hooks replies into `queueOutbound` and the thread's state (`open` and `closed`). TINB4 adds qualification fields to the `lead` type and the suggestion table for `multiple_leads`.
+- Records stay the source of truth; any copy keyed by tenant, type and record id is returned only after the store re-checked the ids.

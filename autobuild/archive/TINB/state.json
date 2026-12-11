@@ -1,0 +1,203 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-10T13:58:38Z",
+  "runner": "016VpDmk2Grp1JcSFiJThQwz",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TINBS01": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "K4_STEP=TINBS01 pnpm kpi:k4 --gate"
+      ],
+      "done_at": "2026-12-10T15:08:09Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TINBS02": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-10T16:45:06Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TINBS03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-10T17:58:25Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TINBS04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-10T19:17:30Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TINBS05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-10T20:23:56Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TINBS06": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-10T21:28:17Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TINBS07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-10T22:32:36Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TINBS08": {
+      "status": "done",
+      "attempts": 1,
+      "skipped_checks": [
+        {
+          "cmd": "pnpm test:live inbox-email",
+          "missing": [
+            "INBOX_LIVE_IMAP_HOST",
+            "INBOX_LIVE_SMTP_HOST",
+            "INBOX_LIVE_USER",
+            "INBOX_LIVE_PASSWORD"
+          ]
+        }
+      ],
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-10T23:47:40Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TINBS09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-11T00:38:02Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TINBS18": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-11T01:52:17Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TINBS10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-11T03:03:07Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TINBS11": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-11T04:25:10Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TINBS17": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-11T06:11:32Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TINBS12": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-11T07:33:09Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TINBS13": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-11T08:25:11Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TINBS14": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-11T10:04:20Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TINBS15": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-11T16:02:41Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "none"
+    },
+    "TINBS16": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-11T17:20:02Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TINBS01",
+    "TINBS02",
+    "TINBS03",
+    "TINBS04",
+    "TINBS05",
+    "TINBS06",
+    "TINBS07",
+    "TINBS08",
+    "TINBS09",
+    "TINBS18",
+    "TINBS10",
+    "TINBS11",
+    "TINBS17",
+    "TINBS12",
+    "TINBS13",
+    "TINBS14",
+    "TINBS15",
+    "TINBS16"
+  ],
+  "watchdog": "trig_01HSM5j6CStG4pciseFt6ThL",
+  "runner_started_at": "2026-12-10T13:58:46Z",
+  "finished_at": "2026-12-11T17:20:06Z"
+}

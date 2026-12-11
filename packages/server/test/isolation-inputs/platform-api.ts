@@ -661,6 +661,58 @@ export const functions: PlatformInputs = {
       { type: 'text', value: () => 'k1_refused' },
     ],
   },
+  // Inbox routes (TINBS01). The world plants for each tenant the route `test` /
+  // `k1-route-<tenant id>` of a channel with the id of its record. With B's tenant id and A's
+  // account the claim is ROUTE_TAKEN and the release finds no row of B's; with A's tenant id and
+  // B's account the same: B's route is neither claimed nor released as A's. An id of B that names
+  // no tenant is TENANT_NOT_FOUND, or names an account no tenant holds (A may claim it as its own).
+  inbox_route_claim: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: () => 'test' },
+      {
+        type: 'text',
+        value: (t) => `k1-route-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'uuid', value: (t) => t.recordId },
+    ],
+  },
+  inbox_route_release: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: () => 'test' },
+      {
+        type: 'text',
+        value: (t) => `k1-route-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
+  // The webhook finds the route by the provider's account id alone (design D4), read from the
+  // unproven body only to find the route and the secret, like `email_send_find`: B's account
+  // answers B's tenant and channel, nothing else; the routes of a tenant are listed by its id, as
+  // `email_domains_of` lists its domains (tenancy.md §3).
+  inbox_route_find: {
+    args: [
+      { type: 'text', value: () => 'test' },
+      {
+        type: 'text',
+        value: (t) => `k1-route-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+    trusted: ['tenantId'],
+  },
+  inbox_routes_of: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
   // The reference rates take no tenant id and store public data only. A's tenant id rides in the
   // provider argument, which both refuse for anything but `ecb` (fx_rates_put: INVALID_BATCH,
   // fx_rates_on: UNKNOWN_PROVIDER), so each swap proves a call carrying B's id changes and
