@@ -5,8 +5,8 @@
 `pnpm kpi:k3 --scoped` measures exactly what QPERF.2 of `autobuild/SPEC.md` promises, and can
 fail a build on it: the list page read by a role "my units" and by a role "my units and below"
 over an **indexed, ready** `orgUnit` field, on the K3 data set (2,000,000 records in one tenant),
-at 13, 201, 2,000 and 10,000 unit ids, against the target of K3's list page (p95 at most 300 ms;
-design part 12 names no other target). This step builds the measurement and records the state
+at 13, 201, 2,000 and 10,000 unit ids, against the target of K3's list page (list p95 plus the
+policy build at most 300 ms; design part 12 names no other target). This step builds the measurement and records the state
 **before** the repair, with the plans, so TPERFS02b starts from facts. It repairs nothing in the
 record store.
 
@@ -26,14 +26,13 @@ repair of `in` lists (`packages/records/src/sql/compile.ts`: a field against con
    migrator with the tenant set; nothing to do when it is already ready; a run that was stopped
    half way is completed by the next one; `vacuum (analyze)` after a fill. The reading is "not
    measured" (exit 1, a "no reading" row) unless the field is ready. The fill is the harness's
-   own set-based statement, not the product's `fillRecordIndex`
-   (`packages/records/src/index-fill.ts`): that one commits a `commitChange` per 1,000 records
-   and waits 60 seconds per state row, which over 2,000,000 records would take hours and write
-   audit and outbox rows into the K3 tenant. So a harness test proves the two agree: records
-   written through the store (whose write path calls `maintainIndex`) on a field flagged
-   `indexed`, their entries read, deleted and filled again by the harness's statement, give the
-   same rows of the index table, in both layouts (two tenants pinned with `setRecordStorage` of
-   `@erp/db/storage`, as `packages/records/test/layouts.test.ts` does).
+   own set-based statement, not `fillRecordIndex` (`packages/records/src/index-fill.ts`: a
+   `commitChange` per 1,000 records and 60 seconds per state row would take hours over 2,000,000
+   records and write audit rows into the K3 tenant), so a harness test proves they agree: records
+   written through the store (its write path calls `maintainIndex`) on a flagged field, their
+   entries read, deleted and filled again by the harness, give the same rows of the index table,
+   in both layouts (two tenants pinned with `setRecordStorage` of `@erp/db/storage`, as
+   `packages/records/test/layouts.test.ts` does).
 2. **K3 itself stays what it is.** `tools/perf/model.ts`, `tools/perf/k3-run.ts`,
    `tools/perf/seed.ts` and `tools/kpi/k3-ready.mjs` are not changed. After a scoped run,
    `node tools/kpi/k3-ready.mjs` still exits 0 and `pnpm perf:seed` still answers "already done".
@@ -41,9 +40,8 @@ repair of `in` lists (`packages/records/src/sql/compile.ts`: a field against con
    units and below"): the same query as today (filter, sort, page 1 and a late page, 100 timed
    runs after 5 warm-ups), at the real ids (a quarter of the distinct values) and padded to 201,
    2,000 and 10,000 ids. Per scope and size: list p95, policy build time, the plan counts
-   (`indexPlanCounts`), the visible records. A request pays both the policy build and the list,
-   so a size is judged on `listP95Ms + policyBuildMs` (T12CS11 read 0.2 to 3.9 ms of policy
-   build).
+   (`indexPlanCounts`), the visible records. A request pays the policy build and the list, so a
+   size is judged on `listP95Ms + policyBuildMs` (T12CS11 read 0.2 to 3.9 ms of policy build).
 4. **The pages are the right ones.** Once per scope and size, page 1 and the late page are read
    again with `RECORD_INDEX=off` and must hold the same record ids in the same order; a
    difference ends the run with a refusal that says so (no reading).

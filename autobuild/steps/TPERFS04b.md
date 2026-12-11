@@ -104,10 +104,11 @@ platform's own code; no search. A cache follows `createRoleCache`
 - The paths under `protect` for this step in `autobuild/plan.json`: `tools/kpi`, `tools/rehearse`,
   the TPERFS04a report files, frozen contract files, the tests that say what a scope means
   (`packages/permissions/test/matrix`, `packages/permissions/test/vars.test.ts`,
-  `packages/permissions/test/harden-scopes.test.ts`, `packages/records/test/scope-index`,
-  `org-unit-field`, `via`, the three `index-plan*.test.ts`), the four round-trip tests of
-  TPERFS01, `e2e/`, `templates/`, the visual packages. If a protected file stands in the way, report
-  `STATUS: BLOCKED` and say exactly where.
+  `packages/permissions/test/harden-scopes.test.ts`, `packages/records/test/org-unit-field`,
+  `via`, the three `index-plan*.test.ts`), `e2e/`, `templates/`, the visual packages; and the
+  tests of earlier steps (`packages/records/test/scope-index`, `scope-index-review`, the four
+  round-trip tests of TPERFS01), which the gate checks with git. If a protected file stands in
+  the way, report `STATUS: BLOCKED` and say exactly where.
 
 ## Done when
 
@@ -115,7 +116,9 @@ platform's own code; no search. A cache follows `createRoleCache`
 - `autobuild/reports/TPERFS04b-k4.json`, newer than every file under `packages` and `apps`: at
   least 5 runs of each tree, every head run with `targetMet: true`, verdict `at level`,
   `specTargetMet` as the head median gives it.
-- `pnpm kpi:k1 --gate` and `pnpm kpi:k2 --gate` exit 0.
+- `pnpm kpi:k1 --gate` and `pnpm kpi:k2 --gate` exit 0; `pnpm test packages/records/test/scope-index`
+  passes where it exists (at least 16, none skipped); with a change under `packages/records/src`, also
+  `pnpm test:legacy`, `pnpm kpi:k3 --scoped --gate` and `pnpm kpi:k3 --gate`.
 - For a cause other than `none`: the new test fails on the code as it was and passes now, and
   `pnpm test packages/server/test/request-path packages/permissions/test/matrix/scopes.test.ts`
   passes.

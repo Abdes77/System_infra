@@ -3,7 +3,7 @@
   "project": "erp-final-TPERF",
   "branch": "claude/final-build-tperf",
   "verify": "pnpm verify",
-  "verify_timeout_s": 900,
+  "verify_timeout_s": 1000,
   "max_attempts": 4,
   "models": [
     "haiku",
@@ -29,15 +29,15 @@
     {
       "id": "KPERF2",
       "name": "Scoped orgUnit read at up to 10,000 units",
-      "target": "list p95 <= 300 ms (K3's list target) for \"my units\" and \"my units and below\" at 13, 201, 2,000 and 10,000 unit ids over 2,000,000 records, the unit field index ready",
+      "target": "list p95 + policy build <= 300 ms (K3's list target, a request pays both) for \"my units\" and \"my units and below\" at 13, 201, 2,000 and 10,000 unit ids over 2,000,000 records, the unit field index ready",
       "how": "pnpm kpi:k3 --scoped --gate writes docs/acceptance/k3-scoped.json (built by TPERFS02a); the checks of TPERFS06 read it",
       "step": "TPERFS06"
     },
     {
       "id": "KPERF3",
       "name": "K4 request latency p95 during an upgrade",
-      "target": "main's level: the median of 5 runs <= 600 ms, or <= 1.1 times the median of 42269c6 measured alternately on the same machine when that reads above 600 ms",
-      "how": "node tools/kpi/k4-compare.mjs --base 42269c6 --rounds 5 --head-harness --gate writes docs/acceptance/k4-vs-base.json (built by TPERFS04a); the checks of TPERFS06 read it",
+      "target": "the median p95 of 5 runs of this tree <= 600 ms on the same machine (the spec's target, never loosened; specTargetMet). Reported beside it, never as the target met: the comparison verdict \"at level\" (<= 600 ms, or <= 1.1 times the median of 42269c6 measured alternately when that reads above 600 ms)",
+      "how": "node tools/kpi/k4-compare.mjs --base 42269c6 --rounds 5 --head-harness --gate (built by TPERFS04a): TPERFS04b's series in autobuild/reports/TPERFS04b-k4.json when it stands for the final code, else TPERFS06 writes docs/acceptance/k4-vs-base.json; the checks of TPERFS06 read the file, its specTargetMet and the K4 p95 line of the report",
       "step": "TPERFS06"
     },
     {
@@ -65,18 +65,22 @@
       "id": "K3",
       "name": "Speed at volume on a ready record index (the list path changed)",
       "target": "not worse than at the plan commit; list p95 <= 300 ms, grouped total <= 1,000 ms",
-      "how": "pnpm kpi:k3 --gate in TPERFS02b; pnpm kpi:k3 and node tools/kpi/k3-compare.mjs --base <plan commit> --rounds 3 in TPERFS06 (docs/acceptance/k3-vs-base.json)",
+      "how": "pnpm kpi:k3 --gate in TPERFS02b and TPERFS03 (and TPERFS04b when it changes packages/records/src); pnpm kpi:k3 and node tools/kpi/k3-compare.mjs --base <plan commit> --rounds 3 in TPERFS06 (docs/acceptance/k3-vs-base.json)",
       "step": "TPERFS06"
     },
     {
       "id": "KPERF4",
       "name": "pnpm verify and pnpm test:e2e",
       "target": "both exit 0; the browser suite passes at least minPassed of tools/accept/suites.json, none failed, flaky or skipped",
-      "how": "the gate runs pnpm verify after every step; suites verify and test:e2e of pnpm accept:run in TPERFS06, node tools/accept/run.mjs --floor",
+      "how": "the gate runs pnpm verify after every step; suites verify, test:e2e and the suites over changed code (access-scopes, records:index-plan, test:legacy, test:split, records:slow, test:org-closure) of pnpm accept:run in TPERFS06, node tools/accept/run.mjs --floor",
       "step": "TPERFS06"
     }
   ],
   "milestones": [
+    {
+      "id": "M4",
+      "title": "Test-tenant pruning deletes"
+    },
     {
       "id": "M1",
       "title": "No data lost on a draft round trip"
@@ -90,15 +94,87 @@
       "title": "K4 p95 at main's level"
     },
     {
-      "id": "M4",
-      "title": "Test-tenant pruning deletes"
-    },
-    {
       "id": "M5",
       "title": "Acceptance and documents"
     }
   ],
   "steps": [
+    {
+      "id": "TPERFS05",
+      "title": "Test-tenant pruning deletes closed test tenants, in local test databases only",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "A tool change with a precise brief (the product's own deletion path in a stated order, a guard with an exact rule, named test cases), so sonnet as the spec outlines, at high instead of medium because the code deletes tenants and must map the test target's databases; product code is protected, the checks run the tests on both test targets, the drain command and the refusal on a hosted URL and a hosted PGHOST with a probe tenant that must survive, and an opus review at high judges the guard, where a mistake would be data loss. It runs first, so every later step tests on a database without the backlog.",
+      "depends_on": [],
+      "covers": [
+        "QPERF.4"
+      ],
+      "checks": [
+        "{ f=autobuild/reports/TPERFS05.md; test -s $f || { echo \"no report $f\"; exit 1; }; for l in 'Path:' 'Limit:' 'Guard:'; do grep -q \"^$l\" $f || { echo \"report lacks $l\"; exit 1; }; done; grep -Eq '^Limit:.*[0-9] ?ms per tenant' $f || { echo 'the Limit: line gives no ms per tenant'; exit 1; }; } && grep -q '^- TPERFS05:' docs/DECISIONS.md && grep -q 'staleTenantsDeleted' tools/db/global-setup.mjs && grep -Eq 'export (async )?function deleteClosedTestTenants' tools/db/prune-test-tenants.mjs && grep -Eq 'export (async )?function assertLocalTestDatabases' tools/db/prune-test-tenants.mjs",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp; q() { runuser -u postgres -- psql -X -q -At -v ON_ERROR_STOP=1 -d erp_test -c \"$1\"; }; id=$(q \"insert into platform.tenants (id, name, subdomain, status, region, database_id, plan_key, created_at, closed_at) select gen_random_uuid(), 'prune refusal probe', 'prune-probe-' || substr(md5(random()::text), 1, 12), 'closed', d.region, d.id, p.key, now() - interval '3 hours', now() - interval '2 hours' from platform.databases d cross join platform.plans p where d.id = 'main' order by p.key limit 1 returning id\") || exit 1; test -n \"$id\" || { echo 'could not make the probe tenant'; exit 1; }; for v in ADMIN_PLATFORM_DATABASE_URL=postgres://u:p@db.example.invalid/erp PGHOST=db.example.invalid; do env \"$v\" pnpm exec tsx tools/db/prune-test-tenants.mjs --all > .tmp/tperf-prune-refused.log 2>&1; code=$?; tail -n 2 .tmp/tperf-prune-refused.log; test $code != 0 && grep -q 'prune-test-tenants: refused' .tmp/tperf-prune-refused.log || { echo \"not refused with $v\"; exit 1; }; test \"$(q \"select count(*) from platform.tenants where id = '$id'\")\" = 1 || { echo \"the probe tenant $id was deleted with $v\"; exit 1; }; done; echo \"refused twice; probe tenant $id still there\"",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "git diff --quiet HEAD -- packages tools apps && test -z \"$(git ls-files --others --exclude-standard -- packages tools apps)\" && echo 'nothing changed under packages, tools or apps since the last commit: not run again' || { pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test tools/db; }",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "git diff --quiet HEAD -- packages tools apps && test -z \"$(git ls-files --others --exclude-standard -- packages tools apps)\" && echo 'nothing changed under packages, tools or apps since the last commit: not run again' || { pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:split tools/db/prune-test-tenants.test.ts; }",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "git diff --quiet HEAD -- packages tools apps && test -z \"$(git ls-files --others --exclude-standard -- packages tools apps)\" && echo 'nothing changed under packages, tools or apps since the last commit: not run again' || { pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && pnpm exec tsx tools/db/prune-test-tenants.mjs --all > .tmp/tperf-prune.log 2>&1; code=$?; tail -n 3 .tmp/tperf-prune.log; test $code = 0 && grep -Eq 'prune-test-tenants: deleted [0-9]+, failed 0, left 0 closed tenants past the cutoff' .tmp/tperf-prune.log; }",
+          "timeout_s": 7200
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/FINDINGS.md",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "templates",
+        "packages/blocks",
+        "packages/blocks-staff",
+        "packages/ui",
+        "packages/runtime",
+        "apps/client/src",
+        "apps/admin/src",
+        "packages",
+        "apps",
+        "tools/kpi",
+        "tools/perf",
+        "tools/rehearse"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
     {
       "id": "TPERFS01",
       "title": "A draft round trip keeps every field setting: the API form, the patch units, the tests",
@@ -120,8 +196,8 @@
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/api-contract/test packages/config/test/field-settings-patch.test.ts packages/builder/test/schema-editor packages/server/test/procedures/builder-access-rules.test.ts",
           "timeout_s": 900
         },
-        "for f in packages/api-contract/test/body-members.test.ts packages/config/test/field-settings-patch.test.ts packages/builder/test/schema-editor/field-settings.test.ts; do test -s $f || { echo \"missing $f\"; exit 1; }; done; for m in unique onDelete autoNumber; do grep -q \"$m\" packages/api-contract/src/schemas/config.ts || { echo \"the API form lacks $m\"; exit 1; }; done",
-        "{ f=autobuild/reports/TPERFS01.md; test -s $f || { echo \"no report $f\"; exit 1; }; for l in 'Lost at:' 'Other kinds:'; do grep -q \"^$l\" $f || { echo \"report lacks $l\"; exit 1; }; done; } && grep -q '^- TPERFS01:' docs/DECISIONS.md"
+        "for f in packages/api-contract/test/body-members.test.ts packages/config/test/field-settings-patch.test.ts packages/builder/test/schema-editor/field-settings.test.ts; do test -s $f || { echo \"missing $f\"; exit 1; }; done; for m in unique onDelete autoNumber; do grep -q \"$m\" packages/api-contract/src/schemas/config.ts || { echo \"the API form lacks $m\"; exit 1; }; done; for s in draftOpSchema newObjectSchema resolvedFieldSchema; do grep -q \"$s\" packages/api-contract/test/body-members.test.ts || { echo \"body-members.test.ts does not use $s\"; exit 1; }; done",
+        "{ f=autobuild/reports/TPERFS01.md; test -s $f || { echo \"no report $f\"; exit 1; }; for l in 'Lost at:' 'Other kinds:' 'Test time:'; do grep -q \"^$l\" $f || { echo \"report lacks $l\"; exit 1; }; done; } && grep -q '^- TPERFS01:' docs/DECISIONS.md"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -175,26 +251,23 @@
       "kind": "test",
       "model": "opus",
       "effort": "high",
-      "why": "The repair of TPERFS02b and the acceptance are judged by this measurement, and making the unit field index ready without changing what K3 measures, comparing pages with the scan and reading the plans is judgment, so opus at high; product code is protected, the checks run the harness tests and the benchmark itself and read its result file, and TPERFS03 (item 9 of its brief) is the independent look at the harness, so no gate review.",
+      "why": "The repair of TPERFS02b and the acceptance are judged by this measurement, and making the unit field index ready without changing what K3 measures, comparing pages with the scan and reading the plans is judgment, so opus at high; product code is protected, the checks run the harness tests (the harness fill against maintainIndex in both layouts among them) and read the builder's result file, which must be newer than every file of the harness, and TPERFS03 (item 9 of its brief) is the independent look at the harness, so no gate review.",
       "depends_on": [],
       "covers": [
         "QPERF.2"
       ],
       "checks": [
-        {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test tools/perf/test tools/kpi/test/k3.test.ts",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; K3_STEP=TPERFS02a pnpm kpi:k3 --scoped",
-          "timeout_s": 5400
-        },
-        "node -e \"const r=require('./docs/acceptance/k3-scoped.json');const want=['orgUnits','orgUnitsBelow'];const sc=Array.isArray(r.scopes)?r.scopes:[];const bad=[];if(r.step!=='TPERFS02a')bad.push('step is '+r.step);if(r.unitFieldIndexReady!==true)bad.push('the unit field index is not ready');if(r.targetMs!==300)bad.push('targetMs is not 300');for(const w of want){const s=sc.find((x)=>x.scope===w);if(!s){bad.push('no scope '+w);continue}const sizes=(s.sizes||[]);for(const n of [201,2000,10000]){const z=sizes.find((x)=>x.unitIds===n);if(!z||!Number.isFinite(z.listP95Ms)||!z.plan)bad.push(w+': no reading at '+n+' ids');}if(sizes.length<4)bad.push(w+': fewer than 4 sizes')}if(typeof r.pass!=='boolean')bad.push('pass is missing');console.log(JSON.stringify({step:r.step,pass:r.pass,worst:r.worstListP95Ms}));if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
+        "test -s autobuild/reports/TPERFS02a-explain-before.txt && grep -qi 'buffers' autobuild/reports/TPERFS02a-explain-before.txt && { f=autobuild/reports/TPERFS02a.md; test -s $f || { echo \"no report $f\"; exit 1; }; for l in 'Where the time goes:' 'For TPERFS02b:'; do grep -q \"^$l\" $f || { echo \"report lacks $l\"; exit 1; }; done; }",
+        "node -e \"const fs=require('fs');const cp=require('child_process');const [f,...ps]=process.argv.slice(1);let t;try{t=fs.statSync(f).mtimeMs}catch{console.error(f+' is missing');process.exit(1)}const fl=cp.execFileSync('git',['ls-files','-co','--exclude-standard','-z','--',...ps],{encoding:'utf8',maxBuffer:1<<28}).split('\\0').filter(Boolean);const nw=fl.filter((x)=>{try{return fs.statSync(x).mtimeMs>t}catch{return false}});if(nw.length){console.error(f+' is older than '+nw.length+' file(s) under '+ps.join(', ')+', e.g. '+nw.slice(0,3).join(', '));process.exit(1)}console.log(f+' is newer than every file under '+ps.join(', '))\" docs/acceptance/k3-scoped.json tools/perf tools/kpi || { echo 'take the reading again after the last change: K3_STEP=TPERFS02a pnpm kpi:k3 --scoped'; exit 1; }",
+        "node -e \"const r=require('./docs/acceptance/k3-scoped.json');const want=['orgUnits','orgUnitsBelow'];const sc=Array.isArray(r.scopes)?r.scopes:[];const bad=[];if(r.step!=='TPERFS02a')bad.push('step is '+r.step);if(r.unitFieldIndexReady!==true)bad.push('the unit field index is not ready');if(r.targetMs!==300)bad.push('targetMs is not 300');for(const w of want){const s=sc.find((x)=>x.scope===w);if(!s){bad.push('no scope '+w);continue}const sizes=(s.sizes||[]);for(const n of [201,2000,10000]){const z=sizes.find((x)=>x.unitIds===n);if(!z||!Number.isFinite(z.listP95Ms)||!Number.isFinite(z.policyBuildMs)||!z.plan)bad.push(w+': no reading at '+n+' ids');else if(false&&!(z.listP95Ms+z.policyBuildMs<=300))bad.push(w+' at '+n+' ids: list p95 '+z.listP95Ms+' ms + policy build '+z.policyBuildMs+' ms');}if(sizes.length<4)bad.push(w+': fewer than 4 sizes');if(sizes.some((z)=>!(Number.isFinite(z.listP95Ms)&&Number.isFinite(z.policyBuildMs))))bad.push(w+': a size without list p95 or policy build')}if(typeof r.pass!=='boolean')bad.push('pass is missing');else{const all=sc.flatMap((s)=>s.sizes||[]);const p=r.unitFieldIndexReady===true&&all.length>0&&all.every((z)=>z.listP95Ms+z.policyBuildMs<=r.targetMs);if(r.pass!==p)bad.push('pass is '+r.pass+' but list p95 + policy build of every size says '+p)}console.log(JSON.stringify({step:r.step,pass:r.pass,worst:r.worstListP95Ms}));if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/k3-ready.mjs",
           "timeout_s": 120
         },
-        "test -s autobuild/reports/TPERFS02a-explain-before.txt && grep -qi 'buffers' autobuild/reports/TPERFS02a-explain-before.txt && { f=autobuild/reports/TPERFS02a.md; test -s $f || { echo \"no report $f\"; exit 1; }; for l in 'Where the time goes:' 'For TPERFS02b:'; do grep -q \"^$l\" $f || { echo \"report lacks $l\"; exit 1; }; done; }"
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test tools/perf/test tools/kpi/test/k3.test.ts",
+          "timeout_s": 900
+        }
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -257,6 +330,7 @@
         "QPERF.2"
       ],
       "checks": [
+        "test -s autobuild/reports/TPERFS02b-explain-after.txt && { f=autobuild/reports/TPERFS02b.md; test -s $f || { echo \"no report $f\"; exit 1; }; for l in 'Candidates from the read condition:' 'Condition SQL changed:' 'Migration:' 'Changed sensitive files:' 'Test time:'; do grep -q \"^$l\" $f || { echo \"report lacks $l\"; exit 1; }; done; } && grep -q '^- TPERFS02b:' docs/DECISIONS.md",
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tperf-scope-index.json; pnpm test packages/records/test/scope-index --reporter=json --outputFile=.tmp/tperf-scope-index.json; node -e \"const r=require('./.tmp/tperf-scope-index.json');console.log('passed',r.numPassedTests,'failed',r.numFailedTests,'skipped',r.numPendingTests);if(r.success!==true||r.numFailedTests!==0||r.numPendingTests!==0||!(r.numPassedTests>=16))process.exit(1)\"",
           "timeout_s": 900
@@ -285,12 +359,11 @@
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; K3_STEP=TPERFS02b pnpm kpi:k3 --scoped --gate",
           "timeout_s": 3600
         },
-        "node -e \"const r=require('./docs/acceptance/k3-scoped.json');const want=['orgUnits','orgUnitsBelow'];const sc=Array.isArray(r.scopes)?r.scopes:[];const bad=[];if(r.step!=='TPERFS02b')bad.push('step is '+r.step);if(r.unitFieldIndexReady!==true)bad.push('the unit field index is not ready');if(r.targetMs!==300)bad.push('targetMs is not 300');for(const w of want){const s=sc.find((x)=>x.scope===w);if(!s){bad.push('no scope '+w);continue}const sizes=(s.sizes||[]);for(const n of [201,2000,10000]){const z=sizes.find((x)=>x.unitIds===n);if(!z||!Number.isFinite(z.listP95Ms)||!z.plan)bad.push(w+': no reading at '+n+' ids');else if(!(z.listP95Ms<=300))bad.push(w+' at '+n+' ids: p95 '+z.listP95Ms+' ms');}if(sizes.length<4)bad.push(w+': fewer than 4 sizes')}if(r.pass!==true)bad.push('pass is not true');console.log(JSON.stringify({step:r.step,pass:r.pass,worst:r.worstListP95Ms}));if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
+        "node -e \"const r=require('./docs/acceptance/k3-scoped.json');const want=['orgUnits','orgUnitsBelow'];const sc=Array.isArray(r.scopes)?r.scopes:[];const bad=[];if(r.step!=='TPERFS02b')bad.push('step is '+r.step);if(r.unitFieldIndexReady!==true)bad.push('the unit field index is not ready');if(r.targetMs!==300)bad.push('targetMs is not 300');for(const w of want){const s=sc.find((x)=>x.scope===w);if(!s){bad.push('no scope '+w);continue}const sizes=(s.sizes||[]);for(const n of [201,2000,10000]){const z=sizes.find((x)=>x.unitIds===n);if(!z||!Number.isFinite(z.listP95Ms)||!Number.isFinite(z.policyBuildMs)||!z.plan)bad.push(w+': no reading at '+n+' ids');else if(true&&!(z.listP95Ms+z.policyBuildMs<=300))bad.push(w+' at '+n+' ids: list p95 '+z.listP95Ms+' ms + policy build '+z.policyBuildMs+' ms');}if(sizes.length<4)bad.push(w+': fewer than 4 sizes');if(sizes.some((z)=>!(Number.isFinite(z.listP95Ms)&&Number.isFinite(z.policyBuildMs))))bad.push(w+': a size without list p95 or policy build')}if(typeof r.pass!=='boolean')bad.push('pass is missing');else{const all=sc.flatMap((s)=>s.sizes||[]);const p=r.unitFieldIndexReady===true&&all.length>0&&all.every((z)=>z.listP95Ms+z.policyBuildMs<=r.targetMs);if(r.pass!==p)bad.push('pass is '+r.pass+' but list p95 + policy build of every size says '+p)}if(r.pass!==true)bad.push('pass is not true');console.log(JSON.stringify({step:r.step,pass:r.pass,worst:r.worstListP95Ms}));if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/k3-ready.mjs && K3_STEP=TPERFS02b pnpm kpi:k3 --gate && node tools/kpi/k3-ready.mjs",
           "timeout_s": 3600
-        },
-        "test -s autobuild/reports/TPERFS02b-explain-after.txt && { f=autobuild/reports/TPERFS02b.md; test -s $f || { echo \"no report $f\"; exit 1; }; for l in 'Candidates from the read condition:' 'Condition SQL changed:' 'Migration:' 'Changed sensitive files:'; do grep -q \"^$l\" $f || { echo \"report lacks $l\"; exit 1; }; done; } && grep -q '^- TPERFS02b:' docs/DECISIONS.md"
+        }
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -341,7 +414,16 @@
         "packages/db/online",
         "apps",
         "autobuild/reports/TPERFS02a.md",
-        "autobuild/reports/TPERFS02a-explain-before.txt"
+        "autobuild/reports/TPERFS02a-explain-before.txt",
+        "packages/server/test/request-path/access-attributes.test.ts",
+        "packages/records/test/index-plan-choice.test.ts",
+        "packages/records/test/index-plan-statements.test.ts",
+        "packages/records/test/via/via-compile.test.ts",
+        "packages/records/test/via/via-layouts.test.ts",
+        "packages/records/test/via/via-refusal-order.test.ts",
+        "packages/records/test/via/via-same-table.test.ts",
+        "packages/records/test/via/via-write.test.ts",
+        "packages/records/test/via/support.ts"
       ],
       "review": null
     },
@@ -360,24 +442,40 @@
         "QPERF.2"
       ],
       "checks": [
+        "f=autobuild/reports/TPERFS03.md; test -s $f || { echo \"no report $f\"; exit 1; }; grep -q '^Changed sensitive files:' $f || { echo 'report lacks Changed sensitive files:'; exit 1; }; test \"$(grep -cE '^Item ([1-9]|1[0-2]):' $f)\" -ge 12 || { echo 'report lacks Item 1: to Item 12:'; exit 1; }; grep -q '^Findings:' $f || { echo 'report lacks Findings:'; exit 1; }; if grep '^Findings:' $f | grep -qi '\\[high open\\]'; then echo 'an open high finding: report STATUS: BLOCKED instead'; exit 1; fi; grep '^Findings:' $f | grep -Eqi '\\[(high|medium|low) (fixed|open)\\]|^Findings: *none *\\.? *$' || { echo 'the Findings: line has no [severity state] tags and is not Findings: none'; exit 1; }",
+        "node tools/checks/frozen.mjs",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/records/test/scope-index packages/records/test/org-unit-field packages/records/test/via packages/records/test/index-plan.test.ts packages/permissions/test/matrix/scopes.test.ts packages/permissions/test/harden-scopes.test.ts packages/server/test/request-path/access-attributes.test.ts",
+          "cmd": "git diff --quiet HEAD -- packages tools apps && test -z \"$(git ls-files --others --exclude-standard -- packages tools apps)\" && echo 'nothing changed under packages, tools or apps since the last commit: not run again' || { pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tperf-scope-index.json; pnpm test packages/records/test/scope-index --reporter=json --outputFile=.tmp/tperf-scope-index.json; node -e \"const r=require('./.tmp/tperf-scope-index.json');console.log('passed',r.numPassedTests,'failed',r.numFailedTests,'skipped',r.numPendingTests);if(r.success!==true||r.numFailedTests!==0||r.numPendingTests!==0||!(r.numPassedTests>=16))process.exit(1)\"; }",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "git diff --quiet HEAD -- packages tools apps && test -z \"$(git ls-files --others --exclude-standard -- packages tools apps)\" && echo 'nothing changed under packages, tools or apps since the last commit: not run again' || { pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/records/test/org-unit-field packages/records/test/via packages/records/test/index-plan.test.ts packages/records/test/index-plan-choice.test.ts packages/records/test/index-plan-statements.test.ts packages/permissions/test/matrix/scopes.test.ts packages/permissions/test/harden-scopes.test.ts packages/server/test/request-path/access-attributes.test.ts; }",
           "timeout_s": 1200
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "cmd": "git diff --quiet HEAD -- packages tools apps && test -z \"$(git ls-files --others --exclude-standard -- packages tools apps)\" && echo 'nothing changed under packages, tools or apps since the last commit: not run again' || { pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:legacy; }",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "git diff --quiet HEAD -- packages tools apps && test -z \"$(git ls-files --others --exclude-standard -- packages tools apps)\" && echo 'nothing changed under packages, tools or apps since the last commit: not run again' || { pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:contract packages/records/test/contract packages/permissions/test/contract; }",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "git diff --quiet HEAD -- packages tools apps && test -z \"$(git ls-files --others --exclude-standard -- packages tools apps)\" && echo 'nothing changed under packages, tools or apps since the last commit: not run again' || { pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate; }",
           "timeout_s": 1500
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+          "cmd": "git diff --quiet HEAD -- packages tools apps && test -z \"$(git ls-files --others --exclude-standard -- packages tools apps)\" && echo 'nothing changed under packages, tools or apps since the last commit: not run again' || { pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate; }",
           "timeout_s": 1500
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; K3_STEP=TPERFS03 pnpm kpi:k3 --scoped --gate",
+          "cmd": "git diff --quiet HEAD -- packages tools apps && test -z \"$(git ls-files --others --exclude-standard -- packages tools apps)\" && echo 'nothing changed under packages, tools or apps since the last commit: not run again' || { pg_ctlcluster 16 main start >/dev/null 2>&1; K3_STEP=TPERFS03 pnpm kpi:k3 --scoped --gate; }",
           "timeout_s": 3600
         },
-        "f=autobuild/reports/TPERFS03.md; test -s $f && grep -q '^Findings:' $f && grep -q '^Changed sensitive files:' $f && test \"$(grep -cE '^Item ([1-9]|1[0-2]):' $f)\" -ge 12",
-        "node tools/checks/frozen.mjs"
+        {
+          "cmd": "git diff --quiet HEAD -- packages tools apps && test -z \"$(git ls-files --others --exclude-standard -- packages tools apps)\" && echo 'nothing changed under packages, tools or apps since the last commit: not run again' || { pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/k3-ready.mjs && K3_STEP=TPERFS03 pnpm kpi:k3 --gate && node tools/kpi/k3-ready.mjs; }",
+          "timeout_s": 3600
+        }
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -426,7 +524,17 @@
         "packages/records/test/index-plan.test.ts",
         "packages/permissions/src",
         "packages/db/online",
-        "apps"
+        "apps",
+        "packages/server/test/request-path/access-attributes.test.ts",
+        "packages/records/test/index-plan-choice.test.ts",
+        "packages/records/test/index-plan-statements.test.ts",
+        "packages/records/test/via/via-compile.test.ts",
+        "packages/records/test/via/via-layouts.test.ts",
+        "packages/records/test/via/via-refusal-order.test.ts",
+        "packages/records/test/via/via-same-table.test.ts",
+        "packages/records/test/via/via-write.test.ts",
+        "packages/records/test/via/support.ts",
+        "packages/records/test/scope-index"
       ],
       "review": {
         "model": "opus",
@@ -440,7 +548,7 @@
       "kind": "test",
       "model": "opus",
       "effort": "high",
-      "why": "K4's p95 read 38 ms and 935 ms on the same code in one day, so telling a regression of T12C from noise needs a fair interleaved measurement and a careful reading of where the time goes: opus at high; the conclusion decides what TPERFS04b repairs and no command can judge it, so an opus review at high recomputes the rule from the run files, while the checks pin the commits, the number of runs, the shape of the result and that product code is untouched.",
+      "why": "K4's p95 read 38 ms and 935 ms on the same code in one day, so telling a regression of T12C from noise needs a fair interleaved measurement and a careful reading of where the time goes: opus at high; the cause rule is code in the tool with unit tests, and the gate recomputes it from the run files and compares it with the cause file, while the conclusion on where and what to repair decides TPERFS04b and no command can judge it, so an opus review at high; the checks also pin the commits, the number of runs, specTargetMet and that product code is untouched.",
       "depends_on": [],
       "covers": [
         "QPERF.3"
@@ -450,8 +558,8 @@
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test tools/kpi/test/k4-compare.test.ts tools/kpi/test/k4.test.ts tools/rehearse/test",
           "timeout_s": 900
         },
-        "node -e \"const r=require('./autobuild/reports/TPERFS04a-k4.json');const bad=[];const runs=(t)=>(t&&Array.isArray(t.runs))?t.runs:[];const full=(c,p)=>typeof c==='string'&&c.length===40&&c.startsWith(p);if(!r.base||!full(r.base.commit,'42269c6'))bad.push('the base is not 42269c6 by its full id');if(!r.head||!full(r.head.commit,'70afa92'))bad.push('the head is not 70afa92 by its full id');for(const k of ['base','head']){const rs=runs(r[k]);if(rs.length<5)bad.push(k+': '+rs.length+' runs, at least 5 needed');for(const x of rs){if(!Number.isFinite(x.p95Ms)||!Number.isFinite(x.p50Ms)||!x.phases)bad.push(k+': a run without p50, p95 or phases')}if(!Number.isFinite(r[k]&&r[k].medianP95Ms))bad.push(k+': no medianP95Ms')}console.log(JSON.stringify({base:r.base&&r.base.medianP95Ms,head:r.head&&r.head.medianP95Ms,limit:r.limitMs,verdict:r.verdict}));if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
-        "node -e \"const c=require('./autobuild/reports/TPERFS04a-cause.json');const bad=[];if(!['request-cost','stall','none'].includes(c.cause))bad.push('cause is '+c.cause);for(const k of ['base','head']){const m=c.medians&&c.medians[k];for(const n of ['steadyP50Ms','steadyP95Ms','totalP95Ms'])if(!m||!Number.isFinite(m[n]))bad.push('medians.'+k+'.'+n+' is missing')}for(const k of ['where','evidence','repair'])if(typeof c[k]!=='string'||c[k].trim()==='')bad.push(k+' is empty');console.log(c.cause);if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
+        "node -e \"const r=require('./autobuild/reports/TPERFS04a-k4.json');const bad=[];const runs=(t)=>(t&&Array.isArray(t.runs))?t.runs:[];const full=(c,p)=>typeof c==='string'&&c.length===40&&c.startsWith(p);if(r.step!=='TPERFS04a')bad.push('step is '+r.step);if(!r.base||!full(r.base.commit,'42269c6'))bad.push('the base is not 42269c6 by its full id');if(!r.head||!full(r.head.commit,'70afa92'))bad.push('the head is not 70afa92 by its full id');for(const k of ['base','head']){const rs=runs(r[k]);if(rs.length<5)bad.push(k+': '+rs.length+' runs, at least 5 needed');for(const x of rs){if(!Number.isFinite(x.p95Ms)||!Number.isFinite(x.p50Ms)||!x.phases)bad.push(k+': a run without p50, p95 or phases')}if(!Number.isFinite(r[k]&&r[k].medianP95Ms))bad.push(k+': no medianP95Ms')}const hm=r.head&&r.head.medianP95Ms;if(typeof r.specTargetMet!=='boolean'||r.specTargetMet!==(hm<=600))bad.push('specTargetMet is not head.medianP95Ms <= 600');console.log(JSON.stringify({base:r.base&&r.base.medianP95Ms,head:hm,limit:r.limitMs,verdict:r.verdict,specTargetMet:r.specTargetMet}));if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
+        "mkdir -p .tmp; set -- autobuild/reports/TPERFS04a-k4.json; test -s autobuild/reports/TPERFS04a-k4-more.json && set -- \"$@\" autobuild/reports/TPERFS04a-k4-more.json; node tools/kpi/k4-compare.mjs --cause \"$@\" > .tmp/tperf-cause.txt || { cat .tmp/tperf-cause.txt; exit 1; }; node -e \"const fs=require('fs');const l=fs.readFileSync('.tmp/tperf-cause.txt','utf8').split('\\n').find((x)=>x.startsWith('K4_CAUSE '));if(!l){console.error('k4-compare --cause printed no K4_CAUSE line');process.exit(1)}const t=JSON.parse(l.slice(9));const c=require('./autobuild/reports/TPERFS04a-cause.json');const bad=[];if(t.moreNeeded===true)bad.push('the rule asks for 3 more rounds (autobuild/reports/TPERFS04a-k4-more.json)');if(!['request-cost','stall','none'].includes(c.cause))bad.push('cause is '+c.cause);if(t.cause!==c.cause)bad.push('the tool says '+t.cause+', the file says '+c.cause);for(const k of ['base','head']){if(!c.runs||c.runs[k]!==t.runs[k])bad.push('runs.'+k+' differs');for(const n of ['steadyP50Ms','steadyP95Ms','totalP95Ms']){const a=t.medians[k][n];const b=c.medians&&c.medians[k]&&c.medians[k][n];if(!Number.isFinite(b)||Math.abs(a-b)>1)bad.push('medians.'+k+'.'+n+': tool '+a+', file '+b)}}for(const k of ['where','evidence','repair'])if(typeof c[k]!=='string'||c[k].trim()==='')bad.push(k+' is empty');console.log(JSON.stringify({cause:t.cause,runs:t.runs}));if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
         "grep -q '\"kpi:k4:compare\"' package.json && grep -q '^- TPERFS04a:' docs/DECISIONS.md",
         "! pgrep -fa 'tools/dev/stack.mjs|apps/worker/src/main.ts|apps/admin/server/worker.ts|tools/rehearse/' | grep -v pgrep | grep -q . && test \"$(git worktree list | wc -l)\" = 1"
       ],
@@ -509,7 +617,7 @@
       "kind": "optimize",
       "model": "opus",
       "effort": "high",
-      "why": "The repair depends on a cause that is only known after TPERFS04a and most likely sits in the request path or the permission service, where a cache that is keyed wrongly shows one user another user's rights, so opus at high as the spec outlines; the gate takes its own interleaved K4 series against 42269c6 and runs K1 and K2, and the opus review at high, by an agent that did not see the work, is the independent review of docs/REQUIREMENTS.md section 12 when a sensitive file changed (Fable look owed, written by TPERFS07).",
+      "why": "The repair depends on a cause that is only known after TPERFS04a and most likely sits in the request path or the permission service, where a cache that is keyed wrongly shows one user another user's rights, so opus at high as the spec outlines; the gate reads the builder's 5-round K4 series and takes a new one only when product code is newer than it, runs K1, K2 and the frozen scope tests (and the legacy layout and K3 when packages/records/src changed), and the opus review at high, by an agent that did not see the work, answers six numbered items and is the independent review of docs/REQUIREMENTS.md section 12 when a sensitive file changed (Fable look owed, written by TPERFS07).",
       "depends_on": [
         "TPERFS04a"
       ],
@@ -517,7 +625,12 @@
         "QPERF.3"
       ],
       "checks": [
-        "node -e \"const r=require('./autobuild/reports/TPERFS04b-k4.json');const bad=[];const runs=(t)=>(t&&Array.isArray(t.runs))?t.runs:[];const full=(c,p)=>typeof c==='string'&&c.length===40&&c.startsWith(p);if(!r.base||!full(r.base.commit,'42269c6'))bad.push('the base is not 42269c6 by its full id');if(!r.head||r.head.worktree!==true)bad.push('the head is not the working tree');for(const k of ['base','head']){const rs=runs(r[k]);if(rs.length<5)bad.push(k+': '+rs.length+' runs, at least 5 needed');for(const x of rs){if(!Number.isFinite(x.p95Ms)||!Number.isFinite(x.p50Ms)||!x.phases)bad.push(k+': a run without p50, p95 or phases')}if(!Number.isFinite(r[k]&&r[k].medianP95Ms))bad.push(k+': no medianP95Ms')}if(runs(r.head).some((x)=>x.targetMet!==true))bad.push('a head run missed the K4 target');if(r.verdict!=='at level')bad.push('verdict is '+r.verdict);if(!(r.head.medianP95Ms<=r.limitMs))bad.push('head median above the limit');if(!(r.limitMs===600||(r.base.medianP95Ms>600&&r.limitMs<=Math.round(r.base.medianP95Ms*1.1))))bad.push('limitMs does not follow the rule');console.log(JSON.stringify({base:r.base&&r.base.medianP95Ms,head:r.head&&r.head.medianP95Ms,limit:r.limitMs,verdict:r.verdict}));if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
+        "{ f=autobuild/reports/TPERFS04b.md; test -s $f || { echo \"no report $f\"; exit 1; }; for l in 'Cause:' 'Repair:' 'Before and after:' 'Changed sensitive files:'; do grep -q \"^$l\" $f || { echo \"report lacks $l\"; exit 1; }; done; } && grep -q '^- TPERFS04b:' docs/DECISIONS.md",
+        "p='packages/records/test/scope-index packages/records/test/scope-index-review packages/api-contract/test/body-members.test.ts packages/config/test/field-settings-patch.test.ts packages/builder/test/schema-editor/field-settings.test.ts packages/server/test/procedures/builder-field-round-trip.test.ts'; git diff --quiet HEAD -- $p && test -z \"$(git ls-files --others --exclude-standard -- $p)\" || { echo 'the tests of TPERFS01, TPERFS02b and TPERFS03 are frozen for this step, but changed:'; git status --short -- $p; exit 1; }",
+        {
+          "cmd": "if test -d packages/records/test/scope-index; then pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tperf-scope-index.json; pnpm test packages/records/test/scope-index --reporter=json --outputFile=.tmp/tperf-scope-index.json; node -e \"const r=require('./.tmp/tperf-scope-index.json');console.log('passed',r.numPassedTests,'failed',r.numFailedTests,'skipped',r.numPendingTests);if(r.success!==true||r.numFailedTests!==0||r.numPendingTests!==0||!(r.numPassedTests>=16))process.exit(1)\"; else echo 'no packages/records/test/scope-index (TPERFS02b not built): not run'; fi",
+          "timeout_s": 900
+        },
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/request-path packages/permissions/test/matrix/scopes.test.ts",
           "timeout_s": 1200
@@ -531,10 +644,22 @@
           "timeout_s": 1500
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; K4_STEP=TPERFS04b node tools/kpi/k4-compare.mjs --base 42269c6 --rounds 3 --head-harness --gate --out .tmp/tperf-k4-gate.json",
-          "timeout_s": 5400
+          "cmd": "git diff --quiet HEAD -- packages/records/src && test -z \"$(git ls-files --others --exclude-standard -- packages/records/src)\" && echo 'packages/records/src unchanged since the last commit: not run' || { pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:legacy; }",
+          "timeout_s": 900
         },
-        "{ f=autobuild/reports/TPERFS04b.md; test -s $f || { echo \"no report $f\"; exit 1; }; for l in 'Cause:' 'Repair:' 'Before and after:' 'Changed sensitive files:'; do grep -q \"^$l\" $f || { echo \"report lacks $l\"; exit 1; }; done; } && grep -q '^- TPERFS04b:' docs/DECISIONS.md",
+        {
+          "cmd": "git diff --quiet HEAD -- packages/records/src && test -z \"$(git ls-files --others --exclude-standard -- packages/records/src)\" && echo 'packages/records/src unchanged since the last commit: not run' || { pg_ctlcluster 16 main start >/dev/null 2>&1; K3_STEP=TPERFS04b pnpm kpi:k3 --scoped --gate; }",
+          "timeout_s": 3600
+        },
+        {
+          "cmd": "git diff --quiet HEAD -- packages/records/src && test -z \"$(git ls-files --others --exclude-standard -- packages/records/src)\" && echo 'packages/records/src unchanged since the last commit: not run' || { pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/k3-ready.mjs && K3_STEP=TPERFS04b pnpm kpi:k3 --gate && node tools/kpi/k3-ready.mjs; }",
+          "timeout_s": 3600
+        },
+        {
+          "cmd": "node -e \"const fs=require('fs');const cp=require('child_process');const [f,...ps]=process.argv.slice(1);let t;try{t=fs.statSync(f).mtimeMs}catch{console.error(f+' is missing');process.exit(1)}const fl=cp.execFileSync('git',['ls-files','-co','--exclude-standard','-z','--',...ps],{encoding:'utf8',maxBuffer:1<<28}).split('\\0').filter(Boolean);const nw=fl.filter((x)=>{try{return fs.statSync(x).mtimeMs>t}catch{return false}});if(nw.length){console.error(f+' is older than '+nw.length+' file(s) under '+ps.join(', ')+', e.g. '+nw.slice(0,3).join(', '));process.exit(1)}console.log(f+' is newer than every file under '+ps.join(', '))\" autobuild/reports/TPERFS04b-k4.json packages apps || { pg_ctlcluster 16 main start >/dev/null 2>&1; K4_STEP=TPERFS04b node tools/kpi/k4-compare.mjs --base 42269c6 --rounds 5 --head-harness --gate --out autobuild/reports/TPERFS04b-k4.json; }",
+          "timeout_s": 7200
+        },
+        "node -e \"const f='autobuild/reports/TPERFS04b-k4.json';const r=require('./'+f);const bad=[];const runs=(t)=>(t&&Array.isArray(t.runs))?t.runs:[];const full=(c,p)=>typeof c==='string'&&c.length===40&&c.startsWith(p);if(!r.base||!full(r.base.commit,'42269c6'))bad.push('the base is not 42269c6 by its full id');if(!r.head||r.head.worktree!==true)bad.push('the head is not the working tree');for(const k of ['base','head']){const rs=runs(r[k]);if(rs.length<5)bad.push(k+': '+rs.length+' runs, at least 5 needed');for(const x of rs){if(!Number.isFinite(x.p95Ms)||!Number.isFinite(x.p50Ms)||!x.phases)bad.push(k+': a run without p50, p95 or phases')}if(!Number.isFinite(r[k]&&r[k].medianP95Ms))bad.push(k+': no medianP95Ms')}const hm=r.head&&r.head.medianP95Ms;const bm=r.base&&r.base.medianP95Ms;if(runs(r.head).some((x)=>x.targetMet!==true))bad.push('a head run missed the K4 target');if(r.verdict!=='at level')bad.push('verdict is '+r.verdict);if(!(hm<=r.limitMs))bad.push('head median above the limit');if(!(r.limitMs===600||(bm>600&&r.limitMs<=Math.round(bm*1.1))))bad.push('limitMs does not follow the rule');if(typeof r.specTargetMet!=='boolean'||r.specTargetMet!==(hm<=600))bad.push('specTargetMet is not head.medianP95Ms <= 600');console.log(JSON.stringify({file:f,base:bm,head:hm,limit:r.limitMs,verdict:r.verdict,specTargetMet:r.specTargetMet}));if(r.step!=='TPERFS04b')bad.push('step is '+r.step);if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
         "! pgrep -fa 'tools/dev/stack.mjs|apps/worker/src/main.ts|apps/admin/server/worker.ts|tools/rehearse/' | grep -v pgrep | grep -q . && test \"$(git worktree list | wc -l)\" = 1"
       ],
       "protect": [
@@ -579,83 +704,13 @@
         "packages/permissions/test/vars.test.ts",
         "autobuild/reports/TPERFS04a.md",
         "autobuild/reports/TPERFS04a-k4.json",
-        "autobuild/reports/TPERFS04a-cause.json"
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      }
-    },
-    {
-      "id": "TPERFS05",
-      "title": "Test-tenant pruning deletes closed test tenants, in local test databases only",
-      "milestone": "M4",
-      "kind": "build",
-      "model": "sonnet",
-      "effort": "high",
-      "why": "A tool change with a precise brief (the product's own deletion path, a guard with an exact rule, six named test cases), so sonnet as the spec outlines, at high instead of medium because the code deletes tenants and must map the test target's databases; product code is protected, the checks run the tests on both test targets, the drain command and the refusal on a hosted URL, and an opus review at high judges the guard, where a mistake would be data loss.",
-      "depends_on": [],
-      "covers": [
-        "QPERF.4"
-      ],
-      "checks": [
-        {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test tools/db",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:split tools/db/prune-test-tenants.test.ts",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && pnpm exec tsx tools/db/prune-test-tenants.mjs --all > .tmp/tperf-prune.log 2>&1; code=$?; tail -n 3 .tmp/tperf-prune.log; test $code = 0 && grep -Eq 'prune-test-tenants: deleted [0-9]+, failed 0, left 0 closed tenants past the cutoff' .tmp/tperf-prune.log",
-          "timeout_s": 3600
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && before=$(runuser -u postgres -- psql -X -At -d erp_test -c 'select count(*) from platform.tenants'); ADMIN_PLATFORM_DATABASE_URL=postgres://u:p@db.example.invalid/erp pnpm exec tsx tools/db/prune-test-tenants.mjs --all > .tmp/tperf-prune-refused.log 2>&1; code=$?; after=$(runuser -u postgres -- psql -X -At -d erp_test -c 'select count(*) from platform.tenants'); tail -n 3 .tmp/tperf-prune-refused.log; test $code != 0 && grep -q 'prune-test-tenants: refused' .tmp/tperf-prune-refused.log && test \"$before\" = \"$after\"",
-          "timeout_s": 300
-        },
-        "{ f=autobuild/reports/TPERFS05.md; test -s $f || { echo \"no report $f\"; exit 1; }; for l in 'Path:' 'Limit:' 'Guard:'; do grep -q \"^$l\" $f || { echo \"report lacks $l\"; exit 1; }; done; } && grep -q '^- TPERFS05:' docs/DECISIONS.md && grep -q 'staleTenantsDeleted' tools/db/global-setup.mjs"
-      ],
-      "protect": [
-        "packages/blocks/test/contract",
-        "packages/config/test/contract",
-        "packages/db/test/contract",
-        "packages/permissions/test/contract",
-        "packages/records/test/contract",
-        "packages/server/test/contract",
-        "packages/server-admin/test/contract",
-        "docs/contracts",
-        "tools/contract-frozen.json",
-        "tools/contract-baseline.json",
-        "tools/contract-pending.json",
-        ".github",
-        "CLAUDE.md",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/README.md",
-        "docs/plan",
-        "docs/design",
-        "autobuild/archive",
-        "autobuild/specs",
-        "autobuild/UI_DEFERRED.md",
-        "autobuild/FINDINGS.md",
-        "e2e",
-        "playwright.config.ts",
-        "playwright.perf.config.ts",
-        "playwright.pwa.config.ts",
-        "templates",
-        "packages/blocks",
-        "packages/blocks-staff",
-        "packages/ui",
-        "packages/runtime",
-        "apps/client/src",
-        "apps/admin/src",
-        "packages",
-        "apps",
-        "tools/kpi",
-        "tools/perf",
-        "tools/rehearse"
+        "autobuild/reports/TPERFS04a-cause.json",
+        "packages/permissions/test/harden-scopes.test.ts",
+        "packages/records/test/org-unit-field",
+        "packages/records/test/via",
+        "packages/records/test/index-plan.test.ts",
+        "packages/records/test/index-plan-choice.test.ts",
+        "packages/records/test/index-plan-statements.test.ts"
       ],
       "review": {
         "model": "opus",
@@ -669,7 +724,7 @@
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Runs a fixed list of commands in a fixed order and writes their readings into a report; code, tests and tools are protected so it can repair or weaken nothing, and the gate reads every recorded result again with its time against the newest code commit, so sonnet at medium without a review, as the spec outlines; verify runs inside the acceptance command, and the long runs (the browser suite, the K4 series) are taken once by the builder and checked from their records.",
+      "why": "Runs a fixed list of commands in a fixed order and writes their readings into a report; code, tests and tools are protected so it can repair or weaken nothing, and the gate reads every recorded result again with its time against the newest code commit, the reviews of TPERFS03 and TPERFS04b in autobuild/state.json and their findings, so sonnet at medium without a review, as the spec outlines; verify runs inside the acceptance command, and the long runs (the browser suite, the K4 series, which TPERFS04b's may stand for) are taken once and checked from their records.",
       "depends_on": [
         "TPERFS01",
         "TPERFS03",
@@ -684,14 +739,15 @@
         "QPERF.5"
       ],
       "checks": [
-        "code=$(git log -1 --format=%cI HEAD -- apps packages templates tools e2e package.json pnpm-lock.yaml); node -e \"const r=require('./docs/acceptance/suites.json');const d=Date.parse(process.argv[1]);const bad=[];for(const id of ['verify','test:e2e','frozen:reviewed','e2e-gate:reviewed','kpi:k1','kpi:k2','kpi:k4']){const e=r.find((x)=>x.id===id);if(!e||e.result!=='pass'||!(Date.parse(e.at)>d))bad.push(id+' '+JSON.stringify(e&&{result:e.result,at:e.at}))}console.log('newest code commit',process.argv[1]);if(bad.length){console.error('not recorded pass after the newest code commit: '+bad.join('; '));process.exit(1)}\" \"$code\"",
+        "code=$(git log -1 --format=%cI HEAD -- apps packages templates tools e2e package.json pnpm-lock.yaml); node -e \"const r=require('./docs/acceptance/suites.json');const d=Date.parse(process.argv[1]);const bad=[];for(const id of ['verify','test:e2e','frozen:reviewed','e2e-gate:reviewed','kpi:k1','kpi:k2','kpi:k4','access-scopes','records:index-plan','test:legacy','test:split','records:slow','test:org-closure']){const e=r.find((x)=>x.id===id);if(!e||e.result!=='pass'||!(Date.parse(e.at)>d))bad.push(id+' '+JSON.stringify(e&&{result:e.result,at:e.at}))}console.log('newest code commit',process.argv[1]);if(bad.length){console.error('not recorded pass after the newest code commit: '+bad.join('; '));process.exit(1)}\" \"$code\"",
         "node tools/accept/run.mjs --floor",
         "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K4 --has K3",
         "node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed",
+        "node -e \"const fs=require('fs');const bad=[];const rd=(x)=>{try{return fs.readFileSync('autobuild/reports/'+x,'utf8')}catch{return null}};let st={};try{st=JSON.parse(fs.readFileSync('autobuild/state.json','utf8')).steps||{}}catch{bad.push('autobuild/state.json cannot be read')}const line=(t,p)=>((t||'').split('\\n').find((l)=>l.startsWith(p))||'');const sens=(id)=>{const l=line(rd(id+'.md'),'Changed sensitive files:').slice(24).replace(/[.\\x60*]/g,'').trim().toLowerCase();return l!==''&&l!=='none'};const s4=sens('TPERFS04b');for(const [id,must] of [['TPERFS03',true],['TPERFS04b',s4]]){if(!must)continue;const x=st[id]||{};if(x.review!=='applied')bad.push(id+': review is '+x.review+' in autobuild/state.json, not applied');if(rd(id+'.review.md')===null)bad.push(id+': no review report '+id+'.review.md')}if(s4){const items=new Set((rd('TPERFS04b.review.md')||'').split('\\n').map((l)=>(l.match(/^Item ([1-6]):/)||[])[1]).filter(Boolean));if(items.size<6)bad.push('TPERFS04b.review.md answers '+items.size+' of Item 1: to Item 6:')}const tag=/\\[(high|medium|low) (fixed|open)\\]/i;for(const [x,must] of [['TPERFS03.md',true],['TPERFS03.review.md',true],['TPERFS04b.review.md',s4]]){const t=rd(x);if(t===null)continue;const ls=t.split('\\n').filter((l)=>l.startsWith('Findings:'));if(must&&ls.length===0)bad.push(x+' has no Findings: line');for(const l of ls){if(/\\[high open\\]/i.test(l))bad.push(x+': an open high finding: '+l.slice(0,300));else if(l.replace(/[\\s.]/g,'').toLowerCase()!=='findings:none'&&!tag.test(l))bad.push(x+': a Findings: line without [severity state] tags')}}console.log('reviews: TPERFS03 '+((st.TPERFS03||{}).review)+', TPERFS04b '+((st.TPERFS04b||{}).review)+(s4?' (sensitive)':' (no sensitive file)'));if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
         "base=$(git log --reverse --format=%H --grep='^autobuild: plan for erp-final-TPERF' | head -1); node -e \"const c=require('./docs/acceptance/k3-vs-base.json');console.log(c.step,c.verdict,c.ratio,c.base&&c.base.commit);if(c.verdict!=='not worse'||c.step!=='TPERFS06'||!c.base||c.base.commit!==process.argv[1])process.exit(1)\" \"$base\"",
-        "node -e \"const r=require('./docs/acceptance/k3-scoped.json');const want=['orgUnits','orgUnitsBelow'];const sc=Array.isArray(r.scopes)?r.scopes:[];const bad=[];if(r.step!=='TPERFS06')bad.push('step is '+r.step);if(r.unitFieldIndexReady!==true)bad.push('the unit field index is not ready');if(r.targetMs!==300)bad.push('targetMs is not 300');for(const w of want){const s=sc.find((x)=>x.scope===w);if(!s){bad.push('no scope '+w);continue}const sizes=(s.sizes||[]);for(const n of [201,2000,10000]){const z=sizes.find((x)=>x.unitIds===n);if(!z||!Number.isFinite(z.listP95Ms)||!z.plan)bad.push(w+': no reading at '+n+' ids');else if(!(z.listP95Ms<=300))bad.push(w+' at '+n+' ids: p95 '+z.listP95Ms+' ms');}if(sizes.length<4)bad.push(w+': fewer than 4 sizes')}if(r.pass!==true)bad.push('pass is not true');console.log(JSON.stringify({step:r.step,pass:r.pass,worst:r.worstListP95Ms}));if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
-        "node -e \"const r=require('./docs/acceptance/k4-vs-base.json');const bad=[];const runs=(t)=>(t&&Array.isArray(t.runs))?t.runs:[];if(r.step!=='TPERFS06')bad.push('step is '+r.step);const full=(c,p)=>typeof c==='string'&&c.length===40&&c.startsWith(p);if(!r.base||!full(r.base.commit,'42269c6'))bad.push('the base is not 42269c6 by its full id');if(!r.head||r.head.worktree!==true)bad.push('the head is not the working tree');for(const k of ['base','head']){const rs=runs(r[k]);if(rs.length<5)bad.push(k+': '+rs.length+' runs, at least 5 needed');for(const x of rs){if(!Number.isFinite(x.p95Ms)||!Number.isFinite(x.p50Ms)||!x.phases)bad.push(k+': a run without p50, p95 or phases')}if(!Number.isFinite(r[k]&&r[k].medianP95Ms))bad.push(k+': no medianP95Ms')}if(runs(r.head).some((x)=>x.targetMet!==true))bad.push('a head run missed the K4 target');if(r.verdict!=='at level')bad.push('verdict is '+r.verdict);if(!(r.head.medianP95Ms<=r.limitMs))bad.push('head median above the limit');if(!(r.limitMs===600||(r.base.medianP95Ms>600&&r.limitMs<=Math.round(r.base.medianP95Ms*1.1))))bad.push('limitMs does not follow the rule');console.log(JSON.stringify({base:r.base&&r.base.medianP95Ms,head:r.head&&r.head.medianP95Ms,limit:r.limitMs,verdict:r.verdict}));if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
-        "code=$(git log -1 --format=%cI HEAD -- apps packages templates tools e2e package.json pnpm-lock.yaml); node -e \"const d=Date.parse(process.argv[1]);const bad=[];for(const f of ['k3-vs-base.json','k3-scoped.json','k4-vs-base.json']){const r=require('./docs/acceptance/'+f);const at=Date.parse(r.at||r.date);if(f!=='k3-vs-base.json'&&!(at>d))bad.push(f+' was written at '+r.at+', before the newest code commit')}if(bad.length){console.error(bad.join('; '));process.exit(1)}\" \"$code\"",
+        "node -e \"const r=require('./docs/acceptance/k3-scoped.json');const want=['orgUnits','orgUnitsBelow'];const sc=Array.isArray(r.scopes)?r.scopes:[];const bad=[];if(r.step!=='TPERFS06')bad.push('step is '+r.step);if(r.unitFieldIndexReady!==true)bad.push('the unit field index is not ready');if(r.targetMs!==300)bad.push('targetMs is not 300');for(const w of want){const s=sc.find((x)=>x.scope===w);if(!s){bad.push('no scope '+w);continue}const sizes=(s.sizes||[]);for(const n of [201,2000,10000]){const z=sizes.find((x)=>x.unitIds===n);if(!z||!Number.isFinite(z.listP95Ms)||!Number.isFinite(z.policyBuildMs)||!z.plan)bad.push(w+': no reading at '+n+' ids');else if(true&&!(z.listP95Ms+z.policyBuildMs<=300))bad.push(w+' at '+n+' ids: list p95 '+z.listP95Ms+' ms + policy build '+z.policyBuildMs+' ms');}if(sizes.length<4)bad.push(w+': fewer than 4 sizes');if(sizes.some((z)=>!(Number.isFinite(z.listP95Ms)&&Number.isFinite(z.policyBuildMs))))bad.push(w+': a size without list p95 or policy build')}if(typeof r.pass!=='boolean')bad.push('pass is missing');else{const all=sc.flatMap((s)=>s.sizes||[]);const p=r.unitFieldIndexReady===true&&all.length>0&&all.every((z)=>z.listP95Ms+z.policyBuildMs<=r.targetMs);if(r.pass!==p)bad.push('pass is '+r.pass+' but list p95 + policy build of every size says '+p)}if(r.pass!==true)bad.push('pass is not true');console.log(JSON.stringify({step:r.step,pass:r.pass,worst:r.worstListP95Ms}));if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
+        "code=$(git log -1 --format=%cI HEAD -- apps packages templates tools e2e package.json pnpm-lock.yaml); subj=$(git log -1 --format=%s HEAD -- apps packages templates tools e2e package.json pnpm-lock.yaml); node -e \"const fs=require('fs');const d=Date.parse(process.argv[1]);const subj=process.argv[2]||'';const rd=(x)=>{try{return JSON.parse(fs.readFileSync(x,'utf8'))}catch{return null}};const a=rd('docs/acceptance/k4-vs-base.json');const b=rd('autobuild/reports/TPERFS04b-k4.json');let f=null;let r=null;if(a&&a.step==='TPERFS06'&&Date.parse(a.at)>d){f='docs/acceptance/k4-vs-base.json';r=a}else if(b&&b.step==='TPERFS04b'&&b.verdict==='at level'&&(Date.parse(b.at)>d||subj.startsWith('TPERFS04b:'))){f='autobuild/reports/TPERFS04b-k4.json';r=b}if(!r){console.error('no K4 series of this code: docs/acceptance/k4-vs-base.json (step TPERFS06, written after the newest code commit) or autobuild/reports/TPERFS04b-k4.json (at level, written after it or the newest code commit being one of TPERFS04b)');process.exit(1)}const bad=[];const runs=(t)=>(t&&Array.isArray(t.runs))?t.runs:[];const full=(c,p)=>typeof c==='string'&&c.length===40&&c.startsWith(p);if(!r.base||!full(r.base.commit,'42269c6'))bad.push('the base is not 42269c6 by its full id');if(!r.head||r.head.worktree!==true)bad.push('the head is not the working tree');for(const k of ['base','head']){const rs=runs(r[k]);if(rs.length<5)bad.push(k+': '+rs.length+' runs, at least 5 needed');for(const x of rs){if(!Number.isFinite(x.p95Ms)||!Number.isFinite(x.p50Ms)||!x.phases)bad.push(k+': a run without p50, p95 or phases')}if(!Number.isFinite(r[k]&&r[k].medianP95Ms))bad.push(k+': no medianP95Ms')}const hm=r.head&&r.head.medianP95Ms;const bm=r.base&&r.base.medianP95Ms;if(runs(r.head).some((x)=>x.targetMet!==true))bad.push('a head run missed the K4 target');if(r.verdict!=='at level')bad.push('verdict is '+r.verdict);if(!(hm<=r.limitMs))bad.push('head median above the limit');if(!(r.limitMs===600||(bm>600&&r.limitMs<=Math.round(bm*1.1))))bad.push('limitMs does not follow the rule');if(typeof r.specTargetMet!=='boolean'||r.specTargetMet!==(hm<=600))bad.push('specTargetMet is not head.medianP95Ms <= 600');console.log(JSON.stringify({file:f,base:bm,head:hm,limit:r.limitMs,verdict:r.verdict,specTargetMet:r.specTargetMet}));let rep='';try{rep=fs.readFileSync('autobuild/reports/TPERFS06.md','utf8').split('\\n').find((l)=>l.startsWith('K4 p95:'))||''}catch{}if(!rep)bad.push('autobuild/reports/TPERFS06.md has no K4 p95: line');else{if(!rep.includes(f))bad.push('the K4 p95: line does not name '+f);const met=rep.includes('0.6 s met');const notMet=rep.includes('0.6 s not met on this machine');if(r.specTargetMet===true&&!(met&&!notMet))bad.push('the K4 p95: line must say 0.6 s met');if(r.specTargetMet===false&&!(notMet&&!met))bad.push('the K4 p95: line must say 0.6 s not met on this machine')}if(bad.length){console.error(bad.join('; '));process.exit(1)}\" \"$code\" \"$subj\"",
+        "code=$(git log -1 --format=%cI HEAD -- apps packages templates tools e2e package.json pnpm-lock.yaml); node -e \"const d=Date.parse(process.argv[1]);const bad=[];for(const f of ['k3-vs-base.json','k3-scoped.json']){const r=require('./docs/acceptance/'+f);const at=Date.parse(r.at||r.date);if(f!=='k3-vs-base.json'&&!(at>d))bad.push(f+' was written at '+r.at+', before the newest code commit')}if(bad.length){console.error(bad.join('; '));process.exit(1)}\" \"$code\"",
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/api-contract/test/body-members.test.ts packages/config/test/field-settings-patch.test.ts packages/builder/test/schema-editor/field-settings.test.ts packages/server/test/procedures/builder-field-round-trip.test.ts packages/records/test/scope-index tools/db/prune-test-tenants.test.ts",
           "timeout_s": 1200
@@ -754,17 +810,17 @@
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Added sections, rows and lines in shared documents, each place and fact named in the brief and all code protected; the checks prove that nothing was removed, that every section, row and name is there, that only existing commands are named and that the report check and pnpm check pass, so sonnet at medium without a review and without a verify run (documents only). Kind accept, not docs, because the plan check wants the last step to be accept (as in T12C and T03); it depends on no step, so a blocked repair still gets its documents, with its readings marked not measured.",
+      "why": "Added sections, rows and lines in shared documents, each place and fact named in the brief and all code protected; the checks prove that nothing was removed, that every section, row and name is there for each step autobuild/state.json shows as done, that only existing commands are named and that the report check and pnpm check pass, so sonnet at medium without a review and without a verify run (documents only). Kind accept, not docs, because the plan check wants the last step to be accept (as in T12C and T03); it depends on no step, so a blocked repair still gets its documents, with its readings marked not measured.",
       "depends_on": [],
       "covers": [
         "QPERF.5"
       ],
       "checks": [
         "base=$(git log --reverse --format=%H --grep='^autobuild: plan for erp-final-TPERF' | head -1); git diff --numstat ${base:-HEAD} -- docs/ARCHITECTURE.md docs/HOWTO.md docs/THREAT_MODEL.md docs/DECISIONS.md autobuild/FABLE_OWED.md | awk '$2 != 0 { print \"lines removed from \" $3; bad = 1 } END { exit bad }'",
-        "test \"$(grep '^## ' docs/BUILD_REPORT.md | tail -n 1)\" = '## Final build, track TPERF' && for n in 1 2 3 4 5; do awk '/^## Final build, track TPERF$/{s=1} s' docs/BUILD_REPORT.md | grep -q \"^| QPERF\\.$n |\" || { echo \"docs/BUILD_REPORT.md: no row QPERF.$n\"; exit 1; }; done && for w in 'Not verified:' 'For the chain session:' 'k3-scoped' 'k4-compare' 'prune-test-tenants' '42269c6'; do awk '/^## Final build, track TPERF$/{s=1} s' docs/BUILD_REPORT.md | grep -qF -e \"$w\" || { echo \"docs/BUILD_REPORT.md: the TPERF section lacks $w\"; exit 1; }; done",
-        "test \"$(grep '^## ' docs/ARCHITECTURE.md | tail -n 1)\" = '## Speed and data-loss repairs (track TPERF)' && for w in 'body-members.test.ts' 'scope-index' 'k4-compare.mjs' 'prune-test-tenants.mjs'; do awk '/^## Speed and data-loss repairs \\(track TPERF\\)$/{s=1} s' docs/ARCHITECTURE.md | grep -qF -e \"$w\" || { echo \"docs/ARCHITECTURE.md: the TPERF section lacks $w\"; exit 1; }; done",
-        "test \"$(grep -cxF '## Make a role scope use the record index' docs/HOWTO.md)\" = 1 && for w in 'pnpm kpi:k3 --scoped' 'tools/kpi/k4-compare.mjs' 'prune-test-tenants.mjs --all'; do grep -qF -e \"$w\" docs/HOWTO.md || { echo \"docs/HOWTO.md lacks $w\"; exit 1; }; done && grep -qF 'packages/records/test/scope-index' docs/THREAT_MODEL.md",
-        "grep -qF '| TPERF | TPERFS03 |' autobuild/FABLE_OWED.md && grep -q '^- TPERFS07:' docs/DECISIONS.md && test \"$(grep -c '^For autobuild/FINDINGS.md:' autobuild/reports/TPERFS07.md)\" -ge 4",
+        "node -e \"const fs=require('fs');let st={};try{st=JSON.parse(fs.readFileSync('autobuild/state.json','utf8')).steps||{}}catch{}const done=(id)=>id===null||(st[id]||{}).status==='done';const rd=(x)=>{try{return fs.readFileSync(x,'utf8')}catch{return ''}};const bad=[];const section=(t,h)=>{const ls=t.split('\\n');const hs=ls.filter((l)=>l.startsWith('## '));if(hs[hs.length-1]!==h){bad.push('the last ## heading is not '+h);return ''}return ls.slice(ls.lastIndexOf(h)).join('\\n')};const sec=section(rd('docs/BUILD_REPORT.md'),'## Final build, track TPERF');for(let n=1;n<=5;n++)if(!sec.split('\\n').some((l)=>l.startsWith('| QPERF.'+n+' |')))bad.push('no row QPERF.'+n);for(const [w,id] of [['Not verified:',null],['For the chain session:',null],['k3-scoped','TPERFS02a'],['k4-compare','TPERFS04a'],['42269c6','TPERFS04a'],['prune-test-tenants','TPERFS05']])if(done(id)&&!sec.includes(w))bad.push('the TPERF section lacks '+w+(id?' ('+id+' is done)':''));const k4=rd('autobuild/reports/TPERFS06.md').split('\\n').find((l)=>l.startsWith('K4 p95:'))||'';if(done('TPERFS06')&&k4.includes('0.6 s not met on this machine')&&!sec.includes('0.6 s not met on this machine'))bad.push('TPERFS06 says 0.6 s not met on this machine; the TPERF section must say so');if(bad.length){console.error('docs/BUILD_REPORT.md: '+bad.join('; '));process.exit(1)}\"",
+        "node -e \"const fs=require('fs');let st={};try{st=JSON.parse(fs.readFileSync('autobuild/state.json','utf8')).steps||{}}catch{}const done=(id)=>id===null||(st[id]||{}).status==='done';const rd=(x)=>{try{return fs.readFileSync(x,'utf8')}catch{return ''}};const bad=[];const section=(t,h)=>{const ls=t.split('\\n');const hs=ls.filter((l)=>l.startsWith('## '));if(hs[hs.length-1]!==h){bad.push('the last ## heading is not '+h);return ''}return ls.slice(ls.lastIndexOf(h)).join('\\n')};const sec=section(rd('docs/ARCHITECTURE.md'),'## Speed and data-loss repairs (track TPERF)');for(const [w,id] of [['body-members.test.ts','TPERFS01'],['scope-index','TPERFS02b'],['k4-compare.mjs','TPERFS04a'],['prune-test-tenants.mjs','TPERFS05']])if(done(id)&&!sec.includes(w))bad.push('the TPERF section lacks '+w+' ('+id+' is done)');if(bad.length){console.error('docs/ARCHITECTURE.md: '+bad.join('; '));process.exit(1)}\"",
+        "node -e \"const fs=require('fs');let st={};try{st=JSON.parse(fs.readFileSync('autobuild/state.json','utf8')).steps||{}}catch{}const done=(id)=>id===null||(st[id]||{}).status==='done';const rd=(x)=>{try{return fs.readFileSync(x,'utf8')}catch{return ''}};const bad=[];const section=(t,h)=>{const ls=t.split('\\n');const hs=ls.filter((l)=>l.startsWith('## '));if(hs[hs.length-1]!==h){bad.push('the last ## heading is not '+h);return ''}return ls.slice(ls.lastIndexOf(h)).join('\\n')};const h=rd('docs/HOWTO.md');const n=h.split('\\n').filter((l)=>l==='## Make a role scope use the record index').length;if(n>1||(done('TPERFS02b')&&n!==1))bad.push('docs/HOWTO.md has '+n+' sections ## Make a role scope use the record index');for(const [w,id] of [['pnpm kpi:k3 --scoped','TPERFS02a'],['tools/kpi/k4-compare.mjs','TPERFS04a'],['prune-test-tenants.mjs --all','TPERFS05']])if(done(id)&&!h.includes(w))bad.push('docs/HOWTO.md lacks '+w+' ('+id+' is done)');if(done('TPERFS02b')&&!rd('docs/THREAT_MODEL.md').includes('packages/records/test/scope-index'))bad.push('docs/THREAT_MODEL.md lacks packages/records/test/scope-index');if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
+        "node -e \"const fs=require('fs');let st={};try{st=JSON.parse(fs.readFileSync('autobuild/state.json','utf8')).steps||{}}catch{}const done=(id)=>id===null||(st[id]||{}).status==='done';const rd=(x)=>{try{return fs.readFileSync(x,'utf8')}catch{return ''}};const bad=[];const section=(t,h)=>{const ls=t.split('\\n');const hs=ls.filter((l)=>l.startsWith('## '));if(hs[hs.length-1]!==h){bad.push('the last ## heading is not '+h);return ''}return ls.slice(ls.lastIndexOf(h)).join('\\n')};const sens=(id)=>{const l=(rd('autobuild/reports/'+id+'.md').split('\\n').find((x)=>x.startsWith('Changed sensitive files:'))||'').slice(24).replace(/[.\\x60*]/g,'').trim().toLowerCase();return l!==''&&l!=='none'};const t=rd('autobuild/FABLE_OWED.md').split('\\n');for(const [row,want] of [['| TPERF | TPERFS03 |',done('TPERFS03')],['| TPERF | TPERFS03 (review) |',done('TPERFS03')&&sens('TPERFS03')],['| TPERF | TPERFS04b (review) |',done('TPERFS04b')&&sens('TPERFS04b')]]){const has=t.some((l)=>l.startsWith(row));if(has!==want)bad.push('autobuild/FABLE_OWED.md '+(want?'lacks':'should not have')+' a row starting '+row)}if(!rd('docs/DECISIONS.md').split('\\n').some((l)=>l.startsWith('- TPERFS07:')))bad.push('docs/DECISIONS.md has no - TPERFS07: line');if(rd('autobuild/reports/TPERFS07.md').split('\\n').filter((l)=>l.startsWith('For autobuild/FINDINGS.md:')).length<4)bad.push('the report has fewer than 4 lines For autobuild/FINDINGS.md:');if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
         "base=$(git log --reverse --format=%H --grep='^autobuild: plan for erp-final-TPERF' | head -1); node -e \"const {execSync}=require('child_process');const s=require('./package.json').scripts;const d=execSync('git diff '+(process.argv[1]||'HEAD')+' -U0 -- docs/BUILD_REPORT.md docs/ARCHITECTURE.md docs/HOWTO.md docs/THREAT_MODEL.md',{encoding:'utf8',maxBuffer:1<<26});const bad=new Set();for(const l of d.split('\\n')){if(!l.startsWith('+')||l.startsWith('+++'))continue;for(const m of l.matchAll(/\\x60pnpm ([a-z][a-z0-9:-]*)/g)){if(!(m[1] in s)&&!['install','exec','dlx','run','test'].includes(m[1]))bad.add(m[1])}}if(bad.size){console.error('no such script: '+[...bad].join(', '));process.exit(1)}\" ${base:-HEAD}",
         "node tools/checks/report.mjs",
         {

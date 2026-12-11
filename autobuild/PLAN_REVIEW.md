@@ -55,4 +55,139 @@ agent unless marked otherwise in "Round 1 outcome".
 
 ## Round 1 outcome
 
-(written by the track session after the planning agent applied the findings)
+Applied by the planning agent on 11 December 2026 (plan, briefs and the `- TPERF plan:` lines of
+`docs/DECISIONS.md`). Every new or changed check one-liner was run with `sh` (dash) on sample files
+in a scratch repository, passing and failing cases each; the refusal check ran against a scratch
+PostgreSQL database. `node autobuild/ab.mjs validate`: valid, no errors.
+
+- A1: applied. `k4-compare.mjs` writes `specTargetMet` (`head.medianP95Ms <= 600`) beside the
+  verdict (TPERFS04a brief); KPERF3's target is the 600 ms median, the 1.1 times comparison is
+  reported beside it, never as met. The checks of TPERFS04a, TPERFS04b and TPERFS06 verify
+  `specTargetMet`; TPERFS06's `K4 p95:` line must say `0.6 s met` or `0.6 s not met on this
+  machine` as the file gives (checked); TPERFS07's TPERF section must say `0.6 s not met on this
+  machine` whenever TPERFS06 does (checked). The gates still need `at level` (a regression gate).
+- A2: applied. TPERFS06's `--only` list and its recorded-pass check name `access-scopes`,
+  `records:index-plan`, `test:legacy`, `test:split`, `records:slow` (its command sets
+  `ERP_SLOW_TESTS=1`) and `test:org-closure`.
+- A3: applied. TPERFS03: an unrepaired high finding means `STATUS: BLOCKED`; the `Findings:` line
+  uses tags `[high fixed]`, `[high open]`, … or `Findings: none`, and TPERFS03's own check refuses
+  `[high open]` and untagged lines. TPERFS06's new review check reads the `Findings:` lines of
+  `TPERFS03.md`, `TPERFS03.review.md` and `TPERFS04b.review.md` (the reviewers are told the format
+  in the briefs) and fails on `[high open]`.
+- A4: applied. TPERFS03 checks: the scope-index count (at least 16, none skipped),
+  `index-plan-choice.test.ts`, `index-plan-statements.test.ts`, `access-attributes.test.ts`,
+  `pnpm test:legacy`, `pnpm test:contract` (records, permissions), and `k3-ready` before and after
+  `K3_STEP=TPERFS03 pnpm kpi:k3 --gate`; Done when says the same.
+- A5: applied, with one correction. Protecting the files TPERFS01 and TPERFS02b create would be
+  wrong against the code: TPERFS04b does not depend on those steps, and a protected path that does
+  not exist makes `git add` in `pathsHash` of `autobuild/ab.mjs` fail, so the guard hashes an empty
+  tree and the whole protection is silently off. So TPERFS04b protects only paths that always
+  exist (`harden-scopes.test.ts`, `org-unit-field`, `via`, the three `index-plan*.test.ts`), and a
+  check with `git diff`/`git ls-files` fails when `scope-index`, `scope-index-review` or the four
+  round-trip tests changed. TPERFS02b's checks were added as: the scope-index count always (only
+  where the folder exists), `test:legacy`, `kpi:k3 --scoped --gate` and `k3-ready`/`kpi:k3 --gate`
+  whenever `packages/records/src` changed since the last commit (one version with C12, judged by
+  git rather than by the report line).
+- A6: applied. TPERFS05 guard: `PGHOST`/`PGHOSTADDR` only local hosts or a socket path,
+  `PGSERVICE`/`PGSERVICEFILE` unset; it runs on the environment as received, before local values
+  are filled in; test e has the cases; the gate's refusal check also runs with
+  `PGHOST=db.example.invalid`.
+- A7: applied. TPERFS05 item 2 states the order: `purge_tenant` in every database of
+  `tenantDatabases()` first, then `deleteTenant` (which purges only the tenant's own database).
+  `tenantDatabases` takes no argument in `packages/db/src/testing.ts`: it reads the URLs of the
+  environment, hence B3.
+- A8: applied. The setup deletes only tenants created more than 2 hours and closed more than 60
+  minutes ago; 5 minutes only for `--all`; test d covers both cutoffs.
+- A9: applied. The refusal check first inserts a closed tenant two hours old into `erp_test`, runs
+  the refused command twice (hosted URL, hosted `PGHOST`) and asserts the tenant is still there.
+- A10: applied, second option: the index part binds the unit ids once, as one array parameter;
+  an agreement test reads under the largest scope `ACCESS_PARAMS_MAX` (20,000,
+  `packages/records/src/store/condition.ts`) allows (TPERFS02b rule 4; TPERFS03 item 7).
+- A11: applied, first option: a size is judged on `listP95Ms + policyBuildMs <= 300` (the
+  harness's `pass`, the checks of TPERFS02a, TPERFS02b and TPERFS06, which also verify that `pass`
+  agrees with the sizes); recorded in the `- TPERF plan:` line and asked of TPERFS02a's DECISIONS
+  line.
+- A12: applied, second option: `fillRecordIndex` commits per 1,000 records and waits 60 s per
+  state row (hours over 2,000,000 records, audit rows in the K3 tenant), so the harness keeps its
+  set-based fill and a harness test compares it with `maintainIndex`'s entries in both layouts
+  (`setRecordStorage`, as `packages/records/test/layouts.test.ts`).
+- A13: applied. `body-members.test.ts` asserts `draftOpSchema.parse({ op: 'update', id, body })`
+  and `newObjectSchema.parse({ id, kind, key, body })` (the shape of `fresh` in
+  `packages/api-contract/src/schemas/config.ts`) return the body unchanged for a full body of
+  every kind; the check greps the test for the three schema names.
+- A14: applied, first option: intended. `ResolvedField = FieldBody & { id, key, readonly }`
+  (`packages/config/src/contract.ts`) already declares the three members; the test asserts
+  `resolvedFieldSchema` keeps them; named in `Lost at:` and a `- TPERFS01:` line.
+- A15: applied to TPERFS02b rule 8 and TPERFS04b: the step runs a tested one-liner over `main` and
+  the branches `autobuild/tracks.json` lists as running, takes a number no branch holds, and
+  writes a DECISIONS line naming CHAIN rule 1; TPERFS03 item 11 checks it (0260 to 0299).
+- B1: applied, with C1 and C7 as one version: TPERFS04b's gate takes no series of its own (it
+  reads the builder's 5-round file and measures again only when product code is newer), TPERFS06
+  accepts it when it stands for the final code; both briefs say to run one more series and report
+  both when a series flips on noise, never to "repair".
+- B2: applied, second option: test c covers the schemas `platform` and `auth`; the delete removes
+  `jobs.due` and `jobs.failures` rows by `tenant_id` (`pruneTestPointers` covers only old
+  `jobs.due` rows), and test b checks them.
+- B3: applied (TPERFS05 item 3): guard on the environment as received, fill only unset variables
+  from `localDbEnv(ERP_TEST_ENV === 'split' ? 'split' : 'test')`, guard again on the final URLs.
+- B4: applied. TPERFS05 measures ms per tenant first (the `Limit:` line must give `<n> ms per
+  tenant`, checked), drains with `--all` in the background with blocking waits, and the gate's
+  drain check has `timeout_s` 7200.
+- B5: applied. TPERFS05 is first in `plan.steps` (milestone M4 first too); `verify_timeout_s` 1000.
+- B6: applied to TPERFS02b and TPERFS03: `access-attributes.test.ts`, `index-plan-choice.test.ts`,
+  `index-plan-statements.test.ts`, `via-compile`, `via-layouts`, `via-refusal-order`,
+  `via-same-table`, `via-write` and `via/support.ts` (the tests import it); `via-bound-plan.test.ts`
+  stays owned under rule 7.
+- B7: applied. TPERFS03's new tests go in `packages/records/test/scope-index-review/`;
+  `scope-index` is protected for TPERFS03 and checked by git for TPERFS04b (A5); the JSON count
+  check (at least 16, none skipped) runs in both (vitest's path filter `scope-index` also takes
+  `scope-index-review`).
+- B8: applied through A4, A5 and A2 (`test:legacy` in TPERFS06).
+- B9: applied, first option: every name TPERFS07's checks ask for (BUILD_REPORT, ARCHITECTURE,
+  HOWTO, THREAT_MODEL, FABLE_OWED rows) is required only when its step is `done` in
+  `autobuild/state.json`; the `| TPERF | TPERFS03 |` row is required when TPERFS03 is done and
+  refused when it is not; the brief gives the wording `not built (<status>: <reason>)`.
+- B10: applied. TPERFS07's brief says `tools/checks/report.mjs` reads the first row per KPI or
+  suite and that its verdict cell is updated in place when TPERFS06 changed a reading.
+- B11: applied. The exact command is
+  `pnpm exec tsx tools/perf/k3-scoped.ts --explain <file>` (after a `pnpm kpi:k3 --scoped` run);
+  it writes plans only: no timed runs, no result line, no result file, no log row.
+- B12: applied with A8.
+- B13: applied. TPERFS04b's reading list and rule 14 point at
+  `packages/permissions/src/server/org.ts` (`createAttributeCache`) and
+  `packages/permissions/src/server/index.ts` (`createRoleCache`).
+- C1: applied (see B1). TPERFS04b's gate: `fresh || measure` into
+  `autobuild/reports/TPERFS04b-k4.json` (`timeout_s` 7200), then the shape check; the 3-round
+  `.tmp` series is gone. The freshness test uses `git ls-files -co --exclude-standard` so caches
+  under `node_modules` never trigger a series.
+- C2: applied. A TPERFS06 check needs `review` `applied` in `autobuild/state.json` and the
+  `.review.md` file for TPERFS03, and for TPERFS04b when its `Changed sensitive files:` line is
+  not `none`.
+- C3: applied. TPERFS04b's brief has "For the reviewer" with six numbered items; the C2 check
+  needs `Item 1:` to `Item 6:` in `TPERFS04b.review.md` when it changed a sensitive file. Item 1
+  follows the critic: the key holds the tenant and the user, so the brief's cache bound says so too.
+- C4: applied. The report, DECISIONS and file checks come first in TPERFS02b, TPERFS03, TPERFS04b
+  and TPERFS05 (TPERFS03 also `frozen.mjs`; TPERFS04b the git check of earlier steps' tests).
+- C5: applied. TPERFS03's eight heavy checks and TPERFS05's tests and drain run behind
+  `git diff --quiet HEAD -- packages tools apps && test -z "$(git ls-files --others …)" || …`.
+- C6: applied. TPERFS02a's gate no longer runs `kpi:k3 --scoped`; it checks that
+  `docs/acceptance/k3-scoped.json` is newer than every file under `tools/perf` and `tools/kpi`
+  and reads it.
+- C7: applied (see B1, B5).
+- C8: applied without the optional split (the review reads the tool and the cause together, and
+  a split adds an agent for no cheaper model): `k4-compare.mjs --cause <files…>` prints
+  `K4_CAUSE {cause, medians, runs, moreNeeded}`, unit-tested; "4 of 5 / 7 of 8" became "all head
+  runs but one"; a gate check runs it on `TPERFS04a-k4.json` (and `-more`) and compares cause,
+  medians (within 1 ms) and run counts with `TPERFS04a-cause.json`, and fails while `moreNeeded`.
+- C9: applied. TPERFS01 and TPERFS02b: at most 30 s per new test file, the rows-read data set
+  sized to it, durations in a `Test time:` report line (checked).
+- C10: applied with B9 (rows exactly when their condition holds).
+- C11: applied with B4.
+- C12: applied with A5 (one version: run when `packages/records/src` changed since the last
+  commit, which covers the builder in the build gate and the reviewer in the review gate).
+
+Warnings left by `validate`, answered: the briefs of TPERFS05 (160 lines), TPERFS02b (155) and
+TPERFS04b (153) are over 140 lines because the review asked for exact rules, named cases and a
+reviewer section; each is still one step whose parts share invariants (the deletion path and its
+guard; the candidate rule and its tests; the repair and its measured proof), so splitting would
+make both halves guess.

@@ -68,10 +68,10 @@ contract file, a protected test or `packages/permissions/src`, do not change it:
 high finding with what should change. **A high finding you did not repair means
 `STATUS: BLOCKED`**: the track must not finish with it open.
 
-**The `Findings:` line** holds one entry per finding, each ending with a tag of its severity and
-state: `[high fixed]`, `[high open]`, `[medium fixed]`, `[medium open]`, `[low fixed]` or
-`[low open]` (for example `Findings: a scope under or gave candidates, scope-index-review/or.test.ts,
-fixed in index-plan.ts [high fixed]; …`), or exactly `Findings: none`. TPERFS06 reads the tags.
+**The `Findings:` line** holds one entry per finding, each ending with its tag `[high fixed]`,
+`[high open]`, `[medium fixed]`, `[medium open]`, `[low fixed]` or `[low open]` (`Findings: a scope
+under or gave candidates, scope-index-review/or.test.ts, fixed in index-plan.ts [high fixed]; …`),
+or is exactly `Findings: none`. TPERFS06 reads the tags.
 
 Builder rule 14 of `autobuild/RULES.md` does not come into play (platform-specific code).
 
@@ -129,10 +129,9 @@ Builder rule 14 of `autobuild/RULES.md` does not come into play (platform-specif
 
 ## For the reviewer of this step
 
-You judge only this step's own repairs (`git diff HEAD~1 -- packages tools`) and whether the line
-`Changed sensitive files:` names every changed file under `packages/records/src`; the
-scoped-read change itself was judged here. Write into `autobuild/reports/TPERFS03.review.md` a
-line `Findings:` tagged exactly as above (or `Findings: none`).
+Judge only this step's own repairs (`git diff HEAD~1 -- packages tools`) and whether
+`Changed sensitive files:` names every changed file under `packages/records/src`. Write into
+`autobuild/reports/TPERFS03.review.md` a line `Findings:` tagged as above (or `Findings: none`).
 
 ## Out of scope
 
