@@ -351,6 +351,7 @@ describe.each(STORAGES)('link rules on reads, %s storage', (storage) => {
     expect(count(withBranch)).toBeNull();
     await refused(withBranch);
     // Since the merge of main (T02B), a json type is read from `tenant.records_v2` (32 hash parts):
-    // a read with 20,000 parameters takes about 3.5 s there, against 0.25 s on a typed table.
+    // a read with 20,000 parameters took about 3.5 s there, against 0.25 s on a typed table, until
+    // `in` compiled to one array test per node (via-bound-plan.test.ts, docs/DECISIONS.md).
   }, 30_000);
 });

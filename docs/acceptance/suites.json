@@ -613,8 +613,8 @@
     "command": "pnpm test packages/permissions/test/vars.test.ts packages/records/test/org-unit-field packages/records/test/via packages/server/test/request-path/access-attributes.test.ts",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 26.1,
-    "at": "2026-12-11T11:26:20.830Z",
-    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/permissions/test/vars.test.ts packages/records/test/org-unit-field packages/records/test/via packages/server/test/request-path/access-attributes.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  12 passed (12)\n      Tests  359 passed | 1 skipped (360)\n   Start at  11:25:55\n   Duration  25.43s (tests 89%, import 8%, transform 3%)"
+    "seconds": 12.1,
+    "at": "2026-12-11T12:57:15.681Z",
+    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/permissions/test/vars.test.ts packages/records/test/org-unit-field packages/records/test/via packages/server/test/request-path/access-attributes.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  13 passed (13)\n      Tests  365 passed | 1 skipped (366)\n   Start at  12:57:04\n   Duration  11.38s (tests 82%, import 13%, transform 5%)"
   }
 ]
