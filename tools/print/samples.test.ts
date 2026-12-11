@@ -31,8 +31,21 @@ describe('print template samples', () => {
   it('prints the total of invoice-like in two currencies', () => {
     for (const lang of LANGS) {
       const html = buildTemplateSample('invoice-like', lang).html;
-      expect(html).toMatch(/€|EUR/);
-      expect(html).toMatch(/\$|USD/);
+      // The foot of the lines table: the Total row has one line per currency (EUR 2,800.00 and
+      // USD 752.50, the sums of the 25 lines' amounts), never added across currencies.
+      const foot = /<tfoot>([\s\S]*?)<\/tfoot>/.exec(html)?.[1] ?? '';
+      const footRows = foot.split('</tr>').filter((r) => r.includes('<td'));
+      const moneyRows = footRows.filter((r) => /2,800\.00|752\.50/.test(r));
+      expect(moneyRows).toHaveLength(2);
+      expect(moneyRows[0]).toMatch(/2,800\.00/);
+      expect(moneyRows[0]).toContain('€');
+      expect(moneyRows[1]).toMatch(/752\.50/);
+      expect(moneyRows[1]).toMatch(/\$|USD/);
+      // Every line has its amount cell filled (the formula column).
+      const body = /<tbody>([\s\S]*?)<\/tbody>/.exec(html)?.[1] ?? '';
+      const rows = body.split('</tr>').filter((r) => r.includes('<td'));
+      expect(rows).toHaveLength(25);
+      for (const row of rows) expect(row).not.toMatch(/<td[^>]*><\/td>\s*$/);
     }
   });
 

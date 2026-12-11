@@ -64,7 +64,15 @@ function makeCtx(lang) {
   const format = (field, value) =>
     formatValue(field, value, { lang, timeZone: data.timeZone, ...texts, label, person });
   const result = (found) => {
-    if (found === undefined) return null;
+    if (found === undefined || found === null) return null;
+    if (typeof found === 'number') {
+      return { text: format({ type: 'number' }, found), value: found };
+    }
+    // A line formula is written as the bare value (`{ amount, currency }`), a record formula
+    // as `{ money }`, `{ number }` or a language map.
+    if (typeof found.amount === 'number' && typeof found.currency === 'string') {
+      return { text: format({ type: 'money' }, found), value: found };
+    }
     if (typeof found.money === 'object') {
       return { text: format({ type: 'money' }, found.money), value: found.money };
     }
