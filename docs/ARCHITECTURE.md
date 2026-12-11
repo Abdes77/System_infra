@@ -3741,6 +3741,8 @@ Other events: `inbox.email.polled`, `inbox.message.stored` and the delivery even
 
 `packages/egress/src/socket.ts` (`resolveSocketTarget`, `createSocketResolver`, `checkSocketHost`) is the outgoing-call gate for raw TCP: a host is resolved once, refused when it is private, loopback or link-local, and the connection goes to the resolved address, so a name that later points inside cannot be reached. Only `packages/server/src/inbox/email/mailbox.ts` (`imapflow`, `nodemailer`) opens a mail connection, through it; the `egress-only` check and its fixture `imapflow-import` refuse any other importer. Secrets (IMAP and SMTP passwords, the test channel's signing secret) are sealed in the channel row, write-only: no answer holds a value, only `secretNames`.
 
+The file that imports `imapflow` and `nodemailer` is `packages/server/src/adapters/mail-socket.ts` (the `egress-only` check's `MAIL_HOME`), not `inbox/email/mailbox.ts`: `mailbox.ts` holds the email channel's mailbox and SMTP ports and opens every connection through that adapter's checked socket (correction of the review of TINBS16).
+
 ### The system store of the inbox
 
 `inbox/records.ts` holds `inboxRecords`; `inbox/ingest.ts`, `inbox/outbound.ts` (`queueOutbound`: the record first with the caller's own store, ids first, then the parts and the job), `inbox/sweep.ts` and `inbox/leads.ts` use it or the caller's store as named. Writes to tenant tables go through `commitChange` (audit row and outbox entry in one transaction); the record writes of the ingest carry a `commandId` so a replay makes no second record.
