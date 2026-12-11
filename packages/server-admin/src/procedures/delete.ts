@@ -1,10 +1,11 @@
 // `tenants.delete` (docs/ARCHITECTURE.md section 13): ends a closed tenant for good. It runs
 // `tenant_fn.purge_tenant` in the tenant's database (after removing the tenant's objects from the
-// object store, `t/<tenant>/…`), then in one platform transaction removes the
-// tenant's platform rows and its sign-in rows (`../auth/tenant-data.ts`; users who belong to other
-// tenants keep their account) and writes the `staff_audit` row, whose detail names the
-// organization's `stripe_customer_id` and the `stripe_subscription_id` of every deleted
-// subscription row. Nothing is cancelled at Stripe: that is a human action (docs/HUMAN_TODO.md).
+// object store, `t/<tenant>/…`), then in one platform transaction removes the tenant's platform
+// rows (its restore runs included) and its sign-in rows (`../auth/tenant-data.ts`; users who
+// belong to other tenants keep their account) and writes the `staff_audit` row, whose detail names
+// the organization's `stripe_customer_id` and the `stripe_subscription_id` of every deleted
+// subscription row. A tenant with an open restore run is refused (`CONFLICT` `restore_open`).
+// Nothing is cancelled at Stripe: that is a human action (docs/HUMAN_TODO.md).
 import { authDb, purgeTenantData, type SqlRunner } from '@erp/db';
 import { objectStore } from '@erp/server/adapters';
 import { deleteAuthRows } from '../auth/tenant-data.ts';
@@ -55,6 +56,11 @@ export async function deleteTenant(
     await tx.query('delete from platform.email_tenant_state where tenant_id = $1::uuid', [
       tenantId,
     ]);
+    // Restore runs (part 38): the procedure refuses while one is open; one statement, so a real
+    // run and its dry run go together.
+    await tx.query('delete from platform.tenant_restore_runs where tenant_id = $1::uuid', [
+      tenantId,
+    ]);
     await tx.query('delete from platform.tenants where id = $1::uuid', [tenantId]);
     const deleted: DeletedTenant = {
       stripeCustomerId: removed.stripeCustomerId,
@@ -82,6 +88,14 @@ export const tenantsDelete = impl.tenants.delete.handler(async ({ input, context
       data: { issues: [{ path: 'confirmSubdomain', code: 'subdomain_mismatch' }] },
     });
   }
+  // An open restore run (part 38) is ended (`done`, `failed`, `cancelled`) before its tenant goes.
+  const [open] = await authDb('admin').query(
+    `select 1 as one from platform.tenant_restore_runs
+      where tenant_id = $1::uuid and state not in ('done', 'failed', 'cancelled')
+      limit 1`,
+    [input.tenantId],
+  );
+  if (open) throw errors.CONFLICT({ data: { reason: 'restore_open' } });
   await deleteTenant(input.tenantId, (tx, deleted) =>
     context.audit.record(tx, {
       target: `tenant:${input.tenantId}`,

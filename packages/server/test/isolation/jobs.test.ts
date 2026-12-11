@@ -188,6 +188,7 @@ async function tenantJobProblems(name: string, entry: JobEntry): Promise<string[
   const problems: string[] = [];
   if (!jobByName(name)) return [`the job ${name} is not registered`];
   const ids = caseIds();
+  await entry.setup?.(ids);
   const was = { b: await fingerprint(w.b), c: await fingerprint(asTenant(c)) };
   const role: DbRole = name.startsWith('staff.') ? 'admin' : 'client';
   const tenantA = w.a.ids.tenantId;

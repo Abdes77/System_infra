@@ -157,6 +157,13 @@ describe('no record data in a staff answer', () => {
       'credits.apply': { month: '2014-01' },
       'credits.hold': { month: '2014-01', held: true },
       'credits.waive': { tenantId, month: '2014-01', reason: 'sentinel test' },
+      // Refused before a run is written: the feature `tenant_restore` (off unless switched on),
+      // a restore point before the tenant, no dry run, no run of that id.
+      'tenantRestore.preview': { tenantId, at: '2020-01-01T00:00:00Z', reason: 'sentinel test' },
+      'tenantRestore.start': { previewRunId: newId(), confirmSubdomain: 'sentinel' },
+      'tenantRestore.cancel': { runId: newId() },
+      'tenantRestore.get': { runId: newId() },
+      'tenantRestore.list': { tenantId },
     };
     // A procedure added to the contract must be listed here.
     const paths = procedurePaths(adminContract).filter((p) => p !== EXPORT);

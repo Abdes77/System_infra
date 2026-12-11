@@ -4,7 +4,9 @@
 // - `advanceRun` claims the run's 60-second lease and moves it through the phase table
 //   (`RESTORE_PHASES`) within a time budget, saving its position in the run row after every step,
 //   so a stop at any point (a crash, the budget) resumes where it was;
-// - `cancelRun` ends a run before its swap.
+// - `cancelRun` ends a run before its swap;
+// - `failRun` ends a run that changed nothing live `failed` with a code from outside its phases
+//   (the staff job when the tenant's feature `tenant_restore` is off, TRST1S08).
 // A failure before the swap ends the run `failed` with a code: the snapshot is closed, the stage
 // cleared, the tenant's `tenant.restore.failed` entry and the staff row `tenantRestore.finished`
 // written. Codes only reach the run row, the audit rows and what is thrown out of the engine; the
@@ -45,7 +47,7 @@ import { type ObjectStore, objectStore } from '@erp/server/adapters';
 import { staffAudit } from '../audit.ts';
 import { authPhase, noOwnerAfter } from './access.ts';
 import { COUNT_PAGE_KEYS, countingPhase } from './count.ts';
-import { failureCode, RestoreError, RestoreRefusal } from './errors.ts';
+import { failureCode, REFUSAL_CODE, RestoreError, RestoreRefusal } from './errors.ts';
 import { checkRestoreGuards } from './replay.ts';
 import {
   PLATFORM_DATABASE,
@@ -640,6 +642,8 @@ export interface AdvanceOptions extends EngineOptions {
   leaseOwner: string;
   /** How long this call works at most; at least one step is done. */
   budgetMs?: number;
+  /** Stops the call after its current step, as the budget does (the staff job's `ctx.signal`). */
+  signal?: AbortSignal;
 }
 
 /** The run row changed under the worker: cancelled, or its lease taken after it ran out. */
@@ -652,6 +656,7 @@ class Worker {
   readonly databaseId: string;
   readonly opts: EngineOptions;
   readonly deadline: number;
+  readonly signal: AbortSignal | undefined;
   private overrides: Record<string, SnapshotOverride> | null = null;
   /** A ref this call opened: closed again when the run ends under it before the ref was kept. */
   private opened: RestoreSourceRef | null = null;
@@ -663,6 +668,12 @@ class Worker {
     this.databaseId = databaseId;
     this.opts = opts;
     this.deadline = Date.now() + Math.max(0, opts.budgetMs ?? DEFAULT_BUDGET_MS);
+    this.signal = opts.signal;
+  }
+
+  /** The budget is spent or the caller asked to stop. */
+  outOfTime(): boolean {
+    return Date.now() >= this.deadline || this.signal?.aborted === true;
   }
 
   clock(): Date {
@@ -780,7 +791,7 @@ class Worker {
         await this.save();
       },
       renew: () => this.save(),
-      outOfTime: () => Date.now() >= this.deadline,
+      outOfTime: () => this.outOfTime(),
     };
   }
 
@@ -838,6 +849,22 @@ class Worker {
   }
 }
 
+/** Claims an open run's lease for `opts.leaseOwner`: the row, or null when it is ended or held. */
+async function claimRun(runId: string, opts: AdvanceOptions): Promise<Row | null> {
+  const leaseNow = opts.now ? opts.now().toISOString() : null;
+  const [row] = await platform().query(
+    `update platform.tenant_restore_runs
+        set lease_owner = $2::uuid,
+            lease_until = coalesce($3::timestamptz, now()) + make_interval(secs => ${LEASE_SECONDS})
+      where id = $1::uuid and state not in ('done', 'failed', 'cancelled')
+        and (lease_until is null or lease_until < coalesce($3::timestamptz, now())
+             or lease_owner = $2::uuid)
+      returning ${COLUMNS}`,
+    [runId, opts.leaseOwner, leaseNow],
+  );
+  return row ?? null;
+}
+
 /**
  * Claims the run's lease and moves it through its phases until it ends or the budget is spent
  * (at least one step). Another owner's live lease: nothing is done. Answers the run's state and
@@ -852,17 +879,7 @@ export async function advanceRun(
   if (typeof opts?.leaseOwner !== 'string' || !UUID.test(opts.leaseOwner)) {
     throw new TypeError('advanceRun: the lease owner must be a UUID');
   }
-  const leaseNow = opts.now ? opts.now().toISOString() : null;
-  const [row] = await platform().query(
-    `update platform.tenant_restore_runs
-        set lease_owner = $2::uuid,
-            lease_until = coalesce($3::timestamptz, now()) + make_interval(secs => ${LEASE_SECONDS})
-      where id = $1::uuid and state not in ('done', 'failed', 'cancelled')
-        and (lease_until is null or lease_until < coalesce($3::timestamptz, now())
-             or lease_owner = $2::uuid)
-      returning ${COLUMNS}`,
-    [runId, opts.leaseOwner, leaseNow],
-  );
+  const row = await claimRun(runId, opts);
   if (!row) {
     const run = await loadRestoreRun(runId);
     if (!run) throw new RestoreError('NOT_FOUND', 'run_not_found');
@@ -919,13 +936,58 @@ export async function advanceRun(
       }
       // The sign-in rows follow the swap in the same call: the budget stops a run only outside
       // `auth`, so a restored tenant's removed members and sessions do not wait for the next call.
-      if (Date.now() >= worker.deadline && worker.run.state !== 'auth') break;
+      if (worker.outOfTime() && worker.run.state !== 'auth') break;
     }
   } catch (error) {
     if (error instanceof LeaseLost) return worker.lost();
     // A stop the engine does not decide on: the lease ends, the caller gets a code only.
     await worker.release().catch(() => {});
     throw error instanceof RestoreRefusal ? error : new RestoreRefusal(failureCode(error));
+  }
+  return { state: worker.run.state, done: TERMINAL.has(worker.run.state) };
+}
+
+// ---- failRun ----
+
+/**
+ * Ends a run `failed` with `code` from outside its phases (the staff job when the tenant's feature
+ * `tenant_restore` is off): it claims the lease as `advanceRun` does and ends the run as a phase's
+ * failure would (snapshot closed, stage cleared, the tenant's and the staff log's rows). Only a
+ * run that has changed nothing live is ended: a dry run, or a real run before its swap or waiting
+ * in `needs_command` (its swap rolled back). A run past its swap, an ended run and one another
+ * owner's live lease holds are left as they are; answers the run's state.
+ */
+export async function failRun(
+  runId: string,
+  code: string,
+  opts: AdvanceOptions,
+): Promise<{ state: RestoreRunState; done: boolean }> {
+  if (typeof runId !== 'string' || !UUID.test(runId)) throw refuse('invalid_id');
+  if (typeof opts?.leaseOwner !== 'string' || !UUID.test(opts.leaseOwner)) {
+    throw new TypeError('failRun: the lease owner must be a UUID');
+  }
+  if (!REFUSAL_CODE.test(code)) throw new TypeError('failRun: the code is not a refusal code');
+  const row = await claimRun(runId, opts);
+  if (!row) {
+    const run = await loadRestoreRun(runId);
+    if (!run) throw new RestoreError('NOT_FOUND', 'run_not_found');
+    return { state: run.state, done: TERMINAL.has(run.state) };
+  }
+  const run = runOf(row);
+  const tenant = await tenantOf(run.tenantId);
+  const worker = new Worker(run, tenant?.databaseId ?? 'main', opts);
+  try {
+    if (typeof run.phaseCursor.failing === 'string') {
+      await worker.finishFailure();
+    } else if (run.dryRun || BEFORE_SWAP.includes(run.state) || run.state === 'needs_command') {
+      await worker.fail(code);
+    } else {
+      await worker.release();
+    }
+  } catch (error) {
+    if (error instanceof LeaseLost) return worker.lost();
+    await worker.release().catch(() => {});
+    throw error;
   }
   return { state: worker.run.state, done: TERMINAL.has(worker.run.state) };
 }

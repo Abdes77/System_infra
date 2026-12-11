@@ -107,6 +107,7 @@ describe('support is held to its permissions', () => {
       'plans.write',
       'staff.manage',
       'templates.write',
+      'tenants.restore',
       'tenants.write',
       'upgrades.run',
     ]);

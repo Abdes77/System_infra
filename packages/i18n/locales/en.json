@@ -1729,6 +1729,10 @@
         "label": "Manage service credits",
         "description": "Set the availability and the credit schedule, and compute, apply, hold or waive service credits."
       },
+      "tenants.restore": {
+        "label": "Restore tenants",
+        "description": "Preview, start and cancel the restore of one tenant to a past moment, once its tenant_restore feature is on."
+      },
       "jobs.read": {
         "label": "Read background jobs",
         "description": "See the workers, the queues and the background jobs that failed."
