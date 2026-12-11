@@ -18,7 +18,11 @@ import { setUserRoles } from '@erp/permissions/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { seedTemplate } from '../../../../tools/seed/templates.mjs';
 import { setMailSocketForTests } from '../../src/adapters/mail-socket.ts';
-import { channelStoreHooks } from '../../src/inbox/channels/store.ts';
+import {
+  channelStoreHooks,
+  createChannel,
+  recordChannelTest,
+} from '../../src/inbox/channels/store.ts';
 import { MAX_CHANNELS_PER_TENANT } from '../../src/inbox/limits.ts';
 import { seedTenant, signInAs, type TestSession, testApp } from '../../src/testing.ts';
 import { type LocalMailServer, startLocalMailServer } from '../inbox/email/mail-server.ts';
@@ -549,6 +553,41 @@ describe('inbox.channels: mailboxes', () => {
     const widget = await call('inbox.channels.create', testInput({ kind: 'widget' }), other);
     expect(issuesOf(widget.data)).toEqual([{ path: 'kind', code: 'unknown_kind' }]);
   });
+
+  it('answers feature_off to update, test and remove of a stored mailbox when the tenant lacks inbox.email, and changes nothing', async () => {
+    // A mailbox stored the way `create` stores it, in a tenant that has no `inbox.email`.
+    const actor = { userId: null, staffId: null, requestId: 'inbox-admin-test' };
+    const stored = await createChannel(getTenantDb(other.tenantId), actor, {
+      kind: 'email',
+      name: 'Stored mailbox',
+      externalId: `stored-${newId()}@acme.test`,
+      settings: mail.settings,
+      secrets: { imapPassword: mail.password, smtpPassword: mail.password },
+    });
+    accounts.push({ tenantId: other.tenantId, kind: 'email', externalId: stored.externalId });
+    const calls: [string, Record<string, unknown>][] = [
+      ['inbox.channels.update', { id: stored.id, expectedVersion: 1, name: 'Renamed' }],
+      ['inbox.channels.test', { id: stored.id }],
+      ['inbox.channels.remove', { id: stored.id, expectedVersion: 1 }],
+    ];
+    for (const [path, input] of calls) {
+      const res = await call(path, input, other);
+      expect(res.status, path).toBe(422);
+      expect(issuesOf(res.data), path).toEqual([{ path: 'kind', code: 'feature_off' }]);
+    }
+    const list = await call<{ items: Channel[] }>('inbox.channels.list', undefined, other);
+    expect(list.data.items.find((c) => c.id === stored.id)).toMatchObject({
+      name: 'Stored mailbox',
+      version: 1,
+    });
+    expect(await findRoute('email', stored.externalId)).toEqual({
+      tenantId: other.tenantId,
+      channelId: stored.id,
+    });
+    expect((await trailOf(other, stored.id)).audit.map((r) => r.action)).toEqual([
+      'inbox.channels.create',
+    ]);
+  });
 });
 
 describe('inbox.channels.test', () => {
@@ -572,6 +611,21 @@ describe('inbox.channels.test', () => {
     });
     expect((await call('inbox.channels.test', { id: newId() })).status).toBe(404);
     expect((await call('inbox.channels.test', { id: 'not-an-id' })).status).toBe(404);
+  });
+
+  it('counts the recorded tests of the last hour, not only those this process started', async () => {
+    // Ten tests recorded as another process of the server would record them: this process has
+    // started none of them, so only the recorded count can refuse the next one.
+    const channel = await create(testInput());
+    const actor = { userId: null, staffId: null, requestId: 'inbox-admin-test' };
+    for (let i = 0; i < 10; i += 1) {
+      await recordChannelTest(ws.db, actor, channel.id, { ok: true, code: null });
+    }
+    const res = await call('inbox.channels.test', { id: channel.id });
+    expect(res.status).toBe(422);
+    expect(issuesOf(res.data)).toEqual([{ path: 'id', code: 'rate_limited' }]);
+    const trail = await trailOf(ws, channel.id);
+    expect(trail.audit.filter((r) => r.action === 'inbox.channels.test')).toHaveLength(10);
   });
 });
 
