@@ -107,7 +107,7 @@
       "state": "running",
       "priority": 1,
       "branch": "claude/final-build-tnav",
-      "session": null,
+      "session": "session_016VpDmm1r5qc3TWd1zsXo6s",
       "pr": null
     },
     {
