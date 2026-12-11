@@ -1,6 +1,6 @@
 // The job `formula.reconcile` (docs/design/part-07.md 2.22, 4.7 "Jobs"; step T07DS08), started by
 // every `config.published` (publish, rollback, upgrade): it compares every stored formula of the
-// published schema (`save` fields; `job` fields join in T07DS10b) by `formulaHash` with the rows
+// published schema (`save` and `job` fields, T07DS10b) by `formulaHash` with the rows
 // of `tenant.computed_fields`. A new or changed hash sets the field's row `filling` from the start
 // and queues `formula.recalc { typeId }` in the same change; a field that lost its formula (or
 // the field itself) loses its row, and its stored values stay. A second publish during a run sets

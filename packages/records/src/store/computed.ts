@@ -758,7 +758,7 @@ async function fillingRows(
 export interface RecalcInput {
   /** The record type whose `filling` fields are computed. */
   typeId: string;
-  /** Records per slice: 1 to `RECALC_PAGE_MAX`. */
+  /** Records per slice: 1 to `RECALC_PAGE_MAX` (a slice of `job` fields takes at most 100). */
   limit: number;
 }
 
@@ -767,29 +767,202 @@ export interface RecalcResult {
   more: boolean;
 }
 
+/** The most records one slice of the recalculation of `job` fields computes (design 4.7). */
+export const RECALC_JOB_PAGE_MAX = 100;
+
 interface Slice {
   fieldIds: string[];
   count: number;
   changed: string[];
   ready: string[];
   more: boolean;
+  /**
+   * Other record types with a `job` field that reads a field this slice made `ready`: the caller
+   * queues `formula.recalc` for each in the same change (their recalculation waited for it).
+   */
+  queue: string[];
+}
+
+/** The `job` fields of a type with the hash of their current formula. */
+function jobHashes(schema: SchemaView, typeId: string): Map<string, string> {
+  const out = new Map<string, string>();
+  const plans = plansOf(schema);
+  for (const [fieldId, p] of plans.types.get(typeId)?.computed ?? []) {
+    if (p.mode !== 'job') continue;
+    const hash = formulaHash(plans, fieldId);
+    if (hash !== undefined) out.set(fieldId, hash);
+  }
+  return out;
+}
+
+/** The record types, in id order, with a `job` field that reads one of `fieldIds`. */
+function readersOf(schema: SchemaView, fieldIds: readonly string[]): string[] {
+  if (fieldIds.length === 0) return [];
+  const plans = plansOf(schema);
+  const done = new Set(fieldIds);
+  const out: string[] = [];
+  for (const [typeId, tp] of plans.types) {
+    for (const [fieldId, p] of tp.computed) {
+      if (p.mode !== 'job') continue;
+      if ((plans.fields.get(fieldId)?.reads ?? []).some((id) => done.has(id))) {
+        out.push(typeId);
+        break;
+      }
+    }
+  }
+  return out.sort();
+}
+
+/**
+ * The rows of `rows` (`filling` fields of one type) whose fields can be computed now: every
+ * computed field a field reads is `ready` with the hash of its current formula, or is itself one
+ * of these fields (computed in the same slice, in dependency order). A field that reads a field
+ * still being recalculated waits: a value read from half old, half new records would be stored
+ * as if it were right (and a rollup over a field that is not ready is refused, design 2.22). The
+ * slice that makes the field it reads `ready` queues its type again (`Slice.queue`).
+ */
+async function computableRows(
+  tx: SqlRunner & { readonly tenantId: string },
+  schema: SchemaView,
+  rows: readonly FillingRow[],
+): Promise<FillingRow[]> {
+  const plans = plansOf(schema);
+  const ok = new Set(rows.map((r) => r.field_id));
+  const inputs = new Set<string>();
+  for (const r of rows) {
+    for (const id of plans.fields.get(r.field_id)?.reads ?? []) if (!ok.has(id)) inputs.add(id);
+  }
+  const ready = new Set<string>();
+  if (inputs.size > 0) {
+    const states = await tx.query<StateRow & { state: string } & Record<string, unknown>>(
+      `select c.field_id::text as field_id, c.type_id::text as type_id, c.formula_hash, c.state
+         from tenant.computed_fields c
+        where c.tenant_id = $1::uuid and c.field_id = any($2::uuid[])`,
+      [tx.tenantId, [...inputs]],
+    );
+    for (const s of states) {
+      if (s.state === 'ready' && s.formula_hash === formulaHash(plans, s.field_id)) {
+        ready.add(s.field_id);
+      }
+    }
+  }
+  for (let again = true; again; ) {
+    again = false;
+    for (const id of [...ok]) {
+      const reads = plans.fields.get(id)?.reads ?? [];
+      if (reads.some((x) => !ready.has(x) && !ok.has(x))) {
+        ok.delete(id);
+        again = true;
+      }
+    }
+  }
+  return rows.filter((r) => ok.has(r.field_id));
+}
+
+/** The smallest cursor of `rows`, or null when one of them starts from the first record. */
+const startOf = (rows: readonly FillingRow[]): string | null =>
+  rows.some((r) => r.cursor === null)
+    ? null
+    : (rows.map((r) => r.cursor as string).sort()[0] as string);
+
+/**
+ * Moves the rows of `rows` (`filling` fields of `typeId`) past the records `ids` of the slice
+ * (in `id` order, after `start`): each field's `cursor` and `done` advance and `total` is set
+ * when it has none; when no live record is left after the last id, the fields become `ready`
+ * with `finished_at`. Resolves to the fields made ready and whether the end was reached.
+ */
+async function advanceRows(
+  tx: SqlRunner & { readonly tenantId: string },
+  table: string,
+  typeId: string,
+  rows: readonly FillingRow[],
+  ids: readonly string[],
+  start: string | null,
+): Promise<{ ready: string[]; atEnd: boolean }> {
+  const last = ids.at(-1) ?? start;
+  // Asked even after a short page: a row deleted while the slice waited for its lock leaves
+  // the page short without being the end.
+  const [left] = await tx.query<{ more: boolean }>(
+    `select exists (
+       select 1 from ${table} r
+        where r.type_id = $1::uuid and r.deleted_at is null
+          and ($2::uuid is null or r.id > $2::uuid)) as more`,
+    [typeId, last],
+  );
+  const atEnd = left?.more !== true;
+  let total: string | null = null;
+  if (rows.some((r) => r.total === null)) {
+    const [counted] = await tx.query<{ n: string }>(
+      `select count(*)::text as n from ${table} r
+        where r.type_id = $1::uuid and r.deleted_at is null`,
+      [typeId],
+    );
+    total = counted?.n ?? '0';
+  }
+  const ready: string[] = [];
+  const lastId = ids.at(-1);
+  for (const r of rows) {
+    const done = ids.filter((id) => r.cursor === null || id > r.cursor).length;
+    const cursor =
+      lastId !== undefined && (r.cursor === null || lastId > r.cursor) ? lastId : r.cursor;
+    await tx.query(
+      `update tenant.computed_fields
+          set cursor = $3::uuid, done = done + $4::bigint,
+              total = coalesce(total, $5::bigint),
+              state = case when $6::boolean then 'ready' else state end,
+              finished_at = case when $6::boolean then now() else finished_at end
+        where tenant_id = $1::uuid and field_id = $2::uuid`,
+      [tx.tenantId, r.field_id, cursor, done, total, atEnd],
+    );
+    if (atEnd) ready.push(r.field_id);
+  }
+  return { ready, atEnd };
+}
+
+/** The events of a slice of the recalculation of `typeId` (design 2.23, 4.7). */
+function sliceEvents(typeId: string, s: Slice): OutboxEvent[] {
+  const events: OutboxEvent[] = [];
+  if (s.changed.length > 0) {
+    events.push({ topic: FORMULA_VALUES_CHANGED, payload: { typeId, ids: s.changed } });
+  }
+  if (s.ready.length > 0) {
+    events.push({ topic: FORMULA_RECALCULATED, payload: { typeId, fieldIds: s.ready } });
+  }
+  if (events.length === 0) {
+    events.push({
+      topic: FORMULA_RECALC_PROGRESS,
+      payload: { typeId, fieldIds: s.fieldIds, count: s.count },
+    });
+  }
+  return events;
 }
 
 /**
  * One slice of the recalculation of type `typeId` (design 2.22, 2.23; records.md §6.15), a system
- * write without a policy. The fields are the type's `save` fields whose row of `computed_fields`
- * is `filling` with the hash of the current formula of `ctx.schema`. In one `commitChange` (action
- * `formula.recalculated`, audit detail `{ typeId, fieldIds, count }`, no value): the rows of those
- * fields are read `for update`; up to `limit` live records after the smallest `cursor` are read in
- * `id` order `for update`, so a save waits for the slice or the slice reads the saved row; each
- * field is computed, in `order`, for the records above its own cursor, with the evaluation of
- * `computeStored` (`currency_mix` gives no value); the values that changed are written by
- * `writeComputed`; each field's `cursor` and `done` advance and `total` is set when it has none.
- * A field with no live record left after its cursor becomes `ready` with `finished_at` in the
- * same change. Events: `formula.values.changed { typeId, ids }` when a value changed,
- * `formula.recalculated { typeId, fieldIds }` when fields became ready, otherwise
- * `formula.recalc.progress { typeId, fieldIds, count }`. A type that is not in the schema, or has
- * no such field, writes nothing. `more` is true while a field is still `filling`.
+ * write without a policy. The fields are the type's stored fields whose row of `computed_fields`
+ * is `filling` with the hash of the current formula of `ctx.schema`: first its `save` fields;
+ * once none of them is `filling`, its `job` fields.
+ *
+ * A slice of `save` fields is one `commitChange` (action `formula.recalculated`, audit detail
+ * `{ typeId, fieldIds, count }`, no value): the rows of those fields are read `for update`; up to
+ * `limit` live records after the smallest `cursor` are read in `id` order `for update`, so a save
+ * waits for the slice or the slice reads the saved row; each field is computed, in `order`, for
+ * the records above its own cursor, with the evaluation of `computeStored` (`currency_mix` gives
+ * no value); the values that changed are written by `writeComputed`; each field's `cursor` and
+ * `done` advance and `total` is set when it has none. A field with no live record left after its
+ * cursor becomes `ready` with `finished_at` in the same change.
+ *
+ * A slice of `job` fields (values from other records) is the same change over at most
+ * `RECALC_JOB_PAGE_MAX` records, computed by `computeJobValues` as the system; only the fields
+ * whose inputs are ready take part (`computableRows`): a field that reads a field still
+ * `filling` waits, and the slice that makes that field `ready` names the waiting field's type in
+ * `Slice.queue` (the job `formula.recalc` queues it again in the same change).
+ *
+ * Events: `formula.values.changed { typeId, ids }` when a value changed (so the `job` fields that
+ * read them follow, `formula.recompute`), `formula.recalculated { typeId, fieldIds }` when fields
+ * became ready, otherwise `formula.recalc.progress { typeId, fieldIds, count }`. A type that is
+ * not in the schema, or has no such field, writes nothing. `more` is true while a field of the
+ * type that can be computed is still `filling`.
  */
 export async function recalcComputed(
   ctx: SystemWriteContext,
@@ -805,9 +978,16 @@ export async function recalcComputed(
   const plans = typePlans(ctx.schema, typeId);
   if (type === undefined || plans === undefined) return nothing;
   const hashes = saveHashes(ctx.schema, typeId);
-  if (hashes.size === 0) return nothing;
-  const pending = await ctx.db.read((tx) => fillingRows(tx, typeId, hashes, false));
-  if (pending.length === 0) return nothing;
+  const jobs = jobHashes(ctx.schema, typeId);
+  if (hashes.size === 0 && jobs.size === 0) return nothing;
+  const [pending, pendingJobs] = await ctx.db.read(async (tx) => [
+    hashes.size === 0 ? [] : await fillingRows(tx, typeId, hashes, false),
+    jobs.size === 0 ? [] : await fillingRows(tx, typeId, jobs, false),
+  ]);
+  if (pending.length === 0) {
+    if (pendingJobs.length === 0) return nothing;
+    return recalcJobSlice(ctx, type, jobs, Math.min(limit, RECALC_JOB_PAGE_MAX));
+  }
 
   const now = ctx.now ?? (() => new Date());
   const change: Change<Slice> = {
@@ -822,9 +1002,7 @@ export async function recalcComputed(
       // The table of a `json` type follows the tenant's storage state, read in the transaction.
       const table = tableOf(type);
       const cursors = new Map(rows.map((r) => [r.field_id, r.cursor]));
-      const start = rows.some((r) => r.cursor === null)
-        ? null
-        : (rows.map((r) => r.cursor as string).sort()[0] as string);
+      const start = startOf(rows);
       const records = await tx.query<StoredRow & Record<string, unknown>>(
         `select ${rowColumns(type)} from ${table} r
           where r.type_id = $1::uuid and r.deleted_at is null
@@ -855,74 +1033,98 @@ export async function recalcComputed(
         changes.push({ id: raw.id, values: evaluateSave(type, row, plans, fields, base, true) });
       }
       const changed = await writeComputed(tx, type, changes);
-      const last = records.at(-1)?.id ?? start;
-      // Asked even after a short page: a row deleted while the slice waited for its lock leaves
-      // the page short without being the end.
-      const [left] = await tx.query<{ more: boolean }>(
-        `select exists (
-           select 1 from ${table} r
-            where r.type_id = $1::uuid and r.deleted_at is null
-              and ($2::uuid is null or r.id > $2::uuid)) as more`,
-        [typeId, last],
-      );
-      const atEnd = left?.more !== true;
-      let total: string | null = null;
-      if (rows.some((r) => r.total === null)) {
-        const [counted] = await tx.query<{ n: string }>(
-          `select count(*)::text as n from ${table} r
-            where r.type_id = $1::uuid and r.deleted_at is null`,
-          [typeId],
-        );
-        total = counted?.n ?? '0';
-      }
-      const ready: string[] = [];
-      for (const r of rows) {
-        const done = records.filter((x) => r.cursor === null || x.id > r.cursor).length;
-        const lastId = records.at(-1)?.id;
-        const cursor =
-          lastId !== undefined && (r.cursor === null || lastId > r.cursor) ? lastId : r.cursor;
-        await tx.query(
-          `update tenant.computed_fields
-              set cursor = $3::uuid, done = done + $4::bigint,
-                  total = coalesce(total, $5::bigint),
-                  state = case when $6::boolean then 'ready' else state end,
-                  finished_at = case when $6::boolean then now() else finished_at end
-            where tenant_id = $1::uuid and field_id = $2::uuid`,
-          [tx.tenantId, r.field_id, cursor, done, total, atEnd],
-        );
-        if (atEnd) ready.push(r.field_id);
-      }
+      const ids = records.map((r) => r.id);
+      const { ready, atEnd } = await advanceRows(tx, table, typeId, rows, ids, start);
       return {
         fieldIds: rows.map((r) => r.field_id),
         count: records.length,
         changed,
         ready,
-        more: !atEnd,
+        // The type's own `job` fields come next, in the following runs.
+        more: !atEnd || pendingJobs.length > 0,
+        queue: readersOf(ctx.schema, ready).filter((id) => id !== typeId),
       };
     },
     audit: (s) => ({ typeId, fieldIds: s.fieldIds, count: s.count }),
-    events: (s) => {
-      const events: OutboxEvent[] = [];
-      if (s.changed.length > 0) {
-        events.push({ topic: FORMULA_VALUES_CHANGED, payload: { typeId, ids: s.changed } });
-      }
-      if (s.ready.length > 0) {
-        events.push({ topic: FORMULA_RECALCULATED, payload: { typeId, fieldIds: s.ready } });
-      }
-      if (events.length === 0) {
-        events.push({
-          topic: FORMULA_RECALC_PROGRESS,
-          payload: { typeId, fieldIds: s.fieldIds, count: s.count },
-        });
-      }
-      return events;
-    },
+    events: (s) => sliceEvents(typeId, s),
   };
   try {
     const slice = await commitOf(ctx)(change);
     return { more: slice.more };
   } catch (error) {
     if (error instanceof NothingToDo) return nothing;
+    throw error;
+  }
+}
+
+/** The slice of `job` fields of `recalcComputed` (see there), at most `limit` records. */
+async function recalcJobSlice(
+  ctx: SystemWriteContext,
+  type: RecordTypeDef,
+  jobs: ReadonlyMap<string, string>,
+  limit: number,
+): Promise<RecalcResult> {
+  const typeId = type.id;
+  const actor = systemActor(ctx, RECALC_REQUEST);
+  // `job` values are computed as the system (design 2.25): nothing is hidden from the loader.
+  const store: StoreContext = {
+    db: ctx.db,
+    schema: ctx.schema,
+    policy: systemPolicy(),
+    actor,
+    now: ctx.now ?? (() => new Date()),
+  };
+  const change: Change<Slice> = {
+    actor,
+    action: 'formula.recalculated',
+    object: { kind: 'type', id: typeId },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      const filling = await fillingRows(tx, typeId, jobs, true);
+      // Nothing computable: the slice that makes what they read `ready` queues the type again.
+      const rows = await computableRows(tx, ctx.schema, filling);
+      if (rows.length === 0) throw new NothingToDo();
+      const table = tableOf(type);
+      const start = startOf(rows);
+      const records = await tx.query<{ id: string }>(
+        `select r.id::text as id from ${table} r
+          where r.type_id = $1::uuid and r.deleted_at is null
+            and ($2::uuid is null or r.id > $2::uuid)
+          order by r.id
+          limit $3::int`,
+        [typeId, start, limit],
+      );
+      const ids = records.map((r) => r.id);
+      // Locks the records, computes the fields in dependency order with the `save` fields that
+      // read them, writes through `writeComputed` and keeps `formula_links`.
+      const { changed } = await computeJobValues(
+        store,
+        tx,
+        type,
+        ids,
+        rows.map((r) => r.field_id),
+      );
+      const { ready, atEnd } = await advanceRows(tx, table, typeId, rows, ids, start);
+      const readers = readersOf(ctx.schema, ready);
+      return {
+        fieldIds: rows.map((r) => r.field_id),
+        count: ids.length,
+        changed,
+        ready,
+        // A field of this type that waited for one made ready here goes on in the next run.
+        more: !atEnd || (readers.includes(typeId) && filling.length > rows.length),
+        queue: readers.filter((id) => id !== typeId),
+      };
+    },
+    audit: (s) => ({ typeId, fieldIds: s.fieldIds, count: s.count }),
+    events: (s) => sliceEvents(typeId, s),
+  };
+  try {
+    const slice = await commitOf(ctx)(change);
+    return { more: slice.more };
+  } catch (error) {
+    if (error instanceof NothingToDo) return { more: false };
     throw error;
   }
 }
@@ -939,23 +1141,18 @@ interface StateRow {
   formula_hash: string;
 }
 
-/** The `save` fields of `schema` with type and hash, and the `job` fields (left alone here). */
-function storedFormulas(schema: SchemaView): {
-  save: Map<string, { typeId: string; hash: string }>;
-  job: Set<string>;
-} {
+/** The stored formulas of `schema` (`save` and `job` fields), each with its type and hash. */
+function storedFormulas(schema: SchemaView): Map<string, { typeId: string; hash: string }> {
   const plans = plansOf(schema);
-  const save = new Map<string, { typeId: string; hash: string }>();
-  const job = new Set<string>();
+  const out = new Map<string, { typeId: string; hash: string }>();
   for (const [typeId, tp] of plans.types) {
     for (const [fieldId, p] of tp.computed) {
-      if (p.mode === 'job') job.add(fieldId);
-      if (p.mode !== 'save') continue;
+      if (p.mode !== 'save' && p.mode !== 'job') continue;
       const hash = formulaHash(plans, fieldId);
-      if (hash !== undefined) save.set(fieldId, { typeId, hash });
+      if (hash !== undefined) out.set(fieldId, { typeId, hash });
     }
   }
-  return { save, job };
+  return out;
 }
 
 function reconcileDiff(
@@ -964,15 +1161,13 @@ function reconcileDiff(
 ): FormulaReconcilePlan {
   const byField = new Map(rows.map((r) => [r.field_id, r]));
   const filling: FormulaReconcilePlan['filling'] = [];
-  for (const [fieldId, w] of wanted.save) {
+  for (const [fieldId, w] of wanted) {
     const row = byField.get(fieldId);
     if (row === undefined || row.formula_hash !== w.hash || row.type_id !== w.typeId) {
       filling.push({ fieldId, typeId: w.typeId });
     }
   }
-  const removed = rows
-    .filter((r) => !wanted.save.has(r.field_id) && !wanted.job.has(r.field_id))
-    .map((r) => r.field_id);
+  const removed = rows.filter((r) => !wanted.has(r.field_id)).map((r) => r.field_id);
   return { filling, removed };
 }
 
@@ -981,10 +1176,10 @@ const STATE_ROWS = `select c.field_id::text as field_id, c.type_id::text as type
 
 /**
  * Brings the rows of `computed_fields` in line with the stored formulas of `ctx.schema` (design
- * 2.22, 4.7 `formula.reconcile`), a system write without a policy. A `save` field without a row,
- * or whose row has another hash, gets the row `filling` with `cursor` null, `done` 0, no `total`,
- * no `error`, `started_at` now; a row whose field is gone, has no formula or is computed on read
- * is deleted (the stored values stay). `job` fields are left alone. When nothing differs nothing
+ * 2.22, 4.7 `formula.reconcile`), a system write without a policy. A stored field (`save` or
+ * `job`) without a row, or whose row has another hash, gets the row `filling` with `cursor` null,
+ * `done` 0, no `total`, no `error`, `started_at` now; a row whose field is gone, has no formula or
+ * is computed on read is deleted (the stored values stay). When nothing differs nothing
  * is written; otherwise one change (action `formula.reconcile`, event `formula.reconciled`).
  * Resolves to what changed; the caller queues `formula.recalc` for each type with a field
  * `filling`, through the events of the same change (`ctx.commit`).
@@ -1019,7 +1214,7 @@ export async function reconcileComputed(ctx: SystemWriteContext): Promise<Formul
              set type_id = excluded.type_id, formula_hash = excluded.formula_hash,
                  state = 'filling', cursor = null, done = 0, total = null, error = null,
                  started_at = now(), finished_at = null`,
-          [tx.tenantId, fieldId, typeId, wanted.save.get(fieldId)?.hash],
+          [tx.tenantId, fieldId, typeId, wanted.get(fieldId)?.hash],
         );
       }
       if (plan.removed.length > 0) {
@@ -1733,6 +1928,375 @@ export async function recomputeJobs(
     await commitChange(ctx.db, change);
   } catch (e) {
     if (e instanceof NothingToDo) return;
+    throw e;
+  }
+}
+
+// ---------- Keeping values from other records current (design 2.21, 4.7 "Jobs"; Q7.64) ----------
+
+/** The most records one call of `recomputeChanged` (one run of `formula.recompute`) computes. */
+export const RECOMPUTE_PAGE_MAX = 200;
+/** The most changed records one call takes (a slice of the recalculation names up to 500). */
+export const RECOMPUTE_IDS_MAX = RECALC_PAGE_MAX;
+const RECOMPUTE_REQUEST = 'formula.recompute';
+
+/**
+ * Why the records changed: `saved` (created or updated: their own `job` fields are computed
+ * too), `deleted` (only what they were a source of), `values` (computed values changed by the
+ * system, `formula.values.changed`: their own `job` fields that read a computed field of their
+ * own type are computed too).
+ */
+export type RecomputeCause = 'saved' | 'deleted' | 'values';
+export const RECOMPUTE_CAUSES: readonly RecomputeCause[] = ['saved', 'deleted', 'values'];
+
+/** Where a call stopped: the stage (see `recomputeStages`) and the last record id done in it. */
+export interface RecomputeNext {
+  stage: number;
+  cursor: string | null;
+}
+
+export interface RecomputeInput {
+  /** The type of the records that changed. */
+  typeId: string;
+  /** The records that changed (at most `RECOMPUTE_IDS_MAX` are taken). */
+  ids: readonly string[];
+  cause: RecomputeCause;
+  /** Where an earlier call stopped; default the start. */
+  from?: RecomputeNext;
+  /** Records computed by this call: 1 to `RECOMPUTE_PAGE_MAX`. */
+  limit: number;
+}
+
+export interface RecomputeResult {
+  /** The records computed (asked for; `computeJobValues` may add records a moved line left). */
+  computed: number;
+  /** Per record type, the ids whose stored values changed. */
+  changed: { typeId: string; ids: string[] }[];
+  /** Where the next call goes on; null when every target was computed. */
+  next: RecomputeNext | null;
+}
+
+/**
+ * One reference field walked back from the changed records to the records that read them:
+ * `pointing` (a field of the reading side pointing at the changed side: `customer.country`, the
+ * invoices whose `customer` is the changed customer), `pointed` (a field of the changed side
+ * pointing at the reading side: a rollup, the invoice a changed line names) or `both` (a field
+ * of a type pointing at its own type, whose direction the path does not tell).
+ */
+interface Hop {
+  fieldId: string;
+  back: 'pointing' | 'pointed' | 'both';
+}
+
+/** A group of records `recomputeChanged` computes: of one type, the `job` fields named. */
+interface Stage {
+  typeId: string;
+  /** The `job` fields computed; undefined: all of the type. */
+  fieldIds: string[] | undefined;
+  /** The changed records themselves (`ids`), not records found through links. */
+  self: boolean;
+  /** The paths from the reading type to the changed type, each with the fields that read it. */
+  paths: { hops: Hop[]; fieldIds: string[] }[];
+}
+
+/**
+ * The reference fields of `via` (from type `from`, walked as `FormulaSource.via` is), each with
+ * the direction it is walked back in; null when the path does not end at type `to` or names a
+ * field that is no reference of the schema.
+ */
+function hopsOf(
+  schema: SchemaView,
+  from: string,
+  via: readonly string[],
+  to: string,
+): Hop[] | null {
+  const owners = new Map<string, { typeId: string; field: FieldDef }>();
+  for (const t of schema.types)
+    for (const f of t.fields) owners.set(f.id, { typeId: t.id, field: f });
+  const hops: Hop[] = [];
+  let here = from;
+  for (const fieldId of via) {
+    const at = owners.get(fieldId);
+    const target = at?.field.targetTypeId;
+    if (at === undefined || typeof target !== 'string') return null;
+    const forward = at.typeId === here;
+    const backward = target === here;
+    if (forward && backward) {
+      hops.push({ fieldId, back: 'both' });
+    } else if (forward) {
+      hops.push({ fieldId, back: 'pointing' });
+      here = target;
+    } else if (backward) {
+      hops.push({ fieldId, back: 'pointed' });
+      here = at.typeId;
+    } else {
+      return null;
+    }
+  }
+  return here === to ? hops : null;
+}
+
+/**
+ * The groups of records a change of records of `typeId` reaches, in a fixed order (so a later
+ * call goes on where an earlier one stopped): first the records themselves when their type has
+ * `job` fields to compute for `cause`; then, per type in id order with a `job` field that reads
+ * records of `typeId` (`sources` of `plansOf`), the records that read them.
+ */
+function recomputeStages(schema: SchemaView, typeId: string, cause: RecomputeCause): Stage[] {
+  const plans = plansOf(schema);
+  const stages: Stage[] = [];
+  const own = plans.types.get(typeId);
+  if (own !== undefined && cause !== 'deleted') {
+    const jobs = [...own.computed].filter(([, p]) => p.mode === 'job').map(([id]) => id);
+    // A system change of computed values reaches the record's own `job` fields only through a
+    // computed field of its own type they read; the rest of the record did not change.
+    const fields =
+      cause === 'values'
+        ? jobs.filter((id) =>
+            (plans.fields.get(id)?.reads ?? []).some((r) => plans.fields.get(r)?.typeId === typeId),
+          )
+        : jobs;
+    if (fields.length > 0) {
+      stages.push({
+        typeId,
+        fieldIds: cause === 'values' ? fields : undefined,
+        self: true,
+        paths: [],
+      });
+    }
+  }
+  for (const target of [...plans.types.keys()].sort()) {
+    const sources = plans.types.get(target)?.sources.get(typeId) ?? [];
+    const byVia = new Map<string, { hops: Hop[]; fieldIds: string[] }>();
+    for (const s of sources) {
+      const hops = hopsOf(schema, target, s.via, typeId);
+      if (hops === null || hops.length === 0) continue;
+      const key = s.via.join('/');
+      const path = byVia.get(key) ?? { hops, fieldIds: [] };
+      if (!path.fieldIds.includes(s.fieldId)) path.fieldIds.push(s.fieldId);
+      byVia.set(key, path);
+    }
+    if (byVia.size === 0) continue;
+    const paths = [...byVia.values()];
+    const fieldIds = [...new Set(paths.flatMap((p) => p.fieldIds))].sort();
+    stages.push({ typeId: target, fieldIds, self: false, paths });
+  }
+  return stages;
+}
+
+/** True when a change of records of `typeId` can change a stored `job` value (`recomputeStages`). */
+export function recomputeReaches(schema: SchemaView, typeId: string): boolean {
+  const plans = plansOf(schema);
+  for (const tp of plans.types.values()) if ((tp.sources.get(typeId) ?? []).length > 0) return true;
+  const own = plans.types.get(typeId);
+  return own !== undefined && [...own.computed.values()].some((p) => p.mode === 'job');
+}
+
+/**
+ * One reference hop walked back from the records `from`, through `tenant.record_links` (written
+ * in the save transaction, so never behind as the record index may be): `pointing` gives the
+ * records whose field points at one of `from`, `pointed` the records `from` point at. For the
+ * first hop of a rollup (`links` names its `job` fields), also the records `tenant.formula_links`
+ * says counted one of `from` last: a line moved away or deleted still reaches its old invoice.
+ * With `page`, only ids after `page.after`, at most `page.n`, in id order.
+ */
+async function hopBack(
+  tx: TenantWriteTx,
+  hop: Hop,
+  from: readonly string[],
+  links: readonly string[] | null,
+  page: { after: string | null; n: number } | null,
+): Promise<string[]> {
+  // Only the parameters a statement uses are passed: an unused one has no type.
+  const params: unknown[] = [tx.tenantId, hop.fieldId, [...from]];
+  const parts: string[] = [];
+  if (hop.back !== 'pointed') {
+    parts.push(`select l.from_record_id as id from tenant.record_links l
+       where l.tenant_id = $1::uuid and l.field_id = $2::uuid and l.to_record_id = any($3::uuid[])`);
+  }
+  if (hop.back !== 'pointing') {
+    parts.push(`select l.to_record_id as id from tenant.record_links l
+       where l.tenant_id = $1::uuid and l.field_id = $2::uuid and l.from_record_id = any($3::uuid[])`);
+    if (links !== null && links.length > 0) {
+      params.push([...links]);
+      parts.push(`select f.target_record_id as id from tenant.formula_links f
+         where f.tenant_id = $1::uuid and f.field_id = any($${params.length}::uuid[])
+           and f.source_record_id = any($3::uuid[])`);
+    }
+  }
+  let tail = '';
+  if (page !== null) {
+    params.push(page.after);
+    const at = params.length;
+    params.push(page.n);
+    tail = `where ($${at}::uuid is null or t.id > $${at}::uuid)
+      order by 1 limit $${params.length}::int`;
+  }
+  const rows = await tx.query<{ id: string }>(
+    `select distinct t.id::text as id from (${parts.join('\n union all ')}) t ${tail}`,
+    params,
+  );
+  return rows.map((r) => r.id);
+}
+
+/**
+ * The records of `stage` after `after`, at most `n`, in id order: the changed records themselves,
+ * or the records found by walking each path back from them (the last hop paged in SQL).
+ */
+async function stageTargets(
+  tx: TenantWriteTx,
+  stage: Stage,
+  ids: readonly string[],
+  after: string | null,
+  n: number,
+): Promise<string[]> {
+  if (stage.self) return ids.filter((id) => after === null || id > after).slice(0, n);
+  const out = new Set<string>();
+  for (const path of stage.paths) {
+    let set: string[] = [...ids];
+    for (let i = path.hops.length - 1; i >= 0 && set.length > 0; i -= 1) {
+      const first = i === 0;
+      set = await hopBack(
+        tx,
+        path.hops[i] as Hop,
+        set,
+        first ? path.fieldIds : null,
+        first ? { after, n } : null,
+      );
+    }
+    for (const id of set) out.add(id);
+  }
+  return [...out].sort().slice(0, n);
+}
+
+interface RecomputeRun {
+  count: number;
+  links: number;
+  changed: { typeId: string; ids: string[] }[];
+  next: RecomputeNext | null;
+}
+
+/**
+ * Keeps the stored `job` values that read records of `input.typeId` current after those records
+ * changed (design 2.21, 4.7 `formula.recompute`; Q7.64), a system write without a policy: the
+ * values are computed as the system (design 2.25), whoever changed the records.
+ *
+ * The records computed are, in the order of `recomputeStages`: the changed records themselves
+ * (on `saved` every `job` field of their type, so a new invoice gets its total and an invoice
+ * whose customer is repointed the new `customer.country`; on `values` the `job` fields that read
+ * a computed field of their own type); then the records that read them, found by walking each
+ * `FormulaSource.via` back through `tenant.record_links` and, for a rollup, `tenant.formula_links`
+ * (a line moved to another invoice reaches both, a deleted line its old one). Never through the
+ * record index, which may not be ready. Ids are looked up in the tenant of `ctx.db` only: an id
+ * of another tenant finds nothing.
+ *
+ * At most `input.limit` records per call, from `input.from` on, computed by `computeJobValues` in
+ * one `commitChange` (action `formula.recomputed`, object the type, audit `{ typeId, count,
+ * changed }` without a value). Events: one `formula.values.changed { typeId, ids }` per type
+ * whose values changed (so chained values follow; they end, `formula_cycle` refuses cycles across
+ * types), otherwise `formula.recomputed { typeId, count }`. A call that changes nothing and has
+ * nothing left writes nothing (no audit row, no event); one with something left commits even
+ * when nothing changed, so the caller can queue the rest in the same change (`next`).
+ */
+export async function recomputeChanged(
+  ctx: SystemWriteContext,
+  input: RecomputeInput,
+): Promise<RecomputeResult> {
+  const { typeId, cause, limit } = input ?? ({} as RecomputeInput);
+  if (!Number.isInteger(limit) || limit < 1 || limit > RECOMPUTE_PAGE_MAX) {
+    throw new RangeError(`recomputeChanged: limit is a whole number, 1 to ${RECOMPUTE_PAGE_MAX}`);
+  }
+  const none: RecomputeResult = { computed: 0, changed: [], next: null };
+  if (typeof typeId !== 'string' || !UUID.test(typeId)) return none;
+  if (!RECOMPUTE_CAUSES.includes(cause)) return none;
+  const given = Array.isArray(input.ids) ? input.ids : [];
+  const ids = [...new Set(given.filter((id) => typeof id === 'string' && UUID.test(id)))]
+    .slice(0, RECOMPUTE_IDS_MAX)
+    .sort();
+  if (ids.length === 0) return none;
+  const stages = recomputeStages(ctx.schema, typeId, cause);
+  const from = input.from;
+  const first =
+    Number.isInteger(from?.stage) && (from?.stage as number) >= 0 ? (from?.stage as number) : 0;
+  const after = typeof from?.cursor === 'string' && UUID.test(from.cursor) ? from.cursor : null;
+  if (first >= stages.length) return none;
+
+  const actor = systemActor(ctx, RECOMPUTE_REQUEST);
+  const store: StoreContext = {
+    db: ctx.db,
+    schema: ctx.schema,
+    policy: systemPolicy(),
+    actor,
+    now: ctx.now ?? (() => new Date()),
+  };
+  const change: Change<RecomputeRun> = {
+    actor,
+    action: RECOMPUTE_ACTION,
+    object: { kind: 'type', id: typeId },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      const work: { stage: Stage; ids: string[] }[] = [];
+      let next: RecomputeNext | null = null;
+      let budget = limit;
+      let stage = first;
+      let cursor = after;
+      while (stage < stages.length) {
+        if (budget === 0) {
+          next = { stage, cursor };
+          break;
+        }
+        const current = stages[stage] as Stage;
+        const found = await stageTargets(tx, current, ids, cursor, budget + 1);
+        const take = found.slice(0, budget);
+        if (take.length > 0) work.push({ stage: current, ids: take });
+        budget -= take.length;
+        if (found.length > take.length) {
+          next = { stage, cursor: take.at(-1) ?? cursor };
+          break;
+        }
+        stage += 1;
+        cursor = null;
+      }
+      const changed = new Map<string, string[]>();
+      let links = 0;
+      let count = 0;
+      for (const w of work) {
+        const type = ctx.schema.types.find((t) => t.id === w.stage.typeId);
+        if (type === undefined) continue;
+        const r = await computeJobValues(store, tx, type, w.ids, w.stage.fieldIds);
+        count += w.ids.length;
+        links += r.links;
+        const list = changed.get(type.id) ?? [];
+        for (const id of r.changed) if (!list.includes(id)) list.push(id);
+        if (list.length > 0) changed.set(type.id, list);
+      }
+      if (changed.size === 0 && links === 0 && next === null) throw new NothingToDo();
+      return {
+        count,
+        links,
+        changed: [...changed].map(([t, list]) => ({ typeId: t, ids: list })),
+        next,
+      };
+    },
+    audit: (r) => ({
+      typeId,
+      count: r.count,
+      changed: r.changed.reduce((n, c) => n + c.ids.length, 0),
+    }),
+    events: (r) =>
+      r.changed.length > 0
+        ? r.changed.map((c) => ({
+            topic: FORMULA_VALUES_CHANGED,
+            payload: { typeId: c.typeId, ids: c.ids },
+          }))
+        : [{ topic: FORMULA_RECOMPUTED, payload: { typeId, count: r.count } }],
+  };
+  try {
+    const r = await commitOf(ctx)(change);
+    return { computed: r.count, changed: r.changed, next: r.next };
+  } catch (e) {
+    if (e instanceof NothingToDo) return none;
     throw e;
   }
 }

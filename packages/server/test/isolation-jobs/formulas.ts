@@ -22,6 +22,7 @@ import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { formulaHash, plansOf } from '@erp/records/formula/server';
+import { recordTablesOf } from '@erp/records/testing';
 import { defaultSchemaOf } from '../../src/usage-sweep.ts';
 import type { TenantIds } from '../isolation-inputs/types.ts';
 import type { JobInputs } from './types.ts';
@@ -81,6 +82,61 @@ async function giveFormula(a: TenantIds, key: string, formula: string): Promise<
   );
 }
 
+/**
+ * Publishes in A the indexed reference `x_k1_ref` of the shared type to itself and the `job` field
+ * `x_k1_copy` (`x_k1_ref.x_name`, stored), then points A's spare record at A's record: its value
+ * and its link row, as the store's save writes them, by plain SQL (no event).
+ */
+async function giveCopy(a: TenantIds): Promise<void> {
+  const db = getTenantDb(a.tenantId);
+  const actor = { userId: null, staffId: null, requestId: 'k1-x_k1_copy' };
+  const draft = await getDraft(db);
+  if (!draft) throw new Error('x_k1_copy: A has no draft');
+  const refId = newId();
+  const field = (key: string, body: Record<string, unknown>) => ({
+    op: 'add' as const,
+    object: { id: key === 'x_k1_ref' ? refId : newId(), kind: 'field' as const, key, body },
+  });
+  const ops = [
+    field('x_k1_ref', {
+      typeId: a.sharedTypeId,
+      type: 'reference',
+      name: { en: 'x_k1_ref' },
+      order: 91,
+      targetTypeId: a.sharedTypeId,
+      indexed: true,
+    }),
+    field('x_k1_copy', {
+      typeId: a.sharedTypeId,
+      type: 'text',
+      name: { en: 'x_k1_copy' },
+      order: 92,
+      computed: { formula: 'x_k1_ref.x_name', stored: true },
+    }),
+  ];
+  const after = await applyDraftOps(db, actor, { expectedRev: draft.rev, ops: ops as never });
+  await publish(db, actor, { baseVersion: after.baseVersion, expectedRev: after.rev });
+  const schema = await defaultSchemaOf(a.tenantId);
+  const type = schema.types.find((t) => t.id === a.sharedTypeId);
+  const copy = type?.fields.find((f) => f.key === 'x_k1_copy');
+  if (!copy || plansOf(schema).types.get(a.sharedTypeId)?.computed.get(copy.id)?.mode !== 'job') {
+    throw new Error('x_k1_copy: the published field of A is no job field');
+  }
+  const { records } = await recordTablesOf(db);
+  await asMigrator(
+    a.tenantId,
+    `update ${records} set data = data || jsonb_build_object($2::text, $3::text)
+      where id = $1::uuid`,
+    [a.spareRecordId, refId, a.recordId],
+  );
+  await asMigrator(
+    a.tenantId,
+    `insert into tenant.record_links (tenant_id, from_type_id, from_record_id, field_id, to_record_id)
+     values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid) on conflict do nothing`,
+    [a.tenantId, a.sharedTypeId, a.spareRecordId, refId, a.recordId],
+  );
+}
+
 export const jobs: JobInputs = {
   'formula.reconcile': {
     prepare: ({ a }) => giveFormula(a, 'x_k1_len', 'LEN(x_name)'),
@@ -97,6 +153,17 @@ export const jobs: JobInputs = {
       { topic: 'job.formula.recalc', payload: { typeId: a.typeId } },
       { topic: 'job.formula.recalc', payload: { typeId: b.typeId } },
       { topic: 'job.formula.recalc', payload: { typeId: c.tenantId } },
+    ],
+  },
+  'formula.recompute': {
+    prepare: ({ a }) => giveCopy(a),
+    events: ({ a, b, c }) => [
+      { topic: 'record.updated', payload: { typeId: a.sharedTypeId, id: a.recordId, version: 1 } },
+      { topic: 'formula.values.changed', payload: { typeId: a.sharedTypeId, ids: [a.recordId] } },
+      { topic: 'record.updated', payload: { typeId: b.sharedTypeId, id: b.recordId, version: 1 } },
+      { topic: 'formula.values.changed', payload: { typeId: b.sharedTypeId, ids: [b.recordId] } },
+      { topic: 'record.updated', payload: { typeId: c.tenantId, id: c.tenantId, version: 1 } },
+      { topic: 'formula.values.changed', payload: { typeId: c.tenantId, ids: [c.tenantId] } },
     ],
   },
 };

@@ -1,11 +1,20 @@
-// The job `formula.recalc { typeId }` (docs/design/part-07.md 2.22, 2.23, 4.7 "Jobs"; step
-// T07DS08), queued by `formula.reconcile`: one slice of `recalcComputed` per run (500 records of
-// the type, one change with one audit row), `again` while a field of the type is `filling`. The
+// The job `formula.recalc { typeId }` (docs/design/part-07.md 2.22, 2.23, 4.7 "Jobs"; steps
+// T07DS08, T07DS10b), queued by `formula.reconcile`: one slice of `recalcComputed` per run (500
+// records of the type for `save` fields, 100 for `job` fields, one change with one audit row),
+// `again` while a field of the type is `filling`. A slice that makes a field `ready` also queues
+// `formula.recalc` for the other types whose `job` fields read it (they wait for it). The
 // values are written as the system without a new version, history row or `record.*` event
 // (records.md §6.15). A run that fails is retried by the queue; the fifth failed attempt sets the
 // type's `filling` fields `failed` with an error code instead of failing once more.
 import { type Change, commitChange } from '@erp/db';
-import { defineJob, type JobContext, type JobDef, type JobResult, jobByName } from '@erp/jobs';
+import {
+  defineJob,
+  type JobContext,
+  type JobDef,
+  type JobResult,
+  jobByName,
+  jobEvent,
+} from '@erp/jobs';
 import { failComputed, RECALC_PAGE_MAX, recalcComputed, type SchemaView } from '@erp/records';
 import { defaultSchemaOf } from '../usage-sweep.ts';
 
@@ -31,6 +40,13 @@ function typeOf(ctx: JobContext): string | null {
   if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return null;
   const { typeId } = payload as Record<string, unknown>;
   return typeof typeId === 'string' && UUID.test(typeId) ? typeId : null;
+}
+
+/** The record types a slice names for a recalculation of their own (`queue`), each once. */
+function queuedTypes(slice: unknown): string[] {
+  const queue = (slice as { queue?: unknown } | null)?.queue;
+  if (!Array.isArray(queue)) return [];
+  return [...new Set(queue.filter((id): id is string => typeof id === 'string' && UUID.test(id)))];
 }
 
 /** The code of a failure: the error's own `code` when it is a short word, never its text. */
@@ -59,7 +75,15 @@ export async function recalcFormulas(
   const commit = <T>(change: Change<T>): Promise<T> => {
     // A run that was cut off writes nothing more; the retry goes on where the rows say.
     if (ctx.signal.aborted) return Promise.reject(new Error('formula.recalc: run cut off'));
-    return commitChange(ctx.db, change);
+    // The types whose `job` fields waited for a field this slice made ready go on, queued in
+    // the same change.
+    return commitChange(ctx.db, {
+      ...change,
+      events: (slice: T) => [
+        ...change.events(slice),
+        ...queuedTypes(slice).map((id) => jobEvent(FORMULA_RECALC_JOB, { typeId: id })),
+      ],
+    });
   };
   try {
     const schema = await (options.schemaOf ?? defaultSchemaOf)(ctx.tenantId);
