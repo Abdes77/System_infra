@@ -2263,3 +2263,39 @@ Other readings: `pnpm test:e2e` 184 passed, 0 failed, 0 flaky; `pnpm test:a11y` 
 Not met or not verified: the block `timeline`, the composer and the browser proof (Q7.48 block part, Q7.49, Q7.50) are deferred by owner rule 16; the block also needs T03's deferred `useRecordHistory`. Fable reviews wait for the owner (`docs/DECISIONS.md`, T07C plan lines). No real notification delivery to a person was seen in a browser, because no inbox screen exists.
 
 Merge of `main` (10 December 2026, tracks T02B and TFX2): the shared documents keep both sides; `autobuild/kpi.json` and `docs/acceptance/suites.json` kept `main`'s readings and were measured again. Nothing of the track's code needed a repair: comments and the job `comments.notify` reach records only through the record store, so the split record tables of T02B needed no change. After the merge: `pnpm verify` passed (701 test files, 25,743 tests), `pnpm test:e2e` 184 passed, 0 failed, 0 flaky in 2,023 s (limit 2,100 s), `frozen.mjs --reviewed` and `e2e-gate.mjs --reviewed` ok, no record line needed. Readings: K1 0 leaks over 1,166 cases (tables 46 of 46, procedures 92 of 92, jobs 18 of 18); K2 100 %, 8,258 of 8,258; K3 list p95 39.1 ms, grouped total 595.7 ms (split layout, index ready); K4 0 failed of 5,112 requests, 1,534 events, 0 lost, 0 run twice; K5 signup 3.9 s, provisioning 0.76 s; K6 navigation p95 52.2 and 58.1 ms (two runs; `main`'s own readings range 48 to 59 ms), shell 296.14 kB gzip (`main` 294.82 kB, +1.32 kB of the track's runtime timeline); K7 68 of 68; KC1 p95 37.0 ms over 5,000 comments.
+
+## Final build, track TDEP
+
+Track TDEP made the committed repository deploy as it is. Three things were wrong: a plain Vercel deploy failed with `FUNCTION_INVOCATION_FAILED` because the workspace packages export `.ts` files that Vercel's function bundler does not compile; a test on `*.vercel.app` could not have both the client and the admin domain on one shared platform domain; and the Hobby plan has no every-minute cron. Each function is now bundled by the buildCommand through `tools/build/functions.mjs`, proven by `pnpm check:deploy-build` inside `pnpm verify`. `CRON_MODE=external` serves plans without the cron. The test hosting mode `DEPLOY_MODE=test` (one label under `vercel.app`, the platform hosts never a workspace, self-signup off) is refused in production configuration and was reviewed independently by TDEPS04, which found and fixed one gap. The runbook sections of TDEPS05 describe the deploy, the test hosting and the background work. Nothing changes for people using the app.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TDEPS01 | Deploy build: the Vercel mechanism confirmed from the sources, tools/build/functions.mjs, hosted entries moved to server/hosted.ts, vercel.json buildCommand, CRON_MODE=external, deploy-config migrated | done |
+| TDEPS02 | The check pnpm check:deploy-build: build like Vercel, scan the metafile, serve with plain node over HTTP, KDEP1 | done |
+| TDEPS03 | Test hosting mode DEPLOY_MODE=test: one label under vercel.app, the platform hosts never a workspace, self-signup off, refused in production configuration | done |
+| TDEPS04 | Independent review of TDEPS03 (sign-in host rules), by an agent that did not see the work | done |
+| TDEPS05 | Documents: deploy the repository as it is, the test hosting mode, background work without an every-minute cron, go-live notes, decisions, architecture, Fable-owed rows | done |
+| TDEPS06 | Acceptance of track TDEP: verify, the deploy-build check with KDEP1, K1, K2, the browser suite, the reviewed-change checks, the build report section | this step |
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | exit 0, 25753 tests passed, 23 skipped, 11 December 2026 (second run; the first failed at the deploy-build check, see below) |
+| `pnpm check:deploy-build -- --kpi` | exit 0, 2 of 2 functions built, scanned and served (admin 12.9 MB, client 12.6 MB), 11 December 2026 |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0, 52 frozen files, 11 December 2026 |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0, 0 recorded exceptions, 11 December 2026 |
+| `pnpm kpi:k1 --gate` | exit 0, 0 leaks over 1134 cases, 11 December 2026 |
+| `pnpm kpi:k2 --gate` | exit 0, 8217 of 8217 matrix cases, 11 December 2026 |
+| `pnpm test:e2e` | exit 0, 184 passed (floor 184), 33.5 min, 11 December 2026 |
+
+Built functions (KDEP1 reading): 2 of 2 functions (admin, client) bundled, no `.ts` import, no external outside the allowed list, no `@erp/` import; `/api/health` 200, the cron route 200 and the session route not 500 under plain node over HTTP from a copy outside the repository (pass).
+Isolation (K1 reading): 0 leaks, 1134 cases, 0 failed; tenant tables 44 of 44, procedures 88 of 88, jobs 17 of 17.
+Permission matrix (K2 reading): 100%, 8217 of 8217 matrix cases pass.
+Browser suite: 184 passed (`.tmp/tdep-e2e.log`).
+
+The local test database `erp_test` had collected tenants from earlier runs (9623, later 1043). The deploy-build check calls the cron route, which sweeps every tenant, and it missed its 15 s answer: the first `pnpm verify` and one `pnpm check:deploy-build -- --kpi` run failed that way. I dropped and recreated the disposable local `erp_test` (`pnpm db:setup`, `pnpm db:migrate --target test`) and the same commands passed. No code, test or check was changed. This is recorded in `docs/DECISIONS.md` (TDEPS06).
+
+Independent review (TDEPS04): Findings: 1. `APP_ENV` disguised production switched test mode on (medium; fixed in `packages/server/src/domain.ts` with tests, 12 tests failed on the old code). 2. Stripe webhook provisioning in test mode for a stale signup row (low; not fixed: `billing/hooks.ts` was outside the step's files; a one-line guard `if (deployMode() !== '') return` would close it).
+
+Not verified: a real Vercel deployment of the committed repository (the build runs no deploy; see `docs/HUMAN_TODO.md` items 6.TDEP-1, 6.TDEP-2 and 11.TDEP-1), and GitHub's checks of the pull request (GitHub runs them on the pull request only).
+
+Left to the chain session: the Fable-owed rows TDEPS05 added to `autobuild/FABLE_OWED.md` (TDEPS03 review, TDEPS04, TDEPS04 review, the plan's completeness critic). Tracks adding a hosted app (T20A/T20B, `apps/portal`) must use `server/hosted.ts` and the function build. From the reports and reviews of TDEPS01 to TDEPS05: the reports have no "For the chain session" list, so the open items are these. The Stripe webhook guard in `billing/hooks.ts` (finding 2 of TDEPS04). A later step that builds links from the request origin (Stripe return URLs, emailed links) should map `x-forwarded-proto` in `server/hosted.ts` first, because the request URL scheme is `http` under the function launcher (TDEPS01 review). The `/signup` page on the shared address should say that self-signup is off in test hosting (a line for `autobuild/UI_DEFERRED.md`, TDEPS03 review; it calls `signup.start` and `signup.status`). The deploy-build check is slow when `erp_test` holds many tenants; recreate the local test database before a long run.

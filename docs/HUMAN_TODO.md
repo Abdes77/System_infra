@@ -410,6 +410,18 @@ explains each one in one line. Make each secret fresh, for example with
    steps (0400 and 0401)").
    - Confirm: with the same variables, `pnpm exec tsx tools/config/storage.ts --check rows` and
      `pnpm exec tsx tools/config/storage.ts --check patches` both exit 0.
+6.TDEP-1 (from TDEPS05, track TDEP) **The deploy runs the function build.** Each project's
+   `buildCommand` runs `node ../../tools/build/functions.mjs <app>` (`docs/RUNBOOK.md`, "Deploy the
+   repository as it is (track TDEP)"); no step of yours changes.
+   - Confirm: `https://<host>/api/health` answers 200 (item 9.4 as before).
+6.TDEP-2 (from TDEPS05, track TDEP) **Optional: a free test on Vercel Hobby.** Follow
+   `docs/RUNBOOK.md`, "Test hosting on a shared platform domain (track TDEP)" in its order (deploy
+   both projects, `pnpm staff:owner`, add the alias, create the workspace from the staff app), and
+   "Background work without an every-minute cron (track TDEP)": the build variable
+   `CRON_MODE=external` and an external monitor calling `/api/internal/cron` of each project every
+   15 or 30 minutes. Hobby limits to know: a cron at most once a day, and the function duration and
+   regions of the plan. Check the current limits on Vercel's pricing page.
+   - Confirm: both `/api/health` answer 200, and a monitor call with the secret answers 200.
 
 ## 7. Create the first staff owner and enrol the authenticator
 
@@ -650,6 +662,13 @@ runs no online steps.
    6.43.0 and `standardwebhooks` 1.4.2 (both MIT, read from the npm packages), not as kept from
    memory; what that cannot show is the live service's own answers, which item 9.19 covers.
    - Confirm: you compared the page and the file and wrote down any difference, or that there is none.
+11.TDEP-1 (from TDEPS05, track TDEP) **The function build was proved locally only.** `pnpm
+   check:deploy-build` started the built functions under plain node on one computer; no deploy
+   ran. The first real deploy is the proof. If it fails, look first at the build log of the
+   project (the line of `tools/build/functions.mjs`), then at the function log of
+   `/api/health` (a missing variable or a database role refusal shows there, `docs/RUNBOOK.md`,
+   "First deployment").
+   - Confirm: the first deploy of each project ends with `/api/health` answering 200.
 
 ## 12. Before the first paying customer
 
