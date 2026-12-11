@@ -199,6 +199,38 @@ describe('workflowUpgradeIssues: a role-run workflow (T08ES18b, F-19)', () => {
     ]);
   });
 
+  it('T08ES18b review: a template that moves a tenant-patched workflow to another, wider role is run_as_exceeds against the role it ran as before', () => {
+    // OTHER is live and unchanged in both versions and may delete tickets; SVC may only read them.
+    const wide = role(OTHER, svcRules(true));
+    const svc = role(SVC, svcRules(false));
+    const was = bodyOf(SVC);
+    const now = bodyOf(OTHER);
+    const patchWas = patchOn(WF.template, was, { ...was, name: { en: 'Ours' } });
+    const before = stackOf([svc, wide, workflow(WF.template, was, 'tw')], [patchWas]);
+    const after = stackOf([svc, wide, workflow(WF.template, now, 'tw')], [patchWas], 2);
+    const live = check(before, after);
+    expect(live).toEqual([
+      at(WF.template, 'run_as_exceeds', [{ kind: 'action', typeId: TICKET, action: 'delete' }]),
+    ]);
+    // Moved to a role no wider than the one it ran as: passes.
+    const narrowOther = role(OTHER, svcRules(false));
+    expect(
+      check(
+        stackOf([svc, narrowOther, workflow(WF.template, was, 'tw')], [patchWas]),
+        stackOf([svc, narrowOther, workflow(WF.template, now, 'tw')], [patchWas], 2),
+      ),
+    ).toEqual([]);
+    // It ran as the triggering user before: no fixed holder, so the role is judged against nobody.
+    const trigWas = bodyOf('trigger');
+    const patchTrig = patchOn(WF.template, trigWas, { ...trigWas, name: { en: 'Ours' } });
+    expect(
+      codes(
+        stackOf([svc, workflow(WF.template, trigWas, 'tw')], [patchTrig]),
+        stackOf([svc, workflow(WF.template, bodyOf(SVC), 'tw')], [patchTrig], 2),
+      ),
+    ).toEqual([[`objects.${WF.template}`, 'run_as_exceeds']]);
+  });
+
   it('T08ES18b: a tenant-held workflow on a role that is not live before is judged against nobody', () => {
     const own = workflow(WF.own, bodyOf(OTHER));
     const before = stackOf([], [own]);

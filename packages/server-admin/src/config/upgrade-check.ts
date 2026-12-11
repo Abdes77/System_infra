@@ -94,7 +94,9 @@ const writeKey = (w: WorkflowWrite): string | null => {
  * document of `after` holds (it or its service role, as publish decides) and that the write makes
  * new or changes (its body, or its service role's grants or rules) is judged against what it ran
  * as in `before`:
- * - run as a role R: the holder is R as it was in `before` (nobody when R was not live there);
+ * - run as a role R: the holder is the role the workflow ran as in `before`, as it was there (R
+ *   when the workflow is new; nobody when that role was not live there or the workflow ran as
+ *   the triggering user);
  *   `run_as_exceeds` when R in `after` is not covered by it (`coverIssues`, then
  *   `conditionIssues`), `missing_ref` for a name hidden from it, `invalid_formula` for a formula
  *   naming what it cannot see; what the template's own version of the workflow gives against the
@@ -150,7 +152,16 @@ export function workflowUpgradeIssues(input: WorkflowUpgradeInput): ConfigIssue[
     const staffs = templateOf().workflows.get(w.id);
 
     if (roleId !== undefined) {
-      const holder = holderOf(prevRoles.get(roleId));
+      // What the workflow ran as before: the role it ran as then, as it was (a template that moves
+      // a tenant-held workflow to another role must not widen it either); nobody when it ran as
+      // the triggering user, who is no fixed holder; R as it was when the workflow is new.
+      const wasRunAs = was?.body.runAs;
+      const holder =
+        was === undefined
+          ? holderOf(prevRoles.get(roleId))
+          : wasRunAs?.kind === 'role'
+            ? holderOf(prevRoles.get(wasRunAs.roleId))
+            : NOBODY;
       if (role !== undefined) {
         const def = roleDefOf(role);
         const exceeds = [...coverIssues(holder, def), ...conditionIssues(holder, def)];
