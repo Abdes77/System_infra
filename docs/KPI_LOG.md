@@ -674,6 +674,9 @@ fails unless this table has a row for that KPI.
 | 2026-12-10 | TK3-merge2 | K3 | list p95 39.7 ms; total 600.2 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-10 | TK3-merge2 | K3 | list p95 38.7 ms; total 603.9 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-10 | TK3-merge2 | K3 | list p95 38.9 ms; total 599.5 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-11 | TNAVS03 | K6 | navigation p95 49.6 ms; shell 296.35 kB gzip | target met; visited p95 49.6 ms, hovered p95 35.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-11 | TNAVS03 | QNAV nav click | no document load: 27 tests passed | packages/ui/test/in-app-link.test.tsx, packages/ui/test/app-shell.test.tsx, packages/runtime/test/render/nav.test.tsx, apps/admin/test/shell-navigation.test.tsx, apps/client/test/navigation.test.tsx, apps/client/test/search-links.test.tsx |
+| 2026-12-11 | TNAVS03 | K6 | navigation p95 55.7 ms; shell 296.35 kB gzip | target met; visited p95 55.7 ms, hovered p95 49.8 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-11 | manual | KS2 | split of 2000000 records in 4.8 min; longest lock 12 ms | target met; 1001 tenants moved |
 | 2026-12-11 | manual | K3 | list p95 46.7 ms; total 586.4 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-11 | S083 | K4 | 0 failed of 5110; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 36 ms, p95 620 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
@@ -697,6 +700,8 @@ fails unless this table has a row for that KPI.
 | 2026-12-11 | manual | KS2 | split of 2000000 records in 3.3 min; longest lock 4 ms | target met; 1001 tenants moved |
 | 2026-12-11 | manual | K3 | list p95 33 ms; total 447.3 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-11 | S066 | K5 | signup 3.52 s; provisioning 0.65 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-11 | TNAV-merge | K6 | navigation p95 43.7 ms; shell 297.68 kB gzip | target met; visited p95 43.7 ms, hovered p95 40.8 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-11 | manual | K3 | list p95 51.4 ms; total 585.6 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-11 | S083 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 36 ms, p95 1402 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-11 | S081 | K6 | navigation p95 55.1 ms; shell 297.59 kB gzip | target met; visited p95 55.1 ms, hovered p95 40.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-11 | TNAV-merge | K6 | navigation p95 57 ms; shell 297.79 kB gzip | target met; visited p95 57 ms, hovered p95 51.3 ms; browser test e2e/perf/navigation.spec.ts |

@@ -6,13 +6,13 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
-  lazyRouteComponent,
   Outlet,
   redirect,
 } from '@tanstack/react-router';
-import { lazy, Suspense } from 'react';
-import { configQuery, errorCode, meQuery, myTenantsQuery, queryClient } from './api';
+import { type ComponentType, use } from 'react';
+import { configQuery, emitAppEvent, errorCode, meQuery, myTenantsQuery, queryClient } from './api';
 import { isAppHost } from './host';
+import { isChunkLoadError } from './pwa/chunk-errors';
 import { BillingPage } from './views/billing/billing';
 import { BuilderPage } from './views/builder';
 import { ErrorView } from './views/error';
@@ -30,20 +30,44 @@ import { TenantShell } from './views/shell';
 import { SignupDonePage } from './views/signup/done';
 import { SignupPage } from './views/signup/signup';
 
-// The settings pages for members and the domain are their own chunks: the start never needs
-// them, so they stay out of the shell's first load (K6, the shell size; T13AS10). Each renders
-// nothing until it is loaded, as it does while its own data loads.
-const MembersPage = lazy(async () => ({
-  default: (await import('./views/settings/members')).MembersPage,
-}));
-const DomainPage = lazy(async () => ({
-  default: (await import('./views/settings/domain')).DomainPage,
-}));
+/**
+ * A page that is a chunk of its own (K6: not in the shell's first load). The route's `loader`
+ * awaits `load()`, so the router keeps the current page, and the shell, on screen until the chunk
+ * has arrived, then draws the page at once (QNAV.2). A chunk that cannot be loaded raises the
+ * refresh prompt and fails the route's load (its error view, in the content area); the next visit
+ * tries again. Should the page be drawn before its chunk is there, it suspends inside the shell's
+ * content area.
+ */
+function pageChunk<P extends object>(importer: () => Promise<ComponentType<P>>) {
+  let Loaded: ComponentType<P> | undefined;
+  let loading: Promise<void> | undefined;
+  const load = (): Promise<void> => {
+    if (Loaded) return Promise.resolve();
+    loading ??= importer().then(
+      (component) => {
+        Loaded = component;
+      },
+      (error: unknown) => {
+        loading = undefined;
+        if (isChunkLoadError(error)) emitAppEvent('refresh-required');
+        throw error;
+      },
+    );
+    return loading;
+  };
+  function ChunkPage(props: P) {
+    if (!Loaded) use(load());
+    return Loaded ? <Loaded {...props} /> : null;
+  }
+  return Object.assign(ChunkPage, { load });
+}
 
-// The groups page is its own chunk; it checks the feature and `manageMembers` itself.
-const LazyGroups = lazy(async () => ({
-  default: (await import('./views/settings/groups')).GroupsPage,
-}));
+// The settings pages for members, the groups and the domain are their own chunks: the start
+// never needs them, so they stay out of the shell's first load (K6, the shell size; T13AS10).
+// The groups page checks the feature and `manageMembers` itself.
+const MembersPage = pageChunk(async () => (await import('./views/settings/members')).MembersPage);
+const DomainPage = pageChunk(async () => (await import('./views/settings/domain')).DomainPage);
+const LazyGroups = pageChunk(async () => (await import('./views/settings/groups')).GroupsPage);
 
 /** Resolves to true when a session exists; false for "not signed in"; any other error is thrown. */
 async function hasSession(): Promise<boolean> {
@@ -58,9 +82,9 @@ async function hasSession(): Promise<boolean> {
 }
 
 // The Connections page is its own chunk, so the shell does not grow (K6).
-const ConnectionsPage = lazy(async () => ({
-  default: (await import('./views/settings/connections')).ConnectionsPage,
-}));
+const ConnectionsPage = pageChunk(
+  async () => (await import('./views/settings/connections')).ConnectionsPage,
+);
 
 const rootRoute = createRootRoute({ component: Root });
 
@@ -115,14 +139,8 @@ const builderRoute = createRoute({
 const membersRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/settings/members',
-  component: () =>
-    isAppHost() ? (
-      <NotFound />
-    ) : (
-      <Suspense fallback={null}>
-        <MembersPage />
-      </Suspense>
-    ),
+  loader: () => MembersPage.load(),
+  component: () => (isAppHost() ? <NotFound /> : <MembersPage />),
 });
 
 const staffAccessRoute = createRoute({
@@ -140,27 +158,15 @@ const organisationRoute = createRoute({
 const groupsRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/settings/groups',
-  component: () =>
-    isAppHost() ? (
-      <NotFound />
-    ) : (
-      <Suspense fallback={null}>
-        <LazyGroups deps={orgDeps} />
-      </Suspense>
-    ),
+  loader: () => LazyGroups.load(),
+  component: () => (isAppHost() ? <NotFound /> : <LazyGroups deps={orgDeps} />),
 });
 
 const domainRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/settings/domain',
-  component: () =>
-    isAppHost() ? (
-      <NotFound />
-    ) : (
-      <Suspense fallback={null}>
-        <DomainPage />
-      </Suspense>
-    ),
+  loader: () => DomainPage.load(),
+  component: () => (isAppHost() ? <NotFound /> : <DomainPage />),
 });
 
 const deviceRoute = createRoute({
@@ -170,25 +176,20 @@ const deviceRoute = createRoute({
 });
 
 // The Email page is a chunk of its own, loaded when the page is opened (K6: not in the shell).
-const LazyEmailPage = lazyRouteComponent(() => import('./views/settings/email'), 'EmailPage');
+const LazyEmailPage = pageChunk(async () => (await import('./views/settings/email')).EmailPage);
 
 const emailRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/settings/email',
+  loader: () => LazyEmailPage.load(),
   component: () => (isAppHost() ? <NotFound /> : <LazyEmailPage />),
 });
 
 const connectionsRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/settings/connections',
-  component: () =>
-    isAppHost() ? (
-      <NotFound />
-    ) : (
-      <Suspense fallback={null}>
-        <ConnectionsPage />
-      </Suspense>
-    ),
+  loader: () => ConnectionsPage.load(),
+  component: () => (isAppHost() ? <NotFound /> : <ConnectionsPage />),
 });
 
 const billingRoute = createRoute({
