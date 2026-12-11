@@ -15,6 +15,7 @@
     "inbox_binding_stale": "The inbox no longer fits its record types ({key}): bind it again.",
     "inbox_route_taken": "This address or account is already used by another workspace.",
     "inbox_no_channel": "This lead has no conversation on that channel.",
+    "inbox_not_failed": "Only a message that failed can be sent again.",
     "inbox_channel_limit": "A workspace can have at most {max} channels.",
     "inbox_send_limit": "This channel reached its limit of {max} outgoing messages for today.",
     "inbox_channel_unknown": "No channel adapter is registered for the kind {kind}.",

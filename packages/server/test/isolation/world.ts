@@ -5,7 +5,9 @@
 // row, an `http` connection with a secret, an org unit, a group, a sending domain, a noted email
 // send, a notification and a push subscription of its own. Both pin the CRM template (the same ids
 // in both, as two tenants on one template have), so each binds its inbox to the template's inbox
-// types and has a test channel whose route is claimed (track TINB). Push is configured for the suite: a
+// types and has a test channel whose route is claimed (track TINB), and a lead with a conversation
+// and an inbound message stored by the ingest and a failed outbound message (TINBS17); the shared
+// role reads and writes the inbox types. Push is configured for the suite: a
 // VAPID pair of `pnpm push:keys`, the fake push service in a temp folder, and every push host
 // resolving to a public address. Every name, value and address of B carries B's subdomain, so any
 // answer that holds B's data shows it. Each tenant's owner also has three attachments no record
@@ -35,6 +37,10 @@ import { setPushLookup } from '../../src/adapters/push.ts';
 import { createConnection } from '../../src/connectors/index.ts';
 import { bindInbox, publishedSchema } from '../../src/inbox/binding.ts';
 import { createChannel } from '../../src/inbox/channels/store.ts';
+import { INBOX_INGEST_JOB, ingestStaged } from '../../src/inbox/ingest.ts';
+import { queueOutbound } from '../../src/inbox/outbound.ts';
+import { inboxRecords } from '../../src/inbox/records.ts';
+import { INBOX_MESSAGE_STAGED, stageInbound } from '../../src/inbox/stage.ts';
 import { commitNotify } from '../../src/notifications/notify.ts';
 import { subscribePush } from '../../src/notifications/push-subscriptions.ts';
 import { seedTenant, signInAs, type TestApp, type TestSession } from '../../src/testing.ts';
@@ -48,6 +54,12 @@ export const PLAN = 'isolation';
 const actor = { userId: null, staffId: null, requestId: 'k1-isolation-seed' };
 const hex = (n: number): string => newId().replaceAll('-', '').slice(-n);
 const en = (text: string) => ({ en: text });
+/** The inbox's record types of the CRM template (docs/design/part-36.md 4.2 and 13 L1). */
+const INBOX_TYPE_IDS = [
+  '0190f200-0000-7000-8000-000000036001',
+  '0190f200-0000-7000-8000-000000036002',
+  '0190f200-0000-7000-8000-000000036003',
+];
 
 export interface Tenant {
   ids: TenantIds;
@@ -222,7 +234,11 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
         body: {
           name: en('Admin'),
           grants: { customize: true, manageMembers: true },
-          rules: { [shared.sharedTypeId]: rule, [own.typeId as string]: rule },
+          rules: {
+            [shared.sharedTypeId]: rule,
+            [own.typeId as string]: rule,
+            ...Object.fromEntries(INBOX_TYPE_IDS.map((id) => [id, rule])),
+          },
         },
       },
       {
@@ -552,6 +568,7 @@ async function buildTenant(
     settings: {},
     secrets: { secret: `${sentinel}-signing-secret` },
   });
+  const inbox = await seedInbox(db, seeded.tenantId, sentinel, inboxChannel.id);
   const subscriptionId = newId();
   const memberRowId = await withConn('migrator', 'platform', async (c) => {
     await c.query(
@@ -692,6 +709,11 @@ async function buildTenant(
     connectionId: connection.id,
     inboxChannelId: inboxChannel.id,
     inboxChannelVersion: inboxChannel.version,
+    inboxLeadId: inbox.leadId,
+    inboxConversationId: inbox.conversationId,
+    inboxConversationVersion: 0,
+    inboxMessageId: inbox.messageId,
+    inboxFailedMessageId: inbox.failedMessageId,
     version: Math.max(...versions.map((v) => v.version)),
     draftRev: 0,
     latestVersion: 0,
@@ -737,6 +759,10 @@ async function buildTenant(
       ids.staffAccessId,
       ids.connectionId,
       ids.inboxChannelId,
+      ids.inboxLeadId,
+      ids.inboxConversationId,
+      ids.inboxMessageId,
+      ids.inboxFailedMessageId,
       draftType.id,
       ids.orgUnitId,
       ids.groupId,
@@ -751,8 +777,111 @@ async function buildTenant(
 }
 
 /**
+ * The inbox's records of a tenant (TINBS17): an inbound message from a customer named after the
+ * sentinel, staged on the tenant's test channel and stored by the ingest (a lead, its
+ * conversation and the message), then an outbound reply the send job failed (`failed`, so
+ * `inbox.messages.retry` has one to queue again).
+ */
+async function seedInbox(
+  db: TenantDb,
+  tenantId: string,
+  sentinel: string,
+  channelId: string,
+): Promise<{ leadId: string; conversationId: string; messageId: string; failedMessageId: string }> {
+  const staged = await stageInbound(
+    db,
+    { id: channelId, kind: 'test' },
+    {
+      channel: 'test',
+      externalAccountId: `${sentinel}-test-account`,
+      externalMessageId: `${sentinel}-message-1`,
+      externalThreadId: null,
+      sender: {
+        externalId: `${sentinel}-customer`,
+        displayName: `${sentinel} customer`,
+        phone: null,
+        email: `customer@${sentinel}.example.test`,
+      },
+      sentAt: new Date().toISOString(),
+      kind: 'text',
+      text: `${sentinel} asks about a roof`,
+      attachments: [],
+      location: null,
+      interactiveReply: null,
+      reaction: null,
+      replyToExternalMessageId: null,
+      email: null,
+      metadata: {},
+    },
+    { requestId: actor.requestId },
+  );
+  const eventId = newId();
+  await ingestStaged({
+    job: INBOX_INGEST_JOB,
+    tenantId,
+    attempt: 1,
+    lastAttempt: false,
+    signal: new AbortController().signal,
+    db,
+    actor: { userId: null, staffId: null, requestId: `job:${eventId}` },
+    event: {
+      id: eventId,
+      topic: INBOX_MESSAGE_STAGED,
+      payload: { messageId: staged.messageId },
+      createdAt: new Date(),
+    },
+    idempotencyKey: `${INBOX_INGEST_JOB}:${eventId}`,
+    commit: (change) => commitChange(db, change),
+  });
+  const [stored] = await db.read((tx) =>
+    tx.query<{ state: string; conversation_id: string; lead_id: string | null }>(
+      `select m.state, m.conversation_id, i.lead_id
+         from tenant.inbox_messages m
+         join tenant.inbox_threads t
+           on t.tenant_id = m.tenant_id and t.conversation_id = m.conversation_id
+         join tenant.inbox_identities i on i.tenant_id = t.tenant_id and i.id = t.identity_id
+        where m.tenant_id = $1::uuid and m.message_id = $2::uuid`,
+      [tx.tenantId, staged.messageId],
+    ),
+  );
+  if (stored?.state !== 'stored' || !stored.lead_id) {
+    throw new Error(`world: the ingest left the message ${stored?.state ?? 'missing'}`);
+  }
+  const { store } = await inboxRecords(tenantId, { requestId: actor.requestId });
+  const reply = await queueOutbound(
+    db,
+    actor,
+    { conversationId: stored.conversation_id, author: 'system', text: `${sentinel} reply` },
+    store,
+  );
+  await commitChange(db, {
+    actor,
+    action: 'k1.inbox.fail',
+    object: { kind: 'inbox_message', id: reply.messageId },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      await tx.query(
+        `update tenant.inbox_messages
+            set state = 'failed', error_code = 'send_failed', failed_at = now(), updated_at = now()
+          where tenant_id = $1::uuid and message_id = $2::uuid`,
+        [tx.tenantId, reply.messageId],
+      );
+    },
+    audit: () => ({}),
+    events: () => [{ topic: 'k1.inbox.failed', payload: { messageId: reply.messageId } }],
+  });
+  return {
+    leadId: stored.lead_id,
+    conversationId: stored.conversation_id,
+    messageId: staged.messageId,
+    failedMessageId: reply.messageId,
+  };
+}
+
+/**
  * Reads the live values of a tenant again: draft rev, newest version, the versions of the
- * record, the inbox channel, the org unit and the group.
+ * record, the inbox channel, the inbox conversation, the org unit and the group.
  */
 export async function refresh(t: Tenant): Promise<void> {
   const draft = await getDraft(t.db);
@@ -769,11 +898,21 @@ export async function refresh(t: Tenant): Promise<void> {
       'select version from tenant.inbox_channels where id = $1::uuid',
       [t.ids.inboxChannelId],
     );
+    const conversations = await c.query('select version from tenant.records where id = $1::uuid', [
+      t.ids.inboxConversationId,
+    ]);
     await c.query('commit');
-    return [{ ...rows[0], channelVersion: channels[0]?.version }];
+    return [
+      {
+        ...rows[0],
+        channelVersion: channels[0]?.version,
+        conversationVersion: conversations[0]?.version,
+      },
+    ];
   });
   t.ids.recordVersion = Number(row?.version ?? 1);
   t.ids.inboxChannelVersion = Number(row?.channelVersion ?? 1);
+  t.ids.inboxConversationVersion = Number(row?.conversationVersion ?? 1);
   const unit = (await listOrgUnits(t.db)).find((u) => u.id === t.ids.orgUnitId);
   const group = (await listGroups(t.db)).find((g) => g.id === t.ids.groupId);
   t.ids.orgUnitVersion = unit?.version ?? 1;

@@ -76,6 +76,16 @@ export interface TenantIds {
   inboxChannelId: string;
   /** Read again before every call: the `version` of `inboxChannelId`. */
   inboxChannelVersion: number;
+  /** The lead record the ingest made for the customer of the tenant's first inbound message. */
+  inboxLeadId: string;
+  /** The conversation record of that message (the lead's, on the test channel). */
+  inboxConversationId: string;
+  /** Read again before every call: the `version` of `inboxConversationId`. */
+  inboxConversationVersion: number;
+  /** The message record of that inbound message (`stored`). */
+  inboxMessageId: string;
+  /** An outbound message of the conversation whose send failed (`failed`). */
+  inboxFailedMessageId: string;
   /** A published configuration version; tenant B has versions tenant A does not have. */
   version: number;
   /** Read again before every call: the open draft's `rev`. */

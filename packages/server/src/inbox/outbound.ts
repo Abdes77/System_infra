@@ -6,7 +6,8 @@
 // `queueOutbound` with an `author`; the source's one transaction (message row, sequence, event)
 // is split into the steps the record store allows, ids first:
 //   1. One `commitChange`: the row of `tenant.inbox_messages` with its ids made now by `newId()`
-//      (`message_id`, the record's id, and `command_id`, its create's command id), `direction`
+//      (`message_id`, the record's id, and `command_id`, its create's command id, or the caller's
+//      `commandId`: a row with it already answers that message and writes nothing), `direction`
 //      `out`, state `queued` without `payload` (the table's check allows a payload only in
 //      `staged` and `draft`: the text lives in the record), or state `draft` with the draft's
 //      `payload` (TINB3's AI drafts). The daily limit per channel is checked here, under a lock
@@ -62,6 +63,13 @@ export interface QueueOutboundInput {
    * with this object as its `payload`, and no send is queued.
    */
   draft?: { [key: string]: Json };
+  /**
+   * The caller's command id (a lower-case UUID per user action, records.md §6.14), used as the
+   * record's create command id. When an outbound row with this command id exists already, nothing
+   * is written and the earlier message is answered (`replayed`); two calls with the same id at
+   * the same moment write one row. Without it a new command id is made.
+   */
+  commandId?: string;
 }
 
 export interface QueuedOutbound {
@@ -70,6 +78,36 @@ export interface QueuedOutbound {
   /** The command id of the record's create. */
   commandId: string;
   state: 'queued' | 'draft';
+  /** True when `input.commandId` named an earlier message, which is answered unchanged. */
+  replayed?: boolean;
+}
+
+/** Thrown inside step 1 when the command id is taken by an earlier row: nothing is written. */
+class Replayed extends Error {
+  constructor(readonly earlier: QueuedOutbound) {
+    super('replayed');
+    this.name = 'Replayed';
+  }
+}
+
+/** The outbound row an earlier call wrote with `commandId`, answered as that call did. */
+async function earlierOf(
+  read: (sql: string, params: unknown[]) => Promise<{ message_id: string; state: string }[]>,
+  commandId: string,
+): Promise<QueuedOutbound | null> {
+  const [row] = await read(
+    `select message_id, state from tenant.inbox_messages
+      where tenant_id = $1::uuid and command_id = $2::uuid and direction = 'out'
+      order by created_at limit 1`,
+    [commandId],
+  );
+  if (!row) return null;
+  return {
+    messageId: row.message_id,
+    commandId,
+    state: row.state === 'draft' ? 'draft' : 'queued',
+    replayed: true,
+  };
 }
 
 /**
@@ -112,76 +150,101 @@ export async function queueOutbound(
     throw new NotFoundError();
   }
 
+  const given = input.commandId;
+  if (given !== undefined) {
+    const earlier = await earlierOf(
+      (sql, params) => db.read((tx) => tx.query(sql, [tx.tenantId, ...params])),
+      given,
+    );
+    if (earlier) return earlier;
+  }
+
   const messageId = newId();
-  const commandId = newId();
+  const commandId = given ?? newId();
   const state = draft === undefined ? 'queued' : 'draft';
 
   // 1. The row with its ids, before the record.
-  await commitChange(db, {
-    actor,
-    action: 'inbox.message.queue',
-    object: { kind: 'inbox_message', id: messageId },
-    authorize: async () => {},
-    validate: async (tx) => {
-      if (draft !== undefined) {
-        // The table's check measures the database's own JSON text, which spaces every `,` and
-        // `:`: a draft under the budget of `checkInput` can still be too large there.
-        const [size] = await tx.query<{ n: number }>(
-          'select octet_length($1::jsonb::text)::int as n',
-          [JSON.stringify(draft)],
-        );
-        if (Number(size?.n ?? 0) > MAX_PAYLOAD_BYTES) {
-          throw new ValidationError([{ path: 'draft', code: 'too_large' }]);
+  try {
+    await commitChange(db, {
+      actor,
+      action: 'inbox.message.queue',
+      object: { kind: 'inbox_message', id: messageId },
+      authorize: async () => {},
+      validate: async (tx) => {
+        if (given !== undefined) {
+          // One call per command id at a time; a second finds the first's row once it committed.
+          await tx.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [
+            `inbox.command:${tx.tenantId}:${given}`,
+          ]);
+          const earlier = await earlierOf(
+            (sql, params) => tx.query(sql, [tx.tenantId, ...params]),
+            given,
+          );
+          if (earlier) throw new Replayed(earlier);
         }
-      }
-      if (state === 'draft') return;
-      // One writer per channel at a time, so two sends cannot both pass the last free place.
-      await tx.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [
-        `inbox.outbound:${tx.tenantId}:${thread.channelId}`,
-      ]);
-      const [row] = await tx.query<{ n: number }>(
-        `select count(*)::int as n from tenant.inbox_messages
+        if (draft !== undefined) {
+          // The table's check measures the database's own JSON text, which spaces every `,` and
+          // `:`: a draft under the budget of `checkInput` can still be too large there.
+          const [size] = await tx.query<{ n: number }>(
+            'select octet_length($1::jsonb::text)::int as n',
+            [JSON.stringify(draft)],
+          );
+          if (Number(size?.n ?? 0) > MAX_PAYLOAD_BYTES) {
+            throw new ValidationError([{ path: 'draft', code: 'too_large' }]);
+          }
+        }
+        if (state === 'draft') return;
+        // One writer per channel at a time, so two sends cannot both pass the last free place.
+        await tx.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [
+          `inbox.outbound:${tx.tenantId}:${thread.channelId}`,
+        ]);
+        const [row] = await tx.query<{ n: number }>(
+          `select count(*)::int as n from tenant.inbox_messages
           where tenant_id = $1::uuid and channel_id = $2::uuid and direction = 'out'
             and state <> 'draft'
             and created_at >= date_trunc('day', now() at time zone 'utc') at time zone 'utc'`,
-        [tx.tenantId, thread.channelId],
-      );
-      if (Number(row?.n ?? 0) >= MAX_OUTBOUND_PER_CHANNEL_PER_DAY) {
-        throw new ValidationError([
-          {
-            path: 'channel',
-            code: 'inbox_send_limit',
-            message: inboxText('error.inbox_send_limit', {
-              max: MAX_OUTBOUND_PER_CHANNEL_PER_DAY,
-            }),
-          },
-        ]);
-      }
-    },
-    apply: async (tx) => {
-      await tx.query(
-        `insert into tenant.inbox_messages
+          [tx.tenantId, thread.channelId],
+        );
+        if (Number(row?.n ?? 0) >= MAX_OUTBOUND_PER_CHANNEL_PER_DAY) {
+          throw new ValidationError([
+            {
+              path: 'channel',
+              code: 'inbox_send_limit',
+              message: inboxText('error.inbox_send_limit', {
+                max: MAX_OUTBOUND_PER_CHANNEL_PER_DAY,
+              }),
+            },
+          ]);
+        }
+      },
+      apply: async (tx) => {
+        await tx.query(
+          `insert into tenant.inbox_messages
            (tenant_id, message_id, type_id, conversation_id, channel_id, direction, state,
             command_id, payload, queued_at)
          values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, 'out', $6, $7::uuid,
                  $8::jsonb, case when $6 = 'queued' then now() end)`,
-        [
-          tx.tenantId,
-          messageId,
-          bindings.inbox_message.typeId,
-          conversationId,
-          thread.channelId,
-          state,
-          commandId,
-          draft === undefined ? null : JSON.stringify(draft),
-        ],
-      );
-    },
-    audit: () => ({ conversationId, channelId: thread.channelId, author, state }),
-    events: () => [
-      { topic: INBOX_MESSAGE_RESERVED, payload: { messageId, conversationId, state } },
-    ],
-  });
+          [
+            tx.tenantId,
+            messageId,
+            bindings.inbox_message.typeId,
+            conversationId,
+            thread.channelId,
+            state,
+            commandId,
+            draft === undefined ? null : JSON.stringify(draft),
+          ],
+        );
+      },
+      audit: () => ({ conversationId, channelId: thread.channelId, author, state }),
+      events: () => [
+        { topic: INBOX_MESSAGE_RESERVED, payload: { messageId, conversationId, state } },
+      ],
+    });
+  } catch (error) {
+    if (error instanceof Replayed) return error.earlier;
+    throw error;
+  }
   await outboundHooks.afterStep?.(1, messageId);
 
   // 2. The record, with its stored id and command id, through the caller's store.
@@ -244,6 +307,10 @@ function checkInput(
   const text = typeof input?.text === 'string' ? input.text.trim() : '';
   if (text.length === 0) issues.push({ path: 'text', code: 'required' });
   else if (text.length > OUTBOUND_TEXT_MAX) issues.push({ path: 'text', code: 'too_long' });
+  const commandId = input?.commandId;
+  if (commandId !== undefined && (typeof commandId !== 'string' || !UUID.test(commandId))) {
+    issues.push({ path: 'commandId', code: 'invalid_format' });
+  }
   const draft = input?.draft;
   if (draft !== undefined) {
     if (typeof draft !== 'object' || draft === null || Array.isArray(draft)) {

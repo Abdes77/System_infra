@@ -1,7 +1,10 @@
-// `inbox`: the unified inbox (docs/design/part-36.md section 5; autobuild/SPEC.md QINB.13 and
-// QINB.15). These are the administrator procedures (TINBS11); the request path has checked the
+// `inbox`: the unified inbox (docs/design/part-36.md sections 5 and 13; autobuild/SPEC.md QINB.13,
+// QINB.15 and QINB.94). The administrator procedures (TINBS11): the request path has checked the
 // procedure's feature key (`inbox.core`, or `inbox.test` for `inbox.test.receive`) and the grant
-// `customize` before a handler runs. A channel kind has its own key (`inbox.email`,
+// `customize` before a handler runs. The member procedures (TINBS17: `inbox.conversations.*`,
+// `inbox.messages.*`, `inbox.leads.*`) have no grant: they read and write records only through the
+// caller's `ctx.store`, whose rights decide (`NOT_FOUND`, `FORBIDDEN`), and return operational
+// state only for the ids that store returned (`../inbox/leads.ts`). A channel kind has its own key (`inbox.email`,
 // `inbox.test`), which the handler asks for: without it the answer is `VALIDATION`
 // `feature_off`. Channel rows and their routes go through `../inbox/channels/store.ts`; a test
 // of a mailbox talks to the mail servers with no transaction open. No answer holds a secret.
@@ -30,10 +33,24 @@ import {
   tryChannel,
   updateChannel,
 } from '../inbox/channels/store.ts';
+import {
+  boundInbox,
+  conversationItems,
+  conversationMessages,
+  leadTimeline,
+  listLeads,
+  markLeadRead,
+  messageItemOf,
+  readableConversation,
+  replyConversation,
+  retryMessage,
+} from '../inbox/leads.ts';
+import { queueOutbound } from '../inbox/outbound.ts';
 import { InboxBindingError } from '../inbox/records.ts';
 import { stageInbound } from '../inbox/stage.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
+import { mapped as storeMapped } from './records.ts';
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 
@@ -77,6 +94,40 @@ async function managedChannel(t: TenantContext, id: string): Promise<ChannelRow>
   if (row === null) throw new ChannelNotFoundError();
   requireKind(t, row.kind);
   return row;
+}
+
+/**
+ * Runs a member procedure: the store's refusals become `NOT_FOUND`, `FORBIDDEN`, `CONFLICT` and
+ * `VALIDATION` as in `records.*`, an unbound or stale inbox `VALIDATION` with path `inbox`.
+ */
+function asMember<T>(errors: unknown, fn: () => Promise<T>): Promise<T> {
+  return storeMapped(errors as Record<string, unknown>, async () => {
+    try {
+      return await fn();
+    } catch (error) {
+      if (error instanceof InboxBindingError) throw mapped(errors, error);
+      throw error;
+    }
+  });
+}
+
+/** A conversation's field update through the caller's store, answered with its thread. */
+async function updateConversation(
+  t: TenantContext,
+  input: { id: string; expectedVersion: number },
+  field: 'status' | 'assignee',
+  value: string | null,
+) {
+  const b = await boundInbox(t.db);
+  const typeId = b.inbox_conversation.typeId;
+  // A conversation the caller cannot read is NOT_FOUND before any write is tried.
+  const current = await readableConversation(t.store, b, input.id);
+  const row = await t.store.update(typeId, current.id, {
+    expectedVersion: input.expectedVersion,
+    values: { [b.inbox_conversation.fields[field]]: value },
+  });
+  const [item] = await conversationItems(t.db, b, [row]);
+  return item as NonNullable<typeof item>;
 }
 
 const toBindings = (
@@ -194,6 +245,94 @@ export const inbox = {
         const outcome = await tryChannel(t.db.tenantId, row);
         await recordChannelTest(t.db, t.actor, row.id, outcome);
         return outcome;
+      });
+    }),
+  },
+
+  conversations: {
+    list: impl.inbox.conversations.list.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return asMember(errors, async () => {
+        const b = await boundInbox(t.db);
+        const page = await t.store.list({ ...input, typeId: b.inbox_conversation.typeId });
+        return {
+          items: await conversationItems(t.db, b, page.rows),
+          nextCursor: page.nextCursor,
+        };
+      });
+    }),
+
+    get: impl.inbox.conversations.get.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return asMember(errors, async () => {
+        const b = await boundInbox(t.db);
+        const row = await readableConversation(t.store, b, input.id);
+        const [item] = await conversationItems(t.db, b, [row]);
+        return item as NonNullable<typeof item>;
+      });
+    }),
+
+    setStatus: impl.inbox.conversations.setStatus.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return asMember(errors, () => updateConversation(t, input, 'status', input.status));
+    }),
+
+    assign: impl.inbox.conversations.assign.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return asMember(errors, () => updateConversation(t, input, 'assignee', input.userId));
+    }),
+  },
+
+  messages: {
+    list: impl.inbox.messages.list.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return asMember(errors, async () =>
+        conversationMessages(t.db, t.store, await boundInbox(t.db), input),
+      );
+    }),
+
+    send: impl.inbox.messages.send.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return asMember(errors, async () => {
+        const b = await boundInbox(t.db);
+        const conversationId = await replyConversation(t.db, t.store, b, input);
+        // The member's own store: their create right on messages decides (FORBIDDEN).
+        const queued = await queueOutbound(
+          t.db,
+          t.actor,
+          { conversationId, author: 'member', text: input.text, commandId: input.commandId },
+          t.store,
+        );
+        return messageItemOf(t.db, t.store, b, queued.messageId);
+      });
+    }),
+
+    retry: impl.inbox.messages.retry.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return asMember(errors, async () =>
+        retryMessage(t.db, t.actor, t.store, await boundInbox(t.db), input.messageId),
+      );
+    }),
+  },
+
+  leads: {
+    list: impl.inbox.leads.list.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return asMember(errors, async () => listLeads(t.db, t.store, await boundInbox(t.db), input));
+    }),
+
+    timeline: impl.inbox.leads.timeline.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return asMember(errors, async () =>
+        leadTimeline(t.db, t.store, await boundInbox(t.db), input),
+      );
+    }),
+
+    markRead: impl.inbox.leads.markRead.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return asMember(errors, async () => {
+        await markLeadRead(t.db, t.actor, t.store, await boundInbox(t.db), input.leadId);
+        return {};
       });
     }),
   },

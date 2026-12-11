@@ -1,16 +1,26 @@
-// `inbox`: the unified inbox (docs/design/part-36.md section 5; autobuild/SPEC.md QINB.13 and
-// QINB.15). This file holds the administrator procedures (TINBS11): the binding of the inbox to
-// its record types (`inbox.settings.*`), the channels (`inbox.channels.*`: mailboxes and test
-// channels) and a test channel's console (`inbox.test.receive`). Each needs the grant
-// `customize`. A procedure names one feature key: `inbox.core` for the settings and channels (the
+// `inbox`: the unified inbox (docs/design/part-36.md sections 5 and 13; autobuild/SPEC.md QINB.13,
+// QINB.15 and QINB.94). This file holds the administrator procedures (TINBS11): the binding of the
+// inbox to its record types (`inbox.settings.*`), the channels (`inbox.channels.*`: mailboxes and
+// test channels) and a test channel's console (`inbox.test.receive`). Each needs the grant
+// `customize`. And the member procedures (TINBS17): `inbox.conversations.*`, `inbox.messages.*`
+// and the lead-centred `inbox.leads.*`, feature `inbox.core` and no grant: every record is read and
+// written through the caller's own record store, so a member who may not read a record gets
+// `NOT_FOUND` and one who may not create or update one gets `FORBIDDEN`; operational state
+// (channel kind, thread state, delivery state, unread count) is returned only for the ids the
+// store returned in the same call. Every member procedure answers `VALIDATION` code
+// `inbox_not_bound` or `inbox_binding_stale` (path `inbox`) when the inbox is not bound or its
+// binding no longer fits. A procedure names one feature key: `inbox.core` for the settings and channels (the
 // handler also refuses a channel kind whose own key, `inbox.email` or `inbox.test`, the tenant
 // lacks, `VALIDATION` code `feature_off`), `inbox.test` for the console. Secrets are write-only:
 // no answer holds a value, a channel only says which names are set (`secretNames`).
 import { z } from 'zod';
 import { procedure } from '../meta.ts';
 import { jsonObjectSchema } from '../schemas/config.ts';
+import { exprSchema, queryScopeSchema, recordRowSchema, sortSchema } from '../schemas/records.ts';
 
 const admin = { feature: 'inbox.core', scope: 'tenant', grant: 'customize' } as const;
+/** The member procedures: no grant; the record rights of the caller's store decide. */
+const member = { feature: 'inbox.core', scope: 'tenant' } as const;
 
 /** Every channel kind a row can have; `create` takes `email` and `test` today. */
 export const inboxChannelKindSchema = z.enum([
@@ -54,6 +64,58 @@ export const inboxChannelSchema = z.object({
 });
 
 const idVersion = z.object({ id: z.string(), expectedVersion: z.number().int() });
+
+/** The statuses of a conversation record (`inbox_conversation.status`). */
+export const inboxConversationStatusSchema = z.enum(['open', 'pending', 'closed']);
+
+/** A conversation record with its thread's channel kind and state (null when it has no thread). */
+export const inboxConversationItemSchema = z.object({
+  row: recordRowSchema,
+  channelKind: inboxChannelKindSchema.nullable(),
+  /** The thread's state: `open` takes the customer's next message, `closed` does not. */
+  state: z.enum(['open', 'closed']).nullable(),
+});
+
+/** Where an outbound message is on its way, or how an inbound one was stored. */
+export const inboxDeliveryStateSchema = z.object({
+  direction: z.enum(['in', 'out']),
+  /** `stored` (inbound), `draft`, `queued`, `sending`, `sent`, `delivered`, `read`, `failed`. */
+  state: z.string(),
+  /** The code of the last failure (`failed`, or a passing failure before a retry). */
+  errorCode: z.string().nullable(),
+  sentAt: z.string().nullable(),
+  deliveredAt: z.string().nullable(),
+  readAt: z.string().nullable(),
+  failedAt: z.string().nullable(),
+});
+
+/** A message record with its conversation, the channel kind and its delivery state. */
+export const inboxMessageItemSchema = z.object({
+  row: recordRowSchema,
+  conversationId: z.string(),
+  channel: inboxChannelKindSchema.nullable(),
+  deliveryState: inboxDeliveryStateSchema.nullable(),
+});
+
+/**
+ * A lead record with what the inbox list shows: the record fields `channels`,
+ * `last_message_preview`, `last_channel`, `last_message_at` as the caller may read them (empty or
+ * null when hidden or without a value) and, from the lead's inbox state, `unreadCount` and
+ * `lastInboundAt`.
+ */
+export const inboxLeadItemSchema = z.object({
+  row: recordRowSchema,
+  channels: z.array(z.string()),
+  lastMessagePreview: z.string().nullable(),
+  lastChannel: z.string().nullable(),
+  lastMessageAt: z.string().nullable(),
+  unreadCount: z.number().int(),
+  lastInboundAt: z.string().nullable(),
+});
+
+/** The largest page of `inbox.leads.list` and of `inbox.leads.timeline`. */
+export const INBOX_LEADS_LIMIT_MAX = 50;
+export const INBOX_TIMELINE_LIMIT_MAX = 100;
 
 export const inbox = {
   settings: {
@@ -132,6 +194,135 @@ export const inbox = {
     test: procedure({ ...admin, effect: 'change' })
       .input(z.object({ id: z.string() }))
       .output(z.object({ ok: z.boolean(), code: z.string().nullable() })),
+  },
+  conversations: {
+    /**
+     * A list query on the bound conversation type (as `records.list` without `typeId`), through
+     * the caller's store: the rows they may read, each with its thread's channel kind and state.
+     * `VALIDATION` for a filter, sort or cursor the store refuses.
+     */
+    list: procedure({ ...member, effect: 'read' })
+      .input(
+        z.object({
+          filter: exprSchema.optional(),
+          sort: z.array(sortSchema).optional(),
+          cursor: z.string().optional(),
+          limit: z.number().int().optional(),
+          scope: queryScopeSchema.optional(),
+        }),
+      )
+      .output(
+        z.object({
+          items: z.array(inboxConversationItemSchema),
+          nextCursor: z.string().nullable(),
+        }),
+      ),
+    /** One conversation with its thread; `NOT_FOUND` when the caller's store does not return it. */
+    get: procedure({ ...member, effect: 'read' })
+      .input(z.object({ id: z.string() }))
+      .output(inboxConversationItemSchema),
+    /**
+     * Sets the conversation's status through the caller's store at `expectedVersion`:
+     * `NOT_FOUND` (not readable), `FORBIDDEN` (no update right), `CONFLICT` (stale version).
+     */
+    setStatus: procedure({ ...member, effect: 'change' })
+      .input(idVersion.extend({ status: inboxConversationStatusSchema }))
+      .output(inboxConversationItemSchema),
+    /** Sets or clears (`null`) the conversation's assignee; the errors of `setStatus`. */
+    assign: procedure({ ...member, effect: 'change' })
+      .input(idVersion.extend({ userId: z.string().nullable() }))
+      .output(inboxConversationItemSchema),
+  },
+  messages: {
+    /**
+     * The messages of a conversation the caller may read, newest first (`sent_at`, then id), at
+     * most 100 a page, each with its delivery state. `NOT_FOUND` when the conversation is not
+     * readable.
+     */
+    list: procedure({ ...member, effect: 'read' })
+      .input(
+        z.object({
+          conversationId: z.string(),
+          cursor: z.string().optional(),
+          limit: z.number().int().min(1).max(INBOX_TIMELINE_LIMIT_MAX).optional(),
+        }),
+      )
+      .output(
+        z.object({ items: z.array(inboxMessageItemSchema), nextCursor: z.string().nullable() }),
+      ),
+    /**
+     * A member's reply to a lead (design 13 L4), recorded with the caller's own store and queued
+     * for its channel. Without `conversationId` it goes to the conversation of the lead's latest
+     * inbound message, or with `channel` to the lead's latest conversation on that channel.
+     * `NOT_FOUND` when the lead or the conversation is not readable or the conversation is not
+     * the lead's; `FORBIDDEN` without the create right on messages; `VALIDATION` codes
+     * `inbox_no_channel` (the lead has no readable conversation there), `required`, `too_long`
+     * (path `text`), `inbox_send_limit` (path `channel`). The same `commandId` again answers the
+     * first message and queues nothing.
+     */
+    send: procedure({ ...member, effect: 'change' })
+      .input(
+        z.object({
+          leadId: z.string(),
+          conversationId: z.string().optional(),
+          channel: inboxChannelKindSchema.optional(),
+          text: z.string(),
+          commandId: z.string().uuid(),
+        }),
+      )
+      .output(inboxMessageItemSchema),
+    /**
+     * Queues a `failed` outbound message again. `NOT_FOUND` when the caller cannot read it;
+     * `VALIDATION` code `inbox_not_failed` when it is no failed outbound message.
+     */
+    retry: procedure({ ...member, effect: 'change' })
+      .input(z.object({ messageId: z.string() }))
+      .output(z.object({ state: z.string() })),
+  },
+  leads: {
+    /**
+     * The leads the caller may read, newest message first (`last_message_at` desc), at most 50 a
+     * page. `channel` keeps leads that used the channel, `assignee` those of a user (`null`:
+     * nobody's). With `unreadOnly` the page is read from the leads' inbox state (unread first by
+     * time), and leads the caller cannot read are left out, so a page may be short while
+     * `nextCursor` is set. `VALIDATION` `invalid_cursor` for a cursor of another query.
+     */
+    list: procedure({ ...member, effect: 'read' })
+      .input(
+        z.object({
+          filter: z
+            .object({
+              channel: inboxChannelKindSchema.optional(),
+              assignee: z.string().nullable().optional(),
+              unreadOnly: z.boolean().optional(),
+            })
+            .optional(),
+          cursor: z.string().optional(),
+          limit: z.number().int().min(1).max(INBOX_LEADS_LIMIT_MAX).optional(),
+        }),
+      )
+      .output(z.object({ items: z.array(inboxLeadItemSchema), nextCursor: z.string().nullable() })),
+    /**
+     * One lead's messages across its conversations, newest first (`sent_at`, then id), at most
+     * 100 a page. `NOT_FOUND` when the lead is not readable; conversations the caller cannot read
+     * are left out without a sign. The cursor belongs to the set of conversations it was made
+     * for: a new conversation of the lead makes it `invalid_cursor`, and the list starts again.
+     */
+    timeline: procedure({ ...member, effect: 'read' })
+      .input(
+        z.object({
+          leadId: z.string(),
+          cursor: z.string().optional(),
+          limit: z.number().int().min(1).max(INBOX_TIMELINE_LIMIT_MAX).optional(),
+        }),
+      )
+      .output(
+        z.object({ items: z.array(inboxMessageItemSchema), nextCursor: z.string().nullable() }),
+      ),
+    /** Marks the lead read for everyone (unread is per lead); `NOT_FOUND` when not readable. */
+    markRead: procedure({ ...member, effect: 'change' })
+      .input(z.object({ leadId: z.string() }))
+      .output(z.object({})),
   },
   test: {
     /**

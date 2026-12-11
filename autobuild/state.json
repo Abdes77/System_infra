@@ -4,7 +4,16 @@
   "started_at": "2026-12-10T13:58:38Z",
   "runner": "016VpDmk2Grp1JcSFiJThQwz",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TINBS17",
+    "phase": "review",
+    "attempt": 2,
+    "base": "c38ccce2554798d4ae46c408dab16c4cc3150442",
+    "issued": false,
+    "issued_at": "2026-12-11T05:10:04Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TINBS01": {
       "status": "done",
@@ -127,7 +136,7 @@
     },
     "TINBS17": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "TINBS12": {
       "status": "todo",
@@ -171,5 +180,13 @@
     "TINBS16"
   ],
   "watchdog": "trig_01HSM5j6CStG4pciseFt6ThL",
-  "runner_started_at": "2026-12-10T13:58:46Z"
+  "runner_started_at": "2026-12-10T13:58:46Z",
+  "last_failure": {
+    "id": "TINBS17",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The agent changed files it must not touch: autobuild/steps/TINBS12.md. They were restored. Do the work without editing them.",
+    "log": null,
+    "at": "2026-12-11T05:10:04Z"
+  }
 }
