@@ -3,7 +3,7 @@
 // before any SQL (the server named does not even listen); the captures and copies of one caller
 // tag invisible to another. No pg_dump here: the captures are empty databases made and marked
 // finished directly. Everything made is dropped in `afterAll`.
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { psql } from '../../../tools/db/lib.mjs';
 import type { Env } from '../src/env.ts';
 import { newId } from '../src/id.ts';
@@ -25,6 +25,8 @@ import {
 const MINE = 'db-snapshot-fake-mine';
 const OTHER = 'db-snapshot-fake-other';
 const HOOK_MS = 60_000;
+/** A case that makes `create database ... template` copies, under the load of `pnpm verify`. */
+const COPY_CASE_MS = 60_000;
 const FUTURE = () => new Date(Date.now() + 86_400_000);
 
 /** The process environment with every connection URL changed by `edit`. */
@@ -63,6 +65,13 @@ beforeAll(async () => {
   await dropAll(MINE);
   await dropAll(OTHER);
   capture = await createFakeCapture({ tag: MINE, dbTag: 'p', takenAt });
+}, HOOK_MS);
+
+// The run copies of this file's tag a case left (a failed or timed-out one): never a capture, which
+// a later case needs, and never another tag's database.
+afterEach(async () => {
+  const copies = (await listFakeRunCopies({ tag: MINE })).map((r) => r.name);
+  await dropFakeDatabases(copies, { tag: MINE });
 }, HOOK_MS);
 
 afterAll(async () => {
@@ -168,51 +177,57 @@ describe('refusals', () => {
 });
 
 describe('caller tags', () => {
-  it("keep another tag's captures and copies invisible", async () => {
-    // Unfinished: not offered for open, but left over for a sweep.
-    expect((await listFakeCaptures({ tag: MINE })).map((c) => c.name)).not.toContain(capture);
-    expect(await listFakeLeftovers({ tag: MINE, olderThan: FUTURE() })).toContain(capture);
-    await finishFakeCapture(capture, { tag: MINE });
-    const mine = await listFakeCaptures({ tag: MINE });
-    expect(mine.map((c) => c.name)).toEqual([capture]);
-    expect(mine[0]?.takenAt.getTime()).toBe(takenAt.getTime());
-    expect(mine[0]?.dbTag).toBe('p');
+  it(
+    "keep another tag's captures and copies invisible",
+    async () => {
+      // Unfinished: not offered for open, but left over for a sweep.
+      expect((await listFakeCaptures({ tag: MINE })).map((c) => c.name)).not.toContain(capture);
+      expect(await listFakeLeftovers({ tag: MINE, olderThan: FUTURE() })).toContain(capture);
+      await finishFakeCapture(capture, { tag: MINE });
+      const mine = await listFakeCaptures({ tag: MINE });
+      expect(mine.map((c) => c.name)).toEqual([capture]);
+      expect(mine[0]?.takenAt.getTime()).toBe(takenAt.getTime());
+      expect(mine[0]?.dbTag).toBe('p');
 
-    expect(await listFakeCaptures({ tag: OTHER })).toEqual([]);
-    expect(await listFakeLeftovers({ tag: OTHER, olderThan: FUTURE() })).toEqual([]);
-    expect(await codeOf(() => finishFakeCapture(capture, { tag: OTHER }))).toBe('source_failed');
-    expect(
-      await codeOf(() => openFakeSnapshot({ tag: OTHER, runId: newId(), captures: [capture] })),
-    ).toBe('source_unavailable');
-    expect(
-      await codeOf(() => copyFakeCapture({ tag: OTHER, from: capture, takenAt: new Date() })),
-    ).toBe('source_failed');
-    expect(await codeOf(() => dropFakeDatabases([capture], { tag: OTHER }))).toBe('source_failed');
-    expect(exists(capture)).toBe(true);
+      expect(await listFakeCaptures({ tag: OTHER })).toEqual([]);
+      expect(await listFakeLeftovers({ tag: OTHER, olderThan: FUTURE() })).toEqual([]);
+      expect(await codeOf(() => finishFakeCapture(capture, { tag: OTHER }))).toBe('source_failed');
+      expect(
+        await codeOf(() => openFakeSnapshot({ tag: OTHER, runId: newId(), captures: [capture] })),
+      ).toBe('source_unavailable');
+      expect(
+        await codeOf(() => copyFakeCapture({ tag: OTHER, from: capture, takenAt: new Date() })),
+      ).toBe('source_failed');
+      expect(await codeOf(() => dropFakeDatabases([capture], { tag: OTHER }))).toBe(
+        'source_failed',
+      );
+      expect(exists(capture)).toBe(true);
 
-    // A run copy is the tag's too; open is repeatable.
-    const runId = newId();
-    const [copy] = await openFakeSnapshot({ tag: MINE, runId, captures: [capture] });
-    expect(copy?.database).toBe(`erp_rstrun_${runId.replaceAll('-', '').slice(-12)}_p`);
-    expect(copy?.capture).toBe(capture);
-    expect(await openFakeSnapshot({ tag: MINE, runId, captures: [capture] })).toEqual([copy]);
-    const runs = await listFakeRunCopies({ tag: MINE });
-    expect(runs.map((r) => [r.name, r.from])).toEqual([[copy?.database, capture]]);
-    expect(await listFakeRunCopies({ tag: OTHER })).toEqual([]);
-    expect(await codeOf(() => dropFakeDatabases([copy?.database ?? ''], { tag: OTHER }))).toBe(
-      'source_failed',
-    );
+      // A run copy is the tag's too; open is repeatable.
+      const runId = newId();
+      const [copy] = await openFakeSnapshot({ tag: MINE, runId, captures: [capture] });
+      expect(copy?.database).toBe(`erp_rstrun_${runId.replaceAll('-', '').slice(-12)}_p`);
+      expect(copy?.capture).toBe(capture);
+      expect(await openFakeSnapshot({ tag: MINE, runId, captures: [capture] })).toEqual([copy]);
+      const runs = await listFakeRunCopies({ tag: MINE });
+      expect(runs.map((r) => [r.name, r.from])).toEqual([[copy?.database, capture]]);
+      expect(await listFakeRunCopies({ tag: OTHER })).toEqual([]);
+      expect(await codeOf(() => dropFakeDatabases([copy?.database ?? ''], { tag: OTHER }))).toBe(
+        'source_failed',
+      );
 
-    // A second capture from the first, its own name and moment.
-    const later = new Date(takenAt.getTime() + 1_000);
-    const second = await copyFakeCapture({ tag: MINE, from: capture, takenAt: later });
-    expect((await listFakeCaptures({ tag: MINE })).map((c) => c.name)).toEqual([capture, second]);
+      // A second capture from the first, its own name and moment.
+      const later = new Date(takenAt.getTime() + 1_000);
+      const second = await copyFakeCapture({ tag: MINE, from: capture, takenAt: later });
+      expect((await listFakeCaptures({ tag: MINE })).map((c) => c.name)).toEqual([capture, second]);
 
-    expect(await dropFakeDatabases([copy?.database ?? '', second], { tag: MINE })).toBe(2);
-    // Dropping again is a no-op.
-    expect(await dropFakeDatabases([second], { tag: MINE })).toBe(0);
-    expect(exists(second)).toBe(false);
-  });
+      expect(await dropFakeDatabases([copy?.database ?? '', second], { tag: MINE })).toBe(2);
+      // Dropping again is a no-op.
+      expect(await dropFakeDatabases([second], { tag: MINE })).toBe(0);
+      expect(exists(second)).toBe(false);
+    },
+    COPY_CASE_MS,
+  );
 
   it('a capture of a database no configured URL names is invisible', async () => {
     const env = envWith((u) => {

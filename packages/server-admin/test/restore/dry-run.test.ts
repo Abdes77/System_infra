@@ -31,6 +31,8 @@ import {
 
 const kit = restoreKit('admin-restore-dry-run');
 const HOOK_MS = 120_000;
+/** A case that runs a whole dry or real run (a snapshot of copies), under the load of `pnpm verify`. */
+const RUN_CASE_MS = 120_000;
 const hex = () => newId().replaceAll('-', '').slice(-10);
 /** Every request's reason holds this mark. */
 const MARK = `dryrun-reason-${hex()}`;
@@ -392,13 +394,17 @@ describe('the dry run of a prepared tenant', () => {
   let run: RestoreRun;
   let before: Map<string, StateRow>;
 
-  it('runs to done', async () => {
-    before = await stateOf([a, b]);
-    runId = await request(a);
-    run = await runToEnd(runId);
-    expect(run.state).toBe('done');
-    expect(run.errorCode).toBeNull();
-  });
+  it(
+    'runs to done',
+    async () => {
+      before = await stateOf([a, b]);
+      runId = await request(a);
+      run = await runToEnd(runId);
+      expect(run.state).toBe('done');
+      expect(run.errorCode).toBeNull();
+    },
+    RUN_CASE_MS,
+  );
 
   it('reports rows removed, added and kept per table', async () => {
     const tables = run.report.tables as Record<string, Record<string, unknown>>;
@@ -599,154 +605,169 @@ describe('the dry run of a prepared tenant', () => {
 });
 
 describe('a stop between counting pages', () => {
-  it('then a resume gives the same report as an uninterrupted run', async () => {
-    const manifest: Record<string, TenantTableInfo> = {
-      ...TENANT_TABLES,
-      t_rstdry_absent: { restore: 'restore' },
-    };
-    const opts: Partial<AdvanceOptions> = { manifest, countPageKeys: 2, objectStore: null };
-    const first = await runToEnd(await request(s), opts);
-    expect(first.state).toBe('done');
+  it(
+    'then a resume gives the same report as an uninterrupted run',
+    async () => {
+      const manifest: Record<string, TenantTableInfo> = {
+        ...TENANT_TABLES,
+        t_rstdry_absent: { restore: 'restore' },
+      };
+      const opts: Partial<AdvanceOptions> = { manifest, countPageKeys: 2, objectStore: null };
+      const first = await runToEnd(await request(s), opts);
+      expect(first.state).toBe('done');
 
-    const runId = await request(s);
-    const cursors: JsonObject[] = [];
-    let counting = 0;
-    for (let k = 1; k <= 400; k++) {
-      // Each call is a new worker after the last one stopped: its lease has run out.
-      const later = k * 61_000;
-      const r = await advanceRun(runId, {
-        leaseOwner: newId(),
-        budgetMs: 0,
-        now: () => new Date(Date.now() + later),
-        source: kit.source,
-        ...opts,
-      });
-      if (r.state === 'counting') {
-        counting++;
-        cursors.push((await loadRestoreRun(runId))?.phaseCursor as JsonObject);
+      const runId = await request(s);
+      const cursors: JsonObject[] = [];
+      let counting = 0;
+      for (let k = 1; k <= 400; k++) {
+        // Each call is a new worker after the last one stopped: its lease has run out.
+        const later = k * 61_000;
+        const r = await advanceRun(runId, {
+          leaseOwner: newId(),
+          budgetMs: 0,
+          now: () => new Date(Date.now() + later),
+          source: kit.source,
+          ...opts,
+        });
+        if (r.state === 'counting') {
+          counting++;
+          cursors.push((await loadRestoreRun(runId))?.phaseCursor as JsonObject);
+        }
+        if (r.done) break;
       }
-      if (r.done) break;
-    }
-    const second = (await loadRestoreRun(runId)) as RestoreRun;
-    expect(second.state).toBe('done');
-    // The run stopped between pages, also inside a table.
-    expect(counting).toBeGreaterThan(3);
-    expect(
-      cursors.some((c) => c.step === 'tables' && c.table === 'records' && Array.isArray(c.after)),
-    ).toBe(true);
+      const second = (await loadRestoreRun(runId)) as RestoreRun;
+      expect(second.state).toBe('done');
+      // The run stopped between pages, also inside a table.
+      expect(counting).toBeGreaterThan(3);
+      expect(
+        cursors.some((c) => c.step === 'tables' && c.table === 'records' && Array.isArray(c.after)),
+      ).toBe(true);
 
-    const tables = first.report.tables as Record<string, Record<string, unknown>>;
-    expect(tables.records).toMatchObject({ removed: 2, added: 1 });
-    expect(tables.t_rstdry_absent).toEqual({
-      kind: 'restore',
-      live: 0,
-      snapshot: 0,
-      removed: 0,
-      added: 0,
-      kept: 0,
-      absentAtPoint: true,
-    });
-    expect(first.report.objects).toMatchObject({ checked: false, missing: 0 });
+      const tables = first.report.tables as Record<string, Record<string, unknown>>;
+      expect(tables.records).toMatchObject({ removed: 2, added: 1 });
+      expect(tables.t_rstdry_absent).toEqual({
+        kind: 'restore',
+        live: 0,
+        snapshot: 0,
+        removed: 0,
+        added: 0,
+        kept: 0,
+        absentAtPoint: true,
+      });
+      expect(first.report.objects).toMatchObject({ checked: false, missing: 0 });
 
-    // Between the two runs only the runs' own entries and events came: the first run's
-    // `previewed` and the second's `requested`.
-    const ownEvents = (
-      await onTenant(s.tenantId, (qs) =>
-        qs(
-          `select id::text as id from tenant.outbox
+      // Between the two runs only the runs' own entries and events came: the first run's
+      // `previewed` and the second's `requested`.
+      const ownEvents = (
+        await onTenant(s.tenantId, (qs) =>
+          qs(
+            `select id::text as id from tenant.outbox
             where tenant_id = $1::uuid and topic like 'tenant.restore.%'`,
-          [s.tenantId],
-        ),
-      )
-    ).map((r) => String(r.id));
-    const normal = (report: JsonObject) => {
-      const { durations: _d, keepLive, outbox, ...rest } = report;
-      const k = { ...(keepLive as JsonObject) };
-      delete k.audit_log;
-      delete k.outbox;
-      const o = outbox as { byTopic: Record<string, number>; ids: string[] };
-      const byTopic = Object.fromEntries(
-        Object.entries(o.byTopic).filter(([topic]) => !topic.startsWith('tenant.restore.')),
-      );
-      return { ...rest, keepLive: k, byTopic, ids: o.ids.filter((id) => !ownEvents.includes(id)) };
-    };
-    expect(normal(second.report)).toEqual(normal(first.report));
-    const keep = (r: RestoreRun) => r.report.keepLive as Record<string, number>;
-    expect(keep(second).audit_log).toBe(Number(keep(first).audit_log) + 2);
-    expect(keep(second).outbox).toBe(Number(keep(first).outbox) + 2);
-    const outbox = (r: RestoreRun) => r.report.outbox as { setAside: number; byTopic: JsonObject };
-    expect(outbox(second).setAside).toBe(outbox(first).setAside + 2);
-    expect(outbox(second).byTopic).toMatchObject({
-      'tenant.restore.requested': 2,
-      'tenant.restore.previewed': 1,
-    });
-  });
+            [s.tenantId],
+          ),
+        )
+      ).map((r) => String(r.id));
+      const normal = (report: JsonObject) => {
+        const { durations: _d, keepLive, outbox, ...rest } = report;
+        const k = { ...(keepLive as JsonObject) };
+        delete k.audit_log;
+        delete k.outbox;
+        const o = outbox as { byTopic: Record<string, number>; ids: string[] };
+        const byTopic = Object.fromEntries(
+          Object.entries(o.byTopic).filter(([topic]) => !topic.startsWith('tenant.restore.')),
+        );
+        return {
+          ...rest,
+          keepLive: k,
+          byTopic,
+          ids: o.ids.filter((id) => !ownEvents.includes(id)),
+        };
+      };
+      expect(normal(second.report)).toEqual(normal(first.report));
+      const keep = (r: RestoreRun) => r.report.keepLive as Record<string, number>;
+      expect(keep(second).audit_log).toBe(Number(keep(first).audit_log) + 2);
+      expect(keep(second).outbox).toBe(Number(keep(first).outbox) + 2);
+      const outbox = (r: RestoreRun) =>
+        r.report.outbox as { setAside: number; byTopic: JsonObject };
+      expect(outbox(second).setAside).toBe(outbox(first).setAside + 2);
+      expect(outbox(second).byTopic).toMatchObject({
+        'tenant.restore.requested': 2,
+        'tenant.restore.previewed': 1,
+      });
+    },
+    RUN_CASE_MS,
+  );
 });
 
 describe('Q38.16: a failing run leaks no address, password or reason', () => {
-  it('holds none in any captured line, run row, report, audit detail or error', async () => {
-    const text = `could not reach ${SOURCE_URL}: ${REASON}`;
-    const failingSource: RestoreSource = {
-      ...kit.source,
-      kind: 'fake',
-      open: () => Promise.reject(new RestoreSourceError('source_failed', text)),
-    };
-    const failingStore: ObjectStore = {
-      ...store,
-      stat: () => Promise.reject(new Error(text)),
-    };
-    const errors: unknown[] = [];
-    const runIds: string[] = [];
-    const output = captureOutput();
-    try {
-      const one = await request(q, failingSource);
-      runIds.push(one);
-      await runToEnd(one, { source: failingSource }).catch((e) => errors.push(e));
-      const two = await request(q);
-      runIds.push(two);
-      await runToEnd(two, { objectStore: failingStore }).catch((e) => errors.push(e));
-    } finally {
-      output.stop();
-    }
-    const runs = await Promise.all(runIds.map((id) => loadRestoreRun(id)));
-    expect(runs.map((r) => [r?.state, r?.errorCode])).toEqual([
-      ['failed', 'source_failed'],
-      ['failed', 'internal'],
-    ]);
-    const texts: string[] = [...output.lines];
-    for (const e of errors) texts.push(e instanceof Error ? `${e.message} ${e.stack}` : String(e));
-    for (const r of runs) {
-      // The reason is kept in the run row's own column; nothing else of the row holds it.
-      const { reason: _reason, ...rest } = r as RestoreRun;
-      texts.push(JSON.stringify(rest));
-    }
-    await onTenant(q.tenantId, async (qq) => {
-      const audit = await qq(
-        `select detail from tenant.audit_log where tenant_id = $1::uuid and object_id = any($2::text[])`,
-        [q.tenantId, runIds],
-      );
-      const events = await qq(
-        `select payload from tenant.outbox
+  it(
+    'holds none in any captured line, run row, report, audit detail or error',
+    async () => {
+      const text = `could not reach ${SOURCE_URL}: ${REASON}`;
+      const failingSource: RestoreSource = {
+        ...kit.source,
+        kind: 'fake',
+        open: () => Promise.reject(new RestoreSourceError('source_failed', text)),
+      };
+      const failingStore: ObjectStore = {
+        ...store,
+        stat: () => Promise.reject(new Error(text)),
+      };
+      const errors: unknown[] = [];
+      const runIds: string[] = [];
+      const output = captureOutput();
+      try {
+        const one = await request(q, failingSource);
+        runIds.push(one);
+        await runToEnd(one, { source: failingSource }).catch((e) => errors.push(e));
+        const two = await request(q);
+        runIds.push(two);
+        await runToEnd(two, { objectStore: failingStore }).catch((e) => errors.push(e));
+      } finally {
+        output.stop();
+      }
+      const runs = await Promise.all(runIds.map((id) => loadRestoreRun(id)));
+      expect(runs.map((r) => [r?.state, r?.errorCode])).toEqual([
+        ['failed', 'source_failed'],
+        ['failed', 'internal'],
+      ]);
+      const texts: string[] = [...output.lines];
+      for (const e of errors)
+        texts.push(e instanceof Error ? `${e.message} ${e.stack}` : String(e));
+      for (const r of runs) {
+        // The reason is kept in the run row's own column; nothing else of the row holds it.
+        const { reason: _reason, ...rest } = r as RestoreRun;
+        texts.push(JSON.stringify(rest));
+      }
+      await onTenant(q.tenantId, async (qq) => {
+        const audit = await qq(
+          `select detail from tenant.audit_log where tenant_id = $1::uuid and object_id = any($2::text[])`,
+          [q.tenantId, runIds],
+        );
+        const events = await qq(
+          `select payload from tenant.outbox
           where tenant_id = $1::uuid and payload->>'runId' = any($2::text[])`,
-        [q.tenantId, runIds],
-      );
-      expect(audit.length).toBe(4);
-      texts.push(...audit.map((r) => JSON.stringify(r.detail)));
-      texts.push(...events.map((r) => JSON.stringify(r.payload)));
-    });
-    const staffRows = await withConn('admin', 'platform', (conn) =>
-      conn.query(
-        `select detail from platform.staff_audit
+          [q.tenantId, runIds],
+        );
+        expect(audit.length).toBe(4);
+        texts.push(...audit.map((r) => JSON.stringify(r.detail)));
+        texts.push(...events.map((r) => JSON.stringify(r.payload)));
+      });
+      const staffRows = await withConn('admin', 'platform', (conn) =>
+        conn.query(
+          `select detail from platform.staff_audit
           where action = 'tenantRestore.finished' and detail->>'runId' = any($1::text[])`,
-        [runIds],
-      ),
-    );
-    expect(staffRows).toHaveLength(2);
-    texts.push(...staffRows.map((r) => JSON.stringify(r.detail)));
-    for (const line of texts) {
-      expect(line).not.toContain('postgres://');
-      expect(line).not.toContain('secret');
-      expect(line).not.toContain(MARK);
-    }
-  });
+          [runIds],
+        ),
+      );
+      expect(staffRows).toHaveLength(2);
+      texts.push(...staffRows.map((r) => JSON.stringify(r.detail)));
+      for (const line of texts) {
+        expect(line).not.toContain('postgres://');
+        expect(line).not.toContain('secret');
+        expect(line).not.toContain(MARK);
+      }
+    },
+    RUN_CASE_MS,
+  );
 });

@@ -36,6 +36,10 @@ import {
 
 const kit = restoreKit('admin-restore-guards');
 const HOOK_MS = 120_000;
+/** A case that runs a whole dry or real run (a snapshot of copies), under the load of `pnpm verify`. */
+const RUN_CASE_MS = 120_000;
+/** A case that runs one dry run to its end over the fake source (one snapshot of copies). */
+const COPY_CASE_MS = 60_000;
 const hex = () => newId().replaceAll('-', '').slice(-10);
 /** Every request's reason holds this mark: no audit row, event or log may. */
 const MARK = `guards-reason-${hex()}`;
@@ -246,158 +250,179 @@ describe('requestRun', () => {
 });
 
 describe('advanceRun', () => {
-  it('moves a dry run through every phase, stopped after each and resumed, to done', async () => {
-    const runId = await request(a);
-    const first = await entries(a.tenantId, runId);
-    expect(first).toEqual([
-      {
-        action: 'tenant.restore.requested',
-        detail: { runId, at: at.toISOString(), dryRun: true },
-        staffId: staff.staffId,
-      },
-    ]);
-    const states: string[] = [];
-    for (let k = 1; k <= 10; k++) {
-      // Each call is a new worker after the last one stopped: its lease has run out.
-      const later = k * 61_000;
-      const r = await advanceRun(runId, {
-        leaseOwner: newId(),
+  it(
+    'moves a dry run through every phase, stopped after each and resumed, to done',
+    async () => {
+      const runId = await request(a);
+      const first = await entries(a.tenantId, runId);
+      expect(first).toEqual([
+        {
+          action: 'tenant.restore.requested',
+          detail: { runId, at: at.toISOString(), dryRun: true },
+          staffId: staff.staffId,
+        },
+      ]);
+      const states: string[] = [];
+      for (let k = 1; k <= 10; k++) {
+        // Each call is a new worker after the last one stopped: its lease has run out.
+        const later = k * 61_000;
+        const r = await advanceRun(runId, {
+          leaseOwner: newId(),
+          budgetMs: 0,
+          now: () => new Date(Date.now() + later),
+          source: kit.source,
+        });
+        states.push(r.state);
+        const row = (await loadRestoreRun(runId)) as RestoreRun;
+        expect(row.state).toBe(r.state);
+        if (r.state === 'checking') {
+          expect(row.sourceKind).toBe('fake');
+          expect(row.startedAt).not.toBeNull();
+          expect(JSON.stringify(row.sourceRef)).not.toMatch(/postgres(ql)?:\/\//);
+          expect((await copiesOf(runId)).length).toBeGreaterThan(0);
+        }
+        if (r.done) break;
+      }
+      expect(states).toEqual(['snapshot', 'checking', 'counting', 'finishing', 'done']);
+      const run = (await loadRestoreRun(runId)) as RestoreRun;
+      expect(run.finishedAt).not.toBeNull();
+      expect(run.leaseOwner).toBeNull();
+      expect(run.errorCode).toBeNull();
+      expect(Object.keys(run.report.durations as object).sort()).toEqual(
+        ['checking', 'counting', 'finishing', 'requested', 'snapshot'].sort(),
+      );
+      expect(await copiesOf(runId)).toEqual([]);
+      const log = await entries(a.tenantId, runId);
+      expect(log.map((e) => e.action)).toEqual([
+        'tenant.restore.requested',
+        'tenant.restore.previewed',
+      ]);
+      expect(log[1]?.detail).toMatchObject({ runId, totals: { removed: 0, added: 0 } });
+      const rows = await finishedRows(runId);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.staff_id).toBe(staff.staffId);
+      expect(rows[0]?.detail).toMatchObject({ runId, state: 'done', dryRun: true });
+      expect(rows[0]?.detail.totals).toBeTypeOf('object');
+      // An ended run does nothing more.
+      expect(await advanceRun(runId, { leaseOwner: newId(), source: kit.source })).toEqual({
+        state: 'done',
+        done: true,
+      });
+      previewRunId = runId;
+    },
+    RUN_CASE_MS,
+  );
+
+  it(
+    'works on a run under one lease at a time; another owner takes over after it ends',
+    async () => {
+      const runId = await request(l);
+      const one = newId();
+      const two = newId();
+      expect(await advanceRun(runId, { leaseOwner: one, budgetMs: 0, source: kit.source })).toEqual(
+        {
+          state: 'snapshot',
+          done: false,
+        },
+      );
+      // The lease of `one` lives: `two` does nothing.
+      expect(await advanceRun(runId, { leaseOwner: two, source: kit.source })).toEqual({
+        state: 'snapshot',
+        done: false,
+      });
+      expect((await loadRestoreRun(runId))?.leaseOwner).toBe(one);
+      // A minute later the lease has ended: `two` takes the run over.
+      const later = () => new Date(Date.now() + 61_000);
+      const taken = await advanceRun(runId, {
+        leaseOwner: two,
         budgetMs: 0,
-        now: () => new Date(Date.now() + later),
+        now: later,
         source: kit.source,
       });
-      states.push(r.state);
-      const row = (await loadRestoreRun(runId)) as RestoreRun;
-      expect(row.state).toBe(r.state);
-      if (r.state === 'checking') {
-        expect(row.sourceKind).toBe('fake');
-        expect(row.startedAt).not.toBeNull();
-        expect(JSON.stringify(row.sourceRef)).not.toMatch(/postgres(ql)?:\/\//);
-        expect((await copiesOf(runId)).length).toBeGreaterThan(0);
-      }
-      if (r.done) break;
-    }
-    expect(states).toEqual(['snapshot', 'checking', 'counting', 'finishing', 'done']);
-    const run = (await loadRestoreRun(runId)) as RestoreRun;
-    expect(run.finishedAt).not.toBeNull();
-    expect(run.leaseOwner).toBeNull();
-    expect(run.errorCode).toBeNull();
-    expect(Object.keys(run.report.durations as object).sort()).toEqual(
-      ['checking', 'counting', 'finishing', 'requested', 'snapshot'].sort(),
-    );
-    expect(await copiesOf(runId)).toEqual([]);
-    const log = await entries(a.tenantId, runId);
-    expect(log.map((e) => e.action)).toEqual([
-      'tenant.restore.requested',
-      'tenant.restore.previewed',
-    ]);
-    expect(log[1]?.detail).toMatchObject({ runId, totals: { removed: 0, added: 0 } });
-    const rows = await finishedRows(runId);
-    expect(rows).toHaveLength(1);
-    expect(rows[0]?.staff_id).toBe(staff.staffId);
-    expect(rows[0]?.detail).toMatchObject({ runId, state: 'done', dryRun: true });
-    expect(rows[0]?.detail.totals).toBeTypeOf('object');
-    // An ended run does nothing more.
-    expect(await advanceRun(runId, { leaseOwner: newId(), source: kit.source })).toEqual({
-      state: 'done',
-      done: true,
-    });
-    previewRunId = runId;
-  });
+      expect(taken).toEqual({ state: 'checking', done: false });
+      expect((await loadRestoreRun(runId))?.leaseOwner).toBe(two);
+      // Now `one` waits, and `two` finishes (its snapshot reopened from the run's ref).
+      expect(await advanceRun(runId, { leaseOwner: one, source: kit.source })).toEqual({
+        state: 'checking',
+        done: false,
+      });
+      expect(await advanceRun(runId, { leaseOwner: two, now: later, source: kit.source })).toEqual({
+        state: 'done',
+        done: true,
+      });
+      expect(await copiesOf(runId)).toEqual([]);
+    },
+    RUN_CASE_MS,
+  );
 
-  it('works on a run under one lease at a time; another owner takes over after it ends', async () => {
-    const runId = await request(l);
-    const one = newId();
-    const two = newId();
-    expect(await advanceRun(runId, { leaseOwner: one, budgetMs: 0, source: kit.source })).toEqual({
-      state: 'snapshot',
-      done: false,
-    });
-    // The lease of `one` lives: `two` does nothing.
-    expect(await advanceRun(runId, { leaseOwner: two, source: kit.source })).toEqual({
-      state: 'snapshot',
-      done: false,
-    });
-    expect((await loadRestoreRun(runId))?.leaseOwner).toBe(one);
-    // A minute later the lease has ended: `two` takes the run over.
-    const later = () => new Date(Date.now() + 61_000);
-    const taken = await advanceRun(runId, {
-      leaseOwner: two,
-      budgetMs: 0,
-      now: later,
-      source: kit.source,
-    });
-    expect(taken).toEqual({ state: 'checking', done: false });
-    expect((await loadRestoreRun(runId))?.leaseOwner).toBe(two);
-    // Now `one` waits, and `two` finishes (its snapshot reopened from the run's ref).
-    expect(await advanceRun(runId, { leaseOwner: one, source: kit.source })).toEqual({
-      state: 'checking',
-      done: false,
-    });
-    expect(await advanceRun(runId, { leaseOwner: two, now: later, source: kit.source })).toEqual({
-      state: 'done',
-      done: true,
-    });
-    expect(await copiesOf(runId)).toEqual([]);
-  });
-
-  it('ends a run whose source fails to open as failed with its code, never its text', async () => {
-    const failing = (error: Error): RestoreSource => ({
-      ...kit.source,
-      kind: 'fake',
-      open: () => Promise.reject(error),
-    });
-    const known = failing(
-      new RestoreSourceError('source_failed', `no copy of postgres://u:s3cret@db.test/x ${REASON}`),
-    );
-    const first = await request(f, known);
-    await runToEnd(first, { source: known });
-    await expectFailed(f, first, 'source_failed');
-    const other = failing(new Error(`boom postgres://u:s3cret@db.test/x ${REASON}`));
-    const second = await request(f, other);
-    await runToEnd(second, { source: other });
-    await expectFailed(f, second, 'internal');
-  });
+  it(
+    'ends a run whose source fails to open as failed with its code, never its text',
+    async () => {
+      const failing = (error: Error): RestoreSource => ({
+        ...kit.source,
+        kind: 'fake',
+        open: () => Promise.reject(error),
+      });
+      const known = failing(
+        new RestoreSourceError(
+          'source_failed',
+          `no copy of postgres://u:s3cret@db.test/x ${REASON}`,
+        ),
+      );
+      const first = await request(f, known);
+      await runToEnd(first, { source: known });
+      await expectFailed(f, first, 'source_failed');
+      const other = failing(new Error(`boom postgres://u:s3cret@db.test/x ${REASON}`));
+      const second = await request(f, other);
+      await runToEnd(second, { source: other });
+      await expectFailed(f, second, 'internal');
+    },
+    COPY_CASE_MS,
+  );
 });
 
 describe('cancelRun', () => {
-  it('cancels a run before its swap: snapshot closed, entry and staff row written', async () => {
-    const runId = await request(c);
-    await advanceRun(runId, { leaseOwner: newId(), budgetMs: 0, source: kit.source });
-    await advanceRun(runId, {
-      leaseOwner: newId(),
-      budgetMs: 0,
-      source: kit.source,
-      now: () => new Date(Date.now() + 61_000),
-    });
-    expect((await loadRestoreRun(runId))?.state).toBe('checking');
-    expect((await copiesOf(runId)).length).toBeGreaterThan(0);
-    const canceller = staff.actor();
-    expect(await cancelRun(runId, canceller, { source: kit.source })).toEqual({
-      state: 'cancelled',
-    });
-    const run = (await loadRestoreRun(runId)) as RestoreRun;
-    expect(run).toMatchObject({ state: 'cancelled', errorCode: 'cancelled', leaseOwner: null });
-    expect(run.finishedAt).not.toBeNull();
-    expect(await copiesOf(runId)).toEqual([]);
-    // A worker finds it ended; cancelling again changes nothing.
-    expect(await advanceRun(runId, { leaseOwner: newId(), source: kit.source })).toEqual({
-      state: 'cancelled',
-      done: true,
-    });
-    expect(await cancelRun(runId, staff.actor(), { source: kit.source })).toEqual({
-      state: 'cancelled',
-    });
-    const log = await entries(c.tenantId, runId);
-    expect(log.map((e) => e.action)).toEqual([
-      'tenant.restore.requested',
-      'tenant.restore.cancelled',
-    ]);
-    expect(log[1]?.detail).toEqual({ runId, code: 'cancelled' });
-    const rows = await finishedRows(runId);
-    expect(rows).toHaveLength(1);
-    expect(rows[0]?.detail).toMatchObject({ runId, state: 'cancelled', dryRun: true });
-  });
+  it(
+    'cancels a run before its swap: snapshot closed, entry and staff row written',
+    async () => {
+      const runId = await request(c);
+      await advanceRun(runId, { leaseOwner: newId(), budgetMs: 0, source: kit.source });
+      await advanceRun(runId, {
+        leaseOwner: newId(),
+        budgetMs: 0,
+        source: kit.source,
+        now: () => new Date(Date.now() + 61_000),
+      });
+      expect((await loadRestoreRun(runId))?.state).toBe('checking');
+      expect((await copiesOf(runId)).length).toBeGreaterThan(0);
+      const canceller = staff.actor();
+      expect(await cancelRun(runId, canceller, { source: kit.source })).toEqual({
+        state: 'cancelled',
+      });
+      const run = (await loadRestoreRun(runId)) as RestoreRun;
+      expect(run).toMatchObject({ state: 'cancelled', errorCode: 'cancelled', leaseOwner: null });
+      expect(run.finishedAt).not.toBeNull();
+      expect(await copiesOf(runId)).toEqual([]);
+      // A worker finds it ended; cancelling again changes nothing.
+      expect(await advanceRun(runId, { leaseOwner: newId(), source: kit.source })).toEqual({
+        state: 'cancelled',
+        done: true,
+      });
+      expect(await cancelRun(runId, staff.actor(), { source: kit.source })).toEqual({
+        state: 'cancelled',
+      });
+      const log = await entries(c.tenantId, runId);
+      expect(log.map((e) => e.action)).toEqual([
+        'tenant.restore.requested',
+        'tenant.restore.cancelled',
+      ]);
+      expect(log[1]?.detail).toEqual({ runId, code: 'cancelled' });
+      const rows = await finishedRows(runId);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.detail).toMatchObject({ runId, state: 'cancelled', dryRun: true });
+    },
+    COPY_CASE_MS,
+  );
 
   it('refuses from the swap on, and an ended run', async () => {
     const runId = await request(c);
@@ -421,23 +446,27 @@ describe('cancelRun', () => {
     expect(await codeOf(cancelRun('nope', staff.actor()))).toBe('VALIDATION:invalid_id');
   });
 
-  it('refuses a run already ending failed, which then ends failed with one set of rows', async () => {
-    const runId = await request(c);
-    await withConn('admin', 'platform', (conn) =>
-      conn.query(
-        `update platform.tenant_restore_runs
+  it(
+    'refuses a run already ending failed, which then ends failed with one set of rows',
+    async () => {
+      const runId = await request(c);
+      await withConn('admin', 'platform', (conn) =>
+        conn.query(
+          `update platform.tenant_restore_runs
             set state = 'checking', phase_cursor = jsonb_build_object('failing', 'internal',
                   'staffAuditId', $2::text)
           where id = $1`,
-        [runId, newId()],
-      ),
-    );
-    expect(await codeOf(cancelRun(runId, staff.actor(), { source: kit.source }))).toBe(
-      'VALIDATION:not_cancellable',
-    );
-    await runToEnd(runId);
-    await expectFailed(c, runId, 'internal');
-  });
+          [runId, newId()],
+        ),
+      );
+      expect(await codeOf(cancelRun(runId, staff.actor(), { source: kit.source }))).toBe(
+        'VALIDATION:not_cancellable',
+      );
+      await runToEnd(runId);
+      await expectFailed(c, runId, 'internal');
+    },
+    COPY_CASE_MS,
+  );
 });
 
 describe('a real run', () => {
@@ -518,73 +547,99 @@ describe('the guards of the check phase', () => {
     expect(REPLAY_REQUIRED).toEqual({ erasures: 'privacy.erasures' });
   });
 
-  it('refuses a tenant the snapshot does not have: tenant_absent_at', async () => {
-    await backdateTenant(late.tenantId, BACKDATE_MS);
-    const runId = await request(late);
-    await runToEnd(runId);
-    const run = await expectFailed(late, runId, 'tenant_absent_at');
-    expect(run.report.refusals).toEqual(['tenant_absent_at']);
-  });
-
-  it('refuses an online step done since the moment: online_step_since:<id>', async () => {
-    await withConn('migrator', 'platform', (conn) =>
-      conn.query(`insert into ${META}.online_steps (id, status) values ($1, 'done')`, [STEP_AFTER]),
-    );
-    const runId = await request(g);
-    await runToEnd(runId, { metaSchema: META });
-    const run = await expectFailed(g, runId, `online_step_since:${STEP_AFTER}`);
-    expect(run.report.refusals).toEqual([`online_step_since:${STEP_AFTER}`]);
-  });
-
-  it('refuses a guard table whose rows changed: changed_since:<table>', async () => {
-    // The tenant's audit log has entries written after the capture (this file's requests).
-    const manifest: Record<string, TenantTableInfo> = {
-      ...TENANT_TABLES,
-      audit_log: { restore: 'guard' },
-    };
-    const runId = await request(g);
-    await runToEnd(runId, { manifest });
-    await expectFailed(g, runId, 'changed_since:audit_log');
-  });
-
-  it('refuses a table that needs a replay hook nobody registered: replay_missing:<name>', async () => {
-    const runId = await request(g);
-    await runToEnd(runId, { replayRequired: { audit_log: 'test.guards.replay' } });
-    await expectFailed(g, runId, 'replay_missing:test.guards.replay');
-  });
-
-  it('refuses with a registered guard', async () => {
-    const off = registerRestoreGuard('test.guards.custom', async (ctx) =>
-      ctx.tenantId === g.tenantId ? 'test_custom_guard' : null,
-    );
-    try {
-      const runId = await request(g);
+  it(
+    'refuses a tenant the snapshot does not have: tenant_absent_at',
+    async () => {
+      await backdateTenant(late.tenantId, BACKDATE_MS);
+      const runId = await request(late);
       await runToEnd(runId);
-      await expectFailed(g, runId, 'test_custom_guard');
-    } finally {
-      off();
-    }
-  });
+      const run = await expectFailed(late, runId, 'tenant_absent_at');
+      expect(run.report.refusals).toEqual(['tenant_absent_at']);
+    },
+    COPY_CASE_MS,
+  );
 
-  it('lets a run pass an unchanged guard table and a registered replay hook', async () => {
-    const off = registerRestoreReplay({ name: 'test.guards.replay', run: async () => {} });
-    try {
+  it(
+    'refuses an online step done since the moment: online_step_since:<id>',
+    async () => {
+      await withConn('migrator', 'platform', (conn) =>
+        conn.query(`insert into ${META}.online_steps (id, status) values ($1, 'done')`, [
+          STEP_AFTER,
+        ]),
+      );
+      const runId = await request(g);
+      await runToEnd(runId, { metaSchema: META });
+      const run = await expectFailed(g, runId, `online_step_since:${STEP_AFTER}`);
+      expect(run.report.refusals).toEqual([`online_step_since:${STEP_AFTER}`]);
+    },
+    COPY_CASE_MS,
+  );
+
+  it(
+    'refuses a guard table whose rows changed: changed_since:<table>',
+    async () => {
+      // The tenant's audit log has entries written after the capture (this file's requests).
       const manifest: Record<string, TenantTableInfo> = {
         ...TENANT_TABLES,
-        org_units: { restore: 'guard' },
-        user_roles: { restore: 'guard' },
+        audit_log: { restore: 'guard' },
       };
       const runId = await request(g);
-      const run = await runToEnd(runId, {
-        manifest,
-        replayRequired: { audit_log: 'test.guards.replay' },
-      });
-      expect(run.state).toBe('done');
-      expect(run.report.refusals).toBeUndefined();
-    } finally {
-      off();
-    }
-  });
+      await runToEnd(runId, { manifest });
+      await expectFailed(g, runId, 'changed_since:audit_log');
+    },
+    COPY_CASE_MS,
+  );
+
+  it(
+    'refuses a table that needs a replay hook nobody registered: replay_missing:<name>',
+    async () => {
+      const runId = await request(g);
+      await runToEnd(runId, { replayRequired: { audit_log: 'test.guards.replay' } });
+      await expectFailed(g, runId, 'replay_missing:test.guards.replay');
+    },
+    COPY_CASE_MS,
+  );
+
+  it(
+    'refuses with a registered guard',
+    async () => {
+      const off = registerRestoreGuard('test.guards.custom', async (ctx) =>
+        ctx.tenantId === g.tenantId ? 'test_custom_guard' : null,
+      );
+      try {
+        const runId = await request(g);
+        await runToEnd(runId);
+        await expectFailed(g, runId, 'test_custom_guard');
+      } finally {
+        off();
+      }
+    },
+    COPY_CASE_MS,
+  );
+
+  it(
+    'lets a run pass an unchanged guard table and a registered replay hook',
+    async () => {
+      const off = registerRestoreReplay({ name: 'test.guards.replay', run: async () => {} });
+      try {
+        const manifest: Record<string, TenantTableInfo> = {
+          ...TENANT_TABLES,
+          org_units: { restore: 'guard' },
+          user_roles: { restore: 'guard' },
+        };
+        const runId = await request(g);
+        const run = await runToEnd(runId, {
+          manifest,
+          replayRequired: { audit_log: 'test.guards.replay' },
+        });
+        expect(run.state).toBe('done');
+        expect(run.report.refusals).toBeUndefined();
+      } finally {
+        off();
+      }
+    },
+    COPY_CASE_MS,
+  );
 });
 
 describe('the audit rows', () => {

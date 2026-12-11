@@ -48,6 +48,8 @@ let owner: RestoreStaff;
 let ownerEmail = '';
 let supportEmail = '';
 let disabledEmail = '';
+/** The staff ids of the file's members: owner, support and disabled. */
+let staffIds: string[] = [];
 /** T: the way through; N: needs_command; C: cancel; O: feature off. */
 let t: RestoreTestTenant;
 let n: RestoreTestTenant;
@@ -109,6 +111,25 @@ async function auditRows(staffId?: string) {
   );
 }
 
+/**
+ * The staff log's restore rows a call of this file could write, and no row of a file running
+ * beside it: the rows of the file's staff members (owner, support, disabled), and every row whose
+ * target or detail names one of `ids` (the case's tenant and run), whoever wrote it (an unknown
+ * member has no staff id; a row for it would still name the tenant or the run).
+ */
+async function ownAuditRows(ids: string[]) {
+  return sql<{ action: string; target: string | null }>(
+    `select action, target from platform.staff_audit s
+      where action like 'tenantRestore.%'
+        and (staff_id = any($1::uuid[])
+             or exists (select 1 from unnest($2::text[]) as i(id)
+                         where s.target like '%' || i.id || '%'
+                            or s.detail::text like '%' || i.id || '%'))
+      order by at, id`,
+    [staffIds, ids],
+  );
+}
+
 /** A finished dry run written as the migrator (a fixture for the refusals). */
 async function insertRun(tenantId: string, state = 'done'): Promise<string> {
   const id = newId();
@@ -130,9 +151,11 @@ beforeAll(async () => {
   ]);
   owner = await restoreStaffOwner();
   ownerEmail = owner.email;
-  supportEmail = (await createStaffUser('support', { enrolled: false })).email;
+  const support = await createStaffUser('support', { enrolled: false });
+  supportEmail = support.email;
   const disabled = await createStaffUser('owner', { enrolled: false });
   disabledEmail = disabled.email;
+  staffIds = [owner.staffId, support.staffId, disabled.staffId];
   await sql('update staff."user" set banned = true where id = $1::uuid', [disabled.staffId]);
   [t, n, c, o] = await Promise.all([
     seedRestoreTenant('t'),
@@ -227,7 +250,8 @@ describe('staff and feature', () => {
 
   it('an unknown, a disabled and a support member are refused on each sub-command, nothing written', async () => {
     const runId = await insertRun(t.tenantId);
-    const before = (await auditRows()).length;
+    const own = [t.tenantId, runId];
+    const before = (await ownAuditRows(own)).length;
     const runsBefore = await sql(
       'select id from platform.tenant_restore_runs where tenant_id = $1',
       [t.tenantId],
@@ -250,7 +274,7 @@ describe('staff and feature', () => {
         expect(res.out).toEqual([]);
       }
     }
-    expect((await auditRows()).length).toBe(before);
+    expect((await ownAuditRows(own)).length).toBe(before);
     expect(
       (await sql('select id from platform.tenant_restore_runs where tenant_id = $1', [t.tenantId]))
         .length,
@@ -260,7 +284,8 @@ describe('staff and feature', () => {
 
   it('a tenant with the feature off is refused on each sub-command, before any audit row', async () => {
     const runId = await insertRun(o.tenantId);
-    const before = (await auditRows()).length;
+    const own = [o.tenantId, runId];
+    const before = (await ownAuditRows(own)).length;
     const lines: string[][] = [
       previewArgs(o.tenantId, ownerEmail),
       ['start', '--preview', runId, '--confirm', o.subdomain, '--staff', ownerEmail],
@@ -271,7 +296,7 @@ describe('staff and feature', () => {
       const res = await cli(argv);
       expect([argv[0], res.code, res.err]).toEqual([argv[0], 1, ['tenant:restore: feature_off']]);
     }
-    expect((await auditRows()).length).toBe(before);
+    expect((await ownAuditRows(own)).length).toBe(before);
     expect((await loadRestoreRun(runId))?.state).toBe('done');
   });
 });

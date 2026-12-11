@@ -37,7 +37,9 @@ import {
 } from './support.ts';
 
 const kit = restoreKit('admin-restore-auth');
-const HOOK_MS = 60_000;
+const HOOK_MS = 120_000;
+/** A case that runs a whole dry or real run (a snapshot of copies), under the load of `pnpm verify`. */
+const RUN_CASE_MS = 120_000;
 const hex = () => newId().replaceAll('-', '').slice(-10);
 const REASON = `auth-reason-${hex()} restore sign-in rows`;
 
@@ -395,7 +397,7 @@ describe('A: a dry run, then a real run without restoreRemovedAccess', () => {
       expect(dryLists).toEqual(expected());
       expect(await authState(a.tenantId, [x, a.ownerId])).toEqual(aBefore);
     },
-    HOOK_MS,
+    RUN_CASE_MS,
   );
 
   it(
@@ -407,7 +409,7 @@ describe('A: a dry run, then a real run without restoreRemovedAccess', () => {
       expect(Number((run.report.durations as JsonObject).auth)).toBeGreaterThanOrEqual(0);
       expect(typeof (run.report.access as JsonObject).appliedAt).toBe('string');
     },
-    HOOK_MS,
+    RUN_CASE_MS,
   );
 
   it('removes the member added after the point', async () => {
@@ -490,7 +492,7 @@ describe('A: a dry run, then a real run without restoreRemovedAccess', () => {
         (run.report.access as JsonObject).appliedAt,
       );
     },
-    HOOK_MS,
+    RUN_CASE_MS,
   );
 });
 
@@ -519,7 +521,7 @@ describe('C: a real run with restoreRemovedAccess', () => {
       run = await runToEnd(runId);
       expect([run.state, run.errorCode]).toEqual(['done', null]);
     },
-    HOOK_MS,
+    RUN_CASE_MS,
   );
 
   it('adds back the member removed after the point, and the higher role of the snapshot', async () => {
@@ -585,7 +587,7 @@ describe('the guard no_owner_after', () => {
       expect(members[g.ownerId]).toBe('owner');
       expect(members[gNewOwner]).toBeUndefined();
     },
-    HOOK_MS,
+    RUN_CASE_MS,
   );
 
   it(
@@ -597,6 +599,6 @@ describe('the guard no_owner_after', () => {
       expect(run.report.refusals).toEqual(['no_owner_after']);
       expect(await authState(h.tenantId, [h.ownerId, hNewOwner])).toEqual(before);
     },
-    HOOK_MS,
+    RUN_CASE_MS,
   );
 });

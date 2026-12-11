@@ -7,9 +7,13 @@
 // - `restoreStaffOwner`: a staff user of the role `owner` and the actor of its requests;
 // - `restoreKit(tag)`: one fake capture (`captureFakeSnapshot`, taken at a moment before the
 //   restore point the test uses), the fake source of the tag for the engine, and the clean-up of
-//   the tag's captures and copies (`cleanUp`, and `leftovers` to check it).
+//   the tag's captures and copies (`cleanUp`, and `leftovers` to check it);
+// - `dropRunCopies(tag)` (also `kit.dropRunCopies()`): drops the tag's run copies only, never its
+//   captures, for an `afterEach` that must leave the next case no copy of a failed or timed-out
+//   one (TRST1S10b).
+import { closeSnapshot } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { listFakeCaptures, listFakeRunCopies } from '@erp/db/snapshot-fake';
+import { dropFakeDatabases, listFakeCaptures, listFakeRunCopies } from '@erp/db/snapshot-fake';
 import { withConn } from '@erp/db/testing';
 import { type SeededTenant, seedTenant } from '@erp/server/testing';
 import { captureFakeSnapshot } from '../../../../tools/tenant-restore/capture.ts';
@@ -73,6 +77,16 @@ export function fakeSource(opts: { tag: string }): RestoreSource {
   return fakeSourceOf({ tag: opts.tag });
 }
 
+/**
+ * Drops every run copy of `tag` (its pools closed first), never a capture and never a database of
+ * another tag; answers how many were dropped.
+ */
+export async function dropRunCopies(tag: string): Promise<number> {
+  const names = (await listFakeRunCopies({ tag })).map((c) => c.name);
+  for (const database of names) await closeSnapshot({ database });
+  return dropFakeDatabases(names, { tag });
+}
+
 export interface RestoreKit {
   tag: string;
   source: RestoreSource;
@@ -82,6 +96,8 @@ export interface RestoreKit {
   cleanUp(): Promise<void>;
   /** The names of the tag's captures and run copies that are left. */
   leftovers(): Promise<string[]>;
+  /** Drops the tag's run copies only (`dropRunCopies`); its captures stay. */
+  dropRunCopies(): Promise<number>;
 }
 
 /** The helpers of one test file's tag. */
@@ -110,5 +126,6 @@ export function restoreKit(tag: string): RestoreKit {
       ...(await listFakeCaptures({ tag })).map((c) => c.name),
       ...(await listFakeRunCopies({ tag })).map((c) => c.name),
     ],
+    dropRunCopies: () => dropRunCopies(tag),
   };
 }
