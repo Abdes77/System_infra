@@ -1973,3 +1973,65 @@ Left to the chain session: the `autobuild/FINDINGS.md` lines of these tests can 
 Merge of `main` at the track's closing (9 December 2026): the shared documents keep both sides (`docs/ARCHITECTURE.md`, `docs/BUILD_REPORT.md`, `docs/DECISIONS.md`, `autobuild/FABLE_OWED.md`: main's lines, then this track's); the security line was regenerated. `pingDb` keeps TFX1S02's reserved connection with main's order (the limit error before the cancel); the slow case of `ping.test.ts` keeps its real bounds and also waits for the cancel to be served (TK4S04); main's `ping-cancel.test.ts` got `reserve()` in its fake pool and a second case; `cron.test.ts` keeps main's "the outbox job" cases and this track's scoped walk and injected clock (`docs/DECISIONS.md`, "TFX1 merge of main"). After the merge: `pnpm verify` exit 0 (22116 tests passed, 22 skipped); `node tools/checks/frozen.mjs --reviewed`, `node tools/checks/e2e-gate.mjs --reviewed` and `node tools/checks/report.mjs` exit 0; `pnpm kpi:k1 --gate` exit 0 (0 leaks over 1012 cases); `pnpm kpi:k2 --gate` exit 0 (6627 of 6627); 20 runs in a row under load of `packages/db/test/ping.test.ts` (52 s) and `packages/server/test/background/cron.test.ts` (72 s); `pnpm test:e2e` exit 0 (184 passed, floor 184); `pnpm test:e2e e2e/blocks-actions.spec.ts --repeat-each 20` exit 0 (80 passed, `:61` 20 of 20), so main's TK4 fix covers `e2e/blocks-actions.spec.ts:61`.
 
 Closing, org.ts closure repair (9 December 2026): the chain session asked for T15V's repair (d636cf7e) instead of TFX1S03's variant; it was not taken, because TFX1S03's loop-count case of `units.test.ts` failed with T15V's `closureMove`: T15V's delete reads each closure set once, but its insert (the unchanged plain join of two closure scans) rescanned the inner closure index scan once per ancestor row of the new parent (4 loops for a level-4 target). TFX1S03's code and test are kept unchanged (`docs/DECISIONS.md`, "TFX1 (closing)"). Readings with TFX1S03's code: `tfx1-proof.mjs units-full` exit 0 (2984 ms in a full `pnpm test`); 20 runs in a row under load of `units.test.ts` exit 0 (130 s); `pnpm verify` exit 0 (22116 passed, 22 skipped); `pnpm kpi:k1 --gate` exit 0 (0 leaks over 1012 cases); `pnpm kpi:k2 --gate` exit 0 (6627 of 6627).
+
+## Final build, track T10A
+
+Track T10A adds print templates and PDFs made on the server: the table `tenant.print_outputs` (tenant migration `1000`), the fifteen print definitions of `@erp/print/blocks`, `printAccess`, `loadPrintCtx`, `buildPrint` and `loadImage`, the job `print.render` and the daily `print.outputs.cleanup`, eight `print.*` procedures, `renderDocumentPdf` and `renderEmailTemplate` for part 15, `BlockRuntime.print` and `usePrint()`, the sample templates of `pnpm print:samples`, and the permission matrix and hardening suites of part 10A. Nothing changes on a screen: the screens of the track are deferred to the owner's mockups (`autobuild/UI_DEFERRED.md`, rows T10A), and `print.templates` and `print.emails` are off for every plan.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T10AS01 | Table tenant.print_outputs (migration 1000) and the feature keys print.templates, print.emails | done |
+| T10AS02 | Print definitions, part 1: print.document and nine simple print blocks, with a settings-only entry | done |
+| T10AS03 | Print definitions, part 2: print.lines, print.totals, print.image, print.barcode, email.document | done |
+| T10AS04 | Print as a person, part 1: printAccess, templates, paper texts, loadImage | done |
+| T10AS16 | Print as a person, part 2: loadPrintCtx, buildPrint (document and e-mail branches), strict | done |
+| T10AS05 | Render function, job print.render, outputs and the daily print.outputs.cleanup | done |
+| T10AS06 | Procedures print.* (six), outputForDownload and the copy rule in permissions.md section 5.2 | done |
+| T10AS07 | print.outputAttach: a made file becomes an attachment of a record | done |
+| T10AS08 | E-mail templates: renderEmailTemplate and print.emailPreview | done |
+| T10AS09 | BlockRuntime.print, usePrint() and the runtime that provides it | done |
+| T10AS10 | Catalog texts of printing, the test language and right-to-left documents | done |
+| T10AS11 | Permission matrix of part 10A (packages/permissions/test/matrix/part-10a.test.ts), both storages | done |
+| T10AS12 | Hardening: K1 cases 1 to 3 over every procedure, cases 5, 6, 8, the meta of the eight procedures, KA1, the threat-model row | done |
+| T10AS13 | Sample print templates in English and Arabic for the owner (pnpm print:samples) | done |
+| T10AS14 | Acceptance of track T10A (replaced by T10AS14a, docs/DECISIONS.md) | todo |
+| T10AS14a | Acceptance of track T10A: suites, K1 to K7, KA1 (fake and stand-in) and the GitHub job | done |
+| T10AS15 | Documents: architecture, how-to, runbook, owner's checklist, build report, decisions, Fable looks owed | todo in state.json while this section was written (this step) |
+
+The suites of T10AS14 (copied from `docs/acceptance/suites.json`; `verify`, the browser suites and the KPI suites were run again by the orchestrator after the acceptance step, so their times are later than the report of T10AS14a):
+
+| Suite | Command | Result |
+| --- | --- | --- |
+| verify | `pnpm verify` | pass (650.7 s, 2026-12-11T07:28:59.292Z) |
+| test:e2e | `pnpm test:e2e` | pass (1971.8 s, 2026-12-11T08:01:51.125Z) |
+| test:a11y | `pnpm test:a11y` | pass (338.8 s, 2026-12-11T08:07:29.907Z) |
+| check:selftest | `pnpm check:selftest` | pass (11.2 s, 2026-12-11T08:07:41.110Z) |
+| frozen:reviewed | `node tools/checks/frozen.mjs --reviewed` | pass (0.2 s, 2026-12-11T08:14:20.870Z) |
+| e2e-gate:reviewed | `node tools/checks/e2e-gate.mjs --reviewed` | pass (0 s, 2026-12-11T08:14:20.902Z) |
+| kpi:k1 | `pnpm kpi:k1` | pass (62.6 s, 2026-12-11T08:08:43.710Z) |
+| kpi:k2 | `pnpm kpi:k2` | pass (34.5 s, 2026-12-11T08:09:18.184Z) |
+| kpi:k3 | `pnpm kpi:k3` | pass (20.1 s, 2026-12-11T08:14:41.326Z) |
+| kpi:k4 | `pnpm kpi:k4` | pass (176.6 s, 2026-12-11T08:12:14.787Z) |
+| kpi:k5 | `pnpm kpi:k5` | pass (18.5 s, 2026-12-11T08:14:59.843Z) |
+| kpi:k6 | `pnpm kpi:k6` | pass (125.9 s, 2026-12-11T08:14:20.708Z) |
+| kpi:k7 | `pnpm kpi:k7` | pass (8.6 s, 2026-12-11T08:15:08.426Z) |
+
+| KPI | start (HEAD) | now | bound | verdict |
+|---|---|---|---|---|
+| K1 | 0 leaks | 0 leaks (1163 cases; tables 40 of 40, procedures 96 of 96, jobs 17 of 17) | 0 leaks over >= 40 cases; tables 40, procedures 96, jobs 17 | pass |
+| K2 | 100 % | 100 % (8362 of 8362 matrix cases, part-10a.test.ts counted) | 100 % of >= 500 cases | pass |
+| K3 | list p95 37.1 ms, grouped total 951.6 ms | list p95 30.8 ms, grouped total 744.9 ms (2,000,000 records, record index ready) | list p95 <= 300 ms, grouped total <= 1000 ms | pass (measured) |
+| K4 | 0 failed | 0 failed of 5103 requests, 0 jobs lost or run twice (tenant migration 1000_print_outputs present) | 0 failed of >= 5000 | pass |
+| K5 | signup 3.8 s | signup 3.2 s, provisioning 0.64 s | signup <= 60 s, provisioning <= 5 s | pass |
+| K6 | shell 295.83 kB, nav p95 49.5 ms | shell 295.83 kB, nav p95 37.6 ms | shell <= 297 kB gzip, nav p95 <= 59 ms | pass |
+| K7 | 100 % | 100 % (68 of 68 fixture cases) | 100 % of fixtures | pass |
+| KA1 | none (new in T10A) | fake renderer p95 95 ms; stand-in p95 244 ms | <= 5000 ms | pass |
+
+The table is the one of `autobuild/reports/T10AS14a.md`. The later reruns of `pnpm kpi:k1` to `pnpm kpi:k7` by the orchestrator wrote their own readings into `autobuild/kpi.json` (for example K3 list p95 33.3 ms, grouped total 695.8 ms); every verdict is still pass.
+
+KA1: 95 ms (pass)
+KA1_STANDIN: 244 ms (pass)
+GITHUB_E2E: not seen (gh api returned total_count 0 for branch claude/final-build-t10a: the workflow runs only on pull requests and pushes to main)
+Repairs: none
+
+Not verified: the real renderer (Gotenberg; only the fake and the local stand-in ran, KA1 on the stand-in is 244 ms); how the sample templates look and Arabic joined by the real renderer (the owner, `docs/HUMAN_TODO.md` item 9.23, and items 9.10 and 9.11); the screens (none built: `autobuild/UI_DEFERRED.md`, rows T10A); GitHub's checks `verify` and `e2e` (none ran on this branch); the Fable second looks owed for T10AS01, T10AS04, T10AS16, T10AS05, T10AS06, T10AS07, T10AS08, T10AS11 and T10AS12 (`autobuild/FABLE_OWED.md`). Flaky checks (`flaky_checks` in `autobuild/state.json`): `pnpm verify` at T10AS04, T10AS16, T10AS09, T10AS10 and T10AS11.

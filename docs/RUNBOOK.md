@@ -748,6 +748,27 @@ What the person printing sees when it fails:
 | `renderer_failed` | the renderer answered 5xx, something other than a PDF, or the connection broke | look at the renderer's log; printing again may work |
 | `renderer_timeout` | no answer within the time given (15 seconds by default; the renderer's own limit is 30) | print a shorter document, or check the renderer's load |
 
+## Print outputs, their cleanup and renderer failures
+
+Use this when someone says a PDF "never came", a file is missing from their list, or the renderer is down (track T10A; `docs/ARCHITECTURE.md`, "Print templates and made files").
+
+**Where things are.** One row per requested file in `tenant.print_outputs` of the tenant's database (state `queued`, `running`, `done`, `failed` or `expired`), and the bytes in the object store as a `tenant.file_objects` row of kind `print_output`. Files are kept seven days; one the person attached to a record is an ordinary attachment and is never removed. Rows hold no record data, only ids, codes and catalog keys. To see them (as the migrator, in the tenant's database): `select id, state, error, created_at, finished_at from tenant.print_outputs where tenant_id = '<tenant id>' order by created_at desc limit 20;`
+
+**What `failed` codes mean** (column `error`):
+
+| Code | Meaning | What to do |
+| --- | --- | --- |
+| `renderer_failed` | the renderer answered 5xx or the connection broke, on every attempt | see "Run the PDF renderer"; the person asks again |
+| `renderer_timeout` | the renderer did not answer in time, on every attempt | check the renderer's load; a shorter document |
+| `renderer_missing`, `renderer_refused` | no renderer address, or it refused the document | see "Run the PDF renderer" |
+| `print_timeout` | the row stayed `queued` or `running` for an hour: no worker ran the job | check that `pnpm worker` runs (Operations in the staff app) |
+| `print_template_missing`, `print_record_missing`, `print_member_missing` | the template page, the record or the person is gone or unreadable now | nothing to repair; the person asks again from a record they can read |
+| `print_unavailable` | no object store in this environment | set the file store (`FILES_S3_BUCKET`, `docs/HUMAN_TODO.md` item 9.T03-1) |
+
+**The daily cleanup.** The job `print.outputs.cleanup` (queue `bulk`) runs once a day per tenant by its schedule. It removes the bytes of `done` rows past their expiry, then marks them `expired`; removes the files of `failed` rows; and fails `queued` or `running` rows older than an hour with `print_timeout`. A removal that fails leaves the row `done`, so the next run tries again. It takes at most 1,000 rows a run and runs again at once when it filled a slice. To see that it runs: in the staff app, Operations lists the queues and failed jobs (`jobs.failures`, the code only), and a worker must be alive (`pnpm worker` does the client jobs). Rows `done` with `expires_at` far in the past mean it is not running.
+
+**When the renderer is down.** People see `print_unavailable` or a failed file with `renderer_failed`; the preview in the page keeps working because it is built in the request without the renderer. Nothing is lost: bring the renderer back (see "Run the PDF renderer"; locally `pnpm print:renderer`) and ask again. Rows that stayed `queued` are failed after an hour by the cleanup.
+
 ## Service credits each month
 
 Use this when a month's availability fell below 99.9 % and customers are owed a credit (track

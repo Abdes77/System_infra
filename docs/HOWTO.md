@@ -17,6 +17,18 @@ A print block has two halves.
 
 Return only nodes of the document model; HTML comes only from `buildDocument`, never from hand-written markup. Write values through `@erp/print/format`. Add a test with toy definitions as in `packages/print/test/walk.test.ts`, then run `pnpm verify`.
 
+Where the definitions live now (track T10A): the pure halves are in `packages/print/src/blocks/` (one file per block; its settings half in `settings/`, entry `@erp/print/blocks/settings`). Add the definition to `printBlockDefs` in `packages/print/src/blocks/index.ts`; `registerPrintBlocks(registry)` registers every entry of that list, and the server calls it once (`packages/server/src/print/build.ts`). Every settings property has a `title` and an `x-label` that is a key of the screen catalog (`records:<type>.settings.<key>`, the `print` namespace of `packages/i18n/locales/en.json`); every paper text a definition asks `ctx.t` for is in `packages/server/src/print/locales/en.json`; `packages/print/test/blocks/labels.test.ts` fails on a missing one. The printed record is `page.id` and its type `page.$typeId` in the scope (`printedRecord`, `recordNeed`). `needs` returns members the walk loads for you: `fields` (field ids of the printed record), `via` (a path of reference fields to a related record) and `formulas` (formula texts evaluated on the records the person sees). Add a test per block beside the others in `packages/print/test/blocks/`, built on `fake-ctx.ts` (a fake `PrintCtx` with maps of types, records, formulas and catalog texts).
+
+
+## How to print from a job
+
+Use this when a background job or a part of the server needs a PDF or an e-mail made from a template, as the person it is for (part 15's invoices and e-mails).
+
+1. Import from `@erp/server/print`. Call `renderDocumentPdf(db, { tenantId, userId, pageId, recordId, lang?, timeZone?, strict? })` outside any transaction: it reads as the person (`printAccess`, never as the system), builds the document and calls the renderer, and it takes seconds. It returns the PDF bytes with the notices and the `permVersion` of the access it used.
+2. It throws `PrintRenderError` (`print_member_missing`, `print_template_missing`, `print_record_missing`) and `PdfRendererError` (`renderer_missing`, `renderer_refused`, `renderer_failed`, `renderer_timeout`). Let `renderer_failed` and `renderer_timeout` reach the queue so it tries again.
+3. Pass `strict: true` for a document that must be whole (an invoice): a field the person may not see (`print_hidden_field`) or an image that could not be inlined (`print_image_missing`) throws `PrintStrictError` with the field ids instead of printing blank.
+4. For an e-mail call `renderEmailTemplate`; it gives the subject, HTML and text of a page whose root is `email.document`, built for the recipient.
+5. To keep the file for a person, call `createOutput` inside your change and queue the job `print.render` with the output id (see `procedures/print.ts` for how `print.render` does it); the job writes the file, the audit row and the event, and the person finds it under `print.outputList`. Do not write to `tenant.print_outputs` any other way.
 ## Add a record type to the CRM template
 
 1. Add `templates/crm/objects/<type>.json` next to `company.json` and `deal.json`: fields, with
