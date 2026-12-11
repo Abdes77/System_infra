@@ -32,3 +32,4 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | TINB | TINBS07 | independent review of the ingest and lead resolution (system store writes, isolation) done on Opus at high; Fable second look owed | autobuild/archive/TINB/FABLE_OWED.md |
 | TINB | TINBS09 | independent review of queueOutbound (member rights, ids first) done on Opus at high; Fable second look owed | autobuild/archive/TINB/FABLE_OWED.md |
 | TINB | TINBS18 | independent review of the inbox.send job (exactly-once parts, suppression, secrets) done on Opus at high; Fable second look owed | autobuild/archive/TINB/FABLE_OWED.md |
+| TINB | TINBS10 | independent review of the webhook route (mapping to the tenant, signature before write) done on Opus at high; Fable second look owed | autobuild/archive/TINB/FABLE_OWED.md |
