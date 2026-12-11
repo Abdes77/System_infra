@@ -175,8 +175,12 @@
       "rescued": true
     },
     "T08ES22": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-11T22:40:22Z",
+      "model": "sonnet",
+      "effort": "low",
+      "review": "none"
     },
     "T08ES17": {
       "status": "todo",
