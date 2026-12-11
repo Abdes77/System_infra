@@ -36,3 +36,4 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | TINB | TINBS11 | independent review of inbox.settings.*, inbox.channels.*, inbox.test.receive (permissions, route claim, secrets) done on Opus at high; Fable second look owed | autobuild/archive/TINB/FABLE_OWED.md |
 | TINB | TINBS17 | independent review of inbox.conversations.*, inbox.messages.*, inbox.leads.* (permissions, ids re-checked) done on Opus at high; Fable second look owed | autobuild/archive/TINB/FABLE_OWED.md |
 | TINB | TINBS12 | independent review of the sweeper, the route reconcile and the received notification (isolation, routes) done on Opus at high; Fable second look owed | autobuild/archive/TINB/FABLE_OWED.md |
+| TINB | TINBS14 | independent whole-track isolation review (design 6 and 13 L7) done on Opus at high; Fable second look owed | autobuild/archive/TINB/FABLE_OWED.md |

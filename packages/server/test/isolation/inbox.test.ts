@@ -25,6 +25,8 @@
 //      lead;
 //  12  `resolveLead` never finds a lead of another tenant, whatever the keys;
 //  13  `unreadCount` is returned only for lead ids the store returned.
+//  14  an `unreadOnly` page names no lead the store did not return, in its cursor either
+//      (TINBS14, F-19).
 //
 // The member of A holds `x_inbox_partial`, a role this file publishes in A: it reads leads whose
 // latest message came on the test channel, conversations that are `open` and inbound messages,
@@ -345,6 +347,23 @@ beforeAll(async () => {
       }),
     })
   ).id;
+  // The closed conversation has its thread on the world lead's identity, as every conversation
+  // the ingest makes has one (TINBS14, F-20): a timeline that took the lead's conversations from
+  // the operational rows instead of the member's store would show its message (case 11). Its
+  // times are older than the open thread's, so a reply still goes to the open conversation.
+  const threads = await inChange(a.db, (tx) =>
+    tx.query(
+      `insert into tenant.inbox_threads (tenant_id, conversation_id, type_id, channel_id,
+         identity_id, state, last_message_at)
+       select $1::uuid, $2::uuid, t.type_id, t.channel_id, t.identity_id, 'closed',
+              now() - interval '1 day'
+         from tenant.inbox_threads t
+        where t.tenant_id = $1::uuid and t.conversation_id = $3::uuid
+       returning conversation_id`,
+      [tx.tenantId, made.closedConversationId, a.ids.inboxConversationId],
+    ),
+  );
+  if (threads.length !== 1) throw new Error('the closed conversation got no thread');
   made.hiddenLeadId = (
     await store.create(bindings.lead.typeId, {
       values: valuesOf('lead', {
@@ -1139,5 +1158,59 @@ describe('the unified inbox across tenants (design part 36, 6 and 13 L7)', () =>
       (i) => i.row.id === made.hiddenLeadId,
     );
     expect(hidden?.unreadCount).toBe(7);
+  });
+
+  it('TINB attack 14 (F-19): an unreadOnly page names no lead the store did not return, not in its cursor either', async () => {
+    const { a } = w;
+    /** The text of a cursor as the server made it (base64url of JSON), or the cursor itself. */
+    const opened = (cursor: string) => {
+      try {
+        return Buffer.from(cursor, 'base64url').toString('utf8');
+      } catch {
+        return cursor;
+      }
+    };
+    const [hiddenState] = await rowsIn(
+      a.ids.tenantId,
+      `select to_char(last_message_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at
+         from tenant.inbox_lead_state where tenant_id = $1::uuid and lead_id = $2::uuid`,
+      [made.hiddenLeadId],
+    );
+    const hiddenAt = String(hiddenState?.at);
+    expect(hiddenAt).toMatch(/Z$/);
+    // The hidden lead is the newest unread one: a page of one that read it first and named the
+    // place it stopped would name it.
+    for (const filter of [{ unreadOnly: true }, { unreadOnly: true, channel: 'test' }]) {
+      const seen: string[] = [];
+      const cursors: string[] = [];
+      let cursor: string | undefined;
+      for (let page = 0; page < 20; page += 1) {
+        const res = await asMember('inbox.leads.list', {
+          filter,
+          limit: 1,
+          ...(cursor ? { cursor } : {}),
+        });
+        expect(res.status, res.raw).toBe(200);
+        expect(res.raw).not.toContain(made.hiddenLeadId);
+        seen.push(...itemsOf<{ row: RecordRow }>(res).map((i) => i.row.id));
+        cursor = (res.data as { nextCursor: string | null }).nextCursor ?? undefined;
+        if (!cursor) break;
+        cursors.push(cursor);
+      }
+      expect(seen, JSON.stringify(filter)).toContain(a.ids.inboxLeadId);
+      expect(seen).not.toContain(made.hiddenLeadId);
+      for (const c of cursors) {
+        expect(opened(c), JSON.stringify(filter)).not.toContain(made.hiddenLeadId);
+        expect(opened(c)).not.toContain(hiddenAt);
+      }
+    }
+    // Control: the owner, who reads the hidden lead, gets it first and a cursor that names it.
+    const owner = await asOwner(a, 'inbox.leads.list', {
+      filter: { unreadOnly: true },
+      limit: 1,
+    });
+    expect(itemsOf<{ row: RecordRow }>(owner).map((i) => i.row.id)).toEqual([made.hiddenLeadId]);
+    const ownerCursor = (owner.data as { nextCursor: string | null }).nextCursor;
+    expect(opened(String(ownerCursor))).toContain(made.hiddenLeadId);
   });
 });

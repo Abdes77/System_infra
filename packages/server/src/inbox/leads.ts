@@ -33,6 +33,8 @@ export const LEADS_LIMIT_MAX = 50;
 export const TIMELINE_LIMIT_MAX = 100;
 /** The most conversations of one lead a timeline reads (the store's `in` takes 200 values). */
 export const TIMELINE_CONVERSATIONS_MAX = 200;
+/** The most state rows one `unreadOnly` page of the lead list reads. */
+export const UNREAD_SCAN_MAX = 1000;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -503,11 +505,14 @@ export interface LeadListInput {
   limit?: number;
 }
 
-/** The cursor of an `unreadOnly` page: where it ended in `inbox_lead_state`. */
+/**
+ * The cursor of an `unreadOnly` page: the state row of the last lead of the page the store
+ * returned (never one it did not return), where the next page starts in `inbox_lead_state`.
+ */
 interface UnreadCursor {
   v: 1;
   u: 1;
-  /** `last_message_at` of the page's last state row, to the microsecond (`…T…Z`). */
+  /** `last_message_at` of that state row, to the microsecond (`…T…Z`). */
   at: string;
   id: string;
 }
@@ -597,17 +602,21 @@ export async function listLeads(
   return { items: await leadItems(db, b, page.rows), nextCursor: page.nextCursor };
 }
 
-async function unreadLeads(
+/** One row of `inbox_lead_state` as the `unreadOnly` page reads it. */
+type UnreadState = {
+  lead_id: string;
+  at: string;
+};
+
+/** The next `count` unread state rows after `after` (newest first). */
+async function unreadStates(
   db: TenantDb,
-  store: RecordStore,
-  b: InboxBindings,
-  input: LeadListInput,
-  limit: number,
-): Promise<Page<LeadItem>> {
-  const after = input.cursor === undefined ? null : decodeUnread(input.cursor);
-  const typeId = b.lead.typeId;
-  const page = await db.read((tx) =>
-    tx.query<{ lead_id: string; at: string }>(
+  typeId: string,
+  after: { at: string; id: string } | null,
+  count: number,
+): Promise<UnreadState[]> {
+  return db.read((tx) =>
+    tx.query<UnreadState>(
       `select lead_id,
               to_char(last_message_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at
          from tenant.inbox_lead_state
@@ -616,24 +625,77 @@ async function unreadLeads(
           and ($3::timestamptz is null or (last_message_at, lead_id) < ($3::timestamptz, $4::uuid))
         order by last_message_at desc, lead_id desc
         limit $5`,
-      [tx.tenantId, typeId, after?.at ?? null, after?.id ?? null, limit + 1],
+      [tx.tenantId, typeId, after?.at ?? null, after?.id ?? null, count],
     ),
   );
-  const more = page.length > limit;
-  const taken = page.slice(0, limit);
-  const last = taken[taken.length - 1];
-  // The store re-checks the ids and removes hidden fields; the order of `ids` is kept.
-  const rows =
-    taken.length === 0
-      ? []
-      : await store.getMany(
-          typeId,
-          taken.map((r) => r.lead_id),
-        );
-  const kept = rows.filter((row) => meetsFilter(b, row, input.filter));
+}
+
+/**
+ * The `unreadOnly` page: state rows are read in chunks, their ids re-checked by `store.getMany`
+ * (which drops the leads the caller may not read and removes hidden fields), until `limit` rows
+ * meet the filter, the state rows end, or `UNREAD_SCAN_MAX` rows were read. The cursor names
+ * only a lead the store returned in this call (TINBS14, F-19): a lead the caller may not read is
+ * never named, nor its time. When the scan ends on `UNREAD_SCAN_MAX` rows without one the store
+ * returned, there is nothing the cursor may name, and the list ends there.
+ */
+async function unreadLeads(
+  db: TenantDb,
+  store: RecordStore,
+  b: InboxBindings,
+  input: LeadListInput,
+  limit: number,
+): Promise<Page<LeadItem>> {
+  const typeId = b.lead.typeId;
+  const kept: RecordRow[] = [];
+  /** Where the next chunk starts: the last state row read, shown or not. */
+  let position: { at: string; id: string } | null =
+    input.cursor === undefined ? null : decodeUnread(input.cursor);
+  /** The last state row whose lead the store returned: the only position a cursor may name. */
+  let anchor: { at: string; id: string } | null = null;
+  /** Whether state rows may follow `anchor` (unknown until a chunk ends short). */
+  let more = true;
+  let scanned = 0;
+  while (kept.length < limit && scanned < UNREAD_SCAN_MAX) {
+    const count = Math.min(limit + 1, UNREAD_SCAN_MAX - scanned);
+    const states = await unreadStates(db, typeId, position, count);
+    scanned += states.length;
+    // The store re-checks the ids and removes hidden fields.
+    const rows =
+      states.length === 0
+        ? []
+        : await store.getMany(
+            typeId,
+            states.map((r) => r.lead_id),
+          );
+    const returned = new Map(rows.map((row) => [row.id, row]));
+    let full = false;
+    let rest = 0;
+    for (const [i, state] of states.entries()) {
+      position = { at: state.at, id: state.lead_id };
+      const row = returned.get(state.lead_id);
+      if (!row) continue;
+      anchor = position;
+      if (!meetsFilter(b, row, input.filter)) continue;
+      kept.push(row);
+      if (kept.length === limit) {
+        full = true;
+        rest = states.length - i - 1;
+        break;
+      }
+    }
+    if (full) {
+      // Rows read after the last one shown, or a full chunk: more may follow.
+      more = rest > 0 || states.length === count;
+      break;
+    }
+    if (states.length < count) {
+      more = false;
+      break;
+    }
+  }
   return {
     items: await leadItems(db, b, kept),
-    nextCursor: more && last ? encodeUnread(last.at, last.lead_id) : null,
+    nextCursor: more && anchor ? encodeUnread(anchor.at, anchor.id) : null,
   };
 }
 

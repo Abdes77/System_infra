@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 18 findings, 15 closed by a test, 2 accepted, 1 open (F-18).
+- Security: 20 findings, 17 closed by a test, 2 accepted, 1 open (F-18).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -321,6 +321,8 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-16 | low | The url field's refusal of `javascript:` links is untested | closed by S090 (`packages/blocks/test/security/F-16-url-field.test.tsx`) |
 | F-17 | high | A caller's temporary type ran inside SECURITY DEFINER functions as the owner | closed by TSEC1S04 (`packages/server/test/isolation/definer-temp-types.test.ts`) |
 | F-18 | low | PUBLIC keeps TEMP on a database the migrator does not own, and gets it back after a restore | open: second lock only: definer functions no longer run a caller's temporary type (F-17); the owner revokes it by hand (docs/HUMAN_TODO.md item 3.1) |
+| F-19 | medium | An unreadOnly page of inbox.leads.list named a lead the caller may not read in its cursor | closed by TINBS14 (`packages/server/test/isolation/inbox.test.ts`) |
+| F-20 | low | K1 attack case 11 passed with a timeline that took the lead's conversations from the operational rows | closed by TINBS14 (`packages/server/test/isolation/inbox.test.ts`) |
 
 ## Skipped live checks
 
