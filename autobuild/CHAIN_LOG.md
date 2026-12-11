@@ -169,3 +169,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-11T15:52Z TNAV merged 8952e69 (PR 43); TNAV2 approved (P1)
 - 2026-12-11T16:01Z owner: postpone until Tue 15 Dec 16:00 UTC; pausing TDSN, T07D, T08E, T10B
 - 2026-12-11T16:21Z TDSN paused at TDSNS08, 7/14, head 04fbaf7d
+- 2026-12-11T16:34Z T10B paused at T10BS03 review, 3/14, head 09e564bd

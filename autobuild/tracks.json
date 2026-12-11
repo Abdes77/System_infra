@@ -660,12 +660,13 @@
         "T02B"
       ],
       "steps_estimate": 11,
-      "state": "running",
+      "state": "paused",
       "branch": "claude/final-build-t10b",
       "session": "session_016VpDmobM2i6AWTcFaR34bm",
       "pr": null,
       "priority": 2,
-      "order_before_9dec": 2
+      "order_before_9dec": 2,
+      "paused_reason": "owner: wait for weekly reset Tue 15 Dec 16:00 UTC; paused at T10BS03 (built, gate passed, review next), 3 of 14 done, head 09e564bd; resume: ab.mjs resume, enable trig_01165y4GkJjAfg27P6YL7h5b, start; apply the T10BS13/T10BS04 brief corrections in its PLAN_REVIEW.md by replan after T10BS03 review."
     },
     {
       "id": "T10C",
