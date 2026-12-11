@@ -396,6 +396,51 @@ describe('inbox.sweep: bounds and tenants', () => {
     expect(await total()).toBe(count);
   });
 
+  it('queued rows of a type that is not the bound message type neither hold the slice nor make it run again', async () => {
+    const t = await fresh();
+    const conversationId = await conversation(t);
+    const lost = await cutReply(t, conversationId, 2);
+    await age(t, [lost], 301);
+    const [model] = await rows<{ channel_id: string }>(
+      t,
+      `select channel_id from tenant.inbox_messages
+        where tenant_id = $1::uuid and message_id = $2::uuid`,
+      [lost],
+    );
+    // More than a slice of old queued rows of a record type the tenant no longer binds.
+    const foreign = Array.from({ length: SWEEP_BATCH + 1 }, () => newId());
+    await inChange(t.db, (tx) =>
+      tx.query(
+        `insert into tenant.inbox_messages
+           (tenant_id, message_id, type_id, conversation_id, channel_id, direction, state,
+            command_id, updated_at)
+         select $1::uuid, m, $2::uuid, $3::uuid, $4::uuid, 'out', 'queued', k,
+                now() - interval '1 hour'
+           from unnest($5::uuid[], $6::uuid[]) as u(m, k)`,
+        [
+          tx.tenantId,
+          newId(),
+          conversationId,
+          model?.channel_id,
+          foreign,
+          foreign.map(() => newId()),
+        ],
+      ),
+    );
+    const before = await rowOf(t, foreign[0] as string);
+
+    expect(await sweep(t)).toBeUndefined();
+    expect(await eventsFor(t, SEND, lost)).toBe(1);
+    expect(await rowOf(t, foreign[0] as string)).toEqual(before);
+    const touched = await rows<{ n: number }>(
+      t,
+      `select count(*)::int as n from tenant.outbox
+        where tenant_id = $1::uuid and payload->>'messageId' = any($2::text[])`,
+      [foreign],
+    );
+    expect(touched[0]?.n).toBe(0);
+  });
+
   it("never reads or changes another tenant's rows", async () => {
     const a = await fresh();
     const b = await fresh();

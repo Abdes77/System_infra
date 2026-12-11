@@ -80,11 +80,11 @@ interface Candidate {
 /** The handler of the schedule `inbox.sweep`. */
 export async function sweepInbox(ctx: JobContext, options: SweepOptions = {}): Promise<JobResult> {
   const staged = await candidates(ctx.db, 'staged');
-  const queued = await candidates(ctx.db, 'queued');
+  const queued = await queuedSlice(ctx, options);
   const sending = await candidates(ctx.db, 'sending');
   const more = staged.more || queued.more || sending.more;
 
-  const { withRecord, without } = await splitByRecord(ctx, queued.rows, options);
+  const { withRecord, without } = queued;
   const planned = staged.rows.length + withRecord.length + without.length + sending.rows.length;
   if (planned === 0) return more ? { again: { afterSeconds: AGAIN_AFTER_SECONDS } } : undefined;
 
@@ -160,10 +160,14 @@ export async function sweepInbox(ctx: JobContext, options: SweepOptions = {}): P
   return more ? { again: { afterSeconds: AGAIN_AFTER_SECONDS } } : undefined;
 }
 
-/** The oldest rows of a slice, at most `SWEEP_BATCH`, and whether more are waiting. */
+/**
+ * The oldest rows of a slice, at most `SWEEP_BATCH`, and whether more are waiting; with `typeId`,
+ * only the rows of that record type.
+ */
 async function candidates(
   db: TenantDb,
   slice: Slice,
+  typeId: string | null = null,
 ): Promise<{ rows: Candidate[]; more: boolean }> {
   const { direction, after } = SLICES[slice];
   const found = await db.read((tx) =>
@@ -171,9 +175,10 @@ async function candidates(
       `select message_id, type_id from tenant.inbox_messages
         where tenant_id = $1::uuid and state = $2 and direction = $3
           and updated_at <= now() - make_interval(secs => $4)
+          and ($6::uuid is null or type_id = $6::uuid)
         order by updated_at, message_id
         limit $5`,
-      [tx.tenantId, slice, direction, after, SWEEP_BATCH + 1],
+      [tx.tenantId, slice, direction, after, SWEEP_BATCH + 1, typeId],
     ),
   );
   return {
@@ -183,17 +188,22 @@ async function candidates(
 }
 
 /**
- * The queued rows whose message record exists and those whose record does not, as the inbox's
- * system store answers. A row of a type the tenant no longer binds as its message type, and every
- * row of a tenant without a usable binding, is in neither list: the send job could not send it
- * either, so it waits for a binding.
+ * The queued slice: the rows of the tenant's bound message type only, split into those whose
+ * message record exists and those whose record does not, as the inbox's system store answers.
+ * A row of a type the tenant no longer binds as its message type, and every row of a tenant
+ * without a usable binding, is in neither list: the send job could not send it either, so it
+ * waits for a binding. Such rows are left out of the read itself (TINBS12 review): left in, they
+ * never move, so 200 of them would hold the slice's places for ever and make every run answer
+ * `again` at once.
  */
-async function splitByRecord(
+async function queuedSlice(
   ctx: JobContext,
-  rows: Candidate[],
   options: SweepOptions,
-): Promise<{ withRecord: string[]; without: string[] }> {
-  if (rows.length === 0) return { withRecord: [], without: [] };
+): Promise<{ withRecord: string[]; without: string[]; more: boolean }> {
+  const none = { withRecord: [], without: [], more: false };
+  // The binding is read only when some queued row is old enough.
+  const probe = await candidates(ctx.db, 'queued');
+  if (probe.rows.length === 0) return none;
   let records: Awaited<ReturnType<typeof inboxRecords>>;
   try {
     records = await inboxRecords(ctx.tenantId, {
@@ -201,15 +211,17 @@ async function splitByRecord(
       ...(options.schemaOf ? { schemaOf: options.schemaOf } : {}),
     });
   } catch (error) {
-    if (error instanceof InboxBindingError) return { withRecord: [], without: [] };
+    if (error instanceof InboxBindingError) return none;
     throw error;
   }
   const typeId = records.bindings.inbox_message.typeId;
-  const ours = rows.filter((r) => r.typeId === typeId).map((r) => r.messageId);
-  if (ours.length === 0) return { withRecord: [], without: [] };
+  const { rows, more } = await candidates(ctx.db, 'queued', typeId);
+  if (rows.length === 0) return { ...none, more };
+  const ours = rows.map((r) => r.messageId);
   const found = new Set((await records.store.getMany(typeId, ours)).map((r) => r.id));
   return {
     withRecord: ours.filter((id) => found.has(id)),
     without: ours.filter((id) => !found.has(id)),
+    more,
   };
 }
