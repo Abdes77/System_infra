@@ -22,14 +22,26 @@ import {
   TableHeader,
   TableRow,
 } from '@erp/ui';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, useMutation, useQuery } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
-import { api, errorCode, meQuery } from '../../api';
+import { api, errorCode, meQuery, queryClient } from '../../api';
+import type { PageMe } from '../../page-chunk';
+import { loadFresh } from '../../page-data';
 import { NotFound } from '../not-found';
 
 type Domain = Awaited<ReturnType<typeof api.domains.list>>['domains'][number];
 
 const KEY = ['domains'] as const;
+const domainsQuery = () => ({ queryKey: KEY, queryFn: () => api.domains.list() });
+
+/**
+ * The route's data loader (`pageChunk` calls it once this chunk is in): fresh domains before the
+ * page shows, for the user the page lets in (its check, copied) and nobody else (TNAV2S04).
+ */
+export async function loadData(me: PageMe, client: QueryClient): Promise<void> {
+  if (!(me.features.includes('domains.custom') && me.grants.customize === true)) return;
+  await loadFresh(KEY, () => client.prefetchQuery(domainsQuery()));
+}
 
 /** The translation key (under `shell:domain.errors`) for what the API refused with. */
 function problemOf(error: unknown): string {
@@ -97,12 +109,13 @@ export function DomainPage() {
   const me = useQuery(meQuery());
   const allowed =
     me.data?.features.includes('domains.custom') === true && me.data.grants.customize === true;
-  const client = useQueryClient();
-  const listing = useQuery({
-    queryKey: KEY,
-    queryFn: () => api.domains.list(),
-    enabled: allowed,
-  });
+  // The shell's page runtime has a query client of its own: the domains are read from the app's
+  // client, where the loader put them (no second request; an error it met is drawn as it is).
+  const client = queryClient;
+  const listing = useQuery(
+    { ...domainsQuery(), enabled: allowed, refetchOnMount: false, retryOnMount: false },
+    client,
+  );
   const [notice, setNotice] = useState<Notice>(null);
   const [hostname, setHostname] = useState('');
   const [removing, setRemoving] = useState<Domain | null>(null);

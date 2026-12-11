@@ -1,84 +1,109 @@
-STATUS: BLOCKED
+STATUS: DONE
 
-TNAV2S04: the five settings pages that are their own chunks (members, groups, domain, email and connections) now load both their chunk and their data in their route loaders. Every "Done when" item holds except `pnpm test:pwa`. One PWA case fails, and it fails on HEAD too, without this step's changes. The cause is TNAV2S02's builder loader together with a protected e2e locator (details below). The fix belongs in `e2e/pwa/pwa.spec.ts`, which is protected for this step.
+TNAV2S04: the five settings pages that are their own chunks (members, groups, domain, email and connections) now load both their chunk and their fresh data in their route loaders. I started from `autobuild/failed/TNAV2S04.patch`, applied with `git apply` and checked against the brief. Then I fixed the one failing PWA assertion as the replan allows. I also replaced the last `- TNAV2S04:` line in `docs/DECISIONS.md` (the one about the failing PWA case) with a line saying how it was fixed. The other `- TNAV2S04:` lines are kept and none were added twice.
 
-## What is blocking
+## The PWA fix
 
-`pnpm test:pwa`: 8 passed, 1 failed. The failing case is `e2e/pwa/pwa.spec.ts:193`, "a chunk that cannot be loaded shows the prompt, and a block chunk its placeholder", at line 218:
+The failing case was in `e2e/pwa/pwa.spec.ts`: "a chunk that cannot be loaded shows the prompt, and a block chunk its placeholder", the builder part.
 
-```
-Error: strict mode violation: getByRole('alert') resolved to 2 elements:
-  1) <div role="alert" data-slot="refresh-prompt" ...>   (A new version is available.)
-  2) <section role="alert" class="flex min-h-svh ...">   (ErrorView: Something went wrong / Sign out)
-```
-
-- **It fails on HEAD too.** I saved my nine changed source files, put their HEAD versions back, ran `pnpm test:pwa --grep "a chunk that cannot be loaded"` (same strict-mode failure, exit 1), then restored my files. `git diff --stat` matched before and after (11 files, +337/-57).
-- **Cause.** Since TNAV2S02, the `/builder` route's loader (`loadBuilderPage` in `builder.tsx`) awaits the builder chunk. When that chunk cannot be loaded, the route's load fails. Two things then show, both as TNAV designed them (TNAV2S02 report, line 37):
-  - the refresh prompt;
-  - `ErrorView`, which is a `<section role="alert">`.
-- **What is wrong with the protected file.** Line 218 uses an unscoped `getByRole('alert')` and now finds both elements. TNAV2S02's checks never ran `test:pwa`, so this was not caught.
-- **The correction** (in `e2e/pwa/pwa.spec.ts:218`, protected here): scope the locator to the prompt, for example `builderPage.locator('[data-slot="refresh-prompt"]')` or `builderPage.getByRole('alert').filter({ hasText: 'A new version is available' })`.
-- **Why I did not fix it in code.** The other possible fixes are `builder.tsx` (protected) or changing `ErrorView`/the builder route. Both are outside this step and would break TNAV's rule that a failed chunk fails the route with `ErrorView`.
-- Recorded in `docs/DECISIONS.md` (last `- TNAV2S04:` line).
+- **Before:** `await expect(builderPage.getByRole('alert')).toContainText('A new version is available')`. Since TNAV2S02 this matches two alerts, the route's `ErrorView` and the refresh prompt, which is a Playwright strict-mode violation.
+- **After:** `const prompt = builderPage.locator('[data-slot="refresh-prompt"]')`, followed by three assertions:
+  - `toBeVisible()`
+  - `toHaveAttribute('role', 'alert')`
+  - `toContainText('A new version is available')`
+- The `/p/` part and every other case are unchanged. Nothing is skipped or loosened.
 
 ## Done when
 
-- **`pnpm verify` exits 0.** Ran it in the background and waited: `Test Files 791 passed | 15 skipped (806)`, `Tests 30773 passed | 25 skipped`, `verify: ok`, `EXIT 0`.
-- **The named test files pass.** `pnpm test apps/client/test/page-data-chunks.test.tsx apps/client/test/page-data-builder.test.tsx apps/client/test/navigation.test.tsx apps/client/test/email-page.test.tsx apps/client/test/connections.test.tsx apps/client/test/device.test.ts`: `Test Files 6 passed (6)`, `Tests 65 passed (65)`.
-  - The new file alone: `Tests 9 passed (9)` in 7.19 s.
-  - All nine exact titles are present. The `PAGES` table names `/settings/members`, `/settings/groups`, `/settings/domain`, `/settings/email` and `/settings/connections`, and every case loops over all five.
-  - There are no skipped or focused cases. The title, path and skip grep (plan check 0) exits 0.
-- **QNAV2.2 guard and pending grep exit 0.** I ran plan checks 2 and 3: both exit 0.
-  - No `beforeLoad` or `hasSession` is changed.
-  - No check line is removed.
-  - The `isAppHost()` count is unchanged.
-  - There is no `pendingMs` or `pendingMinMs`.
-- **`pnpm bundle:report`: `shell 298.44 kB (ceiling 298.79 kB)`.** Each page is still its own lazy chunk (bytes / gzip bytes):
+- **`pnpm verify` exits 0.** I ran it in the background and waited:
+  - `Test Files 791 passed | 15 skipped (806)`
+  - `Tests 30773 passed | 25 skipped (30798)`
+  - `verify: ok`, `EXIT 0`
+- **The named test files pass.** I ran `pnpm test apps/client/test/page-data-chunks.test.tsx apps/client/test/page-data-builder.test.tsx apps/client/test/navigation.test.tsx apps/client/test/email-page.test.tsx apps/client/test/connections.test.tsx apps/client/test/device.test.ts` (plan check 1): `Test Files 6 passed (6)`, `Tests 65 passed (65)`.
+  - The new file alone ran with `--reporter=verbose`: `Tests 9 passed (9)`, duration 7.16 s.
+  - The nine exact titles, with time per case:
+
+    | Case | Time |
+    | --- | --- |
+    | keeps the previous page visible until the next page's chunk and data have loaded | 867 ms |
+    | draws each settings page with its data on first paint, without a loading text | 526 ms |
+    | fetches no page data for a user the page refuses, and still shows NotFound | 810 ms |
+    | fetches no page data for a signed-out user, on the app host or for a locked workspace | 850 ms |
+    | shows the page's own error state when its data cannot be loaded | 555 ms |
+    | asks the API once for each query of a navigation | 411 ms |
+    | waits again for the data on a second visit | 1684 ms |
+    | asks again when the email domains tab is reopened after an error | 171 ms |
+    | sends a cold start to the sign-in page when the page's data call answers UNAUTHENTICATED | 312 ms |
+
+  - The `PAGES` table names all five paths, and every case loops over all five.
+  - Plan check 0 (titles, paths, no skip or only) exits 0.
+- **The QNAV2.2 guard and the pending grep exit 0.** Plan checks 2 and 3 both exit 0.
+- **`pnpm bundle:report` (plan check 4):** `shell 298.44 kB (ceiling 298.79 kB)`. Each page is still its own lazy chunk:
 
   | Chunk | Bytes | Gzip bytes |
   | --- | --- | --- |
-  | `members-*.js` | 9671 | 3109 |
-  | `groups-*.js` | 7670 | 2493 |
-  | `domain-*.js` | 7023 | 2282 |
-  | `email-*.js` | 24688 | 5725 |
-  | `connections-*.js` | 20636 | 5903 |
+  | `members-DP0FEtCd.js` | 9671 | 3108 |
+  | `groups-BI6tId6R.js` | 7670 | 2493 |
+  | `domain-DoHrEm6R.js` | 7023 | 2282 |
+  | `email-Xd36ECOl.js` | 24688 | 5724 |
+  | `connections-CiqHXqa-.js` | 20636 | 5903 |
 
-- **`pnpm test:pwa`: FAILS (exit 1).** 8 passed, 1 failed, and it fails on HEAD as well; see "What is blocking".
-- **`pnpm test:e2e` with the nine named specs: `24 passed (7.5m)`, `EXIT 0`.** Ran after `pg_ctlcluster 16 main start` and `pnpm db:setup`.
-- **Every plan check except the browser suites:** checks 0, 1, 2, 3 and 4 all exit 0.
+- **`pnpm test:pwa` exits 0 (plan check 5).** `9 passed (19.3s)`, `EXIT 0`, including `pwa.spec.ts:193` "a chunk that cannot be loaded shows the prompt, and a block chunk its placeholder" (2.0 s).
+- **The e2e suites exit 0 (plan check 6).** I ran `pnpm test:e2e e2e/members.spec.ts e2e/connections.spec.ts e2e/email-settings.spec.ts e2e/org-units.spec.ts e2e/extras/domains.spec.ts e2e/seats.spec.ts e2e/a11y/email-settings.spec.ts e2e/a11y/connections.spec.ts e2e/a11y/client.spec.ts` after `pg_ctlcluster 16 main start` and `pnpm db:setup`: `24 passed (7.5m)`, `EXIT 0`.
+- **Every plan check passes.** Checks 0 to 6 all exit 0, the browser suites included.
 
-## The five pages
+## One line per page
 
-Every route has `gcTime: 0` and `loader: () => <Chunk>.load()`. The groups route passes `orgDeps` instead: `LazyGroups.load(orgDeps)`. Each route's `pendingComponent` is built by `chunkPending` in `router.tsx` and draws the page's own text: same catalog key, `<p className="text-sm text-muted-foreground">`.
+Every route has `gcTime: 0` and a `pendingComponent` built by `chunkPending` in `router.tsx`. That component draws the page's own catalog key in `<p className="text-sm text-muted-foreground">`. No route uses `pendingMs` or `pendingMinMs`.
 
-| Page | Data loader (export of the page's chunk) | Copied check | Data | Loading text no longer shown at first paint |
-| --- | --- | --- | --- | --- |
-| `/settings/members` | `loadData` in `members.tsx` | `me.grants.manageMembers === true` | `members.list` (`KEY ['members']`, `membersQuery`). The page reads `configQuery` from the app's client, where the sign-in check put it. | `shell:members.loading` (now the route's `MembersPending`) |
-| `/settings/groups` | `loadData(me, client, deps: OrgDeps)` in `groups.tsx`. It imports no `api.ts` and no TanStack Query (K6). | feature `org.units` and `grants.manageMembers === true` | `org.groupsList` (`GROUPS ['org','groups']`) | `shell:userGroups.loading` (`GroupsPending`) |
-| `/settings/domain` | `loadData` in `domain.tsx` | feature `domains.custom` and `grants.customize === true` | `domains.list` (`KEY ['domains']`) | `shell:domain.loading` (`DomainPending`) |
-| `/settings/email` | `loadData` in `email.tsx`, which calls `loadDomains` in `email/domains.tsx` | feature `email.domains` and `grants.customize === true` | the first tab's `emailDomains.list` (`DOMAINS_KEY`) | `email:loading` (`EmailPending`) |
-| `/settings/connections` | `loadData` in `connections.tsx` | feature `connectors.core` and `grants['config.edit.workflows'] === true` | `connections.list` (`KEY`) and `connections.types` (`TYPES_KEY`), together | `connectors:loading` (`ConnectionsPending`) |
+- **`/settings/members`**
+  - Loader: `MembersPage.load()`, which runs `loadData` in `members.tsx`.
+  - Copied check: `me.grants.manageMembers === true`.
+  - Data: `members.list` (`KEY ['members']`, `membersQuery`). `configQuery` is read from the app's client, where it is already cached.
+  - Loading text no longer shown at first paint: `shell:members.loading`.
+- **`/settings/groups`**
+  - Loader: `LazyGroups.load(orgDeps)`, which runs `loadData(me, client, deps)` in `groups.tsx`. That file imports no `api.ts` and no TanStack Query (K6).
+  - Copied check: feature `org.units` and `grants.manageMembers === true`.
+  - Data: `org.groupsList` (`GROUPS ['org','groups']`).
+  - Loading text no longer shown at first paint: `shell:userGroups.loading`.
+- **`/settings/domain`**
+  - Loader: `DomainPage.load()`, which runs `loadData` in `domain.tsx`.
+  - Copied check: feature `domains.custom` and `grants.customize === true`.
+  - Data: `domains.list` (`KEY ['domains']`).
+  - Loading text no longer shown at first paint: `shell:domain.loading`.
+- **`/settings/email`**
+  - Loader: `LazyEmailPage.load()`, which runs `loadData` in `email.tsx`, which calls `loadDomains` in `email/domains.tsx`.
+  - Copied check: feature `email.domains` and `grants.customize === true`.
+  - Data: the first tab's `emailDomains.list` (`DOMAINS_KEY`).
+  - Loading text no longer shown at first paint: `email:loading`. After a loader error the tab may still show it before the error (accepted, recorded).
+- **`/settings/connections`**
+  - Loader: `ConnectionsPage.load()`, which runs `loadData` in `connections.tsx`.
+  - Copied check: feature `connectors.core` and `grants['config.edit.workflows'] === true`.
+  - Data: `connections.list` (`KEY`) and `connections.types` (`TYPES_KEY`), loaded together.
+  - Loading text no longer shown at first paint: `connectors:loading`.
 
 How the loaders work:
-- **`me`.** Read only with `cachedMe()`. When there is none (the app host), nothing is loaded.
-- **Prefetching.** Data comes in with `prefetchQuery`, which never throws, through `loadFresh`. A query that answered `UNAUTHENTICATED` is removed from the cache. The groups loader does the same removal with `deps.errorCode`.
-- **Page queries.** They read the app's `queryClient` with `refetchOnMount: false` and `retryOnMount: false`.
-- **The email domains tab** keeps the default `retryOnMount`, because it is a tab. After a loader error, its first paint may show the loading text before the error; this is accepted and recorded.
+
+- `me` is read only from the cache (`cachedMe()`). With none, as on the app host, nothing is loaded.
+- An API error stays in the cache for the page to draw. An `UNAUTHENTICATED` answer is removed from the cache.
+- Page-level queries use `refetchOnMount: false` and `retryOnMount: false`. The email domains tab keeps the default `retryOnMount`, because it is a tab.
+- A chunk that cannot be loaded still raises `refresh-required` and fails the route's load (`ErrorView`).
 
 Left out, as the brief allows:
+
 - Email's other tabs (senders, settings, log, suppressions) load when they are opened and keep their loading text.
 - `member-org.tsx` (the members' "Units and groups" dialog) and the connection calls panel load after first paint.
 
 ## Deviations
 
-- **`pageChunk` gained an optional second argument.** The call becomes `pageChunk(() => import(m), (m) => m.Page)`, and `load(deps)` also awaits the module's `loadData(me, queryClient, deps)` when the module exports one. The export is found with `'loadData' in mod` and `Reflect.get`, never read when missing, so TNAV's mocks still pass. The one-argument form used by `builder.tsx` and `org-pages.tsx` behaves exactly as before.
+- **`pageChunk` gained an optional second argument.** The call becomes `pageChunk(() => import(m), (m) => m.Page)`, and `load(deps)` then also awaits the module's `loadData(me, queryClient, deps)` when the module exports one. The export is found with `'loadData' in mod` and `Reflect.get`, and is never read when missing. The one-argument form used by `builder.tsx` and `org-pages.tsx` is unchanged.
 - **A refused user still loads the chunk but no data.** This is TNAV's behaviour: the page draws `NotFound` itself.
-- **`org-deps.ts` changed.** It is not listed under Owns, but it was needed to wire the work in: `orgDeps` gained the app's `queryClient`.
-- **Mutations refresh two query clients where needed.** They refresh the app's client and, where the page runtime's client holds the same keys, that one too: groups' `['org']` for the members' dialog, connections' calls panels, and email's senders.
+- **Mutations refresh two query clients where needed.** They refresh the app's client and also the page runtime's client where it holds the same keys: groups' `['org']`, the connections calls panels, and email's senders.
+- **`e2e/pwa/pwa.spec.ts`:** only the one builder assertion changed, as the replan allows.
 
 ## Skipped
 
-None. No live checks apply.
+None. No live check applies.
 
 ## Existing code (rule 14)
 
