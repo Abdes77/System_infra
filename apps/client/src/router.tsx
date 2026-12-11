@@ -13,6 +13,7 @@ import { configQuery, errorCode, meQuery, myTenantsQuery, queryClient } from './
 import { isAppHost } from './host';
 import { pageChunk } from './page-chunk';
 import { BillingPage } from './views/billing/billing';
+import { BillingPending, loadBillingPage } from './views/billing/billing-data';
 import { BuilderPage, BuilderPending, loadBuilderPage } from './views/builder';
 import { ErrorView } from './views/error';
 import { Home } from './views/home';
@@ -21,10 +22,18 @@ import { NotFound } from './views/not-found';
 import { TenantPicker } from './views/picker';
 import { Root } from './views/root';
 import { AcceptInvitationPage } from './views/settings/accept-invitation';
-import { DevicePage } from './views/settings/device';
+import { DevicePage, DevicePending, loadDevicePage } from './views/settings/device';
 import { orgDeps } from './views/settings/org-deps';
-import { OrganisationRoute } from './views/settings/org-pages';
-import { StaffAccessPage } from './views/settings/staff-access';
+import {
+  loadOrganisationPage,
+  OrganisationPending,
+  OrganisationRoute,
+} from './views/settings/org-pages';
+import {
+  loadStaffAccessPage,
+  StaffAccessPage,
+  StaffAccessPending,
+} from './views/settings/staff-access';
 import { TenantShell } from './views/shell';
 import { SignupDonePage } from './views/signup/done';
 import { SignupPage } from './views/signup/signup';
@@ -118,12 +127,20 @@ const membersRoute = createRoute({
 const staffAccessRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/settings/staff-access',
+  // Fresh data before the page shows, for the user the page lets in; every visit waits (QNAV2.1).
+  gcTime: 0,
+  loader: () => loadStaffAccessPage(),
+  pendingComponent: StaffAccessPending,
   component: () => (isAppHost() ? <NotFound /> : <StaffAccessPage />),
 });
 
 const organisationRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/settings/organisation',
+  // The page's chunk and fresh units before the page shows; every visit waits (QNAV2.1).
+  gcTime: 0,
+  loader: () => loadOrganisationPage(),
+  pendingComponent: OrganisationPending,
   component: () => (isAppHost() ? <NotFound /> : <OrganisationRoute />),
 });
 
@@ -144,6 +161,10 @@ const domainRoute = createRoute({
 const deviceRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/settings/device',
+  // Fresh data before the page shows, for the user the page lets in; every visit waits (QNAV2.1).
+  gcTime: 0,
+  loader: () => loadDevicePage(),
+  pendingComponent: DevicePending,
   component: () => (isAppHost() ? <NotFound /> : <DevicePage />),
 });
 
@@ -167,6 +188,10 @@ const connectionsRoute = createRoute({
 const billingRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/billing',
+  // Fresh status before the page shows; every visit waits (QNAV2.1).
+  gcTime: 0,
+  loader: () => loadBillingPage(),
+  pendingComponent: BillingPending,
   component: () => (isAppHost() ? <NotFound /> : <BillingPage />),
 });
 
