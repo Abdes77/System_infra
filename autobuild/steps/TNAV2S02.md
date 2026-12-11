@@ -1,5 +1,15 @@
 # TNAV2S02 · The builder opens ready: the `/builder` loader loads the chunk and the draft, with tests
 
+## Earlier attempt (rescue replan, 11 December 2026)
+
+An earlier attempt built this step completely; its code is saved in
+`autobuild/failed/TNAV2S02.patch` and its `- TNAV2S02:` lines are already in `docs/DECISIONS.md`
+(keep them, do not add them twice). It passed every check except the K6 bundle check, whose
+command had a JavaScript quoting bug (now fixed in `autobuild/plan.json`; with the fix the
+earlier tree read `shell 297.99 kB`). Start with `git apply autobuild/failed/TNAV2S02.patch`,
+check the result against this brief, run the step's checks as "Done when" says, and repair only
+what fails. Then write the report.
+
 ## Outcome
 
 In the client app, going to `/builder` keeps the previous page on screen until the builder's
