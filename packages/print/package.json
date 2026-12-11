@@ -10,6 +10,8 @@
     "./email": "./src/email.ts",
     "./format": "./src/format.ts",
     "./html": "./src/html/index.ts",
+    "./report": "./src/report/index.ts",
+    "./report/settings": "./src/report/settings/index.ts",
     "./svg": "./src/svg/index.ts",
     "./walk": "./src/walk.ts",
     "./xlsx": "./src/xlsx.ts"

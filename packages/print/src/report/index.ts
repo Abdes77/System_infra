@@ -1,0 +1,75 @@
+// @erp/print/report: the pure halves of the report blocks (design part 10, 2.22 to 2.25 and 4.3).
+// No screen here: a screen block wraps these in `@erp/blocks`, the export job (server) walks them.
+//
+// The pattern, as `report.table` (./table.ts, the exemplar) shows it; every other type copies it:
+//
+// - A report definition is `ReportDef<S>` (./common.ts): a print definition (`@erp/print/walk`)
+//   plus `sheet`. It is made with `definePrint<S, ReportDef<S>>({ ...<name>SettingsDef, feature:
+//   'reports.pages', needs, print, sheet })`, the feature written as a literal so the feature-key
+//   check finds it (`reports.export` for `report.export`).
+// - The settings half is ./settings/<name>.ts (entry `@erp/print/report/settings`: zod and
+//   `@erp/config` only), labelled with `labeller('report.<name>')` so every property has `title`
+//   and `x-label` `records:report.<name>.settings.<key>`; version 1; listed in
+//   `reportBlockSettings`. The shared pieces (field, filter, `range`, measure, periods) are in
+//   ./settings/common.ts.
+// - Totals: one function builds the needs from the settings, the scope and the env (the person's
+//   record types and time zone), and both `needs` (the walk's env) and `print`/`sheet` (`ctx`)
+//   call it, so the loader's answer is found by the same need. Every totals need sets
+//   `report: true` (exact counts; a hidden measure is `null` in its position). The filter is the
+//   block's own filter with its range from `blockFilter` (./range.ts, design 2.23): `null` when the
+//   range's field is unknown, and then the block reads nothing. The walk that collects the needs
+//   must therefore carry `recordTypes` and `timeZone` (`PrintWalk`), the same as the context.
+// - Print: a `null` totals result (refused) prints the frame (title and headings) empty; keys and
+//   values are formatted with ./common.ts (`keyText`, `measureText`; periods in `ctx.lang`,
+//   references by `ctx.label`, people by `ctx.person`); a field the person cannot see is absent
+//   from `ctx.recordTypes` and its column prints empty; `computedAt` adds a muted "as of" line.
+// - Sheet: `{ kind: 'sheet' }` for a table of its own, `{ kind: 'figures' }` for a row of the
+//   shared "Figures", `{ kind: 'params' }` for "Parameters", or `null`. Cells are typed: numbers
+//   as numbers, money as `{ money, currency, digits }`, dates as `{ date }`, text as text.
+//   `buildReportSheets` (./sheets.ts) collects them with the walk's own rules.
+// - Texts on paper and in sheets come from `ctx.t` with keys `reports:<key>`, in English in the
+//   server's paper catalog (`packages/server/src/print/locales/en.json`, `reports`).
+// - Tests to copy: packages/print/test/report/table.test.ts (settings, needs with `report: true`,
+//   print, sheet, hidden column, null totals, `computedAt`, `thenBy`), with the fake context of
+//   packages/print/test/blocks/fake-ctx.ts and the types of ./fixtures.ts there; a new type adds
+//   itself to the lists of index.test.ts and settings-entry.test.ts.
+import type { PrintRegistry } from '../walk.ts';
+import type { ReportDef } from './common.ts';
+import { reportTable } from './table.ts';
+
+export {
+  isMoneyList,
+  keyCell,
+  keyText,
+  type MeasureColumn,
+  measureColumn,
+  measureHeading,
+  measureText,
+  moneyCell,
+  periodText,
+  REPORT_FORMAT_KEY,
+  type ReportDef,
+  type ReportField,
+  type ReportFormat,
+  type ReportSheet,
+  reportField,
+  reportFormat,
+  storeMeasure,
+} from './common.ts';
+export {
+  blockFilter,
+  comparisonRange,
+  periodOf,
+  rangeFilter,
+  withInitialPeriods,
+} from './range.ts';
+export { buildReportSheets } from './sheets.ts';
+export { reportTable, tableNeeds } from './table.ts';
+
+/** Every report definition of this entry, in the order of design 4.3 (T10BS12 adds the rest). */
+export const reportDefs: readonly ReportDef<any>[] = [reportTable];
+
+/** Registers every report definition of this entry. */
+export function registerReportBlocks(registry: PrintRegistry): void {
+  for (const def of reportDefs) registry.register(def);
+}

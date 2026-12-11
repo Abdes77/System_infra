@@ -1,0 +1,252 @@
+// `report.table` (design part 10, 4.3), the exemplar of the report definitions: totals of one
+// record type grouped by one or two fields, as a `table` node with a key column per grouping and
+// a column per measure, a foot from a second, ungrouped total, and the same table as a sheet.
+
+import { pickText } from '../blocks/common.ts';
+import type { DocNode, XlsxCell, XlsxSheet } from '../model.ts';
+import { PRINT_LIMITS } from '../model.ts';
+import {
+  definePrint,
+  type PrintCtx,
+  type PrintNeedsEnv,
+  type PrintTotalsGroup,
+  type PrintTotalsNeed,
+  type Scope,
+} from '../walk.ts';
+import {
+  currenciesOf,
+  fieldHeading,
+  isMoneyList,
+  keyCell,
+  keyText,
+  type MeasureColumn,
+  measureColumn,
+  measureHeading,
+  measureText,
+  moneyCell,
+  type ReportDef,
+  type ReportField,
+  type ReportGroupPeriod,
+  reportField,
+  sortValue,
+  storeMeasure,
+} from './common.ts';
+import { blockFilter } from './range.ts';
+import type { ReportGroup } from './settings/common.ts';
+import { SORT_BY_KEY } from './settings/common.ts';
+import { type TableSettings, tableSettingsDef } from './settings/table.ts';
+
+type TableDef = ReportDef<TableSettings>;
+
+const groupOf = (g: ReportGroup) => ({
+  field: g.field,
+  ...(g.period ? { period: g.period } : {}),
+});
+
+/**
+ * The totals needs of the settings: the grouped one, and the ungrouped one of the foot when
+ * `totalRow` (exact, so averages are right). Both carry `report: true`. `null` when the range's
+ * field is unknown to the person (`blockFilter`).
+ */
+export function tableNeeds(
+  settings: TableSettings,
+  scope: Scope,
+  env: PrintNeedsEnv | undefined,
+): { groups: PrintTotalsNeed; foot: PrintTotalsNeed | null } | null {
+  const own = blockFilter(settings, scope, env);
+  if (!own) return null;
+  const measures = settings.measures.map(storeMeasure);
+  const base = {
+    source: 'records',
+    kind: 'totals',
+    report: true,
+    typeId: settings.typeId,
+    ...(own.filter ? { filter: own.filter } : {}),
+  } as const;
+  return {
+    groups: {
+      ...base,
+      groupBy: groupOf(settings.groupBy),
+      ...(settings.thenBy ? { thenBy: groupOf(settings.thenBy) } : {}),
+      measures,
+    },
+    foot: settings.totalRow ? { ...base, measures } : null,
+  };
+}
+
+const ctxEnv = (ctx: PrintCtx): PrintNeedsEnv => ({
+  recordTypes: ctx.recordTypes,
+  timeZone: ctx.timeZone,
+});
+
+interface KeyColumn {
+  field: ReportField | undefined;
+  period: ReportGroupPeriod | undefined;
+  /** Which key of a group the column shows. */
+  of: 'key' | 'key2';
+}
+
+/** What the print and the sheet of a table share: the columns, the rows and the foot. */
+interface TableModel {
+  title: string;
+  keys: KeyColumn[];
+  measures: MeasureColumn[];
+  /** The groups after the sort and the limit; none when the total was refused. */
+  rows: PrintTotalsGroup[];
+  /** The values of the foot; `undefined` without `totalRow`, `null` when it was refused. */
+  foot: PrintTotalsGroup['values'] | null | undefined;
+  computedAt: string | undefined;
+}
+
+/** The order of `sort`: by a measure (no value last), or by the key (the store's order). */
+function sorted(settings: TableSettings, groups: readonly PrintTotalsGroup[]): PrintTotalsGroup[] {
+  const sort = settings.sort;
+  const rows = [...groups];
+  if (!sort) return rows;
+  const sign = sort.dir === 'desc' ? -1 : 1;
+  if (sort.by === SORT_BY_KEY) {
+    if (sort.dir === 'asc') return rows;
+    // The store orders by key (then key2) with nulls last; reversed, nulls stay last.
+    const isNull = (g: PrintTotalsGroup) =>
+      g.key === null || (Object.hasOwn(g, 'key2') && g.key2 === null);
+    return [...rows.filter((g) => !isNull(g)).reverse(), ...rows.filter(isNull)];
+  }
+  const index = settings.measures.findIndex((m) => m.key === sort.by);
+  if (index < 0) return rows;
+  const keyed = rows.map((g, i) => ({ g, i, v: sortValue(g.values[index]) }));
+  keyed.sort((a, b) => {
+    if (a.v === null || b.v === null) {
+      if (a.v === b.v) return a.i - b.i;
+      return a.v === null ? 1 : -1;
+    }
+    return a.v === b.v ? a.i - b.i : (a.v - b.v) * sign;
+  });
+  return keyed.map((k) => k.g);
+}
+
+function tableModel(settings: TableSettings, ctx: PrintCtx): TableModel {
+  const field = (ref: string) => reportField(ctx.recordTypes, settings.typeId, ref);
+  const keys: KeyColumn[] = [
+    { field: field(settings.groupBy.field), period: settings.groupBy.period, of: 'key' },
+  ];
+  if (settings.thenBy) {
+    keys.push({ field: field(settings.thenBy.field), period: settings.thenBy.period, of: 'key2' });
+  }
+  const measures = settings.measures.map((m) => measureColumn(ctx.recordTypes, settings.typeId, m));
+  const needs = tableNeeds(settings, ctx.scope, ctxEnv(ctx));
+  const result = needs ? ctx.totals(needs.groups) : null;
+  const footResult = result && needs?.foot ? ctx.totals(needs.foot) : null;
+  // A table node holds at most `PRINT_LIMITS.tableRows` rows, its foot included.
+  const footRows = settings.totalRow ? 1 : 0;
+  const max = Math.min(settings.limit, PRINT_LIMITS.tableRows - footRows);
+  return {
+    title: settings.title ? pickText(settings.title, ctx.lang) : '',
+    keys,
+    measures,
+    rows: result ? sorted(settings, result.groups).slice(0, max) : [],
+    foot: !settings.totalRow || !result ? undefined : (footResult?.groups[0]?.values ?? null),
+    computedAt: result?.computedAt,
+  };
+}
+
+const keyOf = (g: PrintTotalsGroup, of: 'key' | 'key2') => (of === 'key' ? g.key : g.key2);
+
+function printTable(settings: TableSettings, ctx: PrintCtx): DocNode {
+  const model = tableModel(settings, ctx);
+  const table: DocNode & { kind: 'table' } = {
+    kind: 'table',
+    columns: [
+      ...model.keys.map((k) => fieldHeading(ctx, k.field)),
+      ...model.measures.map((m) => measureHeading(ctx, m)),
+    ],
+    rows: model.rows.map((g) => [
+      ...model.keys.map((k) => keyText(ctx, k.field, k.period, keyOf(g, k.of))),
+      ...model.measures.map((m, i) => measureText(ctx, m, g.values[i])),
+    ]),
+    align: [...model.keys.map(() => 'start' as const), ...model.measures.map(() => 'end' as const)],
+  };
+  if (model.foot !== undefined) {
+    const values = model.foot;
+    table.foot = [
+      [
+        ...model.keys.map((_, i) => (i === 0 ? ctx.t('reports:total') : '')),
+        ...model.measures.map((m, i) => (values ? measureText(ctx, m, values[i]) : '')),
+      ],
+    ];
+  }
+  const children: DocNode[] = [];
+  if (model.title !== '') children.push({ kind: 'text', text: model.title, style: 'heading' });
+  children.push(table);
+  if (model.computedAt !== undefined) {
+    children.push({
+      kind: 'text',
+      text: ctx.t('reports:asOf', { time: ctx.format({ type: 'dateTime' }, model.computedAt) }),
+      style: 'muted',
+    });
+  }
+  return { kind: 'stack', children };
+}
+
+/**
+ * The sheet of a table: the same columns and rows, with numbers as numbers, money as money and
+ * dates as dates. A money measure with more than one currency gets one column per currency.
+ */
+function tableSheet(settings: TableSettings, ctx: PrintCtx): XlsxSheet {
+  const model = tableModel(settings, ctx);
+  const columns: XlsxSheet['columns'] = model.keys.map((k) => ({
+    title: fieldHeading(ctx, k.field),
+  }));
+  type Cells = (values: PrintTotalsGroup['values'] | null) => XlsxCell[];
+  const writers: Cells[] = [];
+  model.measures.forEach((m, i) => {
+    const heading = measureHeading(ctx, m);
+    const all = [...model.rows.map((g) => g.values[i]), ...(model.foot ? [model.foot[i]] : [])];
+    const currencies = currenciesOf(all);
+    const isMoney = m.field?.type === 'money' || all.some(isMoneyList);
+    if (isMoney && currencies.length > 1) {
+      for (const c of currencies) columns.push({ title: `${heading} (${c})` });
+      writers.push((values) => {
+        const v = values?.[i];
+        return currencies.map((c) => {
+          const amount = isMoneyList(v) ? v.find((x) => x.currency === c) : undefined;
+          return !m.hidden && amount ? moneyCell(amount) : null;
+        });
+      });
+      return;
+    }
+    columns.push({ title: heading });
+    writers.push((values) => {
+      const v = values?.[i];
+      if (m.hidden || v === null || v === undefined) return [null];
+      if (isMoneyList(v)) return [v[0] ? moneyCell(v[0]) : null];
+      return [typeof v === 'number' && Number.isFinite(v) ? v : null];
+    });
+  });
+  const rows: XlsxCell[][] = model.rows.map((g) => [
+    ...model.keys.map((k) => keyCell(ctx, k.field, k.period, keyOf(g, k.of))),
+    ...writers.flatMap((w) => w(g.values)),
+  ]);
+  if (model.foot !== undefined) {
+    rows.push([
+      ...model.keys.map((_, i) => (i === 0 ? ctx.t('reports:total') : null)),
+      ...writers.flatMap((w) => w(model.foot ?? null)),
+    ]);
+  }
+  return {
+    name: model.title !== '' ? model.title : ctx.t('reports:sheet.table'),
+    columns,
+    rows,
+  };
+}
+
+export const reportTable = definePrint<TableSettings, TableDef>({
+  ...tableSettingsDef,
+  feature: 'reports.pages',
+  needs: (settings, scope, env) => {
+    const needs = tableNeeds(settings, scope, env);
+    if (!needs) return [];
+    return needs.foot ? [needs.groups, needs.foot] : [needs.groups];
+  },
+  print: (settings, ctx) => printTable(settings, ctx),
+  sheet: (settings, ctx) => ({ kind: 'sheet', sheet: tableSheet(settings, ctx) }),
+});

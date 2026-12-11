@@ -7,5 +7,39 @@
     "logo": "Logo",
     "filesOne": "{{count}} file",
     "filesOther": "{{count}} files"
+  },
+  "reports": {
+    "other": "Other",
+    "total": "Total",
+    "asOf": "As of {time}",
+    "measure": {
+      "count": "Count",
+      "sum": "Sum of {field}",
+      "avg": "Average of {field}"
+    },
+    "period": {
+      "week": "Week of {date}",
+      "quarter": "Q{quarter} {year}"
+    },
+    "field": {
+      "id": "Record",
+      "ownerId": "Owner",
+      "createdAt": "Created",
+      "createdBy": "Created by",
+      "updatedAt": "Updated",
+      "updatedBy": "Updated by",
+      "version": "Version"
+    },
+    "sheet": {
+      "table": "Table",
+      "parameters": "Parameters",
+      "figures": "Figures",
+      "parameter": "Parameter",
+      "value": "Value",
+      "figure": "Figure",
+      "earlier": "Earlier value",
+      "change": "Change",
+      "changePercent": "Change (%)"
+    }
   }
 }
