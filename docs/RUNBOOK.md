@@ -1161,14 +1161,16 @@ it fails, the message says:
   Look at the package's `exports` and at how `server/hosted.ts` reaches it.
 - `does not start under plain node: <first error line>`: the built function crashes when it starts
   (a missing module, a `.ts` file, a syntax plain node does not read). The first error line is the
-  cause; it also shows when the function takes more than 30 seconds to listen.
+  cause. A function that does not listen and answer every call within 30 seconds is killed with
+  `no answer within 30 s, killed`; `esbuild could not bundle: <warning>` means esbuild left code
+  out of the bundle (a dynamic import, a `require`, `__dirname`).
 - `.ts import left in the bundle: <path>`: a `.ts`, `.tsx`, `.mts` or `.cts` file is imported from
   outside the bundle; `@erp/ import left in the bundle: <path>` is the same for a workspace package.
 - `external outside the allowed list: <module>`: a dependency was left out of the bundle. Only
   Node's own modules and `pg-native` (which `pg` requires only inside `try`) may stay outside.
 - `<call> answered <status>: <body>`: a call did not answer as expected. The checked calls are
   `/api/health` (200 and `ok: true`), the cron route with `CRON_SECRET` (200) and a session route
-  (500 without a database role set); for the admin, `/api/health` with `TENANT_SECRETS_KEYS` set
+  (any answer below 500); for the admin, `/api/health` with `TENANT_SECRETS_KEYS` set
   answers 503. The body and the function's stderr follow the message; `database-unavailable` means
   the local database is not running (`pg_ctlcluster 16 main start`, then `pnpm db:setup`).
 
@@ -1207,8 +1209,9 @@ What is refused: with `DEPLOY_MODE` set, `APP_DOMAIN` and `ADMIN_HOST` never res
 (staff creation of such a name answers `reserved_subdomain`). When the mode cannot be honoured (an
 unknown `DEPLOY_MODE`, `APP_ENV` empty, `production`, `development` or `test`, `TENANT_DOMAIN` not
 `vercel.app`, an `APP_DOMAIN` or `ADMIN_HOST` that is not one label under it, or the two equal)
-both APIs answer 503 on every route, and `/api/health` gives the reason `deploy-mode-invalid` with
-the problem named.
+both APIs answer 503 on every route, and `/api/health` gives the reason `deploy-mode-invalid`; the
+function log names the problem (`api: refusing to serve: <problem>`, `admin api: refusing to
+serve: <problem>`).
 
 To leave test mode: empty `DEPLOY_MODE` and `ADMIN_HOST`, set `APP_ENV=production`, `TENANT_DOMAIN`
 and `APP_DOMAIN` to the real domain as in "First deployment", and redeploy. Production refuses the
@@ -1226,7 +1229,8 @@ Then an external monitor (the test used Better Stack) calls `GET` or `POST
 /api/internal/cron` of each project (client and admin) with the header `Authorization: Bearer
 <CRON_SECRET>` (or `x-cron-secret: <CRON_SECRET>`; `packages/server/src/routes/cron.ts`) every 15
 or 30 minutes; 15 minutes is the recommended interval. Each call runs one bounded drain pass of
-the waiting jobs (up to 12 seconds) and the sweep, as in "When no worker is alive (drain mode)".
+the waiting jobs (up to 12 seconds) and, on the client project, the sweep, as in "When no worker
+is alive (drain mode)"; the admin project's call drains the staff queue only.
 
 What changes: background work (invitation emails, automations, imports) waits up to one interval
 instead of about a minute, and the work the sweep does (usage, custom-domain checks) runs less

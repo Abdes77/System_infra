@@ -4,16 +4,7 @@
   "started_at": "2026-12-10T20:14:39Z",
   "runner": "016VpDmo1RLhnJQ89zXX4QbN",
   "lean": true,
-  "current": {
-    "id": "TDEPS05",
-    "phase": "review",
-    "attempt": 2,
-    "base": "2a9fe880ac60749c9fc42c4002af56eda3cce594",
-    "issued": false,
-    "issued_at": "2026-12-11T04:06:45Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TDEPS01": {
       "status": "done",
@@ -51,11 +42,15 @@
       "review": "applied"
     },
     "TDEPS05": {
-      "status": "todo",
+      "status": "done",
       "attempts": 2,
       "flaky_checks": [
         "pnpm verify"
-      ]
+      ],
+      "done_at": "2026-12-11T05:10:44Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "TDEPS06": {
       "status": "todo",
@@ -71,13 +66,5 @@
     "TDEPS06"
   ],
   "watchdog": "trig_01WfG9LJPMs4dAQ14JmQnYhH",
-  "runner_started_at": "2026-12-10T20:14:43Z",
-  "last_failure": {
-    "id": "TDEPS05",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"for h in '## Deploy the repository as it is (track TDEP)' '## Test hosting on a shared platform domain (track TDEP)' '## Background work without an every-minute cron (track TDEP)'; do test \"$(grep -cxF \"$h\" docs/RUNBOOK.md)\" = 1 || { echo \"docs/RUNBOOK.md: heading missing or repeated: $h\"; exit 1; }; done && for w in 'pnpm check:deploy-build' 'tools/build/functions.mjs' 'server/hosted.ts' 'DEPLOY_MODE=test' 'ADMIN_HOST' 'APP_ENV=staging' 'deploy-mode-invalid' 'vercel.app' 'alias' 'pnpm staff:owner' 'CRON_MODE=external' '/api/internal/cron' 'Authorization: Bearer' 'CRON_SECRET' 'drain'; do awk '/\\(track TDEP\\)$/{s=1} /^## /&&!/\\(track TDEP\\)$/{s=0} s' docs/RUNBOOK.md | tr '\\n' ' ' | tr -s ' ' | grep -qF -e \"$w\" || { echo \"docs/RUNBOOK.md TDEP sections: missing $w\"; exit 1; }; done && grep -q 'deploy-mode-invalid' packages/server/src/domain.ts\" exited with code 1 (twice in a row). Last output:\ndocs/RUNBOOK.md TDEP sections: missing APP_ENV=staging",
-    "log": "autobuild/logs/TDEPS05.build.1.log",
-    "at": "2026-12-11T04:06:45Z"
-  }
+  "runner_started_at": "2026-12-10T20:14:43Z"
 }
