@@ -218,3 +218,9 @@ Unified inbox, lead-centred (owner, 10 December 2026):
 | Track | Step | What the screen must do | API procedures |
 | --- | --- | --- | --- |
 | TINB (and TINB2-4) | (new) | Inbox page lists leads, not conversations, ordered by latest message; each row: lead name, latest message preview and time, unread count, one icon per platform the person has used (email, WhatsApp, Messenger, Instagram, website chat, test). Clicking a lead opens one timeline of all that lead's conversations across platforms, each message marked with its platform; reply picks the platform. | the lead-centred inbox procedures of TINB (lead list with channels, lead timeline) |
+
+Test hosting mode (track TDEP, 11 December 2026):
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TDEP | TDEPS03 | The `/signup` page on the shared test address says that self-signup is off in test hosting (today it shows its generic problem for `signup:self_signup_off`). | `signup.start`, `signup.status` (answer `VALIDATION` with `self_signup_off`) |

@@ -1162,3 +1162,110 @@ text is kept. The audit log has the row `comment.deleted` with identifiers only.
 with no live reply no longer appears in `comments.list`; with one it appears as deleted, without a
 body. A support session writes nothing. The tenant's feature `records.comments` must be on for the
 call.
+
+## Deploy the repository as it is (track TDEP)
+
+A plain Vercel deploy of the committed repository works; nothing is built by hand. The
+`buildCommand` of `apps/client/vercel.json` and `apps/admin/vercel.json` is
+`pnpm build && node ../../tools/build/functions.mjs <app>` (`client` or `admin`).
+
+- It writes `apps/<app>/.vercel/output` (Build Output API v3): `static/` (the Vite build),
+  `functions/api/index.func/index.mjs` with its `.vc-config.json` (Node 22, `maxDuration` 30), and
+  `config.json` (the filesystem handle and the app's crons from `apps/<app>/server/crons.json`).
+- The function is `apps/<app>/server/hosted.ts` bundled by esbuild into one module with every
+  `@erp/*` package and every dependency inside, so nothing imports a `.ts` file or a workspace
+  package when it runs. The hosted entries are `apps/client/server/hosted.ts` and
+  `apps/admin/server/hosted.ts`.
+- `vercel.json` stays the only source of the headers, the rewrites (`/api/*` to `/api/index`) and
+  the region (`fra1`): Vercel merges them with the output itself, so the build does not write them.
+- A plain Vercel deploy from git and the CI deploy (`vercel build`, then `vercel deploy
+  --prebuilt`) both run this build command.
+
+`pnpm check:deploy-build` (it also runs inside `pnpm verify`) proves it on your computer. For each
+app it builds the function as the buildCommand does, scans the bundle, copies the function out of
+the repository and starts it with plain `node` (no tsx, no loader), then calls it over HTTP. When
+it fails, the message says:
+
+- `unresolved @erp/ module <name>`: the bundle still asks for a workspace package at run time.
+  Look at the package's `exports` and at how `server/hosted.ts` reaches it.
+- `does not start under plain node: <first error line>`: the built function crashes when it starts
+  (a missing module, a `.ts` file, a syntax plain node does not read). The first error line is the
+  cause. A function that does not listen and answer every call within 30 seconds is killed with
+  `no answer within 30 s, killed`; `esbuild could not bundle: <warning>` means esbuild left code
+  out of the bundle (a dynamic import, a `require`, `__dirname`).
+- `.ts import left in the bundle: <path>`: a `.ts`, `.tsx`, `.mts` or `.cts` file is imported from
+  outside the bundle; `@erp/ import left in the bundle: <path>` is the same for a workspace package.
+- `external outside the allowed list: <module>`: a dependency was left out of the bundle. Only
+  Node's own modules and `pg-native` (which `pg` requires only inside `try`) may stay outside.
+- `<call> answered <status>: <body>`: a call did not answer as expected. The checked calls are
+  `/api/health` (200 and `ok: true`), the cron route with `CRON_SECRET` (200) and a session route
+  (any answer below 500); for the admin, `/api/health` with `TENANT_SECRETS_KEYS` set
+  answers 503. The body and the function's stderr follow the message. The functions use a scratch
+  database of their own (`erp_deploy_build_<pid>_<hex>`, made and migrated at the start of the run
+  and dropped at its end, never erp_test); `the scratch database could not be made` or
+  `database-unavailable` means the local database is not running (`pg_ctlcluster 16 main start`,
+  then `pnpm db:setup`).
+
+## Test hosting on a shared platform domain (track TDEP)
+
+A free test on `*.vercel.app` (for example Vercel Hobby). It is a test, never the real domain, and
+never for customers: both apps sit on one shared domain, workspaces are created by staff only, and
+production refuses the mode. Set these in each project (the other variables as in "First
+deployment" and `.env.example`):
+
+| Variable | Client project | Admin project |
+| --- | --- | --- |
+| `DEPLOY_MODE` | `test` | `test` |
+| `APP_ENV` | `staging` | `staging` |
+| `TENANT_DOMAIN` | `vercel.app` | `vercel.app` |
+| `APP_DOMAIN` | the client project's host, e.g. `erp-test.vercel.app` | the same value |
+| `ADMIN_HOST` | the admin project's host, e.g. `erp-test-admin.vercel.app` | the same value |
+| `CRON_MODE` (build variable) | `external` on Hobby | `external` on Hobby |
+
+`APP_DOMAIN` and `ADMIN_HOST` are each one label under `vercel.app`, not a reserved name (`app`,
+`admin`, `www`, ...) and different from each other. `APP_ENV` must be a plain name such as
+`staging` (set `APP_ENV=staging`); `production`, `development`, `test` and empty are refused.
+
+**The order:**
+
+1. Deploy both projects (Vercel assigns their `*.vercel.app` hosts; set the variables above to
+   those hosts and redeploy if they were not known before).
+2. Create the staff owner: `pnpm staff:owner` prints `https://<ADMIN_HOST>` as the address to sign
+   in at (not `admin.<APP_DOMAIN>`).
+3. Add the `<name>.vercel.app` alias of each future workspace to the client project (a domain
+   under `vercel.app` is added to the project in Vercel, as an alias).
+4. Create the workspace from the staff app. Self-signup is refused in test mode (`signup.start`
+   and `signup.status` answer `VALIDATION`, issue `self_signup_off`).
+
+What is refused: with `DEPLOY_MODE` set, `APP_DOMAIN` and `ADMIN_HOST` never resolve to a workspace
+(staff creation of such a name answers `reserved_subdomain`). When the mode cannot be honoured (an
+unknown `DEPLOY_MODE`, `APP_ENV` empty, `production`, `development` or `test`, `TENANT_DOMAIN` not
+`vercel.app`, an `APP_DOMAIN` or `ADMIN_HOST` that is not one label under it, or the two equal)
+both APIs answer 503 on every route, and `/api/health` gives the reason `deploy-mode-invalid`; the
+function log names the problem (`api: refusing to serve: <problem>`, `admin api: refusing to
+serve: <problem>`).
+
+To leave test mode: empty `DEPLOY_MODE` and `ADMIN_HOST`, set `APP_ENV=production`, `TENANT_DOMAIN`
+and `APP_DOMAIN` to the real domain as in "First deployment", and redeploy. Production refuses the
+mode on purpose: `DEPLOY_MODE=test` lifts the rule that `APP_DOMAIN` and `TENANT_DOMAIN` may not
+sit one under the other, which only a shared platform domain can need.
+
+## Background work without an every-minute cron (track TDEP)
+
+Vercel Hobby refuses a cron that runs more often than once a day. On that plan build both
+projects with the build variable `CRON_MODE=external`: `config.json` then has no cron and the
+deployment is accepted. Empty (the default) keeps the every-minute cron; any other value fails the
+build.
+
+Then an external monitor (the test used Better Stack) calls `GET` or `POST
+/api/internal/cron` of each project (client and admin) with the header `Authorization: Bearer
+<CRON_SECRET>` (or `x-cron-secret: <CRON_SECRET>`; `packages/server/src/routes/cron.ts`) every 15
+or 30 minutes; 15 minutes is the recommended interval. Each call runs one bounded drain pass of
+the waiting jobs (up to 12 seconds) and, on the client project, the sweep, as in "When no worker
+is alive (drain mode)"; the admin project's call drains the staff queue only.
+
+What changes: background work (invitation emails, automations, imports) waits up to one interval
+instead of about a minute, and the work the sweep does (usage, custom-domain checks) runs less
+often. Nothing in the code is weakened, and a worker host, when you add one, still takes over
+("Run the job workers"). The header value is a secret: keep it in the monitor's secret field, never
+in the URL. See also "Uptime from outside" for the monitors and the check by hand.

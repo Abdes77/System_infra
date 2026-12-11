@@ -60,7 +60,7 @@ export function policyFaultProblems(run, env = process.env) {
 /** The job the fourth proof adds to the expected ones: no case names it. */
 export const UNCOVERED_JOB = 'k1selftest.no-case';
 
-const SKIP = new Set(['node_modules', 'dist', '.turbo', 'coverage', '.vite', 'build']);
+const SKIP = new Set(['node_modules', 'dist', '.turbo', 'coverage', '.vite', 'build', '.vercel']);
 const TEXT = /\.(c|m)?(j|t)sx?$|\.json$|\.sql$|\.html$|\.css$/;
 
 /** Product files that name the fault variable: under apps/ and every packages/<name>/src. */
