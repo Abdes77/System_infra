@@ -1,9 +1,10 @@
-// The table of computed fields (part 7, migration 0740; docs/design/part-07.md 3.3) as the client
-// roles see it: the columns and the primary key of design 3.3, the state check, forced row-level
-// security without foreign key or trigger, a row of the factory accepted, another tenant's rows
-// neither seen nor written.
+// The tables of computed fields and of rollup links (part 7, migrations 0740 and 0741;
+// docs/design/part-07.md 3.3) as the client roles see them: the columns, primary keys and indexes
+// of design 3.3, the state check, forced row-level security without foreign key or trigger, a row
+// of the factory accepted, another tenant's rows neither seen nor written.
 import { afterAll, describe, expect, it } from 'vitest';
 import type { DbRole, JsonObject, SqlRunner } from '../src/contract.ts';
+import { newId } from '../src/id.ts';
 import { newTenantId, purgeTenant, tenantDatabases, withConn } from '../src/testing.ts';
 import { countOrCode, DENIED, insertSql, tbl } from './contract/support.ts';
 import { tenantRows } from './tenant-rows.ts';
@@ -203,6 +204,149 @@ describe('the table of computed fields', () => {
         );
         expect(seen).toBe(0);
         expect(await tryInsert(c, NAME, { ...base(), tenant_id: other })).toBe(DENIED);
+        await c.query('rollback');
+      });
+    }
+  });
+});
+
+const LINKS = 'formula_links';
+const link = (over: JsonObject = {}): JsonObject => ({
+  ...(tenantRows[LINKS]?.(tenant).row ?? {}),
+  ...over,
+});
+
+describe('the table of rollup links', () => {
+  it('has the columns, the primary key and the target index of design 3.3', async () => {
+    for (const { target } of tenantDatabases()) {
+      await withConn('migrator', target, async (c) => {
+        const cols = await c.query(
+          `select column_name::text as name, data_type::text as type,
+                  is_nullable = 'NO' as not_null, column_default::text as dflt
+             from information_schema.columns
+            where table_schema = 'tenant' and table_name = $1 order by ordinal_position`,
+          [LINKS],
+        );
+        expect(cols.map((r) => [r.name, r.type, r.not_null, r.dflt])).toEqual([
+          ['tenant_id', 'uuid', true, null],
+          ['field_id', 'uuid', true, null],
+          ['source_record_id', 'uuid', true, null],
+          ['target_record_id', 'uuid', true, null],
+        ]);
+        const pk = await c.query(
+          `select pg_get_constraintdef(oid) as def from pg_constraint
+            where conrelid = $1::regclass and contype = 'p'`,
+          [`tenant.${LINKS}`],
+        );
+        expect(pk.map((r) => r.def)).toEqual([
+          'PRIMARY KEY (tenant_id, field_id, source_record_id)',
+        ]);
+        const checks = await c.query(
+          `select count(*)::int as n from pg_constraint
+            where conrelid = $1::regclass and contype = 'c'`,
+          [`tenant.${LINKS}`],
+        );
+        expect(checks[0]?.n).toBe(0);
+        const idx = await c.query(
+          `select i.relname::text as name, pg_get_indexdef(x.indexrelid) as def
+             from pg_index x join pg_class i on i.oid = x.indexrelid
+            where x.indrelid = $1::regclass and not x.indisprimary order by 1`,
+          [`tenant.${LINKS}`],
+        );
+        expect(idx.map((r) => r.name)).toEqual(['formula_links_target_idx']);
+        expect(String(idx[0]?.def)).toContain('(tenant_id, field_id, target_record_id)');
+      });
+    }
+  });
+
+  it('forces row-level security with one policy, no foreign key and no trigger', async () => {
+    for (const { target } of tenantDatabases()) {
+      await withConn('migrator', target, async (c) => {
+        const [t] = await c.query(
+          `select c.relrowsecurity as rls, c.relforcerowsecurity as forced,
+              (select count(*)::int from pg_policy p where p.polrelid = c.oid) as policies,
+              (select count(*)::int from pg_constraint k
+                where (k.conrelid = c.oid or k.confrelid = c.oid) and k.contype = 'f') as fks,
+              (select count(*)::int from pg_trigger g
+                where g.tgrelid = c.oid and not g.tgisinternal) as triggers
+             from pg_class c where c.oid = $1::regclass`,
+          [`tenant.${LINKS}`],
+        );
+        expect(t).toEqual({ rls: true, forced: true, policies: 1, fks: 0, triggers: 0 });
+      });
+    }
+  });
+
+  it('takes the row of its factory', async () => {
+    for (const n of await asClient(async (c) => {
+      expect(await tryInsert(c, LINKS, link())).toBe('accepted');
+      return (await c.query(`select count(*)::int as n from ${tbl(LINKS)}`))[0]?.n;
+    })) {
+      expect(n).toBe(1);
+    }
+  });
+
+  it('refuses a second row for the same field and source; takes another field or source', async () => {
+    const out = await asClient(async (c) => {
+      const row = link();
+      return [
+        await tryInsert(c, LINKS, row),
+        await tryInsert(c, LINKS, { ...row, target_record_id: newId() }),
+        await tryInsert(c, LINKS, { ...row, field_id: newId() }),
+        await tryInsert(c, LINKS, { ...row, source_record_id: newId() }),
+      ];
+    });
+    for (const r of out) expect(r).toEqual(['accepted', '23505', 'accepted', 'accepted']);
+  });
+
+  it.each(['field_id', 'source_record_id', 'target_record_id'])(
+    'refuses a row without %s',
+    async (column) => {
+      const codes = await asClient((c) => tryInsert(c, LINKS, link({ [column]: null })));
+      expect(codes).toEqual(codes.map(() => '23502'));
+    },
+  );
+
+  it('lets the client role repoint and delete a row', async () => {
+    const out = await asClient(async (c) => {
+      const row = link();
+      await tryInsert(c, LINKS, row);
+      const upd = await countOrCode(
+        c,
+        `with u as (update ${tbl(LINKS)} set target_record_id = $2
+                     where field_id = $1 returning 1) select count(*)::int as n from u`,
+        [row.field_id, newId()],
+      );
+      const del = await countOrCode(
+        c,
+        `with d as (delete from ${tbl(LINKS)} where field_id = $1 returning 1)
+         select count(*)::int as n from d`,
+        [row.field_id],
+      );
+      return [upd, del];
+    });
+    for (const r of out) expect(r).toEqual([1, 1]);
+  });
+
+  it('a row of another tenant is neither seen nor inserted', async () => {
+    for (const { target } of tenantDatabases()) {
+      const row = tenantRows[LINKS]?.(other).row ?? {};
+      await withConn('client', target, async (c) => {
+        await c.query('begin');
+        await c.query(`select set_config('app.tenant_id', $1, true)`, [other]);
+        expect(await tryInsert(c, LINKS, row)).toBe('accepted');
+        await c.query('commit');
+      });
+      await withConn('client', target, async (c) => {
+        await c.query('begin');
+        await c.query(`select set_config('app.tenant_id', $1, true)`, [tenant]);
+        const seen = await countOrCode(
+          c,
+          `select count(*)::int as n from ${tbl(LINKS)} where field_id = $1`,
+          [row.field_id],
+        );
+        expect(seen).toBe(0);
+        expect(await tryInsert(c, LINKS, { ...link(), tenant_id: other })).toBe(DENIED);
         await c.query('rollback');
       });
     }

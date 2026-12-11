@@ -24,13 +24,16 @@ export {
 } from './store/attachments.ts';
 export {
   type ComputedChange,
+  computeJobValues,
   FieldNotReadyError,
   FORMULA_RECALC_PROGRESS,
   FORMULA_RECALCULATED,
+  FORMULA_RECOMPUTED,
   FORMULA_VALUES_CHANGED,
   type FormulaReconcilePlan,
   failComputed,
   fieldReady,
+  type JobValuesResult,
   type NotReadyPath,
   overlayFilling,
   RECALC_ERROR_DEFAULT,

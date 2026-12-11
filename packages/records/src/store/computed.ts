@@ -7,7 +7,12 @@
 // not have. Every statement here runs on the tenant transaction it is given.
 //
 // Rules (design 2.24, 4.7; records.md §6.8, §6.9): `checkRules` reads the inputs of a type's
-// rules as the system, through `systemReader`. That is the only use of `systemPolicy()` here.
+// rules as the system, through `systemReader`.
+//
+// Values from other records (design 2.21, 2.25, 3.3; records.md §1.9): `computeJobValues` computes
+// and stores `job` fields as the system, through `systemReader`, and keeps `tenant.formula_links`;
+// `recomputeJobs` is `RecordStore.recompute`. Rules and `job` values are the only uses of
+// `systemPolicy()` here.
 //
 // Computed on read (design 2.21, 4.7; records.md §1.9): `readComputed` evaluates the `read`
 // fields of the records the caller may read, through the caller's own store and policy.
@@ -27,11 +32,14 @@ import type { Need } from '@erp/formula';
 import { evaluatePlan } from '@erp/formula/eval';
 import {
   type ComputedValue,
+  type Expr,
   ExprError,
+  type ExprNode,
   FIELD_TYPES,
   type FieldDef,
   type FieldValue,
   GET_MANY_IDS_MAX,
+  LIST_LIMIT_MAX,
   type Money,
   QueryLimitError,
   type RecordRow,
@@ -1349,4 +1357,319 @@ export async function readComputed(
     }
   }
   return out;
+}
+
+// ---------- Values from other records (design 2.21, 2.25, 3.3, 4.7, 10.3; records.md §1.9) ----------
+
+/** The event of a recompute that changed no value but the links of a rollup: `{ typeId, count }`. */
+export const FORMULA_RECOMPUTED = 'formula.recomputed';
+const RECOMPUTE_ACTION = 'formula.recomputed';
+
+/** What `computeJobValues` did. */
+export interface JobValuesResult {
+  /** The ids of the records whose stored values changed, in the order of `ids`. */
+  changed: string[];
+  /** The rows of `tenant.formula_links` inserted, repointed or deleted. */
+  links: number;
+}
+
+type RollupNeed = Extract<Need, { k: 'rollup' }>;
+
+const rollupNeeds = (plan: { needs: readonly Need[] }): RollupNeed[] =>
+  plan.needs.filter((n): n is RollupNeed => n.k === 'rollup');
+
+const isWhere = (v: unknown): v is Expr =>
+  typeof v === 'object' && v !== null && (v as Expr).v === 1 && 'root' in v;
+
+/** The records a rollup counts for the targets `ids`: the reference in `ids`, and its `where`. */
+function countedFilter(need: RollupNeed, ids: readonly string[]): Expr {
+  const args: ExprNode[] = [
+    { op: 'in', left: { field: need.fieldId }, right: ids.map((id) => ({ value: id })) },
+  ];
+  if (isWhere(need.where)) args.push(need.where.root);
+  return { v: 1, root: { op: 'and', args } };
+}
+
+/**
+ * Per source record, the target among `ids` it is counted for by the rollups `needs` of one
+ * field, read through `reader` (the system's reads on the write's transaction), every page. A
+ * source counted for two targets of the same field (two rollups over two references of one type)
+ * keeps the first, in the order of the rollups (the primary key holds one target per source).
+ * Null when the store refuses the read (`ValidationError`, `QueryLimitError`).
+ */
+async function countedSources(
+  reader: SystemReader,
+  needs: readonly RollupNeed[],
+  ids: readonly string[],
+): Promise<Map<string, string> | null> {
+  try {
+    return await readCounted(reader, needs, ids);
+  } catch (e) {
+    // A condition on a field being recalculated, or a read past the guard's limits: what was
+    // counted is unknown, so the links stay as they are (the value is empty, design 2.26).
+    if (isLoadRefusal(e)) return null;
+    throw e;
+  }
+}
+
+async function readCounted(
+  reader: SystemReader,
+  needs: readonly RollupNeed[],
+  ids: readonly string[],
+): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const targets = new Set(ids);
+  for (const need of needs) {
+    for (let i = 0; i < ids.length; i += GET_MANY_IDS_MAX) {
+      const filter = countedFilter(need, ids.slice(i, i + GET_MANY_IDS_MAX));
+      let cursor: string | undefined;
+      do {
+        const page = await reader.list({
+          typeId: need.typeId,
+          filter,
+          limit: LIST_LIMIT_MAX,
+          ...(cursor === undefined ? {} : { cursor }),
+        });
+        for (const row of page.rows) {
+          const target = row.values[need.fieldId];
+          if (typeof target !== 'string' || !targets.has(target)) continue;
+          if (!out.has(row.id)) out.set(row.id, target);
+        }
+        cursor = page.nextCursor ?? undefined;
+      } while (cursor !== undefined);
+    }
+  }
+  return out;
+}
+
+/**
+ * Brings the rows of `tenant.formula_links` of the `job` field `fieldId` for the targets `ids` in
+ * line with `counted` (source id to target id): one row `(field, source, target)` per source
+ * counted, a row of a source counted elsewhere repointed, the rows of targets in `ids` whose
+ * source is no longer counted deleted. Resolves to the number of rows inserted, repointed or
+ * deleted.
+ */
+async function syncLinks(
+  tx: TenantWriteTx,
+  fieldId: string,
+  ids: readonly string[],
+  counted: ReadonlyMap<string, string>,
+): Promise<number> {
+  const sources = [...counted.keys()].sort();
+  const targets = sources.map((s) => counted.get(s) as string);
+  const [gone] = await tx.query<{ n: number }>(
+    `with d as (
+       delete from tenant.formula_links l
+        where l.tenant_id = $1::uuid and l.field_id = $2::uuid
+          and l.target_record_id = any($3::uuid[])
+          and not (l.source_record_id = any($4::uuid[]))
+        returning 1)
+     select count(*)::int as n from d`,
+    [tx.tenantId, fieldId, [...new Set(ids)], sources],
+  );
+  let n = gone?.n ?? 0;
+  if (sources.length > 0) {
+    const [put] = await tx.query<{ n: number }>(
+      `with u as (
+         insert into tenant.formula_links as l
+           (tenant_id, field_id, source_record_id, target_record_id)
+         select $1::uuid, $2::uuid, s.source, s.target
+           from unnest($3::uuid[], $4::uuid[]) as s(source, target)
+         on conflict (tenant_id, field_id, source_record_id) do update
+           set target_record_id = excluded.target_record_id
+           where l.target_record_id <> excluded.target_record_id
+         returning 1)
+       select count(*)::int as n from u`,
+      [tx.tenantId, fieldId, sources, targets],
+    );
+    n += put?.n ?? 0;
+  }
+  return n;
+}
+
+/**
+ * Computes and stores the `job` fields of `type` (values from other records, design 2.21) for the
+ * live records among `ids`, inside the caller's write transaction `tx` (records.md §1.9; design
+ * 2.25, 4.7, 10.3). All of the type's `job` fields, or those among `fieldIds`.
+ *
+ * The records are locked `for update` first, then read with their needs through `systemReader`
+ * on `tx`: a `job` value is computed as the system, so a source record the caller may not read
+ * still counts and nothing is hidden (no second connection). The fields are evaluated in
+ * dependency order: each `job` field with `evalOnRecords`; then, for each record, every `save`
+ * field that reads a `job` field whose value changed (directly or through another such `save`
+ * field) is computed again, in `order`, from the row with the new values, as `computeStored`
+ * does for a system write (`currency_mix` gives no value). An evaluation error, or an input that
+ * could not be read in full, gives no value (design 2.26). Everything is written by
+ * `writeComputed`: no version, history row or `record.*` event; the change that holds this call
+ * emits `formula.values.changed { typeId, ids: changed }` when `changed` is not empty.
+ *
+ * For each computed `job` field with a rollup, `tenant.formula_links` holds afterwards one row
+ * `(field, source, target)` per source record counted for a record of `ids`, and no row of a
+ * target of `ids` whose source is no longer counted (design 3.3).
+ */
+export async function computeJobValues(
+  ctx: StoreContext,
+  tx: TenantWriteTx,
+  type: RecordTypeDef,
+  ids: readonly string[],
+  fieldIds?: readonly string[],
+): Promise<JobValuesResult> {
+  const none: JobValuesResult = { changed: [], links: 0 };
+  const plans = typePlans(ctx.schema, type.id);
+  if (plans === undefined || !Array.isArray(ids)) return none;
+  const asked =
+    fieldIds === undefined ? null : new Set(fieldIds.filter((id) => typeof id === 'string'));
+  const jobs = new Set<string>();
+  for (const [id, p] of plans.computed) {
+    if (p.mode === 'job' && (asked === null || asked.has(id))) jobs.add(id);
+  }
+  const wanted = [...new Set(ids.filter((id) => typeof id === 'string' && UUID.test(id)))];
+  if (jobs.size === 0 || wanted.length === 0) return none;
+
+  // Locked before they are read, so no save changes an input between the read and the write.
+  const locked = await tx.query<{ id: string }>(
+    `select r.id::text as id from ${tableOf(type)} r
+      where r.type_id = $1::uuid and r.id = any($2::uuid[]) and r.deleted_at is null
+      order by r.id
+      for update of r`,
+    [type.id, wanted],
+  );
+  const live = new Set(locked.map((r) => r.id));
+  const reader = systemReader(ctx, tx);
+  const rows: RecordRow[] = [];
+  const order = wanted.filter((id) => live.has(id));
+  for (let i = 0; i < order.length; i += GET_MANY_IDS_MAX) {
+    rows.push(...(await reader.getMany(type.id, order.slice(i, i + GET_MANY_IDS_MAX))));
+  }
+
+  const now = ctx.now();
+  const base: EvalBase = {
+    now,
+    today: now.toISOString().slice(0, 10),
+    timeZone: 'UTC',
+    userId: null,
+    currencyDigits,
+  };
+  const fields = new Map<string, FieldDef>(type.fields.map((f) => [f.id, f]));
+  const reads = plansOf(ctx.schema).fields;
+  // The `job` fields asked for and every `save` field, a field after each of them it reads.
+  const own = new Set([...jobs, ...plans.order]);
+  const sequence = readOrder(ctx.schema, own, [...jobs, ...plans.order]);
+  const whole: RecordRow[] = rows.map((r) => ({ ...r, values: { ...r.values } }));
+  const out: Record<string, FieldValue | null>[] = rows.map(() => ({}));
+  /** Per row, the fields whose value differs from the one read. */
+  const dirty: Set<string>[] = rows.map(() => new Set());
+
+  /** Puts the new value of `fieldId` into row `i`, so later fields read it, and notes a change. */
+  const put = (i: number, fieldId: string, value: FieldValue | null): void => {
+    const row = whole[i] as RecordRow;
+    const before = Object.hasOwn(row.values, fieldId) ? row.values[fieldId] : undefined;
+    if (!sameValue(before ?? null, value)) (dirty[i] as Set<string>).add(fieldId);
+    (out[i] as Record<string, FieldValue | null>)[fieldId] = value;
+    if (value === null) delete row.values[fieldId];
+    else row.values[fieldId] = value;
+  };
+
+  if (whole.length > 0) {
+    for (const fieldId of sequence) {
+      const field = fields.get(fieldId);
+      const plan = plans.computed.get(fieldId);
+      if (field === undefined || plan === undefined) continue;
+      if (plan.mode === 'job') {
+        if (!jobs.has(fieldId)) continue;
+        // `loadNeeds` calls only the members of `SystemReader`.
+        const results = await evalOnRecords(
+          reader as RecordStore,
+          type.id,
+          whole,
+          plan.plan,
+          base,
+          {
+            schema: ctx.schema,
+            policy: systemPolicy(),
+          },
+        );
+        results.forEach((r, i) => {
+          const value =
+            r.error === undefined && !r.partial ? fromFValue(field, r.value) : undefined;
+          put(i, fieldId, value ?? null);
+        });
+        continue;
+      }
+      // A `save` field: again only where something it reads changed here.
+      const deps = reads.get(fieldId)?.reads ?? [];
+      whole.forEach((row, i) => {
+        const changed = dirty[i] as Set<string>;
+        if (!deps.some((d) => changed.has(d))) return;
+        const value = evaluateSave(type, row, plans, [fieldId], base, true)[fieldId] ?? null;
+        put(i, fieldId, value);
+      });
+    }
+  }
+
+  const changes: ComputedChange[] = whole.map((row, i) => ({
+    id: row.id,
+    values: out[i] as Record<string, FieldValue | null>,
+  }));
+  const changed = await writeComputed(tx, type, changes);
+
+  let links = 0;
+  for (const fieldId of jobs) {
+    const plan = plans.computed.get(fieldId);
+    const needs = plan === undefined ? [] : rollupNeeds(plan.plan);
+    if (needs.length === 0) continue;
+    const counted = await countedSources(reader, needs, order);
+    if (counted !== null) links += await syncLinks(tx, fieldId, wanted, counted);
+  }
+  return { changed, links };
+}
+
+/**
+ * `RecordStore.recompute` (records.md §1.9; design 4.7, 10.3). At most `GET_MANY_IDS_MAX` ids
+ * (more is `ValidationError` `{ path: 'ids', code: 'out_of_range' }`, also for a type the caller
+ * may not read). Only the ids `getMany` of the caller's own store returns are recomputed; the
+ * others are skipped without a sign, so the call tells nothing about them. Their `job` fields are
+ * recomputed by `computeJobValues` in one `commitChange` (action `formula.recomputed`, object the
+ * type, audit `{ typeId, count, changed }` without a value), whose event is
+ * `formula.values.changed { typeId, ids }` when a value changed, otherwise
+ * `formula.recomputed { typeId, count }` when only rollup links changed. A change that changes
+ * nothing is rolled back: no audit row, no event.
+ */
+export async function recomputeJobs(
+  ctx: StoreContext,
+  typeId: string,
+  ids: string[],
+): Promise<void> {
+  const type = typeOf(ctx, typeId);
+  if (!Array.isArray(ids) || ids.length > GET_MANY_IDS_MAX) {
+    throw new ValidationError([{ path: 'ids', code: 'out_of_range' }]);
+  }
+  const plans = typePlans(ctx.schema, type.id);
+  if (plans === undefined || ![...plans.computed.values()].some((p) => p.mode === 'job')) return;
+  const readable = (await getMany(ctx, type.id, ids)).map((r) => r.id);
+  if (readable.length === 0) return;
+  const change: Change<JobValuesResult> = {
+    actor: ctx.actor,
+    action: RECOMPUTE_ACTION,
+    object: { kind: 'type', id: type.id },
+    // Who may ask was settled by `getMany`: only the records the caller may read are computed.
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      const result = await computeJobValues(ctx, tx, type, readable);
+      if (result.changed.length === 0 && result.links === 0) throw new NothingToDo();
+      return result;
+    },
+    audit: (r) => ({ typeId: type.id, count: readable.length, changed: r.changed.length }),
+    events: (r) =>
+      r.changed.length > 0
+        ? [{ topic: FORMULA_VALUES_CHANGED, payload: { typeId: type.id, ids: r.changed } }]
+        : [{ topic: FORMULA_RECOMPUTED, payload: { typeId: type.id, count: readable.length } }],
+  };
+  try {
+    await commitChange(ctx.db, change);
+  } catch (e) {
+    if (e instanceof NothingToDo) return;
+    throw e;
+  }
 }

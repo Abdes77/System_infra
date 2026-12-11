@@ -299,4 +299,12 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       state: 'filling',
     },
   }),
+  formula_links: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      field_id: newId(),
+      source_record_id: newId(),
+      target_record_id: newId(),
+    },
+  }),
 };

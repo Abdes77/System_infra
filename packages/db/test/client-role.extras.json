@@ -61,5 +61,6 @@
   "SELECT, INSERT, UPDATE on tenant.device_settings",
   "SELECT, INSERT, UPDATE, DELETE on tenant.comments",
   "SELECT, INSERT on tenant.activity",
-  "SELECT, INSERT, UPDATE, DELETE on tenant.computed_fields"
+  "SELECT, INSERT, UPDATE, DELETE on tenant.computed_fields",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.formula_links"
 ]

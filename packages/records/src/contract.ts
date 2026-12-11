@@ -498,6 +498,14 @@ export interface RecordStore {
    * read is absent, and a field hidden from the caller is never computed nor answered.
    */
   computed(typeId: string, ids: string[], fieldIds?: string[]): Promise<ComputedValues>;
+  /**
+   * records.md §1.9, docs/design/part-07.md 4.7, 10.3: recomputes now, as the system, the `job`
+   * fields (values from other records) of the records among `ids` (at most `GET_MANY_IDS_MAX`)
+   * that the caller may read (`getMany`), with the `save` fields that read them, in one
+   * `commitChange`. Ids the caller may not read are skipped without a sign; more than 200 ids is
+   * a `ValidationError`. No version, history row or `record.*` event.
+   */
+  recompute(typeId: string, ids: string[]): Promise<void>;
 }
 /**
  * One value of `RecordStore.computed`: `null` for no value; `partial` when something the reader
