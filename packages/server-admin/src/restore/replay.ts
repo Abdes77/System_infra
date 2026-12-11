@@ -12,7 +12,8 @@
 // The built-in guards: `tenant_absent_at` (the snapshot has no `platform.tenants` row of the
 // tenant), `online_step_since:<id>` (an online step done live but not in the snapshot, in the
 // platform database or the tenant's), `changed_since:<table>` (a `guard` table whose tenant rows
-// differ between live and snapshot) and `replay_missing:<name>`. TRST1S07 adds `no_owner_after`.
+// differ between live and snapshot) and `replay_missing:<name>`. The engine's check phase adds
+// `no_owner_after` (access.ts, TRST1S07).
 // Guards answer codes only.
 import type { Row, SqlRunner, TenantDb, TenantTableInfo, TenantWriteTx } from '@erp/db';
 import { REFUSAL_CODE } from './errors.ts';

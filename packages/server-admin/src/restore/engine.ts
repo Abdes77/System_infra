@@ -16,7 +16,10 @@
 // tenant's rows in one transaction; `finishing` of a real run rebuilds the tenant's queue
 // pointers. A swap ended by the transaction limit leaves the run in `needs_command`, whose phase
 // is the swap again (the command resumes it without a limit). From the swap's commit on, an error
-// never ends a run `failed`: it stays in its phase and is resumed. TRST1S07 adds `auth`.
+// never ends a run `failed`: it stays in its phase and is resumed. `auth` (access.ts, TRST1S07)
+// narrows the tenant's sign-in rows after the swap, in the same call as the swap whatever the
+// budget (the restored tenant never waits for it), and the check phase refuses
+// `no_owner_after`.
 import {
   type Actor,
   authDb,
@@ -40,6 +43,7 @@ import { newId } from '@erp/db/id';
 import { rebuildPointers } from '@erp/jobs';
 import { type ObjectStore, objectStore } from '@erp/server/adapters';
 import { staffAudit } from '../audit.ts';
+import { authPhase, noOwnerAfter } from './access.ts';
 import { COUNT_PAGE_KEYS, countingPhase } from './count.ts';
 import { failureCode, RestoreError, RestoreRefusal } from './errors.ts';
 import { checkRestoreGuards } from './replay.ts';
@@ -553,6 +557,12 @@ const checkingPhase: RestorePhase = async (ctx) => {
     },
     { replayRequired: ctx.replayRequired, metaSchema: ctx.metaSchema },
   );
+  // no_owner_after: the sign-in plan leaves the tenant without an owner. Not asked when the
+  // tenant did not exist at the point (no plan can be made without its organization then).
+  if (!refusals.includes('tenant_absent_at')) {
+    const code = await noOwnerAfter(ctx);
+    if (code !== null && !refusals.includes(code)) refusals.push(code);
+  }
   if (refusals.length > 0) {
     ctx.run.report = { ...ctx.run.report, refusals };
     throw new RestoreRefusal(refusals[0] as string);
@@ -591,8 +601,8 @@ const finishingPhase: RestorePhase = async (ctx) => {
 };
 
 /**
- * The phase of each state. A state without a phase stops the run with `phase_unavailable` (the
- * auth phase comes with TRST1S07). `needs_command` resumes the swap.
+ * The phase of each state. A state without a phase stops the run with `phase_unavailable`.
+ * `needs_command` resumes the swap; `auth` (TRST1S07) follows it.
  */
 export const RESTORE_PHASES: Partial<Record<RestoreRunState, RestorePhase>> = {
   requested: requestedPhase,
@@ -602,6 +612,7 @@ export const RESTORE_PHASES: Partial<Record<RestoreRunState, RestorePhase>> = {
   staging: stagingPhase,
   swapping: swappingPhase,
   needs_command: swappingPhase,
+  auth: authPhase,
   finishing: finishingPhase,
 };
 
@@ -906,7 +917,9 @@ export async function advanceRun(
       } else {
         await worker.save();
       }
-      if (Date.now() >= worker.deadline) break;
+      // The sign-in rows follow the swap in the same call: the budget stops a run only outside
+      // `auth`, so a restored tenant's removed members and sessions do not wait for the next call.
+      if (Date.now() >= worker.deadline && worker.run.state !== 'auth') break;
     }
   } catch (error) {
     if (error instanceof LeaseLost) return worker.lost();

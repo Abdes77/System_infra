@@ -43,7 +43,7 @@ export const RUN_OBJECT = 'tenant_restore_run';
 /** The action (and event topic) of the swap's entry in the tenant's audit log. */
 export const APPLIED_ACTION = 'tenant.restore.applied';
 /** The state a run goes to once its swap has committed. */
-export const AFTER_SWAP: RestoreRunState = 'finishing';
+export const AFTER_SWAP: RestoreRunState = 'auth';
 /** The note of the configuration version the swap publishes. */
 const REPUBLISH_NOTE = 'tenant restore';
 const STAFF_TOPIC = 'job.staff.';
@@ -338,7 +338,7 @@ function reportSwap(ctx: PhaseContext, detail: JsonObject, ids: string[]): void 
 
 /**
  * The `swapping` phase (and the resume of `needs_command`): the swap's one change, or, when its
- * entry is already there, the report from that entry. On to `finishing` with `swapped_at`.
+ * entry is already there, the report from that entry. On to `auth` (TRST1S07) with `swapped_at`.
  * A failure that is known to have changed nothing ends the run `failed` (the engine); one that
  * might have committed stops it with `SwapUnsettled` (it stays and is resumed).
  */

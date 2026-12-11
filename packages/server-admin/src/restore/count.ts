@@ -9,7 +9,9 @@
 // - `outbox`: the unprocessed events written after the restore point that the swap sets aside
 //   (topic not `job.staff.*`): `setAside`, `byTopic`, up to 10,000 `ids`;
 // - `access.tenantRolesChanged`: user ids whose rows of `user_roles`, `user_group_members` or
-//   `user_org_units` differ;
+//   `user_org_units` differ; and the lists of the sign-in plan (access.ts, TRST1S07):
+//   `membersRemoved`, `membersNotRestored`, `membersRestored`, `rolesLowered`, `rolesRaised`,
+//   `rolesKeptLive`, `invitationsRemoved` (ids) and `sessionsEnded`, nothing written;
 // - `objects`: `stat` of every restored, not deleted `file_objects` row of the snapshot (`missing`,
 //   up to 1,000 `missingIds`), and the live rows not in the snapshot (`newerKept`, up to 1,000
 //   `newerIds`); `checked: false` when no object store is configured. Nothing is written to or
@@ -31,6 +33,7 @@ import {
   type TenantDb,
 } from '@erp/db';
 import type { ObjectStore } from '@erp/server/adapters';
+import { accessLists, accessPlan } from './access.ts';
 import type { PhaseContext, RestorePhase } from './engine.ts';
 
 /** Keys per page of the counting phase. */
@@ -479,7 +482,11 @@ async function accessStep(ctx: PhaseContext): Promise<StepResult> {
     for (const [user, print] of now) if (before.prints.get(user) !== print) changed.add(user);
     for (const user of before.prints.keys()) if (!now.has(user)) changed.add(user);
   }
-  setPart(ctx, 'access', { ...part(ctx, 'access'), tenantRolesChanged: [...changed].sort() });
+  setPart(ctx, 'access', {
+    ...part(ctx, 'access'),
+    tenantRolesChanged: [...changed].sort(),
+    ...accessLists(await accessPlan(ctx)),
+  });
   return { used: 0, cursor: { step: 'objects', after: null } };
 }
 
