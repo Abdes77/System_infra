@@ -40,3 +40,14 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | T10A | T10AS08 | independent review (section 12) done on Opus at high; Fable second look owed: `renderEmailTemplate` and `print.emailPreview`: the recipient's access, hidden fields blank in subject, HTML and text | `git log --oneline --grep '^T10AS08'`: 4d417b2e, 552d7ef0 |
 | T10A | T10AS11 | independent review (section 12) done on Opus at high; Fable second look owed: the permission matrix of part 10A (`part-10a.test.ts`, both storages) | `git log --oneline --grep '^T10AS11'`: 0489989e, 15966b73 |
 | T10A | T10AS12 | independent review (section 12) done on Opus at high; Fable second look owed: the hardening: K1 cases over every print procedure, the permissions-version record of the job, the `print_preview` refusal and the `copyAllowed` re-check | `git log --oneline --grep '^T10AS12'`: 15096a76, 9a983e50 |
+| T02B | T02BS03 | Independent review (isolation: the store seam decides which tenant table a statement reaches; also touches permissions/src/server/org.ts) (done on Opus at high) | commits 929f09d..030fff2 |
+| T02B | T02BS04 | Independent review (isolation tests converted to split; frozen tenancy.md and contract support.ts changed) (done on Opus at high) | commits b09dbe9..87cb040 |
+| T02B | T02BS07 | Independent review (isolation: the migrator copies tenant data between tables; frozen tenancy.md §8) (done on Opus at high) | commits 37ab4cb..0b80cdb |
+| T02B | T02BS08 | Independent review (isolation: revert copies one tenant back under the exclusive lock) (done on Opus at high) | commits 6e6f2ad..53a3779 |
+| T02B | T02BS17 | Independent review (permissions: new staff path into one tenant data, tenants.read) (done on Opus at high) | commits 32b7f6e..0a6e52b |
+| T02B | T02BS18a | Independent review (isolation: the migrator copy-batch statements of the split engine) (done on Opus at high) | commits 8f8c8d0..2a40774 |
+| T02B | T02BS20 | Independent review (isolation hardening of the whole track: attack cases, K1 self-test, tool env isolation) (done on Opus at high) | commits 28fa363..abfea3c |
+| TDEP | TDEPS03 (review) | Independent review (sign-in host rules: the test hosting mode, the platform hosts, self-signup off) (done on Opus at high) | commits b163b873..4bedf017 |
+| TDEP | TDEPS04 | Independent review, section 12 (sign-in and tenant isolation of the test hosting mode; one gap found and fixed: APP_ENV spelled as production) (done on Opus at high) | commit 59d6341d |
+| TDEP | TDEPS04 (review) | Review of the TDEPS04 fix and its tests (done on Opus at high) | commit 2a9fe880 |
+| TDEP | plan (completeness critic) | Completeness critic of the track's plan (run on Opus, 10 December 2026) | `autobuild/archive/TDEP/SPEC.md`, `autobuild/archive/TDEP/steps/` |

@@ -12,7 +12,8 @@
     "./auth/rate-limit": "./src/auth/rate-limit.ts",
     "./emails": "./src/emails/index.ts",
     "./connectors/registry": "./src/connectors/types/index.ts",
-    "./print": "./src/print/index.ts"
+    "./print": "./src/print/index.ts",
+    "./domain": "./src/domain.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

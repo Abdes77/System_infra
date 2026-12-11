@@ -1844,7 +1844,7 @@ projects. Section 20.9 describes the drain; `docs/THREAT_MODEL.md` has the row.
   (track T04): one app per role".)
 - **Hosting.** `apps/client/vercel.json` and `apps/admin/vercel.json` (region `fra1`, every
   other path rewritten to `index.html`, `index.html` and `sw.js` not cached, hashed assets
-  immutable, `/api/*` to the one function `api/index.ts`; the client one has the cron entry,
+  immutable, `/api/*` to the one function `server/hosted.ts`; the client one has the cron entry,
   which calls `GET /api/internal/cron` with `Authorization: Bearer <CRON_SECRET>`). `pnpm check`
   (deploy config) verifies them; `docs/RUNBOOK.md` (checked by `pnpm check`, runbook) has the
   owner's steps.
@@ -2287,7 +2287,7 @@ open. A box that does not open gives one message and no content. Without the var
 sealed or opened (`secrets_unavailable`). The key is set on the client API and the worker only: the
 admin API refuses to start with it set (`packages/server-admin/src/auth/secret.ts`), and
 `tools/dev/stack.mjs` gives it to the client API alone. The hosted admin function never runs that
-start: `hostedFetch` (`apps/admin/server/index.ts`, served by `apps/admin/api/index.ts`) answers
+start: `hostedFetch` (`apps/admin/server/index.ts`, served by `apps/admin/server/hosted.ts`) answers
 every call with 503 and the reason while the variable is set.
 
 The owner of a connection's box is `boxOwner` (`store.ts`): the connection id, its connector, its
@@ -4239,3 +4239,26 @@ browser suites `e2e/timeline.spec.ts` and `e2e/a11y/timeline.spec.ts` are not bu
 in `autobuild/UI_DEFERRED.md` (rows `T07C`). The block also needs T03's deferred
 `useRecordHistory`, which does not exist yet. Until the screens exist comments are reachable over
 the API only.
+
+## Deployment build and test hosting (track TDEP)
+
+- **Build output.** `tools/build/functions.mjs <app>` (the `buildCommand` of each
+  `apps/<app>/vercel.json`) writes `apps/<app>/.vercel/output`: `static/` from the Vite build,
+  `functions/api/index.func` (one esbuild bundle of `apps/<app>/server/hosted.ts` with every
+  `@erp/*` package inlined, default export a Node `(req, res)` listener) and `config.json` (the
+  filesystem handle and the crons of `apps/<app>/server/crons.json`). The headers, rewrites and
+  region stay in `vercel.json`, which Vercel merges itself.
+- **Check.** `pnpm check:deploy-build` (`tools/checks/deploy-build.mjs`, part of `pnpm verify`)
+  builds the same way, scans the esbuild metafile and serves the function with plain `node` outside
+  the repository, then calls `/api/health`, the cron route and a session route.
+- **`CRON_MODE`.** A build variable read by `tools/build/functions.mjs`: empty keeps the app's crons
+  in `config.json`; `external` writes none (Vercel Hobby); anything else fails the build.
+- **`DEPLOY_MODE` and `ADMIN_HOST`.** Read only by `packages/server/src/domain.ts` (`deployMode`,
+  `deployModeProblem`, `deployModeTest`, `platformHosts`, `resolveWorkspace`, `staffSettingsRefusal`,
+  `adminHost`), also used by `tools/staff/owner.mjs` (`pnpm staff:owner`). With `DEPLOY_MODE=test`
+  honoured, the nesting rule of `TENANT_DOMAIN` is lifted for one label under a platform domain
+  (`vercel.app`), the platform hosts never resolve to a workspace and self-signup is off.
+- **`deploy-mode-invalid`.** A mode that cannot be honoured makes both APIs answer 503 on every
+  route with this reason (`DEPLOY_MODE_INVALID`), checked before `tenant-domain-invalid`.
+- **Unchanged.** `resolveTenant` (`resolve-tenant.ts`) and the production configuration check
+  (`domainSettingsProblem` with `DEPLOY_MODE` unset) are unchanged.
