@@ -23,8 +23,12 @@
       "review": "applied"
     },
     "TPERFS02a": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-11T20:50:42Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
     },
     "TPERFS02b": {
       "status": "todo",

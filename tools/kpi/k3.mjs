@@ -15,8 +15,8 @@
 // and exits 1, recording no reading. The step tag is `K3_STEP`, else the current step id of
 // autobuild/state.json, else `manual`.
 import { spawn, spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { psql } from '../db/lib.mjs';
 import { isMain, record, repoRoot } from './lib.mjs';
 
@@ -213,23 +213,96 @@ export function logRow(root, row) {
   appendFileSync(file, `${row}\n`);
 }
 
-// The log row of the report-only scoped reading; no K3 entry of autobuild/kpi.json goes with it.
+/** The two scopes of the scoped reading, by the name the result gives them. */
+export const SCOPE_NAMES = ['orgUnits', 'orgUnitsBelow'];
+const SCOPE_LABELS = { orgUnits: 'my units', orgUnitsBelow: 'my units and below' };
+/** Where `runScoped` writes the reading (`docs/acceptance/k3-scoped.json` of the root). */
+export const SCOPED_FILE = ['docs', 'acceptance', 'k3-scoped.json'];
+
+/**
+ * The verdict of a scoped reading (QPERF.2): true exactly when the unit field's index is ready and
+ * every size of every scope has `listP95Ms + policyBuildMs` at most `targetMs` (a request pays the
+ * policy build and the list). The sum is taken to a tenth of a millisecond, as the readings are.
+ */
+export function scopedPass(r, targetMs = LIST_P95_MAX_MS) {
+  if (r?.unitFieldIndexReady !== true || !Array.isArray(r.scopes) || r.scopes.length === 0) {
+    return false;
+  }
+  return r.scopes.every(
+    (s) =>
+      Array.isArray(s?.sizes) &&
+      s.sizes.length > 0 &&
+      s.sizes.every((z) => Math.round((z.listP95Ms + z.policyBuildMs) * 10) / 10 <= targetMs),
+  );
+}
+
+// The log row of the scoped reading: both scopes, the worst p95 and the verdict; no K3 entry of
+// autobuild/kpi.json goes with it.
 export function scopedRow(date, tag, r) {
-  const sizes = r.sizes
-    .map((s) => `${s.unitIds} ids: list p95 ${s.listP95Ms} ms, policy build ${s.policyBuildMs} ms`)
+  const plan = (p) =>
+    Object.entries(p ?? {})
+      .filter(([, n]) => n > 0)
+      .map(([k, n]) => `${k} ${n}`)
+      .join(', ') || 'none';
+  const scopes = r.scopes
+    .map((s) => {
+      const sizes = s.sizes
+        .map(
+          (z) =>
+            `${z.unitIds} ids: list p95 ${z.listP95Ms} ms + policy build ${z.policyBuildMs} ms, plan ${plan(z.plan)}, ${z.visible} visible`,
+        )
+        .join('; ');
+      return `${SCOPE_LABELS[s.scope] ?? s.scope} (${s.scope}): ${sizes}`;
+    })
     .join('; ');
-  const plan = Object.entries(r.plan)
-    .filter(([, n]) => n > 0)
-    .map(([k, n]) => `${k} ${n}`)
-    .join(', ');
-  return `| ${date} | ${tag} | K3 scoped | list p95 ${r.listP95Ms} ms | report only; ${r.visible} of ${r.records} records visible, ${r.unitIds} unit ids; plan ${plan || 'none'}; unit field index ${r.unitFieldIndexReady ? 'ready' : 'not ready'} (read conditions are never index candidates); ${sizes} |`;
+  const verdict = r.pass ? 'target met' : 'target missed';
+  return `| ${date} | ${tag} | K3 scoped | worst list p95 ${r.worstListP95Ms} ms (both scopes) | ${verdict} (list p95 + policy build at most ${r.targetMs} ms at every size); ${r.records} records, unit field index ${r.unitFieldIndexReady ? 'ready' : 'not ready'}; ${scopes} |`;
+}
+
+const finite = (...xs) => xs.every(Number.isFinite);
+const PLAN_KEYS = ['lookup', 'walk1', 'walk2', 'scan'];
+
+/** Throws when the result line lacks a member the reading needs; returns its scopes in order. */
+function checkScoped(r) {
+  if (
+    !finite(r.listP95Ms, r.visible, r.unitIds, r.records) ||
+    !Array.isArray(r.sizes) ||
+    r.sizes.length === 0 ||
+    !r.sizes.every((s) => finite(s?.unitIds, s?.listP95Ms, s?.policyBuildMs)) ||
+    typeof r.plan !== 'object' ||
+    r.plan === null ||
+    typeof r.unitFieldIndexReady !== 'boolean'
+  ) {
+    throw new Error('a number is missing');
+  }
+  if (!Array.isArray(r.scopes)) throw new Error('the scopes are missing');
+  const names = r.scopes.map((s) => s?.scope);
+  if (names.length !== SCOPE_NAMES.length || !SCOPE_NAMES.every((n) => names.includes(n))) {
+    throw new Error(`the scopes are ${JSON.stringify(names)}, not ${SCOPE_NAMES.join(' and ')}`);
+  }
+  for (const s of r.scopes) {
+    const ok =
+      Array.isArray(s.sizes) &&
+      s.sizes.length > 0 &&
+      s.sizes.every(
+        (z) =>
+          finite(z?.unitIds, z?.visible, z?.listP95Ms, z?.policyBuildMs) &&
+          typeof z.plan === 'object' &&
+          z.plan !== null &&
+          PLAN_KEYS.every((k) => Number.isFinite(z.plan[k])),
+      );
+    if (!ok) throw new Error(`a size of scope ${s.scope} lacks a number`);
+  }
+  return SCOPE_NAMES.map((n) => r.scopes.find((s) => s.scope === n));
 }
 
 // The `--scoped` run: the seed, migrations and online steps as for K3, then the scoped harness
-// (tools/perf/k3-scoped.ts) instead of k3-run.ts. Appends one `K3 scoped` row to docs/KPI_LOG.md
-// and writes nothing into autobuild/kpi.json. `exec` runs a command (exiting through `fail` when
-// it fails) and returns its standard output; `fail` records "no reading" and ends the run.
-export function runScoped({ root, exec, fail, date, tag }) {
+// (tools/perf/k3-scoped.ts) instead of k3-run.ts. Writes the reading, with `step` and `at`, to
+// docs/acceptance/k3-scoped.json, appends one `K3 scoped` row to docs/KPI_LOG.md and writes
+// nothing into autobuild/kpi.json. `exec` runs a command (exiting through `fail` when it fails)
+// and returns its standard output; `fail` records "no reading" and ends the run. Returns the
+// result line's object with `targetMs`, `worstListP95Ms` and `pass` computed here.
+export function runScoped({ root, exec, fail, date, tag, at = new Date().toISOString() }) {
   exec('pnpm', ['perf:seed']);
   exec('pnpm', ['db:migrate', '--target', 'perf']);
   exec('pnpm', ['db:online', '--target', 'perf']);
@@ -237,24 +310,50 @@ export function runScoped({ root, exec, fail, date, tag }) {
   const line = out.split('\n').find((l) => l.startsWith('K3_SCOPED_RESULT '));
   if (!line) return fail('the scoped harness printed no K3_SCOPED_RESULT line (not measured)');
   let r;
+  let scopes;
   try {
     r = JSON.parse(line.slice('K3_SCOPED_RESULT '.length));
-    if (
-      ![r.listP95Ms, r.visible, r.unitIds, r.records].every(Number.isFinite) ||
-      !Array.isArray(r.sizes) ||
-      r.sizes.length === 0 ||
-      !r.sizes.every((s) => [s?.unitIds, s?.listP95Ms, s?.policyBuildMs].every(Number.isFinite)) ||
-      typeof r.plan !== 'object' ||
-      r.plan === null ||
-      typeof r.unitFieldIndexReady !== 'boolean'
-    ) {
-      throw new Error('a number is missing');
-    }
+    scopes = checkScoped(r);
   } catch (e) {
     return fail(`the K3_SCOPED_RESULT line cannot be read (${e.message})`);
   }
-  logRow(root, scopedRow(date, tag, r));
-  return r;
+  const all = scopes.flatMap((s) => s.sizes);
+  const result = {
+    ...r,
+    targetMs: LIST_P95_MAX_MS,
+    scopes,
+    worstListP95Ms: Math.max(...all.map((z) => z.listP95Ms)),
+  };
+  result.pass = scopedPass(result, LIST_P95_MAX_MS);
+  const file = join(root, ...SCOPED_FILE);
+  mkdirSync(dirname(file), { recursive: true });
+  const reading = {
+    step: tag,
+    at,
+    targetMs: result.targetMs,
+    records: result.records,
+    unitFieldIndexReady: result.unitFieldIndexReady,
+    scopes: scopes.map((s) => ({
+      scope: s.scope,
+      sizes: s.sizes.map((z) => ({
+        unitIds: z.unitIds,
+        visible: z.visible,
+        listP95Ms: z.listP95Ms,
+        policyBuildMs: z.policyBuildMs,
+        plan: Object.fromEntries(PLAN_KEYS.map((k) => [k, z.plan[k]])),
+      })),
+    })),
+    worstListP95Ms: result.worstListP95Ms,
+    pass: result.pass,
+  };
+  writeFileSync(file, `${JSON.stringify(reading, null, 2)}\n`);
+  logRow(root, scopedRow(date, tag, result));
+  return result;
+}
+
+/** The exit code of a measured scoped run: 1 with `--gate` when the target is missed, else 0. */
+export function scopedExitCode(r, argv = process.argv) {
+  return argv.includes('--gate') && !r.pass ? 1 : 0;
 }
 
 if (isMain(import.meta.url) && process.argv.includes('--scoped')) {
@@ -265,7 +364,10 @@ if (isMain(import.meta.url) && process.argv.includes('--scoped')) {
     date: today(),
     tag: stepTag(repoRoot),
   });
-  console.log(`K3 scoped (report only): list p95 ${r.listP95Ms} ms, ${r.visible} visible records`);
+  console.log(
+    `K3 scoped: worst list p95 ${r.worstListP95Ms} ms; target ${r.pass ? 'met' : 'missed'} (list p95 + policy build at most ${r.targetMs} ms)`,
+  );
+  process.exitCode = scopedExitCode(r);
 } else if (isMain(import.meta.url)) {
   step('pnpm', ['perf:seed']);
   step('pnpm', ['db:migrate', '--target', 'perf']);
