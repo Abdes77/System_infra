@@ -1702,6 +1702,14 @@ describe('T08ES15: case 6 under a preview header', () => {
       const readOnly = await start(untyped, { [PREVIEW_HEADER]: '1' });
       expect(readOnly.status, JSON.stringify(readOnly.data)).toBe(403);
       expect(readOnly.data).toMatchObject({ code: 'FORBIDDEN' });
+      // T08ES16a: a preview as roles is read-only also under `live` (configuration.md §8.3; review
+      // of T08ES15): the mover's own live role, which the tenant's `builder.role_preview` honours.
+      const asRoles = await start(untyped, {
+        [PREVIEW_HEADER]: 'live',
+        [PREVIEW_ROLES_HEADER]: LIMITED_ROLE,
+      });
+      expect(asRoles.status, JSON.stringify(asRoles.data)).toBe(403);
+      expect(asRoles.data).toMatchObject({ code: 'FORBIDDEN' });
       expect(await runIds(g, onCompany)).toEqual([]);
       expect(await runIds(g, untyped)).toEqual([]);
       // Without a preview, and in a live preview, the untyped button starts its run.

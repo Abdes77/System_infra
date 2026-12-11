@@ -24,8 +24,9 @@
 // declared output. `cancel` and `retry` are the engine's `cancelRun` and `retryRun`; `start` is
 // `startRun` with the request's tenant state, after the checks of 2.36 made with the caller's own
 // roles and store in the published configuration. T08ES15: a preview never starts a run when it
-// is read-only (a click in the builder's preview changes nothing: `FORBIDDEN`), and in a `live`
-// preview the record is read with the clicker's published rights, never the draft's.
+// is read-only (a click in the builder's preview changes nothing: `FORBIDDEN`; a preview as roles
+// is read-only, `live` or not), and in a `live` preview the record is read with the clicker's
+// published rights, never the draft's.
 import { isDeepStrictEqual } from 'node:util';
 import {
   type ConfigStack,
@@ -49,7 +50,13 @@ import {
   workflowFeatureUnits,
   workflowRefs,
 } from '@erp/workflow';
-import { accessFor, PREVIEW_HEADER, previewOptions } from '../context.ts';
+import {
+  accessFor,
+  PREVIEW_HEADER,
+  PREVIEW_ROLES_HEADER,
+  previewOptions,
+  previewRoles,
+} from '../context.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { workflowLimitsOf } from '../workflows/limits.ts';
 import { publishedConfig } from '../workflows/principal.ts';
@@ -722,10 +729,11 @@ export const workflows = {
     const t = tenantContext(context);
     const body = await startableButton(t, input.workflowId);
     if (!body || body.trigger.kind !== 'button') throw raise.NOT_FOUND?.();
-    // A read-only preview changes nothing, a run included (T08ES15).
-    if (previewOptions(t.headers.get(PREVIEW_HEADER), t.features, t.grants)?.readOnly === true) {
-      throw raise.FORBIDDEN?.();
-    }
+    // A read-only preview changes nothing, a run included (T08ES15). A preview as roles is
+    // read-only whatever `x-config-preview` says (configuration.md §8.3), `live` included.
+    const preview = previewOptions(t.headers.get(PREVIEW_HEADER), t.features, t.grants);
+    const asRoles = previewRoles(t.headers.get(PREVIEW_ROLES_HEADER), preview, t.features);
+    if (preview !== null && (preview.readOnly || asRoles !== null)) throw raise.FORBIDDEN?.();
     const trigger = body.trigger;
     // The clicker's own roles in the published configuration (never a preview's).
     if (trigger.roles !== undefined && trigger.roles.length > 0) {
