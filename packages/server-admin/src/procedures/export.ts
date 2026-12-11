@@ -1,8 +1,11 @@
 // `tenants.export` (docs/ARCHITECTURE.md section 13): everything one tenant has, as a `.tar.gz`
 // stream. The archive holds one JSON-lines file per table of schema `tenant` (the list comes from
-// the catalog, so a table added later is included at once, except the derived index tables of
-// `DERIVED_TABLES`: they are rebuilt from the records by the fill, so an archive holds none of
-// their rows), the tenant's platform rows, its
+// the catalog, so a table added later is included at once, except the tables of `DERIVED_TABLES`:
+// the index tables are rebuilt from the records by the fill and the copy bookkeeping of the split
+// table is no tenant content, so an archive holds none of their rows; of the two record tables
+// it holds the one of the tenant's storage state only, `records_v2` for `split` and `records`
+// otherwise, so a split tenant's archive never holds the stale old rows), the tenant's platform
+// rows, its
 // sign-in rows (read through `../auth/tenant-data.ts`), every file as an entry of its own (the
 // bytes of `tenant.files` as `files/<id>`, those of the object store as `file_objects/<id>`), and
 // `manifest.json` with the row count of each table. It is the one staff procedure that returns
@@ -96,18 +99,35 @@ const jsonLines = (rows: Row[]): Buffer =>
 const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 
 /** Tables derived from the records and rebuilt by the fill; the archive leaves both out together. */
-export const DERIVED_TABLES: readonly string[] = ['record_index', 'record_index_fields'];
+export const DERIVED_TABLES: readonly string[] = [
+  'record_index',
+  'record_index_v2',
+  'record_index_fields',
+  // Bookkeeping of the move to the split table (design part-02 2.15), not tenant content; the
+  // admin role may not read it.
+  'records_copy_dirty',
+];
+
+/**
+ * The record table the tenant's layout does not use (design part-02 2.15): `records` once its
+ * records are `split`, `records_v2` while they are `legacy` or `copying`. Its rows of the tenant,
+ * if any, are left over or not yet live, so the archive leaves the table out.
+ */
+function unusedRecordTable(storage: TenantReadTx['storage']): string {
+  return storage.records === 'split' ? 'records' : 'records_v2';
+}
 
 /** The tenant's own tables, from the catalog: name, primary key columns, columns to write as text. */
 async function catalogTables(
   tx: TenantReadTx,
 ): Promise<{ name: string; order: string; columns: string }[]> {
+  const left = [...DERIVED_TABLES, unusedRecordTable(tx.storage)];
   const tables = await tx.query<{ name: string; oid: string }>(
     `select c.relname::text as name, c.oid::text as oid
        from pg_class c join pg_namespace n on n.oid = c.relnamespace
       where n.nspname = 'tenant' and c.relkind in ('r', 'p') and c.relname <> all ($1::text[])
       order by c.relname`,
-    [DERIVED_TABLES],
+    [left],
   );
   const out: { name: string; order: string; columns: string }[] = [];
   for (const { name, oid } of tables) {

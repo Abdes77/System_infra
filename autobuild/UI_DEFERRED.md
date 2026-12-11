@@ -82,6 +82,7 @@ staff role), T19W (the staff workspace app). Their specs keep their steps for th
 | T12C | T12CS11 | `orgUnit` input and display widgets in `packages/blocks`: searchable select over the units (archived hidden), the unit's name; work without the key | `org.unitsList` |
 | T12C | T12CS12 | Builder with feature key `access.rules` (added with the screens, starting off): role editor scope picker of design 4.5 writing conditions and `via` entries; advanced condition editor accepting the role variables; field editor offering `orgUnit` and its default | `builder.draftApply`, `org.unitsList` |
 | T12C | T12CS13, T12CS17 | `e2e/access-scopes.spec.ts` (a branch manager sees their branch's deals and not another's; a contact through its account) and the accessibility scan of the role editor and widgets | records list through the scoped roles |
+| T12C | T12CS08 (as built) | Admin: the tenant view's plan tab shows `roles.perUser` with its default (200) and lets staff raise it; `access.rules` is added already (starting off), so the builder screens above only need the key enforced in the client | `overrides.setLimit` (key `roles.perUser`), the plan/limits read |
 | T12D | T12DS09 | Builder with feature key `access.tags` (added with the screens, starting off): tags in the field editor, tag rules in the role editor, named actions (the `export` switch) per type; `exceeds_own_rights` shown at the role it concerns | `builder.draftApply`, draft issues |
 | T12D | T12DS10, T12DS11 | Client `settings/access-explain` opened from a member ("Check access") and a record's menu ("Who can see this?"): per role and in total actions, readable conditions with whether each holds, branches, variable sizes, hidden fields with reason, refusals; `e2e/access-explain.spec.ts` and the accessibility scan | `access.explain` |
 | T12E | T12ES15 | Client `settings/company-sign-on` (design 4.5): domains with verification, OIDC and SAML connections, SCIM tokens, directory group mapping, `sso_required` with the count of sessions it would end, break-glass user | `signin.ssoList` and the connection procedures, `signin.domainAdd`, `signin.domainCheck`, `signin.scimTokens`, `scimTokenCreate`, `signin.directoryGroups`, `directoryMapGet`, `directoryMapSet`, `signin.policySet` (dry run) |
@@ -213,6 +214,17 @@ Country packs re-cut (9 December 2026, autobuild/designs/recut-country-packs.md)
 | T18L | T18LS19 (replaces) | `e2e/ledger.spec.ts` (apply the Sweden pack, map roles, an entry of three lines with its difference, post, its number, reverse; a US company's chart beside it); accessibility scans | as above |
 | T18V | T18VS06 (part), T18VS07, T18VS08 (replaces) | Blocks `ledger.vatReport` (codes with purchase kinds, the pack's boxes, the check) and `ledger.ecSales` with entity and period bar; template page "VAT report"; `e2e/ledger-vat.spec.ts`; accessibility scans | `ledger.vat.report`, `ledger.vat.ecSales` |
 
+Unified inbox, lead-centred (owner, 10 December 2026):
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TINB (and TINB2-4) | (new) | Inbox page lists leads, not conversations, ordered by latest message; each row: lead name, latest message preview and time, unread count, one icon per platform the person has used (email, WhatsApp, Messenger, Instagram, website chat, test). Clicking a lead opens one timeline of all that lead's conversations across platforms, each message marked with its platform; reply picks the platform. | the lead-centred inbox procedures of TINB (lead list with channels, lead timeline) |
+
+Test hosting mode (track TDEP, 11 December 2026):
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TDEP | TDEPS03 | The `/signup` page on the shared test address says that self-signup is off in test hosting (today it shows its generic problem for `signup:self_signup_off`). | `signup.start`, `signup.status` (answer `VALIDATION` with `self_signup_off`) |
 ### Track TINB (unified inbox), added by TINBS16
 
 The rows of "Screens for later" in `autobuild/SPEC.md` of track TINB, as they stand there (owner rule of 9 December 2026, builder rule 16). The procedures they call are built and tested.

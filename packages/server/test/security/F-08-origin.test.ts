@@ -3,6 +3,7 @@
 // or without an origin succeeds. The admin app is tested in
 // packages/server-admin/test/security/F-07-08-09-admin-api.test.ts.
 import { withConn } from '@erp/db/testing';
+import { testRecordTable } from '@erp/records/testing';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { testApp } from '../../src/testing.ts';
 import { answer, crmWorkspace, DEAL, NAME, STAGE, type Workspace } from '../procedures/support.ts';
@@ -21,7 +22,7 @@ const counts = () =>
     const rows = await c.query(
       `select (select count(*) from tenant.audit_log)::int as audit,
               (select count(*) from tenant.outbox)::int as outbox,
-              (select count(*) from tenant.records where type_id = $1::uuid)::int as records`,
+              (select count(*) from ${testRecordTable()} where type_id = $1::uuid)::int as records`,
       [DEAL],
     );
     await c.query('rollback');

@@ -53,6 +53,10 @@ const allowedMajor = {
   // The job queue inside PostgreSQL (decision 016, T02AS01; MIT, needs Node 22.12).
   'pg-boss': '12',
   '@react-pdf/renderer': '4',
+  // Bundles the hosted function of each app (tools/build/functions.mjs, TDEPS01; MIT).
+  esbuild: '0.28',
+  // Vercel's route merging, emulated by tools/build/test (TDEPS01; Apache-2.0, development only).
+  '@vercel/routing-utils': '6',
   // Not named in SPEC section 4: companions of the stack, kept on the major their host needs.
   // Accessibility scan of `pnpm test:a11y` (S080); MPL-2.0, development only.
   '@axe-core/playwright': '4',

@@ -125,5 +125,12 @@ export function FieldValue({ field, value }: FieldValueProps) {
           {String(value)}
         </span>
       );
+    case 'orgUnit':
+      // The unit's name on screen comes later (part 12): its id, like a user without people.
+      return (
+        <span {...attrs} dir="ltr">
+          {String(value)}
+        </span>
+      );
   }
 }

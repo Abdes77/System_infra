@@ -27,6 +27,8 @@ export interface BlockDataError {
   fields?: string[];
   /** On `CONFLICT`: why it was refused, when the server says (for example `referenced`). */
   reason?: string;
+  /** On `VALIDATION`: what was refused, by input path and code (for example `outputId`, `print_stale`). */
+  issues?: { path: string; code: string }[];
 }
 
 export interface RecordsState {
@@ -60,6 +62,8 @@ export interface TotalsState {
   status: LoadStatus;
   groups: TotalsGroupState[];
   truncated: boolean;
+  /** Set when an ungrouped count stopped at the server's cap: the real number is larger. */
+  capped?: true;
   error: BlockDataError | null;
 }
 export interface LabelsState {
@@ -162,6 +166,155 @@ export interface PeopleLookup {
   useNames(ids: readonly string[]): Record<string, string>;
 }
 
+/** A member as a timeline names them. */
+export interface TimelinePerson {
+  id: string;
+  name: string;
+}
+/**
+ * One entry of a record's timeline, as `comments.list` gives it: a comment (a deleted one keeps
+ * its place while it has a reply, without body or mentions) or an activity entry with its text.
+ * `pending` marks a write the server has not answered yet.
+ */
+export type TimelineEntry =
+  | {
+      k: 'comment';
+      id: string;
+      at: string;
+      author: TimelinePerson;
+      body: string;
+      mentions: TimelinePerson[];
+      parentId: string | null;
+      editedAt: string | null;
+      deleted: boolean;
+      mine: boolean;
+      pending?: boolean;
+    }
+  | {
+      k: 'event';
+      id: string;
+      at: string;
+      kind: string;
+      actor: TimelinePerson | null;
+      text: string;
+    };
+/** The loaded pages of a record's timeline, newest first. */
+export interface TimelineState {
+  status: LoadStatus;
+  entries: TimelineEntry[];
+  error: BlockDataError | null;
+  /** True when a further page exists. */
+  hasMore: boolean;
+  /** Loads the next page; does nothing when there is none. */
+  loadMore(): void;
+  refetch(): void;
+}
+export interface TimelineOptions {
+  /** Entries of one page: 5 to 50, default 25 (the block's `pageSize`). */
+  limit?: number;
+}
+/** A comment to post: on the record, or a reply to one of its comments (`parentId`). */
+export interface TimelinePost {
+  typeId: string;
+  recordId: string;
+  body: string;
+  parentId?: string;
+}
+/**
+ * A record's comments and activity (feature `records.comments`). Each write shows at once and is
+ * taken back when the server refuses; it rejects with a `BlockDataError` whose `reason` is the
+ * refusal's code (`empty`, `too_long`, `too_many_mentions`, `invalid_parent`).
+ */
+export interface TimelineAccess {
+  useTimeline(typeId: string, recordId: string | null, options?: TimelineOptions): TimelineState;
+  post(input: TimelinePost): Promise<TimelineEntry>;
+  edit(id: string, body: string): Promise<TimelineEntry>;
+  remove(id: string): Promise<void>;
+}
+/** The paper of a built document: portrait dimensions, margins, and whether to turn the page. */
+export interface PrintPaper {
+  widthMm: number;
+  heightMm: number;
+  marginsMm: { top: number; end: number; bottom: number; start: number };
+  landscape: boolean;
+}
+/** A catalog key of the print namespace and how often it applied; never record data. */
+export interface PrintNotice {
+  key: string;
+  count: number;
+}
+/** The document of a print template for one record, as `print.preview` builds it. */
+export interface PreviewDoc {
+  html: string;
+  headerHtml: string | null;
+  footerHtml: string | null;
+  paper: PrintPaper;
+  dir: 'ltr' | 'rtl';
+  title: string;
+  notices: PrintNotice[];
+  /** The hidden fields a `legal` template uses; empty otherwise. */
+  strictProblems: string[];
+}
+/** One file the user asked for (`PrintOutput` of the API contract). */
+export interface PrintOutputInfo {
+  id: string;
+  source: 'print' | 'report';
+  format: 'pdf' | 'xlsx';
+  /** `queued` and `running` while the job works; `done` with a file; `failed`; `expired`. */
+  state: 'queued' | 'running' | 'done' | 'failed' | 'expired';
+  title: string;
+  /** ISO times (UTC). */
+  createdAt: string;
+  finishedAt: string | null;
+  expiresAt: string;
+  size: number | null;
+  /** The code of a failure (`print_member_missing`, `renderer_failed`, ...). */
+  error: string | null;
+  notices: PrintNotice[];
+  attached: boolean;
+}
+/** The subject, HTML and plain text of an e-mail template, as `print.emailPreview` builds them. */
+export interface EmailPreviewDoc {
+  subject: string;
+  html: string;
+  text: string;
+}
+/**
+ * Print templates and the files made from them (docs/design/part-10.md 4.2 "Client"). Errors are
+ * `BlockDataError`s; a refusal keeps its `issues` (for example `outputId` `print_stale`).
+ */
+export interface PrintRuntime {
+  /** The print templates the user has for records of `typeId`. */
+  useTemplates(typeId: string): {
+    status: LoadStatus;
+    templates: { pageId: string; title: string }[];
+  };
+  /** The document of a template for one record; a null `recordId` asks nothing. */
+  usePreview(input: { pageId: string; recordId: string | null }): {
+    status: LoadStatus;
+    doc: PreviewDoc | null;
+    error: BlockDataError | null;
+  };
+  /** Asks for the PDF; rejects with a `BlockDataError`. */
+  render(input: { pageId: string; recordId: string }): Promise<{ outputId: string }>;
+  /**
+   * One of the user's files; polls each second while it is queued or running, at most two
+   * minutes (then status `error` with code `print_timeout`).
+   */
+  useOutput(outputId: string | null): {
+    status: LoadStatus;
+    output: PrintOutputInfo | null;
+    error: BlockDataError | null;
+  };
+  /** Opens the file's download link; rejects with a `BlockDataError`. */
+  download(outputId: string): Promise<void>;
+  /** The e-mail template for one record (or none); absent without the feature `print.emails`. */
+  useEmailPreview?(input: { pageId: string; recordId: string | null }): {
+    status: LoadStatus;
+    email: EmailPreviewDoc | null;
+  };
+}
+
 /** The open page as a block sees it. */
 export interface PageScope {
   pageId: string;
@@ -191,6 +344,10 @@ export interface BlockRuntime {
   useAsk?(): AskRunner;
   /** Members by name (mentions, the `user` field, pickers). */
   people?: PeopleLookup;
+  /** Comments and activity of a record; absent without the feature `records.comments`. */
+  timeline?: TimelineAccess;
+  /** Print templates and files; absent without the feature `print.templates` or its client. */
+  print?: PrintRuntime;
 }
 
 export const BlockRuntimeContext = createContext<BlockRuntime | null>(null);
@@ -236,6 +393,10 @@ export function useAsk(): AskRunner | null {
   const runtime = useBlockRuntime('useAsk');
   return runtime.useAsk ? runtime.useAsk() : null;
 }
+/** Print templates and files; `null` when the runtime offers no printing. */
+export function usePrint(): BlockRuntime['print'] | null {
+  return useBlockRuntime('usePrint').print ?? null;
+}
 const NO_PEOPLE: PeopleState = Object.freeze({
   status: 'success',
   people: [],
@@ -255,6 +416,61 @@ export function usePeopleNames(ids: readonly string[]): Record<string, string> {
 /** Whether the runtime can look people up (the picker of the `user` field needs it). */
 export function hasPeople(): boolean {
   return useBlockRuntime('hasPeople').people !== undefined;
+}
+/** What `useTimeline` gives: the loaded timeline, the writes, and whether the runtime has one. */
+export type TimelineHook = TimelineState & {
+  post(input: TimelinePost): Promise<TimelineEntry>;
+  edit(id: string, body: string): Promise<TimelineEntry>;
+  remove(id: string): Promise<void>;
+  /** False when the runtime has no timeline (the feature `records.comments` is off). */
+  available: boolean;
+};
+
+/** The refusal of a write without a timeline: a `BlockDataError` of code `NOT_FOUND`. */
+function noTimeline(): Promise<never> {
+  const error = Object.assign(new Error('The timeline is not available'), {
+    code: 'NOT_FOUND',
+  }) as Error & BlockDataError;
+  return Promise.reject(error);
+}
+const NO_TIMELINE: TimelineHook = Object.freeze({
+  status: 'success',
+  entries: [],
+  error: null,
+  hasMore: false,
+  loadMore: () => {},
+  refetch: () => {},
+  post: noTimeline,
+  edit: noTimeline,
+  remove: noTimeline,
+  available: false,
+}) as TimelineHook;
+
+/**
+ * A record's comments and activity, newest first, and the writes on them; `recordId` null reads
+ * nothing. Without the runtime's timeline: no entries, `available: false`, and writes that
+ * reject with `NOT_FOUND`.
+ */
+export function useTimeline(
+  typeId: string,
+  recordId: string | null,
+  options?: TimelineOptions,
+): TimelineState & {
+  post(input: TimelinePost): Promise<TimelineEntry>;
+  edit(id: string, body: string): Promise<TimelineEntry>;
+  remove(id: string): Promise<void>;
+  available: boolean;
+} {
+  const timeline = useBlockRuntime('useTimeline').timeline;
+  if (!timeline) return NO_TIMELINE;
+  const state = timeline.useTimeline(typeId, recordId, options);
+  return {
+    ...state,
+    post: timeline.post,
+    edit: timeline.edit,
+    remove: timeline.remove,
+    available: true,
+  };
 }
 /** Page parameters, variables, user and the visible record types. */
 export function usePageScope(): PageScope {

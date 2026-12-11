@@ -43,13 +43,13 @@ import { planFormula } from '../../src/formula/plans.ts';
 import { compileExpr } from '../../src/sql/compile.ts';
 import { fieldSql } from '../../src/sql/field-sql.ts';
 import { insertRawRecord, sampleSchema } from '../../src/testing.ts';
+import { STORAGES, tableOf } from '../contract/support.ts';
 
 const KPI = process.env.FORMULA_KPI === '1';
 const FORMULAS = KPI ? 500 : 100;
 const ROWS = 30;
 const SEED = 0x6b6632; // "kf2"
 
-const STORAGES = ['json', 'table'] as const;
 const schema = sampleSchema();
 const scope: Scope = { user: { id: GEN_USER }, now: GEN_NOW, today: GEN_TODAY };
 const base: FormulaBase = {
@@ -248,9 +248,6 @@ function rawOf(type: RecordTypeDef, stored: Record<string, unknown>) {
   if (opts.createdAt === undefined) opts.createdAt = GEN_NOW;
   return { values, opts };
 }
-
-const tableOf = (type: RecordTypeDef): string =>
-  `tenant.${type.storage === 'json' ? 'records' : type.table}`;
 
 describe.each(STORAGES)('toExpr equals the evaluator and SQL on %s storage', (storage) => {
   const type = schema.types.find((t) => t.storage === storage) as RecordTypeDef;

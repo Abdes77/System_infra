@@ -6,7 +6,7 @@
 // read (§3.2) and a refusal leaves nothing behind (R33).
 import type { TenantWriteTx } from '@erp/db';
 import type { AccessRule, RecordTypeDef, TypePolicy, Values } from '../contract.ts';
-import { compileCondition, type RowCondition } from './condition.ts';
+import { compileRule, type RowCondition } from './condition.ts';
 import type { StoreContext } from './get.ts';
 import { tableOf } from './get.ts';
 
@@ -60,11 +60,11 @@ export function writeAccessOrNull(
   const rule = ruleOf(ctx, type);
   const grant: AccessRule | undefined = rule?.[action];
   if (!rule || grant?.allow !== true) return null;
-  let condition: RowCondition | null = null;
-  if (grant.when !== undefined) {
-    condition = compileCondition(ctx, type, grant.when);
-    if (condition === null) return null;
-  }
+  // `when` or any link-rule branch (design part 12, 2.9); a rule that does not compile never
+  // allows.
+  const compiled = compileRule(ctx, type, grant);
+  if (compiled === null) return null;
+  const condition = compiled.condition;
   const fieldIds = new Set(type.fields.map((f) => f.id));
   const hidden = hiddenOf(rule, type);
   const locked = new Set([...hidden, ...ids(rule.readonly, fieldIds)]);

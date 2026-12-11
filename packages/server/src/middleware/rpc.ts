@@ -5,7 +5,7 @@
 // or not a handler exists yet, so a handler written later cannot skip a step.
 import { contract, contractToJson, type ErrorCode, type ProcedureMeta } from '@erp/api-contract';
 import { type BillingStageName, getTenantDb } from '@erp/db';
-import type { RoleCache } from '@erp/permissions/server';
+import type { AttributeCache, RoleCache } from '@erp/permissions/server';
 import { ORPCError, type Router } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
 import type { MiddlewareHandler } from 'hono';
@@ -36,6 +36,8 @@ export interface RpcDeps {
   holdsGrant?: ((ctx: RequestContext, grant: string) => Promise<boolean>) | undefined;
   /** The cache of role assignments; default the loader's shared one (30 s). */
   roles?: RoleCache | undefined;
+  /** The cache of user attributes; default the loader's shared one (30 s). */
+  attributes?: AttributeCache | undefined;
   /** Receives every error of a handler that is answered as a 500; none when absent. */
   report?: ErrorReporter | undefined;
 }
@@ -148,6 +150,7 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
       policy: null,
       store: null,
       configVersion: 0,
+      attributesHash: '',
       grants: noGrants(),
       usage: usageOf(c.req.raw),
     };
@@ -175,7 +178,7 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
     }
 
     // Item 8: configuration, schema, policy and record store of the member.
-    ctx = await withAccess(ctx, c.req.raw, { roles: deps.roles });
+    ctx = await withAccess(ctx, c.req.raw, { roles: deps.roles, attributes: deps.attributes });
 
     if (
       meta.grant !== undefined &&

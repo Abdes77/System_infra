@@ -3,13 +3,14 @@
 // ids, as two tenants on one template have) and each has a record type, a field, a page, a role,
 // records, an invitation, a subscription, a signup, a logo, an uploaded attachment, a staff access
 // row, an `http` connection with a secret, an org unit, a group, a sending domain, a noted email
-// send, a notification and a push subscription of its own. Both pin the CRM template (the same ids
-// in both, as two tenants on one template have), so each binds its inbox to the template's inbox
-// types and has a test channel whose route is claimed (track TINB), and a lead with a conversation
-// and an inbound message stored by the ingest and a failed outbound message (TINBS17); the shared
-// role reads and writes the inbox types. Push is configured for the suite: a
-// VAPID pair of `pnpm push:keys`, the fake push service in a temp folder, and every push host
-// resolving to a public address. Every name, value and address of B carries B's subdomain, so any
+// send, a notification, a push subscription, a comment, a print template and a queued print
+// output of its own. Both pin the CRM template (the same ids in both, as two tenants on one
+// template have), so each binds its inbox to the template's inbox types and has a test channel
+// whose route is claimed (track TINB), and a lead with a conversation and an inbound message
+// stored by the ingest and a failed outbound message (TINBS17); the shared role reads and writes
+// the inbox types. Push is configured for the suite: a VAPID pair of `pnpm push:keys`, the fake
+// push service in a temp folder, and every push host resolving to a public address. Every name,
+// value and address of B carries B's subdomain, so any
 // answer that holds B's data shows it. Each tenant's owner also has three attachments no record
 // holds (T03S21): an unfinished upload, one completed whose scan was never queued, and a clean one
 // two days old that the daily sweep would remove.
@@ -30,11 +31,13 @@ import {
   setMembership,
   setUserRoles,
 } from '@erp/permissions/server';
+import { recordTablesOf } from '@erp/records/testing';
 import { generateVapidKeys } from '../../../../tools/push/keys.mjs';
 import { readTemplate, seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
 import { storeFile } from '../../src/adapters/files.ts';
 import { setPushLookup } from '../../src/adapters/push.ts';
 import { createConnection } from '../../src/connectors/index.ts';
+import { permissionsVersion } from '../../src/context.ts';
 import { bindInbox, publishedSchema } from '../../src/inbox/binding.ts';
 import { createChannel } from '../../src/inbox/channels/store.ts';
 import { INBOX_INGEST_JOB, ingestStaged } from '../../src/inbox/ingest.ts';
@@ -43,6 +46,7 @@ import { inboxRecords } from '../../src/inbox/records.ts';
 import { INBOX_MESSAGE_STAGED, stageInbound } from '../../src/inbox/stage.ts';
 import { commitNotify } from '../../src/notifications/notify.ts';
 import { subscribePush } from '../../src/notifications/push-subscriptions.ts';
+import { createOutput } from '../../src/print/outputs.ts';
 import { seedTenant, signInAs, type TestApp, type TestSession } from '../../src/testing.ts';
 import type { TenantIds } from '../isolation-inputs/types.ts';
 
@@ -278,6 +282,64 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
           root: { id: newId(), type: 'text', v: 1, settings: { text: en(`${sentinel} text`) } },
         },
       },
+      {
+        id: own.printPageId,
+        kind: 'page',
+        key: 'x_own_print',
+        rev: 1,
+        body: {
+          title: en(`${sentinel} print`),
+          params: [{ name: 'id', type: 'id', required: true }],
+          vars: [],
+          feature: 'print.templates',
+          root: {
+            id: newId(),
+            type: 'print.document',
+            v: 1,
+            settings: { typeId: shared.sharedTypeId },
+            slots: {
+              header: [],
+              body: [
+                {
+                  id: newId(),
+                  type: 'print.field',
+                  v: 1,
+                  settings: { fieldId: shared.nameFieldId },
+                },
+              ],
+              footer: [],
+            },
+          },
+        },
+      },
+      {
+        id: own.printEmailPageId,
+        kind: 'page',
+        key: 'x_own_print_email',
+        rev: 1,
+        body: {
+          title: en(`${sentinel} mail`),
+          params: [{ name: 'id', type: 'id', required: true }],
+          vars: [],
+          feature: 'print.emails',
+          root: {
+            id: newId(),
+            type: 'email.document',
+            v: 1,
+            settings: { typeId: shared.sharedTypeId, subject: en(`${sentinel} mail {= x_name }`) },
+            slots: {
+              body: [
+                {
+                  id: newId(),
+                  type: 'print.field',
+                  v: 1,
+                  settings: { fieldId: shared.nameFieldId },
+                },
+              ],
+            },
+          },
+        },
+      },
     ],
   };
 }
@@ -447,7 +509,14 @@ async function buildTenant(
       [seeded.tenantId, user(ownerEmail)],
     ),
   );
-  const own = { typeId: newId(), fieldId: newId(), roleId: newId(), pageId: newId() };
+  const own = {
+    typeId: newId(),
+    fieldId: newId(),
+    roleId: newId(),
+    pageId: newId(),
+    printPageId: newId(),
+    printEmailPageId: newId(),
+  };
   await commitVersion(db, actor, {
     source: 'provision',
     expectedVersion: null,
@@ -673,7 +742,48 @@ async function buildTenant(
   const pushEndpoint = `https://fcm.googleapis.com/fcm/send/${sentinel}-${newId()}`;
   const subscribed = await subscribePush(db, actor, user(ownerEmail), pushEndpoint, 'k1-world');
 
+  // A comment of the owner on the tenant's record (T07CS03), posted as the product posts one; its
+  // body carries the sentinel and a mention of the member, so an answer that holds it shows it.
+  const commented = await as.call('comments.create', {
+    typeId: shared.sharedTypeId,
+    recordId,
+    body: `${sentinel} comment for @[${user(email('member'))}]`,
+  });
+  if (commented.status !== 200) {
+    throw new Error(`world: comments.create answered ${commented.status}`);
+  }
+  const commentId = (commented.data as { entry: { id: string } }).entry.id;
+
   const versions = await listVersions(db);
+  // A print output the owner asked for (part 10), `queued`: the job `print.render` makes it.
+  const printOutputId = newId();
+  await commitChange(db, {
+    actor: { userId: user(ownerEmail), staffId: null, requestId: actor.requestId },
+    action: 'print.requested',
+    object: { kind: 'print_output', id: printOutputId },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: (tx) =>
+      createOutput(tx, {
+        id: printOutputId,
+        userId: user(ownerEmail),
+        pageId: own.printPageId,
+        typeId: shared.sharedTypeId,
+        recordId,
+        lang: 'en',
+        permVersion: permissionsVersion(
+          [shared.roleId],
+          Math.max(...versions.map((v) => v.version)),
+        ),
+      }),
+    audit: (row) => ({
+      outputId: row.id,
+      pageId: own.printPageId,
+      typeId: shared.sharedTypeId,
+      recordId,
+    }),
+    events: (row) => [{ topic: 'print.requested', payload: { outputId: row.id } }],
+  });
   const ids: TenantIds = {
     tenantId: seeded.tenantId,
     host: seeded.host,
@@ -725,6 +835,10 @@ async function buildTenant(
     notificationId,
     pushEndpoint,
     pushSubscriptionId: subscribed.id,
+    commentId,
+    printPageId: own.printPageId,
+    printEmailPageId: own.printEmailPageId,
+    printOutputId,
   };
   const tenant: Tenant = {
     ids,
@@ -769,6 +883,10 @@ async function buildTenant(
       ids.notificationId,
       ids.pushEndpoint,
       ids.pushSubscriptionId,
+      ids.commentId,
+      ids.printPageId,
+      ids.printEmailPageId,
+      ids.printOutputId,
     ],
     draftTypeId: draftType.id,
   };
@@ -888,20 +1006,24 @@ export async function refresh(t: Tenant): Promise<void> {
   const versions = await listVersions(t.db);
   t.ids.draftRev = draft?.rev ?? 0;
   t.ids.latestVersion = Math.max(0, ...versions.map((v) => v.version));
+  // The record table of the tenant's own storage state (the seam of @erp/records/testing): the
+  // run's layout for the world's tenants, and still right for a tenant moved to the other one.
+  const { records } = await recordTablesOf(t.db);
   const [row] = await withConn('migrator', 'tenant', async (c) => {
     await c.query('begin');
     await c.query(`select set_config('app.tenant_id', $1, true)`, [t.ids.tenantId]);
-    const rows = await c.query('select version from tenant.records where id = $1::uuid', [
+    const rows = await c.query(`select version from ${records} where id = $1::uuid`, [
       t.ids.recordId,
     ]);
     const channels = await c.query(
       'select version from tenant.inbox_channels where id = $1::uuid',
       [t.ids.inboxChannelId],
     );
-    const conversations = await c.query('select version from tenant.records where id = $1::uuid', [
+    const conversations = await c.query(`select version from ${records} where id = $1::uuid`, [
       t.ids.inboxConversationId,
     ]);
     await c.query('commit');
+    if (!rows[0]) return [];
     return [
       {
         ...rows[0],
@@ -910,9 +1032,14 @@ export async function refresh(t: Tenant): Promise<void> {
       },
     ];
   });
-  t.ids.recordVersion = Number(row?.version ?? 1);
-  t.ids.inboxChannelVersion = Number(row?.channelVersion ?? 1);
-  t.ids.inboxConversationVersion = Number(row?.conversationVersion ?? 1);
+  // The record exists from the build on (removal is soft): no row means the table of the run's
+  // layout is not the tenant's, and a version guessed from nothing would prove nothing.
+  if (!row) {
+    throw new Error(`refresh: ${records} holds no row ${t.ids.recordId} of tenant A`);
+  }
+  t.ids.recordVersion = Number(row.version);
+  t.ids.inboxChannelVersion = Number(row.channelVersion ?? 1);
+  t.ids.inboxConversationVersion = Number(row.conversationVersion ?? 1);
   const unit = (await listOrgUnits(t.db)).find((u) => u.id === t.ids.orgUnitId);
   const group = (await listGroups(t.db)).find((g) => g.id === t.ids.groupId);
   t.ids.orgUnitVersion = unit?.version ?? 1;

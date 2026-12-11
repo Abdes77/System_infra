@@ -155,3 +155,11 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-10T02:30Z T15X merged c7b9931 (PR 34)
 - 2026-12-10T06:22Z T03 merged 8f3c6e6 (PR 35)
 - 2026-12-10T06:23Z started T07C, T10A, T12C, T08E (priority 2, after T03); T07D waits for T02B
+- 2026-12-10T13:30Z TINB started (session_016VpDmk2Grp1JcSFiJThQwz); owner widened the customer-support port to separate modules
+- 2026-12-10T13:46Z part 37 modules added (TKNW..TWEM, 116 steps); TCH cut down; notes to T12I, T11F
+- 2026-12-10T15:57Z TRST1 designed (809df490, 13 steps, part 38); notes to T11F, T12I, TS6E; manifest rule in CHAIN.md
+- 2026-12-10T16:23Z TFX2 merged 22d72d2 (PR 36); TK3 approved (P1)
+- 2026-12-10T16:27Z TDEP added (P1, from the test deployment): next free place
+- 2026-12-10T19:48Z T02B merged a10c716 (PR 37); its 7 Fable-owed lines added to FABLE_OWED.md
+- 2026-12-10T21:46Z T07C merged 7159fa5 (PR 38)
+- 2026-12-11T00:49Z TK3 merged a0e1981 (PR 39); review test gaps added as T12D steps (QT12D-TK3.1-4) and a TS9B note

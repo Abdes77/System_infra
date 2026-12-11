@@ -20,7 +20,15 @@ export function workspaceFolders(root) {
   return out;
 }
 
-const skipDirs = new Set(['node_modules', 'dist', '.turbo', 'coverage', '.vite', 'build']);
+const skipDirs = new Set([
+  'node_modules',
+  'dist',
+  '.turbo',
+  'coverage',
+  '.vite',
+  'build',
+  '.vercel',
+]);
 
 // Files under apps/** and packages/** (never following symlinks), as paths relative to root.
 // `skip` is a predicate on the relative path of a directory or file.
@@ -57,4 +65,34 @@ export function finish(name, errors, okMessage) {
   console.log(`${name} ok: ${okMessage}`);
 }
 
+const identifier = /[A-Za-z_$][\w$]*/y;
+
 export const codeExtensions = ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.mts', '.cts'];
+
+// The identifiers and the string contents of a source text, comments left out: `{ at, text, string }`.
+export function tokens(text) {
+  const out = [];
+  let i = 0;
+  while (i < text.length) {
+    const c = text[i];
+    const next = text[i + 1];
+    if (c === '/' && next === '/') {
+      while (i < text.length && text[i] !== '\n') i++;
+    } else if (c === '/' && next === '*') {
+      const end = text.indexOf('*/', i + 2);
+      i = end === -1 ? text.length : end + 2;
+    } else if (c === "'" || c === '"' || c === '`') {
+      const start = i + 1;
+      i++;
+      while (i < text.length && text[i] !== c) i += text[i] === '\\' ? 2 : 1;
+      out.push({ at: start, text: text.slice(start, i), string: true });
+      i++;
+    } else if (/[A-Za-z_$]/.test(c)) {
+      identifier.lastIndex = i;
+      const m = identifier.exec(text);
+      out.push({ at: i, text: m[0], string: false });
+      i += m[0].length;
+    } else i++;
+  }
+  return out;
+}

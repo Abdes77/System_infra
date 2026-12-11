@@ -17,6 +17,18 @@ A print block has two halves.
 
 Return only nodes of the document model; HTML comes only from `buildDocument`, never from hand-written markup. Write values through `@erp/print/format`. Add a test with toy definitions as in `packages/print/test/walk.test.ts`, then run `pnpm verify`.
 
+Where the definitions live now (track T10A): the pure halves are in `packages/print/src/blocks/` (one file per block; its settings half in `settings/`, entry `@erp/print/blocks/settings`). Add the definition to `printBlockDefs` in `packages/print/src/blocks/index.ts`; `registerPrintBlocks(registry)` registers every entry of that list, and the server calls it once (`packages/server/src/print/build.ts`). Every settings property has a `title` and an `x-label` that is a key of the screen catalog (`records:<type>.settings.<key>`, under `records.print` of `packages/i18n/locales/en.json`); every paper text a definition asks `ctx.t` for is in `packages/server/src/print/locales/en.json`; `packages/print/test/blocks/labels.test.ts` fails on a missing one. The printed record is `page.id` and its type `page.$typeId` in the scope (`printedRecord`, `recordNeed`). `needs` returns members the walk loads for you: `fields` (field ids of the printed record), `via` (a path of reference fields to a related record) and `formulas` (formula texts evaluated on the records the person sees). Add a test per block beside the others in `packages/print/test/blocks/`, built on `fake-ctx.ts` (a fake `PrintCtx` with maps of types, records, formulas and catalog texts).
+
+
+## How to print from a job
+
+Use this when a background job or a part of the server needs a PDF or an e-mail made from a template, as the person it is for (part 15's invoices and e-mails).
+
+1. Import from `@erp/server/print`. Call `renderDocumentPdf(db, { tenantId, userId, pageId, recordId, lang?, timeZone?, strict? })` outside any transaction: it reads as the person (`printAccess`, never as the system), builds the document and calls the renderer, and it takes seconds. It returns the PDF bytes with the notices and the `permVersion` of the access it used.
+2. It throws `PrintRenderError` (`print_member_missing`, `print_template_missing`, `print_record_missing`) and `PdfRendererError` (`renderer_missing`, `renderer_refused`, `renderer_failed`, `renderer_timeout`). Let `renderer_failed` and `renderer_timeout` reach the queue so it tries again.
+3. Pass `strict: true` for a document that must be whole (an invoice): a field the person may not see (`print_hidden_field`) or an image that could not be inlined (`print_image_missing`) throws `PrintStrictError` with the field ids instead of printing blank.
+4. For an e-mail call `renderEmailTemplate`; it gives the subject, HTML and text of a page whose root is `email.document`, built for the recipient.
+5. To keep the file for a person, call `createOutput` inside your change and queue the job `print.render` with the output id (see `procedures/print.ts` for how `print.render` does it); the job writes the file, the audit row and the event, and the person finds it under `print.outputList`. Do not write to `tenant.print_outputs` any other way.
 ## Add a record type to the CRM template
 
 1. Add `templates/crm/objects/<type>.json` next to `company.json` and `deal.json`: fields, with
@@ -40,6 +52,38 @@ re-exports it). Add the same entry to the second written copy of the list in
 refuses it until both lists match). Add a label under the key `organisation.kinds.<kind>` in
 `packages/i18n/locales/en.json` and run `pnpm i18n:test-language`. There is no migration: kinds
 are checked in code, and the procedures accept the new kind at once. Run `pnpm verify`.
+
+## Add a role variable
+
+A role variable is a name such as `user.groups` that a role condition may use and that the policy
+replaces by the member's own ids before the condition is checked (`docs/ARCHITECTURE.md` section 7,
+"Scopes and link rules (track T12C)"). Part 20 adds its variables this way.
+
+1. Add one entry to `ROLE_VARIABLES` in `packages/permissions/src/vars.ts`: `name` (`user.<name>`),
+   `kind` (`list` stands as an entry of the right side of `in`, `hasAny` or `hasAll`; `value` stands as
+   any value operand) and `attribute`, the member of `UserAttributes`. The configuration check
+   (`packages/api-contract/src/schemas/config.ts`), `buildAccessPolicy`, `buildServicePolicy` and the
+   attribute flag read this list; none of them names a variable again.
+2. Add the attribute to `UserAttributes` (`packages/permissions/src/org.ts`) and fill it in
+   `getUserAttributes` (`packages/permissions/src/server/org.ts`); add it to `PolicyUser`
+   (`packages/permissions/src/contract.ts`) as an optional member, to `attributesHash`
+   (`packages/server/src/context.ts`) so that a change of it changes `permissionsVersion`, and to the
+   cap `ORG_ATTRIBUTES_CAP` if it is a list. Keep it a plain list of ids or one id or null; a role
+   condition never gets anything else.
+3. A variable may stand where `expandRoleVars` allows it and nowhere else: a list variable only inside
+   the right side of `in`, `hasAny` or `hasAll`, a value variable as a value operand, never on the left
+   and never as a field name. It is replaced on the server only, from the tenant's own tables; nothing a
+   request carries may become its value. A null or empty value decides its node (records.md §4.5);
+   `expandRoleVarsChecked` keeps such a node for the type check.
+4. Add the tests: a row for each rule in `packages/permissions/test/vars.test.ts` (a place where it may
+   stand, a place where it may not, 0, 1, 200, 201 and 10,001 ids), a row in
+   `packages/permissions/test/policy-vars.test.ts`, and a role set that uses it in the scope matrix
+   (`packages/permissions/test/matrix/scopes-oracle.ts`, run by `scopes.test.ts`, read by
+   `pnpm kpi:k2 --gate`), with its two-tenant case in `packages/server/test/isolation/access-scopes.test.ts`.
+5. The list of five names is pinned by `docs/contracts/permissions.md` §1.5 and §2.1 (`PolicyUser`): a new
+   name changes that clause. Change it with its record line in `docs/DECISIONS.md` (the form of
+   `docs/design/part-00.md`; `pnpm contract:record` writes it) and have it independently reviewed, as
+   section 12 of `docs/REQUIREMENTS.md` asks for a change of permissions. Run `pnpm verify`.
 
 ## Add a limit key
 
@@ -648,6 +692,63 @@ and so on.
    Keep the data to identifiers: a notification stores no title or label.
 5. Run `pnpm test packages/server/test/notifications` and `pnpm verify`.
 
+## Name a record table in SQL
+
+A record of a `json` type is in one of two tables, depending on the storage state of its tenant
+(`docs/ARCHITECTURE.md`, "Record storage and large lists (track T02B)"). SQL that names a record
+table does it **only through** `tableOf(type)`, `rowColumns(type)` and `indexTableOf()` of
+`packages/records/src/store/get.ts` (`jsonRecordTable()` when no type is at hand), and only inside
+the tenant transaction that runs the statement: they read `currentTenantStorage()` and throw
+outside a transaction. Build the SQL text inside the callback of `db.read`, `db.write` or
+`commitChange`; never keep a statement that names a record table from one transaction to the next.
+A table written out by hand (`tenant.records`, `tenant.records_v2`, `tenant.record_index`,
+`tenant.record_index_v2`) is refused by the check `record-tables`
+(`pnpm check:record-tables`), except in `packages/records/src/`, `packages/db/src/records-split.ts`,
+`packages/db/migrations/`, `tools/perf/`, `tools/records/`, `tools/rehearse/`,
+`tools/kpi/k1-selftest.mjs`, `tools/checks/` and in tests (a path segment `test`, `tests`, `e2e` or
+`__tests__`, or a file `*.test.*` or `*.spec.*`).
+
+Tests that write or read record rows outside a transaction use `testRecordTable()` and
+`testIndexTable()` of `@erp/records/testing` (the tables of the run's layout, `split` unless
+`RECORDS_TEST_LAYOUT=legacy`); `recordTablesOf(db)` gives the tables of one tenant's own state, and
+`insertRawRecord` writes the right one. Run the suites that must hold in both layouts with
+`pnpm test:legacy` as well as `pnpm verify`. A test that needs both layouts at once pins its own
+tenants with `setRecordStorage` and never changes the shared database's default.
+
+A side table keyed by record id (links, unique keys, history) needs nothing else: record ids are
+the same in both layouts, so it is keyed by `(tenant_id, record_id)` and the record itself is read
+through the record store, never by naming a record table. A new record index must be added to both `tenant.records` and `tenant.records_v2` (the test
+`packages/db/test/records-v2-twins.test.ts` fails until its twin exists).
+
+## Write a test that runs beside the whole suite
+
+- A count or total taken from a table other files share (`jobs.due`, `jobs.failures`) is compared only after the rows it depends on are held with row locks under a short table lock, or the test counts only rows it owns (track TFX2).
+- A walk over every active tenant of the shared database is narrowed to the file's own tenants (a mock of the tenant list that keeps the real query); never time such a walk against a fixed limit (track TFX2).
+- A helper must not read what other files wrote: read only the inbox files written since your own send began (`readFakeInboxSince`), never the whole shared inbox (track TFX2).
+- A deadline that decides a result is read through an injected clock (`EvalContext.clock`), never the wall clock of a busy machine (track TFX2).
+
+## Check that K3's record index is ready
+
+Run `node tools/kpi/k3-ready.mjs` before and after `pnpm kpi:k3` (exit 0 ready, 1 not ready, 2 cannot check; without 0 the reading is "not measured"), never `psql` in `su -c` inside `$( )` (track TFX2).
+
+Keep a totals statement parallel safe and its per-row work small: `totals` runs with three parallel workers (`readSettings`), and a function marked parallel unsafe or restricted, or one more expression per row, shows up in K3's grouped total; `packages/records/test/totals-k3-repair.test.ts` checks the plan of both K3 statements (track TK3).
+
+## How to write an entry into the timeline
+
+1. Define the kind with `defineActivityKind({ key, feature, textKey })` in
+   `packages/server/src/activity/log.ts`'s way: a key in lower case (digits, `.`, `_`; at most 60
+   characters), the feature key a tenant needs to see the entry (a new key starts off, see "Add a
+   feature key"), and the catalog key of its text.
+2. Add the text to `packages/server/src/activity/locales/en.json` under `textKey`. `{actor}` in
+   it is filled with the actor's name and a `{name}` with the numeric member `name` of `data`
+   (a count); any other placeholder stays as written.
+3. Call `logActivity(tx, ...)` inside the caller's own `commitChange`, with the type id, record id,
+   kind, actor and `data`. `data` may hold identifiers (uuids), whole numbers from 0 (counts) and
+   booleans, at most 2,000 bytes; never a field value or text a person wrote.
+4. The entry appears in `comments.list` as `k: 'event'` for everyone who may read the record and
+   whose tenant has the kind's feature (and `records.comments`). Field changes are not logged this
+   way: they stay in `records.history`.
+5. Run `pnpm test packages/server/test/comments` and `pnpm verify`.
 ## Add an inbox channel
 
 1. Adapter: add `packages/server/src/inbox/<kind>/adapter.ts` implementing `ChannelAdapter` of `inbox/channels/contract.ts` (`kind` must be in `CHANNEL_KINDS`; `capabilities`; `verify` and `parse` for a webhook channel; `send(channel, parts, idempotencyKey)` sends one part and must be safe to repeat with the same key). A network connection goes through the outgoing-call gate (`@erp/egress`; for raw TCP the mail socket's resolver), never a bare `fetch` or socket.

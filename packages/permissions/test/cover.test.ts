@@ -309,3 +309,135 @@ describe('coverIssues (§2.12)', () => {
     ]);
   });
 });
+
+describe('coverIssues with role variables (§2.12)', () => {
+  const notIn = (name: string): AccessRule =>
+    when({ op: 'not', arg: { op: 'in', left: { field: 'ownerId' }, right: [{ var: name }] } });
+  const notColleagues = roleOf(1, { [T]: { read: notIn('user.colleagues') } });
+  const notGroups = roleOf(2, { [T]: { read: notIn('user.groups') } });
+  const READ_ISSUE = [{ kind: 'action', typeId: T, action: 'read' }];
+
+  it('two different variable conditions do not cover each other, though both expand alike', () => {
+    // Built without attributes, both are `not (or [])`: the same text for different records.
+    expect(holding(notColleagues).policy.types[T]?.read).toEqual(
+      holding(notGroups).policy.types[T]?.read,
+    );
+    expect(coverIssues(holding(notColleagues), notGroups)).toEqual(READ_ISSUE);
+    expect(coverIssues(holding(notGroups), notColleagues)).toEqual(READ_ISSUE);
+    // Nor through the `or` rule of a holder with both and a plain role.
+    const todoReader = roleOf(3, { [T]: { read: TODO } });
+    const both = holding(notColleagues, notGroups, todoReader);
+    expect(coverIssues(both, notGroups)).toEqual(READ_ISSUE);
+    expect(coverIssues(both, todoReader)).toEqual([]);
+  });
+
+  it('an unconditional holder covers both', () => {
+    const reader = roleOf(4, { [T]: { read: ALLOW } });
+    expect(coverIssues(holding(reader), notColleagues)).toEqual([]);
+    expect(coverIssues(holding(reader), notGroups)).toEqual([]);
+    expect(
+      coverIssues({ policy: { types: {}, all: everything() }, grants: NO_GRANTS }, notGroups),
+    ).toEqual([]);
+  });
+
+  it('a variable anywhere in the condition needs an unconditional holder', () => {
+    const mixed = roleOf(5, {
+      [T]: {
+        read: when({
+          op: 'and',
+          args: [
+            onChoice('todo'),
+            { op: 'eq', left: { field: 'ownerId' }, right: { var: 'user.primaryOrgUnit' } },
+          ],
+        }),
+      },
+    });
+    expect(coverIssues(holding(mixed), mixed)).toEqual(READ_ISSUE);
+    expect(coverIssues(holding(roleOf(6, { [T]: { read: TODO } })), mixed)).toEqual(READ_ISSUE);
+    expect(coverIssues(holding(roleOf(6, { [T]: { read: ALLOW } })), mixed)).toEqual([]);
+  });
+
+  it('a refused variable condition allows nothing, so it asks nothing', () => {
+    const refused = roleOf(7, {
+      [T]: { read: when({ op: 'eq', left: { field: 'ownerId' }, right: { var: 'user.groups' } }) },
+    });
+    expect(coverIssues(holding(), refused)).toEqual([]);
+  });
+});
+
+describe('coverIssues with link rules (§2.12; design part 12, 2.10)', () => {
+  const V = '0190f000-0000-7000-8000-0000000000f3';
+  const viaRule = (fields: string[], cond?: ExprNode): AccessRule =>
+    ({
+      allow: true,
+      ...(cond === undefined ? {} : { when: { v: 1, root: cond } }),
+      via: fields.map((field) => ({ field })),
+    }) as AccessRule;
+  const READ_ISSUE = [{ kind: 'action', typeId: T, action: 'read' }];
+  const throughF = roleOf(1, { [T]: { read: viaRule([F]) } });
+  const throughG = roleOf(2, { [T]: { read: viaRule([G]) } });
+
+  it('a link rule through another field does not cover, though both `when`s are false', () => {
+    expect(holding(throughF).policy.types[T]?.read.when).toEqual(
+      holding(throughG).policy.types[T]?.read.when,
+    );
+    expect(coverIssues(holding(throughG), throughF)).toEqual(READ_ISSUE);
+    expect(coverIssues(holding(throughF), throughG)).toEqual(READ_ISSUE);
+    // Nor a holder whose branch has another condition, or whose branches are in another order.
+    const ownThroughF = roleOf(3, { [T]: { read: viaRule([F], OWN_RECORDS.root) } });
+    expect(coverIssues(holding(ownThroughF), throughF)).toEqual(READ_ISSUE);
+    expect(coverIssues(holding(throughF), ownThroughF)).toEqual(READ_ISSUE);
+    const fg = roleOf(4, { [T]: { read: viaRule([F, G]) } });
+    const gf = roleOf(5, { [T]: { read: viaRule([G, F]) } });
+    expect(coverIssues(holding(gf), fg)).toEqual(READ_ISSUE);
+  });
+
+  it('an equal link rule is covered, as is an unconditional holder', () => {
+    expect(coverIssues(holding(throughF), throughF)).toEqual([]);
+    const same = roleOf(6, { [T]: { read: viaRule([F]) } });
+    expect(coverIssues(holding(same), throughF)).toEqual([]);
+    const withWhen = roleOf(7, { [T]: { read: viaRule([F, V], onChoice('todo')) } });
+    expect(coverIssues(holding(withWhen), withWhen)).toEqual([]);
+    expect(coverIssues(holding(roleOf(8, { [T]: { read: ALLOW } })), withWhen)).toEqual([]);
+    expect(
+      coverIssues({ policy: { types: {}, all: everything() }, grants: NO_GRANTS }, throughF),
+    ).toEqual([]);
+  });
+
+  it('the `or` rule does not apply to a link rule', () => {
+    // The holder's `when` is the `or` of TODO and the role's... both have the false `when`.
+    const plainBeside = roleOf(3, { [T]: { read: TODO } });
+    const holder = holding(throughF, plainBeside);
+    expect(holder.policy.types[T]?.read).toEqual({ ...TODO, via: [{ field: F }] });
+    // The holder has another `when` (TODO) than the role (false): not covered, though it
+    // allows more; the rule is conservative.
+    expect(coverIssues(holder, throughF)).toEqual(READ_ISSUE);
+    // A holder with more branches than the role: not covered either.
+    expect(coverIssues(holding(throughF, throughG), throughF)).toEqual(READ_ISSUE);
+    // A role without `via` beside a holder with branches: today's rules (equal `when`).
+    expect(coverIssues(holder, plainBeside)).toEqual([]);
+  });
+
+  it('a holder rule with branches and no `when`, or broken branches, covers nothing', () => {
+    const broken = (read: unknown) => ({
+      policy: { types: { [T]: everything({ read: read as AccessRule }) } },
+      grants: NO_GRANTS,
+    });
+    expect(coverIssues(broken({ allow: true, via: [{ field: F }] }), throughF)).toEqual(READ_ISSUE);
+    expect(
+      coverIssues(broken({ allow: true, via: [{ field: F }] }), roleOf(9, { [T]: { read: TODO } })),
+    ).toEqual(READ_ISSUE);
+    const FALSE = { v: 1, root: { op: 'or', args: [] } };
+    expect(
+      coverIssues(broken({ allow: true, when: FALSE, via: [{ field: F }] }), throughF),
+    ).toEqual([]);
+    for (const via of [{ field: F }, [{ field: F, extra: 1 }], [{ field: 1 }], null]) {
+      expect(coverIssues(broken({ allow: true, when: FALSE, via }), throughF)).toEqual(READ_ISSUE);
+    }
+  });
+
+  it('a malformed role `via` allows nothing, so it asks nothing', () => {
+    const bad = roleOf(9, { [T]: { read: { allow: true, via: { field: F } } as never } });
+    expect(coverIssues(holding(), bad)).toEqual([]);
+  });
+});

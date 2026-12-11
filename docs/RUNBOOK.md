@@ -181,6 +181,8 @@ visited and moves up on every page; `ready_at` is set when the field is done. A 
 not ready and whose `fill_after` does not move: check that the scheduled job runs (the section
 "When the scheduled job stops") and that the row is older than 60 seconds.
 
+Since track T02B the scheduled job `record-index-fill` is gone: the fill is the queue job `records.index.fill`, started by every publish of the configuration and once an hour as a safety net (it runs 5 seconds at a time, waits 60 seconds after a field was flagged, and is described under "A large list cannot be loaded (QUERY_LIMIT)"). `pnpm db:online` still fills at the first release.
+
 ## Release a new build and require clients to refresh
 
    A push to `main` is released by the CI job `deploy`, never by Vercel itself (`git.deploymentEnabled.main`
@@ -748,6 +750,28 @@ What the person printing sees when it fails:
 | `renderer_failed` | the renderer answered 5xx, something other than a PDF, or the connection broke | look at the renderer's log; printing again may work |
 | `renderer_timeout` | no answer within the time given (15 seconds by default; the renderer's own limit is 30) | print a shorter document, or check the renderer's load |
 
+## Print outputs, their cleanup and renderer failures
+
+Use this when someone says a PDF "never came", a file is missing from their list, or the renderer is down (track T10A; `docs/ARCHITECTURE.md`, "Print templates and made files").
+
+**Where things are.** One row per requested file in `tenant.print_outputs` of the tenant's database (state `queued`, `running`, `done`, `failed` or `expired`), and the bytes in the object store as a `tenant.file_objects` row of kind `print_output`. Files are kept seven days; one the person attached to a record is an ordinary attachment and is never removed. Rows hold no record data, only ids, codes and catalog keys. To see them (as the migrator, in the tenant's database): `select id, state, error, created_at, finished_at from tenant.print_outputs where tenant_id = '<tenant id>' order by created_at desc limit 20;`
+
+**What `failed` codes mean** (column `error`):
+
+| Code | Meaning | What to do |
+| --- | --- | --- |
+| `renderer_failed` | the renderer answered 5xx or the connection broke, on every attempt | see "Run the PDF renderer"; the person asks again |
+| `renderer_timeout` | the renderer did not answer in time, on every attempt | check the renderer's load; a shorter document |
+| `renderer_missing`, `renderer_refused` | no renderer address, or it refused the document | see "Run the PDF renderer" |
+| `print_timeout` | the row stayed `queued` or `running` for an hour: no worker ran the job | check that `pnpm worker` runs (Operations in the staff app) |
+| `print_template_missing`, `print_record_missing`, `print_member_missing` | the template page, the record or the person is gone or unreadable now | nothing to repair; the person asks again from a record they can read |
+| `print_unavailable` | no object store in this environment (the job could not keep the file) | set the file store (`FILES_S3_BUCKET`, `docs/HUMAN_TODO.md` item 9.T03-1) |
+| `print_failed` | the job failed on its last attempt with an error of no known kind | look at the worker's log for the job `print.render`; the person asks again |
+
+**The daily cleanup.** The job `print.outputs.cleanup` (queue `bulk`) runs once a day per tenant by its schedule. It removes the bytes of `done` rows past their expiry, then marks them `expired`; removes the files of `failed` rows; and fails `queued` or `running` rows older than an hour with `print_timeout`. A removal that fails leaves the row `done`, so the next run tries again. It takes at most 1,000 rows a run and runs again at once when it filled a slice. To see that it runs: in the staff app, Operations lists the queues and failed jobs (`jobs.failures`, the code only), and a worker must be alive (`pnpm worker` does the client jobs). Rows `done` with `expires_at` far in the past mean it is not running.
+
+**When the renderer is down.** People see a failed file with `renderer_failed` or `renderer_timeout`; when no renderer address is configured at all (or no file store), `print.render` is refused with `print_unavailable` and no row is made; the preview in the page keeps working because it is built in the request without the renderer. Nothing is lost: bring the renderer back (see "Run the PDF renderer"; locally `pnpm print:renderer`) and ask again. Rows that stayed `queued` are failed after an hour by the cleanup.
+
 ## Service credits each month
 
 Use this when a month's availability fell below 99.9 % and customers are owed a credit (track
@@ -1030,6 +1054,243 @@ email key) or `failed` rows pile up (check the provider's dashboard).
 4. What people see: no push on their devices until they turn it on again; the inbox and emails are
    not affected.
 
+## Move the records to the split tables after a release
+
+Since track T02B a workspace's records live in one of two places: the old tables, or the new split
+tables (the same records, cut into 32 parts so that a very large workspace stays fast). A release
+that brings the split tables moves every workspace over by itself, while people keep working; the
+old tables are not deleted and keep their rows. Nothing about the move is visible to users. At
+most a save of one workspace waits a few milliseconds, once.
+
+**Steps, at every release** (after `pnpm db:migrate`, see "Run migrations and online steps"):
+
+1. Deploy the new build, then wait until the old build has stopped answering requests.
+2. Run `pnpm db:online` once, with the same variables as `pnpm db:migrate` (the direct address).
+3. Confirm with `pnpm db:storage status`. It must print `default split`, `legacy 0`, `copying 0`
+   (and `split <n>`, the number of workspaces). If you reach several tenant databases, the same
+   lines appear under `database <id>: default split`. A line `database <id>: not reached by this
+   target` means that database's variables are missing; set them and run the command again.
+
+**What the log lines say.** The step prints one line per workspace and a closing line:
+
+```
+records-split: tenant <id>: <rows> rows in <ms> ms, longest lock <ms> ms, repaired <n>
+records-split: database <id>: default split after walk <n>
+records-split: done: <tenants> tenants, <rows> rows in <ms> ms, longest lock <ms> ms, repaired <n>
+```
+
+"Longest lock" is how long saves of that workspace had to wait; it should be a few tens of
+milliseconds (the limit the build was accepted on is 500). "Repaired" counts records the final check
+found missing in the new table and copied; 0 is normal, a small number means a save came from the
+old build at the last moment and was caught, and it is not an error. A line `records-split: tenant
+<id> is in database ..., which this run does not reach` stops the step with an error: that
+tenant's database has no variables in this run; set them and run the step again.
+
+**Stopping and running again.** The step can be stopped at any time (close the terminal, press
+Ctrl-C, lose the connection). Run `pnpm db:online` again: it continues where it stopped and a
+second run on a finished database changes nothing. While a workspace is being moved, the old
+build, if it is still alive, keeps working: its changes are noted and copied again. That is why
+the step is run after the old build has stopped (step 1): it then has almost nothing left to copy
+again.
+
+## Put one workspace back on the old tables
+
+This is an emergency tool, for the case that one workspace shows wrong or missing records after the
+move and Claude has not yet found the cause. It does not repair anything by itself.
+
+```
+pnpm db:storage revert --tenant <workspace id>
+```
+
+Use the same variables as for `pnpm db:online`. What it does: it takes the workspace's lock, copies
+every record of the split tables back into the old tables where the old one is missing or older
+(and removes an old record that was removed later), replaces the old index entries, and marks the
+workspace `legacy`. **While it runs, the workspace's saves wait** until it ends (a save that waits
+longer than its time limit fails with an error, and can be tried again); reading is not stopped. The
+command itself waits up to 10 seconds for the lock. It prints one line `tenant <id>: reverted from split to legacy: ...`.
+A workspace that is `copying` (being moved) is refused: wait until its move ends. A workspace
+that is already `legacy` is left as it is.
+
+**Afterwards the workspace stays `legacy`.** `pnpm db:online` does not run its step again once it is
+done, so nothing moves the workspace back by itself. `pnpm db:storage status` shows it as
+`legacy 1`; that is expected until Claude has found the cause and moved it again. The split tables keep their
+rows. Never run this for all workspaces in a loop.
+
+## A large list cannot be loaded (QUERY_LIMIT)
+
+A workspace that holds many records of one kind (a record type with 25,000 or more) is protected
+against a list or a figure that would take the database too long. A list, board, chart or figure
+then shows "could not be loaded" instead of its content, because the system refused the question or
+stopped it after 2 seconds. In the technical log and the answer of the system the error is called
+`QUERY_LIMIT`, and it has three codes:
+
+- `FILTER_NOT_INDEXED`: the record type has 50,000 or more records and the list filters or sorts by
+  a field that has no index. The list was refused at once (nothing was read). The answer names the
+  field to index.
+- `FILTER_INDEX_FILLING`: the field is already marked `indexed`, but the system is still preparing
+  the index. Nothing is wrong; try again in a few minutes. The answer names the field.
+- `QUERY_TOO_SLOW`: the question was started and stopped after 2 seconds. With a field named, indexing it
+  would help; without one, no index can help (a filter on long text, a sort by the time of the last
+  change, a total) and the list or figure has to ask less, for example filter by an indexed field.
+
+Below 25,000 records of a type nothing is ever stopped or refused. A count of 10,000 or more is shown
+as "10,000+" (not an error). Counts of records are refreshed every 10 minutes.
+
+**To cure it.** Flag the named field `indexed` in the workspace's configuration and publish it: in
+the record type's field set `"indexed": true` (it works for number, date, date-time, choice,
+relation, user, text, email, phone and URL fields), apply the draft and publish (`builder.draftApply`,
+`builder.publish`). The builder screen has no "Indexed" checkbox yet (the screen is deferred), so
+Claude does this through the configuration. Publishing starts the background job
+`records.index.fill`; it waits at least 60 seconds, then fills the index 1,000 records at a time
+for about 5 seconds per run, and runs again until the field is ready. Expect about a minute
+before it starts. On the local machine the build's own test fills 100,000 records in a few
+seconds of work; a type with millions of records takes minutes. The time on the hosted database
+is not measured yet. The job
+needs a worker, or the scheduled call, which runs it within about a minute. The list answers
+normally once the field is ready. Until then the answer is `FILTER_INDEX_FILLING`.
+
+**Staff can read the numbers** through the staff procedure `recordStorage.tenant`: for one
+workspace, whether it is `legacy`, `copying` or `split`, the number of records of each record type
+with the time of the count, and the indexed fields still being filled and since when. (Its page in
+the staff app is not built yet; Claude reads it through the API.) A field that stays "filling" for
+much longer than expected: check that the job queue is running ("Failed jobs", "When no worker is
+alive (drain mode)").
+
+## Comments: a mention that notified no one
+
+A person was mentioned (or replied to, or owns the record) and sees nothing in their inbox. Check in
+order:
+
+1. The tenant has the features `records.comments` and `notifications.inbox` (admin app, the
+   customer's features). Without `notifications.inbox` the job runs and writes nothing.
+2. The person may read the record: `comments.notify` tells only people whose own record store
+   answers the record now. Someone who lost the right, left the tenant or is not a member is skipped
+   on purpose. A mention of an id that is not a member of the tenant stays plain text.
+3. Their notification preferences for `comment.mention`, `comment.reply` or `comment.on_owned`
+   (the inbox channel may be off). Also, the author is never told, and a person gets one
+   notification per comment, with the first kind that fits them.
+4. The job `comments.notify`: look at "Failed jobs" (`jobs.failures`) and the job tables as in
+   "Notifications: an email stuck in "sending"" and check that a worker is alive. A run that
+   finishes cleanly with nobody to tell is normal. A second run of the same comment creates
+   nothing (dedupe key `comment:<id>`).
+5. Do not insert into `tenant.notifications` by hand.
+
+## Comments: take a comment down
+
+A member with the grant `customize` (or the comment's author) removes a comment with
+`comments.remove` (the comment id and the record's type and record id). The row stays: `body` and
+`mentions` are emptied and `deleted_at` is set, so replies keep their place; nothing else of the
+text is kept. The audit log has the row `comment.deleted` with identifiers only. A deleted comment
+with no live reply no longer appears in `comments.list`; with one it appears as deleted, without a
+body. A support session writes nothing. The tenant's feature `records.comments` must be on for the
+call.
+
+## Deploy the repository as it is (track TDEP)
+
+A plain Vercel deploy of the committed repository works; nothing is built by hand. The
+`buildCommand` of `apps/client/vercel.json` and `apps/admin/vercel.json` is
+`pnpm build && node ../../tools/build/functions.mjs <app>` (`client` or `admin`).
+
+- It writes `apps/<app>/.vercel/output` (Build Output API v3): `static/` (the Vite build),
+  `functions/api/index.func/index.mjs` with its `.vc-config.json` (Node 22, `maxDuration` 30), and
+  `config.json` (the filesystem handle and the app's crons from `apps/<app>/server/crons.json`).
+- The function is `apps/<app>/server/hosted.ts` bundled by esbuild into one module with every
+  `@erp/*` package and every dependency inside, so nothing imports a `.ts` file or a workspace
+  package when it runs. The hosted entries are `apps/client/server/hosted.ts` and
+  `apps/admin/server/hosted.ts`.
+- `vercel.json` stays the only source of the headers, the rewrites (`/api/*` to `/api/index`) and
+  the region (`fra1`): Vercel merges them with the output itself, so the build does not write them.
+- A plain Vercel deploy from git and the CI deploy (`vercel build`, then `vercel deploy
+  --prebuilt`) both run this build command.
+
+`pnpm check:deploy-build` (it also runs inside `pnpm verify`) proves it on your computer. For each
+app it builds the function as the buildCommand does, scans the bundle, copies the function out of
+the repository and starts it with plain `node` (no tsx, no loader), then calls it over HTTP. When
+it fails, the message says:
+
+- `unresolved @erp/ module <name>`: the bundle still asks for a workspace package at run time.
+  Look at the package's `exports` and at how `server/hosted.ts` reaches it.
+- `does not start under plain node: <first error line>`: the built function crashes when it starts
+  (a missing module, a `.ts` file, a syntax plain node does not read). The first error line is the
+  cause. A function that does not listen and answer every call within 30 seconds is killed with
+  `no answer within 30 s, killed`; `esbuild could not bundle: <warning>` means esbuild left code
+  out of the bundle (a dynamic import, a `require`, `__dirname`).
+- `.ts import left in the bundle: <path>`: a `.ts`, `.tsx`, `.mts` or `.cts` file is imported from
+  outside the bundle; `@erp/ import left in the bundle: <path>` is the same for a workspace package.
+- `external outside the allowed list: <module>`: a dependency was left out of the bundle. Only
+  Node's own modules and `pg-native` (which `pg` requires only inside `try`) may stay outside.
+- `<call> answered <status>: <body>`: a call did not answer as expected. The checked calls are
+  `/api/health` (200 and `ok: true`), the cron route with `CRON_SECRET` (200) and a session route
+  (any answer below 500); for the admin, `/api/health` with `TENANT_SECRETS_KEYS` set
+  answers 503. The body and the function's stderr follow the message. The functions use a scratch
+  database of their own (`erp_deploy_build_<pid>_<hex>`, made and migrated at the start of the run
+  and dropped at its end, never erp_test); `the scratch database could not be made` or
+  `database-unavailable` means the local database is not running (`pg_ctlcluster 16 main start`,
+  then `pnpm db:setup`).
+
+## Test hosting on a shared platform domain (track TDEP)
+
+A free test on `*.vercel.app` (for example Vercel Hobby). It is a test, never the real domain, and
+never for customers: both apps sit on one shared domain, workspaces are created by staff only, and
+production refuses the mode. Set these in each project (the other variables as in "First
+deployment" and `.env.example`):
+
+| Variable | Client project | Admin project |
+| --- | --- | --- |
+| `DEPLOY_MODE` | `test` | `test` |
+| `APP_ENV` | `staging` | `staging` |
+| `TENANT_DOMAIN` | `vercel.app` | `vercel.app` |
+| `APP_DOMAIN` | the client project's host, e.g. `erp-test.vercel.app` | the same value |
+| `ADMIN_HOST` | the admin project's host, e.g. `erp-test-admin.vercel.app` | the same value |
+| `CRON_MODE` (build variable) | `external` on Hobby | `external` on Hobby |
+
+`APP_DOMAIN` and `ADMIN_HOST` are each one label under `vercel.app`, not a reserved name (`app`,
+`admin`, `www`, ...) and different from each other. `APP_ENV` must be a plain name such as
+`staging` (set `APP_ENV=staging`); `production`, `development`, `test` and empty are refused.
+
+**The order:**
+
+1. Deploy both projects (Vercel assigns their `*.vercel.app` hosts; set the variables above to
+   those hosts and redeploy if they were not known before).
+2. Create the staff owner: `pnpm staff:owner` prints `https://<ADMIN_HOST>` as the address to sign
+   in at (not `admin.<APP_DOMAIN>`).
+3. Add the `<name>.vercel.app` alias of each future workspace to the client project (a domain
+   under `vercel.app` is added to the project in Vercel, as an alias).
+4. Create the workspace from the staff app. Self-signup is refused in test mode (`signup.start`
+   and `signup.status` answer `VALIDATION`, issue `self_signup_off`).
+
+What is refused: with `DEPLOY_MODE` set, `APP_DOMAIN` and `ADMIN_HOST` never resolve to a workspace
+(staff creation of such a name answers `reserved_subdomain`). When the mode cannot be honoured (an
+unknown `DEPLOY_MODE`, `APP_ENV` empty, `production`, `development` or `test`, `TENANT_DOMAIN` not
+`vercel.app`, an `APP_DOMAIN` or `ADMIN_HOST` that is not one label under it, or the two equal)
+both APIs answer 503 on every route, and `/api/health` gives the reason `deploy-mode-invalid`; the
+function log names the problem (`api: refusing to serve: <problem>`, `admin api: refusing to
+serve: <problem>`).
+
+To leave test mode: empty `DEPLOY_MODE` and `ADMIN_HOST`, set `APP_ENV=production`, `TENANT_DOMAIN`
+and `APP_DOMAIN` to the real domain as in "First deployment", and redeploy. Production refuses the
+mode on purpose: `DEPLOY_MODE=test` lifts the rule that `APP_DOMAIN` and `TENANT_DOMAIN` may not
+sit one under the other, which only a shared platform domain can need.
+
+## Background work without an every-minute cron (track TDEP)
+
+Vercel Hobby refuses a cron that runs more often than once a day. On that plan build both
+projects with the build variable `CRON_MODE=external`: `config.json` then has no cron and the
+deployment is accepted. Empty (the default) keeps the every-minute cron; any other value fails the
+build.
+
+Then an external monitor (the test used Better Stack) calls `GET` or `POST
+/api/internal/cron` of each project (client and admin) with the header `Authorization: Bearer
+<CRON_SECRET>` (or `x-cron-secret: <CRON_SECRET>`; `packages/server/src/routes/cron.ts`) every 15
+or 30 minutes; 15 minutes is the recommended interval. Each call runs one bounded drain pass of
+the waiting jobs (up to 12 seconds) and, on the client project, the sweep, as in "When no worker
+is alive (drain mode)"; the admin project's call drains the staff queue only.
+
+What changes: background work (invitation emails, automations, imports) waits up to one interval
+instead of about a minute, and the work the sweep does (usage, custom-domain checks) runs less
+often. Nothing in the code is weakened, and a worker host, when you add one, still takes over
+("Run the job workers"). The header value is a secret: keep it in the monitor's secret field, never
+in the URL. See also "Uptime from outside" for the monitors and the check by hand.
 ## Inbox: a channel in error
 
 A channel whose sign-in or connection failed is `error` (the poll sets it; `inbox.channels.list` shows `status` and `lastErrorCode`). To handle it:

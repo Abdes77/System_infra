@@ -414,6 +414,7 @@ async function rollupByTotals(
     filter,
     groupBy: { field: need.fieldId },
     measures,
+    exactCount: true,
     ...(rp.scope === undefined ? {} : { scope: rp.scope }),
   });
   const values = new Map<string, LoadedValue>();

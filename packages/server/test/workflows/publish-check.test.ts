@@ -133,7 +133,7 @@ function stackOf(tenant: Obj[], layerExtra: Obj[] = []): ConfigStack {
 }
 const EMPTY = stackOf([]);
 const holder = (before: ConfigStack = EMPTY): PublishHolder =>
-  publishedHolder(before, [ROLE.editor], USER);
+  publishedHolder(before, [ROLE.editor], USER, null);
 
 /** The issues as `[path, code]`, for a member (default) with the default limit. */
 function issues(
@@ -447,7 +447,7 @@ describe('hiddenFor', () => {
     expect(hidden(TICKET, F.secret)).toBe(true);
     expect(hidden(VAULT, F.code)).toBe(true);
     // A user without a role holds nothing.
-    const none = publishedHolder(EMPTY, [], USER);
+    const none = publishedHolder(EMPTY, [], USER, null);
     expect(hiddenFor(none)(TICKET, F.subject)).toBe(true);
     expect(none.grants.customize).toBe(false);
   });
@@ -717,5 +717,181 @@ describe('a schema change under an unchanged workflow', () => {
     const before = stackOf([secret], [vaultSubject]);
     const after = stackOf([secret, link(LINK, TICKET)], [vaultSubject]);
     expect(issues(before, after)).toEqual([]);
+  });
+});
+
+describe('the link rules of a service role name only what the holder can see (design part 12, 2.10)', () => {
+  const eq = (fieldId: string, value: string) => ({
+    v: 1,
+    root: { op: 'eq', left: { field: fieldId }, right: { value } },
+  });
+  const viaRole = (read: Obj) => ({
+    id: ROLE.tenant,
+    grants: {},
+    rules: { [TICKET]: { read, fields: { [F.secret]: 'hidden' } } },
+  });
+  const issue = (fieldId: string) => ({ kind: 'hidden', typeId: TICKET, action: 'read', fieldId });
+
+  it('reports a branch through a field hidden from the holder, and the fields of its `when`', () => {
+    expect(
+      conditionIssues(holder(), viaRole({ allow: true, via: [{ field: F.secret }] }) as never),
+    ).toEqual([issue(F.secret)]);
+    expect(
+      conditionIssues(
+        holder(),
+        viaRole({ allow: true, when: eq(F.secret, 'x'), via: [{ field: F.subject }] }) as never,
+      ),
+    ).toEqual([issue(F.secret)]);
+    // Through a field the holder sees, on a condition the holder sees: nothing.
+    expect(
+      conditionIssues(
+        holder(),
+        viaRole({ allow: true, when: eq(F.priority, '1'), via: [{ field: F.subject }] }) as never,
+      ),
+    ).toEqual([]);
+  });
+
+  it('only a holder with the same `when` and the same branches learns nothing new', () => {
+    // The branch goes through a field the holder sees; its condition reads the secret.
+    const onSecret = viaRole({
+      allow: true,
+      when: eq(F.secret, 'x'),
+      via: [{ field: F.subject }],
+    });
+    const sameCondition: PublishHolder = {
+      policy: buildAccessPolicy([onSecret as never], { id: USER }),
+      grants: holder().grants,
+    };
+    expect(sameCondition.policy.types[TICKET]?.hidden).toEqual([F.secret]);
+    expect(conditionIssues(sameCondition, onSecret as never)).toEqual([]);
+    const bySecret = viaRole({ allow: true, via: [{ field: F.secret }] });
+    const same: PublishHolder = {
+      policy: buildAccessPolicy([bySecret as never], { id: USER }),
+      grants: holder().grants,
+    };
+    // Another link rule has the same false `when`: it stands in for nothing.
+    const other: PublishHolder = {
+      policy: buildAccessPolicy([viaRole({ allow: true, via: [{ field: F.subject }] }) as never], {
+        id: USER,
+      }),
+      grants: holder().grants,
+    };
+    expect(other.policy.types[TICKET]?.read.when).toEqual(same.policy.types[TICKET]?.read.when);
+    expect(conditionIssues(other, bySecret as never)).toEqual([issue(F.secret)]);
+    // A holder with the role's `when` but no branches does not stand in either.
+    const plain: PublishHolder = {
+      policy: {
+        types: {
+          [TICKET]: {
+            read: { allow: true, when: { v: 1, root: { op: 'or', args: [] } } },
+            create: { allow: false },
+            update: { allow: false },
+            delete: { allow: false },
+            hidden: [F.secret],
+            readonly: [],
+          },
+        },
+      },
+      grants: holder().grants,
+    };
+    expect(conditionIssues(plain, bySecret as never)).toEqual([issue(F.secret)]);
+    // Nor does the same link rule excuse the field its branch goes through (the next case).
+    expect(conditionIssues(same, bySecret as never)).toEqual([issue(F.secret)]);
+  });
+
+  it('an equal branch through a hidden field is reported: its target rule may differ', () => {
+    // Holder and service role have the same link rule on tickets, through a field both hide. The
+    // holder reads every vault, the role only those with one code: `coverIssues` passes (the
+    // holder reads more), yet a run as the role touches exactly the tickets whose hidden field
+    // points to such a vault, which the holder's own rule does not tell them.
+    const linked = {
+      read: { allow: true, via: [{ field: F.secret }] },
+      fields: { [F.secret]: 'hidden' },
+    };
+    const holderRole = {
+      id: ROLE.editor,
+      grants: {},
+      rules: { [TICKET]: linked, [VAULT]: { read: all } },
+    };
+    const serviceRole = {
+      id: ROLE.tenant,
+      grants: {},
+      rules: { [TICKET]: linked, [VAULT]: { read: { allow: true, when: eq(F.code, 'x') } } },
+    };
+    const holding: PublishHolder = {
+      policy: buildAccessPolicy([holderRole as never], { id: USER }),
+      grants: holder().grants,
+    };
+    expect(holding.policy.types[TICKET]?.read).toEqual(
+      buildAccessPolicy([serviceRole as never], { id: USER }).types[TICKET]?.read,
+    );
+    expect(coverIssues(holding, serviceRole as never)).toEqual([]);
+    expect(conditionIssues(holding, serviceRole as never)).toEqual([issue(F.secret)]);
+    // Through a field the holder sees, the same pair passes.
+    const open = { read: { allow: true, via: [{ field: F.subject }] } };
+    const seeing: PublishHolder = {
+      policy: buildAccessPolicy(
+        [{ ...holderRole, rules: { ...holderRole.rules, [TICKET]: open } } as never],
+        { id: USER },
+      ),
+      grants: holder().grants,
+    };
+    const through = { ...serviceRole, rules: { ...serviceRole.rules, [TICKET]: open } };
+    expect(coverIssues(seeing, through as never)).toEqual([]);
+    expect(conditionIssues(seeing, through as never)).toEqual([]);
+  });
+});
+
+describe('the holder attributes (design part 12, 2.7, 2.8; T12CS07)', () => {
+  const UNIT_A = id(60);
+  const UNIT_B = id(61);
+  const SCOPED = id(62);
+  const SVC_A = id(63);
+  const attrs = (unitId: string) => ({
+    orgUnits: [unitId],
+    orgUnitsBelow: [unitId],
+    groups: [],
+    colleagues: [USER],
+    primaryOrgUnit: unitId,
+  });
+  const onSubject = (right: Record<string, unknown>) => ({
+    v: 1,
+    root: { op: 'eq', left: { field: F.subject }, right },
+  });
+  // The holder reads the tickets of their primary unit; the service role those of unit A.
+  const before = stackOf([
+    role(
+      SCOPED,
+      'x_scoped',
+      { customize: true },
+      { [TICKET]: { read: { allow: true, when: onSubject({ var: 'user.primaryOrgUnit' }) } } },
+    ),
+    role(
+      SVC_A,
+      'x_svc_a',
+      {},
+      { [TICKET]: { read: { allow: true, when: onSubject({ value: UNIT_A }) } } },
+    ),
+  ]);
+  const after = stackOf([...before.doc.objects, workflow(WF.a, bodyOf(SVC_A))] as Obj[]);
+  const asHolder = (attributes: ReturnType<typeof attrs> | null) =>
+    issues(before, after, { holder: publishedHolder(before, [SCOPED], USER, attributes) });
+
+  it("the holder's variable rule counts as theirs: in unit A they hold all of the role of unit A", () => {
+    expect(asHolder(attrs(UNIT_A))).toEqual([]);
+  });
+
+  it('in another unit, or with no attributes read, the same workflow exceeds the holder', () => {
+    expect(asHolder(attrs(UNIT_B))).toEqual([at(WF.a, 'run_as_exceeds')]);
+    expect(asHolder(null)).toEqual([at(WF.a, 'run_as_exceeds')]);
+  });
+
+  it('the policy is built with the attributes given', () => {
+    const held = publishedHolder(before, [SCOPED], USER, attrs(UNIT_A));
+    expect(held.policy.types[TICKET]?.read).toEqual({
+      allow: true,
+      when: { v: 1, root: { op: 'eq', left: { field: F.subject }, right: { value: UNIT_A } } },
+    });
+    expect(held.grants).toEqual(publishedHolder(before, [SCOPED], USER, null).grants);
   });
 });

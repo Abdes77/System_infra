@@ -1029,3 +1029,100 @@ export const inboxLeadState = tenantSchema.table(
     index('inbox_lead_state_recent_idx').on(t.tenantId, t.lastMessageAt.desc()),
   ],
 );
+
+// Comments and timeline entries (part 7, migrations 0720 and 0721).
+export const comments = tenantSchema.table(
+  'comments',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    typeId: uuid('type_id').notNull(),
+    recordId: uuid('record_id').notNull(),
+    parentId: uuid('parent_id'),
+    authorId: uuid('author_id').notNull(),
+    body: text('body').notNull(),
+    mentions: uuid('mentions').array().notNull().default(sql`'{}'::uuid[]`),
+    createdAt: at('created_at').notNull().defaultNow(),
+    editedAt: at('edited_at'),
+    deletedAt: at('deleted_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('comments_body_len', sql`char_length(${t.body}) <= 10000`),
+    check('comments_mentions_max', sql`cardinality(${t.mentions}) <= 20`),
+    check('comments_not_own_parent', sql`${t.parentId} is distinct from ${t.id}`),
+    index('comments_record_idx').on(t.tenantId, t.typeId, t.recordId, t.createdAt.desc(), t.id),
+    index('comments_parent_idx').on(t.tenantId, t.parentId).where(sql`${t.parentId} is not null`),
+  ],
+);
+
+export const activity = tenantSchema.table(
+  'activity',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    typeId: uuid('type_id').notNull(),
+    recordId: uuid('record_id').notNull(),
+    kind: text('kind').notNull(),
+    actorUserId: uuid('actor_user_id'),
+    at: at('at').notNull().defaultNow(),
+    data: jsonb('data').notNull().default(sql`'{}'`),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('activity_kind_len', sql`char_length(${t.kind}) <= 60`),
+    check('activity_data_size', sql`octet_length(${t.data}::text) <= 2000`),
+    check('activity_data_object', sql`jsonb_typeof(${t.data}) = 'object'`),
+    index('activity_record_idx').on(t.tenantId, t.typeId, t.recordId, t.at.desc(), t.id),
+  ],
+);
+
+/**
+ * Outputs of print templates and report exports (docs/design/part-10.md §3, migration 1000):
+ * one row per file a person asked for and the state of its job. No record data: the title and
+ * file name are built at download. Rows are never deleted by the app.
+ */
+export const printOutputs = tenantSchema.table(
+  'print_outputs',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    userId: uuid('user_id').notNull(),
+    source: text('source').notNull(),
+    format: text('format').notNull(),
+    pageId: uuid('page_id').notNull(),
+    typeId: uuid('type_id'),
+    recordId: uuid('record_id'),
+    lang: text('lang').notNull(),
+    timeZone: text('time_zone').notNull().default('UTC'),
+    vars: jsonb('vars').notNull().default(sql`'{}'`),
+    permVersion: integer('perm_version').notNull(),
+    state: text('state').notNull().default('queued'),
+    error: text('error'),
+    fileId: uuid('file_id'),
+    size: bigint('size', { mode: 'number' }),
+    notices: jsonb('notices').notNull().default(sql`'[]'`),
+    createdAt: at('created_at').notNull().defaultNow(),
+    startedAt: at('started_at'),
+    finishedAt: at('finished_at'),
+    expiresAt: at('expires_at').notNull(),
+    attachedAt: at('attached_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('print_outputs_source_check', sql`${t.source} in ('print', 'report')`),
+    check('print_outputs_format_check', sql`${t.format} in ('pdf', 'xlsx')`),
+    check(
+      'print_outputs_state_check',
+      sql`${t.state} in ('queued', 'running', 'done', 'failed', 'expired')`,
+    ),
+    check('print_outputs_lang_len', sql`char_length(${t.lang}) <= 35`),
+    check('print_outputs_time_zone_len', sql`char_length(${t.timeZone}) <= 64`),
+    check('print_outputs_error_len', sql`char_length(${t.error}) <= 60`),
+    check('print_outputs_vars_size', sql`octet_length(${t.vars}::text) <= 2000`),
+    index('print_outputs_user_idx').on(t.tenantId, t.userId, t.createdAt.desc(), t.id),
+    index('print_outputs_expiry_idx')
+      .on(t.tenantId, t.expiresAt)
+      .where(sql`${t.state} = 'done' and ${t.attachedAt} is null`),
+  ],
+);

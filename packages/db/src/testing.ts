@@ -96,7 +96,48 @@ export async function purgeTenant(tenantId: string): Promise<void> {
 /** The plan `createTestTenant` uses when the test names none; created when missing. */
 const TEST_PLAN = 'testing';
 
-/** A tenant with its platform rows (`tenants`, `tenant_domains`); no signup, no organization. */
+/**
+ * The records layout of this test run: `legacy` when `RECORDS_TEST_LAYOUT=legacy`, else `split`
+ * (docs/contracts/tenancy.md §9). The global setup gives the test databases the same default.
+ */
+export function testRecordLayout(): 'legacy' | 'split' {
+  return process.env.RECORDS_TEST_LAYOUT === 'legacy' ? 'legacy' : 'split';
+}
+
+/**
+ * Writes the tenant's records state row (`testRecordLayout()`) as the migrator, by one statement
+ * and not through `setRecordStorage`: that is a `commitChange`, whose audit row, outbox row and
+ * job pointer would make every new test tenant start with a change that tests count. A database id
+ * that has no tenant database in this run (a test that only needs the platform rows) gets no row.
+ */
+async function writeLayoutState(
+  tenantId: string,
+  target: DbTarget,
+  databaseId: string,
+): Promise<void> {
+  if (!tenantDatabases().some((d) => d.id === databaseId)) return;
+  await withConn('migrator', target, async (conn) => {
+    await conn.query('begin');
+    try {
+      await conn.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+      await conn.query(
+        `insert into tenant.storage_state (tenant_id, key, value, updated_at)
+         values ($1::uuid, 'records', $2, now())
+         on conflict (tenant_id, key) do update set value = excluded.value, updated_at = now()`,
+        [tenantId, testRecordLayout()],
+      );
+      await conn.query('commit');
+    } catch (error) {
+      await conn.query('rollback');
+      throw error;
+    }
+  });
+}
+
+/**
+ * A tenant with its platform rows (`tenants`, `tenant_domains`) and its records state row (the
+ * layout of the run, `testRecordLayout()`); no signup, no organization.
+ */
 export async function createTestTenant(opts: TestTenantOptions = {}): Promise<TestTenant> {
   const tenantId = newId();
   const databaseId = (opts.database ?? 'main').toLowerCase();
@@ -141,6 +182,7 @@ export async function createTestTenant(opts: TestTenantOptions = {}): Promise<Te
     }
   });
   const target: DbTarget = databaseId === 'main' ? 'tenant' : `tenant:${databaseId}`;
+  await writeLayoutState(tenantId, target, databaseId);
   return { tenantId, subdomain, host, databaseId, target };
 }
 

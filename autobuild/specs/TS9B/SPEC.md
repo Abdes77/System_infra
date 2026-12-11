@@ -232,3 +232,7 @@ TS9BS03; TS9BS05 needs TS9BS03; TS9BS06 needs TS9BS02; TS9BS07 needs TS9BS04 and
 TS9BS08 needs TS9BS07; TS9BS09 needs TS9BS04; TS9BS10 needs TS9BS09; TS9BS11 needs TS9BS09;
 TS9BS12 needs TS9BS07; TS9BS13 needs TS9BS12; TS9BS14 needs TS9BS10; TS9BS15 needs TS9BS08,
 TS9BS11, TS9BS12 and TS9BS14; TS9BS16 needs TS9BS10 and TS9BS13; then TS9BS17 and TS9BS18.
+
+## Note (11 December 2026, chain session)
+
+Stored totals must keep the isolation guarantees of live totals proven in T12D (QT12D-TK3.1, QT12D-TK3.2): same tests over stored totals (another tenant's rows beside, read conditions, hidden fields).

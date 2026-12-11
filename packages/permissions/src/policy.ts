@@ -1,7 +1,7 @@
 // The access policy from roles and rules (docs/contracts/permissions.md §2). Pure: no I/O, no
 // clock, the arguments are not changed. Safe for the browser.
 import { type Expr, type ExprNode, type Operand, parseExpr } from '@erp/records/expr';
-import type { AccessPolicy, AccessRule, TypePolicy } from '@erp/records/model';
+import type { AccessBranch, AccessPolicy, AccessRule, TypePolicy } from '@erp/records/model';
 import {
   CONFIG_GRANT_KEYS,
   GRANT_KEYS,
@@ -11,40 +11,186 @@ import {
   RULE_ACTIONS,
   type RuleAction,
   type TypeRule,
+  VIA_BRANCHES_MAX,
 } from './contract.ts';
+import type { UserAttributes } from './org.ts';
+import { expandRoleVars, expandRoleVarsChecked, ROLE_VARIABLES, usesRoleVars } from './vars.ts';
 
 const DENY: AccessRule = { allow: false };
+/** The most arguments of one `or` node (records.md §4.1). */
+const OR_MAX_ARGS = 100;
 const byCode = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null;
 
+/** What a role without `via` allows: everything, or the records its condition holds on. */
+type Plain = 'all' | Expr;
+/** What a role with `via` allows: its branches, one per entry, in the role's order (2.10). */
+interface Linked {
+  kind: 'via';
+  branches: AccessBranch[];
+}
+type Effect = null | Plain | Linked;
+
+/** The false condition (design part 12, 2.10): an `or` of nothing. A new object each time. */
+const falseWhen = (): Expr => ({ v: 1, root: { op: 'or', args: [] } });
+
+/** A member that is present: own, and not `undefined` (JSON has no `undefined`). */
+const has = (x: Record<string, unknown>, key: string): boolean =>
+  Object.hasOwn(x, key) && x[key] !== undefined;
+
+/** An array of strings; read by index, so a hole of a sparse array is no string either. */
+const isIdList = (x: unknown): x is string[] => {
+  if (!Array.isArray(x)) return false;
+  for (let i = 0; i < x.length; i++) if (typeof x[i] !== 'string') return false;
+  return true;
+};
+
 /**
- * What one role allows for one action: `null` (nothing), `'all'` (unconditional) or its
- * checked condition. A condition that `parseExpr` refuses never allows (§2.6).
+ * The attributes of `user` that the role variables name (§1.5, §2.1; design part 12, 2.7): its own
+ * members only, an absent (or null) list empty and an absent `primaryOrgUnit` null. Nothing else is
+ * read. `null` when a member is present but not of its type (a list that is not an array of
+ * strings, a `primaryOrgUnit` that is neither a string nor null): counting such a value as empty
+ * would allow every record under a `not`, so no condition with a role variable is then accepted.
  */
-function effect(rule: TypeRule, action: RuleAction): null | 'all' | Expr {
-  const r: unknown = Object.hasOwn(rule, action) ? rule[action] : undefined;
-  if (!isObject(r) || r.allow !== true) return null;
+function attributesOf(user: PolicyUser): UserAttributes | null {
+  const attrs: Record<string, unknown> = {};
+  for (const v of ROLE_VARIABLES) {
+    const given: unknown = Object.hasOwn(user, v.attribute) ? user[v.attribute] : undefined;
+    const value = given ?? (v.kind === 'list' ? [] : null);
+    const usable =
+      v.kind === 'list' ? isIdList(value) : value === null || typeof value === 'string';
+    if (!usable) return null;
+    attrs[v.attribute] = value;
+  }
+  return attrs as unknown as UserAttributes;
+}
+
+/**
+ * The fields of a role action's `via` (permissions.md §1.3; design part 12, 2.9, 2.10):
+ * `undefined` when it has none, `null` when it is malformed. Well formed is a list of 1 to 20
+ * entries, each exactly `{ field }` with a non-empty string; the object form `{ field }` of
+ * design 2.9 is not accepted. A malformed `via` never allows (fail closed, like a broken condition).
+ */
+function viaFields(r: Record<string, unknown>): string[] | null | undefined {
+  if (!has(r, 'via')) return undefined;
+  const via: unknown = r.via;
+  if (!Array.isArray(via) || via.length < 1 || via.length > VIA_BRANCHES_MAX) return null;
+  const fields: string[] = [];
+  for (let i = 0; i < via.length; i++) {
+    const entry: unknown = via[i];
+    if (!isObject(entry) || Array.isArray(entry)) return null;
+    const keys = Reflect.ownKeys(entry);
+    if (keys.length !== 1 || keys[0] !== 'field') return null;
+    const field: unknown = entry.field;
+    if (typeof field !== 'string' || field === '') return null;
+    fields.push(field);
+  }
+  return fields;
+}
+
+/**
+ * The checked condition of an allowing action: `'all'` without one, `null` when it is refused.
+ * Its role variables are replaced by the user's attributes first (`expandRoleVarsChecked`). A
+ * condition that the expansion or `parseExpr` refuses never allows (§2.6), nor does one with a
+ * role variable when the attributes are unusable (`attrs` null, §2.1).
+ */
+function conditionOf(r: Record<string, unknown>, attrs: UserAttributes | null): Plain | null {
   if (r.when === undefined) return 'all';
   try {
-    return parseExpr(r.when);
+    if (attrs === null) {
+      // One read, so what is searched for a variable is what is parsed.
+      const when: unknown = r.when;
+      return usesRoleVars(when) ? null : parseExpr(expandRoleVars(when));
+    }
+    // The nodes a null or an empty list decides stay beside the condition for the store's type
+    // check (T12CS12): a condition the type refuses with an id is refused without one too.
+    return parseExpr(expandRoleVarsChecked(r.when, attrs));
   } catch {
     return null;
   }
 }
 
-/** Union of the effects of several roles for one action (§2.2). `roots` are in role-id order. */
-function combine(effects: (null | 'all' | Expr)[]): AccessRule {
-  const allowing = effects.filter((e): e is 'all' | Expr => e !== null);
+/**
+ * What one role allows for one action: `null` (nothing), `'all'` (unconditional), its checked
+ * condition, or, for an action with `via`, one branch per entry with that condition as `when`
+ * (absent for an unconditional action). A refused condition or a malformed `via` allows nothing.
+ */
+function effect(rule: TypeRule, action: RuleAction, attrs: UserAttributes | null): Effect {
+  const r: unknown = Object.hasOwn(rule, action) ? rule[action] : undefined;
+  if (!isObject(r) || r.allow !== true) return null;
+  const via = viaFields(r);
+  if (via === null) return null;
+  const when = conditionOf(r, attrs);
+  if (when === null) return null;
+  if (via === undefined) return when;
+  return {
+    kind: 'via',
+    branches: via.map((field) =>
+      when === 'all' ? { field } : { field, when: structuredClone(when) },
+    ),
+  };
+}
+
+/**
+ * One `or` over `roots`, in their order. More than 100 roots are put into `or` nodes of at most 100
+ * each, as often as needed (records.md §4.1 allows 100 arguments per `or`, §2.2).
+ */
+function orOf(roots: ExprNode[]): ExprNode {
+  if (roots.length <= OR_MAX_ARGS) return { op: 'or', args: roots };
+  const groups: ExprNode[] = [];
+  for (let i = 0; i < roots.length; i += OR_MAX_ARGS) {
+    groups.push({ op: 'or', args: roots.slice(i, i + OR_MAX_ARGS) });
+  }
+  return orOf(groups);
+}
+
+/** Union of the conditions of several roles without `via` for one action (§2.2), in role order. */
+function union(allowing: Plain[]): AccessRule {
   if (allowing.length === 0) return DENY;
   if (allowing.includes('all')) return { allow: true };
   const conditions = allowing as Expr[];
   if (conditions.length === 1) return { allow: true, when: conditions[0] as Expr };
-  const root: ExprNode = { op: 'or', args: conditions.map((c) => c.root) };
+  const root = orOf(conditions.map((c) => c.root));
   try {
     return { allow: true, when: parseExpr({ v: 1, root }) };
   } catch {
     return DENY;
   }
+}
+
+/**
+ * Union of the effects of several roles for one action (§2.2; design part 12, 2.10). `effects`
+ * are in role-id order. Roles without `via` combine as `union`; an unconditional one absorbs
+ * everything. The branches of the roles with `via` follow in role order, then in their order in
+ * the role, each equal branch (same field, same canonical `when`) once; more than 20 refuse the
+ * action. With branches the rule always has `when`: the union of the plain conditions, or the
+ * false condition when no plain role allows. A refused union refuses the action (fail closed).
+ */
+function combine(effects: Effect[]): AccessRule {
+  const plain: Plain[] = [];
+  const branches: AccessBranch[] = [];
+  const seen = new Set<string>();
+  for (const e of effects) {
+    if (e === null) continue;
+    if (e === 'all' || !('kind' in e)) {
+      plain.push(e);
+      continue;
+    }
+    for (const branch of e.branches) {
+      // `when` is the output of `parseExpr`, so its JSON is canonical.
+      const key = JSON.stringify([branch.field, branch.when ?? null]);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      branches.push(branch);
+    }
+  }
+  if (plain.includes('all')) return { allow: true };
+  if (branches.length === 0) return union(plain);
+  if (branches.length > VIA_BRANCHES_MAX) return DENY;
+  if (plain.length === 0) return { allow: true, when: falseWhen(), via: branches };
+  const base = union(plain);
+  if (base.allow !== true || base.when === undefined) return DENY;
+  return { allow: true, when: base.when, via: branches };
 }
 
 /** The field ids of a rule marked with one of `marks`. */
@@ -68,6 +214,7 @@ function intersection(sets: Set<string>[]): string[] {
 /** permissions.md §2.1 to §2.7. */
 export function buildAccessPolicy(roles: readonly RoleDef[], user: PolicyUser): AccessPolicy {
   if (user.id === null) return { types: {} };
+  const attrs = attributesOf(user);
 
   // A role id that occurs twice counts once, the first; then a fixed order by id (§2.1).
   const seen = new Set<string>();
@@ -92,13 +239,18 @@ export function buildAccessPolicy(roles: readonly RoleDef[], user: PolicyUser): 
       const rule = role.rules[typeId];
       if (isObject(rule)) ruleSets.push(rule);
     }
-    const effects = (action: RuleAction) => ruleSets.map((rule) => effect(rule, action));
-    const [read, create, update, del] = RULE_ACTIONS.map((a) => combine(effects(a)));
+    // Each role's effect is computed once per action: an expansion walks up to 10,000 ids.
+    const rows = ruleSets.map((rule) => {
+      const of = {} as Record<RuleAction, Effect>;
+      for (const action of RULE_ACTIONS) of[action] = effect(rule, action, attrs);
+      return { rule, of };
+    });
+    const [read, create, update, del] = RULE_ACTIONS.map((a) => combine(rows.map((r) => r.of[a])));
 
-    const readers = ruleSets.filter((rule) => effect(rule, 'read') !== null);
-    const writers = ruleSets.filter(
-      (rule) => effect(rule, 'create') !== null || effect(rule, 'update') !== null,
-    );
+    const readers = rows.filter((r) => r.of.read !== null).map((r) => r.rule);
+    const writers = rows
+      .filter((r) => r.of.create !== null || r.of.update !== null)
+      .map((r) => r.rule);
     const hidden = intersection(readers.map((rule) => marked(rule, ['hidden'])));
     const hiddenSet = new Set(hidden);
     const readonly = intersection(
@@ -136,14 +288,21 @@ export function grantsOf(roles: readonly RoleDef[]): Grants {
   return grants;
 }
 
+/** A new rule object with the same members; its branches (`via`) are new objects too. */
+function copyRule(rule: AccessRule): AccessRule {
+  const out: AccessRule = { ...rule };
+  if (Array.isArray(rule.via)) out.via = rule.via.map((branch) => ({ ...branch }));
+  return out;
+}
+
 /**
  * permissions.md §2.9. The policy with every write refused: `create`, `update` and `delete` are
- * `{ allow: false }` for every type and for `all` when the policy has it; `read`, `hidden` and
- * `readonly` are kept. The argument is not changed.
+ * `{ allow: false }` for every type and for `all` when the policy has it; `read` (with its
+ * branches, design part 12, 2.10), `hidden` and `readonly` are kept. The argument is not changed.
  */
 export function readOnlyPolicy(policy: AccessPolicy): AccessPolicy {
   const readOnly = (p: TypePolicy): TypePolicy => ({
-    read: { ...p.read },
+    read: copyRule(p.read),
     create: { allow: false },
     update: { allow: false },
     delete: { allow: false },
@@ -179,7 +338,17 @@ const readsAny = (expr: Expr | undefined, hidden: ReadonlySet<string>): boolean 
   expr !== undefined && [...fieldsRead(expr)].some((id) => hidden.has(id));
 
 /**
- * One action of both sides (§2.10): allowed when both allow. Two conditions are joined with
+ * The checked `when` of an allowing rule, its branches left out (§2.10; design part 12, 2.10): a
+ * rule with `via` always has `when`; one without is read as the false condition (fail closed).
+ */
+function whenOf(rule: AccessRule): Expr | undefined {
+  if (rule.when !== undefined) return parseExpr(rule.when);
+  return has(rule as unknown as Record<string, unknown>, 'via') ? falseWhen() : undefined;
+}
+
+/**
+ * One action of both sides (§2.10): allowed when both allow. Branches (`via`) are not carried:
+ * the result joins the `when`s, which allows at most what both allow. Two conditions are joined with
  * `and` (`a`'s first); one condition beside an unconditional rule is that condition. A condition
  * that `parseExpr` refuses never allows, nor does a joined one it refuses. A condition that reads
  * a field the other side hides never allows either, unless both sides have that same condition:
@@ -194,8 +363,8 @@ function bothAllow(
 ): AccessRule {
   if (a.allow !== true || b.allow !== true) return { allow: false };
   try {
-    const whenA = a.when === undefined ? undefined : parseExpr(a.when);
-    const whenB = b.when === undefined ? undefined : parseExpr(b.when);
+    const whenA = whenOf(a);
+    const whenB = whenOf(b);
     const same =
       whenA !== undefined && whenB !== undefined && JSON.stringify(whenA) === JSON.stringify(whenB);
     if (!same && (readsAny(whenA, bHidden) || readsAny(whenB, aHidden))) return { allow: false };

@@ -28,6 +28,7 @@ import {
   overridesSetLimit,
   overridesSetPlan,
 } from './overrides.ts';
+import { recordStorageTenant } from './record-storage.ts';
 import { staffMe } from './staff-me.ts';
 import { staffRolesList, staffRolesRemove, staffRolesSave } from './staff-roles.ts';
 import {
@@ -112,6 +113,7 @@ export const implemented: Tree = {
   support: { start: supportStart },
   audit: { list: auditList },
   usage: { daily: usageDaily },
+  recordStorage: { tenant: recordStorageTenant },
   emailOps: {
     domains: emailOpsDomains,
     paused: emailOpsPaused,

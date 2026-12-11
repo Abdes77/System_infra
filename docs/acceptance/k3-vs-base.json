@@ -1,81 +1,49 @@
 {
-  "step": "TINBS15",
+  "step": "T12CS14b",
   "date": "2026-12-11",
   "base": {
-    "commit": "42506fcad2e010f620e3c6f4948f12b31d0feb74",
+    "commit": "79b9d7802e9f0a9328acf732fb25a3b88b5ce493",
     "readings": [
       {
-        "totalMs": 1475.5,
-        "listP95Ms": 38.6
+        "totalMs": 816.1,
+        "listP95Ms": 32.5
       },
       {
-        "totalMs": 1166,
-        "listP95Ms": 41.7
+        "totalMs": 814.3,
+        "listP95Ms": 40.3
       },
       {
-        "totalMs": 1342.1,
-        "listP95Ms": 41.7
-      },
-      {
-        "totalMs": 1239.3,
-        "listP95Ms": 43.6
-      },
-      {
-        "totalMs": 1227.8,
-        "listP95Ms": 44.6
-      },
-      {
-        "totalMs": 1340.8,
-        "listP95Ms": 43.2
-      },
-      {
-        "totalMs": 1468.1,
-        "listP95Ms": 43.7
+        "totalMs": 792.6,
+        "listP95Ms": 30.2
       }
     ],
-    "medianTotalMs": 1340.8,
-    "medianListP95Ms": 43.2
+    "medianTotalMs": 814.3,
+    "medianListP95Ms": 32.5
   },
   "branch": {
-    "commit": "c97d0d323a80f41698f50154853f5758ac53a693",
+    "commit": "9b2f9dba97afe18a535947ad5b42d3faed22a315",
     "dirty": true,
     "readings": [
       {
-        "totalMs": 1208.3,
-        "listP95Ms": 42.6
+        "totalMs": 804.4,
+        "listP95Ms": 31.7
       },
       {
-        "totalMs": 1291.5,
-        "listP95Ms": 40.9
+        "totalMs": 807.8,
+        "listP95Ms": 33
       },
       {
-        "totalMs": 1420.8,
-        "listP95Ms": 44.9
-      },
-      {
-        "totalMs": 1330.7,
-        "listP95Ms": 41.7
-      },
-      {
-        "totalMs": 1307.4,
-        "listP95Ms": 41.7
-      },
-      {
-        "totalMs": 1349.8,
-        "listP95Ms": 45.2
-      },
-      {
-        "totalMs": 1493,
-        "listP95Ms": 46.8
+        "totalMs": 798.5,
+        "listP95Ms": 33.9
       }
     ],
-    "medianTotalMs": 1330.7,
-    "medianListP95Ms": 42.6
+    "medianTotalMs": 804.4,
+    "medianListP95Ms": 33
   },
-  "ratio": 0.992,
+  "ratio": 0.988,
   "maxWorsePct": 5,
   "listMaxMs": null,
   "absoluteTotalMaxMs": 1000,
-  "absoluteMet": false,
+  "absoluteMet": true,
   "verdict": "not worse"
 }

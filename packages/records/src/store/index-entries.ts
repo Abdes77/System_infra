@@ -1,5 +1,6 @@
 // The shared record index (docs/design/part-01.md §2.3, §3.2, §4.7): the one place that decides
-// which fields are indexed and how. A `tenant.record_index` row holds the value of one field of
+// which fields are indexed and how. A row of the index table (`indexTableOf()`: `record_index`, or
+// `record_index_v2` in the split layout of design part-02 2.15) holds the value of one field of
 // one record in the typed column of the field's kind; a `tenant.record_index_fields` row says the
 // index keeps that field. The entries are a copy of record data keyed by tenant, type and record
 // id: a reader takes only ids from them and gets the rows from the record store.
@@ -11,9 +12,9 @@
 import type { TenantWriteTx } from '@erp/db';
 import type { FieldDef, FieldTypeKey, RecordTypeDef } from '../contract.ts';
 import { fieldSql } from '../sql/field-sql.ts';
-import { tableOf } from './get.ts';
+import { indexTableOf, tableOf } from './get.ts';
 
-/** The value columns of `tenant.record_index`. */
+/** The value columns of the index table. */
 export type IndexColumn = 'v_num' | 'v_date' | 'v_time' | 'v_text' | 'v_id';
 
 const COLUMN_OF: Partial<Record<FieldTypeKey, IndexColumn>> = {
@@ -23,6 +24,11 @@ const COLUMN_OF: Partial<Record<FieldTypeKey, IndexColumn>> = {
   choice: 'v_text',
   reference: 'v_id',
   user: 'v_id',
+  orgUnit: 'v_id',
+  text: 'v_text',
+  email: 'v_text',
+  phone: 'v_text',
+  url: 'v_text',
 };
 
 /** The field types the index keeps; for every other type the `indexed` flag has no effect. */
@@ -33,7 +39,27 @@ export const INDEX_FIELD_TYPES: readonly FieldTypeKey[] = [
   'choice',
   'reference',
   'user',
+  'orgUnit',
+  'text',
+  'email',
+  'phone',
+  'url',
 ];
+
+/**
+ * The text types the index keeps (design part-02 2.18). Their entry is the first
+ * `TEXT_ENTRY_LENGTH` characters of the value: it serves `eq` and `in` only (a lookup takes the
+ * entries equal to the first characters of each value, and the full filter runs on the rows), and
+ * never sorting, because the store sorts text by an ICU collation and `v_text` sorts by bytes.
+ */
+export const TEXT_INDEX_TYPES: readonly FieldTypeKey[] = ['text', 'email', 'phone', 'url'];
+
+/** The characters of a text value its entry keeps. */
+export const TEXT_ENTRY_LENGTH = 200;
+
+/** True for a field whose entry is the shortened text of `TEXT_INDEX_TYPES`. */
+export const isTextIndexField = (field: Pick<FieldDef, 'type'>): boolean =>
+  TEXT_INDEX_TYPES.includes(field.type);
 
 /** The SQL type of each value column, for the typed nulls of the other columns. */
 export const COLUMN_CAST: Record<IndexColumn, string> = {
@@ -45,19 +71,23 @@ export const COLUMN_CAST: Record<IndexColumn, string> = {
 };
 const COLUMNS = Object.keys(COLUMN_CAST) as IndexColumn[];
 
-/** The column that holds the field's value: the option id of a choice, the id of a reference or user. */
+/**
+ * The column that holds the field's value: the option id of a choice, the id of a reference, user
+ * or org unit.
+ */
 export function indexColumnOf(field: Pick<FieldDef, 'type'>): IndexColumn | null {
   return COLUMN_OF[field.type] ?? null;
 }
 
 /**
- * The value of the field over the row alias `r`, as filters and sorting read it (`fieldSql`). Only
- * for a field of `INDEX_FIELD_TYPES`.
+ * The value of the field over the row alias `r`, as filters and sorting read it (`fieldSql`); for
+ * a text type its first `TEXT_ENTRY_LENGTH` characters. Only for a field of `INDEX_FIELD_TYPES`.
  */
 export function indexValueSql(type: RecordTypeDef, field: FieldDef): string {
   const column = indexColumnOf(field);
   if (column === null) throw new Error(`field ${field.key} has a type the index does not keep`);
-  return `(${fieldSql(type, field.id).sql})::${COLUMN_CAST[column]}`;
+  const value = `(${fieldSql(type, field.id).sql})::${COLUMN_CAST[column]}`;
+  return isTextIndexField(field) ? `left(${value}, ${TEXT_ENTRY_LENGTH})` : value;
 }
 
 /**
@@ -97,6 +127,7 @@ export async function maintainIndex(
     return `($${params.length}::uuid, ${values.join(', ')})`;
   });
   const list = COLUMNS.join(', ');
+  const index = indexTableOf();
   await tx.query(
     `with vals as (
        select v.field_id, ${COLUMNS.map((c) => `v.${c}`).join(', ')}
@@ -114,12 +145,12 @@ export async function maintainIndex(
                              and s.field_id = vals.field_id))
      ),
      gone as (
-       delete from tenant.record_index i
+       delete from ${index} i
         where i.tenant_id = $1::uuid and i.type_id = $2::uuid and i.record_id = $3::uuid
           and not exists (select 1 from kept where kept.field_id = i.field_id)
           and (i.field_id = any($5::uuid[]) or not exists (select 1 from vals))
      )
-     insert into tenant.record_index (tenant_id, type_id, record_id, field_id, ${list})
+     insert into ${index} (tenant_id, type_id, record_id, field_id, ${list})
      select $1::uuid, $2::uuid, $3::uuid, kept.field_id, ${COLUMNS.map((c) => `kept.${c}`).join(', ')}
        from kept
      on conflict (tenant_id, type_id, record_id, field_id)

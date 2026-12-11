@@ -92,12 +92,26 @@ describe('role assignments and their cache', () => {
       { path: 'roleIds', code: 'invalid_id' },
     ],
     ['a role id that is no UUID', OTHER, ['admin'], { path: 'roleIds', code: 'invalid_id' }],
-    ['more roles than a user may hold', OTHER, tooMany, { path: 'roleIds', code: 'out_of_range' }],
-  ])('setUserRoles refuses %s and writes nothing (§7.3)', async (_name, userId, roleIds, issue) => {
-    const before = await trace();
-    const error = await errorOf(() => setUserRoles(dbA, actor, userId, roleIds));
-    expect(issuesIn(error)).toEqual([issue]);
-    expect(await trace()).toEqual(before);
+    [
+      'more roles than options.max',
+      OTHER,
+      tooMany,
+      { path: 'roleIds', code: 'out_of_range' },
+      { max: USER_ROLES_MAX },
+    ],
+  ])(
+    'setUserRoles refuses %s and writes nothing (§7.3)',
+    async (_name, userId, roleIds, issue, options?) => {
+      const before = await trace();
+      const error = await errorOf(() => setUserRoles(dbA, actor, userId, roleIds, options));
+      expect(issuesIn(error)).toEqual([issue]);
+      expect(await trace()).toEqual(before);
+    },
+  );
+
+  it('setUserRoles has no cap without options.max (§7.3)', async () => {
+    expect(await setUserRoles(dbA, actor, OTHER, tooMany)).toEqual([...tooMany].sort());
+    expect(await getUserRoleIds(dbA, OTHER)).toEqual([...tooMany].sort());
   });
 
   it('the cache serves a list for ttlMs, then loads it again (§7.4)', async () => {

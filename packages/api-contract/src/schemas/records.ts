@@ -99,7 +99,14 @@ export const exprSchema = z.object({
   root: exprNodeSchema,
 }) satisfies z.ZodType<Expr, Expr>;
 
-export const accessRuleSchema = z.object({ allow: z.boolean(), when: exprSchema.optional() });
+/** A link-rule branch of a policy rule (records.md §3.4): the field it goes through and its own condition. */
+export const accessBranchSchema = z.object({ field: z.string(), when: exprSchema.optional() });
+/** A rule of a policy (records.md §3.4): with `via`, the records where `when` or a branch holds. */
+export const accessRuleSchema = z.object({
+  allow: z.boolean(),
+  when: exprSchema.optional(),
+  via: z.array(accessBranchSchema).optional(),
+});
 
 // ---------- store queries and results (records.md §6) ----------
 
@@ -125,9 +132,15 @@ export const listQuerySchema = z.object({
   limit: z.number().int().optional(),
   scope: queryScopeSchema.optional(),
 });
+/** records.md §6.13: on a guarded list that finished, the fields whose index would help. */
+export const listNoticeSchema = z.object({
+  code: z.literal('INDEX_SUGGESTED'),
+  fields: z.array(z.string()),
+});
 export const listResultSchema = z.object({
   rows: z.array(recordRowSchema),
   nextCursor: z.string().nullable(),
+  notice: listNoticeSchema.optional(),
 });
 
 export const totalsQuerySchema = z.object({
@@ -147,4 +160,5 @@ export const totalsResultSchema = z.object({
     }),
   ),
   truncated: z.boolean(),
+  capped: z.literal(true).optional(),
 });
