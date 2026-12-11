@@ -366,6 +366,13 @@ describe('queueOutbound', () => {
         draft: { big: 'x'.repeat(300_000) },
       }),
     ).toEqual({ code: 'VALIDATION', issues: [{ path: 'draft', code: 'too_large' }] });
+    // Under the budget as JSON text (about 200 kB), past the table's check as the database
+    // writes it (`[1, 1, …]`, about 300 kB): refused as input, not as a failed write.
+    const spaced = { list: Array.from({ length: 100_000 }, () => 1) };
+    expect(JSON.stringify(spaced).length).toBeLessThan(Math.floor(262_144 * 0.9));
+    expect(
+      await bad({ conversationId, author: 'ai', text: 'Hi', draft: spaced }, systemActor()),
+    ).toEqual({ code: 'VALIDATION', issues: [{ path: 'draft', code: 'too_large' }] });
     expect(await bad({ conversationId: newId(), author: 'member', text: 'Hi' })).toEqual({
       code: 'NOT_FOUND',
       issues: undefined,

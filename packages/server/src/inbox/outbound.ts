@@ -123,6 +123,17 @@ export async function queueOutbound(
     object: { kind: 'inbox_message', id: messageId },
     authorize: async () => {},
     validate: async (tx) => {
+      if (draft !== undefined) {
+        // The table's check measures the database's own JSON text, which spaces every `,` and
+        // `:`: a draft under the budget of `checkInput` can still be too large there.
+        const [size] = await tx.query<{ n: number }>(
+          'select octet_length($1::jsonb::text)::int as n',
+          [JSON.stringify(draft)],
+        );
+        if (Number(size?.n ?? 0) > MAX_PAYLOAD_BYTES) {
+          throw new ValidationError([{ path: 'draft', code: 'too_large' }]);
+        }
+      }
       if (state === 'draft') return;
       // One writer per channel at a time, so two sends cannot both pass the last free place.
       await tx.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [
