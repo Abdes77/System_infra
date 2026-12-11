@@ -547,3 +547,11 @@ fails unless this table has a row for that KPI.
 | 2026-12-11 | T08ES12 | K6 | navigation p95 31.7 ms; shell 295.03 kB gzip | target met; visited p95 31.7 ms, hovered p95 27.1 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-11 | T08ES12 | K6 | navigation p95 50.8 ms; shell 295.03 kB gzip | target met; visited p95 50.8 ms, hovered p95 37.4 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-11 | T08ES12 | K6 | navigation p95 48.7 ms; shell 295.04 kB gzip | target met; visited p95 48.7 ms, hovered p95 39.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-11 | T08ES16b | K4 | 0 failed of 5107; old session worked; jobs 1532 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 66 ms, p95 4296 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-11 | T02AS18 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 315.5 s) |
+| 2026-12-11 | T02AS18 | KJ2 | p95 1.88 s | target met; pnpm kpi:jobs (whole run 315.5 s) |
+| 2026-12-11 | T02AS18 | KJ3 | p95 1.3 s | target met; pnpm kpi:jobs (whole run 315.5 s) |
+| 2026-12-11 | T08ES16b | K4 | 0 failed of 5117; old session worked; jobs 1536 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 48 ms, p95 2836 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-11 | T02AS18 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 328.1 s) |
+| 2026-12-11 | T02AS18 | KJ2 | p95 2.38 s | target met; pnpm kpi:jobs (whole run 328.1 s) |
+| 2026-12-11 | T02AS18 | KJ3 | p95 1.35 s | target met; pnpm kpi:jobs (whole run 328.1 s) |

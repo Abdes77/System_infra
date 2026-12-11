@@ -2424,10 +2424,22 @@ Every process that imports `@erp/jobs` loads pg-boss (the API processes too, thr
    each gets one queue job. A `job.<name>` nobody here knows stays for another build, and after
    `DISPATCH_MAX_TRIES` (10) claims becomes a row of `jobs.failures` with code `unknown_job`.
    Pointers of topics nobody takes become one `@settle` job per tenant (`interactive`, up to
-   500 outbox ids in `refs`), unless `queue.liveBuilds(LIVE_BUILD_SECONDS)` (90 seconds) names
-   more than one build: another build may take the topic, so the pointers come back after 60
-   seconds. Pointers are deleted with `queue.deleteDue` only after their jobs were sent. It
-   resolves to `DispatchCounts` (`claimed`, `sent`, `duplicates`, `settled`, `failed`, `left`,
+   500 outbox ids in `refs`), unless `buildsOverlap` (`queue.liveBuilds(LIVE_BUILD_SECONDS)`,
+   90 seconds) finds more than one build: another build may take the topic, so the pointers
+   come back after 60 seconds. While more than one build is alive, a pointer of any other
+   topic than `job.<name>` is sent to this build's jobs and kept,
+   so it comes back after 60 seconds and each live build's dispatcher sends it to its own jobs
+   (T08ES16b); the runner then closes no such event (`runJob`'s `overlap`, which the worker and
+   the drain pass): it records the job done and writes one new pointer for the event
+   (`recordEventDone` with `hold`). Once one build is left, its dispatcher sends the event to its
+   jobs and deletes the pointer; a job done already closes the event when that build's list is
+   complete, a job not yet done runs and closes it. A stopping worker leaves the live builds
+   first (a last heartbeat without its build), so the overlap ends when the old worker stops; a
+   process whose own build is not among the live builds counts as overlapping too. A run that
+   leaves open an event written before its worker's first heartbeat (plus 10 seconds) also writes
+   one new pointer for it: the build that sent it may have lacked a job of this build. Pointers
+   are deleted with `queue.deleteDue` only after their jobs were sent. It resolves to
+   `DispatchCounts` (`claimed`, `sent`, `duplicates`, `settled`, `failed`, `left`,
    `deleted`). A pointer is a hint; the outbox row decides.
 3. **Queue job.** `queue.send` takes exactly `QueueJobData` `{ v: 1, job, tenantId, ref, n }`
    (`refs` only on `@settle`): `ref` is the outbox id (null for a scheduled job), `n` counts
@@ -2747,9 +2759,15 @@ after the merge of main into the track are in `autobuild/kpi.json` and `docs/BUI
 
 Each is a line of `docs/DECISIONS.md` under "Final build, track T02A".
 
-- **Two builds alive.** A topic both builds subscribe to goes to the jobs of the build that
-  dispatched it; events of topics that no job of the dispatching build takes are not settled,
-  because the other build may take them, and come back after 60 seconds.
+- **Two builds alive.** While more than one build is alive, events reach the jobs of every live
+  build once each but are processed only once one build is left: up to 60 seconds after the old
+  worker stopped (it leaves the live builds on `SIGTERM`), or 90 plus 60 seconds after it died
+  without stopping. Meanwhile their pointers come back every 60 seconds and each pass sends them
+  again (a job done already ends at once). A job sent to queue `interactive` by one build can be
+  fetched by the other, which fails it with `unknown_job` until a retry reaches a build that knows
+  it. An event that an older build sent alone shortly before the new build's first heartbeat is
+  pointed at again only when its worker's clock and the database's differ by less than 10 seconds
+  (`SINCE_SLACK_MS`); otherwise `rebuildPointers` finds it (T08ES16b).
 - **`@settle` waiting.** When a tenant's `@settle` job is already waiting, a new batch of pointers
   stays for 60 seconds instead of being deleted, so no event is lost unsettled.
 - **Unknown job names.** A `job.<name>` that no running build knows stays for 10 claims, then a
