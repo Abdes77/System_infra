@@ -4,16 +4,7 @@
   "started_at": "2026-12-11T15:03:53Z",
   "runner": "016VpDmmufJcnoXyWkjjfxAd",
   "lean": true,
-  "current": {
-    "id": "TPERFS01",
-    "phase": "review",
-    "attempt": 4,
-    "base": "a652ec70c29b65dea8172bc84712c2974f66784c",
-    "issued": false,
-    "issued_at": "2026-12-11T18:38:18Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TPERFS05": {
       "status": "done",
@@ -24,8 +15,12 @@
       "review": "applied"
     },
     "TPERFS01": {
-      "status": "todo",
-      "attempts": 4
+      "status": "done",
+      "attempts": 4,
+      "done_at": "2026-12-11T19:45:04Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TPERFS02a": {
       "status": "todo",
@@ -68,13 +63,5 @@
     "TPERFS07"
   ],
   "watchdog": "trig_01GJWJVSdKwKr4s3uQ65JG14",
-  "runner_started_at": "2026-12-11T15:04:00Z",
-  "last_failure": {
-    "id": "TPERFS01",
-    "phase": "build",
-    "attempt": 3,
-    "summary": "\"{ f=autobuild/reports/TPERFS01.md; test -s $f || { echo \"no report $f\"; exit 1; }; for l in 'Lost at:' 'Other kinds:' 'Test time:'; do grep -q \"^$l\" $f || { echo \"report lacks $l\"; exit 1; }; done; } && grep -q '^- TPERFS01:' docs/DECISIONS.md\" exited with code 1 (twice in a row). Last output:\nreport lacks Lost at:",
-    "log": "autobuild/logs/TPERFS01.build.3.log",
-    "at": "2026-12-11T18:38:18Z"
-  }
+  "runner_started_at": "2026-12-11T15:04:00Z"
 }
