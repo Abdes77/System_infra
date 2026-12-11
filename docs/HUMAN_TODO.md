@@ -668,7 +668,7 @@ runs no online steps.
    6.43.0 and `standardwebhooks` 1.4.2 (both MIT, read from the npm packages), not as kept from
    memory; what that cannot show is the live service's own answers, which item 9.19 covers.
    - Confirm: you compared the page and the file and wrote down any difference, or that there is none.
-11.TDEP-1 (from TDEPS05, track TDEP) **The function build was proved locally only.** `pnpm
+11.TDEP-1 (from TDEPS05, track TDEP) **DONE 11 December 2026:** the free test deployment (Vercel Hobby, main fdcfdbe) was built by Vercel with the committed build commands, no local bundle; kept below for the paid deployment. **The function build was proved locally only.** `pnpm
    check:deploy-build` started the built functions under plain node on one computer; no deploy
    ran. The first real deploy is the proof. If it fails, look first at the build log of the
    project (the line of `tools/build/functions.mjs`), then at the function log of
