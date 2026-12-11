@@ -1,0 +1,804 @@
+// The job `inbox.send` (docs/design/part-36.md D10, D11; autobuild/SPEC.md QINB.11, KPI KINB3):
+// one outbound message leaves through its channel, each part exactly once, also when a run is cut
+// off between parts, retried by the queue, or queued again by the sweeper (TINBS12) with a new
+// event. Ported from the owner's repository (`packages/pipeline/src/send/job.ts`: `claimSend`,
+// `hasPendingPredecessor`, `checkGates` (the channel-status and limit gates only), `sendPart`,
+// `markSent`, `markSendFailed`, `runSend`, `sendJob`; and the email channel's
+// `createEmailSendThrottle`, see THIRD_PARTY.md). The source's messaging window and its template
+// fallback are TINB2's; its dead letters are the queue's `jobs.failures` and its alerts are
+// notifications.
+//
+// The order of one run; every step can run again without harm:
+//   1. Read the row again (the event names only a message id): only `queued` or `sending` goes on.
+//   2. An earlier outbound message of the conversation still on its way (queued in the last 15
+//      minutes) keeps this one back: the run returns `again` (order, the source's invariant I4).
+//   3. Claim, in a `commitChange(ctx.db, …)`: `queued` → `sending`, or a `sending` whose claim is
+//      older than `CLAIM_SECONDS` (its run died). A younger claim belongs to a run under way: this
+//      run returns `again` when that claim runs out.
+//   4. Prepare (`prepare.ts`): the record again, the recipient, the parts; the suppression list.
+//   5. The gates: the channel's status (`disabled` fails, `paused` waits) and, for email written
+//      by the AI or the system, the sends per hour and per day of the mailbox.
+//   6. The parts in order. A part with a row in `tenant.inbox_message_parts` went out before and
+//      is not sent again; any other is sent with the key `inbox.send:<message_id>:<part>` (from
+//      the stored message id, never `ctx.idempotencyKey`, which a re-queue changes), and its
+//      provider id is stored in its own `commitChange` before the next part is sent.
+//   7. The conversation's and the lead's `last_message_at`, `last_message_preview` and the lead's
+//      `last_channel`, through the inbox's system store (`inboxRecords`).
+//   8. The run's one `ctx.commit`: the parts, the row `sent` (its `external_id` the first part's
+//      provider id: an email's Message-ID), the thread's `last_outbound_at` and
+//      `last_message_at`, the lead's `inbox_lead_state.last_message_at`, the event
+//      `inbox.message.sent`; or the row `failed` with its code and the event
+//      `inbox.message.failed`.
+// A passing failure (the channel says a retry may help) puts the row back to `queued` and throws,
+// so the queue runs the job again with the same keys; on the last attempt, and for a lasting
+// failure, the row ends `failed` with the code. Any other error leaves the claim to run out, so a
+// run that died mid-send is never doubled by a retry that starts at once.
+//
+// The duplicate window: a channel that takes an idempotency key (the test transport, the chat
+// providers of TINB2) drops a part sent again with the same key. SMTP has no idempotency key, so
+// an email can be sent twice: when the server accepted it and the run dies before the part's
+// provider id is stored (step 6), or when one send outlives its claim (`CLAIM_SECONDS`, six times
+// a run's 20 seconds); the copy carries the same Message-ID, which mail programs use to show it
+// once. An email is one part, so that window is one message wide.
+//
+// The channel's secrets are opened in this job only, just before the parts are sent, and never
+// leave it: no code, event, audit row or log holds a secret, an address or a message's text.
+import { type Actor, commitChange, type TenantDb, type TenantWriteTx } from '@erp/db';
+import { defineJob, type JobContext, type JobDef, type JobResult, jobByName } from '@erp/jobs';
+import {
+  ConflictError,
+  NotFoundError,
+  type RecordRow,
+  type RecordStore,
+  type SchemaView,
+  type ValuesPatch,
+} from '@erp/records';
+import { SecretsUnavailableError } from '../../connectors/secret-box.ts';
+import type { InboxBindings } from '../binding.ts';
+import {
+  CHANNEL_CAPABILITIES,
+  type ChannelAdapter,
+  type ChannelContext,
+  type ChannelKind,
+  type OutboundMessage,
+  type SendResult,
+} from '../channels/contract.ts';
+import { channelAdapter } from '../channels/registry.ts';
+import { openChannelSecrets } from '../channels/secrets.ts';
+import type { TestChannelTransport } from '../channels/test/transport.ts';
+import { INBOX_SEND_JOB } from '../outbound.ts';
+import { inboxRecords } from '../records.ts';
+import { applyHeldStatuses, recordParts, type SentPart } from './deliveries.ts';
+import { type SendFailureInfo, SendRetryError, safeCode } from './failures.ts';
+import { prepareSend, type SendPlan, type SendTargetInfo } from './prepare.ts';
+
+export { INBOX_SEND_JOB };
+
+/** The event of a message sent: `{ messageId, conversationId, parts }`. */
+export const INBOX_MESSAGE_SENT = 'inbox.message.sent';
+/** The event of a message that failed for good: `{ messageId, conversationId, code }`. */
+export const INBOX_MESSAGE_FAILED = 'inbox.message.failed';
+
+/** How long a claim (`sending`) is left to the run that made it before another run sends. */
+export const CLAIM_SECONDS = 120;
+/** The wait before a message held back by an earlier one is tried again. */
+export const ORDER_WAIT_SECONDS = 2;
+/** An earlier message queued longer ago than this no longer holds the later ones back. */
+export const STUCK_PREDECESSOR_MINUTES = 15;
+/** The wait before a message of a `paused` channel is tried again. */
+export const PAUSED_RECHECK_SECONDS = 300;
+/** A message waits for a `paused` channel this long after it was queued, then fails. */
+export const PAUSED_GIVE_UP_HOURS = 24;
+/** The most emails the AI and the system send from one mailbox in an hour (UTC). */
+export const EMAIL_MAX_SENDS_PER_HOUR = 60;
+/** The most emails the AI and the system send from one mailbox in a day (UTC). */
+export const EMAIL_MAX_SENDS_PER_DAY = 400;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** The most characters of a conversation's or a lead's `last_message_preview`. */
+const PREVIEW_MAX = 200;
+
+/**
+ * The named test seams of this job. `testTransport`: the test channel's transport (TINBS09) the
+ * job sends through when set. `afterSend`: called when the channel accepted a part, before its
+ * provider id is stored (the duplicate window). `afterPart`: called after the part's provider id
+ * is stored. A test sets a hook to throw to cut a run off there. Null outside tests.
+ */
+export const sendHooks: {
+  testTransport: TestChannelTransport | null;
+  afterSend: ((part: number, messageId: string) => unknown) | null;
+  afterPart: ((part: number, messageId: string) => unknown) | null;
+} = { testTransport: null, afterSend: null, afterPart: null };
+
+export interface SendOptions {
+  /** The record types of the tenant; default its published configuration (`inboxRecords`). */
+  schemaOf?: (tenantId: string) => Promise<SchemaView>;
+}
+
+/** The run was cut off between parts: nothing more is sent; the claim runs out. */
+class RunCutOff extends Error {
+  readonly code = 'inbox_send_cut_off';
+  constructor() {
+    super('inbox.send: run cut off');
+    this.name = 'RunCutOff';
+  }
+}
+
+/** Thrown inside a change to roll it back when the row is no longer in the expected state. */
+class NotClaimed extends Error {
+  constructor() {
+    super('inbox.send: the message is not claimed by this run');
+    this.name = 'NotClaimed';
+  }
+}
+
+/** The outbound row as the run reads it first. */
+interface OutboundRow {
+  state: string;
+  conversationId: string;
+  channelId: string;
+}
+
+/** The registered job definition (`registerInboxJobs`). */
+export function sendJob(options: SendOptions = {}): JobDef {
+  return (
+    jobByName(INBOX_SEND_JOB) ??
+    defineJob({
+      name: INBOX_SEND_JOB,
+      queue: 'interactive',
+      feature: 'inbox.core',
+      handler: (ctx) => runSend(ctx, options),
+    })
+  );
+}
+
+/** The handler of `inbox.send` for the event `job.inbox.send { messageId }`. */
+export async function runSend(ctx: JobContext, options: SendOptions = {}): Promise<JobResult> {
+  const messageId = messageIdOf(ctx.event?.payload);
+  if (!messageId) return;
+  // 1. The row, read again.
+  const row = await readRow(ctx.db, messageId);
+  if (!row || (row.state !== 'queued' && row.state !== 'sending')) return;
+
+  // 2. The conversation's earlier messages first.
+  if (await hasPendingPredecessor(ctx.db, messageId, row.conversationId)) {
+    return { again: { afterSeconds: ORDER_WAIT_SECONDS } };
+  }
+  // A stale or missing binding throws here (`inbox_binding_stale`, `inbox_not_bound`): the row
+  // stays as it is for a later run.
+  const records = await inboxRecords(ctx.tenantId, {
+    requestId: ctx.idempotencyKey,
+    ...(options.schemaOf ? { schemaOf: options.schemaOf } : {}),
+  });
+
+  // 3. The claim.
+  const claim = await claimSend(ctx.db, ctx.actor, messageId);
+  if (claim.kind === 'busy') return { again: { afterSeconds: claim.afterSeconds } };
+  if (claim.kind === 'done') return;
+
+  // 4. The plan.
+  const plan = await prepareSend(ctx.db, records, messageId, adapterOf);
+  if (plan.kind === 'done') return;
+  if (plan.kind === 'fail') return markSendFailed(ctx, messageId, row, plan.code, []);
+
+  // 5. The gates.
+  const gate = await checkGates(ctx.db, messageId, plan);
+  if (gate.kind === 'fail') return markSendFailed(ctx, messageId, row, gate.code, []);
+  if (gate.kind === 'hold') {
+    await releaseClaim(ctx.db, ctx.actor, messageId, null);
+    return { again: { afterSeconds: gate.afterSeconds } };
+  }
+
+  // 6. The parts.
+  let credentials: unknown = {};
+  if (plan.channel.secretBox !== null && plan.channel.secretBox !== undefined) {
+    try {
+      credentials = openChannelSecrets(ctx.tenantId, plan.channel);
+    } catch (error) {
+      if (!(error instanceof SecretsUnavailableError)) throw error;
+      return markSendFailed(ctx, messageId, row, 'secrets_unavailable', []);
+    }
+  }
+  const channel: ChannelContext = {
+    channelId: plan.channel.id,
+    tenantId: ctx.tenantId,
+    kind: plan.channel.kind,
+    externalId: plan.channel.externalId,
+    credentials,
+    settings: plan.channel.settings,
+  };
+  const stored = await storedParts(ctx.db, messageId);
+  const sent: SentPart[] = [];
+  let failure: SendFailureInfo | null = null;
+  for (let index = 0; index < plan.parts.length; index += 1) {
+    const before = stored.get(index);
+    if (before) {
+      sent.push(before);
+      continue;
+    }
+    checkCut(ctx);
+    const result = await sendPart(
+      plan.adapter,
+      channel,
+      plan.target,
+      plan.parts[index] as OutboundMessage,
+      index,
+      messageId,
+    );
+    if (!result.ok) {
+      failure = {
+        code: safeCode(result.error.code),
+        retryable: result.error.retryable,
+        retryAfterSeconds: result.error.retryAfterSeconds,
+      };
+      break;
+    }
+    const part: SentPart = {
+      part: index,
+      externalId: result.externalMessageId,
+      sentAt: result.sentAt,
+    };
+    await sendHooks.afterSend?.(index, messageId);
+    await storePart(ctx.db, ctx.actor, messageId, plan.channel.id, part);
+    sent.push(part);
+    await sendHooks.afterPart?.(index, messageId);
+  }
+  if (failure) {
+    if (failure.retryable && !ctx.lastAttempt) {
+      await releaseClaim(ctx.db, ctx.actor, messageId, failure.code);
+      throw new SendRetryError(failure);
+    }
+    return markSendFailed(ctx, messageId, row, failure.code, sent);
+  }
+
+  // 7. The records.
+  const at = new Date().toISOString();
+  await touchRecords(ctx, records, plan, at);
+  // 8. The finish.
+  await markSent(ctx, messageId, plan, sent, at);
+}
+
+/** The test channel's transport, when a test set one, else the registered adapter. */
+function adapterOf(kind: ChannelKind): ChannelAdapter | null {
+  const transport = sendHooks.testTransport;
+  if (kind === 'test' && transport) {
+    return {
+      kind: 'test',
+      capabilities: CHANNEL_CAPABILITIES.test,
+      send: (ch, parts, idempotencyKey) =>
+        transport.deliver({
+          channelId: ch.channelId,
+          conversationId: parts.conversationId,
+          recipientExternalId: parts.recipientExternalId,
+          message: parts.message,
+          idempotencyKey,
+          sentByHuman: parts.sentByHuman,
+        }),
+    };
+  }
+  try {
+    return channelAdapter(kind);
+  } catch {
+    return null;
+  }
+}
+
+function messageIdOf(payload: unknown): string | null {
+  const id = (payload as { messageId?: unknown } | null | undefined)?.messageId;
+  return typeof id === 'string' && UUID.test(id) ? id : null;
+}
+
+function checkCut(ctx: JobContext): void {
+  if (ctx.signal.aborted) throw new RunCutOff();
+}
+
+async function readRow(db: TenantDb, messageId: string): Promise<OutboundRow | null> {
+  const [row] = await db.read((tx) =>
+    tx.query<{ state: string; conversation_id: string; channel_id: string }>(
+      `select state, conversation_id, channel_id from tenant.inbox_messages
+        where tenant_id = $1::uuid and message_id = $2::uuid and direction = 'out'`,
+      [tx.tenantId, messageId],
+    ),
+  );
+  return row
+    ? { state: row.state, conversationId: row.conversation_id, channelId: row.channel_id }
+    : null;
+}
+
+/**
+ * True while an earlier outbound message of the conversation is still on its way (`queued` or
+ * `sending`). One queued more than `STUCK_PREDECESSOR_MINUTES` ago no longer counts: the sweeper
+ * sees to it, and the messages after it are not kept back for ever.
+ */
+async function hasPendingPredecessor(
+  db: TenantDb,
+  messageId: string,
+  conversationId: string,
+): Promise<boolean> {
+  const [earlier] = await db.read((tx) =>
+    tx.query(
+      `select 1 from tenant.inbox_messages m
+         join tenant.inbox_messages me
+           on me.tenant_id = m.tenant_id and me.message_id = $3::uuid
+        where m.tenant_id = $1::uuid and m.conversation_id = $2::uuid and m.direction = 'out'
+          and m.state in ('queued', 'sending') and m.message_id <> me.message_id
+          and (m.created_at, m.message_id) < (me.created_at, me.message_id)
+          and m.created_at > now() - make_interval(mins => $4)
+        limit 1`,
+      [tx.tenantId, conversationId, messageId, STUCK_PREDECESSOR_MINUTES],
+    ),
+  );
+  return earlier !== undefined;
+}
+
+type ClaimResult =
+  | { kind: 'claimed' }
+  | { kind: 'busy'; afterSeconds: number }
+  | { kind: 'done'; reason: string };
+
+/**
+ * Claims the message for this run: `queued` → `sending`, or a `sending` whose claim ran out (its
+ * run died), with `attempts` + 1 and `updated_at` now (the claim's time). Another run's younger
+ * claim answers `busy` with the seconds it has left.
+ */
+async function claimSend(db: TenantDb, actor: Actor, messageId: string): Promise<ClaimResult> {
+  const claimed = await commitChange(db, {
+    actor,
+    action: 'inbox.message.claim',
+    object: { kind: 'inbox_message', id: messageId },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      const rows = await tx.query(
+        `update tenant.inbox_messages
+            set state = 'sending', attempts = attempts + 1, updated_at = now()
+          where tenant_id = $1::uuid and message_id = $2::uuid and direction = 'out'
+            and (state = 'queued'
+                 or (state = 'sending' and updated_at <= now() - make_interval(secs => $3)))
+          returning message_id`,
+        [tx.tenantId, messageId, CLAIM_SECONDS],
+      );
+      if (rows.length === 0) throw new NotClaimed();
+      return true;
+    },
+    audit: () => ({}),
+    events: () => [{ topic: 'inbox.message.claimed', payload: { messageId } }],
+  }).catch((error: unknown) => {
+    if (error instanceof NotClaimed) return false;
+    throw error;
+  });
+  if (claimed) return { kind: 'claimed' };
+  const [current] = await db.read((tx) =>
+    tx.query<{ state: string; secs_left: number }>(
+      `select state,
+              ceil(extract(epoch from (updated_at + make_interval(secs => $3) - now())))::int
+                as secs_left
+         from tenant.inbox_messages
+        where tenant_id = $1::uuid and message_id = $2::uuid`,
+      [tx.tenantId, messageId, CLAIM_SECONDS],
+    ),
+  );
+  if (current?.state === 'sending') {
+    return { kind: 'busy', afterSeconds: Math.max(1, Number(current.secs_left)) };
+  }
+  return { kind: 'done', reason: current ? `state_${current.state}` : 'not_found' };
+}
+
+/**
+ * Gives the claim back (`sending` → `queued`), so the queue's retry or a later run claims it at
+ * once; `code` keeps the passing failure's code on the row until the message is sent.
+ */
+async function releaseClaim(
+  db: TenantDb,
+  actor: Actor,
+  messageId: string,
+  code: string | null,
+): Promise<void> {
+  await commitChange(db, {
+    actor,
+    action: 'inbox.message.release_claim',
+    object: { kind: 'inbox_message', id: messageId },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      await tx.query(
+        `update tenant.inbox_messages
+            set state = 'queued', error_code = coalesce($3, error_code), updated_at = now()
+          where tenant_id = $1::uuid and message_id = $2::uuid and state = 'sending'`,
+        [tx.tenantId, messageId, code],
+      );
+    },
+    audit: () => ({ code }),
+    events: () => [{ topic: 'inbox.message.unclaimed', payload: { messageId } }],
+  });
+}
+
+type GateVerdict =
+  | { kind: 'send' }
+  | { kind: 'hold'; afterSeconds: number }
+  | { kind: 'fail'; code: 'channel_disabled' | 'channel_paused' };
+
+/**
+ * The gates of a claimed message: the channel's status (`disabled` fails; `paused` holds, up to
+ * `PAUSED_GIVE_UP_HOURS` after the message was queued; `active` and `error` send, since a
+ * mailbox in `error` may work again and its send reports its own code) and the email limit.
+ */
+async function checkGates(
+  db: TenantDb,
+  messageId: string,
+  plan: Extract<SendPlan, { kind: 'send' }>,
+): Promise<GateVerdict> {
+  const status = plan.channel.status;
+  if (status === 'disabled') return { kind: 'fail', code: 'channel_disabled' };
+  if (status === 'paused') {
+    const queued = plan.queuedAt ? Date.parse(plan.queuedAt) : Date.now();
+    if (Date.now() - queued >= PAUSED_GIVE_UP_HOURS * 3600_000) {
+      return { kind: 'fail', code: 'channel_paused' };
+    }
+    return { kind: 'hold', afterSeconds: PAUSED_RECHECK_SECONDS };
+  }
+  if (plan.channel.kind === 'email') {
+    const verdict = await createEmailSendThrottle().acquire(db, {
+      channelId: plan.channel.id,
+      messageId,
+      author: plan.author,
+    });
+    if (!verdict.ok) return { kind: 'hold', afterSeconds: verdict.retryAfterSeconds };
+  }
+  return { kind: 'send' };
+}
+
+/**
+ * Per-mailbox sending limits (`EMAIL_MAX_SENDS_PER_HOUR`, `EMAIL_MAX_SENDS_PER_DAY`, windows of
+ * the UTC hour and day). The AI's and the system's emails wait for the next window; a member's
+ * reply always goes out, and is counted. The source counts in a table of its own; here the
+ * mailbox's outbound rows are the count: the sent ones of the window and every claim under way
+ * (`sending`), so two runs that claim at once each count the other and never pass the limit
+ * together.
+ */
+export function createEmailSendThrottle() {
+  return {
+    channel: 'email' as const,
+    async acquire(
+      db: TenantDb,
+      input: { channelId: string; messageId: string; author: 'member' | 'ai' | 'system' },
+    ): Promise<{ ok: true } | { ok: false; retryAfterSeconds: number; reason: string }> {
+      if (input.author === 'member') return { ok: true };
+      const [count] = await db.read((tx) =>
+        tx.query<{ hour: number; day: number; hour_left: number; day_left: number }>(
+          `with w as (
+             select date_trunc('hour', now() at time zone 'utc') at time zone 'utc' as hour_start,
+                    date_trunc('day', now() at time zone 'utc') at time zone 'utc' as day_start)
+           select count(*) filter (where coalesce(m.sent_at, m.updated_at) >= w.hour_start)::int
+                    as hour,
+                  count(*)::int as day,
+                  ceil(extract(epoch from (w.hour_start + interval '1 hour' - now())))::int
+                    as hour_left,
+                  ceil(extract(epoch from (w.day_start + interval '1 day' - now())))::int
+                    as day_left
+             from w
+             left join tenant.inbox_messages m
+               on m.tenant_id = $1::uuid and m.channel_id = $2::uuid and m.direction = 'out'
+              and m.message_id <> $3::uuid
+              and m.state in ('sending', 'sent', 'delivered', 'read')
+              and coalesce(m.sent_at, m.updated_at) >= w.day_start
+            group by w.hour_start, w.day_start`,
+          [tx.tenantId, input.channelId, input.messageId],
+        ),
+      );
+      const hour = Number(count?.hour ?? 0);
+      const day = Number(count?.day ?? 0);
+      if (hour >= EMAIL_MAX_SENDS_PER_HOUR) {
+        return {
+          ok: false,
+          retryAfterSeconds: Math.max(1, Number(count?.hour_left ?? 60)),
+          reason: 'hourly_limit',
+        };
+      }
+      if (day >= EMAIL_MAX_SENDS_PER_DAY) {
+        return {
+          ok: false,
+          retryAfterSeconds: Math.max(1, Number(count?.day_left ?? 3600)),
+          reason: 'daily_limit',
+        };
+      }
+      return { ok: true };
+    },
+  };
+}
+
+/** The parts of the message that went out before (stored provider ids), by position. */
+async function storedParts(db: TenantDb, messageId: string): Promise<Map<number, SentPart>> {
+  const rows = await db.read((tx) =>
+    tx.query<{ part: number; external_id: string; sent_at: Date | null }>(
+      `select part, external_id, sent_at from tenant.inbox_message_parts
+        where tenant_id = $1::uuid and message_id = $2::uuid and external_id is not null`,
+      [tx.tenantId, messageId],
+    ),
+  );
+  const out = new Map<number, SentPart>();
+  for (const row of rows) {
+    out.set(row.part, {
+      part: row.part,
+      externalId: row.external_id,
+      sentAt: (row.sent_at ? new Date(row.sent_at) : new Date()).toISOString(),
+    });
+  }
+  return out;
+}
+
+/**
+ * Sends one part through the channel's adapter with the key `inbox.send:<message_id>:<part>`.
+ * What the adapter throws is a passing failure (the contract's rule), kept as a code only.
+ */
+export async function sendPart(
+  adapter: ChannelAdapter,
+  channel: ChannelContext,
+  target: SendTargetInfo,
+  part: OutboundMessage,
+  index: number,
+  messageId: string,
+): Promise<SendResult> {
+  const idempotencyKey = `${INBOX_SEND_JOB}:${messageId}:${index}`;
+  try {
+    return await adapter.send(channel, { ...target, message: part }, idempotencyKey);
+  } catch {
+    return {
+      ok: false,
+      error: {
+        code: 'send_failed',
+        message: '',
+        retryable: true,
+        retryAfterSeconds: null,
+        windowClosed: false,
+      },
+    };
+  }
+}
+
+/**
+ * Stores a part's provider id before the next part is sent, and renews the claim. A failure here
+ * is not thrown: the part went out, and failing the run now would send it again; the finish
+ * records it with the others.
+ */
+async function storePart(
+  db: TenantDb,
+  actor: Actor,
+  messageId: string,
+  channelId: string,
+  part: SentPart,
+): Promise<void> {
+  try {
+    await commitChange(db, {
+      actor,
+      action: 'inbox.message.part',
+      object: { kind: 'inbox_message', id: messageId },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: async (tx) => {
+        await recordParts(tx, messageId, channelId, [part]);
+        await tx.query(
+          `update tenant.inbox_messages set updated_at = now()
+            where tenant_id = $1::uuid and message_id = $2::uuid and state = 'sending'`,
+          [tx.tenantId, messageId],
+        );
+      },
+      audit: () => ({ part: part.part }),
+      events: () => [{ topic: 'inbox.message.part', payload: { messageId, part: part.part } }],
+    });
+  } catch {
+    // Recorded by the finish; see above.
+  }
+}
+
+/**
+ * Step 7: the conversation's and the lead's latest message, through the inbox's system store. A
+ * value only moves forward in time, so a repeat changes nothing; a record a member deleted is
+ * left alone. On the last attempt an error here does not keep the message from counting as sent.
+ */
+async function touchRecords(
+  ctx: JobContext,
+  records: { store: RecordStore; bindings: InboxBindings },
+  plan: Extract<SendPlan, { kind: 'send' }>,
+  at: string,
+): Promise<void> {
+  const { store, bindings } = records;
+  const preview = cut(plan.text.replace(/\s+/gu, ' ').trim(), PREVIEW_MAX);
+  try {
+    const c = bindings.inbox_conversation.fields;
+    await updateLatest(store, bindings.inbox_conversation.typeId, plan.conversationId, (row) => {
+      const values: Record<string, unknown> = {};
+      if (isLatest(row.values[c.last_message_at], at)) {
+        setIfChanged(values, row, c.last_message_at, at);
+        setIfChanged(values, row, c.last_message_preview, preview);
+      }
+      return values;
+    });
+    if (plan.leadId) {
+      const l = bindings.lead.fields;
+      await updateLatest(store, bindings.lead.typeId, plan.leadId, (row) => {
+        const values: Record<string, unknown> = {};
+        if (isLatest(row.values[l.last_message_at], at)) {
+          setIfChanged(values, row, l.last_message_at, at);
+          setIfChanged(values, row, l.last_message_preview, preview);
+          setIfChanged(values, row, l.last_channel, plan.channel.kind);
+        }
+        return values;
+      });
+    }
+  } catch (error) {
+    if (!ctx.lastAttempt) throw error;
+  }
+}
+
+/** Reads, patches and writes a record with its version; a conflict is read again. */
+async function updateLatest(
+  store: RecordStore,
+  typeId: string,
+  id: string,
+  patchOf: (row: RecordRow) => Record<string, unknown>,
+): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    const row = await store.get(typeId, id);
+    if (!row) return;
+    const patch = patchOf(row);
+    if (Object.keys(patch).length === 0) return;
+    try {
+      await store.update(typeId, id, {
+        expectedVersion: row.version,
+        values: patch as ValuesPatch,
+      });
+      return;
+    } catch (error) {
+      if (error instanceof NotFoundError) return;
+      if (!(error instanceof ConflictError) || attempt >= 4) throw error;
+    }
+  }
+}
+
+function isLatest(current: unknown, at: string): boolean {
+  if (typeof current !== 'string') return true;
+  const stored = Date.parse(current);
+  return Number.isNaN(stored) || Date.parse(at) >= stored;
+}
+
+function setIfChanged(
+  values: Record<string, unknown>,
+  row: RecordRow,
+  field: string,
+  value: unknown,
+): void {
+  if (value === undefined || value === null || value === '') return;
+  if (JSON.stringify(row.values[field]) !== JSON.stringify(value)) values[field] = value;
+}
+
+/** `text` cut to at most `max` UTF-16 units, never inside a character; trimmed at the end. */
+function cut(text: string, max: number): string {
+  if (text.length <= max) return text;
+  let out = '';
+  for (const ch of text) {
+    if (out.length + ch.length > max) break;
+    out += ch;
+  }
+  return out.trimEnd();
+}
+
+/**
+ * Step 8, sent: in the run's one `ctx.commit`, the parts, the row `sent` with the first part's
+ * provider id, the thread's and the lead's times, and what the parts kept while the run sent
+ * (`applyHeldStatuses`). A row that is no longer this run's `sending` is left as it is.
+ */
+async function markSent(
+  ctx: JobContext,
+  messageId: string,
+  plan: Extract<SendPlan, { kind: 'send' }>,
+  sent: readonly SentPart[],
+  at: string,
+): Promise<void> {
+  const first = sent[0];
+  if (!first) throw new Error('inbox.send: a sent message has at least one part');
+  try {
+    await ctx.commit({
+      actor: ctx.actor,
+      action: 'inbox.message.sent',
+      object: { kind: 'inbox_message', id: messageId },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: async (tx) => {
+        await recordParts(tx, messageId, plan.channel.id, sent);
+        const updated = await tx.query(
+          `update tenant.inbox_messages
+              set state = 'sent', external_id = $3, sent_at = $4::timestamptz, error_code = null,
+                  updated_at = now()
+            where tenant_id = $1::uuid and message_id = $2::uuid and state = 'sending'
+            returning message_id`,
+          [tx.tenantId, messageId, first.externalId, first.sentAt],
+        );
+        if (updated.length === 0) throw new NotClaimed();
+        await touchThread(tx, plan, at);
+        await applyHeldStatuses(tx, messageId, new Date(at));
+      },
+      audit: () => ({ conversationId: plan.conversationId, parts: sent.length }),
+      events: () => [
+        {
+          topic: INBOX_MESSAGE_SENT,
+          payload: { messageId, conversationId: plan.conversationId, parts: sent.length },
+        },
+      ],
+    });
+  } catch (error) {
+    if (!(error instanceof NotClaimed)) throw error;
+  }
+}
+
+/** The thread's `last_outbound_at` and `last_message_at`; the lead's `last_message_at`. */
+async function touchThread(
+  tx: TenantWriteTx,
+  plan: Extract<SendPlan, { kind: 'send' }>,
+  at: string,
+): Promise<void> {
+  await tx.query(
+    `update tenant.inbox_threads
+        set last_outbound_at = greatest(last_outbound_at, $3::timestamptz),
+            last_message_at = greatest(last_message_at, $3::timestamptz),
+            updated_at = now()
+      where tenant_id = $1::uuid and conversation_id = $2::uuid`,
+    [tx.tenantId, plan.conversationId, at],
+  );
+  if (plan.leadId && plan.leadTypeId) {
+    await tx.query(
+      `insert into tenant.inbox_lead_state (tenant_id, lead_id, type_id, last_message_at)
+       values ($1::uuid, $2::uuid, $3::uuid, $4::timestamptz)
+       on conflict (tenant_id, lead_id) do update
+         set last_message_at = greatest(tenant.inbox_lead_state.last_message_at,
+                                        excluded.last_message_at),
+             updated_at = now()`,
+      [tx.tenantId, plan.leadId, plan.leadTypeId, at],
+    );
+  }
+}
+
+/**
+ * Step 8, failed for good: in the run's one `ctx.commit`, the parts that went out before the
+ * failure (their statuses still count) and the row `failed` with `code`, from `queued` or
+ * `sending`, and the event `inbox.message.failed` (ids and the code only).
+ */
+export async function markSendFailed(
+  ctx: JobContext,
+  messageId: string,
+  row: OutboundRow,
+  code: string,
+  sent: readonly SentPart[],
+): Promise<void> {
+  const errorCode = safeCode(code);
+  try {
+    await ctx.commit({
+      actor: ctx.actor,
+      action: 'inbox.message.fail',
+      object: { kind: 'inbox_message', id: messageId },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: async (tx) => {
+        if (sent.length > 0) await recordParts(tx, messageId, row.channelId, sent);
+        const updated = await tx.query(
+          `update tenant.inbox_messages
+              set state = 'failed', error_code = $3, failed_at = now(), updated_at = now()
+            where tenant_id = $1::uuid and message_id = $2::uuid
+              and state in ('queued', 'sending')
+            returning message_id`,
+          [tx.tenantId, messageId, errorCode],
+        );
+        if (updated.length === 0) throw new NotClaimed();
+      },
+      audit: () => ({ conversationId: row.conversationId, code: errorCode }),
+      events: () => [
+        {
+          topic: INBOX_MESSAGE_FAILED,
+          payload: { messageId, conversationId: row.conversationId, code: errorCode },
+        },
+      ],
+    });
+  } catch (error) {
+    if (!(error instanceof NotClaimed)) throw error;
+  }
+}
