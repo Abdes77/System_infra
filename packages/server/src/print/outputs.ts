@@ -11,7 +11,10 @@
 // Rows are never deleted (the cleanup changes their state). `outputForDownload` keeps the copy
 // rule of permissions.md §5.2 (design 2.19, T10AS06): a file is given only to the person who
 // asked, only while their `permissionsVersion` is the one it was made under, and, for a file
-// about one record, only while their store still returns that record.
+// about one record, only while their store still returns that record. "Made under" is the access
+// the job built the file with (`finishOutput` records it, T10AS12), not the one of the request
+// that asked for it; and the rule is judged only on the person's own published access, so a
+// request the server answers as a builder's preview is refused (`print_preview`, T10AS12).
 import { createHash } from 'node:crypto';
 import {
   type Actor,
@@ -25,7 +28,7 @@ import {
 import { newId } from '@erp/db/id';
 import { NotFoundError } from '@erp/records';
 import { objectStore } from '../adapters/object-store.ts';
-import { permissionsVersion } from '../context.ts';
+import { PREVIEW_HEADER, permissionsVersion, previewOptions } from '../context.ts';
 import type { TenantContext } from '../middleware/context.ts';
 
 /** How long an output is kept after it was asked for. */
@@ -231,21 +234,25 @@ export interface StoredOutputFile {
  * The result of a run: the person's `running` row with this `file_id` becomes `done` with the
  * size and `finished_at`, and the file's `file_objects` row is written (kind `print_output`,
  * status `clean`, uploaded by the person; a row written by a run before stays as it is).
+ * `permVersion` is the `permissionsVersion` of the access the file was built with (design 2.19:
+ * the one "recorded when it was made"); it replaces the one of the request, which the person's
+ * roles or a publish may have changed before the job ran. Without it the row keeps its own.
  * Answers the row, or null when it is no longer the person's running row with that file (then
  * nothing is written).
  */
 export async function finishOutput(
   tx: TenantWriteTx,
-  input: { outputId: string; userId: string; file: StoredOutputFile },
+  input: { outputId: string; userId: string; file: StoredOutputFile; permVersion?: number },
 ): Promise<OutputRow | null> {
   const { file } = input;
   const rows = await tx.query(
     `update tenant.print_outputs
-        set state = 'done', size = $5::bigint, finished_at = now(), error = null
+        set state = 'done', size = $5::bigint, finished_at = now(), error = null,
+            perm_version = coalesce($6::int, perm_version)
       where tenant_id = $1::uuid and id = $2::uuid and user_id = $3::uuid
         and file_id = $4::uuid and state in ('queued', 'running')
       returning ${COLUMNS}`,
-    [tx.tenantId, input.outputId, input.userId, file.fileId, file.size],
+    [tx.tenantId, input.outputId, input.userId, file.fileId, file.size, input.permVersion ?? null],
   );
   if (!rows[0]) return null;
   await tx.query(
@@ -360,8 +367,21 @@ export async function listOutputs(
 }
 
 /** A refusal of a download, on `outputId`. */
-const downloadRefusal = (code: 'print_not_ready' | 'print_stale'): ValidationError =>
-  new ValidationError([{ path: 'outputId', code }]);
+const downloadRefusal = (
+  code: 'print_not_ready' | 'print_stale' | 'print_preview',
+): ValidationError => new ValidationError([{ path: 'outputId', code }]);
+
+/**
+ * Whether the server answers the request of `ctx` as a builder's preview (configuration.md §8.2,
+ * decided as `withAccess` decides it, on the published grants). The access of such a request is
+ * not the person's own published one: a preview as roles resolves the configuration of the roles
+ * it names (`config.heldRoleIds` are theirs), and a preview of the whole draft its base version
+ * and policy. A made file is a copy of the published configuration, so it is neither asked for
+ * (`print.render`) nor given or attached (the copy rule) under such a request.
+ */
+export function isPreviewRequest(ctx: TenantContext): boolean {
+  return previewOptions(ctx.headers.get(PREVIEW_HEADER), ctx.features, ctx.grants) !== null;
+}
 
 /** The output `outputId` of the caller of `ctx`; any other id, of another person or tenant, is `NotFoundError`. */
 export async function ownOutput(ctx: TenantContext, outputId: string): Promise<OutputRow> {
@@ -379,6 +399,9 @@ export async function copyAllowed(
   row: OutputRow,
   options: { unattached?: boolean } = {},
 ): Promise<OutputRow> {
+  // Judged on the person's own published access only: under a preview the roles and the version
+  // of `ctx` may be others' (a preview as the roles a file was made under would pass the rule).
+  if (isPreviewRequest(ctx)) throw downloadRefusal('print_preview');
   const { config, configVersion, store } = ctx;
   if (
     row.state !== 'done' ||
@@ -391,7 +414,9 @@ export async function copyAllowed(
   if (row.permVersion !== permissionsVersion(config.heldRoleIds, configVersion)) {
     throw downloadRefusal('print_stale');
   }
-  if (row.source === 'print' && row.typeId !== null && row.recordId !== null) {
+  // Any file about one record follows that record (permissions.md §5.2), whatever its source: a
+  // print, or a report export that names a record (T10AS12).
+  if (row.typeId !== null && row.recordId !== null) {
     let record = null;
     try {
       record = await store.get(row.typeId, row.recordId);
@@ -408,11 +433,14 @@ export async function copyAllowed(
  *
  * - only the caller's own row (`user_id`): any other id, of another person or tenant, is
  *   `NotFoundError`;
+ * - never under a request the server answers as a builder's preview (`isPreviewRequest`):
+ *   `{ path: 'outputId', code: 'print_preview' }`;
  * - state `done` with a file and not past `expires_at`, else `ValidationError`
  *   `{ path: 'outputId', code: 'print_not_ready' }`;
  * - the row's `perm_version` equal to the caller's `permissionsVersion` now (their held roles and
- *   the configuration version of this request), and for a print of one record, the caller's
- *   `store.get` of that record still a row; else `{ path: 'outputId', code: 'print_stale' }`.
+ *   the configuration version of this request), and for a file about one record (whatever its
+ *   source: a print or a report export), the caller's `store.get` of that record still a row;
+ *   else `{ path: 'outputId', code: 'print_stale' }`.
  *
  * Answers the row; the caller signs the download.
  */

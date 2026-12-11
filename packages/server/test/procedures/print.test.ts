@@ -24,6 +24,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ConfigObject } from '@erp/config';
+import { resetLoaderCaches } from '@erp/config/server';
 import { commitChange } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
@@ -113,6 +114,10 @@ const LACKING_MAIL = newId();
 const COND_ROLE = newId();
 /** Reads and updates every deal; `IMAGE_FIELD` is read-only for it. */
 const READONLY_ROLE = newId();
+/** Reads and updates the deals of stage `lead` only. */
+const COND_WRITE_ROLE = newId();
+/** The condition of the deals of stage `lead`. */
+const leadsOnly = { v: 1, root: { op: 'eq', left: { field: STAGE }, right: { value: 'lead' } } };
 
 const sheet = printBlock(
   'print.document',
@@ -183,6 +188,22 @@ function extras(): ConfigObject[] {
               allow: true,
               when: { v: 1, root: { op: 'eq', left: { field: STAGE }, right: { value: 'lead' } } },
             },
+          },
+        },
+      },
+    } as ConfigObject,
+    {
+      id: COND_WRITE_ROLE,
+      kind: 'role',
+      key: 'x_print_cond_write',
+      rev: 1,
+      body: {
+        name: { en: 'Leads only, updated' },
+        grants: {},
+        rules: {
+          [DEAL]: {
+            read: { allow: true, when: leadsOnly },
+            update: { allow: true, when: leadsOnly },
           },
         },
       },
@@ -305,7 +326,15 @@ async function render(m: Member, recordId = deal.id, pageId = SHEET): Promise<st
   return res.data.outputId;
 }
 
-const run = () => runJobsUntilIdle({ tenantIds: [ws.tenantId] });
+/**
+ * Runs the workspace's jobs as a worker that reads the roles each person holds now (the shared
+ * role cache of the jobs' `recipientAccess` emptied first, as `app` reads role assignments on
+ * every call): a made file records the roles it was built under (T10AS12).
+ */
+const run = () => {
+  resetLoaderCaches();
+  return runJobsUntilIdle({ tenantIds: [ws.tenantId] });
+};
 const download = (m: Member, outputId: string) =>
   call<{ url: string; expiresAt: string }>(m, 'print.outputDownload', { outputId });
 
@@ -1399,6 +1428,46 @@ describe('print.outputAttach', () => {
         { path: 'outputId', code: 'print_stale' },
       ]);
       await expectOutputFile(admin.fileId);
+    } finally {
+      await setUserRoles(ws.db, seedActor, mover.userId, [ROLE_IDS.viewer]);
+    }
+  });
+
+  it('is print_stale, for download and attach, for a file of any source about a record that became unreadable', async () => {
+    // permissions.md §5.2 names every file about one record, a print or a report export (T10AS12;
+    // the re-check ran for prints only).
+    const mover = ws.mover;
+    const about = await newDeal(`About ${newId().slice(-6)}`);
+    const target = await newDeal(`Target ${newId().slice(-6)}`);
+    try {
+      await setUserRoles(ws.db, seedActor, mover.userId, [COND_WRITE_ROLE]);
+      const out = await made(mover, about.id);
+      // The same file as an export about the record.
+      await inTenant(
+        ws.tenantId,
+        `update tenant.print_outputs set source = 'report'
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [ws.tenantId, out.outputId],
+      );
+      // Control: given while the record is the person's to read.
+      expect((await download(mover, out.outputId)).status).toBe(200);
+      // The record leaves what the person may read; the target stays theirs to update.
+      const as = await accessOf(ws, ws.members.admin.userId);
+      await as.store.update(DEAL, about.id, {
+        expectedVersion: about.version,
+        values: { [STAGE]: 'won' },
+      });
+      expect(issuesOf(await download(mover, out.outputId))).toEqual([
+        { path: 'outputId', code: 'print_stale' },
+      ]);
+      expect(issuesOf(await attach(mover, out.outputId, target.id))).toEqual([
+        { path: 'outputId', code: 'print_stale' },
+      ]);
+      await expectOutputFile(out.fileId);
+      expect((await current(target.id)).values[IMAGE_FIELD] ?? null).toBeNull();
+      // Control: a file of a record still readable is attached by the same role.
+      const fresh = await made(mover, target.id);
+      expect((await attach(mover, fresh.outputId, target.id)).status).toBe(200);
     } finally {
       await setUserRoles(ws.db, seedActor, mover.userId, [ROLE_IDS.viewer]);
     }

@@ -136,7 +136,9 @@ export const print = {
    * A 60-second download link of one of the caller's own files. `VALIDATION`
    * `{ path: 'outputId', code }`: `print_not_ready` until it is `done` and after it expired;
    * `print_stale` when the caller's permissions changed since it was made (roles, a publish) or
-   * the record is no longer theirs to read: the file is made again.
+   * the record is no longer theirs to read: the file is made again; `print_preview` under the
+   * builder's preview header when the server honours it (the rule is judged on the caller's own
+   * published access, never a preview's).
    */
   outputDownload: procedure({ ...outputs, effect: 'read' })
     .input(z.object({ outputId: z.string().max(100) }))
@@ -148,7 +150,8 @@ export const print = {
    * a record they may not update, `CONFLICT` for a stale `expectedVersion`); the answer is the
    * record as the caller sees it after the save. Another person's output or a record the caller
    * may not read is `NOT_FOUND`. `VALIDATION`: `{ path: 'outputId', code }` `print_not_ready`
-   * (not done, expired or already attached) or `print_stale` (as `outputDownload`);
+   * (not done, expired or already attached), `print_stale` or `print_preview` (as
+   * `outputDownload`);
    * `{ path: 'fieldId', code }` `unknown_field` (no field of the type, or hidden from the
    * caller), `not_attachment` (not an `attachment` field) or `read_only` (read-only for them).
    * On any refusal the file stays an output of the caller.

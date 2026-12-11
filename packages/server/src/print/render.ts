@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto';
 import type { TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { renderPdf } from '../adapters/pdf.ts';
+import { permissionsVersion } from '../context.ts';
 import { printAccess } from './access.ts';
 import { buildPrint } from './build.ts';
 import { PrintRenderError } from './load.ts';
@@ -50,6 +51,12 @@ export interface RenderedDocument {
   usedFieldIds: string[];
   /** The document's HTML as it was sent to the renderer. */
   html: string;
+  /**
+   * The `permissionsVersion` of the access the document was built with (the person's roles and
+   * the configuration version when it was built): what the copy rule of permissions.md §5.2
+   * compares a later download with (design 2.19, T10AS12).
+   */
+  permVersion: number;
 }
 
 /**
@@ -99,5 +106,6 @@ export async function renderDocumentPdf(
     pdfa: rendered.pdfa,
     usedFieldIds: built.usedFieldIds,
     html: document.html,
+    permVersion: permissionsVersion(found.access.config.heldRoleIds, found.access.configVersion),
   };
 }

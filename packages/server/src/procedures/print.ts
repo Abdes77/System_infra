@@ -10,13 +10,15 @@
 //   `running` outputs (10 at most), creates the row with the caller's `permissionsVersion`, and
 //   queues the job `print.render`, which makes the file as the caller.
 // - outputGet, outputList: the caller's own rows only (`user_id` in every statement).
-// - outputDownload: `outputForDownload` (the copy rule of permissions.md §5.2), then a link signed
-//   for 60 seconds, as a download, named from the page title and the record's label read now.
+// - outputDownload: `outputForDownload` (the copy rule of permissions.md §5.2, judged on the
+//   caller's own published access: refused with `print_preview` under an honoured preview header),
+//   then a link signed for 60 seconds, as a download, named from the page title and the record's
+//   label read now.
 // - outputAttach (T10AS07, design 2.21): one of the caller's own outputs that the copy rule still
-//   gives them, not attached yet, becomes an attachment of an `attachment` field the caller sees
-//   and may write, saved through the caller's own store (`attachStart`, `store.update`,
-//   `attachFinish` of `print/outputs.ts`); on any failure after the first step the file is put
-//   back to an output unless a record claimed it.
+//   gives them (so never under an honoured preview header), not attached yet, becomes an
+//   attachment of an `attachment` field the caller sees and may write, saved through the caller's
+//   own store (`attachStart`, `store.update`, `attachFinish` of `print/outputs.ts`); on any
+//   failure after the first step the file is put back to an output unless a record claimed it.
 // - emailPreview (T10AS08): the subject, HTML and text of an e-mail template (`emailOf`, which
 //   `renderEmailTemplate` of `print/email.ts` shares), built in the request with the request's own
 //   access as `preview` is, in the caller's language; it writes nothing.
@@ -40,7 +42,7 @@ import { NotFoundError, type RecordRow, type RecordStore } from '@erp/records';
 import { objectStore } from '../adapters/object-store.ts';
 import { pdfRendererMode } from '../adapters/pdf.ts';
 import { brandingOf } from '../branding.ts';
-import { PREVIEW_HEADER, permissionsVersion, previewOptions } from '../context.ts';
+import { permissionsVersion } from '../context.ts';
 import { cleanFileName } from '../files/detect.ts';
 import { PRINT_RENDER_JOB } from '../jobs/print-render.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
@@ -53,6 +55,7 @@ import {
   attachUndo,
   copyAllowed,
   createOutput,
+  isPreviewRequest,
   listOutputs,
   type OutputPosition,
   type OutputRow,
@@ -122,11 +125,6 @@ function templateOf(ctx: TenantContext, pageId: string) {
   const found = findTemplate(ctx.config, pageId, 'print.document');
   if (!found) throw new NotFoundError('unknown template');
   return found;
-}
-
-/** Whether the request is a preview the server honours (configuration.md §8.2, as `withAccess`). */
-function isPreview(ctx: TenantContext): boolean {
-  return previewOptions(ctx.headers.get(PREVIEW_HEADER), ctx.features, ctx.grants) !== null;
 }
 
 /** The page title of an output in the language it was asked in, from the configuration now. */
@@ -345,7 +343,7 @@ export const print = {
       const lang = catalogLang(input.lang);
       const timeZone = zoneOf(input.timeZone);
       // A made file is a stored copy: it comes only from the published configuration.
-      if (isPreview(ctx)) throw refuse('pageId', 'print_preview');
+      if (isPreviewRequest(ctx)) throw refuse('pageId', 'print_preview');
       const found = templateOf(ctx, input.pageId);
       const typeId = found.settings.typeId;
       const record = await readable(ctx.store, typeId, input.recordId);

@@ -13,8 +13,11 @@
 //      `recipientAccess`, through `printAccess`) with the row's `lang` and `time_zone`, then the
 //      object written under `file_id` (an overwrite is harmless, so the job can run again);
 //   4. record: one `ctx.commit` writes the `file_objects` row (kind `print_output`, status
-//      `clean`, uploaded by the person, name `<file id>.pdf`), the output `done` with its size,
-//      the audit `print.rendered` `{ outputId, bytes }` and the event `print.rendered`.
+//      `clean`, uploaded by the person, name `<file id>.pdf`), the output `done` with its size
+//      and the `permissionsVersion` of the access it was built with (the person's roles may have
+//      changed since the request: the copy rule compares a download with the version the file
+//      was made under, T10AS12), the audit `print.rendered` `{ outputId, bytes }` and the event
+//      `print.rendered`.
 //
 // `PdfRendererError` `renderer_failed` and `renderer_timeout` (and any other unexpected error)
 // throw, so the queue tries again; on the last attempt the row is failed with the code first. A
@@ -171,6 +174,7 @@ export async function printRenderRun(ctx: JobContext): Promise<JobResult> {
 
   // Step 3, outside any transaction.
   let file: StoredOutputFile;
+  let permVersion: number;
   try {
     if (!objectStore()) throw new OutputStoreMissingError();
     const rendered = await renderDocumentPdf(ctx.db, {
@@ -183,6 +187,7 @@ export async function printRenderRun(ctx: JobContext): Promise<JobResult> {
       logoFileId,
       signal: ctx.signal,
     });
+    permVersion = rendered.permVersion;
     file = await storeOutputFile(
       ctx.tenantId,
       fileId,
@@ -208,7 +213,8 @@ export async function printRenderRun(ctx: JobContext): Promise<JobResult> {
         ctx,
         claimed.id,
         'print.rendered',
-        (tx) => finishOutput(tx, { outputId: claimed.id, userId: claimed.userId, file }),
+        (tx) =>
+          finishOutput(tx, { outputId: claimed.id, userId: claimed.userId, file, permVersion }),
         (r): Json => ({ outputId: r.id, bytes: file.size }),
         'print.rendered',
       ),
