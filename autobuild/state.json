@@ -4,7 +4,16 @@
   "started_at": "2026-12-10T16:34:26Z",
   "runner": "016VpDmoqKQv6avCtepH7wfF",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TRST1S06",
+    "phase": "review",
+    "attempt": 1,
+    "base": "636217bf36b04bf392c32eccea7a81e8a267b12b",
+    "issued": false,
+    "issued_at": "2026-12-11T00:13:14Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TRST1S01": {
       "status": "done",
@@ -62,7 +71,10 @@
     },
     "TRST1S06": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm test packages/server-admin/test/restore/swap.test.ts packages/server-admin/test/restore/dry-run.test.ts packages/server-admin/test/restore/guards.test.ts"
+      ]
     },
     "TRST1S07": {
       "status": "todo",

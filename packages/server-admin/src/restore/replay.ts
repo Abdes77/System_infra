@@ -3,7 +3,8 @@
 // - `registerRestoreGuard(name, check)`: a guard that may refuse a run at the check phase (T11F
 //   adds "an open deletion or export");
 // - `registerRestoreReplay({ name, run })`: a hook the swap runs inside its transaction after the
-//   rows are loaded (T12I registers `privacy.erasures`);
+//   rows are loaded and the built-in step `config.republish` has run (T12I registers
+//   `privacy.erasures`);
 // - `registerRestoreExcludedUsers(provider)`: users the auth phase never adds back;
 // - `REPLAY_REQUIRED`: a live table that needs a hook of that name, else the run is refused.
 // Each register function answers a function that removes what it registered.
@@ -67,6 +68,14 @@ export type RestoreExcludedUsersProvider = (
   ctx: RestoreExcludedUsersContext,
 ) => Promise<Iterable<string>>;
 
+/**
+ * The replay step built into the swap (swap.ts): the restored configuration is published again as
+ * a new version above the live one. Its name cannot be registered.
+ */
+export const CONFIG_REPUBLISH = 'config.republish';
+/** The names of the swap's built-in replay steps. */
+const BUILT_IN_REPLAYS: ReadonlySet<string> = new Set([CONFIG_REPUBLISH]);
+
 /** A live table of schema `tenant` that needs the replay hook of that name (design 2.10). */
 export const REPLAY_REQUIRED: Readonly<Record<string, string>> = Object.freeze({
   erasures: 'privacy.erasures',
@@ -102,7 +111,9 @@ export function registerRestoreReplay(hook: RestoreReplayHook): () => void {
   const key = checkName('registerRestoreReplay', hook?.name);
   if (typeof hook.run !== 'function')
     throw new TypeError('registerRestoreReplay: run is a function');
-  if (replays.has(key)) throw new Error(`registerRestoreReplay: "${key}" is already registered`);
+  if (replays.has(key) || BUILT_IN_REPLAYS.has(key)) {
+    throw new Error(`registerRestoreReplay: "${key}" is already registered`);
+  }
   replays.set(key, hook);
   return () => {
     if (replays.get(key) === hook) replays.delete(key);
@@ -270,7 +281,7 @@ export async function checkRestoreGuards(
   const required = opts.replayRequired ?? REPLAY_REQUIRED;
   for (const [table, hook] of Object.entries(required)) {
     if (!TABLE.test(table)) throw new TypeError(`checkRestoreGuards: "${table}" is not a name`);
-    if (replays.has(hook)) continue;
+    if (replays.has(hook) || BUILT_IN_REPLAYS.has(hook)) continue;
     const there = (await onTenant(ctx.live)(async (q) => {
       const [row] = await q(
         `select to_regclass(format('tenant.%I', $1::text)) is not null as present`,

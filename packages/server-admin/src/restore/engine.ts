@@ -12,8 +12,11 @@
 //
 // A phase is a function of the table: it does one step of its work and answers either the next
 // state or `again` (its position saved with `saveCursor`). `counting` (count.ts, TRST1S05b) fills
-// the report of design 3.3; TRST1S06 adds `staging` and `swapping`, TRST1S07 `auth` and the rest
-// of `finishing`.
+// the report of design 3.3; `staging` (stage.ts) and `swapping` (swap.ts, TRST1S06) replace the
+// tenant's rows in one transaction; `finishing` of a real run rebuilds the tenant's queue
+// pointers. A swap ended by the transaction limit leaves the run in `needs_command`, whose phase
+// is the swap again (the command resumes it without a limit). From the swap's commit on, an error
+// never ends a run `failed`: it stays in its phase and is resumed. TRST1S07 adds `auth`.
 import {
   type Actor,
   authDb,
@@ -34,6 +37,7 @@ import {
   type TenantTableInfo,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { rebuildPointers } from '@erp/jobs';
 import { type ObjectStore, objectStore } from '@erp/server/adapters';
 import { staffAudit } from '../audit.ts';
 import { COUNT_PAGE_KEYS, countingPhase } from './count.ts';
@@ -46,8 +50,11 @@ import {
   type RestoreSourceRef,
   restoreSource,
 } from './source.ts';
+import { stagingPhase } from './stage.ts';
+import { RUN_OBJECT, SwapUnsettled, swappingPhase } from './swap.ts';
 
 export { RestoreError, RestoreRefusal } from './errors.ts';
+export { RUN_OBJECT } from './swap.ts';
 
 export type RestoreRunState =
   | 'requested'
@@ -64,6 +71,8 @@ export type RestoreRunState =
   | 'cancelled';
 
 const TERMINAL: ReadonlySet<RestoreRunState> = new Set(['done', 'failed', 'cancelled']);
+/** The states of the swap: a failure there that changed nothing ends the run `failed`. */
+const SWAP_STATES: readonly RestoreRunState[] = ['swapping', 'needs_command'];
 /** The states a run can still be cancelled in, and a failure ends it `failed` in. */
 const BEFORE_SWAP: readonly RestoreRunState[] = [
   'requested',
@@ -81,8 +90,6 @@ export const DEFAULT_BUDGET_MS = 20_000;
 export const PREVIEW_VALID_MS = 24 * 3_600_000;
 /** How far in the past a restore point must be, in milliseconds. */
 export const MIN_AGE_MS = 60_000;
-/** The object kind of the tenant's entries about a run. */
-export const RUN_OBJECT = 'tenant_restore_run';
 /** The staff log's row written when a run ends. */
 export const FINISHED_ACTION = 'tenantRestore.finished';
 
@@ -560,7 +567,17 @@ const finishingPhase: RestorePhase = async (ctx) => {
     staffRowId = newId();
     await ctx.saveCursor({ ...run.phaseCursor, staffAuditId: staffRowId });
   }
+  if (!run.dryRun && run.phaseCursor.pointers !== true) {
+    // The queue is rebuilt from the outbox for this tenant (design 2.6): pointers of the events
+    // still pending, for both roles. Repeatable: a pointer written twice is harmless.
+    await rebuildPointers({ tenantId: run.tenantId, role: 'client' });
+    await rebuildPointers({ tenantId: run.tenantId, role: 'admin' });
+    await ctx.saveCursor({ ...run.phaseCursor, pointers: true });
+    if (ctx.outOfTime()) return { again: true };
+  }
   await ctx.closeSnapshot();
+  // The swap deleted the run's pages; a stage left by a stop is cleared all the same.
+  if (!run.dryRun) await restoreStageClear(run.tenantId, run.id);
   if (run.dryRun) {
     await tenantEntry(
       run,
@@ -575,13 +592,16 @@ const finishingPhase: RestorePhase = async (ctx) => {
 
 /**
  * The phase of each state. A state without a phase stops the run with `phase_unavailable` (the
- * staging, swap and auth phases come with TRST1S06 and TRST1S07).
+ * auth phase comes with TRST1S07). `needs_command` resumes the swap.
  */
 export const RESTORE_PHASES: Partial<Record<RestoreRunState, RestorePhase>> = {
   requested: requestedPhase,
   snapshot: snapshotPhase,
   checking: checkingPhase,
   counting: countingPhase,
+  staging: stagingPhase,
+  swapping: swappingPhase,
+  needs_command: swappingPhase,
   finishing: finishingPhase,
 };
 
@@ -841,7 +861,12 @@ export async function advanceRun(
   const tenant = await tenantOf(run.tenantId);
   const worker = new Worker(run, tenant?.databaseId ?? 'main', opts);
   const ctx = worker.context();
-  const failable = () => worker.run.dryRun || BEFORE_SWAP.includes(worker.run.state);
+  // Before the swap a failure ends the run `failed`; in the swap only one known to have changed
+  // nothing (the swap phase stops with `SwapUnsettled` otherwise); after it never.
+  const failable = (error: unknown) =>
+    worker.run.dryRun ||
+    BEFORE_SWAP.includes(worker.run.state) ||
+    (SWAP_STATES.includes(worker.run.state) && !(error instanceof SwapUnsettled));
 
   try {
     while (!TERMINAL.has(worker.run.state)) {
@@ -859,7 +884,9 @@ export async function advanceRun(
         result = await phase(ctx);
       } catch (error) {
         if (error instanceof LeaseLost) throw error;
-        if (!failable()) throw new RestoreRefusal(failureCode(error));
+        if (!failable(error)) {
+          throw error instanceof RestoreRefusal ? error : new RestoreRefusal(failureCode(error));
+        }
         worker.addDuration(state, performance.now() - started);
         await worker.fail(failureCode(error));
         break;
@@ -872,7 +899,10 @@ export async function advanceRun(
         if (result.patch?.startedAt !== undefined) r.startedAt = result.patch.startedAt;
         if (result.patch?.swappedAt !== undefined) r.swappedAt = result.patch.swappedAt;
         if (result.patch?.finishedAt !== undefined) r.finishedAt = result.patch.finishedAt;
-        await worker.save(TERMINAL.has(result.next), state);
+        // A run that needs the command stops here: its lease ends, the command resumes it.
+        const stop = result.next === 'needs_command';
+        await worker.save(TERMINAL.has(result.next) || stop, state);
+        if (stop) break;
       } else {
         await worker.save();
       }
