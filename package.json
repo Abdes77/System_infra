@@ -64,6 +64,7 @@
     "perf:fleet-seed": "tsx tools/perf/fleet-seed.ts",
     "rehearse:upgrade": "node tools/rehearse/upgrade.mjs",
     "rehearse:restore": "tsx tools/rehearse/restore.mjs",
+    "rehearse:tenant-restore": "tsx tools/rehearse/tenant-restore.ts",
     "backup:run": "node tools/backup/run.mjs",
     "backup:restore": "node tools/backup/restore.mjs",
     "backup:verify": "node tools/backup/verify.mjs",

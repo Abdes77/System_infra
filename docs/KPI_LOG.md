@@ -541,3 +541,9 @@ fails unless this table has a row for that KPI.
 | 2026-12-10 | T03merge | K3 | list p95 37.1 ms; total 951.6 ms | target met; with the read condition; 2000000 records, page 50 |
 | 2026-12-10 | T03merge | K3 vs base | branch median total 913.6 ms, base 875.5 ms (ratio 1.044); list p95 median 38.2 ms | not worse than c01fc3d4; 7 rounds each; absolute 1000 ms met |
 | 2026-12-10 | T03merge | K3 vs base | branch median total 785.7 ms, base 879.3 ms (ratio 0.894); list p95 median 38.2 ms | not worse than c7b99318; 7 rounds each; absolute 1000 ms met |
+| 2026-12-11 | TRST1S11b | KR1 | 0 rows of 3915 changed outside acme | target met; platform.staff_audit 4 new; 25059 rows fingerprinted in every schema; pnpm rehearse:tenant-restore |
+| 2026-12-11 | TRST1S11b | KR2 | 0 of 25 restore tables differ from the capture | target met; 20000 records, 60 files; config version 2 left out; pnpm rehearse:tenant-restore |
+| 2026-12-11 | TRST1S11b | KR4 | real run 6.7 s, swap 470 ms | target met; 20000 records, 60 files; dry run 3.3 s; phases: auth 0.0 s, staging 3.0 s, checking 0.0 s, counting 1.9 s, snapshot 0.3 s, swapping 0.5 s, finishing 0.1 s, requested 0.0 s; pnpm rehearse:tenant-restore |
+| 2026-12-11 | TRST1S11b | KR1 | 0 rows of 3915 changed outside acme | target met; platform.staff_audit 4 new; 25059 rows fingerprinted in every schema; pnpm rehearse:tenant-restore |
+| 2026-12-11 | TRST1S11b | KR2 | 0 of 25 restore tables differ from the capture | target met; 20000 records, 60 files; config version 2 left out; pnpm rehearse:tenant-restore |
+| 2026-12-11 | TRST1S11b | KR4 | real run 7.3 s, swap 490 ms | target met; 20000 records, 60 files; dry run 3.1 s; phases: auth 0.0 s, staging 3.2 s, checking 0.0 s, counting 2.1 s, snapshot 0.3 s, swapping 0.5 s, finishing 0.2 s, requested 0.0 s; pnpm rehearse:tenant-restore |
