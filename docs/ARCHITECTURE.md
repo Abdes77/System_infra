@@ -1088,6 +1088,23 @@ Pinned by `docs/contracts/permissions.md`.
   (`packages/api-contract/src/contract/org.ts`) sit behind the feature key `org.units`: the lists
   answer any member, the rest need the grant `manageMembers`. The pages are
   `/settings/organisation` and `/settings/groups`.
+- Scopes and link rules (track T12C; the full subsections come with T12CS15): from T12C on, a
+  policy reads those attributes. A role condition may name `user.orgUnits`, `user.orgUnitsBelow`,
+  `user.groups`, `user.colleagues` and `user.primaryOrgUnit` (`packages/permissions/src/vars.ts`,
+  replaced by the ids before the condition is checked), and an action rule may carry
+  `via: [{ field }]`, a link through a reference field to the records the target type's read rule
+  allows (one step, compiled inside the store by `packages/records/src/store/condition.ts`).
+  `loadAccess` (`packages/config/src/server/loader.ts`) loads the attributes only when
+  `roleVarsUsed` finds a live role with a variable, through the attribute cache (30 s; a test
+  injects it with `AppDeps.attributes`); `permissionsVersion` (`packages/server/src/context.ts`)
+  hashes the role ids, the configuration version and `attributesHash`, so a change of units or
+  groups reaches the answers and the client within 30 s. `config.resolved` gives a scoped or
+  linked action as `{ allow: true, opaque: true }` and never names a unit id. The record field type
+  `orgUnit` with `orgUnitDefault: 'creator'` fills a new record with the creator's primary unit.
+  A record outside the member's scope is answered as one that does not exist: `records.list`
+  leaves it out and `records.get` gives `null`; a create or an update whose new row leaves the
+  scope is `FORBIDDEN`. The path from a published configuration to a scoped list through the API
+  is proven by `packages/server/test/procedures/access-scopes.test.ts` (T12CS13).
 - Service policy and cover (track T08C): `buildServicePolicy` and `coverIssues` of `@erp/permissions`
   (`packages/permissions/src/service.ts`, permissions.md §2.11 and §2.12) are described in section 8,
   "Workflows in the configuration (track T08C)".

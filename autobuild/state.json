@@ -4,7 +4,16 @@
   "started_at": "2026-12-10T07:05:33Z",
   "runner": "016VpDmm2BBNPfXKZfKytJ4V",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T12CS13",
+    "phase": "review",
+    "attempt": 4,
+    "base": "cde27786ce2f6577a288069029959905e70bd004",
+    "issued": false,
+    "issued_at": "2026-12-11T00:49:03Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T12CS01": {
       "status": "done",
@@ -110,7 +119,7 @@
     },
     "T12CS13": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 4
     },
     "T12CS14": {
       "status": "todo",
@@ -139,5 +148,13 @@
     "T12CS15"
   ],
   "watchdog": "trig_01UALuQoUXpwHk5WETTd84Zx",
-  "runner_started_at": "2026-12-10T07:05:39Z"
+  "runner_started_at": "2026-12-10T07:05:39Z",
+  "last_failure": {
+    "id": "T12CS13",
+    "phase": "build",
+    "attempt": 3,
+    "summary": "\"grep -q '^Plan changes needed:' autobuild/reports/T12CS13.md\" exited with code 1 (twice in a row). Last output:\n",
+    "log": "autobuild/logs/T12CS13.build.3.log",
+    "at": "2026-12-11T00:49:03Z"
+  }
 }

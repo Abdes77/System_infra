@@ -252,10 +252,14 @@ describe.each(STORAGES)('the statements of list on %s storage', (storage) => {
       events: () => [{ topic: 'test.index_plan_statements', payload: {} }],
     });
     // Fresh planner statistics, as a table of real size has: with none, PostgreSQL guesses one
-    // row per scan and any index looks as cheap as another.
-    await withConn('migrator', 'tenant', (c) =>
-      c.query('analyze tenant.records, tenant.rt_sample, tenant.record_index'),
-    );
+    // row per scan and any index looks as cheap as another. The sample covers the whole table and
+    // the list of common values holds every tenant: the shared test database keeps the rows of
+    // every earlier run, and with the default sample of 30,000 rows this tenant's rows were
+    // sometimes left out, so PostgreSQL guessed one row for it and chose the primary key.
+    await withConn('migrator', 'tenant', async (c) => {
+      await c.query('set default_statistics_target = 10000');
+      await c.query('analyze tenant.records, tenant.rt_sample, tenant.record_index');
+    });
   }, 60_000);
   afterAll(async () => {
     await purgeTenant(tenant.tenantId);
