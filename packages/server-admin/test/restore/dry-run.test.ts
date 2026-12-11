@@ -558,6 +558,44 @@ describe('the dry run of a prepared tenant', () => {
     expect(unexpected).toEqual([]);
     expect(added.length).toBeGreaterThanOrEqual(5);
   });
+
+  it(
+    'gives the same tables, records, objects, access and schema when stopped after every key',
+    async () => {
+      // One key a page and a new worker per call: every table and every object check is resumed
+      // from `phase_cursor`, the object checks of the local store among them.
+      const paged = await request(a);
+      const cursors: JsonObject[] = [];
+      for (let k = 1; k <= 400; k++) {
+        const later = k * 61_000;
+        const r = await advanceRun(paged, {
+          leaseOwner: newId(),
+          budgetMs: 0,
+          now: () => new Date(Date.now() + later),
+          source: kit.source,
+          countPageKeys: 1,
+        });
+        if (r.state === 'counting') {
+          cursors.push((await loadRestoreRun(paged))?.phaseCursor as JsonObject);
+        }
+        if (r.done) break;
+      }
+      const second = (await loadRestoreRun(paged)) as RestoreRun;
+      expect(second.state).toBe('done');
+      expect(
+        cursors.some((c) => c.step === 'objects' && Array.isArray(c.after) && c.after.length === 1),
+      ).toBe(true);
+      expect(
+        cursors.some(
+          (c) => c.step === 'tables' && c.table === 'file_objects' && Array.isArray(c.after),
+        ),
+      ).toBe(true);
+      for (const name of ['tables', 'records', 'objects', 'access', 'schema']) {
+        expect(second.report[name], name).toEqual(run.report[name]);
+      }
+    },
+    HOOK_MS,
+  );
 });
 
 describe('a stop between counting pages', () => {
