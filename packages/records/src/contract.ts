@@ -503,7 +503,8 @@ export interface RecordStore {
    * fields (values from other records) of the records among `ids` (at most `GET_MANY_IDS_MAX`)
    * that the caller may read (`getMany`), with the `save` fields that read them, in one
    * `commitChange`. Ids the caller may not read are skipped without a sign; more than 200 ids is
-   * a `ValidationError`. No version, history row or `record.*` event.
+   * a `ValidationError`. No version, history row or `record.*` event. A record that still counts
+   * a source moved to one of them in a stored rollup is recomputed in the same change.
    */
   recompute(typeId: string, ids: string[]): Promise<void>;
 }

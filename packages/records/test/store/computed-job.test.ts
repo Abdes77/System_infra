@@ -320,6 +320,42 @@ describe.each(STORAGES)('values from other records, invoices of the %s sample ty
     );
   });
 
+  it('a line moved in from another invoice: recomputing the new invoice also recomputes the old one, whose link it takes over', async () => {
+    const w = await setup();
+    const a = await w.insert(R, { number: 1 });
+    const c = await w.insert(R, { number: 2 });
+    const l1 = await w.insert(L, { invoice: c.id, amount: eur(100) });
+    const l2 = await w.insert(L, { invoice: c.id, amount: eur(30) });
+    const store = w.storeWith();
+    await store.recompute(R.id, [c.id]);
+    expect(pick(R, await store.get(R.id, c.id), ['total'])).toEqual({ total: eur(130) });
+
+    // The line moves from C to A, and A is recomputed before C (part 15 posting A at once): C
+    // must not keep counting it, or nothing would ever find C again (its link row is A's now).
+    await store.update(L.id, l1.id, {
+      values: byKey(L, { invoice: a.id }),
+      expectedVersion: l1.version,
+    });
+    await store.recompute(R.id, [a.id]);
+    expect(pick(R, await store.get(R.id, a.id), ['total'])).toEqual({ total: eur(100) });
+    expect(pick(R, await store.get(R.id, c.id), ['total', 'total_x2'])).toEqual({
+      total: eur(30),
+      total_x2: eur(60),
+    });
+    const sorted = (pairs: string[][]) =>
+      [...pairs].sort((x, y) => (x[0] as string).localeCompare(y[0] as string));
+    expect(await w.links()).toEqual(
+      sorted([
+        [l1.id, a.id],
+        [l2.id, c.id],
+      ]),
+    );
+    expect((await w.changedEvents()).map((e) => e.payload)).toEqual([
+      { typeId: R.id, ids: [c.id] },
+      { typeId: R.id, ids: [a.id, c.id] },
+    ]);
+  });
+
   it('a source type the caller may not read still counts (computed as the system)', async () => {
     const w = await setup();
     const de = await w.insert(C, { country: 'DE' });

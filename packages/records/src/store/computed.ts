@@ -1365,6 +1365,12 @@ export async function readComputed(
 export const FORMULA_RECOMPUTED = 'formula.recomputed';
 const RECOMPUTE_ACTION = 'formula.recomputed';
 
+/**
+ * The records one `computeJobValues` computes at most: those asked for and the records that still
+ * count a source moved from them to one of those (docs/DECISIONS.md, T07DS10a review).
+ */
+const JOB_TARGETS_MAX = 1000;
+
 /** What `computeJobValues` did. */
 export interface JobValuesResult {
   /** The ids of the records whose stored values changed, in the order of `ids`. */
@@ -1446,8 +1452,10 @@ async function readCounted(
  * Brings the rows of `tenant.formula_links` of the `job` field `fieldId` for the targets `ids` in
  * line with `counted` (source id to target id): one row `(field, source, target)` per source
  * counted, a row of a source counted elsewhere repointed, the rows of targets in `ids` whose
- * source is no longer counted deleted. Resolves to the number of rows inserted, repointed or
- * deleted.
+ * source is no longer counted deleted. A row is repointed only away from a target among `ids`
+ * (computed in this change): a record outside them still counts the source in its stored value,
+ * so its row stays for the change that recomputes it to find. Resolves to the number of rows
+ * inserted, repointed or deleted.
  */
 async function syncLinks(
   tx: TenantWriteTx,
@@ -1478,9 +1486,10 @@ async function syncLinks(
          on conflict (tenant_id, field_id, source_record_id) do update
            set target_record_id = excluded.target_record_id
            where l.target_record_id <> excluded.target_record_id
+             and l.target_record_id = any($5::uuid[])
          returning 1)
        select count(*)::int as n from u`,
-      [tx.tenantId, fieldId, sources, targets],
+      [tx.tenantId, fieldId, sources, targets, [...new Set(ids)]],
     );
     n += put?.n ?? 0;
   }
@@ -1505,7 +1514,12 @@ async function syncLinks(
  *
  * For each computed `job` field with a rollup, `tenant.formula_links` holds afterwards one row
  * `(field, source, target)` per source record counted for a record of `ids`, and no row of a
- * target of `ids` whose source is no longer counted (design 3.3).
+ * target of `ids` whose source is no longer counted (design 3.3). A source counted now whose row
+ * names another record (a line moved in from invoice C that C has not been recomputed for) means
+ * that C still counts it: C is computed in the same change too (as the system, also when the
+ * caller of `recompute` may not read it), and so on for the records C takes lines from, up to
+ * `JOB_TARGETS_MAX` records in all; past that, such a row keeps naming its old record, for the
+ * change that recomputes that one (docs/DECISIONS.md, T07DS10a review).
  */
 export async function computeJobValues(
   ctx: StoreContext,
@@ -1527,17 +1541,68 @@ export async function computeJobValues(
   if (jobs.size === 0 || wanted.length === 0) return none;
 
   // Locked before they are read, so no save changes an input between the read and the write.
-  const locked = await tx.query<{ id: string }>(
-    `select r.id::text as id from ${tableOf(type)} r
-      where r.type_id = $1::uuid and r.id = any($2::uuid[]) and r.deleted_at is null
-      order by r.id
-      for update of r`,
-    [type.id, wanted],
-  );
-  const live = new Set(locked.map((r) => r.id));
+  const lock = async (some: readonly string[]): Promise<Set<string>> => {
+    const locked = await tx.query<{ id: string }>(
+      `select r.id::text as id from ${tableOf(type)} r
+        where r.type_id = $1::uuid and r.id = any($2::uuid[]) and r.deleted_at is null
+        order by r.id
+        for update of r`,
+      [type.id, some],
+    );
+    return new Set(locked.map((r) => r.id));
+  };
+  const live = await lock(wanted);
   const reader = systemReader(ctx, tx);
-  const rows: RecordRow[] = [];
   const order = wanted.filter((id) => live.has(id));
+
+  // What each rollup `job` field counts, and the records that still count a source moved away
+  // from them: those are computed too (see above). `null`: the store refused the read, so that
+  // field's links stay as they are.
+  const linked = new Map<string, RollupNeed[]>();
+  for (const fieldId of jobs) {
+    const plan = plans.computed.get(fieldId);
+    const needs = plan === undefined ? [] : rollupNeeds(plan.plan);
+    if (needs.length > 0) linked.set(fieldId, needs);
+  }
+  const counted = new Map<string, Map<string, string> | null>();
+  const targets = [...wanted];
+  const seen = new Set(wanted);
+  let fresh = order;
+  while (fresh.length > 0 && linked.size > 0) {
+    const moved = new Set<string>();
+    for (const [fieldId, needs] of linked) {
+      const sofar = counted.get(fieldId);
+      if (sofar === null) continue;
+      const part = await countedSources(reader, needs, fresh);
+      if (part === null) {
+        counted.set(fieldId, null);
+        continue;
+      }
+      const all = sofar ?? new Map<string, string>();
+      for (const [source, target] of part) if (!all.has(source)) all.set(source, target);
+      counted.set(fieldId, all);
+      if (part.size === 0) continue;
+      const elsewhere = await tx.query<{ id: string }>(
+        `select distinct l.target_record_id::text as id from tenant.formula_links l
+          where l.tenant_id = $1::uuid and l.field_id = $2::uuid
+            and l.source_record_id = any($3::uuid[])
+            and not (l.target_record_id = any($4::uuid[]))`,
+        [tx.tenantId, fieldId, [...part.keys()], targets],
+      );
+      for (const r of elsewhere) if (!seen.has(r.id)) moved.add(r.id);
+    }
+    if (moved.size === 0 || targets.length + moved.size > JOB_TARGETS_MAX) break;
+    const more = [...moved].sort();
+    for (const id of more) {
+      seen.add(id);
+      targets.push(id);
+    }
+    const alive = await lock(more);
+    fresh = more.filter((id) => alive.has(id));
+    order.push(...fresh);
+  }
+
+  const rows: RecordRow[] = [];
   for (let i = 0; i < order.length; i += GET_MANY_IDS_MAX) {
     rows.push(...(await reader.getMany(type.id, order.slice(i, i + GET_MANY_IDS_MAX))));
   }
@@ -1614,12 +1679,8 @@ export async function computeJobValues(
   const changed = await writeComputed(tx, type, changes);
 
   let links = 0;
-  for (const fieldId of jobs) {
-    const plan = plans.computed.get(fieldId);
-    const needs = plan === undefined ? [] : rollupNeeds(plan.plan);
-    if (needs.length === 0) continue;
-    const counted = await countedSources(reader, needs, order);
-    if (counted !== null) links += await syncLinks(tx, fieldId, wanted, counted);
+  for (const [fieldId, map] of counted) {
+    if (map !== null) links += await syncLinks(tx, fieldId, targets, map);
   }
   return { changed, links };
 }
@@ -1628,7 +1689,9 @@ export async function computeJobValues(
  * `RecordStore.recompute` (records.md §1.9; design 4.7, 10.3). At most `GET_MANY_IDS_MAX` ids
  * (more is `ValidationError` `{ path: 'ids', code: 'out_of_range' }`, also for a type the caller
  * may not read). Only the ids `getMany` of the caller's own store returns are recomputed; the
- * others are skipped without a sign, so the call tells nothing about them. Their `job` fields are
+ * others are skipped without a sign, so the call tells nothing about them (a record that still
+ * counts a line moved to one of them is recomputed with them, as the system: see
+ * `computeJobValues`). Their `job` fields are
  * recomputed by `computeJobValues` in one `commitChange` (action `formula.recomputed`, object the
  * type, audit `{ typeId, count, changed }` without a value), whose event is
  * `formula.values.changed { typeId, ids }` when a value changed, otherwise
