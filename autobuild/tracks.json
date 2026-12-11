@@ -506,13 +506,12 @@
         "T08C"
       ],
       "steps_estimate": 17,
-      "state": "paused",
+      "state": "running",
       "branch": "claude/final-build-t08e",
       "session": "session_016VpDmomoKuZHwFVwQQBn6P",
       "pr": null,
       "priority": 2,
-      "order_before_9dec": 2,
-      "paused_reason": "owner: wait for weekly reset Tue 15 Dec 16:00 UTC; paused at T08ES16b (built and gated, review next), 20 of 24 done, head d7f4b4c4; resume: ab.mjs resume, re-enable its check-in."
+      "order_before_9dec": 2
     },
     {
       "id": "T09D",
