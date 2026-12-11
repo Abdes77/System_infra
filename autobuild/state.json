@@ -4,16 +4,7 @@
   "started_at": "2026-12-11T16:27:40Z",
   "runner": "016VpDmmiJvkpVA2aW7iLsHt",
   "lean": true,
-  "current": {
-    "id": "TNAV2S02",
-    "phase": "review",
-    "attempt": 1,
-    "base": "0316e9944a1087e61539e7bd71dbb9dd2b816d68",
-    "issued": false,
-    "issued_at": "2026-12-11T18:25:48Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TNAV2S01": {
       "status": "done",
@@ -24,9 +15,13 @@
       "review": "applied"
     },
     "TNAV2S02": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
-      "rescued": true
+      "rescued": true,
+      "done_at": "2026-12-11T19:42:22Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TNAV2S03": {
       "status": "todo",
@@ -49,13 +44,5 @@
     "TNAV2S05"
   ],
   "watchdog": "trig_012qy4vMRMzYonvs6WxWTBWj",
-  "runner_started_at": "2026-12-11T16:27:46Z",
-  "last_failure": {
-    "id": "TNAV2S02",
-    "phase": "build",
-    "attempt": 2,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TNAV2S02.md) says:\nThe step's code is built and every \"Done when\" item holds, but one command in this step's\n`checks` in `autobuild/plan.json` cannot pass whatever the code does: the K6 bundle check\n(the fifth check) has a JavaScript syntax error. It failed on both runs of attempt 1 for that\nreason only. `autobuild/plan.json` is not mine to edit (rule 11), so this report is BLOCKED and\ngives the fix.\n\n## What is wrong with the check\n\nThe check is `pnpm bundle:report >/dev/null && node -e \"… console.error('K6: shell '+r.shellKb+' kB, above this step's ceiling 298.25 kB (…)') …\"`.\nThe JavaScript string is in single quotes and holds the apostrophe of `step's`, so the string\nends at `step` and node stops with `SyntaxError: missing ) after argument list` (`Expected ',', got 'ident'`)\nbefore it reads the report. It exits 1 even when `shellKb` is below the ceiling.\n\nFix (orchestrator or plan owner): take the apostrophe out of the message, e.g. `above this step ceiling`,\nor `above the ceiling of this step`, or escape it as `'`. With that one change the check passes\non the current tree (see below).\n\n## Done when\n\n- `pnpm verify` exits 0: the orchestrator's run in attempt 1 (`autobuild/logs/TNAV2S02.build.1.lo",
-    "log": null,
-    "at": "2026-12-11T18:25:21Z"
-  }
+  "runner_started_at": "2026-12-11T16:27:46Z"
 }
