@@ -4,5 +4,6 @@
   "packages/server-admin/src/procedures/export.ts",
   "packages/server-admin/src/config/upgrade.ts",
   "tools/perf/**",
-  "tools/seed/**"
+  "tools/seed/**",
+  "packages/records/src/store/computed.ts"
 ]

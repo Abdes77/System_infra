@@ -505,6 +505,9 @@ export interface ValidationIssue {
   path: string;
   code: string;
   message?: string;
+  /** The rule of a record type that refused the save (`rule_failed`, `rule_error`; design
+   * part-07 2.24): the client shows the configuration's message of that rule. */
+  ruleId?: string;
 }
 export class ValidationError extends Error {
   readonly code = 'VALIDATION';

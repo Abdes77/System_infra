@@ -5,7 +5,16 @@
 // value of a `save` field computed from the row just read (`overlayFilling`). A field computed on
 // read (`read`) has no stored value: the resolver of a query treats it as a field the type does
 // not have. Every statement here runs on the tenant transaction it is given.
-import { type SqlRunner, ValidationError } from '@erp/db';
+//
+// Rules (design 2.24, 4.7; records.md §6.8, §6.9): `checkRules` reads the inputs of a type's
+// rules as the system, through `systemReader`. That is the only use of `systemPolicy()` here.
+import {
+  type SqlRunner,
+  type TenantDb,
+  type TenantReadTx,
+  ValidationError,
+  type ValidationIssue,
+} from '@erp/db';
 import { evaluatePlan } from '@erp/formula/eval';
 import {
   ExprError,
@@ -13,15 +22,20 @@ import {
   type FieldDef,
   type FieldValue,
   type Money,
+  QueryLimitError,
   type RecordRow,
+  type RecordStore,
   type RecordTypeDef,
   type SchemaView,
   type Values,
 } from '../contract.ts';
+import { evalOnRecords } from '../formula/load.ts';
 import { formulaHash, plansOf, type TypeFormulaPlans } from '../formula/plans.ts';
 import { rowContext } from '../formula/row.ts';
 import { currencyDigits, fromFValue } from '../formula/values.ts';
+import { systemPolicy } from '../system.ts';
 import {
+  getMany,
   type ReadAccess,
   readAccessOrNull,
   rowColumns,
@@ -29,7 +43,9 @@ import {
   tableOf,
   toRow,
 } from './get.ts';
+import { list } from './list.ts';
 import { sameValue } from './merge.ts';
+import { totals } from './totals.ts';
 
 /** Where a query names a field that is not ready (records.md §2.4). */
 export type NotReadyPath = 'filter' | 'sort' | 'groupBy' | 'measures';
@@ -372,6 +388,11 @@ export function hasStored(schema: SchemaView, type: RecordTypeDef): boolean {
   return (typePlans(schema, type.id)?.order.length ?? 0) > 0;
 }
 
+/** True when `type` has a rule that plans, so a create or update checks it before it writes. */
+export function hasRules(schema: SchemaView, type: RecordTypeDef): boolean {
+  return (typePlans(schema, type.id)?.rules.length ?? 0) > 0;
+}
+
 /** The time of transaction `tx` in the stored date-time form of `created_at` and `updated_at`. */
 export async function txTime(tx: SqlRunner): Promise<string> {
   const [row] = await tx.query<{ now: string }>(
@@ -516,4 +537,110 @@ export function computedSets(
     sets.push(`${column} = $${params.length}::${cast}`);
   }
   return sets;
+}
+
+// ---------- Rules (design 2.24, 4.7; records.md §6.8, §6.9) ----------
+
+/** The reads of the formula loader (`loadNeeds`, `evalOnRecords`): all it calls of a store. */
+export type SystemReader = Pick<RecordStore, 'getMany' | 'list' | 'totals'>;
+
+/** The savepoint each system read runs in; rolled back after it, so it leaves no trace. */
+const READ_SAVEPOINT = 'erp_system_read';
+
+/**
+ * The reads the formula loader makes, as the system, inside a write: the store's own `getMany`,
+ * `list` and `totals` called with `{ ...ctx, policy: systemPolicy(), db }`, where `db.read(fn)`
+ * runs `fn(tx)` on the write's own transaction `tx`. No second connection is opened inside a
+ * write (it could exhaust the pool under load), and the reads see the rows of this very write.
+ * The reads run one at a time (the loader starts them together, and they share one connection
+ * and the guard's savepoint name), each inside a savepoint that is rolled back after it, so the
+ * settings a read makes for its transaction (`readSettings`, the parallel workers of `totals`)
+ * do not outlive it and a refused read leaves the write's transaction usable. What it returns
+ * is never handed to the caller of the write: only rules and `job` values read it.
+ */
+export function systemReader(ctx: StoreContext, tx: TenantReadTx): SystemReader {
+  let queue: Promise<unknown> = Promise.resolve();
+  const restore = async (): Promise<void> => {
+    await tx.query(`rollback to savepoint ${READ_SAVEPOINT}`);
+    await tx.query(`release savepoint ${READ_SAVEPOINT}`);
+  };
+  const inSavepoint = async <T>(fn: (t: TenantReadTx) => Promise<T>): Promise<T> => {
+    await tx.query(`savepoint ${READ_SAVEPOINT}`);
+    let result: T;
+    try {
+      result = await fn(tx);
+    } catch (e) {
+      // The read's own error wins (a transaction past its deadline refuses every statement).
+      await restore().catch(() => undefined);
+      throw e;
+    }
+    await restore();
+    return result;
+  };
+  const db: TenantDb = {
+    tenantId: tx.tenantId,
+    read: <T>(fn: (t: TenantReadTx) => Promise<T>): Promise<T> => {
+      const run = queue.then(() => inSavepoint(fn));
+      queue = run.catch(() => undefined);
+      return run;
+    },
+  };
+  const sys: StoreContext = { ...ctx, policy: systemPolicy(), db };
+  return {
+    getMany: (typeId, ids) => getMany(sys, typeId, ids),
+    list: (q) => list(sys, q),
+    totals: (q) => totals(sys, q),
+  };
+}
+
+/** A refusal of the store while a rule's inputs load: the rule cannot be evaluated. */
+const isLoadRefusal = (e: unknown): boolean =>
+  e instanceof ValidationError || e instanceof QueryLimitError;
+
+/**
+ * Checks the rules of `type` (`plansOf(...).rules`) on `row`, the row as it is written: every
+ * stored value (hidden ones included) after `computeStored`, on `update` the merged row. What a
+ * rule reads of other records (`via`, rollups) is loaded through `systemReader` on `tx`, so its
+ * inputs are read without the saver's field rules (design 2.24). A result other than `true` gives
+ * the issue `{ path: rule.fieldId ?? '', code: 'rule_failed', ruleId }`; an evaluation error, or
+ * a refusal of the store while its inputs load, `code: 'rule_error'`: a rule never passes by
+ * failing. All failed rules are thrown together as one `ValidationError`, whose issues carry no
+ * value and no message (the client shows the configuration's message by `ruleId`).
+ */
+export async function checkRules(
+  ctx: StoreContext,
+  tx: TenantReadTx,
+  type: RecordTypeDef,
+  row: RecordRow,
+): Promise<void> {
+  const rules = typePlans(ctx.schema, type.id)?.rules ?? [];
+  if (rules.length === 0) return;
+  const reader = systemReader(ctx, tx);
+  const now = ctx.now();
+  const base = {
+    now,
+    today: now.toISOString().slice(0, 10),
+    timeZone: 'UTC',
+    userId: ctx.actor.userId,
+    currencyDigits,
+  };
+  const issues: ValidationIssue[] = [];
+  for (const rule of rules) {
+    const path = rule.fieldId ?? '';
+    let code: 'rule_failed' | 'rule_error' | undefined;
+    try {
+      // `loadNeeds` calls only the members of `SystemReader`.
+      const [result] = await evalOnRecords(reader as RecordStore, type.id, [row], rule.plan, base, {
+        schema: ctx.schema,
+        policy: systemPolicy(),
+      });
+      if (result === undefined || result.error !== undefined) code = 'rule_error';
+      else if (result.value !== true) code = 'rule_failed';
+    } catch (e) {
+      if (!isLoadRefusal(e)) throw e;
+      code = 'rule_error';
+    }
+    if (code !== undefined) issues.push({ path, code, ruleId: rule.id });
+  }
+  if (issues.length > 0) throw new ValidationError(issues);
 }

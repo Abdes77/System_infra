@@ -41,8 +41,10 @@ import { withCommand } from './commands.ts';
 import {
   applyDefaults,
   changedComputed,
+  checkRules,
   computeStored,
   dropComputed,
+  hasRules,
   hasStored,
   txTime,
 } from './computed.ts';
@@ -267,10 +269,13 @@ export async function create(
     apply: async (tx) => {
       // The next number of every numbered field, from its counter row in this transaction.
       values = await assignNumbers(tx, type, values);
-      // The `save` fields, computed on the row as it is inserted (validated values and numbers).
-      if (hasStored(ctx.schema, type)) {
+      // The row as it is inserted (validated values and numbers): the `save` fields are computed
+      // on it, then the rules hold on it with those values, before anything is written.
+      const stored = hasStored(ctx.schema, type);
+      const ruled = hasRules(ctx.schema, type);
+      if (stored || ruled) {
         const at = await txTime(tx);
-        const computed = computeStored(ctx, type, {
+        const newRow = (v: ValuesPatch): RecordRow => ({
           id,
           typeId: type.id,
           ownerId: ctx.actor.userId,
@@ -279,10 +284,15 @@ export async function create(
           updatedAt: at,
           updatedBy: ctx.actor.userId,
           version: 1,
-          values: storedOf({}, values),
+          values: storedOf({}, v),
         });
-        const given = Object.entries(computed).filter(([, v]) => v !== null);
-        values = { ...values, ...Object.fromEntries(given) };
+        if (stored) {
+          const computed = computeStored(ctx, type, newRow(values));
+          const given = Object.entries(computed).filter(([, v]) => v !== null);
+          values = { ...values, ...Object.fromEntries(given) };
+        }
+        // A rule that does not hold refuses the create; nothing is written (design 2.24, 4.7).
+        if (ruled) await checkRules(ctx, tx, type, newRow(values));
       }
       const { cols, json, long, jsonColumn } = splitValues(
         type,
@@ -469,16 +479,24 @@ export async function update(
       // The `save` fields, computed on the row as it is written: the stored row with the patch
       // over it (after a merge, the merged row). Only changed values are written.
       let patch: ValuesPatch = plan.apply;
-      if (hasStored(ctx.schema, type)) {
+      const ruled = hasRules(ctx.schema, type);
+      if (hasStored(ctx.schema, type) || ruled) {
         const stored: Values = before.vals ?? {};
-        const computed = computeStored(ctx, type, {
+        const at = await txTime(tx);
+        const merged = (p: ValuesPatch): RecordRow => ({
           ...toRow(type, before, { values: (v) => v }),
-          updatedAt: await txTime(tx),
+          updatedAt: at,
           updatedBy: ctx.actor.userId,
           version: cur + 1,
-          values: storedOf(stored, plan.apply),
+          values: storedOf(stored, p),
         });
-        patch = { ...plan.apply, ...changedComputed(stored, computed) };
+        if (hasStored(ctx.schema, type)) {
+          const computed = computeStored(ctx, type, merged(plan.apply));
+          patch = { ...plan.apply, ...changedComputed(stored, computed) };
+        }
+        // The rules hold on the merged row with its computed values, a stored value the patch
+        // did not send included; one that does not refuses the update, the row unchanged.
+        if (ruled) await checkRules(ctx, tx, type, merged(patch));
       }
       const { cols, json, long, cleared, jsonColumn } = splitValues(
         type,

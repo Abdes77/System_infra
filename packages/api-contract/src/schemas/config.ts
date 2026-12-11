@@ -274,6 +274,8 @@ export const issueSchema = z.object({
   path: z.string(),
   code: z.string(),
   message: z.string().optional(),
+  /** The record type rule that refused a save (`rule_failed`, `rule_error`). */
+  ruleId: z.string().optional(),
 });
 
 // ---------- resolveConfig (configuration.md §5) ----------
