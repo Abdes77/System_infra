@@ -1423,6 +1423,8 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `billing` (lock-exempt) | `status`, `portal` |
 | `connections` (feature `connectors.core`, grant `config.edit.workflows`) | `types`, `list`, `create`, `update`, `remove`, `test`, `calls` |
 | `workflows` (feature `workflows.core`, grant `config.edit.workflows`) | `check` (`id`, `body`; `{ issues, features }`) |
+| `formulas` (feature `records.formulas`, grant `config.edit.data`) | `check`, `functions`, `status`, `retry` (`check` against the caller's draft; `functions` needs no grant) |
+| `formulas` | `plans` (the published plans whose every input the caller may see) |
 
 The theme (T04S21, design part 4, 2.11 and 2.12): `brandingOf` (`packages/server/src/branding.ts`)
 gives the host's tenant's name, short name, logo, colours and icons from its published theme

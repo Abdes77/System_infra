@@ -4,10 +4,17 @@
 // as an id of nothing is; a type of B alone is NOT_FOUND (case 1). A's shared type gets a field
 // computed on read (`x_k1_read`, `LEN(x_name)` plus a volatile part, so its mode is `read`), so
 // the control shows A's own id answered with a value. B is unchanged after each call.
+//
+// Step T07DS12 adds case 2 (`formulas.check`, `status` and `retry` without the grant
+// `config.edit.data`: FORBIDDEN, nothing written) and case 4 (`formulas.plans` holds no plan that
+// reads a field hidden for the caller, through a path or directly, and no rule message of a type
+// the caller may not read). Case 4 publishes more of A after case 1 and gives the member of both
+// tenants a role of A that reads the shared type with its name hidden.
 import './faults.ts';
 import { applyDraftOps, getDraft, listVersions, publish } from '@erp/config/server';
 import { newId } from '@erp/db/id';
-import { setUserRoles } from '@erp/permissions/server';
+import { withConn } from '@erp/db/testing';
+import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { signInAs, type TestSession, testApp } from '../../src/testing.ts';
 import { defaultSchemaOf } from '../../src/usage-sweep.ts';
@@ -172,6 +179,211 @@ describe('fields computed on read across tenants and users', () => {
     });
     expect(asked.status).toBe(200);
     expect(Object.keys(asked.data as Computed)).toEqual([aId]);
+    await expectBUnchanged();
+  });
+});
+
+describe('the formula procedures without the grant, and the plans a member may see', () => {
+  /** An app that reads role assignments again on every request. */
+  const fresh = testApp({ roles: createRoleCache({ ttlMs: 0 }) });
+
+  it('T07D attack 2: formulas.check, status and retry without config.edit.data: FORBIDDEN', async () => {
+    const audits = async () =>
+      withConn('migrator', 'tenant', async (c) => {
+        await c.query('begin');
+        await c.query(`select set_config('app.tenant_id', $1, true)`, [w.a.ids.tenantId]);
+        const [row] = await c.query<{ n: number }>(
+          `select count(*)::int as n from tenant.audit_log where action = 'formula.retry'`,
+        );
+        await c.query('commit');
+        return row?.n ?? 0;
+      });
+    const before4 = await audits();
+    const calls: [string, unknown][] = [
+      [
+        'formulas.check',
+        { typeId: w.a.ids.sharedTypeId, formula: 'LEN(x_name) > 1', purpose: 'rule' },
+      ],
+      ['formulas.status', {}],
+      ['formulas.status', { typeId: w.a.ids.sharedTypeId }],
+      ['formulas.retry', { fieldId: readFieldId }],
+    ];
+    // A's member who reads the shared type, and the member whose role reads nothing: no grant.
+    for (const as of [asReader(), asNone()]) {
+      for (const [path, input] of calls) {
+        const res = await callAs(app, as, path, input);
+        expect(res.status, `${path} ${JSON.stringify(res.data)}`).toBe(403);
+        expect(codeOf(res), path).toBe('FORBIDDEN');
+        expect(JSON.stringify(res.data), path).not.toContain(w.a.sentinel);
+        expect(leaksOf(res.data, w.b), path).toEqual([]);
+      }
+    }
+    expect(await audits()).toBe(before4);
+    // Control: A's owner (customize implies config.edit.data) is answered.
+    const ok = await callAs(app, asA(), 'formulas.check', calls[0]?.[1]);
+    expect(ok.status, JSON.stringify(ok.data)).toBe(200);
+    expect(ok.data).toMatchObject({ ok: true, resultType: 'boolean', issues: [] });
+    const status = await callAs(app, asA(), 'formulas.status', {});
+    expect(status.status, JSON.stringify(status.data)).toBe(200);
+    expect(leaksOf(status.data, w.b)).toEqual([]);
+    await expectBUnchanged();
+  });
+
+  it('T07D attack 4: formulas.plans holds no plan that reads a field hidden for the caller and no rule message of a type the caller may not read', async () => {
+    const shared = w.a.ids.sharedTypeId;
+    const ownType = w.a.ids.typeId;
+    const name = w.a.ids.nameFieldId;
+    const ownField = w.a.ids.fieldId;
+    const hiderRole = newId();
+    const refField = newId();
+    const nameLen = newId();
+    const codeLen = newId();
+    const via = newId();
+    const shown = newId();
+    const defaulted = newId();
+    const nameRule = newId();
+    const codeRule = newId();
+    const ownRule = newId();
+    const s = w.a.sentinel;
+    const field = (id: string, key: string, body: Record<string, unknown>) => ({
+      op: 'add',
+      object: {
+        id,
+        kind: 'field',
+        key,
+        body: { typeId: shared, name: { en: key }, ...body },
+      },
+    });
+    await publishInA([
+      {
+        op: 'add',
+        object: {
+          id: hiderRole,
+          kind: 'role',
+          key: 'x_f_hider',
+          body: {
+            name: { en: 'x_f_hider' },
+            grants: {},
+            rules: { [shared]: { read: { allow: true }, fields: { [name]: 'hidden' } } },
+          },
+        },
+      },
+      field(refField, 'x_k1_own_ref', {
+        type: 'reference',
+        targetTypeId: ownType,
+        order: 92,
+      }),
+      field(nameLen, 'x_k1_name_len', {
+        type: 'number',
+        order: 93,
+        computed: { formula: 'LEN(x_name)' },
+      }),
+      field(codeLen, 'x_k1_code_len', {
+        type: 'number',
+        order: 94,
+        computed: { formula: 'LEN(x_code)' },
+      }),
+      field(via, 'x_k1_via', {
+        type: 'text',
+        order: 95,
+        computed: { formula: 'x_k1_own_ref.x_own_field' },
+      }),
+      field(shown, 'x_k1_shown', {
+        type: 'text',
+        order: 96,
+        showWhen: { formula: 'x_name = "a"' },
+      }),
+      field(defaulted, 'x_k1_defaulted', {
+        type: 'text',
+        order: 97,
+        defaultValue: { formula: 'x_name & "-copy"' },
+      }),
+      {
+        op: 'update',
+        id: shared,
+        body: {
+          name: { en: 'Item' },
+          pluralName: { en: 'Items' },
+          storage: 'json',
+          labelFieldId: name,
+          rules: [
+            { id: nameRule, check: 'x_name <> "nope"', message: { en: 'k1 name rule' } },
+            {
+              id: codeRule,
+              check: 'LEN(x_code) < 50',
+              message: { en: 'k1 code rule' },
+              fieldId: w.a.ids.uniqueFieldId,
+            },
+          ],
+        },
+      },
+      {
+        op: 'update',
+        id: ownType,
+        body: {
+          name: { en: `${s} type` },
+          pluralName: { en: `${s} types` },
+          storage: 'json',
+          rules: [{ id: ownRule, check: 'x_own_field <> "x"', message: { en: `${s} own rule` } }],
+        },
+      },
+    ]);
+    await setUserRoles(w.a.db, seedActor, w.dual.userId, [hiderRole]);
+
+    type TypePlans = {
+      computed: Record<string, { plan: unknown; mode: string }>;
+      defaults: Record<string, unknown>;
+      showWhen: Record<string, unknown>;
+      rules: { id: string; plan: unknown; fieldId?: string; message: Record<string, string> }[];
+    };
+    const plansOf = async (as: { host: string; cookie: string }) => {
+      const res = await callAs(fresh, as, 'formulas.plans');
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      expect(leaksOf(res.data, w.b)).toEqual([]);
+      return (res.data as { types: Record<string, TypePlans> }).types;
+    };
+
+    // The member who may read the shared type without its name.
+    const hider = await plansOf(asNone());
+    const text = JSON.stringify(hider);
+    // No plan reads the hidden name (directly, through `x_k1_read`), the type the member may not
+    // read, or its field; no message, rule or plan of that type.
+    for (const id of [name, ownType, ownField, ownRule, readFieldId, nameLen, via, shown]) {
+      expect(text, id).not.toContain(id);
+    }
+    expect(text).not.toContain(s);
+    expect(text).not.toContain(defaulted);
+    expect(Object.keys(hider)).toEqual([shared]);
+    const mine = hider[shared] as TypePlans;
+    expect(Object.keys(mine.computed)).toEqual([codeLen]);
+    expect(mine.computed[codeLen]?.mode).toBe('save');
+    expect(mine.defaults).toEqual({});
+    expect(mine.showWhen).toEqual({});
+    // The rule over the hidden name keeps its message for a refusal, without its plan.
+    expect(mine.rules.map((r) => [r.id, r.plan === null, r.fieldId, r.message.en])).toEqual([
+      [nameRule, true, undefined, 'k1 name rule'],
+      [codeRule, false, w.a.ids.uniqueFieldId, 'k1 code rule'],
+    ]);
+
+    // A's reader sees the shared type whole, still nothing of the type it may not read.
+    const reader4 = await plansOf(asReader());
+    expect(Object.keys(reader4)).toEqual([shared]);
+    expect(Object.keys(reader4[shared]?.computed ?? {}).sort()).toEqual(
+      [readFieldId, nameLen, codeLen].sort(),
+    );
+    expect(JSON.stringify(reader4)).not.toContain(s);
+
+    // Control: A's owner reads both types and gets every plan and message.
+    const owner = await plansOf(asA());
+    expect(Object.keys(owner[shared]?.computed ?? {}).sort()).toEqual(
+      [readFieldId, nameLen, codeLen, via].sort(),
+    );
+    expect(Object.keys(owner[shared]?.showWhen ?? {})).toEqual([shown]);
+    expect(Object.keys(owner[shared]?.defaults ?? {})).toEqual([defaulted]);
+    expect(owner[ownType]?.rules.map((r) => [r.id, r.message.en])).toEqual([
+      [ownRule, `${s} own rule`],
+    ]);
+    expect(JSON.stringify(owner)).not.toContain('"formula"');
     await expectBUnchanged();
   });
 });

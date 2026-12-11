@@ -4,7 +4,16 @@
   "started_at": "2026-12-10T22:36:51Z",
   "runner": "016VpDmp912vFecqKCjN7cVV",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T07DS12",
+    "phase": "review",
+    "attempt": 2,
+    "base": "6355ecb83ed312700acfac04d18e07d1470ac105",
+    "issued": false,
+    "issued_at": "2026-12-11T14:56:16Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T07DS01": {
       "status": "done",
@@ -98,7 +107,7 @@
     },
     "T07DS12": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "T07DS12a": {
       "status": "todo",
@@ -179,5 +188,13 @@
     "T07DS17"
   ],
   "watchdog": "trig_01YQANemuMZixsBrDJNBvpjb",
-  "runner_started_at": "2026-12-10T22:36:56Z"
+  "runner_started_at": "2026-12-10T22:36:56Z",
+  "last_failure": {
+    "id": "T07DS12",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"pnpm exec tsx -e \"import { contract } from './packages/api-contract/src/index.ts'; const m=(p)=>contract.formulas[p]['~orpc'].meta; for (const p of ['check','status','retry']) { if (m(p).grant!=='config.edit.data'||m(p).feature!=='records.formulas') { console.error('meta of '+p); process.exit(1) } } if (m('functions').grant!==undefined||m('functions').feature!=='records.formulas'||m('plans').feature!=='core') { console.error('meta of functions or plans'); process.exit(1) } for (const p of ['check','functions','plans','status','retry']) { const e=m(p).effect; if (e!==(p==='retry'?'change':'read')) { console.error('effect of '+p); process.exit(1) } }\"\" exited with code 1 (twice in a row). Last output:\n…                                                                                                                                                                                                                                                                                                                                                   \n\nError [ERR_PACKAGE_PATH_NOT_EXPORTED]: No \"exports\" main defined in /home/user/System_infra/node_modules/.pnpm/chevrotain@13.2.0/node_modules/@chevrotain/utils/package.json\n    at exportsNotFound (node:internal/modules/esm/resolve:318:10)\n    at packageExportsResolve (node:internal/modules/esm/resolve:608:13)\n    at resolveExports (node:internal/modules/cjs/loader:664:36)\n    at Function._findPath (node:internal/modules/cjs/loader:731:31)\n    at node:internal/modules/cjs/loader:1415:27\n    at nextResolveSimple (/home/user/System_infra/node_modules/.pnpm/tsx@4.23.15/node_modules/tsx/dist/register-B1c7OH6V.cjs:23:1010)\n    at /home/user/System_infra/node_modules/.pnpm/tsx@4.23.15/node_modules/tsx/dist/register-B1c7OH6V.cjs:22:4512\n    at /home/user/System_infra/node_modules/.pnpm/tsx@4.23.15/node_modules/tsx/dist/register-B1c7OH6V.cjs:22:2830\n    at resolveTsPaths (/home/user/System_infra/node_modules/.pnpm/tsx@4.23.15/node_modules/tsx/dist/register-B1c7OH6V.cjs:23:762)\n    at /home/user/System_infra/node_modules/.pnpm/tsx@4.23.15/node_modules/tsx/dist/register-B1c7OH6V.cjs:23:1203 {\n  code: 'ERR_PACKAGE_PATH_NOT_EXPORTED'\n}\n\nNode.js v22.23.5",
+    "log": "autobuild/logs/T07DS12.build.1.log",
+    "at": "2026-12-11T14:56:16Z"
+  }
 }

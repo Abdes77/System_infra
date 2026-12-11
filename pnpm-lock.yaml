@@ -217,6 +217,18 @@ catalogs:
 packageExtensionsChecksum: sha256-OwlkfGiEd+1EStPrLJupvisRfb53pvw/MkqIJPdR/eU=
 
 patchedDependencies:
+  '@chevrotain/cst-dts-gen@13.2.0':
+    hash: 7e7de2e49aa08d4d5f519352d4b2de57059dd14955ec47d941cb82a2b5217cc5
+    path: patches/@chevrotain__cst-dts-gen@13.2.0.patch
+  '@chevrotain/gast@13.2.0':
+    hash: 3b9de3a8d69dc915f6b223ae3de07f58bfa4242e187b60182a34f02e597bcc24
+    path: patches/@chevrotain__gast@13.2.0.patch
+  '@chevrotain/regexp-to-ast@13.2.0':
+    hash: 1f90f33eace091f774099a909721f89d0cceef5e5dc2dc3bb38743929909c0f0
+    path: patches/@chevrotain__regexp-to-ast@13.2.0.patch
+  '@chevrotain/utils@13.2.0':
+    hash: 425a4078858cc676e48195bccbf9f4289861287a3e58c9b7cbf16f7a7f6646ae
+    path: patches/@chevrotain__utils@13.2.0.patch
   better-auth@1.7.29:
     hash: c478a97db51b39b37567911f7058b5ba97432d00f6923910bafe39eeb79457b5
     path: patches/better-auth@1.7.29.patch
@@ -896,6 +908,9 @@ importers:
       '@erp/egress':
         specifier: workspace:*
         version: link:../egress
+      '@erp/formula':
+        specifier: workspace:*
+        version: link:../formula
       '@erp/jobs':
         specifier: workspace:*
         version: link:../jobs
@@ -5920,20 +5935,20 @@ snapshots:
 
   '@borewit/text-codec@0.2.3': {}
 
-  '@chevrotain/cst-dts-gen@13.2.0':
+  '@chevrotain/cst-dts-gen@13.2.0(patch_hash=7e7de2e49aa08d4d5f519352d4b2de57059dd14955ec47d941cb82a2b5217cc5)':
     dependencies:
-      '@chevrotain/gast': 13.2.0
+      '@chevrotain/gast': 13.2.0(patch_hash=3b9de3a8d69dc915f6b223ae3de07f58bfa4242e187b60182a34f02e597bcc24)
       '@chevrotain/types': 13.2.0
 
-  '@chevrotain/gast@13.2.0':
+  '@chevrotain/gast@13.2.0(patch_hash=3b9de3a8d69dc915f6b223ae3de07f58bfa4242e187b60182a34f02e597bcc24)':
     dependencies:
       '@chevrotain/types': 13.2.0
 
-  '@chevrotain/regexp-to-ast@13.2.0': {}
+  '@chevrotain/regexp-to-ast@13.2.0(patch_hash=1f90f33eace091f774099a909721f89d0cceef5e5dc2dc3bb38743929909c0f0)': {}
 
   '@chevrotain/types@13.2.0': {}
 
-  '@chevrotain/utils@13.2.0': {}
+  '@chevrotain/utils@13.2.0(patch_hash=425a4078858cc676e48195bccbf9f4289861287a3e58c9b7cbf16f7a7f6646ae)': {}
 
   '@date-fns/tz@1.5.0': {}
 
@@ -8205,11 +8220,11 @@ snapshots:
 
   chevrotain@13.2.0:
     dependencies:
-      '@chevrotain/cst-dts-gen': 13.2.0
-      '@chevrotain/gast': 13.2.0
-      '@chevrotain/regexp-to-ast': 13.2.0
+      '@chevrotain/cst-dts-gen': 13.2.0(patch_hash=7e7de2e49aa08d4d5f519352d4b2de57059dd14955ec47d941cb82a2b5217cc5)
+      '@chevrotain/gast': 13.2.0(patch_hash=3b9de3a8d69dc915f6b223ae3de07f58bfa4242e187b60182a34f02e597bcc24)
+      '@chevrotain/regexp-to-ast': 13.2.0(patch_hash=1f90f33eace091f774099a909721f89d0cceef5e5dc2dc3bb38743929909c0f0)
       '@chevrotain/types': 13.2.0
-      '@chevrotain/utils': 13.2.0
+      '@chevrotain/utils': 13.2.0(patch_hash=425a4078858cc676e48195bccbf9f4289861287a3e58c9b7cbf16f7a7f6646ae)
 
   chokidar@5.0.0:
     dependencies:

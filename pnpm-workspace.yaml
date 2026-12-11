@@ -85,8 +85,15 @@ onlyBuiltDependencies:
 # or their licences (pnpm check:licences). better-auth names vitest as an optional peer for its
 # test utilities, which made vitest, vite and lightningcss (MPL-2.0) production dependencies of
 # packages/server; react-email lists css-tree (data package mdn-data, CC0) for its preview CLI,
-# which the product never runs. No code of either package is changed.
+# which the product never runs. No code of either package is changed. The @chevrotain parts
+# (used by chevrotain, the parser of @erp/formula) list their entry point under "import" only;
+# a "default" entry naming the same file lets CommonJS loaders (`tsx -e` scripts that import
+# @erp/records or @erp/api-contract) resolve them too.
 patchedDependencies:
+  "@chevrotain/cst-dts-gen@13.2.0": patches/@chevrotain__cst-dts-gen@13.2.0.patch
+  "@chevrotain/gast@13.2.0": patches/@chevrotain__gast@13.2.0.patch
+  "@chevrotain/regexp-to-ast@13.2.0": patches/@chevrotain__regexp-to-ast@13.2.0.patch
+  "@chevrotain/utils@13.2.0": patches/@chevrotain__utils@13.2.0.patch
   better-auth@1.7.29: patches/better-auth@1.7.29.patch
   react-email@6.11.19: patches/react-email@6.11.19.patch
 
