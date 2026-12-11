@@ -56,7 +56,7 @@ three-database layout of `split`.
 
 ## Do not change
 
-- The test files of TRST1S01 to TRST1S10; frozen files; migrations; `tools/kpi`.
+- The test files of TRST1S01 to TRST1S10 (as TRST1S10b hardened them); frozen files; migrations; `tools/kpi`.
 
 ## Done when
 
