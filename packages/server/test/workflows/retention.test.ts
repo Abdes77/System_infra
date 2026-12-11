@@ -6,8 +6,9 @@
 // names. Each age has a row just inside (kept) and just outside (deleted); runs that are not over
 // keep every row whatever their age; a full slice asks for `again`; another tenant is untouched; a
 // repeated run deletes nothing more. The race of the definition: a `startRun` whose definition a
-// cleanup is about to delete ends with that definition present, in both orders of the two
-// transactions (two connections, held open with a barrier).
+// cleanup is about to delete ends with that definition present, whichever of the two transactions
+// reaches the row first (two connections, held open with a barrier), and a run that commits after
+// the cleanup locked a definition keeps it.
 import type { ConfigObject } from '@erp/config';
 import { commitChange, getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -544,5 +545,141 @@ describe('workflows.cleanup: the definition of a run being started', () => {
     expect(await hasRun(ws.tenantId, previous)).toBe(false);
     expect(await definitionOf(started.runId)).toEqual(def);
     expect(await hasDefinition(ws.tenantId, def.workflowId, def.hash)).toBe(true);
+    previous = started.runId;
+  }, 60_000);
+
+  it('a start whose definition a cleanup deletes between its insert and its lock writes it again', async () => {
+    await age(previous);
+    const def = await definitionOf(previous);
+    const db = getTenantDb(ws.tenantId);
+
+    // Connection 2: a cleanup held at the barrier after its deletes, before it commits.
+    let reached!: () => void;
+    const deleted = new Promise<void>((resolve) => {
+      reached = resolve;
+    });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const ctx: JobContext = {
+      ...runContext(ws.tenantId),
+      commit: (change) =>
+        commitChange(db, {
+          ...change,
+          apply: async (tx) => {
+            const out = await change.apply(tx);
+            reached();
+            await gate;
+            return out;
+          },
+        }),
+    };
+    let cleaning: Promise<unknown> | undefined;
+    let inserts = 0;
+
+    // Connection 1: right after its definition insert (which does nothing: the row exists), the
+    // cleanup locks and deletes that row; the start's lock then waits for the cleanup, finds the
+    // row gone once it commits, and writes it again.
+    const started = (await commitChange(ws.db, {
+      actor,
+      action: 'test.wf_retention',
+      object: { kind: 'test', id: newId() },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: async (tx) => {
+        const spy = {
+          tenantId: tx.tenantId,
+          query: (async (sql: string, params?: readonly unknown[]) => {
+            const rows = await tx.query(sql, params);
+            if (/insert into tenant\.workflow_definitions/.test(sql) && ++inserts === 1) {
+              cleaning = workflowsCleanupRun(ctx);
+              await deleted;
+              void (async () => {
+                for (let i = 0; i < 50; i++) {
+                  const [w] = await withConn('admin', 'tenant', (c) =>
+                    c.query(`select count(*)::int as n from pg_locks where not granted`),
+                  );
+                  if (Number((w as { n?: number } | undefined)?.n ?? 0) > 0) break;
+                  await new Promise((resolve) => setTimeout(resolve, 100));
+                }
+                release();
+              })();
+            }
+            return rows;
+          }) as typeof tx.query,
+        };
+        return startRun(ws.db, spy, startOf(), fresh());
+      },
+      audit: () => ({}),
+      events: () => [{ topic: 'test.wf_retention', payload: {} }],
+    })) as { runId: string };
+    expect(await cleaning).toBeUndefined();
+
+    expect(inserts).toBe(2);
+    const [audit] = await asOwner(
+      ws.tenantId,
+      `select detail from tenant.audit_log where tenant_id = $1::uuid and action = 'workflow.cleanup'
+        order by at desc limit 1`,
+      [ws.tenantId],
+    );
+    expect(audit?.detail).toMatchObject({ runs: 1, definitions: 1 });
+    expect(await hasRun(ws.tenantId, previous)).toBe(false);
+    expect(await definitionOf(started.runId)).toEqual(def);
+    expect(await hasDefinition(ws.tenantId, def.workflowId, def.hash)).toBe(true);
+  }, 60_000);
+
+  it('a run that commits after the cleanup locked its definition keeps it', async () => {
+    // A definition no run names; the cleanup locks it, then (before its delete) a run naming it
+    // commits on another connection, as a start that committed between the snapshot of the
+    // cleanup's first statement and its lock does. The delete's own snapshot sees that run.
+    const kept = { workflowId: newId(), hash: `h-${newId()}` };
+    await asOwner(
+      ws.tenantId,
+      `insert into tenant.workflow_definitions (tenant_id, workflow_id, hash, body)
+       values ($1::uuid, $2::uuid, $3, '{}'::jsonb)`,
+      [ws.tenantId, kept.workflowId, kept.hash],
+    );
+    const runId = newId();
+    let locked = false;
+    const db = getTenantDb(ws.tenantId);
+    const ctx: JobContext = {
+      ...runContext(ws.tenantId),
+      commit: (change) =>
+        commitChange(db, {
+          ...change,
+          apply: (tx) =>
+            change.apply({
+              tenantId: tx.tenantId,
+              query: (async (sql: string, params?: readonly unknown[]) => {
+                const rows = await tx.query(sql, params);
+                if (/for update skip locked/.test(sql)) {
+                  locked = true;
+                  await asOwner(
+                    ws.tenantId,
+                    `insert into tenant.workflow_runs (tenant_id, id, workflow_id, def_hash,
+                       config_version, trigger_kind, trigger_key, principal_kind,
+                       principal_role_id, status)
+                     values ($1::uuid, $2::uuid, $3::uuid, $4, 1, 'button', $5, 'role',
+                             $6::uuid, 'running')`,
+                    [
+                      ws.tenantId,
+                      runId,
+                      kept.workflowId,
+                      kept.hash,
+                      `btn:${runId}`,
+                      ROLE_IDS.sales,
+                    ],
+                  );
+                }
+                return rows;
+              }) as typeof tx.query,
+            }),
+        }),
+    };
+    expect(await workflowsCleanupRun(ctx)).toBeUndefined();
+    expect(locked).toBe(true);
+    expect(await hasRun(ws.tenantId, runId)).toBe(true);
+    expect(await hasDefinition(ws.tenantId, kept.workflowId, kept.hash)).toBe(true);
   }, 60_000);
 });

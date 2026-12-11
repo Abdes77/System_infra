@@ -12,9 +12,10 @@
 // A run that is not over (`running`, `waiting`, `paused`) is never touched, nor its step runs,
 // approvals or definition. Times are compared in UTC against the engine's clock (`clockNow()`).
 // Rule 7 races `startRun`, which inserts a run and then its definition `on conflict do nothing`:
-// `startRun` holds `for key share` on the definition row until it commits, and rule 7 deletes only
-// rows it can lock `for update skip locked` in the same statement as its `not exists` test, so it
-// never deletes the definition of a run that is not committed yet. A full slice returns `again`.
+// `startRun` holds `for key share` on the definition row until it commits; rule 7 locks the rows
+// no run names `for update skip locked` (a held row is skipped) and then deletes those that a
+// second `not exists` test, in a snapshot taken after the locks, still finds unnamed, so it never
+// deletes the definition of a run being started or just committed. A full slice returns `again`.
 import type { Json, TenantWriteTx } from '@erp/db';
 import { defineJob, defineSchedule, type JobContext, type JobResult, jobByName } from '@erp/jobs';
 import { clockNow } from '../workflows/clock.ts';
@@ -176,22 +177,37 @@ async function deleteSlice(tx: TenantWriteTx, cut: Cutoffs): Promise<WorkflowsCl
       returning 1`,
     [cut.usageDay],
   );
-  // The lock and the `not exists` test in one statement: a definition `startRun` holds (its run
-  // not committed yet) is skipped; one it reaches later it writes again (`runs.ts`).
-  counts.definitions = await run(
-    `delete from tenant.workflow_definitions
-      where tenant_id = $1::uuid
-        and (workflow_id, hash) in (
-          select d.workflow_id, d.hash from tenant.workflow_definitions d
-           where d.tenant_id = $1::uuid
-             and not exists (select 1 from tenant.workflow_runs r
-                              where r.tenant_id = d.tenant_id and r.workflow_id = d.workflow_id
-                                and r.def_hash = d.hash)
-           limit $2
-             for update skip locked)
-      returning 1`,
-    [],
-  );
+  // Rule 7 in two statements. The first locks the definitions no run names `for update skip
+  // locked`: one a start holds (its run not committed yet) is skipped. The second deletes the
+  // locked rows that its own, later snapshot still finds unnamed: a start that committed between
+  // the first statement's snapshot and its lock (its lock released, its run invisible to that
+  // snapshot) is seen there and keeps its definition. A start that reaches a row after it was
+  // locked waits for this transaction and writes the row again (`runs.ts`).
+  if (left > 0) {
+    const locked = await tx.query<{ workflow_id: string; hash: string }>(
+      `select d.workflow_id::text as workflow_id, d.hash from tenant.workflow_definitions d
+        where d.tenant_id = $1::uuid
+          and not exists (select 1 from tenant.workflow_runs r
+                           where r.tenant_id = d.tenant_id and r.workflow_id = d.workflow_id
+                             and r.def_hash = d.hash)
+        limit $2
+          for update skip locked`,
+      [tx.tenantId, left],
+    );
+    if (locked.length > 0) {
+      const gone = await tx.query(
+        `delete from tenant.workflow_definitions d
+          where d.tenant_id = $1::uuid
+            and (d.workflow_id, d.hash) in (select * from unnest($2::uuid[], $3::text[]))
+            and not exists (select 1 from tenant.workflow_runs r
+                             where r.tenant_id = d.tenant_id and r.workflow_id = d.workflow_id
+                               and r.def_hash = d.hash)
+          returning 1`,
+        [tx.tenantId, locked.map((d) => d.workflow_id), locked.map((d) => d.hash)],
+      );
+      counts.definitions = gone.length;
+    }
+  }
   return counts;
 }
 
