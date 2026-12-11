@@ -53,7 +53,8 @@ const isSet = (value) => value !== undefined && value !== '';
  *   database of the list: `erp_test` or `erp_test_platform` for a platform URL (a name with
  *   `PLATFORM`), `erp_test`, `erp_test_tenant` or `erp_test_tenant_b` for a tenant URL, either
  *   list for any other name;
- * - `PGHOST` and `PGHOSTADDR`, when set, are a local host or a socket path (start with `/`), and
+ * - `PGHOST` and `PGHOSTADDR`, when set, are a local host or a socket path (start with `/`), each
+ *   entry of a comma-separated list, and
  *   `PGSERVICE` and `PGSERVICEFILE` are not set (`psql` follows them);
  * - `APP_ENV`, `VERCEL_ENV` and `NODE_ENV` are not `production`, and no object-store bucket
  *   (`FILES_S3_BUCKET`) is set: the tenant deletion would empty that bucket's prefix.
@@ -93,7 +94,10 @@ export function assertLocalTestDatabases(env) {
   }
   for (const name of ['PGHOST', 'PGHOSTADDR']) {
     const value = env[name];
-    if (isSet(value) && !LOCAL_HOSTS.includes(value) && !value.startsWith('/')) {
+    // libpq takes a comma-separated list and tries the next host when one fails: every entry
+    // must be local.
+    const local = (host) => LOCAL_HOSTS.includes(host) || host.startsWith('/');
+    if (isSet(value) && !value.split(',').every(local)) {
       throw refuse(`${name} is "${value}", not a local host`);
     }
   }

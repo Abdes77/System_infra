@@ -108,6 +108,14 @@ async function age(id: string, createdMin: number, closedMin: number | null): Pr
 
 const YEARS = 365 * 24 * 60;
 
+/**
+ * Cutoffs that reach only the tenants this file moved ten years back: the rest of the shared
+ * database (other files' tenants, the closed tenants of earlier runs) is neither deleted nor
+ * counted, so the counts below are this file's own (docs/HOWTO.md, "Write a test that runs beside
+ * the whole suite"). Only the test of the setup's and `--all`'s cutoffs runs with those.
+ */
+const OWN = { closedMinutes: 5 * YEARS };
+
 async function present(id: string): Promise<boolean> {
   return withConn('migrator', 'platform', async (conn) => {
     const rows = await conn.query('select 1 from platform.tenants where id = $1::uuid', [id]);
@@ -246,15 +254,15 @@ describe('deleteClosedTestTenants: what is deleted', () => {
   beforeAll(async () => {
     id = await seedTenant();
     bystander = await seedTenant();
-    await age(id, 3 * 60, 2 * 60);
+    await age(id, 10 * YEARS, 10 * YEARS - 60);
     expect(Object.keys(allRows(id)).length).toBeGreaterThan(8);
     before = allRows(bystander);
-    result = await deleteClosedTestTenants();
+    result = await deleteClosedTestTenants(OWN);
   }, 120_000);
 
   it('removes the tenant row and reports the run (a)', async () => {
     expect(await present(id)).toBe(false);
-    expect(result.deleted).toBeGreaterThanOrEqual(1);
+    expect(result.deleted).toBe(1);
     expect(result.failed).toBe(0);
     expect(result.left).toBe(0);
   });
@@ -329,23 +337,23 @@ describe('deleteClosedTestTenants: cutoffs and the time limit', () => {
     const before = allRows(bystander);
 
     const stopped = await deleteClosedTestTenants({
+      ...OWN,
       timeLimitMs: 1000,
       groupSize: 1,
       clock: clockAllowing(1),
     });
     expect(stopped.deleted).toBe(1);
-    expect(stopped.left).toBeGreaterThanOrEqual(1);
+    expect(stopped.left).toBe(1);
     expect(await present(first)).toBe(false);
     expect(await present(second)).toBe(true);
     expect(allRows(second)).not.toEqual({});
 
-    const next = await deleteClosedTestTenants();
-    expect(next).toEqual({ deleted: expect.any(Number), failed: 0, left: 0 });
-    expect(next.deleted).toBeGreaterThanOrEqual(1);
+    const next = await deleteClosedTestTenants(OWN);
+    expect(next).toEqual({ deleted: 1, failed: 0, left: 0 });
     expect(await present(second)).toBe(false);
     expect(allRows(second)).toEqual({});
 
-    expect(await deleteClosedTestTenants()).toEqual({
+    expect(await deleteClosedTestTenants(OWN)).toEqual({
       deleted: 0,
       failed: 0,
       left: 0,
@@ -358,7 +366,7 @@ describe('deleteClosedTestTenants: cutoffs and the time limit', () => {
     const stray = (await createTestTenant({ database: 'nodb' })).tenantId;
     await age(stray, 10 * YEARS, 10 * YEARS - 60);
     try {
-      expect(await deleteClosedTestTenants()).toEqual({ deleted: 1, failed: 0, left: 0 });
+      expect(await deleteClosedTestTenants(OWN)).toEqual({ deleted: 1, failed: 0, left: 0 });
       expect(await present(stray)).toBe(false);
       expect(allRows(stray)).toEqual({});
     } finally {
@@ -391,6 +399,7 @@ describe('deleteClosedTestTenants: cutoffs and the time limit', () => {
     try {
       const errors: string[] = [];
       const run = await deleteClosedTestTenants({
+        ...OWN,
         groupSize: 1,
         onError: (tenant: string) => errors.push(tenant),
       });
@@ -405,9 +414,9 @@ describe('deleteClosedTestTenants: cutoffs and the time limit', () => {
       });
     }
     // The failed run left the tenant without its rows; the next run deletes it.
-    expect(await deleteClosedTestTenants()).toEqual({ deleted: 1, failed: 0, left: 0 });
+    expect(await deleteClosedTestTenants(OWN)).toEqual({ deleted: 1, failed: 0, left: 0 });
     expect(await present(broken)).toBe(false);
-    expect(await deleteClosedTestTenants()).toEqual({ deleted: 0, failed: 0, left: 0 });
+    expect(await deleteClosedTestTenants(OWN)).toEqual({ deleted: 0, failed: 0, left: 0 });
   }, 120_000);
 
   it('rejects cutoffs that are not whole numbers from 0', async () => {
@@ -458,6 +467,11 @@ describe('assertLocalTestDatabases (e)', () => {
       },
     ],
     ['PGHOST at a hosted host', { PGHOST: 'db.example.invalid' }],
+    [
+      'PGHOST listing a hosted host after a socket path',
+      { PGHOST: '/var/run/postgresql,db.example.invalid' },
+    ],
+    ['PGHOSTADDR listing a hosted address', { PGHOSTADDR: '127.0.0.1,203.0.113.7' }],
     ['PGHOSTADDR at a hosted host', { PGHOSTADDR: '203.0.113.7' }],
     ['PGSERVICE', { PGSERVICE: 'prod' }],
     ['PGSERVICEFILE', { PGSERVICEFILE: '/etc/pg_service.conf' }],
@@ -508,33 +522,32 @@ describe('assertLocalTestDatabases (e)', () => {
 
     it('refuses each case with the old tenant still there afterwards', async () => {
       const old = await seedTenant();
-      await age(old, 3 * 60, 2 * 60);
+      await age(old, 10 * YEARS, 10 * YEARS - 60);
       for (const [name, env] of cases) {
         setEnv(env);
         try {
-          await expect(deleteClosedTestTenants(), name).rejects.toThrow(refused);
+          await expect(deleteClosedTestTenants(OWN), name).rejects.toThrow(refused);
         } finally {
           restore(Object.keys(env));
         }
         expect(await present(old), name).toBe(true);
         expect(tenantSideRows(old), name).not.toEqual({});
       }
-      const run = await deleteClosedTestTenants();
-      expect(run.failed).toBe(0);
+      expect(await deleteClosedTestTenants(OWN)).toEqual({ deleted: 1, failed: 0, left: 0 });
       expect(await present(old)).toBe(false);
     }, 120_000);
 
     it('refuses a hosted URL of the environment as received although the local one would fill it', async () => {
       const old = await seedTenant();
-      await age(old, 3 * 60, 2 * 60);
+      await age(old, 10 * YEARS, 10 * YEARS - 60);
       setEnv({ ADMIN_PLATFORM_DATABASE_URL: HOSTED, MIGRATOR_PLATFORM_DATABASE_URL: '' });
       try {
-        await expect(deleteClosedTestTenants()).rejects.toThrow(refused);
+        await expect(deleteClosedTestTenants(OWN)).rejects.toThrow(refused);
       } finally {
         restore(['ADMIN_PLATFORM_DATABASE_URL', 'MIGRATOR_PLATFORM_DATABASE_URL']);
       }
       expect(await present(old)).toBe(true);
-      expect((await deleteClosedTestTenants()).failed).toBe(0);
+      expect(await deleteClosedTestTenants(OWN)).toEqual({ deleted: 1, failed: 0, left: 0 });
       expect(await present(old)).toBe(false);
     }, 60_000);
 
