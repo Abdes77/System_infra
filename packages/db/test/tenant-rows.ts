@@ -290,4 +290,5 @@ export const tenantRows: Record<string, TenantRowFactory> = {
     },
   }),
   device_settings: (tenantId) => ({ row: { tenant_id: tenantId, mode: 'memory' } }),
+  design_settings: (tenantId) => ({ row: { tenant_id: tenantId, pack: 'compact-dark-topbar' } }),
 };

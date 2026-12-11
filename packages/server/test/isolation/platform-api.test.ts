@@ -5,6 +5,9 @@
 // a function without an entry fails. A swapped call answers nothing of B, or refuses, unless the
 // contract has the function trust that id (tenancy.md §3); nothing of B changes either way.
 // A function erp_client may not execute has no entry; `branding_set` (F-02) has its own case.
+// A function that takes no argument (`design_default`) can be given no id of B: its entry is
+// `args: []`, and its case calls it as erp_client, which must succeed (so the function really
+// takes no argument), answer nothing of B and change nothing of B.
 import './faults.ts';
 import { withConn } from '@erp/db/testing';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -58,8 +61,9 @@ describe('the platform functions, as erp_client', () => {
     expect(catalog.length).toBeGreaterThan(10);
     expect(Object.keys(platformInputs).filter((n) => !catalog.includes(n))).toEqual([]);
     // An entry that swaps no id would make no case: the function would be covered in name only.
+    // An entry without arguments has its own case below.
     const swapless = Object.entries(platformInputs)
-      .filter(([, e]) => !e.args.some((a) => (a.swap ?? []).length > 0))
+      .filter(([, e]) => e.args.length > 0 && !e.args.some((a) => (a.swap ?? []).length > 0))
       .map(([n]) => n);
     expect(swapless, 'functions whose entry swaps no id of B').toEqual([]);
   });
@@ -71,6 +75,14 @@ describe('the platform functions, as erp_client', () => {
         expect.fail(`no isolation input for platform_api.${name}`);
       });
       continue;
+    }
+    if (entry.args.length === 0) {
+      it(`platform function ${name}: takes no argument, answers nothing of B and changes nothing of B`, async () => {
+        const answer = await callAsClient(name, [], []);
+        expect(answer.code, 'the call without arguments succeeds').toBeNull();
+        expect(leaksOf(answer.rows, w.b), JSON.stringify(answer)).toEqual([]);
+        expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+      });
     }
     entry.args.forEach((arg, index) => {
       for (const kind of arg.swap ?? []) {

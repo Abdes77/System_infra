@@ -155,6 +155,11 @@ export const FEATURES = [
     description:
       "Email from the workspace's own domain: sending domains, senders, email settings, the email log and suppressions; off unless granted",
   },
+  {
+    key: 'design.packs',
+    description:
+      'A workspace chooses its own design pack instead of the platform default; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

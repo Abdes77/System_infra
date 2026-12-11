@@ -7,6 +7,7 @@
 import { sql } from 'drizzle-orm';
 import {
   bigint,
+  boolean,
   check,
   date,
   integer,
@@ -216,3 +217,21 @@ export const billingEvents = platformSchema.table('billing_events', {
   eventId: text('event_id').primaryKey(),
   receivedAt: at('received_at').notNull().defaultNow(),
 });
+
+/**
+ * The platform's default design pack (migration 0060, QDSN.3): one row at most (`id` is always
+ * true); no row means `default`. `updatedBy` is the staff id of the last change.
+ */
+export const designSettings = platformSchema.table(
+  'design_settings',
+  {
+    id: boolean('id').primaryKey().default(true),
+    pack: text('pack').notNull(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    check('design_settings_id_check', sql`${t.id}`),
+    check('design_settings_pack_check', sql`${t.pack} ~ '^[a-z][a-z0-9-]{1,39}$'`),
+  ],
+);

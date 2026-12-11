@@ -677,4 +677,8 @@ export const functions: PlatformInputs = {
       { type: 'date', value: () => '2026-01-02' },
     ],
   },
+  // The platform's default design pack (migration 0060): no argument, so no id of B to swap; it
+  // answers one pack key, the same for every caller. Its case is the no-argument case of
+  // isolation/platform-api.test.ts.
+  design_default: { args: [] },
 };

@@ -1,6 +1,8 @@
 // @erp/server/testing: helpers of the server tests (docs/contracts/tenancy.md §9). A stub throws
 // until the step named in its message replaces it. Nothing outside tests imports this file.
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { FEATURE_KEYS } from '@erp/config';
+import type { SqlRunner } from '@erp/db';
 import { createTestTenant, withConn } from '@erp/db/testing';
 import { readFakeInboxSince } from './adapters/email.ts';
 import { type ProviderEventStatus, signFakeEvent } from './adapters/email-provider.ts';
@@ -59,7 +61,7 @@ export interface TestApp {
 /** The staff feature `admin.core` and the tenant entitlement `staff` belong to no test plan. */
 // `email.domains` is left out like `domains.custom`: a test switches it on through an override.
 // A test plan is small on purpose: the product's plan `standard` has the six extras (`editor.visual`, `records.csv`, `records.pdf`, `ai.chat`, `domains.custom`, `records.search`), a helper plan does not; nor does it have `org.units`, which no plan has.
-// A feature added later starts off, so a test plan does not have it (`calendar.view`, `records.history`, `files.attachments`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `connectors.*`, `workflows.*`, `device.copy`, and the three `notifications.*` keys, which a test grants by override).
+// A feature added later starts off, so a test plan does not have it (`calendar.view`, `records.history`, `files.attachments`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `design.packs`, `connectors.*`, `workflows.*`, `device.copy`, and the three `notifications.*` keys, which a test grants by override).
 const TENANT_FEATURES = FEATURE_KEYS.filter(
   (key) =>
     key !== 'admin.core' &&
@@ -73,6 +75,7 @@ const TENANT_FEATURES = FEATURE_KEYS.filter(
     key !== 'builder.role_preview' &&
     key !== 'builder.role_apps' &&
     key !== 'builder.theme' &&
+    key !== 'design.packs' &&
     key !== 'calendar.view' &&
     key !== 'records.history' &&
     key !== 'files.attachments' &&
@@ -191,6 +194,81 @@ export async function signInAs(email: string, host: string): Promise<TestSession
     .map((c) => c.split(';')[0])
     .join('; ');
   return { cookie, userId: user.id, host };
+}
+
+/**
+ * The key of the session advisory lock `withPlatformDesignPack` holds (`pg_advisory_lock`, int8):
+ * every test that writes or asserts the platform's default design pack takes it, so two test
+ * files running at once never see each other's row.
+ */
+export const PLATFORM_DESIGN_LOCK_KEY = '6006000060';
+
+/**
+ * Runs `fn` with the platform's default design pack (`platform.design_settings`) set to `pack`
+ * (`null` deletes the row, which means `default`), then puts back the row it found, also when
+ * `fn` throws. The row is shared by every test file running in parallel (docs/HOWTO.md "Write a
+ * test that runs beside the whole suite"): the helper holds `PLATFORM_DESIGN_LOCK_KEY` on its own
+ * migrator connection from before it reads the row until after it restored it. Every test that
+ * writes or asserts the platform default runs inside it. A call inside `fn` is nested: it runs
+ * on the connection that holds the lock and restores the row the outer call set.
+ */
+export async function withPlatformDesignPack<T>(
+  pack: string | null,
+  fn: () => Promise<T>,
+): Promise<T> {
+  // A call inside `fn` of another call already holds the lock: it reuses that connection (a
+  // second connection would wait for the lock its own caller holds).
+  const held = designLockHeld.getStore();
+  if (held) return swapPlatformDesignRow(held, pack, fn);
+  return withConn('migrator', 'platform', async (c) => {
+    await c.query('select pg_advisory_lock($1::int8)', [PLATFORM_DESIGN_LOCK_KEY]);
+    try {
+      return await designLockHeld.run(c, () => swapPlatformDesignRow(c, pack, fn));
+    } finally {
+      await c.query('select pg_advisory_unlock($1::int8)', [PLATFORM_DESIGN_LOCK_KEY]);
+    }
+  });
+}
+
+/** The connection that holds `PLATFORM_DESIGN_LOCK_KEY`, inside `withPlatformDesignPack`. */
+const designLockHeld = new AsyncLocalStorage<SqlRunner>();
+
+interface PlatformDesignRow {
+  pack: string;
+  updated_at?: Date;
+  updated_by: string | null;
+}
+
+/** Sets the row to `pack`, runs `fn` and puts back the row it found, also when `fn` throws. */
+async function swapPlatformDesignRow<T>(
+  c: SqlRunner,
+  pack: string | null,
+  fn: () => Promise<T>,
+): Promise<T> {
+  const [found] = await c.query<{ pack: string; updated_at: Date; updated_by: string | null }>(
+    'select pack, updated_at, updated_by from platform.design_settings where id',
+  );
+  try {
+    await setPlatformDesignRow(c, pack === null ? null : { pack, updated_by: null });
+    return await fn();
+  } finally {
+    await setPlatformDesignRow(c, found ?? null);
+  }
+}
+
+/** Writes the one platform design row, or deletes it for `null`. */
+async function setPlatformDesignRow(c: SqlRunner, row: PlatformDesignRow | null): Promise<void> {
+  if (row === null) {
+    await c.query('delete from platform.design_settings where id');
+    return;
+  }
+  await c.query(
+    `insert into platform.design_settings (id, pack, updated_at, updated_by)
+     values (true, $1, coalesce($2::timestamptz, now()), $3::uuid)
+     on conflict (id) do update
+       set pack = excluded.pack, updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
+    [row.pack, row.updated_at ?? null, row.updated_by],
+  );
 }
 
 /** The client API made by `createApp`, without a network. */

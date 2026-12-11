@@ -529,6 +529,10 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         rate: r.rate as string,
       }));
     },
+    async design_default() {
+      const r = await first('select platform_api.design_default() as pack');
+      return String((r as Row).pack);
+    },
   };
 }
 

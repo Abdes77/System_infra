@@ -60,5 +60,7 @@
   "SELECT, INSERT, UPDATE, DELETE on tenant.push_subscriptions",
   "SELECT, INSERT, UPDATE on tenant.device_settings",
   "SELECT, INSERT, UPDATE, DELETE on tenant.comments",
-  "SELECT, INSERT on tenant.activity"
+  "SELECT, INSERT on tenant.activity",
+  "EXECUTE on platform_api.design_default",
+  "SELECT, INSERT, UPDATE on tenant.design_settings"
 ]
