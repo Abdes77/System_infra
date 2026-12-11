@@ -783,6 +783,35 @@ takes only ids from it and gets the rows, the filter, the read conditions and th
 - `RECORD_INDEX=off` forces the scan on the process that reads it; the writes still keep the
   entries.
 
+### Unit fields (track T12C)
+
+Pinned by `docs/contracts/records.md` §2.1, §2.2, §6.8 and §6.9.
+
+- The field type `orgUnit` (`FIELD_TYPE_KEYS` and `FIELD_TYPES` in `packages/records/src/contract.ts`)
+  holds the id of an org unit (track T12B) of the record's own tenant. It is stored as a UUID in the
+  record's JSON, its class is `id` (operators `eq`, `ne`, `in`, as for `user`), and it is an index
+  type: its entries use the column `v_id` of `tenant.record_index` (see "Record index" above).
+  A record points at a unit through a field, not through a system column; there is no migration.
+- The field option `orgUnitDefault: 'creator'` (only on an `orgUnit` field) makes `create` fill an
+  empty value with the creator's primary unit. The unit is used only while it is a live unit of the
+  write's tenant; for no unit, an archived or foreign one, or a write without a user, the field
+  stays empty and nothing is refused.
+- `checkOrgUnitValues` and `fillDefaultOrgUnit` (`packages/records/src/store/org-units.ts`) are
+  called by the write path in `packages/records/src/store/write.ts`. `fillDefaultOrgUnit` runs on
+  `create`, before the values are validated. `checkOrgUnitValues` runs in the `validate` stage of
+  `create` and `update`, in the write's own transaction: a value that is new or differs from the
+  stored one must name a unit of the tenant (`unknown_org_unit`) that is not archived
+  (`archived_org_unit`); a value that stays as stored, and a cleared one, is not checked again,
+  so a record keeps a unit archived after it was set. A save without an `orgUnit` value sends no
+  statement. `@erp/records` reads `tenant.org_units` itself and does not import `@erp/permissions`.
+- The store option `actorOrgUnitId` (`RecordStoreDeps` in `packages/records/src/contract.ts`) is the
+  creator's primary unit as the caller loaded it, `null` for none. `withAccess`
+  (`packages/server/src/context.ts`) sets it from the member's attributes when it read them (section 7,
+  "Scopes and link rules (track T12C)"); when the option is absent and a field needs it, the store reads
+  `tenant.user_org_units` in the write's transaction.
+- Formulas read an `orgUnit` field as the formula type `user` (an id). The input and display widgets
+  for the field are not built yet (`autobuild/UI_DEFERRED.md`).
+
 ## 6a. Formulas (track T07B)
 
 The language is described in `docs/FORMULAS.md`; the design is `docs/design/part-07.md`.
@@ -1110,6 +1139,87 @@ Pinned by `docs/contracts/permissions.md`.
   "Workflows in the configuration (track T08C)".
 
 The org-unit closure statements of `packages/permissions/src/server/org.ts` read the subtree once (uncorrelated `array(select …)`, materialized CTEs, one statement for the four checks before a save), because a move cost the square of the tenant's closure rows (track TFX1).
+
+### Scopes and link rules (track T12C)
+
+Pinned by `docs/contracts/permissions.md` §1.3, §1.5, §2.1, §2.2, §3.2, §4.2, §4.3, §7.3 and §7.5, and by
+`docs/contracts/records.md` §3.4. The bullet "Scopes and link rules (track T12C; ...)" above is the
+short form of this subsection.
+
+- Role variables (`packages/permissions/src/vars.ts`, pure and browser-safe). `ROLE_VARIABLES` lists
+  the five variables and nothing else names them: `user.orgUnits`, `user.orgUnitsBelow`,
+  `user.groups` and `user.colleagues` (lists, usable only as entries of the right side of `in`,
+  `hasAny` or `hasAll`) and `user.primaryOrgUnit` (a value, usable as any value operand). A variable
+  never stands on the left, and an unknown `user.*` name is refused; each misuse is a `RoleVarsError`
+  (`unknown_variable`, `misplaced_variable`, `too_many_ids`). `expandRoleVars(when, attrs)` replaces the
+  variables by the ids in the raw JSON before `parseExpr`, so the condition format stays at version 1
+  and the store never sees a variable: an empty list makes its node false, a list longer than 200 is
+  split into chunks of 200 under an `or`, and all variables of one condition together may bring at most
+  `ROLE_VARS_MAX_IDS` (10,000) ids. `parseRoleCondition(when)` is what configuration uses: it expands with
+  placeholder ids (once, once chunked, once with nothing) and parses, so a condition that would be
+  refused at run time is refused at publish. `usesRoleVars(when)` says whether a raw condition names a
+  variable.
+- The null rule. A null `user.primaryOrgUnit` and an empty list give their node the value records.md
+  §4.5 gives a null operand (`eq` false, `ne` true, `in` an empty list false). `expandRoleVarsChecked`
+  (added by T12CS12) is what `buildAccessPolicy` uses: it gives the same answers, but a comparison that a
+  null or an empty attribute decided is also kept inside an always-false branch
+  (`or [<root>, and [<kept nodes>, or []]]`), so the store's type check still runs on it and
+  `not (<reference field> lt user.primaryOrgUnit)` is refused for a member without a unit as it is for
+  one with a unit. The form is one level deeper; a run-time condition that this makes too deep or too
+  large is refused, which allows less and never more.
+- `PolicyUser` (`packages/permissions/src/contract.ts`) is `{ id, orgUnits?, orgUnitsBelow?, groups?,
+  colleagues?, primaryOrgUnit? }`; the attributes are the type `UserAttributes`
+  (`packages/permissions/src/org.ts`) read by `getUserAttributes` (`packages/permissions/src/server/org.ts`).
+  `buildAccessPolicy(roles, user)` expands every condition with them before checking it. Absent
+  attributes count as empty lists and a null primary unit; an attribute that is present but not of its
+  type refuses every condition that names a variable. A condition that is refused after expansion allows
+  nothing for that action (permissions.md §2.6); the other roles still count. Without attributes, a role
+  without a variable gives what it always gave.
+- Link rules (`via`). An action of a role may carry `via: [{ field }]`, 1 to 20 entries, each naming a
+  `reference` or `multiReference` field of the rule's own type; a malformed `via` allows nothing.
+  `buildAccessPolicy` unions the `via` entries of the roles into branches `{ field, when? }` on the action
+  of the `TypePolicy`, beside the unioned `when` (a rule with branches always has a `when`). The record
+  store compiles a rule as "`when` or any branch" in `packages/records/src/store/condition.ts` (`access.ts`
+  and `get.ts` call it): a branch holds the records whose field points at a record of the target type
+  that the same user's read rule of that type admits. It follows exactly one step: the target's own
+  branches are not followed, so there is no chain and no cycle. A target type whose read rule allows
+  nothing gives a false branch; more than 20 branches never allow. Reads (`list`, `get`, `getMany`,
+  `totals`, `labels`) and writes (`create` and `update` on the new row, `update` and `remove` on the
+  stored row) apply branches as they apply `when`. A record outside the scope is answered as one that
+  does not exist: `records.get` gives `null` (status 200) and `records.list` leaves it out.
+- The readers of a policy outside the store treat branches as follows. `intersectPolicies` intersects the
+  `when` and the branches of an action (a rule with `via` and no `when` is read as a false `when`).
+  `buildServicePolicy` rewrites only a condition that `parseRoleCondition` accepts, and any other allowing
+  action becomes `{ allow: false }`. `coverIssues` and the publish check judge a role's conditions and
+  `via` entries against the holder's own rule and attributes, and the field a branch goes through is
+  always judged against the holder's visible fields. The resolved configuration (`config.resolved`,
+  section 8) gives a scoped or linked action as `{ allow: true, opaque: true }` and never names a unit
+  id. A preview as roles carries no branch.
+- The attribute cache. `loadAccess` (`packages/config/src/server/loader.ts`) reads attributes only when
+  `roleVarsUsed(stack)` finds a live role with an allowing action whose raw `when` names a variable; the
+  flag is computed once per configuration version and tenant. Otherwise nothing is read and an ordinary
+  request runs no extra statement (counted by `packages/server/test/request-path/access-attributes.test.ts`).
+  The attributes come from `holderAttributes` through one process-wide `createAttributeCache` (30 s, at
+  most 10,000 entries, keyed by tenant and user; a test injects another with `AppDeps.attributes`).
+  `attributesHash` (`packages/server/src/context.ts`) is the hex sha256 of the five values, `''` when none
+  were read; `permissionsVersion(roleIds, configVersion, attrsHash)` includes it only when it is not
+  empty, so a tenant without variable roles keeps its number and a change of someone's units reaches
+  their answers and their client within 30 s. `withAccess` also passes the primary unit to the store as
+  `actorOrgUnitId`.
+- Roles per user. `setUserRoles(db, actor, userId, roleIds, { max? })` has no cap of its own; a caller
+  passes `max` to refuse more. `members.setRoles` and `members.invite` check the limit `roles.perUser`
+  (`ROLES_PER_USER_KEY`, default 200, `rolesPerUserLimit(limits)` in `packages/permissions/src/contract.ts`,
+  read from the tenant's `ctx.limits`; staff raise it with `overrides.setLimit`) and refuse with
+  `out_of_range`. `USER_ROLES_MAX` (20) stays exported, marked deprecated.
+- The feature key `access.rules` (`packages/config/src/features.ts`, off unless granted) governs the
+  authoring of these rules, not their effect: without it `builder.draftApply` refuses an operation that
+  adds or changes a role variable, a `via` entry, an `orgUnit` field or its `orgUnitDefault`
+  (`accessRuleUnits` in `packages/config/src/access-rules.ts`); what is published applies whatever the key.
+- Proof: `packages/permissions/test/vars.test.ts`, `policy-vars.test.ts`, `policy-via.test.ts`,
+  `harden-scopes.test.ts`, the scope matrix `packages/permissions/test/matrix/scopes.test.ts` (its own
+  reference model in `scopes-oracle.ts`, read by K2), `packages/records/test/via/` and
+  `packages/server/test/procedures/access-scopes.test.ts`. The role editor's scope picker is not built yet
+  (`autobuild/UI_DEFERRED.md`); until then a scoped role arrives through a template or `builder.draftApply`.
 
 ## 8. Configuration
 

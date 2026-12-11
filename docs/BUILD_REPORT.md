@@ -1973,3 +1973,72 @@ Left to the chain session: the `autobuild/FINDINGS.md` lines of these tests can 
 Merge of `main` at the track's closing (9 December 2026): the shared documents keep both sides (`docs/ARCHITECTURE.md`, `docs/BUILD_REPORT.md`, `docs/DECISIONS.md`, `autobuild/FABLE_OWED.md`: main's lines, then this track's); the security line was regenerated. `pingDb` keeps TFX1S02's reserved connection with main's order (the limit error before the cancel); the slow case of `ping.test.ts` keeps its real bounds and also waits for the cancel to be served (TK4S04); main's `ping-cancel.test.ts` got `reserve()` in its fake pool and a second case; `cron.test.ts` keeps main's "the outbox job" cases and this track's scoped walk and injected clock (`docs/DECISIONS.md`, "TFX1 merge of main"). After the merge: `pnpm verify` exit 0 (22116 tests passed, 22 skipped); `node tools/checks/frozen.mjs --reviewed`, `node tools/checks/e2e-gate.mjs --reviewed` and `node tools/checks/report.mjs` exit 0; `pnpm kpi:k1 --gate` exit 0 (0 leaks over 1012 cases); `pnpm kpi:k2 --gate` exit 0 (6627 of 6627); 20 runs in a row under load of `packages/db/test/ping.test.ts` (52 s) and `packages/server/test/background/cron.test.ts` (72 s); `pnpm test:e2e` exit 0 (184 passed, floor 184); `pnpm test:e2e e2e/blocks-actions.spec.ts --repeat-each 20` exit 0 (80 passed, `:61` 20 of 20), so main's TK4 fix covers `e2e/blocks-actions.spec.ts:61`.
 
 Closing, org.ts closure repair (9 December 2026): the chain session asked for T15V's repair (d636cf7e) instead of TFX1S03's variant; it was not taken, because TFX1S03's loop-count case of `units.test.ts` failed with T15V's `closureMove`: T15V's delete reads each closure set once, but its insert (the unchanged plain join of two closure scans) rescanned the inner closure index scan once per ancestor row of the new parent (4 loops for a level-4 target). TFX1S03's code and test are kept unchanged (`docs/DECISIONS.md`, "TFX1 (closing)"). Readings with TFX1S03's code: `tfx1-proof.mjs units-full` exit 0 (2984 ms in a full `pnpm test`); 20 runs in a row under load of `units.test.ts` exit 0 (130 s); `pnpm verify` exit 0 (22116 passed, 22 skipped); `pnpm kpi:k1 --gate` exit 0 (0 leaks over 1012 cases); `pnpm kpi:k2 --gate` exit 0 (6627 of 6627).
+
+## Final build, track T12C
+
+Track T12C lets a role say which rows a member reads and writes by where the member sits in the organisation: "my units", "my units and below", "my groups", "my colleagues' records" (the role variables `user.orgUnits`, `user.orgUnitsBelow`, `user.groups`, `user.colleagues`, `user.primaryOrgUnit`), and "records linked through a field" (`via`, one step, through the target type's own read rule). It adds the record field type `orgUnit` with the option `orgUnitDefault: 'creator'`, the attribute cache and flag of the request path, and it removes the cap of 20 roles per user (the limit `roles.perUser`, default 200). There is no migration and no online step. What people notice (design 7): nothing until a plan holds a role that uses these rules; the screens that write such rules (the role editor's scope picker, the field editor's `orgUnit`, the `orgUnit` widgets) are not built, by the owner's rule of 9 December 2026, and are listed in `autobuild/UI_DEFERRED.md` (the T12C rows). A user can already hold more than 20 roles, and a change of someone's units reaches what they see within 30 seconds. The sections are `docs/ARCHITECTURE.md` 6 ("Unit fields (track T12C)") and 7 ("Scopes and link rules (track T12C)"), and `docs/HOWTO.md` ("Add a role variable"). Everything below is read from `autobuild/state.json`, `autobuild/reports/` and `docs/DECISIONS.md`; nothing was run again for this section.
+
+| Step | Title | State | Review |
+| --- | --- | --- | --- |
+| T12CS01 | Role variables | done | applied |
+| T12CS02 | The policy takes attributes | done | applied |
+| T12CS03 | Field type `orgUnit` | done (2 attempts) | applied |
+| T12CS04 | Link rules in the policy | done | applied |
+| T12CS05 | Link rules in the store | done | applied |
+| T12CS06 | Configuration accepts the new members | done | applied |
+| T12CS07 | The request path | done | applied |
+| T12CS08 | Roles without a cap | done | applied |
+| T12CS09 | The scope matrix | done | applied |
+| T12CS10 | Isolation cases | done | applied |
+| T12CS11 | Large types reading (report only) | done | applied |
+| T12CS12 | Harden | done (2 attempts) | applied |
+| T12CS13 | Integration | done (4 attempts) | applied |
+| T12CS14 | Acceptance, first attempt | blocked; replaced by T12CS14a and T12CS14b | none |
+| T12CS14a | Acceptance: shell size repair, `test:e2e`, `test:pwa` | done (2 attempts) | applied |
+| T12CS14b | Acceptance: the suites and the KPI readings | done | none |
+| T12CS15 | Documents | this step | the step's own review |
+
+| Requirement | Subject | Where it is proven |
+| --- | --- | --- |
+| Q12.21 | Role variables | `packages/permissions/test/vars.test.ts` (every rule, 0, 1, 200, 201 and 10,001 ids), `packages/permissions/test/harden-scopes.test.ts` |
+| Q12.22 | The policy takes attributes | `packages/permissions/test/policy-vars.test.ts`; the frozen policy tests (`pnpm test:contract`) pass with no attributes |
+| Q12.23 | Link rules | `packages/permissions/test/policy-via.test.ts`; `packages/records/test/via/` on both storage settings (`pnpm test:contract:indexed`); `packages/server/test/procedures/access-scopes.test.ts` |
+| Q12.24 | Field type `orgUnit` | `packages/records/test/org-unit-field/` (values, writes, index, statements), `packages/records/test/contract/field-types.test.ts` |
+| Q12.25 | The request path | `packages/server/test/request-path/access-attributes.test.ts` (statements per ordinary request unchanged for a tenant without variable roles); `pnpm kpi:k1 --gate` |
+| Q12.26 | Configuration | `packages/config/test/access-rules.test.ts` (variables, `via`, `orgUnit`, `opaque`); the publish check tests of `packages/server/test/workflows/publish-check.test.ts` |
+| Q12.27 | Roles without a cap | `packages/server/test/procedures/members-roles-limit.test.ts`, `packages/permissions/test/contract/role-cache.test.ts`, `packages/server-admin/test/overrides/overrides.test.ts` (`roles.perUser` is a settable limit key) |
+| Q12.28 | The builder | Deferred, owner rule of 9 December 2026: the T12C rows of `autobuild/UI_DEFERRED.md` (role editor scope picker, advanced condition editor, field editor, `orgUnit` widgets). Calls `builder.draftApply`, `org.unitsList`. The data and checks it needs are built (Q12.26) |
+| Q12.29 | The matrix grows | `packages/permissions/test/matrix/scopes.test.ts` with `scopes-oracle.ts`; `pnpm kpi:k2 --gate`: 11,821 of 11,821 cases |
+| Q12.30 | Isolation | `packages/server/test/isolation/access-scopes.test.ts`, `packages/server/test/isolation/org-units.test.ts`; `pnpm kpi:k1 --gate`: 0 leaks, 1,108 cases |
+| Q12.31 | Large types | Report only: the `K3 scoped` rows of `docs/KPI_LOG.md` (T12CS11); K3 itself not worse (below) |
+| Q12.32 | Frozen clauses | The `- CONTRACT` lines of `docs/DECISIONS.md` (below); `node tools/checks/frozen.mjs --reviewed` in T12CS14b: 52 frozen files match and are reviewed |
+| Q12.33 | Screens and text | The screen part (the accessibility scan and browser test of the role editor and widgets, `e2e/access-scopes.spec.ts`) is deferred: the T12C rows of `autobuild/UI_DEFERRED.md`. No new built-in text; the shell is not worse (K6 below) |
+| Q12.34 | Documents | `docs/ARCHITECTURE.md` sections 6 and 7, `docs/HOWTO.md` "Add a role variable", `docs/THREAT_MODEL.md` (T12CS12 and one more line here); `pnpm check` |
+
+Readings of T12CS14b (`autobuild/reports/T12CS14b.md`), and of T12CS14a for the shell:
+
+| KPI | Target | Reading |
+| --- | --- | --- |
+| K1 isolation leaks | 0 | 0 leaks; 1,108 cases, 0 failed; tenant tables covered 39 of 39, tenant procedures 88 of 88, tenant jobs 15 of 15 |
+| K2 permission matrix | 100 % | 100 %: 11,821 of 11,821 (frozen matrix 737, preview 5,890, workflow principal 988, matrix folder 4,206 including `scopes.test.ts`) |
+| K3 list page | not worse than at the start | list p95 34.4 ms, grouped total 807.5 ms; against the plan commit, 3 rounds each, 804.4 ms against 814.3 ms (ratio 0.988): not worse |
+| K3 scoped (report only) | none | list p95 215.1, 219.8 and 268.6 ms with 13 unit ids over 2,000,000 records; 201 ids 264.6 to 289.2 ms; 2,000 ids 685 to 862 ms; 10,000 ids about 2.4 s |
+| K4 failed during an upgrade | 0 of at least 5,000 | 0 failed of 5,109; the old session kept working; jobs 1,534 events, 0 lost, 0 twice |
+| K6 shell size | not worse (at most 1 kB more) | shell 294.93 kB gzip (294.82 kB at the plan commit), navigation p95 46.9 ms (T12CS14a: 52.6 ms in its own run); the first acceptance attempt read 296.57 kB and T12CS14a repaired it |
+| KA `test:e2e` | 100 % pass | 184 passed, 0 failed (2,000.3 s, recorded by T12CS14a's gate; not rerun in T12CS14b, no code changed since) |
+| KB `test:a11y` | 0 serious findings | 29 passed, 0 failed |
+| KR1 statements per request | unchanged | suite `access-scopes` passes (345 tests passed, 1 skipped); unchanged for a tenant without variable rules |
+| `pnpm verify` | exit 0 | pass, 783.7 s of 1,000 s (T12CS14b); also T12CS14a: 688 files passed, 29,450 tests |
+| access-scopes | pass | pass: the acceptance suite of the track (`vars.test.ts`, `packages/records/test/org-unit-field`, `packages/records/test/via`, `access-attributes.test.ts`), about 10 s, limit 60 s (T12CS14b) |
+
+- Frozen clauses changed (the record line of each is a `- CONTRACT` line of `docs/DECISIONS.md` from `- T12CS02` to `- T12CS08`): `docs/contracts/permissions.md` §1.5, §2.1 (T12CS02), §1.3, §2.2 (T12CS04), §3.2 (T12CS05), §7.5 (T12CS07), §7.3 (T12CS08); `docs/contracts/records.md` §2.1, §2.2, §6.8, §6.9 (T12CS03) and §3.4 (T12CS04); `docs/contracts/configuration.md` §2.3, §2.8 (T12CS06); `packages/records/test/contract/field-types.test.ts` (T12CS03, the row `orgUnit`); `packages/permissions/test/contract/role-cache.test.ts` (T12CS08, the cap case). `packages/api-contract/test/contract.test.ts` also changed (the list of feature keys gained `access.rules`, T12CS06); it has no `- CONTRACT` line of its own, only the `- T12CS06:` line. `docs/contracts/**` were reviewed independently (reports `T12CS02.review.md` to `T12CS08.review.md`).
+- Flaky checks: T12CS03 and T12CS11 recorded `pnpm verify` as flaky in `autobuild/state.json`; T12CS14a's first `pnpm verify` failed on timeouts caused by 74,209 tenants in the local test database (see its report) and passed after the closed test tenants were removed from that local database. `tools/db/prune-test-tenants.mjs` only closes tenants; a later step owning `tools/db` may want it to delete them.
+- Not verified:
+  - The check `verify` and `e2e` of the track's pull request on GitHub (item 10.3 of `docs/HUMAN_TODO.md`, as for T12B).
+  - The "Fable second look": the track's reviews ran on Opus at high under the owner's rule of 9 December; the row owed (T12CS13, independent review on Opus, Fable second look owed) is written in `autobuild/reports/T12CS14b.md`. T12CS14b has no review (`none`).
+  - The screens (Q12.28 and the screen part of Q12.33): no browser test or accessibility scan covers a scope picker or an `orgUnit` widget; a scoped role arrives through a template or `builder.draftApply`. `e2e/access-scopes.spec.ts` was not written.
+  - Index use for scoped lists: design part 12, 2.6 says an indexed unit field serves a scope; it does not, because read conditions are never index candidates (T12CS11, `docs/DECISIONS.md`). The K3 target of 300 ms is exceeded from about 2,000 unit ids in one condition.
+  - The hidden and read-only fields of the resolved configuration are built without attributes, so when a member's variable condition is refused at run time (the 10,000-id cap) the store hides more than the browser was told (`docs/THREAT_MODEL.md`).
+  - A defect outside this track, found by T12CS12: the field body schema of the API drops `unique`, `onDelete` and `autoNumber` (since T03S08, `packages/api-contract`); it needs its own plan step.
+  - Formulas treat an `orgUnit` field as the type `user`; a formula that compares it with `CURRENT_USER()` never matches.
+- By decision (`docs/DECISIONS.md`): `- T12CS01:` the null rule of design 2.7; `- T12CS12:` `expandRoleVarsChecked` keeps the nodes a null or empty attribute decided inside an always-false branch; `- T12CS13:` a scoped `records.get` outside the scope answers `null`, as for an id that does not exist; `- T12CS08:` `roles.perUser` is read from the tenant's own limits.

@@ -243,6 +243,12 @@ is named after its row.
     was told: the browser may hold the definition of such a field, never its value.
   - A preview as roles carries no branch: a link rule shows less there than it gives.
   - Not covered yet: per-record sharing, deny rules and the delegation rule (track T12D).
+  - A record outside a member's scope is answered as one that does not exist (`records.get` gives
+    `null`, `records.list` leaves it out), so a scope never tells which ids exist. A create or an
+    update whose new row leaves the scope is `FORBIDDEN` and rolled back (T12CS13).
+  - The limit `roles.perUser` is a fair-use number staff may raise (`overrides.setLimit`); a member
+    with many roles gets the union of them, bounded by the 200-node ceiling above, and cannot hold
+    more than the limit through `members.setRoles` or an invitation.
 - Out of scope here: penetration testing of a deployed system (the owner decided on 7 December
   2026 that there is no paid penetration test; security review is done by independent Claude
   reviews, `docs/REQUIREMENTS.md` section 12), and the host's own protections (DDoS, TLS).

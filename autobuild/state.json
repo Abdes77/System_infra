@@ -122,8 +122,12 @@
       "rescued": true
     },
     "T12CS15": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 3,
+      "done_at": "2026-12-11T08:33:47Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
     },
     "T12CS14a": {
       "status": "done",
