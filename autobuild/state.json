@@ -66,7 +66,8 @@
     },
     "T07DS09": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "rescued": true
     },
     "T07DS10a": {
       "status": "todo",
@@ -129,6 +130,11 @@
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "T07DS09a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -140,7 +146,7 @@
     "T07DS06",
     "T07DS07",
     "T07DS08",
-    "T07DS09",
+    "T07DS09a",
     "T07DS10a",
     "T07DS10b",
     "T07DS11",
@@ -156,11 +162,11 @@
   "watchdog": "trig_01YQANemuMZixsBrDJNBvpjb",
   "runner_started_at": "2026-12-10T22:36:56Z",
   "last_failure": {
-    "id": "T07DS05",
+    "id": "T07DS09",
     "phase": "build",
     "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T07DS05.md) says:\n# T07DS05 · Stored at save\n\nThe step is built: code, tests, contract sentences and record lines. One frozen test of an earlier\nstep (T07DS03) now fails, and only because this step does what its brief asks. I may not edit that\nfile (\"Do not change: the tests of T07DS01 to T07DS04\"), so the step is BLOCKED on that one change.\n\n## What is wrong with the frozen test\n\n`packages/records/test/formula/classify.test.ts`, the case \"effectivePolicy in createRecordStore on\njson|table storage > a value sent for a computed field is dropped, under systemPolicy() too\", lines\n463 and 468:\n\n```ts\nexpect(created.values[number] ?? null).toBeNull();\n...\nexpect(updated.values[number] ?? null).toBeNull();\n```\n\n`number` there is a computed field with formula `LEN(phone)` (`computedSample()`), so its mode is\n`save`. The test was written in T07DS03, before any computed value was stored, so \"dropped\" could\nonly show up as \"no value\". This step stores the `save` value on every create and update. The\ncreate sends no `phone`, and docs/FORMULAS.md says \"`LEN(text)`: the number of characters; empty\ngives 0\". So the stored value is `0`. The sent `99` and `77` are still dropped, which is what the\ntest is meant to p",
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T07DS09.md) says:\nStep T07DS09 \"Computed on read\". Everything in the brief is built and its own checks pass. The one\nblocker is a protected test of an earlier step: it lists every member of `RecordStore`, so the\n`computed` member the brief asks for makes it fail. That test file cannot be edited in this step.\n\n## Blocker: `packages/records/test/formula/load.test.ts` (protected in this step's plan entry)\n\nWhat is wrong with it: in `describe('store calls')` (around lines 404-431) the expected call count\nis an object literal that names every member of the store with `0`:\n`{ list, get, totals, labels, getMany, create, update, remove, history, ...expected }`. The\ncounting wrapper (`counting`, line ~96) is built from `Object.keys(store)` of a real\n`createRecordStore` store, so any member added to the store adds a key with value `0` to `calls`\nand `toEqual(want)` fails. Adding members is allowed (`contract.ts`: members may be added), and\ndesign 4.7 asks for two: `computed` (this step) and `recompute` (T07DS10a). So this test fails for\nany step that follows the design. The 18 failures are all \"… costs the same on 1, 10 and 50 rows\",\non both storages, in `pnpm verify` and in `pnpm test:legacy`. Example:\n`expe",
     "log": null,
-    "at": "2026-12-11T03:34:27Z"
+    "at": "2026-12-11T08:17:19Z"
   }
 }

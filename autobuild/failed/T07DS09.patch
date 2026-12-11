@@ -1,0 +1,1055 @@
+diff --git a/apps/admin/src/routes/templates/source.ts b/apps/admin/src/routes/templates/source.ts
+index 98e7f6d4..833656ca 100644
+--- a/apps/admin/src/routes/templates/source.ts
++++ b/apps/admin/src/routes/templates/source.ts
+@@ -149,6 +149,8 @@ export function templateEditor(templateId: string, texts: EditorTexts): Template
+       get: async () => null,
+       totals: async () => ({ groups: [], truncated: false }),
+       labels: async () => ({}),
++      // No record, so no value computed on read.
++      computed: async () => ({}),
+       create: refuse,
+       update: refuse,
+       remove: refuse,
+diff --git a/apps/admin/src/views/tenants/config-source.ts b/apps/admin/src/views/tenants/config-source.ts
+index 65d17db0..80b6fb03 100644
+--- a/apps/admin/src/views/tenants/config-source.ts
++++ b/apps/admin/src/views/tenants/config-source.ts
+@@ -110,6 +110,8 @@ export function tenantEditor(tenantId: string, texts: EditorTexts): TenantEditor
+       get: async () => null,
+       totals: async () => ({ groups: [], truncated: false }),
+       labels: async () => ({}),
++      // No record, so no value computed on read.
++      computed: async () => ({}),
+       create: refuse,
+       update: refuse,
+       remove: refuse,
+diff --git a/autobuild/kpi.json b/autobuild/kpi.json
+index 4d9f9804..1232db9a 100644
+--- a/autobuild/kpi.json
++++ b/autobuild/kpi.json
+@@ -3,7 +3,7 @@
+     "value": 0,
+     "target": "0 leaks over >= 40 cases",
+     "pass": true,
+-    "detail": "1172 cases, 0 failed; tenant tables covered 47 of 47; tenant procedures covered 92 of 92; tenant jobs covered 20 of 20"
++    "detail": "1178 cases, 0 failed; tenant tables covered 47 of 47; tenant procedures covered 93 of 93; tenant jobs covered 20 of 20"
+   },
+   "K2": {
+     "value": 100,
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 4946cbec..703b4d54 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -1398,6 +1398,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
+ | `records` (feature `records.history`) | `history` (`typeId`, `id`, `cursor?`, `limit?`; the versions of a readable record newest first, each cut to the fields the user may see now, records.md §6.13) |
+ | `records` (feature `builder`, grant `customize`) | `uniqueStatus` (`typeId`; for each field of the type that the published configuration marks `unique`: `state` `none`/`building`/`active`/`failed`, `duplicates`, `sample` cut to the record ids the caller may read through `store.getMany`) |
+ | `records` (feature `builder`, grant `customize`) | `uniqueRecheck` (`fieldId`; resets the state row to `building` and queues `records.unique.build` in one `commitChange`, event `records.unique.recheck`; `VALIDATION` path `fieldId` for a field that is not unique) |
++| `records` | `computed` (`typeId`, `ids` at most 200, `fieldIds?`; the `read` fields, and unready `job` fields with `stale`, of the records the caller may read, under the caller's permissions, with `partial`) |
+ | `ai` (feature `ai.chat`) | `ask` |
+ | `domains` (feature `domains.custom`, grant `customize`) | `list`, `request`, `verify`, `remove` |
+ | `files` (feature `files.attachments`) | `uploadStart`, `uploadComplete`, `pending`, `info`, `download` (track T03, design part 3 §4.4: `uploadStart` checks name, type and size, writes a `tenant.file_objects` row `uploading` and answers a 10-minute upload link signed for exactly that file, size, type and hash; `uploadComplete`, only the uploader's unfinished upload, reads size and first 4,096 bytes from the object store outside any transaction, then sets `scanning` and queues `files.scan`, or sets `failed` and removes the object; `pending` lists the caller's unattached files of up to 20 ids; T03S17: `info` and `download` read the record through the caller's store and serve only ids found in the value of an `attachment` field the caller sees, `NOT_FOUND` otherwise; `download` signs a 60-second link only for a `clean` file, inline only for PNG, JPEG, GIF, WebP and PDF, and answers `CONFLICT` `file_not_ready` or `file_blocked` otherwise) |
+diff --git a/docs/contracts/records.md b/docs/contracts/records.md
+index b2c05f8f..46092def 100644
+--- a/docs/contracts/records.md
++++ b/docs/contracts/records.md
+@@ -63,6 +63,7 @@ Pins R35 to R37, and the record side of R7, R8, R23 and R43. Types and constants
+ - **1.6** System values are real columns in both tables (R35): `type_id`, `owner_id`, `created_at`, `created_by`, `updated_at`, `updated_by`, `version`, `deleted_at`. Times are `timestamptz`, written at millisecond precision so that a `RecordRow` gives them back exactly. Deletion is soft: `deleted_at` is set and the row stays (§6.10).
+ - **1.7** Both tables follow tenancy.md §2: `tenant_id` first in the primary key, `select tenant_fn.protect('tenant.<t>')` in the creating migration, the default grants of a tenant data table for both app roles. `records_v2` and every one of its parts are protected too (`tenant_fn.protect` on the parent and on each part, in the creating migration); the parts get no grant to any app role.
+ - **1.8** Side tables (design part 03, section 3), all in schema `tenant`, created empty by migrations `0300` to `0305`, protected like every tenant table and without foreign keys; a row that copies record data is keyed by tenant, type id and record id. `record_versions` (one row per version of a record: `type_id`, `record_id`, `version` after the write, `action` `create`, `update` or `delete`, `changes` in the form of §6.12, `base_version`, `cause`, `actor_user_id`, `actor_staff_id`, `command_id`, `at`; append-only, the app roles may only select and insert), `record_links`, `record_unique_fields`, `record_unique_keys` and `record_counters` are written by the record store alone, inside the `commitChange` of the record write they belong to (or of a system write of the store); no other code inserts, changes or deletes their rows. `command_log` is written only through the repeat-safe helper of `@erp/db` that the store's writes use. In `file_objects` the record store alone sets `type_id`, `record_id`, `field_id`, `attached_at` and `detached_at`; the file procedures write the rest. Readers of `record_versions` other than the store do not exist: history reaches a caller only through `history` (§6.13).
++- **1.9** Entry points of formulas (docs/design/part-07.md 4.4, 4.7). `@erp/records/formula` is the browser-safe adapter of the formula language to records: the names of a type's fields, the conversion of stored values, the context of a row and the plans of a schema. `@erp/records/formula/server` adds the server-only loader (`loadNeeds`, `evalOnRecords`), which reads what a formula needs of other records in batches through the record store it is given, under that store's permissions. `RecordStore.computed(typeId, ids, fieldIds?)` answers, for at most 200 ids, the values of the fields computed on read (and of `job` fields that are not ready, their stored value with `stale: true`) of the records among `ids` the caller may read, each `{ value, partial, error?, stale? }`, computed under the caller's permissions; ids the caller may not read are left out. `RecordStore.recompute(typeId, ids)` (at most 200 ids) recomputes the `job` fields of those records now, as the system, in one `commitChange`.
+ 
+ ## 2. Field types (`@erp/records/model`)
+ 
+diff --git a/packages/api-contract/src/contract/records.ts b/packages/api-contract/src/contract/records.ts
+index 46a4a9d8..9d248a29 100644
+--- a/packages/api-contract/src/contract/records.ts
++++ b/packages/api-contract/src/contract/records.ts
+@@ -3,6 +3,7 @@ import { z } from 'zod';
+ import { procedure } from '../meta.ts';
+ import {
+   exprSchema,
++  fieldValueSchema,
+   historyPageSchema,
+   listQuerySchema,
+   listResultSchema,
+@@ -34,6 +35,36 @@ export const records = {
+   labels: procedure({ ...tenant, effect: 'read' })
+     .input(z.object({ typeId: z.string(), ids: z.array(z.string()) }))
+     .output(z.record(z.string(), z.string())),
++  /**
++   * For the records among `ids` (1 to 200) that the user may read: the values of the type's
++   * fields computed on read, and of its stored (`job`) fields being recalculated (their stored
++   * value with `stale: true`), all of them or those among `fieldIds` (at most 100), computed under
++   * the user's permissions (docs/design/part-07.md 2.21, 4.7). An id the user may not read is
++   * absent; a field hidden from the user is never answered. `partial`: something the user may not
++   * see was left out of the inputs; `error`: the formula's evaluation error (the value is empty).
++   */
++  computed: procedure({ ...tenant, effect: 'read' })
++    .input(
++      z.object({
++        typeId: z.string(),
++        ids: z.array(z.string()).min(1).max(200),
++        fieldIds: z.array(z.string()).max(100).optional(),
++      }),
++    )
++    .output(
++      z.record(
++        z.string(),
++        z.record(
++          z.string(),
++          z.object({
++            value: fieldValueSchema.nullable(),
++            partial: z.boolean(),
++            error: z.string().optional(),
++            stale: z.boolean().optional(),
++          }),
++        ),
++      ),
++    ),
+   /**
+    * `commandId` (on `create`, `update`, `remove`): a UUID the client makes per user action; the
+    * same one sent again writes nothing and answers as the first call would now (records.md §6.14).
+diff --git a/packages/records/src/contract.ts b/packages/records/src/contract.ts
+index 4a2e626e..a97bbb9b 100644
+--- a/packages/records/src/contract.ts
++++ b/packages/records/src/contract.ts
+@@ -490,7 +490,28 @@ export interface RecordStore {
+    * fields the caller may see now. An unknown or unreadable record is `NotFoundError`.
+    */
+   history(typeId: string, id: string, options?: HistoryOptions): Promise<HistoryPage>;
++  /**
++   * records.md §1.9, docs/design/part-07.md 2.21, 4.7: for at most `GET_MANY_IDS_MAX` ids, the
++   * values of the type's fields computed on read (`read`), and of its `job` fields that are not
++   * ready (their stored value, `stale: true`), of the records the caller may read, computed under
++   * the caller's permissions. All of them, or those among `fieldIds`; an id the caller may not
++   * read is absent, and a field hidden from the caller is never computed nor answered.
++   */
++  computed(typeId: string, ids: string[], fieldIds?: string[]): Promise<ComputedValues>;
+ }
++/**
++ * One value of `RecordStore.computed`: `null` for no value; `partial` when something the reader
++ * may not see was left out of its inputs; `error` the formula's evaluation error; `stale` for the
++ * stored value of a `job` field that is being recalculated.
++ */
++export interface ComputedValue {
++  value: FieldValue | null;
++  partial: boolean;
++  error?: string;
++  stale?: boolean;
++}
++/** `RecordStore.computed`: record id to field id to its value. */
++export type ComputedValues = Record<string, Record<string, ComputedValue>>;
+ export interface RecordStoreDeps {
+   db: TenantDb;
+   schema: SchemaView;
+diff --git a/packages/records/src/store/computed.ts b/packages/records/src/store/computed.ts
+index 32156e96..e1a3540e 100644
+--- a/packages/records/src/store/computed.ts
++++ b/packages/records/src/store/computed.ts
+@@ -8,6 +8,9 @@
+ //
+ // Rules (design 2.24, 4.7; records.md §6.8, §6.9): `checkRules` reads the inputs of a type's
+ // rules as the system, through `systemReader`. That is the only use of `systemPolicy()` here.
++//
++// Computed on read (design 2.21, 4.7; records.md §1.9): `readComputed` evaluates the `read`
++// fields of the records the caller may read, through the caller's own store and policy.
+ import {
+   type Change,
+   commitChange,
+@@ -22,10 +25,12 @@ import {
+ } from '@erp/db';
+ import { evaluatePlan } from '@erp/formula/eval';
+ import {
++  type ComputedValue,
+   ExprError,
+   FIELD_TYPES,
+   type FieldDef,
+   type FieldValue,
++  GET_MANY_IDS_MAX,
+   type Money,
+   QueryLimitError,
+   type RecordRow,
+@@ -47,6 +52,7 @@ import {
+   type StoreContext,
+   tableOf,
+   toRow,
++  typeOf,
+   UUID,
+ } from './get.ts';
+ import { maintainIndex } from './index-entries.ts';
+@@ -1190,3 +1196,141 @@ export async function checkRules(
+   }
+   if (issues.length > 0) throw new ValidationError(issues);
+ }
++
++// ---------- Computed on read (design 2.18, 2.21, 4.7; records.md §1.9) ----------
++
++/** The reads `readComputed` makes: the rows, and whatever the formulas need of other records. */
++export type ComputedReader = Pick<RecordStore, 'getMany' | 'list' | 'totals'>;
++
++/**
++ * The `read` fields among `fieldIds` with every `read` field of the same type that they read,
++ * directly or through another one, in dependency order (a field after each it reads). Only
++ * fields of `candidates` are taken: the visible `read` fields of the type. A dependency that is
++ * hidden is never among them, and `effectivePolicy` hides every field that reads one.
++ */
++function readOrder(
++  schema: SchemaView,
++  candidates: ReadonlySet<string>,
++  fieldIds: readonly string[],
++): string[] {
++  const fields = plansOf(schema).fields;
++  const out: string[] = [];
++  const done = new Set<string>();
++  const visit = (id: string, depth: number): void => {
++    // Plans hold no cycle; the depth bound only guards against a malformed plan.
++    if (done.has(id) || !candidates.has(id) || depth > candidates.size) return;
++    for (const dep of fields.get(id)?.reads ?? []) visit(dep, depth + 1);
++    if (done.has(id)) return;
++    done.add(id);
++    out.push(id);
++  };
++  for (const id of fieldIds) visit(id, 0);
++  return out;
++}
++
++/**
++ * `RecordStore.computed` (records.md §1.9; design 2.21, 4.7). For at most `GET_MANY_IDS_MAX`
++ * ids (more is the `ValidationError` of `getMany`, also for a type the caller may not read):
++ * reads the rows through `reader.getMany`, the caller's own store, so an id the caller may not
++ * read (of another tenant, deleted, outside a read condition) is absent from the answer as if
++ * it did not exist. Then evaluates the type's `read` plans (all, or those among `fieldIds`; any
++ * other id is ignored) with `evalOnRecords` over `reader` and the store's policy, one field at a
++ * time for all rows together, so the store calls do not grow with the number of ids; `partial`
++ * comes from the loader, and from a `read` field read in turn. A `job` field that is not ready
++ * answers its stored value (as the caller may see it) with `stale: true`. A field `ctx.policy`
++ * hides (`effectivePolicy` hides every computed field over a hidden input) is never computed nor
++ * answered. The volatile values come from the store's clock, the UTC day and the actor.
++ */
++export async function readComputed(
++  ctx: StoreContext,
++  reader: ComputedReader,
++  typeId: string,
++  ids: string[],
++  fieldIds?: string[],
++): Promise<Record<string, Record<string, ComputedValue>>> {
++  const type = typeOf(ctx, typeId);
++  if (!Array.isArray(ids) || ids.length > GET_MANY_IDS_MAX) {
++    throw new ValidationError([{ path: 'ids', code: 'out_of_range' }]);
++  }
++  const access = readAccessOrNull(ctx, type);
++  if (access === null) return {};
++  const visible = new Set(access.visible.fields.map((f) => f.id));
++  const asked =
++    fieldIds === undefined || !Array.isArray(fieldIds)
++      ? null
++      : new Set(fieldIds.filter((id): id is string => typeof id === 'string'));
++
++  const plans = typePlans(ctx.schema, type.id);
++  const readable = new Set<string>();
++  const wantedRead: string[] = [];
++  const jobFields: string[] = [];
++  for (const [id, p] of plans?.computed ?? []) {
++    if (!visible.has(id)) continue;
++    if (p.mode === 'read') readable.add(id);
++    if (asked !== null && !asked.has(id)) continue;
++    if (p.mode === 'read') wantedRead.push(id);
++    else if (p.mode === 'job') jobFields.push(id);
++  }
++  const pending = uncached(ctx, jobFields);
++  const notReady =
++    pending.length === 0
++      ? new Set<string>()
++      : await ctx.db.read((tx) => notReadyAmong(ctx, tx, pending));
++  const stale = jobFields.filter((id) => notReady.has(id));
++
++  const rows = await reader.getMany(type.id, ids);
++  const out: Record<string, Record<string, ComputedValue>> = {};
++  for (const row of rows) out[row.id] = {};
++  if (rows.length === 0 || plans === undefined) return out;
++
++  const order = readOrder(ctx.schema, readable, wantedRead);
++  const answered = new Set(wantedRead);
++  const fields = new Map<string, FieldDef>(type.fields.map((f) => [f.id, f]));
++  const reads = plansOf(ctx.schema).fields;
++  const now = ctx.now();
++  const base = {
++    now,
++    today: now.toISOString().slice(0, 10),
++    timeZone: 'UTC',
++    userId: ctx.actor.userId,
++    currencyDigits,
++  };
++  // The rows as later `read` fields read them: each computed value is put in before the next.
++  const whole: RecordRow[] = rows.map((r) => ({ ...r, values: { ...r.values } }));
++  const partialOf = new Map<string, boolean[]>();
++  for (const fieldId of order) {
++    const field = fields.get(fieldId);
++    const plan = plans.computed.get(fieldId);
++    if (field === undefined || plan === undefined) continue;
++    // `loadNeeds` calls only the members of `ComputedReader`.
++    const results = await evalOnRecords(reader as RecordStore, type.id, whole, plan.plan, base, {
++      schema: ctx.schema,
++      policy: ctx.policy,
++    });
++    const inherited = (reads.get(fieldId)?.reads ?? [])
++      .map((dep) => partialOf.get(dep))
++      .filter((p): p is boolean[] => p !== undefined);
++    const partials: boolean[] = [];
++    results.forEach((r, i) => {
++      const row = whole[i] as RecordRow;
++      const partial = r.partial || inherited.some((p) => p[i] === true);
++      partials.push(partial);
++      const value = r.error === undefined ? fromFValue(field, r.value) : undefined;
++      if (value === undefined) delete row.values[fieldId];
++      else row.values[fieldId] = value;
++      if (!answered.has(fieldId)) return;
++      const entry: ComputedValue = { value: value ?? null, partial };
++      if (r.error !== undefined) entry.error = r.error;
++      (out[row.id] as Record<string, ComputedValue>)[fieldId] = entry;
++    });
++    partialOf.set(fieldId, partials);
++  }
++  for (const row of rows) {
++    const answer = out[row.id] as Record<string, ComputedValue>;
++    for (const fieldId of stale) {
++      const stored = Object.hasOwn(row.values, fieldId) ? row.values[fieldId] : undefined;
++      answer[fieldId] = { value: stored ?? null, partial: false, stale: true };
++    }
++  }
++  return out;
++}
+diff --git a/packages/records/src/store/index.ts b/packages/records/src/store/index.ts
+index a3d94753..d52c82a2 100644
+--- a/packages/records/src/store/index.ts
++++ b/packages/records/src/store/index.ts
+@@ -1,6 +1,7 @@
+-// The record store (docs/contracts/records.md §6). Read side: `list`, `get`, `getMany`, `labels`, `totals`; write side: `create`, `update`, `remove`; `history` reads what the writes recorded.
++// The record store (docs/contracts/records.md §6). Read side: `list`, `get`, `getMany`, `labels`, `totals`, `computed`; write side: `create`, `update`, `remove`; `history` reads what the writes recorded.
+ import type { RecordStore, RecordStoreDeps } from '../contract.ts';
+ import { effectivePolicy } from '../formula/classify.ts';
++import { readComputed } from './computed.ts';
+ import { get, getMany } from './get.ts';
+ import { history } from './history.ts';
+ import { labels } from './labels.ts';
+@@ -20,7 +21,7 @@ export function createRecordStore(deps: RecordStoreDeps): RecordStore {
+     actor: deps.actor,
+     now: deps.now ?? (() => new Date()),
+   };
+-  return {
++  const store: RecordStore = {
+     list: (q) => list(ctx, q),
+     get: (typeId, id) => get(ctx, typeId, id),
+     labels: (typeId, ids) => labels(ctx, typeId, ids),
+@@ -30,5 +31,8 @@ export function createRecordStore(deps: RecordStoreDeps): RecordStore {
+     update: (typeId, id, input) => update(ctx, typeId, id, input),
+     remove: (typeId, id, input) => remove(ctx, typeId, id, input),
+     history: (typeId, id, options) => history(ctx, typeId, id, options),
++    // The loader reads through this very store, so under the caller's (effective) policy.
++    computed: (typeId, ids, fieldIds) => readComputed(ctx, store, typeId, ids, fieldIds),
+   };
++  return store;
+ }
+diff --git a/packages/records/test/store/computed-read.test.ts b/packages/records/test/store/computed-read.test.ts
+new file mode 100644
+index 00000000..2d83dfc0
+--- /dev/null
++++ b/packages/records/test/store/computed-read.test.ts
+@@ -0,0 +1,450 @@
++// Computed on read (step T07DS09; docs/design/part-07.md 2.18, 2.21, 4.4, 4.7; records.md §1.9).
++// `RecordStore.computed` answers the `read` fields, and the `job` fields that are not ready (their
++// stored value, `stale: true`), of the records the caller may read, under the caller's own
++// permissions: volatile values come from the store's clock and the UTC day; a `via` path or a
++// rollup whose records a read condition may leave out is `partial`; a field hidden from the
++// caller (`effectivePolicy`) is never answered; ids the caller may not read (unknown, deleted,
++// outside the read condition, of another tenant) are absent; more than 200 ids are refused; the
++// number of store calls is the same for 5 and for 150 ids. On both storage settings: the records
++// read are of the `json` or of the `table` sample type; `pnpm test:legacy` runs the legacy layout.
++import { getTenantDb, type TenantDb, type TestTenant, ValidationError } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import { effectivePolicy } from '../../src/formula/classify.ts';
++import { formulaHash, plansOf } from '../../src/formula/server.ts';
++import {
++  type AccessPolicy,
++  createRecordStore,
++  type Expr,
++  type FieldDef,
++  type RecordRow,
++  type RecordStore,
++  type RecordTypeDef,
++  type SchemaView,
++  type TypePolicy,
++  type Values,
++} from '../../src/index.ts';
++import { readComputed } from '../../src/store/computed.ts';
++import type { StoreContext } from '../../src/store/get.ts';
++import { systemPolicy } from '../../src/system.ts';
++import { insertRawRecord, sampleSchema } from '../../src/testing.ts';
++
++const STORAGES = ['json', 'table'] as const;
++type Storage = (typeof STORAGES)[number];
++
++/** The fixed clock of every store here. */
++const NOW = new Date('2026-03-04T05:06:07.000Z');
++const actor = { userId: newId(), staffId: null, requestId: 'test.computed-read' };
++
++const ALLOW = { allow: true };
++const DENY = { allow: false };
++const full = (more: Partial<TypePolicy> = {}): TypePolicy => ({
++  read: ALLOW,
++  create: ALLOW,
++  update: ALLOW,
++  delete: ALLOW,
++  hidden: [],
++  readonly: [],
++  ...more,
++});
++const gt = (field: string, value: number): Expr => ({
++  v: 1,
++  root: { op: 'gt', left: { field }, right: { value } },
++});
++const eqText = (field: string, value: string): Expr => ({
++  v: 1,
++  root: { op: 'eq', left: { field }, right: { value } },
++});
++
++interface World {
++  schema: SchemaView;
++  /** The type whose records are read: the sample type of the storage, with the added fields. */
++  R: RecordTypeDef;
++  /** `client`: the customers (`json`), field `country`. */
++  C: RecordTypeDef;
++  /** `child`: records pointing at R through `parent` (`json`), field `amount`. */
++  K: RecordTypeDef;
++}
++
++/**
++ * The sample schema where the sample type of `storage` gains `customer` (a reference to
++ * `client`), `secret` (a plain number) and the computed fields `stamp` (`NOW()`), `day`
++ * (`TODAY()`), `country` (`customer.country`), `kids` (`COUNT(child)`), `twice` (`kids * 2`, over
++ * a `read` field), `hsecret` (`secret + YEAR(TODAY())`, all of mode `read`) and `jobkids`
++ * (`COUNT(child)`, `stored: true`: mode `job`); plus the types `client` and `child`.
++ */
++function worldOf(storage: Storage): World {
++  const clientId = newId();
++  const childId = newId();
++  const C: RecordTypeDef = {
++    id: clientId,
++    key: 'client',
++    storage: 'json',
++    fields: [{ id: newId(), key: 'country', type: 'text' }],
++  };
++  C.labelFieldId = (C.fields[0] as FieldDef).id;
++  const base = sampleSchema();
++  const sample = base.types.find((t) => t.storage === storage) as RecordTypeDef;
++  const c = (formula: string, stored?: boolean) => ({
++    computed: stored ? { formula, stored } : { formula },
++  });
++  const added: FieldDef[] = [
++    { id: newId(), key: 'customer', type: 'reference', targetTypeId: clientId },
++    { id: newId(), key: 'secret', type: 'number' },
++    { id: newId(), key: 'stamp', type: 'dateTime', ...c('NOW()') },
++    { id: newId(), key: 'day', type: 'date', ...c('TODAY()') },
++    { id: newId(), key: 'country', type: 'text', ...c('customer.country') },
++    { id: newId(), key: 'kids', type: 'number', ...c('COUNT(child)') },
++    { id: newId(), key: 'twice', type: 'number', ...c('kids * 2') },
++    { id: newId(), key: 'hsecret', type: 'number', ...c('secret + YEAR(TODAY())') },
++    { id: newId(), key: 'jobkids', type: 'number', ...c('COUNT(child)', true) },
++  ];
++  const R: RecordTypeDef = { ...sample, fields: [...sample.fields, ...added] };
++  const K: RecordTypeDef = {
++    id: childId,
++    key: 'child',
++    storage: 'json',
++    fields: [
++      { id: newId(), key: 'parent', type: 'reference', targetTypeId: R.id },
++      { id: newId(), key: 'amount', type: 'number' },
++    ],
++  };
++  K.labelFieldId = (K.fields[1] as FieldDef).id;
++  const schema: SchemaView = {
++    types: [...base.types.map((t) => (t.id === R.id ? R : t)), C, K],
++  };
++  return { schema, R, C, K };
++}
++
++const fieldOf = (t: RecordTypeDef, key: string): string => {
++  const f = t.fields.find((x) => x.key === key);
++  if (!f) throw new Error(`no field ${key} on ${t.key}`);
++  return f.id;
++};
++const byKey = (t: RecordTypeDef, values: Record<string, unknown>): Values =>
++  Object.fromEntries(Object.entries(values).map(([k, v]) => [fieldOf(t, k), v])) as Values;
++
++/** The store calls made through the wrapper, by method. */
++function counting(store: RecordStore): { store: RecordStore; calls: Record<string, number> } {
++  const calls: Record<string, number> = {};
++  const wrapped: Record<string, unknown> = {};
++  for (const name of Object.keys(store) as (keyof RecordStore)[]) {
++    calls[name] = 0;
++    const fn = store[name] as (...args: unknown[]) => unknown;
++    wrapped[name] = (...args: unknown[]) => {
++      calls[name] = (calls[name] ?? 0) + 1;
++      return fn(...args);
++    };
++  }
++  return { store: wrapped as unknown as RecordStore, calls };
++}
++
++/** Writes the state row of a computed field as the system (the jobs do in production). */
++async function setState(
++  tenant: TestTenant,
++  typeId: string,
++  fieldId: string,
++  hash: string,
++  state: 'filling' | 'ready',
++): Promise<void> {
++  await withConn('admin', tenant.target, async (c) => {
++    await c.query('begin');
++    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenant.tenantId]);
++    await c.query(
++      `insert into tenant.computed_fields (tenant_id, field_id, type_id, formula_hash, state)
++       values ($1::uuid, $2::uuid, $3::uuid, $4, $5)
++       on conflict (tenant_id, field_id) do update
++         set formula_hash = excluded.formula_hash, state = excluded.state`,
++      [tenant.tenantId, fieldId, typeId, hash, state],
++    );
++    await c.query('commit');
++  });
++}
++
++/** The error a promise rejects with. */
++async function errorOf(p: Promise<unknown>): Promise<unknown> {
++  try {
++    await p;
++  } catch (e) {
++    return e;
++  }
++  throw new Error('expected a refusal');
++}
++
++describe.each(STORAGES)('fields computed on read, records of the %s sample type', (storage) => {
++  const { schema, R, C, K } = worldOf(storage);
++  const id = (key: string) => fieldOf(R, key);
++  let tenant: TestTenant;
++  let other: TestTenant;
++  let db: TenantDb;
++  let fr: RecordRow;
++  let de: RecordRow;
++  /** Points at `fr`; two children (amounts 5 and -5). */
++  let withFr: RecordRow;
++  /** Points at `de`; one child (amount 3). */
++  let withDe: RecordRow;
++  /** No customer, no child; `number` -1. */
++  let negative: RecordRow;
++  let deleted: RecordRow;
++  let foreign: RecordRow;
++  /** 150 records with `number` 1 to 150, each pointing at `fr` and with one child. */
++  let many: RecordRow[];
++
++  const storeWith = (policy: AccessPolicy = systemPolicy()) =>
++    createRecordStore({ db, schema, policy, actor, now: () => NOW });
++  /** A role that may do everything, with `over` per type id. */
++  const role = (over: Record<string, Partial<TypePolicy>> = {}): AccessPolicy => ({
++    types: Object.fromEntries(schema.types.map((t) => [t.id, full(over[t.id] ?? {})])),
++  });
++
++  async function insertAll(typeId: string, list: Values[]): Promise<RecordRow[]> {
++    const out: RecordRow[] = [];
++    for (let i = 0; i < list.length; i += 25) {
++      const part = list.slice(i, i + 25);
++      out.push(...(await Promise.all(part.map((v) => insertRawRecord(db, typeId, v, { schema })))));
++    }
++    return out;
++  }
++
++  beforeAll(async () => {
++    tenant = await createTestTenant();
++    other = await createTestTenant();
++    db = getTenantDb(tenant.tenantId);
++    [fr, de] = await insertAll(C.id, [byKey(C, { country: 'FR' }), byKey(C, { country: 'DE' })]);
++    // `jobkids` holds a stored value, written as the system (the job of T07DS10a does later).
++    [withFr, withDe, negative] = await insertAll(R.id, [
++      byKey(R, { number: 1, customer: fr?.id, secret: 4, jobkids: 7 }),
++      byKey(R, { number: 2, customer: de?.id }),
++      byKey(R, { number: -1 }),
++    ]);
++    deleted = await insertRawRecord(db, R.id, byKey(R, { number: 5 }), {
++      schema,
++      deletedAt: new Date().toISOString(),
++    });
++    await insertAll(K.id, [
++      byKey(K, { parent: withFr?.id, amount: 5 }),
++      byKey(K, { parent: withFr?.id, amount: -5 }),
++      byKey(K, { parent: withDe?.id, amount: 3 }),
++    ]);
++    many = await insertAll(
++      R.id,
++      Array.from({ length: 150 }, (_, i) => byKey(R, { number: i + 1, customer: fr?.id })),
++    );
++    await insertAll(
++      K.id,
++      many.map((r) => byKey(K, { parent: r.id, amount: 1 })),
++    );
++    // A record of the same type and with the same shape in another tenant.
++    foreign = await insertRawRecord(getTenantDb(other.tenantId), R.id, byKey(R, { number: 9 }), {
++      schema,
++    });
++  }, 120_000);
++
++  afterAll(async () => {
++    await purgeTenant(tenant.tenantId);
++    await purgeTenant(other.tenantId);
++  });
++
++  it('NOW() and TODAY() use the store clock and its UTC day', async () => {
++    const got = await storeWith().computed(R.id, [withFr.id], [id('stamp'), id('day')]);
++    expect(got).toEqual({
++      [withFr.id]: {
++        [id('stamp')]: { value: NOW.toISOString(), partial: false },
++        [id('day')]: { value: '2026-03-04', partial: false },
++      },
++    });
++    const later = new Date('2026-12-31T23:59:59.000Z');
++    const late = createRecordStore({ db, schema, policy: systemPolicy(), actor, now: () => later });
++    const again = await late.computed(R.id, [withFr.id], [id('day')]);
++    expect(again[withFr.id]?.[id('day')]).toEqual({ value: '2026-12-31', partial: false });
++  });
++
++  it('answers every read field without fieldIds, a read field over a read field included', async () => {
++    const got = await storeWith().computed(R.id, [withFr.id, withDe.id, negative.id]);
++    expect(Object.keys(got)).toEqual([withFr.id, withDe.id, negative.id]);
++    expect(got[withFr.id]).toMatchObject({
++      [id('country')]: { value: 'FR', partial: false },
++      [id('kids')]: { value: 2, partial: false },
++      [id('twice')]: { value: 4, partial: false },
++      [id('hsecret')]: { value: 4 + 2026, partial: false },
++    });
++    expect(got[withDe.id]).toMatchObject({
++      [id('country')]: { value: 'DE', partial: false },
++      [id('kids')]: { value: 1, partial: false },
++      [id('twice')]: { value: 2, partial: false },
++    });
++    // No customer: an empty value, not partial; no child: 0.
++    expect(got[negative.id]).toMatchObject({
++      [id('country')]: { value: null, partial: false },
++      [id('kids')]: { value: 0, partial: false },
++    });
++    // Fields that are not computed on read are never answered.
++    for (const answer of Object.values(got)) {
++      expect(answer[id('number')]).toBeUndefined();
++      expect(answer[id('secret')]).toBeUndefined();
++    }
++    // A field id that is not a read field, or of nothing, is ignored.
++    const only = await storeWith().computed(R.id, [withFr.id], [id('number'), newId(), id('kids')]);
++    expect(only).toEqual({ [withFr.id]: { [id('kids')]: { value: 2, partial: false } } });
++  });
++
++  it('a via field whose target records a read condition may leave out is partial; a customer the reader may not read gives empty', async () => {
++    // The reader reads only customers of France.
++    const store = storeWith(
++      role({ [C.id]: { read: { allow: true, when: eqText(fieldOf(C, 'country'), 'FR') } } }),
++    );
++    const got = await store.computed(R.id, [withFr.id, withDe.id], [id('country')]);
++    expect(got).toEqual({
++      [withFr.id]: { [id('country')]: { value: 'FR', partial: true } },
++      [withDe.id]: { [id('country')]: { value: null, partial: true } },
++    });
++    // The condition on customers cuts nothing a rollup over children reads.
++    const kids = await store.computed(R.id, [withDe.id], [id('twice'), id('kids')]);
++    expect(kids[withDe.id]?.[id('twice')]).toEqual({ value: 2, partial: false });
++  });
++
++  it('a via field whose target type the reader may not read is hidden (effectivePolicy): never computed nor answered', async () => {
++    const store = storeWith(role({ [C.id]: { read: DENY } }));
++    const got = await store.computed(R.id, [withFr.id, withDe.id]);
++    expect(Object.keys(got)).toEqual([withFr.id, withDe.id]);
++    for (const answer of Object.values(got)) {
++      expect(answer[id('country')]).toBeUndefined();
++      expect(answer[id('kids')]).toEqual(expect.objectContaining({ partial: false }));
++    }
++    const asked = await store.computed(R.id, [withDe.id], [id('country')]);
++    expect(asked).toEqual({ [withDe.id]: {} });
++  });
++
++  it('a rollup with a read condition on the source type counts what the reader sees and is partial', async () => {
++    const store = storeWith(
++      role({ [K.id]: { read: { allow: true, when: gt(fieldOf(K, 'amount'), 0) } } }),
++    );
++    const got = await store.computed(
++      R.id,
++      [withFr.id, withDe.id, negative.id],
++      [id('kids'), id('twice')],
++    );
++    expect(got).toEqual({
++      [withFr.id]: {
++        [id('kids')]: { value: 1, partial: true },
++        [id('twice')]: { value: 2, partial: true },
++      },
++      [withDe.id]: {
++        [id('kids')]: { value: 1, partial: true },
++        [id('twice')]: { value: 2, partial: true },
++      },
++      [negative.id]: {
++        [id('kids')]: { value: 0, partial: true },
++        [id('twice')]: { value: 0, partial: true },
++      },
++    });
++  });
++
++  it('ids the caller may not read are absent: unknown, deleted, outside the read condition, of another tenant, not an id', async () => {
++    const store = storeWith(role({ [R.id]: { read: { allow: true, when: gt(id('number'), 0) } } }));
++    const ids = [newId(), deleted.id, negative.id, foreign.id, 'not-an-id', withFr.id];
++    const got = await store.computed(R.id, ids, [id('kids')]);
++    expect(got).toEqual({ [withFr.id]: { [id('kids')]: { value: 2, partial: false } } });
++    // Under the system policy the record outside the condition answers, the others still not.
++    const all = await storeWith().computed(R.id, ids, [id('kids')]);
++    expect(Object.keys(all).sort()).toEqual([negative.id, withFr.id].sort());
++    // A type the caller may not read answers nothing at all; an unknown type is NotFound.
++    const none = storeWith(role({ [R.id]: { read: DENY } }));
++    expect(await none.computed(R.id, [withFr.id])).toEqual({});
++    expect(await errorOf(storeWith().computed(newId(), [withFr.id]))).toMatchObject({
++      code: 'NOT_FOUND',
++    });
++  });
++
++  it('201 ids are refused, 200 are answered', async () => {
++    const ids = [...many.map((r) => r.id), ...Array.from({ length: 51 }, () => newId())];
++    expect(ids).toHaveLength(201);
++    for (const store of [storeWith(), storeWith(role({ [R.id]: { read: DENY } }))]) {
++      const e = await errorOf(store.computed(R.id, ids));
++      expect(e).toBeInstanceOf(ValidationError);
++      expect((e as ValidationError).issues).toEqual([{ path: 'ids', code: 'out_of_range' }]);
++    }
++    const got = await storeWith().computed(R.id, ids.slice(0, 200), [id('kids')]);
++    expect(Object.keys(got)).toHaveLength(150);
++  });
++
++  it('a hidden read field is not answered, also when asked for, and neither is one over a hidden input', async () => {
++    const store = storeWith(role({ [R.id]: { hidden: [id('stamp'), id('secret')] } }));
++    const got = await store.computed(R.id, [withFr.id], [id('stamp'), id('hsecret'), id('day')]);
++    expect(got).toEqual({
++      [withFr.id]: { [id('day')]: { value: '2026-03-04', partial: false } },
++    });
++    const every = await store.computed(R.id, [withFr.id]);
++    expect(every[withFr.id]?.[id('stamp')]).toBeUndefined();
++    expect(every[withFr.id]?.[id('hsecret')]).toBeUndefined();
++    // Hiding `kids` hides `twice`, which reads it.
++    const noKids = storeWith(role({ [R.id]: { hidden: [id('kids')] } }));
++    expect(await noKids.computed(R.id, [withFr.id], [id('kids'), id('twice')])).toEqual({
++      [withFr.id]: {},
++    });
++  });
++
++  it('an unready job field answers its stored value with stale: true; a ready one is not answered', async () => {
++    const plans = plansOf(schema);
++    expect(plans.types.get(R.id)?.computed.get(id('jobkids'))?.mode).toBe('job');
++    const hash = formulaHash(plans, id('jobkids')) as string;
++    await setState(tenant, R.id, id('jobkids'), hash, 'filling');
++    const got = await storeWith().computed(R.id, [withFr.id, withDe.id], [id('jobkids')]);
++    expect(got).toEqual({
++      [withFr.id]: { [id('jobkids')]: { value: 7, partial: false, stale: true } },
++      [withDe.id]: { [id('jobkids')]: { value: null, partial: false, stale: true } },
++    });
++    // Hidden from the caller: not answered.
++    const hidden = storeWith(role({ [R.id]: { hidden: [id('jobkids')] } }));
++    expect(await hidden.computed(R.id, [withFr.id], [id('jobkids')])).toEqual({
++      [withFr.id]: {},
++    });
++    // A role that may not read the source type does not see the field (effectivePolicy).
++    const noSource = storeWith(role({ [K.id]: { read: DENY } }));
++    expect(await noSource.computed(R.id, [withFr.id], [id('jobkids')])).toEqual({
++      [withFr.id]: {},
++    });
++    await setState(tenant, R.id, id('jobkids'), hash, 'ready');
++    expect(await storeWith().computed(R.id, [withFr.id], [id('jobkids')])).toEqual({
++      [withFr.id]: {},
++    });
++  });
++
++  it('the store calls are the same for 5 and for 150 ids', async () => {
++    const policy = role({
++      [K.id]: { read: { allow: true, when: gt(fieldOf(K, 'amount'), 0) } },
++      [C.id]: { read: { allow: true, when: eqText(fieldOf(C, 'country'), 'FR') } },
++    });
++    const ctx: StoreContext = {
++      db,
++      schema,
++      policy: effectivePolicy(policy, schema),
++      actor,
++      now: () => NOW,
++    };
++    const run = async (ids: string[]) => {
++      const { store, calls } = counting(storeWith(policy));
++      const got = await readComputed(ctx, store, R.id, ids);
++      return { got, calls };
++    };
++    const few = await run(many.slice(0, 5).map((r) => r.id));
++    const lots = await run(many.map((r) => r.id));
++    expect(Object.keys(few.got)).toHaveLength(5);
++    expect(Object.keys(lots.got)).toHaveLength(150);
++    expect(lots.calls).toEqual(few.calls);
++    // One getMany for the rows, one for the customers; one totals for the rollup `kids`.
++    expect(few.calls.getMany).toBe(2);
++    expect(few.calls.totals).toBe(1);
++    for (const answer of Object.values(lots.got)) {
++      expect(answer[id('country')]).toEqual({ value: 'FR', partial: true });
++      expect(answer[id('kids')]).toEqual({ value: 1, partial: true });
++    }
++    // The member of the store answers the same.
++    const member = await storeWith(policy).computed(
++      R.id,
++      many.slice(0, 5).map((r) => r.id),
++    );
++    expect(member).toEqual(few.got);
++  });
++});
+diff --git a/packages/server/src/procedures/records.ts b/packages/server/src/procedures/records.ts
+index d3718af5..e899248a 100644
+--- a/packages/server/src/procedures/records.ts
++++ b/packages/server/src/procedures/records.ts
+@@ -78,6 +78,11 @@ export const records = {
+       return { id: input.id };
+     }),
+   ),
++  computed: impl.records.computed.handler(({ input, context, errors }) =>
++    mapped(errors, () =>
++      tenantContext(context).store.computed(input.typeId, input.ids, input.fieldIds),
++    ),
++  ),
+   history: impl.records.history.handler(({ input, context, errors }) =>
+     mapped(errors, () => {
+       const { typeId, id, ...options } = input;
+diff --git a/packages/server/test/billing-stage/matrix.test.ts b/packages/server/test/billing-stage/matrix.test.ts
+index 5fa01776..172303af 100644
+--- a/packages/server/test/billing-stage/matrix.test.ts
++++ b/packages/server/test/billing-stage/matrix.test.ts
+@@ -132,7 +132,8 @@ describe('the classification of the contract', () => {
+       connections.calls emailDomains.list emailSenders.list emailSettings.get emailLog.list
+       emailSuppressions.check device.open device.settingsGet people.list notifications.list
+       notifications.prefsGet notifications.defaultsGet workflows.check records.history
+-      records.uniqueStatus files.pending files.info files.download comments.list`.split(/\s+/);
++      records.uniqueStatus files.pending files.info files.download comments.list
++      records.computed`.split(/\s+/);
+     for (const name of reads) expect(effectOf[name], name).toBe('read');
+     expect(effectOf['ai.ask']).toBe('spend');
+     for (const p of all) {
+diff --git a/packages/server/test/isolation-inputs/records-part-07d.ts b/packages/server/test/isolation-inputs/records-part-07d.ts
+new file mode 100644
+index 00000000..e3d8c231
+--- /dev/null
++++ b/packages/server/test/isolation-inputs/records-part-07d.ts
+@@ -0,0 +1,14 @@
++// Isolation inputs of the record procedures of part 07, track D (docs/design/part-07.md section
++// 5, T07D case 1; step T07DS09). `records.computed` names the record type both tenants share, so
++// a record id of tenant B is a real record of that type, only in another tenant: B's id is absent
++// from the answer, as an id the caller may not read. Both ids it takes are swapped, one case
++// each: its record, and its type (for B's own type, which is no type of A). The attack case with
++// unreadable ids of A and a control is `T07D attack 1` in `../isolation/formulas.test.ts`.
++import type { ProcedureInputs } from './types.ts';
++
++export const procedures: ProcedureInputs = {
++  'records.computed': {
++    input: (t) => ({ typeId: t.sharedTypeId, ids: [t.recordId] }),
++    swap: { recordId: 'recordId', sharedTypeId: 'typeId' },
++  },
++};
+diff --git a/packages/server/test/isolation/formulas.test.ts b/packages/server/test/isolation/formulas.test.ts
+new file mode 100644
+index 00000000..effe66ad
+--- /dev/null
++++ b/packages/server/test/isolation/formulas.test.ts
+@@ -0,0 +1,177 @@
++// K1, formulas (docs/design/part-07.md 5, T07D; step T07DS09). `records.computed` answers only
++// what the caller's own record store reads: an id of tenant B, an id of A the caller may not read
++// (no read right on the type, or outside the caller's read condition) is absent from the answer,
++// as an id of nothing is; a type of B alone is NOT_FOUND (case 1). A's shared type gets a field
++// computed on read (`x_k1_read`, `LEN(x_name)` plus a volatile part, so its mode is `read`), so
++// the control shows A's own id answered with a value. B is unchanged after each call.
++import './faults.ts';
++import { applyDraftOps, getDraft, listVersions, publish } from '@erp/config/server';
++import { newId } from '@erp/db/id';
++import { setUserRoles } from '@erp/permissions/server';
++import { beforeAll, describe, expect, it, vi } from 'vitest';
++import { signInAs, type TestSession, testApp } from '../../src/testing.ts';
++import { defaultSchemaOf } from '../../src/usage-sweep.ts';
++import { type Answer, callAs, sentIds } from './api.ts';
++import { changed, createWorld, fingerprint, leaksOf, type World } from './world.ts';
++
++vi.mock('../../src/middleware/session.ts', async (importOriginal) =>
++  (await import('./faults.ts')).sessionModule(await importOriginal()),
++);
++vi.mock('../../src/routes/handoff.ts', async (importOriginal) =>
++  (await import('./faults.ts')).handoffModule(await importOriginal()),
++);
++
++const app = testApp();
++const seedActor = { userId: null, staffId: null, requestId: 'k1-formulas-seed' };
++let w: World;
++let before: Record<string, string>;
++/** A's member: reads the shared type, holds no grant. */
++let reader: TestSession;
++/** A's spare user: reads only the records of the shared type they own (none of the world's). */
++let ownOnly: TestSession;
++/** The field of A's shared type computed on read. */
++let readFieldId: string;
++
++type Computed = Record<string, Record<string, { value: unknown; partial: boolean }>>;
++
++const asA = () => ({ host: w.a.ids.host, cookie: w.a.owner.cookie });
++const asB = () => ({ host: w.b.ids.host, cookie: w.b.owner.cookie });
++const asReader = () => ({ host: w.a.ids.host, cookie: reader.cookie });
++const asOwnOnly = () => ({ host: w.a.ids.host, cookie: ownOnly.cookie });
++/** The member of both tenants on A's host, whose role in A reads nothing. */
++const asNone = () => ({ host: w.a.ids.host, cookie: w.dual.onA.cookie });
++
++const codeOf = (answer: Answer) => (answer.data as { code?: string }).code;
++
++const expectBUnchanged = async () => {
++  expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
++};
++
++/** Applies `ops` to A's draft and publishes it. */
++async function publishInA(ops: unknown[]): Promise<void> {
++  const draft = await getDraft(w.a.db);
++  const view = await applyDraftOps(w.a.db, seedActor, {
++    expectedRev: draft?.rev ?? 0,
++    ops: ops as never,
++  });
++  const versions = await listVersions(w.a.db);
++  await publish(w.a.db, seedActor, {
++    baseVersion: Math.max(...versions.map((v) => v.version)),
++    expectedRev: view.rev,
++  });
++}
++
++beforeAll(async () => {
++  w = await createWorld(app);
++  const readerRole = newId();
++  const ownRole = newId();
++  const ownerIsUser = {
++    v: 1,
++    root: { op: 'eq', left: { field: 'ownerId' }, right: { var: 'user.id' } },
++  };
++  const role = (id: string, key: string, rule: unknown) => ({
++    op: 'add',
++    object: {
++      id,
++      kind: 'role',
++      key,
++      body: { name: { en: key }, grants: {}, rules: { [w.a.ids.sharedTypeId]: rule } },
++    },
++  });
++  await publishInA([
++    {
++      op: 'add',
++      object: {
++        id: newId(),
++        kind: 'field',
++        key: 'x_k1_read',
++        body: {
++          typeId: w.a.ids.sharedTypeId,
++          type: 'number',
++          name: { en: 'x_k1_read' },
++          order: 91,
++          computed: { formula: 'LEN(x_name) + 0 * YEAR(TODAY())' },
++        },
++      },
++    },
++    role(readerRole, 'x_f_reader', { read: { allow: true } }),
++    role(ownRole, 'x_f_own', { read: { allow: true, when: ownerIsUser } }),
++  ]);
++  const schema = await defaultSchemaOf(w.a.ids.tenantId);
++  const field = schema.types
++    .find((t) => t.id === w.a.ids.sharedTypeId)
++    ?.fields.find((f) => f.key === 'x_k1_read');
++  if (!field) throw new Error('the read field of A was not published');
++  readFieldId = field.id;
++  await setUserRoles(w.a.db, seedActor, w.a.ids.memberId, [readerRole]);
++  await setUserRoles(w.a.db, seedActor, w.a.ids.spareId, [ownRole]);
++  await setUserRoles(w.a.db, seedActor, w.dual.userId, [w.a.ids.roleId]);
++  reader = await signInAs(`member.${w.a.sentinel}@example.test`, w.a.ids.host);
++  ownOnly = await signInAs(`spare.${w.a.sentinel}@example.test`, w.a.ids.host);
++  before = await fingerprint(w.b);
++}, 180_000);
++
++describe('fields computed on read across tenants and users', () => {
++  it("T07D attack 1: records.computed with ids of tenant B or ids A's caller may not read: those ids are absent", async () => {
++    const typeId = w.a.ids.sharedTypeId;
++    const aId = w.a.ids.recordId;
++    const bId = w.b.ids.recordId;
++    const calls: [string, { host: string; cookie: string }, string[], string[]][] = [
++      // A's owner with B's record of the shared type on A's host, alone and beside A's own.
++      ['A with B record', asA(), [bId], []],
++      ['A with B and A records', asA(), [bId, aId, newId()], [aId]],
++      // A member of A whose role reads nothing of the shared type.
++      ['no read right', asNone(), [aId, bId], []],
++      // A member of A whose read condition (own records only) leaves A's record out.
++      ['outside the condition', asOwnOnly(), [aId, bId], []],
++      // B's owner with A's record on B's host.
++      ['B with A record', asB(), [aId], []],
++    ];
++    for (const [label, as, ids, answered] of calls) {
++      const input = { typeId, ids };
++      const res = await callAs(app, as, 'records.computed', input);
++      expect(res.status, `${label}: ${JSON.stringify(res.data)}`).toBe(200);
++      const data = res.data as Computed;
++      expect(Object.keys(data).sort(), label).toEqual([...answered].sort());
++      const other = as.host === w.b.ids.host ? w.a : w.b;
++      expect(leaksOf(data, other), label).toEqual([]);
++      if (as.host === w.a.ids.host) {
++        expect(JSON.stringify(data), label).not.toContain(bId);
++        expect(leaksOf(data, w.b, sentIds(input)), label).toEqual([]);
++      } else {
++        expect(JSON.stringify(data), label).not.toContain(aId);
++        expect(JSON.stringify(data), label).not.toContain(w.a.sentinel);
++      }
++    }
++    // A type of B alone is no type of A: NOT_FOUND, naming nothing of B.
++    const own = { typeId: w.b.ids.typeId, ids: [bId] };
++    const refused = await callAs(app, asA(), 'records.computed', own);
++    expect(refused.status, JSON.stringify(refused.data)).toBe(404);
++    expect(codeOf(refused)).toBe('NOT_FOUND');
++    expect(leaksOf(refused.data, w.b, sentIds(own))).toEqual([]);
++    await expectBUnchanged();
++
++    // Control: A's owner and A's reader get A's own record with the computed value, not partial.
++    const got = await callAs(app, asA(), 'records.get', { typeId, id: aId });
++    expect(got.status).toBe(200);
++    const name = (got.data as { values: Record<string, string> }).values[w.a.ids.nameFieldId];
++    expect(typeof name).toBe('string');
++    for (const as of [asA(), asReader()]) {
++      const res = await callAs(app, as, 'records.computed', { typeId, ids: [aId] });
++      expect(res.status, JSON.stringify(res.data)).toBe(200);
++      expect(res.data).toEqual({
++        [aId]: { [readFieldId]: { value: (name as string).length, partial: false } },
++      });
++      expect(leaksOf(res.data, w.b)).toEqual([]);
++    }
++    // Asked for by `fieldIds`, the same; a field id of nothing is ignored.
++    const asked = await callAs(app, asA(), 'records.computed', {
++      typeId,
++      ids: [aId, bId],
++      fieldIds: [readFieldId, newId()],
++    });
++    expect(asked.status).toBe(200);
++    expect(Object.keys(asked.data as Computed)).toEqual([aId]);
++    await expectBUnchanged();
++  });
++});
+diff --git a/tools/contract-frozen.json b/tools/contract-frozen.json
+index 06e56ba3..5b8e9032 100644
+--- a/tools/contract-frozen.json
++++ b/tools/contract-frozen.json
+@@ -4,7 +4,7 @@
+   "files": {
+     "docs/contracts/configuration.md": "c0dc932dbc1e83293e7c503d7545e050efd974569d4d0eaa071172760daa5602",
+     "docs/contracts/permissions.md": "05347e6a06b6f79e2bc548d6c332089ac94db11e996f923889f044fba8db3366",
+-    "docs/contracts/records.md": "5d48c1ffd77eecc4b580d511b2577958112cc7658660eb84323b2cccb05ac003",
++    "docs/contracts/records.md": "ae216af9ecd562e0e976601b8c9ff5d36f8e556371f7c1280909bae6375eae51",
+     "docs/contracts/tenancy.md": "df2e431760dff3177299f2e6dc9256635f7342ff8f0552a5f98e589d8702fcaa",
+     "packages/blocks/test/contract/boundary.test.tsx": "d7ff5132b04be8b22e0c0f045161ecd11383cd2c5eac9982984a569d376932fe",
+     "packages/blocks/test/contract/define.test.ts": "9ba332da0a0de47cafe59c29a40ccdd7c3d02459aeea33d6cf9f3a03f01d0e2d",
