@@ -7,7 +7,11 @@
 // invitation; B gets a new member and invitation too, and is never run.
 // - A: a dry run (the plan, nothing written), then a real run without `restoreRemovedAccess`;
 // - C: a real run with `restoreRemovedAccess`, whose auth phase fails once and is resumed;
-// - G: ownership moved to a member added after the point: `no_owner_after`;
+// - G: ownership moved to a member added after the point: the preview passes (a start with
+//   `restoreRemovedAccess` gives the owner back), a real run without it refuses `no_owner_after`,
+//   one with it restores the owner;
+// - H: ownership moved likewise, the old owner named by the excluded-users provider: even the
+//   preview refuses `no_owner_after`;
 // - A again: its `auth` phase repeated with the plan it applied changes nothing.
 // Captures and copies are dropped in `afterAll`.
 import type { JsonObject } from '@erp/db';
@@ -46,6 +50,7 @@ let a: RestoreTestTenant;
 let b: RestoreTestTenant;
 let c: RestoreTestTenant;
 let g: RestoreTestTenant;
+let h: RestoreTestTenant;
 let takenAt: Date;
 let at: Date;
 let offExcluded: () => void = () => {};
@@ -70,6 +75,7 @@ const castC = {} as Cast;
 let x = '';
 let xMemberB = '';
 let gNewOwner = '';
+let hNewOwner = '';
 let bNewMember = '';
 let bNewInvitation = '';
 
@@ -293,6 +299,7 @@ beforeAll(async () => {
   b = await seedRestoreTenant('b');
   c = await seedRestoreTenant('c');
   g = await seedRestoreTenant('g');
+  h = await seedRestoreTenant('h');
   takenAt = new Date(Date.now() - 120_000);
   at = new Date(takenAt.getTime() + 30_000);
 
@@ -325,6 +332,13 @@ beforeAll(async () => {
       `update auth.member set role = 'admin' where organization_id = $1::uuid and user_id = $2::uuid`,
       [g.tenantId, g.ownerId],
     );
+    // H: the same, and its old owner is then an erased person (excluded below).
+    hNewOwner = await newUser(q, 'ho');
+    await addMember(q, h.tenantId, hNewOwner, 'owner');
+    await q(
+      `update auth.member set role = 'admin' where organization_id = $1::uuid and user_id = $2::uuid`,
+      [h.tenantId, h.ownerId],
+    );
   });
 
   // E is an erased person in A and in C.
@@ -332,6 +346,7 @@ beforeAll(async () => {
     if (providerThrows) throw new Error('excluded users unavailable');
     if (ctx.tenantId === a.tenantId) return [castA.e];
     if (ctx.tenantId === c.tenantId) return [castC.e.toUpperCase()];
+    if (ctx.tenantId === h.tenantId) return [h.ownerId];
     return [];
   });
 }, HOOK_MS);
@@ -542,13 +557,45 @@ describe('C: a real run with restoreRemovedAccess', () => {
 
 describe('the guard no_owner_after', () => {
   it(
-    'refuses a run that would leave the tenant without an owner, and changes nothing',
+    'refuses a real run that would leave the tenant without an owner, and changes nothing',
     async () => {
       const before = await authState(g.tenantId, [g.ownerId, gNewOwner]);
-      const run = await preview(g);
+      // The preview passes: a start with restoreRemovedAccess gives the old owner its role back.
+      const done = await preview(g);
+      expect([done.state, done.errorCode]).toEqual(['done', null]);
+      const { runId } = await requestRun(
+        { previewRunId: done.id, confirmSubdomain: g.subdomain, restoreRemovedAccess: false },
+        staff.actor(),
+        { source: kit.source },
+      );
+      const run = await runToEnd(runId);
       expect([run.state, run.errorCode]).toEqual(['failed', 'no_owner_after']);
       expect(run.report.refusals).toEqual(['no_owner_after']);
       expect(await authState(g.tenantId, [g.ownerId, gNewOwner])).toEqual(before);
+
+      // The same preview started with restoreRemovedAccess: the old owner is the owner again.
+      const again = await requestRun(
+        { previewRunId: done.id, confirmSubdomain: g.subdomain, restoreRemovedAccess: true },
+        staff.actor(),
+        { source: kit.source },
+      );
+      const restored = await runToEnd(again.runId);
+      expect([restored.state, restored.errorCode]).toEqual(['done', null]);
+      const members = await membersOf(g.tenantId);
+      expect(members[g.ownerId]).toBe('owner');
+      expect(members[gNewOwner]).toBeUndefined();
+    },
+    HOOK_MS,
+  );
+
+  it(
+    'refuses already in the preview when no start can leave an owner (the old owner is erased)',
+    async () => {
+      const before = await authState(h.tenantId, [h.ownerId, hNewOwner]);
+      const run = await preview(h);
+      expect([run.state, run.errorCode]).toEqual(['failed', 'no_owner_after']);
+      expect(run.report.refusals).toEqual(['no_owner_after']);
+      expect(await authState(h.tenantId, [h.ownerId, hNewOwner])).toEqual(before);
     },
     HOOK_MS,
   );

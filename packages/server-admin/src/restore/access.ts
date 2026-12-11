@@ -55,14 +55,20 @@ async function excludedUsers(ctx: PhaseContext): Promise<Set<string>> {
   return out;
 }
 
-/** The plan of the run's sign-in rows (reads only). */
-export async function accessPlan(ctx: PhaseContext): Promise<TenantAccessPlan> {
+/**
+ * The plan of the run's sign-in rows (reads only). `restoreRemovedAccess` is the run's option
+ * unless given.
+ */
+export async function accessPlan(
+  ctx: PhaseContext,
+  restoreRemovedAccess: boolean = ctx.run.options.restoreRemovedAccess === true,
+): Promise<TenantAccessPlan> {
   return planTenantAccess({
     tenantId: ctx.run.tenantId,
     at: ctx.run.at,
     live: authDb('admin'),
     snapshot: await ctx.snapshotPlatform(),
-    restoreRemovedAccess: ctx.run.options.restoreRemovedAccess === true,
+    restoreRemovedAccess,
     excludedUsers: await excludedUsers(ctx),
   });
 }
@@ -82,9 +88,15 @@ export function accessLists(plan: TenantAccessPlan, sessionsEnded: string[] = []
   };
 }
 
-/** The refusal of the check phase when the plan leaves the tenant without an owner. */
+/**
+ * The refusal of the check phase when the plan leaves the tenant without an owner. A real run
+ * checks the plan of its own options. A dry run has no options yet (`restoreRemovedAccess` is
+ * chosen at `start`), so it refuses only when no start can leave an owner: it checks the plan with
+ * `restoreRemovedAccess` (an owner removed or lowered after the point, then given back, is an
+ * owner); the real run checks again with what it was started with.
+ */
 export async function noOwnerAfter(ctx: PhaseContext): Promise<string | null> {
-  const plan = await accessPlan(ctx);
+  const plan = await accessPlan(ctx, ctx.run.dryRun ? true : undefined);
   return plan.ownerAfter ? null : 'no_owner_after';
 }
 
