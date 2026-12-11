@@ -1,0 +1,14 @@
+diff --git a/packages/server/src/workflows/advance.ts b/packages/server/src/workflows/advance.ts
+index 111c6cfa..39a25d8d 100644
+--- a/packages/server/src/workflows/advance.ts
++++ b/packages/server/src/workflows/advance.ts
+@@ -160,7 +160,8 @@ async function failStep(
+  * Records `outcome` of step run `stepRun` of run `run` in `tx` and moves the run on (see the head
+  * of this file). The run and the step run are read again under a lock: when the run is over or
+  * the step run no longer open, `StaleStepError` is thrown and the caller's transaction must roll
+- * back. `inCommit` of a `done` or a `hold` is called in `tx` after the step run is recorded.
++ * back. `inCommit` of a `done`, a `hold` or a `fail` is called in `tx` after the step run is
++ * recorded.
+  */
+ export async function advanceRun(
+   tx: TenantWriteTx,
