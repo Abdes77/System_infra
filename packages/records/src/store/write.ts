@@ -38,7 +38,14 @@ import {
 } from './access.ts';
 import { afterRemove, afterSave, type WriteChanges } from './after-write.ts';
 import { withCommand } from './commands.ts';
-import { changedComputed, computeStored, dropComputed, hasStored, txTime } from './computed.ts';
+import {
+  applyDefaults,
+  changedComputed,
+  computeStored,
+  dropComputed,
+  hasStored,
+  txTime,
+} from './computed.ts';
 import {
   get,
   type ReadAccess,
@@ -241,9 +248,16 @@ export async function create(
       }
       // A sent number is dropped, like a locked value; the store gives it in `apply` (design D11).
       // So is a sent computed value: the store computes it in `apply` (design part-07 4.7).
-      const sent = dropComputed(
+      // Then the defaults fill the fields without a sent value, a locked one too: the value is
+      // the configuration's, never the caller's (design part-07 4.7; permissions.md §4.1).
+      const sent = applyDefaults(
+        ctx,
         type,
-        dropNumbered(type, dropLocked(input.values ?? {}, (access as WriteAccess).locked)),
+        dropComputed(
+          type,
+          dropNumbered(type, dropLocked(input.values ?? {}, (access as WriteAccess).locked)),
+        ),
+        { id },
       );
       const result = validateValues(withoutNumberedRequired(type), sent, 'create');
       issues.push(...result.issues);

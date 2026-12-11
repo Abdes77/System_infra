@@ -488,7 +488,9 @@ function analyze(schema: SchemaView): Analysis {
       if (field.defaultValue !== undefined) {
         count += 1;
         const path = `${at}.defaultValue`;
-        const expect = typeOfField(field);
+        // A choice default is the text of an option id: the language has no choice literal
+        // outside a comparison, and the store validates the id like a sent value (T07DS06).
+        const expect = field.type === 'choice' ? 'text' : typeOfField(field);
         const plan = planAt(
           schema,
           type.id,

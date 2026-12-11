@@ -293,6 +293,73 @@ export function dropComputed<T>(type: RecordTypeDef, values: T): T {
   ) as T;
 }
 
+/** A field the store numbers: its value comes from its counter, never from a default. */
+const isNumbered = (field: FieldDef): boolean =>
+  field.autoNumber !== undefined && field.autoNumber !== null;
+
+/**
+ * `values` of a `create` of `type` with the default of each field that has a `defaultValue` plan
+ * (`plansOf(...).defaults`) and no key in `values` (a sent `null` counts as sent), design
+ * part-07 4.4 purpose `default` and 4.7; records.md §6.8; permissions.md §4.1. Each plan is
+ * evaluated on the sent values only (own fields and volatile functions; `now` is `ctx.now()`,
+ * `today` its UTC day, `timeZone` `UTC`, `userId` the actor's), never on another default. A result
+ * is converted with `fromFValue`; an empty result or an evaluation error gives no default and no
+ * error for the caller. Called on the values after the locked and computed keys were dropped, so
+ * a field the creator may not write gets the configuration's value, never the caller's. A
+ * numbered field takes no default (the store numbers it). `row` gives the system fields of the
+ * new row a formula may read (`id`, `ownerId`, ...). Never used on `update`.
+ */
+export function applyDefaults<T>(
+  ctx: ComputeContext,
+  type: RecordTypeDef,
+  values: T,
+  row: { id?: string } = {},
+): T {
+  if (values === null || typeof values !== 'object' || Array.isArray(values)) return values;
+  const plans = typePlans(ctx.schema, type.id);
+  if (plans === undefined || plans.defaults.size === 0) return values;
+  const sent = values as Record<string, unknown>;
+  const now = ctx.now();
+  const at = now.toISOString();
+  const base = {
+    now,
+    today: at.slice(0, 10),
+    timeZone: 'UTC',
+    userId: ctx.actor.userId,
+    currencyDigits,
+  };
+  const whole: RecordRow = {
+    id: row.id ?? '',
+    typeId: type.id,
+    ownerId: ctx.actor.userId,
+    createdAt: at,
+    createdBy: ctx.actor.userId,
+    updatedAt: at,
+    updatedBy: ctx.actor.userId,
+    version: 1,
+    values: { ...sent } as Values,
+  };
+  const out: Record<string, unknown> = { ...sent };
+  let added = false;
+  for (const field of type.fields) {
+    const plan = plans.defaults.get(field.id);
+    if (plan === undefined || Object.hasOwn(sent, field.id)) continue;
+    if (isComputed(field) || isNumbered(field)) continue;
+    let value: FieldValue | undefined;
+    try {
+      const r = evaluatePlan(plan, rowContext(type, whole, base));
+      value = r.error === undefined ? fromFValue(field, r.value) : undefined;
+    } catch {
+      // A sent value the language cannot read, or any other failure: no default.
+      value = undefined;
+    }
+    if (value === undefined) continue;
+    out[field.id] = value;
+    added = true;
+  }
+  return (added ? out : values) as T;
+}
+
 /** What `computeStored` needs of its caller: the schema, the clock and the writing user. */
 export interface ComputeContext {
   schema: SchemaView;
