@@ -11,6 +11,7 @@
 import {
   type Change,
   commitChange,
+  currentTenantStorage,
   type OutboxEvent,
   type SqlRunner,
   type TenantDb,
@@ -598,7 +599,9 @@ type StoredRow = Parameters<typeof toRow>[1] & { vals: Values | null };
  * before anything is read. Only live rows are written, each read `for update` first; of the
  * values, only those that differ from the stored ones are written (a `null` removes a stored
  * value), as columns, in `extra` or in `data` by the field's place. `version`, `updated_at` and
- * `updated_by` stay as they are; no history row and no `record.*` event is written. For each row
+ * `updated_by` stay as they are; no history row and no `record.*` event is written. While the
+ * tenant's records are `copying` to the split tables, a split row already copied at the same
+ * version gets the new `data` too (the copy engine copies only a higher version). For each row
  * that changed, the search index and the record index follow its new values. Resolves to the ids
  * of the rows that changed, in the order of `changes`: the change that holds this call emits
  * `formula.values.changed { typeId, ids }` with them when there are any.
@@ -635,6 +638,7 @@ export async function writeComputed(
   );
   const stored = new Map<string, Values>(rows.map((r) => [r.id, r.vals ?? {}]));
   const data = type.storage === 'json' ? 'data' : 'extra';
+  const copying = type.storage === 'json' && currentTenantStorage().records === 'copying';
   const changed: string[] = [];
   for (const change of wanted) {
     const before = stored.get(change.id);
@@ -656,6 +660,20 @@ export async function writeComputed(
       [...params, type.id, change.id],
     );
     if (!raw) continue;
+    if (copying) {
+      // While the online step 0250_records_split copies the tenant, the engine copies an old row
+      // over its split row only when its version is higher; this write keeps the version, so a
+      // split row the engine copied already gets the new `data` here (same version only, the
+      // form the engine writes), or the tenant would read the older value once it is `split`.
+      // Both rows are locked: the old one above, the split one by this update.
+      await tx.query(
+        `update tenant.records_v2 as v set data = r.data
+           from tenant.records r
+          where r.tenant_id = $1::uuid and r.id = $2::uuid
+            and v.tenant_id = r.tenant_id and v.id = r.id and v.version = r.version`,
+        [tx.tenantId, change.id],
+      );
+    }
     stored.set(change.id, raw.vals ?? {});
     await syncSearchIndex(tx, type, change.id, raw.vals ?? {});
     await maintainIndex(tx, type, change.id);
