@@ -142,6 +142,7 @@ describe('the gate', () => {
       'overrides.setGrace',
       'overrides.setLimit',
       'overrides.setPlan',
+      'recordStorage.tenant',
       'staff.me',
       'staffRoles.list',
       'staffRoles.remove',

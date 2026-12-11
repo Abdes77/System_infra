@@ -25,15 +25,20 @@ describe('the online steps of the rehearsal', () => {
     ]);
   });
 
-  it('requires the steps of this release (track T03 and the configuration storage), done, with no tenant failed or skipped', () => {
+  it('requires the steps of this release (tracks T02B and T03 and the configuration storage), done, with no tenant failed or skipped', () => {
     expect(REQUIRED_STEPS).toEqual([
+      '0250_records_split',
       '0300_record_versions',
       '0301_record_links',
       '0400_config_object_rows',
       '0401_config_overrides',
     ]);
     expect(onlineProblems(REQUIRED_STEPS.map((id) => done(id)))).toEqual([]);
-    const t03 = [done('0300_record_versions'), done('0301_record_links')];
+    const t03 = [
+      done('0250_records_split'),
+      done('0300_record_versions'),
+      done('0301_record_links'),
+    ];
     expect(
       onlineProblems([
         ...t03,
@@ -46,7 +51,11 @@ describe('the online steps of the rehearsal', () => {
     ]);
     expect(
       onlineProblems([done('0400_config_object_rows'), done('0401_config_overrides')]),
-    ).toEqual(['0300_record_versions did not run', '0301_record_links did not run']);
+    ).toEqual([
+      '0250_records_split did not run',
+      '0300_record_versions did not run',
+      '0301_record_links did not run',
+    ]);
     expect(
       onlineProblems([
         ...t03,
@@ -71,6 +80,7 @@ describe('the online steps of the rehearsal', () => {
       '0300_record_versions',
       '0400_config_object_rows',
       '0101_launch_record_index_fill',
+      '0250_records_split',
       '0500_later',
     ];
     expect(earlierSteps(files)).toEqual(['0002_search_index', '0101_launch_record_index_fill']);

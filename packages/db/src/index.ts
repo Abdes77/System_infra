@@ -25,7 +25,7 @@ export {
 } from './isolation-probe.ts';
 export { processOutbox } from './outbox.ts';
 export { type AuthDb, authDb, pingDb, platformApi } from './platform-api.ts';
-export { isReservedSubdomain } from './reserved-subdomains.ts';
+export { isReservedSubdomain, RESERVED_SUBDOMAINS } from './reserved-subdomains.ts';
 export { normaliseHost, resolveTenant } from './resolve-tenant.ts';
 export { RESTORE_SWAP_SQL, restoreStageClear, restoreStagePut } from './restore.ts';
 export { assertSafeDbRole } from './role-safety.ts';
@@ -38,7 +38,12 @@ export {
   snapshotPlatformDb,
   snapshotTenantDb,
 } from './snapshot.ts';
-export { getTenantDb, purgeTenantData, setTransactionLimitMs } from './tenant-db.ts';
+export {
+  currentTenantStorage,
+  getTenantDb,
+  purgeTenantData,
+  setTransactionLimitMs,
+} from './tenant-db.ts';
 export {
   type RestoreKind,
   TENANT_TABLES,

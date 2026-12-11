@@ -5,8 +5,10 @@
 // (T04S03) is in `./preview`; what of a body needs `builder.role_apps` (T04S10) is in `./role-apps`;
 // the patches of overrides and their merge (T04S14) are in `./merge`. The kind `workflow` (part 8,
 // T08CS01) is checked by `workflowObjectBodySchema`, the body schema of `@erp/workflow`; its formulas
-// and tree (T08CS04) by `./workflow-check`, the one file that loads the formula parser.
+// and tree (T08CS04) by `./workflow-check`, the one file that loads the formula parser. What of a
+// body needs `access.rules` (T12CS06) is in `./access-rules`.
 
+export { type AccessRuleUnits, accessRuleUnits } from './access-rules.ts';
 export * from './contract.ts';
 export { planUpgrade } from './diff.ts';
 export * from './features.ts';

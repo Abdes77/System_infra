@@ -124,6 +124,12 @@ const SURFACE: Record<string, Surface> = {
   email_send_find: at('CF-8'),
   email_tenant_info: at('CF-8'),
   email_tenant_pause: at('CF-8'),
+  // CF-8 too: the inbox routes of track TINB (migration 3600; pg_temp last), claimed, released
+  // and listed by the tenant id the server passes; found by the provider's account id alone.
+  inbox_route_claim: at('CF-8'),
+  inbox_route_release: at('CF-8'),
+  inbox_route_find: at('CF-8'),
+  inbox_routes_of: at('CF-8'),
 };
 
 /** The functions of `platform_api` and `platform`: settings, owner, body and who may run them. */

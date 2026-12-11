@@ -438,6 +438,7 @@ describe('user attributes and their cache', () => {
         dbA.read((tx) =>
           fn({
             tenantId: tx.tenantId,
+            storage: tx.storage,
             query: (async (text: string, params?: readonly unknown[]) => {
               const rows = await tx.query(text, params);
               if (!moved) {

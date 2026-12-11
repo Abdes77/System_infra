@@ -1,6 +1,7 @@
 // @erp/records/model: field types, the schema view, value validation and the access policy types
 // (docs/contracts/records.md §2, §3). Safe for the browser.
 export type {
+  AccessBranch,
   AccessPolicy,
   AccessRule,
   ChoiceOption,

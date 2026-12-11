@@ -4,6 +4,7 @@
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { commandEnv, DbEnvError, loadDbEnv, targetFromArgs } from '../../packages/db/src/env.ts';
+import { adminHost, deployModeTest } from '../../packages/server/src/domain.ts';
 import { LOCAL_ADMIN_AUTH_SECRET } from '../dev/lib.mjs';
 
 const LOCAL_APP_DOMAIN = 'localhost:3000';
@@ -82,8 +83,12 @@ export function ownerEnv(argv, env) {
   return out;
 }
 
-/** The address of the admin app, as the staff instance builds its fallback base URL. */
+/**
+ * The address of the admin app, as the staff instance builds its fallback base URL: in test
+ * hosting (`DEPLOY_MODE=test` honoured, decided by `deployModeTest`) `https://<ADMIN_HOST>`.
+ */
 export function adminAddress(env) {
+  if (deployModeTest(env)) return `https://${adminHost(env)}`;
   const raw = (env.APP_DOMAIN ?? '').trim().toLowerCase();
   const domain = raw.replace(/:\d+$/, '') || 'localhost';
   const local = domain === 'localhost' || domain.endsWith('.localhost');

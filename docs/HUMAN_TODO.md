@@ -400,6 +400,7 @@ explains each one in one line. Make each secret fresh, for example with
    - Confirm: item 9.4.
 6.5 (T02A) After the first deployment that contains the job workers, run `pnpm jobs:rebuild` once, and `pnpm jobs:rebuild --staff` once, so that events written before it are delivered (`docs/RUNBOOK.md`, "Rebuild the job queue").
    - Confirm: each ends with `jobs:rebuild ok`, and Operations shows no waiting pointer a minute later.
+6.6 (T02B) **Move the records to the split tables.** After each deployment run `pnpm db:online` once the old build has stopped. Confirm: `pnpm db:storage status` prints `default split` and no tenant in `legacy` or `copying`. (`docs/RUNBOOK.md`, "Move the records to the split tables after a release".)
 6.T04-1 (from T04S26, part 4) **The configuration storage steps.** After the release of part 4
    is live (migrations first, then the deploy), run
    `MIGRATOR_PLATFORM_DATABASE_URL=<direct erp_migrator URL> MIGRATOR_TENANT_DATABASE_URL=<direct erp_migrator URL> pnpm db:online`
@@ -409,6 +410,18 @@ explains each one in one line. Make each secret fresh, for example with
    steps (0400 and 0401)").
    - Confirm: with the same variables, `pnpm exec tsx tools/config/storage.ts --check rows` and
      `pnpm exec tsx tools/config/storage.ts --check patches` both exit 0.
+6.TDEP-1 (from TDEPS05, track TDEP) **The deploy runs the function build.** Each project's
+   `buildCommand` runs `node ../../tools/build/functions.mjs <app>` (`docs/RUNBOOK.md`, "Deploy the
+   repository as it is (track TDEP)"); no step of yours changes.
+   - Confirm: `https://<host>/api/health` answers 200 (item 9.4 as before).
+6.TDEP-2 (from TDEPS05, track TDEP) **Optional: a free test on Vercel Hobby.** Follow
+   `docs/RUNBOOK.md`, "Test hosting on a shared platform domain (track TDEP)" in its order (deploy
+   both projects, `pnpm staff:owner`, add the alias, create the workspace from the staff app), and
+   "Background work without an every-minute cron (track TDEP)": the build variable
+   `CRON_MODE=external` and an external monitor calling `/api/internal/cron` of each project every
+   15 or 30 minutes. Hobby limits to know: a cron at most once a day, and the function duration and
+   regions of the plan. Check the current limits on Vercel's pricing page.
+   - Confirm: both `/api/health` answer 200, and a monitor call with the secret answers 200.
 
 ## 7. Create the first staff owner and enrol the authenticator
 
@@ -542,6 +555,8 @@ Each needs an account from item 2. The commands run from a computer with the rep
    `EXEMPTION_CODES` in `packages/tax/src/categories.ts` with the EN 16931 VATEX code list of the
    European Commission (CEF eInvoicing); they were written from memory.
    - Confirm: every identifier is on the list, or the differences are corrected in `categories.ts`.
+9.19 (T02B) **K3 on the real database host.** Claude, at go-live, with the stored key: Measure K3 on the real database host through the pooler: point the `perf` target at a Neon branch and run `pnpm kpi:k3`; write the reading into `docs/KPI_LOG.md` (decision 007 asks for this measurement of 32 parts, row-level security and the pooler together).
+   - Confirm: `pnpm kpi:k3` ends with a reading, not "not measured", and the row is in `docs/KPI_LOG.md`.
 9.T04-1 (from T04S26, part 4) **The installed app carries the tenant's name and icon.** Needs a
    hosted deployment (item 9.4), an Android phone and an iPhone. In tenant number one, turn on
    `builder.theme` (admin app, the tenant's plan tab, feature override), publish a theme with a
@@ -597,6 +612,19 @@ Each needs an account from item 2. The commands run from a computer with the rep
    `application/octet-stream`, which keeps a browser from showing it as a page. Nothing to do now;
    add the header at the CDN when it is put in front.
    - Confirm: an `.html` file attached to a record downloads and is not shown in the browser.
+9.TINB-1 (from TINBS08, track TINB) **Live inbox mailbox check.** Needs an IMAP and SMTP test mailbox (any
+   provider with IMAP on port 993 and SMTP on port 587, for example a spare mailbox of your domain's mail
+   host, with an app password if it asks for one). Set `INBOX_LIVE_IMAP_HOST`, `INBOX_LIVE_SMTP_HOST`,
+   `INBOX_LIVE_USER` (the mailbox address) and `INBOX_LIVE_PASSWORD`, then run `pnpm test:live inbox-email`:
+   it logs in over both, sends the mailbox one message and reads it with the email poll. Skipped in the
+   build because no mailbox exists.
+   - Confirm: the command passes.
+
+9.23 (from T10AS15) **Look at the template samples.** Run `pnpm print:samples` and open
+   `.tmp/print-samples/template-*.pdf` (English and Arabic): the invoice-like and the other template
+   samples. The build could only show them through the local stand-in, not the real renderer.
+   - Confirm: you looked at each file and say which layout is wrong (a cut line, a wrong order,
+     Arabic not joined or not right to left), or that none is.
 
 ## 10. CI workflow
 
@@ -647,6 +675,23 @@ runs no online steps.
    6.43.0 and `standardwebhooks` 1.4.2 (both MIT, read from the npm packages), not as kept from
    memory; what that cannot show is the live service's own answers, which item 9.19 covers.
    - Confirm: you compared the page and the file and wrote down any difference, or that there is none.
+11.TDEP-1 (from TDEPS05, track TDEP) **The function build was proved locally only.** `pnpm
+   check:deploy-build` started the built functions under plain node on one computer; no deploy
+   ran. The first real deploy is the proof. If it fails, look first at the build log of the
+   project (the line of `tools/build/functions.mjs`), then at the function log of
+   `/api/health` (a missing variable or a database role refusal shows there, `docs/RUNBOOK.md`,
+   "First deployment").
+   - Confirm: the first deploy of each project ends with `/api/health` answering 200.
+
+11.3 (from T10AS15) **`print.templates` and `print.emails` are off for every plan.** New feature keys
+   start off: no plan has them until staff give them in the admin app (plans, or an override per
+   customer). Until then print templates, previews, the PDF and e-mail templates do not answer.
+   - Confirm: you gave the two keys to the plan or customer that should print.
+11.4 (from T10AS15) **The T10A screens wait for your mockups.** The screens of track T10A (print
+   block screens, the print button and its dialog, "My files", the builder starters and the document
+   preview) are not built: `autobuild/UI_DEFERRED.md`, rows T10A. The procedures they call exist and
+   are tested.
+   - Confirm: you know these screens come after your mockups.
 
 ## 12. Before the first paying customer
 
@@ -754,6 +799,8 @@ runs no online steps.
      values decided and the three feature keys on or off as decided.
 
 - [x] (Resolved at the closing of track T02A, 8 December 2026: after main was merged, the acceptance suites pass with `pnpm accept:run --only`, the a11y scans and K3 pass, and T02AS21 was built; see autobuild/archive/T02A/reports/merge-main.md and T02AS21.md.) Autobuild could not build step T02AS20b "Acceptance: run and record": its builder reported BLOCKED again after a rescue. Form: the runner has no `--only` (`grep -c -e "--only" tools/accept/run.mjs` gives 0), so the commands were run themselves, in the brief's order. Logs are in `/home/user/System_infra/.tmp/acc/`. Postgres was started with `pg_ctlcluster 16 main start` (already running). Left out because they depend on it: T02AS21. Brief: autobuild/steps/T02AS20b.md. Its partial work is saved as autobuild/failed/T02AS20b.patch (apply with "git apply").
+- [x] (Resolved by the replan of 10 December 2026: T02BS21c re-applied the parked work, T02BS21g compared K5 with main on this machine, T02BS21h ran the acceptance; see autobuild/reports/T02BS21c.md, T02BS21g.md and T02BS21h.md.) Autobuild could not build step T02BS21a "K6 navigation against main on this machine": it failed every attempt and its one rescue. Last failure: "! grep -qF '<K6 bound, T02BS21a>' autobuild/steps/T02BS21b.md && grep -qF 'K6 acceptance bound' autobuild/steps/T02BS21b.md" exited with code 1 (twice in a row). Last output: Left out because they depend on it: T02BS21b, T02BS22. Brief: autobuild/steps/T02BS21a.md. Its partial work is saved as autobuild/failed/T02BS21a.patch (apply with "git apply").
+- [x] (Resolved by the replan of 10 December 2026: T02BS21c re-applied the parked work, T02BS21g compared K5 with main on this machine, T02BS21h ran the acceptance; see autobuild/reports/T02BS21c.md, T02BS21g.md and T02BS21h.md.) Autobuild could not build step T02BS21f "Acceptance: run and record": its builder reported BLOCKED again after a rescue. Blocked on K5: the signup time is above the brief's bound of 4.5 s in both runs of `pnpm kpi:k5`. Command 1 to command 4 and the K6 and K7 readings are green. Per the red-command rule the list stopped after the second K5 run, so command 6 was not run in this step (see below). Left out because they depend on it: T02BS22b. Brief: autobuild/steps/T02BS21f.md. Its partial work is saved as autobuild/failed/T02BS21f.patch (apply with "git apply").
 
 12.T09C-1 (from T09CS15, track T09C) **Ask Resend about reputation (E2).** Ask Resend whether a tenant
    domain's sending reputation is kept apart from the others on one account (`docs/OPEN_QUESTIONS.md`,
@@ -802,3 +849,10 @@ runs no online steps.
    refused `at_too_old`.
    - Confirm: the test passes and no branch named `erp-restore-…` is left in the Neon console.
    - The command built (TRST1S04, the dry run added by TRST1S11a): `NEON_API_KEY=… NEON_PROJECT_ID=restless-cell-39913324 pnpm test:live restore-neon`, with the admin platform and tenant database URLs of that project in the environment (their host is replaced by the branch endpoint's); the dry run is of the oldest tenant, requested by the first staff owner.
+12.T07C-1 (from T07CS08; Claude at go-live, not owner work) **Put `records.comments` in the plans**: the key starts off and is in no plan; Claude adds it at go-live as a staff-app setting (owner rule: the owner gives only keys and the spending yes).
+12.T07C-1 (from T07CS08) **Decide which plans hold `records.comments`**: the key starts off and is in no plan.
+   Add it to a plan in `tools/seed/platform.mjs` (or grant it to one customer in the admin app, item
+   12.13). Mention and reply notifications also need `notifications.inbox` (item 1, the T07A line).
+   The timeline block and its composer are not built yet (`autobuild/UI_DEFERRED.md`), so until then
+   comments are reachable over the API only.
+   - Confirm: a customer with the key calls `comments.list` on a record they can open and gets an answer; one without it gets `NOT_FOUND`.

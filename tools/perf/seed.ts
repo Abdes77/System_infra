@@ -7,9 +7,18 @@
 // built from `indexValueSql` and `indexColumnOf` of the record store, and a ready state row per
 // field is added (tenant.record_index_fields). Skips the work when the
 // marker row says it is done. Tools only; run as the table owner (erp_migrator).
+//
+// The data set is written in the old layout (`tenant.records`, `tenant.record_index`) and moved
+// by the real online step (T02BS18): before a fresh seed writes rows, `resetSplit` sets the
+// records default of `erp_perf` to `legacy`, empties the split tables and the state, dirty and
+// counts tables, and clears the progress of the online step `0250_records_split`, so the next
+// `pnpm db:online --target perf` moves every tenant again. `pnpm perf:seed --resplit` does only
+// that reset on a seeded data set (its old tables keep their rows and entries), so the next
+// `pnpm kpi:k3` measures a split (KS2) without seeding again.
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type postgres from 'postgres';
 import { newId } from '../../packages/db/src/id.ts';
 import { connect } from '../../packages/db/src/migrate.ts';
 import {
@@ -159,7 +168,76 @@ export function stateRowsSql(state: PerfState): string {
       from unnest(array[${ids.map((id) => `'${id}'`).join(',')}]::uuid[]) as f(id)`;
 }
 
+/** The online step that moves the records, and the job cursor of its tenant walk (online.ts). */
+export const SPLIT_STEP_ID = '0250_records_split';
+export const SPLIT_CURSOR = `online:meta:${SPLIT_STEP_ID}`;
+/** The tables a resplit empties: the split home, the state rows, the noted ids and the counts. */
+export const RESPLIT_TABLES = [
+  'tenant.records_v2',
+  'tenant.record_index_v2',
+  'tenant.storage_state',
+  'tenant.records_copy_dirty',
+  'tenant.record_counts',
+] as const;
+
+/**
+ * The statements of the reset, in order: the records default `legacy`, the tables of
+ * `RESPLIT_TABLES` emptied, the online step's row and its tenant cursor removed (a step without
+ * a row runs from the start; a walk without a cursor starts at the first tenant).
+ */
+export function resetSplitStatements(): { text: string; params: string[] }[] {
+  return [
+    {
+      text: `insert into storage.defaults (key, value, updated_at) values ('records', 'legacy', now())
+             on conflict (key) do update set value = excluded.value, updated_at = now()`,
+      params: [],
+    },
+    { text: `truncate ${RESPLIT_TABLES.join(', ')}`, params: [] },
+    { text: 'delete from meta.online_steps where id = $1', params: [SPLIT_STEP_ID] },
+    { text: 'delete from platform.job_cursors where name = $1', params: [SPLIT_CURSOR] },
+  ];
+}
+
+/**
+ * Puts the data set of `sql` (a migrator connection to `erp_perf`, one database for platform and
+ * tenant tables) back before the split, in one transaction. The old tables are not touched.
+ */
+export async function resetSplit(sql: postgres.Sql): Promise<void> {
+  await sql.begin(async (tx) => {
+    for (const s of resetSplitStatements()) await tx.unsafe(s.text, s.params);
+  });
+}
+
+/** `pnpm perf:seed --resplit`: the reset alone, on a seeded `erp_perf`. */
+async function resplit(): Promise<void> {
+  const existing = psql('select datname from pg_database').split('\n');
+  if (!existing.includes('erp_perf')) {
+    throw new Error('--resplit: database erp_perf does not exist; run pnpm perf:seed first');
+  }
+  run('pnpm', ['db:migrate', '--target', 'perf']);
+  const sql = connect(migratorUrl());
+  try {
+    const exists = await sql.unsafe(`select to_regclass('perf_seed.marker') as t`);
+    const found = exists[0]?.t
+      ? await sql.unsafe(`select 1 from perf_seed.marker where id = $1`, [MARKER_ID])
+      : [];
+    if (!found[0]) {
+      throw new Error('--resplit: the data set is not seeded (no marker row); run pnpm perf:seed');
+    }
+    await resetSplit(sql);
+    console.log(
+      `perf:seed: --resplit: records default legacy, ${RESPLIT_TABLES.join(', ')} emptied, progress of ${SPLIT_STEP_ID} cleared`,
+    );
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+}
+
 async function main(): Promise<void> {
+  if (process.argv.includes('--resplit')) {
+    await resplit();
+    return;
+  }
   ensureDatabase();
   const sql = connect(migratorUrl());
   try {
@@ -208,8 +286,10 @@ async function main(): Promise<void> {
       console.log('perf:seed: the marker is there but the rows or entries are not; seeding again');
     }
 
-    // A fresh start: whatever an interrupted run left is removed first.
+    // A fresh start: whatever an interrupted run left is removed first. The rows go to the old
+    // tables, so the default is `legacy` before any is written, and the split starts over.
     const started = Date.now();
+    await resetSplit(sql);
     await sql.unsafe('truncate tenant.records, tenant.record_index, tenant.record_index_fields');
     await sql.unsafe(`delete from perf_seed.marker`);
     await sql.unsafe(`delete from platform.tenant_domains where tenant_id in

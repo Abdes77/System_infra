@@ -92,3 +92,59 @@ export const SYSTEM_TEST = defineNotificationKind({
   titleKey: 'system.test.title',
   bodyKey: 'system.test.body',
 });
+
+/**
+ * An inbox channel stopped working (docs/design/part-36.md D14; QINB.16): a mailbox refused its
+ * sign-in or its server could not be reached. Raised for the tenant's administrators by the
+ * email poll (and the channels' reconcile) when the channel turns `error`, once per change of
+ * state; the subject holds the channel id and the error code only.
+ */
+export const INBOX_CHANNEL_ERROR = defineNotificationKind({
+  key: 'inbox.channel.error',
+  feature: 'inbox.core',
+  defaults: { inbox: true, email: 'instant', push: false },
+  titleKey: 'inbox.channel.error.title',
+  bodyKey: 'inbox.channel.error.body',
+});
+
+/**
+ * A customer wrote in a conversation (docs/design/part-36.md D14; QINB.16): raised by the ingest
+ * (`inbox/ingest.ts`) in the change that stores the message, for the conversation's assignee (else
+ * its lead's), only when that member may read the conversation now; one per conversation and hour
+ * (`dedupeKey`). The record is the conversation; the subject holds its id and the message id only.
+ */
+export const INBOX_MESSAGE_RECEIVED = defineNotificationKind({
+  key: 'inbox.message.received',
+  feature: 'inbox.core',
+  defaults: { inbox: true, email: 'digest', push: true },
+  titleKey: 'inbox.message.received.title',
+  bodyKey: 'inbox.message.received.body',
+});
+
+// The kinds of comments (docs/design/part-07.md 4.5, T07C): a comment's people are told once each,
+// with the first kind that fits them (`../comments/recipients.ts`). The notification holds the
+// comment's id only; its text never leaves the timeline (2.4).
+
+/** Someone mentioned the recipient in a comment on a record they may read. */
+export const COMMENT_MENTION = defineNotificationKind({
+  key: 'comment.mention',
+  feature: 'records.comments',
+  defaults: { inbox: true, email: 'instant', push: true },
+  titleKey: 'comment.mention.title',
+});
+
+/** Someone replied to the recipient's comment. */
+export const COMMENT_REPLY = defineNotificationKind({
+  key: 'comment.reply',
+  feature: 'records.comments',
+  defaults: { inbox: true, email: 'digest', push: false },
+  titleKey: 'comment.reply.title',
+});
+
+/** Someone commented on a record the recipient owns. */
+export const COMMENT_ON_OWNED = defineNotificationKind({
+  key: 'comment.on_owned',
+  feature: 'records.comments',
+  defaults: { inbox: true, email: 'digest', push: false },
+  titleKey: 'comment.on_owned.title',
+});

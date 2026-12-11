@@ -32,6 +32,7 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'overrides.get',
   'audit.list',
   'usage.daily',
+  'recordStorage.tenant',
   'emailOps.domains',
   'emailOps.paused',
   'connectorTypes.list',

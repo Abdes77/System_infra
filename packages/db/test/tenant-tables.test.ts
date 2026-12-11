@@ -23,7 +23,7 @@ describe('TENANT_TABLES matches the catalog', () => {
   }
 
   it('TRANSIENT_TABLES are the entries of kind transient', () => {
-    expect(TRANSIENT_TABLES).toEqual(['restore_stage']);
+    expect(TRANSIENT_TABLES).toEqual(['restore_stage', 'records_copy_dirty']);
   });
 });
 
@@ -74,16 +74,24 @@ describe('the kinds of design part 38, 2.4', () => {
       .filter(([, info]) => info.restore === kind)
       .map(([name]) => name);
 
-  it('has 25 restore, 13 keep, one counter, one transient and no guard', () => {
-    expect(of('restore')).toHaveLength(25);
-    expect(of('keep')).toHaveLength(13);
+  // The tables of the tracks merged into main before TRST1 (T02B, T07C, T10A, TINB) are classified
+  // at TRST1's merge of main (docs/DECISIONS.md, "TRST1 merge of main").
+  it('has 34 restore, 18 keep, one counter, two transient and one guard', () => {
+    expect(of('restore')).toHaveLength(34);
+    expect(of('keep')).toHaveLength(18);
     expect(of('counter')).toEqual(['record_counters']);
     expect(TENANT_TABLES.record_counters?.columns).toEqual(['next_value']);
-    expect(of('transient')).toEqual(['restore_stage']);
-    expect(of('guard')).toEqual([]);
+    expect(of('transient')).toEqual(['restore_stage', 'records_copy_dirty']);
+    expect(of('guard')).toEqual(['storage_state']);
     expect(TENANT_TABLES.files?.pageRows).toBe(20);
     expect(
       ['audit_log', 'outbox', 'jobs_done', 'staff_access'].map((t) => TENANT_TABLES[t]?.restore),
     ).toEqual(['keep', 'keep', 'keep', 'keep']);
+    // Both record tables and both index tables of the split layout go back together.
+    expect(
+      ['records', 'records_v2', 'record_index', 'record_index_v2'].map(
+        (t) => TENANT_TABLES[t]?.restore,
+      ),
+    ).toEqual(['restore', 'restore', 'restore', 'restore']);
   });
 });

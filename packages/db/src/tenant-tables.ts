@@ -50,6 +50,15 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   user_groups: { restore: 'restore' },
   user_group_members: { restore: 'restore' },
   user_roles: { restore: 'restore' },
+  records_v2: { restore: 'restore' },
+  record_index_v2: { restore: 'restore' },
+  record_counts: { restore: 'restore' },
+  comments: { restore: 'restore' },
+  activity: { restore: 'restore' },
+  print_outputs: { restore: 'restore' },
+  inbox_settings: { restore: 'restore' },
+  inbox_threads: { restore: 'restore' },
+  inbox_lead_state: { restore: 'restore' },
   // keep: records of what was done outside, evidence, idempotency keys, credentials, devices and
   // security settings.
   audit_log: { restore: 'keep' },
@@ -65,10 +74,19 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   connector_calls: { restore: 'keep' },
   push_subscriptions: { restore: 'keep' },
   device_settings: { restore: 'keep' },
+  inbox_channels: { restore: 'keep' },
+  inbox_identities: { restore: 'keep' },
+  inbox_identity_keys: { restore: 'keep' },
+  inbox_messages: { restore: 'keep' },
+  inbox_message_parts: { restore: 'keep' },
   // counter: sequences of issued numbers.
   record_counters: { restore: 'counter', columns: ['next_value'] },
-  // transient: the run's own working rows.
+  // guard: a run is refused when the tenant's live rows differ from the snapshot's.
+  storage_state: { restore: 'guard' },
+  // transient: the run's own working rows, and working rows of another process that are no
+  // tenant content.
   restore_stage: { restore: 'transient' },
+  records_copy_dirty: { restore: 'transient' },
 };
 
 /** The tables of kind `transient`: neither restored nor exported. */

@@ -1,9 +1,20 @@
 // getTenantDb: the only way to tenant data (docs/contracts/tenancy.md §4.1). One connection pool
 // per database URL; the database of a tenant comes from `platform.tenants.database_id` through
 // `tenant_runtime` and is cached for a short time. A transaction of an app role has a deadline
-// (design part-02 2.10): 5 s in an API process, 30 s in a worker, none for the migrator.
+// (design part-02 2.10): 5 s in an API process, 30 s in a worker, none for the migrator. Every
+// transaction reads the tenant's storage state in its prologue; a write of an app role first
+// takes the tenant's shared records lock (design part-02 2.15).
+import { AsyncLocalStorage } from 'node:async_hooks';
 import postgres from 'postgres';
-import type { DbRole, Row, TenantDb, TenantReadTx, TenantWriteTx } from './contract.ts';
+import type {
+  DbRole,
+  RecordStorage,
+  Row,
+  TenantDb,
+  TenantReadTx,
+  TenantStorage,
+  TenantWriteTx,
+} from './contract.ts';
 import { TenantNotFoundError, TransactionTimeoutError } from './contract.ts';
 import { assertNotDispatch, currentDbRole } from './db-role.ts';
 import { commandEnv, type Env, loadDbEnv } from './env.ts';
@@ -127,6 +138,61 @@ export async function tenantAdminPool(tenantId: string): Promise<Sql> {
   return tenantPool(await databaseIdOf(tenantId, 'admin', undefined), 'admin');
 }
 
+const RECORD_STORAGES: readonly string[] = ['legacy', 'copying', 'split'] satisfies RecordStorage[];
+
+/**
+ * The state of the transaction's tenant as two sub-selects: its `storage_state` row with key
+ * `records` and the row of `storage.defaults`. Runs only after `app.tenant_id` is set.
+ */
+const STORAGE_COLUMNS = `(select s.value from tenant.storage_state s
+     where s.tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
+       and s.key = 'records') as records_state,
+   (select d.value from storage.defaults d where d.key = 'records') as records_default`;
+/**
+ * The shared records lock of a tenant, held until the transaction ends. The online step takes
+ * the same key exclusively for its flip (design part-02 2.15, section 3). `$n` is the tenant id;
+ * the cast makes its text the canonical lower-case form `tenant_id::text` gives in SQL.
+ */
+const sharedRecordsLock = (n: number): string =>
+  `pg_advisory_xact_lock_shared(hashtextextended('erp.records:' || ($${n}::uuid)::text, 0))`;
+
+/** The state from the prologue's row; an unknown or missing value throws. */
+function storageOf(row: Row | undefined): TenantStorage {
+  const value = row?.records_state ?? row?.records_default;
+  if (typeof value !== 'string' || !RECORD_STORAGES.includes(value)) {
+    throw new Error(`unknown record storage state "${String(value)}"`);
+  }
+  return Object.freeze({ records: value as RecordStorage });
+}
+
+/** What `currentTenantStorage` finds: the state of one transaction, until it has ended. */
+interface StorageScope {
+  storage: TenantStorage | null;
+  ended: boolean;
+}
+const SCOPES_KEY = Symbol.for('erp.db.tenantStorage');
+/**
+ * One store for the process: an online step loads its own copy of this package (tenancy.md §8),
+ * and both copies must read the same transactions, so the instance lives on `globalThis`.
+ */
+function storageScopes(): AsyncLocalStorage<StorageScope> {
+  const holder = globalThis as { [SCOPES_KEY]?: AsyncLocalStorage<StorageScope> };
+  holder[SCOPES_KEY] ??= new AsyncLocalStorage<StorageScope>();
+  return holder[SCOPES_KEY];
+}
+
+/**
+ * The storage state of the running tenant transaction: the very object its `tx.storage` holds.
+ * Throws outside a tenant transaction and once that transaction has ended.
+ */
+export function currentTenantStorage(): TenantStorage {
+  const scope = storageScopes().getStore();
+  if (!scope?.storage || scope.ended) {
+    throw new Error('currentTenantStorage: no tenant transaction is running');
+  }
+  return scope.storage;
+}
+
 interface TenantContext {
   role: DbRole;
   env: Env | undefined;
@@ -165,6 +231,8 @@ async function inTenantTransaction<T>(
   };
   // Set by the transaction's callback: stops its deadline once `sql.begin` has settled.
   let disarm = (): void => {};
+  // The state `fn` and what it starts see; ended with the transaction.
+  const scope: StorageScope = { storage: null, ended: false };
   let result: T;
   try {
     result = (await sql.begin(mode, (tx) => {
@@ -192,6 +260,7 @@ async function inTenantTransaction<T>(
         const expire = (): TransactionTimeoutError => {
           if (state === 'open') {
             state = 'expired';
+            scope.ended = true;
             ended.timedOut = new TransactionTimeoutError(limitMs);
             clearTimeout(timer);
             const error = ended.timedOut;
@@ -234,27 +303,46 @@ async function inTenantTransaction<T>(
           return rows.map((row) => ({ ...row })) as unknown as R[];
         };
         const run = async (): Promise<T> => {
-          // The setting ends with the transaction, so the pooled connection keeps no tenant.
-          await query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
-          // A costly query ends with SQLSTATE 57014 instead of holding the connection (F-10),
-          // within the limit; with a limit the server also ends a transaction left idle past it
-          // (the backstops of design 2.10). Like the tenant, both end with the transaction.
-          // Migrations are not limited.
-          if (role !== 'migrator' && limitMs > 0) {
-            await query(
-              `select set_config('statement_timeout', $1, true),
-                set_config('idle_in_transaction_session_timeout', $2, true)`,
-              [
-                `${Math.min(statementTimeoutMs(), limitMs)}ms`,
-                `${limitMs + IDLE_BACKSTOP_MARGIN_MS}ms`,
-              ],
+          // The time limits. A costly query ends with SQLSTATE 57014 instead of holding the
+          // connection (F-10), within the limit; with a limit the server also ends a transaction
+          // left idle past it (the backstops of design 2.10). Like the tenant, both end with the
+          // transaction, so the pooled connection keeps no tenant. Migrations are not limited.
+          const settings: string[] = [];
+          const params: string[] = [];
+          if (role !== 'migrator') {
+            params.push(
+              `${limitMs > 0 ? Math.min(statementTimeoutMs(), limitMs) : statementTimeoutMs()}ms`,
             );
-          } else if (role !== 'migrator') {
-            await query(`select set_config('statement_timeout', $1, true)`, [
-              `${statementTimeoutMs()}ms`,
-            ]);
+            settings.push(`set_config('statement_timeout', $${params.length}, true)`);
+            if (limitMs > 0) {
+              params.push(`${limitMs + IDLE_BACKSTOP_MARGIN_MS}ms`);
+              settings.push(
+                `set_config('idle_in_transaction_session_timeout', $${params.length}, true)`,
+              );
+            }
           }
-          return fn({ tenantId, query });
+          const locks = role !== 'migrator' && mode === 'read write';
+          let stateRow: Row | undefined;
+          if (locks) {
+            // A write of an app role takes the tenant's shared records lock in its second
+            // statement and reads the storage state in a third: a statement's snapshot is taken
+            // before it waits for the lock, so only a later one sees a state committed meanwhile.
+            // Its limits are set with the tenant, in the first statement: the server arms the
+            // statement timeout when a statement starts, so a timeout set beside the lock would
+            // leave the wait for the lock without the server's backstop.
+            const setTenant = `set_config('app.tenant_id', $${params.length + 1}, true)`;
+            await query(`select ${[setTenant, ...settings].join(', ')}`, [...params, tenantId]);
+            await query(`select ${sharedRecordsLock(1)}`, [tenantId]);
+            [stateRow] = await query(`select ${STORAGE_COLUMNS}`);
+          } else {
+            // Every other transaction reads the state in its second statement, after the tenant
+            // is set, beside its limits.
+            await query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+            [stateRow] = await query(`select ${[...settings, STORAGE_COLUMNS].join(', ')}`, params);
+          }
+          const storage = storageOf(stateRow);
+          scope.storage = storage;
+          return storageScopes().run(scope, () => fn({ tenantId, storage, query }));
         };
         if (limitMs > 0) timer = setTimeout(expire, limitMs);
         run().then(
@@ -264,6 +352,7 @@ async function inTenantTransaction<T>(
       });
     })) as T;
   } catch (failure) {
+    scope.ended = true;
     disarm();
     if (ended.timedOut) {
       log('tx.timeout');
@@ -272,6 +361,7 @@ async function inTenantTransaction<T>(
     log('tx.slow');
     throw failure;
   }
+  scope.ended = true;
   log('tx.slow');
   return result;
 }

@@ -5,17 +5,20 @@ import { ai } from './ai.ts';
 import { billing } from './billing.ts';
 import { branding } from './branding.ts';
 import { builder } from './builder.ts';
+import { comments } from './comments.ts';
 import { config } from './config.ts';
 import { connections } from './connections.ts';
 import { device } from './device.ts';
 import { domains } from './domains.ts';
 import { emailDomains, emailLog, emailSenders, emailSettings, emailSuppressions } from './email.ts';
 import { files } from './files.ts';
+import { inbox } from './inbox.ts';
 import { me } from './me.ts';
 import { members } from './members.ts';
 import { notifications } from './notifications.ts';
 import { org } from './org.ts';
 import { people } from './people.ts';
+import { print } from './print.ts';
 import { push } from './push.ts';
 import { records } from './records.ts';
 import { signup } from './signup.ts';
@@ -38,6 +41,7 @@ export const contract = {
   people,
   notifications,
   push,
+  comments,
   emailDomains,
   emailSenders,
   emailSettings,
@@ -48,6 +52,8 @@ export const contract = {
   workflows,
   device,
   files,
+  inbox,
+  print,
   billing,
 };
 export type TenantContract = typeof contract;

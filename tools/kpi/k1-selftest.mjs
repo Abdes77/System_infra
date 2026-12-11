@@ -1,7 +1,11 @@
 // pnpm kpi:k1:selftest: proves the isolation suite goes red on a leak. It runs the suite once
 // without a fault (it must be green) and once per planted leak (each must be red):
-//   policy      the policy of `tenant.records` dropped and its row security off, in a scratch copy
-//               of the test database (K1_SCRATCH_DATABASE), which is removed afterwards
+//   policy      the policy of the record tables dropped and their row security off, in a scratch
+//               copy of the test database (K1_SCRATCH_DATABASE), which is removed afterwards: the
+//               table the suite's tenants use (`tenant.records_v2` in the split layout, the default
+//               of a run; `tenant.records` under RECORDS_TEST_LAYOUT=legacy) and the other one. The
+//               copy's records default is set to the run's layout, and the run must go red on a
+//               case of the layout's table, so the planted leak is the one that matters now
 //   membership  the membership check skipped (module mock in packages/server/test/isolation/faults.ts)
 //   handoff     a hand-off redeemed on the wrong host (module mock in the same file)
 // A fourth proof runs nothing again: the reading of the green run, recomputed with one more
@@ -17,12 +21,46 @@ import { runSuite } from './suite.mjs';
 
 export const FAULT_VARIABLE = 'K1_FAULT';
 export const SCRATCH_DATABASE = 'erp_k1_scratch';
-/** The tenant table whose policy the `policy` fault drops. */
-export const FAULT_TABLE = 'records';
+/** The tenant tables whose policy the `policy` fault drops: the two record tables of the layouts. */
+export const FAULT_TABLES = ['records_v2', 'records'];
+
+/** The records layout of a run of the suite, as packages/db/src/testing.ts reads it. */
+export function runLayout(env = process.env) {
+  return env.RECORDS_TEST_LAYOUT === 'legacy' ? 'legacy' : 'split';
+}
+
+/** The record table the suite's tenants use in a run: `records_v2`, or `records` in legacy. */
+export function layoutTable(env = process.env) {
+  return runLayout(env) === 'legacy' ? 'records' : 'records_v2';
+}
+
+/** The statements that plant the `policy` fault in the scratch copy. */
+export function policyFaultSql(env = process.env) {
+  const drops = FAULT_TABLES.map(
+    (table) => `drop policy tenant_isolation on tenant.${table};
+       alter table tenant.${table} no force row level security;
+       alter table tenant.${table} disable row level security;`,
+  );
+  return [
+    ...drops,
+    `update storage.defaults set value = '${runLayout(env)}' where key = 'records';`,
+  ].join('\n');
+}
+
+/**
+ * The problems of the run with the `policy` fault: it must be red, and red on a case of the
+ * table the suite's tenants use (`tenant table <layoutTable>: …`), not only on the other one.
+ */
+export function policyFaultProblems(run, env = process.env) {
+  const table = layoutTable(env);
+  if (!run.red) return []; // reported as "stayed green" with every fault
+  if (run.failedTitles.some((t) => t.startsWith(`tenant table ${table}:`))) return [];
+  return [`the policy fault was not caught on tenant.${table}, the table the suite's tenants use`];
+}
 /** The job the fourth proof adds to the expected ones: no case names it. */
 export const UNCOVERED_JOB = 'k1selftest.no-case';
 
-const SKIP = new Set(['node_modules', 'dist', '.turbo', 'coverage', '.vite', 'build']);
+const SKIP = new Set(['node_modules', 'dist', '.turbo', 'coverage', '.vite', 'build', '.vercel']);
 const TEXT = /\.(c|m)?(j|t)sx?$|\.json$|\.sql$|\.html$|\.css$/;
 
 /** Product files that name the fault variable: under apps/ and every packages/<name>/src. */
@@ -77,7 +115,7 @@ export function uncoveredJobProof(run, expected) {
 
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
-/** Runs `fn` with a scratch copy of the test database whose fault table has no policy. */
+/** Runs `fn` with a scratch copy of the test database whose record tables have no policy. */
 function withScratchCopy(fn) {
   psql(`drop database if exists ${SCRATCH_DATABASE} with (force)`);
   // The copy needs the test database without other connections: the run before has just ended.
@@ -91,12 +129,7 @@ function withScratchCopy(fn) {
     }
   }
   try {
-    psql(
-      `drop policy tenant_isolation on tenant.${FAULT_TABLE};
-       alter table tenant.${FAULT_TABLE} no force row level security;
-       alter table tenant.${FAULT_TABLE} disable row level security;`,
-      { db: SCRATCH_DATABASE },
-    );
+    psql(policyFaultSql(), { db: SCRATCH_DATABASE });
     return fn();
   } finally {
     psql(`drop database if exists ${SCRATCH_DATABASE} with (force)`);
@@ -131,6 +164,7 @@ export async function selftest() {
     const result = plant();
     results.push([name, result]);
     if (!result.red) problems.push(`the suite stayed green with the fault "${name}"`);
+    if (name === 'policy') problems.push(...policyFaultProblems(result));
   }
 
   for (const [name, r] of results) {

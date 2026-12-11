@@ -1,5 +1,7 @@
 // `totals` (docs/contracts/records.md §6.7): counts, sums and averages, optionally grouped by a
 // field or by a period of a date field. Field SQL comes from `fieldSql` through `readAccess`.
+// A filtered or grouped total on a large type is stopped after a time limit (§6.13, `guard.ts`);
+// no index helps a total, so it is never refused and names no field.
 import { ValidationError } from '@erp/db';
 import {
   ExprError,
@@ -9,6 +11,8 @@ import {
   type MeasureValue,
   type MoneyTotal,
   type Period,
+  QueryLimitError,
+  type RecordTypeDef,
   TOTALS_GROUPS_MAX,
   type TotalsGroup,
   type TotalsQuery,
@@ -24,7 +28,17 @@ import {
   tableOf,
   typeOf,
 } from './get.ts';
+import { COUNT_CAP, guardLevel, liveCountOf, runGuarded, totalsNeedsGuard } from './guard.ts';
 import { scopeOf } from './list.ts';
+
+/** The SQL of `fieldSql` for a date read from JSON (records.md §5); group 1 is the stored text. */
+const JSON_DATE = /^(\(r\.(?:data|extra)->>'[0-9a-f-]{36}'\))::date$/;
+
+/**
+ * The parallel workers a `totals` statement may use at least (K3, T02BS18; set with the parallel
+ * tuple cost of the K3 repair by `readSettings`, `get.ts`, for the read transaction only).
+ */
+export { TOTALS_PARALLEL_WORKERS } from './get.ts';
 
 const PERIODS: readonly string[] = ['day', 'week', 'month', 'quarter', 'year'] satisfies Period[];
 
@@ -70,6 +84,11 @@ function checkMeasures(access: ReadAccess, measures: unknown): Checked[] {
  */
 interface Key {
   sql: string;
+  /**
+   * When set, `sql` is a finer key and this is the group key as SQL over that finer key `k`:
+   * the rows are grouped by `sql` first and those groups again by `outer`.
+   */
+  outer?: string;
   /** The position of a choice option over `k`; `null::int` otherwise. */
   ord: string;
   /** The order of the groups over `k` and `ord`. */
@@ -84,6 +103,19 @@ function checkGroupBy(access: ReadAccess, groupBy: unknown, params: unknown[]): 
   if (period !== undefined) {
     if (typeof period !== 'string' || !PERIODS.includes(period) || !info.periods) {
       throw fail('groupBy', 'not_groupable');
+    }
+    // A date has few distinct values (one a day), and reading one from `data` as a date costs
+    // about as much per row as the rest of the grouping. So the rows are grouped by the stored
+    // value first, the text in `data` as it is when the date comes from JSON (records.md §5),
+    // and only those groups are read as dates and truncated to the period: the same groups,
+    // and the same error for a value that is no date (K3 repair, docs/ARCHITECTURE.md).
+    if (info.kind === 'date') {
+      return {
+        sql: JSON_DATE.exec(f.sql)?.[1] ?? f.sql,
+        outer: `date_trunc('${period}', ((k)::date)::timestamp)::date`,
+        ord: 'null::int',
+        order: 'k nulls last',
+      };
     }
     // Truncated in UTC for a date-time and as a plain date otherwise: never in the session zone.
     const local =
@@ -121,28 +153,49 @@ function checkGroupBy(access: ReadAccess, groupBy: unknown, params: unknown[]): 
 
 const num = (v: unknown): number => (typeof v === 'number' ? v : Number(v));
 
+const moneyList = (v: unknown): MoneyTotal[] =>
+  ((v ?? []) as { currency: string; amount: unknown }[]).map(
+    (e): MoneyTotal => ({ currency: e.currency, amount: num(e.amount) }),
+  );
+
 type KeyValue = string | number | boolean | null;
 
 /**
  * The one statement of a totals query. The rows are read once: `p` aggregates them by key and
- * by the currency of every money measure (a row count `n`, and per measured field its sum
- * `s<i>` and the count of rows with a value `n<i>`). `g` is the groups in order, at most one
- * more than `TOTALS_GROUPS_MAX`; money is totalled per currency from `p` and joined to `g` on
- * the key as jsonb (`null` included), which a hash join can use.
+ * by the currency of every money measure (a row count `n`, per measured field its sum `s<i>`,
+ * and for an average the count of rows with a value `n<i>`); with `key.outer` it groups the
+ * rows by the finer key and then those groups by the key. `g` is the groups in order, at most
+ * one more than `TOTALS_GROUPS_MAX`; money is totalled per currency from `p` and joined to `g`
+ * on the key as jsonb (`null` included), which a hash join can use.
+ *
+ * Every aggregate computed per row costs: a sum needs no count, since it has a value exactly
+ * when some row has one (`sum(s<i>) is not null` is `sum(n<i>) > 0`), so `n<i>` is computed
+ * only for an average (K3 repair, docs/ARCHITECTURE.md).
  */
 function totalsSql(base: string, key: Key | null, measures: Checked[]): string {
   const currencies: string[] = [];
   const partial = ['count(*) as n'];
   const sums = ['coalesce(sum(n), 0) as n'];
+  const columns = ['n'];
   for (const [i, m] of measures.entries()) {
     if (!m.f) continue;
-    partial.push(`sum(b.v${i}) as s${i}`, `count(b.v${i}) as n${i}`);
-    sums.push(`sum(s${i}) as s${i}`, `sum(n${i}) as n${i}`);
+    partial.push(`sum(b.v${i}) as s${i}`);
+    sums.push(`sum(s${i}) as s${i}`);
+    columns.push(`s${i}`);
+    if (m.fn === 'avg') {
+      partial.push(`count(b.v${i}) as n${i}`);
+      sums.push(`sum(n${i}) as n${i}`);
+      columns.push(`n${i}`);
+    }
     if (m.f.currencySql) currencies.push(`c${i}`);
   }
-  const p =
-    `select ${['k', ...currencies, ...partial].join(', ')} from (${base}) b ` +
-    `group by ${['k', ...currencies].join(', ')}`;
+  const by = ['k', ...currencies].join(', ');
+  const rows = `select ${[by, ...partial].join(', ')} from (${base}) b group by ${by}`;
+  const p = key?.outer
+    ? `select ${[by, ...columns.map((c) => `sum(${c}) as ${c}`)].join(', ')} from ` +
+      `(select ${[`${key.outer} as k`, ...currencies, ...columns].join(', ')} from (${rows}) f) q ` +
+      `group by ${by}`
+    : rows;
   const limit = TOTALS_GROUPS_MAX + 1;
   const g = key
     ? `select x.*, row_number() over (order by ${key.order}) as rn from ` +
@@ -166,12 +219,13 @@ function totalsSql(base: string, key: Key | null, measures: Checked[]): string {
     } else {
       // Per currency in code order; an average is rounded half away from zero.
       const total = m.fn === 'sum' ? `sum(s${i})` : `round(sum(s${i}) / sum(n${i}))`;
+      const some = m.fn === 'sum' ? `sum(s${i}) is not null` : `sum(n${i}) > 0`;
       out.push(`coalesce(m${i}.list, '[]'::jsonb) as a${i}`);
       joins.push(
         `left join (select kj, jsonb_agg(jsonb_build_object('currency', c, 'amount', t) ` +
           `order by c collate "C") as list from (select ${keyJson('k')} as kj, c${i} as c, ` +
           `${total} as t from p where c${i} is not null group by k, c${i} ` +
-          `having sum(n${i}) > 0) y group by kj) m${i} on m${i}.kj = ${keyJson('g.k')}`,
+          `having ${some}) y group by kj) m${i} on m${i}.kj = ${keyJson('g.k')}`,
       );
     }
   }
@@ -181,10 +235,18 @@ function totalsSql(base: string, key: Key | null, measures: Checked[]): string {
   );
 }
 
-/** records.md §6.7. */
-export async function totals(ctx: StoreContext, q: TotalsQuery): Promise<TotalsResult> {
-  const type = typeOf(ctx, q?.typeId);
-  const access = readAccess(ctx, type);
+/**
+ * The checked measures and key and the conditions and columns of the base query, with their
+ * parameters. Every refusal of §6.7 is thrown here, before any SQL runs. `totals` calls it once
+ * before the database is touched and once more inside its read transaction, where the SQL it runs
+ * is built (design part-02 2.15); the text of the first call never reaches the database.
+ */
+function totalsParts(
+  ctx: StoreContext,
+  q: TotalsQuery,
+  type: RecordTypeDef,
+  access: ReadAccess,
+): { measures: Checked[]; key: Key | null; params: unknown[]; where: string[]; columns: string[] } {
   const measures = checkMeasures(access, q.measures);
 
   const params: unknown[] = [type.id];
@@ -219,21 +281,71 @@ export async function totals(ctx: StoreContext, q: TotalsQuery): Promise<TotalsR
     columns.push(`${m.f.sql} as v${i}`);
     if (m.f.currencySql) columns.push(`${m.f.currencySql} as c${i}`);
   }
-  const base = `select ${columns.join(', ')} from ${tableOf(type)} r where ${where.join(' and ')}`;
-  const text = totalsSql(base, key, measures);
+  return { measures, key, params, where, columns };
+}
 
-  const raw = await ctx.db.read(async (tx) => {
+/** records.md §6.7. */
+export async function totals(ctx: StoreContext, q: TotalsQuery): Promise<TotalsResult> {
+  const type = typeOf(ctx, q?.typeId);
+  const access = readAccess(ctx, type);
+  // The refusals, before the database is touched; the SQL text of this call is not used.
+  const { measures } = totalsParts(ctx, q, type, access);
+
+  // §6.7: a `count` without grouping stops at `COUNT_CAP` unless server code asks for the exact one.
+  const capCounts =
+    q.groupBy === undefined && q.exactCount !== true && measures.some((m) => m.fn === 'count');
+  const exactMeasures = measures.some((m) => m.fn !== 'count');
+
+  const { raw, counted } = await ctx.db.read(async (tx) => {
+    // Planner settings of the totals transaction, its parallel workers included.
     await readSettings(tx, { hashGroups: true });
-    return tx.query<Record<string, unknown>>(text, params);
+    // The statements are built here, in the transaction that runs them.
+    const parts = totalsParts(ctx, q, type, access);
+    const from = `${tableOf(type)} r where ${parts.where.join(' and ')}`;
+    const base = `select ${parts.columns.join(', ')} from ${from}`;
+    const run = async () => {
+      let counted: number | undefined;
+      if (capCounts) {
+        // At most COUNT_CAP + 1 rows are read, with the filter and the read condition applied.
+        const [row] = await tx.query<{ n: unknown }>(
+          `select count(*) as n from (select 1 from ${from} limit ${COUNT_CAP + 1}) c`,
+          parts.params,
+        );
+        counted = num(row?.n);
+      }
+      const needsExact = !capCounts || exactMeasures;
+      const raw = needsExact
+        ? await tx.query<Record<string, unknown>>(
+            totalsSql(base, parts.key, parts.measures),
+            parts.params,
+          )
+        : [];
+      return { raw, counted };
+    };
+    if (!totalsNeedsGuard(q) || guardLevel(await liveCountOf(tx, type.id)) === 'none') return run();
+    return runGuarded(tx, run, () => new QueryLimitError('QUERY_TOO_SLOW', type.id));
   });
+  if (counted !== undefined) {
+    const capped = counted > COUNT_CAP;
+    const cappedValue = Math.min(counted, COUNT_CAP);
+    const first = raw[0];
+    const values = measures.map((m, i): MeasureValue => {
+      if (m.fn === 'count') return cappedValue;
+      const v = first?.[`a${i}`];
+      if (m.f?.currencySql) return moneyList(v);
+      return v === null || v === undefined ? null : num(v);
+    });
+    const result: TotalsResult = { groups: [{ key: null, values }], truncated: false };
+    if (capped) result.capped = true;
+    return result;
+  }
   const groups: TotalsGroup[] = raw.slice(0, TOTALS_GROUPS_MAX).map((r) => ({
     key: (r.key ?? null) as KeyValue,
     values: measures.map((m, i): MeasureValue => {
       const v = r[`a${i}`];
       if (m.fn === 'count') return num(v);
       if (m.f?.currencySql) {
-        const list = (v ?? []) as { currency: string; amount: unknown }[];
-        return list.map((e): MoneyTotal => ({ currency: e.currency, amount: num(e.amount) }));
+        return moneyList(v);
       }
       return v === null || v === undefined ? null : num(v);
     }),

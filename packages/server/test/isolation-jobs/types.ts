@@ -45,6 +45,12 @@ export interface JobEntry {
    */
   events: (ids: JobCaseIds) => JobCaseEvent[];
   /**
+   * Optional: brings tenant A into the state in which a run of the job has an effect (a field
+   * flagged for the index, say), through A's own rows only. Called after B's and C's rows are
+   * read and before the events are written.
+   */
+  prepare?: (ids: JobCaseIds) => Promise<void>;
+  /**
    * What the job produced outside the tenant tables (mail sent, files written), read after the
    * run; it must hold nothing of B or C. Optional: a job that only writes tenant rows has none.
    */

@@ -237,14 +237,26 @@ describe('existing documents', () => {
     expect(fields.flatMap((t) => t.fields).length).toBeGreaterThan(20);
   });
 
-  it.each(stacks)('%s: no issue, and no field carries a new option', (_n, stack) => {
+  // The delete rules a document sets on purpose: the CRM template's inbox types (step TINBS02,
+  // design part 36, 4.2 and 13 L1). Every other field of every document has none.
+  const DELETE_RULES: Record<string, Record<string, string>> = {
+    'template crm': {
+      '0190f200-0000-7000-8000-000000036111': 'block',
+      '0190f200-0000-7000-8000-000000036201': 'cascade',
+    },
+  };
+
+  it.each(stacks)('%s: no issue, and no field carries a new option', (n, stack) => {
     expect(stackIssues(stack)).toEqual([]);
     const fields = toSchemaView(effectiveConfig(stack)).types.flatMap((t) => t.fields);
     for (const f of fields) {
       expect(f).not.toHaveProperty('unique');
-      expect(f).not.toHaveProperty('onDelete');
       expect(f).not.toHaveProperty('autoNumber');
       expect(['multiReference', 'attachment']).not.toContain(f.type);
     }
+    const rules = Object.fromEntries(
+      fields.filter((f) => f.onDelete !== undefined).map((f) => [f.id, f.onDelete]),
+    );
+    expect(rules).toEqual(DELETE_RULES[n] ?? {});
   });
 });

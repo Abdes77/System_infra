@@ -5,6 +5,13 @@
 // Run as a child of the rehearsal (`node tools/rehearse/load.mjs '<json options>'`): it signs the
 // users in, sends `{ type: 'ready' }`, then `{ type: 'progress', total, failed }` every second,
 // and on `{ type: 'stop' }` waits for its open requests and sends `{ type: 'done', stats }`.
+// `{ type: 'mark', name }` answers `{ type: 'marked', name, total }`: the requests answered so far
+// (the switch rehearsal marks the last flip of `pnpm db:online` with it).
+//
+// The load keeps, per record, the last answer the API gave for it from create, update and get
+// (`stats.records`: host, type, id, version, values; `laterWrite` when an update of it got no good
+// answer, so a higher version than the kept one may be stored): `pnpm rehearse:split` compares
+// them with the rows of `tenant.records_v2` (`compareRecords` of tools/rehearse/lib.mjs).
 import { Agent } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { apiSession } from './lib.mjs';
@@ -71,6 +78,8 @@ export async function prepare(session) {
  */
 export function createLoad(states, { rate = 60, label = 'load' } = {}) {
   const stats = { total: 0, failed: 0, byOp: {}, byBuild: {}, failures: [] };
+  /** Per `host id`: the last answer for the record (the highest version answered). */
+  const seen = new Map();
   const latencies = [];
   const open = new Set();
   let issued = 0;
@@ -98,6 +107,28 @@ export function createLoad(states, { rate = 60, label = 'load' } = {}) {
     }
   }
 
+  /** Keeps a record answer unless a higher version of the record was answered already. */
+  function remember(state, row) {
+    if (!row || typeof row.id !== 'string' || !Number.isInteger(row.version)) return;
+    const key = `${state.session.host} ${row.id}`;
+    const known = seen.get(key);
+    if (known && known.version > row.version) return;
+    seen.set(key, {
+      host: state.session.host,
+      typeId: row.typeId ?? state.writtenType,
+      id: row.id,
+      version: row.version,
+      values: row.values ?? {},
+      laterWrite: known?.laterWrite ?? false,
+    });
+  }
+
+  /** An update of `id` got no good answer: it may have been stored all the same. */
+  function writeUnknown(state, id) {
+    const known = seen.get(`${state.session.host} ${id}`);
+    if (known) known.laterWrite = true;
+  }
+
   async function run(op, state) {
     const { session } = state;
     const n = issued;
@@ -111,6 +142,7 @@ export function createLoad(states, { rate = 60, label = 'load' } = {}) {
       } else if (op === 'get') {
         const id = state.readIds[n % state.readIds.length];
         r = await session.call('records.get', { typeId: state.writtenType, id });
+        if (isOk(r.status)) remember(state, r.data);
       } else if (op === 'me') {
         r = await session.call('me.get');
       } else if (op === 'config') {
@@ -123,7 +155,12 @@ export function createLoad(states, { rate = 60, label = 'load' } = {}) {
           expectedVersion: taken.version,
           values: { [state.nameField]: `${label} ${n} changed` },
         });
-        if (isOk(r.status)) state.idle.push({ id: taken.id, version: r.data.version });
+        if (isOk(r.status)) {
+          state.idle.push({ id: taken.id, version: r.data.version });
+          remember(state, r.data);
+        } else {
+          writeUnknown(state, taken.id);
+        }
         taken = null;
       } else {
         // `create`, and `update` while no record of this load is idle.
@@ -131,12 +168,18 @@ export function createLoad(states, { rate = 60, label = 'load' } = {}) {
           typeId: state.writtenType,
           values: { [state.nameField]: `${label} ${n}` },
         });
-        if (isOk(r.status)) state.idle.push({ id: r.data.id, version: r.data.version });
+        if (isOk(r.status)) {
+          state.idle.push({ id: r.data.id, version: r.data.version });
+          remember(state, r.data);
+        }
       }
       const detail = isOk(r.status) ? undefined : r.text.slice(0, 300);
       record(op, { ok: isOk(r.status), status: r.status, build: r.build, error: detail }, took());
     } catch (error) {
-      if (taken) state.idle.push(taken);
+      if (taken) {
+        writeUnknown(state, taken.id);
+        state.idle.push(taken);
+      }
       record(
         op,
         { ok: false, error: error instanceof Error ? error.message : String(error) },
@@ -155,6 +198,8 @@ export function createLoad(states, { rate = 60, label = 'load' } = {}) {
 
   return {
     stats,
+    /** How many records the load has an answer for. */
+    seen: () => seen.size,
     open: () => open.size,
     start() {
       started = Date.now();
@@ -172,6 +217,7 @@ export function createLoad(states, { rate = 60, label = 'load' } = {}) {
         seconds: (Date.now() - started) / 1000,
         rate,
         latencyMs: percentiles(latencies),
+        records: [...seen.values()],
       };
     },
   };
@@ -191,9 +237,18 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     process.send?.({ type: 'ready', users: sessions.map((s) => s.email) });
     load.start();
     const progress = setInterval(() => {
-      process.send?.({ type: 'progress', total: load.stats.total, failed: load.stats.failed });
+      process.send?.({
+        type: 'progress',
+        total: load.stats.total,
+        failed: load.stats.failed,
+        seen: load.seen(),
+      });
     }, 1000);
     process.on('message', async (message) => {
+      if (message?.type === 'mark') {
+        process.send?.({ type: 'marked', name: message.name, total: load.stats.total });
+        return;
+      }
       if (message?.type !== 'stop') return;
       clearInterval(progress);
       const stats = await load.stop();

@@ -1,0 +1,763 @@
+// The member's side of the inbox (docs/design/part-36.md 5 and 13 L3-L4; autobuild/SPEC.md QINB.15,
+// QINB.94): the lead-centred list, one lead's cross-channel timeline, the read mark, the choice
+// of the conversation a reply goes to, a failed message queued again, and the operational state
+// the procedures return beside records.
+//
+// The rule every function here keeps: a record is read only through the caller's own record
+// store (`store`, the request's `ctx.store`), and operational state (a thread's channel kind and
+// state, a message's delivery state, a lead's unread count) is read only for ids that store
+// returned in the same call. Every filter given to the store is built from ids the store gave
+// (the lead, its conversations), never from input alone, so a timeline cannot show a
+// conversation of another lead nor one the caller cannot read. `inbox_lead_state` is a copy keyed
+// by tenant, type and lead id: the `unreadOnly` page takes only ids from it and the rows from
+// `store.getMany`, which re-checks them and removes hidden fields.
+import { type Actor, commitChange, ForbiddenError, type TenantDb, ValidationError } from '@erp/db';
+import { jobEvent } from '@erp/jobs';
+import {
+  type Expr,
+  type ExprNode,
+  type ListQuery,
+  NotFoundError,
+  type RecordRow,
+  type RecordStore,
+} from '@erp/records';
+import { type InboxBindings, readBinding } from './binding.ts';
+import type { ChannelKind } from './channels/contract.ts';
+import { INBOX_SEND_JOB } from './outbound.ts';
+import { InboxBindingError } from './records.ts';
+import { inboxText } from './text.ts';
+
+/** The largest page of the lead list (design 13 L4) and its default. */
+export const LEADS_LIMIT_MAX = 50;
+/** The largest page of a timeline and of a conversation's messages, and the default. */
+export const TIMELINE_LIMIT_MAX = 100;
+/** The most conversations of one lead a timeline reads (the store's `in` takes 200 values). */
+export const TIMELINE_CONVERSATIONS_MAX = 200;
+/** The most state rows one `unreadOnly` page of the lead list reads. */
+export const UNREAD_SCAN_MAX = 1000;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** The stored binding when it fits the published types; `InboxBindingError` otherwise. */
+export async function boundInbox(db: TenantDb): Promise<InboxBindings> {
+  const state = await readBinding(db);
+  if (state.bindings) return state.bindings;
+  throw state.issues.length > 0
+    ? new InboxBindingError('inbox_binding_stale', state.issues)
+    : new InboxBindingError('inbox_not_bound');
+}
+
+/**
+ * The record of `id` when the caller's store returns it; null when it does not, also when the
+ * caller has no read right on the type at all (the store's `ForbiddenError`): a record the caller
+ * may not read is not found, whatever the reason.
+ */
+export async function readable(
+  store: RecordStore,
+  typeId: string,
+  id: string,
+): Promise<RecordRow | null> {
+  try {
+    return await store.get(typeId, id);
+  } catch (error) {
+    if (error instanceof ForbiddenError) return null;
+    throw error;
+  }
+}
+
+// ---------- operational state, for ids the store returned ----------
+
+export interface ThreadState {
+  channelKind: ChannelKind;
+  state: 'open' | 'closed';
+  lastInboundAt: string | null;
+  lastMessageAt: string | null;
+}
+
+export interface DeliveryState {
+  direction: 'in' | 'out';
+  state: string;
+  errorCode: string | null;
+  sentAt: string | null;
+  deliveredAt: string | null;
+  readAt: string | null;
+  failedAt: string | null;
+}
+
+export interface LeadState {
+  unreadCount: number;
+  lastInboundAt: string | null;
+}
+
+const iso = (value: unknown): string | null =>
+  value === null || value === undefined
+    ? null
+    : (value instanceof Date ? value : new Date(String(value))).toISOString();
+
+/** Only well-formed ids reach a `uuid[]` parameter (a store id always is one). */
+const idsOf = (rows: readonly { id: string }[]): string[] =>
+  [...new Set(rows.map((r) => r.id))].filter((id) => UUID.test(id));
+
+/** The thread of each conversation id (ids the store returned), with its channel's kind. */
+export async function threadStates(
+  db: TenantDb,
+  typeId: string,
+  conversationIds: readonly string[],
+): Promise<Map<string, ThreadState>> {
+  const ids = [...new Set(conversationIds)].filter((id) => UUID.test(id));
+  const out = new Map<string, ThreadState>();
+  if (ids.length === 0) return out;
+  const rows = await db.read((tx) =>
+    tx.query<{
+      conversation_id: string;
+      kind: ChannelKind;
+      state: 'open' | 'closed';
+      last_inbound_at: Date | null;
+      last_message_at: Date | null;
+    }>(
+      `select t.conversation_id, c.kind, t.state, t.last_inbound_at, t.last_message_at
+         from tenant.inbox_threads t
+         join tenant.inbox_channels c on c.tenant_id = t.tenant_id and c.id = t.channel_id
+        where t.tenant_id = $1::uuid and t.type_id = $2::uuid
+          and t.conversation_id = any($3::uuid[])`,
+      [tx.tenantId, typeId, ids],
+    ),
+  );
+  for (const r of rows) {
+    out.set(r.conversation_id, {
+      channelKind: r.kind,
+      state: r.state,
+      lastInboundAt: iso(r.last_inbound_at),
+      lastMessageAt: iso(r.last_message_at),
+    });
+  }
+  return out;
+}
+
+/** The delivery state of each message id (ids the store returned). */
+export async function deliveryStates(
+  db: TenantDb,
+  typeId: string,
+  messageIds: readonly string[],
+): Promise<Map<string, DeliveryState>> {
+  const ids = [...new Set(messageIds)].filter((id) => UUID.test(id));
+  const out = new Map<string, DeliveryState>();
+  if (ids.length === 0) return out;
+  const rows = await db.read((tx) =>
+    tx.query<{
+      message_id: string;
+      direction: 'in' | 'out';
+      state: string;
+      error_code: string | null;
+      sent_at: Date | null;
+      delivered_at: Date | null;
+      read_at: Date | null;
+      failed_at: Date | null;
+    }>(
+      `select message_id, direction, state, error_code, sent_at, delivered_at, read_at, failed_at
+         from tenant.inbox_messages
+        where tenant_id = $1::uuid and type_id = $2::uuid and message_id = any($3::uuid[])`,
+      [tx.tenantId, typeId, ids],
+    ),
+  );
+  for (const r of rows) {
+    out.set(r.message_id, {
+      direction: r.direction,
+      state: r.state,
+      errorCode: r.error_code,
+      sentAt: iso(r.sent_at),
+      deliveredAt: iso(r.delivered_at),
+      readAt: iso(r.read_at),
+      failedAt: iso(r.failed_at),
+    });
+  }
+  return out;
+}
+
+/** The inbox state of each lead id (ids the store returned). */
+export async function leadStates(
+  db: TenantDb,
+  typeId: string,
+  leadIds: readonly string[],
+): Promise<Map<string, LeadState>> {
+  const ids = [...new Set(leadIds)].filter((id) => UUID.test(id));
+  const out = new Map<string, LeadState>();
+  if (ids.length === 0) return out;
+  const rows = await db.read((tx) =>
+    tx.query<{ lead_id: string; unread_count: number; last_inbound_at: Date | null }>(
+      `select lead_id, unread_count, last_inbound_at from tenant.inbox_lead_state
+        where tenant_id = $1::uuid and type_id = $2::uuid and lead_id = any($3::uuid[])`,
+      [tx.tenantId, typeId, ids],
+    ),
+  );
+  for (const r of rows) {
+    out.set(r.lead_id, {
+      unreadCount: Number(r.unread_count),
+      lastInboundAt: iso(r.last_inbound_at),
+    });
+  }
+  return out;
+}
+
+// ---------- items ----------
+
+export interface ConversationItem {
+  row: RecordRow;
+  channelKind: ChannelKind | null;
+  state: 'open' | 'closed' | null;
+}
+
+export interface MessageItem {
+  row: RecordRow;
+  conversationId: string;
+  channel: ChannelKind | null;
+  deliveryState: DeliveryState | null;
+}
+
+export interface LeadItem {
+  row: RecordRow;
+  channels: string[];
+  lastMessagePreview: string | null;
+  lastChannel: string | null;
+  lastMessageAt: string | null;
+  unreadCount: number;
+  lastInboundAt: string | null;
+}
+
+export interface Page<T> {
+  items: T[];
+  nextCursor: string | null;
+}
+
+/** Conversation rows the store returned, each with its thread. */
+export async function conversationItems(
+  db: TenantDb,
+  b: InboxBindings,
+  rows: readonly RecordRow[],
+): Promise<ConversationItem[]> {
+  const threads = await threadStates(db, b.inbox_conversation.typeId, idsOf(rows));
+  return rows.map((row) => {
+    const thread = threads.get(row.id);
+    return { row, channelKind: thread?.channelKind ?? null, state: thread?.state ?? null };
+  });
+}
+
+/**
+ * Message rows the store returned, each with its conversation, that conversation's channel kind
+ * (from `channels`, the threads of conversations the store returned) and its delivery state.
+ */
+async function messageItems(
+  db: TenantDb,
+  b: InboxBindings,
+  rows: readonly RecordRow[],
+  channels: ReadonlyMap<string, ThreadState>,
+): Promise<MessageItem[]> {
+  const states = await deliveryStates(db, b.inbox_message.typeId, idsOf(rows));
+  const field = b.inbox_message.fields.conversation;
+  return rows.map((row) => {
+    const conversationId = String(row.values[field] ?? '');
+    return {
+      row,
+      conversationId,
+      channel: channels.get(conversationId)?.channelKind ?? null,
+      deliveryState: states.get(row.id) ?? null,
+    };
+  });
+}
+
+const text = (value: unknown): string | null => (typeof value === 'string' ? value : null);
+
+/** Lead rows the store returned, with the fields the list shows and their inbox state. */
+async function leadItems(
+  db: TenantDb,
+  b: InboxBindings,
+  rows: readonly RecordRow[],
+): Promise<LeadItem[]> {
+  const states = await leadStates(db, b.lead.typeId, idsOf(rows));
+  const f = b.lead.fields;
+  return rows.map((row) => {
+    const channels = row.values[f.channels];
+    const state = states.get(row.id);
+    return {
+      row,
+      channels: Array.isArray(channels) ? channels.filter((c) => typeof c === 'string') : [],
+      lastMessagePreview: text(row.values[f.last_message_preview]),
+      lastChannel: text(row.values[f.last_channel]),
+      lastMessageAt: text(row.values[f.last_message_at]),
+      unreadCount: state?.unreadCount ?? 0,
+      lastInboundAt: state?.lastInboundAt ?? null,
+    };
+  });
+}
+
+// ---------- expressions ----------
+
+const expr = (root: ExprNode): Expr => ({ v: 1, root });
+const eq = (field: string, value: string): ExprNode => ({
+  op: 'eq',
+  left: { field },
+  right: { value },
+});
+const anyOf = (field: string, values: readonly string[]): ExprNode => ({
+  op: 'in',
+  left: { field },
+  right: values.map((value) => ({ value })),
+});
+const and = (nodes: ExprNode[]): ExprNode | null =>
+  nodes.length === 0
+    ? null
+    : nodes.length === 1
+      ? (nodes[0] as ExprNode)
+      : { op: 'and', args: nodes };
+
+// ---------- conversations and messages ----------
+
+/** A conversation the caller may read; `NotFoundError` otherwise. */
+export async function readableConversation(
+  store: RecordStore,
+  b: InboxBindings,
+  id: string,
+): Promise<RecordRow> {
+  const row = await readable(store, b.inbox_conversation.typeId, id);
+  if (!row) throw new NotFoundError();
+  return row;
+}
+
+/**
+ * One page of a conversation's messages, newest first (`sent_at`, then id: the store's keyset),
+ * each with its delivery state. `NotFoundError` unless the caller may read the conversation.
+ */
+export async function conversationMessages(
+  db: TenantDb,
+  store: RecordStore,
+  b: InboxBindings,
+  input: { conversationId: string; cursor?: string; limit?: number },
+): Promise<Page<MessageItem>> {
+  const conversation = await readableConversation(store, b, input.conversationId);
+  const page = await store.list({
+    typeId: b.inbox_message.typeId,
+    filter: expr(eq(b.inbox_message.fields.conversation, conversation.id)),
+    sort: [{ field: b.inbox_message.fields.sent_at, dir: 'desc' }],
+    limit: Math.min(input.limit ?? TIMELINE_LIMIT_MAX, TIMELINE_LIMIT_MAX),
+    ...(input.cursor !== undefined ? { cursor: input.cursor } : {}),
+  });
+  const threads = await threadStates(db, b.inbox_conversation.typeId, [conversation.id]);
+  // Only messages of the conversation read above (the filter says so; this keeps it so).
+  const rows = page.rows.filter(
+    (r) => r.values[b.inbox_message.fields.conversation] === conversation.id,
+  );
+  return { items: await messageItems(db, b, rows, threads), nextCursor: page.nextCursor };
+}
+
+/** The message rows of `ids` the caller may read, as items (after a send). */
+export async function messageItemOf(
+  db: TenantDb,
+  store: RecordStore,
+  b: InboxBindings,
+  messageId: string,
+): Promise<MessageItem> {
+  const row = await readable(store, b.inbox_message.typeId, messageId);
+  if (!row) throw new NotFoundError();
+  const conversationId = row.values[b.inbox_message.fields.conversation];
+  // The channel kind only for a conversation the caller may read.
+  const conversation =
+    typeof conversationId === 'string'
+      ? await readable(store, b.inbox_conversation.typeId, conversationId)
+      : null;
+  const threads = conversation
+    ? await threadStates(db, b.inbox_conversation.typeId, [conversation.id])
+    : new Map<string, ThreadState>();
+  const [item] = await messageItems(db, b, [row], threads);
+  return item as MessageItem;
+}
+
+/**
+ * The conversations of a lead the caller may read, newest first, at most
+ * `TIMELINE_CONVERSATIONS_MAX`; the filter is the lead id the store returned. None when the
+ * caller has no read right on conversations.
+ */
+async function leadConversations(
+  store: RecordStore,
+  b: InboxBindings,
+  lead: RecordRow,
+): Promise<RecordRow[]> {
+  const c = b.inbox_conversation.fields;
+  try {
+    const page = await store.list({
+      typeId: b.inbox_conversation.typeId,
+      filter: expr(eq(c.lead, lead.id)),
+      sort: [{ field: c.last_message_at, dir: 'desc' }],
+      limit: TIMELINE_CONVERSATIONS_MAX,
+    });
+    return page.rows.filter((r) => r.values[c.lead] === lead.id);
+  } catch (error) {
+    // No read right on conversations at all: none of them is readable.
+    if (error instanceof ForbiddenError) return [];
+    throw error;
+  }
+}
+
+/**
+ * The conversation a member's reply to `leadId` goes to (design 13 L4): `conversationId` when
+ * given (it must be readable and the lead's), else the lead's readable conversation with the
+ * latest inbound message, on `channel` when given. `NotFoundError` when the lead or the given
+ * conversation is not readable or not the lead's; `ValidationError` `inbox_no_channel` when the
+ * lead has no readable conversation there.
+ */
+export async function replyConversation(
+  db: TenantDb,
+  store: RecordStore,
+  b: InboxBindings,
+  input: { leadId: string; conversationId?: string; channel?: string },
+): Promise<string> {
+  const lead = await readable(store, b.lead.typeId, input.leadId);
+  if (!lead) throw new NotFoundError();
+  if (input.conversationId !== undefined) {
+    const conversation = await readableConversation(store, b, input.conversationId);
+    if (conversation.values[b.inbox_conversation.fields.lead] !== lead.id) {
+      throw new NotFoundError();
+    }
+    if (input.channel !== undefined) {
+      const thread = (await threadStates(db, b.inbox_conversation.typeId, [conversation.id])).get(
+        conversation.id,
+      );
+      if (thread?.channelKind !== input.channel) throw noChannel('channel');
+    }
+    return conversation.id;
+  }
+  const conversations = await leadConversations(store, b, lead);
+  const threads = await threadStates(db, b.inbox_conversation.typeId, idsOf(conversations));
+  const time = (at: string | null) => (at === null ? Number.NEGATIVE_INFINITY : Date.parse(at));
+  const candidates = conversations
+    .map((row) => ({ row, thread: threads.get(row.id) }))
+    .filter(
+      (c): c is { row: RecordRow; thread: ThreadState } =>
+        c.thread !== undefined &&
+        (input.channel === undefined || c.thread.channelKind === input.channel),
+    )
+    .sort(
+      (x, y) =>
+        time(y.thread.lastInboundAt) - time(x.thread.lastInboundAt) ||
+        time(y.thread.lastMessageAt) - time(x.thread.lastMessageAt) ||
+        (x.row.id < y.row.id ? 1 : -1),
+    );
+  const chosen = candidates[0];
+  if (!chosen) throw noChannel(input.channel === undefined ? 'leadId' : 'channel');
+  return chosen.row.id;
+}
+
+const noChannel = (path: string) =>
+  new ValidationError([
+    { path, code: 'inbox_no_channel', message: inboxText('error.inbox_no_channel') },
+  ]);
+
+/**
+ * Queues a `failed` outbound message again, in one `commitChange` with the send job's event.
+ * `NotFoundError` unless the caller may read the message; `ValidationError` `inbox_not_failed`
+ * when it is no failed outbound message.
+ */
+export async function retryMessage(
+  db: TenantDb,
+  actor: Actor,
+  store: RecordStore,
+  b: InboxBindings,
+  messageId: string,
+): Promise<{ state: string }> {
+  const row = await readable(store, b.inbox_message.typeId, messageId);
+  if (!row) throw new NotFoundError();
+  return commitChange(db, {
+    actor,
+    action: 'inbox.message.retry',
+    object: { kind: 'inbox_message', id: row.id },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      const updated = await tx.query(
+        `update tenant.inbox_messages
+            set state = 'queued', error_code = null, failed_at = null, queued_at = now(),
+                updated_at = now()
+          where tenant_id = $1::uuid and message_id = $2::uuid and type_id = $3::uuid
+            and direction = 'out' and state = 'failed'
+          returning message_id`,
+        [tx.tenantId, row.id, b.inbox_message.typeId],
+      );
+      if (updated.length === 0) {
+        throw new ValidationError([
+          {
+            path: 'messageId',
+            code: 'inbox_not_failed',
+            message: inboxText('error.inbox_not_failed'),
+          },
+        ]);
+      }
+      return { state: 'queued' };
+    },
+    audit: () => ({}),
+    events: () => [jobEvent(INBOX_SEND_JOB, { messageId: row.id })],
+  });
+}
+
+// ---------- leads ----------
+
+export interface LeadListInput {
+  filter?: { channel?: string; assignee?: string | null; unreadOnly?: boolean };
+  cursor?: string;
+  limit?: number;
+}
+
+/**
+ * The cursor of an `unreadOnly` page: the state row of the last lead of the page the store
+ * returned (never one it did not return), where the next page starts in `inbox_lead_state`.
+ */
+interface UnreadCursor {
+  v: 1;
+  u: 1;
+  /** `last_message_at` of that state row, to the microsecond (`…T…Z`). */
+  at: string;
+  id: string;
+}
+
+const AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
+const BASE64URL = /^[A-Za-z0-9_-]+$/;
+const invalidCursor = () => new ValidationError([{ path: 'cursor', code: 'invalid_cursor' }]);
+
+function encodeUnread(at: string, id: string): string {
+  return Buffer.from(JSON.stringify({ v: 1, u: 1, at, id } satisfies UnreadCursor)).toString(
+    'base64url',
+  );
+}
+
+function decodeUnread(cursor: string): UnreadCursor {
+  if (!BASE64URL.test(cursor) || cursor.length > 400) throw invalidCursor();
+  let data: unknown;
+  try {
+    data = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+  } catch {
+    throw invalidCursor();
+  }
+  const c = data as Partial<UnreadCursor> | null;
+  if (
+    typeof c !== 'object' ||
+    c === null ||
+    c.v !== 1 ||
+    c.u !== 1 ||
+    typeof c.at !== 'string' ||
+    !AT.test(c.at) ||
+    typeof c.id !== 'string' ||
+    !UUID.test(c.id) ||
+    Object.keys(c).length !== 4
+  ) {
+    throw invalidCursor();
+  }
+  return c as UnreadCursor;
+}
+
+/** The record filter of the list's `channel` and `assignee`; null for none. */
+function leadFilter(b: InboxBindings, filter: LeadListInput['filter']): ExprNode | null {
+  const f = b.lead.fields;
+  const nodes: ExprNode[] = [];
+  if (filter?.channel !== undefined) {
+    nodes.push({ op: 'hasAny', left: { field: f.channels }, right: [{ value: filter.channel }] });
+  }
+  if (filter?.assignee === null) nodes.push({ op: 'empty', arg: { field: f.assignee } });
+  else if (filter?.assignee !== undefined) nodes.push(eq(f.assignee, filter.assignee));
+  return and(nodes);
+}
+
+/** True when a row the store returned meets the list's `channel` and `assignee`. */
+function meetsFilter(b: InboxBindings, row: RecordRow, filter: LeadListInput['filter']): boolean {
+  const f = b.lead.fields;
+  if (filter?.channel !== undefined) {
+    const channels = row.values[f.channels];
+    if (!Array.isArray(channels) || !channels.includes(filter.channel)) return false;
+  }
+  if (filter?.assignee === null) return row.values[f.assignee] === undefined;
+  if (filter?.assignee !== undefined) return row.values[f.assignee] === filter.assignee;
+  return true;
+}
+
+/**
+ * `inbox.leads.list` (design 13 L4): the leads the caller may read, by `last_message_at` desc,
+ * through `store.list`; with `unreadOnly` a keyset page over `inbox_lead_state` whose ids go
+ * through `store.getMany` (order kept, unreadable leads and those the filter does not meet
+ * dropped, so the page may be short).
+ */
+export async function listLeads(
+  db: TenantDb,
+  store: RecordStore,
+  b: InboxBindings,
+  input: LeadListInput,
+): Promise<Page<LeadItem>> {
+  const limit = Math.min(Math.max(1, input.limit ?? LEADS_LIMIT_MAX), LEADS_LIMIT_MAX);
+  if (input.filter?.unreadOnly === true) return unreadLeads(db, store, b, input, limit);
+  const filter = leadFilter(b, input.filter);
+  const query: ListQuery = {
+    typeId: b.lead.typeId,
+    sort: [{ field: b.lead.fields.last_message_at, dir: 'desc' }],
+    limit,
+    ...(filter ? { filter: expr(filter) } : {}),
+    ...(input.cursor !== undefined ? { cursor: input.cursor } : {}),
+  };
+  const page = await store.list(query);
+  return { items: await leadItems(db, b, page.rows), nextCursor: page.nextCursor };
+}
+
+/** One row of `inbox_lead_state` as the `unreadOnly` page reads it. */
+type UnreadState = {
+  lead_id: string;
+  at: string;
+};
+
+/** The next `count` unread state rows after `after` (newest first). */
+async function unreadStates(
+  db: TenantDb,
+  typeId: string,
+  after: { at: string; id: string } | null,
+  count: number,
+): Promise<UnreadState[]> {
+  return db.read((tx) =>
+    tx.query<UnreadState>(
+      `select lead_id,
+              to_char(last_message_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at
+         from tenant.inbox_lead_state
+        where tenant_id = $1::uuid and type_id = $2::uuid and unread_count > 0
+          and last_message_at is not null
+          and ($3::timestamptz is null or (last_message_at, lead_id) < ($3::timestamptz, $4::uuid))
+        order by last_message_at desc, lead_id desc
+        limit $5`,
+      [tx.tenantId, typeId, after?.at ?? null, after?.id ?? null, count],
+    ),
+  );
+}
+
+/**
+ * The `unreadOnly` page: state rows are read in chunks, their ids re-checked by `store.getMany`
+ * (which drops the leads the caller may not read and removes hidden fields), until `limit` rows
+ * meet the filter, the state rows end, or `UNREAD_SCAN_MAX` rows were read. The cursor names
+ * only a lead the store returned in this call (TINBS14, F-19): a lead the caller may not read is
+ * never named, nor its time. When the scan ends on `UNREAD_SCAN_MAX` rows without one the store
+ * returned, there is nothing the cursor may name, and the list ends there.
+ */
+async function unreadLeads(
+  db: TenantDb,
+  store: RecordStore,
+  b: InboxBindings,
+  input: LeadListInput,
+  limit: number,
+): Promise<Page<LeadItem>> {
+  const typeId = b.lead.typeId;
+  const kept: RecordRow[] = [];
+  /** Where the next chunk starts: the last state row read, shown or not. */
+  let position: { at: string; id: string } | null =
+    input.cursor === undefined ? null : decodeUnread(input.cursor);
+  /** The last state row whose lead the store returned: the only position a cursor may name. */
+  let anchor: { at: string; id: string } | null = null;
+  /** Whether state rows may follow `anchor` (unknown until a chunk ends short). */
+  let more = true;
+  let scanned = 0;
+  while (kept.length < limit && scanned < UNREAD_SCAN_MAX) {
+    const count = Math.min(limit + 1, UNREAD_SCAN_MAX - scanned);
+    const states = await unreadStates(db, typeId, position, count);
+    scanned += states.length;
+    // The store re-checks the ids and removes hidden fields.
+    const rows =
+      states.length === 0
+        ? []
+        : await store.getMany(
+            typeId,
+            states.map((r) => r.lead_id),
+          );
+    const returned = new Map(rows.map((row) => [row.id, row]));
+    let full = false;
+    let rest = 0;
+    for (const [i, state] of states.entries()) {
+      position = { at: state.at, id: state.lead_id };
+      const row = returned.get(state.lead_id);
+      if (!row) continue;
+      anchor = position;
+      if (!meetsFilter(b, row, input.filter)) continue;
+      kept.push(row);
+      if (kept.length === limit) {
+        full = true;
+        rest = states.length - i - 1;
+        break;
+      }
+    }
+    if (full) {
+      // Rows read after the last one shown, or a full chunk: more may follow.
+      more = rest > 0 || states.length === count;
+      break;
+    }
+    if (states.length < count) {
+      more = false;
+      break;
+    }
+  }
+  return {
+    items: await leadItems(db, b, kept),
+    nextCursor: more && anchor ? encodeUnread(anchor.at, anchor.id) : null,
+  };
+}
+
+/**
+ * `inbox.leads.timeline` (design 13 L4): the messages of the lead's conversations the caller may
+ * read, newest first (`sent_at`, then id), through `store.list` with a filter of conversation ids
+ * the store returned. `NotFoundError` unless the caller may read the lead.
+ */
+export async function leadTimeline(
+  db: TenantDb,
+  store: RecordStore,
+  b: InboxBindings,
+  input: { leadId: string; cursor?: string; limit?: number },
+): Promise<Page<MessageItem>> {
+  const lead = await readable(store, b.lead.typeId, input.leadId);
+  if (!lead) throw new NotFoundError();
+  const conversations = await leadConversations(store, b, lead);
+  if (conversations.length === 0) return { items: [], nextCursor: null };
+  // In id order, so the filter (and so the cursor) stays the same while the set does.
+  const ids = idsOf(conversations).sort();
+  const m = b.inbox_message.fields;
+  const page = await store.list({
+    typeId: b.inbox_message.typeId,
+    filter: expr(anyOf(m.conversation, ids)),
+    sort: [{ field: m.sent_at, dir: 'desc' }],
+    limit: Math.min(Math.max(1, input.limit ?? TIMELINE_LIMIT_MAX), TIMELINE_LIMIT_MAX),
+    ...(input.cursor !== undefined ? { cursor: input.cursor } : {}),
+  });
+  const allowed = new Set(ids);
+  const rows = page.rows.filter((r) => allowed.has(String(r.values[m.conversation])));
+  const threads = await threadStates(db, b.inbox_conversation.typeId, ids);
+  return { items: await messageItems(db, b, rows, threads), nextCursor: page.nextCursor };
+}
+
+/**
+ * `inbox.leads.markRead`: the lead's unread count 0, with when and by whom, in one
+ * `commitChange`. `NotFoundError` unless the caller may read the lead.
+ */
+export async function markLeadRead(
+  db: TenantDb,
+  actor: Actor,
+  store: RecordStore,
+  b: InboxBindings,
+  leadId: string,
+): Promise<void> {
+  const lead = await readable(store, b.lead.typeId, leadId);
+  if (!lead) throw new NotFoundError();
+  await commitChange(db, {
+    actor,
+    action: 'inbox.lead.read',
+    object: { kind: 'lead', id: lead.id },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      await tx.query(
+        `update tenant.inbox_lead_state
+            set unread_count = 0, last_read_at = now(), last_read_by = $4::uuid, updated_at = now()
+          where tenant_id = $1::uuid and lead_id = $2::uuid and type_id = $3::uuid`,
+        [tx.tenantId, lead.id, b.lead.typeId, actor.userId],
+      );
+    },
+    audit: () => ({}),
+    events: () => [{ topic: 'inbox.lead.read', payload: { leadId: lead.id } }],
+  });
+}

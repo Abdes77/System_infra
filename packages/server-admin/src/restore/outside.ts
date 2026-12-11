@@ -52,6 +52,7 @@ export const RESTORE_OUTSIDE: Record<string, OutsideInfo> = {
   'platform.email_sends': { treatment: 'keep', reason: 'mail already sent cannot be unsent; the meter counts it' },
   'platform.email_tenant_state': { treatment: 'keep', reason: 'the platform decision on the tenant sending mail, from outside facts' },
   'platform.service_credits': { treatment: 'keep', reason: 'credits given are billing evidence' },
+  'platform.inbox_routes': { treatment: 'keep', reason: 'a route maps a provider account to the tenant channel holding it; channels are kept live, so their routes stay with them' },
 };
 
 /** A table of the catalog outside schema `tenant`; `namesTenant` when it has one of the columns. */

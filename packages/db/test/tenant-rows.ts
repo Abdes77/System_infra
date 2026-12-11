@@ -45,11 +45,21 @@ export const tenantRows: Record<string, TenantRowFactory> = {
     row: { tenant_id: tenantId, user_id: newId(), role_id: newId() },
   }),
   records: (tenantId) => ({ row: { tenant_id: tenantId, id: newId(), type_id: newId() } }),
+  records_v2: (tenantId) => ({ row: { tenant_id: tenantId, id: newId(), type_id: newId() } }),
   rt_sample: (tenantId) => ({ row: { tenant_id: tenantId, id: newId(), type_id: newId() } }),
   search_index: (tenantId) => ({
     row: { tenant_id: tenantId, type_id: newId(), record_id: newId(), tsv: "'test'" },
   }),
   record_index: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      type_id: newId(),
+      record_id: newId(),
+      field_id: newId(),
+      v_num: 1,
+    },
+  }),
+  record_index_v2: (tenantId) => ({
     row: {
       tenant_id: tenantId,
       type_id: newId(),
@@ -167,6 +177,26 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   jobs_done: (tenantId) => ({
     row: { tenant_id: tenantId, outbox_id: newId(), job: 'test.job' },
   }),
+  // Never the key `records`: a test tenant may have that row already (design part-02 2.15).
+  storage_state: (tenantId) => ({
+    row: { tenant_id: tenantId, key: `k1.${newId()}`, value: 'test' },
+  }),
+  // `seq` is part of the key, so the row names it; far above what the identity hands out.
+  records_copy_dirty: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      seq: 1_000_000_000_000 + Math.floor(Math.random() * 1_000_000_000_000),
+      id: newId(),
+    },
+  }),
+  record_counts: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      type_id: newId(),
+      live_count: 3,
+      counted_at: '2026-12-09T10:00:00.000Z',
+    },
+  }),
   record_versions: (tenantId) => ({
     row: {
       tenant_id: tenantId,
@@ -240,7 +270,98 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       },
     };
   },
+  comments: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      type_id: newId(),
+      record_id: newId(),
+      author_id: newId(),
+      body: 'x',
+    },
+  }),
+  activity: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      type_id: newId(),
+      record_id: newId(),
+      kind: 'test.entry',
+    },
+  }),
   device_settings: (tenantId) => ({ row: { tenant_id: tenantId, mode: 'memory' } }),
+  // Unified inbox (TINB, migrations 3600 to 3606).
+  inbox_settings: (tenantId) => ({ row: { tenant_id: tenantId } }),
+  inbox_channels: (tenantId) => {
+    const id = newId();
+    return {
+      row: {
+        tenant_id: tenantId,
+        id,
+        kind: 'test',
+        name: 'Test channel',
+        external_id: `test-${id}`,
+      },
+    };
+  },
+  inbox_identities: (tenantId) => {
+    const id = newId();
+    return {
+      row: { tenant_id: tenantId, id, channel_id: newId(), external_id: `visitor-${id}` },
+    };
+  },
+  inbox_threads: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      conversation_id: newId(),
+      type_id: newId(),
+      channel_id: newId(),
+      identity_id: newId(),
+    },
+  }),
+  inbox_messages: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      message_id: newId(),
+      type_id: newId(),
+      conversation_id: newId(),
+      channel_id: newId(),
+      direction: 'in',
+      state: 'stored',
+      command_id: newId(),
+    },
+  }),
+  inbox_message_parts: (tenantId) => ({
+    row: { tenant_id: tenantId, message_id: newId(), part: 1, state: 'sent' },
+  }),
+  inbox_identity_keys: (tenantId) => {
+    const id = newId();
+    return {
+      row: {
+        tenant_id: tenantId,
+        kind: 'email',
+        value: `person-${id}@example.test`,
+        identity_id: id,
+        lead_id: newId(),
+      },
+    };
+  },
+  inbox_lead_state: (tenantId) => ({
+    row: { tenant_id: tenantId, lead_id: newId(), type_id: newId() },
+  }),
+  print_outputs: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      user_id: newId(),
+      source: 'print',
+      format: 'pdf',
+      page_id: newId(),
+      lang: 'en',
+      perm_version: 1,
+      expires_at: '2030-01-01T00:00:00Z',
+    },
+  }),
   // One staged page of a restore run (part 38, migration 3810). Neither app role holds any
   // privilege on it: the client's cases answer 42501, the migrator's reach the rows.
   restore_stage: (tenantId) => ({

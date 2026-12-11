@@ -163,7 +163,7 @@ describe('invitations', () => {
     await as(a, admin()).call('members.revokeInvitation', { invitationId: twice.data.id });
     const many = await call({
       email: `${unique('many')}@example.test`,
-      roleIds: Array.from({ length: 21 }, () => newId()),
+      roleIds: Array.from({ length: 201 }, () => newId()),
     });
     expect([many.status, JSON.stringify(many.data)]).toEqual([
       422,

@@ -46,3 +46,37 @@ export const peopleNamesKey = (tenantId: string, ids: readonly string[]) =>
 /** The name of one user id as `people.list` gave it, or null when they are not a member. */
 export const personKey = (tenantId: string, id: string) =>
   [...peopleKey(tenantId), 'person', id] as const;
+
+// A record's timeline (`comments.list`): `['timeline', tenantId, typeId, recordId, limit]`. Not
+// under `records`, so the device copy never stores it.
+export const timelinePrefix = (tenantId: string) => ['timeline', tenantId] as const;
+
+export const timelineRecordKey = (tenantId: string, typeId: string, recordId: string | null) =>
+  [...timelinePrefix(tenantId), typeId, recordId] as const;
+
+export const timelineKey = (
+  tenantId: string,
+  typeId: string,
+  recordId: string | null,
+  limit: number,
+) => [...timelineRecordKey(tenantId, typeId, recordId), limit] as const;
+
+// Printing (`print.*`): `['print', tenantId, ...]`, so a tenant switch never reads the previous
+// tenant's templates, previews or files.
+export const printKey = (tenantId: string) => ['print', tenantId] as const;
+
+export const printTemplatesKey = (tenantId: string, typeId: string) =>
+  [...printKey(tenantId), 'templates', typeId] as const;
+
+export const printPreviewKey = (
+  tenantId: string,
+  input: { pageId: string; recordId: string; lang: string | null; timeZone: string },
+) => [...printKey(tenantId), 'preview', input] as const;
+
+export const printEmailKey = (
+  tenantId: string,
+  input: { pageId: string; recordId: string | null },
+) => [...printKey(tenantId), 'email', input] as const;
+
+export const printOutputKey = (tenantId: string, outputId: string) =>
+  [...printKey(tenantId), 'output', outputId] as const;

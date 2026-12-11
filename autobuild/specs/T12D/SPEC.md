@@ -140,3 +140,12 @@ Step ids were renumbered when the screens were taken out (the design may still n
 
 Order: S01, S02 after S01, S03 independent of S01; S04 after S02 and S03; S05 and S06 after S04;
 S07 after S06; S08 after S02 and S03; then S09 to S13.
+
+## Added 11 December 2026 (owner's conversation, from the TK3 independent review; autobuild/merge-checks/TK3.md)
+
+These guard tenant isolation and access in the record store's totals, which T12D's field tags affect:
+
+- **QT12D-TK3.1** A committed test runs grouped and by-period totals with parallel workers actually launched (`Workers Launched >= 1` in EXPLAIN ANALYZE, forced plan) on a shared table holding rows of another tenant, and proves the sums and counts equal those computed from the caller tenant's rows only (both storage layouts).
+- **QT12D-TK3.2** Committed tests for grouped and by-period totals under a read condition (e.g. own records only) and with a hidden field (tagged by T12D): a hidden field cannot be a measure or a grouping (refused), and the groups and sums match those computed from the visible rows only.
+- **QT12D-TK3.3** The settings-reset test of `readSettings` (packages/records/src/store/get.ts) checks the reset on the same connection (one pinned client), and the comment at get.ts:194-197 is corrected.
+- **QT12D-TK3.4** The test "a stored date that is no date" passes under `SAMPLE_FORCE_INDEXED=1` (stub the variable off like the other tests, or make the fixture valid in indexed mode).

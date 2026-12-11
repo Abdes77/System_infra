@@ -59,8 +59,28 @@ export interface PrintTotalsResult {
 
 /** What a print block reads; the data loader of the caller fills `PrintCtx` from these. */
 export type PrintNeed =
-  | { source: 'records'; kind: 'record'; typeId: string; id: string }
-  | ({ source: 'records'; kind: 'list'; max: number } & RecordsQuery)
+  | {
+      source: 'records';
+      kind: 'record';
+      typeId: string;
+      id: string;
+      /** The field ids the block prints from the record at the end of the path. */
+      fields?: string[];
+      /** 1 or 2 reference field ids followed from the record, in order. */
+      via?: string[];
+    }
+  | ({
+      source: 'records';
+      kind: 'list';
+      max: number;
+      /** The field ids the block prints from each row (for `strict` and hidden detection). */
+      fields?: string[];
+      /**
+       * Formulas of purpose `value` on the list's type that the loader evaluates on every row
+       * it loads; the block reads them with `ctx.formula(typeId, row.id, formula)`.
+       */
+      formulas?: string[];
+    } & RecordsQuery)
   | ({ source: 'records'; kind: 'totals' } & TotalsQuery)
   | { source: 'formula'; typeId: string; id: string; formula: string }
   | {
@@ -199,7 +219,11 @@ export interface PrintWalk {
 export interface PrintNotice {
   nodeId: string;
   type: string;
-  reason: 'error' | 'empty' | 'migrate';
+  /**
+   * `placement`: a block in a slot it may not stand in (`print.pageNumber` in the body);
+   * `truncated`: a list cut at its `maxRows`, set by the server's loader.
+   */
+  reason: 'error' | 'empty' | 'migrate' | 'placement' | 'truncated';
 }
 
 function shows(expr: Expr | undefined, scope: Scope): boolean {

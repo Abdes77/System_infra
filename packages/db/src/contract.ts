@@ -19,11 +19,25 @@ export interface SqlRunner {
 
 // ---------- tenant context (tenancy.md §4) ----------
 
+/**
+ * Where a tenant's records live (design part-02 2.15): `legacy` the old table, `copying` the old
+ * table while the online step copies it (changed ids are noted), `split` the new table.
+ */
+export type RecordStorage = 'legacy' | 'copying' | 'split';
+/** The storage state a tenant transaction read in its prologue (§4.1). */
+export interface TenantStorage {
+  readonly records: RecordStorage;
+}
+
 export interface TenantReadTx extends SqlRunner {
   readonly tenantId: string;
+  /** The tenant's storage state, read once at the start of the transaction. */
+  readonly storage: TenantStorage;
 }
 export interface TenantWriteTx extends SqlRunner {
   readonly tenantId: string;
+  /** The tenant's storage state, read after the shared lock of a write (§4.1). */
+  readonly storage: TenantStorage;
 }
 export interface TenantDb {
   readonly tenantId: string;
@@ -249,6 +263,36 @@ export interface PlatformApi {
    * True only when this call paused it, so the caller alerts once.
    */
   email_tenant_pause(tenantId: string, reason: EmailPauseReason): Promise<boolean>;
+  /**
+   * Claims a provider's account id (`kind`, `externalId`) for the tenant's inbox channel. Held
+   * already by the same tenant and channel: nothing changes. `ROUTE_TAKEN` when another tenant,
+   * or another channel of this one, holds it; `TENANT_NOT_FOUND` for an unknown or closed tenant.
+   */
+  inbox_route_claim(
+    tenantId: string,
+    kind: string,
+    externalId: string,
+    channelId: string,
+  ): Promise<void>;
+  /** Releases the tenant's own route: true when it was there; another tenant's stays. */
+  inbox_route_release(tenantId: string, kind: string, externalId: string): Promise<boolean>;
+  /** The tenant and channel holding an account id; null for an unknown one. */
+  inbox_route_find(kind: string, externalId: string): Promise<InboxRouteTarget | null>;
+  /** The tenant's routes, by kind and account id (the reconcile job). */
+  inbox_routes_of(tenantId: string): Promise<InboxRoute[]>;
+}
+
+/** What `inbox_route_find` answers: the tenant and channel of an account id, nothing else. */
+export interface InboxRouteTarget {
+  tenantId: string;
+  channelId: string;
+}
+/** A route of one tenant (`platform.inbox_routes`), as `inbox_routes_of` answers it. */
+export interface InboxRoute {
+  kind: string;
+  externalId: string;
+  channelId: string;
+  createdAt: Date;
 }
 
 /** A sending domain of a tenant (`platform.email_domains`). */
@@ -360,7 +404,8 @@ export type PlatformErrorCode =
   | 'INVALID_DOMAIN'
   | 'DOMAIN_TAKEN'
   | 'DOMAIN_NOT_FOUND'
-  | 'UNKNOWN_PROVIDER';
+  | 'UNKNOWN_PROVIDER'
+  | 'ROUTE_TAKEN';
 
 // ---------- write path (tenancy.md §5) ----------
 
@@ -460,8 +505,18 @@ export interface OnlineStepContext {
    * tenant handle in that copy with `tenantDbFor(tenantId, 'migrator', ctx.env)`.
    */
   env: Record<string, string | undefined>;
-  /** Runs `fn` once per active tenant, in id order, resuming after the last finished one. */
-  forEachTenant(fn: (db: TenantDb, tenantId: string) => Promise<void>): Promise<void>;
+  /**
+   * Runs `fn` once per active tenant, in id order, resuming after the last finished one; with
+   * `{ all: true }` once per tenant of `platform.tenants` whatever its status.
+   */
+  forEachTenant(
+    fn: (db: TenantDb, tenantId: string) => Promise<void>,
+    options?: ForEachTenantOptions,
+  ): Promise<void>;
+}
+export interface ForEachTenantOptions {
+  /** Every tenant of `platform.tenants`, closed ones too, instead of the active ones (T02BS07). */
+  all?: boolean;
 }
 export interface OnlineStep {
   id: string;

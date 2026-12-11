@@ -13,6 +13,7 @@ import * as idModule from '../../src/id.ts';
 import * as entry from '../../src/index.ts';
 import * as queueModule from '../../src/queue.ts';
 import * as snapshotFake from '../../src/snapshot-fake.ts';
+import * as storageModule from '../../src/storage.ts';
 import * as tenantDb from '../../src/tenant-db.ts';
 import * as testing from '../../src/testing.ts';
 
@@ -37,6 +38,7 @@ const ENTRY_FUNCTIONS = [
   'commitChange',
   'completeCommand',
   'currentDbRole',
+  'currentTenantStorage',
   'failEvent',
   'getTenantDb',
   // T01AS06: a pure check of a name against the reserved list; it reaches no database.
@@ -139,7 +141,9 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
   it('keeps the writable transaction and the pools out of every entry point of the package', () => {
     const exported = JSON.parse(readFileSync(PACKAGE, 'utf8')).exports as Record<string, string>;
     // `./queue` is the job queue of T02AS04 (design part-02 2.1): it reaches `jobs` and `pgboss`
-    // as `erp_dispatch` and holds no tenant transaction.
+    // as `erp_dispatch` and holds no tenant transaction. `./storage` holds the storage state
+    // helpers of T02BS01 (design part-02 2.15): migrator only, a tenant's state written through
+    // commitChange, the database default by one fixed statement each.
     // `./snapshot-fake` is the fake restore source's database work (TRST1S03, part 38 2.3): local
     // copies made as the local superuser, never exported from `.`.
     expect(Object.keys(exported).sort()).toEqual([
@@ -147,6 +151,7 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
       './id',
       './queue',
       './snapshot-fake',
+      './storage',
       './testing',
     ]);
     for (const name of [
@@ -159,7 +164,13 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
       expect(Object.keys(testing)).not.toContain(name);
       expect(Object.keys(queueModule)).not.toContain(name);
       expect(Object.keys(snapshotFake)).not.toContain(name);
+      expect(Object.keys(storageModule)).not.toContain(name);
     }
+    expect(Object.keys(storageModule).sort()).toEqual([
+      'recordStorageDefault',
+      'setRecordStorage',
+      'setRecordStorageDefault',
+    ]);
     expect(Object.keys(idModule)).toEqual(['newId']);
   });
 
@@ -177,6 +188,8 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         // TRST1S03: the snapshot reads (read only) and the fake source's superuser connection.
         'snapshot-fake.ts',
         'snapshot.ts',
+        // The default of one tenant database (`storage.defaults`), as the migrator (T02BS01).
+        'storage.ts',
         'tenant-db.ts',
         'testing.ts',
       ].filter((f) => files.includes(f)),

@@ -5,6 +5,7 @@
 
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { testIndexTable } from '@erp/records/testing';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { testApp } from '../../src/testing.ts';
 import {
@@ -102,7 +103,7 @@ async function entries(recordId: string): Promise<Entry[]> {
     await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
     const rows = await c.query(
       `select field_id::text, v_num::text, v_date::text, v_time::text, v_text, v_id::text
-         from tenant.record_index
+         from ${testIndexTable()}
         where type_id = $1::uuid and record_id = $2::uuid order by field_id`,
       [DEAL, recordId],
     );

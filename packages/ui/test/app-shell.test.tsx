@@ -1,6 +1,6 @@
-import { act, type ReactNode } from 'react';
+import { act, type ReactNode, use } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AppShell, AuthLayout, directionOf, ThemeProvider } from '../src';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -96,6 +96,48 @@ it('AppShell nests a branch in a branch without putting a list item in a list it
   expect(host.textContent).toContain('Board');
   expect(host.querySelector('a[href="/board"]')).not.toBeNull();
   expect(host.querySelectorAll('li > li')).toHaveLength(0);
+});
+
+it('keeps the shell drawn while its content suspends', async () => {
+  let release: () => void = () => {};
+  const ready = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  function Waiting() {
+    use(ready);
+    return <p>late content</p>;
+  }
+  // The content suspends from the start: only the content area is blank, the shell is drawn.
+  await act(async () =>
+    root.render(
+      <AppShell {...text} nav={nav} user={{ name: 'Sam Lee' }} brand={<b>Brand</b>}>
+        <Waiting />
+      </AppShell>,
+    ),
+  );
+  const shell = host.querySelector('[data-slot="app-shell"]');
+  expect(shell).not.toBeNull();
+  expect(host.textContent).toContain('Brand');
+  expect(host.textContent).toContain('Home');
+  expect(host.textContent).toContain('Sam Lee');
+  expect(host.querySelector('a[href="/"]')).not.toBeNull();
+  expect(host.querySelector('[data-slot="user-menu"]')).not.toBeNull();
+  // The content area: the `<main>` inside the sidebar inset (itself a `<main>`).
+  const main = host.querySelector('[data-slot="sidebar-inset"] main');
+  expect(main).not.toBeNull();
+  expect(main?.textContent).toBe('');
+
+  // The content arrives in the same content area of the same shell.
+  release();
+  await vi.waitFor(async () => {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(host.querySelector('[data-slot="sidebar-inset"] main')?.textContent).toBe(
+      'late content',
+    );
+  });
+  expect(host.querySelector('[data-slot="app-shell"]')).toBe(shell);
 });
 
 it('ThemeProvider sets the colour variables and dir/lang', () => {

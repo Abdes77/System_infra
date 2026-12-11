@@ -11,7 +11,9 @@
     "./auth/adapter": "./src/auth/adapter.ts",
     "./auth/rate-limit": "./src/auth/rate-limit.ts",
     "./emails": "./src/emails/index.ts",
-    "./connectors/registry": "./src/connectors/types/index.ts"
+    "./connectors/registry": "./src/connectors/types/index.ts",
+    "./print": "./src/print/index.ts",
+    "./domain": "./src/domain.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
@@ -35,17 +37,24 @@
     "ai": "catalog:",
     "better-auth": "catalog:",
     "hono": "catalog:",
+    "htmlparser2": "catalog:",
     "image-dimensions": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "react-email": "catalog:",
     "stripe": "catalog:",
-    "zod": "catalog:"
+    "zod": "catalog:",
+    "imapflow": "catalog:",
+    "nodemailer": "catalog:",
+    "postal-mime": "catalog:",
+    "libphonenumber-js": "catalog:"
   },
   "devDependencies": {
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "drizzle-orm": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "imapkit": "catalog:",
+    "smtp-server": "catalog:"
   }
 }

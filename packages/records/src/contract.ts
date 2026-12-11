@@ -22,6 +22,7 @@ export const FIELD_TYPE_KEYS = [
   'url',
   'multiReference',
   'attachment',
+  'orgUnit',
 ] as const;
 export type FieldTypeKey = (typeof FIELD_TYPE_KEYS)[number];
 
@@ -99,6 +100,7 @@ export const FIELD_TYPES: Readonly<Record<FieldTypeKey, FieldTypeInfo>> = {
   url: info('text', 'text', TEXT_OPS, 'sg'),
   multiReference: info('jsonb', 'multiChoice', ['hasAny', 'hasAll'], ''),
   attachment: info('jsonb', 'multiChoice', ['hasAny', 'hasAll'], ''),
+  orgUnit: info('uuid', 'id', ID_OPS, 'g'),
 };
 
 /** The system values of every record: a field name, its column and the type it behaves as (§2.5). */
@@ -172,6 +174,8 @@ export interface FieldDef {
   onDelete?: 'clear' | 'block' | 'cascade';
   /** `text` only: the store numbers new records, `<prefix><number padded to digits>`. */
   autoNumber?: { prefix?: string; digits?: number };
+  /** `orgUnit` only: `create` fills an empty value with the creator's primary unit (§6.8). */
+  orgUnitDefault?: 'creator';
 }
 export interface RecordTypeDef {
   id: string;
@@ -189,10 +193,26 @@ export interface SchemaView {
   types: RecordTypeDef[];
 }
 
+/**
+ * One link-rule branch (design part 12, 2.9, 2.10): the records whose target through `field` (a
+ * `reference` or `multiReference` field of the type) the same policy lets the caller read, by the
+ * target type's `read` condition without its own branches, and on which `when` (absent: always)
+ * holds.
+ */
+export interface AccessBranch {
+  field: string;
+  when?: Expr;
+}
 export interface AccessRule {
   allow: boolean;
-  /** With `allow: true`: only for the records on which it is true. */
+  /** With `allow: true`: only for the records on which it is true (or a branch of `via` holds). */
   when?: Expr;
+  /**
+   * Link rules. On a role (permissions.md §1.3): 1 to 20 `{ field }`, the action's own `when`
+   * applying to each. On a policy (§2.2): the branches; a rule with `via` always has `when`, and
+   * the allowed records are those on which `when` holds or any branch holds.
+   */
+  via?: AccessBranch[];
 }
 export interface TypePolicy {
   read: AccessRule;
@@ -334,10 +354,18 @@ export interface ListQuery {
   limit?: number;
   scope?: QueryScope;
 }
+/** §6.13: on a guarded list that finished, the fields whose index would help it. */
+export interface ListNotice {
+  code: 'INDEX_SUGGESTED';
+  /** Field ids, each once; only fields the query names and the caller can see. */
+  fields: string[];
+}
 export interface ListResult {
   rows: RecordRow[];
   /** Null exactly when no row follows. */
   nextCursor: string | null;
+  /** §6.13: present only on a guarded list that an index would help. */
+  notice?: ListNotice;
 }
 export interface TotalsQuery {
   typeId: string;
@@ -345,6 +373,11 @@ export interface TotalsQuery {
   groupBy?: GroupBy;
   measures: Measure[];
   scope?: QueryScope;
+  /**
+   * For server code only (records.md §6.7): without it a `count` without `groupBy` stops at
+   * 10,000. The API schema has no such key, so no request can set it.
+   */
+  exactCount?: boolean;
 }
 export interface MoneyTotal {
   currency: string;
@@ -362,6 +395,11 @@ export interface TotalsResult {
   groups: TotalsGroup[];
   /** True when more than `TOTALS_GROUPS_MAX` groups exist and only the first are returned. */
   truncated: boolean;
+  /**
+   * Present (true) only on a result without `groupBy` whose every `count` value is capped at
+   * 10,000 (records.md §6.7): the number of rows is 10,000 or more.
+   */
+  capped?: true;
 }
 export interface CreateInput {
   /** A lower-case UUID made by the caller with `newId()`; made by the store when absent. */
@@ -449,6 +487,11 @@ export interface RecordStoreDeps {
   actor: Actor;
   /** The clock behind the variable `now`; default `() => new Date()`. */
   now?: () => Date;
+  /**
+   * The creator's primary org unit, for `orgUnitDefault: 'creator'` (§6.8): an id, `null` when
+   * the user has none, absent when the caller did not load it (the store then reads it).
+   */
+  actorOrgUnitId?: string | null;
 }
 
 export class NotFoundError extends Error {
@@ -487,6 +530,40 @@ export class ReferencedError extends Error {
   constructor(message = 'another record points at this record') {
     super(message);
     this.name = 'ReferencedError';
+  }
+}
+
+/** Why the guard of §6.13 refused or stopped a query. */
+export type QueryLimitCode = 'FILTER_NOT_INDEXED' | 'FILTER_INDEX_FILLING' | 'QUERY_TOO_SLOW';
+export const QUERY_LIMIT_CODES = [
+  'FILTER_NOT_INDEXED',
+  'FILTER_INDEX_FILLING',
+  'QUERY_TOO_SLOW',
+] as const satisfies readonly QueryLimitCode[];
+/**
+ * §6.13: a `list` or `totals` on a large record type that the guard refused (`FILTER_NOT_INDEXED`:
+ * an administrator can flag `field`; `FILTER_INDEX_FILLING`: `field` is flagged and its index is
+ * not ready yet) or stopped after its time limit (`QUERY_TOO_SLOW`). It names a field, never a
+ * count, and is the same whatever the caller may read; `field` is absent for `QUERY_TOO_SLOW`
+ * when no index would help.
+ */
+export class QueryLimitError extends Error {
+  // `declare`: no own property unless set, so `field` is absent, not undefined, without one.
+  declare readonly field?: string;
+  constructor(
+    readonly code: QueryLimitCode,
+    readonly typeId: string,
+    field?: string,
+  ) {
+    super(
+      code === 'QUERY_TOO_SLOW'
+        ? 'the query took too long on a large record type'
+        : code === 'FILTER_INDEX_FILLING'
+          ? 'the index this query needs is being prepared'
+          : 'this query on a large record type needs an indexed field',
+    );
+    this.name = 'QueryLimitError';
+    if (field !== undefined) this.field = field;
   }
 }
 
