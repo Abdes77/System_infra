@@ -18,9 +18,20 @@
 // update fails `forbidden` and writes nothing; a service-role run creates a record with no creator
 // and no owner, and an "own records" rule of its role matches nothing; a member without the grant
 // reads no runs and makes no hook; `workflows.core` switched off after publishing fails the next
-// step with `feature_off`, and `workflows.start` answers `NOT_FOUND`.
+// step with `feature_off`, and `workflows.start` answers `NOT_FOUND`. T08ES18 closes T08C's open
+// points 1 and 2 on the API: a `runAs: trigger` workflow that creates or writes what the publisher
+// may not is `run_as_exceeds`, and a trigger type, trigger field or value key hidden from the
+// publisher is `missing_ref`, at publish and at `builder.rollback`; staff's rollback (the check
+// `tenantConfig.rollback` runs, `publishCheck` with a staff actor) stays exempt.
 import type { ConfigObject } from '@erp/config';
-import { applyDraftOps, getDraft, getPublished, listVersions, publish } from '@erp/config/server';
+import {
+  applyDraftOps,
+  getDraft,
+  getPublished,
+  listVersions,
+  publish,
+  rollback,
+} from '@erp/config/server';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
@@ -32,7 +43,12 @@ import { storageOf, toRows } from '../../../config/src/server/convert.ts';
 import { PREVIEW_HEADER, PREVIEW_ROLES_HEADER, ROLE_PREVIEW_FEATURE } from '../../src/context.ts';
 import { registerServerJobs } from '../../src/jobs/index.ts';
 import { runtimeReader } from '../../src/middleware/tenant-state.ts';
-import { featureIssue, forbiddenOp, WORKFLOWS_FEATURE } from '../../src/procedures/builder.ts';
+import {
+  featureIssue,
+  forbiddenOp,
+  publishCheck,
+  WORKFLOWS_FEATURE,
+} from '../../src/procedures/builder.ts';
 import { testApp } from '../../src/testing.ts';
 import { principalOf } from '../../src/workflows/principal.ts';
 import { WORKFLOWS_ACTIVE_KEY } from '../../src/workflows/publish-check.ts';
@@ -1087,6 +1103,163 @@ describe('cases 2 to 5: publishing and rolling back check the rights', () => {
     });
     expect(ok.status, JSON.stringify(ok.data)).toBe(200);
   }, 120_000);
+});
+
+// ---------- T08ES18: T08C's open points 1 and 2 on the API ----------
+
+const COMPANY_NAME = objectOf('field', 'name', COMPANY).id;
+
+describe('T08ES18: open points 1 and 2 at publish and rollback', () => {
+  /** A deal workflow as the triggering user whose one step is `step` (its id is `start`). */
+  const asTrigger = (step: Record<string, unknown>, trigger?: Record<string, unknown>) => {
+    const op = addService('trigger', {
+      start: step.id,
+      steps: [step],
+      ...(trigger ? { trigger } : {}),
+    });
+    return op;
+  };
+  /** A company, with its name or without a value. */
+  const createCompany = (named = false) => ({
+    id: newId(),
+    type: 'createRecord',
+    typeId: COMPANY,
+    values: named ? { [COMPANY_NAME]: { formula: '"Acme"' } } : {},
+  });
+  /** A value of the deal's field: the amount is money, the name text. */
+  const dealValue = (field: string) => ({
+    [field]: { formula: field === AMOUNT ? 'ROUND(MONEY(10, "EUR"))' : '"x"' },
+  });
+  const setOnDeal = (field: string) => ({
+    id: newId(),
+    type: 'updateRecord',
+    target: { kind: 'trigger' },
+    values: dealValue(field),
+  });
+
+  it('open point 1: a runAs trigger workflow creating what the publisher may not, or writing a hidden field: refused, nothing written', async () => {
+    const g = rights;
+    await holdWithDeals(g, ['config.edit.workflows', 'config.publish']);
+    const company = asTrigger(createCompany());
+    await publishRefused(
+      g,
+      [company],
+      [[`objects.${company.object.id}`, 'run_as_exceeds']],
+      'open point 1: creates a company',
+    );
+    // With its name, which the publisher cannot see either.
+    const named = asTrigger(createCompany(true));
+    await publishRefused(
+      g,
+      [named],
+      [
+        [`objects.${named.object.id}`, 'run_as_exceeds'],
+        [`objects.${named.object.id}`, 'missing_ref'],
+      ],
+      'open point 1: creates a named company',
+    );
+    const amount = asTrigger(setOnDeal(AMOUNT));
+    await publishRefused(
+      g,
+      [amount],
+      [
+        [`objects.${amount.object.id}`, 'run_as_exceeds'],
+        [`objects.${amount.object.id}`, 'missing_ref'],
+      ],
+      'open point 1: sets the amount',
+    );
+    // What the publisher may do themselves is published: they update deals and see their name.
+    const { res } = await moverPublishes(g, [asTrigger(setOnDeal(NAME))]);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    // The admin creates companies: the same workflow is theirs to publish.
+    await g.discard();
+    const d = await g.draft();
+    const applied = await g.call(g.ws.members.admin, 'builder.draftApply', {
+      expectedRev: d.rev,
+      ops: [company],
+    });
+    expect(applied.status, JSON.stringify(applied.data)).toBe(200);
+    const view = applied.data as View;
+    const byAdmin = await g.call(g.ws.members.admin, 'builder.publish', {
+      baseVersion: view.baseVersion,
+      expectedRev: view.rev,
+    });
+    expect(byAdmin.status, JSON.stringify(byAdmin.data)).toBe(200);
+    await seedPublish(g, [{ op: 'remove', id: company.object.id }]);
+  }, 180_000);
+
+  it('open point 2: a hidden trigger type, trigger field or values key: missing_ref, nothing written', async () => {
+    const g = rights;
+    await holdWithDeals(g, ['config.edit.workflows', 'config.publish']);
+    const onCompany = addService(SVC.ok, {
+      trigger: { kind: 'record', typeId: COMPANY, on: ['created'] },
+    });
+    const onAmount = addService(SVC.ok, {
+      trigger: { kind: 'record', typeId: DEAL, on: ['updated'], fields: [NAME, AMOUNT] },
+    });
+    const step = {
+      id: newId(),
+      type: 'createRecord',
+      typeId: DEAL,
+      values: dealValue(AMOUNT),
+    };
+    const writesAmount = addService(SVC.ok, { start: step.id, steps: [step] });
+    for (const [op, label] of [
+      [onCompany, 'a trigger on companies'],
+      [onAmount, 'a trigger watching the amount'],
+      [writesAmount, 'a value of the amount'],
+    ] as const) {
+      await publishRefused(g, [op], [[`objects.${op.object.id}`, 'missing_ref']], label);
+    }
+    // A field that exists and that the publisher sees passes.
+    const onName = addService(SVC.ok, {
+      trigger: { kind: 'record', typeId: DEAL, on: ['updated'], fields: [NAME] },
+    });
+    const { res } = await moverPublishes(g, [onName]);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+  }, 180_000);
+
+  it('open points 1 and 2: builder.rollback to a version with such a workflow is refused; staff rollback stays exempt', async () => {
+    const g = rights;
+    await g.discard();
+    const amount = asTrigger(setOnDeal(AMOUNT));
+    const onCompany = addService(SVC.ok, {
+      trigger: { kind: 'record', typeId: COMPANY, on: ['created'] },
+    });
+    const withThem = await seedPublish(g, [amount, onCompany]);
+    const without = await seedPublish(g, [
+      { op: 'remove', id: amount.object.id },
+      { op: 'remove', id: onCompany.object.id },
+    ]);
+    await holdWithDeals(g, ['config.publish']);
+    const before = await stateOf(g);
+    const back = await g.call(g.ws.mover, 'builder.rollback', { toVersion: withThem });
+    expect(back.status, JSON.stringify(back.data)).toBe(422);
+    expect((back.data as { code?: string }).code).toBe('VALIDATION');
+    const found = (back.data as { data: { issues: { path: string; code: string }[] } }).data.issues;
+    expect(found.map((i) => `${i.path} ${i.code}`).sort()).toEqual(
+      [
+        `objects.${amount.object.id} run_as_exceeds`,
+        `objects.${amount.object.id} missing_ref`,
+        `objects.${onCompany.object.id} missing_ref`,
+      ].sort(),
+    );
+    expect(await stateOf(g), 'rollback: nothing written').toEqual(before);
+    // Staff: `tenantConfig.rollback` runs `builder.rollback` with a staff actor, whose check
+    // (`publishCheck`) meets only the limit (configuration.md §7.14).
+    const staffActor = { userId: null, staffId: newId(), requestId: 'workflows-permissions-staff' };
+    const staffBack = await rollback(
+      g.ws.db,
+      staffActor,
+      { toVersion: withThem },
+      publishCheck(staffActor, {}),
+    );
+    expect(staffBack.version).toBe(without + 1);
+    const live = (await getPublished(g.ws.db))?.doc.objects.map((o) => o.id) ?? [];
+    expect(live).toEqual(expect.arrayContaining([amount.object.id, onCompany.object.id]));
+    // Undone again, so the other cases meet none of them.
+    await rollback(g.ws.db, staffActor, { toVersion: without }, publishCheck(staffActor, {}));
+  }, 180_000);
 });
 
 // Procedure cases 6 to 10 (T08ES11): a CRM workspace with three service roles and four button
