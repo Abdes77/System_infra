@@ -129,6 +129,9 @@ const RESERVED_NAMES: ReadonlySet<string> = new Set(RESERVED_SUBDOMAINS);
  */
 const LOCAL_APP_ENVS = new Set(['development', 'test']);
 
+/** An `APP_ENV` value test hosting takes (trimmed, lower case): letters, digits, `-` and `_`. */
+const APP_ENV_NAME = /^[a-z0-9][a-z0-9_-]*$/;
+
 /** The one label of `host` directly under `domain`, or null when it is not exactly one label. */
 function labelUnder(host: string, domain: string): string | null {
   if (!isUnder(host, domain)) return null;
@@ -138,7 +141,8 @@ function labelUnder(host: string, domain: string): string | null {
 
 /**
  * Why `DEPLOY_MODE` cannot be honoured, or null (also when it is unset). It is honoured only when
- * all hold: it is `test`; `APP_ENV` is set, not `production` (case and spaces do not count) and
+ * all hold: it is `test`; `APP_ENV` is set, a plain name (letters, digits, `-`, `_`), not
+ * `production` (case, spaces, quotes and other characters around or inside it do not count) and
  * not a local one (`development`, `test`); `TENANT_DOMAIN` is exactly one of `PLATFORM_DOMAINS`;
  * `APP_DOMAIN` and `ADMIN_HOST` are hostnames, each exactly one label under it, not a listed
  * reserved name (`app`, `admin`, `www`, ...; a look-alike such as `erp-test-admin` is allowed, and
@@ -151,7 +155,14 @@ export function deployModeProblem(env: Env = process.env): string | null {
   if (mode !== 'test') return 'DEPLOY_MODE is not a known mode (only test)';
   const appEnv = (env.APP_ENV ?? '').trim().toLowerCase();
   if (appEnv === '') return 'DEPLOY_MODE=test needs APP_ENV (staging)';
-  if (appEnv === 'production') return 'DEPLOY_MODE=test is refused with APP_ENV=production';
+  // `production` behind quotes, inner spaces, dots or invisible characters (`"production"`,
+  // `production` and a zero-width space) is production too; any other value must be a plain name.
+  if (appEnv.replace(/[^a-z0-9]/g, '') === 'production') {
+    return 'DEPLOY_MODE=test is refused with APP_ENV=production';
+  }
+  if (!APP_ENV_NAME.test(appEnv)) {
+    return 'DEPLOY_MODE=test needs APP_ENV to be a plain name (staging)';
+  }
   if (LOCAL_APP_ENVS.has(appEnv)) {
     return 'DEPLOY_MODE=test is refused with a local APP_ENV (development, test): use staging';
   }
