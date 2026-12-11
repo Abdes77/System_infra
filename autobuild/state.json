@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-11T08:54:15Z",
+  "runner": "016VpDmm1r5qc3TWd1zsXo6s",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "TNAVS01",
+    "TNAVS02",
+    "TNAVS03"
+  ],
+  "watchdog": null
+}
