@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-11T16:27:40Z",
+  "runner": "016VpDmmiJvkpVA2aW7iLsHt",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "TNAV2S01",
+    "TNAV2S02",
+    "TNAV2S03",
+    "TNAV2S04",
+    "TNAV2S05"
+  ],
+  "watchdog": null
+}
