@@ -4,16 +4,7 @@
   "started_at": "2026-12-10T22:36:51Z",
   "runner": "016VpDmp912vFecqKCjN7cVV",
   "lean": true,
-  "current": {
-    "id": "T07DS04a",
-    "phase": "review",
-    "attempt": 2,
-    "base": "acb88df8b843d76a14ef2d9990b7a286d08aa1e3",
-    "issued": false,
-    "issued_at": "2026-12-11T02:14:31Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T07DS01": {
       "status": "done",
@@ -109,9 +100,13 @@
       "attempts": 0
     },
     "T07DS04a": {
-      "status": "todo",
+      "status": "done",
       "attempts": 2,
-      "rescue_child": true
+      "rescue_child": true,
+      "done_at": "2026-12-11T03:11:06Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
@@ -137,13 +132,5 @@
     "T07DS17"
   ],
   "watchdog": "trig_01YQANemuMZixsBrDJNBvpjb",
-  "runner_started_at": "2026-12-10T22:36:56Z",
-  "last_failure": {
-    "id": "T07DS04a",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: autobuild/steps/T07DS04a.md. They were restored. Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-11T02:14:31Z"
-  }
+  "runner_started_at": "2026-12-10T22:36:56Z"
 }
