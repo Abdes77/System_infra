@@ -88,5 +88,24 @@
     "target": "p95 <= 250 ms for 1,000 ids over 10 types (50 calls)",
     "pass": true,
     "detail": "p95 103.6 ms, median 88.1 ms over 50 calls; 1000 ids over 10 types, every id confirmed (packages/server/test/device/open-timing.ts)"
+  },
+  "KDEP1": {
+    "value": 2,
+    "target": "every app with a vercel.json (at least 2: client, admin): bundle built, no .ts import, no external outside the allowed list, no @erp/ import; /api/health 200, the cron route 200 and the session route not 500 under plain node over HTTP from a copy outside the repository",
+    "pass": true,
+    "detail": {
+      "admin": {
+        "bundleBytes": 13566333,
+        "msToAnswer": 899,
+        "result": "passed",
+        "seconds": 2.8
+      },
+      "client": {
+        "bundleBytes": 13264640,
+        "msToAnswer": 944,
+        "result": "passed",
+        "seconds": 1.9
+      }
+    }
   }
 }

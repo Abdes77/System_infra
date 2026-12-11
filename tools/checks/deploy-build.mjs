@@ -21,7 +21,7 @@ import {
   FUNCTION_EXTERNALS,
   hostedApps,
 } from '../build/functions.mjs';
-import { writeReading } from '../kpi/lib.mjs';
+import { recordKdep1 } from '../kpi/kdep1.mjs';
 import { finish, repoRoot } from './lib.mjs';
 
 const NAME = 'deploy-build';
@@ -359,14 +359,7 @@ for (const app of apps) {
 }
 
 if (kpi) {
-  const plan = JSON.parse(readFileSync(join(repoRoot, 'autobuild', 'plan.json'), 'utf8'));
-  const target = (plan.kpis ?? plan.kpi ?? []).find?.((k) => k.id === 'KDEP1')?.target;
-  const entry = writeReading('KDEP1', {
-    value: passed,
-    target: target ?? 'every app with a vercel.json (at least 2) starts under plain node',
-    pass: passed === apps.length && apps.length >= 2,
-    detail: details,
-  });
+  const entry = recordKdep1({ passed, apps, details });
   console.log(`deploy-build: KDEP1 ${entry.pass ? 'pass' : 'missed'} (${passed}/${apps.length})`);
 }
 
