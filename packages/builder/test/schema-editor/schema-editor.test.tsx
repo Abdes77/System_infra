@@ -124,6 +124,8 @@ describe('fields', () => {
     // T03S27 offers these two with their feature key.
     expect(options).not.toContain('multiReference');
     expect(options).not.toContain('attachment');
+    // T12CS03: `orgUnit` is a field type, but the editor offers it only with the unit picker.
+    expect(options).not.toContain('orgUnit');
   });
 
   it('asks for options on a choice and for a target on a reference', async () => {

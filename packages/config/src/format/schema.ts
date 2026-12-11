@@ -3,7 +3,7 @@
 // `settings`: it is opaque (§2.6). Conditions (`when`, `visibleWhen`) are only required to be
 // objects here; `parseExpr` judges them in `document.ts`.
 
-import { GRANT_KEYS } from '@erp/permissions';
+import { GRANT_KEYS, VIA_BRANCHES_MAX } from '@erp/permissions';
 import { FIELD_TYPE_KEYS } from '@erp/records/model';
 import { workflowBodySchema } from '@erp/workflow';
 import { z } from 'zod';
@@ -128,6 +128,7 @@ export const fieldBodySchema = z.strictObject({
       digits: z.number().int().min(1).max(12).optional(),
     })
     .optional(),
+  orgUnitDefault: z.literal('creator').optional(),
 });
 
 export const navItemBodySchema = z.strictObject({
@@ -199,9 +200,19 @@ export const pageHeadSchema = z.strictObject({
   feature: z.string().regex(FEATURE_PATTERN).optional(),
 });
 
+/**
+ * A role's rule for one action (§2.8). `when` is judged by `parseRoleCondition` in `document.ts`;
+ * `via` (design part 12, 2.9) lists 1 to 20 link fields, each exactly `{ field }`, which the stack
+ * checks against the rule's record type (`stack.ts`).
+ */
 const accessRule = z.strictObject({
   allow: z.boolean(),
   when: z.custom<Record<string, unknown>>(isPlain).optional(),
+  via: z
+    .array(z.strictObject({ field: idSchema }))
+    .min(1)
+    .max(VIA_BRANCHES_MAX)
+    .optional(),
 });
 const typeRule = z.strictObject({
   read: accessRule.optional(),

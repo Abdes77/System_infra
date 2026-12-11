@@ -29,6 +29,7 @@ const iso = (d: Date): string => d.toISOString();
  */
 export async function buildMe(ctx: TenantContext) {
   const { tenant, user, session, runtime, features, config, configVersion, grants, db } = ctx;
+  const { attributesHash } = ctx;
   const { stage, restrictedAt, shutAt } = runtime.billing;
   // The alert counts down to the day changes stop (the read-only stage); `locked` is the shut.
   let billingAlert: { pastDueSince: string; lockAt: string | null; daysLeft: number } | null = null;
@@ -46,7 +47,8 @@ export async function buildMe(ctx: TenantContext) {
     // The published grants, also under the preview header (design part 4, 2.8).
     grants: { ...grants },
     features: [...features],
-    permissionsVersion: permissionsVersion(config.heldRoleIds, configVersion),
+    // Changes with the roles, the configuration and the attributes (design part 12, 2.8).
+    permissionsVersion: permissionsVersion(config.heldRoleIds, configVersion, attributesHash),
     configVersion,
     billingAlert,
     locked: stage === 'shut',

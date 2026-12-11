@@ -32,23 +32,38 @@ export const OWN_RECORDS: Expr = {
   root: { op: 'eq', left: { field: 'ownerId' }, right: { var: 'user.id' } },
 };
 
-/** How a rule shows: not allowed, every record, own records, or a condition of the role's own. */
+/**
+ * How a rule shows: not allowed, every record, own records, or a condition of the role's own. A
+ * rule with link rules (`via`, design part 12, 2.9) always shows as a condition, so the editor
+ * never offers to read it as "every record" or "own records".
+ */
 export type ActionMode = 'none' | 'all' | 'own' | 'condition';
+
+type ActionRule = NonNullable<TypeRule[RuleAction]>;
 
 export function actionMode(rule: TypeRule[RuleAction]): ActionMode {
   if (rule?.allow !== true) return 'none';
+  if (rule.via !== undefined) return 'condition';
   if (!rule.when) return 'all';
   return JSON.stringify(rule.when) === JSON.stringify(OWN_RECORDS) ? 'own' : 'condition';
 }
 
-/** What is left of a type rule: only allowed actions (with their condition) and its fields. */
+/** An allowing rule with `when` (absent: none) and the link rules of `from`, which are kept. */
+function allowing(when: Expr | undefined, from: TypeRule[RuleAction]): ActionRule {
+  const via = from?.via;
+  return {
+    allow: true,
+    ...(when ? { when } : {}),
+    ...(via !== undefined ? { via } : {}),
+  };
+}
+
+/** What is left of a type rule: only allowed actions (with their condition and links) and its fields. */
 function tidy(rule: TypeRule): TypeRule | undefined {
   const out: TypeRule = {};
   for (const action of RULE_ACTIONS) {
     const r = rule[action];
-    if (r && r.allow === true) {
-      out[action] = r.when ? { allow: true, when: r.when } : { allow: true };
-    }
+    if (r && r.allow === true) out[action] = allowing(r.when, r);
   }
   if (rule.fields && Object.keys(rule.fields).length > 0) out.fields = rule.fields;
   return Object.keys(out).length > 0 ? out : undefined;
@@ -61,7 +76,10 @@ function withType(rules: RoleRules, typeId: string, next: TypeRule): RoleRules {
   return kept ? { ...rest, [typeId]: kept } : rest;
 }
 
-/** The rule of one action set to a mode; `condition` keeps the condition the rule has. */
+/**
+ * The rule of one action set to a mode; `condition` keeps the condition the rule has. `own` and
+ * `condition` keep the rule's link rules (`via`); `none` and `all` drop them.
+ */
 export function setActionMode(
   rules: RoleRules,
   typeId: string,
@@ -72,15 +90,18 @@ export function setActionMode(
   const previous = rule[action];
   if (mode === 'none') delete rule[action];
   else if (mode === 'all') rule[action] = { allow: true };
-  else if (mode === 'own') rule[action] = { allow: true, when: OWN_RECORDS };
+  else if (mode === 'own') rule[action] = allowing(OWN_RECORDS, previous);
   else {
     const keep = previous && actionMode(previous) === 'condition' ? previous.when : undefined;
-    rule[action] = keep ? { allow: true, when: keep } : { allow: true };
+    rule[action] = allowing(keep, previous);
   }
   return withType(rules, typeId, rule);
 }
 
-/** The condition of an action: it is allowed, with the condition or, with `undefined`, without. */
+/**
+ * The condition of an action: it is allowed, with the condition or, with `undefined`, without.
+ * The rule's link rules (`via`) are kept.
+ */
 export function setActionWhen(
   rules: RoleRules,
   typeId: string,
@@ -88,7 +109,7 @@ export function setActionWhen(
   when: Expr | undefined,
 ): RoleRules {
   const rule: TypeRule = { ...(rules[typeId] ?? {}) };
-  rule[action] = when ? { allow: true, when } : { allow: true };
+  rule[action] = allowing(when, rule[action]);
   return withType(rules, typeId, rule);
 }
 

@@ -8,9 +8,17 @@ import {
   buildAccessPolicy,
   intersectPolicies,
   type PolicyUser,
+  RULE_ACTIONS,
   readOnlyPolicy,
+  type UserAttributes,
+  usesRoleVars,
 } from '@erp/permissions';
-import { createRoleCache, type RoleCache } from '@erp/permissions/server';
+import {
+  type AttributeCache,
+  createAttributeCache,
+  createRoleCache,
+  type RoleCache,
+} from '@erp/permissions/server';
 import type { AccessPolicy, SchemaView } from '@erp/records/model';
 import {
   ConfigConflictError,
@@ -65,7 +73,7 @@ export interface LoadConfigOptions {
 const PUBLISHED_MAX = 1000;
 const published = new Map<string, LoadedConfig>();
 /** The effective configuration of a loaded stack, computed once per loaded object. */
-const effectives = new WeakMap<LoadedConfig, EffectiveConfig>();
+const effectives = new WeakMap<ConfigStack, EffectiveConfig>();
 
 const notProvisioned = (): ConfigConflictError =>
   new ConfigConflictError('not_provisioned' satisfies ConfigConflictReason);
@@ -171,7 +179,7 @@ export async function loadTheme(tenantId: string): Promise<ThemeBody | null> {
   return theme;
 }
 
-function effectiveOf(loaded: LoadedConfig): EffectiveConfig {
+function effectiveOf(loaded: ConfigStack): EffectiveConfig {
   let effective = effectives.get(loaded);
   if (!effective) {
     effective = effectiveConfig(loaded);
@@ -189,6 +197,11 @@ export interface LoadAccessInput {
   preview?: PreviewOptions | undefined;
   /** The cache of role assignments; default one shared by the process (30 s, R11). */
   roles?: RoleCache;
+  /**
+   * The cache of the user's attributes (design part 12, 2.8; permissions.md §7.5); default one
+   * shared by the process (30 s, 10,000 entries). Read only when `roleVarsUsed` of the stack.
+   */
+  attributes?: AttributeCache;
 }
 export interface Access {
   /** What this user sees (§5). */
@@ -197,9 +210,17 @@ export interface Access {
   schema: SchemaView;
   /** What this user may do, by record type. */
   policy: AccessPolicy;
+  /**
+   * The user's attributes the policy was built with (`getUserAttributes` of the tenant's own
+   * database, through the attribute cache); null when none were read: nobody signed in, or no
+   * live role of the stack has a condition with a role variable.
+   */
+  attributes: UserAttributes | null;
 }
 
 const sharedRoles = createRoleCache();
+/** The process-wide cache of user attributes: 30 s and 10,000 entries, like `sharedRoles`. */
+const sharedAttributes = createAttributeCache();
 
 /** The most resolved configurations kept per process; the least recently used goes first. */
 const RESOLVED_MAX = 500;
@@ -274,14 +295,21 @@ export function loaderStats(): { resolved: number; hits: number } {
  * is written. The user keeps their own id, so "own records" are the user's.
  */
 export async function loadAccess(input: LoadAccessInput): Promise<Access> {
-  const { tenantId, user, features } = input;
+  const { tenantId, features } = input;
+  // Only the id: attribute members a caller put on `input.user` are dropped here, so the policy's
+  // attributes come from the tenant's own database and nowhere else (design part 12, 5.4).
+  const user: PolicyUser = { id: input.user.id };
   const db = getTenantDb(tenantId);
   const loaded = await loadConfigInput(tenantId, { preview: input.preview });
   const roleIds = user.id === null ? [] : await (input.roles ?? sharedRoles).get(db, user.id);
+  const attributes =
+    user.id === null ? null : await holderAttributes(loaded, db, user.id, input.attributes);
+  // The user the policies are built for; `resolveConfig` gets `user`, never the attributes.
+  const member: PolicyUser = attributes === null ? user : { ...attributes, id: user.id };
   const configInput: ConfigInput = { layers: loaded.layers, doc: loaded.doc, features };
   const effective = effectiveOf(loaded);
   const held = user.id === null ? [] : rolesOf(effective, roleIds);
-  const policy = buildAccessPolicy(held, user);
+  const policy = buildAccessPolicy(held, member);
   const viewed =
     input.preview?.asRoles && user.id !== null ? rolesOf(effective, input.preview.asRoles) : [];
   if (viewed.length > 0) {
@@ -293,14 +321,64 @@ export async function loadAccess(input: LoadAccessInput): Promise<Access> {
         user,
       ),
       schema: toSchemaView(effective),
-      policy: readOnlyPolicy(intersectPolicies(policy, buildAccessPolicy(viewed, user))),
+      policy: readOnlyPolicy(intersectPolicies(policy, buildAccessPolicy(viewed, member))),
+      attributes,
     };
   }
   return {
-    config: resolvedFor(input, loaded, configInput, roleIds, held),
+    config: resolvedFor(input, loaded, configInput, roleIds, held, user),
     schema: toSchemaView(effective),
     policy: input.preview?.readOnly === true ? readOnlyPolicy(policy) : policy,
+    attributes,
   };
+}
+
+/** Whether a stack has a live role with a role variable, computed once per stack object. */
+const roleVarFlags = new WeakMap<ConfigStack, boolean>();
+
+/**
+ * Whether some live role of the stack allows an action with a condition that names a role
+ * variable (design part 12, 2.7, 2.8), read from the raw rules as stored (`usesRoleVars`). For a
+ * published version it is computed once per tenant and version (the stack object `loadConfigInput`
+ * keeps); a preview computes it on its own stack. Without it no attribute is read.
+ */
+export function roleVarsUsed(stack: ConfigStack): boolean {
+  const known = roleVarFlags.get(stack);
+  if (known !== undefined) return known;
+  const flag = effectiveOf(stack).objects.some((o) => {
+    if (o.kind !== 'role') return false;
+    const rules: unknown = (o.body as { rules?: unknown }).rules;
+    if (typeof rules !== 'object' || rules === null) return false;
+    return Object.values(rules).some((rule: unknown) => {
+      if (typeof rule !== 'object' || rule === null) return false;
+      return RULE_ACTIONS.some((action) => {
+        const r: unknown = Object.hasOwn(rule, action)
+          ? (rule as Record<string, unknown>)[action]
+          : undefined;
+        if (typeof r !== 'object' || r === null) return false;
+        const { allow, when } = r as { allow?: unknown; when?: unknown };
+        return allow === true && usesRoleVars(when);
+      });
+    });
+  });
+  roleVarFlags.set(stack, flag);
+  return flag;
+}
+
+/**
+ * The attributes of `userId` that a policy on `stack` needs: `getUserAttributes` of `db` (the
+ * tenant's own database) through the attribute cache (default the process-wide one, 30 s) when
+ * `roleVarsUsed(stack)`, else null and nothing is read. The request path, a job reading as a
+ * member and the workflow publish check all read them here.
+ */
+export async function holderAttributes(
+  stack: ConfigStack,
+  db: TenantDb,
+  userId: string,
+  cache: AttributeCache = sharedAttributes,
+): Promise<UserAttributes | null> {
+  if (!roleVarsUsed(stack)) return null;
+  return cache.get(db, userId);
 }
 
 /**
@@ -313,8 +391,8 @@ function resolvedFor(
   configInput: ConfigInput,
   roleIds: readonly string[],
   held: readonly { id: string }[],
+  user: PolicyUser,
 ): ResolvedConfig {
-  const user = input.user;
   if (input.preview !== undefined || loaded.draft) {
     resolvedRuns += 1;
     return resolveConfig(configInput, roleIds, user);
@@ -336,11 +414,15 @@ function resolvedFor(
   return keepResolved(key, resolveConfig(configInput, roleIds, user));
 }
 
-/** For tests: forget the published inputs, the resolved configurations and the shared role cache. */
+/**
+ * For tests: forget the published inputs, the resolved configurations, the shared role cache and
+ * the shared attribute cache.
+ */
 export function resetLoaderCaches(): void {
   published.clear();
   resolvedCache.clear();
   resolvedRuns = 0;
   resolvedHits = 0;
   sharedRoles.clear();
+  sharedAttributes.clear();
 }

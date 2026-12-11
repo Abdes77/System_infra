@@ -213,7 +213,60 @@ export function logRow(root, row) {
   appendFileSync(file, `${row}\n`);
 }
 
-if (isMain(import.meta.url)) {
+// The log row of the report-only scoped reading; no K3 entry of autobuild/kpi.json goes with it.
+export function scopedRow(date, tag, r) {
+  const sizes = r.sizes
+    .map((s) => `${s.unitIds} ids: list p95 ${s.listP95Ms} ms, policy build ${s.policyBuildMs} ms`)
+    .join('; ');
+  const plan = Object.entries(r.plan)
+    .filter(([, n]) => n > 0)
+    .map(([k, n]) => `${k} ${n}`)
+    .join(', ');
+  return `| ${date} | ${tag} | K3 scoped | list p95 ${r.listP95Ms} ms | report only; ${r.visible} of ${r.records} records visible, ${r.unitIds} unit ids; plan ${plan || 'none'}; unit field index ${r.unitFieldIndexReady ? 'ready' : 'not ready'} (read conditions are never index candidates); ${sizes} |`;
+}
+
+// The `--scoped` run: the seed, migrations and online steps as for K3, then the scoped harness
+// (tools/perf/k3-scoped.ts) instead of k3-run.ts. Appends one `K3 scoped` row to docs/KPI_LOG.md
+// and writes nothing into autobuild/kpi.json. `exec` runs a command (exiting through `fail` when
+// it fails) and returns its standard output; `fail` records "no reading" and ends the run.
+export function runScoped({ root, exec, fail, date, tag }) {
+  exec('pnpm', ['perf:seed']);
+  exec('pnpm', ['db:migrate', '--target', 'perf']);
+  exec('pnpm', ['db:online', '--target', 'perf']);
+  const out = exec('pnpm', ['exec', 'tsx', 'tools/perf/k3-scoped.ts'], true);
+  const line = out.split('\n').find((l) => l.startsWith('K3_SCOPED_RESULT '));
+  if (!line) return fail('the scoped harness printed no K3_SCOPED_RESULT line (not measured)');
+  let r;
+  try {
+    r = JSON.parse(line.slice('K3_SCOPED_RESULT '.length));
+    if (
+      ![r.listP95Ms, r.visible, r.unitIds, r.records].every(Number.isFinite) ||
+      !Array.isArray(r.sizes) ||
+      r.sizes.length === 0 ||
+      !r.sizes.every((s) => [s?.unitIds, s?.listP95Ms, s?.policyBuildMs].every(Number.isFinite)) ||
+      typeof r.plan !== 'object' ||
+      r.plan === null ||
+      typeof r.unitFieldIndexReady !== 'boolean'
+    ) {
+      throw new Error('a number is missing');
+    }
+  } catch (e) {
+    return fail(`the K3_SCOPED_RESULT line cannot be read (${e.message})`);
+  }
+  logRow(root, scopedRow(date, tag, r));
+  return r;
+}
+
+if (isMain(import.meta.url) && process.argv.includes('--scoped')) {
+  const r = runScoped({
+    root: repoRoot,
+    exec: step,
+    fail: noReading,
+    date: today(),
+    tag: stepTag(repoRoot),
+  });
+  console.log(`K3 scoped (report only): list p95 ${r.listP95Ms} ms, ${r.visible} visible records`);
+} else if (isMain(import.meta.url)) {
   step('pnpm', ['perf:seed']);
   step('pnpm', ['db:migrate', '--target', 'perf']);
   const online = await runKept('pnpm', ['db:online', '--target', 'perf'], ONLINE_TIMEOUT_MS);

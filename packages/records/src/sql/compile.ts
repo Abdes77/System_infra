@@ -25,6 +25,11 @@ const CAST: Record<FieldClass, string> = {
   money: 'bigint',
 };
 const SQL_OP = { eq: '=', lt: '<', lte: '<=', gt: '>', gte: '>=' } as const;
+/**
+ * The fewest constants of one `in` whose array is computed once per statement (a scalar
+ * subquery) instead of being written into the plan of every scan that tests it.
+ */
+export const SHARED_LIST_MIN = 100;
 
 interface Side {
   sql: string;
@@ -99,7 +104,26 @@ export function compileExpr(
       case 'in': {
         const parts = p.right.filter((e) => !isNull(e));
         if (isNull(p.left) || parts.length === 0) return 'false';
-        return `(${parts.map((e) => equalSql(p.cls, p.left, e)).join(' or ')})`;
+        const consts = parts.filter((e) => e.kind === 'const');
+        if (p.left.kind !== 'field' || p.cls === 'money' || consts.length < 2) {
+          return `(${parts.map((e) => equalSql(p.cls, p.left, e)).join(' or ')})`;
+        }
+        // A field against several constants is one `= any` over an array of their parameters:
+        // true exactly when one entry is equal, as the `or` of the equalities is, with the same
+        // parameters in the same order (a field binds none). One array test instead of an `or`
+        // of thousands keeps a large id list (a read condition at `ACCESS_PARAMS_MAX`, a role
+        // variable of 10,000 ids) cheap to plan and to evaluate. From `SHARED_LIST_MIN` entries
+        // the array is an uncorrelated scalar subquery, computed once per statement: a scan of
+        // the 32 parts of `tenant.records_v2` then repeats a reference to it, not the array, in
+        // its plan (which a parallel plan copies to shared memory).
+        const left = side(p.left, p.cls);
+        const list = `array[${consts.map((e) => side(e, p.cls).sql).join(', ')}]`;
+        const array = consts.length < SHARED_LIST_MIN ? list : `(select ${list})::${CAST[p.cls]}[]`;
+        const terms = [
+          is(`${left.sql} = any(${array})`),
+          ...parts.filter((e) => e.kind !== 'const').map((e) => equalSql(p.cls, p.left, e)),
+        ];
+        return `(${terms.join(' or ')})`;
       }
       case 'hasAny':
       case 'hasAll': {
