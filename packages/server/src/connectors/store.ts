@@ -4,8 +4,9 @@
 // call, and `updateConnection` to reseal the secrets it keeps. Nothing here returns, logs or
 // audits a secret value.
 import type { JsonObject } from '@erp/config';
-import { type Actor, commitChange, resolveTenant, type TenantDb } from '@erp/db';
+import { type Actor, commitChange, type TenantDb } from '@erp/db';
 import { egress } from '../adapters/egress.ts';
+import { isPlatformHost, resolveWorkspace } from '../domain.ts';
 import {
   type ConnectorDef,
   ConnectorInputError,
@@ -291,7 +292,9 @@ async function hostIssues(def: ConnectorDef, settings: JsonObject): Promise<Conn
     const checked = egress().check(String(settings.baseUrl), policyFor(def, settings));
     if (!checked.ok) return [{ path, code: 'host', message: checked.code }];
   }
-  if ((await resolveTenant(hostOf(def, settings))) !== null) {
+  // A workspace's host or custom domain, or (test hosting) one of the platform's own hosts.
+  const host = hostOf(def, settings);
+  if (isPlatformHost(host) || (await resolveWorkspace(host)) !== null) {
     return [{ path, code: 'host', message: 'self_host' }];
   }
   return [];

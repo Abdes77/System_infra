@@ -3,7 +3,8 @@
 // TanStack Query, and the record changes of `useAction` (`createRecord`, `updateRecord`,
 // `removeRecord`) with an optimistic cache update; with `people.list` in its client also the
 // people lookup (`usePeople`, `useNames`); with `comments` in its client and the feature
-// `records.comments` also a record's timeline (`timeline.ts`). Everything lives in memory; a `device` boot
+// `records.comments` also a record's timeline (`timeline.ts`); with `print.*` the printing of
+// `print.ts`. Everything lives in memory; a `device` boot
 // (docs/design/part-13.md 2.11) fills the client before the first render, follows it, and is
 // handed every new `me` answer (design 2.9: the feature gone, a support session, new versions).
 
@@ -63,6 +64,7 @@ import {
   type Snapshot,
   snapshotType,
 } from './optimistic.ts';
+import { createPrintRuntime, type PrintApi, PrintLanguage } from './print.ts';
 import { listOptions, recordOptions, totalsOptions } from './queries.ts';
 import {
   createTimelineAccess,
@@ -86,6 +88,8 @@ export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me' | 'reco
     ContractRouterClient<TenantContract>['comments'],
     'list' | 'create' | 'edit' | 'remove'
   >;
+  /** Print templates and files (`print.*`); a client without it offers no printing. */
+  print?: PrintApi;
 };
 
 /** What the page runtime (S049) adds: the actions and the page scope. */
@@ -206,6 +210,11 @@ function useLabelsImpl(typeId: string, ids: readonly string[]): LabelsState {
     status: ids.length === 0 ? 'success' : mapStatus(q.status),
     labels: q.data ?? {},
   };
+}
+
+/** The tenant of the provider, for the print hooks. */
+function useTenantIdImpl(): string {
+  return useData().tenantId;
 }
 
 // ---------- people ----------
@@ -636,6 +645,28 @@ function MeGate({
         : undefined,
     [hasChat, ask],
   );
+  // Printing exists for a tenant with `print.templates` whose client has `print.*`; the e-mail
+  // preview also needs `print.emails`.
+  // The memo hangs on `api`, not on `api.print`: an oRPC client answers each property read with a
+  // new proxy, which would make a new member (and runtime) on every render.
+  const hasPrint =
+    (features?.includes('print.templates') ?? false) && api.print?.templates !== undefined;
+  const hasEmail =
+    hasPrint &&
+    (features?.includes('print.emails') ?? false) &&
+    api.print?.emailPreview !== undefined;
+  const printLang = useRef<string | null>(null);
+  const printer = useMemo(
+    () =>
+      hasPrint && api.print
+        ? createPrintRuntime(api.print, {
+            useTenantId: useTenantIdImpl,
+            language: () => printLang.current,
+            withEmail: hasEmail,
+          })
+        : undefined,
+    [hasPrint, hasEmail, api],
+  );
   // The people lookup exists when the client can call `people.list` (feature `core`).
   const hasPeopleList = api.people?.list !== undefined;
   // The timeline exists for a tenant with `records.comments` when the client can call `comments`.
@@ -663,6 +694,7 @@ function MeGate({
             ...(csv ? { csv } : {}),
             ...(hasPeopleList ? { people: peopleLookup } : {}),
             ...(timeline ? { timeline } : {}),
+            ...(printer ? { print: printer } : {}),
             ...(hasChat
               ? {
                   useAsk() {
@@ -690,13 +722,16 @@ function MeGate({
             },
           }
         : null,
-    [features, extension, csv, hasChat, asker, hasPeopleList, timeline],
+    [features, extension, csv, hasChat, asker, hasPeopleList, timeline, printer],
   );
 
   if (!data || !runtime) return <>{fallback}</>;
   return (
     <DataCtx.Provider value={data}>
-      <BlockRuntimeContext.Provider value={runtime}>{children}</BlockRuntimeContext.Provider>
+      <BlockRuntimeContext.Provider value={runtime}>
+        {printer ? <PrintLanguage into={printLang} /> : null}
+        {children}
+      </BlockRuntimeContext.Provider>
     </DataCtx.Provider>
   );
 }

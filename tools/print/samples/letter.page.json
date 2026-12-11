@@ -1,0 +1,137 @@
+{
+  "title": {
+    "en": "Letter",
+    "ar": "رسالة"
+  },
+  "root": {
+    "id": "n46",
+    "type": "print.document",
+    "v": 1,
+    "settings": {
+      "typeId": "c0ffee00-0000-4000-8000-000000000001",
+      "paper": "A4",
+      "orientation": "portrait",
+      "accent": "#1e5aa0"
+    },
+    "slots": {
+      "body": [
+        {
+          "id": "n36",
+          "type": "print.text",
+          "v": 1,
+          "settings": {
+            "text": {
+              "en": "Order confirmation: {= x_title }",
+              "ar": "تأكيد الطلب: {= x_title }"
+            },
+            "style": "heading"
+          }
+        },
+        {
+          "id": "n37",
+          "type": "print.text",
+          "v": 1,
+          "settings": {
+            "text": {
+              "en": "Dear customer, this letter confirms the details of your order. Dear customer, this letter confirms the details of your order. Dear customer, this letter confirms the details of your order. Dear customer, this letter confirms the details of your order. Dear customer, this letter confirms the details of your order. Dear customer, this letter confirms the details of your order. ",
+              "ar": "عزيزي العميل، تؤكد هذه الرسالة تفاصيل طلبك. عزيزي العميل، تؤكد هذه الرسالة تفاصيل طلبك. عزيزي العميل، تؤكد هذه الرسالة تفاصيل طلبك. عزيزي العميل، تؤكد هذه الرسالة تفاصيل طلبك. عزيزي العميل، تؤكد هذه الرسالة تفاصيل طلبك. عزيزي العميل، تؤكد هذه الرسالة تفاصيل طلبك. "
+            }
+          }
+        },
+        {
+          "id": "n38",
+          "type": "print.text",
+          "v": 1,
+          "settings": {
+            "text": {
+              "en": "Dear customer, this letter confirms the details of your order. Dear customer, this letter confirms the details of your order. Dear customer, this letter confirms the details of your order. Dear customer, this letter confirms the details of your order. Dear customer, this letter confirms the details of your order. Dear customer, this letter confirms the details of your order. ",
+              "ar": "عزيزي العميل، تؤكد هذه الرسالة تفاصيل طلبك. عزيزي العميل، تؤكد هذه الرسالة تفاصيل طلبك. عزيزي العميل، تؤكد هذه الرسالة تفاصيل طلبك. عزيزي العميل، تؤكد هذه الرسالة تفاصيل طلبك. عزيزي العميل، تؤكد هذه الرسالة تفاصيل طلبك. عزيزي العميل، تؤكد هذه الرسالة تفاصيل طلبك. "
+            }
+          }
+        },
+        {
+          "id": "n39",
+          "type": "print.text",
+          "v": 1,
+          "settings": {
+            "text": {
+              "en": "Dear customer, this letter confirms the details of your order. Dear customer, this letter confirms the details of your order. Dear customer, this letter confirms the details of your order. Dear customer, this letter confirms the details of your order. Dear customer, this letter confirms the details of your order. Dear customer, this letter confirms the details of your order. ",
+              "ar": "عزيزي العميل، تؤكد هذه الرسالة تفاصيل طلبك. عزيزي العميل، تؤكد هذه الرسالة تفاصيل طلبك. عزيزي العميل، تؤكد هذه الرسالة تفاصيل طلبك. عزيزي العميل، تؤكد هذه الرسالة تفاصيل طلبك. عزيزي العميل، تؤكد هذه الرسالة تفاصيل طلبك. عزيزي العميل، تؤكد هذه الرسالة تفاصيل طلبك. "
+            }
+          }
+        },
+        {
+          "id": "n40",
+          "type": "print.pageBreak",
+          "v": 1,
+          "settings": {}
+        },
+        {
+          "id": "n41",
+          "type": "print.text",
+          "v": 1,
+          "settings": {
+            "text": {
+              "en": "Next steps",
+              "ar": "الخطوات التالية"
+            },
+            "style": "heading"
+          }
+        },
+        {
+          "id": "n42",
+          "type": "print.text",
+          "v": 1,
+          "settings": {
+            "text": {
+              "en": "Delivery follows within the agreed period, and our team stays available for questions. Delivery follows within the agreed period, and our team stays available for questions. Delivery follows within the agreed period, and our team stays available for questions. Delivery follows within the agreed period, and our team stays available for questions. Delivery follows within the agreed period, and our team stays available for questions. Delivery follows within the agreed period, and our team stays available for questions. ",
+              "ar": "يتم التسليم خلال المدة المتفق عليها، وفريقنا متاح للإجابة عن أسئلتكم. يتم التسليم خلال المدة المتفق عليها، وفريقنا متاح للإجابة عن أسئلتكم. يتم التسليم خلال المدة المتفق عليها، وفريقنا متاح للإجابة عن أسئلتكم. يتم التسليم خلال المدة المتفق عليها، وفريقنا متاح للإجابة عن أسئلتكم. يتم التسليم خلال المدة المتفق عليها، وفريقنا متاح للإجابة عن أسئلتكم. يتم التسليم خلال المدة المتفق عليها، وفريقنا متاح للإجابة عن أسئلتكم. "
+            }
+          }
+        },
+        {
+          "id": "n43",
+          "type": "print.text",
+          "v": 1,
+          "settings": {
+            "text": {
+              "en": "Delivery follows within the agreed period, and our team stays available for questions. Delivery follows within the agreed period, and our team stays available for questions. Delivery follows within the agreed period, and our team stays available for questions. Delivery follows within the agreed period, and our team stays available for questions. Delivery follows within the agreed period, and our team stays available for questions. Delivery follows within the agreed period, and our team stays available for questions. ",
+              "ar": "يتم التسليم خلال المدة المتفق عليها، وفريقنا متاح للإجابة عن أسئلتكم. يتم التسليم خلال المدة المتفق عليها، وفريقنا متاح للإجابة عن أسئلتكم. يتم التسليم خلال المدة المتفق عليها، وفريقنا متاح للإجابة عن أسئلتكم. يتم التسليم خلال المدة المتفق عليها، وفريقنا متاح للإجابة عن أسئلتكم. يتم التسليم خلال المدة المتفق عليها، وفريقنا متاح للإجابة عن أسئلتكم. يتم التسليم خلال المدة المتفق عليها، وفريقنا متاح للإجابة عن أسئلتكم. "
+            }
+          }
+        },
+        {
+          "id": "n44",
+          "type": "print.text",
+          "v": 1,
+          "settings": {
+            "text": {
+              "en": "Delivery follows within the agreed period, and our team stays available for questions. Delivery follows within the agreed period, and our team stays available for questions. Delivery follows within the agreed period, and our team stays available for questions. Delivery follows within the agreed period, and our team stays available for questions. Delivery follows within the agreed period, and our team stays available for questions. Delivery follows within the agreed period, and our team stays available for questions. ",
+              "ar": "يتم التسليم خلال المدة المتفق عليها، وفريقنا متاح للإجابة عن أسئلتكم. يتم التسليم خلال المدة المتفق عليها، وفريقنا متاح للإجابة عن أسئلتكم. يتم التسليم خلال المدة المتفق عليها، وفريقنا متاح للإجابة عن أسئلتكم. يتم التسليم خلال المدة المتفق عليها، وفريقنا متاح للإجابة عن أسئلتكم. يتم التسليم خلال المدة المتفق عليها، وفريقنا متاح للإجابة عن أسئلتكم. يتم التسليم خلال المدة المتفق عليها، وفريقنا متاح للإجابة عن أسئلتكم. "
+            }
+          }
+        },
+        {
+          "id": "n45",
+          "type": "print.text",
+          "v": 1,
+          "settings": {
+            "text": {
+              "en": "Kind regards, Harbour Trading Ltd",
+              "ar": "مع خالص التحية، شركة الميناء للتجارة"
+            },
+            "bold": true
+          }
+        }
+      ],
+      "footer": [
+        {
+          "id": "n1",
+          "type": "print.pageNumber",
+          "v": 1,
+          "settings": {}
+        }
+      ]
+    }
+  }
+}

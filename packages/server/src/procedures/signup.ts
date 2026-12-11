@@ -7,7 +7,7 @@ import { isReservedSubdomain, PlatformApiError, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { isMember } from '../auth/index.ts';
 import { BillingError, createCheckout, PLAN_KEY } from '../billing/index.ts';
-import { tenantDomain } from '../domain.ts';
+import { deployMode, tenantDomain } from '../domain.ts';
 import type { RequestContext } from '../middleware/context.ts';
 import { provisionDone, resumeProvision } from '../provision.ts';
 import { impl } from './base.ts';
@@ -36,6 +36,14 @@ export function signupIssues(input: {
   }
   return issues;
 }
+
+/**
+ * Self-signup is off while `DEPLOY_MODE` is set (QDEP.2): `<name>.vercel.app` is Vercel's global
+ * namespace, so a name chosen here could belong to anyone, and the hand-off of `status` would
+ * carry its token there. Workspaces of a test deployment are made by staff only, once the owner
+ * added the name to the client project. A refused `DEPLOY_MODE` already stops the whole API.
+ */
+export const SELF_SIGNUP_OFF: Issue = { path: 'signup', code: 'self_signup_off' };
 
 /** What `signup_create` refuses, as an issue. */
 const PLATFORM_ISSUES: Record<string, Issue> = {
@@ -80,6 +88,7 @@ export const signup = {
   start: impl.signup.start.handler(async ({ input, context, errors }) => {
     const user = context.user;
     if (!user) throw errors.UNAUTHENTICATED();
+    if (deployMode() !== '') throw errors.VALIDATION({ data: { issues: [SELF_SIGNUP_OFF] } });
     const seats = input.seats ?? 1;
     const subdomain = input.subdomain.trim().toLowerCase();
     const issues = signupIssues({ workspaceName: input.workspaceName, subdomain, seats });
@@ -124,6 +133,7 @@ export const signup = {
   status: impl.signup.status.handler(async ({ input, context, errors }) => {
     const user = context.user;
     if (!user) throw errors.UNAUTHENTICATED();
+    if (deployMode() !== '') throw errors.VALIDATION({ data: { issues: [SELF_SIGNUP_OFF] } });
     const platform = platformApi();
     const read = () =>
       /^[0-9a-f-]{36}$/.test(input.signupId) ? platform.signup_get(input.signupId) : null;

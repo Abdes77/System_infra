@@ -290,4 +290,17 @@ export const tenantRows: Record<string, TenantRowFactory> = {
     },
   }),
   device_settings: (tenantId) => ({ row: { tenant_id: tenantId, mode: 'memory' } }),
+  print_outputs: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      user_id: newId(),
+      source: 'print',
+      format: 'pdf',
+      page_id: newId(),
+      lang: 'en',
+      perm_version: 1,
+      expires_at: '2030-01-01T00:00:00Z',
+    },
+  }),
 };
