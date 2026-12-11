@@ -204,10 +204,14 @@
       "review": "applied"
     },
     "T08ES16c": {
-      "status": "todo",
-      "attempts": 0,
+      "status": "done",
+      "attempts": 1,
       "rescue_child": true,
-      "corrected": 1
+      "corrected": 1,
+      "done_at": "2026-12-11T22:39:42Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "T08ES18b": {
       "status": "done",
