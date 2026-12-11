@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-11T11:08:54Z",
+  "runner": "016VpDmobM2i6AWTcFaR34bm",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "T10BS01",
+    "T10BS02",
+    "T10BS12",
+    "T10BS03",
+    "T10BS13",
+    "T10BS04",
+    "T10BS05",
+    "T10BS06",
+    "T10BS07",
+    "T10BS08",
+    "T10BS14",
+    "T10BS09",
+    "T10BS10",
+    "T10BS11"
+  ],
+  "watchdog": null
+}
