@@ -1,5 +1,5 @@
 import { ChevronRightIcon, ChevronsUpDownIcon } from 'lucide-react';
-import type { ComponentType, ReactNode } from 'react';
+import type { ComponentType, MouseEvent, ReactNode } from 'react';
 import { Avatar, AvatarFallback, AvatarImage } from '../components/ui/avatar';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../components/ui/collapsible';
 import {
@@ -27,8 +27,10 @@ import {
   SidebarProvider,
   SidebarRail,
   SidebarTrigger,
+  useSidebar,
 } from '../components/ui/sidebar';
 import { type Dir, directionOf } from '../theme/theme-provider';
+import { inAppHref } from './in-app-link';
 
 export type NavItem = {
   key: string;
@@ -62,8 +64,29 @@ export type AppShellProps = {
   headerStart?: ReactNode;
   dir?: Dir;
   lang?: string;
+  /**
+   * Opens a path in the app (the app's router). When given, a click on a sidebar entry that
+   * `inAppHref` keeps in the app calls it instead of loading the document, and closes the phone
+   * sheet; other clicks (modified, new tab, download, other origin) stay with the browser.
+   */
+  onNavigate?: (href: string) => void;
   children?: ReactNode;
 };
+
+type Navigate = AppShellProps['onNavigate'];
+
+/** The click handler of a sidebar link: through `onNavigate` when the click stays in the app. */
+function useFollow(onNavigate: Navigate) {
+  const { setOpenMobile } = useSidebar();
+  if (!onNavigate) return undefined;
+  return (event: MouseEvent<HTMLAnchorElement>) => {
+    const path = inAppHref(event);
+    if (path === null) return;
+    event.preventDefault();
+    onNavigate(path);
+    setOpenMobile(false);
+  };
+}
 
 function initials(name: string): string {
   return (
@@ -77,12 +100,13 @@ function initials(name: string): string {
   );
 }
 
-function NavLeaf({ item }: { item: NavItem }) {
+function NavLeaf({ item, onNavigate }: { item: NavItem; onNavigate?: Navigate }) {
   const Icon = item.icon;
+  const follow = useFollow(onNavigate);
   return (
     <SidebarMenuItem>
       <SidebarMenuButton asChild isActive={item.active} tooltip={item.label}>
-        <a href={item.href ?? '#'}>
+        <a href={item.href ?? '#'} onClick={follow}>
           {Icon ? <Icon /> : null}
           <span>{item.label}</span>
         </a>
@@ -95,8 +119,17 @@ function NavLeaf({ item }: { item: NavItem }) {
  * A branch that opens and closes. At the top it is a menu item (`<li>`); `nested` (a branch in a
  * sub-list, already inside a `<li>`) it is a plain block, since a `<li>` may not hold a `<li>`.
  */
-function NavBranch({ item, nested = false }: { item: NavItem; nested?: boolean }) {
+function NavBranch({
+  item,
+  nested = false,
+  onNavigate,
+}: {
+  item: NavItem;
+  nested?: boolean;
+  onNavigate?: Navigate;
+}) {
   const Icon = item.icon;
+  const follow = useFollow(onNavigate);
   const open = item.active || item.children?.some((c) => c.active);
   const body = (
     <>
@@ -112,10 +145,10 @@ function NavBranch({ item, nested = false }: { item: NavItem; nested?: boolean }
           {item.children?.map((child) => (
             <SidebarMenuSubItem key={child.key}>
               {child.children?.length ? (
-                <NavBranch item={child} nested />
+                <NavBranch item={child} nested onNavigate={onNavigate} />
               ) : (
                 <SidebarMenuSubButton asChild isActive={child.active}>
-                  <a href={child.href ?? '#'}>
+                  <a href={child.href ?? '#'} onClick={follow}>
                     <span>{child.label}</span>
                   </a>
                 </SidebarMenuSubButton>
@@ -180,6 +213,7 @@ export function AppShell({
   headerStart,
   dir,
   lang,
+  onNavigate,
   children,
 }: AppShellProps) {
   const activeDir = dir ?? (lang ? directionOf(lang) : 'ltr');
@@ -201,9 +235,9 @@ export function AppShell({
                 <SidebarMenu>
                   {group.items.map((item) =>
                     item.children?.length ? (
-                      <NavBranch key={item.key} item={item} />
+                      <NavBranch key={item.key} item={item} onNavigate={onNavigate} />
                     ) : (
-                      <NavLeaf key={item.key} item={item} />
+                      <NavLeaf key={item.key} item={item} onNavigate={onNavigate} />
                     ),
                   )}
                 </SidebarMenu>
