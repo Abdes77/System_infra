@@ -2334,6 +2334,32 @@ Not met or not verified: the block `timeline`, the composer and the browser proo
 
 Merge of `main` (10 December 2026, tracks T02B and TFX2): the shared documents keep both sides; `autobuild/kpi.json` and `docs/acceptance/suites.json` kept `main`'s readings and were measured again. Nothing of the track's code needed a repair: comments and the job `comments.notify` reach records only through the record store, so the split record tables of T02B needed no change. After the merge: `pnpm verify` passed (701 test files, 25,743 tests), `pnpm test:e2e` 184 passed, 0 failed, 0 flaky in 2,023 s (limit 2,100 s), `frozen.mjs --reviewed` and `e2e-gate.mjs --reviewed` ok, no record line needed. Readings: K1 0 leaks over 1,166 cases (tables 46 of 46, procedures 92 of 92, jobs 18 of 18); K2 100 %, 8,258 of 8,258; K3 list p95 39.1 ms, grouped total 595.7 ms (split layout, index ready); K4 0 failed of 5,112 requests, 1,534 events, 0 lost, 0 run twice; K5 signup 3.9 s, provisioning 0.76 s; K6 navigation p95 52.2 and 58.1 ms (two runs; `main`'s own readings range 48 to 59 ms), shell 296.14 kB gzip (`main` 294.82 kB, +1.32 kB of the track's runtime timeline); K7 68 of 68; KC1 p95 37.0 ms over 5,000 comments.
 
+## Final build, track TNAV
+
+Clicking a page no longer reloads the admin app. In both apps the shell (sidebar, header) stays on screen and the previous page stays visible while the next one loads; on a phone the menu closes after a click. A click with ctrl, meta, shift or alt, a middle click, a download link, a link that opens another tab and a link to another site still go to the browser.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TNAVS01 | Sidebar links go through the router: the click rule inAppHref and AppShell onNavigate in @erp/ui, used by the admin shell and RuntimeShell, with tests | done |
+| TNAVS02 | The shell stays while a page loads: Suspense in AppShell's content area, client lazy pages loaded by route loaders, search links and the QNAV.3 list, with tests | done |
+| TNAVS03 | Acceptance of track TNAV (verify, browser suite, K6 against main, PWA, frozen and e2e-gate guards) and its added lines in ARCHITECTURE, DECISIONS, KPI_LOG and BUILD_REPORT | done |
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | exit 0; 706 test files passed, 25767 tests passed |
+| `K6_STEP=TNAVS03 pnpm kpi:k6` | exit 0; navigation p95 49.6 ms (main 58.1 ms; at most 87.2 ms met), shell 296.35 kB gzip (main 296.14 kB; at most 297.14 kB met) |
+| `pnpm test:pwa` | exit 0; 9 passed |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0; 52 frozen files match the manifest |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0; 0 recorded exceptions |
+| `pnpm test packages/ui/test/in-app-link.test.tsx packages/ui/test/app-shell.test.tsx packages/runtime/test/render/nav.test.tsx apps/admin/test/shell-navigation.test.tsx apps/client/test/navigation.test.tsx apps/client/test/search-links.test.tsx` | exit 0; 6 files, 27 tests passed |
+| `pnpm test:e2e` | exit 0, run and timed by the TNAVS03 gate |
+
+QNAV.3, every other in-app link (from `autobuild/reports/TNAVS02.md`): shell sidebars of both apps and `RuntimeShell` `/p/` links in the content area go through `inAppHref`; search result links (`views/search.tsx`) fixed, plain click in the app, modified click to the browser; text block Markdown links, `FieldValue` mailto, tel and url links and the admin tenant host links are external and unchanged; `window.location.assign` calls (checkout, sign-in hand-off, `RuntimeShell` fallback for a non-`/p/` sidebar path) and the PWA reloads are deliberate document loads, unchanged; tabs `replaceState` and `AppRuntime` `pushState` load no document.
+
+The known gap: pages that render nothing or a loading text until their data arrives were left out (admin `staff/roles`, `staff/users`, `tenants/detail`, `tenants/plan`, `tenants/billing`, `templates/detail`; client builder and org pages), since data loaders there would sit beside `beforeLoad`.
+
+QNAV.4: no change to sign-in, host rules or permissions.
+
 ## Final build, track T10A
 
 Track T10A adds print templates and PDFs made on the server: the table `tenant.print_outputs` (tenant migration `1000`), the fifteen print definitions of `@erp/print/blocks`, `printAccess`, `loadPrintCtx`, `buildPrint` and `loadImage`, the job `print.render` and the daily `print.outputs.cleanup`, eight `print.*` procedures, `renderDocumentPdf` and `renderEmailTemplate` for part 15, `BlockRuntime.print` and `usePrint()`, the sample templates of `pnpm print:samples`, and the permission matrix and hardening suites of part 10A. Nothing changes on a screen: the screens of the track are deferred to the owner's mockups (`autobuild/UI_DEFERRED.md`, rows T10A), and `print.templates` and `print.emails` are off for every plan.
