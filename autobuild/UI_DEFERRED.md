@@ -212,3 +212,15 @@ Country packs re-cut (9 December 2026, autobuild/designs/recut-country-packs.md)
 | T18L | T18LS12 (part) (replaces) | Client `/settings/ledger`: account roles mapped to accounts of the company's pack, `autopost_from`, "install the chart of the company's pack" | `ledger.settings.get`, `ledger.settings.set`, `ledger.chart.install`, `money.packs.status` |
 | T18L | T18LS19 (replaces) | `e2e/ledger.spec.ts` (apply the Sweden pack, map roles, an entry of three lines with its difference, post, its number, reverse; a US company's chart beside it); accessibility scans | as above |
 | T18V | T18VS06 (part), T18VS07, T18VS08 (replaces) | Blocks `ledger.vatReport` (codes with purchase kinds, the pack's boxes, the check) and `ledger.ecSales` with entity and period bar; template page "VAT report"; `e2e/ledger-vat.spec.ts`; accessibility scans | `ledger.vat.report`, `ledger.vat.ecSales` |
+
+### Track TINB (unified inbox), added by TINBS16
+
+The rows of "Screens for later" in `autobuild/SPEC.md` of track TINB, as they stand there (owner rule of 9 December 2026, builder rule 16). The procedures they call are built and tested.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TINB | TINBS11 | Inbox settings: show whether the inbox is bound, the issues by key, a "Bind" button | `inbox.settings.get`, `inbox.settings.bind` |
+| TINB | TINBS11 | Channels page: list channels with kind, status, last error; add, edit, pause, remove a mailbox (IMAP and SMTP host, port, user, password write-only) or a test channel; "Test connection" with the result code | `inbox.channels.list`, `.create`, `.update`, `.remove`, `.test` |
+| TINB | TINBS11 | Inbox page (owner, 10 December 2026): leads, not conversations, newest message first; each lead with the icons of every platform it used, the latest message, the unread count; filters by channel, assignee, unread; paging | `inbox.leads.list` |
+| TINB | TINBS11 | Lead view: the lead's conversations on all platforms as one timeline (each message with its platform icon, direction, author, delivery state); a reply box that answers on the latest platform or a chosen one; mark read; status and assignee of each conversation; "Retry" on a failed message | `inbox.leads.timeline`, `inbox.leads.markRead`, `inbox.messages.send`, `.retry`, `inbox.conversations.setStatus`, `.assign` |
+| TINB | TINBS11 | Test channel console: send a message as a customer and see the answer | `inbox.test.receive`, `inbox.messages.list` |

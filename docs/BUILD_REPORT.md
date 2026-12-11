@@ -1975,3 +1975,29 @@ Left to the chain session: the `autobuild/FINDINGS.md` lines of these tests can 
 Merge of `main` at the track's closing (9 December 2026): the shared documents keep both sides (`docs/ARCHITECTURE.md`, `docs/BUILD_REPORT.md`, `docs/DECISIONS.md`, `autobuild/FABLE_OWED.md`: main's lines, then this track's); the security line was regenerated. `pingDb` keeps TFX1S02's reserved connection with main's order (the limit error before the cancel); the slow case of `ping.test.ts` keeps its real bounds and also waits for the cancel to be served (TK4S04); main's `ping-cancel.test.ts` got `reserve()` in its fake pool and a second case; `cron.test.ts` keeps main's "the outbox job" cases and this track's scoped walk and injected clock (`docs/DECISIONS.md`, "TFX1 merge of main"). After the merge: `pnpm verify` exit 0 (22116 tests passed, 22 skipped); `node tools/checks/frozen.mjs --reviewed`, `node tools/checks/e2e-gate.mjs --reviewed` and `node tools/checks/report.mjs` exit 0; `pnpm kpi:k1 --gate` exit 0 (0 leaks over 1012 cases); `pnpm kpi:k2 --gate` exit 0 (6627 of 6627); 20 runs in a row under load of `packages/db/test/ping.test.ts` (52 s) and `packages/server/test/background/cron.test.ts` (72 s); `pnpm test:e2e` exit 0 (184 passed, floor 184); `pnpm test:e2e e2e/blocks-actions.spec.ts --repeat-each 20` exit 0 (80 passed, `:61` 20 of 20), so main's TK4 fix covers `e2e/blocks-actions.spec.ts:61`.
 
 Closing, org.ts closure repair (9 December 2026): the chain session asked for T15V's repair (d636cf7e) instead of TFX1S03's variant; it was not taken, because TFX1S03's loop-count case of `units.test.ts` failed with T15V's `closureMove`: T15V's delete reads each closure set once, but its insert (the unchanged plain join of two closure scans) rescanned the inner closure index scan once per ancestor row of the new parent (4 loops for a level-4 target). TFX1S03's code and test are kept unchanged (`docs/DECISIONS.md`, "TFX1 (closing)"). Readings with TFX1S03's code: `tfx1-proof.mjs units-full` exit 0 (2984 ms in a full `pnpm test`); 20 runs in a row under load of `units.test.ts` exit 0 (130 s); `pnpm verify` exit 0 (22116 passed, 22 skipped); `pnpm kpi:k1 --gate` exit 0 (0 leaks over 1012 cases); `pnpm kpi:k2 --gate` exit 0 (6627 of 6627).
+
+## Final build, track TINB
+
+Track TINB builds the unified inbox, centred on the lead: the record types `lead`, `inbox_conversation` and `inbox_message` of the CRM template and their binding; eight tenant tables (migrations 3600 to 3606) and one platform table (`platform.inbox_routes`, 3600); the channel contract and registry; the email channel (IMAP poll over the mail socket of `@erp/egress`, SMTP send, threading, reply cleaning) and a signed test channel with its webhook `POST /api/inbox/hooks/test`; staging, the ingest and lead resolution by proven keys; the send job (parts sent once each); the sweeper and the daily route reconcile; notifications to the assignee; and eighteen `inbox.*` procedures. All keys (`inbox.core`, `inbox.email`, `inbox.test`) are off for every tenant, and no screen was built (rows in `autobuild/UI_DEFERRED.md`). Design: `docs/ARCHITECTURE.md`, "Unified inbox (track TINB)"; adding a channel: `docs/HOWTO.md`; operations: `docs/RUNBOOK.md`.
+
+Readings of TINBS15 (`autobuild/reports/TINBS15.md`, all in `docs/KPI_LOG.md`):
+
+| Measure | Reading | Target | Verdict |
+| --- | --- | --- | --- |
+| verify | pass, 825.6 s | exit 0 | pass |
+| test:e2e | 184 passed, 0 failed, 0 flaky, 2009.8 s; `git diff --stat origin/main -- e2e` empty | no new test, 2,100 s cap | pass |
+| K1 | 0 leaks, 1246 cases; tenant tables 47 of 47, procedures 106 of 106, jobs 20 of 20 | 0 leaks | pass |
+| K2 | 100 % (8344 of 8344) | 100 % | pass |
+| K3 | list p95 38.6 ms, grouped total 1174.5 ms; against the base `42506fca`: ratio 0.992 | not worse than the base | pass on "not worse"; the absolute 1,000 ms is missed on the base too (this machine) |
+| K4 | 0 failed of 5110; 1534 job events, 0 lost, 0 twice | 0 failed of at least 5000 | pass |
+| K5 | signup 5.4 s, provisioning 1.07 s | signup 60 s, provisioning 5 s | pass |
+| K6 | navigation p95 50.6 ms, shell 294.93 kB gzip | not worse than main | pass |
+| K7 | 68 of 68 | 100 % | pass |
+| KINB1 ingest | 600 messages: lost 0, duplicates 0, wrong tenant 0; webhook answer p95 16.5 ms; to stored record p95 2305 ms | 0; 150 ms; 5 s | pass |
+| KINB2 email | 200 messages with a restart and a UIDVALIDITY change: 0 lost, 0 duplicates, 30 automatic skipped | same | pass |
+| KINB3 send | 100 replies, 300 parts: sent twice 0, lost 0 | 0 | pass |
+| KINB12 leads | one lead per person; list p95 44.7 ms over 10,100 leads; timeline p95 51.1 ms over 2,002 messages | 300 ms | pass |
+
+Not verified: the live mailbox. No IMAP and SMTP test mailbox exists, so `pnpm test:live inbox-email` was never run (`docs/HUMAN_TODO.md`, 9.TINB-1); the email channel is proven against a fake IMAP and SMTP server only. No webhook of a real provider was tried (only the test channel exists).
+
+Reviews: every security-relevant step was reviewed by an agent that did not see the work, on Opus at `high` (TINBS01, 02, 04, 07, 09, 10, 11, 12, 14, 17, 18; `autobuild/reports/TINBS*.review.md`). Fable second looks are owed for all eleven (`autobuild/FABLE_OWED.md`). The whole-track isolation review (TINBS14) found F-19 (medium) and F-20 (low), both closed by that step.

@@ -1029,3 +1029,22 @@ email key) or `failed` rows pile up (check the provider's dashboard).
    settings, once it is built (`autobuild/UI_DEFERRED.md`; until then nobody can).
 4. What people see: no push on their devices until they turn it on again; the inbox and emails are
    not affected.
+
+## Inbox: a channel in error
+
+A channel whose sign-in or connection failed is `error` (the poll sets it; `inbox.channels.list` shows `status` and `lastErrorCode`). To handle it:
+
+1. Read `last_error_code` in `tenant.inbox_channels` (or `lastErrorCode` from `inbox.channels.list`): `auth_failed` (wrong or revoked password), `tls` (certificate or port), `timeout` or `connect_failed` (host unreachable), a gate code such as `host` (the host is private or refused by the outgoing-call gate), `secrets_unavailable` (the sealing key is missing in this environment).
+2. Test it: `inbox.channels.test` with the channel id (at most 10 tests an hour for one channel, then `rate_limited`). It returns `{ ok, code }`.
+3. Rebind: fix the cause, then `inbox.channels.update` with `expectedVersion`, giving the new secrets again (a changed host needs its password given again: `secret_required`) and `status: "active"`. The next poll (within 60 seconds) clears the error. Mail that arrived meanwhile stays in the mailbox and is read then; nothing is lost.
+4. If the tenant changed the CRM so the binding no longer fits, the answer is `inbox_binding_stale`, not a channel error: publish a fitting version and call `inbox.settings.bind`.
+
+The live mailbox check is `pnpm test:live inbox-email` (`docs/HUMAN_TODO.md`, 9.TINB-1).
+
+## Inbox: routes out of step
+
+`platform.inbox_routes` maps a provider account to its tenant. The schedule `inbox.routes.reconcile` runs daily for every tenant with `inbox.core` and compares the routes with the tenant's channel rows: it releases a route whose channel does not exist (after 900 seconds, so a channel being created is not taken), and claims one a channel lacks. An account claimed by another tenant stays with that tenant and the run reports `inbox_route_taken` (`ROUTE_TAKEN`) in the event `inbox.routes.reconciled`; the channel that lost it receives nothing. To resolve: find which tenant holds the route (`platform_api.inbox_route_find(kind, externalId)`), decide with the owner of the account who keeps it, remove the channel of the other tenant (`inbox.channels.remove` releases the route), then update or recreate the channel of the right tenant.
+
+## Inbox: personal data and deleting a tenant
+
+`tenant.inbox_identities` and `tenant.inbox_identity_keys` hold personal data (names, email addresses, phone numbers). The erasure of one person (T12I) must erase their rows in both tables, as well as their records. Deleting a tenant (`packages/server-admin/src/procedures/delete.ts`) removes its `platform.inbox_routes` rows since TINBS01.
