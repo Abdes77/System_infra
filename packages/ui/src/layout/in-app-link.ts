@@ -36,6 +36,8 @@ export function inAppHref(event: InAppClick, origin?: string): string | null {
   } catch {
     return null;
   }
+  // A `blob:` URL carries its creator's origin but is no path of the app.
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
   if (url.origin !== pageOrigin) return null;
   return `${url.pathname}${url.search}${url.hash}`;
 }

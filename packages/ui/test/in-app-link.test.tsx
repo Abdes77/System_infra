@@ -212,6 +212,7 @@ it('inAppHref resolves the path of a same-origin link and refuses the rest', () 
   expect(inAppHref(on(anchor({ href: '/p/x', target: 'other' })))).toBeNull();
   expect(inAppHref(on(anchor({ href: '/file.csv', download: 'file.csv' })))).toBeNull();
   expect(inAppHref(on(anchor({ href: 'mailto:sam@example.com' })))).toBeNull();
+  expect(inAppHref(on(anchor({ href: `blob:${origin}/1f0c2a7e` })))).toBeNull();
   expect(inAppHref(on(anchor({})))).toBeNull();
   expect(inAppHref(on(host))).toBeNull();
   expect(inAppHref(on(null))).toBeNull();

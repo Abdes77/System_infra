@@ -150,6 +150,8 @@ describe('navigation', () => {
     expect(h1()).toBe('Deals');
     await click(document.querySelector('[data-slot="sidebar"] a[href="/p/report"]'));
     expect(app.navigate).toHaveBeenLastCalledWith('/p/report');
+    // The sidebar's own handler opened it; the content-area wrapper saw a prevented click.
+    expect(app.navigate).toHaveBeenCalledTimes(1);
     expect(h1()).toBe('Deal report');
     expect(document.body.textContent).toContain('The report');
   });
