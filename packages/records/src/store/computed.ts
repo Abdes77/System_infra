@@ -2179,7 +2179,10 @@ async function stageTargets(
  * `ready` (the slice that makes it ready queues its type), so leaving it out loses nothing; computing
  * it would read the field that is not ready, which the store refuses (`field_not_ready`, design
  * 2.22), and the run would fail until the recalculation ended (T07DS12a). `fieldIds` itself when
- * no field waits.
+ * no field waits. Which fields wait is decided over every `filling` `job` field of the type, as a
+ * slice of the recalculation decides it, not over `fieldIds` alone: a field that reads a `filling`
+ * `job` field of its own type that can be computed is computed with it and does not wait, so a
+ * record the recalculation has passed gets its new value (T07DS12a review).
  */
 async function notWaiting(
   tx: TenantWriteTx,
@@ -2188,10 +2191,8 @@ async function notWaiting(
   fieldIds: string[] | undefined,
 ): Promise<string[] | undefined> {
   const hashes = jobHashes(schema, typeId);
-  if (fieldIds !== undefined) {
-    for (const id of [...hashes.keys()]) if (!fieldIds.includes(id)) hashes.delete(id);
-  }
   if (hashes.size === 0) return fieldIds;
+  if (fieldIds !== undefined && !fieldIds.some((id) => hashes.has(id))) return fieldIds;
   const filling = await fillingRows(tx, typeId, hashes, false);
   if (filling.length === 0) return fieldIds;
   const computable = new Set((await computableRows(tx, schema, filling)).map((r) => r.field_id));

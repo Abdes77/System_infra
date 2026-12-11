@@ -15,10 +15,11 @@ import { newId } from '@erp/db/id';
 import type { JobContext } from '@erp/jobs';
 import { closeJobsHarness, type RanJob, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { setUserRoles } from '@erp/permissions/server';
+import { FORMULA_VALUES_CHANGED } from '@erp/records';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { registerServerJobs } from '../../src/index.ts';
 import { FORMULA_RECALC_JOB } from '../../src/jobs/formula-recalc.ts';
-import { FORMULA_RECOMPUTE_JOB } from '../../src/jobs/formula-recompute.ts';
+import { FORMULA_RECOMPUTE_JOB, recomputeFormulas } from '../../src/jobs/formula-recompute.ts';
 import { FORMULA_RECONCILE_JOB, reconcileFormulas } from '../../src/jobs/formula-reconcile.ts';
 import { testApp } from '../../src/testing.ts';
 import { overrideFeatures } from '../permissions/support.ts';
@@ -309,6 +310,30 @@ afterAll(async () => {
   resetJobs();
 }, 120_000);
 
+/** The context of one run of `job` for `event`, as the queue gives it, for a direct call. */
+function jobContext(
+  ws: Workspace,
+  job: string,
+  event: { topic: string; payload: Record<string, unknown> } = {
+    topic: 'config.published',
+    payload: {},
+  },
+): JobContext {
+  const eventId = newId();
+  return {
+    job,
+    tenantId: ws.tenantId,
+    attempt: 1,
+    lastAttempt: false,
+    signal: new AbortController().signal,
+    db: ws.db,
+    actor: { userId: null, staffId: null, requestId: `job:${eventId}` },
+    event: { id: eventId, ...event, createdAt: new Date() } as JobContext['event'],
+    idempotencyKey: `${job}:${eventId}`,
+    commit: (change) => commitChange(ws.db, change),
+  };
+}
+
 const outcomes = (ran: RanJob[], job: string) =>
   ran.filter((r) => r.job === job).map((r) => r.outcome);
 
@@ -331,21 +356,7 @@ describe.each(STORAGES)(
     const get = (m: Member, typeId: string, id: string) =>
       ok<Row | null>(m, 'records.get', { typeId, id });
     /** The context of one run of `formula.reconcile`, as the queue gives it, for a direct call. */
-    const reconcileContext = (): JobContext => {
-      const eventId = newId();
-      return {
-        job: FORMULA_RECONCILE_JOB,
-        tenantId: ws.tenantId,
-        attempt: 1,
-        lastAttempt: false,
-        signal: new AbortController().signal,
-        db: ws.db,
-        actor: { userId: null, staffId: null, requestId: `job:${eventId}` },
-        event: { id: eventId, topic: 'config.published', payload: {}, createdAt: new Date() },
-        idempotencyKey: `${FORMULA_RECONCILE_JOB}:${eventId}`,
-        commit: (change) => commitChange(ws.db, change),
-      };
-    };
+    const reconcileContext = (): JobContext => jobContext(ws, FORMULA_RECONCILE_JOB);
     const status = async () =>
       (await ok<{ fields: StatusRow[] }>(admin, 'formulas.status', {})).fields;
 
@@ -717,7 +728,23 @@ describe.each(STORAGES)(
       expect(text).not.toContain(ids.amount);
       expect(text).not.toContain(ids.total);
       expect(text).not.toContain(ids.price);
-      // A save of the clerk still computes the hidden values, and answers without them.
+      // A save of the clerk still computes the hidden values, and answers without them: the
+      // amount from the hidden price, and the total over it by formula.recompute.
+      const changed = await ok<Row>(clerk, 'records.update', {
+        typeId: ids.LINE,
+        id: L1.id,
+        expectedVersion: L1.version,
+        values: { [ids.qty]: 5 },
+      });
+      expect(Object.keys(changed.values).sort()).toEqual([ids.invoice, ids.qty].sort());
+      await run();
+      expect((await get(admin, ids.LINE, L1.id))?.values).toMatchObject({
+        [ids.qty]: 5,
+        [ids.price]: eur(1000),
+        [ids.amount]: eur(10000),
+      });
+      expect((await get(admin, ids.INV, A.id))?.values[ids.total]).toEqual(eur(10000));
+      expect(ids.total in ((await get(clerk, ids.INV, A.id)) as Row).values).toBe(false);
       const made = await ok<Row>(clerk, 'records.create', {
         typeId: ids.LINE,
         values: { [ids.invoice]: B.id, [ids.qty]: 1, [ids.amount]: eur(123) },
@@ -727,5 +754,100 @@ describe.each(STORAGES)(
       expect((await get(admin, ids.LINE, made.id))?.values[ids.amount] ?? null).toBeNull();
       expect((await get(admin, ids.INV, B.id))?.values[ids.total]).toEqual(eur(3100));
     }, 120_000);
+  },
+);
+
+// T07DS12a review: `notWaiting` decides which `job` fields wait as the recalculation does, over
+// every `filling` `job` field of the type, not only over the fields the recompute stage names. A
+// `job` field that reads another `job` field of its own type that is `filling` but computable is
+// computed with it in the same slice of the recalculation, so it does not wait: a recompute
+// caused by that field's new values (`formula.values.changed`, stage fields: only the reader) must
+// compute it, or a record the recalculation has already passed keeps its old value.
+describe.each(STORAGES)(
+  'a job field over a filling job field of its own type is recomputed, invoices on %s',
+  (storage) => {
+    const ids = { ...idsOf(), grand: newId() };
+    let ws: Workspace;
+    let app: ReturnType<typeof testApp>;
+    let admin: Member;
+    const ok = async <T>(path: string, input?: unknown): Promise<T> => {
+      const res = await answer<T>(app.as(admin.session, ws.host).call(path, input));
+      expect(res.status, `${path} ${JSON.stringify(res.data)}`).toBe(200);
+      return res.data;
+    };
+    const run = () => runJobsUntilIdle({ tenantIds: [ws.tenantId] });
+    const inv = () => invoiceFields(storage, ids);
+    const publish = async (total: string, grand: string) => {
+      const { draft } = await ok<{ draft: View }>('builder.draftGet');
+      const exists = await ok<{ types: Record<string, TypePlans> }>('formulas.plans');
+      const grandBody = {
+        typeId: ids.INV,
+        name: { en: 'x_grand' },
+        order: 6,
+        type: 'money',
+        computed: { formula: grand, stored: true },
+      };
+      const view = await ok<View>('builder.draftApply', {
+        expectedRev: draft.rev,
+        ops: [
+          {
+            op: 'update',
+            id: ids.total,
+            body: { ...inv().total, computed: { formula: total, stored: true } },
+          },
+          ids.grand in (exists.types[ids.INV]?.computed ?? {})
+            ? { op: 'update', id: ids.grand, body: grandBody }
+            : {
+                op: 'add',
+                object: { id: ids.grand, kind: 'field', key: 'x_grand', body: grandBody },
+              },
+        ],
+      });
+      await ok('builder.publish', { baseVersion: view.baseVersion, expectedRev: view.rev });
+    };
+    const values = async (id: string) =>
+      (await ok<Row>('records.get', { typeId: ids.INV, id })).values;
+
+    beforeAll(async () => {
+      ws = await crmWorkspace('standard', provisioned(storage, ids));
+      await overrideFeatures(ws.tenantId, { 'records.formulas': true });
+      app = testApp();
+      admin = ws.members.admin;
+      const actor = { userId: null, staffId: null, requestId: 'records-formula-flow-chain' };
+      await setUserRoles(ws.db, actor, admin.userId, [ROLE_IDS.admin, ids.FULL]);
+      await run();
+    }, 180_000);
+
+    it('computes the reader in a values recompute while both are filling', async () => {
+      const A = await ok<Row>('records.create', { typeId: ids.INV, values: {} });
+      await ok<Row>('records.create', {
+        typeId: ids.LINE,
+        values: { [ids.invoice]: A.id, [ids.qty]: 1, [ids.price]: eur(1000) },
+      });
+      await publish('SUM(x_invoice_line.x_price)', 'x_total + SUM(x_invoice_line.x_price)');
+      await run();
+      expect(await values(A.id)).toMatchObject({ [ids.total]: eur(1000), [ids.grand]: eur(2000) });
+
+      // Both formulas change: both fields are `filling` from the start, and both can be computed
+      // (the price is a plain field).
+      await publish(
+        'ROUND(SUM(x_invoice_line.x_price) * 2, 2)',
+        'x_total + ROUND(SUM(x_invoice_line.x_price) * 3, 2)',
+      );
+      await reconcileFormulas(jobContext(ws, FORMULA_RECONCILE_JOB));
+      // The total's values changed for A: the recompute of its own type's readers.
+      await recomputeFormulas(
+        jobContext(ws, FORMULA_RECOMPUTE_JOB, {
+          topic: FORMULA_VALUES_CHANGED,
+          payload: { typeId: ids.INV, ids: [A.id] },
+        }),
+      );
+      // The grand total is computed with the new formula from the stored total (not waiting).
+      expect(await values(A.id)).toMatchObject({ [ids.total]: eur(1000), [ids.grand]: eur(4000) });
+
+      const ran = await run();
+      expect(outcomes(ran, FORMULA_RECALC_JOB)).not.toContain('failed');
+      expect(await values(A.id)).toMatchObject({ [ids.total]: eur(2000), [ids.grand]: eur(5000) });
+    }, 180_000);
   },
 );
