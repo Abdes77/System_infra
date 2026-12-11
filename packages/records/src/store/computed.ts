@@ -1936,8 +1936,6 @@ export async function recomputeJobs(
 
 /** The most records one call of `recomputeChanged` (one run of `formula.recompute`) computes. */
 export const RECOMPUTE_PAGE_MAX = 200;
-/** The most changed records one call takes (a slice of the recalculation names up to 500). */
-export const RECOMPUTE_IDS_MAX = RECALC_PAGE_MAX;
 const RECOMPUTE_REQUEST = 'formula.recompute';
 
 /**
@@ -1958,7 +1956,11 @@ export interface RecomputeNext {
 export interface RecomputeInput {
   /** The type of the records that changed. */
   typeId: string;
-  /** The records that changed (at most `RECOMPUTE_IDS_MAX` are taken). */
+  /**
+   * The records that changed, every one of them: an event names as many as its change wrote (a
+   * run of `computeJobValues` may change up to 1,000 records of a type), and a record left out
+   * would leave the values that read it stale.
+   */
   ids: readonly string[];
   cause: RecomputeCause;
   /** Where an earlier call stopped; default the start. */
@@ -2210,9 +2212,7 @@ export async function recomputeChanged(
   if (typeof typeId !== 'string' || !UUID.test(typeId)) return none;
   if (!RECOMPUTE_CAUSES.includes(cause)) return none;
   const given = Array.isArray(input.ids) ? input.ids : [];
-  const ids = [...new Set(given.filter((id) => typeof id === 'string' && UUID.test(id)))]
-    .slice(0, RECOMPUTE_IDS_MAX)
-    .sort();
+  const ids = [...new Set(given.filter((id) => typeof id === 'string' && UUID.test(id)))].sort();
   if (ids.length === 0) return none;
   const stages = recomputeStages(ctx.schema, typeId, cause);
   const from = input.from;

@@ -512,6 +512,32 @@ describe.each(STORAGES)('formula.recompute, invoices of the %s sample type', (st
     expect((await w.states()).get(ids.country as string)).toBe('ready');
   }, 120_000);
 
+  it('a formula.values.changed naming more than 500 records reaches the readers of the last one too', async () => {
+    const w = await setup();
+    // 600 ids sort before the customer created after them (ids are ordered by time).
+    const others = Array.from({ length: 600 }, () => newId());
+    const fr = await w.create(w.C, { country: 'FR' });
+    const inv = await w.create(w.R, { number: 8, customer: fr.id });
+    await w.run();
+    expect(await w.invoice(inv.id, ['country'])).toEqual({ country: 'FR' });
+    // The customer's country changes without an event; the event below names it last of 601.
+    await inTenant(
+      w.tenant,
+      `update ${testRecordTable()} set data = data || jsonb_build_object($2::text, 'SE')
+        where id = $1::uuid`,
+      [fr.id, ids.cCountry],
+      'migrator',
+    );
+    await recomputeFormulas(
+      contextOf(w.k, FORMULA_RECOMPUTE_JOB, 'formula.values.changed', {
+        typeId: w.C.id,
+        ids: [...others, fr.id],
+      }),
+      { schemaOf },
+    );
+    expect(await w.invoice(inv.id, ['country'])).toEqual({ country: 'SE' });
+  });
+
   it('a direct run for an event of a type no job field reads returns at once', async () => {
     const w = await setup();
     const other = sampleSchema().types.find((t) => t.storage !== storage) as RecordTypeDef;
