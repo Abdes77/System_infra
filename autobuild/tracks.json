@@ -120,7 +120,7 @@
       "state": "running",
       "priority": 1,
       "branch": "claude/final-build-tnav2",
-      "session": null,
+      "session": "session_016VpDmmiJvkpVA2aW7iLsHt",
       "pr": null
     },
     {
