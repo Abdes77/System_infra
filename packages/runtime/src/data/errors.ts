@@ -1,6 +1,7 @@
 // The error of a data call as a block sees it: the API error code and message, and on
 // `CONFLICT` the server's current row and, when it names them, the clashing `fields` and the
-// `reason` (docs/ARCHITECTURE.md section 9 and 10; design part 03 section 4.9).
+// `reason`, and on `VALIDATION` the `path` and `code` of its issues (docs/ARCHITECTURE.md section
+// 9 and 10; design part 03 section 4.9; design part 10 section 4.2).
 import type { BlockDataError } from '@erp/blocks';
 import type { RecordRow } from '@erp/records/model';
 
@@ -10,11 +11,12 @@ export class RuntimeDataError extends Error implements BlockDataError {
   readonly current?: RecordRow;
   readonly fields?: string[];
   readonly reason?: string;
+  readonly issues?: { path: string; code: string }[];
   constructor(
     code: string,
     message: string,
     current?: RecordRow,
-    detail: { fields?: string[]; reason?: string } = {},
+    detail: { fields?: string[]; reason?: string; issues?: { path: string; code: string }[] } = {},
   ) {
     super(message);
     this.name = 'RuntimeDataError';
@@ -22,6 +24,7 @@ export class RuntimeDataError extends Error implements BlockDataError {
     if (current) this.current = current;
     if (detail.fields) this.fields = detail.fields;
     if (detail.reason) this.reason = detail.reason;
+    if (detail.issues) this.issues = detail.issues;
   }
 }
 
@@ -49,8 +52,21 @@ export function toDataError(error: unknown): RuntimeDataError {
       ? (conflict.fields as string[])
       : undefined;
   const reason = typeof conflict?.reason === 'string' ? conflict.reason : undefined;
+  const issues = code === 'VALIDATION' ? issuesOf(data) : undefined;
   return new RuntimeDataError(code, message, conflict?.current, {
     ...(fields ? { fields } : {}),
     ...(reason ? { reason } : {}),
+    ...(issues ? { issues } : {}),
   });
+}
+
+/** The `path` and `code` of each issue of a `VALIDATION` answer; nothing else of them is kept. */
+function issuesOf(data: unknown): { path: string; code: string }[] | undefined {
+  const raw = (data as { issues?: unknown } | null | undefined)?.issues;
+  if (!Array.isArray(raw)) return undefined;
+  const issues = raw.flatMap((issue: unknown) => {
+    const { path, code } = (issue ?? {}) as { path?: unknown; code?: unknown };
+    return typeof path === 'string' && typeof code === 'string' ? [{ path, code }] : [];
+  });
+  return issues.length > 0 ? issues : undefined;
 }

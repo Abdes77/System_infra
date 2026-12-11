@@ -2264,6 +2264,69 @@ Not met or not verified: the block `timeline`, the composer and the browser proo
 
 Merge of `main` (10 December 2026, tracks T02B and TFX2): the shared documents keep both sides; `autobuild/kpi.json` and `docs/acceptance/suites.json` kept `main`'s readings and were measured again. Nothing of the track's code needed a repair: comments and the job `comments.notify` reach records only through the record store, so the split record tables of T02B needed no change. After the merge: `pnpm verify` passed (701 test files, 25,743 tests), `pnpm test:e2e` 184 passed, 0 failed, 0 flaky in 2,023 s (limit 2,100 s), `frozen.mjs --reviewed` and `e2e-gate.mjs --reviewed` ok, no record line needed. Readings: K1 0 leaks over 1,166 cases (tables 46 of 46, procedures 92 of 92, jobs 18 of 18); K2 100 %, 8,258 of 8,258; K3 list p95 39.1 ms, grouped total 595.7 ms (split layout, index ready); K4 0 failed of 5,112 requests, 1,534 events, 0 lost, 0 run twice; K5 signup 3.9 s, provisioning 0.76 s; K6 navigation p95 52.2 and 58.1 ms (two runs; `main`'s own readings range 48 to 59 ms), shell 296.14 kB gzip (`main` 294.82 kB, +1.32 kB of the track's runtime timeline); K7 68 of 68; KC1 p95 37.0 ms over 5,000 comments.
 
+## Final build, track T10A
+
+Track T10A adds print templates and PDFs made on the server: the table `tenant.print_outputs` (tenant migration `1000`), the fifteen print definitions of `@erp/print/blocks`, `printAccess`, `loadPrintCtx`, `buildPrint` and `loadImage`, the job `print.render` and the daily `print.outputs.cleanup`, eight `print.*` procedures, `renderDocumentPdf` and `renderEmailTemplate` for part 15, `BlockRuntime.print` and `usePrint()`, the sample templates of `pnpm print:samples`, and the permission matrix and hardening suites of part 10A. Nothing changes on a screen: the screens of the track are deferred to the owner's mockups (`autobuild/UI_DEFERRED.md`, rows T10A), and `print.templates` and `print.emails` are off for every plan.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T10AS01 | Table tenant.print_outputs (migration 1000) and the feature keys print.templates, print.emails | done |
+| T10AS02 | Print definitions, part 1: print.document and nine simple print blocks, with a settings-only entry | done |
+| T10AS03 | Print definitions, part 2: print.lines, print.totals, print.image, print.barcode, email.document | done |
+| T10AS04 | Print as a person, part 1: printAccess, templates, paper texts, loadImage | done |
+| T10AS16 | Print as a person, part 2: loadPrintCtx, buildPrint (document and e-mail branches), strict | done |
+| T10AS05 | Render function, job print.render, outputs and the daily print.outputs.cleanup | done |
+| T10AS06 | Procedures print.* (six), outputForDownload and the copy rule in permissions.md section 5.2 | done |
+| T10AS07 | print.outputAttach: a made file becomes an attachment of a record | done |
+| T10AS08 | E-mail templates: renderEmailTemplate and print.emailPreview | done |
+| T10AS09 | BlockRuntime.print, usePrint() and the runtime that provides it | done |
+| T10AS10 | Catalog texts of printing, the test language and right-to-left documents | done |
+| T10AS11 | Permission matrix of part 10A (packages/permissions/test/matrix/part-10a.test.ts), both storages | done |
+| T10AS12 | Hardening: K1 cases 1 to 3 over every procedure, cases 5, 6, 8, the meta of the eight procedures, KA1, the threat-model row | done |
+| T10AS13 | Sample print templates in English and Arabic for the owner (pnpm print:samples) | done |
+| T10AS14 | Acceptance of track T10A (replaced by T10AS14a, docs/DECISIONS.md) | todo |
+| T10AS14a | Acceptance of track T10A: suites, K1 to K7, KA1 (fake and stand-in) and the GitHub job | done |
+| T10AS15 | Documents: architecture, how-to, runbook, owner's checklist, build report, decisions, Fable looks owed | todo in state.json while this section was written (this step) |
+
+The suites of T10AS14 (copied from `docs/acceptance/suites.json`; `verify`, the browser suites and the KPI suites were run again by the orchestrator after the acceptance step, so their times are later than the report of T10AS14a):
+
+| Suite | Command | Result |
+| --- | --- | --- |
+| verify | `pnpm verify` | pass (650.7 s, 2026-12-11T07:28:59.292Z) |
+| test:e2e | `pnpm test:e2e` | pass (1971.8 s, 2026-12-11T08:01:51.125Z) |
+| test:a11y | `pnpm test:a11y` | pass (338.8 s, 2026-12-11T08:07:29.907Z) |
+| check:selftest | `pnpm check:selftest` | pass (11.2 s, 2026-12-11T08:07:41.110Z) |
+| frozen:reviewed | `node tools/checks/frozen.mjs --reviewed` | pass (0.2 s, 2026-12-11T08:14:20.870Z) |
+| e2e-gate:reviewed | `node tools/checks/e2e-gate.mjs --reviewed` | pass (0 s, 2026-12-11T08:14:20.902Z) |
+| kpi:k1 | `pnpm kpi:k1` | pass (62.6 s, 2026-12-11T08:08:43.710Z) |
+| kpi:k2 | `pnpm kpi:k2` | pass (34.5 s, 2026-12-11T08:09:18.184Z) |
+| kpi:k3 | `pnpm kpi:k3` | pass (20.1 s, 2026-12-11T08:14:41.326Z) |
+| kpi:k4 | `pnpm kpi:k4` | pass (176.6 s, 2026-12-11T08:12:14.787Z) |
+| kpi:k5 | `pnpm kpi:k5` | pass (18.5 s, 2026-12-11T08:14:59.843Z) |
+| kpi:k6 | `pnpm kpi:k6` | pass (125.9 s, 2026-12-11T08:14:20.708Z) |
+| kpi:k7 | `pnpm kpi:k7` | pass (8.6 s, 2026-12-11T08:15:08.426Z) |
+
+| KPI | start (HEAD) | now | bound | verdict |
+|---|---|---|---|---|
+| K1 | 0 leaks | 0 leaks (1163 cases; tables 40 of 40, procedures 96 of 96, jobs 17 of 17) | 0 leaks over >= 40 cases; tables 40, procedures 96, jobs 17 | pass |
+| K2 | 100 % | 100 % (8362 of 8362 matrix cases, part-10a.test.ts counted) | 100 % of >= 500 cases | pass |
+| K3 | list p95 37.1 ms, grouped total 951.6 ms | list p95 30.8 ms, grouped total 744.9 ms (2,000,000 records, record index ready) | list p95 <= 300 ms, grouped total <= 1000 ms | pass (measured) |
+| K4 | 0 failed | 0 failed of 5103 requests, 0 jobs lost or run twice (tenant migration 1000_print_outputs present) | 0 failed of >= 5000 | pass |
+| K5 | signup 3.8 s | signup 3.2 s, provisioning 0.64 s | signup <= 60 s, provisioning <= 5 s | pass |
+| K6 | shell 295.83 kB, nav p95 49.5 ms | shell 295.83 kB, nav p95 37.6 ms | shell <= 297 kB gzip, nav p95 <= 59 ms | pass |
+| K7 | 100 % | 100 % (68 of 68 fixture cases) | 100 % of fixtures | pass |
+| KA1 | none (new in T10A) | fake renderer p95 95 ms; stand-in p95 244 ms | <= 5000 ms | pass |
+
+The table is the one of `autobuild/reports/T10AS14a.md`. The later reruns of `pnpm kpi:k1` to `pnpm kpi:k7` by the orchestrator wrote their own readings into `autobuild/kpi.json` (for example K3 list p95 33.3 ms, grouped total 695.8 ms); every verdict is still pass.
+
+KA1: 95 ms (pass)
+KA1_STANDIN: 244 ms (pass)
+GITHUB_E2E: not seen (gh api returned total_count 0 for branch claude/final-build-t10a: the workflow runs only on pull requests and pushes to main)
+Repairs: none
+
+Not verified: the real renderer (Gotenberg; only the fake and the local stand-in ran, KA1 on the stand-in is 244 ms); how the sample templates look and Arabic joined by the real renderer (the owner, `docs/HUMAN_TODO.md` item 9.23, and items 9.10 and 9.11); the screens (none built: `autobuild/UI_DEFERRED.md`, rows T10A); GitHub's checks `verify` and `e2e` (none ran on this branch); the Fable second looks owed for T10AS01, T10AS04, T10AS16, T10AS05, T10AS06, T10AS07, T10AS08, T10AS11 and T10AS12 (`autobuild/FABLE_OWED.md`). Flaky checks (`flaky_checks` in `autobuild/state.json`): `pnpm verify` at T10AS04, T10AS16, T10AS09, T10AS10 and T10AS11.
+
+Merge of `main` at the track's closing (11 December 2026, tracks T02B, TK3, T07C and the others merged since): the shared documents keep both sides; `autobuild/kpi.json` and `docs/acceptance/suites.json` kept `main`'s readings and were measured again; `pnpm contract:record` found nothing to record (`docs/contracts/permissions.md` changed by T10A only, `records.md` and `tenancy.md` by `main` only). One repair: K1 case 5 of `packages/server/test/isolation/print.test.ts` wrote the forged image value to `tenant.records` by name; test databases now start in T02B's split layout, so it writes the tenant's own table through `recordTablesOf`. Readings after the merge: `pnpm verify` pass (723.3 s); `pnpm test:e2e` 184 passed, 0 failed (1962.5 s of 2,100); K1 0 leaks (1226 cases; tables 47 of 47, procedures 100 of 100, jobs 20 of 20); K2 100 % (8403 of 8403); K3 list p95 33 ms, grouped total 447.3 ms; K4 0 failed of 5112; K5 signup 3.52 s, provisioning 0.65 s; K6 navigation p95 37.2 ms, shell 297.17 kB; K7 68 of 68. `test:a11y` was not run again after the merge.
 ## Final build, track TDEP
 
 Track TDEP made the committed repository deploy as it is. Three things were wrong: a plain Vercel deploy failed with `FUNCTION_INVOCATION_FAILED` because the workspace packages export `.ts` files that Vercel's function bundler does not compile; a test on `*.vercel.app` could not have both the client and the admin domain on one shared platform domain; and the Hobby plan has no every-minute cron. Each function is now bundled by the buildCommand through `tools/build/functions.mjs`, proven by `pnpm check:deploy-build` inside `pnpm verify`. `CRON_MODE=external` serves plans without the cron. The test hosting mode `DEPLOY_MODE=test` (one label under `vercel.app`, the platform hosts never a workspace, self-signup off) is refused in production configuration and was reviewed independently by TDEPS04, which found and fixed one gap. The runbook sections of TDEPS05 describe the deploy, the test hosting and the background work. Nothing changes for people using the app.
