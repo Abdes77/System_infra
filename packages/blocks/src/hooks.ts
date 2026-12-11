@@ -55,6 +55,8 @@ export interface MeasureMoney {
 }
 export interface TotalsGroupState {
   key: string | number | boolean | null;
+  /** The key of the second grouping; present exactly when the query had `thenBy`. */
+  key2?: string | number | boolean | null;
   /** One per measure, in the order of the query; money per currency. */
   values: (number | null | MeasureMoney[])[];
 }

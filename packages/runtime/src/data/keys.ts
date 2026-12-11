@@ -27,7 +27,12 @@ export const totalsKey = (tenantId: string, q: TotalsQuery) =>
   [
     ...typeKey(tenantId, q.typeId),
     'totals',
-    { filter: q.filter ?? null, groupBy: q.groupBy ?? null, measures: q.measures },
+    {
+      filter: q.filter ?? null,
+      groupBy: q.groupBy ?? null,
+      thenBy: q.thenBy ?? null,
+      measures: q.measures,
+    },
   ] as const;
 
 export const labelsKey = (tenantId: string, typeId: string, ids: readonly string[]) =>

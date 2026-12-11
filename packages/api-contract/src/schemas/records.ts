@@ -140,6 +140,7 @@ export const totalsQuerySchema = z.object({
   typeId: z.string(),
   filter: exprSchema.optional(),
   groupBy: groupBySchema.optional(),
+  thenBy: groupBySchema.optional(),
   measures: z.array(measureSchema),
   scope: queryScopeSchema.optional(),
 });
@@ -149,6 +150,7 @@ export const totalsResultSchema = z.object({
   groups: z.array(
     z.object({
       key: z.union([z.string(), z.number(), z.boolean(), z.null()]),
+      key2: z.union([z.string(), z.number(), z.boolean(), z.null()]).optional(),
       values: z.array(measureValueSchema),
     }),
   ),

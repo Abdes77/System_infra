@@ -351,6 +351,11 @@ export interface TotalsQuery {
   typeId: string;
   filter?: Expr;
   groupBy?: GroupBy;
+  /**
+   * A second grouping (records.md §6.7) with the rules of `groupBy`, which it needs: the groups
+   * are then pairs of `key` and `key2`.
+   */
+  thenBy?: GroupBy;
   measures: Measure[];
   scope?: QueryScope;
   /**
@@ -368,12 +373,17 @@ export type MeasureValue = number | null | MoneyTotal[];
 export interface TotalsGroup {
   /** The group value; a period is its first day `YYYY-MM-DD`; `null` for rows without a value. */
   key: string | number | boolean | null;
+  /** The value of the second grouping, in the forms of `key`; present exactly with `thenBy`. */
+  key2?: string | number | boolean | null;
   /** One per measure, in the order of the query. */
   values: MeasureValue[];
 }
 export interface TotalsResult {
   groups: TotalsGroup[];
-  /** True when more than `TOTALS_GROUPS_MAX` groups exist and only the first are returned. */
+  /**
+   * True when more than `TOTALS_GROUPS_MAX` groups (pairs with `thenBy`) exist and only the first
+   * are returned.
+   */
   truncated: boolean;
   /**
    * Present (true) only on a result without `groupBy` whose every `count` value is capped at
