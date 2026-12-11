@@ -111,6 +111,19 @@
       "pr": null
     },
     {
+      "id": "TDSN",
+      "part": 0,
+      "name": "Switchable design system (design packs as data)",
+      "groups": "foundation for the mockups (owner, 11 December 2026)",
+      "needs": [],
+      "steps_estimate": 12,
+      "state": "prepared",
+      "priority": 1,
+      "branch": "claude/final-build-tdsn",
+      "session": null,
+      "pr": null
+    },
+    {
       "id": "TOBS",
       "part": 0,
       "name": "Error reports reach Sentry with stack frames",
@@ -2680,7 +2693,8 @@
         "TRST1",
         "TK3",
         "TDEP",
-        "TNAV"
+        "TNAV",
+        "TDSN"
       ],
       "steps_estimate": 0,
       "state": "waiting",
