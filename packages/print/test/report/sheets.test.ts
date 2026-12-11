@@ -267,10 +267,14 @@ describe('buildReportSheets', () => {
     expect(sheets.map((s) => s.name)).toEqual(['Shown']);
     expect(leftOut).toBe(0);
     const off = buildReportSheets(page(sheetNode('A')), walk({ features: [] }), ctx());
-    expect(off).toEqual({ sheets: [], leftOut: 0 });
+    expect(off).toEqual({ sheets: [], leftOut: 0, calculatedInvalid: 0 });
   });
 
   it('gives no sheets for a page without report blocks', () => {
-    expect(buildReportSheets(page(), walk(), ctx())).toEqual({ sheets: [], leftOut: 0 });
+    expect(buildReportSheets(page(), walk(), ctx())).toEqual({
+      sheets: [],
+      leftOut: 0,
+      calculatedInvalid: 0,
+    });
   });
 });

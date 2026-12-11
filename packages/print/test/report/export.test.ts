@@ -94,6 +94,10 @@ describe('report.export print', () => {
       {},
       { children: [node('report.export', { formats: ['xlsx'] })] },
     );
-    expect(buildReportSheets(page, walk, reportCtx())).toEqual({ sheets: [], leftOut: 0 });
+    expect(buildReportSheets(page, walk, reportCtx())).toEqual({
+      sheets: [],
+      leftOut: 0,
+      calculatedInvalid: 0,
+    });
   });
 });

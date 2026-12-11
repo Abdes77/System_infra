@@ -17,6 +17,9 @@ describe('@erp/print/report', () => {
       'periodOf',
       'withInitialPeriods',
       'buildReportSheets',
+      'calculatedIssues',
+      'planCalculated',
+      'evalCalculated',
     ]) {
       expect(typeof (entry as Record<string, unknown>)[name], name).not.toBe('undefined');
     }
@@ -245,6 +248,7 @@ describe('the paper texts of the report definitions', () => {
       'reports:field.updatedBy',
       'reports:field.id',
       'reports:field.version',
+      'reports:calculatedInvalid',
     ]) {
       asked.add(key);
     }
@@ -255,5 +259,6 @@ describe('the paper texts of the report definitions', () => {
     }
     expect(serverText('reports:asOf')).toContain('{time}');
     expect(serverText('reports:measure.sum')).toContain('{field}');
+    expect(serverText('reports:calculatedInvalid')).toContain('{count}');
   });
 });

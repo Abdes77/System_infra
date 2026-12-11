@@ -67,7 +67,11 @@ const allowed = {
     T('money'),
     T('workflow'),
   ],
-  'packages/print': [T('records', { subs: exprModel }), T('config')],
+  'packages/print': [
+    T('records', { subs: exprModel }),
+    T('config'),
+    T('formula', { subs: ['parse', 'check', 'eval'] }),
+  ],
   'packages/api-contract': [T('records', { subs: exprModel }), T('permissions'), T('config')],
   'packages/blocks': [
     T('formula', browserFormula),
@@ -230,6 +234,17 @@ forbidden.push({
     'packages/config/src reaches @erp/formula/parse and /check only from src/workflow-check.ts',
   severity: 'error',
   from: { path: '^packages/config/src/', pathNot: '^packages/config/src/workflow-check\\.ts$' },
+  to: { path: `^${subpaths('packages/formula', ['parse', 'check'])}` },
+});
+
+// Only the calculated columns of the report table load the formula parser and checker in
+// `@erp/print` (design part 10, 2.24 and 4.3): no settings half and no block of the shell loads them
+// through print (K6).
+forbidden.push({
+  name: 'print-parser-only-in-report-calc',
+  comment: 'packages/print/src reaches @erp/formula/parse and /check only from src/report/calc.ts',
+  severity: 'error',
+  from: { path: '^packages/print/src/', pathNot: '^packages/print/src/report/calc\\.ts$' },
   to: { path: `^${subpaths('packages/formula', ['parse', 'check'])}` },
 });
 

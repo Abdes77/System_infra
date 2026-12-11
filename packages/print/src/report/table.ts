@@ -1,7 +1,9 @@
 // `report.table` (design part 10, 4.3), the exemplar of the report definitions: totals of one
 // record type grouped by one or two fields, as a `table` node with a key column per grouping and
-// a column per measure, a foot from a second, ungrouped total, and the same table as a sheet.
+// a column per measure, then a column per calculated column (formulas over the measures of the row,
+// ./calc.ts), a foot from a second, ungrouped total, and the same table as a sheet.
 
+import type { ResolvedRecordType } from '@erp/config';
 import { pickText } from '../blocks/common.ts';
 import type { DocNode, XlsxCell, XlsxSheet } from '../model.ts';
 import { PRINT_LIMITS } from '../model.ts';
@@ -13,6 +15,16 @@ import {
   type PrintTotalsNeed,
   type Scope,
 } from '../walk.ts';
+import {
+  type CalcMeasure,
+  type CalcValue,
+  calculatedCell,
+  calculatedText,
+  evalCalculated,
+  invalidCount,
+  type PlannedCalculated,
+  planCalculated,
+} from './calc.ts';
 import {
   currenciesOf,
   fieldHeading,
@@ -91,15 +103,66 @@ interface TableModel {
   title: string;
   keys: KeyColumn[];
   measures: MeasureColumn[];
+  /** The calculated columns, planned; a column with issues has no plan and prints empty. */
+  calculated: PlannedCalculated[];
   /** The groups after the sort and the limit; none when the total was refused. */
   rows: PrintTotalsGroup[];
+  /** The calculated values of each row of `rows`, in the order of `calculated`. */
+  rowCalc: CalcValue[][];
   /** The values of the foot; `undefined` without `totalRow`, `null` when it was refused. */
   foot: PrintTotalsGroup['values'] | null | undefined;
+  /** The calculated values of the foot, over the measures of the total row. */
+  footCalc: CalcValue[];
   computedAt: string | undefined;
 }
 
-/** The order of `sort`: by a measure (no value last), or by the key (the store's order). */
-function sorted(settings: TableSettings, groups: readonly PrintTotalsGroup[]): PrintTotalsGroup[] {
+/** The measures of the settings as the calculated columns see them (the person's fields). */
+function calcMeasures(settings: TableSettings, columns: readonly MeasureColumn[]): CalcMeasure[] {
+  return settings.measures.map((m, i) => ({
+    key: m.key,
+    fn: m.fn,
+    field: columns[i]?.field,
+    hidden: columns[i]?.hidden ?? false,
+  }));
+}
+
+/** The measure values of a group by measure key. */
+function calcRow(settings: TableSettings, values: PrintTotalsGroup['values'] | null) {
+  const row: Record<string, PrintTotalsGroup['values'][number]> = {};
+  settings.measures.forEach((m, i) => {
+    if (!Object.hasOwn(row, m.key)) row[m.key] = values?.[i] ?? null;
+  });
+  return row;
+}
+
+/** The calculated columns of the settings, planned for the person's record types. */
+function plannedOf(settings: TableSettings, recordTypes: readonly ResolvedRecordType[]) {
+  const columns = settings.measures.map((m) => measureColumn(recordTypes, settings.typeId, m));
+  const measures = calcMeasures(settings, columns);
+  return { columns, measures, planned: planCalculated(settings.calculated ?? [], measures) };
+}
+
+/**
+ * The calculated columns of the settings with issues, for the person's record types: they print
+ * empty cells, and the export counts them (`calculatedInvalid`, `calculatedIssues`).
+ */
+export function tableCalculatedInvalid(
+  settings: TableSettings,
+  recordTypes: readonly ResolvedRecordType[],
+): number {
+  return invalidCount(plannedOf(settings, recordTypes).planned);
+}
+
+/**
+ * The order of `sort`: by a measure or a calculated column (no value last), or by the key (the
+ * store's order). `calc` gives the calculated values of a group.
+ */
+function sorted(
+  settings: TableSettings,
+  groups: readonly PrintTotalsGroup[],
+  calculated: readonly PlannedCalculated[],
+  calc: (g: PrintTotalsGroup) => CalcValue[],
+): PrintTotalsGroup[] {
   const sort = settings.sort;
   const rows = [...groups];
   if (!sort) return rows;
@@ -126,8 +189,14 @@ function sorted(settings: TableSettings, groups: readonly PrintTotalsGroup[]): P
     ].flatMap(within);
   }
   const index = settings.measures.findIndex((m) => m.key === sort.by);
-  if (index < 0) return rows;
-  const keyed = rows.map((g, i) => ({ g, i, v: sortValue(g.values[index]) }));
+  const calcIndex = calculated.findIndex((c) => c.key === sort.by);
+  if (index < 0 && calcIndex < 0) return rows;
+  const sortKey = (g: PrintTotalsGroup): number | null => {
+    if (index >= 0) return sortValue(g.values[index]);
+    const v = calc(g)[calcIndex] ?? null;
+    return v === null ? null : typeof v === 'number' ? v : v.amount;
+  };
+  const keyed = rows.map((g, i) => ({ g, i, v: sortKey(g) }));
   keyed.sort((a, b) => {
     if (a.v === null || b.v === null) {
       if (a.v === b.v) return a.i - b.i;
@@ -146,24 +215,44 @@ function tableModel(settings: TableSettings, ctx: PrintCtx): TableModel {
   if (settings.thenBy) {
     keys.push({ field: field(settings.thenBy.field), period: settings.thenBy.period, of: 'key2' });
   }
-  const measures = settings.measures.map((m) => measureColumn(ctx.recordTypes, settings.typeId, m));
+  const { columns: measures, measures: calcBy, planned } = plannedOf(settings, ctx.recordTypes);
+  const calc = (values: PrintTotalsGroup['values'] | null) =>
+    evalCalculated(planned, calcBy, calcRow(settings, values), ctx);
   const needs = tableNeeds(settings, ctx.scope, ctxEnv(ctx));
   const result = needs ? ctx.totals(needs.groups) : null;
   const footResult = result && needs?.foot ? ctx.totals(needs.foot) : null;
   // A table node holds at most `PRINT_LIMITS.tableRows` rows, its foot included.
   const footRows = settings.totalRow ? 1 : 0;
   const max = Math.min(settings.limit, PRINT_LIMITS.tableRows - footRows);
+  const calcOf = new Map<PrintTotalsGroup, CalcValue[]>();
+  const groupCalc = (g: PrintTotalsGroup): CalcValue[] => {
+    let values = calcOf.get(g);
+    if (!values) {
+      values = calc(g.values);
+      calcOf.set(g, values);
+    }
+    return values;
+  };
+  const rows = result ? sorted(settings, result.groups, planned, groupCalc).slice(0, max) : [];
+  const foot = !settings.totalRow || !result ? undefined : (footResult?.groups[0]?.values ?? null);
   return {
     title: settings.title ? pickText(settings.title, ctx.lang) : '',
     keys,
     measures,
-    rows: result ? sorted(settings, result.groups).slice(0, max) : [],
-    foot: !settings.totalRow || !result ? undefined : (footResult?.groups[0]?.values ?? null),
+    calculated: planned,
+    rows,
+    rowCalc: rows.map(groupCalc),
+    foot,
+    footCalc: foot ? calc(foot) : planned.map(() => null),
     computedAt: result?.computedAt,
   };
 }
 
 const keyOf = (g: PrintTotalsGroup, of: 'key' | 'key2') => (of === 'key' ? g.key : g.key2);
+
+/** The headings of the calculated columns: their labels in `ctx.lang`. */
+const calcHeadings = (settings: TableSettings, ctx: PrintCtx) =>
+  (settings.calculated ?? []).map((c) => pickText(c.label, ctx.lang));
 
 function printTable(settings: TableSettings, ctx: PrintCtx): DocNode {
   const model = tableModel(settings, ctx);
@@ -172,12 +261,18 @@ function printTable(settings: TableSettings, ctx: PrintCtx): DocNode {
     columns: [
       ...model.keys.map((k) => fieldHeading(ctx, k.field)),
       ...model.measures.map((m) => measureHeading(ctx, m)),
+      ...calcHeadings(settings, ctx),
     ],
-    rows: model.rows.map((g) => [
+    rows: model.rows.map((g, r) => [
       ...model.keys.map((k) => keyText(ctx, k.field, k.period, keyOf(g, k.of))),
       ...model.measures.map((m, i) => measureText(ctx, m, g.values[i])),
+      ...model.calculated.map((c, i) => calculatedText(ctx, c, model.rowCalc[r]?.[i] ?? null)),
     ]),
-    align: [...model.keys.map(() => 'start' as const), ...model.measures.map(() => 'end' as const)],
+    align: [
+      ...model.keys.map(() => 'start' as const),
+      ...model.measures.map(() => 'end' as const),
+      ...model.calculated.map(() => 'end' as const),
+    ],
   };
   if (model.foot !== undefined) {
     const values = model.foot;
@@ -185,6 +280,9 @@ function printTable(settings: TableSettings, ctx: PrintCtx): DocNode {
       [
         ...model.keys.map((_, i) => (i === 0 ? ctx.t('reports:total') : '')),
         ...model.measures.map((m, i) => (values ? measureText(ctx, m, values[i]) : '')),
+        ...model.calculated.map((c, i) =>
+          values ? calculatedText(ctx, c, model.footCalc[i] ?? null) : '',
+        ),
       ],
     ];
   }
@@ -236,14 +334,17 @@ function tableSheet(settings: TableSettings, ctx: PrintCtx): XlsxSheet {
       return [typeof v === 'number' && Number.isFinite(v) ? v : null];
     });
   });
-  const rows: XlsxCell[][] = model.rows.map((g) => [
+  for (const title of calcHeadings(settings, ctx)) columns.push({ title });
+  const rows: XlsxCell[][] = model.rows.map((g, r) => [
     ...model.keys.map((k) => keyCell(ctx, k.field, k.period, keyOf(g, k.of))),
     ...writers.flatMap((w) => w(g.values)),
+    ...model.calculated.map((c, i) => calculatedCell(c, model.rowCalc[r]?.[i] ?? null)),
   ]);
   if (model.foot !== undefined) {
     rows.push([
       ...model.keys.map((_, i) => (i === 0 ? ctx.t('reports:total') : null)),
       ...writers.flatMap((w) => w(model.foot ?? null)),
+      ...model.calculated.map((c, i) => calculatedCell(c, model.footCalc[i] ?? null)),
     ]);
   }
   return {

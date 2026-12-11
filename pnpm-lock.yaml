@@ -791,6 +791,9 @@ importers:
       '@erp/config':
         specifier: workspace:*
         version: link:../config
+      '@erp/formula':
+        specifier: workspace:*
+        version: link:../formula
       '@erp/records':
         specifier: workspace:*
         version: link:../records

@@ -29,6 +29,10 @@
 //   `buildReportSheets` (./sheets.ts) collects them with the walk's own rules.
 // - Texts on paper and in sheets come from `ctx.t` with keys `reports:<key>`, in English in the
 //   server's paper catalog (`packages/server/src/print/locales/en.json`, `reports`).
+// - Calculated columns (`report.table`, design 2.24): ./calc.ts is the only file here that loads
+//   the formula parser and checker (`planCalculated`); `evalCalculated` evaluates the plans on
+//   one row of measures. Columns with issues print empty and are counted (`calculatedInvalid` of
+//   `buildReportSheets`, `calculatedIssues` for a PDF), the paper text `reports:calculatedInvalid`.
 // - Tests to copy: packages/print/test/report/table.test.ts (settings, needs with `report: true`,
 //   print, sheet, hidden column, null totals, `computedAt`, `thenBy`), with the fake context of
 //   packages/print/test/blocks/fake-ctx.ts and the types of ./fixtures.ts there; a new type adds
@@ -43,6 +47,22 @@ import { reportParams } from './params.ts';
 import { reportPivot } from './pivot.ts';
 import { reportTable } from './table.ts';
 
+export {
+  type CalcCtx,
+  type CalcIssue,
+  type CalcMeasure,
+  type CalcPlan,
+  type CalcRow,
+  type CalculatedFormat,
+  type CalcValue,
+  calculatedCell,
+  calculatedText,
+  evalCalculated,
+  invalidCount,
+  type PlanCalculatedOptions,
+  type PlannedCalculated,
+  planCalculated,
+} from './calc.ts';
 export { CHART_WIDTH_PX, chartNeeds, reportChart } from './chart.ts';
 export {
   isMoneyList,
@@ -81,8 +101,8 @@ export {
   rangeFilter,
   withInitialPeriods,
 } from './range.ts';
-export { buildReportSheets } from './sheets.ts';
-export { reportTable, tableNeeds } from './table.ts';
+export { buildReportSheets, calculatedIssues } from './sheets.ts';
+export { reportTable, tableCalculatedInvalid, tableNeeds } from './table.ts';
 
 /** Every report definition of this entry, in the order of design 4.3. */
 export const reportDefs: readonly ReportDef<any>[] = [
