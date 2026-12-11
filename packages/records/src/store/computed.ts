@@ -2171,6 +2171,40 @@ async function stageTargets(
   return [...out].sort().slice(0, n);
 }
 
+/**
+ * The `job` fields of `typeId` among `fieldIds` (undefined: all of them) that `recomputeChanged`
+ * computes now: not those `filling` with the hash of their current formula that read a computed
+ * field still being recalculated (`computableRows`). Such a field waits for that field, as its
+ * recalculation does, and is computed for every record from the first one once that field is
+ * `ready` (the slice that makes it ready queues its type), so leaving it out loses nothing; computing
+ * it would read the field that is not ready, which the store refuses (`field_not_ready`, design
+ * 2.22), and the run would fail until the recalculation ended (T07DS12a). `fieldIds` itself when
+ * no field waits.
+ */
+async function notWaiting(
+  tx: TenantWriteTx,
+  schema: SchemaView,
+  typeId: string,
+  fieldIds: string[] | undefined,
+): Promise<string[] | undefined> {
+  const hashes = jobHashes(schema, typeId);
+  if (fieldIds !== undefined) {
+    for (const id of [...hashes.keys()]) if (!fieldIds.includes(id)) hashes.delete(id);
+  }
+  if (hashes.size === 0) return fieldIds;
+  const filling = await fillingRows(tx, typeId, hashes, false);
+  if (filling.length === 0) return fieldIds;
+  const computable = new Set((await computableRows(tx, schema, filling)).map((r) => r.field_id));
+  const waiting = new Set(
+    filling.filter((r) => !computable.has(r.field_id)).map((r) => r.field_id),
+  );
+  if (waiting.size === 0) return fieldIds;
+  const all = [...(typePlans(schema, typeId)?.computed ?? [])]
+    .filter(([, p]) => p.mode === 'job')
+    .map(([id]) => id);
+  return (fieldIds ?? all).filter((id) => !waiting.has(id));
+}
+
 interface RecomputeRun {
   count: number;
   links: number;
@@ -2190,7 +2224,8 @@ interface RecomputeRun {
  * `FormulaSource.via` back through `tenant.record_links` and, for a rollup, `tenant.formula_links`
  * (a line moved to another invoice reaches both, a deleted line its old one). Never through the
  * record index, which may not be ready. Ids are looked up in the tenant of `ctx.db` only: an id
- * of another tenant finds nothing.
+ * of another tenant finds nothing. A `job` field `filling` that waits for a computed field being
+ * recalculated is left to its own recalculation (`notWaiting`).
  *
  * At most `input.limit` records per call, from `input.from` on, computed by `computeJobValues` in
  * one `commitChange` (action `formula.recomputed`, object the type, audit `{ typeId, count,
@@ -2264,7 +2299,12 @@ export async function recomputeChanged(
       for (const w of work) {
         const type = ctx.schema.types.find((t) => t.id === w.stage.typeId);
         if (type === undefined) continue;
-        const r = await computeJobValues(store, tx, type, w.ids, w.stage.fieldIds);
+        const fieldIds = await notWaiting(tx, ctx.schema, type.id, w.stage.fieldIds);
+        if (fieldIds !== undefined && fieldIds.length === 0) {
+          count += w.ids.length;
+          continue;
+        }
+        const r = await computeJobValues(store, tx, type, w.ids, fieldIds);
         count += w.ids.length;
         links += r.links;
         const list = changed.get(type.id) ?? [];
