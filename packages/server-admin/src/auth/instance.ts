@@ -20,6 +20,7 @@ import { newId } from '@erp/db/id';
 import { scrubSecrets, sendEmail } from '@erp/server/adapters';
 import { authAdapter } from '@erp/server/auth/adapter';
 import { limitCodeRequests, rateLimitStorage } from '@erp/server/auth/rate-limit';
+import { adminHost, deployModeTest } from '@erp/server/domain';
 import { signInCodeMessage } from '@erp/server/emails';
 import { betterAuth } from 'better-auth';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
@@ -49,6 +50,15 @@ function appDomain(): string {
 function secureCookies(): boolean {
   const domain = appDomain();
   return !(domain === 'localhost' || domain.endsWith('.localhost'));
+}
+
+/**
+ * The base URL of a call without a request: `https://<ADMIN_HOST>` in test hosting (QDEP.2, its
+ * own project's host), else `admin.<APP_DOMAIN>` as before. A request's own host always wins.
+ */
+export function staffFallbackBaseUrl(): string {
+  if (deployModeTest()) return `https://${adminHost()}`;
+  return `${secureCookies() ? 'https' : 'http'}://admin.${appDomain()}`;
 }
 
 /** The parts of the library's context the hooks below use. */
@@ -135,7 +145,7 @@ function build(deps: StaffAuthDeps) {
     baseURL: {
       allowedHosts: ['*'],
       protocol: 'auto',
-      fallback: `${secureCookies() ? 'https' : 'http'}://admin.${appDomain()}`,
+      fallback: staffFallbackBaseUrl(),
     },
     trustedOrigins: (request) => (request ? [new URL(request.url).origin] : []),
     database: authAdapter({ schema: 'staff', db }),

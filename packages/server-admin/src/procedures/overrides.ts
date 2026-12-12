@@ -15,8 +15,9 @@ import { impl } from './base.ts';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /**
  * A limit key: segments separated by dots, each starting with a lower-case letter and holding
- * letters, digits and `_` (`seats`, `config.rolesPerItem`, `workflows.runsPerMonth`), at most 64
- * characters in all.
+ * letters, digits and `_`, at most 64 characters in all. Capital letters inside a segment are part
+ * of the fair-use and workflow keys (`roles.perUser`, `config.rolesPerItem`, `org.unitsPerUser`,
+ * `email.perDay`, `workflows.runsPerMonth`).
  */
 const LIMIT_KEY = /^(?=.{1,64}$)[a-z][A-Za-z0-9_]*(?:\.[a-z][A-Za-z0-9_]*)*$/;
 /** The feature of the staff API; a tenant never has it. */

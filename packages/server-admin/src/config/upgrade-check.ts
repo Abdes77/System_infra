@@ -1,5 +1,5 @@
 // The workflow checks of a template upgrade and of `upgrades.rollback` (T08ES18b, closing T08C's
-// open point 3 and finding F-19; design part 8, 2.25 as the owner changed it on 11 December 2026;
+// open point 3 and finding F-21; design part 8, 2.25 as the owner changed it on 11 December 2026;
 // configuration.md §7.15, §10.7). An upgrade has no author, so what each workflow is judged against
 // is what it ran as before the write: a workflow the tenant holds (it or its service role) and that
 // the write makes new or changes may run as no more than it did. Staff's work alone (a template

@@ -53,6 +53,10 @@ const allowedMajor = {
   // The job queue inside PostgreSQL (decision 016, T02AS01; MIT, needs Node 22.12).
   'pg-boss': '12',
   '@react-pdf/renderer': '4',
+  // Bundles the hosted function of each app (tools/build/functions.mjs, TDEPS01; MIT).
+  esbuild: '0.28',
+  // Vercel's route merging, emulated by tools/build/test (TDEPS01; Apache-2.0, development only).
+  '@vercel/routing-utils': '6',
   // Not named in SPEC section 4: companions of the stack, kept on the major their host needs.
   // Accessibility scan of `pnpm test:a11y` (S080); MPL-2.0, development only.
   '@axe-core/playwright': '4',
@@ -100,6 +104,19 @@ const allowedMajor = {
   'file-type': '22',
   // In-memory IndexedDB for the device store tests of @erp/runtime (T13AS04; Apache-2.0, development only).
   'fake-indexeddb': '6',
+  // IMAP and SMTP clients of packages/server/src/adapters/mail-socket.ts only (TINBS04, design
+  // part 36 D6; MIT and MIT-0).
+  imapflow: '2',
+  nodemailer: '10',
+  // Fake IMAP and SMTP servers of the server tests (TINBS04; MIT and MIT-0, development only).
+  imapkit: '5',
+  'smtp-server': '3',
+  // Reads a raw email (parseEmail) and turns an HTML email into text (TINBS05, design part 36;
+  // MIT-0 and MIT).
+  'postal-mime': '4',
+  htmlparser2: '12',
+  // Normalizes a phone number to E.164 for lead resolution (TINBS07, design part 36 13 L2; MIT).
+  'libphonenumber-js': '1',
 };
 
 const errors = [];

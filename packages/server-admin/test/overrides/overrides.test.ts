@@ -6,6 +6,7 @@
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { ROLES_PER_USER_KEY, rolesPerUserLimit } from '@erp/permissions';
 import { DEFAULT_WORKFLOW_LIMITS, workflowLimitsOf } from '@erp/server';
 import { testApp } from '@erp/server/testing';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -16,6 +17,7 @@ import {
   COMPANY,
   COMPANY_FIELDS,
   crmWorkspace,
+  SALES_ROLE,
   staffAuditRows,
   unique,
   type Workspace,
@@ -276,6 +278,66 @@ describe('plan and limits', () => {
       (await call('overrides.setLimit', { tenantId: ws.tenantId, key: longest, value: null }))
         .status,
     ).toBe(200);
+  });
+
+  it('sets a limit whose key has a capital letter: roles.perUser reaches members.setRoles (T12CS08)', async () => {
+    const key = ROLES_PER_USER_KEY;
+    // A tenant of its own: the plan of `ws` was changed above.
+    const ws = await crmWorkspace();
+    const setRoles = (roleIds: string[]) =>
+      client
+        .as(ws.session, ws.host)
+        .call('members.setRoles', { userId: ws.session.userId, roleIds });
+    // The default of 200 holds: two roles are accepted.
+    expect((await setRoles([ADMIN_ROLE, SALES_ROLE])).status).toBe(200);
+
+    const set = await call('overrides.setLimit', { tenantId: ws.tenantId, key, value: 1 });
+    expect(set.status, JSON.stringify(set.data)).toBe(200);
+    expect((await get(ws.tenantId)).limits.find((l) => l.key === key)).toMatchObject({
+      override: 1,
+      effective: 1,
+    });
+    const runtime = await platformApi('admin').tenant_runtime(ws.tenantId);
+    expect(rolesPerUserLimit(runtime?.limits)).toBe(1);
+    pastCache();
+    const refused = await setRoles([ADMIN_ROLE, SALES_ROLE]);
+    expect([refused.status, JSON.stringify(refused.data)]).toEqual([
+      422,
+      expect.stringContaining('out_of_range'),
+    ]);
+    expect((await setRoles([ADMIN_ROLE])).status).toBe(200);
+
+    // Removing the override puts the default back.
+    expect(
+      (await call('overrides.setLimit', { tenantId: ws.tenantId, key, value: null })).status,
+    ).toBe(200);
+    pastCache();
+    expect((await setRoles([ADMIN_ROLE, SALES_ROLE])).status).toBe(200);
+    expect((await setRoles([ADMIN_ROLE])).status).toBe(200);
+
+    // The other fair-use keys are written the same way.
+    for (const other of ['config.rolesPerItem', 'org.unitsPerUser', 'email.perDay']) {
+      const res = await call('overrides.setLimit', { tenantId: ws.tenantId, key: other, value: 9 });
+      expect([other, res.status]).toEqual([other, 200]);
+      expect(
+        (await call('overrides.setLimit', { tenantId: ws.tenantId, key: other, value: null }))
+          .status,
+      ).toBe(200);
+    }
+    for (const bad of [
+      'Roles.perUser',
+      'roles perUser',
+      'roles-perUser',
+      '.roles',
+      `a${'B'.repeat(64)}`,
+    ]) {
+      const res = await call('overrides.setLimit', { tenantId: ws.tenantId, key: bad, value: 1 });
+      expect([bad, res.status, JSON.stringify(res.data)]).toEqual([
+        bad,
+        422,
+        expect.stringContaining('invalid_key'),
+      ]);
+    }
   });
 });
 

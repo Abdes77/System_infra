@@ -140,6 +140,9 @@ export function formatValue(field: FormatField, value: unknown, opts: FormatOpti
       const id = String(value);
       return opts.person?.(id) || id;
     }
+    case 'orgUnit':
+      // The unit's id, as a user without a name lookup (part 12, 2.6).
+      return String(value);
     case 'multiReference': {
       // The labels of the records that were loaded; an id without a label shows nothing.
       const target = field.targetTypeId;

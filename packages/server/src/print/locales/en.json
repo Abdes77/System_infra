@@ -1,0 +1,11 @@
+{
+  "print": {
+    "pageNumber": "Page {page} of {pages}",
+    "empty": "—",
+    "yes": "Yes",
+    "no": "No",
+    "logo": "Logo",
+    "filesOne": "{{count}} file",
+    "filesOther": "{{count}} files"
+  }
+}

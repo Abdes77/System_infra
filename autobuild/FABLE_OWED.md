@@ -8,6 +8,7 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | Track | Step | What Fable was to do | Commits / where |
 | --- | --- | --- | --- |
 | T10P | T10PS03 | second look at the isolation review (done on Opus at the Fable limit) | `autobuild/archive/T10P/FABLE_OWED.md` |
+| TINB | plan review | completeness and architecture critic of the plan (run on Opus) | `autobuild/archive/TINB/PLAN_REVIEW.md` |
 | T10P | T10PS09 | second look at the isolation review (done on Opus at the Fable limit) | `autobuild/archive/T10P/FABLE_OWED.md` |
 | T04 | T04S15 | second look (review done on Opus at the Fable limit) | `autobuild/archive/T04/FABLE_OWED.md` |
 | T04 | T04S16 | second look (review done on Opus at the Fable limit) | `autobuild/archive/T04/FABLE_OWED.md` |
@@ -24,7 +25,48 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | TFX1 | TFX1S02 | independent review of the `pingDb` repair in `packages/db/src/platform-api.ts` (done on Opus at high) | `git log --oneline --grep '^TFX1S02'`: 5e273e74, a47a8f22 |
 | TFX1 | TFX1S03 | independent review of the units repair: the closure statements of `packages/permissions/src/server/org.ts` (done on Opus at high) | `git log --oneline --grep '^TFX1S03'`: 9efe8847, 64f264d4 |
 | TFX1 | TFX1S05 | independent review of the isolation-probe and leak repairs (done on Opus at high) | `git log --oneline --grep '^TFX1S05'`: 5dbea8be, 6e27a94e |
+| TFX2 | TFX2S01 | independent review of the `claimDue` lock clause in `packages/db/src/queue.ts` (done on Opus at high) | `git log --oneline --grep '^TFX2S01'`: ed3ed2ad, ed212da0 |
+| TFX2 | TFX2S02 | independent review of the fake email provider and `readFakeInboxSince` in `packages/server/src/adapters/email-provider.ts` and `email.ts` (done on Opus at high) | `git log --oneline --grep '^TFX2S02'`: 6a76f9f6, dc758805 |
 | T15X | plan review | completeness critic of the plan done on Opus (Fable reviews wait for the owner); no step of the track changes isolation, sign-in or permissions | `autobuild/archive/T15X/FABLE_OWED.md` |
+| T12C | T12CS13 | independent review (section 12, permissions: the step may repair permission code; it repaired none) done on Opus at high under the owner rule of 9 December; Fable second look owed | `autobuild/archive/T12C/` (reports T12CS13.md, T12CS13.review.md) |
+| T12C | T12CS14a | independent review (section 12, `@erp/permissions/contract` sub-path export) done on Opus at high; Fable second look owed | `autobuild/archive/T12C/FABLE_OWED.md` |
+| T07C | T07CS01 | independent review (section 12, tenant isolation) of `tenant.comments` and `tenant.activity` (`0720`, `0721`): protection, the append-only grants of `tenant.activity`, the extras lines, no foreign key or trigger; done on Opus at high, Fable second look owed | commits: 35550cfc, 64d8ad5c |
+| T07C | T07CS03 | independent review (section 12, permissions and isolation) of `comments.list`, `create`, `edit`, `remove`: nothing without the store's `get`, order of refusals, author and `customize` rules, support sessions write nothing, attack cases 1, 2, 3, 5, 7; done on Opus at high, Fable second look owed | commits: 51204985, bae34699 |
+| T07C | T07CS04 | independent review (section 12, permissions) of `commentRecipients` and the job `comments.notify`: each candidate through their own store (`recipientAccess`), the owner read without `systemPolicy`, no comment text in a notification, attack cases 4 and 6; done on Opus at high, Fable second look owed | commits: 684ce5b3, 6c6f966b |
+| T07C | T07CS06 | independent review (section 12) of the track's final isolation and permission pass: matrix `part-07c.test.ts` through the real store and policy, the seven attack cases and the job case, the review list of design 5 (T07C) over the whole track; done on Opus at high, Fable second look owed | commits: f3d0f609, 4ee776d8 |
+| T12C | merge of main | independent review of `condition.ts` link-rule branches over main's split tables, done on Opus at high; Fable second look owed | `autobuild/archive/T12C/FABLE_OWED.md` |
+| T10A | T10AS01 | independent review (section 12) done on Opus at high; Fable second look owed: the migration `1000_print_outputs` and the isolation of `tenant.print_outputs` (primary key, `tenant_fn.protect`, no record data in the row) | `git log --oneline --grep '^T10AS01'`: e83e8e14, b49fb87d |
+| T10A | T10AS04 | independent review (section 12) done on Opus at high; Fable second look owed: `printAccess` over `recipientAccess` and `loadImage` (the checks of a download, no `systemPolicy`) | `git log --oneline --grep '^T10AS04'`: 536bdee3, 6316b6dd |
+| T10A | T10AS16 | independent review (section 12) done on Opus at high; Fable second look owed: `loadPrintCtx` and `buildPrint`: every read through the person's store, hidden fields blank, `strict` | `git log --oneline --grep '^T10AS16'`: 2691c446, 41249ca4 |
+| T10A | T10AS05 | independent review (section 12) done on Opus at high; Fable second look owed: the job `print.render` and `print.outputs.cleanup`: the job acts as the person, one tenant per statement, nothing removed that is attached | `git log --oneline --grep '^T10AS05'`: 98892bc8, 11687f37 |
+| T10A | T10AS06 | independent review (section 12) done on Opus at high; Fable second look owed: the six `print.*` procedures and the copy rule of permissions.md section 5.2 (`outputForDownload`) | `git log --oneline --grep '^T10AS06'`: 1ae2c11d, 5fcd8cd0 |
+| T10A | T10AS07 | independent review (section 12) done on Opus at high; Fable second look owed: `print.outputAttach`: the three steps, the undo and the cleanup repair | `git log --oneline --grep '^T10AS07'`: 06b0950c, 836e6bff |
+| T10A | T10AS08 | independent review (section 12) done on Opus at high; Fable second look owed: `renderEmailTemplate` and `print.emailPreview`: the recipient's access, hidden fields blank in subject, HTML and text | `git log --oneline --grep '^T10AS08'`: 4d417b2e, 552d7ef0 |
+| T10A | T10AS11 | independent review (section 12) done on Opus at high; Fable second look owed: the permission matrix of part 10A (`part-10a.test.ts`, both storages) | `git log --oneline --grep '^T10AS11'`: 0489989e, 15966b73 |
+| T10A | T10AS12 | independent review (section 12) done on Opus at high; Fable second look owed: the hardening: K1 cases over every print procedure, the permissions-version record of the job, the `print_preview` refusal and the `copyAllowed` re-check | `git log --oneline --grep '^T10AS12'`: 15096a76, 9a983e50 |
+| T02B | T02BS03 | Independent review (isolation: the store seam decides which tenant table a statement reaches; also touches permissions/src/server/org.ts) (done on Opus at high) | commits 929f09d..030fff2 |
+| T02B | T02BS04 | Independent review (isolation tests converted to split; frozen tenancy.md and contract support.ts changed) (done on Opus at high) | commits b09dbe9..87cb040 |
+| T02B | T02BS07 | Independent review (isolation: the migrator copies tenant data between tables; frozen tenancy.md §8) (done on Opus at high) | commits 37ab4cb..0b80cdb |
+| T02B | T02BS08 | Independent review (isolation: revert copies one tenant back under the exclusive lock) (done on Opus at high) | commits 6e6f2ad..53a3779 |
+| T02B | T02BS17 | Independent review (permissions: new staff path into one tenant data, tenants.read) (done on Opus at high) | commits 32b7f6e..0a6e52b |
+| T02B | T02BS18a | Independent review (isolation: the migrator copy-batch statements of the split engine) (done on Opus at high) | commits 8f8c8d0..2a40774 |
+| T02B | T02BS20 | Independent review (isolation hardening of the whole track: attack cases, K1 self-test, tool env isolation) (done on Opus at high) | commits 28fa363..abfea3c |
+| TDEP | TDEPS03 (review) | Independent review (sign-in host rules: the test hosting mode, the platform hosts, self-signup off) (done on Opus at high) | commits b163b873..4bedf017 |
+| TDEP | TDEPS04 | Independent review, section 12 (sign-in and tenant isolation of the test hosting mode; one gap found and fixed: APP_ENV spelled as production) (done on Opus at high) | commit 59d6341d |
+| TDEP | TDEPS04 (review) | Review of the TDEPS04 fix and its tests (done on Opus at high) | commit 2a9fe880 |
+| TDEP | plan (completeness critic) | Completeness critic of the track's plan (run on Opus, 10 December 2026) | `autobuild/archive/TDEP/SPEC.md`, `autobuild/archive/TDEP/steps/` |
+| T12C | CI repair 575dc639 | independent review of `compileExpr` `in` lists (every read and write condition), done on Opus at high; Fable second look owed | `autobuild/archive/T12C/FABLE_OWED.md` |
+| TINB | TINBS01 | independent review of the inbox tables and platform_api.inbox_route_* (tenant isolation) done on Opus at high; Fable second look owed | autobuild/archive/TINB/FABLE_OWED.md |
+| TINB | TINBS02 | independent review of permissions.md §6.1 (inbox/records.ts as system importer) and the binding, done on Opus at high; Fable second look owed | autobuild/archive/TINB/FABLE_OWED.md |
+| TINB | TINBS04 | independent review of resolveSocketTarget and mail-socket.ts (outgoing-call gate) done on Opus at high; Fable second look owed | autobuild/archive/TINB/FABLE_OWED.md |
+| TINB | TINBS07 | independent review of the ingest and lead resolution (system store writes, isolation) done on Opus at high; Fable second look owed | autobuild/archive/TINB/FABLE_OWED.md |
+| TINB | TINBS09 | independent review of queueOutbound (member rights, ids first) done on Opus at high; Fable second look owed | autobuild/archive/TINB/FABLE_OWED.md |
+| TINB | TINBS18 | independent review of the inbox.send job (exactly-once parts, suppression, secrets) done on Opus at high; Fable second look owed | autobuild/archive/TINB/FABLE_OWED.md |
+| TINB | TINBS10 | independent review of the webhook route (mapping to the tenant, signature before write) done on Opus at high; Fable second look owed | autobuild/archive/TINB/FABLE_OWED.md |
+| TINB | TINBS11 | independent review of inbox.settings.*, inbox.channels.*, inbox.test.receive (permissions, route claim, secrets) done on Opus at high; Fable second look owed | autobuild/archive/TINB/FABLE_OWED.md |
+| TINB | TINBS17 | independent review of inbox.conversations.*, inbox.messages.*, inbox.leads.* (permissions, ids re-checked) done on Opus at high; Fable second look owed | autobuild/archive/TINB/FABLE_OWED.md |
+| TINB | TINBS12 | independent review of the sweeper, the route reconcile and the received notification (isolation, routes) done on Opus at high; Fable second look owed | autobuild/archive/TINB/FABLE_OWED.md |
+| TINB | TINBS14 | independent whole-track isolation review (design 6 and 13 L7) done on Opus at high; Fable second look owed | autobuild/archive/TINB/FABLE_OWED.md |
 | T08E | T08ES01 | second look (review done on Opus at high by an agent that did not see the work) | `autobuild/archive/T08E/FABLE_OWED.md` |
 | T08E | T08ES02 | second look (review done on Opus at high by an agent that did not see the work) | `autobuild/archive/T08E/FABLE_OWED.md` |
 | T08E | T08ES03 | second look (review done on Opus at high by an agent that did not see the work) | `autobuild/archive/T08E/FABLE_OWED.md` |

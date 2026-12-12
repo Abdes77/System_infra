@@ -12,9 +12,21 @@ export {
 export { createStripeClient, customerOfTenant, stripeClient } from './billing/index.ts';
 export { brandingOf, type TenantBranding } from './branding.ts';
 export {
+  adminHost,
   appDomain,
+  DEPLOY_MODE_INVALID,
+  deployMode,
+  deployModeProblem,
+  deployModeTest,
   domainSettingsProblem,
   domainSettingsResponse,
+  isPlatformHost,
+  isPlatformSubdomain,
+  PLATFORM_DOMAINS,
+  platformAppHost,
+  platformHosts,
+  resolveWorkspace,
+  staffSettingsRefusal,
   TENANT_DOMAIN_INVALID,
   tenantDomain,
 } from './domain.ts';

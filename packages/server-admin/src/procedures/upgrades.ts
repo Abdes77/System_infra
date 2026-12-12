@@ -3,7 +3,7 @@
 // template changed is `merged`, with its units); `apply` is `applyUpgrade` with staff's optional
 // `choices` per tenant (one tenant at a time, a failing tenant stops nobody); `rollback` undoes
 // the newest upgrade of one tenant with the ordinary `rollback` of the tenant store (§7.15), checked
-// under the store's lock by `workflowUpgradeIssues` (T08ES18b, F-19: the restored workflows run as
+// under the store's lock by `workflowUpgradeIssues` (T08ES18b, F-21: the restored workflows run as
 // no more than they did in the upgraded version). All need `upgrades.run`; `apply` and `rollback` are
 // audited by the app (target `tenants:<ids>`/`tenant:<id>`).
 import {

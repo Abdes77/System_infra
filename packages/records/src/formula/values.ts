@@ -68,6 +68,7 @@ export function toFValue(field: FieldDef, stored: FieldValue | undefined): FValu
     case 'choice':
     case 'reference':
     case 'user':
+    case 'orgUnit':
       return typeof stored === 'string' && stored !== '' ? stored : null;
     case 'number': {
       if (typeof stored !== 'number') return null;
@@ -111,6 +112,7 @@ export function fromFValue(
     case 'choice':
     case 'reference':
     case 'user':
+    case 'orgUnit':
       return typeof value === 'string' && value !== '' ? value : undefined;
     case 'number':
       return isDecimal(value) ? toStoredNumber(value) : undefined;

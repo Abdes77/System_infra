@@ -1,5 +1,5 @@
 // The workflow checks of a template upgrade and of `upgrades.rollback` (T08ES18b, closing T08C's
-// open point 3 and finding F-19), on stacks built by hand: `workflowUpgradeIssues` judges each
+// open point 3 and finding F-21), on stacks built by hand: `workflowUpgradeIssues` judges each
 // live, enabled workflow that the tenant holds and that the write makes new or changes against
 // what it ran as before the write. A role it runs as can never be widened under it; run as the
 // triggering user it may write and name nothing new, save what the template's own version of it
@@ -139,7 +139,7 @@ const update = (target: Obj, fields: string[], stepId = S.a): Obj => ({
 const trig = (steps: Obj[], more: Body = {}): Body =>
   bodyOf('trigger', { start: steps[0]?.id ?? S.a, steps, ...more });
 
-describe('workflowUpgradeIssues: a role-run workflow (T08ES18b, F-19)', () => {
+describe('workflowUpgradeIssues: a role-run workflow (T08ES18b, F-21)', () => {
   it('T08ES18b: a template role widened under a tenant’s own workflow is run_as_exceeds (coverIssues JSON)', () => {
     const own = workflow(WF.own, bodyOf(SVC));
     const before = stackOf([role(SVC, svcRules(false))], [own]);
@@ -316,7 +316,7 @@ describe('workflowUpgradeIssues: a role-run workflow (T08ES18b, F-19)', () => {
   });
 });
 
-describe('workflowUpgradeIssues: a workflow run as the triggering user (T08ES18b, F-19)', () => {
+describe('workflowUpgradeIssues: a workflow run as the triggering user (T08ES18b, F-21)', () => {
   const own = (body: Body) => workflow(WF.own, body);
   const pair = (from: Body, to: Body) => check(stackOf([], [own(from)]), stackOf([], [own(to)], 2));
 

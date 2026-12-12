@@ -20,7 +20,7 @@
       "id": "test:e2e",
       "command": "pnpm test:e2e",
       "step": "S044",
-      "timeout": 2100,
+      "timeout": 2400,
       "minPassed": 184
     },
     {
@@ -34,25 +34,31 @@
       "id": "test:pwa",
       "command": "pnpm test:pwa",
       "step": "S077",
-      "timeout": 340
+      "timeout": 240
     },
     {
       "id": "test:split",
       "command": "pnpm test:split",
       "step": "S010",
-      "timeout": 600
+      "timeout": 200
+    },
+    {
+      "id": "test:legacy",
+      "command": "pnpm test:legacy",
+      "step": "T02BS04",
+      "timeout": 250
     },
     {
       "id": "check:selftest",
       "command": "pnpm check:selftest",
       "step": "S003",
-      "timeout": 300
+      "timeout": 120
     },
     {
       "id": "rehearse:restore",
       "command": "pnpm rehearse:restore",
       "step": "S084",
-      "timeout": 300
+      "timeout": 120
     },
     {
       "id": "rehearse:recovery",
@@ -73,6 +79,12 @@
       "timeout": 60
     },
     {
+      "id": "access-scopes",
+      "command": "pnpm test packages/permissions/test/vars.test.ts packages/records/test/org-unit-field packages/records/test/via packages/server/test/request-path/access-attributes.test.ts",
+      "step": "T12CS07",
+      "timeout": 60
+    },
+    {
       "id": "kpi:k1",
       "command": "pnpm kpi:k1",
       "step": "S087",
@@ -83,14 +95,14 @@
       "id": "kpi:k2",
       "command": "pnpm kpi:k2",
       "step": "S023",
-      "timeout": 390,
+      "timeout": 100,
       "kpi": "K2"
     },
     {
       "id": "kpi:k3",
       "command": "pnpm kpi:k3",
       "step": "S025",
-      "timeout": 900,
+      "timeout": 600,
       "kpi": "K3"
     },
     {
@@ -437,6 +449,18 @@
       "command": "pnpm test packages/workflow",
       "step": "T08BS07",
       "timeout": 60
+    },
+    {
+      "id": "rehearse:split",
+      "command": "pnpm rehearse:split",
+      "step": "T02BS10",
+      "timeout": 600
+    },
+    {
+      "id": "records:slow",
+      "command": "ERP_SLOW_TESTS=1 pnpm test packages/records/test/guard packages/server/test/background/records-index-fill-volume.slow.test.ts",
+      "step": "T02BS14",
+      "timeout": 150
     },
     {
       "id": "workflow-permissions",

@@ -267,3 +267,7 @@ T20AS02; T20AS04 after T20AS03; T20AS06 after T20AS01, T20AS03 and T20AS05; T20A
 T20AS06; T20AS08 after T20AS07; T20AS09 after T20AS01 and T20AS05 (it may run beside T20AS06 to
 T20AS08); T20AS10 after T20AS08 and T20AS09; T20AS11 after T20AS04 and T20AS10; then T20AS12,
 T20AS13. `docs/contracts/tenancy.md` is changed in T20AS08 only.
+
+## Note from TDEP (11 December 2026, chain session)
+
+The portal API must use `server/hosted.ts` and the function build of TDEP (`pnpm check:deploy-build`) instead of `apps/portal/api/index.ts`, so the committed repository deploys as it is.

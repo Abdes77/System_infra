@@ -12,14 +12,18 @@ import {
   VERSION_SOURCES,
   workflowObjectBodySchema,
 } from '@erp/config';
-import { GRANT_KEYS } from '@erp/permissions';
+import { GRANT_KEYS, ROLE_VARIABLES, VIA_BRANCHES_MAX } from '@erp/permissions';
+import type { Expr } from '@erp/records/expr';
 import { z } from 'zod';
 import {
-  accessRuleSchema,
+  COMPARE_OPS,
   exprSchema,
   fieldTypeKeySchema,
+  LIST_OPS,
+  literalSchema,
   operandSchema,
   storageKindSchema,
+  varNameSchema,
 } from './records.ts';
 
 /** Language to text; `en` is always present. */
@@ -44,11 +48,52 @@ export const grantKeySchema = z.enum(GRANT_KEYS);
 export const grantsSchema = z.record(grantKeySchema, z.boolean());
 /** The grants of a role: only `true` ones need a key. */
 export const roleGrantsSchema = z.partialRecord(grantKeySchema, z.boolean());
+
+/** The names of the role variables (design part 12, 2.7), which only a role condition may name. */
+const ROLE_VARIABLE_NAMES = ROLE_VARIABLES.map((v) => v.name) as [string, ...string[]];
+const roleOperandSchema = z.union([
+  z.object({ field: z.string() }),
+  z.object({ value: literalSchema }),
+  z.object({ var: z.union([varNameSchema, z.enum(ROLE_VARIABLE_NAMES)]) }),
+]);
+const roleExprNodeSchema: z.ZodType = z.lazy(() =>
+  z.union([
+    z.object({ op: z.enum(['and', 'or']), args: z.array(roleExprNodeSchema) }),
+    z.object({ op: z.literal('not'), arg: roleExprNodeSchema }),
+    z.object({ op: z.enum(COMPARE_OPS), left: roleOperandSchema, right: roleOperandSchema }),
+    z.object({ op: z.enum(LIST_OPS), left: roleOperandSchema, right: z.array(roleOperandSchema) }),
+    z.object({ op: z.literal('empty'), arg: roleOperandSchema }),
+  ]),
+);
+/**
+ * A role condition (configuration.md §2.8): an expression whose operands may also name the five
+ * role variables; where each may stand is judged by `parseRoleCondition` when the draft is
+ * checked. Filters and every other condition keep `exprSchema`. Typed as `Expr`, which is how
+ * `@erp/permissions` types a role's `when` (`RoleRules`); a role variable is replaced before the
+ * expression is ever evaluated.
+ */
+export const roleConditionSchema = z.object({
+  v: z.literal(1),
+  root: roleExprNodeSchema,
+}) as unknown as z.ZodType<Expr, Expr>;
+/**
+ * A role's rule for one action (permissions.md §1.3): `via` lists 1 to 20 link fields, each
+ * exactly `{ field }` (strict, so nothing of a link rule is dropped on the way to the store).
+ */
+export const roleAccessRuleSchema = z.object({
+  allow: z.boolean(),
+  when: roleConditionSchema.optional(),
+  via: z
+    .array(z.strictObject({ field: z.string() }))
+    .min(1)
+    .max(VIA_BRANCHES_MAX)
+    .optional(),
+});
 export const typeRuleSchema = z.object({
-  read: accessRuleSchema.optional(),
-  create: accessRuleSchema.optional(),
-  update: accessRuleSchema.optional(),
-  delete: accessRuleSchema.optional(),
+  read: roleAccessRuleSchema.optional(),
+  create: roleAccessRuleSchema.optional(),
+  update: roleAccessRuleSchema.optional(),
+  delete: roleAccessRuleSchema.optional(),
   fields: z.record(z.string(), z.enum(['hidden', 'readonly'])).optional(),
 });
 export const roleRulesSchema = z.record(z.string(), typeRuleSchema);
@@ -73,6 +118,7 @@ export const fieldBodySchema = z.object({
   column: z.string().optional(),
   options: z.array(fieldOptionSchema).optional(),
   targetTypeId: z.string().optional(),
+  orgUnitDefault: z.literal('creator').optional(),
 });
 export const navItemBodySchema = z.object({
   label: localizedTextSchema,
@@ -263,6 +309,8 @@ export const resolvedFieldSchema = fieldBodySchema.extend({
   id: z.string(),
   key: z.string(),
   readonly: z.boolean(),
+  /** `reference` and `multiReference`: what a delete of the target does (records.md §6.10). */
+  onDelete: z.enum(['clear', 'block', 'cascade']).optional(),
 });
 export const resolvedRecordTypeSchema = recordTypeBodySchema.extend({
   id: z.string(),

@@ -28,6 +28,7 @@ import {
   type ValuesPatch,
 } from '../contract.ts';
 import { validateValues } from '../model/values.ts';
+import { isLongText } from '../sql/field-sql.ts';
 import {
   dropLocked,
   holdsOn,
@@ -52,6 +53,7 @@ import { callerVersion, changedSince } from './history.ts';
 import { blockedBy } from './links.ts';
 import { mergePlan, needsHistory, sameValue } from './merge.ts';
 import { assignNumbers, dropNumbered, withoutNumberedRequired } from './numbering.ts';
+import { checkOrgUnitValues, fillDefaultOrgUnit } from './org-units.ts';
 
 const VERSION_MAX = 2_147_483_647;
 const IDENT = /^[a-z][a-z0-9_]{0,62}$/;
@@ -81,17 +83,24 @@ function columnOf(field: FieldDef): string | null {
 
 /**
  * A values patch as writes on the row: `cols` (column, SQL cast, parameter) for typed columns,
- * `json` for what lives in `data` or `extra` (a `null` clears a key).
+ * `json` for what lives in `data` or `extra` (a `null` clears a key). In the split layout
+ * (`split`) the long-text values of a `json` type go to `long` instead, and a `null` of one is
+ * listed in `cleared` (design part-02 2.20).
  */
-function splitValues(type: RecordTypeDef, values: ValuesPatch) {
+function splitValues(type: RecordTypeDef, values: ValuesPatch, split: boolean) {
   const cols: { column: string; cast: string; value: unknown }[] = [];
   const json: Record<string, unknown> = {};
+  const long: Record<string, unknown> = {};
+  const cleared: string[] = [];
   const fields = new Map(type.fields.map((f) => [f.id, f]));
   for (const [id, value] of Object.entries(values)) {
     const field = fields.get(id);
     if (!field) throw new Error(`type ${type.key} has no field ${id}`);
     const column = type.storage === 'table' ? columnOf(field) : null;
-    if (column === null) {
+    if (split && isLongText(type, field)) {
+      if (value === null) cleared.push(id);
+      else long[id] = value;
+    } else if (column === null) {
       json[id] = value;
     } else if (field.type === 'money') {
       const money = value as { amount: number; currency: string } | null;
@@ -111,7 +120,7 @@ function splitValues(type: RecordTypeDef, values: ValuesPatch) {
       });
     }
   }
-  return { cols, json, jsonColumn: type.storage === 'json' ? 'data' : 'extra' };
+  return { cols, json, long, cleared, jsonColumn: type.storage === 'json' ? 'data' : 'extra' };
 }
 
 const asJson = (changes: Changes): Json => changes as unknown as Json;
@@ -228,12 +237,27 @@ export async function create(
       const result = validateValues(withoutNumberedRequired(type), sent, 'create');
       issues.push(...result.issues);
       if (issues.length > 0) throw new ValidationError(issues);
+      // Each org unit given must be a live unit of this tenant (design part 12, 2.6).
+      await checkOrgUnitValues(tx, type, result.values);
       values = result.values;
     },
     apply: async (tx) => {
+      // The creator's primary unit fills an empty `orgUnitDefault: 'creator'` field; the condition
+      // below is tested on the row with it.
+      values = await fillDefaultOrgUnit(
+        tx,
+        type,
+        values,
+        ctx.actorOrgUnitId,
+        ctx.actor.userId ?? null,
+      );
       // The next number of every numbered field, from its counter row in this transaction.
       values = await assignNumbers(tx, type, values);
-      const { cols, json, jsonColumn } = splitValues(type, values);
+      const { cols, json, long, jsonColumn } = splitValues(
+        type,
+        values,
+        tx.storage.records === 'split',
+      );
       const names = [
         'tenant_id',
         'id',
@@ -264,6 +288,11 @@ export async function create(
         names.push(c.column);
         marks.push(`$${params.length}::${c.cast}`);
       }
+      if (tx.storage.records === 'split' && type.storage === 'json') {
+        params.push(JSON.stringify(long));
+        names.push('data_long');
+        marks.push(`$${params.length}::jsonb`);
+      }
       let raw: (RawRow & Record<string, unknown>) | undefined;
       try {
         [raw] = await tx.query<RawRow & Record<string, unknown>>(
@@ -279,17 +308,30 @@ export async function create(
       }
       if (!raw) throw new Error('record insert returned no row');
       const allowed = access as WriteAccess;
-      // The condition holds on the row as it is stored, or the insert is rolled back.
-      if (!(await holdsOn(tx, type, id, allowed.condition))) throw new ForbiddenError();
       const changes: Changes = {};
       for (const [field, value] of Object.entries(values)) changes[field] = [null, value];
       const row = toRow(type, raw, allowed);
       // The search index, the record index, the link rows of the reference values (design D7)
       // and the history row follow the stored row in the same transaction.
-      await afterSave(tx, type, id, raw, changes, {
-        ...callerVersion(ctx, type, id, row.version, 'create', changes),
-        commandId: input.commandId ?? null,
-      });
+      // The condition holds on the row as it is stored, or everything is rolled back. It is
+      // tested once the link rows are written, so a link-rule branch through a `multiReference`
+      // field sees the new value (design part 12, 2.9), and before the unique keys and the files
+      // are claimed: `not_unique` and `unknown_file` come after the permission checks
+      // (records.md §6.8).
+      await afterSave(
+        tx,
+        type,
+        id,
+        raw,
+        changes,
+        {
+          ...callerVersion(ctx, type, id, row.version, 'create', changes),
+          commandId: input.commandId ?? null,
+        },
+        async () => {
+          if (!(await holdsOn(tx, type, id, allowed.condition))) throw new ForbiddenError();
+        },
+      );
       // The changes are listed in stored form; the row is what the caller may see.
       return { row, changes };
     },
@@ -382,13 +424,15 @@ export async function update(
     action: 'record.update',
     object: { kind: 'record', id },
     authorize: (tx) => step.authorize(tx),
-    validate: async () => {
+    validate: async (tx) => {
       const issues = expectedVersionIssues(input.expectedVersion);
       const sent = dropNumbered(type, dropLocked(input.values ?? {}, step.locked()));
       const result = validateValues(type, sent, 'update');
       if (issues.length + result.issues.length > 0) {
         throw new ValidationError([...issues, ...result.issues]);
       }
+      // An org unit that changes must be a live unit of this tenant; one that stays is kept.
+      await checkOrgUnitValues(tx, type, result.values, (step.state.raw as RawRow).vals ?? {});
       values = result.values;
     },
     apply: async (tx) => {
@@ -403,22 +447,39 @@ export async function update(
       // The stored row was found through the read rule, so the caller may read it (§4.4).
       if ('stale' in plan) throw new ConflictError(step.row(before));
       if ('clash' in plan) throw new ConflictError(step.row(before), undefined, plan.clash);
-      const { cols, json, jsonColumn } = splitValues(type, plan.apply);
+      const { cols, json, long, cleared, jsonColumn } = splitValues(
+        type,
+        plan.apply,
+        tx.storage.records === 'split',
+      );
       const params: unknown[] = [ctx.actor.userId];
       const sets = ['updated_at = now()', 'updated_by = $1::uuid', 'version = r.version + 1'];
       for (const c of cols) {
         params.push(c.value);
         sets.push(`${c.column} = $${params.length}::${c.cast}`);
       }
+      // A long-text value that is set or cleared leaves `data` too, where a value saved before the
+      // split may still sit: the read takes `data_long` first, then `data` (2.20).
+      const moved = [...Object.keys(long), ...cleared];
+      let from = `r.${jsonColumn}`;
+      if (moved.length > 0) {
+        params.push(JSON.stringify(moved));
+        from = `(r.data - array(select jsonb_array_elements_text($${params.length}::jsonb)))`;
+        const keep =
+          cleared.length > 0
+            ? `(r.data_long - array(select jsonb_array_elements_text($${params.length + 1}::jsonb)))`
+            : 'r.data_long';
+        if (cleared.length > 0) params.push(JSON.stringify(cleared));
+        params.push(JSON.stringify(long));
+        sets.push(`data_long = ${keep} || $${params.length}::jsonb`);
+      }
       if (Object.keys(json).length > 0) {
         params.push(JSON.stringify(json));
-        sets.push(`${jsonColumn} = jsonb_strip_nulls(r.${jsonColumn} || $${params.length}::jsonb)`);
+        sets.push(`${jsonColumn} = jsonb_strip_nulls(${from} || $${params.length}::jsonb)`);
+      } else if (moved.length > 0) {
+        sets.push(`data = ${from}`);
       }
       const raw = await step.write(tx, cur, sets, params);
-      // A user cannot move a record out of what they may update: the new row (the merged row
-      // after a merge) decides too.
-      const condition = (step.state.access as WriteAccess).condition;
-      if (!(await holdsOn(tx, type, id, condition))) throw new ForbiddenError();
       const old: Values = before.vals ?? {};
       const changes: Changes = {};
       for (const [field, value] of Object.entries(plan.apply)) {
@@ -430,11 +491,23 @@ export async function update(
         ...callerVersion(ctx, type, id, row.version, 'update', changes),
         commandId: input.commandId ?? null,
       };
+      // A user cannot move a record out of what they may update: the new row (the merged row
+      // after a merge) decides too. It is tested once the link rows follow the new values, so a
+      // link-rule branch through a `multiReference` field sees them, and before the unique keys
+      // and the files are claimed (records.md §6.8); a refusal rolls back all.
+      const condition = (step.state.access as WriteAccess).condition;
       // A merged save records the version it was based on.
-      await afterSave(tx, type, id, raw, changes, {
-        ...version,
-        ...(plan.merged ? { baseVersion: exp } : {}),
-      });
+      await afterSave(
+        tx,
+        type,
+        id,
+        raw,
+        changes,
+        { ...version, ...(plan.merged ? { baseVersion: exp } : {}) },
+        async () => {
+          if (!(await holdsOn(tx, type, id, condition))) throw new ForbiddenError();
+        },
+      );
       return { row, changes };
     },
     audit: (w) => ({ typeId: type.id, version: w.row.version, changes: asJson(w.changes) }),

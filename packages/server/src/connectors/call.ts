@@ -11,7 +11,7 @@
 // the call record, with the gate's own placeholder (T08ES08).
 import { randomUUID } from 'node:crypto';
 import type { Json, JsonObject } from '@erp/config';
-import { type Actor, commitChange, resolveTenant, type TenantDb } from '@erp/db';
+import { type Actor, commitChange, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
   type EgressCallRecord,
@@ -24,6 +24,7 @@ import {
   validatePolicy,
 } from '@erp/egress';
 import { egress } from '../adapters/egress.ts';
+import { isPlatformHost as isPlatformOwnHost, resolveWorkspace } from '../domain.ts';
 import {
   type ConnectorDef,
   ConnectorInputError,
@@ -188,10 +189,13 @@ function recordOfBuilt(connection: ConnectionRow, req: EgressRequest): EgressCal
   return { method: req.method, host: connection.host, path: pathWithPlaceholders(req.url) };
 }
 
-/** Whether a host is the platform's own: a tenant's workspace host or custom domain. */
+/**
+ * Whether a host is the platform's own: a tenant's workspace host or custom domain, or (test
+ * hosting) one of the platform's own hosts, which never resolve to a workspace.
+ */
 async function isPlatformHost(hosts: readonly string[]): Promise<boolean> {
   for (const host of new Set(hosts.filter((h) => h !== ''))) {
-    if ((await resolveTenant(host)) !== null) return true;
+    if (isPlatformOwnHost(host) || (await resolveWorkspace(host)) !== null) return true;
   }
   return false;
 }

@@ -1,0 +1,1 @@
+templates/crm/q.sql:2: names record_index outside the record seam (use tableOf / indexTableOf of @erp/records)

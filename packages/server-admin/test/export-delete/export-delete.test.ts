@@ -8,6 +8,7 @@ import { PassThrough } from 'node:stream';
 import { gunzipSync } from 'node:zlib';
 import type { DbTarget } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { setRecordStorage } from '@erp/db/storage';
 import { withConn } from '@erp/db/testing';
 import { createLocalObjectStore, type LocalObjectStore } from '@erp/server/adapters';
 import { seedTenant } from '@erp/server/testing';
@@ -38,8 +39,13 @@ interface Tenant {
   ids: string[];
 }
 
-/** The derived index tables: the archive leaves them out. */
-const DERIVED = ['record_index', 'record_index_fields'];
+/** The derived index tables and the copy bookkeeping of the split: the archive leaves them out. */
+const DERIVED = ['record_index', 'record_index_v2', 'record_index_fields', 'records_copy_dirty'];
+/**
+ * The record table a tenant's layout does not use (design part-02 2.15): the archive leaves it
+ * out too, so a split tenant's archive never holds the stale rows of the old table.
+ */
+const UNUSED = { legacy: 'records_v2', split: 'records' } as const;
 
 const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 
@@ -139,10 +145,19 @@ async function fillTenant(tenantId: string): Promise<{ fileId: string; ids: stri
   return { fileId, ids };
 }
 
-async function makeTenant(label: string, emails: string[]): Promise<Tenant> {
+/**
+ * A tenant with one row in every tenant table, pinned to `layout` whatever the layout of the run:
+ * the cases below name the table of each layout and the stale rows of the other.
+ */
+async function makeTenant(
+  label: string,
+  emails: string[],
+  layout: 'legacy' | 'split' = 'legacy',
+): Promise<Tenant> {
   const subdomain = unique(label);
   const seeded = await seedTenant({ subdomain, plan: 'standard', users: emails });
   const { tenantId } = seeded;
+  await setRecordStorage(tenantId, layout);
   const stripeCustomerId = `cus_${unique(label)}`;
   const stripeSubscriptionId = `sub_${unique(label)}`;
   const subscriptionId = newId();
@@ -336,22 +351,24 @@ describe('tenant export and deletion', () => {
     vi.unstubAllEnvs();
   });
 
-  it('archives every table of A with counts that match, files as entries, and nothing of B', async () => {
-    const res = await exportOf(owner, a.tenantId);
+  /** The archive of a tenant, checked table by table against the rows of its layout. */
+  const archiveOf = async (tenantId: string, subdomain: string, layout: 'legacy' | 'split') => {
+    const res = await exportOf(owner, tenantId);
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toBe('application/gzip');
-    expect(res.headers.get('content-disposition')).toContain(`tenant-${a.subdomain}.tar.gz`);
+    expect(res.headers.get('content-disposition')).toContain(`tenant-${subdomain}.tar.gz`);
     const entries = untar(Buffer.from(await res.arrayBuffer()));
 
     const manifest = JSON.parse(entries.get('manifest.json')?.toString('utf8') ?? '{}') as {
       tenantId: string;
       counts: Record<string, number>;
     };
-    expect(manifest.tenantId).toBe(a.tenantId);
-    const all = await tenantCounts(a.tenantId);
-    for (const t of DERIVED) expect(all[t], t).toBeGreaterThan(0);
-    const counts = Object.fromEntries(Object.entries(all).filter(([t]) => !DERIVED.includes(t)));
-    for (const t of DERIVED) {
+    expect(manifest.tenantId).toBe(tenantId);
+    const all = await tenantCounts(tenantId);
+    const left = [...DERIVED, UNUSED[layout]];
+    for (const t of left) expect(all[t], t).toBeGreaterThan(0);
+    const counts = Object.fromEntries(Object.entries(all).filter(([t]) => !left.includes(t)));
+    for (const t of left) {
       expect(entries.has(`tenant/${t}.jsonl`), t).toBe(false);
       expect(manifest.counts[`tenant.${t}`], t).toBeUndefined();
     }
@@ -363,6 +380,11 @@ describe('tenant export and deletion', () => {
     expect(Object.keys(manifest.counts).filter((k) => k.startsWith('tenant.'))).toHaveLength(
       Object.keys(counts).length,
     );
+    return { entries, manifest };
+  };
+
+  it('archives every table of A with counts that match, files as entries, and nothing of B', async () => {
+    const { entries, manifest } = await archiveOf(a.tenantId, a.subdomain, 'legacy');
     const platform = (table: string, column = 'tenant_id') =>
       platformCount(`platform.${table} where ${column} = $1::uuid`, a.tenantId);
     expect(manifest.counts).toMatchObject({
@@ -418,6 +440,45 @@ describe('tenant export and deletion', () => {
     expect(text).toContain(shared);
     const theirs = [b.stripeSubscriptionId, b.stripeCustomerId, b.subdomain, onlyB, ...b.ids];
     for (const id of theirs.filter((x) => !a.ids.includes(x))) expect(text, id).not.toContain(id);
+  });
+
+  it('archives the record table of the tenant’s layout only: records_v2 for a split tenant', async () => {
+    const c = await makeTenant('xc', [`${unique('c')}@example.test`], 'split');
+    const idsOf = (table: 'records' | 'records_v2', tenantId: string) =>
+      withConn('migrator', TARGET, async (conn) => {
+        await conn.query('begin');
+        try {
+          await conn.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+          const rows = await conn.query<{ id: string }>(
+            `select id::text from tenant.${table} where tenant_id = $1::uuid order by id`,
+            [tenantId],
+          );
+          return rows.map((r) => r.id);
+        } finally {
+          await conn.query('rollback');
+        }
+      });
+    const { entries, manifest } = await archiveOf(c.tenantId, c.subdomain, 'split');
+    const live = await idsOf('records_v2', c.tenantId);
+    const stale = await idsOf('records', c.tenantId);
+    expect(live.length).toBeGreaterThan(0);
+    expect(stale.length).toBeGreaterThan(0);
+    expect(manifest.counts['tenant.records_v2']).toBe(live.length);
+    expect(lines(entries.get('tenant/records_v2.jsonl')).map((r) => r.id)).toEqual(live);
+    const text = [...entries.values()].map((e) => e.toString('latin1')).join('\n');
+    for (const id of stale) expect(text, id).not.toContain(id);
+
+    // And the other way round: a legacy tenant's archive holds no row of records_v2.
+    const legacy = await exportOf(owner, b.tenantId);
+    const of = untar(Buffer.from(await legacy.arrayBuffer()));
+    expect(of.has('tenant/records_v2.jsonl')).toBe(false);
+    expect(lines(of.get('tenant/records.jsonl')).map((r) => r.id)).toEqual(
+      await idsOf('records', b.tenantId),
+    );
+    const notLive = await idsOf('records_v2', b.tenantId);
+    expect(notLive.length).toBeGreaterThan(0);
+    const bText = [...of.values()].map((e) => e.toString('latin1')).join('\n');
+    for (const id of notLive) expect(bText, id).not.toContain(id);
   });
 
   it('exports the rows of stored files without their bytes when there is no object store', async () => {
@@ -589,5 +650,39 @@ describe('tenant export and deletion', () => {
       ).toBe(true);
     }
     expect(await platformCount('platform.tenants where id = $1::uuid', b.tenantId)).toBe(1);
+  });
+
+  it('deletes the inbox routes of the tenant (TINBS01) and keeps those of B', async () => {
+    const subdomain = unique('xr');
+    const { tenantId } = await seedTenant({
+      subdomain,
+      plan: 'standard',
+      users: [`${unique('r')}@example.test`],
+    });
+    const route = (owner: string, account: string) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.inbox_routes (kind, external_id, tenant_id, channel_id)
+           values ('test', $1, $2::uuid, $3::uuid)`,
+          [account, owner, newId()],
+        ),
+      );
+    await route(tenantId, `route-${tenantId}-1`);
+    await route(tenantId, `route-${tenantId}-2`);
+    await route(b.tenantId, `route-${b.tenantId}`);
+    const routesOfB = () =>
+      withConn('migrator', 'platform', (c) =>
+        c.query('select x::text as r from platform.inbox_routes x where x.tenant_id = $1::uuid', [
+          b.tenantId,
+        ]),
+      );
+    const before = await routesOfB();
+    expect(before).toHaveLength(1);
+    await deleteTenant(tenantId);
+    expect(await platformCount('platform.inbox_routes where tenant_id = $1::uuid', tenantId)).toBe(
+      0,
+    );
+    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+    expect(await routesOfB()).toEqual(before);
   });
 });

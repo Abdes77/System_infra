@@ -102,3 +102,33 @@ describe('readOnlyPolicy', () => {
     expect(policy).toEqual(before);
   });
 });
+
+describe('readOnlyPolicy with link rules (design part 12, 2.10)', () => {
+  it('keeps `read` with its branches, as new objects', () => {
+    const viaRoles: RoleDef[] = [
+      {
+        id: '0190e000-0000-7000-8000-000000000002',
+        grants: {},
+        rules: {
+          [T1]: {
+            read: { allow: true, when: own, via: [{ field: F1 }, { field: F2 }] },
+            update: { allow: true, via: [{ field: F1 }] },
+          },
+        },
+      },
+    ];
+    const policy = buildAccessPolicy(viaRoles, { id: USER });
+    const before = structuredClone(policy);
+    const read = policy.types[T1]?.read;
+    expect(read?.via).toHaveLength(2);
+    const out = readOnlyPolicy(policy);
+    expect(out.types[T1]?.read).toEqual(read);
+    for (const action of WRITES) expect(out.types[T1]?.[action]).toEqual(DENY);
+    expect(out.types[T1]?.read).not.toBe(read);
+    expect(out.types[T1]?.read.via).not.toBe(read?.via);
+    expect(out.types[T1]?.read.via?.[0]).not.toBe(read?.via?.[0]);
+    out.types[T1]?.read.via?.push({ field: F2 });
+    (out.types[T1]?.read.via?.[0] as { field: string }).field = F2;
+    expect(policy).toEqual(before);
+  });
+});

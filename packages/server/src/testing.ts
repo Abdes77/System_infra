@@ -2,7 +2,7 @@
 // until the step named in its message replaces it. Nothing outside tests imports this file.
 import { FEATURE_KEYS } from '@erp/config';
 import { createTestTenant, withConn } from '@erp/db/testing';
-import { readFakeInbox } from './adapters/email.ts';
+import { readFakeInboxSince } from './adapters/email.ts';
 import { type ProviderEventStatus, signFakeEvent } from './adapters/email-provider.ts';
 import { type AppDeps, createApp } from './app.ts';
 import {
@@ -59,7 +59,7 @@ export interface TestApp {
 /** The staff feature `admin.core` and the tenant entitlement `staff` belong to no test plan. */
 // `email.domains` is left out like `domains.custom`: a test switches it on through an override.
 // A test plan is small on purpose: the product's plan `standard` has the six extras (`editor.visual`, `records.csv`, `records.pdf`, `ai.chat`, `domains.custom`, `records.search`), a helper plan does not; nor does it have `org.units`, which no plan has.
-// A feature added later starts off, so a test plan does not have it (`calendar.view`, `records.history`, `files.attachments`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `connectors.*`, `workflows.*`, `device.copy`, and the three `notifications.*` keys, which a test grants by override).
+// A feature added later starts off, so a test plan does not have it (`calendar.view`, `records.history`, `files.attachments`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `connectors.*`, `workflows.*`, `print.*`, `device.copy`, the three `notifications.*` keys, `inbox.*` and `access.rules`, which a test grants by override).
 const TENANT_FEATURES = FEATURE_KEYS.filter(
   (key) =>
     key !== 'admin.core' &&
@@ -80,10 +80,14 @@ const TENANT_FEATURES = FEATURE_KEYS.filter(
     key !== 'staff' &&
     !key.startsWith('connectors.') &&
     !key.startsWith('workflows.') &&
+    !key.startsWith('print.') &&
     key !== 'org.units' &&
+    key !== 'access.rules' &&
     key !== 'notifications.inbox' &&
     key !== 'notifications.email' &&
-    key !== 'notifications.push',
+    key !== 'notifications.push' &&
+    key !== 'records.comments' &&
+    !key.startsWith('inbox.'),
 );
 
 /**
@@ -166,15 +170,20 @@ function authRequest(host: string, path: string, body: unknown): Request {
   });
 }
 
-/** Signs in by email code on a hostname, through `authRouter()` and the fake inbox. */
+/**
+ * Signs in by email code on a hostname, through `authRouter()` and the fake inbox. The code is
+ * looked for only among the messages written since the send began: the shared inbox holds the
+ * mail of every test file of a run, and reading all of it at each sign-in made a workspace of
+ * five members take longer than a test's limit late in a full run.
+ */
 export async function signInAs(email: string, host: string): Promise<TestSession> {
   const router = authRouter();
-  const before = (await readFakeInbox(email)).length;
+  const since = Date.now();
   const send = await router.fetch(
     authRequest(host, '/email-otp/send-verification-otp', { email, type: 'sign-in' }),
   );
   if (send.status !== 200) throw new Error(`signInAs: sending a code answered ${send.status}`);
-  const message = (await readFakeInbox(email)).slice(before).at(-1);
+  const message = (await readFakeInboxSince(email, since)).at(-1);
   const otp = message?.subject.match(SIGN_IN_CODE)?.[1];
   if (!otp) throw new Error(`signInAs: no sign-in code arrived for ${email}`);
   const res = await router.fetch(authRequest(host, '/sign-in/email-otp', { email, otp }));

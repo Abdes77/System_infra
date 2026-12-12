@@ -63,6 +63,10 @@ export function printValue(
       const count = Array.isArray(value) ? value.length : 0;
       return filesText(ctx.t(filesKey(count)), count, lang);
     }
+    case 'user':
+    case 'orgUnit':
+      // The id, without a name lookup (part 12, 2.6).
+      return String(value);
     default:
       return String(value);
   }

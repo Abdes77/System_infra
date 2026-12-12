@@ -33,6 +33,7 @@ describe('catalogs', () => {
       'email',
       'device',
       'workflows',
+      'print',
     ]);
   });
   it('ar-XB is up to date (run pnpm i18n:test-language)', () => {
@@ -84,5 +85,22 @@ describe('initI18n', () => {
     expect(urls).toContain('/locales/ar-XB.json');
     expect(i18n.t('greeting', { name: 'Sam' })).toBe('⟦Ĥéļļö, Sam⟧');
     expect(i18n.t('auth:signIn')).toBe(xb.auth && (xb.auth as Catalog).signIn);
+  });
+  it('reads the print notices in the singular and plural, and labels stored beside a parent', async () => {
+    const i18n = await initI18n({
+      loadPath: '/locales/{{lng}}.json',
+      lang: 'en',
+      fetcher: async () => ({ ok: true, json: async () => en }),
+    });
+    expect(i18n.t('print:notice.error', { count: 1 })).toBe(
+      '1 block could not be printed and was left out.',
+    );
+    expect(i18n.t('print:notice.error', { count: 2 })).toBe(
+      '2 blocks could not be printed and were left out.',
+    );
+    expect(i18n.t('print:notice.truncated', { count: 1 })).toBe('1 list was cut at its row limit.');
+    expect(i18n.t('records:print.document.settings.marginsMm')).toBe('Margins (mm)');
+    expect(i18n.t('records:print.document.settings.marginsMm.top')).toBe('Top margin (mm)');
+    expect(i18n.t('records:print.lines.settings.columns.align')).toBe('Alignment');
   });
 });

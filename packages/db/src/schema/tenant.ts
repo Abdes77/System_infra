@@ -1050,3 +1050,326 @@ export const pushSubscriptions = tenantSchema.table(
     index('push_subscriptions_user_idx').on(t.tenantId, t.userId),
   ],
 );
+
+// Unified inbox (track TINB, docs/design/part-36.md 4.1 and 13 L2, L3; migrations 3600 to 3606).
+
+/** The tenant's inbox settings, one row: the record types and field keys the inbox writes. */
+export const inboxSettings = tenantSchema.table(
+  'inbox_settings',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    bindings: jsonb('bindings').notNull().default({}),
+    version: integer('version').notNull().default(1),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId] }),
+    check('inbox_settings_bindings_object', sql`jsonb_typeof(${t.bindings}) = 'object'`),
+    check('inbox_settings_bindings_size', sql`octet_length(${t.bindings}::text) <= 8192`),
+  ],
+);
+
+/** A connected channel; `externalId` is the provider's account id the platform route maps. */
+export const inboxChannels = tenantSchema.table(
+  'inbox_channels',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    kind: text('kind').notNull(),
+    name: text('name').notNull(),
+    status: text('status').notNull().default('active'),
+    externalId: text('external_id').notNull(),
+    connectionId: uuid('connection_id'),
+    settings: jsonb('settings').notNull().default({}),
+    secretBox: jsonb('secret_box'),
+    secretNames: text('secret_names').array().notNull().default(sql`'{}'::text[]`),
+    cursor: jsonb('cursor').notNull().default({}),
+    lastOkAt: at('last_ok_at'),
+    lastErrorCode: text('last_error_code'),
+    version: integer('version').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    createdBy: uuid('created_by'),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check(
+      'inbox_channels_kind_check',
+      sql`${t.kind} in ('email', 'whatsapp', 'messenger', 'instagram', 'widget', 'test')`,
+    ),
+    check(
+      'inbox_channels_status_check',
+      sql`${t.status} in ('active', 'paused', 'error', 'disabled')`,
+    ),
+    check('inbox_channels_name_len', sql`char_length(${t.name}) between 1 and 100`),
+    check('inbox_channels_external_id_len', sql`char_length(${t.externalId}) between 1 and 320`),
+    check('inbox_channels_settings_object', sql`jsonb_typeof(${t.settings}) = 'object'`),
+    check('inbox_channels_settings_size', sql`octet_length(${t.settings}::text) <= 8192`),
+    uniqueIndex('inbox_channels_external_idx').on(t.tenantId, t.kind, t.externalId),
+  ],
+);
+
+/** A channel identity of a person writing in, and the lead it resolves to (13 L2). */
+export const inboxIdentities = tenantSchema.table(
+  'inbox_identities',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    channelId: uuid('channel_id').notNull(),
+    externalId: text('external_id').notNull(),
+    displayName: text('display_name'),
+    phone: text('phone'),
+    email: text('email'),
+    optedOutAt: at('opted_out_at'),
+    blocked: boolean('blocked').notNull().default(false),
+    firstSeenAt: at('first_seen_at').notNull().defaultNow(),
+    lastSeenAt: at('last_seen_at').notNull().defaultNow(),
+    leadId: uuid('lead_id'),
+    leadTypeId: uuid('lead_type_id'),
+    leadCommandId: uuid('lead_command_id'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    uniqueIndex('inbox_identities_external_idx').on(t.tenantId, t.channelId, t.externalId),
+  ],
+);
+
+/** The operational state of a conversation record (`conversationId`, of type `typeId`). */
+export const inboxThreads = tenantSchema.table(
+  'inbox_threads',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    conversationId: uuid('conversation_id').notNull(),
+    typeId: uuid('type_id').notNull(),
+    channelId: uuid('channel_id').notNull(),
+    identityId: uuid('identity_id').notNull(),
+    externalThreadId: text('external_thread_id'),
+    state: text('state').notNull().default('open'),
+    messageSeq: integer('message_seq').notNull().default(0),
+    lastInboundAt: at('last_inbound_at'),
+    lastOutboundAt: at('last_outbound_at'),
+    lastMessageAt: at('last_message_at'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.conversationId] }),
+    check('inbox_threads_state_check', sql`${t.state} in ('open', 'closed')`),
+    uniqueIndex('inbox_threads_external_idx')
+      .on(t.tenantId, t.channelId, t.externalThreadId)
+      .where(sql`${t.externalThreadId} is not null`),
+    uniqueIndex('inbox_threads_open_idx')
+      .on(t.tenantId, t.channelId, t.identityId)
+      .where(sql`${t.state} = 'open' and ${t.externalThreadId} is null`),
+    index('inbox_threads_identity_idx').on(
+      t.tenantId,
+      t.identityId,
+      t.state,
+      t.lastMessageAt.desc(),
+    ),
+  ],
+);
+
+/** The delivery state of a message record; `payload` only while `staged` or `draft`. */
+export const inboxMessages = tenantSchema.table(
+  'inbox_messages',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    messageId: uuid('message_id').notNull(),
+    typeId: uuid('type_id').notNull(),
+    conversationId: uuid('conversation_id').notNull(),
+    channelId: uuid('channel_id').notNull(),
+    direction: text('direction').notNull(),
+    state: text('state').notNull(),
+    externalId: text('external_id'),
+    commandId: uuid('command_id').notNull(),
+    conversationCommandId: uuid('conversation_command_id'),
+    payload: jsonb('payload'),
+    attempts: integer('attempts').notNull().default(0),
+    errorCode: text('error_code'),
+    receivedAt: at('received_at'),
+    queuedAt: at('queued_at'),
+    sentAt: at('sent_at'),
+    deliveredAt: at('delivered_at'),
+    readAt: at('read_at'),
+    failedAt: at('failed_at'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.messageId] }),
+    check('inbox_messages_direction_check', sql`${t.direction} in ('in', 'out')`),
+    check(
+      'inbox_messages_state_check',
+      sql`${t.state} in ('staged', 'stored', 'draft', 'queued', 'sending', 'sent', 'delivered', 'read', 'failed', 'skipped')`,
+    ),
+    check(
+      'inbox_messages_payload_size',
+      sql`${t.payload} is null or octet_length(${t.payload}::text) <= 262144`,
+    ),
+    check(
+      'inbox_messages_payload_state',
+      sql`${t.payload} is null or ${t.state} in ('staged', 'draft')`,
+    ),
+    uniqueIndex('inbox_messages_external_idx')
+      .on(t.tenantId, t.channelId, t.direction, t.externalId)
+      .where(sql`${t.externalId} is not null`),
+    index('inbox_messages_state_idx').on(t.tenantId, t.state, t.updatedAt),
+    index('inbox_messages_conversation_idx').on(t.tenantId, t.conversationId, t.createdAt),
+  ],
+);
+
+/** The provider messages an outbound message was sent as, one per part. */
+export const inboxMessageParts = tenantSchema.table(
+  'inbox_message_parts',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    messageId: uuid('message_id').notNull(),
+    part: integer('part').notNull(),
+    externalId: text('external_id'),
+    state: text('state').notNull(),
+    sentAt: at('sent_at'),
+    errorCode: text('error_code'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.messageId, t.part] }),
+    check('inbox_message_parts_state_check', sql`${t.state} in ('sent', 'failed')`),
+  ],
+);
+
+/** The normalized keys an identity proves (lower-case email, E.164 phone) and its lead. */
+export const inboxIdentityKeys = tenantSchema.table(
+  'inbox_identity_keys',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    kind: text('kind').notNull(),
+    value: text('value').notNull(),
+    identityId: uuid('identity_id').notNull(),
+    leadId: uuid('lead_id'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.kind, t.value, t.identityId] }),
+    check('inbox_identity_keys_kind_check', sql`${t.kind} in ('email', 'phone')`),
+    index('inbox_identity_keys_value_idx').on(t.tenantId, t.kind, t.value),
+  ],
+);
+
+/** The inbox state of a lead: unread per lead and the times the inbox list sorts by. */
+export const inboxLeadState = tenantSchema.table(
+  'inbox_lead_state',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    leadId: uuid('lead_id').notNull(),
+    typeId: uuid('type_id').notNull(),
+    unreadCount: integer('unread_count').notNull().default(0),
+    lastInboundAt: at('last_inbound_at'),
+    lastMessageAt: at('last_message_at'),
+    lastReadAt: at('last_read_at'),
+    lastReadBy: uuid('last_read_by'),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.leadId] }),
+    check('inbox_lead_state_unread_check', sql`${t.unreadCount} >= 0`),
+    index('inbox_lead_state_recent_idx').on(t.tenantId, t.lastMessageAt.desc()),
+  ],
+);
+
+// Comments and timeline entries (part 7, migrations 0720 and 0721).
+export const comments = tenantSchema.table(
+  'comments',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    typeId: uuid('type_id').notNull(),
+    recordId: uuid('record_id').notNull(),
+    parentId: uuid('parent_id'),
+    authorId: uuid('author_id').notNull(),
+    body: text('body').notNull(),
+    mentions: uuid('mentions').array().notNull().default(sql`'{}'::uuid[]`),
+    createdAt: at('created_at').notNull().defaultNow(),
+    editedAt: at('edited_at'),
+    deletedAt: at('deleted_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('comments_body_len', sql`char_length(${t.body}) <= 10000`),
+    check('comments_mentions_max', sql`cardinality(${t.mentions}) <= 20`),
+    check('comments_not_own_parent', sql`${t.parentId} is distinct from ${t.id}`),
+    index('comments_record_idx').on(t.tenantId, t.typeId, t.recordId, t.createdAt.desc(), t.id),
+    index('comments_parent_idx').on(t.tenantId, t.parentId).where(sql`${t.parentId} is not null`),
+  ],
+);
+
+export const activity = tenantSchema.table(
+  'activity',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    typeId: uuid('type_id').notNull(),
+    recordId: uuid('record_id').notNull(),
+    kind: text('kind').notNull(),
+    actorUserId: uuid('actor_user_id'),
+    at: at('at').notNull().defaultNow(),
+    data: jsonb('data').notNull().default(sql`'{}'`),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('activity_kind_len', sql`char_length(${t.kind}) <= 60`),
+    check('activity_data_size', sql`octet_length(${t.data}::text) <= 2000`),
+    check('activity_data_object', sql`jsonb_typeof(${t.data}) = 'object'`),
+    index('activity_record_idx').on(t.tenantId, t.typeId, t.recordId, t.at.desc(), t.id),
+  ],
+);
+
+/**
+ * Outputs of print templates and report exports (docs/design/part-10.md §3, migration 1000):
+ * one row per file a person asked for and the state of its job. No record data: the title and
+ * file name are built at download. Rows are never deleted by the app.
+ */
+export const printOutputs = tenantSchema.table(
+  'print_outputs',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    userId: uuid('user_id').notNull(),
+    source: text('source').notNull(),
+    format: text('format').notNull(),
+    pageId: uuid('page_id').notNull(),
+    typeId: uuid('type_id'),
+    recordId: uuid('record_id'),
+    lang: text('lang').notNull(),
+    timeZone: text('time_zone').notNull().default('UTC'),
+    vars: jsonb('vars').notNull().default(sql`'{}'`),
+    permVersion: integer('perm_version').notNull(),
+    state: text('state').notNull().default('queued'),
+    error: text('error'),
+    fileId: uuid('file_id'),
+    size: bigint('size', { mode: 'number' }),
+    notices: jsonb('notices').notNull().default(sql`'[]'`),
+    createdAt: at('created_at').notNull().defaultNow(),
+    startedAt: at('started_at'),
+    finishedAt: at('finished_at'),
+    expiresAt: at('expires_at').notNull(),
+    attachedAt: at('attached_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('print_outputs_source_check', sql`${t.source} in ('print', 'report')`),
+    check('print_outputs_format_check', sql`${t.format} in ('pdf', 'xlsx')`),
+    check(
+      'print_outputs_state_check',
+      sql`${t.state} in ('queued', 'running', 'done', 'failed', 'expired')`,
+    ),
+    check('print_outputs_lang_len', sql`char_length(${t.lang}) <= 35`),
+    check('print_outputs_time_zone_len', sql`char_length(${t.timeZone}) <= 64`),
+    check('print_outputs_error_len', sql`char_length(${t.error}) <= 60`),
+    check('print_outputs_vars_size', sql`octet_length(${t.vars}::text) <= 2000`),
+    index('print_outputs_user_idx').on(t.tenantId, t.userId, t.createdAt.desc(), t.id),
+    index('print_outputs_expiry_idx')
+      .on(t.tenantId, t.expiresAt)
+      .where(sql`${t.state} = 'done' and ${t.attachedAt} is null`),
+  ],
+);

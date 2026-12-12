@@ -83,6 +83,48 @@
             "delete": {
               "allow": true
             }
+          },
+          "0190f200-0000-7000-8000-000000036001": {
+            "read": {
+              "allow": true
+            },
+            "create": {
+              "allow": true
+            },
+            "update": {
+              "allow": true
+            },
+            "delete": {
+              "allow": true
+            }
+          },
+          "0190f200-0000-7000-8000-000000036002": {
+            "read": {
+              "allow": true
+            },
+            "create": {
+              "allow": true
+            },
+            "update": {
+              "allow": true
+            },
+            "delete": {
+              "allow": true
+            }
+          },
+          "0190f200-0000-7000-8000-000000036003": {
+            "read": {
+              "allow": true
+            },
+            "create": {
+              "allow": true
+            },
+            "update": {
+              "allow": true
+            },
+            "delete": {
+              "allow": true
+            }
           }
         }
       }
@@ -287,6 +329,120 @@
                 }
               }
             }
+          },
+          "0190f200-0000-7000-8000-000000036001": {
+            "read": {
+              "allow": true
+            },
+            "create": {
+              "allow": true
+            },
+            "update": {
+              "allow": true,
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": {
+                    "field": "ownerId"
+                  },
+                  "right": {
+                    "var": "user.id"
+                  }
+                }
+              }
+            },
+            "delete": {
+              "allow": true,
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": {
+                    "field": "ownerId"
+                  },
+                  "right": {
+                    "var": "user.id"
+                  }
+                }
+              }
+            }
+          },
+          "0190f200-0000-7000-8000-000000036002": {
+            "read": {
+              "allow": true
+            },
+            "create": {
+              "allow": true
+            },
+            "update": {
+              "allow": true,
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": {
+                    "field": "ownerId"
+                  },
+                  "right": {
+                    "var": "user.id"
+                  }
+                }
+              }
+            },
+            "delete": {
+              "allow": true,
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": {
+                    "field": "ownerId"
+                  },
+                  "right": {
+                    "var": "user.id"
+                  }
+                }
+              }
+            }
+          },
+          "0190f200-0000-7000-8000-000000036003": {
+            "read": {
+              "allow": true
+            },
+            "create": {
+              "allow": true
+            },
+            "update": {
+              "allow": true,
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": {
+                    "field": "ownerId"
+                  },
+                  "right": {
+                    "var": "user.id"
+                  }
+                }
+              }
+            },
+            "delete": {
+              "allow": true,
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": {
+                    "field": "ownerId"
+                  },
+                  "right": {
+                    "var": "user.id"
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -326,6 +482,21 @@
             }
           },
           "0190f200-0000-7000-8000-000000000105": {
+            "read": {
+              "allow": true
+            }
+          },
+          "0190f200-0000-7000-8000-000000036001": {
+            "read": {
+              "allow": true
+            }
+          },
+          "0190f200-0000-7000-8000-000000036002": {
+            "read": {
+              "allow": true
+            }
+          },
+          "0190f200-0000-7000-8000-000000036003": {
             "read": {
               "allow": true
             }

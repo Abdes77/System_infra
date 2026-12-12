@@ -4,7 +4,7 @@
 // overrides (design part 4, 3.4) are given per tenant, and each tenant is planned with its own
 // only. Rolling an upgrade back is the ordinary `rollback` of `@erp/config/server` to the version
 // before it (§7.15). Before `commitVersion` the plan's stack is checked against the published one
-// by `workflowUpgradeIssues` (T08ES18b, F-19): a tenant-held workflow the upgrade changes runs as
+// by `workflowUpgradeIssues` (T08ES18b, F-21): a tenant-held workflow the upgrade changes runs as
 // no more than it did, and no more workflows are live than the tenant's `workflows.active`.
 import {
   ConfigConflictError,

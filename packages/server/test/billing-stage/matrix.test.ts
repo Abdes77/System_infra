@@ -133,7 +133,11 @@ describe('the classification of the contract', () => {
       emailSuppressions.check device.open device.settingsGet people.list notifications.list
       notifications.prefsGet notifications.defaultsGet workflows.check records.history
       records.uniqueStatus files.pending files.info files.download approvals.list
-      approvals.get workflowHooks.list workflows.list workflows.runs workflows.runGet`.split(/\s+/);
+      approvals.get workflowHooks.list workflows.list workflows.runs workflows.runGet
+      comments.list print.templates print.preview print.emailPreview print.outputGet
+      print.outputList print.outputDownload inbox.settings.get
+      inbox.channels.list inbox.conversations.list inbox.conversations.get inbox.messages.list
+      inbox.leads.list inbox.leads.timeline`.split(/\s+/);
     for (const name of reads) expect(effectOf[name], name).toBe('read');
     expect(effectOf['ai.ask']).toBe('spend');
     for (const p of all) {

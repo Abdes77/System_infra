@@ -29,8 +29,8 @@ function removeOld(dir, cutoff, keep = () => false) {
 }
 
 /**
- * Removes fake-inbox messages of earlier runs: each sign-in reads the whole directory, so it must
- * not grow. The idempotency markers the fake email provider keeps in `.keys` go with them: every
+ * Removes fake-inbox messages of earlier runs: `readFakeInbox` and the browser helpers read the
+ * whole directory, so it must not grow (`signInAs` opens only what was written since its send). The idempotency markers the fake email provider keeps in `.keys` go with them: every
  * send writes one, and each test process walks them all at its first send.
  */
 export function pruneFakeInbox(
@@ -38,13 +38,34 @@ export function pruneFakeInbox(
   dir = join(root, process.env.FAKE_INBOX_DIR || '.tmp/inbox'),
 ) {
   const cutoff = Date.now() - olderThanMinutes * 60_000;
-  removeOld(dir, cutoff, (name) => !name.endsWith('.json'));
+  // A message's temporary (`.<name>.json.tmp`) is left only by a process that stopped mid-send.
+  removeOld(dir, cutoff, (name) => !name.endsWith('.json') && !name.endsWith('.json.tmp'));
   removeOld(join(dir, '.keys'), cutoff);
 }
 
 /** The tenant databases of the test target: `erp_test`, or the two of `split`. */
 function testTenantDatabases(target) {
   return target === 'split' ? ['erp_test_tenant', 'erp_test_tenant_b'] : ['erp_test'];
+}
+
+/**
+ * Sets `storage.defaults` (key `records`) of the test tenant databases to the layout of the run
+ * (`RECORDS_TEST_LAYOUT=legacy`, else `split`), as the local superuser, so tenants made without
+ * `createTestTenant` follow the run. A database without the table is left alone.
+ */
+function setTestRecordDefaults(target) {
+  const value = process.env.RECORDS_TEST_LAYOUT === 'legacy' ? 'legacy' : 'split';
+  for (const db of testTenantDatabases(target)) {
+    psql(
+      `do $$ begin
+         if to_regclass('storage.defaults') is not null then
+           update storage.defaults set value = '${value}', updated_at = now()
+            where key = 'records' and value <> '${value}';
+         end if;
+       end $$`,
+      { db },
+    );
+  }
 }
 
 /**
@@ -113,6 +134,7 @@ export default function setup(project) {
   run('node', ['tools/db/ensure.mjs']);
   const target = process.env.ERP_TEST_ENV === 'split' ? 'split' : 'test';
   run('pnpm', ['db:migrate', '--target', target]);
+  setTestRecordDefaults(target);
   pruneTestPointers(target);
   pruneScratchQueues(target);
   project.provide('staleTenantsClosed', pruneTestTenants(testPlatformDatabase()));

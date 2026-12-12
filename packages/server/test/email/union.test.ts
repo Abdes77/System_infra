@@ -368,7 +368,9 @@ describe('a message that does not choose, at run time (T09CS13)', () => {
 function sourceFiles(dir: string): string[] {
   const out: string[] = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (['node_modules', 'dist', 'test', 'tests', 'e2e', '.tmp'].includes(entry.name)) continue;
+    // `.vercel` holds the deploy build's bundles (tools/build/functions.mjs), not sources.
+    if (['node_modules', 'dist', '.vercel', 'test', 'tests', 'e2e', '.tmp'].includes(entry.name))
+      continue;
     const path = join(dir, entry.name);
     if (entry.isDirectory()) out.push(...sourceFiles(path));
     else if (/\.(ts|tsx|mjs|js)$/.test(entry.name) && !/\.test\./.test(entry.name)) out.push(path);

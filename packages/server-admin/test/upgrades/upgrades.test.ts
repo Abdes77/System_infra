@@ -4,7 +4,7 @@
 // to companies and changes the dashboard. After the upgrade both fields exist and the dashboard is
 // the tenant's, listed as kept (storage 1) or merged unit by unit (storage 2, where the edit is a
 // patch; T04S16). The template is made here, so the shared CRM template is not touched.
-// T08ES18b (T08C's open point 3, finding F-19): a template upgrade and `upgrades.rollback` run the
+// T08ES18b (T08C's open point 3, finding F-21): a template upgrade and `upgrades.rollback` run the
 // workflow checks (`workflowUpgradeIssues`) against what each workflow ran as before. An upgrade
 // that widens the template role a tenant's own workflow runs as fails that tenant with VALIDATION
 // and writes nothing of it, while the other tenants go on; a rollback that would widen such a
@@ -443,7 +443,7 @@ describe('upgrades', () => {
   });
 });
 
-describe('T08ES18b: template upgrades and upgrades.rollback run the workflow checks (F-19)', () => {
+describe('T08ES18b: template upgrades and upgrades.rollback run the workflow checks (F-21)', () => {
   let owner: StaffTestSession;
   const tenants: string[] = [];
   const T = { type: newId(), name: newId(), member: newId(), svc: newId(), tw: newId() };
