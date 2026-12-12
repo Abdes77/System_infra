@@ -42,8 +42,8 @@ function issueText(t: Translate, code: string): string {
 export function UsersPage() {
   const { t } = useTranslation('admin');
   const me = useQuery(meQuery());
-  const users = useQuery(staffUsersQuery());
-  const roles = useQuery(staffRolesQuery());
+  const users = useQuery({ ...staffUsersQuery(), refetchOnMount: false, retryOnMount: false });
+  const roles = useQuery({ ...staffRolesQuery(), refetchOnMount: false, retryOnMount: false });
   const queryClient = useQueryClient();
   const [adding, setAdding] = useState(false);
   /** The refusal of the last change of each row, by staff id. */

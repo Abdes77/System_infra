@@ -2126,6 +2126,24 @@ codes and totals only.
   (`pageChunk` in `apps/client/src/router.tsx`) before they are shown, so the previous page stays
   visible meanwhile; a failed chunk raises `refresh-required`. Search results use `inAppHref` too.
   `@erp/ui` does not depend on the router. Sign-in, host rules and permissions are unchanged.
+- **Page data before the page shows (track TNAV2).** In both apps the routes of data pages have a
+  `loader` that runs after the unchanged `beforeLoad` checks and fills the app's query client.
+  Each of those routes sets `gcTime: 0`, so no finished match is kept and every visit waits; the
+  previous page stays on screen until the loader resolves. A client route whose page has a loading
+  text shows that text as its `pendingComponent` after the router's default delay (1,000 ms; no
+  `pendingMs`); admin pages have none. A loader reads `me` only from the cache that `beforeLoad`
+  filled (`cachedMe()` in `apps/client/src/page-data.ts`; on the app host nothing is cached, so
+  nothing loads) and copies its page's own check, so a refused user fetches nothing and the page
+  still draws `NotFound`. A loader never throws on an API error: the error stays in the cache and
+  the page's use site (`refetchOnMount: false`, `retryOnMount: false`) draws its own error state;
+  an `UNAUTHENTICATED` answer is removed from the cache (`loadFresh`), so the page asks again once
+  the app listens and goes to `/login`. The builder's loader loads the builder chunk and a fresh
+  draft and hands them over once through a module slot (not router `loaderData`): `DraftSource` takes
+  `initial` or `initialError`, and `useDraftStore` then starts `ready` or `failed` and loads
+  nothing on mount. The chunk pages (`members`, `groups`, `domain`, `email`, `connections`) carry
+  their data loader in `apps/client/src/page-chunk.tsx`: `pageChunk(import, pick)` loads the module
+  and, when it exports `loadData(me, queryClient, deps)`, awaits it for a user the check allows.
+  `/` and `/p/` pages are not part of this (see `docs/DECISIONS.md`, TNAV2S05).
 - **Languages.** Built-in text comes from `packages/i18n/locales/<lang>.json`, served as
   `/locales/<lang>.json` and loaded at run time. `ar-XB` is the generated test language
   (`pnpm i18n:test-language`): right-to-left, every text replaced. `pnpm check` (literal text)
