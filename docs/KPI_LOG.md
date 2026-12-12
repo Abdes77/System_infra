@@ -748,3 +748,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-11 | TINB merge | KINB3 | 100 replies, 300 parts, 600 attempts: 0 sent twice, 0 lost | target met; after merging main; INBOX_KPI=1 pnpm test packages/server/test/inbox/send/job.test.ts |
 | 2026-12-11 | TINB merge | KINB12 | leads.list p95 79.6 ms over 10,100 leads; timeline p95 71.0 ms over 2,002 messages | target met (300 ms); after merging main; INBOX_KPI=1 pnpm test packages/server/test/inbox/leads-kpi.test.ts |
 | 2026-12-11 | TINB merge | Browser suite | 184 of 184 passed in 1983.5 s; `git diff --stat origin/main -- e2e` empty | target met; after merging main; pnpm accept:run --only test:e2e |
+| 2026-12-12 | S081 | K6 | navigation p95 43.2 ms; shell 298.55 kB gzip | target met; visited p95 43.2 ms, hovered p95 37.9 ms; browser test e2e/perf/navigation.spec.ts |
