@@ -3,7 +3,7 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "1374 cases, 0 failed; tenant tables covered 55 of 55; tenant procedures covered 118 of 118; tenant jobs covered 25 of 25"
+    "detail": "1398 cases, 0 failed; tenant tables covered 56 of 56; tenant procedures covered 118 of 118; tenant jobs covered 26 of 26"
   },
   "K2": {
     "value": 100,
@@ -21,7 +21,7 @@
     "value": 0,
     "target": "0 failed of >= 5000; 0 jobs lost or run twice",
     "pass": true,
-    "detail": "0 failed of 5111 requests (60/s over 85 s; A 532, B 4579; latency p50 25 ms, p95 364 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 5 open request(s) in 73 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 190 rows, 0301_record_links 258 rows"
+    "detail": "0 failed of 5115 requests (60/s over 85 s; A 514, B 4601; latency p50 24 ms, p95 298 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 2 open request(s) in 60 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 190 rows, 0301_record_links 258 rows"
   },
   "K5": {
     "value": 3.52,

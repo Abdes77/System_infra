@@ -190,8 +190,12 @@ describe('fx_rates_put: the 50 % rule', () => {
 
   it('still compares with a day exactly 10 days earlier', async () => {
     // A Monday or Tuesday of the band whose day 10 days later (a Thursday or Friday) is in it too,
-    // after w[2]: fx_rates_on reads the days up to w[2] and expects only its own rows there.
-    const start = w.slice(3).find((d) => isoDow(d) <= 2 && w.includes(shift(d, 10))) as string;
+    // after w[2]: fx_rates_on reads the days up to w[2] and expects only its own rows there; not
+    // w[5], whose test expects only its own two rows on that day (on some dates w[5] is the first
+    // such Monday or Tuesday, and the case then failed by the calendar alone).
+    const start = w
+      .slice(3)
+      .find((d) => d !== w[5] && isoDow(d) <= 2 && w.includes(shift(d, 10))) as string;
     expect(start).toBeDefined();
     expect(await put([{ day: start, currency: 'QAL', rate: '1' }])).toBe(1);
     const before = await ownRows();
