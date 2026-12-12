@@ -1,6 +1,7 @@
 // Routes (docs/ARCHITECTURE.md section 9). On a workspace address: `/login`, `/accept-invitation`
 // (the link of an invitation email), then the authenticated layout with `/`, `/p/<pageId>`,
 // `/builder`, `/settings/members`, `/settings/staff-access`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/connections` (its own lazy chunk), `/settings/device` and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
+import { useTranslation } from '@erp/i18n';
 import { PageView } from '@erp/runtime';
 import {
   createRootRoute,
@@ -9,12 +10,12 @@ import {
   Outlet,
   redirect,
 } from '@tanstack/react-router';
-import { type ComponentType, use } from 'react';
-import { configQuery, emitAppEvent, errorCode, meQuery, myTenantsQuery, queryClient } from './api';
+import { configQuery, errorCode, meQuery, myTenantsQuery, queryClient } from './api';
 import { isAppHost } from './host';
-import { isChunkLoadError } from './pwa/chunk-errors';
+import { pageChunk } from './page-chunk';
 import { BillingPage } from './views/billing/billing';
-import { BuilderPage } from './views/builder';
+import { BillingPending, loadBillingPage } from './views/billing/billing-data';
+import { BuilderPage, BuilderPending, loadBuilderPage } from './views/builder';
 import { ErrorView } from './views/error';
 import { Home } from './views/home';
 import { LoginPage } from './views/login';
@@ -22,52 +23,54 @@ import { NotFound } from './views/not-found';
 import { TenantPicker } from './views/picker';
 import { Root } from './views/root';
 import { AcceptInvitationPage } from './views/settings/accept-invitation';
-import { DevicePage } from './views/settings/device';
+import { DevicePage, DevicePending, loadDevicePage } from './views/settings/device';
 import { orgDeps } from './views/settings/org-deps';
-import { OrganisationRoute } from './views/settings/org-pages';
-import { StaffAccessPage } from './views/settings/staff-access';
+import {
+  loadOrganisationPage,
+  OrganisationPending,
+  OrganisationRoute,
+} from './views/settings/org-pages';
+import {
+  loadStaffAccessPage,
+  StaffAccessPage,
+  StaffAccessPending,
+} from './views/settings/staff-access';
 import { TenantShell } from './views/shell';
 import { SignupDonePage } from './views/signup/done';
 import { SignupPage } from './views/signup/signup';
 
-/**
- * A page that is a chunk of its own (K6: not in the shell's first load). The route's `loader`
- * awaits `load()`, so the router keeps the current page, and the shell, on screen until the chunk
- * has arrived, then draws the page at once (QNAV.2). A chunk that cannot be loaded raises the
- * refresh prompt and fails the route's load (its error view, in the content area); the next visit
- * tries again. Should the page be drawn before its chunk is there, it suspends inside the shell's
- * content area.
- */
-function pageChunk<P extends object>(importer: () => Promise<ComponentType<P>>) {
-  let Loaded: ComponentType<P> | undefined;
-  let loading: Promise<void> | undefined;
-  const load = (): Promise<void> => {
-    if (Loaded) return Promise.resolve();
-    loading ??= importer().then(
-      (component) => {
-        Loaded = component;
-      },
-      (error: unknown) => {
-        loading = undefined;
-        if (isChunkLoadError(error)) emitAppEvent('refresh-required');
-        throw error;
-      },
-    );
-    return loading;
-  };
-  function ChunkPage(props: P) {
-    if (!Loaded) use(load());
-    return Loaded ? <Loaded {...props} /> : null;
-  }
-  return Object.assign(ChunkPage, { load });
-}
-
 // The settings pages for members, the groups and the domain are their own chunks: the start
 // never needs them, so they stay out of the shell's first load (K6, the shell size; T13AS10).
-// The groups page checks the feature and `manageMembers` itself.
-const MembersPage = pageChunk(async () => (await import('./views/settings/members')).MembersPage);
-const DomainPage = pageChunk(async () => (await import('./views/settings/domain')).DomainPage);
-const LazyGroups = pageChunk(async () => (await import('./views/settings/groups')).GroupsPage);
+// The groups page checks the feature and `manageMembers` itself. Each chunk also holds its data
+// loader (`loadData`), which the route's loader runs through `load` (TNAV2S04).
+const MembersPage = pageChunk(
+  () => import('./views/settings/members'),
+  (m) => m.MembersPage,
+);
+const DomainPage = pageChunk(
+  () => import('./views/settings/domain'),
+  (m) => m.DomainPage,
+);
+const LazyGroups = pageChunk(
+  () => import('./views/settings/groups'),
+  (m) => m.GroupsPage,
+);
+
+/**
+ * The loading text of a settings page that is its own chunk, as its route's pending view: the
+ * page's own catalog key, element and classes (the shell cannot import the page's chunk).
+ */
+function chunkPending(namespace: string, key: string) {
+  return function ChunkPending() {
+    const { t } = useTranslation(namespace);
+    return <p className="text-sm text-muted-foreground">{t(key)}</p>;
+  };
+}
+const MembersPending = chunkPending('shell', 'members.loading');
+const GroupsPending = chunkPending('shell', 'userGroups.loading');
+const DomainPending = chunkPending('shell', 'domain.loading');
+const EmailPending = chunkPending('email', 'loading');
+const ConnectionsPending = chunkPending('connectors', 'loading');
 
 /** Resolves to true when a session exists; false for "not signed in"; any other error is thrown. */
 async function hasSession(): Promise<boolean> {
@@ -83,7 +86,8 @@ async function hasSession(): Promise<boolean> {
 
 // The Connections page is its own chunk, so the shell does not grow (K6).
 const ConnectionsPage = pageChunk(
-  async () => (await import('./views/settings/connections')).ConnectionsPage,
+  () => import('./views/settings/connections'),
+  (m) => m.ConnectionsPage,
 );
 
 const rootRoute = createRootRoute({ component: Root });
@@ -133,68 +137,107 @@ const pageRoute = createRoute({
 const builderRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/builder',
+  // The builder's code and a fresh draft, for a user the page lets in, before the page shows
+  // (QNAV2.1). No cached match: every visit waits for a fresh draft.
+  gcTime: 0,
+  loader: () => loadBuilderPage(),
+  pendingComponent: BuilderPending,
   component: () => (isAppHost() ? <NotFound /> : <BuilderPage />),
 });
 
 const membersRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/settings/members',
+  // The page's chunk, then its fresh data, before the page shows; every visit waits (QNAV2.1).
+  gcTime: 0,
   loader: () => MembersPage.load(),
+  pendingComponent: MembersPending,
   component: () => (isAppHost() ? <NotFound /> : <MembersPage />),
 });
 
 const staffAccessRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/settings/staff-access',
+  // Fresh data before the page shows, for the user the page lets in; every visit waits (QNAV2.1).
+  gcTime: 0,
+  loader: () => loadStaffAccessPage(),
+  pendingComponent: StaffAccessPending,
   component: () => (isAppHost() ? <NotFound /> : <StaffAccessPage />),
 });
 
 const organisationRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/settings/organisation',
+  // The page's chunk and fresh units before the page shows; every visit waits (QNAV2.1).
+  gcTime: 0,
+  loader: () => loadOrganisationPage(),
+  pendingComponent: OrganisationPending,
   component: () => (isAppHost() ? <NotFound /> : <OrganisationRoute />),
 });
 
 const groupsRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/settings/groups',
-  loader: () => LazyGroups.load(),
+  // The page's chunk, then its fresh data, before the page shows; every visit waits (QNAV2.1).
+  gcTime: 0,
+  loader: () => LazyGroups.load(orgDeps),
+  pendingComponent: GroupsPending,
   component: () => (isAppHost() ? <NotFound /> : <LazyGroups deps={orgDeps} />),
 });
 
 const domainRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/settings/domain',
+  // The page's chunk, then its fresh data, before the page shows; every visit waits (QNAV2.1).
+  gcTime: 0,
   loader: () => DomainPage.load(),
+  pendingComponent: DomainPending,
   component: () => (isAppHost() ? <NotFound /> : <DomainPage />),
 });
 
 const deviceRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/settings/device',
+  // Fresh data before the page shows, for the user the page lets in; every visit waits (QNAV2.1).
+  gcTime: 0,
+  loader: () => loadDevicePage(),
+  pendingComponent: DevicePending,
   component: () => (isAppHost() ? <NotFound /> : <DevicePage />),
 });
 
 // The Email page is a chunk of its own, loaded when the page is opened (K6: not in the shell).
-const LazyEmailPage = pageChunk(async () => (await import('./views/settings/email')).EmailPage);
+const LazyEmailPage = pageChunk(
+  () => import('./views/settings/email'),
+  (m) => m.EmailPage,
+);
 
 const emailRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/settings/email',
+  // The page's chunk, then its first tab's fresh data, before the page shows; every visit waits.
+  gcTime: 0,
   loader: () => LazyEmailPage.load(),
+  pendingComponent: EmailPending,
   component: () => (isAppHost() ? <NotFound /> : <LazyEmailPage />),
 });
 
 const connectionsRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/settings/connections',
+  // The page's chunk, then its fresh data, before the page shows; every visit waits (QNAV2.1).
+  gcTime: 0,
   loader: () => ConnectionsPage.load(),
+  pendingComponent: ConnectionsPending,
   component: () => (isAppHost() ? <NotFound /> : <ConnectionsPage />),
 });
 
 const billingRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/billing',
+  // Fresh status before the page shows; every visit waits (QNAV2.1).
+  gcTime: 0,
+  loader: () => loadBillingPage(),
+  pendingComponent: BillingPending,
   component: () => (isAppHost() ? <NotFound /> : <BillingPage />),
 });
 

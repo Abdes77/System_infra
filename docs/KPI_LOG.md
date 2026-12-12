@@ -705,6 +705,11 @@ fails unless this table has a row for that KPI.
 | 2026-12-11 | S083 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 36 ms, p95 1402 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-11 | S081 | K6 | navigation p95 55.1 ms; shell 297.59 kB gzip | target met; visited p95 55.1 ms, hovered p95 40.1 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-11 | TNAV-merge | K6 | navigation p95 57 ms; shell 297.79 kB gzip | target met; visited p95 57 ms, hovered p95 51.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-11 | TNAV2S05 | K6 | navigation p95 38.3 ms; shell 298.45 kB gzip | target met; visited p95 38.3 ms, hovered p95 27.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-11 | TNAV2S05 | QNAV2 page data | first paint with data: 44 tests passed | apps/admin/test/page-data.test.tsx, apps/client/test/page-data-builder.test.tsx, packages/builder/test/store/preloaded-draft.test.tsx, apps/client/test/page-data-settings.test.tsx, apps/client/test/page-data-chunks.test.tsx |
+| 2026-12-11 | TNAV2S05 | K6 | navigation p95 39.3 ms; shell 298.44 kB gzip | target met; visited p95 39.3 ms, hovered p95 30.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-12 | TNAV2S05 | K6 | navigation p95 45.6 ms; shell 298.45 kB gzip | target met; visited p95 45.6 ms, hovered p95 40.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-12 | TNAV2S05 | K6 | navigation p95 50.4 ms; shell 298.45 kB gzip | target met; visited p95 50.4 ms, hovered p95 41.6 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-10 | S083 | K4 | 0 failed of 5102; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 15 ms, p95 60 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
 | 2026-12-10 | TINBS01 | K4 | 0 failed of 5113; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 14 ms, p95 89 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-10 | S083 | K4 | 0 failed of 5115; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 15 ms, p95 96 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
@@ -743,3 +748,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-11 | TINB merge | KINB3 | 100 replies, 300 parts, 600 attempts: 0 sent twice, 0 lost | target met; after merging main; INBOX_KPI=1 pnpm test packages/server/test/inbox/send/job.test.ts |
 | 2026-12-11 | TINB merge | KINB12 | leads.list p95 79.6 ms over 10,100 leads; timeline p95 71.0 ms over 2,002 messages | target met (300 ms); after merging main; INBOX_KPI=1 pnpm test packages/server/test/inbox/leads-kpi.test.ts |
 | 2026-12-11 | TINB merge | Browser suite | 184 of 184 passed in 1983.5 s; `git diff --stat origin/main -- e2e` empty | target met; after merging main; pnpm accept:run --only test:e2e |
+| 2026-12-12 | S081 | K6 | navigation p95 43.2 ms; shell 298.55 kB gzip | target met; visited p95 43.2 ms, hovered p95 37.9 ms; browser test e2e/perf/navigation.spec.ts |

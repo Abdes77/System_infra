@@ -356,7 +356,7 @@ explains each one in one line. Make each secret fresh, for example with
    that does not know modal windows.
    - Confirm: an app tab opened before the release shows the refresh prompt and works after it.
 
-5.6 (from T08AS15) Create TENANT_SECRETS_KEYS with pnpm secrets:key (prints k1:<base64>) and set it in the client API and worker projects only, never in the admin project. Keep a copy in the password manager: without it no connection secret can be read.
+5.6b (from T08AS15) Create TENANT_SECRETS_KEYS with pnpm secrets:key (prints k1:<base64>) and set it in the client API and worker projects only, never in the admin project. Keep a copy in the password manager: without it no connection secret can be read.
    - Confirm: saving a secret in Settings, Connections works; the admin project has no such variable.
 
 5.8 (from T09CS15, track T09C) **Tenant email variables.** In the client project set
@@ -521,8 +521,8 @@ Each needs an account from item 2. The commands run from a computer with the rep
    - Confirm: the command passes.
 9.9 (from T08AS12) **Live Slack check.** Create an incoming webhook in a Slack test workspace, set LIVE_SLACK_WEBHOOK_PATH to its path (starting /services/) and run pnpm test:live slack.
    - Confirm: the command passes and the message arrives in the channel.
-9.8 (from T11BS07) **Isolation probe on the hosted database.** After the first migration of the hosted database (item 6), set the admin project's database URLs (`PLATFORM_DATABASE_URL`, `TENANT_DATABASE_URL`, admin role) and run `pnpm isolation:probe --role admin` (`docs/RUNBOOK.md`, "Check tenant isolation on a running database"); it must exit 0.
-9.9 (from T10PS11) **Live lock-down check of the PDF renderer.** `pnpm test:live pdf` renders the
+9.8b (from T11BS07) **Isolation probe on the hosted database.** After the first migration of the hosted database (item 6), set the admin project's database URLs (`PLATFORM_DATABASE_URL`, `TENANT_DATABASE_URL`, admin role) and run `pnpm isolation:probe --role admin` (`docs/RUNBOOK.md`, "Check tenant isolation on a running database"); it must exit 0.
+9.9b (from T10PS11) **Live lock-down check of the PDF renderer.** `pnpm test:live pdf` renders the
    hostile document against the real renderer. Set `LIVE_PDF_CANARY_URL` to an address you watch
    (a second private service) and confirm it received nothing.
    - Confirm: the command passes and the watched address shows no request.
@@ -566,7 +566,7 @@ Each needs an account from item 2. The commands run from a computer with the rep
    no build step can install on a phone.
    - Confirm: on both phones the home-screen name and icon are the tenant's;
      `curl -s https://<tenant>.<domain>/api/manifest.webmanifest` shows the same name.
-9.19 (from T13A) Switch `device.copy` on for tenant number one and check a warm start on a phone (open, close, open again).
+9.19b (from T13A) Switch `device.copy` on for tenant number one and check a warm start on a phone (open, close, open again).
    - Confirm: the second open shows the last screen at once, then refreshes it; signing out clears it.
 
 9.20 (from T09CS15, track T09C) **Live check of a sending domain.** Needs `RESEND_API_KEY`, a domain
@@ -577,7 +577,7 @@ Each needs an account from item 2. The commands run from a computer with the rep
    020 asks before tenants rely on their own domains. Skipped in the build because no account or
    domain exists.
    - Confirm: the command passes and the message arrives from `check@<domain>`.
-9.20 (from T07AS15) **Live push.** Do this once the push button listed in `autobuild/UI_DEFERRED.md`
+9.20b (from T07AS15) **Live push.** Do this once the push button listed in `autobuild/UI_DEFERRED.md`
    is built; owner rule 16 (no new screen until your mockups) means the button and the settings page
    do not exist in this build, so nothing here can be done yet. Then: on an iPhone (after Add to Home
    Screen) and on an Android phone, turn on notifications on the device with that button. Copy the
@@ -675,13 +675,15 @@ runs no online steps.
    6.43.0 and `standardwebhooks` 1.4.2 (both MIT, read from the npm packages), not as kept from
    memory; what that cannot show is the live service's own answers, which item 9.19 covers.
    - Confirm: you compared the page and the file and wrote down any difference, or that there is none.
-11.TDEP-1 (from TDEPS05, track TDEP) **The function build was proved locally only.** `pnpm
+11.TDEP-1 (from TDEPS05, track TDEP) **DONE 11 December 2026:** the free test deployment (Vercel Hobby, main fdcfdbe) was built by Vercel with the committed build commands, no local bundle; kept below for the paid deployment. **The function build was proved locally only.** `pnpm
    check:deploy-build` started the built functions under plain node on one computer; no deploy
    ran. The first real deploy is the proof. If it fails, look first at the build log of the
    project (the line of `tools/build/functions.mjs`), then at the function log of
    `/api/health` (a missing variable or a database role refusal shows there, `docs/RUNBOOK.md`,
    "First deployment").
    - Confirm: the first deploy of each project ends with `/api/health` answering 200.
+
+11.T12C-1 (from T12C; Claude at go-live, not owner work) **Put `access.rules` in the plans**: the key starts off; Claude adds it to the plans that should offer rules by unit, group and link as a staff-app setting at go-live.
 
 11.3 (from T10AS15) **`print.templates` and `print.emails` are off for every plan.** New feature keys
    start off: no plan has them until staff give them in the admin app (plans, or an override per
@@ -780,11 +782,11 @@ runs no online steps.
      token as `BETTERSTACK_API_TOKEN` in the admin project (item 5.2); until then staff type each
      month's figure on the page Service credits.
 - [x] Autobuild could not build step T11CS07a "Acceptance with a like-for-like K3 start reading": its builder reported BLOCKED again after a rescue. K1: 0 leaks over 361 cases (start 0); pass. Left out because they depend on it: T11CS08. Brief: autobuild/steps/T11CS07a.md. Its partial work is saved as autobuild/failed/T11CS07a.patch (apply with "git apply"). Resolved: rerun as T11CS07b with the corrected check.
-12.13 **Give customers the calendar.** The calendar block is built but off for everyone. To
+12.13b **Give customers the calendar.** The calendar block is built but off for everyone. To
    give it to customers, add the key `calendar.view` to the standard plan, or grant it to one
    customer in the admin app. Printing a calendar needs `records.pdf` as well.
    - Confirm: a customer with the key sees the `calendar` block on a page; one without it sees nothing.
-12.14 (from T14R) **ECB reference-rate terms.** Read the ECB's terms for its reference rates. They are published for information; the product labels them "ECB reference rate" and lets every tenant enter its own rate. Decide whether that is enough.
+12.14b (from T14R) **ECB reference-rate terms.** Read the ECB's terms for its reference rates. They are published for information; the product labels them "ECB reference rate" and lets every tenant enter its own rate. Decide whether that is enough.
 12.15 (from T07AS15) **Sender of notification emails.** Notification emails use the platform's sender until part 9 adds sending from the tenant's domain. Corrected at the T07A merge of main: part 9 is merged, and notification and digest emails are now tenant mail, not platform mail. They go from the workspace's verified sender, else the fallback `"<workspace> via <PLATFORM_NAME>"` at `FALLBACK_EMAIL_DOMAIN` (`packages/server/src/email/sender.ts`). Each has its row in the workspace's email log, a suppressed address gets none (the notification ends `skipped`), and each sent one counts as the workspace's `emails_sent`. Nothing is left to decide here beyond the sender settings of part 9.
 
 12.T04-1 (from T04S26, part 4) **Plan values of part 4.** Decide the plan values of

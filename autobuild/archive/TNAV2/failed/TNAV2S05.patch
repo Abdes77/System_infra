@@ -1,0 +1,122 @@
+diff --git a/autobuild/kpi.json b/autobuild/kpi.json
+index 609d0e7f..02044709 100644
+--- a/autobuild/kpi.json
++++ b/autobuild/kpi.json
+@@ -31,12 +31,12 @@
+   },
+   "K6": {
+     "value": {
+-      "navP95Ms": 57,
+-      "shellKb": 297.79
++      "navP95Ms": 39.3,
++      "shellKb": 298.44
+     },
+     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
+     "pass": true,
+-    "detail": "navigation p95 57 ms (visited 57 ms over 60, hovered 51.3 ms over 20, 7 pages); shell 297.79 kB gzip (production build)"
++    "detail": "navigation p95 39.3 ms (visited 39.3 ms over 60, hovered 30.6 ms over 20, 7 pages); shell 298.44 kB gzip (production build)"
+   },
+   "K7": {
+     "value": 100,
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 6165ef7e..361a551e 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -1966,6 +1966,24 @@ projects. Section 20.9 describes the drain; `docs/THREAT_MODEL.md` has the row.
+   (`pageChunk` in `apps/client/src/router.tsx`) before they are shown, so the previous page stays
+   visible meanwhile; a failed chunk raises `refresh-required`. Search results use `inAppHref` too.
+   `@erp/ui` does not depend on the router. Sign-in, host rules and permissions are unchanged.
++- **Page data before the page shows (track TNAV2).** In both apps the routes of data pages have a
++  `loader` that runs after the unchanged `beforeLoad` checks and fills the app's query client.
++  Each of those routes sets `gcTime: 0`, so no finished match is kept and every visit waits; the
++  previous page stays on screen until the loader resolves. A client route whose page has a loading
++  text shows that text as its `pendingComponent` after the router's default delay (1,000 ms; no
++  `pendingMs`); admin pages have none. A loader reads `me` only from the cache that `beforeLoad`
++  filled (`cachedMe()` in `apps/client/src/page-data.ts`; on the app host nothing is cached, so
++  nothing loads) and copies its page's own check, so a refused user fetches nothing and the page
++  still draws `NotFound`. A loader never throws on an API error: the error stays in the cache and
++  the page's use site (`refetchOnMount: false`, `retryOnMount: false`) draws its own error state;
++  an `UNAUTHENTICATED` answer is removed from the cache (`loadFresh`), so the page asks again once
++  the app listens and goes to `/login`. The builder's loader loads the builder chunk and a fresh
++  draft and hands them over once through a module slot (not router `loaderData`): `DraftSource` takes
++  `initial` or `initialError`, and `useDraftStore` then starts `ready` or `failed` and loads
++  nothing on mount. The chunk pages (`members`, `groups`, `domain`, `email`, `connections`) carry
++  their data loader in `apps/client/src/page-chunk.tsx`: `pageChunk(import, pick)` loads the module
++  and, when it exports `loadData(me, queryClient, deps)`, awaits it for a user the check allows.
++  `/` and `/p/` pages are not part of this (see `docs/DECISIONS.md`, TNAV2S05).
+ - **Languages.** Built-in text comes from `packages/i18n/locales/<lang>.json`, served as
+   `/locales/<lang>.json` and loaded at run time. `ar-XB` is the generated test language
+   (`pnpm i18n:test-language`): right-to-left, every text replaced. `pnpm check` (literal text)
+diff --git a/docs/BUILD_REPORT.md b/docs/BUILD_REPORT.md
+index a934bbb2..d0f1e1ff 100644
+--- a/docs/BUILD_REPORT.md
++++ b/docs/BUILD_REPORT.md
+@@ -2458,3 +2458,57 @@ Independent review (TDEPS04): Findings: 1. `APP_ENV` disguised production switch
+ Not verified: a real Vercel deployment of the committed repository (the build runs no deploy; see `docs/HUMAN_TODO.md` items 6.TDEP-1, 6.TDEP-2 and 11.TDEP-1), and GitHub's checks of the pull request (GitHub runs them on the pull request only).
+ 
+ Left to the chain session: the Fable-owed rows TDEPS05 added to `autobuild/FABLE_OWED.md` (TDEPS03 review, TDEPS04, TDEPS04 review, the plan's completeness critic). Tracks adding a hosted app (T20A/T20B, `apps/portal`) must use `server/hosted.ts` and the function build. From the reports and reviews of TDEPS01 to TDEPS05: the reports have no "For the chain session" list, so the open items are these. The Stripe webhook guard in `billing/hooks.ts` (finding 2 of TDEPS04). A later step that builds links from the request origin (Stripe return URLs, emailed links) should map `x-forwarded-proto` in `server/hosted.ts` first, because the request URL scheme is `http` under the function launcher (TDEPS01 review). The `/signup` page on the shared address should say that self-signup is off in test hosting (a line for `autobuild/UI_DEFERRED.md`, TDEPS03 review; it calls `signup.start` and `signup.status`). The deploy-build check is slow when `erp_test` holds many tenants; recreate the local test database before a long run.
++
++## Final build, track TNAV2
++
++For people using the apps, the previous page now stays on screen until the next one has its data. Pages no longer flash empty or show "Loading" before they draw: the route loads the data first, and the page draws with it at its first paint. A slow page shows its loading text only after the router's default delay of one second. Sign-in, host rules and permissions work as before.
++
++| Step | Title | Status |
++| --- | --- | --- |
++| TNAV2S01 | Admin pages load their data before they show: route loaders after beforeLoad for staff roles, staff users, tenant detail (with its plan and billing tabs) and template detail, with tests | DONE |
++| TNAV2S02 | The builder opens ready: the /builder route loader loads the builder chunk and the draft after beforeLoad, only for a user the page lets in, with tests | DONE |
++| TNAV2S03 | Organisation, staff access, device and billing pages load their data in their route loaders, following the builder exemplar, with tests | DONE |
++| TNAV2S04 | The settings pages that are their own chunks (members, groups, domain, email, connections) load chunk and data in their route loaders, with tests | DONE |
++| TNAV2S05 | Acceptance of track TNAV2 (verify, browser suite, K6 against main, PWA, guards, the new tests) and its added lines in ARCHITECTURE, DECISIONS, KPI_LOG and BUILD_REPORT | DONE |
++
++| Command | Result |
++| --- | --- |
++| `pnpm verify` | exit 0; 791 test files passed, 15 skipped; 30773 tests passed, 25 skipped |
++| `K6_STEP=TNAV2S05 pnpm kpi:k6` | exit 0; navigation p95 38.3 ms (main 57 ms; target 150 ms; 1.5 times main 85.5 ms: met); shell 298.45 kB gzip (main 297.79 kB; at most 298.79 kB: met) |
++| `pnpm test:pwa` | exit 0; 9 passed |
++| `node tools/checks/frozen.mjs --reviewed` | exit 0; 52 frozen files match the manifest and are reviewed |
++| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0; 0 recorded exceptions |
++| `pnpm test` of the eleven TNAV2 and TNAV test files (item 1 of TNAV2S05) | exit 0; 11 files, 71 tests passed |
++| `pnpm test:e2e` | exit 0, run and timed by the TNAV2S05 gate |
++
++**The client pages** (all with `gcTime: 0`, a loader after the unchanged `beforeLoad`, and the page's own loading text as pending component after the router's delay):
++
++| Path | Loading text it showed | What its loader now loads |
++| --- | --- | --- |
++| `/builder` | `builder:loading` | the builder chunk and a fresh draft, handed over once to the page |
++| `/settings/organisation` | `shell:organisation.loading` | the page chunk and the organisation units |
++| `/settings/members` | `shell:members.loading` | the chunk and the member list |
++| `/settings/staff-access` | `shell:staffAccess.loading` | the staff access list |
++| `/settings/groups` | `shell:userGroups.loading` | the chunk and the groups list |
++| `/settings/domain` | `shell:domain.loading` | the chunk and the domain list |
++| `/settings/email` | `email:loading` | the chunk and the first tab's email domains |
++| `/settings/connections` | `connectors:loading` | the chunk, the connections and the connection types |
++| `/settings/device` | `device:loading` | the device settings |
++| `/billing` | `billing:page.loading` | the billing status |
++| `/` | none | left under QNAV2.2: with a configured home page it draws nothing and goes on in an effect (`apps/client/src/views/home.tsx` line 24); doing it in the route needs a `redirect(`, which QNAV2.2 forbids |
++| `/p/` | the blocks' own loading texts | left under QNAV2.2: the page draws its title at once while its blocks show their own loading texts (for example `packages/blocks/src/blocks/list/Component.tsx` line 267); blocks get data only through the hooks of `@erp/blocks` and the runtime is out of this track's scope |
++
++**The six admin pages** (no loading text; loaders run after `beforeLoad`):
++
++| Page | What its loader loads |
++| --- | --- |
++| staff roles (`/staff/roles`) | the staff roles |
++| staff users (`/staff/users`) | the staff users and the staff roles |
++| tenant detail (`/tenants/$tenantId`) | the tenant, its overrides and the plans |
++| tenant plan tab | the overrides and the plans (the tenant loader's data) |
++| tenant billing tab | the overrides (the tenant loader's data) |
++| template detail (`/templates/$templateId`) | the template and its versions |
++
++**Loading texts left**, because they come after the first paint: tabs, dialogs, the email page's other tabs (senders, settings, log, suppressions), the builder's feature list (`Builder` asks `me.get` itself), the members' "Units and groups" dialog, the connection calls panel, the read-only banner's billing read, and other admin pages and tabs (`/tenants`, `/templates`, the template editor, upgrades, email, connectors, operations, credits, and the tenant's members, configuration, audit and usage tabs).
++
++QNAV2.2: no change to sign-in, host rules, permissions, feature-key checks or frozen contracts. No page was left out by a step apart from `/` and `/p/` above.
+diff --git a/docs/KPI_LOG.md b/docs/KPI_LOG.md
+index 806d59c7..6d8c06a2 100644
+--- a/docs/KPI_LOG.md
++++ b/docs/KPI_LOG.md
+@@ -705,3 +705,6 @@ fails unless this table has a row for that KPI.
+ | 2026-12-11 | S083 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 36 ms, p95 1402 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+ | 2026-12-11 | S081 | K6 | navigation p95 55.1 ms; shell 297.59 kB gzip | target met; visited p95 55.1 ms, hovered p95 40.1 ms; browser test e2e/perf/navigation.spec.ts |
+ | 2026-12-11 | TNAV-merge | K6 | navigation p95 57 ms; shell 297.79 kB gzip | target met; visited p95 57 ms, hovered p95 51.3 ms; browser test e2e/perf/navigation.spec.ts |
++| 2026-12-11 | TNAV2S05 | K6 | navigation p95 38.3 ms; shell 298.45 kB gzip | target met; visited p95 38.3 ms, hovered p95 27.7 ms; browser test e2e/perf/navigation.spec.ts |
++| 2026-12-11 | TNAV2S05 | QNAV2 page data | first paint with data: 44 tests passed | apps/admin/test/page-data.test.tsx, apps/client/test/page-data-builder.test.tsx, packages/builder/test/store/preloaded-draft.test.tsx, apps/client/test/page-data-settings.test.tsx, apps/client/test/page-data-chunks.test.tsx |
++| 2026-12-11 | TNAV2S05 | K6 | navigation p95 39.3 ms; shell 298.44 kB gzip | target met; visited p95 39.3 ms, hovered p95 30.6 ms; browser test e2e/perf/navigation.spec.ts |
