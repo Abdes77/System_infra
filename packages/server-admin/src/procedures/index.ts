@@ -55,6 +55,13 @@ import {
   tenantConfigRollback,
   tenantConfigVersions,
 } from './tenant-config.ts';
+import {
+  tenantRestoreCancel,
+  tenantRestoreGet,
+  tenantRestoreList,
+  tenantRestorePreview,
+  tenantRestoreStart,
+} from './tenant-restore.ts';
 import { tenantsClose, tenantsCreate, tenantsGet, tenantsList, tenantsPlans } from './tenants.ts';
 import { upgradesApply, upgradesCandidates, upgradesPlan, upgradesRollback } from './upgrades.ts';
 import { usageDaily } from './usage.ts';
@@ -137,6 +144,13 @@ export const implemented: Tree = {
     failures: jobsFailures,
     retry: jobsRetry,
     discard: jobsDiscard,
+  },
+  tenantRestore: {
+    preview: tenantRestorePreview,
+    start: tenantRestoreStart,
+    cancel: tenantRestoreCancel,
+    get: tenantRestoreGet,
+    list: tenantRestoreList,
   },
 };
 

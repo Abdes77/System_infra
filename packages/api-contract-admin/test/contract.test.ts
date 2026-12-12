@@ -13,12 +13,12 @@ import {
   STAFF_ROLES,
 } from '../src/index.ts';
 
-const jobFailuresInput = (
-  adminContract.jobs.failures as unknown as { '~orpc': { inputSchema: z.ZodType } }
-)['~orpc'].inputSchema;
+const inputOf = (procedure: unknown): z.ZodType =>
+  (procedure as { '~orpc': { inputSchema: z.ZodType } })['~orpc'].inputSchema;
+const jobFailuresInput = inputOf(adminContract.jobs.failures);
 
 describe('staff contract', () => {
-  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, audit, usage, recordStorage, credits, jobs, connectorTypes and emailOps', () => {
+  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, audit, usage, recordStorage, credits, jobs, connectorTypes, emailOps and tenantRestore', () => {
     expect(Object.keys(adminContract).sort()).toEqual(
       [
         'audit',
@@ -34,6 +34,7 @@ describe('staff contract', () => {
         'support',
         'templates',
         'tenantConfig',
+        'tenantRestore',
         'tenants',
         'upgrades',
         'usage',
@@ -134,6 +135,48 @@ describe('the recordStorage group', () => {
     expect(Object.keys(((json?.input ?? {}) as { properties?: object }).properties ?? {})).toEqual([
       'tenantId',
     ]);
+  });
+});
+
+describe('the tenantRestore group (TRST1S08)', () => {
+  const procedures = contractToJson(adminContract).procedures;
+  const meta = (path: string) => procedures.find((p) => p.path === path)?.meta;
+
+  it('has preview, start and cancel on tenants.restore, get and list on tenants.read', () => {
+    expect(Object.keys(adminContract.tenantRestore).sort()).toEqual(
+      ['cancel', 'get', 'list', 'preview', 'start'].sort(),
+    );
+    for (const name of ['preview', 'start', 'cancel']) {
+      expect(meta(`tenantRestore.${name}`)).toEqual({
+        feature: 'admin.core',
+        permission: 'tenants.restore',
+      });
+    }
+    for (const name of ['get', 'list']) {
+      expect(meta(`tenantRestore.${name}`)).toEqual({
+        feature: 'admin.core',
+        permission: 'tenants.read',
+      });
+    }
+  });
+
+  it('tenants.restore is held by owner only', () => {
+    expect(STAFF_PERMISSIONS).toContain('tenants.restore');
+    expect(STAFF_ROLES.owner).toContain('tenants.restore');
+    expect(STAFF_ROLES.support).not.toContain('tenants.restore');
+  });
+
+  it('list takes a limit of 1 to 100 and a cursor; at is a string', () => {
+    const list = inputOf(adminContract.tenantRestore.list);
+    expect(list.safeParse({ limit: 100, cursor: 'c' }).success).toBe(true);
+    expect(list.safeParse({}).success).toBe(true);
+    expect(list.safeParse({ limit: 101 }).success).toBe(false);
+    expect(list.safeParse({ limit: 0 }).success).toBe(false);
+    const preview = inputOf(adminContract.tenantRestore.preview);
+    expect(
+      preview.safeParse({ tenantId: 't', at: '2026-12-01T10:00:00+01:00', reason: 'why' }).success,
+    ).toBe(true);
+    expect(preview.safeParse({ tenantId: 't', reason: 'why' }).success).toBe(false);
   });
 });
 

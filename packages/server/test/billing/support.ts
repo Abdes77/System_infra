@@ -62,7 +62,8 @@ export async function ensureStandardPlan(): Promise<void> {
         k !== 'notifications.push' &&
         k !== 'records.comments' &&
         !k.startsWith('print.') &&
-        !k.startsWith('inbox.'),
+        !k.startsWith('inbox.') &&
+        k !== 'tenant_restore',
     )) {
       await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
         key,

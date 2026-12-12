@@ -1,0 +1,397 @@
+// The swap of a real tenant restore (docs/design/part-38.md §2.1, §2.2, §2.6, §2.10, §2.14, §3.2,
+// §4.4; TRST1S06): one `commitChange` on the tenant's database as the admin role, the requesting
+// staff member as actor, action `tenant.restore.applied`, object the run. Its `apply`, in order:
+// 1. takes a lock of the run for the transaction and looks for the run's `tenant.restore.applied`
+//    entry: when there is one, the swap committed before a stop, nothing is done again and the
+//    run goes on from that entry (a swap never runs twice);
+// 2. reads the greatest live configuration version (and the draft's revision);
+// 3. calls the owner function `tenant_fn.restore_swap` (`RESTORE_SWAP_SQL`): the tenant's rows of
+//    every `restore` and `guard` table that exists live are replaced by the staged rows, the
+//    staged `counter` rows are merged to the greater value of each named column, the stage is
+//    deleted. The record layout (design part-02 2.15) is checked around it, under the shared
+//    tenant lock every write holds, so the copy engine cannot begin or flip meanwhile: refused
+//    `records_copying` when the tenant's records are being moved, and `changed_since:
+//    storage_state` when the layout after the rows were replaced is not the one before (the
+//    check phase's guard could not see a change made after it);
+// 4. the built-in replay step `config.republish`: the restored published configuration becomes a
+//    new version above the greatest live one, so a version number a cache keys on never comes
+//    back with another document (the loader caches by version);
+// 5. sets aside the tenant's unprocessed outbox events written after the restore point, staff jobs
+//    (`job.staff.*`) excepted: they belong to the undone time and never go out;
+// 6. runs every registered replay hook;
+// 7. answers the audit detail: per-table counts, the set-aside totals, `undoAt` (the second
+//    before the swap began), with the event `tenant.restore.applied`.
+// A throw anywhere rolls all of it back. A swap ended by the transaction limit of its process
+// (or a cancelled statement) changes nothing live and keeps the stage: the run waits in
+// `needs_command` for `pnpm tenant:restore resume`, which sets no limit.
+import {
+  type Change,
+  commitChange,
+  getTenantDb,
+  type Json,
+  type JsonObject,
+  type OutboxEvent,
+  RESTORE_SWAP_SQL,
+  type Row,
+  type TenantWriteTx,
+  TransactionTimeoutError,
+} from '@erp/db';
+import { OUTBOX_IDS_MAX } from './count.ts';
+import type { PhaseContext, RestorePhase, RestoreRun, RestoreRunState } from './engine.ts';
+import { failureCode, RestoreRefusal } from './errors.ts';
+import { CONFIG_REPUBLISH, RECORDS_COPYING, restoreReplays } from './replay.ts';
+import { stagedTables } from './stage.ts';
+
+/** The object kind of the tenant's entries about a run. */
+export const RUN_OBJECT = 'tenant_restore_run';
+/** The action (and event topic) of the swap's entry in the tenant's audit log. */
+export const APPLIED_ACTION = 'tenant.restore.applied';
+/** The state a run goes to once its swap has committed. */
+export const AFTER_SWAP: RestoreRunState = 'auth';
+/** The note of the configuration version the swap publishes. */
+const REPUBLISH_NOTE = 'tenant restore';
+const STAFF_TOPIC = 'job.staff.';
+
+/**
+ * A stop of the swap phase that must not end the run `failed`: the swap is known to have
+ * committed, or whether it did could not be read. The run stays in its phase and is resumed.
+ */
+export class SwapUnsettled extends RestoreRefusal {}
+
+/** Thrown inside the swap's transaction when the run's entry is already there. */
+class AlreadyApplied extends Error {
+  readonly detail: JsonObject;
+  constructor(detail: JsonObject) {
+    super('applied');
+    this.detail = detail;
+  }
+}
+
+type Query = (text: string, params?: readonly unknown[]) => Promise<Row[]>;
+
+const asObject = (value: unknown): JsonObject =>
+  typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as JsonObject) : {};
+
+const queryOf =
+  (tx: { query: TenantWriteTx['query'] }): Query =>
+  (text, params) =>
+    tx.query(text, params ?? []);
+
+/** The detail of the run's `tenant.restore.applied` entry, or null when there is none. */
+async function appliedDetail(
+  q: Query,
+  tenantId: string,
+  runId: string,
+): Promise<JsonObject | null> {
+  const [row] = await q(
+    `select detail from tenant.audit_log
+      where tenant_id = $1::uuid and object_kind = $2 and object_id = $3 and action = $4
+      order by at, id limit 1`,
+    [tenantId, RUN_OBJECT, runId, APPLIED_ACTION],
+  );
+  return row ? asObject(row.detail) : null;
+}
+
+// ---- config.republish ----
+
+interface LiveConfig {
+  /** The greatest version of `config_versions`; 0 when there is none. */
+  version: number;
+  /** The draft's revision; 0 when there is no state row. */
+  draftRev: number;
+}
+
+async function configTablesPresent(q: Query): Promise<boolean> {
+  const [row] = await q(
+    `select to_regclass('tenant.config_versions') is not null
+        and to_regclass('tenant.config_state') is not null as present`,
+  );
+  return row?.present === true;
+}
+
+/** Step 2: the live configuration's greatest version and draft revision, before the swap. */
+async function liveConfig(q: Query, tenantId: string): Promise<LiveConfig> {
+  if (!(await configTablesPresent(q))) return { version: 0, draftRev: 0 };
+  const [row] = await q(
+    `select (select coalesce(max(v.version), 0)::int from tenant.config_versions v
+               where v.tenant_id = $1::uuid) as version,
+            (select coalesce(max(s.draft_rev), 0)::int from tenant.config_state s
+               where s.tenant_id = $1::uuid) as draft_rev`,
+    [tenantId],
+  );
+  return { version: Number(row?.version ?? 0), draftRev: Number(row?.draft_rev ?? 0) };
+}
+
+/**
+ * The built-in replay step `config.republish`: the published configuration as restored becomes a
+ * new version (source `rollback`), above both the greatest live version read before the swap and
+ * every restored one, through the configuration store's own rows (the pattern of `writePatches`
+ * in `@erp/config`): the version row copies the restored published row's document and pins; in
+ * the per-object form (`config_object_revs`) an entry changed after that version gets a row of
+ * the new version that says what the published version held, so the new version reads as the
+ * restored one; the state row points at it, a draft based on the restored version is based on it,
+ * and the draft's revision moves past both the live and the restored one. Answers the new and the
+ * restored version, or null when the tenant had no configuration at the restore point.
+ */
+async function republishConfig(
+  q: Query,
+  tenantId: string,
+  live: LiveConfig,
+): Promise<{ version: number; from: number } | null> {
+  if (!(await configTablesPresent(q))) return null;
+  const [state] = await q(
+    `select published_version from tenant.config_state where tenant_id = $1::uuid for update`,
+    [tenantId],
+  );
+  if (!state) return null;
+  const from = Number(state.published_version);
+  const [top] = await q(
+    `select coalesce(max(version), 0)::int as v from tenant.config_versions
+      where tenant_id = $1::uuid`,
+    [tenantId],
+  );
+  const version = Math.max(live.version, Number(top?.v ?? 0)) + 1;
+  const written = await q(
+    `insert into tenant.config_versions (tenant_id, version, doc, pins, source, note, created_by)
+     select v.tenant_id, $2::int, v.doc, v.pins, 'rollback', $4, null
+       from tenant.config_versions v
+      where v.tenant_id = $1::uuid and v.version = $3::int
+     returning version`,
+    [tenantId, version, from, REPUBLISH_NOTE],
+  );
+  if (written.length !== 1) throw new Error(`restore swap: config version ${from} is missing`);
+  const [revs] = await q(`select to_regclass('tenant.config_object_revs') is not null as present`);
+  if (revs?.present === true) {
+    await q(
+      `insert into tenant.config_object_revs (tenant_id, object_id, from_version, format, entry)
+       select $1::uuid, o.object_id, $2::int, coalesce(b.format, o.format), b.entry
+         from (select distinct on (r.object_id) r.object_id, r.format
+                 from tenant.config_object_revs r
+                where r.tenant_id = $1::uuid and r.from_version > $3::int
+                order by r.object_id, r.from_version) o
+         left join lateral (
+           select r.format, r.entry from tenant.config_object_revs r
+            where r.tenant_id = $1::uuid and r.object_id = o.object_id and r.from_version <= $3::int
+            order by r.from_version desc limit 1) b on true`,
+      [tenantId, version, from],
+    );
+  }
+  await q(
+    `update tenant.config_state
+        set published_version = $2::int,
+            draft_base_version = case when draft_base_version = $3::int then $2::int
+                                      else draft_base_version end,
+            draft_rev = greatest(draft_rev, $4::int) + 1
+      where tenant_id = $1::uuid`,
+    [tenantId, version, from, live.draftRev],
+  );
+  return { version, from };
+}
+
+// ---- the outbox ----
+
+interface SetAside {
+  setAside: number;
+  byTopic: JsonObject;
+  ids: string[];
+}
+
+/** Step 5: the unprocessed events written after `at`, staff jobs aside, marked processed. */
+async function setAsideEvents(q: Query, tenantId: string, at: Date): Promise<SetAside> {
+  const [row] = await q(
+    `with aside as (
+       update tenant.outbox set processed_at = now()
+        where tenant_id = $1::uuid and processed_at is null and created_at > $2::timestamptz
+          and left(topic, ${STAFF_TOPIC.length}) <> '${STAFF_TOPIC}'
+       returning id, topic, created_at)
+     select (select coalesce(jsonb_object_agg(s.topic, s.n), '{}'::jsonb)
+               from (select topic, count(*)::int as n from aside group by topic) s) as by_topic,
+            (select count(*)::int from aside) as total,
+            (select coalesce(array_agg(i.id::text order by i.created_at, i.id), '{}'::text[])
+               from (select id, created_at from aside order by created_at, id
+                      limit ${OUTBOX_IDS_MAX}) i) as ids`,
+    [tenantId, at.toISOString()],
+  );
+  return {
+    setAside: Number(row?.total ?? 0),
+    byTopic: asObject(row?.by_topic),
+    ids: Array.isArray(row?.ids) ? (row.ids as unknown[]).map(String) : [],
+  };
+}
+
+/** The ids of the events a committed swap set aside (found again after a stop). */
+async function setAsideIds(q: Query, run: RestoreRun, swappedAt: string): Promise<string[]> {
+  const rows = await q(
+    `select id::text as id from tenant.outbox
+      where tenant_id = $1::uuid and processed_at = $2::timestamptz
+        and created_at > $3::timestamptz and left(topic, ${STAFF_TOPIC.length}) <> '${STAFF_TOPIC}'
+      order by created_at, id limit ${OUTBOX_IDS_MAX}`,
+    [run.tenantId, swappedAt, run.at.toISOString()],
+  );
+  return rows.map((r) => String(r.id));
+}
+
+// ---- the change ----
+
+interface SwapOutcome {
+  detail: JsonObject;
+  ids: string[];
+  config: { version: number; from: number } | null;
+}
+
+function swapChange(ctx: PhaseContext): Change<SwapOutcome> {
+  const run = ctx.run;
+  return {
+    actor: { userId: null, staffId: run.requestedBy, requestId: run.id },
+    action: APPLIED_ACTION,
+    object: { kind: RUN_OBJECT, id: run.id },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx: TenantWriteTx): Promise<SwapOutcome> => {
+      const began = performance.now();
+      const q = queryOf(tx);
+      // The transaction limit of the process bounds the swap; one statement of it (the owner
+      // function) may take longer than the statement timeout of an API request. `now()` is the
+      // time the transaction began.
+      const [clock] = await q(
+        `select set_config('statement_timeout', '0', true) as off,
+                to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as swapped_at,
+                date_trunc('second', now()) - interval '1 second' as undo_at`,
+      );
+      const swappedAt = String(clock?.swapped_at);
+      const undoAt = new Date(clock?.undo_at as string | Date).toISOString();
+      // One swap of a run at a time; the second finds the first one's entry below.
+      await q(`select pg_advisory_xact_lock(hashtextextended($1, 0))`, [
+        `tenant_restore:${run.id}`,
+      ]);
+      // 1. The applied-row check: a swap that committed before a stop is never run again.
+      const applied = await appliedDetail(q, tx.tenantId, run.id);
+      if (applied !== null) throw new AlreadyApplied(applied);
+      // 2. The greatest live configuration version, before the rows are replaced.
+      const live = await liveConfig(q, tx.tenantId);
+      // 3. The rows, never while the tenant's records are being moved to the split table.
+      if (tx.storage.records === 'copying') throw new RestoreRefusal(RECORDS_COPYING);
+      const tables = await stagedTables(q, ctx.manifest);
+      const replace = tables.filter((t) => ctx.manifest[t]?.restore !== 'counter');
+      const merge: Record<string, string[]> = {};
+      for (const t of tables) {
+        const info = ctx.manifest[t];
+        if (info?.restore === 'counter') merge[t] = [...(info.columns ?? [])];
+      }
+      const [swapped] = await q(RESTORE_SWAP_SQL, [
+        tx.tenantId,
+        run.id,
+        replace,
+        JSON.stringify(merge),
+      ]);
+      const counts = asObject(swapped?.result);
+      // The layout the replaced rows give the tenant is the one it had: the tenant's state row,
+      // else the default of its database, as every transaction reads it (tenancy §4.1).
+      const [layout] = await q(
+        `select coalesce(
+           (select s.value from tenant.storage_state s
+             where s.tenant_id = $1::uuid and s.key = 'records'),
+           (select d.value from storage.defaults d where d.key = 'records')) as value`,
+        [tx.tenantId],
+      );
+      if (layout?.value !== tx.storage.records) {
+        throw new RestoreRefusal('changed_since:storage_state');
+      }
+      // 4. config.republish.
+      const config = await republishConfig(q, tx.tenantId, live);
+      // 5. The outbox.
+      const outbox = await setAsideEvents(q, tx.tenantId, run.at);
+      // 6. The replay hooks, after the rows are loaded.
+      for (const hook of restoreReplays()) {
+        await hook.run(tx, { runId: run.id, tenantId: tx.tenantId, at: new Date(run.at) });
+      }
+      // 7. The detail: counts and times only.
+      const detail: JsonObject = {
+        runId: run.id,
+        tables: counts,
+        outbox: { setAside: outbox.setAside, byTopic: outbox.byTopic },
+        undoAt,
+        swappedAt,
+        ms: Math.round(performance.now() - began),
+        replays: [CONFIG_REPUBLISH, ...restoreReplays().map((h) => h.name)],
+      };
+      if (config !== null) detail.config = config;
+      return { detail, ids: outbox.ids, config };
+    },
+    audit: (o: SwapOutcome): Json => o.detail,
+    events: (o: SwapOutcome): OutboxEvent[] => {
+      const events: OutboxEvent[] = [{ topic: APPLIED_ACTION, payload: o.detail }];
+      // As every new published version: the configuration store's own event.
+      if (o.config !== null) {
+        events.push({
+          topic: 'config.published',
+          payload: { version: o.config.version, source: 'rollback' },
+        });
+      }
+      return events;
+    },
+  };
+}
+
+/** Whether a failure is the end of the transaction by its limit (or a cancelled statement). */
+const limitEnded = (error: unknown): boolean =>
+  error instanceof TransactionTimeoutError ||
+  (error as { code?: unknown } | null)?.code === '57014';
+
+/** The run's report after its swap: the same from the swap itself and from its entry. */
+function reportSwap(ctx: PhaseContext, detail: JsonObject, ids: string[]): void {
+  const outbox = asObject(detail.outbox);
+  ctx.run.report = {
+    ...ctx.run.report,
+    swap: { ms: Number(detail.ms) || 0, tables: asObject(detail.tables) },
+    undoAt: typeof detail.undoAt === 'string' ? detail.undoAt : null,
+    outbox: {
+      setAside: Number(outbox.setAside) || 0,
+      byTopic: asObject(outbox.byTopic),
+      ids,
+    },
+  };
+}
+
+/**
+ * The `swapping` phase (and the resume of `needs_command`): the swap's one change, or, when its
+ * entry is already there, the report from that entry. On to `auth` (TRST1S07) with `swapped_at`.
+ * A failure that is known to have changed nothing ends the run `failed` (the engine); one that
+ * might have committed stops it with `SwapUnsettled` (it stays and is resumed).
+ */
+export const swappingPhase: RestorePhase = async (ctx) => {
+  const run = ctx.run;
+  const db = getTenantDb(run.tenantId, 'admin');
+  let detail: JsonObject;
+  let ids: string[];
+  try {
+    const outcome = await commitChange(db, swapChange(ctx));
+    detail = outcome.detail;
+    ids = outcome.ids;
+  } catch (error) {
+    let found: JsonObject | null;
+    try {
+      found =
+        error instanceof AlreadyApplied
+          ? error.detail
+          : await db.read((tx) => appliedDetail(queryOf(tx), run.tenantId, run.id));
+    } catch {
+      throw new SwapUnsettled(failureCode(error));
+    }
+    if (found === null) {
+      // Rolled back: nothing live changed, the stage is kept.
+      if (limitEnded(error)) return { next: 'needs_command' };
+      throw error;
+    }
+    detail = found;
+    try {
+      const swappedAt = String(found.swappedAt);
+      ids = await db.read((tx) => setAsideIds(queryOf(tx), run, swappedAt));
+    } catch (again) {
+      throw new SwapUnsettled(failureCode(again));
+    }
+  }
+  reportSwap(ctx, detail, ids);
+  const swappedAt = typeof detail.swappedAt === 'string' ? new Date(detail.swappedAt) : ctx.now();
+  return { next: AFTER_SWAP, patch: { swappedAt } };
+};

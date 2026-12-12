@@ -1,0 +1,1079 @@
+// The tenant restore engine (docs/design/part-38.md §2.11, §2.12, §4.1, §4.2, §4.4; track TRST1):
+// - `requestRun` checks a request, writes the run row and the tenant's `tenant.restore.requested`
+//   entry;
+// - `advanceRun` claims the run's 60-second lease and moves it through the phase table
+//   (`RESTORE_PHASES`) within a time budget, saving its position in the run row after every step,
+//   so a stop at any point (a crash, the budget) resumes where it was;
+// - `cancelRun` ends a run before its swap;
+// - `failRun` ends a run that changed nothing live `failed` with a code from outside its phases
+//   (the staff job when the tenant's feature `tenant_restore` is off, TRST1S08).
+// A failure before the swap ends the run `failed` with a code: the snapshot is closed, the stage
+// cleared, the tenant's `tenant.restore.failed` entry and the staff row `tenantRestore.finished`
+// written. Codes only reach the run row, the audit rows and what is thrown out of the engine; the
+// reason stays in the run row and the staff log of the request.
+//
+// A phase is a function of the table: it does one step of its work and answers either the next
+// state or `again` (its position saved with `saveCursor`). `counting` (count.ts, TRST1S05b) fills
+// the report of design 3.3; `staging` (stage.ts) and `swapping` (swap.ts, TRST1S06) replace the
+// tenant's rows in one transaction; `finishing` of a real run rebuilds the tenant's queue
+// pointers. A swap ended by the transaction limit leaves the run in `needs_command`, whose phase
+// is the swap again (the command resumes it without a limit). From the swap's commit on, an error
+// never ends a run `failed`: it stays in its phase and is resumed. `auth` (access.ts, TRST1S07)
+// narrows the tenant's sign-in rows after the swap, in the same call as the swap whatever the
+// budget (the restored tenant never waits for it), and the check phase refuses
+// `no_owner_after`.
+import {
+  type Actor,
+  authDb,
+  closeSnapshot,
+  commitChange,
+  getTenantDb,
+  type Json,
+  type JsonObject,
+  type OutboxEvent,
+  type Row,
+  restoreStageClear,
+  type SnapshotOverride,
+  type SqlRunner,
+  snapshotPlatformDb,
+  snapshotTenantDb,
+  TENANT_TABLES,
+  type TenantDb,
+  type TenantTableInfo,
+} from '@erp/db';
+import { newId } from '@erp/db/id';
+import { rebuildPointers } from '@erp/jobs';
+import { type ObjectStore, objectStore } from '@erp/server/adapters';
+import { staffAudit } from '../audit.ts';
+import { authPhase, noOwnerAfter } from './access.ts';
+import { COUNT_PAGE_KEYS, countingPhase } from './count.ts';
+import { failureCode, REFUSAL_CODE, RestoreError, RestoreRefusal } from './errors.ts';
+import { checkRestoreGuards } from './replay.ts';
+import {
+  PLATFORM_DATABASE,
+  type RestoreSource,
+  RestoreSourceError,
+  type RestoreSourceRef,
+  restoreSource,
+} from './source.ts';
+import { stagingPhase } from './stage.ts';
+import { RUN_OBJECT, SwapUnsettled, swappingPhase } from './swap.ts';
+
+export { RestoreError, RestoreRefusal } from './errors.ts';
+export { RUN_OBJECT } from './swap.ts';
+
+export type RestoreRunState =
+  | 'requested'
+  | 'snapshot'
+  | 'checking'
+  | 'counting'
+  | 'staging'
+  | 'swapping'
+  | 'auth'
+  | 'finishing'
+  | 'needs_command'
+  | 'done'
+  | 'failed'
+  | 'cancelled';
+
+const TERMINAL: ReadonlySet<RestoreRunState> = new Set(['done', 'failed', 'cancelled']);
+/** The states of the swap: a failure there that changed nothing ends the run `failed`. */
+const SWAP_STATES: readonly RestoreRunState[] = ['swapping', 'needs_command'];
+/** The states a run can still be cancelled in, and a failure ends it `failed` in. */
+const BEFORE_SWAP: readonly RestoreRunState[] = [
+  'requested',
+  'snapshot',
+  'checking',
+  'counting',
+  'staging',
+];
+
+/** How long a claim holds a run, in seconds; renewed with every save. */
+export const LEASE_SECONDS = 60;
+/** The time one `advanceRun` call works when the caller names none, in milliseconds. */
+export const DEFAULT_BUDGET_MS = 20_000;
+/** How long a finished dry run can be started from, in milliseconds. */
+export const PREVIEW_VALID_MS = 24 * 3_600_000;
+/** How far in the past a restore point must be, in milliseconds. */
+export const MIN_AGE_MS = 60_000;
+/** The staff log's row written when a run ends. */
+export const FINISHED_ACTION = 'tenantRestore.finished';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ISO_TIME =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}(?::?\d{2})?)$/i;
+
+/** Who asks: a staff member, through the API or the command. */
+export interface RestoreActor {
+  staffId: string;
+  requestId: string;
+  via: 'api' | 'command';
+}
+
+/** A dry run (`tenantRestore.preview`). */
+export interface DryRunRequest {
+  tenantId: string;
+  /** ISO 8601 with `Z` or an offset, or a Date. */
+  at: string | Date;
+  reason: string;
+}
+
+/** A real run of a finished dry run (`tenantRestore.start`). */
+export interface RealRunRequest {
+  previewRunId: string;
+  confirmSubdomain: string;
+  restoreRemovedAccess?: boolean;
+  confirmAccessChanges?: boolean;
+}
+
+export interface RequestRunOptions {
+  source?: RestoreSource;
+  now?: () => Date;
+  /** More events of the request's change (the job event), or a function of the run id. */
+  events?: readonly OutboxEvent[] | ((runId: string) => readonly OutboxEvent[]);
+}
+
+/** A row of `platform.tenant_restore_runs`. */
+export interface RestoreRun {
+  id: string;
+  tenantId: string;
+  at: Date;
+  dryRun: boolean;
+  previewId: string | null;
+  reason: string;
+  options: JsonObject;
+  requestedBy: string;
+  via: string;
+  state: RestoreRunState;
+  phaseCursor: JsonObject;
+  sourceKind: string | null;
+  sourceRef: JsonObject;
+  report: JsonObject;
+  errorCode: string | null;
+  leaseOwner: string | null;
+  leaseUntil: Date | null;
+  createdAt: Date;
+  startedAt: Date | null;
+  swappedAt: Date | null;
+  finishedAt: Date | null;
+}
+
+const COLUMNS = `id, tenant_id, at, dry_run, preview_id, reason, options, requested_by, via, state,
+  phase_cursor, source_kind, source_ref, report, error_code, lease_owner, lease_until, created_at,
+  started_at, swapped_at, finished_at`;
+
+const asObject = (value: unknown): JsonObject =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? (value as JsonObject)
+    : typeof value === 'string'
+      ? asObject(JSON.parse(value))
+      : {};
+const asDate = (value: unknown): Date | null =>
+  value === null || value === undefined ? null : new Date(value as string | Date);
+
+function runOf(row: Row): RestoreRun {
+  return {
+    id: String(row.id),
+    tenantId: String(row.tenant_id),
+    at: asDate(row.at) as Date,
+    dryRun: row.dry_run === true,
+    previewId: row.preview_id === null ? null : String(row.preview_id),
+    reason: String(row.reason),
+    options: asObject(row.options),
+    requestedBy: String(row.requested_by),
+    via: String(row.via),
+    state: String(row.state) as RestoreRunState,
+    phaseCursor: asObject(row.phase_cursor),
+    sourceKind: row.source_kind === null ? null : String(row.source_kind),
+    sourceRef: asObject(row.source_ref),
+    report: asObject(row.report),
+    errorCode: row.error_code === null ? null : String(row.error_code),
+    leaseOwner: row.lease_owner === null ? null : String(row.lease_owner),
+    leaseUntil: asDate(row.lease_until),
+    createdAt: asDate(row.created_at) as Date,
+    startedAt: asDate(row.started_at),
+    swappedAt: asDate(row.swapped_at),
+    finishedAt: asDate(row.finished_at),
+  };
+}
+
+const platform = (): SqlRunner => authDb('admin');
+
+/** The run row, or null when there is none. */
+export async function loadRestoreRun(runId: string): Promise<RestoreRun | null> {
+  if (typeof runId !== 'string' || !UUID.test(runId)) return null;
+  const [row] = await platform().query(
+    `select ${COLUMNS} from platform.tenant_restore_runs where id = $1::uuid`,
+    [runId],
+  );
+  return row ? runOf(row) : null;
+}
+
+/** The totals of a run's report the audit rows carry: counts only. */
+export function reportTotals(report: JsonObject): JsonObject {
+  const totals = {
+    tables: 0,
+    removed: 0,
+    added: 0,
+    kept: 0,
+    setAside: 0,
+    objectsMissing: 0,
+    objectsNewer: 0,
+    usersChanged: 0,
+  };
+  const tables = asObject(report.tables);
+  for (const value of Object.values(tables)) {
+    const t = asObject(value);
+    totals.tables += 1;
+    for (const key of ['removed', 'added', 'kept'] as const) {
+      const n = Number(t[key]);
+      if (Number.isFinite(n)) totals[key] += n;
+    }
+  }
+  const setAside = Number(asObject(report.outbox).setAside);
+  if (Number.isFinite(setAside)) totals.setAside = setAside;
+  const objects = asObject(report.objects);
+  for (const [key, field] of [
+    ['objectsMissing', 'missing'],
+    ['objectsNewer', 'newerKept'],
+  ] as const) {
+    const n = Number(objects[field]);
+    if (Number.isFinite(n)) totals[key] = n;
+  }
+  const changed = asObject(report.access).tenantRolesChanged;
+  if (Array.isArray(changed)) totals.usersChanged = changed.length;
+  return totals;
+}
+
+// ---- audit ----
+
+/** Thrown inside a change whose entry is already there (a resumed end): nothing is written. */
+class AlreadyWritten extends Error {}
+
+/**
+ * One entry of the tenant's audit log about the run (and its event of the same topic), with the
+ * admin role and a staff member as actor; written once per run and action.
+ */
+async function tenantEntry(
+  run: Pick<RestoreRun, 'id' | 'tenantId'>,
+  action: string,
+  detail: JsonObject,
+  actor: Actor,
+  more: readonly OutboxEvent[] = [],
+): Promise<void> {
+  try {
+    await commitChange(getTenantDb(run.tenantId, 'admin'), {
+      actor,
+      action,
+      object: { kind: RUN_OBJECT, id: run.id },
+      authorize: async () => {},
+      validate: async (tx) => {
+        const rows = await tx.query(
+          `select 1 as one from tenant.audit_log
+            where tenant_id = $1::uuid and object_kind = $2 and object_id = $3 and action = $4
+            limit 1`,
+          [tx.tenantId, RUN_OBJECT, run.id, action],
+        );
+        if (rows.length > 0) throw new AlreadyWritten();
+      },
+      apply: async () => null,
+      audit: () => detail,
+      events: () => [{ topic: action, payload: detail }, ...more],
+    });
+  } catch (error) {
+    if (!(error instanceof AlreadyWritten)) throw error;
+  }
+}
+
+/** The staff log's row of a run's end; its id is kept in the run row, so it is written once. */
+async function finishedRow(
+  run: RestoreRun,
+  id: string,
+  state: RestoreRunState,
+  code: string | null,
+): Promise<void> {
+  const detail: Record<string, Json> = {
+    runId: run.id,
+    state,
+    dryRun: run.dryRun,
+    totals: reportTotals(run.report),
+  };
+  if (code !== null) detail.code = code;
+  await staffAudit({
+    id,
+    staffId: run.requestedBy,
+    procedure: FINISHED_ACTION,
+    target: run.tenantId,
+    input: null,
+    requestId: id,
+    detail,
+  });
+}
+
+const requesterOf = (run: RestoreRun): Actor => ({
+  userId: null,
+  staffId: run.requestedBy,
+  requestId: run.id,
+});
+
+// ---- requestRun ----
+
+const refuse = (code: string): RestoreError => new RestoreError('VALIDATION', code);
+
+function checkActor(actor: RestoreActor): void {
+  if (
+    typeof actor?.staffId !== 'string' ||
+    !UUID.test(actor.staffId) ||
+    typeof actor.requestId !== 'string' ||
+    actor.requestId === '' ||
+    (actor.via !== 'api' && actor.via !== 'command')
+  ) {
+    throw new TypeError('restore: the actor is a staff id, a request id and api or command');
+  }
+}
+
+function timeOf(value: unknown): Date {
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) throw refuse('invalid_time');
+    return new Date(value.getTime());
+  }
+  if (typeof value !== 'string' || !ISO_TIME.test(value)) throw refuse('invalid_time');
+  const time = Date.parse(value);
+  if (!Number.isFinite(time)) throw refuse('invalid_time');
+  // `Date.parse` rolls a day the month does not have over (31 February is 3 March): refused.
+  const [y, m, d] = value.slice(0, 10).split('-').map(Number) as [number, number, number];
+  if (new Date(Date.UTC(y, m - 1, d)).getUTCDate() !== d) throw refuse('invalid_time');
+  return new Date(time);
+}
+
+interface TenantRow {
+  id: string;
+  subdomain: string;
+  createdAt: Date;
+  databaseId: string;
+}
+
+async function tenantOf(tenantId: string): Promise<TenantRow | null> {
+  const [row] = await platform().query(
+    'select id, subdomain, created_at, database_id from platform.tenants where id = $1::uuid',
+    [tenantId],
+  );
+  if (!row) return null;
+  return {
+    id: String(row.id),
+    subdomain: String(row.subdomain),
+    createdAt: asDate(row.created_at) as Date,
+    databaseId: String(row.database_id).toLowerCase(),
+  };
+}
+
+const isRealRequest = (input: DryRunRequest | RealRunRequest): input is RealRunRequest =>
+  typeof input === 'object' && input !== null && 'previewRunId' in input;
+
+/**
+ * Requests a dry run (`{ tenantId, at, reason }`) or a real run of a finished dry run
+ * (`{ previewRunId, confirmSubdomain, ... }`, which takes `at` and `reason` from it). Refused with a
+ * `RestoreError` (design 4.1); answers the new run's id.
+ */
+export async function requestRun(
+  input: DryRunRequest | RealRunRequest,
+  actor: RestoreActor,
+  opts: RequestRunOptions = {},
+): Promise<{ runId: string }> {
+  checkActor(actor);
+  const now = (opts.now ?? (() => new Date()))();
+  let tenant: TenantRow | null;
+  let at: Date;
+  let reason: string;
+  let previewId: string | null = null;
+  let options: JsonObject = {};
+
+  if (isRealRequest(input)) {
+    if (typeof input.previewRunId !== 'string' || !UUID.test(input.previewRunId)) {
+      throw refuse('invalid_id');
+    }
+    const preview = await loadRestoreRun(input.previewRunId);
+    if (!preview?.dryRun || preview.state !== 'done' || !preview.finishedAt) {
+      throw refuse('preview_required');
+    }
+    if (preview.finishedAt.getTime() < now.getTime() - PREVIEW_VALID_MS) {
+      throw refuse('preview_expired');
+    }
+    tenant = await tenantOf(preview.tenantId);
+    if (!tenant) throw new RestoreError('NOT_FOUND', 'tenant_not_found');
+    const confirm = typeof input.confirmSubdomain === 'string' ? input.confirmSubdomain : '';
+    if (confirm.trim().toLowerCase() !== tenant.subdomain.toLowerCase()) {
+      throw refuse('subdomain_mismatch');
+    }
+    const changed = asObject(preview.report.access).tenantRolesChanged;
+    if (Array.isArray(changed) && changed.length > 0 && input.confirmAccessChanges !== true) {
+      throw refuse('access_review_required');
+    }
+    at = preview.at;
+    reason = preview.reason;
+    previewId = preview.id;
+    options = {
+      restoreRemovedAccess: input.restoreRemovedAccess === true,
+      confirmAccessChanges: input.confirmAccessChanges === true,
+    };
+  } else {
+    if (typeof input?.tenantId !== 'string' || !UUID.test(input.tenantId)) {
+      throw refuse('invalid_id');
+    }
+    at = timeOf(input.at);
+    reason = typeof input.reason === 'string' ? input.reason.trim() : '';
+    // Counted in characters, as the run row's check counts them (`length(reason)`): a reason
+    // the database would refuse must never reach it, since its error repeats the row.
+    const characters = [...reason].length;
+    if (characters < 3 || characters > 500) throw refuse('reason_length');
+    if (at.getTime() > now.getTime() - MIN_AGE_MS) throw refuse('at_in_future');
+    tenant = await tenantOf(input.tenantId);
+    if (!tenant) throw new RestoreError('NOT_FOUND', 'tenant_not_found');
+  }
+  if (at.getTime() < tenant.createdAt.getTime()) throw refuse('at_too_old');
+
+  const source = opts.source ?? restoreSource();
+  let window: Date | null;
+  try {
+    window = await source.window();
+  } catch (error) {
+    if (error instanceof RestoreSourceError) throw refuse('source_unavailable');
+    throw error;
+  }
+  if (window === null) throw refuse('source_unavailable');
+  if (at.getTime() < window.getTime()) throw refuse('at_too_old');
+
+  const runId = newId();
+  const dryRun = previewId === null;
+  try {
+    await platform().query(
+      `insert into platform.tenant_restore_runs
+         (id, tenant_id, at, dry_run, preview_id, reason, options, requested_by, via)
+       values ($1::uuid, $2::uuid, $3::timestamptz, $4, $5::uuid, $6, $7::text::jsonb, $8::uuid, $9)`,
+      [
+        runId,
+        tenant.id,
+        at.toISOString(),
+        dryRun,
+        previewId,
+        reason,
+        JSON.stringify(options),
+        actor.staffId,
+        actor.via,
+      ],
+    );
+  } catch (error) {
+    if ((error as { code?: unknown }).code === '23505') {
+      throw new RestoreError('CONFLICT', 'run_open');
+    }
+    throw error;
+  }
+
+  const detail: JsonObject = { runId, at: at.toISOString(), dryRun };
+  const more = typeof opts.events === 'function' ? opts.events(runId) : (opts.events ?? []);
+  try {
+    await tenantEntry(
+      { id: runId, tenantId: tenant.id },
+      'tenant.restore.requested',
+      detail,
+      { userId: null, staffId: actor.staffId, requestId: actor.requestId },
+      more,
+    );
+  } catch (error) {
+    // No run is left open without its entry.
+    const [ended] = await platform().query(
+      `update platform.tenant_restore_runs
+          set state = 'failed', error_code = 'internal', finished_at = $2::timestamptz
+        where id = $1::uuid and state = 'requested'
+        returning ${COLUMNS}`,
+      [runId, now.toISOString()],
+    );
+    // A run that ends here still leaves its end in both logs (design 4.4), as every failed run
+    // does: the tenant's `tenant.restore.failed` entry when its database takes it (the request's
+    // own entry is what failed), and the staff row `tenantRestore.finished`. Neither hides the
+    // error the request answers with.
+    if (ended) {
+      const run = runOf(ended);
+      await tenantEntry(
+        run,
+        'tenant.restore.failed',
+        { runId, code: 'internal' },
+        requesterOf(run),
+      ).catch(() => {});
+      await finishedRow(run, newId(), 'failed', 'internal').catch(() => {});
+    }
+    throw error;
+  }
+  return { runId };
+}
+
+// ---- the phase table ----
+
+/** What a phase may read and do. */
+export interface PhaseContext {
+  /** The run as the engine holds it; a phase may change `report` (saved with the next save). */
+  readonly run: RestoreRun;
+  /** The tenant's database id (lower case). */
+  readonly databaseId: string;
+  readonly source: RestoreSource;
+  /** The manifest of the run (`TENANT_TABLES` unless a test gives another). */
+  readonly manifest: Readonly<Record<string, TenantTableInfo>>;
+  /** Table to replay hook (`REPLAY_REQUIRED` unless given). */
+  readonly replayRequired: Readonly<Record<string, string>> | undefined;
+  /** The bookkeeping schema (`meta` unless given). */
+  readonly metaSchema: string | undefined;
+  /** Keys per page of the counting phase (`COUNT_PAGE_KEYS` unless given). */
+  readonly countPageKeys: number;
+  /** The object store the counting phase checks files in; null when none is configured. */
+  objectStore(): ObjectStore | null;
+  now(): Date;
+  /** The snapshot's overrides: opened the first time, reopened from the run's ref after a stop. */
+  snapshot(): Promise<Record<string, SnapshotOverride>>;
+  snapshotTenant(): Promise<TenantDb>;
+  snapshotPlatform(): Promise<SqlRunner>;
+  /** Closes the snapshot (safe twice). */
+  closeSnapshot(): Promise<void>;
+  /** Saves the phase's position (and the report) and renews the lease. */
+  saveCursor(cursor: JsonObject): Promise<void>;
+  /** Renews the lease. */
+  renew(): Promise<void>;
+  /** Whether the call's budget is spent: a phase that pages stops and answers `again`. */
+  outOfTime(): boolean;
+}
+
+export type PhaseResult =
+  | {
+      next: RestoreRunState;
+      patch?: Partial<Pick<RestoreRun, 'startedAt' | 'swappedAt' | 'finishedAt'>>;
+    }
+  | { again: true };
+
+export type RestorePhase = (ctx: PhaseContext) => Promise<PhaseResult>;
+
+const requestedPhase: RestorePhase = async () => ({ next: 'snapshot' });
+
+const snapshotPhase: RestorePhase = async (ctx) => {
+  await ctx.snapshot();
+  return { next: 'checking' };
+};
+
+const checkingPhase: RestorePhase = async (ctx) => {
+  const live = getTenantDb(ctx.run.tenantId, 'admin');
+  const refusals = await checkRestoreGuards(
+    {
+      runId: ctx.run.id,
+      tenantId: ctx.run.tenantId,
+      at: ctx.run.at,
+      dryRun: ctx.run.dryRun,
+      databaseId: ctx.databaseId,
+      live,
+      livePlatform: platform(),
+      snapshot: await ctx.snapshotTenant(),
+      snapshotPlatform: await ctx.snapshotPlatform(),
+      manifest: ctx.manifest,
+    },
+    { replayRequired: ctx.replayRequired, metaSchema: ctx.metaSchema },
+  );
+  // no_owner_after: the sign-in plan leaves the tenant without an owner. Not asked when the
+  // tenant did not exist at the point (no plan can be made without its organization then).
+  if (!refusals.includes('tenant_absent_at')) {
+    const code = await noOwnerAfter(ctx);
+    if (code !== null && !refusals.includes(code)) refusals.push(code);
+  }
+  if (refusals.length > 0) {
+    ctx.run.report = { ...ctx.run.report, refusals };
+    throw new RestoreRefusal(refusals[0] as string);
+  }
+  return { next: 'counting' };
+};
+
+const finishingPhase: RestorePhase = async (ctx) => {
+  const run = ctx.run;
+  let staffRowId = run.phaseCursor.staffAuditId;
+  if (typeof staffRowId !== 'string') {
+    staffRowId = newId();
+    await ctx.saveCursor({ ...run.phaseCursor, staffAuditId: staffRowId });
+  }
+  if (!run.dryRun && run.phaseCursor.pointers !== true) {
+    // The queue is rebuilt from the outbox for this tenant (design 2.6): pointers of the events
+    // still pending, for both roles. Repeatable: a pointer written twice is harmless.
+    await rebuildPointers({ tenantId: run.tenantId, role: 'client' });
+    await rebuildPointers({ tenantId: run.tenantId, role: 'admin' });
+    await ctx.saveCursor({ ...run.phaseCursor, pointers: true });
+    if (ctx.outOfTime()) return { again: true };
+  }
+  await ctx.closeSnapshot();
+  // The swap deleted the run's pages; a stage left by a stop is cleared all the same.
+  if (!run.dryRun) await restoreStageClear(run.tenantId, run.id);
+  if (run.dryRun) {
+    await tenantEntry(
+      run,
+      'tenant.restore.previewed',
+      { runId: run.id, totals: reportTotals(run.report) },
+      requesterOf(run),
+    );
+  }
+  await finishedRow(run, staffRowId, 'done', null);
+  return { next: 'done', patch: { finishedAt: ctx.now() } };
+};
+
+/**
+ * The phase of each state. A state without a phase stops the run with `phase_unavailable`.
+ * `needs_command` resumes the swap; `auth` (TRST1S07) follows it.
+ */
+export const RESTORE_PHASES: Partial<Record<RestoreRunState, RestorePhase>> = {
+  requested: requestedPhase,
+  snapshot: snapshotPhase,
+  checking: checkingPhase,
+  counting: countingPhase,
+  staging: stagingPhase,
+  swapping: swappingPhase,
+  needs_command: swappingPhase,
+  auth: authPhase,
+  finishing: finishingPhase,
+};
+
+// ---- advanceRun ----
+
+export interface EngineOptions {
+  /** The clock; also the time the lease is compared with. The database's `now()` when absent. */
+  now?: () => Date;
+  /** The restore source; `restoreSource()` when absent. */
+  source?: RestoreSource;
+  /** The restore manifest; `TENANT_TABLES` when absent (tests mark a table `guard`). */
+  manifest?: Readonly<Record<string, TenantTableInfo>>;
+  /** Table to replay hook; `REPLAY_REQUIRED` when absent. */
+  replayRequired?: Readonly<Record<string, string>>;
+  /** The bookkeeping schema the online steps are read from; `meta` when absent. */
+  metaSchema?: string;
+  /** The object store the counting phase checks; `objectStore()` of `@erp/server/adapters` when absent. */
+  objectStore?: ObjectStore | null;
+  /** Keys per page of the counting phase; `COUNT_PAGE_KEYS` (500) when absent. */
+  countPageKeys?: number;
+}
+
+export interface AdvanceOptions extends EngineOptions {
+  /** Who works on the run (a UUID): the job's or the command's id for this run. */
+  leaseOwner: string;
+  /** How long this call works at most; at least one step is done. */
+  budgetMs?: number;
+  /** Stops the call after its current step, as the budget does (the staff job's `ctx.signal`). */
+  signal?: AbortSignal;
+}
+
+/** The run row changed under the worker: cancelled, or its lease taken after it ran out. */
+class LeaseLost extends Error {}
+
+class Worker {
+  run: RestoreRun;
+  readonly owner: string;
+  readonly source: RestoreSource;
+  readonly databaseId: string;
+  readonly opts: EngineOptions;
+  readonly deadline: number;
+  readonly signal: AbortSignal | undefined;
+  private overrides: Record<string, SnapshotOverride> | null = null;
+  /** A ref this call opened: closed again when the run ends under it before the ref was kept. */
+  private opened: RestoreSourceRef | null = null;
+
+  constructor(run: RestoreRun, databaseId: string, opts: AdvanceOptions) {
+    this.run = run;
+    this.owner = opts.leaseOwner;
+    this.source = opts.source ?? restoreSource();
+    this.databaseId = databaseId;
+    this.opts = opts;
+    this.deadline = Date.now() + Math.max(0, opts.budgetMs ?? DEFAULT_BUDGET_MS);
+    this.signal = opts.signal;
+  }
+
+  /** The budget is spent or the caller asked to stop. */
+  outOfTime(): boolean {
+    return Date.now() >= this.deadline || this.signal?.aborted === true;
+  }
+
+  clock(): Date {
+    return this.opts.now ? this.opts.now() : new Date();
+  }
+
+  /** The time the lease is compared with: the injected clock, else the database's. */
+  private leaseNow(): string | null {
+    return this.opts.now ? this.opts.now().toISOString() : null;
+  }
+
+  /** Writes the run as held, in state `from` (the row's state), and renews or ends the lease. */
+  async save(release = false, from: RestoreRunState = this.run.state): Promise<void> {
+    const r = this.run;
+    const [row] = await platform().query(
+      `update platform.tenant_restore_runs
+          set state = $3, phase_cursor = $4::text::jsonb, report = $5::text::jsonb,
+              source_kind = $6, source_ref = $7::text::jsonb, error_code = $8,
+              started_at = $9::timestamptz, swapped_at = $10::timestamptz,
+              finished_at = $11::timestamptz,
+              lease_owner = case when $12::boolean then null else lease_owner end,
+              lease_until = case when $12::boolean then null
+                else coalesce($13::timestamptz, now()) + make_interval(secs => ${LEASE_SECONDS}) end
+        where id = $1::uuid and lease_owner = $2::uuid and state = $14
+        returning ${COLUMNS}`,
+      [
+        r.id,
+        this.owner,
+        r.state,
+        JSON.stringify(r.phaseCursor),
+        JSON.stringify(r.report),
+        r.sourceKind,
+        JSON.stringify(r.sourceRef),
+        r.errorCode,
+        r.startedAt?.toISOString() ?? null,
+        r.swappedAt?.toISOString() ?? null,
+        r.finishedAt?.toISOString() ?? null,
+        release,
+        this.leaseNow(),
+        from,
+      ],
+    );
+    if (!row) throw new LeaseLost();
+    // In place: a phase holding `ctx.run` sees the saved row.
+    Object.assign(this.run, runOf(row));
+  }
+
+  async snapshot(): Promise<Record<string, SnapshotOverride>> {
+    if (this.overrides) return this.overrides;
+    const r = this.run;
+    if (typeof r.sourceRef.kind === 'string') {
+      if (r.sourceKind !== this.source.kind) throw new RestoreRefusal('source_unavailable');
+      this.overrides = await this.source.reopen(r.sourceRef as unknown as RestoreSourceRef);
+      return this.overrides;
+    }
+    const opened = await this.source.open({
+      runId: r.id,
+      at: r.at,
+      databaseIds: [this.databaseId],
+    });
+    this.opened = opened.ref;
+    this.overrides = opened.overrides;
+    r.sourceKind = this.source.kind;
+    r.sourceRef = opened.ref as unknown as JsonObject;
+    r.startedAt = r.startedAt ?? this.clock();
+    await this.save();
+    this.opened = null;
+    return this.overrides;
+  }
+
+  private override(id: string, o: Record<string, SnapshotOverride>): SnapshotOverride {
+    const override = o[id];
+    if (!override) throw new RestoreRefusal('source_failed');
+    return override;
+  }
+
+  async closeSnapshot(): Promise<void> {
+    for (const o of Object.values(this.overrides ?? {})) await closeSnapshot(o);
+    this.overrides = null;
+    if (typeof this.run.sourceRef.kind === 'string') {
+      await this.source.close(this.run.sourceRef as unknown as RestoreSourceRef);
+    }
+    if (this.opened) {
+      await this.source.close(this.opened);
+      this.opened = null;
+    }
+  }
+
+  context(): PhaseContext {
+    const self = this;
+    return {
+      get run() {
+        return self.run;
+      },
+      databaseId: this.databaseId,
+      source: this.source,
+      manifest: this.opts.manifest ?? TENANT_TABLES,
+      replayRequired: this.opts.replayRequired,
+      metaSchema: this.opts.metaSchema,
+      countPageKeys:
+        Number.isSafeInteger(this.opts.countPageKeys) && (this.opts.countPageKeys as number) > 0
+          ? (this.opts.countPageKeys as number)
+          : COUNT_PAGE_KEYS,
+      objectStore: () =>
+        this.opts.objectStore === undefined ? objectStore() : this.opts.objectStore,
+      now: () => this.clock(),
+      snapshot: () => this.snapshot(),
+      snapshotTenant: async () =>
+        snapshotTenantDb(this.run.tenantId, this.override(this.databaseId, await this.snapshot())),
+      snapshotPlatform: async () =>
+        snapshotPlatformDb(this.override(PLATFORM_DATABASE, await this.snapshot())),
+      closeSnapshot: () => this.closeSnapshot(),
+      saveCursor: async (cursor) => {
+        this.run.phaseCursor = cursor;
+        await this.save();
+      },
+      renew: () => this.save(),
+      outOfTime: () => this.outOfTime(),
+    };
+  }
+
+  /** Adds the time a step took to the report's `durations` (milliseconds per phase). */
+  addDuration(state: RestoreRunState, ms: number): void {
+    const durations = { ...asObject(this.run.report.durations) };
+    durations[state] = Math.round((Number(durations[state]) || 0) + ms);
+    this.run.report = { ...this.run.report, durations };
+  }
+
+  /** Starts ending the run `failed`: the code and the staff row's id are kept first. */
+  async fail(code: string): Promise<void> {
+    this.run.errorCode = code;
+    this.run.phaseCursor = { failing: code, staffAuditId: newId() };
+    await this.save();
+    await this.finishFailure();
+  }
+
+  /** The rest of a failure, repeatable: snapshot closed, stage cleared, audit rows, `failed`. */
+  async finishFailure(): Promise<void> {
+    const r = this.run;
+    const code = String(r.phaseCursor.failing);
+    // Neither stops the end: `sweep` removes a snapshot left behind, the tenant's next run its
+    // stage.
+    await this.closeSnapshot().catch(() => {});
+    await restoreStageClear(r.tenantId, r.id).catch(() => {});
+    await tenantEntry(r, 'tenant.restore.failed', { runId: r.id, code }, requesterOf(r));
+    await finishedRow(r, String(r.phaseCursor.staffAuditId), 'failed', code);
+    const from = r.state;
+    r.state = 'failed';
+    r.errorCode = code;
+    r.finishedAt = this.clock();
+    r.phaseCursor = {};
+    await this.save(true, from);
+  }
+
+  /** The lease ends without a change (a stop the engine cannot decide on its own). */
+  async release(): Promise<void> {
+    await platform().query(
+      `update platform.tenant_restore_runs set lease_owner = null, lease_until = null
+        where id = $1::uuid and lease_owner = $2::uuid`,
+      [this.run.id, this.owner],
+    );
+  }
+
+  /** After the row changed under the worker: closes what this call opened if the run ended. */
+  async lost(): Promise<{ state: RestoreRunState; done: boolean }> {
+    const now = await loadRestoreRun(this.run.id);
+    const state = now?.state ?? this.run.state;
+    if (TERMINAL.has(state)) {
+      for (const o of Object.values(this.overrides ?? {})) await closeSnapshot(o).catch(() => {});
+      if (this.opened) await this.source.close(this.opened).catch(() => {});
+    }
+    return { state, done: TERMINAL.has(state) };
+  }
+}
+
+/** Claims an open run's lease for `opts.leaseOwner`: the row, or null when it is ended or held. */
+async function claimRun(runId: string, opts: AdvanceOptions): Promise<Row | null> {
+  const leaseNow = opts.now ? opts.now().toISOString() : null;
+  const [row] = await platform().query(
+    `update platform.tenant_restore_runs
+        set lease_owner = $2::uuid,
+            lease_until = coalesce($3::timestamptz, now()) + make_interval(secs => ${LEASE_SECONDS})
+      where id = $1::uuid and state not in ('done', 'failed', 'cancelled')
+        and (lease_until is null or lease_until < coalesce($3::timestamptz, now())
+             or lease_owner = $2::uuid)
+      returning ${COLUMNS}`,
+    [runId, opts.leaseOwner, leaseNow],
+  );
+  return row ?? null;
+}
+
+/**
+ * Claims the run's lease and moves it through its phases until it ends or the budget is spent
+ * (at least one step). Another owner's live lease: nothing is done. Answers the run's state and
+ * whether it has ended. Throws a `RestoreRefusal` (a code) only when a run past its swap stops,
+ * which the engine does not end on its own.
+ */
+export async function advanceRun(
+  runId: string,
+  opts: AdvanceOptions,
+): Promise<{ state: RestoreRunState; done: boolean }> {
+  if (typeof runId !== 'string' || !UUID.test(runId)) throw refuse('invalid_id');
+  if (typeof opts?.leaseOwner !== 'string' || !UUID.test(opts.leaseOwner)) {
+    throw new TypeError('advanceRun: the lease owner must be a UUID');
+  }
+  const row = await claimRun(runId, opts);
+  if (!row) {
+    const run = await loadRestoreRun(runId);
+    if (!run) throw new RestoreError('NOT_FOUND', 'run_not_found');
+    return { state: run.state, done: TERMINAL.has(run.state) };
+  }
+  const run = runOf(row);
+  const tenant = await tenantOf(run.tenantId);
+  const worker = new Worker(run, tenant?.databaseId ?? 'main', opts);
+  const ctx = worker.context();
+  // Before the swap a failure ends the run `failed`; in the swap only one known to have changed
+  // nothing (the swap phase stops with `SwapUnsettled` otherwise); after it never.
+  const failable = (error: unknown) =>
+    worker.run.dryRun ||
+    BEFORE_SWAP.includes(worker.run.state) ||
+    (SWAP_STATES.includes(worker.run.state) && !(error instanceof SwapUnsettled));
+
+  try {
+    while (!TERMINAL.has(worker.run.state)) {
+      if (typeof worker.run.phaseCursor.failing === 'string') {
+        await worker.finishFailure();
+        break;
+      }
+      const state = worker.run.state;
+      const phase = RESTORE_PHASES[state];
+      const started = performance.now();
+      let result: PhaseResult;
+      try {
+        if (!tenant) throw new RestoreRefusal('tenant_absent');
+        if (!phase) throw new RestoreRefusal('phase_unavailable');
+        result = await phase(ctx);
+      } catch (error) {
+        if (error instanceof LeaseLost) throw error;
+        if (!failable(error)) {
+          throw error instanceof RestoreRefusal ? error : new RestoreRefusal(failureCode(error));
+        }
+        worker.addDuration(state, performance.now() - started);
+        await worker.fail(failureCode(error));
+        break;
+      }
+      worker.addDuration(state, performance.now() - started);
+      if ('next' in result) {
+        const r = worker.run;
+        r.state = result.next;
+        r.phaseCursor = {};
+        if (result.patch?.startedAt !== undefined) r.startedAt = result.patch.startedAt;
+        if (result.patch?.swappedAt !== undefined) r.swappedAt = result.patch.swappedAt;
+        if (result.patch?.finishedAt !== undefined) r.finishedAt = result.patch.finishedAt;
+        // A run that needs the command stops here: its lease ends, the command resumes it.
+        const stop = result.next === 'needs_command';
+        await worker.save(TERMINAL.has(result.next) || stop, state);
+        if (stop) break;
+      } else {
+        await worker.save();
+      }
+      // The sign-in rows follow the swap in the same call: the budget stops a run only outside
+      // `auth`, so a restored tenant's removed members and sessions do not wait for the next call.
+      if (worker.outOfTime() && worker.run.state !== 'auth') break;
+    }
+  } catch (error) {
+    if (error instanceof LeaseLost) return worker.lost();
+    // A stop the engine does not decide on: the lease ends, the caller gets a code only.
+    await worker.release().catch(() => {});
+    throw error instanceof RestoreRefusal ? error : new RestoreRefusal(failureCode(error));
+  }
+  return { state: worker.run.state, done: TERMINAL.has(worker.run.state) };
+}
+
+// ---- failRun ----
+
+/**
+ * Ends a run `failed` with `code` from outside its phases (the staff job when the tenant's feature
+ * `tenant_restore` is off): it claims the lease as `advanceRun` does and ends the run as a phase's
+ * failure would (snapshot closed, stage cleared, the tenant's and the staff log's rows). Only a
+ * run that has changed nothing live is ended: a dry run, or a real run before its swap or waiting
+ * in `needs_command` (its swap rolled back). A run past its swap, an ended run and one another
+ * owner's live lease holds are left as they are; answers the run's state.
+ */
+export async function failRun(
+  runId: string,
+  code: string,
+  opts: AdvanceOptions,
+): Promise<{ state: RestoreRunState; done: boolean }> {
+  if (typeof runId !== 'string' || !UUID.test(runId)) throw refuse('invalid_id');
+  if (typeof opts?.leaseOwner !== 'string' || !UUID.test(opts.leaseOwner)) {
+    throw new TypeError('failRun: the lease owner must be a UUID');
+  }
+  if (!REFUSAL_CODE.test(code)) throw new TypeError('failRun: the code is not a refusal code');
+  const row = await claimRun(runId, opts);
+  if (!row) {
+    const run = await loadRestoreRun(runId);
+    if (!run) throw new RestoreError('NOT_FOUND', 'run_not_found');
+    return { state: run.state, done: TERMINAL.has(run.state) };
+  }
+  const run = runOf(row);
+  const tenant = await tenantOf(run.tenantId);
+  const worker = new Worker(run, tenant?.databaseId ?? 'main', opts);
+  try {
+    if (typeof run.phaseCursor.failing === 'string') {
+      await worker.finishFailure();
+    } else if (run.dryRun || BEFORE_SWAP.includes(run.state) || run.state === 'needs_command') {
+      await worker.fail(code);
+    } else {
+      await worker.release();
+    }
+  } catch (error) {
+    if (error instanceof LeaseLost) return worker.lost();
+    await worker.release().catch(() => {});
+    throw error;
+  }
+  return { state: worker.run.state, done: TERMINAL.has(worker.run.state) };
+}
+
+// ---- cancelRun ----
+
+/** The rest of a cancel, repeatable: snapshot closed, stage cleared, audit rows. */
+async function finishCancel(run: RestoreRun, source: RestoreSource): Promise<void> {
+  if (typeof run.sourceRef.kind === 'string' && run.sourceKind === source.kind) {
+    await source.close(run.sourceRef as unknown as RestoreSourceRef).catch(() => {});
+  }
+  await restoreStageClear(run.tenantId, run.id).catch(() => {});
+  const c = run.phaseCursor;
+  await tenantEntry(
+    run,
+    'tenant.restore.cancelled',
+    { runId: run.id, code: 'cancelled' },
+    {
+      userId: null,
+      staffId: typeof c.cancelledBy === 'string' ? c.cancelledBy : run.requestedBy,
+      requestId: typeof c.cancelRequestId === 'string' ? c.cancelRequestId : run.id,
+    },
+  );
+  const rowId = typeof c.staffAuditId === 'string' ? c.staffAuditId : newId();
+  await finishedRow(run, rowId, 'cancelled', 'cancelled');
+}
+
+/**
+ * Cancels a run before its swap: it ends `cancelled` at once (a worker holding its lease stops at
+ * its next save), then its snapshot is closed, its stage cleared and its audit rows written.
+ * From `swapping` on, and for an ended run, `not_cancellable`. Cancelling a cancelled run again
+ * finishes what a stop may have left undone.
+ */
+export async function cancelRun(
+  runId: string,
+  actor: RestoreActor,
+  opts: Pick<EngineOptions, 'source' | 'now'> = {},
+): Promise<{ state: RestoreRunState }> {
+  checkActor(actor);
+  if (typeof runId !== 'string' || !UUID.test(runId)) throw refuse('invalid_id');
+  const source = opts.source ?? restoreSource();
+  const now = (opts.now ?? (() => new Date()))();
+  const before = await loadRestoreRun(runId);
+  if (!before) throw new RestoreError('NOT_FOUND', 'run_not_found');
+  if (before.state === 'cancelled') {
+    await finishCancel(before, source);
+    return { state: 'cancelled' };
+  }
+  // A run already ending `failed` (its code kept in the cursor) is not cancelled: it would get
+  // both ends' audit rows. The next `advanceRun` finishes its failure.
+  const failing = (run: RestoreRun) => typeof run.phaseCursor.failing === 'string';
+  if (!BEFORE_SWAP.includes(before.state) || failing(before)) throw refuse('not_cancellable');
+  const cursor: JsonObject = {
+    staffAuditId: newId(),
+    cancelledBy: actor.staffId,
+    cancelRequestId: actor.requestId,
+  };
+  const [row] = await platform().query(
+    `update platform.tenant_restore_runs
+        set state = 'cancelled', error_code = 'cancelled', finished_at = $2::timestamptz,
+            phase_cursor = $3::text::jsonb, lease_owner = null, lease_until = null
+      where id = $1::uuid and state = any($4::text[]) and not (phase_cursor ? 'failing')
+      returning ${COLUMNS}`,
+    [runId, now.toISOString(), JSON.stringify(cursor), [...BEFORE_SWAP]],
+  );
+  if (!row) {
+    const after = await loadRestoreRun(runId);
+    if (after?.state !== 'cancelled') throw refuse('not_cancellable');
+    await finishCancel(after, source);
+    return { state: 'cancelled' };
+  }
+  await finishCancel(runOf(row), source);
+  return { state: 'cancelled' };
+}
