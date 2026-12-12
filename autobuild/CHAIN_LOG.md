@@ -177,3 +177,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-12T01:17Z TFX3 merged a2e35ac (PR 45): calendar-dependent red main repaired
 - 2026-12-12T04:20Z TNAV2 merged 7eec602 (PR 48); QDSN.8 added to TDSN for its resume
 - 2026-12-12T05:22Z TRST1 merged f810617 (PR 47); restore-manifest rule now active (CHAIN.md)
+- 2026-12-12T06:27Z T08E merged 84f7ea7 (PR 46); trigger_user finding must close before workflows.* on
