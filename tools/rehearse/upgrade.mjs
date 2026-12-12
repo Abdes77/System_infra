@@ -30,7 +30,10 @@
 //     `tools/rehearse/overrides.ts --verify`).
 //  7. The old browser session edits a record and opens the deals board, a block it had not loaded.
 //  8. Once the load made at least MIN_REQUESTS requests it stops; the totals are printed, with the
-//     line `K4_RESULT {...}` for tools/kpi/k4.mjs.
+//     line `K4_RESULT {...}` for tools/kpi/k4.mjs. Its member `latencyBy` (TPERFS04a) says where
+//     the time goes: the load's latency per phase (`before` step 4; `switch` from step 4 until 10
+//     seconds after build B's first answer; `online` while step 6 runs, its checks included;
+//     `after` the rest), per operation and per build (`latencyBy` of tools/rehearse/load.mjs).
 //
 // Workers (T02AS19): beside each API runs a worker of the same build (tools/rehearse/worker.ts,
 // `node --import tsx`, BUILD_ID = the API's build id): worker A from step 1, worker B from step 5,
@@ -489,6 +492,10 @@ async function startLoad() {
   });
   return {
     state,
+    /** Marks the start of a phase (`switch`, `online`, `after`) for `latencyBy`. */
+    phase(name) {
+      child.send({ type: 'phase', name, at: Date.now() });
+    },
     /** The number of requests the load has answered now. */
     mark(name) {
       return new Promise((resolve) => {
@@ -782,6 +789,7 @@ async function rehearse() {
   const session = await browserSession();
 
   // 4. The rehearsal migration, under load.
+  load.phase('switch');
   const t4 = Date.now();
   run('pnpm', ['db:migrate', '--target', 'rehearsal', '--extra', `tenant=${MIGRATION}`]);
   const migrationMs = Date.now() - t4;
@@ -813,6 +821,7 @@ async function rehearse() {
   const scriptB = mainScriptOf(page.text);
 
   // 6. The online steps, while the load runs on build B.
+  load.phase('online');
   const t6 = Date.now();
   const totalBeforeOnline = load.state.total;
   // --split: the same command as a child whose `records-split:` lines mark each tenant's flip.
@@ -850,6 +859,7 @@ async function rehearse() {
     'rehearsal',
   ]);
   const onlineMs = Date.now() - t6;
+  load.phase('after');
   const duringOnline = load.state.total - totalBeforeOnline;
   const onlineRowsAfter = onlineRows();
   log(
@@ -899,6 +909,7 @@ async function rehearse() {
     rate: RATE,
     seconds: Math.round(stats.seconds),
     latencyMs: stats.latencyMs,
+    latencyBy: stats.latencyBy,
     byBuild: stats.byBuild,
     byOp: stats.byOp,
     beforeSwitch: switchedAt,

@@ -12,22 +12,22 @@
     "detail": "12134 of 12134 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, matrix folder 4519)"
   },
   "K3": {
-    "value": 51.4,
+    "value": 31.6,
     "target": "list p95 <= 300 ms, grouped total <= 1000 ms",
     "pass": true,
-    "detail": "list p95 51.4 ms, grouped total 585.6 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 51.4 ms; page 21 p95 51.3 ms; count and money sum by status 585.6 ms; count by month 435 ms; pages found by walk1 231)"
+    "detail": "list p95 31.6 ms, grouped total 443.8 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 26.8 ms; page 21 p95 31.6 ms; count and money sum by status 443.8 ms; count by month 346.1 ms; pages found by walk1 231)"
   },
   "K4": {
     "value": 0,
     "target": "0 failed of >= 5000; 0 jobs lost or run twice",
     "pass": true,
-    "detail": "0 failed of 5111 requests (60/s over 85 s; A 532, B 4579; latency p50 25 ms, p95 364 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 5 open request(s) in 73 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 190 rows, 0301_record_links 258 rows"
+    "detail": "0 failed of 5105 requests (60/s over 85 s; A 471, B 4634; latency p50 17 ms, p95 152 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 1 open request(s) in 30 ms; jobs: 1531 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 190 rows, 0301_record_links 258 rows"
   },
   "K5": {
-    "value": 3.52,
+    "value": 3.37,
     "target": "signup <= 60 s, provisioning <= 5 s",
     "pass": true,
-    "detail": "signup 3.52 s end to end, provisioning 0.65 s (mock payment, e2e/signup.spec.ts)"
+    "detail": "signup 3.37 s end to end, provisioning 0.68 s (mock payment, e2e/signup.spec.ts)"
   },
   "K6": {
     "value": {

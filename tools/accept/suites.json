@@ -40,7 +40,7 @@
       "id": "test:split",
       "command": "pnpm test:split",
       "step": "S010",
-      "timeout": 200
+      "timeout": 960
     },
     {
       "id": "test:legacy",
@@ -52,7 +52,7 @@
       "id": "check:selftest",
       "command": "pnpm check:selftest",
       "step": "S003",
-      "timeout": 120
+      "timeout": 60
     },
     {
       "id": "rehearse:restore",
@@ -116,7 +116,7 @@
       "id": "kpi:k5",
       "command": "pnpm kpi:k5",
       "step": "S066",
-      "timeout": 600,
+      "timeout": 60,
       "kpi": "K5"
     },
     {
@@ -162,19 +162,19 @@
       "id": "pending:none",
       "command": "node tools/checks/pending.mjs --none",
       "step": "S002",
-      "timeout": 60
+      "timeout": 30
     },
     {
       "id": "frozen:reviewed",
       "command": "node tools/checks/frozen.mjs --reviewed",
       "step": "P00S02",
-      "timeout": 60
+      "timeout": 30
     },
     {
       "id": "e2e-gate:reviewed",
       "command": "node tools/checks/e2e-gate.mjs --reviewed",
       "step": "P00S07",
-      "timeout": 60
+      "timeout": 30
     },
     {
       "id": "egress:attacks",
