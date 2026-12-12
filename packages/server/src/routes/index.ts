@@ -6,6 +6,7 @@ import { filesRoute } from './files.ts';
 import { filesLocalRoute } from './files-local.ts';
 import { handoffRoute } from './handoff.ts';
 import { healthRoute } from './health.ts';
+import { hooksRoute } from './hooks.ts';
 import { inboxHooksRoute } from './inbox-hooks.ts';
 import { manifestRoute } from './manifest.ts';
 import type { RouteModule } from './types.ts';
@@ -18,6 +19,7 @@ export const routes: readonly RouteModule[] = [
   filesRoute,
   filesLocalRoute,
   handoffRoute,
+  hooksRoute,
   inboxHooksRoute(),
   manifestRoute,
 ];

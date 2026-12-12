@@ -34,7 +34,7 @@
       "id": "test:pwa",
       "command": "pnpm test:pwa",
       "step": "S077",
-      "timeout": 340
+      "timeout": 240
     },
     {
       "id": "test:split",
@@ -52,13 +52,13 @@
       "id": "check:selftest",
       "command": "pnpm check:selftest",
       "step": "S003",
-      "timeout": 300
+      "timeout": 120
     },
     {
       "id": "rehearse:restore",
       "command": "pnpm rehearse:restore",
       "step": "S084",
-      "timeout": 300
+      "timeout": 120
     },
     {
       "id": "rehearse:recovery",
@@ -88,7 +88,7 @@
       "id": "kpi:k1",
       "command": "pnpm kpi:k1",
       "step": "S087",
-      "timeout": 150,
+      "timeout": 240,
       "kpi": "K1"
     },
     {
@@ -467,6 +467,12 @@
       "command": "pnpm test packages/server/test/workflows/permissions.test.ts packages/server/test/workflows/publish-check.test.ts packages/server/test/workflows/check-procedure.test.ts packages/permissions/test/service.test.ts packages/permissions/test/cover.test.ts packages/permissions/test/workflow-principal-matrix.test.ts packages/config/test/workflow-kind.test.ts packages/config/test/workflow-check.test.ts",
       "step": "T08CS09",
       "timeout": 90
+    },
+    {
+      "id": "workflow-engine",
+      "command": "ERP_KW=1 pnpm test packages/server/test/workflows/leak.test.ts packages/server/test/workflows/exactly-once.test.ts packages/server/test/workflows/latency.test.ts packages/server/test/workflows/triggers.test.ts packages/server/test/workflows/flow.test.ts packages/server/test/procedures/workflows.test.ts",
+      "step": "T08ES15",
+      "timeout": 360
     }
   ]
 }

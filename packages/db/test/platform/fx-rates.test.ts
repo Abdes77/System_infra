@@ -198,6 +198,9 @@ describe('fx_rates_put: the 50 % rule', () => {
     const tenLater = [{ day: shift(start, 10), currency: 'QAL', rate: '1.6' }];
     expect(await failure(put(tenLater))).toBe('INVALID_BATCH');
     expect(await ownRows()).toEqual(before);
+    // Its row goes, as the other tests' own rows do: on some dates `start` is w[5], the day the
+    // test "a second put of a stored day" reads whole.
+    await sql(`delete from platform.fx_rates x where x.currency = 'QAL'`);
   });
 
   it('sees the earlier items of the same call, in day order whatever the batch order', async () => {

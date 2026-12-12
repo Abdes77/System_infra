@@ -4,7 +4,8 @@
 // the jobs of its queues through `runJob`, and, when asked, dispatches the due pointers once a
 // second, syncs its schedules at start and claims the due ones every 10 seconds (client only),
 // and takes the final failures of queue `dead`. On `stop()` it takes no new job, stops
-// dispatching, lets the running jobs end for up to 25 seconds and closes its queues. A job cut off
+// dispatching, leaves the live builds (a heartbeat without its build), lets the running jobs end for
+// up to 25 seconds and closes its queues. A job cut off
 // returns to the queue when it expires. A lost database connection is logged and tried again; it
 // never ends the process.
 import type { DbRole } from '@erp/db';
@@ -22,7 +23,7 @@ import {
   type WorkQueueName,
 } from '@erp/db/queue';
 import { consumeDead } from './dead.ts';
-import { dispatchOnce } from './dispatch.ts';
+import { buildsOverlap, dispatchOnce } from './dispatch.ts';
 import { configuredReporter, scrubMessage } from './registry.ts';
 import { reportableError, settleReports, throttledReport } from './report.ts';
 import { runJob } from './run.ts';
@@ -34,6 +35,12 @@ export const STOP_GRACE_MS = 25_000;
 export const BEAT_MS = 10_000;
 /** The pause between two dispatch passes that found fewer than 500 pointers. */
 export const DISPATCH_EVERY_MS = 1_000;
+/**
+ * How long after its first heartbeat an event still counts as one an older build may have sent
+ * without a job of this build (T08ES16b; `runJob`'s `since`): the clocks of the process and the
+ * database may differ by that much.
+ */
+const SINCE_SLACK_MS = 10_000;
 /** The pause between two passes over queue `dead` (its polling interval). */
 const DEAD_EVERY_MS = 2_000;
 /** How often old rows of `jobs.failures` are deleted, and from what age (days). */
@@ -155,7 +162,12 @@ export async function reportStray(
  * answered here and handed to pg-boss: a fail becomes a thrown `JobFailure` with the runner's
  * cleaned `{ code, message }`, a complete becomes a normal return. One job, one settle.
  */
-function workHandler(queue: Queue, role: DbRole): WorkHandler {
+function workHandler(
+  queue: Queue,
+  role: DbRole,
+  overlap: () => Promise<boolean>,
+  since: Date,
+): WorkHandler {
   return async (job) => {
     let failure: JobFailureInfo | null = null;
     const view: Queue = {
@@ -172,7 +184,7 @@ function workHandler(queue: Queue, role: DbRole): WorkHandler {
         return queue.fail(name, id, info);
       },
     };
-    await runJob(job, { queue: view, role });
+    await runJob(job, { queue: view, role, overlap, since });
     const failed = failure as JobFailureInfo | null;
     if (failed) throw new JobFailure(failed.code, failed.message);
   };
@@ -265,7 +277,11 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
       if (options.schema === undefined) await queue.ensureQueues();
       // The first heartbeat comes before the first job.
       await beat(queue);
-      const handler = workHandler(queue, role);
+      // Builds are counted as the dispatcher counts them (with `tenantIds`, a test: this worker).
+      const counted = options.tenantIds ? [id] : undefined;
+      const lane = queue;
+      const since = new Date(Date.now() + SINCE_SLACK_MS);
+      const handler = workHandler(queue, role, () => buildsOverlap(lane, counted, build), since);
       for (const name of queues) await queue.work(name, handler);
       // A stop meanwhile has not seen this queue: it is closed here instead.
       if (stopping) throw new Error('the worker stopped while it started');
@@ -364,6 +380,18 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
     console.log(`worker.stopping ${JSON.stringify({ id, kind, graceMs })}`);
     // The dispatch and dead passes under way end first: they use the queue's connections.
     await Promise.allSettled(loops);
+    // It leaves the live builds before its last jobs end (T08ES16b): a heartbeat without its
+    // build, which `liveBuilds` does not count. Another build alone may then close events; this
+    // one's last runs close none (`buildsOverlap` misses this process's own build).
+    await Promise.allSettled(
+      [...open.values()].map((q) =>
+        q
+          .beat({ id, kind, queues, build: null, startedAt })
+          .catch((error) =>
+            logError('worker.error', { step: 'leave', databaseId: q.databaseId }, error),
+          ),
+      ),
+    );
     // No new job from here; running jobs end within the grace, then the connections close.
     await Promise.allSettled(
       [...open.values()].map((q) =>

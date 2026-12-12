@@ -1,3 +1,6 @@
+import { Toaster, toast } from '@erp/ui';
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type ActionEnv, resolveOperand, runAction } from '../../src/index.ts';
 import { row } from '../data/helpers.tsx';
@@ -91,6 +94,7 @@ function actionPage() {
           { do: 'setVariable', name: 'mode', value: { field: 'mode' } },
           { mode: 'edit' },
         ),
+        press('noWorkflow', { do: 'runWorkflow' }),
         press('unknown', { do: 'runScript', code: 'alert(1)' }),
         press(
           'workflow',
@@ -124,6 +128,21 @@ const detail = page('detail', 'Detail', node('scope', {}, { id: 'd' }), {
     { name: 'mode', type: 'text' },
   ],
 });
+
+type Start = ReturnType<
+  typeof vi.fn<
+    (input: {
+      workflowId: string;
+      recordId?: string;
+      commandId: string;
+    }) => Promise<{ runId: string }>
+  >
+>;
+function mockStart(api: unknown): Start {
+  const start: Start = vi.fn(async () => ({ runId: 'r1' }));
+  (api as { workflows?: unknown }).workflows = { start };
+  return start;
+}
 
 async function mount() {
   const fake = fakeApi([row('a', { title: 'A' }, 4), row('b', { title: 'B' }, 9)]);
@@ -214,20 +233,71 @@ describe('the seven actions', () => {
     expect(fake.update).not.toHaveBeenCalled();
   });
 
-  it('runWorkflow is ignored with a warning that workflows start with the engine', async () => {
+  it('runWorkflow calls workflows.start with the workflow, the record and a fresh command id', async () => {
+    const ok = vi.spyOn(toast, 'success').mockImplementation(() => 1);
+    const fake = await mount();
+    const start = mockStart(fake.api);
+    await click(button('workflow'));
+    await click(button('workflow'));
+    expect(start).toHaveBeenCalledTimes(2);
+    expect(start.mock.calls[0]?.[0]).toMatchObject({ workflowId: 'w1', recordId: 'a' });
+    expect(start.mock.calls[0]?.[0].commandId).not.toBe(start.mock.calls[1]?.[0].commandId);
+    expect(ok).toHaveBeenCalledWith('Workflow started');
+    expect(fake.create).not.toHaveBeenCalled();
+    expect(app?.navigate).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['FORBIDDEN', undefined, 'You are not allowed to run this workflow.'],
+    ['NOT_FOUND', undefined, 'The workflow or the record was not found.'],
+    [
+      'VALIDATION',
+      { issues: [{ path: 'workflowId', code: 'limit_runs' }] },
+      'The workspace has used all the workflow runs its plan allows this month.',
+    ],
+    ['INTERNAL', undefined, 'The workflow could not be started.'],
+  ])('runWorkflow shows the error toast for %s', async (code, data, text) => {
+    const bad = vi.spyOn(toast, 'error').mockImplementation(() => 1);
+    const fake = await mount();
+    mockStart(fake.api).mockRejectedValue(Object.assign(new Error('x'), { code, data }));
+    await click(button('workflow'));
+    expect(bad).toHaveBeenCalledWith(text);
+  });
+
+  it('runWorkflow ignores a second press while the first call is open', async () => {
+    vi.spyOn(toast, 'success').mockImplementation(() => 1);
+    const fake = await mount();
+    let done: (v: { runId: string }) => void = () => {};
+    const start = mockStart(fake.api);
+    start.mockImplementation(() => new Promise((r) => (done = r)));
+    await click(button('workflow'));
+    await click(button('workflow'));
+    expect(start).toHaveBeenCalledTimes(1);
+    await act(async () => done({ runId: 'r' }));
+  });
+
+  it('runWorkflow without a workflowId is ignored with a warning and no call', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const fake = await mount();
-    await click(button('workflow'));
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('workflows start with the engine'), {
+    const start = mockStart(fake.api);
+    await click(button('noWorkflow'));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('no workflowId'), {
       do: 'runWorkflow',
-      workflowId: 'w1',
-      recordId: { field: 'id' },
     });
-    expect(app?.navigate).not.toHaveBeenCalled();
-    expect(fake.create).not.toHaveBeenCalled();
-    expect(fake.update).not.toHaveBeenCalled();
-    expect(scopeOf('s').vars).toEqual({ mode: 'view' });
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it('runWorkflow shows "Workflow started" from the real catalog', async () => {
+    const fake = await mount();
+    const host = document.createElement('div');
+    document.body.append(host);
+    const toaster = createRoot(host);
+    await act(async () => toaster.render(<Toaster />));
+    mockStart(fake.api);
+    await click(button('workflow'));
+    await vi.waitFor(() => expect(document.body.textContent).toContain('Workflow started'));
+    await act(async () => toaster.unmount());
+    host.remove();
   });
 
   it('openModal keeps the page and adds the modal with its parameters', async () => {
@@ -267,6 +337,7 @@ describe('the seven actions', () => {
       setVariable: vi.fn(),
       changes: { createRecord: vi.fn(), updateRecord: vi.fn(), removeRecord: vi.fn() },
       currentVersion: vi.fn(),
+      runWorkflow: vi.fn(),
     };
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     for (const bad of [null, 'openPage', { do: 'removeRecord', typeId: 't', id: { value: 'x' } }]) {

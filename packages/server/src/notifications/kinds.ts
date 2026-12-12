@@ -93,6 +93,43 @@ export const SYSTEM_TEST = defineNotificationKind({
   bodyKey: 'system.test.body',
 });
 
+/** The `notify` step of a workflow (part 8, 2.38): author text, drawn for each recipient. */
+export const WORKFLOW_NOTIFY = defineNotificationKind({
+  key: 'workflow.notify',
+  feature: 'workflows.core',
+  defaults: { inbox: true, email: 'instant', push: false },
+  titleKey: 'workflow.notify.title',
+  authorText: true,
+});
+
+/** Where an approval notification leads: `/approvals/<subject.approvalId>`, or nowhere. */
+const approvalLink = (n: NotificationLinkInput): string | null => {
+  const s = n.subject;
+  if (typeof s !== 'object' || s === null || Array.isArray(s)) return null;
+  const id = (s as { approvalId?: unknown }).approvalId;
+  return typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id) ? `/approvals/${id}` : null;
+};
+
+/** An approval a workflow asks of a person (part 8, 2.37). */
+export const WORKFLOW_APPROVAL = defineNotificationKind({
+  key: 'workflow.approval',
+  feature: 'workflows.approvals',
+  defaults: { inbox: true, email: 'instant', push: true },
+  titleKey: 'workflow.approval.title',
+  bodyKey: 'workflow.approval.body',
+  link: approvalLink,
+});
+
+/** An approval past its due time, sent to the people it escalates to (part 8, 2.37). */
+export const WORKFLOW_APPROVAL_ESCALATED = defineNotificationKind({
+  key: 'workflow.approval_escalated',
+  feature: 'workflows.approvals',
+  defaults: { inbox: true, email: 'instant', push: true },
+  titleKey: 'workflow.approval_escalated.title',
+  bodyKey: 'workflow.approval_escalated.body',
+  link: approvalLink,
+});
+
 /**
  * An inbox channel stopped working (docs/design/part-36.md D14; QINB.16): a mailbox refused its
  * sign-in or its server could not be reached. Raised for the tenant's administrators by the

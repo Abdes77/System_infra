@@ -53,6 +53,7 @@ export {
 } from './tenant-tables.ts';
 export {
   commitChange,
+  type EventDoneOptions,
   failEvent,
   markEventDone,
   recordEventDone,

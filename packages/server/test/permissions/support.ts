@@ -21,7 +21,12 @@ export interface View {
 
 export interface GrantWorkspace {
   ws: Workspace;
-  /** The client app; role assignments are read again on every request (no role cache). */
+  /**
+   * The client app; role assignments are read again on every request (no role cache). The
+   * tenant's state (features, limits) is read once and kept for the app's life: its cache clock
+   * stands still, so a test reads the same state however slowly it runs (an override made later
+   * needs a new app).
+   */
   app: ReturnType<typeof testApp>;
   /** The published tenant role of each grant set. */
   roleOf: Record<GrantSet, string>;
@@ -73,7 +78,10 @@ export async function grantWorkspace(
 ): Promise<GrantWorkspace> {
   const ws = await crmWorkspace();
   if (options.features) await overrideFeatures(ws.tenantId, options.features);
-  const app = testApp({ roles: createRoleCache({ ttlMs: 0 }) });
+  // The tenant-state cache's clock stands still: without it the state is read again 30 s after
+  // the first request, and what a test changed meanwhile (a limit override) would reach the
+  // later cases of a slow run only.
+  const app = testApp({ roles: createRoleCache({ ttlMs: 0 }), now: () => 0 });
   const call: GrantWorkspace['call'] = async (m, procedure, input, headers = {}) => {
     const res = await app.fetch(
       new Request(`https://${ws.host}/api/rpc/${procedure.split('.').join('/')}`, {

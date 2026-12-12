@@ -27,6 +27,7 @@
     "@erp/config": "workspace:*",
     "@erp/db": "workspace:*",
     "@erp/egress": "workspace:*",
+    "@erp/formula": "workspace:*",
     "@erp/jobs": "workspace:*",
     "@erp/permissions": "workspace:*",
     "@erp/print": "workspace:*",

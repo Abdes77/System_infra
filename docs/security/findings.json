@@ -218,5 +218,93 @@
     "test": "With leadTimeline changed to add the conversation ids of the lead's threads to those the store returned, TINB attack 11 fails on the closed conversation's message; with the code as it is, it passes.",
     "step": "TINBS14",
     "closedBy": "packages/server/test/isolation/inbox.test.ts"
+  },
+  {
+    "id": "F-21",
+    "title": "A template upgrade can widen the role a tenant's own workflow runs as without a cover check",
+    "severity": "medium",
+    "boundary": "Workflows acting for a person or a role (part 8)",
+    "where": "packages/server-admin/src/procedures/upgrades.ts, packages/server-admin/src/config/upgrade.ts, packages/server/src/workflows/publish-check.ts",
+    "fix": "Closed in T08ES18b at the owner's decision of 11 December 2026: a template upgrade (`applyUpgrade`, before `commitVersion`) and `upgrades.rollback` (a `PublishCheck` under the store's lock) run `workflowUpgradeIssues` (`packages/server-admin/src/config/upgrade-check.ts`), which judges each tenant-held workflow the write makes new or changes against what it ran as before: run as a role, its role may not be widened (`run_as_exceeds`) nor name what that role could not see (`missing_ref`, `invalid_formula`); run as the triggering user, it may write and name nothing that neither its body before nor the template's own version had; and `too_many_active` above the tenant's limit. Any issue fails that tenant with VALIDATION and writes nothing (configuration.md §7.15, §10.7).",
+    "test": "packages/server-admin/test/upgrades/upgrades.test.ts (\"T08ES18b\", F-21: an upgrade widening the role a tenant's own workflow runs as fails that tenant with VALIDATION run_as_exceeds and writes nothing while a tenant whose workflow is disabled is upgraded; upgrades.rollback that would widen the role again is refused; too_many_active above the tenant's limit) and packages/server-admin/test/upgrades/upgrade-check.test.ts (each rule of workflowUpgradeIssues)",
+    "step": "T08ES18b",
+    "closedBy": "packages/server-admin/test/upgrades/upgrades.test.ts"
+  },
+  {
+    "id": "F-22",
+    "title": "Refused incoming calls are not rate limited, and an unknown endpoint is refused faster than a bad signature",
+    "severity": "low",
+    "boundary": "Incoming calls to workflows (part 8)",
+    "where": "packages/server/src/workflows/hooks.ts (receiveHook), packages/server/src/routes/hooks.ts",
+    "fix": "Accepted in T08ES15: the limit of 120 calls a minute per endpoint counts accepted calls (their receipts); a refused call writes nothing, so nothing counts it, and it costs one indexed read, one opening of the endpoint's box and one HMAC. Every refusal answers the same 404 body, but an unknown or removed endpoint answers before its box is opened, so the time of the answer can tell that an endpoint id exists on the host's tenant; ids are random UUIDs and nothing starts without the secret. Should it matter: count refused calls per endpoint and client address in memory, and open a stand-in box for an unknown id.",
+    "test": "packages/server/test/workflows/hooks.test.ts (every refusal is the same 404; 120 accepted calls, then 429), packages/server/test/isolation/workflows.test.ts (K1 cases 7 and 8)",
+    "step": "accepted",
+    "reason": "low: a refusal tells at most that a random endpoint id exists, never its secret or any tenant data, and a refused call costs one read and one HMAC, no more than any other unsigned request"
+  },
+  {
+    "id": "F-23",
+    "title": "workflows.retry runs a failed step again as the run's principal for any holder of config.edit.workflows",
+    "severity": "low",
+    "boundary": "Workflows acting for a person or a role (part 8)",
+    "where": "packages/server/src/workflows/runs.ts (retryRun), packages/server/src/procedures/workflows.ts (retry)",
+    "fix": "Accepted in T08ES15: design part 8 §2.42 and §4.5 give workflows.retry to the grant config.edit.workflows; the failed step runs again from the definition the run is pinned to, with a new command id, as the run's own principal, re-checked at the step (a person still a member, a role still live, the keys still on). The holder chooses when, never what. Should the owner want more: a run as the triggering person is retried only by that person or by someone whose rights cover theirs.",
+    "test": "packages/server/test/procedures/workflows.test.ts (workflows.retry), packages/server/test/workflows/steps.test.ts (retryRun), packages/server/test/workflows/harden.test.ts (retryRun starts no run and queues the step anew)",
+    "step": "accepted",
+    "reason": "low: the step repeats the published definition the run is pinned to, as its principal re-checked at the step; the grant holder decides only when it runs again"
+  },
+  {
+    "id": "F-24",
+    "title": "After a crash between a record write and its step's commit, the repeated step can answer not_found",
+    "severity": "low",
+    "boundary": "Workflow runs after a crash (part 8)",
+    "where": "packages/server/src/workflows/steps/createRecord.ts, packages/server/src/workflows/steps/updateRecord.ts, the replay of a command id in packages/records",
+    "fix": "Accepted in T08ES15 (left by the review of T08ES04): the repeated job replays the write with the step run's command id, so nothing is written twice, but the record store answers a replay by reading the record again through the caller's rules (records.md §6.14); a principal that may create but not read, or whose update moves the record out of its read rule, gets not_found and the run fails although its write happened once. A change belongs to the records contract (answer a replay with the written row without the read rule).",
+    "test": "packages/server/test/workflows/exactly-once.test.ts (KW3: no duplicate with a crash between every effect and its record), packages/server/test/workflows/record-steps.test.ts",
+    "step": "accepted",
+    "reason": "low: nothing is written twice and nothing is shown that the principal may not read; only the run's outcome says not_found for a write that happened"
+  },
+  {
+    "id": "F-25",
+    "title": "A runAs trigger workflow can read, and send out, rows its publisher can read only under a condition",
+    "severity": "medium",
+    "boundary": "Workflows acting for a person or a role (part 8)",
+    "where": "packages/server/src/workflows/publish-check.ts (triggerReadIssues, workflowReads), packages/config/src/workflow-check.ts (workflowFormulaReads), packages/server-admin/src/config/upgrade-check.ts",
+    "fix": "Closed in the T08E merge check (independent review of T08ES15, D1): a workflow that runs as the triggering user may read only what its publisher reads on every record. The publish and builder.rollback checks give `run_as_exceeds` for each field a formula or template placeholder names (resolved in the schema with nothing hidden, so a variable cannot shadow a hidden field), each trigger field and the record a notify or approval step hands on, of a record type the publisher reads only under a condition (`{ path, typeId, field }`), or hidden from them where no `invalid_formula` or `missing_ref` already names it (`{ path }`); an unchanged such workflow is judged for the reads a schema change gives it. Template upgrades and `upgrades.rollback` give `run_as_exceeds` for each read neither the body before nor the template's own version has (configuration.md §7.14, §10.7).",
+    "test": "packages/server/test/workflows/trigger-reads.test.ts (F-25: the reviewer's email out and copy into notes refused; every place a workflow reads; a shadowed hidden field; a schema change; builder.publish and builder.rollback refuse and write nothing, a workflow within the publisher's unconditional reads publishes) and packages/server-admin/test/upgrades/upgrade-check.test.ts (D1: a new read is run_as_exceeds)",
+    "step": "T08ES15",
+    "closedBy": "packages/server/test/workflows/trigger-reads.test.ts"
+  },
+  {
+    "id": "F-26",
+    "title": "Concurrent jobs could pass the per-tenant limits of runs, connector calls and emails",
+    "severity": "low",
+    "boundary": "Runaway automations (part 8)",
+    "where": "packages/server/src/workflows/runs.ts (startRun), packages/server/src/workflows/steps/callConnector.ts, packages/server/src/workflows/steps/email.ts, packages/server/src/workflows/usage.ts",
+    "fix": "Closed in the T08E merge check (independent review of T08ES15, L1): `startRun` reads the month's runs under the lock of today's usage row (`lockUsage`) in the transaction that writes the run; the connector step reserves its call and the email step its messages in the commit that checks the limit, under the same lock (`reserveUsage`, kept on the step run, migration 0825), and the step's commit gives back what it did not use (`settleUsage`). Concurrent starts, calls and sends cannot pass `workflows.runsPerMonth`, `workflows.callsPerMonth` or `workflows.emailsPerDay`.",
+    "test": "packages/server/test/workflows/limits-concurrent.test.ts (F-26: eight starts, email steps and connector steps at once against room for two or three: exactly that many go)",
+    "step": "T08ES15",
+    "closedBy": "packages/server/test/workflows/limits-concurrent.test.ts"
+  },
+  {
+    "id": "F-27",
+    "title": "A read-only preview could decide approvals, retry and cancel runs",
+    "severity": "low",
+    "boundary": "Workflows acting for a person or a role (part 8)",
+    "where": "packages/server/src/procedures/approvals.ts (decide), packages/server/src/procedures/workflows.ts (retry, cancel), packages/server/src/procedures/preview-guard.ts",
+    "fix": "Closed in the T08E merge check (independent review of T08ES15, L2): `approvals.decide`, `workflows.retry` and `workflows.cancel` answer `FORBIDDEN` and change nothing under a read-only preview and under any preview as roles (`live` included, configuration.md §8.3), as `workflows.start` does (`readOnlyPreview`).",
+    "test": "packages/server/test/workflows/preview-guard.test.ts (F-27: each call under each such preview is FORBIDDEN and leaves the approval open, the run failed or waiting; without a preview it does its work)",
+    "step": "T08ES15",
+    "closedBy": "packages/server/test/workflows/preview-guard.test.ts"
+  },
+  {
+    "id": "F-28",
+    "title": "A runAs trigger workflow's placeholder could draw the label of a record its publisher cannot read",
+    "severity": "medium",
+    "boundary": "Workflows acting for a person or a role (part 8)",
+    "where": "packages/config/src/workflow-check.ts (workflowFormulaReads), packages/server/src/workflows/render.ts (draw)",
+    "fix": "Closed in the independent review of the T08E merge-check fixes: a template placeholder whose value is a record (a reference, `id`, a list of records) is drawn by that record's label read in the run's principal's store (`render.ts`), so `workflowFormulaReads` notes the label field of the record's type as a read of that placeholder; a `runAs: trigger` workflow whose placeholder draws a record of a type the publisher reads only under a condition is `run_as_exceeds` `{ path, typeId, field }`, and one whose label field is hidden from the publisher `{ path }` (configuration.md §7.14, §10.7). A reference copied into a record or passed as a formula input is not drawn and reads no label.",
+    "test": "packages/server/test/workflows/trigger-reads.test.ts (F-28: a note mailing its ticket reference, a connector template input and the trigger ticket's id are refused; a hidden label field is refused with the path alone; a reference copied or passed as a formula input still publishes)",
+    "step": "T08ES15",
+    "closedBy": "packages/server/test/workflows/trigger-reads.test.ts"
   }
 ]

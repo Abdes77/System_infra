@@ -929,6 +929,9 @@ importers:
       '@erp/egress':
         specifier: workspace:*
         version: link:../egress
+      '@erp/formula':
+        specifier: workspace:*
+        version: link:../formula
       '@erp/jobs':
         specifier: workspace:*
         version: link:../jobs
