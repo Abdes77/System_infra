@@ -419,6 +419,50 @@ describe('deleteClosedTestTenants: cutoffs and the time limit', () => {
     expect(await deleteClosedTestTenants(OWN)).toEqual({ deleted: 0, failed: 0, left: 0 });
   }, 120_000);
 
+  it('keeps a closed tenant with an open restore run, as tenants.delete refuses it, and deletes the others', async () => {
+    const restoring = await seedTenant();
+    await age(restoring, 10 * YEARS, 10 * YEARS - 60);
+    const other = await seedTenant();
+    await age(other, 10 * YEARS, 10 * YEARS - 120);
+    const run = randomUUID();
+    psql(
+      `insert into platform.tenant_restore_runs
+         (id, tenant_id, at, dry_run, reason, requested_by, via, state)
+       values (${literal(run)}, ${literal(restoring)}, now() - interval '1 hour', true,
+               'prune test', ${literal(randomUUID())}, 'command', 'staging')`,
+      { db: platformDb },
+    );
+    const before = allRows(restoring);
+    expect(before['platform.tenant_restore_runs']).toBe(1);
+
+    const kept: [string, string][] = [];
+    const errors: string[] = [];
+    const first = await deleteClosedTestTenants({
+      ...OWN,
+      groupSize: 1,
+      onKept: (tenant: string, reason: string) => kept.push([tenant, reason]),
+      onError: (tenant: string) => errors.push(tenant),
+    });
+    expect(first).toEqual({ deleted: 1, failed: 0, left: 1 });
+    expect(kept).toEqual([[restoring, 'restore_open']]);
+    expect(errors).toEqual([]);
+    expect(await present(other)).toBe(false);
+    expect(allRows(other)).toEqual({});
+    // Kept whole: its tenant rows, its sign-in rows and its restore run are as they were.
+    expect(await present(restoring)).toBe(true);
+    expect(allRows(restoring)).toEqual(before);
+
+    // Once the run is ended, the next run deletes the tenant with its run.
+    psql(
+      `update platform.tenant_restore_runs set state = 'cancelled', finished_at = now()
+        where id = ${literal(run)}`,
+      { db: platformDb },
+    );
+    expect(await deleteClosedTestTenants(OWN)).toEqual({ deleted: 1, failed: 0, left: 0 });
+    expect(await present(restoring)).toBe(false);
+    expect(allRows(restoring)).toEqual({});
+  }, 120_000);
+
   it('rejects cutoffs that are not whole numbers from 0', async () => {
     await expect(deleteClosedTestTenants({ closedMinutes: -1 })).rejects.toThrow();
     await expect(deleteClosedTestTenants({ createdMinutes: 1.5 })).rejects.toThrow();

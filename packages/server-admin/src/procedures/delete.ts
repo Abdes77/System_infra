@@ -73,6 +73,24 @@ export async function deleteTenant(
   });
 }
 
+/**
+ * True while the tenant has an open restore run (part 38): one whose state is not `done`, `failed`
+ * or `cancelled`. `tenants.delete` refuses such a tenant (`CONFLICT` `restore_open`), and the
+ * pruning of local test tenants (`tools/db/prune-test-tenants.mjs`) keeps it.
+ */
+export async function hasOpenRestoreRun(
+  tenantId: string,
+  runner: SqlRunner = authDb('admin'),
+): Promise<boolean> {
+  const [open] = await runner.query(
+    `select 1 as one from platform.tenant_restore_runs
+      where tenant_id = $1::uuid and state not in ('done', 'failed', 'cancelled')
+      limit 1`,
+    [tenantId],
+  );
+  return open !== undefined;
+}
+
 export const tenantsDelete = impl.tenants.delete.handler(async ({ input, context, errors }) => {
   if (!UUID.test(input.tenantId)) {
     throw errors.VALIDATION({ data: { issues: [{ path: 'tenantId', code: 'invalid_id' }] } });
@@ -91,13 +109,9 @@ export const tenantsDelete = impl.tenants.delete.handler(async ({ input, context
     });
   }
   // An open restore run (part 38) is ended (`done`, `failed`, `cancelled`) before its tenant goes.
-  const [open] = await authDb('admin').query(
-    `select 1 as one from platform.tenant_restore_runs
-      where tenant_id = $1::uuid and state not in ('done', 'failed', 'cancelled')
-      limit 1`,
-    [input.tenantId],
-  );
-  if (open) throw errors.CONFLICT({ data: { reason: 'restore_open' } });
+  if (await hasOpenRestoreRun(input.tenantId)) {
+    throw errors.CONFLICT({ data: { reason: 'restore_open' } });
+  }
   await deleteTenant(input.tenantId, (tx, deleted) =>
     context.audit.record(tx, {
       target: `tenant:${input.tenantId}`,

@@ -12,16 +12,16 @@
     "detail": "12134 of 12134 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, matrix folder 4519)"
   },
   "K3": {
-    "value": 31.1,
+    "value": 31.6,
     "target": "list p95 <= 300 ms, grouped total <= 1000 ms",
     "pass": true,
-    "detail": "list p95 31.1 ms, grouped total 449 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 26.2 ms; page 21 p95 31.1 ms; count and money sum by status 449 ms; count by month 348.6 ms; pages found by walk1 231)"
+    "detail": "list p95 31.6 ms, grouped total 443.8 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 26.8 ms; page 21 p95 31.6 ms; count and money sum by status 443.8 ms; count by month 346.1 ms; pages found by walk1 231)"
   },
   "K4": {
     "value": 0,
     "target": "0 failed of >= 5000; 0 jobs lost or run twice",
     "pass": true,
-    "detail": "0 failed of 5112 requests (60/s over 85 s; A 351, B 4761; latency p50 15 ms, p95 61 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 1 open request(s) in 25 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 130 rows, 0301_record_links 218 rows"
+    "detail": "0 failed of 5105 requests (60/s over 85 s; A 471, B 4634; latency p50 17 ms, p95 152 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 1 open request(s) in 30 ms; jobs: 1531 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 190 rows, 0301_record_links 258 rows"
   },
   "K5": {
     "value": 3.37,

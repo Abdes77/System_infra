@@ -1,6 +1,7 @@
 // Keeps the local test database from growing. `pruneTestTenants` closes the active tenants that
 // earlier test runs left, so the tests that walk every active tenant (sweep_tenants) stay fast;
-// `deleteClosedTestTenants` then deletes closed test tenants with every row they own. Deleting
+// `deleteClosedTestTenants` then deletes closed test tenants with every row they own, except a
+// tenant with an open restore run, which it keeps (as `tenants.delete` refuses it). Deleting
 // only ever runs against local test databases (`assertLocalTestDatabases`).
 //
 //   pnpm exec tsx tools/db/prune-test-tenants.mjs --all
@@ -232,9 +233,11 @@ function deleteStrayPlatformRows(platform, ids) {
  * in every tenant database of the target, its rows of `jobs.due` and `jobs.failures` in every
  * tenant database, then its platform and sign-in rows through `deleteTenant` (which also empties
  * its prefix of the local object store). A tenant that fails is skipped and counted; a second run
- * deletes what the first left. Refuses (throws, nothing deleted) unless every URL is local.
- * Returns `{ deleted, failed, left }`; `left` counts the closed tenants past both cutoffs that
- * are still there.
+ * deletes what the first left. A tenant with an open restore run (`hasOpenRestoreRun`, the check
+ * of `tenants.delete`) is kept untouched, its run and staged rows included: `onKept(id, reason)`
+ * is called with the reason `restore_open`, and it counts in `left`. Refuses (throws, nothing
+ * deleted) unless every URL is local. Returns `{ deleted, failed, left }`; `left` counts the closed
+ * tenants past both cutoffs that are still there.
  */
 export async function deleteClosedTestTenants(options = {}) {
   const {
@@ -245,6 +248,7 @@ export async function deleteClosedTestTenants(options = {}) {
     progressEvery = 1000,
     groupSize = 25,
     onError,
+    onKept,
     clock = Date.now,
   } = options;
   for (const [name, value] of [
@@ -262,7 +266,9 @@ export async function deleteClosedTestTenants(options = {}) {
 
   // Loaded only now, after the guard: they read the URLs of the environment.
   const { tenantDatabases, withConn } = await import('../../packages/db/src/testing.ts');
-  const { deleteTenant } = await import('../../packages/server-admin/src/procedures/delete.ts');
+  const { deleteTenant, hasOpenRestoreRun } = await import(
+    '../../packages/server-admin/src/procedures/delete.ts'
+  );
   const configured = tenantDatabases().map((d) => d.id);
   const databases = [...new Set(tenantDatabases().map((d) => d.name))];
   const platform = testPlatformDatabase();
@@ -291,6 +297,18 @@ export async function deleteClosedTestTenants(options = {}) {
         break;
       }
       if (!UUID.test(id)) throw new Error(`prune-test-tenants: unexpected tenant id "${id}"`);
+      // A tenant with an open restore run is kept whole: `tenants.delete` refuses it too.
+      let open;
+      try {
+        open = await hasOpenRestoreRun(id);
+      } catch (error) {
+        fail(id, error);
+        continue;
+      }
+      if (open) {
+        onKept?.(id, 'restore_open');
+        continue;
+      }
       taken.push(id);
     }
     const purged = new Set(taken);
@@ -374,6 +392,8 @@ async function main(argv) {
       onProgress: (n) => console.log(`prune-test-tenants: ${n} tenants deleted so far`),
       onError: (id, error) =>
         console.error(`prune-test-tenants: tenant ${id} not deleted: ${error?.message ?? error}`),
+      onKept: (id, reason) =>
+        console.error(`prune-test-tenants: tenant ${id} kept: ${reason} (an open restore run)`),
     });
     console.log(
       `prune-test-tenants: deleted ${deleted}, failed ${failed}, left ${left} closed tenants past the cutoff`,
