@@ -167,3 +167,53 @@ describe('db:migrate', () => {
     expect(viaTenant).toBeInstanceOf(PoolerUrlError);
   });
 });
+
+/**
+ * The admin role's privileges in a bookkeeping schema, and those of PUBLIC, one line each: the
+ * schema, every relation, column and function in it.
+ */
+const META_GRANTS = `
+  with ns as (select oid, nspname, nspacl, nspowner from pg_namespace where nspname = $1),
+       who as (select oid as id, rolname as name from pg_roles where rolname = 'erp_admin'
+               union all select 0, 'PUBLIC')
+  select who.name || ' ' || g.line as line
+    from who
+    join (
+      select a.grantee, 'schema ' || a.privilege_type as line
+        from ns, aclexplode(coalesce(ns.nspacl, acldefault('n', ns.nspowner))) a
+      union all
+      select a.grantee, c.relname || ' ' || a.privilege_type
+        from pg_class c join ns on ns.oid = c.relnamespace,
+             aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a
+      union all
+      select a.grantee, c.relname || '.' || t.attname || ' ' || a.privilege_type
+        from pg_attribute t join pg_class c on c.oid = t.attrelid
+        join ns on ns.oid = c.relnamespace, aclexplode(t.attacl) a
+      union all
+      select a.grantee, p.proname || '() ' || a.privilege_type
+        from pg_proc p join ns on ns.oid = p.pronamespace,
+             aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+    ) g on g.grantee = who.id
+   order by 1`;
+
+describe('the admin role in the bookkeeping schema (tenancy §1.7)', () => {
+  const ADMIN_READS = [
+    'erp_admin online_steps SELECT',
+    'erp_admin schema USAGE',
+    'erp_admin schema_migrations SELECT',
+  ];
+
+  it('gets USAGE on the schema and SELECT on its two tables, nothing more, nothing for PUBLIC', async () => {
+    const s = make();
+    s.write('platform', '0001_noop.sql', 'select 1;');
+    await migrate(options(s));
+    const rows = await s.sql.unsafe(META_GRANTS, [s.meta]);
+    expect(rows.map((r) => r.line)).toEqual(ADMIN_READS);
+  });
+
+  it('holds the same in the schema meta of the test database', async () => {
+    const s = make();
+    const rows = await s.sql.unsafe(META_GRANTS, ['meta']);
+    expect(rows.map((r) => r.line)).toEqual(ADMIN_READS);
+  });
+});

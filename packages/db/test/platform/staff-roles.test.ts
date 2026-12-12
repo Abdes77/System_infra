@@ -13,6 +13,15 @@ const MIGRATION = readFileSync(
   'utf8',
 );
 const sorted = (xs: readonly string[]) => [...xs].sort();
+/**
+ * The names added to `STAFF_PERMISSIONS` after the roles became rows that only `owner` holds: the
+ * gate and `staffRoles.list` give `owner` every name by definition (docs/HOWTO.md "Add a staff
+ * permission", step 1), so no migration writes them into its informative row (`tenants.restore`
+ * of track TRST1, docs/DECISIONS.md).
+ */
+const OWNER_BY_DEFINITION: readonly string[] = ['tenants.restore'];
+/** The names the migrations write into the row `owner`. */
+const OWNER_ROW = STAFF_PERMISSIONS.filter((p) => !OWNER_BY_DEFINITION.includes(p));
 
 describe('staff.roles as data (migration 1200)', () => {
   it('has the five columns with their defaults', async () => {
@@ -43,7 +52,7 @@ describe('staff.roles as data (migration 1200)', () => {
       `select key, name, permissions from staff.roles where key in ('owner', 'support')`,
     );
     const role = (key: string) => rows.find((r) => r.key === key);
-    expect(sorted(role('owner')?.permissions as string[])).toEqual(sorted(STAFF_PERMISSIONS));
+    expect(sorted(role('owner')?.permissions as string[])).toEqual(sorted(OWNER_ROW));
     expect(sorted(role('support')?.permissions as string[])).toEqual(sorted(STAFF_ROLES.support));
     expect(role('owner')?.name).toBe('Owner');
     expect(role('support')?.name).toBe('Support');
@@ -74,7 +83,7 @@ describe('staff.roles as data (migration 1200)', () => {
     expect(role('support')?.permissions).toEqual(['usage.read']);
     expect(role('support')?.name).toBe('Help desk');
     expect(role('owner')?.manage).toBe(1);
-    expect(sorted(role('owner')?.permissions as string[])).toEqual(sorted(STAFF_PERMISSIONS));
+    expect(sorted(role('owner')?.permissions as string[])).toEqual(sorted(OWNER_ROW));
   });
 
   // The state the old seed left on a database made before this migration: `owner` with the eleven
@@ -208,12 +217,12 @@ describe('staff.roles after the merge of main (migration 1201)', () => {
       }
     });
     // What 1200 wrote lacks exactly the four names, so this case reaches both updates.
-    expect(twelve).toHaveLength(STAFF_PERMISSIONS.length - MAIN_NAMES.length);
+    expect(twelve).toHaveLength(OWNER_ROW.length - MAIN_NAMES.length);
     expect(six).toHaveLength(STAFF_ROLES.support.length - 2);
     const role = (key: string) => result.find((r) => r.key === key);
     const owner = role('owner')?.permissions as string[];
     const support = role('support')?.permissions as string[];
-    expect(sorted(owner)).toEqual(sorted(STAFF_PERMISSIONS));
+    expect(sorted(owner)).toEqual(sorted(OWNER_ROW));
     expect(new Set(owner).size).toBe(owner.length);
     // The row and `STAFF_ROLES.support` agree: the gate reads the row, the seed and tests the code.
     expect(sorted(support)).toEqual(sorted(STAFF_ROLES.support));

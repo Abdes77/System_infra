@@ -7,6 +7,7 @@
 export const STAFF_PERMISSIONS = [
   'tenants.read',
   'tenants.write',
+  'tenants.restore',
   'templates.read',
   'templates.write',
   'upgrades.run',
@@ -25,8 +26,8 @@ export const STAFF_PERMISSIONS = [
 export type StaffPermission = (typeof STAFF_PERMISSIONS)[number];
 
 /**
- * The roles as first inserted. `owner` holds all of them (`staff.manage` only here); `support`
- * holds the read side and the support sign-in, and sees the background jobs (`jobs.read`) without
+ * The roles as first inserted. `owner` holds all of them (`staff.manage` and `tenants.restore`
+ * only here); `support` holds the read side and the support sign-in, and sees the background jobs (`jobs.read`) without
  * retrying or discarding them (`jobs.manage`). A name added here for `support` reaches existing
  * databases through a migration, since the seed never changes a row.
  */

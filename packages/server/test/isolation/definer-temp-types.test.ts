@@ -78,6 +78,7 @@ const SQL_TYPE: Record<ArgType, string> = {
   timestamptz: 'pg_catalog.timestamptz',
   date: 'pg_catalog.date',
   'uuid[]': 'pg_catalog.uuid[]',
+  'text[]': 'pg_catalog.text[]',
   boolean: 'pg_catalog.bool',
 };
 /** `format_type` of each registry type, to check an entry against the function's arguments. */
@@ -89,6 +90,7 @@ const CATALOG_TYPE: Record<ArgType, string> = {
   timestamptz: 'timestamp with time zone',
   date: 'date',
   'uuid[]': 'uuid[]',
+  'text[]': 'text[]',
   boolean: 'boolean',
 };
 
@@ -115,6 +117,8 @@ const BAD: Record<ArgType, (string | null)[]> = {
   date: [null, 'infinity', '-infinity', '4713-01-01 BC', '5874897-12-31'],
   // The keyed sign-in functions of track T01A take lists of ids and a flag.
   'uuid[]': [null, '{}', '{NULL}', `{${UNKNOWN_UUID}}`, '{00000000-0000-0000-0000-000000000000}'],
+  // The table lists of the restore functions of part 38 (tenant_fn.restore_swap).
+  'text[]': [null, '{}', '{NULL}', '{records}', '{audit_log}', '{"tenant.records"}'],
   boolean: [null, 'true', 'false'],
 };
 
@@ -229,7 +233,7 @@ const encode = (arg: PlatformArg, value: unknown): string | null =>
     ? null
     : arg.type === 'jsonb'
       ? JSON.stringify(value)
-      : arg.type === 'uuid[]' && Array.isArray(value)
+      : (arg.type === 'uuid[]' || arg.type === 'text[]') && Array.isArray(value)
         ? `{${value.join(',')}}`
         : String(value);
 
