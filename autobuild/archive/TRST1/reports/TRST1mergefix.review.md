@@ -118,6 +118,20 @@ phase.
   Parts 15 to 18 will add guard tables. If their rows can change between the check and the
   swap, they will need a recheck in the swap as well.
 
-## Command results
+## Command results (HEAD after the fixes, `67a4ca9f`)
 
-Recorded in the final report of this review session (Part 2 closing checks).
+| Command | Exit | Key number |
+| --- | --- | --- |
+| `pnpm test packages/server-admin/test/restore` (after the fixes) | 0 | 11 files, 118 tests passed |
+| `pnpm verify` | 0 | `verify: ok`; 837 test files passed, 17 skipped; 31613 tests passed, 28 skipped |
+| `pnpm test:e2e` | 0 | 184 passed (32.6 min) |
+| `pnpm kpi:k1 --gate` | 0 | 0 leaks, 1398 cases; tenant tables 56 of 56, procedures 118 of 118, jobs 26 of 26 |
+| `pnpm kpi:k2 --gate` | 0 | 100%, 12134 of 12134 matrix cases |
+| `pnpm kpi:k4 --gate` | 0 | 0 failed of 5114 requests; 1534 job events, 0 lost, 0 run twice |
+| `pnpm test` other-tenants, tenant-tables, outside | 0 | 3 files, 18 tests passed |
+| `pnpm rehearse:tenant-restore --gate` | 0 | KR1 4240 rows, 0 violations; KR2 34 tables, 0 differ; KR4 real run 4.4 s, swap 424 ms (20000 records) |
+| `node tools/checks/frozen.mjs --reviewed` | 0 | 52 frozen files match and are reviewed |
+| `node tools/checks/e2e-gate.mjs --reviewed` | 0 | 0 recorded exceptions |
+
+No `erp_rst*` or `erp_trst1*` database is left. No server is left running. The first `pnpm verify`
+was cut short by a container restart, not by a failure; the rerun above is the full run.
