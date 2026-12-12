@@ -506,7 +506,7 @@
     "T08C"
    ],
    "steps_estimate": 17,
-   "state": "running",
+   "state": "merged",
    "branch": "claude/final-build-t08e",
    "session": "session_016VpDmomoKuZHwFVwQQBn6P",
    "pr": null,
