@@ -7,9 +7,10 @@ field setting, a scoped `orgUnit` read is served through the record index, K4's 
 is measured against a base commit, and the test-tenant pruning deletes. Added sections and lines
 only (`autobuild/CHAIN.md`, rule 4 of "Rules that keep parallel tracks from colliding"): what
 other tracks wrote is not rewritten. Every fact comes from the code and from the reports of
-TPERFS01 to TPERFS06; describe only what `autobuild/state.json` shows as done, and name a step
+TPERFS01 to TPERFS06b (TPERFS06 stopped BLOCKED on suite `test:split`; the rescue replaced it
+by the repair TPERFS06a and the acceptance TPERFS06b, whose report is the one to read); describe only what `autobuild/state.json` shows as done, and name a step
 that is blocked or skipped as not built, with its reason, in the words `not built (<status>:
-<reason>)`. A reading that TPERFS06 did not take is written "not measured", never as a number.
+<reason>)`. A reading that TPERFS06b did not take is written "not measured", never as a number.
 The gate asks for each name below only when the step that builds it is `done` in
 `autobuild/state.json` (it says which).
 
@@ -19,10 +20,10 @@ The gate asks for each name below only when the step that builds it is `done` in
    plain sentences on what the four findings were; a table with one row per requirement, each
    row starting `| QPERF.1 |` to `| QPERF.5 |` (what changed, the files, the test or command that
    proves it, the step); a table of the KPIs of `autobuild/SPEC.md` with target, reading and
-   verdict, from `autobuild/reports/TPERFS06.md` and `docs/acceptance/k3-scoped.json`,
+   verdict, from `autobuild/reports/TPERFS06b.md` and `docs/acceptance/k3-scoped.json`,
    `k4-vs-base.json`, `k3-vs-base.json`, `suites.json` (the scoped read before and after, per
    scope and size; K4 p95 of this tree and of `42269c6`, with the cause TPERFS04a found, read
-   from the file the `K4 p95:` line of `autobuild/reports/TPERFS06.md` names; when that line says
+   from the file the `K4 p95:` line of `autobuild/reports/TPERFS06b.md` names; when that line says
    `0.6 s not met on this machine`, the K4 p95 row says exactly that, never "met", whatever the
    1.1 times comparison says); a line
    starting `Not verified:`; a paragraph starting `For the chain session:` that names the rows of
@@ -30,7 +31,7 @@ The gate asks for each name below only when the step that builds it is `done` in
    and the note of 10 December 2026 "from T02B" on closed test tenants) and the rows written
    into `autobuild/FABLE_OWED.md`. `node tools/checks/report.mjs` reads the **first** row of
    the report that starts with `| K1 |` … `| K8 |` or a suite id, and its verdict cell must equal
-   `autobuild/kpi.json` and `docs/acceptance/suites.json`: where TPERFS06 changed a reading, update
+   `autobuild/kpi.json` and `docs/acceptance/suites.json`: where TPERFS06b changed a reading, update
    the verdict cell of that first row in place (`docs/BUILD_REPORT.md` is the one document where a
    cell may change).
 2. `docs/ARCHITECTURE.md`: a new last section `## Speed and data-loss repairs (track TPERF)`
@@ -40,6 +41,10 @@ The gate asks for each name below only when the step that builds it is `done` in
    that every row still passes the whole read condition and row-level security); the K4
    comparison (`tools/kpi/k4-compare.mjs`, `latencyBy`, the level rule) and what TPERFS04b
    changed, if anything; the deletion of closed test tenants and its guard.
+   When TPERFS06a is `done`, `docs/BUILD_REPORT.md` (item 1) also says in one or two sentences
+   what it repaired, from `autobuild/reports/TPERFS06a.md`: CF-9's `purge_tenant` probe now runs
+   on every database that holds `tenant_fn` (it failed under `pnpm test:split` since T01AS23),
+   and the `test:split` time limit with the measured time it comes from.
 3. `docs/HOWTO.md`: in "Commands", added rows for `pnpm kpi:k3 --scoped [--gate]`,
    `node tools/kpi/k4-compare.mjs --base <commit> [--head <commit>] [--rounds <n>] [--gate]` and
    `pnpm exec tsx tools/db/prune-test-tenants.mjs --all`; after the section "Flag a field
@@ -54,9 +59,11 @@ The gate asks for each name below only when the step that builds it is `done` in
    `docs/REQUIREMENTS.md` section 12 of the scoped-read change, done on Opus at high; a Fable
    second look is owed), none when it is not; one for `TPERFS03 (review)` if the line
    `Changed sensitive files:` of `autobuild/reports/TPERFS03.md` is not `none`; one for
-   `TPERFS04b (review)` if that line of `autobuild/reports/TPERFS04b.md` is not `none` (rows
-   starting `| TPERF | TPERFS03 |`, `| TPERF | TPERFS03 (review) |`,
-   `| TPERF | TPERFS04b (review) |`). The commits: `git log --format=%h --grep='^<step id>'`.
+   `TPERFS04b (review)` if that line of `autobuild/reports/TPERFS04b.md` is not `none`; one for
+   `TPERFS06a (review)` when TPERFS06a is `done` (it changed the isolation test CF-9; reviewed on
+   Opus at high, a Fable second look is owed) (rows starting `| TPERF | TPERFS03 |`,
+   `| TPERF | TPERFS03 (review) |`, `| TPERF | TPERFS04b (review) |`,
+   `| TPERF | TPERFS06a (review) |`). The commits: `git log --format=%h --grep='^<step id>'`.
 6. `docs/DECISIONS.md`: one line at the end, `- TPERFS07: …`, naming the documents that gained
    lines.
 7. The report `autobuild/reports/TPERFS07.md` has, after the usual lines, four lines that start
@@ -71,10 +78,11 @@ Builder rule 14 of `autobuild/RULES.md`: nothing is built here.
 
 ## Read
 
-- `autobuild/SPEC.md`; `autobuild/state.json`; `autobuild/reports/TPERFS01.md` to `TPERFS06.md`
+- `autobuild/SPEC.md`; `autobuild/state.json`; `autobuild/reports/TPERFS01.md` to `TPERFS05.md`,
+  `TPERFS06a.md`, `TPERFS06b.md`
   and the `.review.md` files beside them; `autobuild/reports/TPERFS04a-cause.json`
 - `docs/acceptance/k3-scoped.json`, `k3-vs-base.json`, and the K4 file the `K4 p95:` line of
-  `TPERFS06.md` names; `tools/checks/report.mjs` (its header)
+  `TPERFS06b.md` names; `tools/checks/report.mjs` (its header)
 - `docs/BUILD_REPORT.md`: the section `## Final build, track TK3` (the shape to follow) and the
   last section; `docs/ARCHITECTURE.md`: the last two sections; `docs/HOWTO.md`: "Flag a field
   indexed", "Commands"; `docs/THREAT_MODEL.md`: the lines on scopes (search `orgUnit`)
@@ -99,7 +107,7 @@ Builder rule 14 of `autobuild/RULES.md`: nothing is built here.
 - The last `## ` heading of `docs/BUILD_REPORT.md` is `## Final build, track TPERF`; the section
   has the rows `| QPERF.1 |` to `| QPERF.5 |`, `Not verified:`, `For the chain session:`, and
   names `k3-scoped` (if TPERFS02a is done), `k4-compare` and `42269c6` (TPERFS04a),
-  `prune-test-tenants` (TPERFS05) and `0.6 s not met on this machine` when TPERFS06 says so.
+  `prune-test-tenants` (TPERFS05) and `0.6 s not met on this machine` when TPERFS06b says so.
 - The last `## ` heading of `docs/ARCHITECTURE.md` is
   `## Speed and data-loss repairs (track TPERF)`, and the section names `body-members.test.ts`
   (TPERFS01), `scope-index` (TPERFS02b), `k4-compare.mjs` (TPERFS04a) and

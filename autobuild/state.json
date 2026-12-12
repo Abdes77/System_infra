@@ -64,11 +64,22 @@
     },
     "TPERFS06": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "rescued": true
     },
     "TPERFS07": {
       "status": "todo",
       "attempts": 0
+    },
+    "TPERFS06a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
+    },
+    "TPERFS06b": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -79,9 +90,18 @@
     "TPERFS03",
     "TPERFS04a",
     "TPERFS04b",
-    "TPERFS06",
+    "TPERFS06a",
+    "TPERFS06b",
     "TPERFS07"
   ],
   "watchdog": "trig_01GJWJVSdKwKr4s3uQ65JG14",
-  "runner_started_at": "2026-12-11T15:04:00Z"
+  "runner_started_at": "2026-12-11T15:04:00Z",
+  "last_failure": {
+    "id": "TPERFS06",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TPERFS06.md) says:\nOne command fails: `pnpm accept:run --only test:split --strict` (suite `test:split`, recorded `fail` in `docs/acceptance/suites.json`). Every other item holds. I repaired nothing, as the step says.\n\n## test:split (the blocker)\n\nRun twice, alone the second time: both end `fail 200 s test:split` / `accept: not passed: test:split`. Two causes, both outside this step's reach:\n1. The suite's cap in `tools/accept/suites.json` is 200 s (it was 300 s at T12CS14b, where the suite passed in 93.9 s with 3,892 tests). `pnpm test:split` is `ERP_TEST_ENV=split vitest run`, and it now runs about 31,100 tests in 575 s, so the cap cuts it off. `tools/` is protected for this step.\n2. Run to the end by hand, `pnpm test:split` has 1 failed of 31,100 tests: `packages/server/test/isolation/client-functions.test.ts` > \"CF-9 closed: no table of auth, platform or staff, no staff-only function, no other role, no session token\": `select tenant_fn.purge_tenant(...)` returned SQLSTATE `3F000` where `42501` is expected. Alone, with `ERP_TEST_ENV=split`, it fails the same way twice. In the default layout the same file passes (19 of 19). This needs a rescue.\n\n## Commands\n\n| Command | Exit | Seconds | Reading |\n| ",
+    "log": null,
+    "at": "2026-12-12T06:02:25Z"
+  }
 }
