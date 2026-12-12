@@ -103,77 +103,84 @@ async function deleteSlice(tx: TenantWriteTx, cut: Cutoffs): Promise<WorkflowsCl
     usage: 0,
     definitions: 0,
   };
+  // Each delete names its rows by their address (`ctid`) in an array its subquery builds once
+  // (an InitPlan), never by `in (select ... limit)`: that form is planned as a semi-join, and on
+  // statistics that miss the tenant's rows (a table never analysed since they were written) the
+  // planner re-runs the whole subquery for every row of the tenant, so 2,500 step runs took past
+  // the transaction limit. The array is read and used in one statement, so one snapshot: no
+  // address can move between the two; a row another transaction updates meanwhile is left for the
+  // next run (its new version has another address).
   counts.stepRuns = await run(
     `delete from tenant.workflow_step_runs
       where tenant_id = $1::uuid
-        and id in (select s.id from tenant.workflow_step_runs s
+        and ctid = any(array(select s.ctid from tenant.workflow_step_runs s
                      join tenant.workflow_runs r on r.tenant_id = s.tenant_id and r.id = s.run_id
                     where s.tenant_id = $1::uuid and ${endedBefore}
-                    limit $3)
+                    limit $3))
       returning 1`,
     [cut.stepRuns],
   );
   counts.connectorCalls = await run(
     `delete from tenant.connector_calls
       where tenant_id = $1::uuid
-        and id in (select id from tenant.connector_calls
+        and ctid = any(array(select ctid from tenant.connector_calls
                     where tenant_id = $1::uuid and at < $2::timestamptz
-                    limit $3)
+                    limit $3))
       returning 1`,
     [cut.calls],
   );
   counts.assignees = await run(
     `delete from tenant.workflow_approval_assignees
       where tenant_id = $1::uuid
-        and (approval_id, user_id) in (
-          select x.approval_id, x.user_id from tenant.workflow_approval_assignees x
+        and ctid = any(array(
+          select x.ctid from tenant.workflow_approval_assignees x
             join tenant.workflow_approvals a on a.tenant_id = x.tenant_id and a.id = x.approval_id
             join tenant.workflow_runs r on r.tenant_id = a.tenant_id and r.id = a.run_id
            where x.tenant_id = $1::uuid and ${endedBefore}
-           limit $3)
+           limit $3))
       returning 1`,
     [cut.stepRuns],
   );
   counts.approvals = await run(
     `delete from tenant.workflow_approvals
       where tenant_id = $1::uuid
-        and id in (select a.id from tenant.workflow_approvals a
+        and ctid = any(array(select a.ctid from tenant.workflow_approvals a
                      join tenant.workflow_runs r on r.tenant_id = a.tenant_id and r.id = a.run_id
                     where a.tenant_id = $1::uuid and ${endedBefore}
                       and not exists (select 1 from tenant.workflow_approval_assignees x
                                        where x.tenant_id = a.tenant_id and x.approval_id = a.id)
-                    limit $3)
+                    limit $3))
       returning 1`,
     [cut.stepRuns],
   );
   counts.runs = await run(
     `delete from tenant.workflow_runs
       where tenant_id = $1::uuid
-        and id in (select r.id from tenant.workflow_runs r
+        and ctid = any(array(select r.ctid from tenant.workflow_runs r
                     where ${endedBefore}
                       and not exists (select 1 from tenant.workflow_step_runs s
                                        where s.tenant_id = r.tenant_id and s.run_id = r.id)
                       and not exists (select 1 from tenant.workflow_approvals a
                                        where a.tenant_id = r.tenant_id and a.run_id = r.id)
-                    limit $3)
+                    limit $3))
       returning 1`,
     [cut.runs],
   );
   counts.hookReceipts = await run(
     `delete from tenant.workflow_hook_receipts
       where tenant_id = $1::uuid
-        and (hook_id, digest) in (select hook_id, digest from tenant.workflow_hook_receipts
+        and ctid = any(array(select ctid from tenant.workflow_hook_receipts
                                    where tenant_id = $1::uuid and received_at < $2::timestamptz
-                                   limit $3)
+                                   limit $3))
       returning 1`,
     [cut.receipts],
   );
   counts.usage = await run(
     `delete from tenant.workflow_usage
       where tenant_id = $1::uuid
-        and day in (select day from tenant.workflow_usage
+        and ctid = any(array(select ctid from tenant.workflow_usage
                      where tenant_id = $1::uuid and day < $2::date
-                     limit $3)
+                     limit $3))
       returning 1`,
     [cut.usageDay],
   );

@@ -466,6 +466,12 @@ describe('workflows.cleanup: the definition of a run being started', () => {
     return { workflowId: String(row?.w), hash: String(row?.h) };
   };
   let previous: string;
+  /**
+   * How many backends wait for a lock the backend `$1` (the held cleanup) holds: a wait of this
+   * test's start, never another file's (the files share the database).
+   */
+  const blockedBy = `select count(*)::int as n from pg_stat_activity
+    where $1::int = any(pg_blocking_pids(pid))`;
 
   it('a start that holds the definition while a cleanup runs keeps it', async () => {
     // A run of the body, ended long ago: alone, the cleanup deletes it and its definition.
@@ -512,12 +518,15 @@ describe('workflows.cleanup: the definition of a run being started', () => {
     const gate = new Promise<void>((resolve) => {
       release = resolve;
     });
+    let cleanerPid = 0;
     const ctx: JobContext = {
       ...runContext(ws.tenantId),
       commit: (change) =>
         commitChange(db, {
           ...change,
           apply: async (tx) => {
+            const [me] = await tx.query<{ pid: number }>('select pg_backend_pid() as pid');
+            cleanerPid = Number(me?.pid);
             const out = await change.apply(tx);
             reached();
             await gate;
@@ -531,9 +540,7 @@ describe('workflows.cleanup: the definition of a run being started', () => {
     // Connection 1 starts a run of the same body: its definition insert waits for the cleanup.
     const starting = startRun(ws.db, null, startOf(), fresh());
     for (let i = 0; i < 50; i++) {
-      const [w] = await withConn('admin', 'tenant', (c) =>
-        c.query(`select count(*)::int as n from pg_locks where not granted`),
-      );
+      const [w] = await withConn('admin', 'tenant', (c) => c.query(blockedBy, [cleanerPid]));
       if (Number((w as { n?: number } | undefined)?.n ?? 0) > 0) break;
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
@@ -562,12 +569,15 @@ describe('workflows.cleanup: the definition of a run being started', () => {
     const gate = new Promise<void>((resolve) => {
       release = resolve;
     });
+    let cleanerPid = 0;
     const ctx: JobContext = {
       ...runContext(ws.tenantId),
       commit: (change) =>
         commitChange(db, {
           ...change,
           apply: async (tx) => {
+            const [me] = await tx.query<{ pid: number }>('select pg_backend_pid() as pid');
+            cleanerPid = Number(me?.pid);
             const out = await change.apply(tx);
             reached();
             await gate;
@@ -598,7 +608,7 @@ describe('workflows.cleanup: the definition of a run being started', () => {
               void (async () => {
                 for (let i = 0; i < 50; i++) {
                   const [w] = await withConn('admin', 'tenant', (c) =>
-                    c.query(`select count(*)::int as n from pg_locks where not granted`),
+                    c.query(blockedBy, [cleanerPid]),
                   );
                   if (Number((w as { n?: number } | undefined)?.n ?? 0) > 0) break;
                   await new Promise((resolve) => setTimeout(resolve, 100));
