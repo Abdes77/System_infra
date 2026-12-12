@@ -3,6 +3,7 @@
 // before any SQL (the server named does not even listen); the captures and copies of one caller
 // tag invisible to another. No pg_dump here: the captures are empty databases made and marked
 // finished directly. Everything made is dropped in `afterAll`.
+import dns from 'node:dns';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { psql } from '../../../tools/db/lib.mjs';
 import type { Env } from '../src/env.ts';
@@ -11,6 +12,7 @@ import * as dbIndex from '../src/index.ts';
 import {
   copyFakeCapture,
   createFakeCapture,
+  describeFailure,
   dropFakeDatabases,
   FakeSnapshotError,
   fakeServerPgEnv,
@@ -176,6 +178,131 @@ describe('refusals', () => {
   });
 });
 
+/** A connect error of Node's as `net` makes it: `connect <code> <address>:<port>`. */
+function connectError(code: string, address: string, port = 1): Error {
+  return Object.assign(new Error(`connect ${code} ${address}:${port}`), {
+    code,
+    errno: -111,
+    syscall: 'connect',
+    address,
+    port,
+  });
+}
+
+/** No URL, no password of the local superuser or of a configured URL. */
+function expectNoSecret(text: string): void {
+  expect(text).not.toMatch(/postgres(ql)?:\/\/|local_superuser_pw|erp_admin_local/);
+}
+
+describe('the text of a connection failure', () => {
+  it('names the inner errors of an AggregateError with an empty message', () => {
+    // As Node raises it when a dual-stack (IPv6 and IPv4) connect fails on every address.
+    const aggregate = Object.assign(
+      new AggregateError([
+        connectError('ECONNREFUSED', '::1'),
+        connectError('ECONNREFUSED', '127.0.0.1'),
+      ]),
+      { code: 'ECONNREFUSED' },
+    );
+    expect(aggregate.message).toBe('');
+    const text = describeFailure(aggregate);
+    expect(text).toMatch(/ECONNREFUSED/);
+    expect(text).toMatch(/connect/i);
+    expect(text).toContain('127.0.0.1:1');
+    expectNoSecret(text);
+    // Without a code of its own, the inner errors still name it.
+    const bare = new AggregateError([connectError('ECONNREFUSED', '127.0.0.1')], '');
+    expect(describeFailure(bare)).toMatch(/connect ECONNREFUSED/);
+  });
+
+  it('names the code of an error with only a code', () => {
+    const error = Object.assign(new Error(''), { code: 'ECONNREFUSED' });
+    expect(describeFailure(error)).toBe('ECONNREFUSED');
+    expect(describeFailure({ code: 'ECONNREFUSED' })).toBe('ECONNREFUSED');
+  });
+
+  it('names the cause of an error without a message', () => {
+    const error = new Error('', { cause: connectError('ECONNREFUSED', '127.0.0.1', 5432) });
+    const text = describeFailure(error);
+    expect(text).toMatch(/connect ECONNREFUSED 127\.0\.0\.1:5432/);
+    expectNoSecret(text);
+    // A cause that is an empty AggregateError: its inner errors.
+    const deep = new Error('', {
+      cause: new AggregateError([connectError('ECONNREFUSED', '::1')], ''),
+    });
+    expect(describeFailure(deep)).toMatch(/ECONNREFUSED/);
+  });
+
+  it('never names a URL or a password, and is never empty', () => {
+    const url = 'postgres://local_superuser:local_superuser_pw@localhost:1/postgres';
+    for (const error of [
+      new Error(`could not reach ${url}`),
+      new AggregateError([new Error(`connect ECONNREFUSED via ${url}`)], ''),
+      new Error('', { cause: `password local_superuser_pw refused` }),
+      Object.assign(new Error(''), { code: '', errors: [] }),
+      new AggregateError([], ''),
+      '',
+      null,
+      undefined,
+    ]) {
+      const text = describeFailure(error);
+      expect(text.length).toBeGreaterThan(0);
+      expectNoSecret(text);
+    }
+    // A cycle ends.
+    const a = new Error('') as Error & { cause?: unknown };
+    a.cause = a;
+    expect(describeFailure(a).length).toBeGreaterThan(0);
+  });
+
+  it(
+    'names the connection error when localhost answers on IPv6 and IPv4 (as on CI)',
+    async () => {
+      // CI's `localhost` resolves to `::1` and `127.0.0.1`: Node tries both and fails with an
+      // AggregateError whose message is empty. Here `localhost` is made to resolve the same way.
+      const lookup = dns.lookup;
+      const dual = ((host: string, options: unknown, callback: unknown) => {
+        const cb = (typeof options === 'function' ? options : callback) as (
+          ...args: unknown[]
+        ) => void;
+        const opts = (typeof options === 'object' && options !== null ? options : {}) as {
+          all?: boolean;
+        };
+        if (host !== 'localhost')
+          return (lookup as (...args: unknown[]) => void)(host, options, callback);
+        const answers = [
+          { address: '::1', family: 6 },
+          { address: '127.0.0.1', family: 4 },
+        ];
+        if (opts.all) cb(null, answers);
+        else cb(null, '::1', 6);
+      }) as typeof dns.lookup;
+      const env = envWith((u) => {
+        u.hostname = 'localhost';
+        u.port = '1';
+      });
+      let error: unknown;
+      dns.lookup = dual;
+      try {
+        await dropFakeDatabases([capture], { tag: MINE, env });
+      } catch (e) {
+        error = e;
+      } finally {
+        dns.lookup = lookup;
+      }
+      expect(error).toBeInstanceOf(FakeSnapshotError);
+      const cause = (error as Error).cause as { message?: unknown; errors?: unknown };
+      expect(cause?.message).toBe('');
+      expect(Array.isArray(cause?.errors)).toBe(true);
+      const message = (error as Error).message;
+      expect(message).toMatch(/ECONNREFUSED|connect/i);
+      expectNoSecret(message);
+      expect(exists(capture)).toBe(true);
+    },
+    COPY_CASE_MS,
+  );
+});
+
 describe('caller tags', () => {
   it(
     "keep another tag's captures and copies invisible",
@@ -249,6 +376,7 @@ describe('the package entry', () => {
       'fakeServerPgEnv',
       'FakeSnapshotError',
       'fakeSnapshotDatabases',
+      'describeFailure',
     ]) {
       expect(names).not.toContain(name);
     }

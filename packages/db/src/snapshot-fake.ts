@@ -79,6 +79,47 @@ interface FakeConfig {
   databases: FakeDatabase[];
 }
 
+/** The longest text `describeFailure` answers. */
+const FAILURE_TEXT_MAX = 500;
+
+/**
+ * A short text naming what went wrong in `error`, never empty: its message; else its code; else
+ * the texts of its inner errors (`errors[]` of an `AggregateError`, which Node raises with an empty
+ * message when a dual-stack connect fails on every address) and of its `cause`; else its name. Any
+ * connection URL and the local superuser's password are replaced, so the text names neither.
+ */
+export function describeFailure(error: unknown): string {
+  const scrub = (text: string): string =>
+    text
+      .replace(/postgres(?:ql)?:\/\/[^\s'"`]*/gi, '<url>')
+      .split(LOCAL_SUPERUSER.password)
+      .join('<secret>');
+  const seen = new Set<unknown>();
+  const describe = (value: unknown, depth: number): string => {
+    if (value === null || value === undefined) return '';
+    if (typeof value !== 'object' && typeof value !== 'function') return String(value).trim();
+    if (seen.has(value) || depth > 3) return '';
+    seen.add(value);
+    const v = value as { message?: unknown; code?: unknown; errors?: unknown; cause?: unknown };
+    const message = typeof v.message === 'string' ? v.message.trim() : '';
+    if (message) return message;
+    const inner = [
+      ...(Array.isArray(v.errors) ? v.errors : []).map((e) => describe(e, depth + 1)),
+      describe(v.cause, depth + 1),
+    ].filter((text) => text.length > 0);
+    const code = typeof v.code === 'string' || typeof v.code === 'number' ? String(v.code) : '';
+    const parts = [...new Set(inner)];
+    if (code && !parts.some((text) => text.includes(code))) parts.unshift(code);
+    return parts.join('; ');
+  };
+  let text = scrub(describe(error, 0));
+  if (!text) {
+    const name = error instanceof Error ? error.name : typeof error;
+    text = `${name} without a message`;
+  }
+  return text.length > FAILURE_TEXT_MAX ? `${text.slice(0, FAILURE_TEXT_MAX - 1)}…` : text;
+}
+
 const unavailable = (message: string): FakeSnapshotError =>
   new FakeSnapshotError('source_unavailable', message);
 const failed = (message: string, cause?: unknown): FakeSnapshotError =>
@@ -166,8 +207,7 @@ async function asSuperuser<T>(
     return await fn(sql);
   } catch (error) {
     if (error instanceof FakeSnapshotError) throw error;
-    const message = error instanceof Error ? error.message : String(error);
-    throw failed(`the fake restore source failed: ${message}`, error);
+    throw failed(`the fake restore source failed: ${describeFailure(error)}`, error);
   } finally {
     await sql.end({ timeout: 5 });
   }

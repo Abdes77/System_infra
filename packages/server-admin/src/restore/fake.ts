@@ -6,6 +6,7 @@
 // captures of parallel test files never mix. Refused outside a local server and in production.
 import { closeSnapshot, type SnapshotOverride } from '@erp/db';
 import {
+  describeFailure,
   dropFakeDatabases,
   FakeSnapshotError,
   fakeSnapshotDatabases,
@@ -36,8 +37,7 @@ async function mapped<T>(fn: () => Promise<T>): Promise<T> {
     if (error instanceof FakeSnapshotError) {
       throw new RestoreSourceError(error.code, error.message, { cause: error });
     }
-    const message = error instanceof Error ? error.message : String(error);
-    throw new RestoreSourceError('source_failed', message, { cause: error });
+    throw new RestoreSourceError('source_failed', describeFailure(error), { cause: error });
   }
 }
 
