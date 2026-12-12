@@ -766,3 +766,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-11 | T08ES16c | K5 | signup 5.02 s; provisioning 0.93 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-11 | T08ES16c | K3 | list p95 30.4 ms; total 813.4 ms | target met; with the read condition; 2000000 records, page 50 |
 | 2026-12-11 | T08ES16c | K3 vs base | branch median total 807.4 ms, base 780.3 ms (ratio 1.035); list p95 median 31.6 ms | not worse than ad8ceb6b; 5 rounds each; absolute 1000 ms met |
+| 2026-12-12 | T08E merge | K1 | 0 leaks; 1473 cases, 0 failed; tenant tables covered 64 of 64; tenant procedures 131 of 131; jobs 31 of 31 | target met; pnpm kpi:k1 --gate after merging main |
+| 2026-12-12 | T08E merge | K2 | 100 %; 12134 of 12134 matrix cases (frozen 737, preview 5890, workflow principal 988, matrix folder 4519) | target met; pnpm kpi:k2 --gate after merging main |
