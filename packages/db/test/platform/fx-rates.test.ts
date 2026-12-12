@@ -190,12 +190,8 @@ describe('fx_rates_put: the 50 % rule', () => {
 
   it('still compares with a day exactly 10 days earlier', async () => {
     // A Monday or Tuesday of the band whose day 10 days later (a Thursday or Friday) is in it too,
-    // after w[2]: fx_rates_on reads the days up to w[2] and expects only its own rows there; not
-    // w[5], whose test expects only its own two rows on that day (on some dates w[5] is the first
-    // such Monday or Tuesday, and the case then failed by the calendar alone).
-    const start = w
-      .slice(3)
-      .find((d) => d !== w[5] && isoDow(d) <= 2 && w.includes(shift(d, 10))) as string;
+    // after w[2]: fx_rates_on reads the days up to w[2] and expects only its own rows there.
+    const start = w.slice(3).find((d) => isoDow(d) <= 2 && w.includes(shift(d, 10))) as string;
     expect(start).toBeDefined();
     expect(await put([{ day: start, currency: 'QAL', rate: '1' }])).toBe(1);
     const before = await ownRows();
@@ -238,14 +234,18 @@ describe('fx_rates_put never changes a stored day', () => {
         { day, currency: 'QAI', rate: '9' },
       ]),
     ).toBe(2);
-    const stored = (await ownRows()).filter((r) => r.day === day);
+    // Only this test's currencies: another test of the file may store its own currency on the same
+    // day ("still compares with a day exactly 10 days earlier" picks its day by weekday).
+    const mine = (r: { day: string; currency: string }) =>
+      r.day === day && ['QAH', 'QAI'].includes(r.currency);
+    const stored = (await ownRows()).filter(mine);
     expect(stored.map((r) => [r.currency, r.rate, r.base, r.provider])).toEqual([
       ['QAH', '1.250000000000', 'EUR', 'ecb'],
       ['QAI', '9.000000000000', 'EUR', 'ecb'],
     ]);
     expect(await put([{ day, currency: 'QAH', rate: '1.25' }])).toBe(0);
     expect(await put([{ day, currency: 'QAH', rate: '1.3' }])).toBe(0);
-    expect((await ownRows()).filter((r) => r.day === day)).toEqual(stored);
+    expect((await ownRows()).filter(mine)).toEqual(stored);
   });
 });
 
