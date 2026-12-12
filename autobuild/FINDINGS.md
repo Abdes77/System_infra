@@ -56,3 +56,5 @@ that touches the code named, which repairs the cause with a test and never loose
   1. **Must close before any `workflows.*` key goes on (go-live checklist, HUMAN_TODO next to the workflows switch):** a `runAs: trigger` workflow's `trigger_user` reveals who saved a record the publisher cannot read. Not assigned yet; candidate for a small priority-1 track before the workflows switch.
   2. Two limit checks made either side of UTC midnight lock different `workflow_usage` rows, so steps at that instant may together pass a monthly limit by a small amount.
   3. A run in flight at a restore point can come back stuck (RUNBOOK: cancel it).
+
+- 12 Dec 2026 (chain, from TPERF): acceptance records without an `at` time can carry stale readings through merges (it produced a stale 200 s test:split limit). Candidate check: refuse acceptance rows without `at`.
