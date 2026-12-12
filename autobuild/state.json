@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "finished",
   "started_at": "2026-12-11T15:03:53Z",
   "runner": "016VpDmmufJcnoXyWkjjfxAd",
   "lean": true,
@@ -107,5 +107,6 @@
     "TPERFS07"
   ],
   "watchdog": "trig_01GJWJVSdKwKr4s3uQ65JG14",
-  "runner_started_at": "2026-12-11T15:04:00Z"
+  "runner_started_at": "2026-12-11T15:04:00Z",
+  "finished_at": "2026-12-12T10:44:05Z"
 }
