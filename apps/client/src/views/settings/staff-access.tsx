@@ -13,21 +13,21 @@ import {
   TableHeader,
   TableRow,
 } from '@erp/ui';
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { api, meQuery } from '../../api';
+import { infiniteQueryOptions, useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { api, meQuery, queryClient } from '../../api';
+import { cachedMe, loadFresh } from '../../page-data';
 import { NotFound } from '../not-found';
 
 export function StaffAccessPage() {
   const { t, i18n } = useTranslation('shell');
   const me = useQuery(meQuery());
   const allowed = me.data?.grants.manageMembers === true;
-  const listing = useInfiniteQuery({
-    queryKey: ['staff-access'],
-    queryFn: ({ pageParam }) => api.staffAccess.list(pageParam ? { cursor: pageParam } : {}),
-    initialPageParam: '',
-    getNextPageParam: (last) => last.nextCursor ?? undefined,
-    enabled: allowed,
-  });
+  // The shell's page runtime has a query client of its own: the list is read from the app's
+  // client, where the loader put it (no second request; an error it met is drawn as it is).
+  const listing = useInfiniteQuery(
+    { ...staffAccessQuery(), enabled: allowed, refetchOnMount: false, retryOnMount: false },
+    queryClient,
+  );
 
   if (!me.data) return null;
   if (!allowed) return <NotFound />;
@@ -97,4 +97,27 @@ export function StaffAccessPage() {
       ) : null}
     </section>
   );
+}
+
+const KEY = ['staff-access'] as const;
+
+/** The first page of the list; the page asks for more with its button. */
+const staffAccessQuery = () =>
+  infiniteQueryOptions({
+    queryKey: KEY,
+    queryFn: ({ pageParam }) => api.staffAccess.list(pageParam ? { cursor: pageParam } : {}),
+    initialPageParam: '',
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+  });
+
+/** The route's loader: the list, fresh, before the page shows, for the user the page lets in. */
+export async function loadStaffAccessPage(): Promise<void> {
+  if (cachedMe()?.grants.manageMembers !== true) return;
+  await loadFresh(KEY, () => queryClient.prefetchInfiniteQuery(staffAccessQuery()));
+}
+
+/** The page's loading text, as the route's pending view. */
+export function StaffAccessPending() {
+  const { t } = useTranslation('shell');
+  return <p className="text-sm text-muted-foreground">{t('staffAccess.loading')}</p>;
 }
