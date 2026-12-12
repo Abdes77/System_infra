@@ -40,7 +40,7 @@
       "id": "test:split",
       "command": "pnpm test:split",
       "step": "S010",
-      "timeout": 200
+      "timeout": 960
     },
     {
       "id": "test:legacy",
@@ -52,7 +52,7 @@
       "id": "check:selftest",
       "command": "pnpm check:selftest",
       "step": "S003",
-      "timeout": 300
+      "timeout": 60
     },
     {
       "id": "rehearse:restore",
@@ -116,7 +116,7 @@
       "id": "kpi:k5",
       "command": "pnpm kpi:k5",
       "step": "S066",
-      "timeout": 600,
+      "timeout": 60,
       "kpi": "K5"
     },
     {

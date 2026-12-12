@@ -6,11 +6,13 @@
 // and asserts exactly what it reaches: each admitted link is a case named after its row, each
 // narrowed link (migrations 0122 and 0123) a refusal, and what stays closed a 42501. Every write
 // of the chain runs in a transaction that is rolled back; tenant B is unchanged at the end.
+// CF-9's `tenant_fn.purge_tenant` probe runs where schema `tenant_fn` lives: on every database of
+// the run that holds it (the tenant migrations create it), and on a platform database without it.
 // Fixtures are written as erp_migrator; every id comes from newId().
 import './faults.ts';
 import { createHash, randomBytes } from 'node:crypto';
 import { newId } from '@erp/db/id';
-import { withConn, withTempObjects } from '@erp/db/testing';
+import { tenantDatabases, withConn, withTempObjects } from '@erp/db/testing';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { testApp } from '../../src/testing.ts';
 import type { PlatformArg } from '../isolation-inputs/types.ts';
@@ -902,7 +904,6 @@ describe('the chain, as erp_client, from no id at all', () => {
         `select platform_api.branding_set('${w.b.ids.tenantId}'::uuid, '{}'::jsonb)`,
         `select platform_api.signup_create_staff(gen_random_uuid(), 'x@example.test', null, 'x',
            'cfstaff', 'isolation', 1)`,
-        `select tenant_fn.purge_tenant('${w.b.ids.tenantId}'::uuid)`,
         'set role erp_migrator',
         'create function platform_api.cf_probe() returns int language sql as $$ select 1 $$',
       ]) {
@@ -912,6 +913,39 @@ describe('the chain, as erp_client, from no id at all', () => {
       expect(await rowsOf(q, 'auth_session_by_token', ['text'], ['%'])).toEqual([]);
       expect(await rowsOf(q, 'handoff_redeem', ['text'], [sha256(newId())])).toEqual([]);
     });
+    // `tenant_fn` is created by the tenant migrations only: one database in the default layout,
+    // the tenant databases (not the platform one) under split. The probe runs on each database of
+    // the run that holds it and is refused there; which case applies is read from the database.
+    const purge = `select tenant_fn.purge_tenant('${w.b.ids.tenantId}'::uuid)`;
+    const holds = "select 1 from pg_catalog.pg_namespace where nspname = 'tenant_fn'";
+    const refused: string[] = [];
+    await rolledBack(async (q) => {
+      const held = (await q(holds)).rows.length > 0;
+      const { code } = await q(purge);
+      // Without the schema the platform database cannot reach the function at all.
+      expect(code, `platform: ${purge}`).toBe(held ? '42501' : '3F000');
+      if (held) refused.push('platform');
+    });
+    // Each tenant database of the run: `tenant`, and `tenant:b` under split.
+    for (const { target } of tenantDatabases()) {
+      await withConn('client', target, async (c) => {
+        const held = (await c.query(holds)).length > 0;
+        expect(held, `${target} holds tenant_fn`).toBe(true);
+        await c.query('begin');
+        try {
+          await c.query(purge);
+          expect.unreachable(`${target}: ${purge} ran`);
+        } catch (error) {
+          expect(String((error as { code?: unknown }).code ?? error), `${target}: ${purge}`).toBe(
+            '42501',
+          );
+          refused.push(target);
+        } finally {
+          await c.query('rollback');
+        }
+      });
+    }
+    expect(refused.length, 'databases that refused purge_tenant').toBeGreaterThan(0);
   });
 
   it('CF-9: after the chain, nothing of tenant B changed', async () => {
