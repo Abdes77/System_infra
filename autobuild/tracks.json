@@ -144,7 +144,7 @@
    "groups": "repair (11 December 2026)",
    "needs": [],
    "steps_estimate": 6,
-   "state": "running",
+   "state": "merged",
    "priority": 1,
    "branch": "claude/final-build-tperf",
    "session": "session_016VpDmmufJcnoXyWkjjfxAd",
