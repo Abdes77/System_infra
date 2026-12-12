@@ -4,16 +4,7 @@
   "started_at": "2026-12-11T15:03:53Z",
   "runner": "016VpDmmufJcnoXyWkjjfxAd",
   "lean": true,
-  "current": {
-    "id": "TPERFS04a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "7f29831df5fb0bae9277ac410d516e75c06a5bfe",
-    "issued": false,
-    "issued_at": "2026-12-12T01:05:06Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TPERFS05": {
       "status": "done",
@@ -56,8 +47,12 @@
       "review": "applied"
     },
     "TPERFS04a": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-12T02:59:18Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TPERFS04b": {
       "status": "todo",

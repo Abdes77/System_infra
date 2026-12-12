@@ -86,8 +86,11 @@ export function phaseOf(
  * under `none`), `steady` the `summary` of `STEADY` together.
  */
 export function latencyBy(samples, marks = {}, startedAt = 0) {
-  const answersOfB = samples.filter((s) => s.build === SWITCH_BUILD).map((s) => s.at + s.ms);
-  const firstB = answersOfB.length > 0 ? Math.min(...answersOfB) : null;
+  // A loop, not `Math.min(...list)`: a long rehearsal has more answers than a call takes arguments.
+  let firstB = null;
+  for (const s of samples) {
+    if (s.build === SWITCH_BUILD && (firstB === null || s.at + s.ms < firstB)) firstB = s.at + s.ms;
+  }
   const switchAt = marks.switch ?? null;
   const bounds = {
     switchAt,

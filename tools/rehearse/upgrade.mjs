@@ -492,11 +492,11 @@ async function startLoad() {
   });
   return {
     state,
-    /** The number of requests the load has answered now. */
     /** Marks the start of a phase (`switch`, `online`, `after`) for `latencyBy`. */
     phase(name) {
       child.send({ type: 'phase', name, at: Date.now() });
     },
+    /** The number of requests the load has answered now. */
     mark(name) {
       return new Promise((resolve) => {
         marks.push(resolve);

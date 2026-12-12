@@ -89,6 +89,17 @@ describe('latencyBy', () => {
     });
     expect(r.steady.count).toBe(2);
   });
+
+  it('finds the first answer of B among more answers than a call takes arguments', () => {
+    // 300,000 answers of B: `Math.min(...answers)` throws a RangeError here.
+    const samples = Array.from({ length: 300_000 }, (_, i) => sample(70_000 + i, 5, 'get', 'B'));
+    samples.push(sample(50_000, 10, 'get', 'B'));
+    const r = latencyBy(samples, { switch: 40_000 }, 0);
+    expect(r.marks.firstB).toBe(50);
+    expect(r.marks.switchEnd).toBe(60);
+    expect(r.phases.switch.count).toBe(1);
+    expect(r.phases.after.count).toBe(300_000);
+  });
 });
 
 describe('the load', () => {
