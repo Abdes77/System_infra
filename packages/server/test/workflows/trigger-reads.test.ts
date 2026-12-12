@@ -270,6 +270,105 @@ describe('D1 (F-25): a runAs trigger workflow reads only what its publisher read
   });
 });
 
+// T08E merge-check review: a placeholder whose value is a record is drawn by that record's label,
+// read in the run's principal's store (`render.ts`), so it reads the label field of the record's
+// type, which neither the reference nor the `id` it names is.
+const F_TITLE = id(26);
+/** Tickets are labelled by their subject; notes by a title hidden from the publisher. */
+const LABELLED: Obj[] = OBJECTS.map((o) => {
+  if (o.id === TICKET) return { ...o, body: { ...(o.body as Obj), labelFieldId: F.subject } };
+  if (o.id === NOTE) return { ...o, body: { ...(o.body as Obj), labelFieldId: F_TITLE } };
+  if (o.id === ROLE.editor) {
+    const rules = (o.body as { rules: Obj }).rules;
+    return {
+      ...o,
+      body: {
+        ...(o.body as Obj),
+        rules: {
+          ...rules,
+          [NOTE]: { read: all, create: all, fields: { [F.secret]: 'hidden', [F_TITLE]: 'hidden' } },
+        },
+      },
+    };
+  }
+  return o;
+}).concat([field(F_TITLE, NOTE, 'title', 'text')]);
+const labelled = (tenant: Obj[]): ConfigStack =>
+  ({
+    layers: [{ templateId: TEMPLATE, version: 1, doc: { schemaVersion: 2, objects: LABELLED } }],
+    doc: { schemaVersion: 2, objects: tenant },
+  }) as ConfigStack;
+const labelledHolder = publishedHolder(labelled([]), [ROLE.editor], USER, null);
+const runLabelled = (w: Obj) =>
+  workflowPublishIssues({
+    holder: labelledHolder,
+    staff: false,
+    activeLimit: 50,
+    before: labelled([]),
+    after: labelled([w]),
+  });
+const exceedsLabelled = (w: Obj): unknown[] => {
+  const found = runLabelled(w).find((i) => i.code === 'run_as_exceeds');
+  return found === undefined ? [] : (JSON.parse(found.message as string) as unknown[]);
+};
+
+describe('D1 review (F-28): a placeholder drawing a record reads its label field', () => {
+  it('a note mailing its ticket reference sends the label of a ticket the publisher reads only under a condition: refused', () => {
+    const out = wf(asTrigger, [email('{{ ticket }}')], triggerOn(NOTE));
+    expect(runLabelled(out).map((i) => [i.path, i.code])).toEqual([[path, 'run_as_exceeds']]);
+    expect(exceedsLabelled(out)).toEqual([
+      { path: `steps.${STEP.a}.body.en`, typeId: TICKET, field: F.subject },
+    ]);
+    // The same through a connector's template input, and the trigger ticket's own `id`.
+    const connector = wf(
+      asTrigger,
+      [
+        {
+          id: STEP.a,
+          type: 'callConnector',
+          connectionId: id(60),
+          operation: 'request',
+          input: { path: { en: '/{{ ticket }}' } },
+        },
+      ],
+      triggerOn(NOTE),
+    );
+    expect(exceedsLabelled(connector)).toEqual([
+      { path: `steps.${STEP.a}.input.path.en`, typeId: TICKET, field: F.subject },
+    ]);
+    expect(exceedsLabelled(wf(asTrigger, [email('{{ id }}')]))).toEqual([
+      { path: `steps.${STEP.a}.body.en`, typeId: TICKET, field: 'id' },
+      { path: `steps.${STEP.a}.body.en`, typeId: TICKET, field: F.subject },
+    ]);
+  });
+
+  it('a label field hidden from the publisher is refused with the path alone', () => {
+    // Notes are read on every record, but their label (the title) is hidden from the publisher.
+    const out = wf(asTrigger, [email('{{ related }}')], triggerOn(NOTE));
+    expect(runLabelled(out).map((i) => [i.path, i.code])).toEqual([[path, 'run_as_exceeds']]);
+    expect(exceedsLabelled(out)).toEqual([{ path: `steps.${STEP.a}.body.en` }]);
+    expect(JSON.stringify(runLabelled(out))).not.toContain(F_TITLE);
+  });
+
+  it('a reference that is not drawn reads no label: a copy of it and a formula input still publish', () => {
+    const copyLink = {
+      id: STEP.a,
+      type: 'createRecord',
+      typeId: NOTE,
+      values: { [F.link]: { formula: 'ticket' } },
+    };
+    expect(runLabelled(wf(asTrigger, [copyLink], triggerOn(NOTE)))).toEqual([]);
+    const input = {
+      id: STEP.a,
+      type: 'callConnector',
+      connectionId: id(60),
+      operation: 'request',
+      input: { q: { formula: 'ticket' } },
+    };
+    expect(runLabelled(wf(asTrigger, [input], triggerOn(NOTE)))).toEqual([]);
+  });
+});
+
 function schemaOf() {
   // The schema of the template, as the publish check builds it.
   return toSchemaView(effectiveConfig(stack([])));

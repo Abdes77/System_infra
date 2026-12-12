@@ -295,5 +295,16 @@
     "test": "packages/server/test/workflows/preview-guard.test.ts (F-27: each call under each such preview is FORBIDDEN and leaves the approval open, the run failed or waiting; without a preview it does its work)",
     "step": "T08ES15",
     "closedBy": "packages/server/test/workflows/preview-guard.test.ts"
+  },
+  {
+    "id": "F-28",
+    "title": "A runAs trigger workflow's placeholder could draw the label of a record its publisher cannot read",
+    "severity": "medium",
+    "boundary": "Workflows acting for a person or a role (part 8)",
+    "where": "packages/config/src/workflow-check.ts (workflowFormulaReads), packages/server/src/workflows/render.ts (draw)",
+    "fix": "Closed in the independent review of the T08E merge-check fixes: a template placeholder whose value is a record (a reference, `id`, a list of records) is drawn by that record's label read in the run's principal's store (`render.ts`), so `workflowFormulaReads` notes the label field of the record's type as a read of that placeholder; a `runAs: trigger` workflow whose placeholder draws a record of a type the publisher reads only under a condition is `run_as_exceeds` `{ path, typeId, field }`, and one whose label field is hidden from the publisher `{ path }` (configuration.md §7.14, §10.7). A reference copied into a record or passed as a formula input is not drawn and reads no label.",
+    "test": "packages/server/test/workflows/trigger-reads.test.ts (F-28: a note mailing its ticket reference, a connector template input and the trigger ticket's id are refused; a hidden label field is refused with the path alone; a reference copied or passed as a formula input still publishes)",
+    "step": "T08ES15",
+    "closedBy": "packages/server/test/workflows/trigger-reads.test.ts"
   }
 ]
