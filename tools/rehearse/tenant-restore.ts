@@ -290,18 +290,36 @@ async function inTenant<T>(
   }) as Promise<T>;
 }
 
+/**
+ * The record table of the tenant's layout (design part-02 2.15): `records_v2` once its records are
+ * `split`, else `records`; its `storage_state` row, else the database's default.
+ */
+async function recordTable(sql: Sql, tenantId: string): Promise<'records' | 'records_v2'> {
+  const [row] = await inTenant(sql, tenantId, (q) =>
+    q(
+      `select coalesce(
+         (select s.value from tenant.storage_state s
+           where s.tenant_id = $1::uuid and s.key = 'records'),
+         (select d.value from storage.defaults d where d.key = 'records')) as layout`,
+      [tenantId],
+    ),
+  );
+  return row?.layout === 'split' ? 'records_v2' : 'records';
+}
+
 /** Records of the tenant's first record type, made from one of its records, up to `total`. */
 async function addRecords(sql: Sql, tenantId: string, count: number): Promise<void> {
+  const table = await recordTable(sql, tenantId);
   for (let from = 1; from <= count; from += BATCH) {
     const to = Math.min(count, from + BATCH - 1);
     await inTenant(sql, tenantId, async (q) => {
       await q(
-        `insert into tenant.records
+        `insert into tenant.${table}
            (tenant_id, id, type_id, owner_id, created_at, created_by, updated_at, updated_by, version, data)
          select $1::uuid, gen_random_uuid(), t.type_id, t.owner_id, now(), t.created_by, now(), t.updated_by,
                 1, t.data || jsonb_build_object('rehearsal', g.i, 'note', 'Rehearsal record ' || g.i)
            from generate_series($2::int, $3::int) as g(i),
-                (select type_id, owner_id, created_by, updated_by, data from tenant.records
+                (select type_id, owner_id, created_by, updated_by, data from tenant.${table}
                   where tenant_id = $1::uuid and deleted_at is null order by id limit 1) t`,
         [tenantId, from, to],
       );
@@ -409,7 +427,7 @@ async function main(): Promise<void> {
     );
 
     // 2. The data: 20,000 records, files and members for acme.
-    const existing = await countOf(mig, acme, 'records');
+    const existing = await countOf(mig, acme, await recordTable(mig, acme));
     await addRecords(mig, acme, Math.max(0, RECORDS - existing));
     await addFiles(mig, acme, FILES);
     // The other tenant is no empty one: its rows are what KR1 compares.
@@ -430,7 +448,7 @@ async function main(): Promise<void> {
         [newId(), `tok-${newId()}`, shared, t] as never[],
       );
     }
-    const recordsBefore = await countOf(mig, acme, 'records');
+    const recordsBefore = await countOf(mig, acme, await recordTable(mig, acme));
     const filesBefore = await countOf(mig, acme, 'files');
     check(
       'acme seeded',
@@ -450,16 +468,17 @@ async function main(): Promise<void> {
       `select id::text as id from auth."user" order by id limit 1`,
     )) as Rows;
     for (const t of [acme, globex]) {
+      const table = await recordTable(mig, t);
       await inTenant(mig, t, async (q) => {
         await q(
-          `update tenant.records set data = data || '{"changed": true}'::jsonb, version = version + 1
+          `update tenant.${table} set data = data || '{"changed": true}'::jsonb, version = version + 1
             where tenant_id = $1::uuid and id in
-              (select id from tenant.records where tenant_id = $1::uuid order by id limit 2000)`,
+              (select id from tenant.${table} where tenant_id = $1::uuid order by id limit 2000)`,
           [t],
         );
         await q(
-          `delete from tenant.records where tenant_id = $1::uuid and id in
-              (select id from tenant.records where tenant_id = $1::uuid order by id desc limit 500)`,
+          `delete from tenant.${table} where tenant_id = $1::uuid and id in
+              (select id from tenant.${table} where tenant_id = $1::uuid order by id desc limit 500)`,
           [t],
         );
       });

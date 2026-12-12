@@ -112,18 +112,18 @@
     "value": 0,
     "target": "0 rows of another tenant changed, added or removed",
     "pass": true,
-    "detail": "0 rows of 3915 changed outside acme; platform.staff_audit 4 new; 25059 rows fingerprinted in every schema"
+    "detail": "0 rows of 4240 changed outside acme; platform.staff_audit 4 new; 25653 rows fingerprinted in every schema"
   },
   "KR2": {
     "value": 0,
     "target": "0 differences between the restored tenant and the snapshot",
     "pass": true,
-    "detail": "0 of 25 restore tables differ from the capture; 20000 records, 60 files; config version 2 left out"
+    "detail": "0 of 34 restore tables differ from the capture; 20000 records, 60 files; config version 2 left out"
   },
   "KR4": {
-    "value": 4.9,
+    "value": 5.5,
     "target": "real run <= 120 s, swap <= 10 s (20,000 records)",
     "pass": true,
-    "detail": "real run 4.9 s, swap 430 ms; 20000 records, 60 files; dry run 2.8 s; phases: auth 0.0 s, staging 2.1 s, checking 0.0 s, counting 1.4 s, snapshot 0.3 s, swapping 0.4 s, finishing 0.1 s, requested 0.0 s"
+    "detail": "real run 5.5 s, swap 465 ms; 20000 records, 60 files; dry run 2.2 s; phases: auth 0.0 s, staging 2.5 s, checking 0.0 s, counting 1.6 s, snapshot 0.1 s, swapping 0.5 s, finishing 0.1 s, requested 0.0 s"
   }
 }

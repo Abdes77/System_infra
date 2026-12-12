@@ -768,3 +768,6 @@ fails unless this table has a row for that KPI.
 | 2026-12-11 | TRST1S12ab | K3 vs base | branch median total 801.4 ms, base 808.6 ms (ratio 0.991); list p95 median 33.3 ms | not worse than 12d8907f; 3 rounds each; absolute 1000 ms met |
 | 2026-12-11 | S066 | K5 | signup 4.09 s; provisioning 0.8 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-11 | S081 | K6 | navigation p95 51.4 ms; shell 294.89 kB gzip | target met; visited p95 51.4 ms, hovered p95 44.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-12 | TRST1S11b | KR1 | 0 rows of 4240 changed outside acme | target met; platform.staff_audit 4 new; 25653 rows fingerprinted in every schema; pnpm rehearse:tenant-restore |
+| 2026-12-12 | TRST1S11b | KR2 | 0 of 34 restore tables differ from the capture | target met; 20000 records, 60 files; config version 2 left out; pnpm rehearse:tenant-restore |
+| 2026-12-12 | TRST1S11b | KR4 | real run 5.5 s, swap 465 ms | target met; 20000 records, 60 files; dry run 2.2 s; phases: auth 0.0 s, staging 2.5 s, checking 0.0 s, counting 1.6 s, snapshot 0.1 s, swapping 0.5 s, finishing 0.1 s, requested 0.0 s; pnpm rehearse:tenant-restore |
