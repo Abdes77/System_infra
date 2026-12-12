@@ -234,14 +234,18 @@ describe('fx_rates_put never changes a stored day', () => {
         { day, currency: 'QAI', rate: '9' },
       ]),
     ).toBe(2);
-    const stored = (await ownRows()).filter((r) => r.day === day);
+    // Only this case's codes: another case may store its own code on the same day (QAL lands on
+    // w[5] on some dates), and that row is not what this case checks.
+    const mine = async () =>
+      (await ownRows()).filter((r) => r.day === day && ['QAH', 'QAI'].includes(String(r.currency)));
+    const stored = await mine();
     expect(stored.map((r) => [r.currency, r.rate, r.base, r.provider])).toEqual([
       ['QAH', '1.250000000000', 'EUR', 'ecb'],
       ['QAI', '9.000000000000', 'EUR', 'ecb'],
     ]);
     expect(await put([{ day, currency: 'QAH', rate: '1.25' }])).toBe(0);
     expect(await put([{ day, currency: 'QAH', rate: '1.3' }])).toBe(0);
-    expect((await ownRows()).filter((r) => r.day === day)).toEqual(stored);
+    expect(await mine()).toEqual(stored);
   });
 });
 
