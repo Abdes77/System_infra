@@ -24,10 +24,10 @@
     "detail": "0 failed of 5105 requests (60/s over 85 s; A 766, B 4339; latency p50 36 ms, p95 1402 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 84 open request(s) in 805 ms; jobs: 1531 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 130 rows, 0301_record_links 218 rows"
   },
   "K5": {
-    "value": 3.52,
+    "value": 3.37,
     "target": "signup <= 60 s, provisioning <= 5 s",
     "pass": true,
-    "detail": "signup 3.52 s end to end, provisioning 0.65 s (mock payment, e2e/signup.spec.ts)"
+    "detail": "signup 3.37 s end to end, provisioning 0.68 s (mock payment, e2e/signup.spec.ts)"
   },
   "K6": {
     "value": {
