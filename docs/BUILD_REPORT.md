@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 18 findings, 15 closed by a test, 2 accepted, 1 open (F-18).
+- Security: 28 findings, 22 closed by a test, 5 accepted, 1 open (F-18).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -324,6 +324,16 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-16 | low | The url field's refusal of `javascript:` links is untested | closed by S090 (`packages/blocks/test/security/F-16-url-field.test.tsx`) |
 | F-17 | high | A caller's temporary type ran inside SECURITY DEFINER functions as the owner | closed by TSEC1S04 (`packages/server/test/isolation/definer-temp-types.test.ts`) |
 | F-18 | low | PUBLIC keeps TEMP on a database the migrator does not own, and gets it back after a restore | open: second lock only: definer functions no longer run a caller's temporary type (F-17); the owner revokes it by hand (docs/HUMAN_TODO.md item 3.1) |
+| F-19 | medium | An unreadOnly page of inbox.leads.list named a lead the caller may not read in its cursor | closed by TINBS14 (`packages/server/test/isolation/inbox.test.ts`) |
+| F-20 | low | K1 attack case 11 passed with a timeline that took the lead's conversations from the operational rows | closed by TINBS14 (`packages/server/test/isolation/inbox.test.ts`) |
+| F-21 | medium | A template upgrade can widen the role a tenant's own workflow runs as without a cover check | closed by T08ES18b (`packages/server-admin/test/upgrades/upgrades.test.ts`) |
+| F-22 | low | Refused incoming calls are not rate limited, and an unknown endpoint is refused faster than a bad signature | accepted: low: a refusal tells at most that a random endpoint id exists, never its secret or any tenant data, and a refused call costs one read and one HMAC, no more than any other unsigned request |
+| F-23 | low | workflows.retry runs a failed step again as the run's principal for any holder of config.edit.workflows | accepted: low: the step repeats the published definition the run is pinned to, as its principal re-checked at the step; the grant holder decides only when it runs again |
+| F-24 | low | After a crash between a record write and its step's commit, the repeated step can answer not_found | accepted: low: nothing is written twice and nothing is shown that the principal may not read; only the run's outcome says not_found for a write that happened |
+| F-25 | medium | A runAs trigger workflow can read, and send out, rows its publisher can read only under a condition | closed by T08ES15 (`packages/server/test/workflows/trigger-reads.test.ts`) |
+| F-26 | low | Concurrent jobs could pass the per-tenant limits of runs, connector calls and emails | closed by T08ES15 (`packages/server/test/workflows/limits-concurrent.test.ts`) |
+| F-27 | low | A read-only preview could decide approvals, retry and cancel runs | closed by T08ES15 (`packages/server/test/workflows/preview-guard.test.ts`) |
+| F-28 | medium | A runAs trigger workflow's placeholder could draw the label of a record its publisher cannot read | closed by T08ES15 (`packages/server/test/workflows/trigger-reads.test.ts`) |
 
 ## Skipped live checks
 
@@ -2334,6 +2344,32 @@ Not met or not verified: the block `timeline`, the composer and the browser proo
 
 Merge of `main` (10 December 2026, tracks T02B and TFX2): the shared documents keep both sides; `autobuild/kpi.json` and `docs/acceptance/suites.json` kept `main`'s readings and were measured again. Nothing of the track's code needed a repair: comments and the job `comments.notify` reach records only through the record store, so the split record tables of T02B needed no change. After the merge: `pnpm verify` passed (701 test files, 25,743 tests), `pnpm test:e2e` 184 passed, 0 failed, 0 flaky in 2,023 s (limit 2,100 s), `frozen.mjs --reviewed` and `e2e-gate.mjs --reviewed` ok, no record line needed. Readings: K1 0 leaks over 1,166 cases (tables 46 of 46, procedures 92 of 92, jobs 18 of 18); K2 100 %, 8,258 of 8,258; K3 list p95 39.1 ms, grouped total 595.7 ms (split layout, index ready); K4 0 failed of 5,112 requests, 1,534 events, 0 lost, 0 run twice; K5 signup 3.9 s, provisioning 0.76 s; K6 navigation p95 52.2 and 58.1 ms (two runs; `main`'s own readings range 48 to 59 ms), shell 296.14 kB gzip (`main` 294.82 kB, +1.32 kB of the track's runtime timeline); K7 68 of 68; KC1 p95 37.0 ms over 5,000 comments.
 
+## Final build, track TNAV
+
+Clicking a page no longer reloads the admin app. In both apps the shell (sidebar, header) stays on screen and the previous page stays visible while the next one loads; on a phone the menu closes after a click. A click with ctrl, meta, shift or alt, a middle click, a download link, a link that opens another tab and a link to another site still go to the browser.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TNAVS01 | Sidebar links go through the router: the click rule inAppHref and AppShell onNavigate in @erp/ui, used by the admin shell and RuntimeShell, with tests | done |
+| TNAVS02 | The shell stays while a page loads: Suspense in AppShell's content area, client lazy pages loaded by route loaders, search links and the QNAV.3 list, with tests | done |
+| TNAVS03 | Acceptance of track TNAV (verify, browser suite, K6 against main, PWA, frozen and e2e-gate guards) and its added lines in ARCHITECTURE, DECISIONS, KPI_LOG and BUILD_REPORT | done |
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | exit 0; 706 test files passed, 25767 tests passed |
+| `K6_STEP=TNAVS03 pnpm kpi:k6` | exit 0; navigation p95 49.6 ms (main 58.1 ms; at most 87.2 ms met), shell 296.35 kB gzip (main 296.14 kB; at most 297.14 kB met) |
+| `pnpm test:pwa` | exit 0; 9 passed |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0; 52 frozen files match the manifest |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0; 0 recorded exceptions |
+| `pnpm test packages/ui/test/in-app-link.test.tsx packages/ui/test/app-shell.test.tsx packages/runtime/test/render/nav.test.tsx apps/admin/test/shell-navigation.test.tsx apps/client/test/navigation.test.tsx apps/client/test/search-links.test.tsx` | exit 0; 6 files, 27 tests passed |
+| `pnpm test:e2e` | exit 0, run and timed by the TNAVS03 gate |
+
+QNAV.3, every other in-app link (from `autobuild/reports/TNAVS02.md`): shell sidebars of both apps and `RuntimeShell` `/p/` links in the content area go through `inAppHref`; search result links (`views/search.tsx`) fixed, plain click in the app, modified click to the browser; text block Markdown links, `FieldValue` mailto, tel and url links and the admin tenant host links are external and unchanged; `window.location.assign` calls (checkout, sign-in hand-off, `RuntimeShell` fallback for a non-`/p/` sidebar path) and the PWA reloads are deliberate document loads, unchanged; tabs `replaceState` and `AppRuntime` `pushState` load no document.
+
+The known gap: pages that render nothing or a loading text until their data arrives were left out (admin `staff/roles`, `staff/users`, `tenants/detail`, `tenants/plan`, `tenants/billing`, `templates/detail`; client builder and org pages), since data loaders there would sit beside `beforeLoad`.
+
+QNAV.4: no change to sign-in, host rules or permissions.
+
 ## Final build, track T10A
 
 Track T10A adds print templates and PDFs made on the server: the table `tenant.print_outputs` (tenant migration `1000`), the fifteen print definitions of `@erp/print/blocks`, `printAccess`, `loadPrintCtx`, `buildPrint` and `loadImage`, the job `print.render` and the daily `print.outputs.cleanup`, eight `print.*` procedures, `renderDocumentPdf` and `renderEmailTemplate` for part 15, `BlockRuntime.print` and `usePrint()`, the sample templates of `pnpm print:samples`, and the permission matrix and hardening suites of part 10A. Nothing changes on a screen: the screens of the track are deferred to the owner's mockups (`autobuild/UI_DEFERRED.md`, rows T10A), and `print.templates` and `print.emails` are off for every plan.
@@ -2433,12 +2469,261 @@ Not verified: a real Vercel deployment of the committed repository (the build ru
 
 Left to the chain session: the Fable-owed rows TDEPS05 added to `autobuild/FABLE_OWED.md` (TDEPS03 review, TDEPS04, TDEPS04 review, the plan's completeness critic). Tracks adding a hosted app (T20A/T20B, `apps/portal`) must use `server/hosted.ts` and the function build. From the reports and reviews of TDEPS01 to TDEPS05: the reports have no "For the chain session" list, so the open items are these. The Stripe webhook guard in `billing/hooks.ts` (finding 2 of TDEPS04). A later step that builds links from the request origin (Stripe return URLs, emailed links) should map `x-forwarded-proto` in `server/hosted.ts` first, because the request URL scheme is `http` under the function launcher (TDEPS01 review). The `/signup` page on the shared address should say that self-signup is off in test hosting (a line for `autobuild/UI_DEFERRED.md`, TDEPS03 review; it calls `signup.start` and `signup.status`). The deploy-build check is slow when `erp_test` holds many tenants; recreate the local test database before a long run.
 
+## Final build, track TNAV2
+
+For people using the apps, the previous page now stays on screen until the next one has its data. Pages no longer flash empty or show "Loading" before they draw: the route loads the data first, and the page draws with it at its first paint. A slow page shows its loading text only after the router's default delay of one second. Sign-in, host rules and permissions work as before.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TNAV2S01 | Admin pages load their data before they show: route loaders after beforeLoad for staff roles, staff users, tenant detail (with its plan and billing tabs) and template detail, with tests | DONE |
+| TNAV2S02 | The builder opens ready: the /builder route loader loads the builder chunk and the draft after beforeLoad, only for a user the page lets in, with tests | DONE |
+| TNAV2S03 | Organisation, staff access, device and billing pages load their data in their route loaders, following the builder exemplar, with tests | DONE |
+| TNAV2S04 | The settings pages that are their own chunks (members, groups, domain, email, connections) load chunk and data in their route loaders, with tests | DONE |
+| TNAV2S05 | Acceptance of track TNAV2 (verify, browser suite, K6 against main, PWA, guards, the new tests) and its added lines in ARCHITECTURE, DECISIONS, KPI_LOG and BUILD_REPORT | DONE |
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | exit 0; 791 test files passed, 15 skipped; 30773 tests passed, 25 skipped |
+| `K6_STEP=TNAV2S05 pnpm kpi:k6` | exit 0; navigation p95 39.3 ms (an earlier run of the same code: 38.3 ms; main 57 ms; target 150 ms; 1.5 times main 85.5 ms: met); shell 298.44 kB gzip (main 297.79 kB; at most 298.79 kB: met) |
+| `pnpm test:pwa` | exit 0; 9 passed |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0; 52 frozen files match the manifest and are reviewed |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0; 0 recorded exceptions |
+| `pnpm test` of the eleven TNAV2 and TNAV test files (item 1 of TNAV2S05) | exit 0; 11 files, 71 tests passed |
+| `pnpm test:e2e` | exit 0, run and timed by the TNAV2S05 gate |
+
+**The client pages** (all with `gcTime: 0`, a loader after the unchanged `beforeLoad`, and the page's own loading text as pending component after the router's delay):
+
+| Path | Loading text it showed | What its loader now loads |
+| --- | --- | --- |
+| `/builder` | `builder:loading` | the builder chunk and a fresh draft, handed over once to the page |
+| `/settings/organisation` | `shell:organisation.loading` | the page chunk and the organisation units |
+| `/settings/members` | `shell:members.loading` | the chunk and the member list |
+| `/settings/staff-access` | `shell:staffAccess.loading` | the staff access list |
+| `/settings/groups` | `shell:userGroups.loading` | the chunk and the groups list |
+| `/settings/domain` | `shell:domain.loading` | the chunk and the domain list |
+| `/settings/email` | `email:loading` | the chunk and the first tab's email domains |
+| `/settings/connections` | `connectors:loading` | the chunk, the connections and the connection types |
+| `/settings/device` | `device:loading` | the device settings |
+| `/billing` | `billing:page.loading` | the billing status |
+| `/` | none | left under QNAV2.2: with a configured home page it draws nothing and goes on in an effect (`apps/client/src/views/home.tsx` line 24); doing it in the route needs a `redirect(`, which QNAV2.2 forbids |
+| `/p/` | the blocks' own loading texts | left under QNAV2.2: the page draws its title at once while its blocks show their own loading texts (for example `packages/blocks/src/blocks/list/Component.tsx` line 267); blocks get data only through the hooks of `@erp/blocks` and the runtime is out of this track's scope |
+
+**The six admin pages** (no loading text; loaders run after `beforeLoad`):
+
+| Page | What its loader loads |
+| --- | --- |
+| staff roles (`/staff/roles`) | the staff roles |
+| staff users (`/staff/users`) | the staff users and the staff roles |
+| tenant detail (`/tenants/$tenantId`) | the tenant, its overrides and the plans |
+| tenant plan tab | the overrides and the plans (the tenant loader's data) |
+| tenant billing tab | the overrides (the tenant loader's data) |
+| template detail (`/templates/$templateId`) | the template and its versions |
+
+**Loading texts left**, because they come after the first paint: tabs, dialogs, the email page's other tabs (senders, settings, log, suppressions), the builder's feature list (`Builder` asks `me.get` itself), the members' "Units and groups" dialog, the connection calls panel, the read-only banner's billing read, and other admin pages and tabs (`/tenants`, `/templates`, the template editor, upgrades, email, connectors, operations, credits, and the tenant's members, configuration, audit and usage tabs).
+
+QNAV2.2: no change to sign-in, host rules, permissions, feature-key checks or frozen contracts. No page was left out by a step apart from `/` and `/p/` above.
+
+## Final build, track TINB
+
+Track TINB builds the unified inbox, centred on the lead: the record types `lead`, `inbox_conversation` and `inbox_message` of the CRM template and their binding; eight tenant tables (migrations 3600 to 3606) and one platform table (`platform.inbox_routes`, 3600); the channel contract and registry; the email channel (IMAP poll over the mail socket of `@erp/egress`, SMTP send, threading, reply cleaning) and a signed test channel with its webhook `POST /api/inbox/hooks/test`; staging, the ingest and lead resolution by proven keys; the send job (parts sent once each); the sweeper and the daily route reconcile; notifications to the assignee; and eighteen `inbox.*` procedures. All keys (`inbox.core`, `inbox.email`, `inbox.test`) are off for every tenant, and no screen was built (rows in `autobuild/UI_DEFERRED.md`). Design: `docs/ARCHITECTURE.md`, "Unified inbox (track TINB)"; adding a channel: `docs/HOWTO.md`; operations: `docs/RUNBOOK.md`.
+
+Readings of TINBS15 (`autobuild/reports/TINBS15.md`, all in `docs/KPI_LOG.md`):
+
+| Measure | Reading | Target | Verdict |
+| --- | --- | --- | --- |
+| verify | pass, 825.6 s | exit 0 | pass |
+| test:e2e | 184 passed, 0 failed, 0 flaky, 2009.8 s; `git diff --stat origin/main -- e2e` empty | no new test, 2,100 s cap | pass |
+| K1 | 0 leaks, 1246 cases; tenant tables 47 of 47, procedures 106 of 106, jobs 20 of 20 | 0 leaks | pass |
+| K2 | 100 % (8344 of 8344) | 100 % | pass |
+| K3 | list p95 38.6 ms, grouped total 1174.5 ms; against the base `42506fca`: ratio 0.992 | not worse than the base | pass on "not worse"; the absolute 1,000 ms is missed on the base too (this machine) |
+| K4 | 0 failed of 5110; 1534 job events, 0 lost, 0 twice | 0 failed of at least 5000 | pass |
+| K5 | signup 5.4 s, provisioning 1.07 s | signup 60 s, provisioning 5 s | pass |
+| K6 | navigation p95 50.6 ms, shell 294.93 kB gzip | not worse than main | pass |
+| K7 | 68 of 68 | 100 % | pass |
+| KINB1 ingest | 600 messages: lost 0, duplicates 0, wrong tenant 0; webhook answer p95 16.5 ms; to stored record p95 2305 ms | 0; 150 ms; 5 s | pass |
+| KINB2 email | 200 messages with a restart and a UIDVALIDITY change: 0 lost, 0 duplicates, 30 automatic skipped | same | pass |
+| KINB3 send | 100 replies, 300 parts: sent twice 0, lost 0 | 0 | pass |
+| KINB12 leads | one lead per person; list p95 44.7 ms over 10,100 leads; timeline p95 51.1 ms over 2,002 messages | 300 ms | pass |
+
+Not verified: the live mailbox. No IMAP and SMTP test mailbox exists, so `pnpm test:live inbox-email` was never run (`docs/HUMAN_TODO.md`, 9.TINB-1); the email channel is proven against a fake IMAP and SMTP server only. No webhook of a real provider was tried (only the test channel exists).
+
+Reviews: every security-relevant step was reviewed by an agent that did not see the work, on Opus at `high` (TINBS01, 02, 04, 07, 09, 10, 11, 12, 14, 17, 18; `autobuild/reports/TINBS*.review.md`). Fable second looks are owed for all eleven (`autobuild/FABLE_OWED.md`). The whole-track isolation review (TINBS14) found F-19 (medium) and F-20 (low), both closed by that step.
+
+## Final build, track T08E
+
+Track T08E built the workflow engine: the nine tables of migrations 0820 to 0824, `startRun` and the
+run principal, the step job and the runners of the eight step types, record triggers with chain
+depth, schedules, approvals (engine and procedures), incoming signed calls (`POST /api/hooks/:hookId`
+and the procedures `workflowHooks.*`), the run procedures and button starts, the runtime action
+`runWorkflow`, retention (`workflows.cleanup`), the plan limits, a leak, latency and exactly-once
+suite, and the closing of the three open points T08C handed over (author rights and hidden names at
+publish, template upgrades; finding F-21). The documents it changed are `docs/ARCHITECTURE.md`
+(section "The workflow engine"), `docs/HOWTO.md`, `docs/RUNBOOK.md`, `docs/THREAT_MODEL.md`,
+`docs/HUMAN_TODO.md` and `docs/DECISIONS.md`.
+
+What changes for people: nothing until the keys are on (tenant number one first, then plans, tier 2
+and above). With the keys: administrators get Settings, Workflows (runs, failures with their reason,
+cancel and retry, incoming endpoints with the secret shown once, usage against the plan's limits)
+and Connections; publishing a workflow that runs as a role can be refused with the rights the
+publisher lacks; buttons start a workflow; people asked to approve get a notification and an
+Approvals page; a workflow acts seconds after the change that triggered it, and a record it
+updated shows the person who triggered it (nobody, for a role); in a read-only workspace
+workflows pause and continue when it can write again. Release: additive migrations only, no
+online step, no refresh prompt.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T08ES01 | Tables: migrations 0820 to 0824 | done |
+| T08ES02 | The principal, startRun and usage | done |
+| T08ES03 | The step job | done |
+| T08ES04 | Record steps, exactly once (KW3) | done |
+| T08ES05 | Record triggers and chain depth | done |
+| T08ES06 | Steps wait, notify and email | done |
+| T08ES07 | Approvals: the engine | done |
+| T08ES08 | Connector steps, push through the gate, no credential in any output | done |
+| T08ES09 | Schedules | done |
+| T08ES10 | Incoming calls: the signature and the route | done |
+| T08ES11 | Run procedures and button starts | done |
+| T08ES12 | The runtime action runWorkflow | done |
+| T08ES13 | Retention: workflows.cleanup | done |
+| T08ES14 | Leak, latency and the whole flow at API level | done |
+| T08ES15 | Harden: the engine read end to end | done |
+| T08ES16 | Acceptance: the suite entry, then the gate runs the track's acceptance | replaced by T08ES16a, T08ES16b and T08ES16c (todo) |
+| T08ES16a | Repair: a preview as roles never starts a run | done |
+| T08ES16b | Repair: no event is lost while an old and a new build run together | done |
+| T08ES16c | Acceptance: the suite entry again, then the gate runs the track's acceptance | done |
+| T08ES17 | Documents: what track T08E built | the documents |
+| T08ES18 | Open points of T08C: author rights, hidden names at publish, staff paths | done |
+| T08ES18b | Open point 3 of T08C closed: template upgrades and `upgrades.rollback` run the workflow checks | done |
+| T08ES19 | Approvals: the procedures | done |
+| T08ES20 | Incoming calls: the procedures workflowHooks.* | done |
+| T08ES21 | Integrate: the engine together, seams fixed, later briefs checked | done |
+| T08ES22 | Acceptance readings table | done |
+
+Suites of the gate T08ES16c (`docs/acceptance/suites.json`):
+
+| Suite | Command | Result | Seconds |
+| --- | --- | --- | --- |
+| verify | pnpm verify | pass | 785 |
+| test:e2e | pnpm test:e2e | pass | 2023.2 |
+| test:a11y | pnpm test:a11y | pass | 360.1 |
+| frozen:reviewed | node tools/checks/frozen.mjs --reviewed | pass | 0.3 |
+| e2e-gate:reviewed | node tools/checks/e2e-gate.mjs --reviewed | pass | 0 |
+| kpi:k1 | pnpm kpi:k1 | pass | 80.8 |
+| kpi:k2 | pnpm kpi:k2 | pass | 45.1 |
+| kpi:k4 | pnpm kpi:k4 | pass | 180.4 |
+| kpi:k6 | pnpm kpi:k6 | pass | 134.6 |
+| workflow-permissions | pnpm test of the 8 permission and publish-check test files | pass | 33.5 |
+| workflow-engine | ERP_KW=1 pnpm test of the 6 engine test files (leak, exactly-once, latency, triggers, flow, procedures) | pass | 215.6 |
+| kpi:k5 | pnpm kpi:k5 | pass | 23 |
+| kpi:k7 | pnpm kpi:k7 | pass | 10.6 |
+
+Readings of T08ES22 (`autobuild/reports/T08ES22.md`), against the start of the track:
+
+| id | start reading | this reading | bound | verdict |
+|---|---|---|---|---|
+| K1 | 1103 cases, 0 failed; tables 39 of 39; procedures 88 of 88; jobs 15 of 15 | 1202 cases, 0 failed; tables 48 of 48; procedures 101 of 101; jobs 21 of 21 | 0 leaks; tables 48, procedures 101, jobs 21 all covered | pass |
+| K2 | 100 % (8217 of 8217, 0 fail) | 100 % (8217 of 8217 matrix cases pass, 0 fail) | 100 % | pass |
+| K3 | list p95 median 30.4 ms, grouped total median 780.3 ms (5 rounds); kpi.json at start: list p95 37.1 ms, grouped total 951.6 ms | list p95 median 31.6 ms, grouped total median 807.4 ms (5 rounds), ratio 1.035, verdict "not worse"; kpi.json: list p95 30.4 ms, grouped total 813.4 ms (2000000 records) | not worse than the start by more than 5 % | pass |
+| K4 | 0 failed of 5115 requests; 1534 events, 0 lost, 0 run twice | 0 failed of 5111 requests (60/s over 85 s; latency p50 29 ms, p95 1404 ms); 1534 events counted, 0 lost, 0 run twice | 0 failed of at least 5,000 | pass |
+| K5 | signup 3.8 s, provisioning 0.69 s | signup 5.02 s, provisioning 0.93 s | signup at most 60 s, provisioning at most 5 s | pass |
+| K6 | navigation p95 45.4 ms, shell 294.82 kB gzip | navigation p95 48.2 ms, shell 295.03 kB gzip (production build) | passing, shell at most 295.32 kB | pass |
+| K7 | 68 of 68 fixture cases open, 0 fail (100 %) | 68 of 68 fixture cases open, 0 fail (100 %) | 100 % of at least 68 | pass |
+| KW2 | not measured at the start (no workflow-engine suite) | hits=0 (workflow-engine tail: `KW2 hits=0`) | 0 | pass |
+| KW3 | not measured at the start | duplicates=0 doubleUpdates=0 runs=400 (workflow-engine tail: `KW3 duplicates=0 doubleUpdates=0 runs=400`) | 0 | pass |
+| KW4 | not measured at the start | p95=2065 max=2093 n=100 ms (workflow-engine tail) | p95 at most 3 s | pass |
+| KW5 | not measured at the start | extraStatements=0 (workflow-engine tail: `KW5 extraStatements=0`; 34 statements per save, keys on and off) | 0 | pass |
+| KP | not measured at the start (suite pass, 30.6 s) | workflow-permissions: pass, exit 0, 33.5 s | all pass | pass |
+| KA | test:e2e: 184 passed, 0 failed, 0 flaky, 0 skipped | test:e2e: 184 passed, 0 failed, 0 flaky, 0 skipped, 0 did not run | all pass | pass |
+| KB | test:a11y: 29 passed, 0 failed | test:a11y: 29 passed, 0 failed, 0 flaky, 0 skipped (scan fails on serious or critical findings) | 0 serious or critical | pass |
+
+Not verified: the screens of this track are deferred until the owner's mockups
+(`autobuild/UI_DEFERRED.md`, rows of T08E): the approvals page, the workflow settings and run
+pages, and the browser and accessibility suites `e2e/workflows.spec.ts`, `e2e/approvals.spec.ts`,
+`e2e/a11y/approvals.spec.ts` and `e2e/a11y/workflow-settings.spec.ts`, so the whole flow is proven
+at API level only. Fable reviews owed (`autobuild/FABLE_OWED.md`): none of the rows is of this track
+(its independent reviews were done on Opus at high effort and are recorded in the step reports).
+
+Merge of main with TRST1 (f810617). The conflicts were in shared documents only, and both sides were kept. The nine workflow tables are classified in `TENANT_TABLES`:
+`workflow_definitions`, `workflow_runs`, `workflow_step_runs`, `workflow_approvals`,
+`workflow_approval_assignees` and `workflow_schedules` are `restore`, and `workflow_hooks`, `workflow_hook_receipts` and
+`workflow_usage` are `keep`. The reasons are in `docs/DECISIONS.md`, "T08E (restore manifest)". `workflows.arm` now arms anew an
+unchanged schedule whose job is no longer pending, so schedules keep firing after a tenant restore.
+After the merge: `pnpm verify` exit 0 (872 files, 32052 tests passed); `pnpm kpi:k1 --gate` exit 0
+(0 leaks, 1497 cases; tables 65 of 65, procedures 131 of 131, jobs 32 of 32); `pnpm kpi:k2 --gate`
+exit 0 (100 %, 12134 of 12134); `node tools/checks/frozen.mjs --reviewed` exit 0;
+`node tools/checks/e2e-gate.mjs --reviewed` exit 0; `node tools/accept/run.mjs --check --extras`
+exit 0.
+
+## Final build, track TRST1
+
+Track TRST1 (part 38, `docs/design/part-38.md`, the owner's line of 10 December 2026) lets staff take one tenant back, in place, to a moment of the last days without touching any other tenant. A staff `owner` switches the feature `tenant_restore` on for that tenant (`overrides.setFeature`), previews (`tenantRestore.preview` or `pnpm tenant:restore preview`), reads a report of the rows that go, come back and stay, and starts the real run with the tenant's typed subdomain. The tenant's rows are copied from a snapshot (a Neon branch in production, a second local database in the build) into `tenant.restore_stage` in pages, then replaced in one transaction by the owner function `tenant_fn.restore_swap`; the audit log and the outbox are never rewound, counters keep the larger value, events written after the restore point are set aside, the published configuration is published again as a new version, memberships are only narrowed, and everyone of the tenant is signed out. A swap that does not fit the worker's transaction limit waits in `needs_command` for `pnpm tenant:restore resume`. Nothing changes for people using the app until staff restore a tenant. No screen was built (owner rule 16): the staff screen waits for the mockups (`autobuild/UI_DEFERRED.md`). The procedure is `docs/RUNBOOK.md`, "Restore one tenant to a past moment"; the design as built is `docs/ARCHITECTURE.md` section 13, "Restore one tenant (track TRST1)"; how to add a table is `docs/HOWTO.md`, "Add a tenant table"; the threats are in `docs/THREAT_MODEL.md`.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TRST1S01 | Tables and owner functions: migrations 3800 and 3810, tenancy clauses, export skip | done |
+| TRST1S02 | Table manifest and coverage tests (`TENANT_TABLES`, `RESTORE_OUTSIDE`) | done |
+| TRST1S03 | Snapshot reads, the fake source and `RestoreSource` | done |
+| TRST1S04 | Neon source with recorded answers and the skipped live test | done |
+| TRST1S05a | Engine: run, lease, phases, `requestRun`, cancel, failure, audit, guards | done |
+| TRST1S05b | Engine: counting phase and the dry-run report | done |
+| TRST1S06 | Engine: stage, swap, outbox set-aside, counters, `config.republish`, replay hooks, pointers | done |
+| TRST1S07 | Sign-in rows: narrow memberships, end sessions, `no_owner_after` | done |
+| TRST1S08 | Staff API, permission `tenants.restore`, feature `tenant_restore` and the staff job | done |
+| TRST1S09 | Command `pnpm tenant:restore` | done |
+| TRST1S10 | Isolation hardening: the K1 cases of design section 5 | done |
+| TRST1S10b | Restore tests hardened against load: per-case timeouts, own clean-up, own staff-log rows | done |
+| TRST1S11a | Integrate: other tenants untouched on both layouts, through the app and the command | done |
+| TRST1S11b | Rehearsal `pnpm rehearse:tenant-restore` at 20,000 records (KR4) | done |
+| TRST1S12 | Independent review of the whole track against design section 5, three fixes | done |
+| TRST1S12a | Acceptance: blocked (verify and `test:split` over their limits); replaced by TRST1S12aa and TRST1S12ab | replaced |
+| TRST1S12aa | The restore tests' share of `pnpm verify` made small enough for the accept limit | done |
+| TRST1S12ab | Acceptance: the track's commands and KPI readings | done |
+| TRST1S13 | Documents: runbook, architecture, how-to, threat model, build report | done |
+
+TRST1S05 and TRST1S11 of the plan were cut into TRST1S05a, TRST1S05b, TRST1S11a and TRST1S11b; TRST1S10b hardened tests that failed under load; TRST1S12a ended blocked and was replaced.
+
+Readings are those of `autobuild/reports/TRST1S12ab.md`.
+
+| Measure | Target | Before (start of the track) | After (track) | Verdict |
+| --- | --- | --- | --- | --- |
+| KR1 other tenants untouched | 0 rows of another tenant changed, added or removed, in every schema of both databases (`test` and `split` targets) | not applicable (the feature is new) | 0 violations, 3915 rows compared outside the restored tenant; `other-tenants.test.ts` passes on both targets; the only new rows that are not the tenant's are the staff audit rows and the run row | met |
+| KR2 fidelity | 0 differences between the restored tenant's `restore` tables and the snapshot | not applicable | 0 of 25 restore tables differ from the capture | met |
+| KR3 coverage | 100 % of tenant tables and of tables naming a tenant outside schema `tenant` classified | not applicable | `tenant-tables.test.ts` and `outside.test.ts` pass on `test` (18 tests) and `split` (19 tests); the K1 reading lists 40 of 40 tenant tables | met |
+| KR4 time | rehearsal tenant of 20,000 records: real run at most 120 s, swap at most 10 s | not applicable | real run 5.1 s, swap 424 ms, dry run 2.1 s (20,000 records, 60 files) | met |
+| K1 tenant isolation | 0 leaks over >= 40 cases | not worse than the last reading before the track | pass: 0 leaks over 1127 cases; tenant tables covered 40 of 40, tenant procedures 88 of 88, tenant jobs 16 of 16 | met |
+| K2 permission matrix | 100 % of >= 500 cases | not worse than the last reading | pass: `pnpm kpi:k2 --gate`, validated by `tools/kpi/validate.mjs`; `staff-roles` suite passes | met |
+| K3 list and total speed | list p95 <= 300 ms, grouped total <= 1000 ms | base `12d8907f`: median total 800 ms | list p95 30.6 ms, grouped total 812 ms at 2,000,000 records; against the base 806.4 ms against 800 ms (ratio 1.008) | not worse |
+| K4 migration under load | 0 failed of >= 5000 | not worse than the last reading | pass: 0 failed of at least 5,000, validated (the track adds migrations 3800 and 3810) | met |
+| K5 signup and provisioning | signup <= 60 s, provisioning <= 5 s | not worse than the last reading | signup 3.72 s, provisioning 0.72 s | not worse |
+| K6 navigation and shell size | navigation p95 <= 150 ms, shell <= 350 kB gzip | not worse than the last reading | navigation p95 46.6 ms, shell 294.89 kB gzip | not worse |
+| K7 template fixtures | 100 % of fixtures | not worse than the last reading | 100 %, 68 of 68 fixture cases open | not worse |
+| Browser suite (`pnpm test:e2e`) | the full count, floor ok, no new browser test | the full count of the last run | passed in 1986.6 s of its 2,100 s limit (95 %), full count, floor ok; no new browser test | unchanged |
+
+`autobuild/kpi.json` and `docs/KPI_LOG.md` hold later or earlier runs of the same measures (for example KR4 4.9 s there, K5 4.09 s, K6 51.4 ms); each moves from run to run and each meets its target.
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | exit 0, 680.4 s in the acceptance run (limit 1000 s); TRST1S12aa measured 813 s and 812 s on fresh and used databases, 678 files and 25,478 tests passed |
+| `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,staff-roles --strict` | exit 0, 9 of 9 suites pass |
+| `pnpm rehearse:tenant-restore --gate --log` | exit 0, 17.2 s |
+| `pnpm kpi:k3`, `pnpm kpi:k5 --gate`, `pnpm kpi:k6 --gate`, `pnpm kpi:k7 --gate` | exit 0 each |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0, 52 frozen files match the manifest and are reviewed |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0, 0 recorded exceptions |
+
+Information only, `pnpm test:split` (the whole suite on the split layout; not a pass condition of this track and dropped from the strict list, `docs/DECISIONS.md`, TRST1S12ab): exit 1 after 626.7 s against the 600 s limit of `tools/accept/suites.json`; 678 files passed and 1 failed. The failure is `packages/server/test/isolation/client-functions.test.ts` case CF-9 (T01A's test, unchanged by the track): on the split layout the platform database has no `tenant_fn` schema, so `select tenant_fn.purge_tenant(...)` as `erp_client` gives `3F000` where the test expects `42501`. All 19 TRST1 test files pass on split. Proposed repairs, for the chain session: take the `purge_tenant` line out of the platform-connection list on split (or accept both codes); raise the suite's limit to about 900 s.
+
+Frozen clauses changed: `docs/contracts/tenancy.md` §1.4 (no privilege on `restore_stage`), §1.7 (`EXECUTE` on `tenant_fn.restore_stage_put`, `restore_stage_clear` and `restore_swap` beside `purge_tenant`) and §2.5 (the sentence on the three restore functions), with its record line in `docs/DECISIONS.md` (sha256 `aa72905f…`) and the independent review `autobuild/reports/TRST1S01.review.md`; `tools/contract-frozen.json` was rebuilt. No file under `packages/*/test/contract/` changed.
+
+Independent reviews, each by an Opus agent at high effort that did not see the work (a Fable second look is owed for each and listed in `autobuild/FABLE_OWED.md`): TRST1S01 (the three owner functions and the tenancy change), TRST1S03 (snapshot reads, host rule, the fake source's superuser copies), TRST1S04 (the Neon source: platform key, outside calls, branch clean-up), TRST1S05a (the read grant on the bookkeeping tables for `erp_admin`), TRST1S06 (stage and swap), TRST1S07 (sign-in rows), TRST1S08 (staff API, permission, feature, job), TRST1S09 (the command), TRST1S10 (the K1 cases) and TRST1S12 (the whole track against design section 5: three fixes, an audit gap in `requestRun`'s failure, a missing re-check of role changes at the real run's counting phase, and the feature check of the command's `status` and `list`). The reviews of the other steps are in `autobuild/reports/TRST1S*.review.md`.
+
+Not verified: the live check on Neon (`docs/HUMAN_TODO.md` item 12.TRST1-1: a branch at a past time, a read-only endpoint and a dry run of tenant number one with the platform's key; the Neon adapter is tested with recorded answers only, and no call has reached Neon); how far back production can restore, which is the Neon plan's history window (item 2.2); GitHub's checks of the track's pull request; a restore of a tenant with erased persons, because T12I's replay hook `privacy.erasures` and its excluded-users provider are not merged (until then a tenant with erasure tables is refused `replay_missing:privacy.erasures`, by design); the `nightly` source and side-by-side copies (TS6E), which are out of scope; the `split` run of the whole suite (above). The restore is rehearsed at 20,000 records only: a tenant with an index and a version row for every record stages more rows. The track adds no security finding.
+
 ## Final build, track TPERF
 
 Track TPERF repaired four findings that track T12C's closing left open. First, the API dropped a field's `unique`, `onDelete` and `autoNumber` settings when a draft was read and written back unchanged (data loss). Second, a role scope over an indexed `orgUnit` field ("my units", "my units and below") was not served by the record index, so a scoped list took 2.4 s at 10,000 units. Third, K4's p95 had been read at 1.4 s on T12C's branch; TPERFS04a measured it against the commit before T12C and found no cause in the code. Fourth, `prune-test-tenants` closed old test tenants but never deleted them, so the local test database kept growing. The acceptance (TPERFS06b) ran every suite on the final code. TPERFS06 stopped BLOCKED on suite `test:split`; it was replaced by TPERFS06a (the repair) and TPERFS06b (the acceptance). TPERFS06a repaired the isolation test CF-9: its `purge_tenant` probe now runs on every database that holds the schema `tenant_fn` (it failed under `pnpm test:split` since T01AS23, because the probe asked the platform database, which has no such schema under the split layout; the privilege was closed all along, no product code changed). It also set the `test:split` time limit to 960 s from a measured 575.5 s to 586.4 s (the old 200 s came from a reading of 7 December, when the suite had 200 files).
 
 | Requirement | What changed | Files | Proof | Step |
-| --- | --- | --- | --- | --- |
 | QPERF.1 | `fieldBodySchema` names `unique`, `onDelete` and `autoNumber`, so a draft read and written back keeps every field setting; the schema editor also keeps `required: false` and an empty `targetTypeId` | `packages/api-contract/src/schemas/config.ts`, `packages/config` field settings patch, `packages/builder` schema editor | `packages/api-contract/test/body-members.test.ts` (keeps the API body in step with `@erp/config`), `packages/server/test/procedures/builder-field-round-trip.test.ts` (every field type, every setting), `packages/config/test/field-settings-patch.test.ts` | TPERFS01 |
 | QPERF.2 | A scoped `orgUnit` read finds its page through the record index: candidates come from the read condition (`scopeStepOf`), then a lookup or a stream walk; every row still passes the whole read condition. Benchmark `pnpm kpi:k3 --scoped` | `packages/records/src/store/index-plan.ts`, `packages/records/src/store/list.ts`, `tools/perf/k3-scoped.ts` | `packages/records/test/scope-index` (agreement with `RECORD_INDEX=off`, leaks, plan), `docs/acceptance/k3-scoped.json`, independent review `autobuild/reports/TPERFS03.review.md` | TPERFS02a (benchmark), TPERFS02b (repair), TPERFS03 (review) |
 | QPERF.3 | The cause is none: `42269c6` and main with T12C (`70afa92`) read at the same level on this machine; the 1.4 s was one run on a loaded machine. `tools/kpi/k4-compare.mjs` compares K4 against a base commit; no product code changed | `tools/kpi/k4-compare.mjs`, `tools/rehearse` (`latencyBy`) | `node tools/kpi/k4-compare.mjs --base 42269c6 --rounds 5 --head-harness --gate`, `docs/acceptance/k4-vs-base.json`, `autobuild/reports/TPERFS04a-cause.json` | TPERFS04a, TPERFS04b |
@@ -2446,7 +2731,6 @@ Track TPERF repaired four findings that track T12C's closing left open. First, t
 | QPERF.5 | Nothing else changed: `git diff bb4554b6 HEAD` over e2e, templates, blocks, ui, runtime, apps sources, `docs/contracts` and `test/contract` is empty; K1 and K2 are not lower than at the plan commit | none | `autobuild/reports/TPERFS06b.md`, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | TPERFS06b |
 
 | KPI of `autobuild/SPEC.md` | Target | Reading | Verdict |
-| --- | --- | --- | --- |
 | Draft round trip | no setting lost | 10 test files, 208 tests pass (body-members, field-settings-patch, schema-editor field-settings, builder-field-round-trip, scope-index, prune-test-tenants); each new test failed before the repair | met |
 | Scoped `orgUnit` read at 10,000 units, `orgUnits` | list p95 plus policy build at most 300 ms | before (T12CS11 and TPERFS02a): 215 ms at 13 units, 685 ms at 2,000, 2,395 ms at 10,000 (TPERFS02a read 493.7 ms worst); after (`docs/acceptance/k3-scoped.json`, 2,000,000 records, 520,611 visible): 13 ids 49.9 ms, 201 ids 49.7, 2,000 ids 64.2, 10,000 ids 144.9 ms (policy build 5 ms) | met |
 | Scoped `orgUnit` read at 10,000 units, `orgUnitsBelow` | the same | after: 13 ids 46.2 ms, 201 ids 45.3, 2,000 ids 64.7, 10,000 ids 141.7 ms (policy build 5.3 ms); worst of both scopes 144.9 ms | met |

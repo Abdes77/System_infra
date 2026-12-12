@@ -1860,6 +1860,10 @@
         "label": "Manage service credits",
         "description": "Set the availability and the credit schedule, and compute, apply, hold or waive service credits."
       },
+      "tenants.restore": {
+        "label": "Restore tenants",
+        "description": "Preview, start and cancel the restore of one tenant to a past moment, once its tenant_restore feature is on."
+      },
       "jobs.read": {
         "label": "Read background jobs",
         "description": "See the workers, the queues and the background jobs that failed."
@@ -2516,6 +2520,67 @@
     "savedCopy": "Saved. This workspace's devices keep a copy for a fast start.",
     "savedNothing": "Saved. This workspace's devices keep nothing, and the copy in this browser was removed.",
     "saveFailed": "The setting could not be saved. Try again."
+  },
+  "workflows": {
+    "started": "Workflow started",
+    "startErrors": {
+      "forbidden": "You are not allowed to run this workflow.",
+      "not_found": "The workflow or the record was not found.",
+      "limit_runs": "The workspace has used all the workflow runs its plan allows this month.",
+      "generic": "The workflow could not be started."
+    },
+    "errors": {
+      "principal_gone": "The person this workflow runs as is no longer a member of the workspace.",
+      "role_gone": "The role this workflow runs as no longer exists.",
+      "definition_stale": "A field or record type this workflow uses was removed after the run started.",
+      "feature_off": "A feature this step needs is switched off for the workspace.",
+      "step_limit": "The run stopped after 200 steps.",
+      "retries_exhausted": "The step failed five times in a row and was given up.",
+      "forbidden": "The workflow is not allowed to do what this step asks.",
+      "not_found": "A record this step needs does not exist or cannot be read by the workflow.",
+      "invalid_formula": "A formula of this step could not be worked out.",
+      "invalid_value": "The record refused a value this step worked out, such as an empty required field or an unknown option.",
+      "step_unknown": "This kind of step cannot run yet.",
+      "too_large": "The step produced more data than a run may keep.",
+      "too_many_recipients": "The step names more people or addresses than it may reach at once.",
+      "invalid_address": "An address this step would email is not a valid email address.",
+      "limit_emails": "The workspace sent as many workflow emails today as its plan allows.",
+      "no_approvers": "None of the people this approval step asks is a member of the workspace.",
+      "limit_calls": "The workspace's workflows made as many connector calls this month as its plan allows.",
+      "connector_refused": "The connection or the outside system refused the call this step made."
+    },
+    "callErrors": {
+      "generic": "The request could not be completed. Try again.",
+      "forbidden": "You are not allowed to do this.",
+      "not_found": "This is no longer there, or you cannot see it.",
+      "conflict": "Someone changed this at the same time. Look again and retry.",
+      "tenant_read_only": "The workspace is read-only for now, so nothing can be started or changed.",
+      "invalid": "Something in the request is not valid.",
+      "limit_runs": "The workspace has used all the workflow runs its plan allows this month.",
+      "command_used": "This click was already used by someone else. Try again.",
+      "not_failed": "Only a failed run can be started again.",
+      "not_open": "This approval is no longer open.",
+      "decided": "You already decided this approval the other way.",
+      "too_long": "The comment is too long.",
+      "id_taken": "An endpoint with this id exists already.",
+      "secrets_unavailable": "Secrets cannot be stored right now. Try again later.",
+      "too_many_active": "The workspace has as many enabled workflows as its plan allows.",
+      "run_as_exceeds": "The workflow would do more than you are allowed to do yourself.",
+      "missing_ref": "The workflow names a record type, field or role that does not exist or that you cannot see.",
+      "invalid_formula": "A formula of the workflow does not work, or names something you cannot see.",
+      "run_as_required": "A workflow started on a schedule or by an incoming call must run as a role.",
+      "trigger_needs_type": "The trigger needs a record type you can see."
+    },
+    "status": {
+      "queued": "Queued",
+      "running": "Running",
+      "waiting": "Waiting",
+      "paused": "Paused",
+      "done": "Done",
+      "failed": "Failed",
+      "skipped": "Skipped",
+      "cancelled": "Cancelled"
+    }
   },
   "print": {
     "state": {

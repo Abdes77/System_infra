@@ -219,9 +219,21 @@ Unified inbox, lead-centred (owner, 10 December 2026):
 | Track | Step | What the screen must do | API procedures |
 | --- | --- | --- | --- |
 | TINB (and TINB2-4) | (new) | Inbox page lists leads, not conversations, ordered by latest message; each row: lead name, latest message preview and time, unread count, one icon per platform the person has used (email, WhatsApp, Messenger, Instagram, website chat, test). Clicking a lead opens one timeline of all that lead's conversations across platforms, each message marked with its platform; reply picks the platform. | the lead-centred inbox procedures of TINB (lead list with channels, lead timeline) |
+| TRST1 | TRST1S07 (screen part) | Admin, tenant page, section "Restore to a past moment" (staff with `tenants.restore`): pick a time (UTC shown with the staff member's local time), a reason; start a preview; show the preview's report (rows per table that go, come back and stay; records per type; events set aside; access changes with user names from the tenant page's member list; missing files; refusals in plain words); start the real run with the typed subdomain and the two options (`restoreRemovedAccess`, `confirmAccessChanges`); progress by phase; cancel before the swap; the list of past runs with their undo point (`undoAt`); a switch for the feature `tenant_restore` on the tenant. Components in `packages/blocks-staff`, text from the catalog, logical directions | `tenantRestore.preview`, `tenantRestore.start`, `tenantRestore.cancel`, `tenantRestore.get`, `tenantRestore.list`, `overrides.get`, `overrides.setFeature` |
 
 Test hosting mode (track TDEP, 11 December 2026):
 
 | Track | Step | What the screen must do | API procedures |
 | --- | --- | --- | --- |
 | TDEP | TDEPS03 | The `/signup` page on the shared test address says that self-signup is off in test hosting (today it shows its generic problem for `signup:self_signup_off`). | `signup.start`, `signup.status` (answer `VALIDATION` with `self_signup_off`) |
+### Track TINB (unified inbox), added by TINBS16
+
+The rows of "Screens for later" in `autobuild/SPEC.md` of track TINB, as they stand there (owner rule of 9 December 2026, builder rule 16). The procedures they call are built and tested.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TINB | TINBS11 | Inbox settings: show whether the inbox is bound, the issues by key, a "Bind" button | `inbox.settings.get`, `inbox.settings.bind` |
+| TINB | TINBS11 | Channels page: list channels with kind, status, last error; add, edit, pause, remove a mailbox (IMAP and SMTP host, port, user, password write-only) or a test channel; "Test connection" with the result code | `inbox.channels.list`, `.create`, `.update`, `.remove`, `.test` |
+| TINB | TINBS11 | Inbox page (owner, 10 December 2026): leads, not conversations, newest message first; each lead with the icons of every platform it used, the latest message, the unread count; filters by channel, assignee, unread; paging | `inbox.leads.list` |
+| TINB | TINBS11 | Lead view: the lead's conversations on all platforms as one timeline (each message with its platform icon, direction, author, delivery state); a reply box that answers on the latest platform or a chosen one; mark read; status and assignee of each conversation; "Retry" on a failed message | `inbox.leads.timeline`, `inbox.leads.markRead`, `inbox.messages.send`, `.retry`, `inbox.conversations.setStatus`, `.assign` |
+| TINB | TINBS11 | Test channel console: send a message as a customer and see the answer | `inbox.test.receive`, `inbox.messages.list` |

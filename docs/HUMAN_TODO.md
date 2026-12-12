@@ -461,6 +461,7 @@ explains each one in one line. Make each secret fresh, for example with
 8.3 Open `https://<subdomain>.<tenant-domain>`, sign in with your owner email and the code, and check
    that the CRM dashboard, companies, contacts and the deals board open.
    (from T01A) The tenant's address is `https://<subdomain>.<tenant-domain>`, not under `<domain>`.
+   Workflows: switch the `workflows.*` keys on for tenant number one first (Tenants, your tenant, Overrides, each feature key), then by plan (`docs/REQUIREMENTS.md` C6: tier 2 and above) with the feature override. (from T08ES17)
 
 ## 9. Live checks skipped in the build
 
@@ -612,6 +613,13 @@ Each needs an account from item 2. The commands run from a computer with the rep
    `application/octet-stream`, which keeps a browser from showing it as a page. Nothing to do now;
    add the header at the CDN when it is put in front.
    - Confirm: an `.html` file attached to a record downloads and is not shown in the browser.
+9.TINB-1 (from TINBS08, track TINB) **Live inbox mailbox check.** Needs an IMAP and SMTP test mailbox (any
+   provider with IMAP on port 993 and SMTP on port 587, for example a spare mailbox of your domain's mail
+   host, with an app password if it asks for one). Set `INBOX_LIVE_IMAP_HOST`, `INBOX_LIVE_SMTP_HOST`,
+   `INBOX_LIVE_USER` (the mailbox address) and `INBOX_LIVE_PASSWORD`, then run `pnpm test:live inbox-email`:
+   it logs in over both, sends the mailbox one message and reads it with the email poll. Skipped in the
+   build because no mailbox exists.
+   - Confirm: the command passes.
 
 9.23 (from T10AS15) **Look at the template samples.** Run `pnpm print:samples` and open
    `.tmp/print-samples/template-*.pdf` (English and Arabic): the invoice-like and the other template
@@ -843,6 +851,7 @@ runs no online steps.
    item 2.2 (your yes to the Scale plan) decides it; on the free plan a restore further back is
    refused `at_too_old`.
    - Confirm: the test passes and no branch named `erp-restore-…` is left in the Neon console.
+   - The command built (TRST1S04, the dry run added by TRST1S11a): `NEON_API_KEY=… NEON_PROJECT_ID=restless-cell-39913324 pnpm test:live restore-neon`, with the admin platform and tenant database URLs of that project in the environment (their host is replaced by the branch endpoint's); the dry run is of the oldest tenant, requested by the first staff owner.
 12.T07C-1 (from T07CS08; Claude at go-live, not owner work) **Put `records.comments` in the plans**: the key starts off and is in no plan; Claude adds it at go-live as a staff-app setting (owner rule: the owner gives only keys and the spending yes).
 12.T07C-1 (from T07CS08) **Decide which plans hold `records.comments`**: the key starts off and is in no plan.
    Add it to a plan in `tools/seed/platform.mjs` (or grant it to one customer in the admin app, item

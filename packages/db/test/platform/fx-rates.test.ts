@@ -198,6 +198,9 @@ describe('fx_rates_put: the 50 % rule', () => {
     const tenLater = [{ day: shift(start, 10), currency: 'QAL', rate: '1.6' }];
     expect(await failure(put(tenLater))).toBe('INVALID_BATCH');
     expect(await ownRows()).toEqual(before);
+    // Its row goes, as the other tests' own rows do: on some dates `start` is w[5], the day the
+    // test "a second put of a stored day" reads whole.
+    await sql(`delete from platform.fx_rates x where x.currency = 'QAL'`);
   });
 
   it('sees the earlier items of the same call, in day order whatever the batch order', async () => {
@@ -234,18 +237,18 @@ describe('fx_rates_put never changes a stored day', () => {
         { day, currency: 'QAI', rate: '9' },
       ]),
     ).toBe(2);
-    // Only this case's codes: another case may store its own code on the same day (QAL lands on
-    // w[5] on some dates), and that row is not what this case checks.
-    const mine = async () =>
-      (await ownRows()).filter((r) => r.day === day && ['QAH', 'QAI'].includes(String(r.currency)));
-    const stored = await mine();
+    // Only this test's currencies: another test of the file may store its own currency on the same
+    // day ("still compares with a day exactly 10 days earlier" picks its day by weekday).
+    const mine = (r: { day: string; currency: string }) =>
+      r.day === day && ['QAH', 'QAI'].includes(r.currency);
+    const stored = (await ownRows()).filter(mine);
     expect(stored.map((r) => [r.currency, r.rate, r.base, r.provider])).toEqual([
       ['QAH', '1.250000000000', 'EUR', 'ecb'],
       ['QAI', '9.000000000000', 'EUR', 'ecb'],
     ]);
     expect(await put([{ day, currency: 'QAH', rate: '1.25' }])).toBe(0);
     expect(await put([{ day, currency: 'QAH', rate: '1.3' }])).toBe(0);
-    expect(await mine()).toEqual(stored);
+    expect((await ownRows()).filter(mine)).toEqual(stored);
   });
 });
 

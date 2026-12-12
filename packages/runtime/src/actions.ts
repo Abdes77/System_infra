@@ -1,6 +1,6 @@
 // The seven actions a block event can be bound to (configuration.md §2.7, R40): `openPage`,
 // `openDrawer`, `openModal`, `createRecord`, `updateRecord`, `setVariable` and `runWorkflow`, which
-// this runtime ignores with a warning (the engine of part 8 starts workflows). Operands resolve against the event
+// starts the workflow through `workflows.start` (part 8). Operands resolve against the event
 // payload (`{ field: name }` reads the payload member `name`), the page parameters, the variables
 // and the user (`{ var: … }`). Nothing else can be bound: any other action is ignored with a
 // console warning.
@@ -22,6 +22,8 @@ export interface ActionEnv {
   changes: RecordChanges;
   /** The current version of a record, for an update whose payload does not carry it. */
   currentVersion(typeId: string, id: string): Promise<number>;
+  /** Starts a published button workflow (`workflows.start`) and tells the person the outcome. */
+  runWorkflow(workflowId: string, recordId: string | null): Promise<void>;
 }
 
 /** The kinds this runtime runs: every action kind of the format. */
@@ -122,8 +124,17 @@ export async function runAction(
       await env.changes.updateRecord(a.typeId, id, version, values);
       return;
     }
-    case 'runWorkflow':
-      return ignore(a, 'workflows start with the engine, which this client does not call yet');
+    case 'runWorkflow': {
+      if (typeof a.workflowId !== 'string' || a.workflowId === '') {
+        return ignore(a, 'no workflowId');
+      }
+      const recordId = resolveOperand(a.recordId, payload, scope);
+      await env.runWorkflow(
+        a.workflowId,
+        typeof recordId === 'string' && recordId !== '' ? recordId : null,
+      );
+      return;
+    }
     case 'setVariable': {
       if (typeof a.name !== 'string') return ignore(a, 'no variable name');
       env.setVariable(a.name, resolveOperand(a.value, payload, scope));

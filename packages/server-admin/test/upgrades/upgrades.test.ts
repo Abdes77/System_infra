@@ -4,6 +4,12 @@
 // to companies and changes the dashboard. After the upgrade both fields exist and the dashboard is
 // the tenant's, listed as kept (storage 1) or merged unit by unit (storage 2, where the edit is a
 // patch; T04S16). The template is made here, so the shared CRM template is not touched.
+// T08ES18b (T08C's open point 3, finding F-21): a template upgrade and `upgrades.rollback` run the
+// workflow checks (`workflowUpgradeIssues`) against what each workflow ran as before. An upgrade
+// that widens the template role a tenant's own workflow runs as fails that tenant with VALIDATION
+// and writes nothing of it, while the other tenants go on; a rollback that would widen such a
+// role again (after an upgrade that narrowed it) is refused; so is an upgrade that makes more
+// workflows live than the tenant's limit `workflows.active`.
 import { effectiveConfig, planUpgrade } from '@erp/config';
 import {
   applyDraftOps,
@@ -434,5 +440,191 @@ describe('upgrades', () => {
     ] as const) {
       expect((await call(name, body, support)).status, name).toBe(403);
     }
+  });
+});
+
+describe('T08ES18b: template upgrades and upgrades.rollback run the workflow checks (F-21)', () => {
+  let owner: StaffTestSession;
+  const tenants: string[] = [];
+  const T = { type: newId(), name: newId(), member: newId(), svc: newId(), tw: newId() };
+  const all = { allow: true };
+  const roleBody = (name: string, rules: Record<string, unknown>) => ({
+    name: { en: name },
+    grants: {},
+    rules,
+  });
+  /** The member's rights: read, create and update the type. */
+  const memberRules = { [T.type]: { read: all, create: all, update: all } };
+  /** The service role: reads the type; `wide` also deletes it. */
+  const svcRules = (wide: boolean) => ({
+    [T.type]: wide ? { read: all, delete: all } : { read: all },
+  });
+  const userActor = { userId: newId(), staffId: null, requestId: 'upgrades-t08es18b' };
+  const staffActor = { userId: null, staffId: null, requestId: 'upgrades-t08es18b' };
+  const workflowBody = (
+    name: string,
+    opts: { enabled?: boolean; runAs?: Record<string, unknown> } = {},
+  ) => {
+    const step = newId();
+    return {
+      name: { en: name },
+      enabled: opts.enabled ?? true,
+      start: step,
+      trigger: { kind: 'record', typeId: T.type, on: ['created'] },
+      runAs: opts.runAs ?? { kind: 'role', roleId: T.svc },
+      steps: [{ id: step, type: 'notify', to: { roles: [T.member] }, title: { en: 'New' } }],
+    };
+  };
+  const staffCall = (name: string, input: unknown) => app.call(name, input, owner.cookie);
+  /** The template's first version: tickets, a member role and the service role. */
+  const base = (wide: boolean) => [
+    add(T.type, 'record_type', 'ticket', {
+      name: { en: 'Ticket' },
+      pluralName: { en: 'Tickets' },
+      storage: 'json',
+    }),
+    add(T.name, 'field', 'name', field(T.type, 'Name', 10)),
+    add(T.member, 'role', 'member', roleBody('Member', memberRules)),
+    add(T.svc, 'role', 'svc', roleBody('Service', svcRules(wide))),
+  ];
+  /** Version 2 sets the service role's rules (`wide`) and may add a template workflow. */
+  const second = (wide: boolean, withWorkflow: boolean) => [
+    { op: 'update', id: T.svc, body: roleBody('Service', svcRules(wide)) },
+    ...(withWorkflow ? [add(T.tw, 'workflow', 'tw_notify', workflowBody('Template'))] : []),
+  ];
+  /** A template made here with one published version per list of operations; its id. */
+  async function template(versions: unknown[][]): Promise<string> {
+    const key = unique('ug_').slice(0, 20);
+    const made = await staffCall('templates.create', { key, name: `Template ${key}` });
+    expect(made.status, JSON.stringify(made.data)).toBe(200);
+    const templateId = (made.data as { id: string }).id;
+    for (const [n, ops] of versions.entries()) {
+      const applied = await staffCall('templates.draftApply', { templateId, draftRev: n, ops });
+      expect(applied.status, JSON.stringify(applied.data)).toBe(200);
+      const published = await staffCall('templates.publish', { templateId });
+      expect(published.status, JSON.stringify(published.data)).toBe(200);
+    }
+    return templateId;
+  }
+  /** A tenant on version 1 of `templateId` that published its own `workflows` (version 2). */
+  async function tenantWith(templateId: string, workflows: [string, unknown][]) {
+    const { tenantId } = await createTestTenant();
+    tenants.push(tenantId);
+    const db = getTenantDb(tenantId);
+    await commitVersion(db, staffActor, {
+      source: 'provision',
+      expectedVersion: null,
+      pins: [{ templateId, version: 1 }],
+      doc: { schemaVersion: 1, objects: [] },
+    });
+    const draft = await applyDraftOps(db, userActor, {
+      expectedRev: 0,
+      ops: workflows.map(([id, body], n) => add(id, 'workflow', `x_flow${n}`, body)) as never,
+    });
+    await publish(db, userActor, { baseVersion: 1, expectedRev: draft.rev });
+    return { tenantId, db };
+  }
+  /** What a refused tenant must still have: its versions, its published version and its draft. */
+  const stateOf = async (db: ReturnType<typeof getTenantDb>) => ({
+    versions: await listVersions(db),
+    published: await getPublished(db),
+    draft: await getDraft(db),
+  });
+  const apply = async (templateId: string, tenantIds: string[]) => {
+    const applied = await staffCall('upgrades.apply', {
+      tenantIds,
+      target: { templateId, version: 2 },
+    });
+    expect(applied.status, JSON.stringify(applied.data)).toBe(200);
+    return (applied.data as { results: Record<string, unknown>[] }).results;
+  };
+
+  beforeAll(async () => {
+    owner = await signInStaff('owner');
+  });
+
+  afterAll(async () => {
+    for (const id of tenants) await purgeTenant(id);
+  });
+
+  it('T08ES18b apply: an upgrade widening the role a tenant’s own workflow runs as fails that tenant with VALIDATION and writes nothing; a tenant whose workflow is disabled is upgraded', async () => {
+    const templateId = await template([base(false), second(true, true)]);
+    const flow = newId();
+    const refused = await tenantWith(templateId, [[flow, workflowBody('Notify')]]);
+    // An open draft of the refused tenant, which the upgrade would rebase: it stays as it is.
+    const open = await getDraft(refused.db);
+    await applyDraftOps(refused.db, userActor, {
+      expectedRev: open?.rev ?? 0,
+      ops: [add(newId(), 'field', 'x_note', field(T.type, 'Note', 20))] as never,
+    });
+    const stateBefore = await stateOf(refused.db);
+    expect(stateBefore.draft?.open).toBe(true);
+    const off = newId();
+    const passed = await tenantWith(templateId, [[off, workflowBody('Off', { enabled: false })]]);
+
+    const results = await apply(templateId, [refused.tenantId, passed.tenantId]);
+    expect(results[0]).toMatchObject({ tenantId: refused.tenantId, ok: false, code: 'VALIDATION' });
+    expect(results[0]?.issues).toEqual([
+      {
+        path: `objects.${flow}`,
+        code: 'run_as_exceeds',
+        message: JSON.stringify([{ kind: 'action', typeId: T.type, action: 'delete' }]),
+      },
+    ]);
+    expect(await stateOf(refused.db)).toEqual(stateBefore);
+    expect(results[1]).toMatchObject({ tenantId: passed.tenantId, ok: true, version: 3 });
+    expect(await getPublished(passed.db)).toMatchObject({
+      version: 3,
+      source: 'upgrade',
+      pins: [{ templateId, version: 2 }],
+    });
+  });
+
+  it('T08ES18b rollback: after an upgrade that narrowed the role a tenant’s own workflow runs as, upgrades.rollback is refused with run_as_exceeds and writes nothing', async () => {
+    const templateId = await template([base(true), second(false, false)]);
+    const flow = newId();
+    const { tenantId, db } = await tenantWith(templateId, [[flow, workflowBody('Notify')]]);
+    // The upgrade narrows the role: nothing is widened, it passes.
+    const results = await apply(templateId, [tenantId]);
+    expect(results).toMatchObject([{ tenantId, ok: true, version: 3 }]);
+    const versions = await listVersions(db);
+
+    const back = await staffCall('upgrades.rollback', { tenantId });
+    expect(back.status, JSON.stringify(back.data)).toBe(422);
+    expect(back.data).toMatchObject({
+      code: 'VALIDATION',
+      data: {
+        issues: [
+          {
+            path: `objects.${flow}`,
+            code: 'run_as_exceeds',
+            message: JSON.stringify([{ kind: 'action', typeId: T.type, action: 'delete' }]),
+          },
+        ],
+      },
+    });
+    expect(await listVersions(db)).toEqual(versions);
+    expect(await getPublished(db)).toMatchObject({ version: 3, source: 'upgrade' });
+  });
+
+  it('T08ES18b limit: an upgrade making more workflows live than the tenant’s workflows.active is too_many_active and writes nothing', async () => {
+    const templateId = await template([base(false), second(false, true)]);
+    const { tenantId, db } = await tenantWith(templateId, [
+      [newId(), workflowBody('Mine', { runAs: { kind: 'trigger' } })],
+    ]);
+    const limit = await staffCall('overrides.setLimit', {
+      tenantId,
+      key: 'workflows.active',
+      value: 1,
+    });
+    expect(limit.status, JSON.stringify(limit.data)).toBe(200);
+    const stateBefore = await stateOf(db);
+
+    const results = await apply(templateId, [tenantId]);
+    expect(results).toMatchObject([{ tenantId, ok: false, code: 'VALIDATION' }]);
+    expect(results[0]?.issues).toEqual([
+      { path: 'objects', code: 'too_many_active', message: 'workflows.active' },
+    ]);
+    expect(await stateOf(db)).toEqual(stateBefore);
   });
 });

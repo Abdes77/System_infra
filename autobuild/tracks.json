@@ -104,10 +104,23 @@
       "groups": "repair: behaviour (owner, 11 December 2026)",
       "needs": [],
       "steps_estimate": 3,
-      "state": "running",
+      "state": "merged",
       "priority": 1,
       "branch": "claude/final-build-tnav",
       "session": "session_016VpDmm1r5qc3TWd1zsXo6s",
+      "pr": null
+    },
+    {
+      "id": "TNAV2",
+      "part": 0,
+      "name": "No empty page while a page's data loads",
+      "groups": "repair: behaviour (owner, 11 December 2026)",
+      "needs": [],
+      "steps_estimate": 3,
+      "state": "running",
+      "priority": 1,
+      "branch": "claude/final-build-tnav2",
+      "session": null,
       "pr": null
     },
     {
@@ -133,7 +146,7 @@
       "state": "running",
       "priority": 1,
       "branch": "claude/final-build-tperf",
-      "session": null,
+      "session": "session_016VpDmmufJcnoXyWkjjfxAd",
       "pr": null
     },
     {
@@ -2708,7 +2721,8 @@
         "TDEP",
         "TNAV",
         "TDSN",
-        "TPERF"
+        "TPERF",
+        "TNAV2"
       ],
       "steps_estimate": 0,
       "state": "waiting",

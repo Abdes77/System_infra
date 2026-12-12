@@ -3,11 +3,13 @@
 // actions its blocks run. Provides `PageCtx`, which `usePageScope` and `useAction` read.
 import { type PageScope, useBlockRuntime } from '@erp/blocks';
 import type { PageVariable, ResolvedPage } from '@erp/config';
+import { newId } from '@erp/db/id';
 import { text as pickText, useTranslation } from '@erp/i18n';
 import type { Scope, ScopeValue } from '@erp/records/expr';
 import type { RecordRow } from '@erp/records/model';
+import { toast } from '@erp/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useCallback, useMemo, useState } from 'react';
+import { type ReactNode, useCallback, useMemo, useRef, useState } from 'react';
 import { type ActionEnv, createActionRunner } from '../actions.ts';
 import { RuntimeDataError, toDataError, useRecordChanges } from '../data/index.ts';
 import { ME_KEY, recordKey } from '../data/keys.ts';
@@ -20,6 +22,22 @@ export function initialVars(vars: readonly PageVariable[]): Record<string, Scope
   const out: Record<string, ScopeValue> = {};
   for (const v of vars) out[v.name] = v.initial ?? null;
   return out;
+}
+
+/** The catalog key (under `workflows:startErrors`) of what `workflows.start` refused with. */
+function startErrorKey(error: unknown): string {
+  const code = toDataError(error).code;
+  if (code === 'FORBIDDEN') return 'forbidden';
+  if (code === 'NOT_FOUND') return 'not_found';
+  const issues = (error as { data?: { issues?: unknown } } | null)?.data?.issues;
+  if (
+    code === 'VALIDATION' &&
+    Array.isArray(issues) &&
+    issues.some((i) => (i as { code?: unknown } | null)?.code === 'limit_runs')
+  ) {
+    return 'limit_runs';
+  }
+  return 'generic';
 }
 
 function useMe() {
@@ -50,6 +68,8 @@ export function OpenPageProvider({
   const { features } = useBlockRuntime('an open page');
   const { t, i18n } = useTranslation('records');
   const lang = i18n.language;
+  const { t: tw } = useTranslation('workflows');
+  const starting = useRef(false);
   const [vars, setVars] = useState(() => initialVars(page.vars));
 
   const paramsKey = JSON.stringify(params);
@@ -81,6 +101,23 @@ export function OpenPageProvider({
       openModal: (pageId, p) => navigate(modalHref(location, pageId, p)),
       setVariable,
       changes,
+      runWorkflow: async (workflowId, recordId) => {
+        if (starting.current) return;
+        starting.current = true;
+        try {
+          if (!api.workflows) throw new Error('no workflows client');
+          await api.workflows.start({
+            workflowId,
+            ...(recordId ? { recordId } : {}),
+            commandId: newId(),
+          });
+          toast.success(tw('started'));
+        } catch (error) {
+          toast.error(tw(`startErrors.${startErrorKey(error)}`));
+        } finally {
+          starting.current = false;
+        }
+      },
       currentVersion: async (typeId, id) => {
         let row: RecordRow | null;
         try {
@@ -129,6 +166,7 @@ export function OpenPageProvider({
     page,
     lang,
     t,
+    tw,
     rt.registry,
     config.recordTypes,
   ]);

@@ -112,7 +112,11 @@ export function tenantPool(databaseId: string, role: DbRole, env?: Env): Sql {
 
 const databaseIds = new Map<string, { databaseId: string; at: number }>();
 
-async function databaseIdOf(tenantId: string, role: DbRole, env?: Env): Promise<string> {
+/**
+ * The `database_id` of a tenant, read from the live platform database and cached for a short
+ * time. Internal to this package (also used by snapshot.ts).
+ */
+export async function databaseIdOf(tenantId: string, role: DbRole, env?: Env): Promise<string> {
   const { platformUrl } = loadDbEnv(role, commandEnv(undefined, env));
   const key = `${platformUrl}|${tenantId}`;
   const cached = databaseIds.get(key);
@@ -121,6 +125,17 @@ async function databaseIdOf(tenantId: string, role: DbRole, env?: Env): Promise<
   if (!runtime) throw new TenantNotFoundError(tenantId);
   databaseIds.set(key, { databaseId: runtime.databaseId, at: Date.now() });
   return runtime.databaseId;
+}
+
+/**
+ * The admin role's pool of one tenant's database, found by the tenant's `database_id`. Internal
+ * to this package (restore.ts): the database id and URL never leave it.
+ */
+export async function tenantAdminPool(tenantId: string): Promise<Sql> {
+  if (typeof tenantId !== 'string' || !UUID.test(tenantId)) {
+    throw new TypeError('tenantAdminPool: the tenant id must be a UUID');
+  }
+  return tenantPool(await databaseIdOf(tenantId, 'admin', undefined), 'admin');
 }
 
 const RECORD_STORAGES: readonly string[] = ['legacy', 'copying', 'split'] satisfies RecordStorage[];

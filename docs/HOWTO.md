@@ -144,6 +144,7 @@ Add the next numbered, additive `.sql` file under `packages/db/migrations/platfo
 `autobuild/CHAIN.md`, rule 1). A tenant table starts its primary key with `tenant_id` and is
 protected with `tenant_fn.protect`; add its row factory to `packages/db/test/tenant-rows.ts`.
 Run `pnpm db:migrate`. Never edit a migration that was applied.
+A new tenant table also needs its restore kind: see "Add a tenant table".
 
 ## Add an online step
 
@@ -253,8 +254,45 @@ and `stepSchemas`) at the same position; loading the module throws when the two 
 
 The form in the editor is `packages/builder/src/workflow-editor/steps/<type>.tsx` (track T08D,
 not built yet). The runner in the engine is `defineStepRunner(type, run)` in
-`packages/server/src/workflows/steps/<type>.ts`, listed in `steps/index.ts` there (track T08E,
-not built yet). End with `pnpm test packages/workflow` and `pnpm verify`.
+`packages/server/src/workflows/steps/<type>.ts`, listed in `steps/index.ts` there. A runner file calls `defineStepRunner` once and
+gets a `StepContext`; it writes records through `ctx.principal.store` with `commandId: ctx.stepRun.commandId`
+(a repeated job then replays the same write), calls the outside only through `callConnector` or
+`egress()`, puts work that must share the step's commit (a notification, rows of its own) in `inCommit`
+of its `StepOutcome`, and fails only with a code of `RUN_ERROR_CODES` (`src/workflows/codes.ts`), whose
+text is in the catalog namespace `workflows`. A step type that changes anything is also added to
+`WRITING_STEP_TYPES` in `steps/index.ts`, so its run waits as `paused` while the tenant cannot write.
+Add one import line to `steps/index.ts`. End with `pnpm test packages/workflow` and `pnpm verify`.
+
+## Call a workflow from outside
+
+An outside system starts a workflow whose trigger is `webhook` with a signed call:
+`POST https://<tenant host>/api/hooks/<hookId>`. The endpoint is made with `workflowHooks.create`
+(in Settings, Workflows once that screen is built, `autobuild/UI_DEFERRED.md`); its secret is shown once (`workflowHooks.rotate` makes a new one). The
+tenant needs the keys `workflows.core` and `workflows.incoming`.
+
+Sign the raw body: the header `x-erp-signature` is `t=<unix seconds>,v1=<hex HMAC-SHA256 of
+"<seconds>.<raw body>">`, keyed with the secret. The time must be within 300 seconds of the
+server's. The body is JSON, an object, at most 64 kB; the workflow's declared inputs are its top-level
+members. A signature is accepted once.
+
+```js
+import { createHmac } from 'node:crypto';
+
+const body = JSON.stringify({ invoiceId: 'INV-1042', amount: 1200 });
+const t = Math.floor(Date.now() / 1000);
+const v1 = createHmac('sha256', process.env.HOOK_SECRET).update(`${t}.${body}`).digest('hex');
+const res = await fetch(`https://acme.example.com/api/hooks/${process.env.HOOK_ID}`, {
+  method: 'POST',
+  headers: { 'content-type': 'application/json', 'x-erp-signature': `t=${t},v1=${v1}` },
+  body,
+});
+console.log(res.status, await res.json().catch(() => null));
+```
+
+The answers: `202 { runId }` when a run started; `404` for every refusal (unknown hook, workflow not
+published or enabled, keys off, bad, old or repeated signature, a body that is not a JSON object), all
+alike so a prober learns nothing; `413` for a body over 64 kB; `429` past 120 calls a minute to the
+endpoint.
 
 ## Close a security finding
 
@@ -765,3 +803,67 @@ Keep a totals statement parallel safe and its per-row work small: `totals` runs 
    whose tenant has the kind's feature (and `records.comments`). Field changes are not logged this
    way: they stay in `records.history`.
 5. Run `pnpm test packages/server/test/comments` and `pnpm verify`.
+## Add an inbox channel
+
+1. Adapter: add `packages/server/src/inbox/<kind>/adapter.ts` implementing `ChannelAdapter` of `inbox/channels/contract.ts` (`kind` must be in `CHANNEL_KINDS`; `capabilities`; `verify` and `parse` for a webhook channel; `send(channel, parts, idempotencyKey)` sends one part and must be safe to repeat with the same key). A network connection goes through the outgoing-call gate (`@erp/egress`; for raw TCP the mail socket's resolver), never a bare `fetch` or socket.
+2. Registry: call `registerChannel(adapter)` in `inbox/channels/registry.ts`. Its feature key goes in the table of `inbox/channels/store.ts` (new keys start off, named after the channel: `inbox.<kind>`), and the kind is allowed in `inbox.channels.create` of `packages/server/src/procedures/inbox.ts` with its secret names.
+3. Inbound: normalize each message to `NormalizedInbound` and call `stageInbound(db, channel, message)`; never write records yourself, the `inbox.ingest` job does. A polled channel stages from a job and passes its cursor in `alsoApply`.
+4. Lead keys: add the kind to `PROVEN_KEY_KINDS` in `inbox/leads-resolve.ts` with only the keys the channel itself proves (a verified sender address, a phone number the provider vouches for). Never a key read from the message text. `resolveLead` then finds or creates the lead.
+5. Route: a webhook channel needs a route kind and a claim: `platform_api.inbox_route_claim(tenant, kind, externalId, channelId)` when the channel is created (it is done by `inbox.channels.create` for the kinds it lists), `inbox_route_find(kind, externalId)` in the route, and a Hono route in `packages/server/src/routes/inbox-hooks.ts` that reads the account id from the unproven body for the lookup only, verifies the signature with the channel's secret, then stages. Unknown account, feature off and bad signature all answer 401 and write nothing. Mount the route in the server's route list with the feature keys it needs.
+6. Isolation: add the new procedure inputs to `packages/server/test/isolation-inputs/inbox.ts`, a job to `packages/server/test/isolation-jobs/inbox.ts`, attack cases to `packages/server/test/isolation/inbox.test.ts` (a webhook naming A's account lands only in A; B's secret fails), the new table (if any) to `packages/db/test/client-role.extras.json`, and the permission cases to `part-36.test.ts`. Run `pnpm kpi:k1 --gate`.
+7. Text and docs: error texts go in the catalog (`inbox/locales/en.json`); a ported file gets its `THIRD_PARTY.md` row; a live check with an account that does not exist yet goes in `docs/HUMAN_TODO.md` with its `pnpm test:live` command.
+
+## Add a tenant table
+
+A new table of schema `tenant` (the migration of "Add a migration", with `tenant_id` first in the
+primary key and `tenant_fn.protect`) is not finished until a tenant restore knows what to do with
+it (design part 38, 2.4). Do all of this in the same change:
+
+1. Give it an entry in `TENANT_TABLES` (`packages/db/src/tenant-tables.ts`), one line, with its
+   restore kind. Pick the kind by what the table holds:
+   - `restore`: the tenant's business data, its configuration and what is derived from them (an
+     index, a search row, a link table). A restore replaces the tenant's rows with the snapshot's
+     and copies derived rows too: they match the restored records, and a rebuild would take
+     longer than the copy. Give `files`-like tables with big rows a smaller `pageRows`.
+   - `keep`: never rewound. Records of what was done outside the database (sent mail, outside
+     calls), evidence (audit, access logs), idempotency keys, credentials and tokens, device and
+     push registrations, and security or privacy settings: a restore must never weaken them.
+   - `guard`: legally fixed documents (posted documents, journal entries, issued numbers of the
+     finance parts). Like `restore`, but a run is refused `changed_since:<table>` when the live
+     rows differ from the snapshot's.
+   - `counter`: a sequence of issued numbers. Add `columns: ['next_value']` (the columns merged to
+     the larger value), so a number is never issued twice.
+   - `transient`: the restore's own working rows. Only `restore_stage` has it.
+   A table that holds personal data an erasure removes must be `keep` or have a replay hook
+   (`registerRestoreReplay`, `REPLAY_REQUIRED` in `packages/server-admin/src/restore/replay.ts`),
+   so a restore never brings an erased person back.
+2. Give it a row factory in `packages/db/test/tenant-rows.ts` (as every tenant table).
+3. Run `pnpm test packages/db/test/tenant-tables.test.ts`. It reads the catalog of every tenant
+   database of the `test` and `split` targets and fails for a table without an entry and for an
+   entry without a table. A table that is a partition is never an entry of its own.
+4. If the table is a `restore` table, check that a restored row is consistent on its own: a
+   column that holds a time or a version number that caches key on may need a replay step (the
+   swap already publishes the configuration again; see `docs/ARCHITECTURE.md` section 13).
+
+## Add a table that names a tenant outside schema tenant
+
+A table of the platform database (`platform`, `auth`, `staff`) or of a tenant database outside
+`tenant` (`jobs`, `meta`, the queue's schema) with a column `tenant_id`, `organization_id` or
+`reference_id` also needs an entry, because a tenant restore must say what it does with those rows
+(design part 38, 2.4):
+
+1. Add one line to `RESTORE_OUTSIDE` in `packages/server-admin/src/restore/outside.ts`, keyed
+   `<schema>.<table>`, with a `treatment` and a `reason`:
+   - `keep`: the live rows stay. The right choice for what records the outside world or the
+     platform's own decisions (billing, domains, usage, sent mail, staff decisions). Most tables.
+   - `auth_restore`: membership-like rows that follow the snapshot only where that narrows access.
+     Code for it lives only in `packages/server-admin/src/auth/`.
+   - `sessions_end`: sessions of the tenant, ended by the run.
+   - `pointers`: queue pointers that are rebuilt from the outbox after the swap.
+   The reason is one sentence: why a restore must not rewind it.
+2. Run `pnpm test packages/server-admin/test/restore/outside.test.ts`. It reads the catalog and
+   fails for a table that names a tenant and has no entry, for an entry without a table, for an
+   unknown treatment and for an entry without a reason.
+3. No further test is needed: `packages/server-admin/test/restore/other-tenants.test.ts`
+   fingerprints every row of every schema of both databases, so the new table is covered for
+   "other tenants are untouched" without more work.

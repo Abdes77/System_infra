@@ -197,6 +197,17 @@ statement of the app is refused with 42501), and it outlives a deleted tenant: `
 removes the tenant's other platform rows and leaves its credit rows. Section 12, "Service
 credits", says how the tables are used.
 
+Track TRST1 (part 38): `platform.tenant_restore_runs` (migration `3800_tenant_restore_runs.sql`)
+holds one row per restore run, dry or real: `id`, `tenant_id` (a foreign key to `platform.tenants`),
+`at` (the restore point, UTC), `dry_run`, `preview_id` (a real run's dry run), `reason`, `options`
+(`restoreRemovedAccess`, `confirmAccessChanges`), `requested_by` (a staff id), `via` (`api` or
+`command`), `state` (twelve values, see "Restore one tenant" in section 13), `phase_cursor` (the
+position of the running phase), `source_kind` and `source_ref` (host ids only, never a URL or a
+password), `report` (counts and ids only), `error_code`, `lease_owner` and `lease_until`, and the
+times. A partial unique index `tenant_restore_runs_open_idx` allows one open run per tenant.
+`erp_admin` holds `select, insert, update`, `erp_client` nothing; `deleteTenant` removes the
+tenant's rows and refuses (`restore_open`) while a run is open.
+
 ### Narrow functions (`platform_api`, `SECURITY DEFINER`, fixed `search_path`)
 
 The whole list the client role may execute. Arguments are named `p_<name>` in SQL (a plain
@@ -325,6 +336,25 @@ tenant), the staff member's id and display name (never the email or the reason),
 `started_at`, `expires_at`; one row per support sign-in, written by the redeem route before the
 session exists (§11) and listed by `staffAccess.list` (§10). It is append-only for the app roles:
 both hold `SELECT, INSERT` and neither `UPDATE` nor `DELETE`.
+
+Track TRST1 (part 38): `tenant.restore_stage` (migration `tenant/3810_restore_stage.sql`) is the
+working table of a restore: primary key `(tenant_id, run_id, table_name, seq)`, `columns text[]`
+(the snapshot's columns of that table) and `rows jsonb` (a page of at most 500 rows as
+`to_jsonb`). It is protected with `tenant_fn.protect`, and neither `erp_client` nor `erp_admin`
+holds any privilege on it (tenancy §1.4): only three owner functions reach it.
+`tenant_fn.restore_stage_put(p_tenant_id, p_run_id, p_table, p_seq, p_columns, p_rows)` stores a
+page, `tenant_fn.restore_stage_clear(p_tenant_id, p_run_id)` deletes a run's pages and
+`tenant_fn.restore_swap(p_tenant_id, p_run_id, p_replace, p_merge_max)` replaces the tenant's rows
+of the listed tables with the staged rows (and merges counters to the greater value). All three
+are `security definer`, owned by `erp_migrator`, `execute` for `erp_admin` only, and they set
+`app.tenant_id` for their transaction. Whatever the caller passes, they refuse (`P0001`, the code
+as the whole message) a table that is not a table of schema `tenant` (`invalid_table`), the tables
+`audit_log`, `audit_*`, `outbox`, `outbox_*`, `jobs_done`, `staff_access` and `restore_stage`
+(`invalid_table`), a column the live table lacks (`invalid_column`) and a row whose `tenant_id` is
+not the call's (`wrong_tenant`). Rows travel as `jsonb` from `to_jsonb` on the snapshot to
+`jsonb_populate_recordset` live and are never parsed in JavaScript, so big integers, numerics,
+times, `bytea` and JSON keep their exact value. `packages/db/test/restore/functions.test.ts`
+proves the refusals and a round trip of every column type.
 
 ### IDs, money, time
 
@@ -1514,7 +1544,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 
 | Group | Procedures |
 | --- | --- |
-| `me` (lock-exempt) | `get` (user, tenant, roles, grants, features, `permissionsVersion`, `configVersion`, `billingAlert`, `locked`, `stage`, `readOnlyAt`, `shutAt`, `support`, `inbox`) |
+| `me` (lock-exempt) | `get` (user, tenant, roles, grants, features, `permissionsVersion`, `configVersion`, `billingAlert`, `locked`, `stage`, `readOnlyAt`, `shutAt`, `support`, `inbox`, `approvals`) |
 | `tenants` (scope `app`) | `mine`, `handoff` (`mine` lists `id`, `name`, `subdomain` and `host` of each active workspace of the user) |
 | `signup` (scope `app`) | `start`, `status` |
 | `branding` (scope `public`) | `get` (`name`, `logoUrl`; the colours come from `GET /api/branding/colors`, §4) |
@@ -1553,6 +1583,16 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `print` (feature `print.emails`) | `emailPreview` (track T10A, design part 10, 4.2: the subject, HTML and text of an e-mail template, a page whose root is `email.document`, built in the request with the request's own access and the preview header as `preview`; a hidden field is blank in all three, a page that is no e-mail template, one the caller's configuration does not hold and a record the caller's store does not return are `NOT_FOUND`; writes and sends nothing) |
 | `print` (feature `core`) | `outputGet`, `outputList`, `outputDownload` (the caller's own files only; `outputDownload` follows the copy rule of permissions.md §5.2: `print_not_ready` until done or after it expired, `print_stale` when the caller's `permissionsVersion` changed or their store no longer returns the record, else a 60-second download link) |
 | `print` (feature `files.attachments`) | `outputAttach` (track T10A, design part 10, 2.21: one of the caller's own `done`, unexpired, unattached outputs that passes the copy rule of `outputDownload`, else `NOT_FOUND`, `print_not_ready` or `print_stale`; the field must be an `attachment` field of the type the caller sees and may write, else `unknown_field`, `not_attachment` or `read_only`; three steps: one `commitChange` makes the file kind `attachment` with `created_at` now, then the caller's `store.update` adds its id to the field (T03's claim, refused as `records.update` refuses), then one `commitChange` sets the output's `attached_at` with audit and event `print.attached`; any failure after the first step puts the kind back to `print_output` unless a record claimed the file, and the daily `print.outputs.cleanup` repairs a crash between the steps; answers `{ row }` as `records.update`) |
+| `inbox.settings` (feature `inbox.core`, grant `customize`) | `get`, `bind` (track TINB, design part 36 §5: `get` answers `{ bound, bindings, issues }`; `bind` stores the ids of the published types `inbox_conversation`, `inbox_message`, `lead` or answers `VALIDATION` with one issue per key) |
+| `inbox.channels` (feature `inbox.core`, grant `customize`) | `list`, `create`, `update`, `remove`, `test` (the handler also needs the kind's own key, `inbox.email` or `inbox.test`, else `VALIDATION` `feature_off`; `create` needs a binding (`inbox_not_bound`), claims the route of the account in `platform.inbox_routes` before the row is written and releases it when the write fails (`inbox_route_taken` when held); `remove` releases it after the row is gone; secrets are sealed in the row's box and only `secretNames` are answered or audited; `test` at most 10 per channel per hour, `rate_limited`) |
+| `inbox.test` (feature `inbox.test`, grant `customize`) | `receive` (`channelId`, `from`, `text`; stages an inbound message on a test channel with `stageInbound`; `{ messageId }`) |
+| `inbox.conversations` (feature `inbox.core`, no grant) | `list`, `get`, `setStatus`, `assign` (TINBS17, design part 36 §5: records only through the caller's `ctx.store`, each row with its thread's `channelKind` and `state` for the ids the store returned; a conversation the caller may not read is `NOT_FOUND`, a write without the update right `FORBIDDEN`, a stale `expectedVersion` `CONFLICT`) |
+| `inbox.messages` (feature `inbox.core`, no grant) | `list`, `send`, `retry` (TINBS17: `list` answers one readable conversation's messages, newest first, with each message's delivery state; `send` takes `leadId`, optional `conversationId` or `channel`, `text`, `commandId` and replies in the conversation of the lead's latest inbound message, or the lead's on `channel`, `inbox_no_channel` otherwise, recorded with the member's own store through `queueOutbound`, the same `commandId` answering the first message; `retry` queues a readable `failed` outbound message again, `inbox_not_failed` otherwise) |
+| `inbox.leads` (feature `inbox.core`, no grant) | `list`, `timeline`, `markRead` (TINBS17, design part 36 §13 L4, `packages/server/src/inbox/leads.ts`: `list` answers readable leads by `last_message_at` desc, at most 50, filters `channel`, `assignee`, `unreadOnly` (a keyset page over `inbox_lead_state` re-checked by `getMany`), with `unreadCount` and `lastInboundAt` for the returned ids; `timeline` answers one readable lead's messages across its readable conversations, `sent_at` desc, at most 100, its filter built from the conversation ids the store returned; `markRead` needs the read right on the lead and sets unread to 0 with `last_read_at`, `last_read_by`) |
+| `workflows` (feature `workflows.core`, grant `config.edit.workflows`) | `list`, `runs`, `runGet`, `cancel`, `retry` |
+| `workflows` (feature `workflows.core`, any member) | `start` (`workflowId`, `recordId?`, `commandId`; `{ runId }`) |
+| `approvals` (feature `workflows.approvals`, any member) | `list`, `get`, `decide` |
+| `workflowHooks` (feature `workflows.incoming`, grant `config.edit.workflows`) | `list`, `create`, `rotate`, `remove` |
 
 The theme (T04S21, design part 4, 2.11 and 2.12): `brandingOf` (`packages/server/src/branding.ts`)
 gives the host's tenant's name, short name, logo, colours and icons from its published theme
@@ -1926,6 +1966,130 @@ answered the same with `ran: false`. `apps/admin/vercel.json` has the every-minu
 (`pnpm check`, deploy config, fails without it). `CRON_SECRET` is one value shared by both hosting
 projects. Section 20.9 describes the drain; `docs/THREAT_MODEL.md` has the row.
 
+### Restore one tenant (track TRST1)
+
+Part 38 (`docs/design/part-38.md`) takes one tenant back, in place, to a moment of the last days.
+Staff with the permission `tenants.restore` (the `owner` role) preview and start it for a tenant on
+which the feature `tenant_restore` has been switched on. `docs/RUNBOOK.md`, "Restore one tenant to
+a past moment", is the procedure; this subsection is the design as built.
+
+**Components.** All of it is in `packages/server-admin/src/restore/` and its neighbours:
+`engine.ts` (`requestRun`, `advanceRun`, `cancelRun`, `failRun`, the phase table `RESTORE_PHASES`),
+`count.ts` (the counting phase and the report), `stage.ts` (copy into the stage), `swap.ts` (the
+swap), `access.ts` with `../auth/tenant-restore.ts` (sign-in rows; the only folder that names
+`auth` tables for this), `replay.ts` (replay hooks, excluded-users providers, guards),
+`source.ts`, `fake.ts`, `neon.ts` (the restore sources), `outside.ts` (`RESTORE_OUTSIDE`),
+`errors.ts` and `feature.ts`; `../procedures/tenant-restore.ts` (the five staff procedures);
+`../jobs/tenant-restore.ts` (the job); `tools/tenant-restore/cli.ts` (`pnpm tenant:restore`) and
+`tools/tenant-restore/capture.ts` (the fake source's capture); in `@erp/db`: `snapshot.ts`
+(`snapshotTenantDb`, `snapshotPlatformDb`, `closeSnapshot`), `snapshot-fake.ts`, `restore.ts`
+(`restoreStagePut`, `restoreStageClear`, `RESTORE_SWAP_SQL`) and `tenant-tables.ts`
+(`TENANT_TABLES`, `TRANSIENT_TABLES`). `tools/rehearse/tenant-restore.ts` is the rehearsal
+(`pnpm rehearse:tenant-restore`).
+
+**Phases and states.** A run is one row of `platform.tenant_restore_runs` (section 3). Its states:
+`requested`, `snapshot` (the source makes the copy), `checking` (guards and schema checks),
+`counting` (the report), then for a dry run `finishing`; for a real run `staging`, `swapping`,
+`auth`, `finishing`; the ends are `done`, `failed` and `cancelled`; `needs_command` is where a
+swap that ran into the worker's transaction limit waits. `advanceRun(runId, { budgetMs, leaseOwner })`
+claims a lease of 60 seconds (renewed with every saved step), runs the phase of the state, saves
+the position in `phase_cursor` and answers when the budget (20 seconds for the job) is spent, so a
+stop at any point resumes at the same page. A failure before the swap ends the run `failed` with a
+code only (never a message: it could hold a URL or the reason), closes the snapshot and clears the
+stage. From the swap's commit on, an error leaves the run in its phase to be resumed; a run is
+never `failed` after its swap. `cancelRun` works until `staging` ends (`not_cancellable` after).
+`requestRun` checks the request (`invalid_time`, `at_in_future` (less than a minute ago),
+`at_too_old` (before the source's `window()` or the tenant's creation), `reason_length`,
+`source_unavailable`; for a real run `preview_required`, `preview_expired` (24 hours),
+`subdomain_mismatch`, `access_review_required`), writes the run row and the tenant's
+`tenant.restore.requested` entry; one open run per tenant (`run_open`).
+
+**The stage and the swap.** The staging phase copies the tenant's rows of every `restore`,
+`guard` and `counter` table from the snapshot into `tenant.restore_stage` in pages of 500 rows
+(20 for `files`) through `restoreStagePut`; each page is its own short statement. Before the
+first page it clears the stages of the tenant's ended runs. The swap is one `commitChange` on the
+tenant's database as `erp_admin` with the staff member as actor (action
+`tenant.restore.applied`, `swap.ts`). In one transaction it: takes a lock of the run and stops if
+the run's applied entry already exists (a swap never runs twice); reads the live configuration
+version; calls `tenant_fn.restore_swap` (`RESTORE_SWAP_SQL`); runs the built-in replay step
+`config.republish` (the restored published configuration becomes a new version above the greatest
+live one, so configuration version numbers, which caches key on, never go back); sets aside the
+tenant's unprocessed outbox events written after `at` (`processed_at = now()`, staff jobs
+`job.staff.*` excepted; counts by topic and up to 10,000 ids go into the report); runs the
+registered replay hooks; and writes the audit entry with the per-table counts and `undoAt` (the
+second before the swap began). A throw anywhere rolls all of it back. After the commit the `auth`
+phase narrows the tenant's sign-in rows (members added after `at` removed, roles lowered, never
+widened unless `restoreRemovedAccess`; invitations after `at` deleted; every session of the
+tenant deleted; erased users and deleted accounts never re-added) in one platform transaction, and
+the `finishing` phase calls `rebuildPointers` of `@erp/jobs` for the roles `client` and `admin`,
+closes the snapshot and writes the closing audit rows. When the swap runs into the transaction
+limit it is rolled back, the stage stays and the state is `needs_command`: staff run
+`pnpm tenant:restore resume --run <id> --staff <email>`, which sets `TENANT_TX_LIMIT_MS=0` for its
+own process.
+
+**`RestoreSource`** (`source.ts`; chosen by `RESTORE_SOURCE`): `window()` (the earliest moment the
+host can restore to), `open({ runId, at, databaseIds })` (makes the snapshot; answers a `ref` of
+host ids and database names only, and per database the connection overrides `{ host?, database? }`),
+`reopen(ref)`, `close(ref)` and `sweep(olderThan)`. The URL itself is composed only in `@erp/db`
+(`snapshot.ts`) from the configured admin URL with the overrides applied; the override host must be
+the configured host or sit under a registered suffix. Kinds: `none` (default; every run refused
+`source_unavailable`), `fake` (a second local database per database, made by `pnpm tenant:restore
+capture` with `pg_dump` and `pg_restore` as `erp_rstcap_<ms>_…`, copied per run as
+`erp_rstrun_<12 hex>_…`; refused when `APP_ENV` is production or a URL is not local) and `neon` (a
+branch named `erp-restore-<run id>` at `parent_timestamp = at` with a read-only endpoint, deleted
+at the end of the run and by `sweep` after 24 hours; calls go to `NEON_API_URL` with
+`NEON_API_KEY` from one file listed in `tools/checks/egress-allow.json`, and the key is sent only
+to Neon's own origin). A later `nightly` source (the AWS copy) fits the interface unchanged.
+**`snapshotTenantDb(tenantId, override)`** returns a read-only `TenantDb` on the snapshot as the
+admin role, with the tenant set as `getTenantDb` does (so the row-level policy applies on the copy
+too), in its own pool of at most 2 connections.
+
+**The manifests.** `TENANT_TABLES` (`packages/db/src/tenant-tables.ts`) gives every table of
+schema `tenant` a restore kind: `restore` (replaced by the snapshot's rows), `keep` (never
+rewound), `counter` (snapshot rows loaded, then the named columns merged to the larger value),
+`guard` (as `restore`, but the run is refused `changed_since:<table>` when the live rows differ;
+for posted documents and issued numbers) and `transient` (`restore_stage`). The entries for
+`files` may carry `pageRows`. `RESTORE_OUTSIDE` (`restore/outside.ts`) does the same for every
+table outside schema `tenant` that names a tenant (`platform`, `auth`, `staff`, `jobs`, `meta`,
+the queue's schema): `keep`, `auth_restore`, `sessions_end` or `pointers`, each with a reason.
+`packages/db/test/tenant-tables.test.ts` and `packages/server-admin/test/restore/outside.test.ts`
+read the catalog and fail for a table without an entry and an entry without a table; `docs/HOWTO.md`
+says how to add one. Replay hooks (`registerRestoreReplay`), excluded-users providers
+(`registerRestoreExcludedUsers`), guards (`registerRestoreGuard`) and `REPLAY_REQUIRED` (a table to
+the hook it needs: `erasures` to `privacy.erasures`, refused `replay_missing:<hook>` when the table
+exists and the hook does not) are the extension points of other parts. The built-in guards are
+`tenant_absent_at`, `online_step_since:<id>`, `changed_since:<table>`, `records_copying` (the
+tenant's records are being moved to the split table, live or in the snapshot; also
+`changed_since:storage_state` when its record layout differs), `replay_missing:<hook>` and
+`no_owner_after`. The swap checks the record layout again under the tenant's shared lock, so a move
+begun or flipped after the check phase ends the run `failed` with nothing changed. The counting phase
+checks it again on every page of a record table, so a dry run never reports records per type
+counted in two tables.
+
+**The job, permission, feature and procedures.** The job `staff.tenant_restore.run` (queue `staff`,
+`packages/server-admin/src/jobs/tenant-restore.ts`) is queued by `tenantRestore.preview` and
+`.start` with the tenant's `job.staff.tenant_restore.run` event (`{ runId }`); it reads the run
+only with `id = runId and tenant_id = <the job's tenant>` (another tenant's run: `failed`
+`wrong_tenant`, nothing read), checks the feature, advances the run for up to 20 seconds and answers
+`again` after one second until the run ends or waits in `needs_command`. The permission
+`tenants.restore` is held by the `owner` staff role by definition (not a row of `staff.roles`;
+`support` lacks it). The feature key `tenant_restore` starts off for every plan; staff switch it on
+for one tenant with `overrides.setFeature` (audited), and every procedure, the job and the command
+refuse a tenant without it (`FORBIDDEN`, `feature_off`). Procedures (`adminContract.tenantRestore`):
+`preview` (`{ tenantId, at, reason }`), `start` (`{ previewRunId, confirmSubdomain,
+restoreRemovedAccess?, confirmAccessChanges? }`) and `cancel` (`{ runId }`) need `tenants.restore`;
+`get` (`{ runId }`) and `list` (`{ tenantId?, cursor?, limit? }`) need `tenants.read`, and `get` and
+`list` are in `READ_ONLY_PROCEDURES`. All carry the feature key `admin.core`. No procedure returns a
+record value. A real run's counting phase asks again for the review of role changes
+(`access_review_required`) so the review `start` asked for covers what the run gives back.
+
+**Audit.** The tenant's audit log gets `tenant.restore.requested`, `.previewed`, `.applied`,
+`.failed` and `.cancelled` (details: ids, the time and codes, never the reason), each with an
+event of the same topic that no handler takes; the staff audit log gets the procedure's row and
+`tenantRestore.finished` at the end of every run (the command writes the request row itself with
+`via: command`). Every outcome leaves both, a failure included. `tools/tenant-restore/cli.ts` prints
+codes and totals only.
+
 ## 14. Client platform
 
 - **Installable app.** (Since part 4 the server answers the manifest per hostname and the build
@@ -1951,6 +2115,39 @@ projects. Section 20.9 describes the drain; `docs/THREAT_MODEL.md` has the row.
   (`packages/runtime/src/nav/prefetch.ts`; a list with `knownSort`, section "Part 4 (track
   T04): one app per role"). `pnpm bundle:report` sums the gzipped shell (the
   entry and its static imports) into `apps/client/dist/bundle-report.json`.
+- **Navigation without page reloads (track TNAV).** A click on an in-app link no longer loads the
+  document. `inAppHref(event, origin?)` of `@erp/ui` (`packages/ui/src/layout/in-app-link.ts`) is the
+  one click rule: the click is not `defaultPrevented`, is the primary button with no modifier key,
+  is on an `a[href]` without `download`, whose `target` is empty or `_self`, whose `href` is not a
+  hash and whose URL has the page's origin; it returns the path, else `null` and the browser acts.
+  `AppShell` takes an optional `onNavigate(href)`: a plain click on a sidebar link is prevented,
+  `onNavigate` is called and the phone sheet closes. In admin it is the router
+  (`router.history.push`, `StaffShell`); in the client `RuntimeShell` passes it, opening `/p/`
+  paths through the runtime's `navigate`, and decides the same way for `/p/` links in its content
+  area. The content area of `AppShell` (`<main>`) holds a `Suspense` with no fallback, so a
+  suspending page blanks only that area, never the shell. The client's lazy settings pages
+  (`members`, `groups`, `domain`, `email`, `connections`) are loaded by their route's `loader`
+  (`pageChunk` in `apps/client/src/router.tsx`) before they are shown, so the previous page stays
+  visible meanwhile; a failed chunk raises `refresh-required`. Search results use `inAppHref` too.
+  `@erp/ui` does not depend on the router. Sign-in, host rules and permissions are unchanged.
+- **Page data before the page shows (track TNAV2).** In both apps the routes of data pages have a
+  `loader` that runs after the unchanged `beforeLoad` checks and fills the app's query client.
+  Each of those routes sets `gcTime: 0`, so no finished match is kept and every visit waits; the
+  previous page stays on screen until the loader resolves. A client route whose page has a loading
+  text shows that text as its `pendingComponent` after the router's default delay (1,000 ms; no
+  `pendingMs`); admin pages have none. A loader reads `me` only from the cache that `beforeLoad`
+  filled (`cachedMe()` in `apps/client/src/page-data.ts`; on the app host nothing is cached, so
+  nothing loads) and copies its page's own check, so a refused user fetches nothing and the page
+  still draws `NotFound`. A loader never throws on an API error: the error stays in the cache and
+  the page's use site (`refetchOnMount: false`, `retryOnMount: false`) draws its own error state;
+  an `UNAUTHENTICATED` answer is removed from the cache (`loadFresh`), so the page asks again once
+  the app listens and goes to `/login`. The builder's loader loads the builder chunk and a fresh
+  draft and hands them over once through a module slot (not router `loaderData`): `DraftSource` takes
+  `initial` or `initialError`, and `useDraftStore` then starts `ready` or `failed` and loads
+  nothing on mount. The chunk pages (`members`, `groups`, `domain`, `email`, `connections`) carry
+  their data loader in `apps/client/src/page-chunk.tsx`: `pageChunk(import, pick)` loads the module
+  and, when it exports `loadData(me, queryClient, deps)`, awaits it for a user the check allows.
+  `/` and `/p/` pages are not part of this (see `docs/DECISIONS.md`, TNAV2S05).
 - **Languages.** Built-in text comes from `packages/i18n/locales/<lang>.json`, served as
   `/locales/<lang>.json` and loaded at run time. `ar-XB` is the generated test language
   (`pnpm i18n:test-language`): right-to-left, every text replaced. `pnpm check` (literal text)
@@ -2307,6 +2504,12 @@ Track T08A (section "Outgoing calls and connectors"): `TENANT_SECRETS_KEYS` (cli
 (none: a folder where connector calls land instead of leaving the platform), and for the live
 checks only `LIVE_EGRESS` and `LIVE_SLACK_WEBHOOK_PATH`.
 
+Track TRST1 (section 13, "Restore one tenant"): `RESTORE_SOURCE` (admin and the staff worker:
+`none` by default, `fake` for a local computer, `neon` in production), `NEON_PROJECT_ID` (the
+project of the platform and `main` tenant databases; `NEON_PROJECT_ID_<DATABASE ID>` for another
+tenant database), `NEON_API_URL` (empty: `https://console.neon.tech/api/v2`) and the secret
+`NEON_API_KEY` (the platform's Neon API key; it also runs `pnpm test:live restore-neon`).
+
 ## Outgoing calls and connectors (track T08A)
 
 Read from the code; where `docs/design/part-08.md` differs, the code is what is described.
@@ -2496,6 +2699,78 @@ Since the merge of `main` into the track: migration `1201_staff_roles_main_permi
 
 Track T07A (push, section 23): `VAPID_PUBLIC_KEY` (client and worker; the public key, base64url), `VAPID_PRIVATE_KEY` (client and worker; secret) and `VAPID_SUBJECT` (client and worker; a `mailto:` address) together switch push on, and `pnpm push:keys` makes the pair; `FAKE_PUSH_DIR` (none: local and tests) is the folder of the fake push service; `LIVE_PUSH_ENDPOINT` (none: the live check `pnpm test:live push` only) is an endpoint copied from a real device.
 
+## The workflow engine (track T08E)
+
+Read from the code; where `docs/design/part-08.md` differs, the code is what is described. Everything here is off until the feature keys `workflows.*` are on for the tenant (`docs/HUMAN_TODO.md` item 8).
+
+The files of `packages/server/src/workflows/` and what each owns:
+
+| File | Owns |
+| --- | --- |
+| `runs.ts` | `startRun` (every way a run starts), `cancelRun`, `retryRun`, the run and step run row types |
+| `advance.ts` | `advanceRun`, the one writer of a run's progress (done, wait, hold, fail), and `queueStepRun` |
+| `principal.ts` | `principalFor` and `principalOf`, the principal of a run, and `publishedConfig` |
+| `steps/` | `registry.ts` (`defineStepRunner`, `runnerOf`), `index.ts` (`StepContext`, `StepOutcome`, the list of runners) and one runner per step type: `approval`, `callConnector`, `condition`, `createRecord`, `email`, `notify`, `updateRecord`, `wait` |
+| `triggers.ts` | `matchRecordEvent`: which published workflows a record event starts |
+| `schedules.ts`, `clock.ts` | schedule rows and their delayed jobs; the one clock (`clockNow`, `setClock` for tests) |
+| `approvals.ts` | `decideApproval` and the reads of approvals |
+| `hooks.ts`, `hook-signature.ts` | incoming endpoints, `receiveHook`, signing and checking of `x-erp-signature` |
+| `limits.ts`, `usage.ts` | the four plan limits and their defaults; the day's usage counts |
+| `plans.ts`, `render.ts`, `env.ts` | formula plans against the current schema, `{{ formula }}` templates, the formula type environment |
+| `publish-check.ts` | what a publish or rollback checks of the workflows it makes live, and the helpers the template upgrade's `workflowUpgradeIssues` (`packages/server-admin/src/config/upgrade-check.ts`) uses |
+| `codes.ts`, `errors.ts` | `RUN_ERROR_CODES` (each with its text in catalog namespace `workflows`) and `RunFailure` |
+| `testing.ts`, `index.ts` | test seams (never imported by product code); `registerWorkflowJobs()`, listed in `registerServerJobs()` |
+
+`startRun` is the front door of every run (record trigger, schedule, button, incoming call, chained run). It refuses, in order, with a skipped reason: `read_only` (the billing stage is `restricted` or `shut`), `disabled` (the published workflow is missing, not enabled or lacks the trigger), `feature_off`, `no_user` (a `runAs: trigger` run with nobody to act as), `chain` (more than 5 deep; the day's `skipped_chain` rises), `limit` (`workflows.runsPerMonth` reached; `skipped_limit` rises) and `duplicate` (the trigger key was seen: a repeated event or job starts nothing twice). Otherwise one transaction writes the run, its definition by hash, today's usage, the first step run and its job.
+
+`principalFor(run, stepRunId)` builds whose rights a step uses, again at every step. For a person (`runAs: trigger`) it is the store a request of theirs would have (`accessFor`, with the tenant's features), after checking they are a member now (else `principal_gone`). For a role it is the live role of the published configuration with `buildServicePolicy([role])` and a store whose actor has no user (else `role_gone`). The request id is `wf:<run>:<step run>`.
+
+`defineStepRunner(type, run)` registers the runner of a step type once. A runner gets a `StepContext` (`job`, `run`, `stepRun`, `step`, `body`, `principal`, `evaluate`, `features`, `limits`), works with no transaction open and answers a `StepOutcome`: `done` (with `branch`, `output`, `vars`), `wait`, `hold` (an approval) or `fail` (a `RunErrorCode`). `done`, `hold` and `fail` may carry `inCommit`, work that runs inside the step's own commit after the step run is recorded (a notification, an approval's rows); what it returns joins the output. A thrown error is a transient failure: the job is retried (5 attempts).
+
+The six jobs:
+
+| Job | Queue | Started by | What it does |
+| --- | --- | --- | --- |
+| `workflows.trigger` | `automation` | every `record.created`, `record.updated`, `record.deleted` event | asks `matchRecordEvent`, finds the chain depth and calls `startRun` for each match, key `rec:<event id>`; depth is found through `commandIdOf` of `@erp/records` (a records function the engine uses, not one of its own) in `src/jobs/workflows-trigger.ts` |
+| `workflows.step` | `automation` | `startRun`, `advanceRun`, a wake-up, `retryRun` | runs one step run: the runner, then `advanceRun` in one `ctx.commit`; a writing step while the tenant cannot write makes the run `paused` |
+| `workflows.arm` | `automation` | every `config.published` event (publish, rollback, upgrade) | makes the schedule rows and the first `workflows.fire` of each published schedule workflow |
+| `workflows.fire` | `automation` | `workflows.arm` and itself | one firing: `startRun` with key `sch:<at>`, then queues the next firing |
+| `workflows.escalate` | `automation` | the approval step, for the due time | passes an open approval to `escalateTo` and notifies them |
+| `workflows.cleanup` | `bulk` | a daily schedule per tenant | in slices of at most 1,000 rows deletes step runs and call records after 90 days, finished runs after 400, hook receipts after a day, usage after 25 months and unnamed definitions; a run not over is never touched |
+
+The nine tables (migrations `0820` to `0824`, all with `tenant_id` first and protected):
+
+| Table | Holds |
+| --- | --- |
+| `workflow_definitions` | each published body by hash, so a run reads the body it started from |
+| `workflow_runs` | one row per run: trigger, principal, status, vars, error code |
+| `workflow_step_runs` | one row per step a run reached, in order, with its `command_id` |
+| `workflow_approvals` | one row per approval a step asked for |
+| `workflow_approval_assignees` | one row per person asked, with decision and comment |
+| `workflow_schedules` | one row per schedule workflow: `next_at`, the queued job |
+| `workflow_hooks` | one row per incoming address, its secret sealed in a secret box |
+| `workflow_hook_receipts` | the digest of each accepted signature, so a replay is refused |
+| `workflow_usage` | one row per tenant and UTC day: runs, steps, calls, emails, skipped runs |
+
+`POST /api/hooks/:hookId` (`src/routes/hooks.ts`, `receiveHook`) starts a webhook workflow. The tenant comes from the host and no session is read. The header is `x-erp-signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>">` with a 300-second window. Answers: `202 { runId }`, `413` for a body over 64 kB, `429` past 120 calls a minute of the endpoint, and one identical `404` for every other refusal (unknown or other tenant's hook, a workflow not published or enabled, keys `workflows.core` or `workflows.incoming` off, a bad or old signature, a replayed signature, a body that is not a JSON object).
+
+The limits are keys of the plan's limits map, raised per tenant with the staff override `overrides.setLimit`; `workflowLimitsOf` takes a key when it is a positive integer, else the default:
+
+| Key | Default | Over it |
+| --- | --- | --- |
+| `workflows.runsPerMonth` | 2000 | a trigger starts no run (`limit`) |
+| `workflows.callsPerMonth` | 5000 | a step fails `limit_calls` |
+| `workflows.emailsPerDay` | 200 | a step fails `limit_emails` |
+| `workflows.active` | 50 | `builder.publish` refuses with `too_many_active` |
+
+A read-only tenant (billing stage `restricted` or `shut`) starts no run (`read_only`), and a run whose next step writes goes to status `paused`; it goes on when the tenant can write again. The notification kinds are `workflow.notify` (the `notify` step), `workflow.approval` (an approval asked) and `workflow.approval_escalated` (passed on after its due time); the approval's decision is audited as `approval.decide` and `approval.escalate`.
+
+The three open points T08C handed over are closed here. Points 1 and 2 by T08ES18: at publish and at `builder.rollback`, a `runAs: trigger` workflow that writes beyond its author is refused with `run_as_exceeds`, and names hidden from the publisher with `missing_ref`. Point 3 by T08ES18b: template upgrades through `applyUpgrade` / `upgrades.apply`, and `upgrades.rollback`, run `workflowUpgradeIssues`, so a tenant-held workflow they change runs as no more than before (finding F-21 closed). Staff's own `tenantConfig.*` still meet only `too_many_active` (configuration.md §7.14).
+
+The T08E merge check (independent review of T08ES15) closed three more points. F-25: a `runAs: trigger` workflow runs as a wider user, so at publish and `builder.rollback` every read it makes (a field a formula or template placeholder names, resolved with nothing hidden; a trigger field; the record a notify or approval step hands on; `workflowReads`) must be one its publisher makes on every record, else `run_as_exceeds` (`triggerReadIssues`); upgrades judge new reads as they judge new writes. F-26: `startRun` checks the month's runs after `lockUsage` (today's usage row, `select … for update`) in the transaction that writes the run, and the connector and email steps count their call or messages ahead in the commit that checks the limit (`reserveUsage`, kept in `workflow_step_runs.usage_reserved` and `usage_reserved_on`, migration `0825`), giving back what they did not use in their own commit (`settleUsage`). F-27: `approvals.decide`, `workflows.retry` and `workflows.cancel` answer `FORBIDDEN` under a read-only preview or a preview as roles, as `workflows.start` does (`procedures/preview-guard.ts`).
+
+The independent review of those fixes closed F-28: a template placeholder whose value is a record (a reference, `id`, a list of records) is drawn by the record's label in the run's principal's store (`render.ts`), so `workflowFormulaReads` counts the label field of the record's type as a read of that placeholder; a reference copied into a record or passed as a formula input is not drawn and reads no label.
+
 ## 19. Print engine and PDF renderer
 
 Track T10P (design: `docs/design/part-10.md`). It adds server-side PDF without changing the browser PDF of the MVP (`records.pdf`).
@@ -2568,10 +2843,22 @@ Every process that imports `@erp/jobs` loads pg-boss (the API processes too, thr
    each gets one queue job. A `job.<name>` nobody here knows stays for another build, and after
    `DISPATCH_MAX_TRIES` (10) claims becomes a row of `jobs.failures` with code `unknown_job`.
    Pointers of topics nobody takes become one `@settle` job per tenant (`interactive`, up to
-   500 outbox ids in `refs`), unless `queue.liveBuilds(LIVE_BUILD_SECONDS)` (90 seconds) names
-   more than one build: another build may take the topic, so the pointers come back after 60
-   seconds. Pointers are deleted with `queue.deleteDue` only after their jobs were sent. It
-   resolves to `DispatchCounts` (`claimed`, `sent`, `duplicates`, `settled`, `failed`, `left`,
+   500 outbox ids in `refs`), unless `buildsOverlap` (`queue.liveBuilds(LIVE_BUILD_SECONDS)`,
+   90 seconds) finds more than one build: another build may take the topic, so the pointers
+   come back after 60 seconds. While more than one build is alive, a pointer of any other
+   topic than `job.<name>` is sent to this build's jobs and kept,
+   so it comes back after 60 seconds and each live build's dispatcher sends it to its own jobs
+   (T08ES16b); the runner then closes no such event (`runJob`'s `overlap`, which the worker and
+   the drain pass): it records the job done and writes one new pointer for the event
+   (`recordEventDone` with `hold`). Once one build is left, its dispatcher sends the event to its
+   jobs and deletes the pointer; a job done already closes the event when that build's list is
+   complete, a job not yet done runs and closes it. A stopping worker leaves the live builds
+   first (a last heartbeat without its build), so the overlap ends when the old worker stops; a
+   process whose own build is not among the live builds counts as overlapping too. A run that
+   leaves open an event written before its worker's first heartbeat (plus 10 seconds) also writes
+   one new pointer for it: the build that sent it may have lacked a job of this build. Pointers
+   are deleted with `queue.deleteDue` only after their jobs were sent. It resolves to
+   `DispatchCounts` (`claimed`, `sent`, `duplicates`, `settled`, `failed`, `left`,
    `deleted`). A pointer is a hint; the outbox row decides.
 3. **Queue job.** `queue.send` takes exactly `QueueJobData` `{ v: 1, job, tenantId, ref, n }`
    (`refs` only on `@settle`): `ref` is the outbox id (null for a scheduled job), `n` counts
@@ -2891,9 +3178,15 @@ after the merge of main into the track are in `autobuild/kpi.json` and `docs/BUI
 
 Each is a line of `docs/DECISIONS.md` under "Final build, track T02A".
 
-- **Two builds alive.** A topic both builds subscribe to goes to the jobs of the build that
-  dispatched it; events of topics that no job of the dispatching build takes are not settled,
-  because the other build may take them, and come back after 60 seconds.
+- **Two builds alive.** While more than one build is alive, events reach the jobs of every live
+  build once each but are processed only once one build is left: up to 60 seconds after the old
+  worker stopped (it leaves the live builds on `SIGTERM`), or 90 plus 60 seconds after it died
+  without stopping. Meanwhile their pointers come back every 60 seconds and each pass sends them
+  again (a job done already ends at once). A job sent to queue `interactive` by one build can be
+  fetched by the other, which fails it with `unknown_job` until a retry reaches a build that knows
+  it. An event that an older build sent alone shortly before the new build's first heartbeat is
+  pointed at again only when its worker's clock and the database's differ by less than 10 seconds
+  (`SINCE_SLACK_MS`); otherwise `rebuildPointers` finds it (T08ES16b).
 - **`@settle` waiting.** When a tenant's `@settle` job is already waiting, a new batch of pointers
   stays for 60 seconds instead of being deleted, so no event is lost unsettled.
 - **Unknown job names.** A `job.<name>` that no running build knows stays for 10 claims, then a
@@ -4389,6 +4682,80 @@ the API only.
   route with this reason (`DEPLOY_MODE_INVALID`), checked before `tenant-domain-invalid`.
 - **Unchanged.** `resolveTenant` (`resolve-tenant.ts`) and the production configuration check
   (`domainSettingsProblem` with `DEPLOY_MODE` unset) are unchanged.
+## Unified inbox (track TINB)
+
+The inbox brings what customers write on any channel into the record store, one lead at a time. Built by track TINB (`autobuild/SPEC.md` QINB.1 to QINB.96, design `docs/design/part-36.md` sections 5, 11 and 13). This track builds the email channel (IMAP and SMTP) and a test channel; WhatsApp, Messenger, Instagram and the widget (TINB2), AI replies (TINB3) and qualification (TINB4) come later and use the interfaces below. Feature keys, all off for a new tenant: `inbox.core` (every procedure and job except those named below), `inbox.email` (the email channel and its poll), `inbox.test` (the test channel's console `inbox.test.receive`; its webhook needs `inbox.core` and `inbox.test`). No screen: the rows are in `autobuild/UI_DEFERRED.md`.
+
+### The lead-centred model
+
+- Three record types of the CRM template (`templates/crm/objects`): `lead` (the person), `inbox_conversation` (one thread on one channel; required reference `lead`, `onDelete: block`) and `inbox_message`. They are ordinary records: read and written through the record store with the caller's rights. A tenant must publish a CRM version that holds them and call `inbox.settings.bind`, which stores, in `tenant.inbox_settings`, the type ids and field ids it found (`inbox_type_missing`, `inbox_field_missing`, `inbox_field_type` otherwise). A later change that breaks the binding makes the member procedures answer `inbox_binding_stale`; messages are still staged.
+- Identities and keys: `tenant.inbox_identities` is one person as one channel knows them (channel, provider id, name, `lead_id`, `lead_type_id`). `tenant.inbox_identity_keys` holds the keys the channel proved for it: kind `email` (lower case) or `phone` (E.164, `libphonenumber-js`). Which kinds a channel proves is `PROVEN_KEY_KINDS` in `inbox/leads-resolve.ts` (email: the sender address; test channel: its `email` and `phone` fields); a key the channel does not prove is dropped, never taken from the message text.
+- `resolveLead(db, channel, identity, keys)`: one lead found by key is used; none gives a new lead record created through the system store (ids first, `commandId`); several take the most recently active one. Per-key advisory locks (`leadLockKeys`) keep two people arriving at once from making two leads. Every conversation the ingest creates carries its lead.
+- Lead state: `tenant.inbox_lead_state` (unread count, last inbound time) is operational state, per lead. The ingest raises `unread_count` and updates the lead record's `channels`, `last_message_at`, `last_message_preview`, `last_channel`; a member's send, or `inbox.leads.markRead`, sets unread to 0 (unread is per lead, for everyone). Procedures return operational state only for ids the record store returned in the same call.
+- `inboxRecords(tenantId)` (`packages/server/src/inbox/records.ts`) is the system store for the inbox: it opens the record store as the system principal, with the binding, for the ingest, the sender and the sweeper. It is the one importer of `@erp/records/system` in this track (`docs/contracts/permissions.md` §6.1, record line in `docs/DECISIONS.md`); members never use it: their procedures use `ctx.store`. It throws `InboxTypeNotBoundError` or `InboxBindingError`.
+
+### Tables
+
+Tenant migrations `3600_inbox_settings` (binding, per-tenant limits), `3601_inbox_channels` (channel rows: kind, name, provider account id, status, non-secret settings, sealed secrets, `last_ok_at`, `last_error_code`, version), `3602_inbox_identities`, `3603_inbox_threads` (the thread behind a conversation: channel, state `open` or `closed`, provider thread id, email cursor), `3604_inbox_messages` (staged payload, direction, delivery state, provider id with a unique key per channel, one row per message record), `3605_inbox_message_parts` (the parts of an outbound message, each sent once) and `3606_inbox_leads` (`inbox_identity_keys`, `inbox_lead_state`, the lead columns of the identities). Platform migration `3600_inbox_routes`: `platform.inbox_routes (kind, external_id) -> tenant_id, channel_id`, unique per account, read and written only through `platform_api.inbox_route_claim`, `_release`, `_find` and `_routes_of` (definer functions; `packages/db/src/platform-api.ts`). Every tenant table starts its key with `tenant_id`, is protected with `tenant_fn.protect`, and is in `client-role.extras.json`.
+
+### Routes and the webhook
+
+A channel's provider account is claimed in `platform.inbox_routes` before its row is written and released when the write fails or the channel is removed; a second tenant claiming the same account gets `inbox_route_taken` (`ROUTE_TAKEN`). `POST /api/inbox/hooks/test` (`packages/server/src/routes/inbox-hooks.ts`) is the test channel's webhook: it reads the account id from the unproven body for one use (`inbox_route_find('test', id)`), opens that tenant's channel, checks the signature with the channel's secret, and only then stages the message with `stageInbound`; an unknown account, a feature off or a bad signature all answer 401 and write nothing. The host of the request never decides the tenant. Later webhook kinds add a route kind and a path the same way.
+
+### Jobs and events
+
+| Job | Queue and feature | Runs on | What it does |
+| --- | --- | --- | --- |
+| `inbox.ingest` | interactive, `inbox.core` | event `inbox.message.staged` | turns a staged message into lead, conversation and message records; lead state; notifies the assignee (`notify.ts`) |
+| `inbox.email.poll` | automation, `inbox.email` | schedule, 60 s | reads each email channel's mailbox over the mail socket, stages new mail, moves the cursor in the same change; handles a UIDVALIDITY change; sets the channel to `error` with `last_error_code` on a sign-in or connection failure |
+| `inbox.send` | interactive, `inbox.core` | topic `job.inbox.send`, queued by `queueOutbound` | sends the parts of an outbound message one by one with an idempotency key per part, records delivery state, suppresses automatic mail, retries |
+| `inbox.sweep` | automation, `inbox.core` | schedule, 300 s | recovers messages stuck in `staged` or `sending` |
+| `inbox.routes.reconcile` | automation, `inbox.core` | schedule, daily | compares `platform.inbox_routes` with the tenant's channel rows: releases orphans older than 900 s, claims a missing route; a conflict is reported as `inbox_route_taken`; event `inbox.routes.reconciled` |
+
+Other events: `inbox.email.polled`, `inbox.message.stored` and the delivery events of the send job. All five jobs have entries in `packages/server/test/isolation-jobs/inbox.ts`.
+
+### The mail socket
+
+`packages/egress/src/socket.ts` (`resolveSocketTarget`, `createSocketResolver`, `checkSocketHost`) is the outgoing-call gate for raw TCP: a host is resolved once, refused when it is private, loopback or link-local, and the connection goes to the resolved address, so a name that later points inside cannot be reached. Only `packages/server/src/inbox/email/mailbox.ts` (`imapflow`, `nodemailer`) opens a mail connection, through it; the `egress-only` check and its fixture `imapflow-import` refuse any other importer. Secrets (IMAP and SMTP passwords, the test channel's signing secret) are sealed in the channel row, write-only: no answer holds a value, only `secretNames`.
+
+The file that imports `imapflow` and `nodemailer` is `packages/server/src/adapters/mail-socket.ts` (the `egress-only` check's `MAIL_HOME`), not `inbox/email/mailbox.ts`: `mailbox.ts` holds the email channel's mailbox and SMTP ports and opens every connection through that adapter's checked socket (correction of the review of TINBS16).
+
+### The system store of the inbox
+
+`inbox/records.ts` holds `inboxRecords`; `inbox/ingest.ts`, `inbox/outbound.ts` (`queueOutbound`: the record first with the caller's own store, ids first, then the parts and the job), `inbox/sweep.ts` and `inbox/leads.ts` use it or the caller's store as named. Writes to tenant tables go through `commitChange` (audit row and outbox entry in one transaction); the record writes of the ingest carry a `commandId` so a replay makes no second record.
+
+### The eighteen procedures
+
+Contract: `packages/api-contract/src/contract/inbox.ts`; handlers: `packages/server/src/procedures/inbox.ts`. "admin" is the grant `customize`; "member" has no grant, and the caller's record rights decide (not readable gives `NOT_FOUND`, no create or update right gives `FORBIDDEN`).
+
+| Procedure | Feature | Grant | Input -> output |
+| --- | --- | --- | --- |
+| `inbox.settings.get` | `inbox.core` | admin | none -> `{ bound, bindings, issues }` |
+| `inbox.settings.bind` | `inbox.core` | admin | none -> `{ bindings }` |
+| `inbox.channels.list` | `inbox.core` | admin | none -> `{ items: channel[] }` |
+| `inbox.channels.create` | `inbox.core` | admin | `{ kind, name, externalId, settings?, secrets? }` -> channel |
+| `inbox.channels.update` | `inbox.core` | admin | `{ id, expectedVersion, name?, status?, settings?, secrets? }` -> channel |
+| `inbox.channels.remove` | `inbox.core` | admin | `{ id, expectedVersion }` -> `{}` |
+| `inbox.channels.test` | `inbox.core` | admin | `{ id }` -> `{ ok, code }` |
+| `inbox.test.receive` | `inbox.test` | admin | `{ channelId, from, text }` -> `{ messageId }` |
+| `inbox.conversations.list` | `inbox.core` | member | `{ filter?, sort?, cursor?, limit?, scope? }` -> `{ items, nextCursor }` |
+| `inbox.conversations.get` | `inbox.core` | member | `{ id }` -> conversation item |
+| `inbox.conversations.setStatus` | `inbox.core` | member | `{ id, expectedVersion, status }` -> conversation item |
+| `inbox.conversations.assign` | `inbox.core` | member | `{ id, expectedVersion, userId \| null }` -> conversation item |
+| `inbox.messages.list` | `inbox.core` | member | `{ conversationId, cursor?, limit? }` -> `{ items, nextCursor }` |
+| `inbox.messages.send` | `inbox.core` | member | `{ leadId, conversationId?, channel?, text, commandId }` -> message item |
+| `inbox.messages.retry` | `inbox.core` | member | `{ messageId }` -> `{ state }` |
+| `inbox.leads.list` | `inbox.core` | member | `{ filter?: { channel?, assignee?, unreadOnly? }, cursor?, limit? <= 50 }` -> `{ items: lead item[], nextCursor }` |
+| `inbox.leads.timeline` | `inbox.core` | member | `{ leadId, cursor?, limit? <= 100 }` -> `{ items: message item[], nextCursor }` |
+| `inbox.leads.markRead` | `inbox.core` | member | `{ leadId }` -> `{}` |
+
+`inbox.leads.timeline` pages on `(sent_at, id)` across the lead's conversations; conversations the caller cannot read are left out without a sign; a cursor belongs to the set of conversations it was made for (`invalid_cursor` after a new conversation). `inbox.channels.create` also refuses a kind whose own key (`inbox.email`, `inbox.test`) the tenant lacks (`feature_off`).
+
+### What TINB2 to TINB4 rely on
+
+- A channel is a `ChannelAdapter` (`inbox/channels/contract.ts`: `kind`, `capabilities`, optional `verify` and `parse` for a webhook, `send(channel, parts, idempotencyKey)`, optional `sendTyping`, `markRead`, `fetchAttachment`), registered in `inbox/channels/registry.ts`. Inbound mail or a webhook is normalized to `NormalizedInbound` and staged with `stageInbound(db, channel, message, options)` (idempotent per provider id; `alsoApply` writes the caller's cursor in the same change). The ingest, the send job and the procedures never mention a channel kind except through the adapter, the key table `PROVEN_KEY_KINDS` and the feature key table in `channels/store.ts`.
+- TINB2 adds adapters, route kinds and webhook routes, attachments, and the messaging window policy (`MessagingWindowPolicy`, `window_closed`). TINB3 hooks replies into `queueOutbound` and the thread's state (`open` and `closed`). TINB4 adds qualification fields to the `lead` type and the suggestion table for `multiple_leads`.
+- Records stay the source of truth; any copy keyed by tenant, type and record id is returned only after the store re-checked the ids.
 
 ## Speed and data-loss repairs (track TPERF)
 

@@ -3,13 +3,13 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "1231 cases, 0 failed; tenant tables covered 47 of 47; tenant procedures covered 100 of 100; tenant jobs covered 20 of 20"
+    "detail": "1497 cases, 0 failed; tenant tables covered 65 of 65; tenant procedures covered 131 of 131; tenant jobs covered 32 of 32"
   },
   "K2": {
     "value": 100,
     "target": "100% of >= 500 cases",
     "pass": true,
-    "detail": "12007 of 12007 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, matrix folder 4392)"
+    "detail": "12134 of 12134 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, matrix folder 4519)"
   },
   "K3": {
     "value": 31.1,
@@ -31,12 +31,12 @@
   },
   "K6": {
     "value": {
-      "navP95Ms": 55.1,
-      "shellKb": 297.59
+      "navP95Ms": 57,
+      "shellKb": 297.79
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 55.1 ms (visited 55.1 ms over 60, hovered 40.1 ms over 20, 7 pages); shell 297.59 kB gzip (production build)"
+    "detail": "navigation p95 57 ms (visited 57 ms over 60, hovered 51.3 ms over 20, 7 pages); shell 297.79 kB gzip (production build)"
   },
   "K7": {
     "value": 100,
@@ -63,19 +63,19 @@
     },
     "target": "0 lost, 0 effects twice: 2000 events x 2 jobs, worker killed 5 times",
     "pass": true,
-    "detail": "2000 events over 20 tenants, 4000 runs (2 probe jobs each); 5 kills with SIGKILL while jobs ran, each of a worker that had written effects: 19499 (80 effects), 19547 (98 effects), 19588 (25 effects), 19628 (109 effects), 19669 (49 effects); 0 lost, 0 database effects twice; all in after 144 s"
+    "detail": "2000 events over 20 tenants, 4000 runs (2 probe jobs each); 5 kills with SIGKILL while jobs ran, each of a worker that had written effects: 1883 (42 effects), 1931 (72 effects), 1971 (66 effects), 2016 (74 effects), 2055 (97 effects); 0 lost, 0 database effects twice; all in after 153 s"
   },
   "KJ2": {
-    "value": 1.26,
+    "value": 1.38,
     "target": "p95 commit to handler start <= 3 s over 500 events",
     "pass": true,
-    "detail": "p95 1.26 s, p50 0.76 s, max 1.45 s from commit to handler start over 500 events (100 ms apart, one worker)"
+    "detail": "p95 1.38 s, p50 0.83 s, max 2.68 s from commit to handler start over 500 events (100 ms apart, one worker)"
   },
   "KJ3": {
-    "value": 1.06,
+    "value": 1.07,
     "target": "p95 wait <= 5 s for another tenant's 100 events beside 2000 queued automation jobs",
     "pass": true,
-    "detail": "p95 1.06 s, p50 0.86 s, max 1.61 s wait of 100 automation jobs of one tenant (committed 1000 ms apart) while another tenant had 2000 automation jobs queued (1380 not yet started at the end)"
+    "detail": "p95 1.07 s, p50 0.76 s, max 1.61 s wait of 100 automation jobs of one tenant (committed 1000 ms apart) while another tenant had 2000 automation jobs queued (1403 not yet started at the end)"
   },
   "KI1": {
     "value": 385,

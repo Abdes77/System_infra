@@ -13,6 +13,16 @@ export { hostMatches, isHostName, normalizeHost, normalizePattern } from './host
 export { type AddressClass, addressClass, isPublicAddress } from './ranges.ts';
 export { egressFromEnv, redactSecrets } from './request.ts';
 export {
+  checkSocketHost,
+  resolveSocketTarget,
+  SOCKET_RESOLVE_TIMEOUT_MS,
+  type SocketPolicy,
+  type SocketTarget,
+  type SocketTargetResolver,
+  socketResolverFromEnv,
+  validateSocketPolicy,
+} from './socket.ts';
+export {
   type CheckResult,
   type CheckSettings,
   type Egress,

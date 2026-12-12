@@ -55,6 +55,7 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'DOMAIN_TAKEN',
   'DOMAIN_NOT_FOUND',
   'UNKNOWN_PROVIDER',
+  'ROUTE_TAKEN',
 ]);
 
 type Sql = ReturnType<typeof postgres>;
@@ -459,6 +460,38 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         messageId,
         providerId,
       ]);
+    },
+    async inbox_route_claim(tenantId, kind, externalId, channelId) {
+      await rows('select platform_api.inbox_route_claim($1::uuid, $2::text, $3::text, $4::uuid)', [
+        tenantId,
+        kind,
+        externalId,
+        channelId,
+      ]);
+    },
+    async inbox_route_release(tenantId, kind, externalId) {
+      const r = await first(
+        'select platform_api.inbox_route_release($1::uuid, $2::text, $3::text) as released',
+        [tenantId, kind, externalId],
+      );
+      return (r as Row).released as boolean;
+    },
+    async inbox_route_find(kind, externalId) {
+      const r = await first('select * from platform_api.inbox_route_find($1::text, $2::text)', [
+        kind,
+        externalId,
+      ]);
+      if (!r) return null;
+      return { tenantId: r.tenant_id as string, channelId: r.channel_id as string };
+    },
+    async inbox_routes_of(tenantId) {
+      const result = await rows('select * from platform_api.inbox_routes_of($1::uuid)', [tenantId]);
+      return result.map((r) => ({
+        kind: r.kind as string,
+        externalId: r.external_id as string,
+        channelId: r.channel_id as string,
+        createdAt: r.created_at as Date,
+      }));
     },
     async email_send_find(providerId) {
       const r = await first('select * from platform_api.email_send_find($1::text)', [providerId]);

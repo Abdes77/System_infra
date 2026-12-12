@@ -41,7 +41,7 @@ type Editing =
 
 export function RolesPage() {
   const { t } = useTranslation('admin');
-  const roles = useQuery(staffRolesQuery());
+  const roles = useQuery({ ...staffRolesQuery(), refetchOnMount: false, retryOnMount: false });
   const [editing, setEditing] = useState<Editing | null>(null);
   const [removing, setRemoving] = useState<StaffRole | null>(null);
 

@@ -1,0 +1,334 @@
+{
+  "version": 1,
+  "project": "erp-final-TNAV",
+  "branch": "claude/final-build-tnav",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 900,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmm1r5qc3TWd1zsXo6s",
+  "requirements": {
+    "QNAV.1": "Nav clicks use the router: in both apps a sidebar click with the primary button and no modifier on a same-origin link navigates through the TanStack router (no document load); middle-click, ctrl/cmd/shift/alt-click, target=_blank, download and external links keep browser behaviour; href stays on the element; @erp/ui stays router-agnostic (onNavigate, inAppHref)",
+    "QNAV.2": "The shell stays mounted: Suspense sits inside the shell's content area and lazy pages are loaded by route loaders before they are shown, so the previous content stays visible until the next page is ready and no navigation blanks the page",
+    "QNAV.3": "Other in-app links (records, blocks, tabs, breadcrumbs, search) that cause full loads or take modified clicks from the browser get the same fix; each one found is listed in the step report",
+    "QNAV.4": "Nothing else changes: sign-in redirects, host rules and permissions are untouched; a needed change there stops the step (BLOCKED) for an independent review",
+    "QNAV.5": "Unit/component tests prove: a nav click calls router navigation without a document load; the shell is the same instance across a navigation; modified clicks and external links are not intercepted; the previous content stays visible while the next lazy page is pending; no new browser test, pnpm test:e2e stays green"
+  },
+  "kpis": [
+    {
+      "id": "KNAV.1",
+      "name": "Nav click without document load",
+      "target": "proven by test: every case of the six TNAV test files passes, none skipped",
+      "how": "pnpm test on packages/ui/test/in-app-link.test.tsx, packages/ui/test/app-shell.test.tsx, packages/runtime/test/render/nav.test.tsx (client sidebar), apps/admin/test/shell-navigation.test.tsx, apps/client/test/navigation.test.tsx and apps/client/test/search-links.test.tsx (TNAVS01, TNAVS02; again in TNAVS03)",
+      "step": "TNAVS03"
+    },
+    {
+      "id": "K6",
+      "name": "Navigation p95 and client shell size",
+      "target": "navigation p95 <= 150 ms and shell <= 350 kB gzip (gated), not worse than main at the plan commit ad109c5 (58.1 ms, 296.14 kB): shell at most 297.14 kB (gated), navigation p95 at most 87.2 ms (reported, not gated: run-to-run spread 40 to 109 ms)",
+      "how": "K6_STEP=TNAVS03 pnpm kpi:k6 once by the TNAVS03 builder; the gate runs pnpm kpi:k6 --gate again (the committed autobuild/kpi.json is the gate's run), checks shellKb and prints navP95Ms against 87.2 ms; pnpm bundle:report in TNAVS01 and TNAVS02, pnpm test:perf (navigation p95 <= 150 ms) in TNAVS02",
+      "step": "TNAVS03"
+    },
+    {
+      "id": "KNAV.2",
+      "name": "pnpm verify, pnpm test:e2e and pnpm test:pwa",
+      "target": "exit 0, the full browser suite within its 2,100 s cap, no new browser test",
+      "how": "pnpm verify after every step; pnpm test:e2e subsets in TNAVS01 and TNAVS02; the whole suite timed by the TNAVS03 gate; pnpm test:pwa in TNAVS02 and TNAVS03",
+      "step": "TNAVS03"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Navigation through the router, shell kept mounted"
+    },
+    {
+      "id": "M2",
+      "title": "Acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TNAVS01",
+      "title": "Sidebar links go through the router: the click rule inAppHref and AppShell onNavigate in @erp/ui, used by the admin shell and RuntimeShell, with tests",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The spec names opus at high: the click rule decides what every link in both apps does (modifier, target, download, origin, hash and mobile-sheet cases) and the admin test needs a real TanStack router; judgment against a clear contract, and fable is barred by the owner (9 December 2026); an opus review at high checks the cases and that no sign-in, host or permission line moved, and the e2e subset plus the shell-size, skip and QNAV.4 checks catch the rest.",
+      "depends_on": [],
+      "covers": [
+        "QNAV.1",
+        "QNAV.4",
+        "QNAV.5"
+      ],
+      "checks": [
+        "f=packages/ui/test/in-app-link.test.tsx; test -f $f || { echo \"$f is missing\"; exit 1; }; for t in 'follows a plain click on a sidebar link through onNavigate without a document load' 'leaves ctrl, meta, shift, alt and middle clicks to the browser' 'leaves target=_blank, download, external and hash-only links to the browser' 'keeps the plain links when the shell is given no onNavigate' 'closes the mobile sidebar after an in-app click'; do grep -qF -e \"$t\" $f || { echo \"$f: the case '$t' is missing\"; exit 1; }; done && f=apps/admin/test/shell-navigation.test.tsx; test -f $f || { echo \"$f is missing\"; exit 1; }; for t in 'a sidebar click goes through the router without a document load' 'keeps the same shell instance across a sidebar navigation' 'leaves a ctrl-click on a sidebar link to the browser'; do grep -qF -e \"$t\" $f || { echo \"$f: the case '$t' is missing\"; exit 1; }; done && f=packages/runtime/test/render/nav.test.tsx; test -f $f || { echo \"$f is missing\"; exit 1; }; for t in 'opens a subpage from the sidebar inside the app' 'leaves a modified click and a download link to the browser' 'opens an absolute same-origin page link in the app'; do grep -qF -e \"$t\" $f || { echo \"$f: the case '$t' is missing\"; exit 1; }; done && ! grep -nE '\\b(it|test|describe)\\.(skip|todo|only|fails)\\b|\\bx(it|describe)\\(' packages/ui/test/in-app-link.test.tsx apps/admin/test/shell-navigation.test.tsx packages/runtime/test/render/nav.test.tsx",
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/ui/test/in-app-link.test.tsx apps/admin/test/shell-navigation.test.tsx packages/runtime/test/render/nav.test.tsx",
+        "! grep -rn '@tanstack/react-router' packages/ui/src && grep -q 'in-app-link' packages/ui/src/index.ts",
+        "d=$(git diff -U0 HEAD -- 'apps/*/src' packages/runtime/src packages/ui/src packages/blocks/src ':(exclude)*.test.*' | grep -E '^[-+][^-+]' | grep -vE '^[-+][[:space:]]*(//|\\*|/\\*)' | grep -E 'beforeLoad|redirect\\(|hasSession|permissions\\.includes|grants|features\\.includes|isAppHost|locked|nauthenticated'); test -z \"$d\" || { echo 'QNAV.4: a changed line names sign-in, host or permission code (stop and report BLOCKED instead):'; echo \"$d\"; exit 1; }",
+        "pnpm bundle:report >/dev/null && node -e \"const r=JSON.parse(require('fs').readFileSync('apps/client/dist/bundle-report.json','utf8')); if(!(r.shellKb<=297.14)){console.error('K6: shell '+r.shellKb+' kB, more than 1 kB above 296.14 kB at the plan commit');process.exit(1)} console.log('shell '+r.shellKb+' kB')\"",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:setup >/dev/null && pnpm test:e2e e2e/admin e2e/a11y/admin.spec.ts e2e/skeleton.spec.ts e2e/crm.spec.ts e2e/rtl.spec.ts e2e/home.spec.ts",
+          "timeout_s": 1500
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/server/test/contract",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "tools/contract-pending.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "turbo.json",
+        ".env.e2e",
+        ".env.test",
+        ".env.test.split",
+        ".env.example",
+        "packages/ui/package.json",
+        "packages/runtime/package.json",
+        "apps/client/package.json",
+        "apps/admin/package.json",
+        "packages/server",
+        "packages/server-admin",
+        "packages/permissions",
+        "packages/db",
+        "packages/i18n",
+        "apps/client/server",
+        "apps/admin/server",
+        "apps/client/src/api.ts",
+        "apps/client/src/host.ts",
+        "apps/admin/src/api.ts",
+        "apps/client/src/views/login.tsx",
+        "apps/admin/src/views/login.tsx",
+        "apps/client/src/views/builder-access.ts",
+        "apps/client/src/views/picker.tsx",
+        "apps/client/src/views/signup",
+        "apps/client/src/views/billing",
+        "apps/client/src/pwa",
+        "tools",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/KPI_LOG.md",
+        "docs/HOWTO.md",
+        "docs/RUNBOOK.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/FINDINGS.md",
+        "autobuild/UI_DEFERRED.md",
+        ".github",
+        "apps/client/src/router.tsx",
+        "apps/client/src/views/settings",
+        "apps/client/src/views/builder.tsx"
+      ]
+    },
+    {
+      "id": "TNAVS02",
+      "title": "The shell stays while a page loads: Suspense in AppShell's content area, client lazy pages loaded by route loaders, search links and the QNAV.3 list, with tests",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The spec names opus at high: keeping the previous page needs route loaders that load chunks before the router commits (React transitions do not hold for the router's store updates, lazyRouteComponent swallows import errors and can reload the document), a test on the real client router with held-back chunks, and a survey of every in-app link; an opus review at high checks the survey and QNAV.4, and the fallback, isAppHost-count, pending, shell-size, navigation p95, PWA, QNAV.4 and e2e-subset checks catch a chunk pulled into the shell, a lost refresh prompt or a broken settings page.",
+      "depends_on": [
+        "TNAVS01"
+      ],
+      "covers": [
+        "QNAV.2",
+        "QNAV.3",
+        "QNAV.4",
+        "QNAV.5"
+      ],
+      "checks": [
+        "f=apps/client/test/navigation.test.tsx; test -f $f || { echo \"$f is missing\"; exit 1; }; for t in 'keeps the previous page visible while the next lazy page loads' 'keeps the same shell instance across a navigation to a lazy page' 'keeps the shell and the page when going to a lazy page, away and back' 'raises refresh-required when a page chunk cannot be loaded' 'shows NotFound for a settings page on the app host'; do grep -qF -e \"$t\" $f || { echo \"$f: the case '$t' is missing\"; exit 1; }; done && f=apps/client/test/search-links.test.tsx; test -f $f || { echo \"$f is missing\"; exit 1; }; for t in 'opens a search result in the app on a plain click and leaves a ctrl-click to the browser'; do grep -qF -e \"$t\" $f || { echo \"$f: the case '$t' is missing\"; exit 1; }; done && f=packages/ui/test/app-shell.test.tsx; test -f $f || { echo \"$f is missing\"; exit 1; }; for t in 'keeps the shell drawn while its content suspends'; do grep -qF -e \"$t\" $f || { echo \"$f: the case '$t' is missing\"; exit 1; }; done && for p in members groups domain email connections; do grep -qF \"/settings/$p\" apps/client/test/navigation.test.tsx || { echo \"apps/client/test/navigation.test.tsx does not cover /settings/$p\"; exit 1; }; done && ! grep -nE '\\b(it|test|describe)\\.(skip|todo|only|fails)\\b|\\bx(it|describe)\\(' apps/client/test/navigation.test.tsx apps/client/test/search-links.test.tsx packages/ui/test/app-shell.test.tsx",
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps/client/test/navigation.test.tsx apps/client/test/search-links.test.tsx packages/ui/test/app-shell.test.tsx",
+        "! grep -n 'fallback={null}' apps/client/src/router.tsx && ! grep -rn '@tanstack/react-router' packages/ui/src && ! grep -niE 'pendingcomponent|pendingms' apps/client/src/router.tsx apps/admin/src/router.tsx && n=$(grep -c 'isAppHost()' apps/client/src/router.tsx) && h=$(git show HEAD:apps/client/src/router.tsx | grep -c 'isAppHost()') && test \"$n\" -ge 18 && test \"$n\" -eq \"$h\" || { echo 'router.tsx: isAppHost() calls changed, a fallback={null} or a pending option is left'; exit 1; }",
+        "r=autobuild/reports/TNAVS02.md; for w in search.tsx RuntimeShell isSafeHref window.location.assign 'known gap'; do grep -qF -e \"$w\" $r || { echo \"$r: the QNAV.3 list does not name $w\"; exit 1; }; done",
+        "d=$(git diff -U0 HEAD -- 'apps/*/src' packages/runtime/src packages/ui/src packages/blocks/src ':(exclude)*.test.*' | grep -E '^[-+][^-+]' | grep -vE '^[-+][[:space:]]*(//|\\*|/\\*)' | grep -E 'beforeLoad|redirect\\(|hasSession|permissions\\.includes|grants|features\\.includes|locked|nauthenticated'); test -z \"$d\" || { echo 'QNAV.4: a changed line names sign-in, host or permission code (stop and report BLOCKED instead):'; echo \"$d\"; exit 1; }",
+        "pnpm bundle:report >/dev/null && node -e \"const r=JSON.parse(require('fs').readFileSync('apps/client/dist/bundle-report.json','utf8')); if(!(r.shellKb<=297.14)){console.error('K6: shell '+r.shellKb+' kB, more than 1 kB above 296.14 kB at the plan commit');process.exit(1)} console.log('shell '+r.shellKb+' kB')\"",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:setup >/dev/null && pnpm test:perf > .tmp/tnavs02-perf.log 2>&1 || { tail -n 30 .tmp/tnavs02-perf.log; exit 1; }; node --input-type=module -e \"import {readFileSync} from 'node:fs'; import {parseResult,k6Reading} from './tools/kpi/k6.mjs'; const nav=parseResult(readFileSync('.tmp/tnavs02-perf.log','utf8')); if(!nav){console.error('no K6_NAV_RESULT line');process.exit(1)} const p=k6Reading(nav,0).value.navP95Ms; console.log('navigation p95 '+p+' ms (main 58.1 ms, not-worse line 87.2 ms)'); if(!(p<=150)){console.error('K6: navigation p95 '+p+' ms is above 150 ms');process.exit(1)}\"",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:setup >/dev/null && pnpm test:pwa",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:setup >/dev/null && pnpm test:e2e e2e/members.spec.ts e2e/connections.spec.ts e2e/email-settings.spec.ts e2e/org-units.spec.ts e2e/extras/domains.spec.ts e2e/crm.spec.ts e2e/skeleton.spec.ts e2e/signin.spec.ts e2e/nonpayment.spec.ts e2e/seats.spec.ts e2e/builder-roles.spec.ts e2e/a11y/client.spec.ts e2e/a11y/search.spec.ts e2e/a11y/email-settings.spec.ts e2e/a11y/connections.spec.ts e2e/a11y/org-units.spec.ts e2e/a11y/admin.spec.ts",
+          "timeout_s": 1800
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/server/test/contract",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "tools/contract-pending.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "turbo.json",
+        ".env.e2e",
+        ".env.test",
+        ".env.test.split",
+        ".env.example",
+        "packages/ui/package.json",
+        "packages/runtime/package.json",
+        "apps/client/package.json",
+        "apps/admin/package.json",
+        "packages/server",
+        "packages/server-admin",
+        "packages/permissions",
+        "packages/db",
+        "packages/i18n",
+        "apps/client/server",
+        "apps/admin/server",
+        "apps/client/src/api.ts",
+        "apps/client/src/host.ts",
+        "apps/admin/src/api.ts",
+        "apps/client/src/views/login.tsx",
+        "apps/admin/src/views/login.tsx",
+        "apps/client/src/views/builder-access.ts",
+        "apps/client/src/views/picker.tsx",
+        "apps/client/src/views/signup",
+        "apps/client/src/views/billing",
+        "apps/client/src/pwa",
+        "tools",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/KPI_LOG.md",
+        "docs/HOWTO.md",
+        "docs/RUNBOOK.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/FINDINGS.md",
+        "autobuild/UI_DEFERRED.md",
+        ".github",
+        "apps/client/src/views/builder.tsx",
+        "apps/client/src/views/settings/org-pages.tsx",
+        "packages/ui/test/in-app-link.test.tsx",
+        "apps/admin/test/shell-navigation.test.tsx",
+        "packages/runtime/test/render/nav.test.tsx"
+      ]
+    },
+    {
+      "id": "TNAVS03",
+      "title": "Acceptance of track TNAV (verify, browser suite, K6 against main, PWA, frozen and e2e-gate guards) and its added lines in ARCHITECTURE, DECISIONS, KPI_LOG and BUILD_REPORT",
+      "milestone": "M2",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "The spec names sonnet at medium: the builder runs fixed commands once and writes added document lines whose wording the brief fixes; it repairs nothing (code paths protected) and stops at once when a retry would only rerun the same code; the gate itself runs the timed full browser suite, K6 with --gate and the shell-size limit, the PWA suite, the guards, the KNAV.1 tests and line checks on every document, so no review is needed.",
+      "depends_on": [
+        "TNAVS02"
+      ],
+      "covers": [
+        "QNAV.4",
+        "QNAV.5"
+      ],
+      "checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/ui/test/in-app-link.test.tsx packages/ui/test/app-shell.test.tsx packages/runtime/test/render/nav.test.tsx apps/admin/test/shell-navigation.test.tsx apps/client/test/navigation.test.tsx apps/client/test/search-links.test.tsx && ! grep -nE '\\b(it|test|describe)\\.(skip|todo|only|fails)\\b|\\bx(it|describe)\\(' packages/ui/test/in-app-link.test.tsx packages/ui/test/app-shell.test.tsx packages/runtime/test/render/nav.test.tsx apps/admin/test/shell-navigation.test.tsx apps/client/test/navigation.test.tsx apps/client/test/search-links.test.tsx",
+        "node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed && node tools/checks/report.mjs && node tools/checks/findings.mjs --report",
+        "git diff --numstat HEAD -- docs | awk '$2>0{print \"removed lines in \"$3; bad=1} END{exit bad}' && a=$(git diff -U0 HEAD -- docs/ARCHITECTURE.md | grep -E '^\\+[^+]'); for w in 'track TNAV' onNavigate inAppHref; do printf '%s' \"$a\" | grep -qF -e \"$w\" || { echo \"docs/ARCHITECTURE.md: the added lines do not name $w\"; exit 1; }; done && a=$(git diff -U0 HEAD -- docs/DECISIONS.md | grep -E '^\\+- TNAVS03:'); printf '%s\\n' \"$a\" | grep -qF K6 || { echo 'docs/DECISIONS.md: add a line - TNAVS03: ... naming K6'; exit 1; }; printf '%s\\n' \"$a\" | grep -qF 'known gap' || { echo 'docs/DECISIONS.md: add a line - TNAVS03: ... naming the known gap'; exit 1; } && git diff -U0 HEAD -- docs/KPI_LOG.md | grep -E '^\\+\\|' | grep -F '| TNAVS03 |' | grep -qF 'QNAV nav click' || { echo 'docs/KPI_LOG.md: the QNAV nav click row of TNAVS03 is missing'; exit 1; } && test \"$(grep '^## ' docs/BUILD_REPORT.md | tail -n 1)\" = '## Final build, track TNAV' || { echo 'docs/BUILD_REPORT.md: ## Final build, track TNAV must be the last ## heading'; exit 1; } && for w in TNAVS01 TNAVS02 TNAVS03 QNAV.3 QNAV.4 'known gap' 'pnpm test:e2e'; do awk '/^## Final build, track TNAV$/{s=1} s' docs/BUILD_REPORT.md | grep -qF -e \"$w\" || { echo \"docs/BUILD_REPORT.md: the TNAV section does not name $w\"; exit 1; }; done",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:setup >/dev/null && pnpm test:pwa",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:setup >/dev/null && s=$(date +%s); pnpm test:e2e; r=$?; d=$(( $(date +%s) - s )); echo \"pnpm test:e2e took ${d}s (cap 2100 s)\"; test $r -eq 0 && test $d -le 2100",
+          "timeout_s": 3600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:setup >/dev/null && K6_STEP=TNAVS03 pnpm kpi:k6 --gate && node -e \"const k=JSON.parse(require('fs').readFileSync('autobuild/kpi.json','utf8')).K6; if(!(k&&k.value&&k.value.shellKb<=297.14)){console.error('K6: shell '+(k&&k.value&&k.value.shellKb)+' kB, more than 1 kB above main (296.14 kB)');process.exit(1)} const p=k.value.navP95Ms; console.log('K6 '+JSON.stringify(k.value)+'; navigation p95 '+p+' ms against the not-worse line 87.2 ms (main 58.1 ms): '+(p<=87.2?'within':'above, reported not gated'))\"",
+          "timeout_s": 1800
+        }
+      ],
+      "review": null,
+      "protect": [
+        "packages",
+        "apps",
+        "e2e",
+        "templates",
+        "tools",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "turbo.json",
+        ".env.e2e",
+        ".env.test",
+        ".env.test.split",
+        ".env.example",
+        "docs/contracts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "docs/HUMAN_TODO.md",
+        "docs/RUNBOOK.md",
+        "docs/HOWTO.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/FINDINGS.md",
+        "autobuild/FABLE_OWED.md",
+        "autobuild/UI_DEFERRED.md",
+        ".github",
+        "THIRD_PARTY.md"
+      ]
+    }
+  ]
+}

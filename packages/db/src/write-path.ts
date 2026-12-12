@@ -165,6 +165,14 @@ const PROCESS_WHEN_ALL_DONE = `update tenant.outbox o set processed_at = now()
       where not exists (
         select from tenant.jobs_done d
         where d.tenant_id = $1::uuid and d.outbox_id = $2::uuid and d.job = s.job))`;
+// Whether `job` is recorded already, and the topic of the event while it is open and has not
+// failed for good (`failEvent`, as `rebuildPointers` counts it), written before $3 when given: the
+// options of `recordEventDone` point at such an event again.
+const IS_DONE = `select 1 from tenant.jobs_done d
+  where d.tenant_id = $1::uuid and d.outbox_id = $2::uuid and d.job = $3`;
+const OPEN_TOPIC = `select o.topic from tenant.outbox o
+  where o.tenant_id = $1::uuid and o.id = $2::uuid and o.processed_at is null and o.attempts < 10
+    and ($3::timestamptz is null or o.created_at < $3::timestamptz)`;
 const SETTLE = `with settled as (
     update tenant.outbox set processed_at = now()
     where tenant_id = $1::uuid and processed_at is null
@@ -182,27 +190,69 @@ function subscriberList(subscribers: unknown): string | null {
   return JSON.stringify(subscribers);
 }
 
+/** Options of `recordEventDone` and `markEventDone`. */
+export interface EventDoneOptions {
+  /**
+   * More than one build is alive (T08ES16b): another build may subscribe jobs this list lacks, so
+   * the event is not closed. Instead it gets a new pointer (due now), so a dispatcher sends it
+   * again and, once one build is left, a run of that build closes it.
+   */
+  hold?: boolean;
+  /**
+   * Without `hold`: when the first record of `job` leaves an event written before this time open,
+   * it writes a pointer for it (T08ES16b). The build that sent the event may have lacked a job of
+   * this list; sent again, it reaches every job of the list and closes.
+   */
+  pointBefore?: Date;
+}
+
 /**
  * Records in the caller's write transaction that `job` has finished the event `outboxId` of the
  * transaction's tenant. With a list of `subscribers`, sets the event's `processed_at` once every
  * name in the list is recorded (an empty list: at once); `null` only records (a staff discard).
  * With a list it holds the event's row lock until the transaction ends, so jobs that finish the
- * same event at once record one after the other and the last of them closes the event.
+ * same event at once record one after the other and the last of them closes the event. With
+ * `hold` (and a list) it never closes the event: the first record of `job` writes a pointer for
+ * the open event instead. With `pointBefore` (and a list) the first record of `job` that leaves
+ * open an event written before that time writes a pointer for it. Neither points at an event that
+ * failed for good.
  */
 export async function recordEventDone(
   tx: TenantWriteTx,
   outboxId: string,
   job: string,
   subscribers: readonly string[] | null,
+  options: EventDoneOptions = {},
 ): Promise<void> {
   const id = uuidOf(outboxId, 'recordEventDone: the outbox id');
   if (typeof job !== 'string' || job === '') {
     throw new TypeError('recordEventDone: the job must be a non-empty string');
   }
   const names = subscriberList(subscribers);
+  const hold = options.hold === true;
+  const before = options.pointBefore ?? null;
+  if (before !== null && (!(before instanceof Date) || Number.isNaN(before.getTime()))) {
+    throw new TypeError('recordEventDone: pointBefore must be a valid Date');
+  }
+  // Only the first record of `job` points at the event again: the runner records once more after
+  // `ctx.commit`, and that repeat writes no second pointer.
+  const points = names !== null && (hold || before !== null);
   if (names !== null) await tx.query(LOCK_EVENT, [tx.tenantId, id]);
+  const first = points && (await tx.query(IS_DONE, [tx.tenantId, id, job])).length === 0;
   await tx.query(INSERT_DONE, [tx.tenantId, id, job]);
-  if (names !== null) await tx.query(PROCESS_WHEN_ALL_DONE, [tx.tenantId, id, names]);
+  if (names === null) return;
+  if (!hold) await tx.query(PROCESS_WHEN_ALL_DONE, [tx.tenantId, id, names]);
+  if (!first) return;
+  // The event stays open while builds overlap (or it was written before this process began and
+  // may come from a build without every job of the list): a pointer makes sure a dispatcher
+  // sends it again, also when the pointer it came from was deleted before.
+  const open = await tx.query<{ topic: string }>(OPEN_TOPIC, [
+    tx.tenantId,
+    id,
+    hold || before === null ? null : before.toISOString(),
+  ]);
+  const topic = open[0]?.topic;
+  if (topic !== undefined) await writePointer(tx, { outboxId: id, topic, runAt: new Date() });
 }
 
 /** `recordEventDone` in a small write transaction of its own; repeating it changes nothing. */
@@ -211,8 +261,9 @@ export function markEventDone(
   outboxId: string,
   job: string,
   subscribers: readonly string[] | null,
+  options: EventDoneOptions = {},
 ): Promise<void> {
-  return runOutboxTransaction(db, (tx) => recordEventDone(tx, outboxId, job, subscribers));
+  return runOutboxTransaction(db, (tx) => recordEventDone(tx, outboxId, job, subscribers, options));
 }
 
 /**

@@ -1,0 +1,228 @@
+{
+  "objects": [
+    {
+      "id": "0190f200-0000-7000-8000-000000036001",
+      "kind": "record_type",
+      "key": "inbox_conversation",
+      "rev": 1,
+      "body": {
+        "name": {
+          "en": "Conversation"
+        },
+        "pluralName": {
+          "en": "Conversations"
+        },
+        "storage": "json",
+        "labelFieldId": "0190f200-0000-7000-8000-000000036101"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000036101",
+      "kind": "field",
+      "key": "subject",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000036001",
+        "type": "text",
+        "name": {
+          "en": "Subject"
+        },
+        "order": 10,
+        "required": true
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000036102",
+      "kind": "field",
+      "key": "channel",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000036001",
+        "type": "choice",
+        "name": {
+          "en": "Channel"
+        },
+        "order": 20,
+        "indexed": true,
+        "options": [
+          {
+            "id": "email",
+            "label": {
+              "en": "Email"
+            }
+          },
+          {
+            "id": "whatsapp",
+            "label": {
+              "en": "WhatsApp"
+            }
+          },
+          {
+            "id": "messenger",
+            "label": {
+              "en": "Messenger"
+            }
+          },
+          {
+            "id": "instagram",
+            "label": {
+              "en": "Instagram"
+            }
+          },
+          {
+            "id": "widget",
+            "label": {
+              "en": "Website chat"
+            }
+          },
+          {
+            "id": "test",
+            "label": {
+              "en": "Test"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000036103",
+      "kind": "field",
+      "key": "customer_name",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000036001",
+        "type": "text",
+        "name": {
+          "en": "Customer name"
+        },
+        "order": 30
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000036104",
+      "kind": "field",
+      "key": "customer_email",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000036001",
+        "type": "email",
+        "name": {
+          "en": "Customer email"
+        },
+        "order": 40
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000036105",
+      "kind": "field",
+      "key": "customer_phone",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000036001",
+        "type": "phone",
+        "name": {
+          "en": "Customer phone"
+        },
+        "order": 50
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000036106",
+      "kind": "field",
+      "key": "status",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000036001",
+        "type": "choice",
+        "name": {
+          "en": "Status"
+        },
+        "order": 60,
+        "required": true,
+        "indexed": true,
+        "options": [
+          {
+            "id": "open",
+            "label": {
+              "en": "Open"
+            }
+          },
+          {
+            "id": "pending",
+            "label": {
+              "en": "Pending"
+            }
+          },
+          {
+            "id": "closed",
+            "label": {
+              "en": "Closed"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000036107",
+      "kind": "field",
+      "key": "assignee",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000036001",
+        "type": "user",
+        "name": {
+          "en": "Assignee"
+        },
+        "order": 70,
+        "indexed": true
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000036108",
+      "kind": "field",
+      "key": "last_message_at",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000036001",
+        "type": "dateTime",
+        "name": {
+          "en": "Last message at"
+        },
+        "order": 80,
+        "indexed": true
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000036109",
+      "kind": "field",
+      "key": "last_message_preview",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000036001",
+        "type": "text",
+        "name": {
+          "en": "Last message"
+        },
+        "order": 90
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000036111",
+      "kind": "field",
+      "key": "lead",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000036001",
+        "type": "reference",
+        "name": {
+          "en": "Lead"
+        },
+        "order": 110,
+        "required": true,
+        "indexed": true,
+        "targetTypeId": "0190f200-0000-7000-8000-000000036003",
+        "onDelete": "block"
+      }
+    }
+  ]
+}

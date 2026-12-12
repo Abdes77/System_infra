@@ -17,6 +17,7 @@ export {
   STAFF_AUTH_BLOCKED,
   type StaffAuthRoute,
 } from './allow-list.ts';
+export { type CommandStaff, findStaffByEmail } from './command-staff.ts';
 export {
   STAFF_CODE_SECONDS,
   STAFF_COOKIE_PREFIX,

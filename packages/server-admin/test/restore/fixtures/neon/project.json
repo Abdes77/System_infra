@@ -1,0 +1,11 @@
+{
+  "project": {
+    "id": "restless-cell-39913324",
+    "name": "erp",
+    "region_id": "aws-eu-central-1",
+    "pg_version": 16,
+    "history_retention_seconds": 604800,
+    "created_at": "2026-01-05T09:00:00Z",
+    "updated_at": "2026-12-01T09:00:00Z"
+  }
+}

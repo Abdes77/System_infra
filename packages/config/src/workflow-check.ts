@@ -14,8 +14,10 @@ import {
   type ExpectType,
   type FormulaChecker,
   type ScopeEntry,
+  stepTypes,
   type Trigger,
   type WorkflowIssue,
+  workflowBodySchema,
   workflowIssues,
 } from '@erp/workflow';
 
@@ -220,6 +222,127 @@ export function checkerFor(
     const result = checkFormula(parsed.ast, env, check);
     return result.ok ? [] : issuesOf(result.issues);
   };
+}
+
+/** A field of a record type that a formula or template placeholder of a workflow reads. */
+export interface WorkflowFormulaRead {
+  /** The path of the formula (a placeholder: the path of its text, language included). */
+  path: string;
+  typeId: string;
+  /** A field id, or a system name (`id`, `createdAt`, ...). */
+  fieldId: string;
+}
+
+/**
+ * What the formulas and template placeholders of a body read (T08E merge-check D1): each field of
+ * a record type that a name resolves to, in the schema with nothing hidden, so that a name the
+ * holder cannot see but a wider user can is still found (the field answers before a variable of
+ * the same name, as at run time for such a user). A field of the trigger record, of `old` or a
+ * saved record, of a record reached through a reference (each type on the way), and the
+ * reference field of a reverse relation; system names count as fields of their type. A template
+ * placeholder whose value is a record (or a list of records) of a type is drawn by that record's
+ * label in the run's principal's store (`render.ts`), so it reads the type's label field as well
+ * (T08E merge-check review). Each
+ * `{ path, typeId, fieldId }` once, in the order `workflowIssues` visits the formulas, names in
+ * the order the checker meets them. A formula that does not parse reads nothing; one the checker
+ * refuses reads what it met before the refusal (the publish check refuses it anyway). A body
+ * whose shape fails reads nothing.
+ */
+export function workflowFormulaReads(schema: SchemaView, body: unknown): WorkflowFormulaRead[] {
+  if (!isTriggerHolder(body)) return [];
+  const trigger = body.trigger;
+  const reads: WorkflowFormulaRead[] = [];
+  const seen = new Set<string>();
+  const types = new Map(schema.types.map((t) => [t.id, t]));
+  const targetOf = (typeId: string, fieldId: string): string | undefined => {
+    const def = types.get(typeId)?.fields.find((f) => f.id === fieldId);
+    return def?.type === 'reference' ? def.targetTypeId : undefined;
+  };
+  const rootType = triggerRecordType(schema, trigger);
+  const drawn = templatePathsOf(body);
+  /** The label fields a value of formula type `type` is drawn by: one per record type. */
+  const labelsOf = (type: FType, out: [string, string][] = []): [string, string][] => {
+    if (typeof type !== 'object') return out;
+    if ('list' in type) return labelsOf(type.list, out);
+    if ('record' in type) {
+      const label = types.get(type.record)?.labelFieldId;
+      if (label !== undefined) out.push([type.record, label]);
+    }
+    return out;
+  };
+  workflowIssues(body, ({ path, formula, purpose, scope }) => {
+    const rule = WORKFLOW_PURPOSE_RULES.get(purpose);
+    const parsed = parseFormula(formula);
+    if (rule === undefined || !parsed.ok) return [];
+    const note = (typeId: string, fieldId: string): void => {
+      const key = JSON.stringify([path, typeId, fieldId]);
+      if (seen.has(key)) return;
+      seen.add(key);
+      reads.push({ path, typeId, fieldId });
+    };
+    const varType = (name: string): string | undefined => {
+      const entry = scope.find((e) => e.name === name);
+      return entry?.kind === 'record' && types.has(entry.typeId) ? entry.typeId : undefined;
+    };
+    /** `env` of record type `typeId` (undefined: no record type), noting what it resolves. */
+    const wrap = (env: TypeEnv, typeId: string | undefined, root: boolean): TypeEnv => ({
+      field: (name) => {
+        const info = env.field(name);
+        if (info === undefined || typeId === undefined) return info;
+        note(typeId, info.id);
+        if (info.target === undefined) return info;
+        return { ...info, target: wrap(info.target, targetOf(typeId, info.id), false) };
+      },
+      variable: (name) => {
+        const v = env.variable(name);
+        if (v === undefined || typeof v !== 'object' || !('record' in v)) return v;
+        if (typeof v.record !== 'object') return v;
+        return { record: wrap(v.record, root ? varType(name) : undefined, false) };
+      },
+      reverse: (name) => {
+        const r = env.reverse(name);
+        if (r === undefined) return r;
+        note(r.typeId, r.fieldId);
+        return { ...r, env: wrap(r.env, r.typeId, false) };
+      },
+    });
+    const env = wrap(workflowFormulaEnv(schema, trigger, scope), rootType, true);
+    const checked = checkFormula(parsed.ast, env, {
+      allow: { ...rule.allow },
+      moneyRound: rule.moneyRound,
+      textLength: formula.length,
+    });
+    if (checked.ok && drawn.has(path)) {
+      for (const [typeId, fieldId] of labelsOf(checked.plan.type)) note(typeId, fieldId);
+    }
+    return [];
+  });
+  return reads;
+}
+
+/**
+ * The paths `workflowIssues` gives the placeholders of a body's templates (`<template path>.<lang>`,
+ * author texts left out: they are drawn for each recipient with their own rights); none for a body
+ * whose shape fails.
+ */
+function templatePathsOf(body: unknown): Set<string> {
+  const paths = new Set<string>();
+  let parsed: ReturnType<typeof workflowBodySchema.safeParse>;
+  try {
+    parsed = workflowBodySchema.safeParse(body);
+  } catch {
+    // Only a value that is not JSON (a throwing getter, a proxy) gets here.
+    return paths;
+  }
+  if (!parsed.success) return paths;
+  for (const step of parsed.data.steps) {
+    const def = stepTypes().find((d) => d.type === step.type);
+    for (const t of def?.templates(step) ?? []) {
+      if (t.kind !== 'template') continue;
+      for (const lang of Object.keys(t.text)) paths.add(`${t.path}.${lang}`);
+    }
+  }
+  return paths;
 }
 
 // ---------- the cache (design 2.24) ----------
