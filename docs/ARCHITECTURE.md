@@ -2054,8 +2054,11 @@ says how to add one. Replay hooks (`registerRestoreReplay`), excluded-users prov
 (`registerRestoreExcludedUsers`), guards (`registerRestoreGuard`) and `REPLAY_REQUIRED` (a table to
 the hook it needs: `erasures` to `privacy.erasures`, refused `replay_missing:<hook>` when the table
 exists and the hook does not) are the extension points of other parts. The built-in guards are
-`tenant_absent_at`, `online_step_since:<id>`, `changed_since:<table>`, `replay_missing:<hook>` and
-`no_owner_after`.
+`tenant_absent_at`, `online_step_since:<id>`, `changed_since:<table>`, `records_copying` (the
+tenant's records are being moved to the split table, live or in the snapshot; also
+`changed_since:storage_state` when its record layout differs), `replay_missing:<hook>` and
+`no_owner_after`. The swap checks the record layout again under the tenant's shared lock, so a move
+begun or flipped after the check phase ends the run `failed` with nothing changed.
 
 **The job, permission, feature and procedures.** The job `staff.tenant_restore.run` (queue `staff`,
 `packages/server-admin/src/jobs/tenant-restore.ts`) is queued by `tenantRestore.preview` and

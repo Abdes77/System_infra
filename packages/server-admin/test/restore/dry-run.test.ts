@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type JsonObject, type SqlRunner, TENANT_TABLES, type TenantTableInfo } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { setRecordStorage } from '@erp/db/storage';
 import { withConn } from '@erp/db/testing';
 import { createLocalObjectStore, type ObjectStore } from '@erp/server/adapters';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -42,11 +43,16 @@ const DATA_MARK = `dryrun-data-${hex()}`;
 const SOURCE_URL = 'postgres://user:secret@host/db';
 
 let staff: RestoreStaff;
-/** A: the dry run of the report; B: never run; S: stopped and resumed; Q: failures (Q38.16). */
+/**
+ * A: the dry run of the report; B: never run; S: stopped and resumed; Q: failures (Q38.16); V: a
+ * split tenant (its records in `records_v2`, design part-02 2.15). A and S are pinned to the
+ * layout `legacy` whatever the run's (their records are written to `tenant.records`).
+ */
 let a: RestoreTestTenant;
 let b: RestoreTestTenant;
 let s: RestoreTestTenant;
 let q: RestoreTestTenant;
+let v: RestoreTestTenant;
 let takenAt: Date;
 let at: Date;
 let objectsDir = '';
@@ -65,6 +71,9 @@ const A = {
   f2: newId(),
   f3: newId(),
   f4: newId(),
+  v1: newId(),
+  v2: newId(),
+  v3: newId(),
   u1: newId(),
   u2: newId(),
   role: newId(),
@@ -105,6 +114,13 @@ async function onTenant<T>(tenantId: string, fn: (q: Query) => Promise<T>): Prom
 const insertRecord = (q: Query, tenantId: string, id: string, typeId: string) =>
   q(
     `insert into tenant.records (tenant_id, id, type_id, data)
+     values ($1::uuid, $2::uuid, $3::uuid, $4::jsonb)`,
+    [tenantId, id, typeId, JSON.stringify({ note: DATA_MARK })],
+  );
+
+const insertRecordV2 = (q: Query, tenantId: string, id: string, typeId: string) =>
+  q(
+    `insert into tenant.records_v2 (tenant_id, id, type_id, data)
      values ($1::uuid, $2::uuid, $3::uuid, $4::jsonb)`,
     [tenantId, id, typeId, JSON.stringify({ note: DATA_MARK })],
   );
@@ -288,12 +304,18 @@ beforeAll(async () => {
   process.env.FILES_DIR = objectsDir;
   store = createLocalObjectStore(objectsDir);
   // The staff member and the tenants are independent of each other: made side by side.
-  [staff, a, b, s, q] = await Promise.all([
+  [staff, a, b, s, q, v] = await Promise.all([
     restoreStaffOwner(),
     seedRestoreTenant('a'),
     seedRestoreTenant('b'),
     seedRestoreTenant('s'),
     seedRestoreTenant('q'),
+    seedRestoreTenant('v'),
+  ]);
+  await Promise.all([
+    setRecordStorage(a.tenantId, 'legacy'),
+    setRecordStorage(s.tenantId, 'legacy'),
+    setRecordStorage(v.tenantId, 'split'),
   ]);
   takenAt = new Date(Date.now() - 180_000);
   at = new Date(takenAt.getTime() + 30_000);
@@ -330,6 +352,11 @@ beforeAll(async () => {
   // S: five records, so pages of two keys cross them.
   await onTenant(s.tenantId, async (qs) => {
     for (let i = 0; i < 5; i++) await insertRecord(qs, s.tenantId, newId(), A.t1);
+  });
+  // V: two records of the first type in the split table.
+  await onTenant(v.tenantId, async (qv) => {
+    await insertRecordV2(qv, v.tenantId, A.v1, A.t1);
+    await insertRecordV2(qv, v.tenantId, A.v2, A.t1);
   });
   // Q: a file the failing store is asked about.
   await onTenant(q.tenantId, (qq) => insertFile(qq, q.tenantId, newId()));
@@ -373,6 +400,14 @@ beforeAll(async () => {
     await insertEvent(qa, a.tenantId, 'job.staff.test');
   });
   await writeBytes(a.tenantId, A.f4);
+  // V since: V2 removed, V3 of the second type added.
+  await onTenant(v.tenantId, async (qv) => {
+    await qv('delete from tenant.records_v2 where tenant_id = $1::uuid and id = $2::uuid', [
+      v.tenantId,
+      A.v2,
+    ]);
+    await insertRecordV2(qv, v.tenantId, A.v3, A.t2);
+  });
   // S since: one record removed, two added.
   await onTenant(s.tenantId, async (qs) => {
     await qs(
@@ -604,6 +639,22 @@ describe('the dry run of a prepared tenant', () => {
       }
     },
     HOOK_MS,
+  );
+});
+
+describe('the dry run of a split tenant', () => {
+  it(
+    'reports records per type from records_v2, the table of its layout',
+    async () => {
+      const run = await runToEnd(await request(v));
+      expect([run.state, run.errorCode]).toEqual(['done', null]);
+      const tables = run.report.tables as Record<string, Record<string, unknown>>;
+      expect(tables.records_v2).toMatchObject({ removed: 1, added: 1 });
+      const records = run.report.records as Record<string, unknown>;
+      expect(records[A.t1]).toEqual({ live: 1, snapshot: 2, removed: 0, added: 1 });
+      expect(records[A.t2]).toEqual({ live: 1, snapshot: 0, removed: 1, added: 0 });
+    },
+    RUN_CASE_MS,
   );
 });
 

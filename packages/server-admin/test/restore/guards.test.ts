@@ -7,6 +7,7 @@
 import { getTenantDb, TENANT_TABLES, type TenantTableInfo } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { listFakeRunCopies } from '@erp/db/snapshot-fake';
+import { setRecordStorage } from '@erp/db/storage';
 import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -50,12 +51,18 @@ const STEP_BEFORE = `9000_guards_before_${hex()}`;
 const STEP_AFTER = `9001_guards_after_${hex()}`;
 
 let staff: RestoreStaff;
-/** Seeded before the capture: A (the dry run), L (lease), C (cancel), F (failures), G (guards). */
+/**
+ * Seeded before the capture: A (the dry run), L (lease), C (cancel), F (failures), G (guards), P
+ * (records being moved to the split table, live and in the snapshot).
+ */
 let a: RestoreTestTenant;
 let l: RestoreTestTenant;
 let c: RestoreTestTenant;
 let f: RestoreTestTenant;
 let g: RestoreTestTenant;
+let p: RestoreTestTenant;
+/** P's record layout before it was set to `copying`; set back at the end. */
+let pLayout: 'legacy' | 'copying' | 'split' = 'split';
 /** Seeded after the capture: absent from the snapshot. */
 let late: RestoreTestTenant;
 let takenAt: Date;
@@ -169,14 +176,19 @@ async function onLiveMeta(sql: string, params: unknown[] = []) {
 beforeAll(async () => {
   await kit.cleanUp();
   // The staff member and the tenants are independent of each other: made side by side.
-  [staff, a, l, c, f, g] = await Promise.all([
+  [staff, a, l, c, f, g, p] = await Promise.all([
     restoreStaffOwner(),
     seedRestoreTenant('a'),
     seedRestoreTenant('l'),
     seedRestoreTenant('c'),
     seedRestoreTenant('f'),
     seedRestoreTenant('g'),
+    seedRestoreTenant('p'),
   ]);
+  // P's records are being moved to the split table (the copy engine's begin, design part-02 2.15)
+  // at the capture and still are live.
+  pLayout = await getTenantDb(p.tenantId).read(async (tx) => tx.storage.records);
+  await setRecordStorage(p.tenantId, 'copying');
   await onLiveMeta(`create schema if not exists ${META}`);
   await onLiveMeta(
     `create table if not exists ${META}.online_steps (id text primary key,
@@ -196,6 +208,7 @@ beforeAll(async () => {
 }, HOOK_MS);
 
 afterAll(async () => {
+  if (p) await setRecordStorage(p.tenantId, pLayout);
   await kit.cleanUp();
   await onLiveMeta(`drop schema if exists ${META} cascade`);
   expect(await kit.leftovers()).toEqual([]);
@@ -591,6 +604,18 @@ describe('the guards of the check phase', () => {
       const runId = await request(g);
       await runToEnd(runId, { manifest });
       await expectFailed(g, runId, 'changed_since:audit_log');
+    },
+    COPY_CASE_MS,
+  );
+
+  it(
+    'refuses a tenant whose records are being moved to the split table: records_copying',
+    async () => {
+      const runId = await request(p);
+      await runToEnd(runId);
+      const run = await expectFailed(p, runId, 'records_copying');
+      // The layout row is the same live and in the snapshot: only the layout guard refuses.
+      expect(run.report.refusals).toEqual(['records_copying']);
     },
     COPY_CASE_MS,
   );

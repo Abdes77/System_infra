@@ -12,8 +12,9 @@
 // The built-in guards: `tenant_absent_at` (the snapshot has no `platform.tenants` row of the
 // tenant), `online_step_since:<id>` (an online step done live but not in the snapshot, in the
 // platform database or the tenant's), `changed_since:<table>` (a `guard` table whose tenant rows
-// differ between live and snapshot) and `replay_missing:<name>`. The engine's check phase adds
-// `no_owner_after` (access.ts, TRST1S07).
+// differ between live and snapshot), `records_copying` and `changed_since:storage_state` by
+// layout (the record layout of design part-02 2.15, below) and `replay_missing:<name>`. The
+// engine's check phase adds `no_owner_after` (access.ts, TRST1S07).
 // Guards answer codes only.
 import type { Row, SqlRunner, TenantDb, TenantTableInfo, TenantWriteTx } from '@erp/db';
 import { REFUSAL_CODE } from './errors.ts';
@@ -231,6 +232,30 @@ async function guardTableChanged(ctx: RestoreGuardContext, table: string): Promi
   })) as boolean;
 }
 
+/** The refusal of a run whose tenant's records are being moved to the split table. */
+export const RECORDS_COPYING = 'records_copying';
+
+/** The record layout of the tenant a transaction reads (`legacy`, `copying` or `split`). */
+const layoutOf = (db: TenantDb): Promise<string> => db.read(async (tx) => tx.storage.records);
+
+/**
+ * The record layout guard (design part-02 2.15; TRST1 merge review). `records_copying`: the
+ * tenant's records are being moved to the split table, live or in the snapshot. The ids the copy
+ * engine still has to copy again are its working rows (`records_copy_dirty`, `transient`, never
+ * restored): a swap would leave the snapshot's old and new record tables apart with nothing noting
+ * where (a record deleted before the point but not yet removed from the new table would come back
+ * at the flip). `changed_since:storage_state`: the layout of the tenant differs between live and
+ * snapshot although its `storage_state` rows may not (a tenant without a row follows the default
+ * of its database). The swap checks both again under the tenant's lock (swap.ts).
+ */
+export async function recordLayoutRefusals(live: TenantDb, snapshot: TenantDb): Promise<string[]> {
+  const [now, then] = [await layoutOf(live), await layoutOf(snapshot)];
+  const out: string[] = [];
+  if (now !== then) out.push('changed_since:storage_state');
+  if (now === 'copying' || then === 'copying') out.push(RECORDS_COPYING);
+  return out;
+}
+
 /**
  * The refusals of the check phase, in order: the built-in guards, then the registered ones. Empty
  * when the run may go on. A registered guard that answers something other than codes refuses
@@ -277,6 +302,9 @@ export async function checkRestoreGuards(
     if (!TABLE.test(table)) throw new TypeError(`checkRestoreGuards: "${table}" is not a name`);
     if (await guardTableChanged(ctx, table)) add(`changed_since:${table}`);
   }
+
+  // records_copying, changed_since:storage_state: the record layout, live and in the snapshot.
+  for (const code of await recordLayoutRefusals(ctx.live, ctx.snapshot)) add(code);
 
   // replay_missing:<name>: a table that needs a hook is there live, the hook is not registered.
   const required = opts.replayRequired ?? REPLAY_REQUIRED;

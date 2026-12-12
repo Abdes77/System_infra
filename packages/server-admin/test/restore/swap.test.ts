@@ -30,6 +30,7 @@ import {
   type TenantTableInfo,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { setRecordStorage } from '@erp/db/storage';
 import { withConn } from '@erp/db/testing';
 import { defineJob, onEvent } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
@@ -829,6 +830,44 @@ describe('Q38.16: a real run whose source fails', () => {
         expect(line).not.toContain('postgres://');
         expect(line).not.toContain('secret');
         expect(line).not.toContain(MARK);
+      }
+    },
+    RUN_CASE_MS,
+  );
+});
+
+describe('a record layout change between the check and the swap', () => {
+  it(
+    'Q: the records moving to the split table after the check refuse the swap, nothing live replaced',
+    async () => {
+      const layout = await getTenantDb(q.tenantId).read(async (tx) => tx.storage.records);
+      const runId = await realRun(q);
+      await stepUntil(runId, (x) => x.state === 'swapping');
+      const before = await tenantState(q.tenantId);
+      // The copy engine's begin (design part-02 2.15), after the check phase passed.
+      await setRecordStorage(q.tenantId, 'copying');
+      try {
+        const ended = await runToEnd(runId);
+        expect([ended.state, ended.errorCode, ended.swappedAt]).toEqual([
+          'failed',
+          'records_copying',
+          null,
+        ]);
+        // Nothing was replaced: only the run's stage went (its pages, cleared as the run failed),
+        // the state row changed, and the entries of the state change and of the run's end (with
+        // their events) came.
+        const diff = stateDiff(before, await tenantState(q.tenantId));
+        expect(diff.removed.filter((k) => !k.startsWith('restore_stage|'))).toEqual([]);
+        expect(diff.removed.length).toBeGreaterThan(0);
+        expect(diff.changed.every((k) => k.startsWith('storage_state|'))).toBe(true);
+        const unexpected = diff.added
+          .filter(([key]) => !/^(audit_log|outbox|storage_state)\|/.test(key))
+          .map(([key]) => key);
+        expect(unexpected).toEqual([]);
+        expect(await appliedEntries(q.tenantId, runId)).toEqual([]);
+        expect(await stagePages(q.tenantId, runId)).toBe(0);
+      } finally {
+        await setRecordStorage(q.tenantId, layout);
       }
     },
     RUN_CASE_MS,

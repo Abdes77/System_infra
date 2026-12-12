@@ -4,7 +4,9 @@
 //   primary key: only live (`removed`), only in the snapshot (`added`), in both (`kept`), found by
 //   merging the sorted keys of live and snapshot page by page; `absentAtPoint` when the snapshot
 //   has no such table;
-// - `records`: per type id of `tenant.records`, the same counts;
+// - `records`: per type id of the record table of the tenant's layout (design part-02 2.15:
+//   `records_v2` once `split`, else `records`; the check phase refused a layout that differs from
+//   the snapshot's), the same counts;
 // - `keepLive`: the live row count of every `keep` table;
 // - `outbox`: the unprocessed events written after the restore point that the swap sets aside
 //   (topic not `job.staff.*`): `setAside`, `byTopic`, up to 10,000 `ids`;
@@ -83,6 +85,12 @@ async function onDb<T>(db: TenantDb, fn: (q: Query) => Promise<T>): Promise<T> {
 }
 
 const live = (ctx: PhaseContext) => getTenantDb(ctx.run.tenantId, 'admin');
+
+/** The record table whose rows are counted per type: the one of the tenant's live layout. */
+async function typedTable(ctx: PhaseContext): Promise<'records' | 'records_v2'> {
+  const layout = await live(ctx).read(async (tx) => tx.storage.records);
+  return layout === 'split' ? 'records_v2' : 'records';
+}
 
 const ident = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 
@@ -277,7 +285,8 @@ async function tablesStep(ctx: PhaseContext, cursor: Cursor, budget: number): Pr
   const after = cursor.after ?? null;
   const limit = Math.max(1, budget);
   const tenantId = ctx.run.tenantId;
-  const extra = table === 'records' ? 'type_id' : null;
+  const typed = (await typedTable(ctx)) === table;
+  const extra = typed ? 'type_id' : null;
 
   const livePage = await onDb(live(ctx), (q) => keyPage(q, table, tenantId, after, limit, extra));
   const snapPage = await onDb(await ctx.snapshotTenant(), (q) =>
@@ -340,7 +349,7 @@ async function tablesStep(ctx: PhaseContext, cursor: Cursor, budget: number): Pr
   tables[table] = counts;
   setPart(ctx, 'tables', tables);
 
-  if (table === 'records') {
+  if (typed) {
     const records = { ...part(ctx, 'records') };
     const add = (item: Item, field: 'live' | 'snapshot' | 'removed' | 'added') => {
       if (item.extra === null) return;
