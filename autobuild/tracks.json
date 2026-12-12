@@ -117,7 +117,7 @@
    "groups": "repair: behaviour (owner, 11 December 2026)",
    "needs": [],
    "steps_estimate": 3,
-   "state": "running",
+   "state": "merged",
    "priority": 1,
    "branch": "claude/final-build-tnav2",
    "session": "session_016VpDmmiJvkpVA2aW7iLsHt",
