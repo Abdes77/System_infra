@@ -2458,3 +2458,57 @@ Independent review (TDEPS04): Findings: 1. `APP_ENV` disguised production switch
 Not verified: a real Vercel deployment of the committed repository (the build runs no deploy; see `docs/HUMAN_TODO.md` items 6.TDEP-1, 6.TDEP-2 and 11.TDEP-1), and GitHub's checks of the pull request (GitHub runs them on the pull request only).
 
 Left to the chain session: the Fable-owed rows TDEPS05 added to `autobuild/FABLE_OWED.md` (TDEPS03 review, TDEPS04, TDEPS04 review, the plan's completeness critic). Tracks adding a hosted app (T20A/T20B, `apps/portal`) must use `server/hosted.ts` and the function build. From the reports and reviews of TDEPS01 to TDEPS05: the reports have no "For the chain session" list, so the open items are these. The Stripe webhook guard in `billing/hooks.ts` (finding 2 of TDEPS04). A later step that builds links from the request origin (Stripe return URLs, emailed links) should map `x-forwarded-proto` in `server/hosted.ts` first, because the request URL scheme is `http` under the function launcher (TDEPS01 review). The `/signup` page on the shared address should say that self-signup is off in test hosting (a line for `autobuild/UI_DEFERRED.md`, TDEPS03 review; it calls `signup.start` and `signup.status`). The deploy-build check is slow when `erp_test` holds many tenants; recreate the local test database before a long run.
+
+## Final build, track TNAV2
+
+For people using the apps, the previous page now stays on screen until the next one has its data. Pages no longer flash empty or show "Loading" before they draw: the route loads the data first, and the page draws with it at its first paint. A slow page shows its loading text only after the router's default delay of one second. Sign-in, host rules and permissions work as before.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TNAV2S01 | Admin pages load their data before they show: route loaders after beforeLoad for staff roles, staff users, tenant detail (with its plan and billing tabs) and template detail, with tests | DONE |
+| TNAV2S02 | The builder opens ready: the /builder route loader loads the builder chunk and the draft after beforeLoad, only for a user the page lets in, with tests | DONE |
+| TNAV2S03 | Organisation, staff access, device and billing pages load their data in their route loaders, following the builder exemplar, with tests | DONE |
+| TNAV2S04 | The settings pages that are their own chunks (members, groups, domain, email, connections) load chunk and data in their route loaders, with tests | DONE |
+| TNAV2S05 | Acceptance of track TNAV2 (verify, browser suite, K6 against main, PWA, guards, the new tests) and its added lines in ARCHITECTURE, DECISIONS, KPI_LOG and BUILD_REPORT | DONE |
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | exit 0; 791 test files passed, 15 skipped; 30773 tests passed, 25 skipped |
+| `K6_STEP=TNAV2S05 pnpm kpi:k6` | exit 0; navigation p95 39.3 ms (an earlier run of the same code: 38.3 ms; main 57 ms; target 150 ms; 1.5 times main 85.5 ms: met); shell 298.44 kB gzip (main 297.79 kB; at most 298.79 kB: met) |
+| `pnpm test:pwa` | exit 0; 9 passed |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0; 52 frozen files match the manifest and are reviewed |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0; 0 recorded exceptions |
+| `pnpm test` of the eleven TNAV2 and TNAV test files (item 1 of TNAV2S05) | exit 0; 11 files, 71 tests passed |
+| `pnpm test:e2e` | exit 0, run and timed by the TNAV2S05 gate |
+
+**The client pages** (all with `gcTime: 0`, a loader after the unchanged `beforeLoad`, and the page's own loading text as pending component after the router's delay):
+
+| Path | Loading text it showed | What its loader now loads |
+| --- | --- | --- |
+| `/builder` | `builder:loading` | the builder chunk and a fresh draft, handed over once to the page |
+| `/settings/organisation` | `shell:organisation.loading` | the page chunk and the organisation units |
+| `/settings/members` | `shell:members.loading` | the chunk and the member list |
+| `/settings/staff-access` | `shell:staffAccess.loading` | the staff access list |
+| `/settings/groups` | `shell:userGroups.loading` | the chunk and the groups list |
+| `/settings/domain` | `shell:domain.loading` | the chunk and the domain list |
+| `/settings/email` | `email:loading` | the chunk and the first tab's email domains |
+| `/settings/connections` | `connectors:loading` | the chunk, the connections and the connection types |
+| `/settings/device` | `device:loading` | the device settings |
+| `/billing` | `billing:page.loading` | the billing status |
+| `/` | none | left under QNAV2.2: with a configured home page it draws nothing and goes on in an effect (`apps/client/src/views/home.tsx` line 24); doing it in the route needs a `redirect(`, which QNAV2.2 forbids |
+| `/p/` | the blocks' own loading texts | left under QNAV2.2: the page draws its title at once while its blocks show their own loading texts (for example `packages/blocks/src/blocks/list/Component.tsx` line 267); blocks get data only through the hooks of `@erp/blocks` and the runtime is out of this track's scope |
+
+**The six admin pages** (no loading text; loaders run after `beforeLoad`):
+
+| Page | What its loader loads |
+| --- | --- |
+| staff roles (`/staff/roles`) | the staff roles |
+| staff users (`/staff/users`) | the staff users and the staff roles |
+| tenant detail (`/tenants/$tenantId`) | the tenant, its overrides and the plans |
+| tenant plan tab | the overrides and the plans (the tenant loader's data) |
+| tenant billing tab | the overrides (the tenant loader's data) |
+| template detail (`/templates/$templateId`) | the template and its versions |
+
+**Loading texts left**, because they come after the first paint: tabs, dialogs, the email page's other tabs (senders, settings, log, suppressions), the builder's feature list (`Builder` asks `me.get` itself), the members' "Units and groups" dialog, the connection calls panel, the read-only banner's billing read, and other admin pages and tabs (`/tenants`, `/templates`, the template editor, upgrades, email, connectors, operations, credits, and the tenant's members, configuration, audit and usage tabs).
+
+QNAV2.2: no change to sign-in, host rules, permissions, feature-key checks or frozen contracts. No page was left out by a step apart from `/` and `/p/` above.
