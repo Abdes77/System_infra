@@ -714,3 +714,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-12 | TPERFS03 | K3 | list p95 39.7 ms; total 520 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-12 | TPERFS04a | K4 p95 | head median 389 ms (501, 389, 368, 402, 242); base 42269c6 median 294 ms (339, 384, 294, 288, 277) | at level; limit 600 ms; 0.6 s met; node tools/kpi/k4-compare.mjs |
 | 2026-12-12 | TPERFS04a | K4 p95 | head median 57 ms (62, 57, 48); base 42269c6 median 58 ms (43, 58, 70) | at level; limit 600 ms; 0.6 s met; node tools/kpi/k4-compare.mjs |
+| 2026-12-12 | TPERFS04b | K4 p95 | head median 63 ms (63, 84, 56, 67, 38); base 42269c6 median 69 ms (56, 93, 64, 87, 69) | at level; limit 600 ms; 0.6 s met; node tools/kpi/k4-compare.mjs |

@@ -4,7 +4,16 @@
   "started_at": "2026-12-11T15:03:53Z",
   "runner": "016VpDmmufJcnoXyWkjjfxAd",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TPERFS04b",
+    "phase": "review",
+    "attempt": 1,
+    "base": "e8fbec6ad5ac8f0a428bdf908472c71780bd2098",
+    "issued": false,
+    "issued_at": "2026-12-12T02:59:20Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TPERFS05": {
       "status": "done",
@@ -56,7 +65,7 @@
     },
     "TPERFS04b": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TPERFS06": {
       "status": "todo",
