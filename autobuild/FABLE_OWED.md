@@ -72,6 +72,27 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | TINB | TINBS17 | independent review of inbox.conversations.*, inbox.messages.*, inbox.leads.* (permissions, ids re-checked) done on Opus at high; Fable second look owed | autobuild/archive/TINB/FABLE_OWED.md |
 | TINB | TINBS12 | independent review of the sweeper, the route reconcile and the received notification (isolation, routes) done on Opus at high; Fable second look owed | autobuild/archive/TINB/FABLE_OWED.md |
 | TINB | TINBS14 | independent whole-track isolation review (design 6 and 13 L7) done on Opus at high; Fable second look owed | autobuild/archive/TINB/FABLE_OWED.md |
+| T08E | T08ES01 | second look (review done on Opus at high by an agent that did not see the work) | `autobuild/archive/T08E/FABLE_OWED.md` |
+| T08E | T08ES02 | second look (review done on Opus at high by an agent that did not see the work) | `autobuild/archive/T08E/FABLE_OWED.md` |
+| T08E | T08ES03 | second look (review done on Opus at high by an agent that did not see the work) | `autobuild/archive/T08E/FABLE_OWED.md` |
+| T08E | T08ES04 | second look (review done on Opus at high by an agent that did not see the work) | `autobuild/archive/T08E/FABLE_OWED.md` |
+| T08E | T08ES05 | second look (review done on Opus at high by an agent that did not see the work) | `autobuild/archive/T08E/FABLE_OWED.md` |
+| T08E | T08ES06 | second look (review done on Opus at high by an agent that did not see the work) | `autobuild/archive/T08E/FABLE_OWED.md` |
+| T08E | T08ES07 | second look (review done on Opus at high by an agent that did not see the work) | `autobuild/archive/T08E/FABLE_OWED.md` |
+| T08E | T08ES19 | second look (review done on Opus at high by an agent that did not see the work) | `autobuild/archive/T08E/FABLE_OWED.md` |
+| T08E | T08ES08 | second look (review done on Opus at high by an agent that did not see the work) | `autobuild/archive/T08E/FABLE_OWED.md` |
+| T08E | T08ES09 | second look (review done on Opus at high by an agent that did not see the work) | `autobuild/archive/T08E/FABLE_OWED.md` |
+| T08E | T08ES10 | second look (review done on Opus at high by an agent that did not see the work) | `autobuild/archive/T08E/FABLE_OWED.md` |
+| T08E | T08ES20 | second look (review done on Opus at high by an agent that did not see the work) | `autobuild/archive/T08E/FABLE_OWED.md` |
+| T08E | T08ES11 | second look (review done on Opus at high by an agent that did not see the work) | `autobuild/archive/T08E/FABLE_OWED.md` |
+| T08E | T08ES21 | second look (review done on Opus at high by an agent that did not see the work) | `autobuild/archive/T08E/FABLE_OWED.md` |
+| T08E | T08ES13 | second look (review done on Opus at high by an agent that did not see the work) | `autobuild/archive/T08E/FABLE_OWED.md` |
+| T08E | T08ES18 | second look (review done on Opus at high by an agent that did not see the work) | `autobuild/archive/T08E/FABLE_OWED.md` |
+| T08E | T08ES14 | second look (review done on Opus at high by an agent that did not see the work) | `autobuild/archive/T08E/FABLE_OWED.md` |
+| T08E | T08ES15 | second look (review done on Opus at high by an agent that did not see the work) | `autobuild/archive/T08E/FABLE_OWED.md` |
+| T08E | T08ES16a | second look (review done on Opus at high by an agent that did not see the work) | `autobuild/archive/T08E/FABLE_OWED.md` |
+| T08E | T08ES18b | second look (review done on Opus at high by an agent that did not see the work) | `autobuild/archive/T08E/FABLE_OWED.md` |
+| T08E | plan review | completeness critic of the plan done on Opus (Fable reviews wait for the owner) | `autobuild/archive/T08E/PLAN_REVIEW.md` |
 | TRST1 | TRST1S01 | second look at the independent isolation review of the owner functions restore_stage_put, restore_stage_clear, restore_swap and the tenancy §1.4, §1.7, §2.5 change (done on Opus at high) | 4bae752, 0196847 |
 | TRST1 | TRST1S03 | second look at the independent review of the snapshot reads (admin credential, host rule) and the fake source's superuser copies (done on Opus at high) | 57acd0c, be96692 |
 | TRST1 | TRST1S04 | second look at the independent review of the Neon source (platform key, outside calls, branch clean-up) (done on Opus at high) | b204f4f, 8404356 |

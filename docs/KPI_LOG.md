@@ -748,6 +748,31 @@ fails unless this table has a row for that KPI.
 | 2026-12-11 | TINB merge | KINB3 | 100 replies, 300 parts, 600 attempts: 0 sent twice, 0 lost | target met; after merging main; INBOX_KPI=1 pnpm test packages/server/test/inbox/send/job.test.ts |
 | 2026-12-11 | TINB merge | KINB12 | leads.list p95 79.6 ms over 10,100 leads; timeline p95 71.0 ms over 2,002 messages | target met (300 ms); after merging main; INBOX_KPI=1 pnpm test packages/server/test/inbox/leads-kpi.test.ts |
 | 2026-12-11 | TINB merge | Browser suite | 184 of 184 passed in 1983.5 s; `git diff --stat origin/main -- e2e` empty | target met; after merging main; pnpm accept:run --only test:e2e |
+| 2026-12-10 | T08ES01 | K4 | 0 failed of 5103; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 24 ms, p95 353 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-10 | T08ES01 | K4 | 0 failed of 5102; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 24 ms, p95 244 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-10 | T08ES01 | K4 | 0 failed of 5112; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 23 ms, p95 856 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-11 | T08ES12 | K6 | navigation p95 31.7 ms; shell 295.03 kB gzip | target met; visited p95 31.7 ms, hovered p95 27.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-11 | T08ES12 | K6 | navigation p95 50.8 ms; shell 295.03 kB gzip | target met; visited p95 50.8 ms, hovered p95 37.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-11 | T08ES12 | K6 | navigation p95 48.7 ms; shell 295.04 kB gzip | target met; visited p95 48.7 ms, hovered p95 39.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-11 | T08ES16b | K4 | 0 failed of 5107; old session worked; jobs 1532 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 66 ms, p95 4296 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-11 | T02AS18 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 315.5 s) |
+| 2026-12-11 | T02AS18 | KJ2 | p95 1.88 s | target met; pnpm kpi:jobs (whole run 315.5 s) |
+| 2026-12-11 | T02AS18 | KJ3 | p95 1.3 s | target met; pnpm kpi:jobs (whole run 315.5 s) |
+| 2026-12-11 | T08ES16b | K4 | 0 failed of 5117; old session worked; jobs 1536 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 48 ms, p95 2836 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-11 | T02AS18 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 328.1 s) |
+| 2026-12-11 | T02AS18 | KJ2 | p95 2.38 s | target met; pnpm kpi:jobs (whole run 328.1 s) |
+| 2026-12-11 | T02AS18 | KJ3 | p95 1.35 s | target met; pnpm kpi:jobs (whole run 328.1 s) |
+| 2026-12-11 | T08ES16b | K4 | 0 failed of 5111; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 34 ms, p95 857 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-11 | T02AS18 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 313.8 s) |
+| 2026-12-11 | T02AS18 | KJ2 | p95 1.38 s | target met; pnpm kpi:jobs (whole run 313.8 s) |
+| 2026-12-11 | T02AS18 | KJ3 | p95 1.07 s | target met; pnpm kpi:jobs (whole run 313.8 s) |
+| 2026-12-11 | T08ES16c | K4 | 0 failed of 5111; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 130 rows, 0301_record_links 218 rows; latency p50 29 ms, p95 1404 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-11 | T08ES16c | K6 | navigation p95 48.2 ms; shell 295.03 kB gzip | target met; visited p95 48.2 ms, hovered p95 40.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-11 | T08ES16c | K5 | signup 5.02 s; provisioning 0.93 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-11 | T08ES16c | K3 | list p95 30.4 ms; total 813.4 ms | target met; with the read condition; 2000000 records, page 50 |
+| 2026-12-11 | T08ES16c | K3 vs base | branch median total 807.4 ms, base 780.3 ms (ratio 1.035); list p95 median 31.6 ms | not worse than ad8ceb6b; 5 rounds each; absolute 1000 ms met |
+| 2026-12-12 | T08E merge | K1 | 0 leaks; 1473 cases, 0 failed; tenant tables covered 64 of 64; tenant procedures 131 of 131; jobs 31 of 31 | target met; pnpm kpi:k1 --gate after merging main |
+| 2026-12-12 | T08E merge | K2 | 100 %; 12134 of 12134 matrix cases (frozen 737, preview 5890, workflow principal 988, matrix folder 4519) | target met; pnpm kpi:k2 --gate after merging main |
 | 2026-12-11 | TRST1S11b | KR1 | 0 rows of 3915 changed outside acme | target met; platform.staff_audit 4 new; 25059 rows fingerprinted in every schema; pnpm rehearse:tenant-restore |
 | 2026-12-11 | TRST1S11b | KR2 | 0 of 25 restore tables differ from the capture | target met; 20000 records, 60 files; config version 2 left out; pnpm rehearse:tenant-restore |
 | 2026-12-11 | TRST1S11b | KR4 | real run 6.7 s, swap 470 ms | target met; 20000 records, 60 files; dry run 3.3 s; phases: auth 0.0 s, staging 3.0 s, checking 0.0 s, counting 1.9 s, snapshot 0.3 s, swapping 0.5 s, finishing 0.1 s, requested 0.0 s; pnpm rehearse:tenant-restore |
@@ -780,3 +805,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-12 | S083 | K4 | 0 failed of 5115; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 24 ms, p95 298 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-12 | S083 | K4 | 0 failed of 5114; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 16 ms, p95 100 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-12 | S081 | K6 | navigation p95 43.2 ms; shell 298.55 kB gzip | target met; visited p95 43.2 ms, hovered p95 37.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-12 | T08E merge (TRST1) | K1 | 0 leaks; 1497 cases, 0 failed; tenant tables 65 of 65, procedures 131 of 131, jobs 32 of 32 | target met; pnpm kpi:k1 --gate after the merge of main (TRST1) |
+| 2026-12-12 | T08E merge (TRST1) | K2 | 100 %; 12134 of 12134 matrix cases (frozen 737, preview 5890, workflow principal 988, matrix folder 4519) | target met; pnpm kpi:k2 --gate after the merge of main (TRST1) |

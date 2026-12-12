@@ -13,9 +13,13 @@ import { DEFAULT_GRACE_DAYS, DEFAULT_SHUT_DAYS, daysLeft, lockAtOf } from '@erp/
 import { impl } from './base.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-// A limit key: a lower-case letter, then letters, digits, `_` and `.`. Capital letters are part of
-// the fair-use keys (`roles.perUser`, `config.rolesPerItem`, `org.unitsPerUser`, `email.perDay`).
-const LIMIT_KEY = /^[a-z][a-zA-Z0-9_.]{0,63}$/;
+/**
+ * A limit key: segments separated by dots, each starting with a lower-case letter and holding
+ * letters, digits and `_`, at most 64 characters in all. Capital letters inside a segment are part
+ * of the fair-use and workflow keys (`roles.perUser`, `config.rolesPerItem`, `org.unitsPerUser`,
+ * `email.perDay`, `workflows.runsPerMonth`).
+ */
+const LIMIT_KEY = /^(?=.{1,64}$)[a-z][A-Za-z0-9_]*(?:\.[a-z][A-Za-z0-9_]*)*$/;
 /** The feature of the staff API; a tenant never has it. */
 const STAFF_FEATURE = 'admin.core';
 const GRACE_DAYS_MAX = 3650;

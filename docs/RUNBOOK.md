@@ -1310,6 +1310,58 @@ The live mailbox check is `pnpm test:live inbox-email` (`docs/HUMAN_TODO.md`, 9.
 
 `tenant.inbox_identities` and `tenant.inbox_identity_keys` hold personal data (names, email addresses, phone numbers). The erasure of one person (T12I) must erase their rows in both tables, as well as their records. Deleting a tenant (`packages/server-admin/src/procedures/delete.ts`) removes its `platform.inbox_routes` rows since TINBS01.
 
+## Workflows: a stuck run
+
+Use this when a workflow's run does not finish, or a person says "nothing happened".
+
+1. Find it: `workflows.runs` (Settings, Workflows, Runs) filtered by workflow and status; the run's
+   drawer (`workflows.runGet`) lists its step runs, each with its status and error code (the text of
+   each code is in the catalog namespace `workflows`).
+   The Settings screen is not built yet (`autobuild/UI_DEFERRED.md`): call the procedure.
+2. Read the status. `running` is a step in progress or queued: wait a minute, the job `workflows.step`
+   retries a transient error five times. `waiting` is a `wait` step until its time or an `approval`
+   until a decision (or its escalation): nothing is wrong. `paused` means the tenant could not write
+   (billing stage `restricted` or `shut`) when a writing step came up: the run goes on by itself when
+   the tenant can write again; fix the billing stage first. `failed` carries its `error_code`.
+3. `workflows.retry` starts the failed step again as the run's principal (same step run and command
+   id, so a record written before the failure is not written twice). A run that failed with
+   `principal_gone`, `role_gone` or `definition_stale` fails again until the person, the role or the
+   formula is repaired.
+   Correction to this item: `workflows.retry` takes a `failed` run only and starts the step it
+   failed at as a new step run with a new command id; what the failed attempt already committed is
+   not undone, so check the step's record before you retry.
+4. Dead letters: a `workflows.step`, `workflows.trigger`, `workflows.fire`, `workflows.arm` or
+   `workflows.escalate` job that failed its last attempt is in the jobs list of the admin app
+   (Operations) with its error text; fix the cause (for example a feature key or a connection),
+   then retry the job there or `workflows.retry` the run.
+   Correction to this item: those jobs are rows of the staff procedure `jobs.failures` (filter
+   by tenant), retried with `jobs.retry`. A `workflows.step` job never ends there: on its last
+   attempt it fails the step and the run with `retries_exhausted`, so `workflows.retry` the run.
+
+## Workflows: cancel all runs of a workflow
+
+Use this when a workflow is doing something wrong and must stop now.
+
+1. Disable the workflow first (the builder, publish with the workflow disabled), so no new run
+   starts: a trigger of a disabled workflow is skipped (`disabled`).
+2. `workflows.cancel` with `workflowId` ends every run of that workflow that is not over (`running`,
+   `waiting`, `paused`); with `runId` it ends one. Open approvals of a cancelled run are closed and
+   their notifications archived. A step that was already running may finish its last action.
+3. Check with `workflows.runs` that no run of the workflow is still open.
+
+## Workflows: raise a tenant's limits
+
+Four limits keep a tenant's automation bounded: `workflows.runsPerMonth` (default 2000),
+`workflows.callsPerMonth` (5000), `workflows.emailsPerDay` (200) and `workflows.active` (50 enabled
+workflows). The tenant's plan sets them; staff raise one for one tenant with the override.
+
+1. Admin app, Tenants, the tenant, Plan: the four limits are shown with the tenant's usage. (The
+   screen is not built yet, `autobuild/UI_DEFERRED.md`; the procedure is.)
+2. `overrides.setLimit` with the tenant, the key (one of the four above) and a whole number above
+   zero. The change shows within the tenant's runtime cache time.
+3. Take the override off with the same procedure to go back to the plan's value.
+   Pass `value: null` to take it off (a value of 0 also counts as unset: the plan's value applies).
+
 ## Restore one tenant to a past moment
 
 Use this when one customer asks to go back to how their workspace was at a moment of the last
@@ -1421,6 +1473,14 @@ What is restored and what is not (design 2.4, 2.8, 2.9):
   configuration (published and draft), users' roles, groups and org units, notifications, the
   files table and its rows. Counters of issued numbers (`record_counters`) go to the larger of
   live and snapshot, so a number is never issued twice.
+- Restored: workflow runs, their step runs and approvals, the workflow bodies they ran and the
+  schedule rows. After the swap `workflows.arm` arms anew every schedule whose job is no longer
+  pending, so schedules go on firing from now (a missed time is not made up). A run that was
+  `running` or `waiting` at `at` and whose step, wait or escalation job ran after `at` comes back
+  with no job left to move it on: list the open runs started before `at` with `workflows.runs`
+  and end each one that does not move within a few minutes with `workflows.cancel` (`runId`).
+- Never rewound (workflows): the signing secrets of workflow hooks, the receipts that refuse a
+  replayed call, and the usage the limits count (`workflow_usage`).
 - Never rewound: the tenant's audit log (the restore adds its own entries
   `tenant.restore.requested`, `.previewed`, `.applied`, `.failed`, `.cancelled`), the outbox,
   sent mail and suppressions, integration connections and their call log, command log, push and

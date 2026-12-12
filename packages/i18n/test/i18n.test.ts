@@ -32,6 +32,7 @@ describe('catalogs', () => {
       'formula',
       'email',
       'device',
+      'workflows',
       'print',
     ]);
   });

@@ -5,16 +5,27 @@
 // hidden-field predicate and the limit. T08CS09: a workflow moved from the trigger's user to a
 // role, a role removed and added again, a role condition on a field hidden from the holder
 // (`conditionIssues`), and a schema change that points an unchanged workflow's formula at what
-// the holder cannot see.
+// the holder cannot see. T08ES18 closes T08C's open points 1 and 2: a workflow that runs as the
+// triggering user may create, update and write only what its holder may without a condition
+// (`run_as_exceeds`), and no checked workflow may name a record type, trigger field or value key
+// hidden from the holder (`missing_ref`).
 import { type ConfigStack, changeIssues, stackIssues } from '@erp/config';
-import { buildAccessPolicy, type CoverIssue, coverIssues } from '@erp/permissions';
+import {
+  buildAccessPolicy,
+  type CoverIssue,
+  coverIssues,
+  grantsOf,
+  type RoleDef,
+} from '@erp/permissions';
 import type { AccessPolicy } from '@erp/records/model';
 import { describe, expect, it } from 'vitest';
 import {
   conditionIssues,
   hiddenFor,
+  hiddenNameIssues,
   type PublishHolder,
   publishedHolder,
+  triggerWriteIssues,
   WORKFLOWS_ACTIVE_DEFAULT,
   WORKFLOWS_ACTIVE_KEY,
   workflowPublishIssues,
@@ -293,7 +304,11 @@ describe('invalid_formula: formulas name only what the holder can see', () => {
     const body = bodyOf('trigger', {
       trigger: { kind: 'record', typeId: VAULT, on: ['created'], when: { formula: 'code = "x"' } },
     });
-    expect(issues(EMPTY, stackOf([workflow(WF.a, body)]))).toEqual([at(WF.a, 'invalid_formula')]);
+    // T08ES18 (open point 2): the trigger's type itself is a hidden name as well.
+    expect(issues(EMPTY, stackOf([workflow(WF.a, body)]))).toEqual([
+      at(WF.a, 'missing_ref'),
+      at(WF.a, 'invalid_formula'),
+    ]);
     // The system names of that type are hidden as well; on a readable type they are not.
     const system = (typeId: string) =>
       bodyOf('trigger', {
@@ -305,6 +320,7 @@ describe('invalid_formula: formulas name only what the holder can see', () => {
         },
       });
     expect(issues(EMPTY, stackOf([workflow(WF.b, system(VAULT))]))).toEqual([
+      at(WF.b, 'missing_ref'),
       at(WF.b, 'invalid_formula'),
     ]);
     expect(issues(EMPTY, stackOf([workflow(WF.b, system(TICKET))]))).toEqual([]);
@@ -717,6 +733,253 @@ describe('a schema change under an unchanged workflow', () => {
     const before = stackOf([secret], [vaultSubject]);
     const after = stackOf([secret, link(LINK, TICKET)], [vaultSubject]);
     expect(issues(before, after)).toEqual([]);
+  });
+});
+
+// ---------- T08ES18: T08C's open points 1 and 2 ----------
+
+const STEP2 = id(51);
+const STEP3 = id(52);
+/** A value of the field's type for each field: the priority is a number, the rest text. */
+const value = (...fields: string[]): Obj =>
+  Object.fromEntries(fields.map((f) => [f, { formula: f === F.priority ? '1' : '"x"' }]));
+const createStep = (typeId: string, fields: string[], more: Obj = {}): Obj => ({
+  id: STEP,
+  type: 'createRecord',
+  typeId,
+  values: value(...fields),
+  ...more,
+});
+const updateStep = (stepId: string, target: Obj, fields: string[]): Obj => ({
+  id: stepId,
+  type: 'updateRecord',
+  target,
+  values: value(...fields),
+});
+/** A workflow on tickets created that runs as the triggering user, with `steps` (the first starts). */
+const triggerBody = (steps: Obj[], more: Body = {}): Body =>
+  bodyOf('trigger', { start: steps[0]?.id ?? STEP, steps, ...more });
+/** The rights of one role with `rules` and no grant: a holder built by hand. */
+const holderOf = (rules: Obj): PublishHolder => {
+  const def: RoleDef = { id: ROLE.tenant, grants: {}, rules };
+  return { policy: buildAccessPolicy([def], { id: USER }), grants: grantsOf([def]) };
+};
+/** Reads and creates tickets, the secret hidden; updates nothing. */
+const createsOnly = holderOf({
+  [TICKET]: { read: all, create: all, fields: { [F.secret]: 'hidden' } },
+});
+/** The one `run_as_exceeds` of `WF.a` with the JSON of `found`, then `more` issues of it. */
+const exceeds = (found: unknown[]) => ({
+  path: `objects.${WF.a}`,
+  code: 'run_as_exceeds',
+  message: JSON.stringify(found),
+});
+const full = (after: ConfigStack, h: PublishHolder = holder(), staff = false) =>
+  workflowPublishIssues({ holder: h, staff, activeLimit: 50, before: EMPTY, after });
+
+describe('open point 1: a runAs trigger workflow writes only what its holder may', () => {
+  it('open point 1: create on a type the holder may not create is run_as_exceeds', () => {
+    const body = triggerBody([createStep(VAULT, [])]);
+    expect(triggerWriteIssues(holder(), body)).toEqual([{ step: STEP, action: 'create' }]);
+    expect(full(stackOf([workflow(WF.a, body)]))).toEqual([
+      exceeds([{ step: STEP, action: 'create' }]),
+    ]);
+    // The same step on tickets, which the editor creates: published.
+    expect(full(stackOf([workflow(WF.a, triggerBody([createStep(TICKET, [F.subject])]))]))).toEqual(
+      [],
+    );
+  });
+
+  it('open point 1: update via each target kind (trigger, var, formula) the holder may not update', () => {
+    const made = createStep(TICKET, [F.subject], { saveAs: 'made', next: STEP2 });
+    const viaVar = updateStep(STEP2, { kind: 'var', name: 'made' }, [F.priority]);
+    const cases: [string, Body][] = [
+      ['trigger', triggerBody([updateStep(STEP, { kind: 'trigger' }, [F.priority])])],
+      ['var', triggerBody([made, viaVar])],
+      [
+        'formula',
+        triggerBody([
+          updateStep(STEP, { kind: 'formula', typeId: TICKET, id: { formula: 'id' } }, [
+            F.priority,
+          ]),
+        ]),
+      ],
+    ];
+    for (const [kind, body] of cases) {
+      const step = kind === 'var' ? STEP2 : STEP;
+      expect(triggerWriteIssues(createsOnly, body), kind).toEqual([{ step, action: 'update' }]);
+      expect(
+        full(stackOf([workflow(WF.a, body)]), createsOnly).map((i) => [i.path, i.code]),
+        kind,
+      ).toEqual([at(WF.a, 'run_as_exceeds')]);
+      // The editor updates tickets: nothing to say.
+      expect(triggerWriteIssues(holder(), body), kind).toEqual([]);
+    }
+    // A var target on a vault record the step above created: the vault's rights decide.
+    const vaultMade = createStep(VAULT, [], { saveAs: 'made', next: STEP2 });
+    const vaultUpdate = updateStep(STEP2, { kind: 'var', name: 'made' }, []);
+    expect(triggerWriteIssues(holder(), triggerBody([vaultMade, vaultUpdate]))).toEqual([
+      { step: STEP, action: 'create' },
+      { step: STEP2, action: 'update' },
+    ]);
+    // A var no createRecord saved: its type is not known, so the step is not covered.
+    const unknown = updateStep(STEP, { kind: 'var', name: 'nothing' }, [F.subject]);
+    expect(triggerWriteIssues(holder(), triggerBody([unknown]))).toEqual([
+      { step: STEP, action: 'update' },
+    ]);
+  });
+
+  it('open point 1: a field hidden from the holder is run_as_exceeds (and missing_ref)', () => {
+    const body = triggerBody([updateStep(STEP, { kind: 'trigger' }, [F.subject, F.secret])]);
+    const found = full(stackOf([workflow(WF.a, body)]));
+    expect(found.slice(0, 2)).toEqual([
+      exceeds([{ step: STEP, field: F.secret }]),
+      {
+        path: `objects.${WF.a}`,
+        code: 'missing_ref',
+        message: JSON.stringify([`steps.${STEP}.values.${F.secret}`]),
+      },
+    ]);
+  });
+
+  it('open point 1: a field read-only for the holder is run_as_exceeds, not missing_ref', () => {
+    const readonly = holderOf({
+      [TICKET]: { read: all, create: all, update: all, fields: { [F.priority]: 'readonly' } },
+    });
+    for (const step of [
+      createStep(TICKET, [F.subject, F.priority]),
+      updateStep(STEP, { kind: 'trigger' }, [F.priority, F.subject]),
+    ]) {
+      const body = triggerBody([step]);
+      expect(full(stackOf([workflow(WF.a, body)]), readonly), String(step.type)).toEqual([
+        exceeds([{ step: STEP, field: F.priority }]),
+      ]);
+    }
+  });
+
+  it('open point 1: a holder whose update has a condition does not cover the step', () => {
+    const subjectSet = {
+      v: 1,
+      root: { op: 'not', arg: { op: 'empty', arg: { field: F.subject } } },
+    };
+    const conditional = holderOf({
+      [TICKET]: { read: all, create: all, update: { allow: true, when: subjectSet } },
+    });
+    const body = triggerBody([updateStep(STEP, { kind: 'trigger' }, [F.subject])]);
+    expect(full(stackOf([workflow(WF.a, body)]), conditional)).toEqual([
+      exceeds([{ step: STEP, action: 'update' }]),
+    ]);
+    // The same for create.
+    const createIf = holderOf({
+      [TICKET]: { read: all, create: { allow: true, when: subjectSet } },
+    });
+    expect(triggerWriteIssues(createIf, triggerBody([createStep(TICKET, [F.subject])]))).toEqual([
+      { step: STEP, action: 'create' },
+    ]);
+  });
+
+  it('open point 1: an allowed workflow passes; unchanged, disabled and role workflows are not judged so', () => {
+    const made = createStep(TICKET, [F.subject, F.priority], { saveAs: 'made', next: STEP2 });
+    const body = triggerBody([
+      made,
+      { ...updateStep(STEP2, { kind: 'var', name: 'made' }, [F.priority]), next: STEP3 },
+      updateStep(STEP3, { kind: 'trigger' }, [F.subject]),
+    ]);
+    expect(full(stackOf([workflow(WF.a, body)]))).toEqual([]);
+    // One beyond the holder that is already published unchanged, or disabled, is not checked.
+    const beyond = workflow(WF.a, triggerBody([createStep(VAULT, [])]));
+    expect(issues(stackOf([beyond]), stackOf([beyond]))).toEqual([]);
+    const off = workflow(WF.b, triggerBody([createStep(VAULT, [])], { enabled: false }));
+    expect(issues(EMPTY, stackOf([off]))).toEqual([]);
+    // A workflow that runs as a role is judged by the role's cover, not by these steps.
+    const asRole = workflow(WF.c, bodyOf(ROLE.ok, { steps: [createStep(VAULT, [])] }));
+    expect(issues(EMPTY, stackOf([asRole]))).toEqual([]);
+  });
+
+  it('open point 1: a template trigger workflow the tenant did not change, and staff, stay exempt', () => {
+    const tw = workflow(WF.template, triggerBody([createStep(VAULT, [F.code])]), { key: 'tw' });
+    expect(issues(EMPTY, stackOf([], [tw]))).toEqual([]);
+    // The tenant overrides it: checked.
+    const mine = {
+      ...workflow(
+        WF.template,
+        triggerBody([createStep(VAULT, [F.code])], { name: { en: 'Mine' } }),
+      ),
+      key: 'tw',
+      rev: 2,
+      base: { layer: TEMPLATE, rev: 1 },
+    };
+    expect(issues(stackOf([], [tw]), stackOf([mine], [tw]))).toEqual([
+      at(WF.template, 'run_as_exceeds'),
+      at(WF.template, 'missing_ref'),
+    ]);
+    // Staff meet only the limit, whoever the holder is.
+    const nobody: PublishHolder = { policy: { types: {} }, grants: holder().grants };
+    const own = workflow(WF.a, triggerBody([createStep(VAULT, [F.code])]));
+    expect(full(stackOf([own]), nobody, true)).toEqual([]);
+  });
+});
+
+describe('open point 2: names hidden from the holder are missing_ref at publish', () => {
+  const missing = (objectId: string, paths: string[]) => ({
+    path: `objects.${objectId}`,
+    code: 'missing_ref',
+    message: JSON.stringify(paths),
+  });
+
+  it('open point 2: a trigger on a type the holder cannot read is missing_ref', () => {
+    for (const runAs of ['trigger', ROLE.ok]) {
+      const body = bodyOf(runAs, { trigger: { kind: 'record', typeId: VAULT, on: ['created'] } });
+      expect(full(stackOf([workflow(WF.a, body)])), runAs).toEqual([
+        missing(WF.a, ['trigger.typeId']),
+      ]);
+    }
+    // A button on that type as well.
+    const button = bodyOf(ROLE.ok, { trigger: { kind: 'button', typeId: VAULT } });
+    expect(hiddenNameIssues(holder(), button)).toEqual(['trigger.typeId']);
+  });
+
+  it('open point 2: a trigger field hidden from the holder is missing_ref', () => {
+    const body = bodyOf(ROLE.ok, {
+      trigger: { kind: 'record', typeId: TICKET, on: ['updated'], fields: [F.subject, F.secret] },
+    });
+    expect(full(stackOf([workflow(WF.a, body)]))).toEqual([missing(WF.a, ['trigger.fields.1'])]);
+  });
+
+  it('open point 2: a values key hidden from the holder is missing_ref, whatever runs the workflow', () => {
+    const steps = [createStep(TICKET, [F.subject, F.secret])];
+    const asRole = workflow(WF.a, bodyOf(ROLE.ok, { steps }));
+    const found = full(stackOf([asRole]));
+    expect(found[0]).toEqual(missing(WF.a, [`steps.${STEP}.values.${F.secret}`]));
+    // Every key of an updateRecord whose type the holder cannot read.
+    const vault = bodyOf(ROLE.ok, {
+      steps: [
+        updateStep(STEP, { kind: 'formula', typeId: VAULT, id: { formula: 'id' } }, [F.code]),
+      ],
+    });
+    expect(hiddenNameIssues(holder(), vault)).toEqual([`steps.${STEP}.values.${F.code}`]);
+  });
+
+  it('open point 2: names that exist and are visible pass; unchanged and template workflows are not judged', () => {
+    const body = bodyOf(ROLE.ok, {
+      trigger: { kind: 'record', typeId: TICKET, on: ['updated'], fields: [F.subject, F.priority] },
+      steps: [updateStep(STEP, { kind: 'trigger' }, [F.subject, F.priority])],
+    });
+    expect(hiddenNameIssues(holder(), body)).toEqual([]);
+    expect(full(stackOf([workflow(WF.a, body)]))).toEqual([]);
+    const hidden = workflow(
+      WF.a,
+      bodyOf(ROLE.ok, { trigger: { kind: 'record', typeId: VAULT, on: ['created'] } }),
+    );
+    expect(issues(stackOf([hidden]), stackOf([hidden]))).toEqual([]);
+    const tw = workflow(
+      WF.template,
+      bodyOf(ROLE.vault, { trigger: { kind: 'button', typeId: VAULT } }),
+      {
+        key: 'tw',
+      },
+    );
+    expect(issues(EMPTY, stackOf([], [tw]))).toEqual([]);
   });
 });
 

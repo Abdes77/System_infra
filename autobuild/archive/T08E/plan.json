@@ -1,0 +1,1967 @@
+{
+  "version": 1,
+  "project": "erp-final-T08E",
+  "branch": "claude/final-build-t08e",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1500,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "requirements": {
+    "Q8.50": "Migrations 0820 to 0824 create the nine tables of design 3.2 exactly; additive; pnpm db:migrate passes twice; each keyed by tenant_id first, protected, with a row factory and its client-role.extras.json line",
+    "Q8.51": "startRun stores the definition by hash, inserts the run (trigger key, on conflict do nothing), principal, depth and pinned version, counts usage, creates the first step run and queues workflows.step in one commit; it starts nothing, with its reason, for disabled, feature off, over the month, depth over 5, read-only or locked, trigger workflow without a person, repeated key",
+    "Q8.52": "principalFor builds the store a request of the triggering person would get, or the service policy of the role with a user-less actor; request id wf:<run id>:<step run id>; a person no longer a member fails principal_gone, a removed role role_gone",
+    "Q8.53": "workflows.step reads in one transaction, works outside with none open and records outcome, next step run and job in one ctx.commit; finished step runs are skipped; transient errors retry, permanent fail with a catalog code; at most 200 steps; writes in a read-only or locked tenant pause the run (again after an hour); a removed field fails definition_stale; a key switched off fails feature_off",
+    "Q8.54": "createRecord and updateRecord write through the principal's store with the step run's command id; an update whose values already hold writes nothing; KW3: 200 runs with crashes injected after every effect leave 0 duplicate records and 0 double updates",
+    "Q8.55": "workflows.trigger on every record event: returns without workflows.core; finds workflows from a cache by tenant and version; applies on, fields and old from the history entry through the principal's store, and when; chain depth from commandIdOf; key rec:<outbox id>; KW5: a record save gains 0 statements",
+    "Q8.56": "wait stores wake_at and the job's outbox id and continues when due; notify calls notify() with kind workflow.notify, author text, dedupeKey the step run id, in the step's commit; email checks at most 20 addresses and workflows.emailsPerDay, claims email_state, sends outside any transaction and records sent",
+    "Q8.57": "The approval step resolves at most 200 people, writes the task and assignees, notifies them and holds; any and all decide as design 2.37; workflows.escalate adds the escalation people after dueHours; a decision archives the notifications and continues the right lane; only an assignee decides; a decided task answers CONFLICT",
+    "Q8.58": "callConnector steps check workflows.callsPerMonth, call T08A's callConnector with source workflow and the step run id as idempotency key, and put status and declared outputs under saveAs; sendPush goes through the gate with PUSH_HOSTS and push.ts is not on the egress allow list; no credential, encoded or decoded, appears in any output, log or run record",
+    "Q8.59": "workflows.arm on config.published keeps workflow_schedules equal to the enabled schedule workflows; workflows.fire starts a run with key sch:<time> only when the row still matches, then arms the next time from now (no catch-up); a fake-clock test proves a day, a DST change and a republish",
+    "Q8.60": "POST /api/hooks/:hookId: tenant from the host, HMAC over <seconds>.<body> in constant time within 300 s, JSON body at most 64 kB, no replay within 10 minutes, at most 120 calls a minute, declared inputs kept; 202 { runId }; one 404 body for every refusal; 413, 429; workflowHooks.list, create (secret shown once), rotate, remove; secrets in secret boxes",
+    "Q8.61": "workflows.list, runs, runGet, cancel, retry, start and approvals.list, get, decide with the inputs, outputs, features, grants and codes of design 4.5; record labels only when the caller reads the record; me.get gains approvals?: { open }; each has isolation inputs",
+    "Q8.62": "workflows.start checks the feature, a published enabled button workflow, the trigger's roles, that the caller reads the record, and the month's limit; key btn:<commandId>; the runtime action runWorkflow calls it with a new command id and shows \"Workflow started\" or the error",
+    "Q8.63": "Limit keys workflows.runsPerMonth (2,000), workflows.callsPerMonth (5,000), workflows.emailsPerDay (200), workflows.active (50) read from the tenant's limits map with these defaults; workflows.list reports the month's counts and the limits (staff plan page deferred)",
+    "Q8.64": "workflows.cleanup (daily per tenant, queue bulk, 1,000 rows a slice, again until done) deletes step runs and call records 90 days after their run ended, runs after 400 days, receipts after a day, usage rows after 25 months, and definitions no run names",
+    "Q8.65": "Pages /approvals, /settings/workflows and /settings/workflows/runs are deferred to autobuild/UI_DEFERRED.md (owner, 9 December 2026); the procedures they call are built and their rows stay listed there",
+    "Q8.66": "K1 counts the nine tables, thirteen procedures and six jobs; K1 cases 4 to 9 and procedure cases 6 to 10 of design section 5 pass; KW2 finds no planted secret in run vars, step outputs, logs or events",
+    "Q8.67": "The browser flow is deferred to autobuild/UI_DEFERRED.md (owner, 9 December 2026; browser suite at its cap); the end-to-end proof runs at API level (publish a workflow as data, change a record, decide the approval, start a button run, call a signed webhook) and the existing browser and accessibility suites pass",
+    "Q8.68": "KW4: with the worker in the test process, save to first step finished has a p95 of at most 3 s over 100 saves",
+    "Q8.69": "Added lines only: ARCHITECTURE (engine, jobs, tables, route), HOWTO (Add a workflow step type: the runner; Call a workflow from outside), RUNBOOK (stuck runs, cancel all runs, raise limits), THREAT_MODEL (forged incoming calls, runaway automations), HUMAN_TODO, release note lines of design section 7",
+    "Q8.70": "Open points of T08C: a runAs-trigger workflow is refused at publish when its record steps write what the publisher cannot (run_as_exceeds); a hidden trigger type, trigger field or value key is refused at publish (missing_ref); upgrades.rollback and template upgrades keep their decided exemption, pinned by tests; each with a test and the independent review"
+  },
+  "kpis": [
+    {
+      "id": "K1",
+      "name": "Tenant isolation leaks",
+      "target": "0 leaks; tables 48 of 48, procedures 101 of 101, jobs 21 of 21 covered; K1 cases 4 to 9 pass",
+      "how": "pnpm accept:run --only kpi:k1 --strict (pnpm kpi:k1 --gate) and node autobuild/steps/k1-count.mjs",
+      "step": "T08ES16c"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 % (the files of T08C included)",
+      "how": "pnpm accept:run --only kpi:k2 --strict (pnpm kpi:k2 --gate)",
+      "step": "T08ES16c"
+    },
+    {
+      "id": "K3",
+      "name": "List page at volume",
+      "target": "not worse than at the start (k3-compare against ad8ceb6b, at most 5 % worse); a reading without a ready record index is not measured",
+      "how": "K3_STEP=T08ES16c pnpm kpi:k3, then node tools/kpi/k3-compare.mjs --base ad8ceb6b…",
+      "step": "T08ES16c"
+    },
+    {
+      "id": "KW5",
+      "name": "Extra statements in a record save with workflows on",
+      "target": "0",
+      "how": "pnpm test packages/server/test/workflows/triggers.test.ts",
+      "step": "T08ES05"
+    },
+    {
+      "id": "K4",
+      "name": "Failed requests during an upgrade",
+      "target": "0 of at least 5,000",
+      "how": "pnpm accept:run --only kpi:k4 --strict (pnpm kpi:k4 --gate)",
+      "step": "T08ES16c"
+    },
+    {
+      "id": "K5",
+      "name": "Signup and provisioning",
+      "target": "not worse: signup <= 60 s, provisioning <= 5 s",
+      "how": "pnpm accept:run --only kpi:k5",
+      "step": "T08ES16c"
+    },
+    {
+      "id": "K6",
+      "name": "Navigation and shell size",
+      "target": "passes; shell at most 295.32 kB gzip (294.82 at the start + 0.5 kB for the runWorkflow action)",
+      "how": "pnpm accept:run --only kpi:k6 --strict; the shell bound is checked in T08ES12",
+      "step": "T08ES16c"
+    },
+    {
+      "id": "K7",
+      "name": "Configuration fixtures",
+      "target": "not worse: 100 % of at least 68 cases",
+      "how": "pnpm accept:run --only kpi:k7",
+      "step": "T08ES16c"
+    },
+    {
+      "id": "KW2",
+      "name": "Planted secret found in run vars, outputs, logs or events",
+      "target": "0",
+      "how": "ERP_KW=1 pnpm test packages/server/test/workflows/leak.test.ts (suite workflow-engine)",
+      "step": "T08ES14"
+    },
+    {
+      "id": "KW3",
+      "name": "Duplicate database effects with crashes injected",
+      "target": "0 in 200 runs per principal kind",
+      "how": "ERP_KW=1 pnpm test packages/server/test/workflows/exactly-once.test.ts (suite workflow-engine)",
+      "step": "T08ES04"
+    },
+    {
+      "id": "KW4",
+      "name": "Save to first step finished",
+      "target": "p95 at most 3 s over 100 saves",
+      "how": "ERP_KW=1 pnpm test packages/server/test/workflows/latency.test.ts (suite workflow-engine)",
+      "step": "T08ES14"
+    },
+    {
+      "id": "KP",
+      "name": "Procedure cases 6 to 10 of design section 5",
+      "target": "all pass",
+      "how": "pnpm test packages/server/test/workflows/permissions.test.ts (suite workflow-permissions)",
+      "step": "T08ES11"
+    },
+    {
+      "id": "KA",
+      "name": "Browser suite",
+      "target": "100 % pass, none skipped, at least minPassed (existing files; no new browser test)",
+      "how": "pnpm accept:run --only test:e2e --strict",
+      "step": "T08ES16c"
+    },
+    {
+      "id": "KB",
+      "name": "Accessibility",
+      "target": "0 serious or critical findings",
+      "how": "pnpm accept:run --only test:a11y --strict",
+      "step": "T08ES16c"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Tables, the start of a run and the step job"
+    },
+    {
+      "id": "M2",
+      "title": "Record steps and record triggers"
+    },
+    {
+      "id": "M3",
+      "title": "Notifications and approvals"
+    },
+    {
+      "id": "M4",
+      "title": "Outside calls and schedules"
+    },
+    {
+      "id": "M5",
+      "title": "Incoming calls"
+    },
+    {
+      "id": "M6",
+      "title": "Run procedures, integration, button starts and retention"
+    },
+    {
+      "id": "M7",
+      "title": "Open points of T08C, measurement, hardening, acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "T08ES01",
+      "title": "Tables: migrations 0820 to 0824, Drizzle descriptions, row factories, client-role lines",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Nine tables copied column by column from design 3.2 with checks and indexes: little judgment, so opus at medium (sonnet tends to drop checks), proven by migrate twice, the migration check, the frozen RLS and client-role tests, K1 and K4. Independent review of a change to tenant isolation or permissions (docs/REQUIREMENTS.md section 12) on opus at high by an agent that did not see the work; Fable second look owed (autobuild/FABLE_OWED.md).",
+      "depends_on": [],
+      "covers": [
+        "Q8.50"
+      ],
+      "checks": [
+        "pnpm db:migrate && pnpm db:migrate",
+        "pnpm db:migrate --target test && pnpm db:migrate --target test",
+        "pnpm check:migrations",
+        {
+          "cmd": "pnpm test packages/db/test/workflow-tables.test.ts packages/db/test/connections-tables.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/db/test/contract/rls-catalog.test.ts packages/db/test/contract/client-role.test.ts packages/db/test/contract/sql-isolation.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate && node autobuild/steps/k1-count.mjs tables=48",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "K4_STEP=T08ES01 pnpm kpi:k4 --gate",
+          "timeout_s": 1500
+        },
+        "test \"$(ls packages/db/migrations/tenant | grep -cE '^08(2[0-4])_')\" = 5 && test \"$(ls packages/db/migrations/tenant | grep -cE '^08(2[5-9]|[3-9][0-9])_')\" = 0 && test -z \"$(ls packages/db/migrations/platform | grep -E '^08')\"",
+        "test \"$(grep -c '^## Final build, track T08E$' docs/DECISIONS.md)\" = 1"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/workflow",
+        "packages/egress",
+        "packages/jobs",
+        "packages/formula",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "e2e",
+        "playwright.config.ts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "docs/plan",
+        "docs/WORKFLOWS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/server",
+        "packages/records",
+        "packages/permissions",
+        "packages/config",
+        "apps"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T08ES02",
+      "title": "The principal of a run, startRun with definitions by hash, usage counts, limit defaults and staff limit keys",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Whose rights a run uses and the one commit that starts a run are the core of the engine's permission model (2.32, 2.34, 2.36, 2.40, 2.41), with many refusal reasons that must each be right; the staff limit-key pattern is fixed here so the four keys can be set; opus at high. Independent review of a change to tenant isolation or permissions (docs/REQUIREMENTS.md section 12) on opus at high by an agent that did not see the work; Fable second look owed (autobuild/FABLE_OWED.md).",
+      "depends_on": [
+        "T08ES01"
+      ],
+      "covers": [
+        "Q8.51",
+        "Q8.52",
+        "Q8.63"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/workflows/principal.test.ts packages/server/test/workflows/runs.test.ts packages/server/test/workflows/limits.test.ts packages/server-admin/test/overrides/overrides.test.ts",
+          "timeout_s": 900
+        },
+        "for c in disabled feature_off limit chain read_only no_user duplicate; do grep -q \"'$c'\" packages/server/test/workflows/runs.test.ts || { echo \"runs.test.ts never asserts skipped '$c'\"; exit 1; }; done",
+        "for c in principal_gone role_gone; do grep -q \"$c\" packages/server/test/workflows/principal.test.ts || { echo \"principal.test.ts has no $c\"; exit 1; }; done",
+        "grep -q 'workflows.runsPerMonth' packages/server-admin/test/overrides/overrides.test.ts"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/workflow",
+        "packages/egress",
+        "packages/jobs",
+        "packages/formula",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "e2e",
+        "playwright.config.ts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "docs/plan",
+        "docs/WORKFLOWS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/db/migrations",
+        "packages/records/src",
+        "packages/permissions/src",
+        "apps"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T08ES03",
+      "title": "The step job workflows.step: advanceRun and inCommit, runner registry, plans, templates, failures, pause, cancel, retry, the K1 world",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The state machine of a run and its persistence (one read, outside work with no transaction, one commit through advanceRun) share invariants that cannot be split; the job-feature rule and the K1 world seeded here are used by every later step; opus at high. Independent review of a change to tenant isolation or permissions (docs/REQUIREMENTS.md section 12) on opus at high by an agent that did not see the work; Fable second look owed (autobuild/FABLE_OWED.md).",
+      "depends_on": [
+        "T08ES02"
+      ],
+      "covers": [
+        "Q8.53"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/workflows/steps.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/server/test/isolation/jobs.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate && node autobuild/steps/k1-count.mjs tables=48 jobs=16 names=workflows.step",
+          "timeout_s": 900
+        },
+        "cp packages/i18n/locales/ar-XB.json .t08e-arxb.json && pnpm -s i18n:test-language && cmp -s .t08e-arxb.json packages/i18n/locales/ar-XB.json; r=$?; rm -f .t08e-arxb.json; exit $r",
+        "grep -q \"'workflows'\" packages/i18n/src/init.ts",
+        "for c in definition_stale feature_off step_limit paused principal_gone inCommit; do grep -q \"$c\" packages/server/test/workflows/steps.test.ts || { echo \"steps.test.ts has no $c\"; exit 1; }; done",
+        "grep -q 'export.*advanceRun' packages/server/src/workflows/advance.ts && ! grep -rqE \"feature: 'workflows\\.\" packages/server/src/jobs/"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/workflow",
+        "packages/egress",
+        "packages/jobs",
+        "packages/formula",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "e2e",
+        "playwright.config.ts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "docs/plan",
+        "docs/WORKFLOWS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/db/migrations",
+        "packages/records/src",
+        "packages/permissions/src",
+        "apps",
+        "packages/server/test/workflows/runs.test.ts",
+        "packages/server/test/workflows/principal.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T08ES04",
+      "title": "Record steps condition, createRecord and updateRecord, exactly once under crashes (KW3)",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Record writes through the principal's store with the command id, and the crash-injection test that proves no duplicate (KW3, both principal kinds), need judgment about every place a crash can fall; opus at high. Independent review of a change to tenant isolation or permissions (docs/REQUIREMENTS.md section 12) on opus at high by an agent that did not see the work; Fable second look owed (autobuild/FABLE_OWED.md).",
+      "depends_on": [
+        "T08ES03"
+      ],
+      "covers": [
+        "Q8.54"
+      ],
+      "checks": [
+        {
+          "cmd": "ERP_KW=1 pnpm test packages/server/test/workflows/exactly-once.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test packages/server/test/workflows/exactly-once.test.ts packages/server/test/workflows/record-steps.test.ts",
+          "timeout_s": 900
+        },
+        "grep -Eq '\\b200\\b' packages/server/test/workflows/exactly-once.test.ts && grep -q 'ERP_KW' packages/server/test/workflows/exactly-once.test.ts",
+        "cp packages/i18n/locales/ar-XB.json .t08e-arxb.json && pnpm -s i18n:test-language && cmp -s .t08e-arxb.json packages/i18n/locales/ar-XB.json; r=$?; rm -f .t08e-arxb.json; exit $r"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/workflow",
+        "packages/egress",
+        "packages/jobs",
+        "packages/formula",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "e2e",
+        "playwright.config.ts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "docs/plan",
+        "docs/WORKFLOWS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/db/migrations",
+        "packages/records/src",
+        "packages/permissions/src",
+        "apps",
+        "packages/server/test/workflows/runs.test.ts",
+        "packages/server/test/workflows/principal.test.ts",
+        "packages/server/test/workflows/steps.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T08ES05",
+      "title": "Record triggers workflows.trigger, chain depth with commandIdOf, KW5 statement count",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Finding workflows for every record event of every tenant, reading old values as the principal and counting chain depth crosses tenants and permissions (K1 case 4); KW5 proves the save path is untouched; opus at high. Independent review of a change to tenant isolation or permissions (docs/REQUIREMENTS.md section 12) on opus at high by an agent that did not see the work; Fable second look owed (autobuild/FABLE_OWED.md).",
+      "depends_on": [
+        "T08ES04"
+      ],
+      "covers": [
+        "Q8.55"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/workflows/triggers.test.ts packages/server/test/workflows/chain.test.ts packages/records/test/history",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/records/test/contract",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/server/test/isolation/jobs.test.ts packages/server/test/isolation/workflows.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate && node autobuild/steps/k1-count.mjs tables=48 jobs=17 names=workflows.step,workflows.trigger",
+          "timeout_s": 900
+        },
+        "grep -q 'K1 case 4' packages/server/test/isolation/workflows.test.ts"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/workflow",
+        "packages/egress",
+        "packages/jobs",
+        "packages/formula",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "e2e",
+        "playwright.config.ts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "docs/plan",
+        "docs/WORKFLOWS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/db/migrations",
+        "packages/permissions/src",
+        "apps",
+        "packages/records/src/store/write.ts",
+        "packages/server/test/workflows/exactly-once.test.ts",
+        "packages/server/test/workflows/runs.test.ts",
+        "packages/server/test/workflows/principal.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T08ES06",
+      "title": "Steps wait, notify and email; the three notification kinds",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Three runners on existing interfaces (delayed jobs, notify, sendEmail with its claim), each with a crash-safety rule and a limit; the email renders as the principal and notify reaches members only, which is a permission path; opus at high. Independent review of a change to tenant isolation or permissions (docs/REQUIREMENTS.md section 12) on opus at high by an agent that did not see the work; Fable second look owed (autobuild/FABLE_OWED.md).",
+      "depends_on": [
+        "T08ES03"
+      ],
+      "covers": [
+        "Q8.56"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/workflows/wait-notify-email.test.ts packages/server/test/notifications/kinds.test.ts",
+          "timeout_s": 900
+        },
+        "cp packages/i18n/locales/ar-XB.json .t08e-arxb.json && pnpm -s i18n:test-language && cmp -s .t08e-arxb.json packages/i18n/locales/ar-XB.json; r=$?; rm -f .t08e-arxb.json; exit $r",
+        "for k in workflow.notify workflow.approval workflow.approval_escalated; do grep -q \"'$k'\" packages/server/src/notifications/kinds.ts || { echo \"kind $k missing\"; exit 1; }; done"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/workflow",
+        "packages/egress",
+        "packages/jobs",
+        "packages/formula",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "e2e",
+        "playwright.config.ts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "docs/plan",
+        "docs/WORKFLOWS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/db/migrations",
+        "packages/records/src",
+        "packages/permissions/src",
+        "apps",
+        "packages/server/src/notifications/notify.ts",
+        "packages/server/src/adapters/email.ts",
+        "packages/server/test/workflows/exactly-once.test.ts",
+        "packages/server/test/workflows/runs.test.ts",
+        "packages/server/test/workflows/principal.test.ts",
+        "packages/server/test/workflows/steps.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T08ES07",
+      "title": "Approvals, the engine: the approval step, decideApproval, workflows.escalate",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Shared decision state with any/all modes, escalation and a decide path only assignees may take, written through advanceRun; races and a permission rule; opus at high. Independent review of a change to tenant isolation or permissions (docs/REQUIREMENTS.md section 12) on opus at high by an agent that did not see the work; Fable second look owed (autobuild/FABLE_OWED.md).",
+      "depends_on": [
+        "T08ES05",
+        "T08ES06"
+      ],
+      "covers": [
+        "Q8.57"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/workflows/approvals.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/server/test/isolation/jobs.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate && node autobuild/steps/k1-count.mjs tables=48 jobs=18 names=workflows.step,workflows.trigger,workflows.escalate",
+          "timeout_s": 900
+        },
+        "cp packages/i18n/locales/ar-XB.json .t08e-arxb.json && pnpm -s i18n:test-language && cmp -s .t08e-arxb.json packages/i18n/locales/ar-XB.json; r=$?; rm -f .t08e-arxb.json; exit $r"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/workflow",
+        "packages/egress",
+        "packages/jobs",
+        "packages/formula",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "e2e",
+        "playwright.config.ts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "docs/plan",
+        "docs/WORKFLOWS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/db/migrations",
+        "packages/records/src",
+        "packages/permissions/src",
+        "apps",
+        "packages/api-contract",
+        "packages/server/src/notifications/notify.ts",
+        "packages/server/test/workflows/exactly-once.test.ts",
+        "packages/server/test/workflows/triggers.test.ts",
+        "packages/server/test/workflows/steps.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T08ES19",
+      "title": "Approvals, the API: approvals.list, get, decide, me.get approvals, isolation inputs, K1 case 6",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Three member procedures and a me.get member on the engine functions of T08ES07, with labels only for readers and K1 case 6 (a member of B with the same user id); opus at high. Independent review of a change to tenant isolation or permissions (docs/REQUIREMENTS.md section 12) on opus at high by an agent that did not see the work; Fable second look owed (autobuild/FABLE_OWED.md).",
+      "depends_on": [
+        "T08ES07"
+      ],
+      "covers": [
+        "Q8.57",
+        "Q8.61"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/procedures/approvals.test.ts packages/api-contract packages/server/test/billing-stage/matrix.test.ts",
+          "timeout_s": 900
+        },
+        "pnpm check:contract",
+        {
+          "cmd": "pnpm test:contract packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/workflows.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate && node autobuild/steps/k1-count.mjs tables=48 procedures=91 jobs=18 procs=approvals.list,approvals.get,approvals.decide",
+          "timeout_s": 900
+        },
+        "grep -q 'K1 case 6' packages/server/test/isolation/workflows.test.ts"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/workflow",
+        "packages/egress",
+        "packages/jobs",
+        "packages/formula",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "e2e",
+        "playwright.config.ts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "docs/plan",
+        "docs/WORKFLOWS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/db/migrations",
+        "packages/records/src",
+        "packages/permissions/src",
+        "apps",
+        "packages/server/src/jobs",
+        "packages/server/src/workflows/advance.ts",
+        "packages/server/test/workflows/approvals.test.ts",
+        "packages/server/test/workflows/exactly-once.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T08ES08",
+      "title": "Connector steps through callConnector, push through the gate, no credential in any output",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Outside calls with an idempotency key and a limit, plus the repair of the decoded basic-auth echo in T08A's call function, touch secrets and the gate; opus at high. Independent review of a change to tenant isolation or permissions (docs/REQUIREMENTS.md section 12) on opus at high by an agent that did not see the work; Fable second look owed (autobuild/FABLE_OWED.md).",
+      "depends_on": [
+        "T08ES03"
+      ],
+      "covers": [
+        "Q8.58"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/workflows/connector-step.test.ts packages/server/test/connectors packages/server/test/notifications/push-adapter.test.ts",
+          "timeout_s": 900
+        },
+        "pnpm check",
+        "node -e \"const a=require('./tools/checks/egress-allow.json');if(a.some(e=>/adapters\\/push\\.ts$/.test(e.file))){console.error('push.ts is on the egress allow list');process.exit(1)}\"",
+        "grep -qi 'decoded' packages/server/test/connectors/call.test.ts && grep -qi 'decoded' packages/server/test/workflows/connector-step.test.ts",
+        "cp packages/i18n/locales/ar-XB.json .t08e-arxb.json && pnpm -s i18n:test-language && cmp -s .t08e-arxb.json packages/i18n/locales/ar-XB.json; r=$?; rm -f .t08e-arxb.json; exit $r"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/workflow",
+        "packages/egress",
+        "packages/jobs",
+        "packages/formula",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "e2e",
+        "playwright.config.ts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "docs/plan",
+        "docs/WORKFLOWS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/db/migrations",
+        "packages/records/src",
+        "packages/permissions/src",
+        "apps",
+        "packages/server/test/connectors/leak.test.ts",
+        "packages/server/test/workflows/exactly-once.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T08ES09",
+      "title": "Schedules: workflows.arm and workflows.fire over workflow_schedules, fake-clock test",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Keeping schedule rows equal to the published workflows across republish, disable, key changes and DST without double firing needs judgment; two new tenant jobs (K1 job cases); opus at high. Independent review of a change to tenant isolation or permissions (docs/REQUIREMENTS.md section 12) on opus at high by an agent that did not see the work; Fable second look owed (autobuild/FABLE_OWED.md).",
+      "depends_on": [
+        "T08ES03"
+      ],
+      "covers": [
+        "Q8.59"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/workflows/schedules.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/server/test/isolation/jobs.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate && node autobuild/steps/k1-count.mjs tables=48 jobs=20 names=workflows.step,workflows.arm,workflows.fire",
+          "timeout_s": 900
+        },
+        "for c in Europe/Stockholm republish workflows.schedule; do grep -q \"$c\" packages/server/test/workflows/schedules.test.ts || { echo \"schedules.test.ts has no $c\"; exit 1; }; done"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/workflow",
+        "packages/egress",
+        "packages/jobs",
+        "packages/formula",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "e2e",
+        "playwright.config.ts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "docs/plan",
+        "docs/WORKFLOWS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/db/migrations",
+        "packages/records/src",
+        "packages/permissions/src",
+        "apps",
+        "packages/server/test/workflows/exactly-once.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T08ES10",
+      "title": "Incoming calls: the ported signature and POST /api/hooks/:hookId, K1 cases 7 and 8",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A public route that starts runs: tenant from the host only, constant-time signature, replay window keyed on the matched digest, rate limit and one 404 for every refusal; the signature is ported from the owner's repository (rule 15); opus at high. Independent review of a change to tenant isolation or permissions (docs/REQUIREMENTS.md section 12) on opus at high by an agent that did not see the work; Fable second look owed (autobuild/FABLE_OWED.md).",
+      "depends_on": [
+        "T08ES03"
+      ],
+      "covers": [
+        "Q8.60"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/workflows/hooks.test.ts",
+          "timeout_s": 900
+        },
+        "pnpm check:licences",
+        {
+          "cmd": "pnpm test:contract packages/server/test/isolation/workflows.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate && node autobuild/steps/k1-count.mjs tables=48 procedures=91 jobs=20",
+          "timeout_s": 900
+        },
+        "grep -q 'K1 case 7' packages/server/test/isolation/workflows.test.ts && grep -q 'K1 case 8' packages/server/test/isolation/workflows.test.ts",
+        "grep -q 'x-erp-signature' packages/server/src/workflows/hook-signature.ts && grep -q 'packages/server/src/workflows/hook-signature.ts' THIRD_PARTY.md && grep -q 'packages/server/test/workflows/hooks.test.ts' THIRD_PARTY.md && test \"$(grep -c '5e75fe36b576617e6b0c1c77781239d5c18196c1' THIRD_PARTY.md)\" -ge 3"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/workflow",
+        "packages/egress",
+        "packages/jobs",
+        "packages/formula",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "e2e",
+        "playwright.config.ts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "docs/plan",
+        "docs/WORKFLOWS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/db/migrations",
+        "packages/records/src",
+        "packages/permissions/src",
+        "apps",
+        "packages/api-contract",
+        "packages/server/src/connectors/secret-box.ts",
+        "packages/server/test/workflows/exactly-once.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T08ES20",
+      "title": "Incoming calls: the procedures workflowHooks.list, create, rotate, remove",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Four procedures over T08ES10's functions that show a secret once and build the URL with tenantDomain(); a secret path and new tenant procedures; opus at high (the procedure shape is fixed, but the secret must never leak). Independent review of a change to tenant isolation or permissions (docs/REQUIREMENTS.md section 12) on opus at high by an agent that did not see the work; Fable second look owed (autobuild/FABLE_OWED.md).",
+      "depends_on": [
+        "T08ES10"
+      ],
+      "covers": [
+        "Q8.60",
+        "Q8.61"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/procedures/workflow-hooks.test.ts packages/api-contract packages/server/test/billing-stage/matrix.test.ts",
+          "timeout_s": 900
+        },
+        "pnpm check:contract",
+        {
+          "cmd": "pnpm test:contract packages/server/test/isolation/procedures.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate && node autobuild/steps/k1-count.mjs tables=48 procedures=95 jobs=20 procs=workflowHooks.list,workflowHooks.create,workflowHooks.rotate,workflowHooks.remove",
+          "timeout_s": 900
+        },
+        "grep -q 'tenantDomain' packages/server/src/procedures/workflow-hooks.ts packages/server/src/workflows/hooks.ts"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/workflow",
+        "packages/egress",
+        "packages/jobs",
+        "packages/formula",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "e2e",
+        "playwright.config.ts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "docs/plan",
+        "docs/WORKFLOWS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/db/migrations",
+        "packages/records/src",
+        "packages/permissions/src",
+        "apps",
+        "packages/server/src/routes/hooks.ts",
+        "packages/server/src/workflows/hook-signature.ts",
+        "packages/server/src/connectors/secret-box.ts",
+        "packages/server/test/workflows/hooks.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T08ES11",
+      "title": "Run procedures workflows.list, runs, runGet, cancel, retry, start; procedure cases 6 to 10; K1 case 5",
+      "milestone": "M6",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Six procedures that read runs and start or stop them, with record labels and step outputs only for readers, a button start that re-checks the clicker (case 6) and K1 case 5 over every procedure of the track; opus at high. Independent review of a change to tenant isolation or permissions (docs/REQUIREMENTS.md section 12) on opus at high by an agent that did not see the work; Fable second look owed (autobuild/FABLE_OWED.md).",
+      "depends_on": [
+        "T08ES04",
+        "T08ES05",
+        "T08ES10",
+        "T08ES19",
+        "T08ES20"
+      ],
+      "covers": [
+        "Q8.61",
+        "Q8.62",
+        "Q8.63",
+        "Q8.66"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/procedures/workflows.test.ts packages/server/test/workflows/permissions.test.ts packages/api-contract packages/server/test/billing-stage/matrix.test.ts",
+          "timeout_s": 900
+        },
+        "pnpm check:contract",
+        {
+          "cmd": "pnpm test:contract packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/workflows.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate && node autobuild/steps/k1-count.mjs tables=48 procedures=101 jobs=20 procs=workflows.list,workflows.runs,workflows.runGet,workflows.cancel,workflows.retry,workflows.start",
+          "timeout_s": 900
+        },
+        "for n in 6 7 8 9 10; do grep -q \"case $n:\" packages/server/test/workflows/permissions.test.ts || { echo \"permissions.test.ts has no case $n\"; exit 1; }; done && grep -q 'K1 case 5' packages/server/test/isolation/workflows.test.ts",
+        "cp packages/i18n/locales/ar-XB.json .t08e-arxb.json && pnpm -s i18n:test-language && cmp -s .t08e-arxb.json packages/i18n/locales/ar-XB.json; r=$?; rm -f .t08e-arxb.json; exit $r"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/workflow",
+        "packages/egress",
+        "packages/jobs",
+        "packages/formula",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "e2e",
+        "playwright.config.ts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "docs/plan",
+        "docs/WORKFLOWS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/db/migrations",
+        "packages/records/src",
+        "packages/permissions/src",
+        "apps",
+        "packages/server/test/workflows/exactly-once.test.ts",
+        "packages/server/test/workflows/approvals.test.ts",
+        "packages/server/test/procedures/approvals.test.ts",
+        "packages/server/test/procedures/workflow-hooks.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T08ES21",
+      "title": "Integrate: the engine run together, combined diff reviewed, seams fixed, later briefs checked",
+      "milestone": "M6",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Thirteen steps built one at a time meet here: seams (one writer of progress, job features, every start through startRun, isolation entries) show only together, and the later briefs must match the code; opus at high, reviewed because it may repair isolation code. Independent review of a change to tenant isolation or permissions (docs/REQUIREMENTS.md section 12) on opus at high by an agent that did not see the work; Fable second look owed (autobuild/FABLE_OWED.md).",
+      "depends_on": [
+        "T08ES01",
+        "T08ES02",
+        "T08ES03",
+        "T08ES04",
+        "T08ES05",
+        "T08ES06",
+        "T08ES07",
+        "T08ES19",
+        "T08ES08",
+        "T08ES09",
+        "T08ES10",
+        "T08ES20",
+        "T08ES11"
+      ],
+      "covers": [
+        "Q8.53",
+        "Q8.66"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/workflows packages/server/test/procedures/approvals.test.ts packages/server/test/procedures/workflows.test.ts packages/server/test/procedures/workflow-hooks.test.ts packages/server/test/billing-stage/matrix.test.ts packages/server-admin/test/overrides packages/records/test/history packages/db/test/workflow-tables.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "ERP_KW=1 pnpm test packages/server/test/workflows/exactly-once.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test:contract packages/server/test/isolation",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate && node autobuild/steps/k1-count.mjs tables=48 procedures=101 jobs=20",
+          "timeout_s": 900
+        },
+        "grep -q '^Plan changes needed:' autobuild/reports/T08ES21.md"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/workflow",
+        "packages/egress",
+        "packages/jobs",
+        "packages/formula",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "e2e",
+        "playwright.config.ts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "docs/plan",
+        "docs/WORKFLOWS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/db/migrations",
+        "packages/records/src",
+        "packages/permissions/src",
+        "apps"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T08ES12",
+      "title": "The runtime action runWorkflow calls workflows.start and says so",
+      "milestone": "M6",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One case in the action runner and one member of its environment against a fixed procedure, proven by runtime unit tests (one with the real catalog) and the shell size; sonnet at medium, opus at medium reviews.",
+      "depends_on": [
+        "T08ES11",
+        "T08ES21"
+      ],
+      "covers": [
+        "Q8.62"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/runtime apps/client",
+          "timeout_s": 1200
+        },
+        "cp packages/i18n/locales/ar-XB.json .t08e-arxb.json && pnpm -s i18n:test-language && cmp -s .t08e-arxb.json packages/i18n/locales/ar-XB.json; r=$?; rm -f .t08e-arxb.json; exit $r",
+        "! grep -q 'which this client does not call yet' packages/runtime/src/actions.ts && grep -q 'Workflow started' packages/runtime/test/render/actions.test.tsx",
+        {
+          "cmd": "K6_STEP=T08ES12 pnpm kpi:k6 --gate && node -e \"const v=require('./autobuild/kpi.json').K6.value;if(!v||v.shellKb>295.32){console.error(JSON.stringify(v));process.exit(1)}\"",
+          "timeout_s": 1500
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/workflow",
+        "packages/egress",
+        "packages/jobs",
+        "packages/formula",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "e2e",
+        "playwright.config.ts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "docs/plan",
+        "docs/WORKFLOWS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/db",
+        "packages/records",
+        "packages/permissions",
+        "packages/config",
+        "packages/server",
+        "packages/api-contract",
+        "packages/blocks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      }
+    },
+    {
+      "id": "T08ES13",
+      "title": "Retention: the daily job workflows.cleanup, with the definition race closed",
+      "milestone": "M6",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A sliced delete job over tenant data with ages, an untouchable open run and a race against startRun that needs a locking decision; opus at high. Independent review of a change to tenant isolation or permissions (docs/REQUIREMENTS.md section 12) on opus at high by an agent that did not see the work; Fable second look owed (autobuild/FABLE_OWED.md).",
+      "depends_on": [
+        "T08ES03",
+        "T08ES21"
+      ],
+      "covers": [
+        "Q8.64"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/workflows/retention.test.ts packages/server/test/workflows/runs.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/server/test/isolation/jobs.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate && node autobuild/steps/k1-count.mjs tables=48 procedures=101 jobs=21 names=workflows.step,workflows.cleanup",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/workflow",
+        "packages/egress",
+        "packages/jobs",
+        "packages/formula",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "e2e",
+        "playwright.config.ts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "docs/plan",
+        "docs/WORKFLOWS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/db/migrations",
+        "packages/records",
+        "packages/permissions",
+        "packages/config",
+        "apps",
+        "packages/server/src/workflows/principal.ts",
+        "packages/server/src/workflows/advance.ts",
+        "packages/server/src/jobs/workflows-step.ts",
+        "packages/server/test/workflows/runs.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T08ES18",
+      "title": "Open points of T08C: author rights of runAs trigger, hidden trigger fields and value keys at publish, staff paths",
+      "milestone": "M7",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Widens the publish check (permissions, conservative as coverIssues) and appends sentences to frozen clause configuration.md 7.14 with its record line; the decisions are fixed in the brief, so opus at high builds it. Independent review of a change to tenant isolation or permissions (docs/REQUIREMENTS.md section 12) on opus at high by an agent that did not see the work; Fable second look owed (autobuild/FABLE_OWED.md). The review report lists docs/contracts/configuration.md by full path.",
+      "depends_on": [
+        "T08ES02"
+      ],
+      "covers": [
+        "Q8.70"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/workflows/publish-check.test.ts packages/server/test/workflows/permissions.test.ts packages/server/test/workflows/check-procedure.test.ts packages/server/test/procedures/builder.test.ts packages/server-admin/test/upgrades packages/server-admin/test/overrides",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pnpm test:contract packages/config/test/contract packages/server-admin/test/contract",
+          "timeout_s": 900
+        },
+        "pnpm check:frozen",
+        {
+          "cmd": "pnpm kpi:k2 --gate && node tools/kpi/validate.mjs --pass K2",
+          "timeout_s": 900
+        },
+        "grep -q '^- CONTRACT .*docs/contracts/configuration.md.*7.14.*review: autobuild/reports/T08ES18.review.md' docs/DECISIONS.md",
+        "grep -q 'open point 1' packages/server/test/workflows/publish-check.test.ts && grep -q 'open point 2' packages/server/test/workflows/publish-check.test.ts && grep -q 'open point 3' packages/server-admin/test/upgrades/upgrades.test.ts && grep -q 'builder.rollback' packages/server/test/workflows/permissions.test.ts"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "docs/contracts/tenancy.md",
+        "tools/contract-baseline.json",
+        "packages/workflow",
+        "packages/egress",
+        "packages/jobs",
+        "packages/formula",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "e2e",
+        "playwright.config.ts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "docs/plan",
+        "docs/WORKFLOWS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/permissions/src",
+        "packages/db/migrations",
+        "apps",
+        "packages/server/src/jobs",
+        "packages/server/src/routes/hooks.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T08ES14",
+      "title": "Leak, latency and the whole flow at API level: KW2, KW4 and the end-to-end proof; suite readings",
+      "milestone": "M7",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Three suites over the finished engine (secret search, timing, the whole flow through the API), written by someone who knows where secrets and time can hide, with repairs to the engine where they find a defect; opus at high. Independent review of a change to tenant isolation or permissions (docs/REQUIREMENTS.md section 12) on opus at high by an agent that did not see the work; Fable second look owed (autobuild/FABLE_OWED.md).",
+      "depends_on": [
+        "T08ES05",
+        "T08ES07",
+        "T08ES08",
+        "T08ES10",
+        "T08ES11",
+        "T08ES21"
+      ],
+      "covers": [
+        "Q8.66",
+        "Q8.67",
+        "Q8.68"
+      ],
+      "checks": [
+        {
+          "cmd": "ERP_KW=1 pnpm test packages/server/test/workflows/leak.test.ts packages/server/test/workflows/latency.test.ts packages/server/test/workflows/flow.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test packages/server/test/workflows/leak.test.ts packages/server/test/workflows/latency.test.ts packages/server/test/workflows/flow.test.ts packages/server/test/connectors/leak.test.ts",
+          "timeout_s": 900
+        },
+        "grep -q 'password' packages/server/test/workflows/leak.test.ts && grep -q 'whsec_' packages/server/test/workflows/leak.test.ts && grep -Eq '\\b100\\b' packages/server/test/workflows/latency.test.ts && grep -q 'ERP_KW' packages/server/test/workflows/latency.test.ts",
+        "grep -Eq '^suite seconds workflow-engine: [0-9]' autobuild/reports/T08ES14.md && grep -Eq '^suite seconds workflow-permissions: [0-9]' autobuild/reports/T08ES14.md"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/workflow",
+        "packages/egress",
+        "packages/jobs",
+        "packages/formula",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "e2e",
+        "playwright.config.ts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "docs/plan",
+        "docs/WORKFLOWS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/db/migrations",
+        "packages/records/src",
+        "packages/permissions/src",
+        "apps",
+        "packages/server/test/connectors/leak.test.ts",
+        "packages/server/test/workflows/exactly-once.test.ts",
+        "packages/server/test/workflows/permissions.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T08ES15",
+      "title": "Harden: every case of design section 5 for T08E, effects, threat model, findings, verify time, the engine read end to end",
+      "milestone": "M7",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "xhigh",
+      "why": "The security pass over principal, record effects, approvals, the route and every job against the other tenant is the last chance to find what each step's review missed, so opus at xhigh (half the price of Fable at the same effort); repairs come with tests. Independent review of a change to tenant isolation or permissions (docs/REQUIREMENTS.md section 12) on opus at high by an agent that did not see the work; Fable second look owed (autobuild/FABLE_OWED.md).",
+      "depends_on": [
+        "T08ES09",
+        "T08ES12",
+        "T08ES13",
+        "T08ES14",
+        "T08ES18",
+        "T08ES21"
+      ],
+      "covers": [
+        "Q8.51",
+        "Q8.52",
+        "Q8.53",
+        "Q8.54",
+        "Q8.55",
+        "Q8.56",
+        "Q8.57",
+        "Q8.58",
+        "Q8.59",
+        "Q8.60",
+        "Q8.61",
+        "Q8.62",
+        "Q8.66",
+        "Q8.70"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/workflows/permissions.test.ts packages/server/test/billing-stage/matrix.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate && node autobuild/steps/k1-count.mjs tables=48 procedures=101 jobs=21 names=workflows.trigger,workflows.step,workflows.arm,workflows.fire,workflows.escalate,workflows.cleanup",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate && node tools/kpi/validate.mjs --pass K2",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "ERP_KW=1 pnpm test packages/server/test/workflows/leak.test.ts packages/server/test/workflows/exactly-once.test.ts",
+          "timeout_s": 1200
+        },
+        "for n in 4 5 6 7 8; do grep -q \"K1 case $n\" packages/server/test/isolation/workflows.test.ts || { echo \"no K1 case $n\"; exit 1; }; done && for n in 6 7 8 9 10; do grep -q \"case $n:\" packages/server/test/workflows/permissions.test.ts || exit 1; done",
+        "grep -qi 'forged incoming' docs/THREAT_MODEL.md && grep -qi 'runaway' docs/THREAT_MODEL.md",
+        "node tools/checks/findings.mjs --schema",
+        "grep -q '^## Paths$' autobuild/reports/T08ES15.md && awk '/^verify seconds: [0-9]+/{v=$3} END{exit !(v>0 && v<=1000)}' autobuild/reports/T08ES15.md && grep -Eq '^suite seconds workflow-engine: [0-9]' autobuild/reports/T08ES15.md && grep -Eq '^suite seconds workflow-permissions: [0-9]' autobuild/reports/T08ES15.md",
+        "cp packages/i18n/locales/ar-XB.json .t08e-arxb.json && pnpm -s i18n:test-language && cmp -s .t08e-arxb.json packages/i18n/locales/ar-XB.json; r=$?; rm -f .t08e-arxb.json; exit $r"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/workflow",
+        "packages/egress",
+        "packages/jobs",
+        "packages/formula",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "e2e",
+        "playwright.config.ts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "docs/plan",
+        "docs/WORKFLOWS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/db/migrations",
+        "packages/permissions/src",
+        "apps",
+        "packages/server/test/connectors/leak.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T08ES16a",
+      "title": "Repair: a preview as roles never starts a run (workflows.start answers FORBIDDEN, configuration contract 8.3)",
+      "milestone": "M7",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Applies the permission repair the third review of T08ES15 found and proved (its gate's verify timed out, so it was discarded): a preview as roles under `live` started a real run. A small change, but a permission decision with a failing-before test, so opus at high. Independent review of a change to permissions (docs/REQUIREMENTS.md section 12) on opus at high by an agent that did not see the work; Fable second look owed (autobuild/FABLE_OWED.md).",
+      "depends_on": [
+        "T08ES15"
+      ],
+      "covers": [
+        "Q8.61",
+        "Q8.62"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/workflows/permissions.test.ts packages/server/test/billing-stage/matrix.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate && node tools/kpi/validate.mjs --pass K2",
+          "timeout_s": 900
+        },
+        "grep -q 'T08ES16a' packages/server/test/workflows/permissions.test.ts && grep -q '^- T08ES16a:' docs/DECISIONS.md"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/workflow",
+        "packages/egress",
+        "packages/jobs",
+        "packages/formula",
+        "tools",
+        "e2e",
+        "playwright.config.ts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "docs/plan",
+        "docs/WORKFLOWS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/db/migrations",
+        "packages/permissions/src",
+        "apps",
+        "packages/server/src/context.ts",
+        "docs/acceptance"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T08ES16b",
+      "title": "Repair: events written while an old and a new build run together reach every subscriber of the new build exactly once (job dispatch, K4)",
+      "milestone": "M7",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Since T08ES05 both builds subscribe to `record.*`, so the dispatcher's rule (leave a pointer for another build only when this build has no subscriber) loses the new build's own subscribers' work during a deploy (K4: 5 and 10 jobs lost). Exactly-once delivery across two live builds, with the processed mark and `tenant.jobs_done`, is a concurrency design inside the job core that every later track relies on, so opus at high with an opus review at high; the rehearsal (`pnpm kpi:k4 --gate`) and `kpi:jobs` prove it end to end.",
+      "depends_on": [
+        "T08ES15"
+      ],
+      "covers": [
+        "Q8.55"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/jobs",
+          "timeout_s": 1200
+        },
+        "grep -rq 'T08ES16b: two live builds' packages/jobs/test && grep -q '^- T08ES16b:' docs/DECISIONS.md",
+        {
+          "cmd": "K4_STEP=T08ES16b pnpm kpi:k4 --gate && node tools/kpi/validate.mjs --pass K4",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pnpm kpi:jobs --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate && node autobuild/steps/k1-count.mjs tables=48 procedures=101 jobs=21",
+          "timeout_s": 900
+        },
+        "! pgrep -fa 'tools/dev/stack.mjs|apps/worker/src/main.ts|apps/admin/server/worker.ts|tools/rehearse' | grep -v pgrep | grep -q ."
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/workflow",
+        "packages/egress",
+        "packages/formula",
+        "packages/server/src/jobs/workflows-trigger.ts",
+        "packages/server/src/workflows",
+        "tools/rehearse",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "e2e",
+        "playwright.config.ts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "docs/plan",
+        "docs/WORKFLOWS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/permissions/src",
+        "docs/acceptance"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T08ES18b",
+      "title": "Open point 3 of T08C closed: template upgrades and upgrades.rollback run the workflow checks against what each workflow ran as before (F-19 fixed)",
+      "milestone": "M7",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Owner's decision of 11 December 2026: T08C's open point 3, kept as an exemption by T08ES18 and accepted as F-19 by T08ES15, is closed in this track. A pure check in server-admin, run by applyUpgrade before commitVersion and given to rollback by upgrades.rollback, with the conservative rule fixed in the brief and appended sentences to the frozen clauses configuration.md 7.15 and 10.7 with their record line, so opus at high builds it. Independent review of a change to tenant isolation or permissions (docs/REQUIREMENTS.md section 12) on opus at high by an agent that did not see the work; Fable second look owed (autobuild/FABLE_OWED.md). The review report lists docs/contracts/configuration.md by full path.",
+      "depends_on": [
+        "T08ES18",
+        "T08ES16b"
+      ],
+      "covers": [
+        "Q8.70"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server-admin/test/upgrades packages/server-admin/test/overrides packages/server/test/workflows/publish-check.test.ts packages/server/test/workflows/permissions.test.ts packages/server/test/procedures/builder.test.ts",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pnpm test:contract packages/config/test/contract packages/server-admin/test/contract",
+          "timeout_s": 900
+        },
+        "pnpm check:frozen",
+        {
+          "cmd": "pnpm kpi:k2 --gate && node tools/kpi/validate.mjs --pass K2",
+          "timeout_s": 900
+        },
+        "grep -q '^- T08ES18b:' docs/DECISIONS.md && grep -q '^- CONTRACT .*docs/contracts/configuration.md.*10\\.7.*review: autobuild/reports/T08ES18b.review.md' docs/DECISIONS.md",
+        "node -e \"const f=require('./docs/security/findings.json').find(x=>x.id==='F-19');if(!f||f.step!=='T08ES18b'||f.reason!==undefined||f.closedBy!=='packages/server-admin/test/upgrades/upgrades.test.ts'){console.error(JSON.stringify(f));process.exit(1)}\" && node tools/checks/findings.mjs --schema && node tools/checks/findings.mjs --closed T08ES18b && node tools/checks/findings.mjs --report",
+        "grep -q 'T08ES18b apply' packages/server-admin/test/upgrades/upgrades.test.ts && grep -q 'T08ES18b rollback' packages/server-admin/test/upgrades/upgrades.test.ts && grep -q 'F-19' packages/server-admin/test/upgrades/upgrades.test.ts && ! grep -q 'staff paths stay exempt' packages/server-admin/test/upgrades/upgrades.test.ts && grep -q 'T08ES18b' packages/server-admin/test/upgrades/upgrade-check.test.ts",
+        "grep -q 'T08ES18b' docs/THREAT_MODEL.md && ! grep -q 'template upgrade is exempt by design' docs/THREAT_MODEL.md"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "docs/contracts/tenancy.md",
+        "tools/contract-baseline.json",
+        "packages/workflow",
+        "packages/egress",
+        "packages/jobs",
+        "packages/formula",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "e2e",
+        "playwright.config.ts",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "docs/plan",
+        "docs/WORKFLOWS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/permissions/src",
+        "packages/db/migrations",
+        "apps",
+        "packages/config",
+        "packages/db",
+        "packages/api-contract-admin",
+        "packages/server/test",
+        "tools/seed",
+        "docs/acceptance",
+        "packages/server/src/jobs",
+        "packages/server/src/routes"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T08ES16c",
+      "title": "Acceptance: the workflow-engine suite entry re-applied within the time budget; the gate runs the track's acceptance",
+      "milestone": "M7",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Replaces T08ES16 after the rescue (T08ES16a and T08ES16b repair what its gate found). The builder only re-applies one suite entry and the seconds moved from kpi:k1, checked by a script, and records the new suite once; the gate then runs every long acceptance command and nothing can be repaired here, so sonnet at medium without a review.",
+      "depends_on": [
+        "T08ES01",
+        "T08ES02",
+        "T08ES03",
+        "T08ES04",
+        "T08ES05",
+        "T08ES06",
+        "T08ES07",
+        "T08ES19",
+        "T08ES08",
+        "T08ES09",
+        "T08ES10",
+        "T08ES20",
+        "T08ES11",
+        "T08ES21",
+        "T08ES12",
+        "T08ES13",
+        "T08ES18",
+        "T08ES14",
+        "T08ES15",
+        "T08ES16a",
+        "T08ES16b",
+        "T08ES18b"
+      ],
+      "covers": [
+        "Q8.50",
+        "Q8.55",
+        "Q8.66",
+        "Q8.68"
+      ],
+      "checks": [
+        "node tools/accept/run.mjs --check --extras && node autobuild/steps/suite-budget.mjs",
+        {
+          "cmd": "K4_STEP=T08ES16c K6_STEP=T08ES16c pnpm accept:run --only verify,test:e2e,test:a11y,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6,workflow-permissions,workflow-engine --strict",
+          "timeout_s": 9000
+        },
+        {
+          "cmd": "K5_STEP=T08ES16c pnpm accept:run --only kpi:k5,kpi:k7 && node -e \"const e=require('./docs/acceptance/suites.json');const r=id=>(e.find(x=>x.id===id)||{}).result;if(r('kpi:k5')!=='pass'||r('kpi:k7')!=='pass'){console.error(r('kpi:k5'),r('kpi:k7'));process.exit(1)}\"",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "K3_STEP=T08ES16c pnpm kpi:k3",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "K3_STEP=T08ES16c node tools/kpi/k3-compare.mjs --base ad8ceb6b959b04a51df0c98de20e55d728c140e9 --rounds 5 --max-worse 5",
+          "timeout_s": 3600
+        },
+        "node tools/accept/run.mjs --floor && pnpm test tools/accept/test/accept.test.ts",
+        "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K4 --pass K5 --pass K6 --pass K7 --has K3 && node autobuild/steps/k1-count.mjs tables=48 procedures=101 jobs=21",
+        "node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed && node tools/checks/findings.mjs --schema",
+        "! pgrep -fa 'tools/dev/stack.mjs|apps/worker/src/main.ts|apps/admin/server/worker.ts|tools/rehearse' | grep -v pgrep | grep -q ."
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages",
+        "apps",
+        "e2e",
+        "templates",
+        "playwright.config.ts",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/rehearse",
+        "tools/perf",
+        "tools/e2e-gate-allow.json",
+        "docs/ARCHITECTURE.md",
+        "docs/HOWTO.md",
+        "docs/RUNBOOK.md",
+        "docs/THREAT_MODEL.md",
+        "docs/HUMAN_TODO.md",
+        "docs/BUILD_REPORT.md",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "docs/plan",
+        "autobuild/archive",
+        "autobuild/specs"
+      ],
+      "review": null,
+      "skip_verify": true
+    },
+    {
+      "id": "T08ES22",
+      "title": "Acceptance readings table from the recorded results",
+      "milestone": "M7",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "low",
+      "why": "Copies recorded numbers into one table in its own report and changes no repository file; sonnet at low with checks on the rows; T08ES17 and its review read the table against the files.",
+      "depends_on": [
+        "T08ES16c"
+      ],
+      "covers": [
+        "Q8.66"
+      ],
+      "checks": [
+        "for k in K1 K2 K3 K4 K5 K6 K7 KW2 KW3 KW4 KW5 KP KA KB; do grep -q \"^| $k |\" autobuild/reports/T08ES22.md || { echo \"no row $k\"; exit 1; }; done && grep -q '^| workflow-engine |' autobuild/reports/T08ES22.md",
+        "test -z \"$(git status --porcelain -- . ':!autobuild')\""
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages",
+        "apps",
+        "e2e",
+        "templates",
+        "tools",
+        "docs"
+      ],
+      "review": null,
+      "skip_verify": true
+    },
+    {
+      "id": "T08ES17",
+      "title": "Documents: architecture, how-to, runbook, launch checklist, findings line and build report describe the engine",
+      "milestone": "M7",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "The closing documents (build report, launch checklist line, architecture, how-to, runbook, security line) written from the code and the readings of T08ES22, so kind accept as the planning guide asks of the last step; sonnet at medium with checks on headings, names and removed lines; opus at medium reviews the text against the code.",
+      "depends_on": [
+        "T08ES22"
+      ],
+      "covers": [
+        "Q8.65",
+        "Q8.69"
+      ],
+      "checks": [
+        "node tools/checks/report.mjs --extras",
+        "node tools/checks/owner-docs.mjs",
+        "node tools/checks/findings.mjs --report",
+        "test \"$(grep -c '^## The workflow engine (track T08E)$' docs/ARCHITECTURE.md)\" = 1 && sec=\"$(awk '/^## The workflow engine \\(track T08E\\)$/{s=1;next} /^##/{s=0} s' docs/ARCHITECTURE.md)\" && for w in startRun principalFor defineStepRunner workflows.step workflows.trigger workflows.arm workflows.fire workflows.escalate workflows.cleanup commandIdOf workflow_runs workflow_hook_receipts /api/hooks x-erp-signature workflows.runsPerMonth paused T08ES18b; do printf '%s' \"$sec\" | grep -qF \"$w\" || { echo \"ARCHITECTURE T08E section does not name $w\"; exit 1; }; done",
+        "grep -q '^## Add a workflow step type' docs/HOWTO.md && grep -q '^## Call a workflow from outside' docs/HOWTO.md && ! tr '\\n' ' ' < docs/HOWTO.md | tr -s ' ' | grep -q 'track T08E, not built yet'",
+        "grep -q '^## Workflows: a stuck run' docs/RUNBOOK.md && grep -q '^## Workflows: cancel all runs of a workflow' docs/RUNBOOK.md && grep -q \"^## Workflows: raise a tenant's limits\" docs/RUNBOOK.md",
+        "test \"$(grep -c '^## Final build, track T08E$' docs/BUILD_REPORT.md)\" = 1 && awk '/^## Final build, track T08E$/{s=1} s' docs/BUILD_REPORT.md | grep -q '^| workflow-engine |' && grep -q '(from T08ES17)' docs/HUMAN_TODO.md && grep -q '^- T08ES17:' docs/DECISIONS.md",
+        "for s in T08ES14 T08ES15 T08ES17; do test \"$(grep -c \"^| T08E | $s |\" autobuild/UI_DEFERRED.md)\" = 1 || exit 1; done",
+        "git diff --numstat HEAD -- docs/HOWTO.md docs/BUILD_REPORT.md docs/DECISIONS.md docs/ARCHITECTURE.md docs/THREAT_MODEL.md docs/RUNBOOK.md docs/HUMAN_TODO.md | awk '{ if ($3==\"docs/ARCHITECTURE.md\" || $3==\"docs/HOWTO.md\") { if ($2>3) bad=1 } else if ($3==\"docs/BUILD_REPORT.md\") { if ($2>8) bad=1 } else if ($2>0) bad=1 } END { exit bad }'"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages",
+        "apps",
+        "e2e",
+        "templates",
+        "tools",
+        ".github",
+        "docs/acceptance",
+        "autobuild/kpi.json",
+        "docs/KPI_LOG.md",
+        "docs/THREAT_MODEL.md",
+        "docs/SPEC.md",
+        "docs/WORKFLOWS.md",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "docs/plan",
+        "autobuild/archive",
+        "autobuild/specs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "skip_verify": false
+    }
+  ]
+}

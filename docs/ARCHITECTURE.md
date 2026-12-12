@@ -1544,7 +1544,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 
 | Group | Procedures |
 | --- | --- |
-| `me` (lock-exempt) | `get` (user, tenant, roles, grants, features, `permissionsVersion`, `configVersion`, `billingAlert`, `locked`, `stage`, `readOnlyAt`, `shutAt`, `support`, `inbox`) |
+| `me` (lock-exempt) | `get` (user, tenant, roles, grants, features, `permissionsVersion`, `configVersion`, `billingAlert`, `locked`, `stage`, `readOnlyAt`, `shutAt`, `support`, `inbox`, `approvals`) |
 | `tenants` (scope `app`) | `mine`, `handoff` (`mine` lists `id`, `name`, `subdomain` and `host` of each active workspace of the user) |
 | `signup` (scope `app`) | `start`, `status` |
 | `branding` (scope `public`) | `get` (`name`, `logoUrl`; the colours come from `GET /api/branding/colors`, §4) |
@@ -1589,6 +1589,10 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `inbox.conversations` (feature `inbox.core`, no grant) | `list`, `get`, `setStatus`, `assign` (TINBS17, design part 36 §5: records only through the caller's `ctx.store`, each row with its thread's `channelKind` and `state` for the ids the store returned; a conversation the caller may not read is `NOT_FOUND`, a write without the update right `FORBIDDEN`, a stale `expectedVersion` `CONFLICT`) |
 | `inbox.messages` (feature `inbox.core`, no grant) | `list`, `send`, `retry` (TINBS17: `list` answers one readable conversation's messages, newest first, with each message's delivery state; `send` takes `leadId`, optional `conversationId` or `channel`, `text`, `commandId` and replies in the conversation of the lead's latest inbound message, or the lead's on `channel`, `inbox_no_channel` otherwise, recorded with the member's own store through `queueOutbound`, the same `commandId` answering the first message; `retry` queues a readable `failed` outbound message again, `inbox_not_failed` otherwise) |
 | `inbox.leads` (feature `inbox.core`, no grant) | `list`, `timeline`, `markRead` (TINBS17, design part 36 §13 L4, `packages/server/src/inbox/leads.ts`: `list` answers readable leads by `last_message_at` desc, at most 50, filters `channel`, `assignee`, `unreadOnly` (a keyset page over `inbox_lead_state` re-checked by `getMany`), with `unreadCount` and `lastInboundAt` for the returned ids; `timeline` answers one readable lead's messages across its readable conversations, `sent_at` desc, at most 100, its filter built from the conversation ids the store returned; `markRead` needs the read right on the lead and sets unread to 0 with `last_read_at`, `last_read_by`) |
+| `workflows` (feature `workflows.core`, grant `config.edit.workflows`) | `list`, `runs`, `runGet`, `cancel`, `retry` |
+| `workflows` (feature `workflows.core`, any member) | `start` (`workflowId`, `recordId?`, `commandId`; `{ runId }`) |
+| `approvals` (feature `workflows.approvals`, any member) | `list`, `get`, `decide` |
+| `workflowHooks` (feature `workflows.incoming`, grant `config.edit.workflows`) | `list`, `create`, `rotate`, `remove` |
 
 The theme (T04S21, design part 4, 2.11 and 2.12): `brandingOf` (`packages/server/src/branding.ts`)
 gives the host's tenant's name, short name, logo, colours and icons from its published theme
@@ -2695,6 +2699,78 @@ Since the merge of `main` into the track: migration `1201_staff_roles_main_permi
 
 Track T07A (push, section 23): `VAPID_PUBLIC_KEY` (client and worker; the public key, base64url), `VAPID_PRIVATE_KEY` (client and worker; secret) and `VAPID_SUBJECT` (client and worker; a `mailto:` address) together switch push on, and `pnpm push:keys` makes the pair; `FAKE_PUSH_DIR` (none: local and tests) is the folder of the fake push service; `LIVE_PUSH_ENDPOINT` (none: the live check `pnpm test:live push` only) is an endpoint copied from a real device.
 
+## The workflow engine (track T08E)
+
+Read from the code; where `docs/design/part-08.md` differs, the code is what is described. Everything here is off until the feature keys `workflows.*` are on for the tenant (`docs/HUMAN_TODO.md` item 8).
+
+The files of `packages/server/src/workflows/` and what each owns:
+
+| File | Owns |
+| --- | --- |
+| `runs.ts` | `startRun` (every way a run starts), `cancelRun`, `retryRun`, the run and step run row types |
+| `advance.ts` | `advanceRun`, the one writer of a run's progress (done, wait, hold, fail), and `queueStepRun` |
+| `principal.ts` | `principalFor` and `principalOf`, the principal of a run, and `publishedConfig` |
+| `steps/` | `registry.ts` (`defineStepRunner`, `runnerOf`), `index.ts` (`StepContext`, `StepOutcome`, the list of runners) and one runner per step type: `approval`, `callConnector`, `condition`, `createRecord`, `email`, `notify`, `updateRecord`, `wait` |
+| `triggers.ts` | `matchRecordEvent`: which published workflows a record event starts |
+| `schedules.ts`, `clock.ts` | schedule rows and their delayed jobs; the one clock (`clockNow`, `setClock` for tests) |
+| `approvals.ts` | `decideApproval` and the reads of approvals |
+| `hooks.ts`, `hook-signature.ts` | incoming endpoints, `receiveHook`, signing and checking of `x-erp-signature` |
+| `limits.ts`, `usage.ts` | the four plan limits and their defaults; the day's usage counts |
+| `plans.ts`, `render.ts`, `env.ts` | formula plans against the current schema, `{{ formula }}` templates, the formula type environment |
+| `publish-check.ts` | what a publish or rollback checks of the workflows it makes live, and the helpers the template upgrade's `workflowUpgradeIssues` (`packages/server-admin/src/config/upgrade-check.ts`) uses |
+| `codes.ts`, `errors.ts` | `RUN_ERROR_CODES` (each with its text in catalog namespace `workflows`) and `RunFailure` |
+| `testing.ts`, `index.ts` | test seams (never imported by product code); `registerWorkflowJobs()`, listed in `registerServerJobs()` |
+
+`startRun` is the front door of every run (record trigger, schedule, button, incoming call, chained run). It refuses, in order, with a skipped reason: `read_only` (the billing stage is `restricted` or `shut`), `disabled` (the published workflow is missing, not enabled or lacks the trigger), `feature_off`, `no_user` (a `runAs: trigger` run with nobody to act as), `chain` (more than 5 deep; the day's `skipped_chain` rises), `limit` (`workflows.runsPerMonth` reached; `skipped_limit` rises) and `duplicate` (the trigger key was seen: a repeated event or job starts nothing twice). Otherwise one transaction writes the run, its definition by hash, today's usage, the first step run and its job.
+
+`principalFor(run, stepRunId)` builds whose rights a step uses, again at every step. For a person (`runAs: trigger`) it is the store a request of theirs would have (`accessFor`, with the tenant's features), after checking they are a member now (else `principal_gone`). For a role it is the live role of the published configuration with `buildServicePolicy([role])` and a store whose actor has no user (else `role_gone`). The request id is `wf:<run>:<step run>`.
+
+`defineStepRunner(type, run)` registers the runner of a step type once. A runner gets a `StepContext` (`job`, `run`, `stepRun`, `step`, `body`, `principal`, `evaluate`, `features`, `limits`), works with no transaction open and answers a `StepOutcome`: `done` (with `branch`, `output`, `vars`), `wait`, `hold` (an approval) or `fail` (a `RunErrorCode`). `done`, `hold` and `fail` may carry `inCommit`, work that runs inside the step's own commit after the step run is recorded (a notification, an approval's rows); what it returns joins the output. A thrown error is a transient failure: the job is retried (5 attempts).
+
+The six jobs:
+
+| Job | Queue | Started by | What it does |
+| --- | --- | --- | --- |
+| `workflows.trigger` | `automation` | every `record.created`, `record.updated`, `record.deleted` event | asks `matchRecordEvent`, finds the chain depth and calls `startRun` for each match, key `rec:<event id>`; depth is found through `commandIdOf` of `@erp/records` (a records function the engine uses, not one of its own) in `src/jobs/workflows-trigger.ts` |
+| `workflows.step` | `automation` | `startRun`, `advanceRun`, a wake-up, `retryRun` | runs one step run: the runner, then `advanceRun` in one `ctx.commit`; a writing step while the tenant cannot write makes the run `paused` |
+| `workflows.arm` | `automation` | every `config.published` event (publish, rollback, upgrade) | makes the schedule rows and the first `workflows.fire` of each published schedule workflow |
+| `workflows.fire` | `automation` | `workflows.arm` and itself | one firing: `startRun` with key `sch:<at>`, then queues the next firing |
+| `workflows.escalate` | `automation` | the approval step, for the due time | passes an open approval to `escalateTo` and notifies them |
+| `workflows.cleanup` | `bulk` | a daily schedule per tenant | in slices of at most 1,000 rows deletes step runs and call records after 90 days, finished runs after 400, hook receipts after a day, usage after 25 months and unnamed definitions; a run not over is never touched |
+
+The nine tables (migrations `0820` to `0824`, all with `tenant_id` first and protected):
+
+| Table | Holds |
+| --- | --- |
+| `workflow_definitions` | each published body by hash, so a run reads the body it started from |
+| `workflow_runs` | one row per run: trigger, principal, status, vars, error code |
+| `workflow_step_runs` | one row per step a run reached, in order, with its `command_id` |
+| `workflow_approvals` | one row per approval a step asked for |
+| `workflow_approval_assignees` | one row per person asked, with decision and comment |
+| `workflow_schedules` | one row per schedule workflow: `next_at`, the queued job |
+| `workflow_hooks` | one row per incoming address, its secret sealed in a secret box |
+| `workflow_hook_receipts` | the digest of each accepted signature, so a replay is refused |
+| `workflow_usage` | one row per tenant and UTC day: runs, steps, calls, emails, skipped runs |
+
+`POST /api/hooks/:hookId` (`src/routes/hooks.ts`, `receiveHook`) starts a webhook workflow. The tenant comes from the host and no session is read. The header is `x-erp-signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>">` with a 300-second window. Answers: `202 { runId }`, `413` for a body over 64 kB, `429` past 120 calls a minute of the endpoint, and one identical `404` for every other refusal (unknown or other tenant's hook, a workflow not published or enabled, keys `workflows.core` or `workflows.incoming` off, a bad or old signature, a replayed signature, a body that is not a JSON object).
+
+The limits are keys of the plan's limits map, raised per tenant with the staff override `overrides.setLimit`; `workflowLimitsOf` takes a key when it is a positive integer, else the default:
+
+| Key | Default | Over it |
+| --- | --- | --- |
+| `workflows.runsPerMonth` | 2000 | a trigger starts no run (`limit`) |
+| `workflows.callsPerMonth` | 5000 | a step fails `limit_calls` |
+| `workflows.emailsPerDay` | 200 | a step fails `limit_emails` |
+| `workflows.active` | 50 | `builder.publish` refuses with `too_many_active` |
+
+A read-only tenant (billing stage `restricted` or `shut`) starts no run (`read_only`), and a run whose next step writes goes to status `paused`; it goes on when the tenant can write again. The notification kinds are `workflow.notify` (the `notify` step), `workflow.approval` (an approval asked) and `workflow.approval_escalated` (passed on after its due time); the approval's decision is audited as `approval.decide` and `approval.escalate`.
+
+The three open points T08C handed over are closed here. Points 1 and 2 by T08ES18: at publish and at `builder.rollback`, a `runAs: trigger` workflow that writes beyond its author is refused with `run_as_exceeds`, and names hidden from the publisher with `missing_ref`. Point 3 by T08ES18b: template upgrades through `applyUpgrade` / `upgrades.apply`, and `upgrades.rollback`, run `workflowUpgradeIssues`, so a tenant-held workflow they change runs as no more than before (finding F-21 closed). Staff's own `tenantConfig.*` still meet only `too_many_active` (configuration.md §7.14).
+
+The T08E merge check (independent review of T08ES15) closed three more points. F-25: a `runAs: trigger` workflow runs as a wider user, so at publish and `builder.rollback` every read it makes (a field a formula or template placeholder names, resolved with nothing hidden; a trigger field; the record a notify or approval step hands on; `workflowReads`) must be one its publisher makes on every record, else `run_as_exceeds` (`triggerReadIssues`); upgrades judge new reads as they judge new writes. F-26: `startRun` checks the month's runs after `lockUsage` (today's usage row, `select … for update`) in the transaction that writes the run, and the connector and email steps count their call or messages ahead in the commit that checks the limit (`reserveUsage`, kept in `workflow_step_runs.usage_reserved` and `usage_reserved_on`, migration `0825`), giving back what they did not use in their own commit (`settleUsage`). F-27: `approvals.decide`, `workflows.retry` and `workflows.cancel` answer `FORBIDDEN` under a read-only preview or a preview as roles, as `workflows.start` does (`procedures/preview-guard.ts`).
+
+The independent review of those fixes closed F-28: a template placeholder whose value is a record (a reference, `id`, a list of records) is drawn by the record's label in the run's principal's store (`render.ts`), so `workflowFormulaReads` counts the label field of the record's type as a read of that placeholder; a reference copied into a record or passed as a formula input is not drawn and reads no label.
+
 ## 19. Print engine and PDF renderer
 
 Track T10P (design: `docs/design/part-10.md`). It adds server-side PDF without changing the browser PDF of the MVP (`records.pdf`).
@@ -2767,10 +2843,22 @@ Every process that imports `@erp/jobs` loads pg-boss (the API processes too, thr
    each gets one queue job. A `job.<name>` nobody here knows stays for another build, and after
    `DISPATCH_MAX_TRIES` (10) claims becomes a row of `jobs.failures` with code `unknown_job`.
    Pointers of topics nobody takes become one `@settle` job per tenant (`interactive`, up to
-   500 outbox ids in `refs`), unless `queue.liveBuilds(LIVE_BUILD_SECONDS)` (90 seconds) names
-   more than one build: another build may take the topic, so the pointers come back after 60
-   seconds. Pointers are deleted with `queue.deleteDue` only after their jobs were sent. It
-   resolves to `DispatchCounts` (`claimed`, `sent`, `duplicates`, `settled`, `failed`, `left`,
+   500 outbox ids in `refs`), unless `buildsOverlap` (`queue.liveBuilds(LIVE_BUILD_SECONDS)`,
+   90 seconds) finds more than one build: another build may take the topic, so the pointers
+   come back after 60 seconds. While more than one build is alive, a pointer of any other
+   topic than `job.<name>` is sent to this build's jobs and kept,
+   so it comes back after 60 seconds and each live build's dispatcher sends it to its own jobs
+   (T08ES16b); the runner then closes no such event (`runJob`'s `overlap`, which the worker and
+   the drain pass): it records the job done and writes one new pointer for the event
+   (`recordEventDone` with `hold`). Once one build is left, its dispatcher sends the event to its
+   jobs and deletes the pointer; a job done already closes the event when that build's list is
+   complete, a job not yet done runs and closes it. A stopping worker leaves the live builds
+   first (a last heartbeat without its build), so the overlap ends when the old worker stops; a
+   process whose own build is not among the live builds counts as overlapping too. A run that
+   leaves open an event written before its worker's first heartbeat (plus 10 seconds) also writes
+   one new pointer for it: the build that sent it may have lacked a job of this build. Pointers
+   are deleted with `queue.deleteDue` only after their jobs were sent. It resolves to
+   `DispatchCounts` (`claimed`, `sent`, `duplicates`, `settled`, `failed`, `left`,
    `deleted`). A pointer is a hint; the outbox row decides.
 3. **Queue job.** `queue.send` takes exactly `QueueJobData` `{ v: 1, job, tenantId, ref, n }`
    (`refs` only on `@settle`): `ref` is the outbox id (null for a scheduled job), `n` counts
@@ -3090,9 +3178,15 @@ after the merge of main into the track are in `autobuild/kpi.json` and `docs/BUI
 
 Each is a line of `docs/DECISIONS.md` under "Final build, track T02A".
 
-- **Two builds alive.** A topic both builds subscribe to goes to the jobs of the build that
-  dispatched it; events of topics that no job of the dispatching build takes are not settled,
-  because the other build may take them, and come back after 60 seconds.
+- **Two builds alive.** While more than one build is alive, events reach the jobs of every live
+  build once each but are processed only once one build is left: up to 60 seconds after the old
+  worker stopped (it leaves the live builds on `SIGTERM`), or 90 plus 60 seconds after it died
+  without stopping. Meanwhile their pointers come back every 60 seconds and each pass sends them
+  again (a job done already ends at once). A job sent to queue `interactive` by one build can be
+  fetched by the other, which fails it with `unknown_job` until a retry reaches a build that knows
+  it. An event that an older build sent alone shortly before the new build's first heartbeat is
+  pointed at again only when its worker's clock and the database's differ by less than 10 seconds
+  (`SINCE_SLACK_MS`); otherwise `rebuildPointers` finds it (T08ES16b).
 - **`@settle` waiting.** When a tenant's `@settle` job is already waiting, a new batch of pointers
   stays for 60 seconds instead of being deleted, so no event is lost unsettled.
 - **Unknown job names.** A `job.<name>` that no running build knows stays for 10 claims, then a

@@ -8,6 +8,7 @@ import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import {
   createTestEgress,
+  type RecordedRequest,
   startTestServer,
   type TestReply,
   type TestServer,
@@ -38,6 +39,10 @@ const WEBHOOK = '/services/T0PLANT/B0PLANT/hook5ecretplanted';
 const QUERY_VALUE = 'query-planted-77ab';
 const BODY_VALUE = 'body-planted-3c3c';
 const FEATURES = ['connectors.http', 'connectors.slack'];
+/** A basic credential whose password holds characters JSON, URLs and Latin-1 write otherwise. */
+const BASIC_USER = 'basic-user-planted-5d1e';
+const BASIC_PASSWORD = 'pw"Q/7\\é-planted-91f0';
+const BASIC_VALUE = Buffer.from(`${BASIC_USER}:${BASIC_PASSWORD}`, 'utf8').toString('base64');
 
 // A connector of this test only: its operation asks the gate for a short timeout.
 defineConnector({
@@ -116,8 +121,24 @@ function lockProbe(timeout: string): Promise<string> {
   });
 }
 
-async function reply(path: string): Promise<TestReply> {
+/** The decoded basic credential, the password and the header itself, in the body and headers. */
+function echoBasic(authorization: string): TestReply {
+  const decoded = Buffer.from(authorization.replace(/^Basic /, ''), 'base64').toString('utf8');
+  const password = decoded.slice(decoded.indexOf(':') + 1);
+  return {
+    status: 200,
+    headers: {
+      'content-type': 'application/json',
+      'x-echo-decoded': Buffer.from(decoded, 'utf8').toString('latin1'),
+      'x-echo-password': Buffer.from(password, 'utf8').toString('latin1'),
+    },
+    body: JSON.stringify({ decoded, password, header: authorization, note: `${decoded} ok` }),
+  };
+}
+
+async function reply(path: string, req?: RecordedRequest): Promise<TestReply> {
   if (path === '/hang') return { hang: true };
+  if (path === '/v1/echo-basic') return echoBasic(req?.headers.authorization ?? '');
   const status = /^\/v1\/status\/(\d{3})$/.exec(path)?.[1];
   if (status) return { status: Number(status), body: '{"error":"no"}' };
   if (probeLocks) lockResult = await lockProbe('3s');
@@ -129,7 +150,7 @@ async function reply(path: string): Promise<TestReply> {
 }
 
 beforeAll(async () => {
-  server = await startTestServer((req) => reply(req.path));
+  server = await startTestServer((req) => reply(req.path, req));
   const spare = await startTestServer(() => ({ status: 200 }));
   closedPort = spare.port;
   await spare.close();
@@ -638,5 +659,63 @@ describe('callConnector: audit and outbox', () => {
       expect(Object.keys(o.payload as object).sort()).toEqual(['callId', 'connectionId']);
     }
     expectNoPlanted({ audit, outbox });
+  });
+});
+
+describe('callConnector: the values a connector names are cleaned', () => {
+  it('a server that echoes the decoded basic credential gives back none of its forms', async () => {
+    const id = await addConnection({
+      connector: 'http',
+      host: API,
+      settings: { baseUrl: `https://${API}/v1`, auth: 'basic' },
+      secrets: { username: BASIC_USER, password: BASIC_PASSWORD },
+    });
+    const res = await call(id, {
+      input: { method: 'GET', path: '/echo-basic' },
+      declared: [
+        { name: 'decoded', pointer: '/decoded', type: 'text' },
+        { name: 'password', pointer: '/password', type: 'text' },
+        { name: 'header', pointer: '/header', type: 'text' },
+        { name: 'all', pointer: '', type: 'text' },
+      ],
+      source: 'workflow',
+      runId: newId(),
+      stepRunId: newId(),
+    });
+    // Positive control: the server got the credential, so its answer held every form.
+    expect(server.requests.map((r) => r.headers.authorization)).toEqual([`Basic ${BASIC_VALUE}`]);
+    expect(res).toMatchObject({
+      ok: true,
+      status: 200,
+      output: { decoded: '[secret]', password: '[secret]', header: 'Basic [secret]' },
+    });
+    // The rest of the answer is still read: only the named values were replaced.
+    expect(res.ok && String(res.output.all)).toContain('ok');
+    const rows = await callRows(id);
+    expect(rows).toHaveLength(1);
+    const trail = await trailOf(id);
+    const forms = [BASIC_PASSWORD, `${BASIC_USER}:${BASIC_PASSWORD}`, BASIC_VALUE].flatMap((v) => [
+      v,
+      JSON.stringify(v).slice(1, -1),
+      JSON.stringify(JSON.stringify(v)).slice(1, -1),
+      encodeURIComponent(v),
+    ]);
+    for (const [where, value] of [
+      ['result', res],
+      ['call record', rows],
+      ['audit', trail.audit],
+      ['outbox', trail.outbox],
+    ] as const) {
+      const text = JSON.stringify(value);
+      for (const form of forms) expect(text, `${where}: ${form}`).not.toContain(form);
+    }
+  });
+
+  it('the http connector names the password and user:password, never the user name alone', () => {
+    const http = getConnector('http');
+    expect(http?.cleanSecrets?.({ username: 'api', password: 'pw' })).toEqual(['pw', 'api:pw']);
+    expect(http?.cleanSecrets?.({ password: 'pw' })).toEqual(['pw']);
+    expect(http?.cleanSecrets?.({ username: 'api' })).toEqual([]);
+    expect(http?.cleanSecrets?.({ token: 't' })).toEqual([]);
   });
 });

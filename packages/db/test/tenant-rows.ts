@@ -153,6 +153,73 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       duration_ms: 12,
     },
   }),
+  workflow_definitions: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      workflow_id: newId(),
+      hash: createHash('sha256').update(newId()).digest('hex'),
+      body: { steps: [] },
+    },
+  }),
+  workflow_runs: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      workflow_id: newId(),
+      def_hash: createHash('sha256').update(newId()).digest('hex'),
+      config_version: 1,
+      trigger_kind: 'button',
+      trigger_key: newId(),
+      principal_kind: 'user',
+      principal_user_id: newId(),
+      status: 'running',
+    },
+  }),
+  workflow_step_runs: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      run_id: newId(),
+      step_id: newId(),
+      seq: 1,
+      status: 'queued',
+      command_id: newId(),
+    },
+  }),
+  workflow_approvals: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      run_id: newId(),
+      step_run_id: newId(),
+      workflow_id: newId(),
+      title: { en: 'Approve {record}' },
+      mode: 'any',
+    },
+  }),
+  workflow_approval_assignees: (tenantId) => ({
+    row: { tenant_id: tenantId, approval_id: newId(), user_id: newId(), added_by: 'step' },
+  }),
+  workflow_schedules: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      workflow_id: newId(),
+      rev: 1,
+      spec: { kind: 'schedule', every: 'day' },
+      next_at: '2026-12-11T08:00:00Z',
+    },
+  }),
+  workflow_hooks: (tenantId) => ({
+    row: { tenant_id: tenantId, id: newId(), workflow_id: newId(), secret_box: { v: 1 } },
+  }),
+  workflow_hook_receipts: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      hook_id: newId(),
+      digest: createHash('sha256').update(newId()).digest('hex'),
+    },
+  }),
+  workflow_usage: (tenantId) => ({ row: { tenant_id: tenantId, day: '2026-12-10' } }),
   org_units: (tenantId) => ({
     row: { tenant_id: tenantId, id: newId(), kind: 'team', name: { en: 'Test unit' } },
   }),
