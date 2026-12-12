@@ -3,7 +3,8 @@
 // call. Every read goes through the engine's reads (`listApprovals`, `getApproval`), which see only
 // the caller's own assignments in the request's tenant; `decide` is the engine's `decideApproval`
 // (`NotFoundError` for a non-assignee or an unknown id becomes `NOT_FOUND`,
-// `ApprovalConflictError` becomes `CONFLICT` with its `reason`).
+// `ApprovalConflictError` becomes `CONFLICT` with its `reason`). A preview that may change nothing
+// (`readOnlyPreview`: read-only, or as roles) decides nothing: `FORBIDDEN` (T08E merge-check L2).
 //
 // An item is drawn for the caller when it is read: the author's title in the caller's language
 // (their notification language, else the request's, else English) with `{record}` the label the
@@ -30,6 +31,7 @@ import {
 import { publishedConfig } from '../workflows/principal.ts';
 import { textIn } from '../workflows/render.ts';
 import { impl } from './base.ts';
+import { readOnlyPreview } from './preview-guard.ts';
 import { mapped } from './records.ts';
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
@@ -224,6 +226,8 @@ export const approvals = {
   decide: impl.approvals.decide.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
       const t = tenantContext(context);
+      // A preview that may change nothing decides nothing (T08E merge-check L2).
+      if (readOnlyPreview(t)) throw (errors as unknown as Raise).FORBIDDEN?.();
       try {
         const result = await decideApproval(t.db, t.actor, {
           id: input.id,

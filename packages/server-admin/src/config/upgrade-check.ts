@@ -26,11 +26,14 @@ import {
   type PublishHolder,
   roleDefOf,
   roleDiffers,
+  type TriggerReadIssue,
   type TriggerWriteIssue,
   WORKFLOWS_ACTIVE_KEY,
   type WorkflowName,
+  type WorkflowRead,
   type WorkflowWrite,
   workflowNames,
+  workflowReads,
   workflowWrites,
 } from '@erp/server';
 
@@ -88,6 +91,9 @@ const writeKey = (w: WorkflowWrite): string | null => {
   return JSON.stringify(['field', w.typeId, w.field]);
 };
 
+/** A read compared by record type and field, never by path (T08E merge-check D1). */
+const readKey = (r: WorkflowRead): string => JSON.stringify([r.typeId, r.fieldId]);
+
 /**
  * The issues of a template upgrade or an `upgrades.rollback` that makes `after` live in place of
  * the published `before` (T08ES18b). Each live, enabled workflow of `after` that the tenant
@@ -102,8 +108,11 @@ const writeKey = (w: WorkflowWrite): string | null => {
  *   naming what it cannot see; what the template's own version of the workflow gives against the
  *   same holder is staff's work and is removed from the last two, never from the first;
  * - run as the triggering user: no holder is fixed, so `run_as_exceeds` for each write (a create or
- *   update of a record type, a field of its `values`) and `missing_ref` for each trigger name that
- *   neither its body in `before` nor the template's own version has.
+ *   update of a record type, a field of its `values`) and for each read (`workflowReads` but the
+ *   trigger fields: a field a formula or placeholder reads, the id a notify or approval step hands
+ *   on; T08E merge-check D1), and `missing_ref` for each trigger name, that neither its body in
+ *   `before` (against the schema of `before`) nor the template's own version (against the
+ *   template's schema) has.
  * Workflows in the order of `effectiveConfig(after)`, per workflow `run_as_exceeds`, `missing_ref`,
  * `invalid_formula`; then `too_many_active` when more workflows of `after` are live and enabled
  * (templates included) than `activeLimit`.
@@ -120,6 +129,11 @@ export function workflowUpgradeIssues(input: WorkflowUpgradeInput): ConfigIssue[
   const prevRoles = byId(prev, 'role');
   const nextRoles = byId(next, 'role');
   const schema = toSchemaView(next);
+  let prevSchema: ReturnType<typeof toSchemaView> | undefined;
+  const prevSchemaOf = () => {
+    prevSchema ??= toSchemaView(prev);
+    return prevSchema;
+  };
   /** The template layers of `after` alone, with an empty tenant document: staff's work. */
   let template:
     | { workflows: Map<string, LiveWorkflow>; schema: ReturnType<typeof toSchemaView> }
@@ -204,7 +218,7 @@ export function workflowUpgradeIssues(input: WorkflowUpgradeInput): ConfigIssue[
       const coveredWrites = new Set(
         known.flatMap((b) => workflowWrites(b).map(writeKey)).filter((k) => k !== null),
       );
-      const exceeds: TriggerWriteIssue[] = [];
+      const exceeds: (TriggerWriteIssue | TriggerReadIssue)[] = [];
       for (const write of workflowWrites(w.body)) {
         const key = writeKey(write);
         if (key !== null && coveredWrites.has(key)) continue;
@@ -213,6 +227,21 @@ export function workflowUpgradeIssues(input: WorkflowUpgradeInput): ConfigIssue[
             ? { step: write.step, action: write.action }
             : { step: write.step, field: write.field },
         );
+      }
+      // What it reads, as a run as a wider user reads it: nothing new either (D1). Its trigger
+      // fields are the trigger names judged below (`missing_ref`).
+      const readsOf = (s: ReturnType<typeof toSchemaView>, body: unknown): WorkflowRead[] =>
+        workflowReads(s, body).filter((r) => !r.path.startsWith('trigger.fields.'));
+      const coveredReads = new Set([
+        ...(was === undefined ? [] : readsOf(prevSchemaOf(), was.body).map(readKey)),
+        ...(staffs === undefined ? [] : readsOf(templateOf().schema, staffs.body).map(readKey)),
+      ]);
+      const seenReads = new Set<string>();
+      for (const read of readsOf(schema, w.body)) {
+        const key = readKey(read);
+        if (coveredReads.has(key) || seenReads.has(key)) continue;
+        seenReads.add(key);
+        exceeds.push({ path: read.path, typeId: read.typeId, field: read.fieldId });
       }
       if (exceeds.length > 0) {
         issues.push({ path, code: 'run_as_exceeds', message: JSON.stringify(exceeds) });

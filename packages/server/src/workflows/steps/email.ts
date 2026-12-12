@@ -4,18 +4,24 @@
 //   1. The addresses: each formula of `to` evaluated as the principal (a text or a list of texts),
 //      empty values left out, each address once; more than 20 fail `too_many_recipients`, one
 //      that is not an address (`plausibleAddress`, the check of tenant mail) `invalid_address`.
-//   2. The claim (a step run whose `email_state` is `sent` is done without sending): today's
-//      `emails` against `workflows.emailsPerDay` (over: `limit_emails`), then one commit sets
-//      `email_state` from `none` to `sending`. A run of the job after a crash finds `sending` and
-//      sends again: the idempotency key of each message is the same, so the provider gets it once.
+//   2. The claim (a step run whose `email_state` is `sent` is done without sending), one commit
+//      that locks the step run and today's usage row (T08E merge-check L1): today's `emails` + the
+//      addresses against `workflows.emailsPerDay` (over: `limit_emails`, nothing claimed), then the
+//      messages are counted ahead (`reserveUsage`) and `email_state` goes from `none` to `sending`,
+//      so email steps running at the same time cannot pass the day's limit. A run of the job after
+//      a crash finds `sending` and its reservation (it checks only addresses beyond it) and sends
+//      again: the idempotency key of each message is the same, so the provider gets it once. The
+//      subject and body are rendered before the claim, so nothing between the claim and the sends
+//      can fail the step without its commit.
 //   3. With no transaction open, `sendEmail` as tenant mail (`external`, kind `workflow`, ref the
 //      step run) for each address, with the subject and body rendered by `render.ts`.
 //   4. The outcome: `invalid` fails `invalid_address`; otherwise done with `output.email` (`sent`,
 //      or the first refusal: `held`, `suppressed`, `limited`, `paused`) and, in the step's
-//      commit, `email_state = 'sent'` and today's `emails` + the messages sent. A transient
-//      `EmailSendError` is thrown (the job is retried with the same keys). A failure after some
-//      messages went (a permanent refusal of a later address) still adds those to today's
-//      `emails` in the step's commit (T08ES15), so a step cannot send past the day's limit.
+//      commit, `email_state = 'sent'` and the reservation settled to the messages sent
+//      (`settleUsage`: today's `emails` + the messages sent in all). A transient `EmailSendError`
+//      is thrown (the job is retried with the same keys and reservation). A failure after some
+//      messages went (a permanent refusal of a later address) settles to those in the step's
+//      commit (T08ES15), so a step cannot send past the day's limit.
 import { createHash } from 'node:crypto';
 import { commitChange } from '@erp/db';
 import type { Step } from '@erp/workflow';
@@ -24,7 +30,7 @@ import { plausibleAddress } from '../../email/sender.ts';
 import { workflowLimitsOf } from '../limits.ts';
 import { renderTemplate } from '../render.ts';
 import { STEP_RUN_OPEN } from '../runs.ts';
-import { addUsage, dayUsage } from '../usage.ts';
+import { dayUsage, lockUsage, reserveUsage, settleUsage } from '../usage.ts';
 import type { StepContext, StepOutcome } from './index.ts';
 import { defineStepRunner } from './registry.ts';
 
@@ -70,10 +76,14 @@ async function addressesOfStep(ctx: StepContext, step: EmailStep): Promise<Addre
   return { ok: true, to };
 }
 
-type Claim = 'claimed' | 'sending' | 'sent' | 'closed';
+type Claim = 'claimed' | 'sending' | 'sent' | 'closed' | 'limit';
 
-/** Step 2's commit: `email_state` from `none` to `sending`; what the row held otherwise. */
-function claim(ctx: StepContext): Promise<Claim> {
+/**
+ * Step 2's commit for `count` addresses under the day's limit `limit`: `email_state` from `none`
+ * to `sending` with the messages counted ahead, or `limit`; what the row held otherwise (`sending`
+ * counts ahead only the addresses beyond its reservation, `limit` when they do not fit).
+ */
+function claim(ctx: StepContext, count: number, limit: number): Promise<Claim> {
   const { run, stepRun } = ctx;
   return commitChange(ctx.job.db, {
     actor: { userId: null, staffId: null, requestId: `wf:${run.id}:${stepRun.id}` },
@@ -82,13 +92,25 @@ function claim(ctx: StepContext): Promise<Claim> {
     authorize: async () => {},
     validate: async () => {},
     async apply(tx): Promise<Claim> {
-      const [row] = await tx.query<{ status: string; email_state: string | null }>(
-        `select status, email_state from tenant.workflow_step_runs
+      const [row] = await tx.query<{
+        status: string;
+        email_state: string | null;
+        usage_reserved: number;
+      }>(
+        `select status, email_state, usage_reserved from tenant.workflow_step_runs
           where tenant_id = $1::uuid and id = $2::uuid for update`,
         [tx.tenantId, stepRun.id],
       );
       if (!row || !(STEP_RUN_OPEN as readonly string[]).includes(row.status)) return 'closed';
       if (row.email_state === 'sent') return 'sent';
+      // T08E merge-check L1: the messages beyond what this step run reserved, checked and
+      // counted under the lock of today's usage row.
+      const need = Math.max(0, count - Number(row.usage_reserved ?? 0));
+      if (need > 0) {
+        await lockUsage(tx);
+        if ((await dayUsage(tx)).emails + need > limit) return 'limit';
+        await reserveUsage(tx, stepRun.id, 'emails', need);
+      }
       if (row.email_state === 'sending') return 'sending';
       await tx.query(
         `update tenant.workflow_step_runs set email_state = 'sending'
@@ -118,22 +140,22 @@ export function emailKeyOf(stepRunId: string, address: string): string {
 }
 
 /**
- * The failure `code` of a step that sent some of its messages: today's `emails` gets the ones
- * sent in the step's commit, as a step that ends `done` adds them.
+ * The failure `code` of a claimed step that sent some of its messages: its reservation is settled
+ * to the ones sent in the step's commit (today's `emails` keeps them, the rest is given back), as
+ * a step that ends `done` settles.
  */
-function failedAfter(results: readonly EmailResult[], code: 'invalid_address', detail?: string) {
+function failedAfter(
+  stepRunId: string,
+  results: readonly EmailResult[],
+  code: 'invalid_address',
+  detail?: string,
+) {
   const sent = results.filter((r) => r.status === 'sent').length;
   const outcome: StepOutcome = {
     kind: 'fail',
     code,
     ...(detail === undefined ? {} : { detail }),
-    ...(sent === 0
-      ? {}
-      : {
-          async inCommit(tx) {
-            await addUsage(tx, { emails: sent });
-          },
-        }),
+    inCommit: (tx) => settleUsage(tx, stepRunId, 'emails', sent),
   };
   return outcome;
 }
@@ -164,20 +186,16 @@ defineStepRunner('email', async (ctx) => {
   const { to } = addresses;
   if (to.length === 0) return { kind: 'done', output: { email: 'none', sent: 0 } };
 
-  if (ctx.stepRun.emailState !== 'sending') {
-    const limit = workflowLimitsOf(ctx.limits).emailsPerDay;
-    const used = (await ctx.job.db.read((tx) => dayUsage(tx))).emails;
-    if (used + to.length > limit) return { kind: 'fail', code: 'limit_emails' };
-  }
-  const claimed = await claim(ctx);
-  // Closed meanwhile (a cancel): nothing is sent, and `advanceRun` records nothing.
-  if (claimed === 'closed') return { kind: 'done' };
-  if (claimed === 'sent') return { kind: 'done', output: { email: 'sent' } };
-
   // Rendered as the principal: the values the run's principal reads, nobody else's.
   const subject = (await renderTemplate(ctx, step.subject)).replace(/[\r\n]+/g, ' ').trim();
   const text = await renderTemplate(ctx, step.body);
   const html = htmlOf(text);
+
+  const claimed = await claim(ctx, to.length, workflowLimitsOf(ctx.limits).emailsPerDay);
+  if (claimed === 'limit') return { kind: 'fail', code: 'limit_emails' };
+  // Closed meanwhile (a cancel): nothing is sent, and `advanceRun` records nothing.
+  if (claimed === 'closed') return { kind: 'done' };
+  if (claimed === 'sent') return { kind: 'done', output: { email: 'sent' } };
 
   const results: EmailResult[] = [];
   for (const address of to) {
@@ -200,12 +218,14 @@ defineStepRunner('email', async (ctx) => {
     } catch (error) {
       // The provider refused the message for good: the address is what it refuses.
       if (error instanceof EmailSendError && !error.transient) {
-        return failedAfter(results, 'invalid_address', error.code);
+        return failedAfter(ctx.stepRun.id, results, 'invalid_address', error.code);
       }
       throw error;
     }
   }
-  if (results.some((r) => r.status === 'invalid')) return failedAfter(results, 'invalid_address');
+  if (results.some((r) => r.status === 'invalid')) {
+    return failedAfter(ctx.stepRun.id, results, 'invalid_address');
+  }
   const sent = results.filter((r) => r.status === 'sent').length;
   const refused = results.find((r) => r.status !== 'sent');
   return {
@@ -217,7 +237,7 @@ defineStepRunner('email', async (ctx) => {
           where tenant_id = $1::uuid and id = $2::uuid`,
         [tx.tenantId, ctx.stepRun.id],
       );
-      await addUsage(tx, { emails: sent });
+      await settleUsage(tx, ctx.stepRun.id, 'emails', sent);
     },
   };
 });

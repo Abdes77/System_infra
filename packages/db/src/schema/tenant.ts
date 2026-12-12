@@ -516,9 +516,12 @@ export const workflowStepRuns = tenantSchema.table(
     errorDetail: text('error_detail'),
     startedAt: at('started_at'),
     finishedAt: at('finished_at'),
+    usageReserved: integer('usage_reserved').notNull().default(0),
+    usageReservedOn: date('usage_reserved_on'),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.id] }),
+    check('workflow_step_runs_usage_reserved_check', sql`${t.usageReserved} >= 0`),
     check(
       'workflow_step_runs_status_check',
       sql`${t.status} in ('queued', 'running', 'waiting', 'done', 'failed', 'skipped', 'cancelled')`,

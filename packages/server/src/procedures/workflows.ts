@@ -26,7 +26,8 @@
 // roles and store in the published configuration. T08ES15: a preview never starts a run when it
 // is read-only (a click in the builder's preview changes nothing: `FORBIDDEN`; a preview as roles
 // is read-only, `live` or not), and in a `live` preview the record is read with the clicker's
-// published rights, never the draft's.
+// published rights, never the draft's. T08E merge-check L2: such a preview retries and cancels
+// nothing either (`FORBIDDEN`, `readOnlyPreview` of `preview-guard.ts`).
 import { isDeepStrictEqual } from 'node:util';
 import {
   type ConfigStack,
@@ -50,13 +51,7 @@ import {
   workflowFeatureUnits,
   workflowRefs,
 } from '@erp/workflow';
-import {
-  accessFor,
-  PREVIEW_HEADER,
-  PREVIEW_ROLES_HEADER,
-  previewOptions,
-  previewRoles,
-} from '../context.ts';
+import { accessFor, PREVIEW_HEADER, previewOptions } from '../context.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { workflowLimitsOf } from '../workflows/limits.ts';
 import { publishedConfig } from '../workflows/principal.ts';
@@ -78,6 +73,7 @@ import { dayUsage, monthUsage } from '../workflows/usage.ts';
 import { localeOf, namesOf, readableRecords, workflowNames } from './approvals.ts';
 import { impl } from './base.ts';
 import { draftWithLayers } from './builder.ts';
+import { readOnlyPreview } from './preview-guard.ts';
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 type Hidden = (typeId: string, fieldId: string) => boolean;
@@ -685,6 +681,8 @@ export const workflows = {
   cancel: impl.workflows.cancel.handler(({ input, context, errors }) =>
     guarded(errors, async () => {
       const t = tenantContext(context);
+      // A preview that may change nothing cancels nothing (T08E merge-check L2).
+      if (readOnlyPreview(t)) throw (errors as unknown as Raise).FORBIDDEN?.();
       /** Cancels one run: 1, or 0 for a run that is already over. */
       const one = async (runId: string): Promise<number> => {
         try {
@@ -722,6 +720,8 @@ export const workflows = {
   retry: impl.workflows.retry.handler(({ input, context, errors }) =>
     guarded(errors, async () => {
       const t = tenantContext(context);
+      // A preview that may change nothing retries nothing (T08E merge-check L2).
+      if (readOnlyPreview(t)) throw (errors as unknown as Raise).FORBIDDEN?.();
       await retryRun(t.db, t.actor, input.runId);
       return { ok: true as const };
     }),
@@ -734,9 +734,7 @@ export const workflows = {
     if (!body || body.trigger.kind !== 'button') throw raise.NOT_FOUND?.();
     // A read-only preview changes nothing, a run included (T08ES15). A preview as roles is
     // read-only whatever `x-config-preview` says (configuration.md §8.3), `live` included.
-    const preview = previewOptions(t.headers.get(PREVIEW_HEADER), t.features, t.grants);
-    const asRoles = previewRoles(t.headers.get(PREVIEW_ROLES_HEADER), preview, t.features);
-    if (preview !== null && (preview.readOnly || asRoles !== null)) throw raise.FORBIDDEN?.();
+    if (readOnlyPreview(t)) throw raise.FORBIDDEN?.();
     const trigger = body.trigger;
     // The clicker's own roles in the published configuration (never a preview's).
     if (trigger.roles !== undefined && trigger.roles.length > 0) {

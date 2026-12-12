@@ -1,4 +1,4 @@
-// The tables of the workflow engine (docs/design/part-08.md §3.2, migrations 0820 to 0824): each
+// The tables of the workflow engine (docs/design/part-08.md §3.2, migrations 0820 to 0825): each
 // check refuses a bad value, each unique index refuses its duplicate in one tenant and allows the
 // same values in two, and row-level security keeps one tenant's rows of every table from another.
 // Every transaction runs as erp_client and is rolled back.
@@ -144,6 +144,13 @@ const refusals: [Table, string, JsonObject, string][] = [
     'an error_detail of 501 characters',
     { error_detail: 'e'.repeat(501) },
     'workflow_step_runs_error_detail_length',
+  ],
+  // T08E merge-check L1 (0825): a step run's reservation of usage is never negative.
+  [
+    'workflow_step_runs',
+    'a usage_reserved of -1',
+    { usage_reserved: -1 },
+    'workflow_step_runs_usage_reserved_check',
   ],
   [
     'workflow_approvals',

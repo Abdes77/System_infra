@@ -48,7 +48,9 @@ export {
   WORKFLOW_CHECK_CACHE_MAX,
   WORKFLOW_PURPOSE_RULES,
   type WorkflowEnvOptions,
+  type WorkflowFormulaRead,
   workflowCheckCounters,
   workflowFormulaEnv,
   workflowFormulaIssues,
+  workflowFormulaReads,
 } from './workflow-check.ts';

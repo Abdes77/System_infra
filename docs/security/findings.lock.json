@@ -142,5 +142,23 @@
     "step": "accepted",
     "severity": "low",
     "fix": "Accepted in T08ES15 (left by the review of T08ES04): the repeated job replays the write with the step run's command id, so nothing is written twice, but the record store answers a replay by reading the record again through the caller's rules (records.md §6.14); a principal that may create but not read, or whose update moves the record out of its read rule, gets not_found and the run fails although its write happened once. A change belongs to the records contract (answer a replay with the written row without the read rule)."
+  },
+  {
+    "id": "F-25",
+    "step": "T08ES15",
+    "severity": "medium",
+    "fix": "Closed in the T08E merge check (independent review of T08ES15, D1): a workflow that runs as the triggering user may read only what its publisher reads on every record. The publish and builder.rollback checks give `run_as_exceeds` for each field a formula or template placeholder names (resolved in the schema with nothing hidden, so a variable cannot shadow a hidden field), each trigger field and the record a notify or approval step hands on, of a record type the publisher reads only under a condition (`{ path, typeId, field }`), or hidden from them where no `invalid_formula` or `missing_ref` already names it (`{ path }`); an unchanged such workflow is judged for the reads a schema change gives it. Template upgrades and `upgrades.rollback` give `run_as_exceeds` for each read neither the body before nor the template's own version has (configuration.md §7.14, §10.7)."
+  },
+  {
+    "id": "F-26",
+    "step": "T08ES15",
+    "severity": "low",
+    "fix": "Closed in the T08E merge check (independent review of T08ES15, L1): `startRun` reads the month's runs under the lock of today's usage row (`lockUsage`) in the transaction that writes the run; the connector step reserves its call and the email step its messages in the commit that checks the limit, under the same lock (`reserveUsage`, kept on the step run, migration 0825), and the step's commit gives back what it did not use (`settleUsage`). Concurrent starts, calls and sends cannot pass `workflows.runsPerMonth`, `workflows.callsPerMonth` or `workflows.emailsPerDay`."
+  },
+  {
+    "id": "F-27",
+    "step": "T08ES15",
+    "severity": "low",
+    "fix": "Closed in the T08E merge check (independent review of T08ES15, L2): `approvals.decide`, `workflows.retry` and `workflows.cancel` answer `FORBIDDEN` and change nothing under a read-only preview and under any preview as roles (`live` included, configuration.md §8.3), as `workflows.start` does (`readOnlyPreview`)."
   }
 ]

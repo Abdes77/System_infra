@@ -262,5 +262,38 @@
     "test": "packages/server/test/workflows/exactly-once.test.ts (KW3: no duplicate with a crash between every effect and its record), packages/server/test/workflows/record-steps.test.ts",
     "step": "accepted",
     "reason": "low: nothing is written twice and nothing is shown that the principal may not read; only the run's outcome says not_found for a write that happened"
+  },
+  {
+    "id": "F-25",
+    "title": "A runAs trigger workflow can read, and send out, rows its publisher can read only under a condition",
+    "severity": "medium",
+    "boundary": "Workflows acting for a person or a role (part 8)",
+    "where": "packages/server/src/workflows/publish-check.ts (triggerReadIssues, workflowReads), packages/config/src/workflow-check.ts (workflowFormulaReads), packages/server-admin/src/config/upgrade-check.ts",
+    "fix": "Closed in the T08E merge check (independent review of T08ES15, D1): a workflow that runs as the triggering user may read only what its publisher reads on every record. The publish and builder.rollback checks give `run_as_exceeds` for each field a formula or template placeholder names (resolved in the schema with nothing hidden, so a variable cannot shadow a hidden field), each trigger field and the record a notify or approval step hands on, of a record type the publisher reads only under a condition (`{ path, typeId, field }`), or hidden from them where no `invalid_formula` or `missing_ref` already names it (`{ path }`); an unchanged such workflow is judged for the reads a schema change gives it. Template upgrades and `upgrades.rollback` give `run_as_exceeds` for each read neither the body before nor the template's own version has (configuration.md §7.14, §10.7).",
+    "test": "packages/server/test/workflows/trigger-reads.test.ts (F-25: the reviewer's email out and copy into notes refused; every place a workflow reads; a shadowed hidden field; a schema change; builder.publish and builder.rollback refuse and write nothing, a workflow within the publisher's unconditional reads publishes) and packages/server-admin/test/upgrades/upgrade-check.test.ts (D1: a new read is run_as_exceeds)",
+    "step": "T08ES15",
+    "closedBy": "packages/server/test/workflows/trigger-reads.test.ts"
+  },
+  {
+    "id": "F-26",
+    "title": "Concurrent jobs could pass the per-tenant limits of runs, connector calls and emails",
+    "severity": "low",
+    "boundary": "Runaway automations (part 8)",
+    "where": "packages/server/src/workflows/runs.ts (startRun), packages/server/src/workflows/steps/callConnector.ts, packages/server/src/workflows/steps/email.ts, packages/server/src/workflows/usage.ts",
+    "fix": "Closed in the T08E merge check (independent review of T08ES15, L1): `startRun` reads the month's runs under the lock of today's usage row (`lockUsage`) in the transaction that writes the run; the connector step reserves its call and the email step its messages in the commit that checks the limit, under the same lock (`reserveUsage`, kept on the step run, migration 0825), and the step's commit gives back what it did not use (`settleUsage`). Concurrent starts, calls and sends cannot pass `workflows.runsPerMonth`, `workflows.callsPerMonth` or `workflows.emailsPerDay`.",
+    "test": "packages/server/test/workflows/limits-concurrent.test.ts (F-26: eight starts, email steps and connector steps at once against room for two or three: exactly that many go)",
+    "step": "T08ES15",
+    "closedBy": "packages/server/test/workflows/limits-concurrent.test.ts"
+  },
+  {
+    "id": "F-27",
+    "title": "A read-only preview could decide approvals, retry and cancel runs",
+    "severity": "low",
+    "boundary": "Workflows acting for a person or a role (part 8)",
+    "where": "packages/server/src/procedures/approvals.ts (decide), packages/server/src/procedures/workflows.ts (retry, cancel), packages/server/src/procedures/preview-guard.ts",
+    "fix": "Closed in the T08E merge check (independent review of T08ES15, L2): `approvals.decide`, `workflows.retry` and `workflows.cancel` answer `FORBIDDEN` and change nothing under a read-only preview and under any preview as roles (`live` included, configuration.md §8.3), as `workflows.start` does (`readOnlyPreview`).",
+    "test": "packages/server/test/workflows/preview-guard.test.ts (F-27: each call under each such preview is FORBIDDEN and leaves the approval open, the run failed or waiting; without a preview it does its work)",
+    "step": "T08ES15",
+    "closedBy": "packages/server/test/workflows/preview-guard.test.ts"
   }
 ]

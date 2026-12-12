@@ -9,8 +9,12 @@
 // as the triggering user may create, update and write only what that user may without a condition
 // (`triggerWriteIssues`, else `run_as_exceeds`), and no new or changed workflow may name a record
 // type, trigger field or value key hidden from that user (`hiddenNameIssues`, else `missing_ref`,
-// as `workflows.check` answers them). Template objects the tenant did not change are not
-// otherwise checked, nor is staff's work: staff wrote them. Pure: no I/O; the stacks are not changed.
+// as `workflows.check` answers them). T08E merge-check D1: such a workflow may read, in its
+// formulas, templates, trigger fields and the record a notify or approval step hands on, only what
+// that user reads on every record (`triggerReadIssues`, else `run_as_exceeds`): it runs as a wider
+// user, and what it reads could leave by an email, a connector call or a record that user reads.
+// Template objects the tenant did not change are not otherwise checked, nor is staff's work: staff
+// wrote them. Pure: no I/O; the stacks are not changed.
 import { isDeepStrictEqual } from 'node:util';
 import {
   CONFIG_SCHEMA_VERSION,
@@ -22,6 +26,7 @@ import {
   rolesOf,
   toSchemaView,
   workflowFormulaIssues,
+  workflowFormulaReads,
 } from '@erp/config';
 import {
   buildAccessPolicy,
@@ -354,6 +359,136 @@ export function triggerWriteIssues(holder: PublishHolder, body: unknown): Trigge
   return issues;
 }
 
+/** A field of a record type a workflow reads, at a path of its body (T08E merge-check D1). */
+export interface WorkflowRead {
+  path: string;
+  typeId: string;
+  /** A field id, or a system name (`id`, ...). */
+  fieldId: string;
+}
+
+/** The system name of a record's id: what a step that hands a record on reads of it. */
+const RECORD_ID = 'id';
+
+/**
+ * Everything a workflow reads of records, as a run as the triggering user reads it (T08E
+ * merge-check D1), in this order: each `trigger.fields` entry of a record trigger (a run tells
+ * when that field changed); each field the formulas and template placeholders read
+ * (`workflowFormulaReads` of `@erp/config`: `trigger.when`, record step values and targets,
+ * email addresses, subject and body, connector inputs, recipient formulas, in the schema with
+ * nothing hidden); then, for each `notify` step about the trigger record (`record: 'trigger'`)
+ * and each `approval` step of a workflow whose trigger has a record type, the `id` of the trigger
+ * record, which the step hands to its recipients. A body whose shape fails reads nothing.
+ */
+export function workflowReads(schema: SchemaView, body: unknown): WorkflowRead[] {
+  const parsed = workflowBodySchema.safeParse(body);
+  if (!parsed.success) return [];
+  const { trigger, steps } = parsed.data;
+  const reads: WorkflowRead[] = [];
+  if (trigger.kind === 'record') {
+    for (const [i, fieldId] of (trigger.fields ?? []).entries()) {
+      reads.push({ path: `trigger.fields.${i}`, typeId: trigger.typeId, fieldId });
+    }
+  }
+  reads.push(...workflowFormulaReads(schema, body));
+  const triggerType =
+    trigger.kind === 'record' || trigger.kind === 'button' ? trigger.typeId : undefined;
+  if (triggerType !== undefined) {
+    for (const step of steps) {
+      if ((step.type === 'notify' && step.record === 'trigger') || step.type === 'approval') {
+        reads.push({ path: `steps.${step.id}`, typeId: triggerType, fieldId: RECORD_ID });
+      }
+    }
+  }
+  return reads;
+}
+
+/**
+ * What a `runAs: trigger` workflow would read beyond its holder: a field the holder sees at a body
+ * path, or only the path when the name means a field hidden from the holder.
+ */
+export type TriggerReadIssue = { path: string; typeId: string; field: string } | { path: string };
+
+/**
+ * Whether the holder reads field `fieldId` of every record of `typeId`: the type's read is allowed
+ * with no condition (as `allowsAll`) and the field is not hidden from them.
+ */
+export function readsEveryRecord(holder: {
+  policy: AccessPolicy;
+}): (typeId: string, fieldId: string) => boolean {
+  const { types, all } = holder.policy;
+  return (typeId, fieldId) => {
+    const entry = Object.hasOwn(types, typeId) ? types[typeId] : all;
+    if (entry === undefined || !allowsAll(entry.read)) return false;
+    return !(Array.isArray(entry.hidden) && entry.hidden.includes(fieldId));
+  };
+}
+
+/**
+ * The reads of a workflow that runs as the triggering user (`runAs: { kind: 'trigger' }`) that
+ * the holder may not make on every record themselves (T08E merge-check D1), in the order of
+ * `workflowReads(schema, body)`. Such a run reads as a wider user, so what it reads could leave by
+ * an email, a connector call or a record the holder reads; conservative as `coverIssues` is
+ * (permissions.md §2.12), a read right limited by a condition does not cover a read that carries
+ * none. A field the holder sees on a type they read only under a condition is
+ * `{ path, typeId, field }`. A field hidden from the holder (or of a type they cannot read) is
+ * already refused where the holder's own check names it (`invalid_formula` at the formula's path,
+ * `missing_ref` at a trigger field or the trigger's type), as if it did not exist (design 2.26);
+ * only where nothing refuses it (a name the holder reads as a variable while a wider user reads
+ * the hidden field it shadows) is it `{ path }`, which names no hidden field.
+ */
+export function triggerReadIssues(
+  holder: PublishHolder,
+  schema: SchemaView,
+  body: unknown,
+): TriggerReadIssue[] {
+  const reads = readsEveryRecord(holder);
+  const hidden = hiddenFor(holder);
+  let refused: Set<string> | undefined;
+  const refusedAt = (path: string): boolean => {
+    refused ??= new Set([
+      ...workflowFormulaIssues(schema, body, { hidden }).map((i) => i.path),
+      ...hiddenNameIssues(holder, body),
+    ]);
+    return refused.has(path);
+  };
+  const issues: TriggerReadIssue[] = [];
+  const seen = new Set<string>();
+  for (const r of workflowReads(schema, body)) {
+    if (reads(r.typeId, r.fieldId)) continue;
+    let issue: TriggerReadIssue;
+    if (!hidden(r.typeId, r.fieldId)) {
+      issue = { path: r.path, typeId: r.typeId, field: r.fieldId };
+    } else {
+      const byStep = r.fieldId === RECORD_ID && r.path.startsWith('steps.');
+      if (refusedAt(r.path) || (byStep && refusedAt('trigger.typeId'))) continue;
+      issue = { path: r.path };
+    }
+    const key = JSON.stringify(issue);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    issues.push(issue);
+  }
+  return issues;
+}
+
+/** A read issue compared whole. */
+const readKey = (r: TriggerReadIssue): string => JSON.stringify(r);
+
+/**
+ * The reads beyond the holder (`triggerReadIssues`) that `body` has against `schema` and did not
+ * have against `prevSchema`: what a change of the schema made an unchanged workflow read.
+ */
+function newReadIssues(
+  holder: PublishHolder,
+  prevSchema: SchemaView,
+  schema: SchemaView,
+  body: unknown,
+): TriggerReadIssue[] {
+  const was = new Set(triggerReadIssues(holder, prevSchema, body).map(readKey));
+  return triggerReadIssues(holder, schema, body).filter((r) => !was.has(readKey(r)));
+}
+
 /**
  * Not a field id (ids are UUIDs): `hidden(typeId, NO_FIELD)` is true exactly when the type cannot
  * be read at all (as `workflows.check` decides types).
@@ -450,13 +585,16 @@ function newFormulaIssues(
  * its conditions names a field hidden from the holder (the message is the JSON of the
  * `coverIssues`, then the `conditionIssues`), `invalid_formula` when a formula names what the
  * holder cannot see. A checked workflow that runs as the triggering user is `run_as_exceeds` as
- * well when it writes beyond the holder (`triggerWriteIssues`, the message its JSON); any checked
+ * well when it writes or reads beyond the holder (`triggerWriteIssues`, then `triggerReadIssues`,
+ * the message their JSON); any checked
  * workflow is `missing_ref` when it names a record type or field hidden from the holder
  * (`hiddenNameIssues`, the message the JSON of the body paths). Per workflow the order is
  * `run_as_exceeds`, `missing_ref`, `invalid_formula`. Such a workflow that is unchanged is still `invalid_formula` when the schema
  * of `after` makes one of its formulas name what the holder cannot see and that of `before` did
- * not: the write changes what the formula means. So is an unchanged template workflow, unless the
- * template layers alone already give that issue (staff's work). Staff skip all of these. Then, for everyone,
+ * not: the write changes what the formula means; run as the triggering user, it is
+ * `run_as_exceeds` the same way for a read beyond the holder that the schema of `before` did not
+ * give. So is an unchanged template workflow, unless the template layers alone already give that
+ * issue (staff's work). Staff skip all of these. Then, for everyone,
  * `too_many_active` when more workflows of `after` are live and enabled (templates included) than
  * `activeLimit`.
  */
@@ -466,6 +604,11 @@ export function workflowPublishIssues(input: WorkflowPublishInput): ConfigIssue[
   const prev: EffectiveConfig = before === null ? { objects: [] } : effectiveConfig(before);
   const enabled = workflowsOf(next).filter((w) => w.body.enabled === true);
   const issues: ConfigIssue[] = [];
+  const exceedsIssue = (path: string, found: (TriggerWriteIssue | TriggerReadIssue)[]): void => {
+    if (found.length > 0) {
+      issues.push({ path, code: 'run_as_exceeds', message: JSON.stringify(found) });
+    }
+  };
   const formulaIssue = (path: string, found: { path: string; code: string }[]): void => {
     if (found.length === 0) return;
     issues.push({
@@ -505,6 +648,15 @@ export function workflowPublishIssues(input: WorkflowPublishInput): ConfigIssue[
           const staffs = new Set(
             workflowFormulaIssues(templateSchema, w.body, { hidden }).map(formulaKey),
           );
+          if (runAs?.kind === 'trigger') {
+            const staffReads = new Set(
+              triggerReadIssues(holder, templateSchema, w.body).map(readKey),
+            );
+            const reads = newReadIssues(holder, prevSchema, schema, w.body).filter(
+              (r) => !staffReads.has(readKey(r)),
+            );
+            exceedsIssue(`objects.${w.id}`, reads);
+          }
           const found = newFormulaIssues(prevSchema, schema, w.body, hidden).filter(
             (i) => !staffs.has(formulaKey(i)),
           );
@@ -519,7 +671,12 @@ export function workflowPublishIssues(input: WorkflowPublishInput): ConfigIssue[
         (roleId !== undefined && roleDiffers(prevRoles.get(roleId), role));
       const path = `objects.${w.id}`;
       if (!changed) {
-        if (schemaChanged) formulaIssue(path, newFormulaIssues(prevSchema, schema, w.body, hidden));
+        if (schemaChanged) {
+          if (runAs?.kind === 'trigger') {
+            exceedsIssue(path, newReadIssues(holder, prevSchema, schema, w.body));
+          }
+          formulaIssue(path, newFormulaIssues(prevSchema, schema, w.body, hidden));
+        }
         continue;
       }
       if (role !== undefined) {
@@ -529,10 +686,10 @@ export function workflowPublishIssues(input: WorkflowPublishInput): ConfigIssue[
           issues.push({ path, code: 'run_as_exceeds', message: JSON.stringify(exceeds) });
         }
       } else if (runAs?.kind === 'trigger') {
-        const exceeds = triggerWriteIssues(holder, w.body);
-        if (exceeds.length > 0) {
-          issues.push({ path, code: 'run_as_exceeds', message: JSON.stringify(exceeds) });
-        }
+        exceedsIssue(path, [
+          ...triggerWriteIssues(holder, w.body),
+          ...triggerReadIssues(holder, schema, w.body),
+        ]);
       }
       const hiddenNames = hiddenNameIssues(holder, w.body);
       if (hiddenNames.length > 0) {

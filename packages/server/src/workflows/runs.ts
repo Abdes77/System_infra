@@ -29,7 +29,7 @@ import { archiveNotifications } from '../notifications/notify.ts';
 import { queueStepRun } from './advance.ts';
 import { workflowLimitsOf } from './limits.ts';
 import { publishedConfig } from './principal.ts';
-import { addUsage, monthUsage, type UsageCounts } from './usage.ts';
+import { addUsage, lockUsage, monthUsage, type UsageCounts } from './usage.ts';
 
 /** The job that runs one step run (T08ES03 defines it); payload `{ runId, stepRunId }`. */
 export const WORKFLOWS_STEP_JOB = 'workflows.step';
@@ -218,6 +218,8 @@ const sharedRuntime = runtimeReader();
 
 /** Thrown inside the own change of `startRun` to roll back a duplicate; never leaves it. */
 class DuplicateRun extends Error {}
+/** The month's runs reached `workflows.runsPerMonth` under the lock: the start's change rolls back. */
+class RunLimitReached extends Error {}
 
 const noCheck = async (): Promise<void> => {};
 
@@ -374,7 +376,9 @@ async function writeRun(
  * Starts a run of the published workflow `s.workflowId` for `s.trigger`, or says why it did not
  * (`{ skipped }`; only `limit` and `chain` write anything: their counter). With `tx` every write
  * goes into that transaction; with `tx: null` into one change of its own (audit action and event
- * `workflow.run.start`, identifiers only).
+ * `workflow.run.start`, identifiers only). The month's runs are checked against
+ * `workflows.runsPerMonth` in that transaction, after `lockUsage` (T08E merge-check L1): with `tx`
+ * the lock of today's usage row is held until the caller commits.
  */
 export async function startRun(
   db: TenantDb,
@@ -407,13 +411,19 @@ export async function startRun(
     await countSkip(db, tx, s, 'chain');
     return { skipped: 'chain' };
   }
-  const month = tx ? await monthUsage(tx) : await db.read((t) => monthUsage(t));
-  if (month.runs >= workflowLimitsOf(state.limits).runsPerMonth) {
-    await countSkip(db, tx, s, 'limit');
-    return { skipped: 'limit' };
-  }
+  // T08E merge-check L1: the month's runs are read under the lock of today's usage row, in the
+  // transaction that writes the run, so starts at the same time cannot pass the limit together.
+  const runsPerMonth = workflowLimitsOf(state.limits).runsPerMonth;
+  const underLimit = async (t: TenantWriteTx): Promise<boolean> => {
+    await lockUsage(t);
+    return (await monthUsage(t)).runs < runsPerMonth;
+  };
 
   if (tx) {
+    if (!(await underLimit(tx))) {
+      await countSkip(db, tx, s, 'limit');
+      return { skipped: 'limit' };
+    }
     const runId = await writeRun(tx, s, body, version);
     return runId === null ? { skipped: 'duplicate' } : { runId };
   }
@@ -426,6 +436,7 @@ export async function startRun(
       authorize: noCheck,
       validate: noCheck,
       async apply(t) {
+        if (!(await underLimit(t))) throw new RunLimitReached();
         const id = await writeRun(t, s, body, version);
         if (id === null) throw new DuplicateRun();
         return id;
@@ -438,6 +449,10 @@ export async function startRun(
     return { runId };
   } catch (error) {
     if (error instanceof DuplicateRun) return { skipped: 'duplicate' };
+    if (error instanceof RunLimitReached) {
+      await countSkip(db, null, s, 'limit');
+      return { skipped: 'limit' };
+    }
     throw error;
   }
 }
