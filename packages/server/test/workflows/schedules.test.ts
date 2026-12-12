@@ -431,6 +431,32 @@ describe('a publish', () => {
     expect(await runsOf('disable')).toHaveLength(0);
   });
 
+  it('arms anew from now an unchanged workflow whose job is no longer pending', async () => {
+    // A tenant restore brings back a row whose job already ran, or sets aside a job written after
+    // its restore point (docs/design/part-38.md 2.6), then publishes the configuration again.
+    at('2030-04-01T10:00:00.000Z');
+    const before = await rowMust('utc');
+    expect(before.nextAt).toBe('2030-04-01T09:00:00.000Z');
+    await asOwner((tx) =>
+      tx.query(
+        `update tenant.outbox set processed_at = now()
+          where tenant_id = $1 and id = $2 and processed_at is null`,
+        [tx.tenantId, before.outboxId],
+      ),
+    );
+    const daily = await rowMust('daily');
+    await republish((objects) => objects);
+    const row = await rowMust('utc');
+    // The missed time is not made up: the next one follows from now.
+    expect(row).toMatchObject({ rev: before.rev, spec: before.spec });
+    expect(row.nextAt).toBe('2030-04-02T09:00:00.000Z');
+    expect(row.outboxId).not.toBe(before.outboxId);
+    expect(await openFires('utc')).toEqual([{ at: '2030-04-02T09:00:00.000Z' }]);
+    // A row whose job is still pending keeps it.
+    expect(await rowMust('daily')).toEqual(daily);
+    expect((await outboxRow(daily.outboxId)).processed_at).toBeNull();
+  });
+
   it('while workflows.schedule is off arms it; the fire starts nothing and arms the next time', async () => {
     await overrideFeatures(ws.tenantId, { 'workflows.schedule': false });
     setStepRuntime(runtimeReader());

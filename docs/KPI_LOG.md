@@ -805,3 +805,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-12 | S083 | K4 | 0 failed of 5115; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 24 ms, p95 298 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-12 | S083 | K4 | 0 failed of 5114; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 16 ms, p95 100 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-12 | S081 | K6 | navigation p95 43.2 ms; shell 298.55 kB gzip | target met; visited p95 43.2 ms, hovered p95 37.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-12 | T08E merge (TRST1) | K1 | 0 leaks; 1497 cases, 0 failed; tenant tables 65 of 65, procedures 131 of 131, jobs 32 of 32 | target met; pnpm kpi:k1 --gate after the merge of main (TRST1) |
+| 2026-12-12 | T08E merge (TRST1) | K2 | 100 %; 12134 of 12134 matrix cases (frozen 737, preview 5890, workflow principal 988, matrix folder 4519) | target met; pnpm kpi:k2 --gate after the merge of main (TRST1) |

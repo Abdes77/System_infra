@@ -7,8 +7,10 @@
 //   `feature_off` at fire time and the fire job still arms the next time.
 // - `armSchedules(tx, effective, now)` makes the rows equal to them: a new one gets its row and
 //   its job; a row whose `rev` or `spec` changed has its job cancelled and is armed anew; an
-//   unchanged row keeps its job; a row of a workflow gone, disabled or no longer on a schedule
-//   has its job cancelled and is deleted.
+//   unchanged row keeps its job while that job is pending, and is armed anew from `now` when its
+//   job is gone or done (a tenant restore brings back rows whose job already ran, and sets aside
+//   jobs written after its restore point: docs/design/part-38.md 2.6); a row of a workflow gone,
+//   disabled or no longer on a schedule has its job cancelled and is deleted.
 // - `fireSchedule(db, tx, …)` is the work of one fire job inside its commit.
 // "Now" is `clockNow()` of `./clock.ts`; the time-zone arithmetic is `nextRunAt` of
 // `@erp/workflow`.
@@ -65,6 +67,8 @@ type ScheduleRow = {
   rev: number;
   spec: unknown;
   outbox_id: string | null;
+  /** Whether the row's job is an outbox row of the tenant not processed yet. */
+  job_pending: boolean;
 };
 
 /** What `armSchedules` did: the workflows armed (new or changed), kept and removed. */
@@ -100,9 +104,12 @@ export async function armSchedules(
 ): Promise<ArmResult> {
   const wanted = new Map(scheduledWorkflows(effective).map((w) => [w.workflowId, w]));
   const rows = await tx.query<ScheduleRow>(
-    `select workflow_id::text as workflow_id, rev, spec, outbox_id::text as outbox_id
-       from tenant.workflow_schedules where tenant_id = $1::uuid
-      order by workflow_id for update`,
+    `select s.workflow_id::text as workflow_id, s.rev, s.spec, s.outbox_id::text as outbox_id,
+            exists (select 1 from tenant.outbox o
+                     where o.tenant_id = s.tenant_id and o.id = s.outbox_id
+                       and o.processed_at is null) as job_pending
+       from tenant.workflow_schedules s where s.tenant_id = $1::uuid
+      order by s.workflow_id for update of s`,
     [tx.tenantId],
   );
   const result: ArmResult = { armed: [], kept: 0, removed: [] };
@@ -119,7 +126,7 @@ export async function armSchedules(
   for (const w of wanted.values()) {
     const row = existing.get(w.workflowId);
     const spec = canonicalJson(w.trigger);
-    if (row && Number(row.rev) === w.rev && canonicalJson(row.spec) === spec) {
+    if (row?.job_pending && Number(row.rev) === w.rev && canonicalJson(row.spec) === spec) {
       result.kept++;
       continue;
     }

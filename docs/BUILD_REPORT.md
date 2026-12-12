@@ -2644,6 +2644,17 @@ pages, and the browser and accessibility suites `e2e/workflows.spec.ts`, `e2e/ap
 at API level only. Fable reviews owed (`autobuild/FABLE_OWED.md`): none of the rows is of this track
 (its independent reviews were done on Opus at high effort and are recorded in the step reports).
 
+Merge of main with TRST1 (f810617). The conflicts were in shared documents only, and both sides were kept. The nine workflow tables are classified in `TENANT_TABLES`:
+`workflow_definitions`, `workflow_runs`, `workflow_step_runs`, `workflow_approvals`,
+`workflow_approval_assignees` and `workflow_schedules` are `restore`, and `workflow_hooks`, `workflow_hook_receipts` and
+`workflow_usage` are `keep`. The reasons are in `docs/DECISIONS.md`, "T08E (restore manifest)". `workflows.arm` now arms anew an
+unchanged schedule whose job is no longer pending, so schedules keep firing after a tenant restore.
+After the merge: `pnpm verify` exit 0 (872 files, 32052 tests passed); `pnpm kpi:k1 --gate` exit 0
+(0 leaks, 1497 cases; tables 65 of 65, procedures 131 of 131, jobs 32 of 32); `pnpm kpi:k2 --gate`
+exit 0 (100 %, 12134 of 12134); `node tools/checks/frozen.mjs --reviewed` exit 0;
+`node tools/checks/e2e-gate.mjs --reviewed` exit 0; `node tools/accept/run.mjs --check --extras`
+exit 0.
+
 ## Final build, track TRST1
 
 Track TRST1 (part 38, `docs/design/part-38.md`, the owner's line of 10 December 2026) lets staff take one tenant back, in place, to a moment of the last days without touching any other tenant. A staff `owner` switches the feature `tenant_restore` on for that tenant (`overrides.setFeature`), previews (`tenantRestore.preview` or `pnpm tenant:restore preview`), reads a report of the rows that go, come back and stay, and starts the real run with the tenant's typed subdomain. The tenant's rows are copied from a snapshot (a Neon branch in production, a second local database in the build) into `tenant.restore_stage` in pages, then replaced in one transaction by the owner function `tenant_fn.restore_swap`; the audit log and the outbox are never rewound, counters keep the larger value, events written after the restore point are set aside, the published configuration is published again as a new version, memberships are only narrowed, and everyone of the tenant is signed out. A swap that does not fit the worker's transaction limit waits in `needs_command` for `pnpm tenant:restore resume`. Nothing changes for people using the app until staff restore a tenant. No screen was built (owner rule 16): the staff screen waits for the mockups (`autobuild/UI_DEFERRED.md`). The procedure is `docs/RUNBOOK.md`, "Restore one tenant to a past moment"; the design as built is `docs/ARCHITECTURE.md` section 13, "Restore one tenant (track TRST1)"; how to add a table is `docs/HOWTO.md`, "Add a tenant table"; the threats are in `docs/THREAT_MODEL.md`.

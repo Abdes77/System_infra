@@ -1473,6 +1473,14 @@ What is restored and what is not (design 2.4, 2.8, 2.9):
   configuration (published and draft), users' roles, groups and org units, notifications, the
   files table and its rows. Counters of issued numbers (`record_counters`) go to the larger of
   live and snapshot, so a number is never issued twice.
+- Restored: workflow runs, their step runs and approvals, the workflow bodies they ran and the
+  schedule rows. After the swap `workflows.arm` arms anew every schedule whose job is no longer
+  pending, so schedules go on firing from now (a missed time is not made up). A run that was
+  `running` or `waiting` at `at` and whose step, wait or escalation job ran after `at` comes back
+  with no job left to move it on: list the open runs started before `at` with `workflows.runs`
+  and end each one that does not move within a few minutes with `workflows.cancel` (`runId`).
+- Never rewound (workflows): the signing secrets of workflow hooks, the receipts that refuse a
+  replayed call, and the usage the limits count (`workflow_usage`).
 - Never rewound: the tenant's audit log (the restore adds its own entries
   `tenant.restore.requested`, `.previewed`, `.applied`, `.failed`, `.cancelled`), the outbox,
   sent mail and suppressions, integration connections and their call log, command log, push and

@@ -75,10 +75,11 @@ describe('the kinds of design part 38, 2.4', () => {
       .map(([name]) => name);
 
   // The tables of the tracks merged into main before TRST1 (T02B, T07C, T10A, TINB) are classified
-  // at TRST1's merge of main (docs/DECISIONS.md, "TRST1 merge of main").
-  it('has 34 restore, 18 keep, one counter, two transient and one guard', () => {
-    expect(of('restore')).toHaveLength(34);
-    expect(of('keep')).toHaveLength(18);
+  // at TRST1's merge of main (docs/DECISIONS.md, "TRST1 merge of main"); T08E's nine workflow
+  // tables at its merge (docs/DECISIONS.md, "T08E (restore manifest)").
+  it('has 40 restore, 21 keep, one counter, two transient and one guard', () => {
+    expect(of('restore')).toHaveLength(40);
+    expect(of('keep')).toHaveLength(21);
     expect(of('counter')).toEqual(['record_counters']);
     expect(TENANT_TABLES.record_counters?.columns).toEqual(['next_value']);
     expect(of('transient')).toEqual(['restore_stage', 'records_copy_dirty']);
@@ -93,5 +94,22 @@ describe('the kinds of design part 38, 2.4', () => {
         (t) => TENANT_TABLES[t]?.restore,
       ),
     ).toEqual(['restore', 'restore', 'restore', 'restore']);
+    // A workflow's runs go back with the records they act on; its hook secrets, the receipts that
+    // refuse a replayed call and the usage the limits count are never rewound.
+    expect(
+      [
+        'workflow_definitions',
+        'workflow_runs',
+        'workflow_step_runs',
+        'workflow_approvals',
+        'workflow_approval_assignees',
+        'workflow_schedules',
+      ].map((t) => TENANT_TABLES[t]?.restore),
+    ).toEqual(['restore', 'restore', 'restore', 'restore', 'restore', 'restore']);
+    expect(
+      ['workflow_hooks', 'workflow_hook_receipts', 'workflow_usage'].map(
+        (t) => TENANT_TABLES[t]?.restore,
+      ),
+    ).toEqual(['keep', 'keep', 'keep']);
   });
 });

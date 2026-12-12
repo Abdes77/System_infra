@@ -59,6 +59,16 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   inbox_settings: { restore: 'restore' },
   inbox_threads: { restore: 'restore' },
   inbox_lead_state: { restore: 'restore' },
+  // T08E: a workflow's published bodies, its runs and their approvals go back with the records and
+  // the configuration they act on; schedules are armed from the configuration (`workflows.arm`
+  // arms anew a row whose job is no longer pending). Pages of at most about 10 MB: a body is at
+  // most 256 KiB, a run's `vars` and `input` at most 96 KiB.
+  workflow_definitions: { restore: 'restore', pageRows: 40 },
+  workflow_runs: { restore: 'restore', pageRows: 100 },
+  workflow_step_runs: { restore: 'restore' },
+  workflow_approvals: { restore: 'restore' },
+  workflow_approval_assignees: { restore: 'restore' },
+  workflow_schedules: { restore: 'restore' },
   // keep: records of what was done outside, evidence, idempotency keys, credentials, devices and
   // security settings.
   audit_log: { restore: 'keep' },
@@ -79,6 +89,11 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   inbox_identity_keys: { restore: 'keep' },
   inbox_messages: { restore: 'keep' },
   inbox_message_parts: { restore: 'keep' },
+  // T08E: hook signing secrets (credentials), the receipts that refuse a replayed call, and the
+  // usage that the limits count (runs started, calls made and mails sent stay done).
+  workflow_hooks: { restore: 'keep' },
+  workflow_hook_receipts: { restore: 'keep' },
+  workflow_usage: { restore: 'keep' },
   // counter: sequences of issued numbers.
   record_counters: { restore: 'counter', columns: ['next_value'] },
   // guard: a run is refused when the tenant's live rows differ from the snapshot's.
