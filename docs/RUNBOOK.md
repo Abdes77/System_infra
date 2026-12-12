@@ -1364,8 +1364,8 @@ wider than one tenant. Only a staff member with the `owner` role holds the permi
        `split`) is not the one it had at `at`; choose a moment after the move to the split table.
      - `records_copying`: the tenant's records are being moved to the split table (the online
        step `0250_records_split`), live or at `at`; wait until the step is done and choose a
-       moment after it. Also checked again in the swap (the run then ends `failed` with this code
-       or `changed_since:storage_state`, nothing changed).
+       moment after it. Also checked again while the run counts and in the swap (the run then
+       ends `failed` with this code or `changed_since:storage_state`, nothing changed).
      - `access_review_required`: see step 5.
      - `source_unavailable`, `source_failed`: the source could not make the copy. `internal`:
        read the run's `errorCode` and the error reports (`## Where the error reports are`).

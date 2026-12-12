@@ -236,7 +236,16 @@ async function guardTableChanged(ctx: RestoreGuardContext, table: string): Promi
 export const RECORDS_COPYING = 'records_copying';
 
 /** The record layout of the tenant a transaction reads (`legacy`, `copying` or `split`). */
-const layoutOf = (db: TenantDb): Promise<string> => db.read(async (tx) => tx.storage.records);
+export const recordLayoutOf = (db: TenantDb): Promise<string> =>
+  db.read(async (tx) => tx.storage.records);
+
+/** The refusals of the record layout guard for a live and a snapshot layout, in order. */
+export function layoutRefusals(now: string, then: string): string[] {
+  const out: string[] = [];
+  if (now !== then) out.push('changed_since:storage_state');
+  if (now === 'copying' || then === 'copying') out.push(RECORDS_COPYING);
+  return out;
+}
 
 /**
  * The record layout guard (design part-02 2.15; TRST1 merge review). `records_copying`: the
@@ -249,11 +258,7 @@ const layoutOf = (db: TenantDb): Promise<string> => db.read(async (tx) => tx.sto
  * of its database). The swap checks both again under the tenant's lock (swap.ts).
  */
 export async function recordLayoutRefusals(live: TenantDb, snapshot: TenantDb): Promise<string[]> {
-  const [now, then] = [await layoutOf(live), await layoutOf(snapshot)];
-  const out: string[] = [];
-  if (now !== then) out.push('changed_since:storage_state');
-  if (now === 'copying' || then === 'copying') out.push(RECORDS_COPYING);
-  return out;
+  return layoutRefusals(await recordLayoutOf(live), await recordLayoutOf(snapshot));
 }
 
 /**

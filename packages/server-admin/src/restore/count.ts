@@ -5,8 +5,10 @@
 //   merging the sorted keys of live and snapshot page by page; `absentAtPoint` when the snapshot
 //   has no such table;
 // - `records`: per type id of the record table of the tenant's layout (design part-02 2.15:
-//   `records_v2` once `split`, else `records`; the check phase refused a layout that differs from
-//   the snapshot's), the same counts;
+//   `records_v2` once `split`, else `records`), the same counts. Each page of a record table reads
+//   the layout live and in the snapshot again and refuses the run as the check phase would
+//   (`records_copying`, `changed_since:storage_state`) when they no longer agree, so a layout
+//   that changes after the check never gives a report counted per type in two tables;
 // - `keepLive`: the live row count of every `keep` table;
 // - `outbox`: the unprocessed events written after the restore point that the swap sets aside
 //   (topic not `job.staff.*`): `setAside`, `byTopic`, up to 10,000 `ids`;
@@ -38,6 +40,7 @@ import type { ObjectStore } from '@erp/server/adapters';
 import { accessLists, accessPlan } from './access.ts';
 import type { PhaseContext, RestorePhase } from './engine.ts';
 import { RestoreRefusal } from './errors.ts';
+import { layoutRefusals, recordLayoutOf } from './replay.ts';
 
 /** Keys per page of the counting phase. */
 export const COUNT_PAGE_KEYS = 500;
@@ -86,10 +89,21 @@ async function onDb<T>(db: TenantDb, fn: (q: Query) => Promise<T>): Promise<T> {
 
 const live = (ctx: PhaseContext) => getTenantDb(ctx.run.tenantId, 'admin');
 
-/** The record table whose rows are counted per type: the one of the tenant's live layout. */
+/** The tables of the record layout (design part-02 2.15) whose rows are counted per type. */
+const RECORD_TABLES: ReadonlySet<string> = new Set(['records', 'records_v2']);
+
+/**
+ * The record table whose rows are counted per type: the one of the tenant's layout, which must be
+ * the same live and in the snapshot (as the check phase found it); a refusal of the check phase's
+ * layout guard otherwise. Read again for every page of a record table, as the layout can change
+ * after the check (the copy engine's begin or flip).
+ */
 async function typedTable(ctx: PhaseContext): Promise<'records' | 'records_v2'> {
-  const layout = await live(ctx).read(async (tx) => tx.storage.records);
-  return layout === 'split' ? 'records_v2' : 'records';
+  const now = await recordLayoutOf(live(ctx));
+  const then = await recordLayoutOf(await ctx.snapshotTenant());
+  const refusals = layoutRefusals(now, then);
+  if (refusals.length > 0) throw new RestoreRefusal(refusals[0] as string);
+  return now === 'split' ? 'records_v2' : 'records';
 }
 
 const ident = (name: string): string => `"${name.replaceAll('"', '""')}"`;
@@ -285,7 +299,7 @@ async function tablesStep(ctx: PhaseContext, cursor: Cursor, budget: number): Pr
   const after = cursor.after ?? null;
   const limit = Math.max(1, budget);
   const tenantId = ctx.run.tenantId;
-  const typed = (await typedTable(ctx)) === table;
+  const typed = RECORD_TABLES.has(table) && (await typedTable(ctx)) === table;
   const extra = typed ? 'type_id' : null;
 
   const livePage = await onDb(live(ctx), (q) => keyPage(q, table, tenantId, after, limit, extra));

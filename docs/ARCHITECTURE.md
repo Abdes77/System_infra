@@ -2058,7 +2058,9 @@ exists and the hook does not) are the extension points of other parts. The built
 tenant's records are being moved to the split table, live or in the snapshot; also
 `changed_since:storage_state` when its record layout differs), `replay_missing:<hook>` and
 `no_owner_after`. The swap checks the record layout again under the tenant's shared lock, so a move
-begun or flipped after the check phase ends the run `failed` with nothing changed.
+begun or flipped after the check phase ends the run `failed` with nothing changed. The counting phase
+checks it again on every page of a record table, so a dry run never reports records per type
+counted in two tables.
 
 **The job, permission, feature and procedures.** The job `staff.tenant_restore.run` (queue `staff`,
 `packages/server-admin/src/jobs/tenant-restore.ts`) is queued by `tenantRestore.preview` and

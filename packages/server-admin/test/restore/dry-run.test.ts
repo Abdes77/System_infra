@@ -45,14 +45,16 @@ const SOURCE_URL = 'postgres://user:secret@host/db';
 let staff: RestoreStaff;
 /**
  * A: the dry run of the report; B: never run; S: stopped and resumed; Q: failures (Q38.16); V: a
- * split tenant (its records in `records_v2`, design part-02 2.15). A and S are pinned to the
- * layout `legacy` whatever the run's (their records are written to `tenant.records`).
+ * split tenant (its records in `records_v2`, design part-02 2.15); W: a `legacy` tenant whose
+ * records move to the split table while its run counts them. A, S and W are pinned to the layout
+ * `legacy` whatever the run's (their records are written to `tenant.records`).
  */
 let a: RestoreTestTenant;
 let b: RestoreTestTenant;
 let s: RestoreTestTenant;
 let q: RestoreTestTenant;
 let v: RestoreTestTenant;
+let w: RestoreTestTenant;
 let takenAt: Date;
 let at: Date;
 let objectsDir = '';
@@ -304,18 +306,20 @@ beforeAll(async () => {
   process.env.FILES_DIR = objectsDir;
   store = createLocalObjectStore(objectsDir);
   // The staff member and the tenants are independent of each other: made side by side.
-  [staff, a, b, s, q, v] = await Promise.all([
+  [staff, a, b, s, q, v, w] = await Promise.all([
     restoreStaffOwner(),
     seedRestoreTenant('a'),
     seedRestoreTenant('b'),
     seedRestoreTenant('s'),
     seedRestoreTenant('q'),
     seedRestoreTenant('v'),
+    seedRestoreTenant('w'),
   ]);
   await Promise.all([
     setRecordStorage(a.tenantId, 'legacy'),
     setRecordStorage(s.tenantId, 'legacy'),
     setRecordStorage(v.tenantId, 'split'),
+    setRecordStorage(w.tenantId, 'legacy'),
   ]);
   takenAt = new Date(Date.now() - 180_000);
   at = new Date(takenAt.getTime() + 30_000);
@@ -357,6 +361,10 @@ beforeAll(async () => {
   await onTenant(v.tenantId, async (qv) => {
     await insertRecordV2(qv, v.tenantId, A.v1, A.t1);
     await insertRecordV2(qv, v.tenantId, A.v2, A.t1);
+  });
+  // W: two records of the first type in the old table, so pages of one key cross them.
+  await onTenant(w.tenantId, async (qw) => {
+    for (let i = 0; i < 2; i++) await insertRecord(qw, w.tenantId, newId(), A.t1);
   });
   // Q: a file the failing store is asked about.
   await onTenant(q.tenantId, (qq) => insertFile(qq, q.tenantId, newId()));
@@ -653,6 +661,41 @@ describe('the dry run of a split tenant', () => {
       const records = run.report.records as Record<string, unknown>;
       expect(records[A.t1]).toEqual({ live: 1, snapshot: 2, removed: 0, added: 1 });
       expect(records[A.t2]).toEqual({ live: 1, snapshot: 0, removed: 1, added: 0 });
+    },
+    RUN_CASE_MS,
+  );
+});
+
+describe('a record layout change while the run counts', () => {
+  it(
+    'W: the records flipped to the split table between two pages refuse the run, no mixed report',
+    async () => {
+      const runId = await request(w);
+      const leaseOwner = newId();
+      const opts: Partial<AdvanceOptions> = { countPageKeys: 1, objectStore: null };
+      // Step until the first page of `tenant.records` is counted (per type, in the old table).
+      let cursor: JsonObject = {};
+      for (let k = 0; k < 400; k++) {
+        await advanceRun(runId, { leaseOwner, budgetMs: 0, source: kit.source, ...opts });
+        const run = (await loadRestoreRun(runId)) as RestoreRun;
+        expect(['done', 'failed']).not.toContain(run.state);
+        cursor = run.phaseCursor;
+        if (run.state === 'counting' && cursor.table === 'records' && Array.isArray(cursor.after))
+          break;
+      }
+      expect([cursor.table, Array.isArray(cursor.after)]).toEqual(['records', true]);
+      // The copy engine's flip (design part-02 2.15) after the check phase passed.
+      await setRecordStorage(w.tenantId, 'split');
+      const run = await runToEnd(runId, { ...opts, leaseOwner });
+      expect([run.state, run.errorCode]).toEqual(['failed', 'changed_since:storage_state']);
+      const log = await onTenant(w.tenantId, (qw) =>
+        qw(
+          `select detail from tenant.audit_log
+            where tenant_id = $1::uuid and object_id = $2 and action = 'tenant.restore.failed'`,
+          [w.tenantId, runId],
+        ),
+      );
+      expect(log.map((e) => e.detail)).toEqual([{ runId, code: 'changed_since:storage_state' }]);
     },
     RUN_CASE_MS,
   );
