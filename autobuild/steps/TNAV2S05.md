@@ -1,5 +1,23 @@
 # TNAV2S05 · Acceptance of track TNAV2 (verify, browser suite, K6, guards, the new tests) and its lines in the documents
 
+## Earlier attempts (rescue replan, 12 December 2026)
+
+The earlier attempts' work is saved in `autobuild/failed/TNAV2S05.patch` (document lines, K6
+reading); lines they added to `docs/DECISIONS.md` are still in place (do not add them twice).
+Start with `git apply autobuild/failed/TNAV2S05.patch` and check it against this brief.
+`pnpm verify` failed only on a calendar-dependent test that is not this track's:
+`packages/db/test/platform/fx-rates.test.ts`, "a second put of a stored day returns 0 and leaves
+the row, fetched_at included" (about lines 229-244). It uses `w[5]` and expects only its own
+`QAH`/`QAI` rows on that day, but "still compares with a day exactly 10 days earlier" picks its
+`QAL` day by weekday, and on a Saturday that day is `w[5]`. This step may change only that one
+test: scope its two `ownRows()` filters to the test's own rows
+(`r.day === day && ['QAH', 'QAI'].includes(r.currency)`), so it still proves that the second put
+leaves those rows, `fetched_at` included, unchanged. Change nothing else under `packages/`; do
+not skip or loosen anything. The track session added the `DECISIONS.md` line for it. Name it in
+the report under a heading "Outside this track" for the chain session. Then run every "Done
+when" item and write the report. The early-stop rule (empty code diff) counts this test edit as
+the only allowed code change.
+
 ## Outcome
 
 The track's acceptance commands have run on the finished code and their results are written down,
@@ -102,6 +120,8 @@ Rule 14 of `autobuild/RULES.md` does not come into play: no code is written.
   `docs/KPI_LOG.md` and `docs/BUILD_REPORT.md`; the K6 entry of `autobuild/kpi.json`
 
 ## Owns
+
+- `packages/db/test/platform/fx-rates.test.ts`: only the one assertion described under "Earlier attempts".
 
 - Added lines in `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`, `docs/KPI_LOG.md` and
   `docs/BUILD_REPORT.md`.

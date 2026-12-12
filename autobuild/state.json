@@ -42,7 +42,8 @@
     },
     "TNAV2S05": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 0,
+      "rescued": true
     }
   },
   "known": [
@@ -53,5 +54,13 @@
     "TNAV2S05"
   ],
   "watchdog": "trig_012qy4vMRMzYonvs6WxWTBWj",
-  "runner_started_at": "2026-12-11T16:27:46Z"
+  "runner_started_at": "2026-12-11T16:27:46Z",
+  "last_failure": {
+    "id": "TNAV2S05",
+    "phase": "build",
+    "attempt": 2,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TNAV2S05.md) says:\nCause: `pnpm verify` fails at `pnpm test` on one test that depends on the UTC date, in code outside this track. `git diff HEAD -- packages apps e2e templates tools` is empty, so running it again on the same code cannot change the result (brief, \"A retry\"). This step may not repair, skip or loosen a test, so it stops here.\n\nFailing test: `packages/db/test/platform/fx-rates.test.ts` > \"fx_rates_put never changes a stored day\" > \"a second put of a stored day returns 0 and leaves the row, fetched_at included\" (line 238).\n\nLast lines of the failure (`autobuild/logs/TNAV2S05.build.1.log`, the same output as the gate's two runs):\n\n    AssertionError: expected [ ...(3) ] to deeply equal [ ...(2) ]\n    +   [ \"QAL\", \"1.000000000000\", \"EUR\", \"ecb\" ],      (an extra row)\n    ❯ packages/db/test/platform/fx-rates.test.ts:238:73\n    Test Files  1 failed | 790 passed | 15 skipped (806)\n    Tests  1 failed | 30772 passed | 25 skipped (30798)\n    Start at  00:29:18\n    verify: FAILED at \"pnpm test\"\n\nWhy it fails today and passed earlier:\n- The test \"still compares with a day exactly 10 days earlier\" (line 205) picks `start` from the weekday list `w` by today's weekday. It stores `QAL` on that day.\n-",
+    "log": null,
+    "at": "2026-12-12T00:42:04Z"
+  }
 }
