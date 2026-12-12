@@ -184,6 +184,11 @@ export const FEATURES = [
     description:
       'The test channel of the inbox: messages staged without a provider, to try the inbox; off unless granted',
   },
+  {
+    key: 'tenant_restore',
+    description:
+      'Staff may restore this one tenant to a past moment (preview, start, the staff job, the command); off unless staff switch it on for the tenant',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

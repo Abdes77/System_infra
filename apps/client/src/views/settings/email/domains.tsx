@@ -19,14 +19,31 @@ import {
   TableHeader,
   TableRow,
 } from '@erp/ui';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { api } from '../../../api';
+import { loadFresh } from '../../../page-data';
 import { CopyButton, ErrorNotice, formatTime, LoadFailed } from './common';
 
 export type EmailDomain = Awaited<ReturnType<typeof api.emailDomains.list>>['items'][number];
 
 export const DOMAINS_KEY = ['email', 'domains'] as const;
+const domainsQuery = () => ({ queryKey: DOMAINS_KEY, queryFn: () => api.emailDomains.list() });
+
+/**
+ * The client the route's loader put the domains in (the app's): the tab reads them there. Unset
+ * (the tab drawn on its own, as in its tests) the tab uses the client around it.
+ */
+let loadedIn: QueryClient | undefined;
+
+/**
+ * The email page's data loader for this tab (TNAV2S04): fresh domains in `client` before the page
+ * shows. An error stays in the cache for the tab to draw, except `UNAUTHENTICATED` (`loadFresh`).
+ */
+export async function loadDomains(client: QueryClient): Promise<void> {
+  loadedIn = client;
+  await loadFresh(DOMAINS_KEY, () => client.prefetchQuery(domainsQuery()));
+}
 
 /** What a person is told to publish when no DMARC record exists (never a stricter policy). */
 export const DMARC_SUGGESTION = 'v=DMARC1; p=none';
@@ -104,14 +121,23 @@ export function RecordsTable({ domain }: { domain: EmailDomain }) {
 
 export function DomainsTab() {
   const { t, i18n } = useTranslation('email');
-  const client = useQueryClient();
-  const listing = useQuery({ queryKey: DOMAINS_KEY, queryFn: () => api.emailDomains.list() });
+  // The shell's page runtime has a query client of its own: the domains are read from the client
+  // the loader put them in (no second request). A tab (rule 4): reopened after an error, it asks
+  // again (the default `retryOnMount`).
+  const runtime = useQueryClient();
+  const client = loadedIn ?? runtime;
+  const listing = useQuery({ ...domainsQuery(), refetchOnMount: false }, client);
   const [name, setName] = useState('');
   const [failure, setFailure] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [removing, setRemoving] = useState<EmailDomain | null>(null);
 
-  const refresh = () => client.invalidateQueries({ queryKey: DOMAINS_KEY });
+  // The senders tab reads the domains from the page runtime's client.
+  const refresh = () =>
+    Promise.all([
+      client.invalidateQueries({ queryKey: DOMAINS_KEY }),
+      client === runtime ? undefined : runtime.invalidateQueries({ queryKey: DOMAINS_KEY }),
+    ]);
   const add = useMutation({
     mutationFn: (domain: string) => api.emailDomains.add({ domain }),
     onSuccess: (d) => {
@@ -136,7 +162,7 @@ export function DomainsTab() {
     onError: setFailure,
     onSettled: () => {
       refresh();
-      client.invalidateQueries({ queryKey: ['email', 'senders'] });
+      runtime.invalidateQueries({ queryKey: ['email', 'senders'] });
     },
   });
   const busy = add.isPending || check.isPending || remove.isPending;

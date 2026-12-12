@@ -10,6 +10,9 @@ import { connect } from '../../packages/db/src/migrate.ts';
 import { withConn } from '../../packages/db/src/testing.ts';
 import { STAFF_ROLE_NAMES, STANDARD_PLAN, seedPlatform, seedStaffRoles } from './platform.mjs';
 
+/** The names `owner` holds by definition only, never written into its row. */
+const OWNER_BY_DEFINITION: readonly string[] = ['tenants.restore'];
+
 const EIGHT = [
   'core',
   'builder',
@@ -64,9 +67,13 @@ describe('seed:platform', () => {
         'select key, permissions from staff.roles where key = any($1) order by key',
         [Object.keys(STAFF_ROLES)],
       );
+      // `owner` holds the names added after the roles became rows by definition only, never in
+      // its row (`tenants.restore`, docs/HOWTO.md "Add a staff permission", docs/DECISIONS.md).
+      const inRow = (key: string, permissions: readonly string[]) =>
+        key === 'owner' ? permissions.filter((p) => !OWNER_BY_DEFINITION.includes(p)) : permissions;
       expect(roles.map((r) => ({ key: r.key, permissions: [...r.permissions].sort() }))).toEqual(
         Object.entries(STAFF_ROLES)
-          .map(([key, permissions]) => ({ key, permissions: [...permissions].sort() }))
+          .map(([key, permissions]) => ({ key, permissions: [...inRow(key, permissions)].sort() }))
           .sort((a, b) => (a.key < b.key ? -1 : 1)),
       );
     } finally {

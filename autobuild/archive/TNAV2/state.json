@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-11T16:27:40Z",
+  "runner": "016VpDmmiJvkpVA2aW7iLsHt",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TNAV2S01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-11T17:36:29Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TNAV2S02": {
+      "status": "done",
+      "attempts": 1,
+      "rescued": true,
+      "done_at": "2026-12-11T19:42:22Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TNAV2S03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-11T21:08:40Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TNAV2S04": {
+      "status": "done",
+      "attempts": 1,
+      "rescued": true,
+      "done_at": "2026-12-11T23:19:57Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TNAV2S05": {
+      "status": "done",
+      "attempts": 2,
+      "rescued": true,
+      "done_at": "2026-12-12T02:52:21Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
+    }
+  },
+  "known": [
+    "TNAV2S01",
+    "TNAV2S02",
+    "TNAV2S03",
+    "TNAV2S04",
+    "TNAV2S05"
+  ],
+  "watchdog": "trig_012qy4vMRMzYonvs6WxWTBWj",
+  "runner_started_at": "2026-12-11T16:27:46Z",
+  "finished_at": "2026-12-12T02:52:26Z"
+}

@@ -102,18 +102,38 @@ function pageBodies(live: LiveObject[]): Map<string, PageBody> {
   );
 }
 
+/** Where the store starts: loading, or ready or failed with what the source was handed. */
+function startOf(source: DraftSource): {
+  status: DraftStore['status'];
+  state: DraftState | null;
+  base: Map<string, PageBody>;
+  error: string | null;
+} {
+  if (source.initial) {
+    const base = pageBodies(liveObjects(source.initial));
+    return { status: 'ready', state: source.initial, base, error: null };
+  }
+  if (source.initialError !== undefined) {
+    return { status: 'failed', state: null, base: new Map(), error: source.initialError };
+  }
+  return { status: 'loading', state: null, base: new Map(), error: null };
+}
+
 export function useDraftStore(source: DraftSource): DraftStore {
-  const [status, setStatus] = useState<DraftStore['status']>('loading');
-  const [state, setState] = useState<DraftState | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // A source handed a loaded draft (or its load error) starts there and loads nothing on mount.
+  const [start] = useState(() => startOf(source));
+  const preloaded = start.status !== 'loading';
+  const [status, setStatus] = useState<DraftStore['status']>(start.status);
+  const [state, setState] = useState<DraftState | null>(start.state);
+  const [error, setError] = useState<string | null>(start.error);
   const [saving, setSaving] = useState(false);
   const [working, setWorking] = useState<ReadonlyMap<string, PageBody>>(new Map());
   const [invalid, setInvalidSet] = useState<ReadonlySet<string>>(new Set());
   const [held, setHeld] = useState<ReadonlySet<string>>(new Set());
 
-  const stateRef = useRef<DraftState | null>(null);
-  /** The page bodies of `stateRef`'s state; only `adopt` sets it, with the state. */
-  const baseRef = useRef<Map<string, PageBody>>(new Map());
+  const stateRef = useRef<DraftState | null>(start.state);
+  /** The page bodies of `stateRef`'s state; only `adopt` (and the start) sets it, with the state. */
+  const baseRef = useRef<Map<string, PageBody>>(start.base);
   const workingRef = useRef(new Map<string, PageBody>());
   const pendingRef = useRef(new Set<string>());
   const invalidRef = useRef(new Set<string>());
@@ -164,9 +184,9 @@ export function useDraftStore(source: DraftSource): DraftStore {
   }, [adopt]);
 
   useEffect(() => {
-    void reload();
+    if (!preloaded) void reload();
     return () => clearTimeout(timer.current);
-  }, [reload]);
+  }, [reload, preloaded]);
 
   const flush = useCallback((): Promise<void> => {
     clearTimeout(timer.current);

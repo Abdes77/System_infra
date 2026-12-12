@@ -1,0 +1,234 @@
+// Helpers of the swap tests of a tenant restore (TRST1S06; `swap.test.ts`). `support.ts` holds the
+// tenants, the staff member and the capture kit; this file reads and writes a tenant's rows as
+// the migrator (the tenant set), reads the capture of a tenant's database through the admin
+// role's snapshot handle, and compares the two.
+import { closeSnapshot, type SqlRunner, snapshotTenantDb } from '@erp/db';
+import { fakeSnapshotDatabases } from '@erp/db/snapshot-fake';
+import { withConn } from '@erp/db/testing';
+import { insertSql } from '../../../db/test/contract/support.ts';
+import { tenantRows } from '../../../db/test/tenant-rows.ts';
+
+export type Query = SqlRunner['query'];
+
+/** The tenant's database id (lower case). */
+export async function databaseOf(tenantId: string): Promise<string> {
+  const [row] = await withConn('migrator', 'platform', (conn) =>
+    conn.query<{ database_id: string }>(
+      'select database_id from platform.tenants where id = $1::uuid',
+      [tenantId],
+    ),
+  );
+  return String(row?.database_id ?? 'main').toLowerCase();
+}
+
+/** The target of a tenant's database for `withConn`. */
+export async function targetOf(tenantId: string): Promise<'tenant' | `tenant:${string}`> {
+  const id = await databaseOf(tenantId);
+  return id === 'main' ? 'tenant' : `tenant:${id}`;
+}
+
+/** Runs `fn` in one committed transaction on the tenant's database as the migrator, the tenant set. */
+export async function onTenant<T>(tenantId: string, fn: (q: Query) => Promise<T>): Promise<T> {
+  return withConn('migrator', await targetOf(tenantId), async (conn) => {
+    await conn.query('begin');
+    try {
+      await conn.query(
+        `select set_config('app.tenant_id', $1, true), set_config('TimeZone', 'UTC', true)`,
+        [tenantId],
+      );
+      const out = await fn((text, params) => conn.query(text, params));
+      await conn.query('commit');
+      return out;
+    } catch (error) {
+      await conn.query('rollback');
+      throw error;
+    }
+  });
+}
+
+const ident = (name: string): string => {
+  if (!/^[a-z_][a-z0-9_]*$/.test(name)) throw new Error(`not a plain name: ${name}`);
+  return `"${name}"`;
+};
+
+/** The tables of schema `tenant` with their primary key as SQL (`t.<col>, ...`). */
+export async function tenantTables(q: Query): Promise<{ name: string; key: string }[]> {
+  const rows = await q(
+    `select c.relname::text as name,
+            (select string_agg(format('t.%I', a.attname), ', ' order by k.ord)
+               from pg_catalog.pg_index i
+               cross join lateral unnest(i.indkey::int2[]) with ordinality k(attnum, ord)
+               join pg_catalog.pg_attribute a on a.attrelid = c.oid and a.attnum = k.attnum
+              where i.indrelid = c.oid and i.indisprimary) as key
+       from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'tenant' and c.relkind in ('r', 'p') and not c.relispartition
+      order by 1`,
+  );
+  return rows.map((r) => ({ name: String(r.name), key: String(r.key) }));
+}
+
+export interface StateRow {
+  /** `xmin` and `md5(row::text)`. */
+  print: string;
+  /** The row as text. */
+  text: string;
+}
+
+/** Every row of the tenant in every tenant table: `<table>|<key>` to `xmin`, hash and text. */
+export async function tenantState(tenantId: string): Promise<Map<string, StateRow>> {
+  const out = new Map<string, StateRow>();
+  await onTenant(tenantId, async (q) => {
+    for (const t of await tenantTables(q)) {
+      const rows = await q(
+        `select json_build_array(${t.key})::text as k, t.xmin::text as x, md5(t::text) as h,
+                t::text as t
+           from tenant.${ident(t.name)} t where t.tenant_id = $1::uuid`,
+        [tenantId],
+      );
+      for (const r of rows) {
+        out.set(`${t.name}|${String(r.k)}`, { print: `${r.x}|${r.h}`, text: String(r.t) });
+      }
+    }
+  });
+  return out;
+}
+
+/** What changed between two states: keys removed, keys whose print changed, keys added. */
+export function stateDiff(
+  before: Map<string, StateRow>,
+  after: Map<string, StateRow>,
+): { removed: string[]; changed: string[]; added: [string, StateRow][] } {
+  return {
+    removed: [...before.keys()].filter((k) => !after.has(k)),
+    changed: [...before.keys()].filter(
+      (k) => after.has(k) && after.get(k)?.print !== before.get(k)?.print,
+    ),
+    added: [...after.entries()].filter(([k]) => !before.has(k)),
+  };
+}
+
+/** How one table's rows are compared: columns left out, and rows left out (SQL on alias `t`). */
+export interface Compare {
+  leaveOut?: readonly string[];
+  /** A condition on `t` the compared rows meet (constant SQL). */
+  where?: string;
+}
+
+/** The tenant's rows of `table` read with `q`: primary key to `md5` of the row as JSON. */
+async function rowsOf(
+  q: Query,
+  table: string,
+  key: string,
+  tenantId: string,
+  compare: Compare = {},
+): Promise<Record<string, string>> {
+  const [present] = await q(
+    `select to_regclass(format('tenant.%I', $1::text)) is not null as present`,
+    [table],
+  );
+  if (present?.present !== true) return {};
+  const rows = await q(
+    `select json_build_array(${key})::text as k, md5((to_jsonb(t) - $2::text[])::text) as h
+       from tenant.${ident(table)} t
+      where t.tenant_id = $1::uuid ${compare.where ? `and (${compare.where})` : ''}`,
+    [tenantId, [...(compare.leaveOut ?? [])]],
+  );
+  return Object.fromEntries(rows.map((r) => [String(r.k), String(r.h)]));
+}
+
+/** The tenant's live rows of each table: per table, primary key to hash. */
+export async function liveRows(
+  tenantId: string,
+  tables: Record<string, Compare>,
+): Promise<Record<string, Record<string, string>>> {
+  return onTenant(tenantId, async (q) => {
+    const keys = new Map((await tenantTables(q)).map((t) => [t.name, t.key]));
+    const out: Record<string, Record<string, string>> = {};
+    for (const [table, compare] of Object.entries(tables)) {
+      out[table] = await rowsOf(q, table, keys.get(table) ?? 't.tenant_id', tenantId, compare);
+    }
+    return out;
+  });
+}
+
+/** The capture (of `captures`) that holds the tenant's database. */
+export async function captureOf(tenantId: string, captures: readonly string[]): Promise<string> {
+  const databaseId = await databaseOf(tenantId);
+  const db = fakeSnapshotDatabases().find((d) => d.ids.includes(databaseId));
+  const name = db ? captures.find((c) => c.endsWith(`_${db.dbTag}`)) : undefined;
+  if (!name) throw new Error(`no capture of the database ${databaseId}`);
+  return name;
+}
+
+/** The tenant's rows of each table in the capture, read as the engine reads a snapshot. */
+export async function snapshotRows(
+  tenantId: string,
+  capture: string,
+  tables: Record<string, Compare>,
+): Promise<Record<string, Record<string, string>>> {
+  const override = { database: capture };
+  try {
+    return await snapshotTenantDb(tenantId, override).read(async (tx) => {
+      await tx.query(`select set_config('TimeZone', 'UTC', true)`);
+      const q: Query = (text, params) => tx.query(text, params ?? []);
+      const keys = new Map((await tenantTables(q)).map((t) => [t.name, t.key]));
+      const out: Record<string, Record<string, string>> = {};
+      for (const [table, compare] of Object.entries(tables)) {
+        out[table] = await rowsOf(q, table, keys.get(table) ?? 't.tenant_id', tenantId, compare);
+      }
+      return out;
+    });
+  } finally {
+    await closeSnapshot(override);
+  }
+}
+
+/**
+ * One new row of each table of the tenant from the row factories of `@erp/db`'s tests (with the
+ * rows they depend on). A table keyed by the tenant alone that already has its row keeps it.
+ */
+export async function fillTables(tenantId: string, tables: readonly string[]): Promise<void> {
+  await onTenant(tenantId, async (q) => {
+    for (const table of tables) {
+      const factory = tenantRows[table];
+      if (!factory) throw new Error(`no row factory for ${table}`);
+      const { row, parents = [] } = factory(tenantId);
+      for (const p of [...parents, { table, row }]) {
+        const { text, params } = insertSql(p.table, p.row);
+        await q('savepoint fill');
+        try {
+          await q(text, params);
+          await q('release savepoint fill');
+        } catch (error) {
+          if ((error as { code?: unknown }).code !== '23505') throw error;
+          await q('rollback to savepoint fill');
+        }
+      }
+    }
+  });
+}
+
+/** The number of staged pages of the tenant (of one run when given). */
+export async function stagePages(tenantId: string, runId?: string): Promise<number> {
+  return onTenant(tenantId, async (q) => {
+    const [row] = await q(
+      `select count(*)::int as n from tenant.restore_stage
+        where tenant_id = $1::uuid and ($2::uuid is null or run_id = $2::uuid)`,
+      [tenantId, runId ?? null],
+    );
+    return Number(row?.n ?? 0);
+  });
+}
+
+/** The details of the tenant's `tenant.restore.applied` entries of a run. */
+export async function appliedEntries(tenantId: string, runId: string): Promise<unknown[]> {
+  return onTenant(tenantId, async (q) =>
+    (
+      await q(
+        `select detail from tenant.audit_log
+          where tenant_id = $1::uuid and object_id = $2 and action = 'tenant.restore.applied'`,
+        [tenantId, runId],
+      )
+    ).map((r) => r.detail),
+  );
+}

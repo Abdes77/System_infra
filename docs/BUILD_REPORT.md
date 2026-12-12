@@ -2468,6 +2468,61 @@ Independent review (TDEPS04): Findings: 1. `APP_ENV` disguised production switch
 Not verified: a real Vercel deployment of the committed repository (the build runs no deploy; see `docs/HUMAN_TODO.md` items 6.TDEP-1, 6.TDEP-2 and 11.TDEP-1), and GitHub's checks of the pull request (GitHub runs them on the pull request only).
 
 Left to the chain session: the Fable-owed rows TDEPS05 added to `autobuild/FABLE_OWED.md` (TDEPS03 review, TDEPS04, TDEPS04 review, the plan's completeness critic). Tracks adding a hosted app (T20A/T20B, `apps/portal`) must use `server/hosted.ts` and the function build. From the reports and reviews of TDEPS01 to TDEPS05: the reports have no "For the chain session" list, so the open items are these. The Stripe webhook guard in `billing/hooks.ts` (finding 2 of TDEPS04). A later step that builds links from the request origin (Stripe return URLs, emailed links) should map `x-forwarded-proto` in `server/hosted.ts` first, because the request URL scheme is `http` under the function launcher (TDEPS01 review). The `/signup` page on the shared address should say that self-signup is off in test hosting (a line for `autobuild/UI_DEFERRED.md`, TDEPS03 review; it calls `signup.start` and `signup.status`). The deploy-build check is slow when `erp_test` holds many tenants; recreate the local test database before a long run.
+
+## Final build, track TNAV2
+
+For people using the apps, the previous page now stays on screen until the next one has its data. Pages no longer flash empty or show "Loading" before they draw: the route loads the data first, and the page draws with it at its first paint. A slow page shows its loading text only after the router's default delay of one second. Sign-in, host rules and permissions work as before.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TNAV2S01 | Admin pages load their data before they show: route loaders after beforeLoad for staff roles, staff users, tenant detail (with its plan and billing tabs) and template detail, with tests | DONE |
+| TNAV2S02 | The builder opens ready: the /builder route loader loads the builder chunk and the draft after beforeLoad, only for a user the page lets in, with tests | DONE |
+| TNAV2S03 | Organisation, staff access, device and billing pages load their data in their route loaders, following the builder exemplar, with tests | DONE |
+| TNAV2S04 | The settings pages that are their own chunks (members, groups, domain, email, connections) load chunk and data in their route loaders, with tests | DONE |
+| TNAV2S05 | Acceptance of track TNAV2 (verify, browser suite, K6 against main, PWA, guards, the new tests) and its added lines in ARCHITECTURE, DECISIONS, KPI_LOG and BUILD_REPORT | DONE |
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | exit 0; 791 test files passed, 15 skipped; 30773 tests passed, 25 skipped |
+| `K6_STEP=TNAV2S05 pnpm kpi:k6` | exit 0; navigation p95 39.3 ms (an earlier run of the same code: 38.3 ms; main 57 ms; target 150 ms; 1.5 times main 85.5 ms: met); shell 298.44 kB gzip (main 297.79 kB; at most 298.79 kB: met) |
+| `pnpm test:pwa` | exit 0; 9 passed |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0; 52 frozen files match the manifest and are reviewed |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0; 0 recorded exceptions |
+| `pnpm test` of the eleven TNAV2 and TNAV test files (item 1 of TNAV2S05) | exit 0; 11 files, 71 tests passed |
+| `pnpm test:e2e` | exit 0, run and timed by the TNAV2S05 gate |
+
+**The client pages** (all with `gcTime: 0`, a loader after the unchanged `beforeLoad`, and the page's own loading text as pending component after the router's delay):
+
+| Path | Loading text it showed | What its loader now loads |
+| --- | --- | --- |
+| `/builder` | `builder:loading` | the builder chunk and a fresh draft, handed over once to the page |
+| `/settings/organisation` | `shell:organisation.loading` | the page chunk and the organisation units |
+| `/settings/members` | `shell:members.loading` | the chunk and the member list |
+| `/settings/staff-access` | `shell:staffAccess.loading` | the staff access list |
+| `/settings/groups` | `shell:userGroups.loading` | the chunk and the groups list |
+| `/settings/domain` | `shell:domain.loading` | the chunk and the domain list |
+| `/settings/email` | `email:loading` | the chunk and the first tab's email domains |
+| `/settings/connections` | `connectors:loading` | the chunk, the connections and the connection types |
+| `/settings/device` | `device:loading` | the device settings |
+| `/billing` | `billing:page.loading` | the billing status |
+| `/` | none | left under QNAV2.2: with a configured home page it draws nothing and goes on in an effect (`apps/client/src/views/home.tsx` line 24); doing it in the route needs a `redirect(`, which QNAV2.2 forbids |
+| `/p/` | the blocks' own loading texts | left under QNAV2.2: the page draws its title at once while its blocks show their own loading texts (for example `packages/blocks/src/blocks/list/Component.tsx` line 267); blocks get data only through the hooks of `@erp/blocks` and the runtime is out of this track's scope |
+
+**The six admin pages** (no loading text; loaders run after `beforeLoad`):
+
+| Page | What its loader loads |
+| --- | --- |
+| staff roles (`/staff/roles`) | the staff roles |
+| staff users (`/staff/users`) | the staff users and the staff roles |
+| tenant detail (`/tenants/$tenantId`) | the tenant, its overrides and the plans |
+| tenant plan tab | the overrides and the plans (the tenant loader's data) |
+| tenant billing tab | the overrides (the tenant loader's data) |
+| template detail (`/templates/$templateId`) | the template and its versions |
+
+**Loading texts left**, because they come after the first paint: tabs, dialogs, the email page's other tabs (senders, settings, log, suppressions), the builder's feature list (`Builder` asks `me.get` itself), the members' "Units and groups" dialog, the connection calls panel, the read-only banner's billing read, and other admin pages and tabs (`/tenants`, `/templates`, the template editor, upgrades, email, connectors, operations, credits, and the tenant's members, configuration, audit and usage tabs).
+
+QNAV2.2: no change to sign-in, host rules, permissions, feature-key checks or frozen contracts. No page was left out by a step apart from `/` and `/p/` above.
+
 ## Final build, track TINB
 
 Track TINB builds the unified inbox, centred on the lead: the record types `lead`, `inbox_conversation` and `inbox_message` of the CRM template and their binding; eight tenant tables (migrations 3600 to 3606) and one platform table (`platform.inbox_routes`, 3600); the channel contract and registry; the email channel (IMAP poll over the mail socket of `@erp/egress`, SMTP send, threading, reply cleaning) and a signed test channel with its webhook `POST /api/inbox/hooks/test`; staging, the ingest and lead resolution by proven keys; the send job (parts sent once each); the sweeper and the daily route reconcile; notifications to the assignee; and eighteen `inbox.*` procedures. All keys (`inbox.core`, `inbox.email`, `inbox.test`) are off for every tenant, and no screen was built (rows in `autobuild/UI_DEFERRED.md`). Design: `docs/ARCHITECTURE.md`, "Unified inbox (track TINB)"; adding a channel: `docs/HOWTO.md`; operations: `docs/RUNBOOK.md`.
@@ -2588,3 +2643,67 @@ pages, and the browser and accessibility suites `e2e/workflows.spec.ts`, `e2e/ap
 `e2e/a11y/approvals.spec.ts` and `e2e/a11y/workflow-settings.spec.ts`, so the whole flow is proven
 at API level only. Fable reviews owed (`autobuild/FABLE_OWED.md`): none of the rows is of this track
 (its independent reviews were done on Opus at high effort and are recorded in the step reports).
+
+## Final build, track TRST1
+
+Track TRST1 (part 38, `docs/design/part-38.md`, the owner's line of 10 December 2026) lets staff take one tenant back, in place, to a moment of the last days without touching any other tenant. A staff `owner` switches the feature `tenant_restore` on for that tenant (`overrides.setFeature`), previews (`tenantRestore.preview` or `pnpm tenant:restore preview`), reads a report of the rows that go, come back and stay, and starts the real run with the tenant's typed subdomain. The tenant's rows are copied from a snapshot (a Neon branch in production, a second local database in the build) into `tenant.restore_stage` in pages, then replaced in one transaction by the owner function `tenant_fn.restore_swap`; the audit log and the outbox are never rewound, counters keep the larger value, events written after the restore point are set aside, the published configuration is published again as a new version, memberships are only narrowed, and everyone of the tenant is signed out. A swap that does not fit the worker's transaction limit waits in `needs_command` for `pnpm tenant:restore resume`. Nothing changes for people using the app until staff restore a tenant. No screen was built (owner rule 16): the staff screen waits for the mockups (`autobuild/UI_DEFERRED.md`). The procedure is `docs/RUNBOOK.md`, "Restore one tenant to a past moment"; the design as built is `docs/ARCHITECTURE.md` section 13, "Restore one tenant (track TRST1)"; how to add a table is `docs/HOWTO.md`, "Add a tenant table"; the threats are in `docs/THREAT_MODEL.md`.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TRST1S01 | Tables and owner functions: migrations 3800 and 3810, tenancy clauses, export skip | done |
+| TRST1S02 | Table manifest and coverage tests (`TENANT_TABLES`, `RESTORE_OUTSIDE`) | done |
+| TRST1S03 | Snapshot reads, the fake source and `RestoreSource` | done |
+| TRST1S04 | Neon source with recorded answers and the skipped live test | done |
+| TRST1S05a | Engine: run, lease, phases, `requestRun`, cancel, failure, audit, guards | done |
+| TRST1S05b | Engine: counting phase and the dry-run report | done |
+| TRST1S06 | Engine: stage, swap, outbox set-aside, counters, `config.republish`, replay hooks, pointers | done |
+| TRST1S07 | Sign-in rows: narrow memberships, end sessions, `no_owner_after` | done |
+| TRST1S08 | Staff API, permission `tenants.restore`, feature `tenant_restore` and the staff job | done |
+| TRST1S09 | Command `pnpm tenant:restore` | done |
+| TRST1S10 | Isolation hardening: the K1 cases of design section 5 | done |
+| TRST1S10b | Restore tests hardened against load: per-case timeouts, own clean-up, own staff-log rows | done |
+| TRST1S11a | Integrate: other tenants untouched on both layouts, through the app and the command | done |
+| TRST1S11b | Rehearsal `pnpm rehearse:tenant-restore` at 20,000 records (KR4) | done |
+| TRST1S12 | Independent review of the whole track against design section 5, three fixes | done |
+| TRST1S12a | Acceptance: blocked (verify and `test:split` over their limits); replaced by TRST1S12aa and TRST1S12ab | replaced |
+| TRST1S12aa | The restore tests' share of `pnpm verify` made small enough for the accept limit | done |
+| TRST1S12ab | Acceptance: the track's commands and KPI readings | done |
+| TRST1S13 | Documents: runbook, architecture, how-to, threat model, build report | done |
+
+TRST1S05 and TRST1S11 of the plan were cut into TRST1S05a, TRST1S05b, TRST1S11a and TRST1S11b; TRST1S10b hardened tests that failed under load; TRST1S12a ended blocked and was replaced.
+
+Readings are those of `autobuild/reports/TRST1S12ab.md`.
+
+| Measure | Target | Before (start of the track) | After (track) | Verdict |
+| --- | --- | --- | --- | --- |
+| KR1 other tenants untouched | 0 rows of another tenant changed, added or removed, in every schema of both databases (`test` and `split` targets) | not applicable (the feature is new) | 0 violations, 3915 rows compared outside the restored tenant; `other-tenants.test.ts` passes on both targets; the only new rows that are not the tenant's are the staff audit rows and the run row | met |
+| KR2 fidelity | 0 differences between the restored tenant's `restore` tables and the snapshot | not applicable | 0 of 25 restore tables differ from the capture | met |
+| KR3 coverage | 100 % of tenant tables and of tables naming a tenant outside schema `tenant` classified | not applicable | `tenant-tables.test.ts` and `outside.test.ts` pass on `test` (18 tests) and `split` (19 tests); the K1 reading lists 40 of 40 tenant tables | met |
+| KR4 time | rehearsal tenant of 20,000 records: real run at most 120 s, swap at most 10 s | not applicable | real run 5.1 s, swap 424 ms, dry run 2.1 s (20,000 records, 60 files) | met |
+| K1 tenant isolation | 0 leaks over >= 40 cases | not worse than the last reading before the track | pass: 0 leaks over 1127 cases; tenant tables covered 40 of 40, tenant procedures 88 of 88, tenant jobs 16 of 16 | met |
+| K2 permission matrix | 100 % of >= 500 cases | not worse than the last reading | pass: `pnpm kpi:k2 --gate`, validated by `tools/kpi/validate.mjs`; `staff-roles` suite passes | met |
+| K3 list and total speed | list p95 <= 300 ms, grouped total <= 1000 ms | base `12d8907f`: median total 800 ms | list p95 30.6 ms, grouped total 812 ms at 2,000,000 records; against the base 806.4 ms against 800 ms (ratio 1.008) | not worse |
+| K4 migration under load | 0 failed of >= 5000 | not worse than the last reading | pass: 0 failed of at least 5,000, validated (the track adds migrations 3800 and 3810) | met |
+| K5 signup and provisioning | signup <= 60 s, provisioning <= 5 s | not worse than the last reading | signup 3.72 s, provisioning 0.72 s | not worse |
+| K6 navigation and shell size | navigation p95 <= 150 ms, shell <= 350 kB gzip | not worse than the last reading | navigation p95 46.6 ms, shell 294.89 kB gzip | not worse |
+| K7 template fixtures | 100 % of fixtures | not worse than the last reading | 100 %, 68 of 68 fixture cases open | not worse |
+| Browser suite (`pnpm test:e2e`) | the full count, floor ok, no new browser test | the full count of the last run | passed in 1986.6 s of its 2,100 s limit (95 %), full count, floor ok; no new browser test | unchanged |
+
+`autobuild/kpi.json` and `docs/KPI_LOG.md` hold later or earlier runs of the same measures (for example KR4 4.9 s there, K5 4.09 s, K6 51.4 ms); each moves from run to run and each meets its target.
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | exit 0, 680.4 s in the acceptance run (limit 1000 s); TRST1S12aa measured 813 s and 812 s on fresh and used databases, 678 files and 25,478 tests passed |
+| `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,staff-roles --strict` | exit 0, 9 of 9 suites pass |
+| `pnpm rehearse:tenant-restore --gate --log` | exit 0, 17.2 s |
+| `pnpm kpi:k3`, `pnpm kpi:k5 --gate`, `pnpm kpi:k6 --gate`, `pnpm kpi:k7 --gate` | exit 0 each |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0, 52 frozen files match the manifest and are reviewed |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0, 0 recorded exceptions |
+
+Information only, `pnpm test:split` (the whole suite on the split layout; not a pass condition of this track and dropped from the strict list, `docs/DECISIONS.md`, TRST1S12ab): exit 1 after 626.7 s against the 600 s limit of `tools/accept/suites.json`; 678 files passed and 1 failed. The failure is `packages/server/test/isolation/client-functions.test.ts` case CF-9 (T01A's test, unchanged by the track): on the split layout the platform database has no `tenant_fn` schema, so `select tenant_fn.purge_tenant(...)` as `erp_client` gives `3F000` where the test expects `42501`. All 19 TRST1 test files pass on split. Proposed repairs, for the chain session: take the `purge_tenant` line out of the platform-connection list on split (or accept both codes); raise the suite's limit to about 900 s.
+
+Frozen clauses changed: `docs/contracts/tenancy.md` §1.4 (no privilege on `restore_stage`), §1.7 (`EXECUTE` on `tenant_fn.restore_stage_put`, `restore_stage_clear` and `restore_swap` beside `purge_tenant`) and §2.5 (the sentence on the three restore functions), with its record line in `docs/DECISIONS.md` (sha256 `aa72905f…`) and the independent review `autobuild/reports/TRST1S01.review.md`; `tools/contract-frozen.json` was rebuilt. No file under `packages/*/test/contract/` changed.
+
+Independent reviews, each by an Opus agent at high effort that did not see the work (a Fable second look is owed for each and listed in `autobuild/FABLE_OWED.md`): TRST1S01 (the three owner functions and the tenancy change), TRST1S03 (snapshot reads, host rule, the fake source's superuser copies), TRST1S04 (the Neon source: platform key, outside calls, branch clean-up), TRST1S05a (the read grant on the bookkeeping tables for `erp_admin`), TRST1S06 (stage and swap), TRST1S07 (sign-in rows), TRST1S08 (staff API, permission, feature, job), TRST1S09 (the command), TRST1S10 (the K1 cases) and TRST1S12 (the whole track against design section 5: three fixes, an audit gap in `requestRun`'s failure, a missing re-check of role changes at the real run's counting phase, and the feature check of the command's `status` and `list`). The reviews of the other steps are in `autobuild/reports/TRST1S*.review.md`.
+
+Not verified: the live check on Neon (`docs/HUMAN_TODO.md` item 12.TRST1-1: a branch at a past time, a read-only endpoint and a dry run of tenant number one with the platform's key; the Neon adapter is tested with recorded answers only, and no call has reached Neon); how far back production can restore, which is the Neon plan's history window (item 2.2); GitHub's checks of the track's pull request; a restore of a tenant with erased persons, because T12I's replay hook `privacy.erasures` and its excluded-users provider are not merged (until then a tenant with erasure tables is refused `replay_missing:privacy.erasures`, by design); the `nightly` source and side-by-side copies (TS6E), which are out of scope; the `split` run of the whole suite (above). The restore is rehearsed at 20,000 records only: a tenant with an index and a version row for every record stages more rows. The track adds no security finding.

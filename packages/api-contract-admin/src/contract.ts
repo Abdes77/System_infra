@@ -815,6 +815,114 @@ const recordStorage = {
   tenant: adminProcedure('tenants.read').input(tenantId).output(recordStorageTenantSchema),
 };
 
+// The restore of one tenant to a past moment (docs/design/part-38.md 4.1; track TRST1): a dry run
+// (`preview`) whose report staff read, then the real run of exactly that dry run (`start`). Both
+// only write the run row and queue the staff job `staff.tenant_restore.run`; the tenant's feature
+// `tenant_restore` must be on. No procedure returns record data or a URL: `get` returns the
+// run's report (counts and ids).
+const restoreState = z.enum([
+  'requested',
+  'snapshot',
+  'checking',
+  'counting',
+  'staging',
+  'swapping',
+  'auth',
+  'finishing',
+  'needs_command',
+  'done',
+  'failed',
+  'cancelled',
+]);
+const restoreRunId = z.object({ runId: z.string() });
+
+export const restoreRunSchema = z.object({
+  id: z.string(),
+  tenantId: z.string(),
+  /** The restore point, ISO in UTC. */
+  at: z.string(),
+  dryRun: z.boolean(),
+  /** A real run's dry run; null for a dry run. */
+  previewId: z.string().nullable(),
+  state: restoreState,
+  reason: z.string(),
+  options: z.object({
+    restoreRemovedAccess: z.boolean().optional(),
+    confirmAccessChanges: z.boolean().optional(),
+  }),
+  /** The report of design 3.3: counts and ids only. */
+  report: opaque,
+  errorCode: z.string().nullable(),
+  /** The staff user who asked. */
+  requestedBy: z.string(),
+  via: z.enum(['api', 'command']),
+  createdAt: z.string(),
+  startedAt: z.string().nullable(),
+  swappedAt: z.string().nullable(),
+  finishedAt: z.string().nullable(),
+});
+export type RestoreRunDetail = z.infer<typeof restoreRunSchema>;
+
+export const restoreRunSummarySchema = restoreRunSchema.pick({
+  id: true,
+  tenantId: true,
+  at: true,
+  dryRun: true,
+  state: true,
+  createdAt: true,
+  finishedAt: true,
+});
+
+const tenantRestore = {
+  /** A dry run of the tenant to `at`: its report says what a real run would change. */
+  preview: adminProcedure('tenants.restore')
+    .input(
+      z.object({
+        tenantId: z.string(),
+        /** ISO 8601 with `Z` or an offset, at least one minute ago. */
+        at: z.string(),
+        /** Why (3 to 500 characters); kept in the run row and the staff log. */
+        reason: z.string(),
+      }),
+    )
+    .output(restoreRunId),
+  /** The real run of a dry run that finished within 24 hours, with its `at` and `reason`. */
+  start: adminProcedure('tenants.restore')
+    .input(
+      z.object({
+        previewRunId: z.string(),
+        /** The tenant's subdomain, typed again. */
+        confirmSubdomain: z.string(),
+        restoreRemovedAccess: z.boolean().optional(),
+        /** Required when the dry run found sign-in access that changes. */
+        confirmAccessChanges: z.boolean().optional(),
+      }),
+    )
+    .output(restoreRunId),
+  /** Ends a run before its swap. */
+  cancel: adminProcedure('tenants.restore')
+    .input(restoreRunId)
+    .output(z.object({ state: restoreState })),
+  get: adminProcedure('tenants.read').input(restoreRunId).output(restoreRunSchema),
+  /** Newest first; without `tenantId` the runs of every tenant whose `tenant_restore` is on. */
+  list: adminProcedure('tenants.read')
+    .input(
+      z.object({
+        tenantId: z.string().optional(),
+        /** The `nextCursor` of the page before. */
+        cursor: z.string().optional(),
+        limit: z.number().int().min(1).max(100).optional(),
+      }),
+    )
+    .output(
+      z.object({
+        rows: z.array(restoreRunSummarySchema),
+        /** `null` when no row follows the page. */
+        nextCursor: z.string().nullable(),
+      }),
+    ),
+};
+
 export const adminContract = {
   staff,
   staffRoles,
@@ -832,5 +940,6 @@ export const adminContract = {
   connectorTypes,
   jobs,
   credits,
+  tenantRestore,
 };
 export type AdminContract = typeof adminContract;

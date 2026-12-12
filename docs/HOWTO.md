@@ -144,6 +144,7 @@ Add the next numbered, additive `.sql` file under `packages/db/migrations/platfo
 `autobuild/CHAIN.md`, rule 1). A tenant table starts its primary key with `tenant_id` and is
 protected with `tenant_fn.protect`; add its row factory to `packages/db/test/tenant-rows.ts`.
 Run `pnpm db:migrate`. Never edit a migration that was applied.
+A new tenant table also needs its restore kind: see "Add a tenant table".
 
 ## Add an online step
 
@@ -795,3 +796,58 @@ Keep a totals statement parallel safe and its per-row work small: `totals` runs 
 5. Route: a webhook channel needs a route kind and a claim: `platform_api.inbox_route_claim(tenant, kind, externalId, channelId)` when the channel is created (it is done by `inbox.channels.create` for the kinds it lists), `inbox_route_find(kind, externalId)` in the route, and a Hono route in `packages/server/src/routes/inbox-hooks.ts` that reads the account id from the unproven body for the lookup only, verifies the signature with the channel's secret, then stages. Unknown account, feature off and bad signature all answer 401 and write nothing. Mount the route in the server's route list with the feature keys it needs.
 6. Isolation: add the new procedure inputs to `packages/server/test/isolation-inputs/inbox.ts`, a job to `packages/server/test/isolation-jobs/inbox.ts`, attack cases to `packages/server/test/isolation/inbox.test.ts` (a webhook naming A's account lands only in A; B's secret fails), the new table (if any) to `packages/db/test/client-role.extras.json`, and the permission cases to `part-36.test.ts`. Run `pnpm kpi:k1 --gate`.
 7. Text and docs: error texts go in the catalog (`inbox/locales/en.json`); a ported file gets its `THIRD_PARTY.md` row; a live check with an account that does not exist yet goes in `docs/HUMAN_TODO.md` with its `pnpm test:live` command.
+
+## Add a tenant table
+
+A new table of schema `tenant` (the migration of "Add a migration", with `tenant_id` first in the
+primary key and `tenant_fn.protect`) is not finished until a tenant restore knows what to do with
+it (design part 38, 2.4). Do all of this in the same change:
+
+1. Give it an entry in `TENANT_TABLES` (`packages/db/src/tenant-tables.ts`), one line, with its
+   restore kind. Pick the kind by what the table holds:
+   - `restore`: the tenant's business data, its configuration and what is derived from them (an
+     index, a search row, a link table). A restore replaces the tenant's rows with the snapshot's
+     and copies derived rows too: they match the restored records, and a rebuild would take
+     longer than the copy. Give `files`-like tables with big rows a smaller `pageRows`.
+   - `keep`: never rewound. Records of what was done outside the database (sent mail, outside
+     calls), evidence (audit, access logs), idempotency keys, credentials and tokens, device and
+     push registrations, and security or privacy settings: a restore must never weaken them.
+   - `guard`: legally fixed documents (posted documents, journal entries, issued numbers of the
+     finance parts). Like `restore`, but a run is refused `changed_since:<table>` when the live
+     rows differ from the snapshot's.
+   - `counter`: a sequence of issued numbers. Add `columns: ['next_value']` (the columns merged to
+     the larger value), so a number is never issued twice.
+   - `transient`: the restore's own working rows. Only `restore_stage` has it.
+   A table that holds personal data an erasure removes must be `keep` or have a replay hook
+   (`registerRestoreReplay`, `REPLAY_REQUIRED` in `packages/server-admin/src/restore/replay.ts`),
+   so a restore never brings an erased person back.
+2. Give it a row factory in `packages/db/test/tenant-rows.ts` (as every tenant table).
+3. Run `pnpm test packages/db/test/tenant-tables.test.ts`. It reads the catalog of every tenant
+   database of the `test` and `split` targets and fails for a table without an entry and for an
+   entry without a table. A table that is a partition is never an entry of its own.
+4. If the table is a `restore` table, check that a restored row is consistent on its own: a
+   column that holds a time or a version number that caches key on may need a replay step (the
+   swap already publishes the configuration again; see `docs/ARCHITECTURE.md` section 13).
+
+## Add a table that names a tenant outside schema tenant
+
+A table of the platform database (`platform`, `auth`, `staff`) or of a tenant database outside
+`tenant` (`jobs`, `meta`, the queue's schema) with a column `tenant_id`, `organization_id` or
+`reference_id` also needs an entry, because a tenant restore must say what it does with those rows
+(design part 38, 2.4):
+
+1. Add one line to `RESTORE_OUTSIDE` in `packages/server-admin/src/restore/outside.ts`, keyed
+   `<schema>.<table>`, with a `treatment` and a `reason`:
+   - `keep`: the live rows stay. The right choice for what records the outside world or the
+     platform's own decisions (billing, domains, usage, sent mail, staff decisions). Most tables.
+   - `auth_restore`: membership-like rows that follow the snapshot only where that narrows access.
+     Code for it lives only in `packages/server-admin/src/auth/`.
+   - `sessions_end`: sessions of the tenant, ended by the run.
+   - `pointers`: queue pointers that are rebuilt from the outbox after the swap.
+   The reason is one sentence: why a restore must not rewind it.
+2. Run `pnpm test packages/server-admin/test/restore/outside.test.ts`. It reads the catalog and
+   fails for a table that names a tenant and has no entry, for an entry without a table, for an
+   unknown treatment and for an entry without a reason.
+3. No further test is needed: `packages/server-admin/test/restore/other-tenants.test.ts`
+   fingerprints every row of every schema of both databases, so the new table is covered for
+   "other tenants are untouched" without more work.

@@ -1361,3 +1361,136 @@ workflows). The tenant's plan sets them; staff raise one for one tenant with the
    zero. The change shows within the tenant's runtime cache time.
 3. Take the override off with the same procedure to go back to the plan's value.
    Pass `value: null` to take it off (a value of 0 also counts as unset: the plan's value applies).
+
+## Restore one tenant to a past moment
+
+Use this when one customer asks to go back to how their workspace was at a moment of the last
+days (the owner's decision of 10 December 2026, `docs/design/part-38.md`). Only that tenant
+changes: no row of another tenant is read for writing, written or locked, and the platform's own
+rows (billing, domains, plan) stay as they are. This is not "Restore a backup or a point in time"
+above, which puts the whole database at an earlier host state; use that one when the damage is
+wider than one tenant. Only a staff member with the `owner` role holds the permission
+`tenants.restore`; `support` does not.
+
+1. **Switch the feature on for that tenant.** The feature `tenant_restore` is off for every
+   tenant and every plan. In the admin app (or `overrides.setFeature` with
+   `{ tenantId, key: "tenant_restore", enabled: true }`, permission `plans.write`; the change is
+   audited) turn it on for the one tenant. Without it every procedure, the job and the command
+   answer `feature_off`. Switch it off again when the work is done.
+2. **Check the source and the window.** `RESTORE_SOURCE` must be `neon` in production (`fake` is
+   for a local computer only; the default `none` refuses every run with `source_unavailable`).
+   How far back a restore can go is the Neon plan's history window; a moment before it is
+   refused `at_too_old` (so is a moment before the tenant was created). The moment must be at
+   least one minute in the past (`at_in_future`).
+3. **Preview.** `tenantRestore.preview` with `{ tenantId, at, reason }` (`at` in ISO 8601 with `Z`
+   or an offset; the reason is 3 to 500 characters and stays in the staff audit log) or
+   `pnpm tenant:restore preview --tenant <id> --at <ISO> --reason <text> --staff <email>`. A
+   preview counts and changes nothing. It makes a copy of the databases as they were at `at`
+   (a Neon branch named `erp-restore-<run id>`), reads the tenant's rows from it and writes the
+   report into the run row. Follow it with `tenantRestore.get` (`{ runId }`) or
+   `pnpm tenant:restore status --run <id>` until the state is `done`; `pnpm tenant:restore list
+   [--tenant <id>]` lists the runs.
+4. **Read the report** (counts and ids only, never a value of a record):
+   - `tables`: per table of schema `tenant`, its kind and the rows that go (`removed`: live only),
+     come back (`added`: in the snapshot only) and stay (`kept`: in both). `keepLive` counts the
+     tables that are never rewound (audit log, outbox, sent mail and the like).
+   - `records`: the same counts per record type.
+   - `outbox`: events set aside (written after `at`, not yet sent: they will never go out), by
+     topic, with up to 10,000 ids. Events already sent stay marked sent and are not sent again.
+   - `access`: members removed (added after `at`), members not restored, roles lowered, roles
+     kept live, invitations removed, sessions ended, and `tenantRolesChanged` (user ids whose
+     rows in the tenant's own role, group and unit tables change).
+   - `objects`: `missing` (a restored file row whose bytes are gone from the object store) and
+     `newerKept` (files uploaded after `at`: their rows go, their bytes stay).
+   - `schema`: migrations and online steps done since `at`.
+   - `refusals`, when the run ended `failed` at its check phase. The codes:
+     - `tenant_absent_at`: the tenant did not exist at `at`.
+     - `online_step_since:<id>`: an online step finished after `at`; its conversion would be
+       missing from the restored rows. Choose a later moment.
+     - `no_owner_after`: the sign-in rows would leave the tenant without an `owner` member.
+     - `replay_missing:<hook>`: a table of the tenant needs a replay step that is not
+       registered (for erased persons, `privacy.erasures`); the restore refuses rather than bring
+       an erased person back.
+     - `changed_since:<table>`: a table of posted documents changed after `at`; those are never
+       rewound. `changed_since:storage_state`: the tenant's record layout (`legacy`, `copying`,
+       `split`) is not the one it had at `at`; choose a moment after the move to the split table.
+     - `records_copying`: the tenant's records are being moved to the split table (the online
+       step `0250_records_split`), live or at `at`; wait until the step is done and choose a
+       moment after it. Also checked again while the run counts and in the swap (the run then
+       ends `failed` with this code or `changed_since:storage_state`, nothing changed).
+     - `access_review_required`: see step 5.
+     - `source_unavailable`, `source_failed`: the source could not make the copy. `internal`:
+       read the run's `errorCode` and the error reports (`## Where the error reports are`).
+5. **Start.** `tenantRestore.start` with `{ previewRunId, confirmSubdomain, restoreRemovedAccess?,
+   confirmAccessChanges? }` or `pnpm tenant:restore start --preview <run id> --confirm
+   <subdomain> [--restore-removed-access] [--confirm-access-changes] --staff <email>`. The
+   preview must be a finished dry run of the same tenant, at most 24 hours old
+   (`preview_required`, `preview_expired`); type the tenant's subdomain exactly
+   (`subdomain_mismatch`). The real run uses the preview's `at` and reason. When the preview's
+   `access.tenantRolesChanged` is not empty, give `confirmAccessChanges: true` after you have
+   looked at those users, else `access_review_required`. Memberships are only narrowed: members
+   added after `at` are removed and roles are lowered to the snapshot's. A member removed
+   after `at` stays removed, and a role lowered after `at` stays lowered, unless
+   `restoreRemovedAccess` is true. An erased person and a deleted account are never added back.
+   Only one run per tenant can be open (`run_open`), and a tenant with an open run cannot be
+   deleted.
+6. **Follow, and cancel before the swap.** The run goes through the states `requested`,
+   `snapshot`, `checking`, `counting`, `staging`, `swapping`, `auth`, `finishing` and ends
+   `done`, `failed` or `cancelled`. A staff job (`staff.tenant_restore.run`, queue `staff`) does
+   the work in slices of 20 seconds; the staff worker or the admin cron route must be running
+   (`## Run the job workers`). Until the swap nothing live has changed: `tenantRestore.cancel`
+   (`{ runId }`) or `pnpm tenant:restore cancel --run <id> --staff <email>` ends the run
+   `cancelled` and removes the copy. From `swapping` on it answers `not_cancellable`. A run that
+   stopped for a crash is picked up again when its lease (60 seconds) ends; nothing is done twice.
+7. **When the job cannot finish.** The swap is one database transaction on the tenant's rows. The
+   worker's transaction limit is 30 seconds (5 seconds on the admin cron route). When the swap does
+   not fit, it is rolled back, nothing live has changed, and the run waits in the state
+   `needs_command`. Run the swap in your own process, which sets no limit:
+
+   ```
+   pnpm tenant:restore resume --run <id> --staff <email>
+   ```
+
+   The command needs the admin database URLs and the restore source variables in its environment,
+   checks that the staff member holds `tenants.restore` and that the feature is on, and prints one
+   line per phase and a last line `tenant:restore <run id>: <state> ...`. It exits 0 when the run
+   ends `done`. The same command can run a whole restore (`preview`, `start`) when the admin app
+   is not available.
+8. **Undo.** When the run is `done`, its report carries `undoAt`, the second before the swap
+   began. A second restore (preview, then start) of the same tenant to `undoAt` brings the tenant
+   back to just before the first one, while the host's history window still reaches `undoAt`.
+   Files uploaded after the first `at` kept their bytes, so the second run finds them.
+9. **What happens to people.** Everyone of the tenant is signed out (all their sessions are
+   deleted) and signs in again; the new session has a new device key, so every device copy of the
+   tenant is wiped at its next start (`## Device copies: AUTH_SECRET rotation and switching them
+   off`). They see the workspace as it was at `at`. Invitations made after `at` stop working.
+   The configuration is published again as a new version above every earlier one, so version
+   numbers never go back.
+
+What is restored and what is not (design 2.4, 2.8, 2.9):
+
+- Restored: the tenant's records and their versions, links, indexes and search rows, the
+  configuration (published and draft), users' roles, groups and org units, notifications, the
+  files table and its rows. Counters of issued numbers (`record_counters`) go to the larger of
+  live and snapshot, so a number is never issued twice.
+- Never rewound: the tenant's audit log (the restore adds its own entries
+  `tenant.restore.requested`, `.previewed`, `.applied`, `.failed`, `.cancelled`), the outbox,
+  sent mail and suppressions, integration connections and their call log, command log, push and
+  device registrations and settings, staff access.
+- Not restored (platform rows): the tenant's name, subdomain, plan, billing and Stripe ids,
+  domains, overrides, usage meter, signups and staff audit. They record the outside world or the
+  platform's own decisions.
+- Not restored: the bytes of files in the object store (they are not versioned). A file removed
+  after `at` whose bytes the sweep already deleted shows as missing (`objects.missing`).
+- The queue is rebuilt from the outbox for this tenant after the swap; events set aside never run.
+
+Stray copies and `sweep`. A run removes its copy at its end, whatever the end. When a run died
+without that, `pnpm tenant:restore sweep` removes the copies older than 24 hours (a Neon branch
+named `erp-restore-…`; with `fake`, the databases `erp_rstrun_…`). Neon also expires a branch
+after 24 hours when the API accepts the field. Check the Neon console for branches named
+`erp-restore-…` after any run that failed in an odd way.
+
+Variables (`docs/ARCHITECTURE.md` section 18): `RESTORE_SOURCE` (`none`, `fake`, `neon`),
+`NEON_PROJECT_ID` (and `NEON_PROJECT_ID_<DATABASE ID>` for another tenant database), `NEON_API_URL`
+(empty: Neon's own) and the secret `NEON_API_KEY`. The live check on Neon is
+`docs/HUMAN_TODO.md` item 12.TRST1-1.

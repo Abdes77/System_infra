@@ -13,8 +13,16 @@ export function TemplatePage({ templateId }: { templateId: string }) {
   const { t, i18n } = useTranslation('admin');
   const queryClient = useQueryClient();
   const me = useQuery(meQuery());
-  const template = useQuery(templateQuery(templateId));
-  const versions = useQuery(templateVersionsQuery(templateId));
+  const template = useQuery({
+    ...templateQuery(templateId),
+    refetchOnMount: false,
+    retryOnMount: false,
+  });
+  const versions = useQuery({
+    ...templateVersionsQuery(templateId),
+    refetchOnMount: false,
+    retryOnMount: false,
+  });
   const [notice, setNotice] = useState<{ kind: 'done' | 'failed'; text: string } | null>(null);
   const [issues, setIssues] = useState<{ path: string; code: string }[]>([]);
 

@@ -197,6 +197,17 @@ statement of the app is refused with 42501), and it outlives a deleted tenant: `
 removes the tenant's other platform rows and leaves its credit rows. Section 12, "Service
 credits", says how the tables are used.
 
+Track TRST1 (part 38): `platform.tenant_restore_runs` (migration `3800_tenant_restore_runs.sql`)
+holds one row per restore run, dry or real: `id`, `tenant_id` (a foreign key to `platform.tenants`),
+`at` (the restore point, UTC), `dry_run`, `preview_id` (a real run's dry run), `reason`, `options`
+(`restoreRemovedAccess`, `confirmAccessChanges`), `requested_by` (a staff id), `via` (`api` or
+`command`), `state` (twelve values, see "Restore one tenant" in section 13), `phase_cursor` (the
+position of the running phase), `source_kind` and `source_ref` (host ids only, never a URL or a
+password), `report` (counts and ids only), `error_code`, `lease_owner` and `lease_until`, and the
+times. A partial unique index `tenant_restore_runs_open_idx` allows one open run per tenant.
+`erp_admin` holds `select, insert, update`, `erp_client` nothing; `deleteTenant` removes the
+tenant's rows and refuses (`restore_open`) while a run is open.
+
 ### Narrow functions (`platform_api`, `SECURITY DEFINER`, fixed `search_path`)
 
 The whole list the client role may execute. Arguments are named `p_<name>` in SQL (a plain
@@ -325,6 +336,25 @@ tenant), the staff member's id and display name (never the email or the reason),
 `started_at`, `expires_at`; one row per support sign-in, written by the redeem route before the
 session exists (§11) and listed by `staffAccess.list` (§10). It is append-only for the app roles:
 both hold `SELECT, INSERT` and neither `UPDATE` nor `DELETE`.
+
+Track TRST1 (part 38): `tenant.restore_stage` (migration `tenant/3810_restore_stage.sql`) is the
+working table of a restore: primary key `(tenant_id, run_id, table_name, seq)`, `columns text[]`
+(the snapshot's columns of that table) and `rows jsonb` (a page of at most 500 rows as
+`to_jsonb`). It is protected with `tenant_fn.protect`, and neither `erp_client` nor `erp_admin`
+holds any privilege on it (tenancy §1.4): only three owner functions reach it.
+`tenant_fn.restore_stage_put(p_tenant_id, p_run_id, p_table, p_seq, p_columns, p_rows)` stores a
+page, `tenant_fn.restore_stage_clear(p_tenant_id, p_run_id)` deletes a run's pages and
+`tenant_fn.restore_swap(p_tenant_id, p_run_id, p_replace, p_merge_max)` replaces the tenant's rows
+of the listed tables with the staged rows (and merges counters to the greater value). All three
+are `security definer`, owned by `erp_migrator`, `execute` for `erp_admin` only, and they set
+`app.tenant_id` for their transaction. Whatever the caller passes, they refuse (`P0001`, the code
+as the whole message) a table that is not a table of schema `tenant` (`invalid_table`), the tables
+`audit_log`, `audit_*`, `outbox`, `outbox_*`, `jobs_done`, `staff_access` and `restore_stage`
+(`invalid_table`), a column the live table lacks (`invalid_column`) and a row whose `tenant_id` is
+not the call's (`wrong_tenant`). Rows travel as `jsonb` from `to_jsonb` on the snapshot to
+`jsonb_populate_recordset` live and are never parsed in JavaScript, so big integers, numerics,
+times, `bytea` and JSON keep their exact value. `packages/db/test/restore/functions.test.ts`
+proves the refusals and a round trip of every column type.
 
 ### IDs, money, time
 
@@ -1936,6 +1966,130 @@ answered the same with `ran: false`. `apps/admin/vercel.json` has the every-minu
 (`pnpm check`, deploy config, fails without it). `CRON_SECRET` is one value shared by both hosting
 projects. Section 20.9 describes the drain; `docs/THREAT_MODEL.md` has the row.
 
+### Restore one tenant (track TRST1)
+
+Part 38 (`docs/design/part-38.md`) takes one tenant back, in place, to a moment of the last days.
+Staff with the permission `tenants.restore` (the `owner` role) preview and start it for a tenant on
+which the feature `tenant_restore` has been switched on. `docs/RUNBOOK.md`, "Restore one tenant to
+a past moment", is the procedure; this subsection is the design as built.
+
+**Components.** All of it is in `packages/server-admin/src/restore/` and its neighbours:
+`engine.ts` (`requestRun`, `advanceRun`, `cancelRun`, `failRun`, the phase table `RESTORE_PHASES`),
+`count.ts` (the counting phase and the report), `stage.ts` (copy into the stage), `swap.ts` (the
+swap), `access.ts` with `../auth/tenant-restore.ts` (sign-in rows; the only folder that names
+`auth` tables for this), `replay.ts` (replay hooks, excluded-users providers, guards),
+`source.ts`, `fake.ts`, `neon.ts` (the restore sources), `outside.ts` (`RESTORE_OUTSIDE`),
+`errors.ts` and `feature.ts`; `../procedures/tenant-restore.ts` (the five staff procedures);
+`../jobs/tenant-restore.ts` (the job); `tools/tenant-restore/cli.ts` (`pnpm tenant:restore`) and
+`tools/tenant-restore/capture.ts` (the fake source's capture); in `@erp/db`: `snapshot.ts`
+(`snapshotTenantDb`, `snapshotPlatformDb`, `closeSnapshot`), `snapshot-fake.ts`, `restore.ts`
+(`restoreStagePut`, `restoreStageClear`, `RESTORE_SWAP_SQL`) and `tenant-tables.ts`
+(`TENANT_TABLES`, `TRANSIENT_TABLES`). `tools/rehearse/tenant-restore.ts` is the rehearsal
+(`pnpm rehearse:tenant-restore`).
+
+**Phases and states.** A run is one row of `platform.tenant_restore_runs` (section 3). Its states:
+`requested`, `snapshot` (the source makes the copy), `checking` (guards and schema checks),
+`counting` (the report), then for a dry run `finishing`; for a real run `staging`, `swapping`,
+`auth`, `finishing`; the ends are `done`, `failed` and `cancelled`; `needs_command` is where a
+swap that ran into the worker's transaction limit waits. `advanceRun(runId, { budgetMs, leaseOwner })`
+claims a lease of 60 seconds (renewed with every saved step), runs the phase of the state, saves
+the position in `phase_cursor` and answers when the budget (20 seconds for the job) is spent, so a
+stop at any point resumes at the same page. A failure before the swap ends the run `failed` with a
+code only (never a message: it could hold a URL or the reason), closes the snapshot and clears the
+stage. From the swap's commit on, an error leaves the run in its phase to be resumed; a run is
+never `failed` after its swap. `cancelRun` works until `staging` ends (`not_cancellable` after).
+`requestRun` checks the request (`invalid_time`, `at_in_future` (less than a minute ago),
+`at_too_old` (before the source's `window()` or the tenant's creation), `reason_length`,
+`source_unavailable`; for a real run `preview_required`, `preview_expired` (24 hours),
+`subdomain_mismatch`, `access_review_required`), writes the run row and the tenant's
+`tenant.restore.requested` entry; one open run per tenant (`run_open`).
+
+**The stage and the swap.** The staging phase copies the tenant's rows of every `restore`,
+`guard` and `counter` table from the snapshot into `tenant.restore_stage` in pages of 500 rows
+(20 for `files`) through `restoreStagePut`; each page is its own short statement. Before the
+first page it clears the stages of the tenant's ended runs. The swap is one `commitChange` on the
+tenant's database as `erp_admin` with the staff member as actor (action
+`tenant.restore.applied`, `swap.ts`). In one transaction it: takes a lock of the run and stops if
+the run's applied entry already exists (a swap never runs twice); reads the live configuration
+version; calls `tenant_fn.restore_swap` (`RESTORE_SWAP_SQL`); runs the built-in replay step
+`config.republish` (the restored published configuration becomes a new version above the greatest
+live one, so configuration version numbers, which caches key on, never go back); sets aside the
+tenant's unprocessed outbox events written after `at` (`processed_at = now()`, staff jobs
+`job.staff.*` excepted; counts by topic and up to 10,000 ids go into the report); runs the
+registered replay hooks; and writes the audit entry with the per-table counts and `undoAt` (the
+second before the swap began). A throw anywhere rolls all of it back. After the commit the `auth`
+phase narrows the tenant's sign-in rows (members added after `at` removed, roles lowered, never
+widened unless `restoreRemovedAccess`; invitations after `at` deleted; every session of the
+tenant deleted; erased users and deleted accounts never re-added) in one platform transaction, and
+the `finishing` phase calls `rebuildPointers` of `@erp/jobs` for the roles `client` and `admin`,
+closes the snapshot and writes the closing audit rows. When the swap runs into the transaction
+limit it is rolled back, the stage stays and the state is `needs_command`: staff run
+`pnpm tenant:restore resume --run <id> --staff <email>`, which sets `TENANT_TX_LIMIT_MS=0` for its
+own process.
+
+**`RestoreSource`** (`source.ts`; chosen by `RESTORE_SOURCE`): `window()` (the earliest moment the
+host can restore to), `open({ runId, at, databaseIds })` (makes the snapshot; answers a `ref` of
+host ids and database names only, and per database the connection overrides `{ host?, database? }`),
+`reopen(ref)`, `close(ref)` and `sweep(olderThan)`. The URL itself is composed only in `@erp/db`
+(`snapshot.ts`) from the configured admin URL with the overrides applied; the override host must be
+the configured host or sit under a registered suffix. Kinds: `none` (default; every run refused
+`source_unavailable`), `fake` (a second local database per database, made by `pnpm tenant:restore
+capture` with `pg_dump` and `pg_restore` as `erp_rstcap_<ms>_…`, copied per run as
+`erp_rstrun_<12 hex>_…`; refused when `APP_ENV` is production or a URL is not local) and `neon` (a
+branch named `erp-restore-<run id>` at `parent_timestamp = at` with a read-only endpoint, deleted
+at the end of the run and by `sweep` after 24 hours; calls go to `NEON_API_URL` with
+`NEON_API_KEY` from one file listed in `tools/checks/egress-allow.json`, and the key is sent only
+to Neon's own origin). A later `nightly` source (the AWS copy) fits the interface unchanged.
+**`snapshotTenantDb(tenantId, override)`** returns a read-only `TenantDb` on the snapshot as the
+admin role, with the tenant set as `getTenantDb` does (so the row-level policy applies on the copy
+too), in its own pool of at most 2 connections.
+
+**The manifests.** `TENANT_TABLES` (`packages/db/src/tenant-tables.ts`) gives every table of
+schema `tenant` a restore kind: `restore` (replaced by the snapshot's rows), `keep` (never
+rewound), `counter` (snapshot rows loaded, then the named columns merged to the larger value),
+`guard` (as `restore`, but the run is refused `changed_since:<table>` when the live rows differ;
+for posted documents and issued numbers) and `transient` (`restore_stage`). The entries for
+`files` may carry `pageRows`. `RESTORE_OUTSIDE` (`restore/outside.ts`) does the same for every
+table outside schema `tenant` that names a tenant (`platform`, `auth`, `staff`, `jobs`, `meta`,
+the queue's schema): `keep`, `auth_restore`, `sessions_end` or `pointers`, each with a reason.
+`packages/db/test/tenant-tables.test.ts` and `packages/server-admin/test/restore/outside.test.ts`
+read the catalog and fail for a table without an entry and an entry without a table; `docs/HOWTO.md`
+says how to add one. Replay hooks (`registerRestoreReplay`), excluded-users providers
+(`registerRestoreExcludedUsers`), guards (`registerRestoreGuard`) and `REPLAY_REQUIRED` (a table to
+the hook it needs: `erasures` to `privacy.erasures`, refused `replay_missing:<hook>` when the table
+exists and the hook does not) are the extension points of other parts. The built-in guards are
+`tenant_absent_at`, `online_step_since:<id>`, `changed_since:<table>`, `records_copying` (the
+tenant's records are being moved to the split table, live or in the snapshot; also
+`changed_since:storage_state` when its record layout differs), `replay_missing:<hook>` and
+`no_owner_after`. The swap checks the record layout again under the tenant's shared lock, so a move
+begun or flipped after the check phase ends the run `failed` with nothing changed. The counting phase
+checks it again on every page of a record table, so a dry run never reports records per type
+counted in two tables.
+
+**The job, permission, feature and procedures.** The job `staff.tenant_restore.run` (queue `staff`,
+`packages/server-admin/src/jobs/tenant-restore.ts`) is queued by `tenantRestore.preview` and
+`.start` with the tenant's `job.staff.tenant_restore.run` event (`{ runId }`); it reads the run
+only with `id = runId and tenant_id = <the job's tenant>` (another tenant's run: `failed`
+`wrong_tenant`, nothing read), checks the feature, advances the run for up to 20 seconds and answers
+`again` after one second until the run ends or waits in `needs_command`. The permission
+`tenants.restore` is held by the `owner` staff role by definition (not a row of `staff.roles`;
+`support` lacks it). The feature key `tenant_restore` starts off for every plan; staff switch it on
+for one tenant with `overrides.setFeature` (audited), and every procedure, the job and the command
+refuse a tenant without it (`FORBIDDEN`, `feature_off`). Procedures (`adminContract.tenantRestore`):
+`preview` (`{ tenantId, at, reason }`), `start` (`{ previewRunId, confirmSubdomain,
+restoreRemovedAccess?, confirmAccessChanges? }`) and `cancel` (`{ runId }`) need `tenants.restore`;
+`get` (`{ runId }`) and `list` (`{ tenantId?, cursor?, limit? }`) need `tenants.read`, and `get` and
+`list` are in `READ_ONLY_PROCEDURES`. All carry the feature key `admin.core`. No procedure returns a
+record value. A real run's counting phase asks again for the review of role changes
+(`access_review_required`) so the review `start` asked for covers what the run gives back.
+
+**Audit.** The tenant's audit log gets `tenant.restore.requested`, `.previewed`, `.applied`,
+`.failed` and `.cancelled` (details: ids, the time and codes, never the reason), each with an
+event of the same topic that no handler takes; the staff audit log gets the procedure's row and
+`tenantRestore.finished` at the end of every run (the command writes the request row itself with
+`via: command`). Every outcome leaves both, a failure included. `tools/tenant-restore/cli.ts` prints
+codes and totals only.
+
 ## 14. Client platform
 
 - **Installable app.** (Since part 4 the server answers the manifest per hostname and the build
@@ -1976,6 +2130,24 @@ projects. Section 20.9 describes the drain; `docs/THREAT_MODEL.md` has the row.
   (`pageChunk` in `apps/client/src/router.tsx`) before they are shown, so the previous page stays
   visible meanwhile; a failed chunk raises `refresh-required`. Search results use `inAppHref` too.
   `@erp/ui` does not depend on the router. Sign-in, host rules and permissions are unchanged.
+- **Page data before the page shows (track TNAV2).** In both apps the routes of data pages have a
+  `loader` that runs after the unchanged `beforeLoad` checks and fills the app's query client.
+  Each of those routes sets `gcTime: 0`, so no finished match is kept and every visit waits; the
+  previous page stays on screen until the loader resolves. A client route whose page has a loading
+  text shows that text as its `pendingComponent` after the router's default delay (1,000 ms; no
+  `pendingMs`); admin pages have none. A loader reads `me` only from the cache that `beforeLoad`
+  filled (`cachedMe()` in `apps/client/src/page-data.ts`; on the app host nothing is cached, so
+  nothing loads) and copies its page's own check, so a refused user fetches nothing and the page
+  still draws `NotFound`. A loader never throws on an API error: the error stays in the cache and
+  the page's use site (`refetchOnMount: false`, `retryOnMount: false`) draws its own error state;
+  an `UNAUTHENTICATED` answer is removed from the cache (`loadFresh`), so the page asks again once
+  the app listens and goes to `/login`. The builder's loader loads the builder chunk and a fresh
+  draft and hands them over once through a module slot (not router `loaderData`): `DraftSource` takes
+  `initial` or `initialError`, and `useDraftStore` then starts `ready` or `failed` and loads
+  nothing on mount. The chunk pages (`members`, `groups`, `domain`, `email`, `connections`) carry
+  their data loader in `apps/client/src/page-chunk.tsx`: `pageChunk(import, pick)` loads the module
+  and, when it exports `loadData(me, queryClient, deps)`, awaits it for a user the check allows.
+  `/` and `/p/` pages are not part of this (see `docs/DECISIONS.md`, TNAV2S05).
 - **Languages.** Built-in text comes from `packages/i18n/locales/<lang>.json`, served as
   `/locales/<lang>.json` and loaded at run time. `ar-XB` is the generated test language
   (`pnpm i18n:test-language`): right-to-left, every text replaced. `pnpm check` (literal text)
@@ -2331,6 +2503,12 @@ Track T08A (section "Outgoing calls and connectors"): `TENANT_SECRETS_KEYS` (cli
 `EGRESS_BLOCKED_HOSTS` (comma list of host patterns no connector may call), `FAKE_EGRESS_DIR`
 (none: a folder where connector calls land instead of leaving the platform), and for the live
 checks only `LIVE_EGRESS` and `LIVE_SLACK_WEBHOOK_PATH`.
+
+Track TRST1 (section 13, "Restore one tenant"): `RESTORE_SOURCE` (admin and the staff worker:
+`none` by default, `fake` for a local computer, `neon` in production), `NEON_PROJECT_ID` (the
+project of the platform and `main` tenant databases; `NEON_PROJECT_ID_<DATABASE ID>` for another
+tenant database), `NEON_API_URL` (empty: `https://console.neon.tech/api/v2`) and the secret
+`NEON_API_KEY` (the platform's Neon API key; it also runs `pnpm test:live restore-neon`).
 
 ## Outgoing calls and connectors (track T08A)
 
