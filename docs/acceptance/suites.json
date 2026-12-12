@@ -2,11 +2,11 @@
   {
     "id": "verify",
     "command": "pnpm verify",
-    "result": "fail",
-    "exitCode": 1,
-    "seconds": 983,
-    "at": "2026-12-12T00:44:52.033Z",
-    "tail": "\n ❯ packages/db/test/platform/fx-rates.test.ts:238:73\n    236|     ).toBe(2);\n    237|     const stored = (await ownRows()).filter((r) => r.day === day);\n    238|     expect(stored.map((r) => [r.currency, r.rate, r.base, r.provider])…\n       |                                                                         ^\n    239|       ['QAH', '1.250000000000', 'EUR', 'ecb'],\n    240|       ['QAI', '9.000000000000', 'EUR', 'ecb'],\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n\n\n Test Files  1 failed | 836 passed | 17 skipped (854)\n      Tests  1 failed | 31605 passed | 28 skipped (31634)\n   Start at  00:30:34\n   Duration  857.84s (tests 76%, import 22%, environment 2%)\n\n ELIFECYCLE  Test failed. See above for more details.\nverify: FAILED at \"pnpm test\"\n ELIFECYCLE  Command failed with exit code 1."
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 947,
+    "at": "2026-12-12T01:07:44.204Z",
+    "tail": "<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nlive egress: skipped, LIVE_EGRESS is not set (run on a hosted machine: docs/HUMAN_TODO.md section 9)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\npush live check skipped: no keys\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nlive slack: skipped, LIVE_SLACK_WEBHOOK_PATH is not set (docs/HUMAN_TODO.md section 9)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nlive inbox-email: skipped\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  837 passed | 17 skipped (854)\n      Tests  31606 passed | 28 skipped (31634)\n   Start at  00:54:34\n   Duration  789.85s (tests 75%, import 22%, environment 2%)\n\n\nverify: ok"
   },
   {
     "id": "test:e2e",
@@ -442,7 +442,7 @@
     "result": "fail",
     "exitCode": 1,
     "seconds": 0.2,
-    "at": "2026-12-12T00:51:04.683Z",
+    "at": "2026-12-12T01:07:44.425Z",
     "tail": "frozen check failed:\n  autobuild/reports/TRST1merge.review.md (docs/DECISIONS.md line 2383) does not exist\n  how to record a change: docs/HOWTO.md, \"How to change a frozen contract\""
   },
   {
