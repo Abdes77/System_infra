@@ -51,6 +51,37 @@ export function storageFromArgs(argv) {
 }
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
+/**
+ * The order in which the seed fills the record types: by id, except that a type comes after the
+ * types its required references point to, so a required reference always finds a record (a
+ * template may give a type a required reference to a type with a higher id, as
+ * `inbox_conversation` to `lead`). A cycle keeps the id order for the types left.
+ */
+export function seedOrder(types) {
+  const left = [...types].sort((a, b) => (a.id < b.id ? -1 : 1));
+  const ids = new Set(left.map((t) => t.id));
+  const needs = (t) =>
+    t.fields
+      .filter(
+        (f) =>
+          f.required &&
+          f.type === 'reference' &&
+          f.targetTypeId !== t.id &&
+          ids.has(f.targetTypeId),
+      )
+      .map((f) => f.targetTypeId);
+  const out = [];
+  const done = new Set();
+  while (left.length > 0) {
+    let at = left.findIndex((t) => needs(t).every((id) => done.has(id)));
+    if (at < 0) at = 0;
+    const [next] = left.splice(at, 1);
+    out.push(next);
+    done.add(next.id);
+  }
+  return out;
+}
+
 /** A value for a field of a seeded record; null where none is made. */
 export function valueFor(field, type, i, ctx) {
   const n = i + 1;
@@ -232,7 +263,7 @@ async function main() {
       actor: actorOf(adminId),
     });
     const created = new Map();
-    const types = [...access.schema.types].sort((a, b) => (a.id < b.id ? -1 : 1));
+    const types = seedOrder(access.schema.types);
     for (const type of types) {
       if (onlyTypeKey && type.key !== onlyTypeKey) continue;
       const have = await store.list({ typeId: type.id, limit: 200 });

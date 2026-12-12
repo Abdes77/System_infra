@@ -234,18 +234,18 @@ describe('fx_rates_put never changes a stored day', () => {
         { day, currency: 'QAI', rate: '9' },
       ]),
     ).toBe(2);
-    const stored = (await ownRows()).filter(
-      (r) => r.day === day && ['QAH', 'QAI'].includes(r.currency),
-    );
+    // Only this test's currencies: another test of the file may store its own currency on the same
+    // day ("still compares with a day exactly 10 days earlier" picks its day by weekday).
+    const mine = (r: { day: string; currency: string }) =>
+      r.day === day && ['QAH', 'QAI'].includes(r.currency);
+    const stored = (await ownRows()).filter(mine);
     expect(stored.map((r) => [r.currency, r.rate, r.base, r.provider])).toEqual([
       ['QAH', '1.250000000000', 'EUR', 'ecb'],
       ['QAI', '9.000000000000', 'EUR', 'ecb'],
     ]);
     expect(await put([{ day, currency: 'QAH', rate: '1.25' }])).toBe(0);
     expect(await put([{ day, currency: 'QAH', rate: '1.3' }])).toBe(0);
-    expect(
-      (await ownRows()).filter((r) => r.day === day && ['QAH', 'QAI'].includes(r.currency)),
-    ).toEqual(stored);
+    expect((await ownRows()).filter(mine)).toEqual(stored);
   });
 });
 

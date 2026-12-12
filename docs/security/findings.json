@@ -196,5 +196,27 @@
     "test": "The probe reports an app role that holds TEMP.",
     "step": "open",
     "reason": "second lock only: definer functions no longer run a caller's temporary type (F-17); the owner revokes it by hand (docs/HUMAN_TODO.md item 3.1)"
+  },
+  {
+    "id": "F-19",
+    "title": "An unreadOnly page of inbox.leads.list named a lead the caller may not read in its cursor",
+    "severity": "medium",
+    "boundary": "Record store to operational state (the inbox's lead state)",
+    "where": "packages/server/src/inbox/leads.ts",
+    "fix": "The unreadOnly page read a keyset page of tenant.inbox_lead_state, dropped the leads store.getMany did not return, and ended its cursor on the last state row read, so a member who may not read a lead got that lead's id and the time of its latest message in the base64url cursor (design 13 L4: state only for ids the store returned). unreadLeads now reads state rows in chunks until the page holds its limit of rows the store returned and the filter meets, the rows end, or UNREAD_SCAN_MAX (1000) rows were read, and its cursor names only the last state row whose lead the store returned in that call; with none to name the list ends there.",
+    "test": "As a member who may not read the newest unread lead, pages of one of inbox.leads.list with unreadOnly (with and without a channel filter) are walked to the end: no answer holds the hidden lead's id, and no cursor, decoded, holds its id or its last message time; the owner's first page is the hidden lead and its cursor names it.",
+    "step": "TINBS14",
+    "closedBy": "packages/server/test/isolation/inbox.test.ts"
+  },
+  {
+    "id": "F-20",
+    "title": "K1 attack case 11 passed with a timeline that took the lead's conversations from the operational rows",
+    "severity": "low",
+    "boundary": "Record store to operational state (the inbox's lead state)",
+    "where": "packages/server/test/isolation/inbox.test.ts",
+    "fix": "The closed conversation case 11 relies on was a record without a thread row, so a timeline that read the lead's conversations from tenant.inbox_threads and tenant.inbox_identities instead of the member's ctx.store.list still passed the case. The case's setup now gives the closed conversation its thread on the world lead's identity, as the ingest makes every conversation, so such a timeline shows the closed conversation's message and the case fails.",
+    "test": "With leadTimeline changed to add the conversation ids of the lead's threads to those the store returned, TINB attack 11 fails on the closed conversation's message; with the code as it is, it passes.",
+    "step": "TINBS14",
+    "closedBy": "packages/server/test/isolation/inbox.test.ts"
   }
 ]

@@ -169,6 +169,21 @@ export const FEATURES = [
     key: 'print.emails',
     description: 'E-mail templates and their preview; off unless granted',
   },
+  {
+    key: 'inbox.core',
+    description:
+      'The unified inbox (conversations): its channels, conversations and messages, procedures and jobs; off unless granted',
+  },
+  {
+    key: 'inbox.email',
+    description:
+      'The email channel of the inbox: a mailbox read and answered by the workspace; off unless granted',
+  },
+  {
+    key: 'inbox.test',
+    description:
+      'The test channel of the inbox: messages staged without a provider, to try the inbox; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];
