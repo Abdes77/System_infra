@@ -108,6 +108,15 @@ export const recordTypeBodySchema = z.object({
   labelFieldId: z.string().optional(),
 });
 export const fieldOptionSchema = z.object({ id: z.string(), label: localizedTextSchema });
+/** `autoNumber` of a field (configuration.md §2.3); its limits are judged by `@erp/config`. */
+export const autoNumberSchema = z.object({
+  prefix: z.string().optional(),
+  digits: z.number().optional(),
+});
+/**
+ * Every member of configuration.md §2.3, so that a body read with `builder.draftGet` comes back
+ * whole through `builder.draftApply` (`test/body-members.test.ts`).
+ */
 export const fieldBodySchema = z.object({
   typeId: z.string(),
   type: fieldTypeKeySchema,
@@ -118,6 +127,9 @@ export const fieldBodySchema = z.object({
   column: z.string().optional(),
   options: z.array(fieldOptionSchema).optional(),
   targetTypeId: z.string().optional(),
+  unique: z.boolean().optional(),
+  onDelete: z.enum(['clear', 'block', 'cascade']).optional(),
+  autoNumber: autoNumberSchema.optional(),
   orgUnitDefault: z.literal('creator').optional(),
 });
 export const navItemBodySchema = z.object({

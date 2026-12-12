@@ -47,10 +47,15 @@ import {
   type IndexPlanQuery,
   indexFieldsOf,
   indexPlanLimits,
+  type LookupStep,
   lookupStatement,
   planList,
+  probeStatement,
   readyIndexFields,
   recordIndexOff,
+  type ScopeStep,
+  scopeStepOf,
+  streamWalkStatement,
   suggestIndex,
   type WalkCursor,
   type WalkFallback,
@@ -231,6 +236,7 @@ function listParts(
   q: ListQuery,
   type: RecordTypeDef,
   access: ReadAccess,
+  pass: 'check' | 'run' = 'run',
 ): ListParts {
   const params: unknown[] = [type.id];
   const where = ['r.type_id = $1::uuid', 'r.deleted_at is null'];
@@ -238,7 +244,11 @@ function listParts(
   // tests the conditions of a scan in the order written when they cost the same, and the read
   // condition usually admits most rows while the query's own filter admits few, so testing the
   // filter first skips the condition on most rows (K3, docs/KPI_LOG.md). The rows are the same.
-  const readCondition = access.conditions(params);
+  // The check pass, whose text never runs, does not build it: `readAccess` already compiled it
+  // (a rule that does not compile is no `ReadAccess`), it refuses nothing a query gives, and a
+  // scope of 10,000 ids costs milliseconds to build (TPERFS02b). The parameters of the filter
+  // then have other numbers in that pass only, and its refusals do not depend on them.
+  const readCondition = pass === 'run' ? access.conditions(params) : [];
 
   let filter: Expr | null = null;
   if (q.filter !== undefined) {
@@ -283,7 +293,7 @@ export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult>
   const access = readAccess(ctx, type);
   const limit = limitOf(q.limit);
   // The refusals, before the database is touched; the SQL text of this call is not used.
-  const checked = listParts(ctx, q, type, access);
+  const checked = listParts(ctx, q, type, access, 'check');
   const { keys, fingerprint, cursor } = checked;
 
   // The index is considered only now, after `access.resolve` accepted the filter and the sort
@@ -300,6 +310,10 @@ export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult>
   // one; with `RECORD_INDEX=off` the index cannot help, so it suggests and refuses nothing.
   const guarded = listNeedsGuard(checked.filter, keys);
   const suggested = guarded && !recordIndexOff() ? suggestIndex(ctx.schema, planQuery) : [];
+  // Candidates from the read condition (step TPERFS02b): only a scope over a flagged `orgUnit`
+  // field that the whole read rule implies. Its field is never added to `fields`, `suggested` or
+  // the guard: nothing a caller is told names a field because the read condition names it.
+  const scope = scopeStepOf(type, (ctx.policy.types[type.id] ?? ctx.policy.all)?.read);
 
   const answer: Answer = await ctx.db.read(async (tx) => {
     await readSettings(tx);
@@ -338,7 +352,9 @@ export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult>
       );
       return help.length > 0 ? { raw, notice: { code: 'INDEX_SUGGESTED', fields: help } } : { raw };
     };
-    if (fields.length === 0) return { ...(await scan(new Set(), true)), path: 'scan' };
+    if (fields.length === 0 && scope === null) {
+      return { ...(await scan(new Set(), true)), path: 'scan' };
+    }
 
     // The same rows as the scan's, through a page statement over candidate conditions.
     const base: AttemptBase = {
@@ -349,17 +365,25 @@ export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult>
         `from ${table} r where r.type_id = $1::uuid and r.id in (` +
         `select r.id from ${table} r where ${[...where, ...extra].join(' and ')} ` +
         `order by ${order} limit ${limitRef})`,
+      matches: (extra) =>
+        `exists (select 1 from ${table} r where ${[...extra, ...where].join(' and ')} offset 0)`,
     };
-    const ready = await readyIndexFields(tx, type.id, fields);
+    // One statement reads the state rows of the filter's and sort's fields and, for a scoped
+    // read, of the scope's field. Only the former reach the plan of the filter and the guard.
+    const asked = scope && !fields.includes(scope.field.id) ? [...fields, scope.field.id] : fields;
+    const readyAll = await readyIndexFields(tx, type.id, asked);
+    const ready = new Set(fields.filter((id) => readyAll.has(id)));
     const choice = planList(ctx.schema, { ...planQuery, sort: parts.keys, ready });
-    return attempt(tx, choice, {
+    const run: AttemptRun = {
       base,
       limit,
       cursor: parts.cursor,
       oneKey: parts.keys.length === 1,
       sortSql: atoms[0]?.sql ?? '',
       scan: () => scan(ready, choice.plan === 'scan'),
-    });
+    };
+    if (scope && readyAll.has(scope.field.id)) return scopedAttempt(tx, choice, scope, run);
+    return attempt(tx, choice, run);
   });
   countIndexPlan(answer.path, answer.fallback);
   const raw = answer.raw;
@@ -405,6 +429,16 @@ type AttemptRow = Partial<RawPageRow> & {
 const pageOf = (result: AttemptRow[]): RawPageRow[] =>
   result.filter((r) => r.id !== null && r.id !== undefined) as RawPageRow[];
 
+/** What an attempt needs besides the plan: the page, its limit and cursor, and the scan. */
+interface AttemptRun {
+  base: AttemptBase;
+  limit: number;
+  cursor: WalkCursor | null;
+  oneKey: boolean;
+  sortSql: string;
+  scan: () => Promise<Scanned>;
+}
+
 /**
  * Runs the plan in one read transaction, one statement per attempt (design §2.3 fork 5): the
  * lookup when its probe holds at most `lookupMax` entries; else the walk at the first size, then
@@ -414,14 +448,7 @@ const pageOf = (result: AttemptRow[]): RawPageRow[] =>
 async function attempt(
   tx: TenantReadTx,
   choice: IndexPlanChoice,
-  run: {
-    base: AttemptBase;
-    limit: number;
-    cursor: WalkCursor | null;
-    oneKey: boolean;
-    sortSql: string;
-    scan: () => Promise<Scanned>;
-  },
+  run: AttemptRun,
 ): Promise<Answer> {
   const limits = indexPlanLimits();
   if (choice.lookup) {
@@ -456,6 +483,76 @@ async function attempt(
       }
       fallback = 'walkTooFew';
     }
+  }
+  const scanned = await run.scan();
+  return fallback ? { ...scanned, path: 'scan', fallback } : { ...scanned, path: 'scan' };
+}
+
+/**
+ * The plan of a scoped read (step TPERFS02b): the read rule gives candidates (`scope`, its field
+ * ready in this transaction). Each statement below runs in the read transaction of `list`.
+ *
+ * 1. One probe counts the entries of the filter's lookup (the one `planList` chose) and of the
+ *    scope, each up to `lookupMax + 1`; it reads no record and carries no read condition.
+ * 2. The lookup over the step with the fewest entries, when that is at most `lookupMax` (the
+ *    filter's on a tie): the statement of `lookupStatement` with that count as its most entries.
+ *    It probes again in its own snapshot: more entries than at the probe make it fall through,
+ *    never change a row.
+ * 3. Else the walk of `planList`, at the second size, through `streamWalkStatement`: it stops at
+ *    the page instead of reading every candidate, so a scope that admits a small share of the
+ *    records costs no walk at the first size.
+ * 4. Else the scan, with the reason a walk fell back. The guard sees the plan of the filter and
+ *    the sort only: `run.scan` was built from them.
+ *
+ * Every row comes from the page statement with the whole filter, read condition and order.
+ */
+async function scopedAttempt(
+  tx: TenantReadTx,
+  choice: IndexPlanChoice,
+  scope: ScopeStep,
+  run: AttemptRun,
+): Promise<Answer> {
+  const limits = indexPlanLimits();
+  const steps: (LookupStep | ScopeStep)[] = choice.lookup ? [choice.lookup, scope] : [scope];
+  const probe = probeStatement(
+    run.base.tenantId,
+    run.base.params[0] as string,
+    steps,
+    limits.lookupMax,
+  );
+  const [counted] = await tx.query<Record<string, number>>(probe.text, probe.params);
+  let best: LookupStep | ScopeStep | null = null;
+  let fewest = limits.lookupMax + 1;
+  for (const [n, step] of steps.entries()) {
+    const entries = Number(counted?.[`plan_${n}`]);
+    if (entries < fewest) [best, fewest] = [step, entries];
+  }
+  if (best) {
+    // At most the entries the probe counted: the planner then expects that many candidates, not
+    // `lookupMax`, and probes the records by id instead of reading every record of the type. A
+    // step that has more entries now than at the probe falls through to the walk or the scan.
+    const s = lookupStatement(run.base, best, fewest);
+    const result = await tx.query<AttemptRow>(s.text, s.params);
+    if (Number(result[0]?.plan_entries) <= fewest) {
+      return { raw: pageOf(result), path: 'lookup' };
+    }
+  }
+  let fallback: WalkFallback | undefined;
+  if (choice.walk) {
+    const size = limits.walkSizes[1];
+    const s = streamWalkStatement(run.base, choice.walk, {
+      size,
+      spreadFactor: limits.spreadFactor,
+      limit: run.limit,
+      cursor: run.cursor,
+      oneKey: run.oneKey,
+      sortSql: run.sortSql,
+    });
+    const result = await tx.query<AttemptRow>(s.text, s.params);
+    const page = pageOf(result);
+    if (Number(result[0]?.plan_cands) > size * limits.spreadFactor) fallback = 'walkTooSpread';
+    else if (page.length > run.limit) return { raw: page, path: 'walk2' };
+    else fallback = Number(result[0]?.plan_left) < size ? 'walkNotFilled' : 'walkTooFew';
   }
   const scanned = await run.scan();
   return fallback ? { ...scanned, path: 'scan', fallback } : { ...scanned, path: 'scan' };

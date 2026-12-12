@@ -102,7 +102,12 @@ export function emptyDraft(type: FieldTypeKey = 'text'): FieldDraft {
   return { shortKey: '', type, name: { en: '' }, required: false, options: [], targetTypeId: '' };
 }
 
-/** The body of a field from the draft; options and target only where the type has them. */
+/**
+ * The body of a field from the draft; options and target only where the type has them. Every
+ * other member of `previous` (`unique`, `onDelete`, `autoNumber`, …) is kept as it was, and so is
+ * a `required: false` or an absent target the draft leaves as they were: a field opened and saved
+ * without a change is sent back exactly as it was read.
+ */
 export function fieldBody(
   typeId: string,
   draft: FieldDraft,
@@ -117,10 +122,13 @@ export function fieldBody(
     order: previous?.order ?? order,
   };
   if (draft.required) body.required = true;
-  else delete body.required;
+  else if (previous?.required !== false) delete body.required;
   if (OPTION_TYPES.includes(draft.type)) body.options = draft.options;
   else delete body.options;
-  if (draft.type === 'reference' || draft.type === 'multiReference') {
+  if (
+    (draft.type === 'reference' || draft.type === 'multiReference') &&
+    draft.targetTypeId !== ''
+  ) {
     body.targetTypeId = draft.targetTypeId;
   } else delete body.targetTypeId;
   return body;

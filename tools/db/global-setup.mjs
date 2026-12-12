@@ -3,7 +3,11 @@ import { spawnSync } from 'node:child_process';
 import { readdirSync, rmSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { psql, root } from './lib.mjs';
-import { pruneTestTenants, testPlatformDatabase } from './prune-test-tenants.mjs';
+import {
+  deleteClosedTestTenants,
+  pruneTestTenants,
+  testPlatformDatabase,
+} from './prune-test-tenants.mjs';
 
 function run(cmd, args) {
   const r = spawnSync(cmd, args, { cwd: root, stdio: 'inherit' });
@@ -128,7 +132,38 @@ function pruneFakePdfs(olderThanMinutes = 5) {
   }
 }
 
-export default function setup(project) {
+/**
+ * The cutoffs and the time limit of the delete in the setup: only tenants made more than 2 hours
+ * ago and closed more than 60 minutes ago, so a suite that is still running never loses one.
+ * One tenant took 32 to 34 ms to delete (200 tenants, one or two tenant databases), and one
+ * `pnpm test` run left 1,117 tenants: 55 seconds delete about 1,600, more than a run leaves.
+ */
+export const SETUP_DELETE = {
+  closedMinutes: 60,
+  createdMinutes: 120,
+  timeLimitMs: 55_000,
+};
+
+/**
+ * Deletes closed test tenants of earlier runs within the limit; returns how many. A refused or
+ * failed delete is logged and the run goes on.
+ */
+export async function deleteStaleTestTenants(options = SETUP_DELETE) {
+  try {
+    const { deleted, failed } = await deleteClosedTestTenants({
+      ...options,
+      onError: (id, error) =>
+        console.warn(`global setup: tenant ${id} not deleted: ${error?.message ?? error}`),
+    });
+    if (failed > 0) console.warn(`global setup: ${failed} closed test tenants were not deleted`);
+    return deleted;
+  } catch (error) {
+    console.warn(`global setup: closed test tenants not deleted: ${error?.message ?? error}`);
+    return 0;
+  }
+}
+
+export default async function setup(project) {
   pruneFakeInbox();
   pruneFakePdfs();
   run('node', ['tools/db/ensure.mjs']);
@@ -138,4 +173,5 @@ export default function setup(project) {
   pruneTestPointers(target);
   pruneScratchQueues(target);
   project.provide('staleTenantsClosed', pruneTestTenants(testPlatformDatabase()));
+  project.provide('staleTenantsDeleted', await deleteStaleTestTenants());
 }

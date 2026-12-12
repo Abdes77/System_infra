@@ -1,0 +1,117 @@
+{
+  "step": "manual",
+  "at": "2026-12-12T11:40:31.902Z",
+  "targetMs": 300,
+  "records": 2000000,
+  "unitFieldIndexReady": true,
+  "scopes": [
+    {
+      "scope": "orgUnits",
+      "sizes": [
+        {
+          "unitIds": 13,
+          "visible": 520611,
+          "listP95Ms": 46.9,
+          "policyBuildMs": 0.1,
+          "plan": {
+            "lookup": 0,
+            "walk1": 0,
+            "walk2": 210,
+            "scan": 0
+          }
+        },
+        {
+          "unitIds": 201,
+          "visible": 520611,
+          "listP95Ms": 52,
+          "policyBuildMs": 0.2,
+          "plan": {
+            "lookup": 0,
+            "walk1": 0,
+            "walk2": 210,
+            "scan": 0
+          }
+        },
+        {
+          "unitIds": 2000,
+          "visible": 520611,
+          "listP95Ms": 65.1,
+          "policyBuildMs": 1.1,
+          "plan": {
+            "lookup": 0,
+            "walk1": 0,
+            "walk2": 210,
+            "scan": 0
+          }
+        },
+        {
+          "unitIds": 10000,
+          "visible": 520611,
+          "listP95Ms": 143.5,
+          "policyBuildMs": 4.9,
+          "plan": {
+            "lookup": 0,
+            "walk1": 0,
+            "walk2": 210,
+            "scan": 0
+          }
+        }
+      ]
+    },
+    {
+      "scope": "orgUnitsBelow",
+      "sizes": [
+        {
+          "unitIds": 13,
+          "visible": 520611,
+          "listP95Ms": 44.4,
+          "policyBuildMs": 0,
+          "plan": {
+            "lookup": 0,
+            "walk1": 0,
+            "walk2": 210,
+            "scan": 0
+          }
+        },
+        {
+          "unitIds": 201,
+          "visible": 520611,
+          "listP95Ms": 44.9,
+          "policyBuildMs": 0.1,
+          "plan": {
+            "lookup": 0,
+            "walk1": 0,
+            "walk2": 210,
+            "scan": 0
+          }
+        },
+        {
+          "unitIds": 2000,
+          "visible": 520611,
+          "listP95Ms": 62.8,
+          "policyBuildMs": 1,
+          "plan": {
+            "lookup": 0,
+            "walk1": 0,
+            "walk2": 210,
+            "scan": 0
+          }
+        },
+        {
+          "unitIds": 10000,
+          "visible": 520611,
+          "listP95Ms": 135.6,
+          "policyBuildMs": 5,
+          "plan": {
+            "lookup": 0,
+            "walk1": 0,
+            "walk2": 210,
+            "scan": 0
+          }
+        }
+      ]
+    }
+  ],
+  "worstListP95Ms": 143.5,
+  "pass": true
+}

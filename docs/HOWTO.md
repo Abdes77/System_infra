@@ -215,6 +215,19 @@ flag never changes a result, only how fast a list is answered. A new plan or a n
 tested in `packages/records/test/index-plan.test.ts`: it must return the same pages as the same
 `list` with `RECORD_INDEX=off`. See `docs/RUNBOOK.md`, "Switch the record index off, and fill it".
 
+## Make a role scope use the record index
+
+A role scope such as `assignee in user.orgUnits` or `user.orgUnitsBelow` (track T12C) is answered
+from the record index when the `orgUnit` field it names is flagged `indexed: true` (see "Flag a
+field indexed") and its state row in `tenant.record_index_fields` is `ready`. Only two scopes are
+served: a read rule whose `when` is (or has, as a direct argument of a root `and`) an `in` or `eq`
+of that field against unit ids, or an `or` of such `in` parts on one field; the rule has `allow:
+true` and no `via`. Any other rule (`not`, `ne`, a nested `or`, another field type, a `via` branch)
+is read without the index, with the same result. The index only supplies candidates: every row still
+passes the whole read condition. To check it, run `pnpm kpi:k3 --scoped --gate` (it needs the K3
+volume data and a ready index) and read `docs/acceptance/k3-scoped.json`; the tests are in
+`packages/records/test/scope-index`.
+
 ## Add a check
 
 Add `tools/checks/<name>.mjs` that takes an optional root folder as its first argument and ends
@@ -389,6 +402,9 @@ fake (`FAKE_EGRESS_DIR`) or `setEgressForTests` under `APP_ENV=test`.
 | `pnpm preview:client` | builds the client app for production and serves it |
 | `pnpm kpi:k1` to `pnpm kpi:k7`, `pnpm kpi` | one KPI reading each; all of them; exits 0 when it measured |
 | `pnpm kpi:k<n> --gate` | the same reading; exits 1 when it does not pass its target |
+| `pnpm kpi:k3 --scoped [--gate]` | the scoped-read benchmark: a list under the role scopes `orgUnits` and `orgUnitsBelow` at 13, 201, 2,000 and 10,000 unit ids over a ready indexed `orgUnit` field; writes `docs/acceptance/k3-scoped.json`; `--gate` exits 1 when a size needs more than 300 ms (list p95 plus policy build) |
+| `node tools/kpi/k4-compare.mjs --base <commit> [--head <commit>] [--rounds <n>] [--gate]` | runs K4 on a base commit and on the head (default: the working tree) in alternating rounds (default 3) on this machine and writes `docs/acceptance/k4-vs-base.json`; `--gate` exits 1 when the verdict is `above level` |
+| `pnpm exec tsx tools/db/prune-test-tenants.mjs --all` | deletes the closed test tenants past the cutoff from the local test databases; refuses any hosted URL or host; prints `deleted <n>, failed <n>, left <n>` |
 | `pnpm kpi:k1:selftest` | plants three leaks and requires the isolation suite to fail on each |
 | `pnpm accept:run [--extras]` | runs every suite and records `pass`, `fail`, `missed`, `not built` or `skipped` in `docs/acceptance/suites.json` |
 | `pnpm accept:run --only <ids> --strict` | runs the named suites (comma-separated ids), merges their entries into `docs/acceptance/suites.json`, and exits 1 when one is fail, missed or not built |
