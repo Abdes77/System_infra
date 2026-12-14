@@ -1,7 +1,7 @@
 // The inbox's system store (step TINBS02; design part 36 D1, 7, 11; QINB.4): `inboxRecords`
 // refuses a tenant without a usable binding, writes and reads the three bound types as the
-// system, and throws for any other type id on every method, `getMany`, `labels` and `history`
-// included, before the record store is reached.
+// system, and throws for any other type id on every method, `getMany`, `labels`, `history`,
+// `computed` and `recompute` included, before the record store is reached.
 import { join } from 'node:path';
 import type { ConfigDoc, Pin } from '@erp/config';
 import { commitVersion } from '@erp/config/server';
@@ -91,6 +91,8 @@ const calls = (store: RecordStore, typeId: string, id: string) => ({
   update: () => store.update(typeId, id, { expectedVersion: 1, values: {} }),
   remove: () => store.remove(typeId, id, { expectedVersion: 1 }),
   history: () => store.history(typeId, id),
+  computed: () => store.computed(typeId, [id]),
+  recompute: () => store.recompute(typeId, [id]),
 });
 
 const dealCount = async () => {

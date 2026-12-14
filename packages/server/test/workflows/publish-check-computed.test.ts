@@ -95,17 +95,18 @@ function stackOf(tenant: Obj[]): ConfigStack {
 }
 const EMPTY = stackOf([]);
 const holder = (before: ConfigStack = EMPTY): PublishHolder =>
-  publishedHolder(before, [ROLE.editor], USER);
+  publishedHolder(before, [ROLE.editor], USER, null);
 
-function bodyOf(runAs: string | 'trigger', formula?: string): Obj {
+function bodyOf(runAs: string | 'trigger', formula?: string, watched?: string[]): Obj {
   return {
     name: { en: 'A workflow' },
     enabled: true,
     trigger: {
       kind: 'record',
       typeId: TICKET,
-      on: ['created'],
+      on: watched === undefined ? ['created'] : ['created', 'updated'],
       ...(formula === undefined ? {} : { when: { formula } }),
+      ...(watched === undefined ? {} : { fields: watched }),
     },
     runAs: runAs === 'trigger' ? { kind: 'trigger' } : { kind: 'role', roleId: runAs },
     start: STEP,
@@ -227,5 +228,128 @@ describe('the publish check sees computed fields as the store does (§3.10)', ()
     expect(issues(published, after)).toEqual([at(WF.b, 'invalid_formula')]);
     // Back to a visible input: no issue.
     expect(issues(after, published)).toEqual([]);
+  });
+
+  // T07D merge of main: T08E's checks of the names a workflow gives and of what a run as the
+  // triggering user reads (`hiddenNameIssues`, `triggerReadIssues`) see the computed fields as the
+  // store does, as `workflows.check` does.
+  it('a trigger field naming a computed field over a hidden input is missing_ref, as workflows.check answers it', () => {
+    for (const runAs of ['trigger', ROLE.editor]) {
+      const found = workflowPublishIssues({
+        holder: holder(),
+        staff: false,
+        activeLimit: WORKFLOWS_ACTIVE_DEFAULT,
+        before: EMPTY,
+        after: stackOf([workflow(WF.a, bodyOf(runAs, undefined, [F.twice]))]),
+      });
+      expect(found, runAs).toEqual([
+        { path: `objects.${WF.a}`, code: 'missing_ref', message: '["trigger.fields.0"]' },
+      ]);
+    }
+    const check = workflowCheck({
+      id: WF.a,
+      body: bodyOf('trigger', undefined, [F.twice]),
+      draft: EMPTY,
+      holder: holder(),
+      features: ['workflows.core'],
+    }).issues.map((i) => [i.path, i.code]);
+    expect(check).toEqual([['trigger.fields.0', 'missing_ref']]);
+    // On the computed field over a visible input it is no issue.
+    expect(
+      issues(EMPTY, stackOf([workflow(WF.a, bodyOf('trigger', undefined, [F.loud]))])),
+    ).toEqual([]);
+  });
+
+  it('a schema change that makes a watched computed field read the hidden input is news for an unchanged workflow', () => {
+    const watches = workflow(WF.b, bodyOf('trigger', undefined, [F.calc]));
+    const published = stackOf([computedField(F.calc, 'x_calc', 'subject & ""'), watches]);
+    expect(issues(EMPTY, published)).toEqual([]);
+    const after = stackOf([computedField(F.calc, 'x_calc', 'secret & ""', 2), watches]);
+    // The run as the triggering user would tell the holder when the secret changed.
+    expect(
+      workflowPublishIssues({
+        holder: holder(published),
+        staff: false,
+        activeLimit: WORKFLOWS_ACTIVE_DEFAULT,
+        before: published,
+        after,
+      }),
+    ).toEqual([{ path: `objects.${WF.b}`, code: 'missing_ref', message: '["trigger.fields.0"]' }]);
+    // Back to a visible input: no issue.
+    expect(issues(after, published)).toEqual([]);
+  });
+
+  it('a run as the triggering user that writes a computed field is judged by the built policy, its hidden names as the store sees them', () => {
+    const writes = (fieldIds: string[]): Obj => ({
+      ...bodyOf('trigger'),
+      steps: [
+        {
+          id: STEP,
+          type: 'updateRecord',
+          target: { kind: 'trigger' },
+          values: Object.fromEntries(fieldIds.map((f) => [f, { formula: '"x"' }])),
+        },
+      ],
+    });
+    // Every computed field is read-only in the policy the store applies, and the store drops a
+    // value sent for one: the write of the visible computed field is no `run_as_exceeds`.
+    expect(issues(EMPTY, stackOf([workflow(WF.a, writes([F.subject, F.loud]))]))).toEqual([]);
+    // A computed field over the hidden input is named as if it did not exist.
+    const found = workflowPublishIssues({
+      holder: holder(),
+      staff: false,
+      activeLimit: WORKFLOWS_ACTIVE_DEFAULT,
+      before: EMPTY,
+      after: stackOf([workflow(WF.a, writes([F.subject, F.shout]))]),
+    });
+    expect(found).toEqual([
+      {
+        path: `objects.${WF.a}`,
+        code: 'missing_ref',
+        message: JSON.stringify([`steps.${STEP}.values.${F.shout}`]),
+      },
+    ]);
+  });
+
+  it("a template workflow the tenant did not change: a tenant override that hides a watched computed field is missing_ref, staff's own is not", () => {
+    const templ = (calc: string, tenant: Obj[]): ConfigStack => ({
+      layers: [
+        {
+          templateId: TEMPLATE,
+          version: 1,
+          doc: {
+            schemaVersion: 2,
+            objects: [
+              ...TEMPLATE_OBJECTS,
+              computedField(F.calc, 'calc', calc),
+              workflow(WF.b, bodyOf('trigger', undefined, [F.calc])),
+            ],
+          },
+        },
+      ],
+      doc: { schemaVersion: 2, objects: tenant },
+    });
+    const run = (before: ConfigStack, after: ConfigStack) =>
+      workflowPublishIssues({
+        holder: holder(before),
+        staff: false,
+        activeLimit: WORKFLOWS_ACTIVE_DEFAULT,
+        before,
+        after,
+      });
+    const before = templ('subject & ""', []);
+    expect(run(EMPTY, before)).toEqual([]);
+    const overridden = {
+      ...computedField(F.calc, 'calc', 'secret & ""', 2),
+      base: { layer: TEMPLATE, rev: 1 },
+    };
+    expect(run(before, templ('subject & ""', [overridden]))).toEqual([
+      { path: `objects.${WF.b}`, code: 'missing_ref', message: '["trigger.fields.0"]' },
+    ]);
+    // Staff's template (here a newer version of it) watches a computed field over the secret: a
+    // tenant change elsewhere in the schema does not make that the tenant's issue.
+    const other = computedField(id(27), 'x_other', 'subject & ""');
+    expect(run(before, templ('secret & ""', [other]))).toEqual([]);
+    expect(run(templ('secret & ""', []), templ('secret & ""', [other]))).toEqual([]);
   });
 });
