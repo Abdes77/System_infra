@@ -157,7 +157,7 @@
       "groups": "repair: build speed (14 December 2026)",
       "needs": [],
       "steps_estimate": 4,
-      "state": "prepared",
+      "state": "running",
       "priority": 1,
       "branch": "claude/final-build-tvsp",
       "session": null,
@@ -435,12 +435,13 @@
         "T04"
       ],
       "steps_estimate": 17,
-      "state": "running",
+      "state": "paused",
       "branch": "claude/final-build-t07d",
       "session": "session_016VpDmp912vFecqKCjN7cVV",
       "pr": null,
       "priority": 2,
-      "order_before_9dec": 2
+      "order_before_9dec": 2,
+      "paused_reason": "blocked by verify time (~1,310 s > 1,000 s) at the rescue of T07DS13, 14/20, work saved; resumes after TVSP merges (merge main, then continue to the end). No limit raise (owner's conversation, 14 Dec)."
     },
     {
       "id": "T08A",
