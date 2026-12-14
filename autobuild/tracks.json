@@ -2366,7 +2366,7 @@
       "needs": [
         "TINB"
       ],
-      "steps_estimate": 12,
+      "steps_estimate": 11,
       "state": "prepared",
       "priority": 2,
       "branch": "claude/final-build-tinb3",
@@ -2411,7 +2411,7 @@
         "TINB3",
         "T13C"
       ],
-      "steps_estimate": 10,
+      "steps_estimate": 9,
       "state": "prepared",
       "priority": 4,
       "branch": "claude/final-build-tknw2",
@@ -2496,7 +2496,7 @@
       "name": "AI evaluation toolkit",
       "groups": "part 37 recycled modules (owner, 10 December 2026)",
       "needs": [],
-      "steps_estimate": 10,
+      "steps_estimate": 7,
       "state": "prepared",
       "priority": 4,
       "branch": "claude/final-build-tevl",
