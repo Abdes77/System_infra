@@ -12,24 +12,66 @@
 // service role whose condition names a field hidden from the publisher, a workflow moved from the
 // trigger's user to a role, one re-enabled, a role removed and added again under its id, a
 // preview header (draft and as roles) on the request, and publish and rollback in storage 2.
-import { applyDraftOps, getDraft, getPublished, listVersions, publish } from '@erp/config/server';
+// T08ES11 adds procedure cases 6 to 10 (design 2.27, 2.36, 4.5), through the API and the jobs
+// (`runJobsUntilIdle`): a button start on a record the clicker cannot read, with a service-role
+// workflow, is `FORBIDDEN` and starts nothing; a `trigger` run updating a record its user cannot
+// update fails `forbidden` and writes nothing; a service-role run creates a record with no creator
+// and no owner, and an "own records" rule of its role matches nothing; a member without the grant
+// reads no runs and makes no hook; `workflows.core` switched off after publishing fails the next
+// step with `feature_off`, and `workflows.start` answers `NOT_FOUND`. T08ES18 closes T08C's open
+// points 1 and 2 on the API: a `runAs: trigger` workflow that creates or writes what the publisher
+// may not is `run_as_exceeds`, and a trigger type, trigger field or value key hidden from the
+// publisher is `missing_ref`, at publish and at `builder.rollback`; staff's rollback (the check
+// `tenantConfig.rollback` runs, `publishCheck` with a staff actor) stays exempt.
+import type { ConfigObject } from '@erp/config';
+import {
+  applyDraftOps,
+  getDraft,
+  getPublished,
+  listVersions,
+  publish,
+  rollback,
+} from '@erp/config/server';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { grantsOf } from '@erp/permissions';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
+import type { RecordStore } from '@erp/records';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { storageOf, toRows } from '../../../config/src/server/convert.ts';
 import { PREVIEW_HEADER, PREVIEW_ROLES_HEADER, ROLE_PREVIEW_FEATURE } from '../../src/context.ts';
-import { featureIssue, forbiddenOp, WORKFLOWS_FEATURE } from '../../src/procedures/builder.ts';
+import { registerServerJobs } from '../../src/jobs/index.ts';
+import { runtimeReader } from '../../src/middleware/tenant-state.ts';
+import {
+  featureIssue,
+  forbiddenOp,
+  publishCheck,
+  WORKFLOWS_FEATURE,
+} from '../../src/procedures/builder.ts';
 import { testApp } from '../../src/testing.ts';
+import { principalOf } from '../../src/workflows/principal.ts';
 import { WORKFLOWS_ACTIVE_KEY } from '../../src/workflows/publish-check.ts';
+import { setStepRuntime } from '../../src/workflows/testing.ts';
 import {
   type GrantSet,
   type GrantWorkspace,
   grantWorkspace,
+  overrideFeatures,
   type View,
 } from '../permissions/support.ts';
-import { AMOUNT, COMPANY, DEAL, LIMITED_ROLE, ROLE_IDS } from '../procedures/support.ts';
+import {
+  AMOUNT,
+  COMPANY,
+  crmWorkspace,
+  DEAL,
+  LIMITED_ROLE,
+  NAME,
+  objectOf,
+  ROLE_IDS,
+  STAGE,
+  type Workspace,
+} from '../procedures/support.ts';
 
 const SCHEDULE = 'workflows.schedule';
 const INCOMING = 'workflows.incoming';
@@ -1060,5 +1102,633 @@ describe('cases 2 to 5: publishing and rolling back check the rights', () => {
       expectedRev: next.rev,
     });
     expect(ok.status, JSON.stringify(ok.data)).toBe(200);
+  }, 120_000);
+});
+
+// ---------- T08ES18: T08C's open points 1 and 2 on the API ----------
+
+const COMPANY_NAME = objectOf('field', 'name', COMPANY).id;
+
+describe('T08ES18: open points 1 and 2 at publish and rollback', () => {
+  /** A deal workflow as the triggering user whose one step is `step` (its id is `start`). */
+  const asTrigger = (step: Record<string, unknown>, trigger?: Record<string, unknown>) => {
+    const op = addService('trigger', {
+      start: step.id,
+      steps: [step],
+      ...(trigger ? { trigger } : {}),
+    });
+    return op;
+  };
+  /** A company, with its name or without a value. */
+  const createCompany = (named = false) => ({
+    id: newId(),
+    type: 'createRecord',
+    typeId: COMPANY,
+    values: named ? { [COMPANY_NAME]: { formula: '"Acme"' } } : {},
+  });
+  /** A value of the deal's field: the amount is money, the name text. */
+  const dealValue = (field: string) => ({
+    [field]: { formula: field === AMOUNT ? 'ROUND(MONEY(10, "EUR"))' : '"x"' },
+  });
+  const setOnDeal = (field: string) => ({
+    id: newId(),
+    type: 'updateRecord',
+    target: { kind: 'trigger' },
+    values: dealValue(field),
+  });
+
+  it('open point 1: a runAs trigger workflow creating what the publisher may not, or writing a hidden field: refused, nothing written', async () => {
+    const g = rights;
+    await holdWithDeals(g, ['config.edit.workflows', 'config.publish']);
+    const company = asTrigger(createCompany());
+    await publishRefused(
+      g,
+      [company],
+      [[`objects.${company.object.id}`, 'run_as_exceeds']],
+      'open point 1: creates a company',
+    );
+    // With its name, which the publisher cannot see either.
+    const named = asTrigger(createCompany(true));
+    await publishRefused(
+      g,
+      [named],
+      [
+        [`objects.${named.object.id}`, 'run_as_exceeds'],
+        [`objects.${named.object.id}`, 'missing_ref'],
+      ],
+      'open point 1: creates a named company',
+    );
+    const amount = asTrigger(setOnDeal(AMOUNT));
+    await publishRefused(
+      g,
+      [amount],
+      [
+        [`objects.${amount.object.id}`, 'run_as_exceeds'],
+        [`objects.${amount.object.id}`, 'missing_ref'],
+      ],
+      'open point 1: sets the amount',
+    );
+    // What the publisher may do themselves is published: they update deals and see their name.
+    const { res } = await moverPublishes(g, [asTrigger(setOnDeal(NAME))]);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    // The admin creates companies: the same workflow is theirs to publish.
+    await g.discard();
+    const d = await g.draft();
+    const applied = await g.call(g.ws.members.admin, 'builder.draftApply', {
+      expectedRev: d.rev,
+      ops: [company],
+    });
+    expect(applied.status, JSON.stringify(applied.data)).toBe(200);
+    const view = applied.data as View;
+    const byAdmin = await g.call(g.ws.members.admin, 'builder.publish', {
+      baseVersion: view.baseVersion,
+      expectedRev: view.rev,
+    });
+    expect(byAdmin.status, JSON.stringify(byAdmin.data)).toBe(200);
+    await seedPublish(g, [{ op: 'remove', id: company.object.id }]);
+  }, 180_000);
+
+  it('open point 2: a hidden trigger type, trigger field or values key: missing_ref, nothing written', async () => {
+    const g = rights;
+    await holdWithDeals(g, ['config.edit.workflows', 'config.publish']);
+    const onCompany = addService(SVC.ok, {
+      trigger: { kind: 'record', typeId: COMPANY, on: ['created'] },
+    });
+    const onAmount = addService(SVC.ok, {
+      trigger: { kind: 'record', typeId: DEAL, on: ['updated'], fields: [NAME, AMOUNT] },
+    });
+    const step = {
+      id: newId(),
+      type: 'createRecord',
+      typeId: DEAL,
+      values: dealValue(AMOUNT),
+    };
+    const writesAmount = addService(SVC.ok, { start: step.id, steps: [step] });
+    for (const [op, label] of [
+      [onCompany, 'a trigger on companies'],
+      [onAmount, 'a trigger watching the amount'],
+      [writesAmount, 'a value of the amount'],
+    ] as const) {
+      await publishRefused(g, [op], [[`objects.${op.object.id}`, 'missing_ref']], label);
+    }
+    // A field that exists and that the publisher sees passes.
+    const onName = addService(SVC.ok, {
+      trigger: { kind: 'record', typeId: DEAL, on: ['updated'], fields: [NAME] },
+    });
+    const { res } = await moverPublishes(g, [onName]);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+  }, 180_000);
+
+  it('open points 1 and 2: builder.rollback to a version with such a workflow is refused; staff rollback stays exempt', async () => {
+    const g = rights;
+    await g.discard();
+    const amount = asTrigger(setOnDeal(AMOUNT));
+    const onCompany = addService(SVC.ok, {
+      trigger: { kind: 'record', typeId: COMPANY, on: ['created'] },
+    });
+    const withThem = await seedPublish(g, [amount, onCompany]);
+    const without = await seedPublish(g, [
+      { op: 'remove', id: amount.object.id },
+      { op: 'remove', id: onCompany.object.id },
+    ]);
+    await holdWithDeals(g, ['config.publish']);
+    const before = await stateOf(g);
+    const back = await g.call(g.ws.mover, 'builder.rollback', { toVersion: withThem });
+    expect(back.status, JSON.stringify(back.data)).toBe(422);
+    expect((back.data as { code?: string }).code).toBe('VALIDATION');
+    const found = (back.data as { data: { issues: { path: string; code: string }[] } }).data.issues;
+    expect(found.map((i) => `${i.path} ${i.code}`).sort()).toEqual(
+      [
+        `objects.${amount.object.id} run_as_exceeds`,
+        `objects.${amount.object.id} missing_ref`,
+        `objects.${onCompany.object.id} missing_ref`,
+      ].sort(),
+    );
+    expect(await stateOf(g), 'rollback: nothing written').toEqual(before);
+    // Staff: `tenantConfig.rollback` runs `builder.rollback` with a staff actor, whose check
+    // (`publishCheck`) meets only the limit (configuration.md §7.14).
+    const staffActor = { userId: null, staffId: newId(), requestId: 'workflows-permissions-staff' };
+    const staffBack = await rollback(
+      g.ws.db,
+      staffActor,
+      { toVersion: withThem },
+      publishCheck(staffActor, {}),
+    );
+    expect(staffBack.version).toBe(without + 1);
+    const live = (await getPublished(g.ws.db))?.doc.objects.map((o) => o.id) ?? [];
+    expect(live).toEqual(expect.arrayContaining([amount.object.id, onCompany.object.id]));
+    // Undone again, so the other cases meet none of them.
+    await rollback(g.ws.db, staffActor, { toVersion: without }, publishCheck(staffActor, {}));
+  }, 180_000);
+});
+
+// Procedure cases 6 to 10 (T08ES11): a CRM workspace with three service roles and four button
+// workflows. The mover holds only `x_wf_won_reader` (reads won deals, nothing else); the viewer
+// reads every deal and may update none; the sales member updates only the deals they own.
+const DESCRIPTION = objectOf('field', 'description', DEAL).id;
+/** Reads, creates and updates every deal. */
+const BOT_ROLE = '0190f300-0000-7000-8000-00000000e811';
+/** Reads and creates deals; updates only "own records" (`ownerId` = the user). */
+const OWN_ROLE = '0190f300-0000-7000-8000-00000000e812';
+/** Reads won deals only; no grant. */
+const READER_ROLE = '0190f300-0000-7000-8000-00000000e813';
+const OWN_RULE = {
+  v: 1,
+  root: { op: 'eq', left: { field: 'ownerId' }, right: { var: 'user.id' } },
+};
+const caseRole = (id: string, key: string, rules: Record<string, unknown>): ConfigObject =>
+  ({
+    id,
+    kind: 'role',
+    key,
+    rev: 1,
+    body: { name: { en: key }, grants: {}, rules },
+  }) as ConfigObject;
+const caseRoles = [
+  caseRole(BOT_ROLE, 'x_wf_case_bot', {
+    [DEAL]: { read: { allow: true }, create: { allow: true }, update: { allow: true } },
+  }),
+  caseRole(OWN_ROLE, 'x_wf_case_own', {
+    [DEAL]: {
+      read: { allow: true },
+      create: { allow: true },
+      update: { allow: true, when: OWN_RULE },
+    },
+  }),
+  caseRole(READER_ROLE, 'x_wf_won_reader', {
+    [DEAL]: {
+      read: {
+        allow: true,
+        when: { v: 1, root: { op: 'eq', left: { field: STAGE }, right: { value: 'won' } } },
+      },
+    },
+  }),
+];
+const P = { bot: newId(), touch: newId(), made: newId(), later: newId() };
+const PS = { bot: newId(), touch: newId(), made: newId(), madeUpdate: newId(), later: newId() };
+const button = (
+  key: keyof typeof P,
+  start: string,
+  steps: unknown[],
+  runAs: Record<string, unknown>,
+): ConfigObject =>
+  ({
+    id: P[key],
+    kind: 'workflow',
+    key: `x_wf_case_${key}`,
+    rev: 1,
+    body: {
+      name: { en: `Case ${key}` },
+      enabled: true,
+      start,
+      trigger: { kind: 'button', typeId: DEAL },
+      runAs,
+      steps,
+    },
+  }) as ConfigObject;
+const caseWorkflows = [
+  button('bot', PS.bot, [{ id: PS.bot, type: 'condition', when: { formula: '1 = 1' } }], {
+    kind: 'role',
+    roleId: BOT_ROLE,
+  }),
+  button(
+    'touch',
+    PS.touch,
+    [
+      {
+        id: PS.touch,
+        type: 'updateRecord',
+        target: { kind: 'trigger' },
+        values: { [DESCRIPTION]: { formula: '"touched"' } },
+      },
+    ],
+    { kind: 'trigger' },
+  ),
+  button(
+    'made',
+    PS.made,
+    [
+      {
+        id: PS.made,
+        type: 'createRecord',
+        typeId: DEAL,
+        values: { [NAME]: { formula: '"Made by a role"' }, [STAGE]: { formula: 'stage' } },
+        saveAs: 'made',
+        next: PS.madeUpdate,
+      },
+      {
+        id: PS.madeUpdate,
+        type: 'updateRecord',
+        target: { kind: 'trigger' },
+        values: { [DESCRIPTION]: { formula: '"seen by the role"' } },
+      },
+    ],
+    { kind: 'role', roleId: OWN_ROLE },
+  ),
+  button('later', PS.later, [{ id: PS.later, type: 'condition', when: { formula: '1 = 1' } }], {
+    kind: 'trigger',
+  }),
+];
+
+describe('procedure cases 6 to 10: runs through the API and the jobs', () => {
+  let cws: Workspace;
+  let adminStore: RecordStore;
+  const appOf = () => testApp({ roles: createRoleCache({ ttlMs: 0 }) });
+  let app = appOf();
+  const as = (who: 'admin' | 'sales' | 'viewer' | 'mover') =>
+    app.as((who === 'mover' ? cws.mover : cws.members[who]).session, cws.host);
+  const runJobs = () => runJobsUntilIdle({ tenantIds: [cws.tenantId], maxPasses: 500 });
+  const asOwner = (sql: string, params: unknown[] = []) =>
+    withConn('migrator', 'tenant', async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [cws.tenantId]);
+      const rows = await c.query(sql, params);
+      await c.query('commit');
+      return rows;
+    });
+  const runsOf = async (workflowId: string) =>
+    (
+      await asOwner(
+        'select id::text as id from tenant.workflow_runs where tenant_id = $1::uuid and workflow_id = $2::uuid',
+        [cws.tenantId, workflowId],
+      )
+    ).map((r) => String(r.id));
+  const usageRuns = async () =>
+    Number(
+      (
+        await asOwner(
+          'select coalesce(sum(runs), 0)::int as n from tenant.workflow_usage where tenant_id = $1::uuid',
+          [cws.tenantId],
+        )
+      )[0]?.n ?? 0,
+    );
+  /** A deal made by `who` through the API (its owner and creator). */
+  const deal = async (who: 'admin' | 'sales', name: string, stage = 'lead') => {
+    const res = await as(who).call('records.create', {
+      typeId: DEAL,
+      values: { [NAME]: name, [STAGE]: stage },
+    });
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    return res.data as { id: string; version: number };
+  };
+  const start = (
+    who: 'admin' | 'sales' | 'viewer' | 'mover',
+    workflowId: string,
+    recordId?: string,
+  ) =>
+    as(who).call('workflows.start', {
+      workflowId,
+      ...(recordId !== undefined ? { recordId } : {}),
+      commandId: newId(),
+    });
+  const runGet = async (runId: string) => {
+    const res = await as('admin').call('workflows.runGet', { runId });
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    return res.data as {
+      run: { status: string; errorCode: string | null; errorStep: string | null };
+      steps: {
+        stepId: string;
+        status: string;
+        errorCode: string | null;
+        output: Record<string, unknown>;
+      }[];
+    };
+  };
+
+  beforeAll(async () => {
+    cws = await crmWorkspace('standard', [...caseRoles, ...caseWorkflows]);
+    await overrideFeatures(cws.tenantId, {
+      [WORKFLOWS_FEATURE]: true,
+      [INCOMING]: true,
+    });
+    await setUserRoles(cws.db, seedActor, cws.mover.userId, [READER_ROLE]);
+    resetJobs();
+    registerServerJobs();
+    setStepRuntime(runtimeReader());
+    app = appOf();
+    adminStore = (
+      await principalOf(
+        cws.db,
+        { kind: 'user', userId: cws.members.admin.userId, roleId: null },
+        'wf-permissions-cases',
+      )
+    ).store;
+  }, 120_000);
+
+  afterAll(async () => {
+    setStepRuntime(null);
+    await closeJobsHarness();
+    await withConn('dispatch', 'tenant', (c) =>
+      c.query('delete from jobs.failures where tenant_id = $1::uuid', [cws.tenantId]),
+    );
+    resetJobs();
+  }, 30_000);
+
+  it('case 6: a button start on a record the clicker cannot read, with a service-role workflow: FORBIDDEN, no run', async () => {
+    const lead = await deal('admin', 'Case 6 lead');
+    const won = await deal('admin', 'Case 6 won', 'won');
+    // The service role reads the lead; the clicker does not.
+    expect(await adminStore.get(DEAL, lead.id)).not.toBeNull();
+    const usage = await usageRuns();
+    const res = await start('mover', P.bot, lead.id);
+    expect(res.status, JSON.stringify(res.data)).toBe(403);
+    expect(res.data).toMatchObject({ code: 'FORBIDDEN' });
+    expect(JSON.stringify(res.data)).not.toContain('Case 6 lead');
+    expect(await runsOf(P.bot)).toEqual([]);
+    expect(await usageRuns()).toBe(usage);
+    // The same clicker on a record they read starts the run.
+    const ok = await start('mover', P.bot, won.id);
+    expect(ok.status, JSON.stringify(ok.data)).toBe(200);
+    expect(await runsOf(P.bot)).toEqual([(ok.data as { runId: string }).runId]);
+  }, 60_000);
+
+  it('case 7: a trigger workflow updating a record its triggering user cannot update: the step fails forbidden; nothing is written', async () => {
+    const target = await deal('admin', 'Case 7 deal');
+    const before = await adminStore.get(DEAL, target.id);
+    const res = await start('viewer', P.touch, target.id);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    const { runId } = res.data as { runId: string };
+    await runJobs();
+    const got = await runGet(runId);
+    expect(got.run).toMatchObject({
+      status: 'failed',
+      errorCode: 'forbidden',
+      errorStep: PS.touch,
+    });
+    expect(got.steps).toMatchObject([
+      { stepId: PS.touch, status: 'failed', errorCode: 'forbidden' },
+    ]);
+    const after = await adminStore.get(DEAL, target.id);
+    expect(after?.version).toBe(before?.version);
+    expect(after?.values[DESCRIPTION] ?? null).toBe(before?.values[DESCRIPTION] ?? null);
+  }, 60_000);
+
+  it('case 8: a run as a service role creates a record with no creator and no owner; an own-records rule of the role matches nothing', async () => {
+    // The clicker's own deal: "own" for the sales member, never for the role.
+    const own = await deal('sales', 'Case 8 own deal');
+    const before = await adminStore.get(DEAL, own.id);
+    expect(before?.ownerId).toBe(cws.members.sales.userId);
+    const res = await start('sales', P.made, own.id);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    const { runId } = res.data as { runId: string };
+    await runJobs();
+    const got = await runGet(runId);
+    expect(got.run).toMatchObject({
+      status: 'failed',
+      errorCode: 'forbidden',
+      errorStep: PS.madeUpdate,
+    });
+    const created = got.steps.find((s) => s.stepId === PS.made);
+    expect(created?.status).toBe('done');
+    const madeId = created?.output.recordId as string;
+    expect(madeId).toEqual(expect.any(String));
+    const made = await adminStore.get(DEAL, madeId);
+    expect(made?.values[NAME]).toBe('Made by a role');
+    expect(made?.createdBy).toBeNull();
+    expect(made?.ownerId).toBeNull();
+    // The update under the role's own-records rule was refused: the trigger deal is unchanged.
+    expect(got.steps.find((s) => s.stepId === PS.madeUpdate)).toMatchObject({
+      status: 'failed',
+      errorCode: 'forbidden',
+    });
+    const after = await adminStore.get(DEAL, own.id);
+    expect(after?.version).toBe(before?.version);
+    // The same rule lets the sales member update their own deal.
+    const updated = await as('sales').call('records.update', {
+      typeId: DEAL,
+      id: own.id,
+      expectedVersion: own.version,
+      values: { [DESCRIPTION]: 'by hand' },
+    });
+    expect(updated.status, JSON.stringify(updated.data)).toBe(200);
+  }, 60_000);
+
+  it('case 9: a member without the grant reads runs or creates hooks: FORBIDDEN', async () => {
+    const won = await deal('admin', 'Case 9 deal', 'won');
+    const res = await start('viewer', P.bot, won.id);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    const { runId } = res.data as { runId: string };
+    const calls: [string, unknown][] = [
+      ['workflows.list', undefined],
+      ['workflows.runs', {}],
+      ['workflows.runs', { workflowId: P.bot }],
+      ['workflows.runGet', { runId }],
+      ['workflows.cancel', { runId }],
+      ['workflows.cancel', { workflowId: P.bot }],
+      ['workflows.retry', { runId }],
+      ['workflowHooks.list', { workflowId: P.bot }],
+      ['workflowHooks.create', { id: newId(), workflowId: P.bot }],
+    ];
+    for (const who of ['viewer', 'sales', 'mover'] as const) {
+      for (const [path, input] of calls) {
+        const answer = await as(who).call(path, input);
+        expect(answer.status, `${who} ${path}`).toBe(403);
+        expect(answer.data, `${who} ${path}`).toMatchObject({ code: 'FORBIDDEN' });
+        expect(JSON.stringify(answer.data)).not.toContain('Case 9 deal');
+      }
+    }
+    // Nothing written: no hook, and the run is as it was (not cancelled).
+    expect(
+      await asOwner('select id from tenant.workflow_hooks where tenant_id = $1::uuid', [
+        cws.tenantId,
+      ]),
+    ).toEqual([]);
+    const [run] = await asOwner(
+      'select status from tenant.workflow_runs where tenant_id = $1::uuid and id = $2::uuid',
+      [cws.tenantId, runId],
+    );
+    expect(run?.status).toBe('running');
+    // The holder of the grant reads it.
+    expect((await as('admin').call('workflows.runGet', { runId })).status).toBe(200);
+  }, 60_000);
+
+  it('case 10: workflows.core switched off after publishing: the next step fails feature_off; workflows.start answers NOT_FOUND', async () => {
+    const target = await deal('admin', 'Case 10 deal');
+    const res = await start('admin', P.later, target.id);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    const { runId } = res.data as { runId: string };
+    await overrideFeatures(cws.tenantId, { [WORKFLOWS_FEATURE]: false });
+    try {
+      // The step job and the request path read the tenant's state again.
+      setStepRuntime(runtimeReader());
+      app = appOf();
+      await runJobs();
+      const [run] = await asOwner(
+        'select status, error_code from tenant.workflow_runs where tenant_id = $1::uuid and id = $2::uuid',
+        [cws.tenantId, runId],
+      );
+      expect(run).toMatchObject({ status: 'failed', error_code: 'feature_off' });
+      const runs = await runsOf(P.later);
+      const again = await start('admin', P.later, target.id);
+      expect(again.status, JSON.stringify(again.data)).toBe(404);
+      expect(again.data).toMatchObject({ code: 'NOT_FOUND' });
+      expect(await runsOf(P.later)).toEqual(runs);
+    } finally {
+      await overrideFeatures(cws.tenantId, { [WORKFLOWS_FEATURE]: true });
+      setStepRuntime(runtimeReader());
+      app = appOf();
+    }
+  }, 60_000);
+});
+
+// ---------- T08ES15: the button reads the clicker's published rights, whatever preview ----------
+
+describe('T08ES15: case 6 under a preview header', () => {
+  /** The ids of the runs of `workflowId` in the tenant of `g`. */
+  const runIds = (g: GrantWorkspace, workflowId: string) =>
+    withConn('admin', 'tenant', async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [g.ws.tenantId]);
+      const rows = await c.query(
+        `select id::text as id from tenant.workflow_runs
+          where tenant_id = $1::uuid and workflow_id = $2::uuid order by id`,
+        [g.ws.tenantId, workflowId],
+      );
+      await c.query('commit');
+      return rows.map((r) => String(r.id));
+    });
+
+  it('case 6: a read-only preview starts no run, and a live preview whose draft widens the clicker reads with their published rights: FORBIDDEN, no run', async () => {
+    const g = rights;
+    await g.discard();
+    const companyName = objectOf('field', 'name', COMPANY).id;
+    // Two button workflows as the service role that reads companies: on companies, and untyped.
+    const onCompany = newId();
+    const untyped = newId();
+    const button = (id: string, trigger: Record<string, unknown>) => ({
+      op: 'add',
+      object: {
+        id,
+        kind: 'workflow',
+        key: `x_wf_${id.slice(-8)}`,
+        body: serviceBody(SVC.company, { trigger }),
+      },
+    });
+    await seedPublish(g, [
+      button(onCompany, { kind: 'button', typeId: COMPANY }),
+      button(untyped, { kind: 'button' }),
+    ]);
+    const made = await g.call(g.ws.members.admin, 'records.create', {
+      typeId: COMPANY,
+      values: { [companyName]: 'T08ES15 company' },
+    });
+    expect(made.status, JSON.stringify(made.data)).toBe(200);
+    const company = (made.data as { id: string }).id;
+    // The mover publishes and edits roles, reads deals but no company; their draft widens their
+    // own role to read companies.
+    await holdWithDeals(g, ['config.edit.roles', 'config.edit.workflows', 'config.publish']);
+    const published = await getPublished(g.ws.db);
+    const own = published?.doc.objects.find((o) => o.id === LIMITED_ROLE);
+    const ownBody = (own as { body?: { rules: Record<string, unknown> } } | undefined)?.body;
+    expect(ownBody, 'the limited role is the tenant’s').toBeDefined();
+    const d = await g.draft();
+    const widened = await g.call(g.ws.mover, 'builder.draftApply', {
+      expectedRev: d.rev,
+      ops: [
+        {
+          op: 'update',
+          id: LIMITED_ROLE,
+          body: { ...ownBody, rules: { ...ownBody?.rules, [COMPANY]: { read: allow } } },
+        },
+      ],
+    });
+    expect(widened.status, JSON.stringify(widened.data)).toBe(200);
+    const start = (workflowId: string, headers: Record<string, string>, recordId?: string) =>
+      g.call(
+        g.ws.mover,
+        'workflows.start',
+        { workflowId, ...(recordId !== undefined ? { recordId } : {}), commandId: newId() },
+        headers,
+      );
+    const readsCompany = async (headers: Record<string, string>) => {
+      const res = await g.call(
+        g.ws.mover,
+        'records.get',
+        { typeId: COMPANY, id: company },
+        headers,
+      );
+      return res.status === 200 && res.data !== null;
+    };
+    try {
+      // Controls: the live preview reads the company; the published rights do not.
+      expect(await readsCompany({})).toBe(false);
+      expect(await readsCompany({ [PREVIEW_HEADER]: 'live' })).toBe(true);
+      for (const value of ['1', 'live']) {
+        const res = await start(onCompany, { [PREVIEW_HEADER]: value }, company);
+        expect(res.status, `${value} ${JSON.stringify(res.data)}`).toBe(403);
+        expect(res.data, value).toMatchObject({ code: 'FORBIDDEN' });
+        expect(JSON.stringify(res.data)).not.toContain('T08ES15 company');
+      }
+      const readOnly = await start(untyped, { [PREVIEW_HEADER]: '1' });
+      expect(readOnly.status, JSON.stringify(readOnly.data)).toBe(403);
+      expect(readOnly.data).toMatchObject({ code: 'FORBIDDEN' });
+      // T08ES16a: a preview as roles is read-only also under `live` (configuration.md §8.3; review
+      // of T08ES15): the mover's own live role, which the tenant's `builder.role_preview` honours.
+      const asRoles = await start(untyped, {
+        [PREVIEW_HEADER]: 'live',
+        [PREVIEW_ROLES_HEADER]: LIMITED_ROLE,
+      });
+      expect(asRoles.status, JSON.stringify(asRoles.data)).toBe(403);
+      expect(asRoles.data).toMatchObject({ code: 'FORBIDDEN' });
+      expect(await runIds(g, onCompany)).toEqual([]);
+      expect(await runIds(g, untyped)).toEqual([]);
+      // Without a preview, and in a live preview, the untyped button starts its run. The roles
+      // header without a preview header is ignored (§8.2, §8.3; review of T08ES16a): it starts.
+      for (const headers of [
+        {},
+        { [PREVIEW_HEADER]: 'live' },
+        { [PREVIEW_ROLES_HEADER]: LIMITED_ROLE },
+      ]) {
+        const res = await start(untyped, headers);
+        expect(res.status, `${JSON.stringify(headers)} ${JSON.stringify(res.data)}`).toBe(200);
+      }
+      expect(await runIds(g, untyped)).toHaveLength(3);
+    } finally {
+      await g.discard();
+      await seedPublish(g, [
+        { op: 'remove', id: onCompany },
+        { op: 'remove', id: untyped },
+      ]);
+    }
   }, 120_000);
 });

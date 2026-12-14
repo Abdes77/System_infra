@@ -154,6 +154,10 @@ const MEMBERS: Record<ObjectKind, Record<string, Member>> = {
     column: 'whole',
     options: 'options',
     targetTypeId: 'whole',
+    unique: 'whole',
+    onDelete: 'whole',
+    autoNumber: 'whole',
+    orgUnitDefault: 'whole',
     // Part 7, 4.6: each formula member of a field is one unit.
     computed: 'whole',
     defaultValue: 'whole',

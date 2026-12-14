@@ -33,6 +33,11 @@ export type Grants = Record<GrantKey, boolean>;
 
 export const RULE_ACTIONS = ['read', 'create', 'update', 'delete'] as const;
 export type RuleAction = (typeof RULE_ACTIONS)[number];
+/**
+ * The most link-rule branches of one action (design part 12, 2.9, 2.10): a role's `via` lists 1 to
+ * this many `{ field }`, and a policy action with more branches is `{ allow: false }`.
+ */
+export const VIA_BRANCHES_MAX = 20;
 /** `hidden`: neither seen nor written. `readonly`: seen, not written. */
 export type FieldAccess = 'hidden' | 'readonly';
 
@@ -54,9 +59,23 @@ export interface RoleDef {
   grants: RoleGrants;
   rules: RoleRules;
 }
-/** The user a policy is built for; `id: null` (nobody signed in) allows nothing. */
+/**
+ * The user a policy is built for; `id: null` (nobody signed in) allows nothing. The other members
+ * are the user's attributes that the role variables of design part 12, 2.7 name (§1.5, §2.1); an
+ * absent list counts as empty and an absent `primaryOrgUnit` as null.
+ */
 export interface PolicyUser {
   id: string | null;
+  /** Ids of the units the user is assigned to (`user.orgUnits`). */
+  orgUnits?: string[];
+  /** Those, plus every unit below an assignment that includes them (`user.orgUnitsBelow`). */
+  orgUnitsBelow?: string[];
+  /** Ids of the user's groups (`user.groups`). */
+  groups?: string[];
+  /** Ids of the members of the user's units below and groups, the user included (`user.colleagues`). */
+  colleagues?: string[];
+  /** The id of the user's primary unit, or null (`user.primaryOrgUnit`). */
+  primaryOrgUnit?: string | null;
 }
 
 /** "Own records only" (§1.5). */
@@ -70,5 +89,21 @@ export const OWN_RECORDS: Expr = {
 /** The longest a cached list of role ids is used (R11). */
 export const ROLE_CACHE_TTL_MS = 30_000;
 export const ROLE_CACHE_MAX_ENTRIES = 10_000;
-/** The most roles one user holds in one tenant. */
+/**
+ * The old fixed cap of roles per user. `setUserRoles` no longer checks it; the fair-use limit of a
+ * tenant is `roles.perUser` (`ROLES_PER_USER_KEY`, `rolesPerUserLimit`).
+ * @deprecated Use `roles.perUser` (`rolesPerUserLimit(limits)`); kept because a contract file
+ * never removes a member.
+ */
 export const USER_ROLES_MAX = 20;
+/** The limit key of the most roles one user may hold in a tenant (plan limits, staff override). */
+export const ROLES_PER_USER_KEY = 'roles.perUser';
+/** The default of `roles.perUser`. */
+export const ROLES_PER_USER_DEFAULT = 200;
+/** The tenant's `roles.perUser` when it is a positive integer, else the default. Browser-safe. */
+export function rolesPerUserLimit(limits: Readonly<Record<string, number>> | undefined): number {
+  const value = limits?.[ROLES_PER_USER_KEY];
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+    ? value
+    : ROLES_PER_USER_DEFAULT;
+}

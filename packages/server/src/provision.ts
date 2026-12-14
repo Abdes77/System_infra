@@ -25,9 +25,15 @@ import {
   provisionOrganization,
 } from './auth/index.ts';
 import { organizationExists } from './billing/store.ts';
-import { tenantDomain } from './domain.ts';
+import { isPlatformHost, tenantDomain } from './domain.ts';
 
-export type ProvisionRefusal = 'signup_not_found' | 'no_owner' | 'no_template' | 'no_domain';
+/** `platform_host`: the name is one of the platform's own hosts of test hosting (QDEP.2). */
+export type ProvisionRefusal =
+  | 'signup_not_found'
+  | 'no_owner'
+  | 'no_template'
+  | 'no_domain'
+  | 'platform_host';
 
 export class ProvisionError extends Error {
   constructor(readonly reason: ProvisionRefusal) {
@@ -133,6 +139,8 @@ async function provisionRun(signupId: string, options: ProvisionOptions): Promis
   const domain = options.domain ?? tenantDomain();
   if (!domain) throw new ProvisionError('no_domain');
   const host = `${signup.subdomain}.${domain}`.toLowerCase();
+  // Before anything is written: the platform's own hosts never become a workspace.
+  if (isPlatformHost(host)) throw new ProvisionError('platform_host');
 
   const template = await platform.latest_template('crm');
   if (!template) throw new ProvisionError('no_template');

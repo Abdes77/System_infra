@@ -44,17 +44,26 @@ const ROWS: Record<string, unknown>[] = [
   { choice: 'doing', money: eur(5) },
 ];
 
+interface Settings {
+  jit: string;
+  enable_sort: string;
+  workers: string;
+  tuple_cost: string;
+}
+const SETTINGS =
+  `select current_setting('jit') as jit, current_setting('enable_sort') as enable_sort, ` +
+  `current_setting('max_parallel_workers_per_gather') as workers, ` +
+  `current_setting('parallel_tuple_cost') as tuple_cost`;
+
 /** A db whose read transactions report the planner settings they ran their statements with. */
-function recording(db: TenantDb, seen: { jit: string; enable_sort: string }[]): TenantDb {
+function recording(db: TenantDb, seen: Settings[]): TenantDb {
   return {
     ...db,
     tenantId: db.tenantId,
     read: (fn) =>
       db.read(async (tx) => {
         const result = await fn(tx);
-        const [s] = await tx.query<{ jit: string; enable_sort: string }>(
-          `select current_setting('jit') as jit, current_setting('enable_sort') as enable_sort`,
-        );
+        const [s] = await tx.query<Settings>(SETTINGS);
         if (s) seen.push(s);
         return result;
       }),
@@ -125,8 +134,9 @@ describe.each(STORAGES)('totals in one pass on %s storage', (storage) => {
     });
   });
 
-  it('reads without JIT, and groups totals by hashing', async () => {
-    const seen: { jit: string; enable_sort: string }[] = [];
+  it('reads without JIT, and groups totals by hashing with three parallel workers', async () => {
+    const [server] = await db.read((tx) => tx.query<Settings>(SETTINGS));
+    const seen: Settings[] = [];
     const watched = createRecordStore({
       db: recording(db, seen),
       schema: sampleSchema(),
@@ -135,14 +145,17 @@ describe.each(STORAGES)('totals in one pass on %s storage', (storage) => {
     });
     await watched.list({ typeId: type.id, limit: 2 });
     await watched.totals({ typeId: type.id, measures: [{ fn: 'count' }] });
+    // A list keeps the server's parallel settings; totals ask for at least 3 workers, never
+    // fewer than the server's own setting (K3 repair, TK3S02; T02BS18), at tuple cost 0.01.
+    expect(server?.workers).toBeDefined();
+    const workers = String(Math.max(Number(server?.workers), 3));
     expect(seen).toEqual([
-      { jit: 'off', enable_sort: 'on' },
-      { jit: 'off', enable_sort: 'off' },
+      { jit: 'off', enable_sort: 'on', workers: server?.workers, tuple_cost: server?.tuple_cost },
+      { jit: 'off', enable_sort: 'off', workers, tuple_cost: '0.01' },
     ]);
     // The settings are local to the read transaction.
-    const after = await db.read((tx) =>
-      tx.query<{ sort: string }>(`select current_setting('enable_sort') as sort`),
-    );
-    expect(after[0]?.sort).toBe('on');
+    const after = await db.read((tx) => tx.query<Settings>(SETTINGS));
+    expect(after[0]).toEqual(server);
+    expect(after[0]?.enable_sort).toBe('on');
   });
 });

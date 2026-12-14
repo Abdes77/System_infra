@@ -45,7 +45,7 @@ export const SEVERITIES = ['critical', 'high', 'medium', 'low'];
 export const STEPS = ['accepted', 'open', 'S089', 'S090'];
 /** The id of a step of the chain: P00S10, T01S03, T02AS03, TS9S03, TF14S01, T12BS07, T01AS05a,
  *  and of a repair track: TSEC1S04, TFR1S01 (up to three letters after the T). */
-export const STEP_ID = /^(P\d{2}|T[A-Z]{0,3}\d{1,2}[A-Z]?)S\d{2,3}[a-z]*$/;
+export const STEP_ID = /^(P\d{2}|T[A-Z]{0,3}\d{1,2}[A-Z]?|T[A-Z]{1,4})S\d{2,3}[a-z]*$/;
 export const isStepId = (v) =>
   typeof v === 'string' && (v === 'S089' || v === 'S090' || STEP_ID.test(v));
 export const BUILD_REPORT = 'docs/BUILD_REPORT.md';

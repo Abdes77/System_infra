@@ -1,8 +1,9 @@
 // The app's shell with the sidebar drawn from the resolved navigation of `AppRuntime`. A click on
 // a page link stays in the app: it goes through the runtime's `navigate` instead of loading the
-// document again.
+// document again. Which clicks stay in the app is the rule of `inAppHref` (`@erp/ui`); of those the
+// runtime opens only its own `/p/…` addresses.
 import { useTranslation } from '@erp/i18n';
-import { AppShell, type AppShellProps } from '@erp/ui';
+import { AppShell, type AppShellProps, inAppHref } from '@erp/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import type { MouseEvent, SyntheticEvent } from 'react';
 import { useRuntime } from '../render/context.tsx';
@@ -10,19 +11,19 @@ import { pageIdOf } from '../render/location.ts';
 import { prefetchPage } from './prefetch.ts';
 import { toNavItems } from './toNav.ts';
 
-export type RuntimeShellProps = Omit<AppShellProps, 'nav'> & {
+export type RuntimeShellProps = Omit<AppShellProps, 'nav' | 'onNavigate'> & {
   /** The label of the sidebar group of the navigation (already translated). */
   navLabel?: string;
 };
 
+const isPagePath = (path: string) => path.startsWith('/p/');
+
+/** A click on a `/p/…` link in the content area that stays in the app goes through `navigate`. */
 function followInApp(event: MouseEvent<HTMLElement>, navigate: (href: string) => void): void {
-  if (event.defaultPrevented || event.button !== 0) return;
-  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-  const anchor = (event.target as Element | null)?.closest?.('a[href]');
-  const href = anchor?.getAttribute('href');
-  if (!href?.startsWith('/p/') || anchor?.getAttribute('target')) return;
+  const path = inAppHref(event);
+  if (path === null || !isPagePath(path)) return;
   event.preventDefault();
-  navigate(href);
+  navigate(path);
 }
 
 /** The `/p/…` address of the link an event is on, if it is on one. */
@@ -36,6 +37,12 @@ export function RuntimeShell({ navLabel, lang, ...props }: RuntimeShellProps) {
   const queryClient = useQueryClient();
   const { i18n } = useTranslation();
   const language = lang ?? i18n.language;
+  // The sidebar's own handler: a page path opens in the app; any other path the browser loads, as
+  // the plain link would have (the sidebar holds only page paths).
+  const openInApp = (path: string) => {
+    if (isPagePath(path)) rt.navigate(path);
+    else window.location.assign(path);
+  };
   const nav = [
     {
       key: 'main',
@@ -59,7 +66,7 @@ export function RuntimeShell({ navLabel, lang, ...props }: RuntimeShellProps) {
         if (href) prefetchPage(rt, queryClient, href);
       }}
     >
-      <AppShell {...props} lang={language} nav={nav} />
+      <AppShell {...props} lang={language} nav={nav} onNavigate={openInApp} />
     </div>
   );
 }

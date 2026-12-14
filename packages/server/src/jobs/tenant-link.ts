@@ -2,11 +2,11 @@
 // the notification emails). The host is the hostname provisioning stored with the organization,
 // taken only while `resolveTenant` answers that hostname with this tenant, active; the scheme
 // follows `secureCookies()` and the port that of `APP_DOMAIN` (a local stack).
-import { resolveTenant } from '@erp/db';
 import { createAuth } from '../auth/index.ts';
 import { instanceOf, secureCookies } from '../auth/instance.ts';
 import { hostOfMetadata } from '../auth/members.ts';
 import type { ClientAuth } from '../auth/types.ts';
+import { resolveWorkspace } from '../domain.ts';
 
 /** A bare hostname in lower case: labels and dots only, so no port, path, user or final dot. */
 const HOSTNAME = /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/;
@@ -51,7 +51,7 @@ export async function tenantLink(
   // such as `<host>:8443` would be confirmed as `<host>` and then mailed with the port. Only a
   // bare hostname is taken: what is confirmed is then exactly what the link names.
   const host = stored && HOSTNAME.test(stored) ? stored : null;
-  const resolved = host ? await resolveTenant(host) : null;
+  const resolved = host ? await resolveWorkspace(host) : null;
   if (!host || !resolved || resolved.tenantId !== tenantId || resolved.status !== 'active') {
     throw new TenantLinkError(
       'no_host',

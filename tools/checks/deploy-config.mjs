@@ -1,9 +1,15 @@
-// Verifies the hosting configuration (R54): apps/client/vercel.json and apps/admin/vercel.json
-// parse, name region fra1, rewrite every other path to index.html, keep index.html and the
-// service worker out of the cache, cache hashed assets as immutable, and send /api/* to the one
-// function; each has exactly one cron entry, every minute on /api/internal/cron (the admin API's
-// drains queue `staff` while no staff worker is alive, docs/design/part-02.md section 2.7). Fixtures pass a folder as the first argument.
+// Verifies the hosting configuration (R54, QDEP.1): apps/client/vercel.json and
+// apps/admin/vercel.json parse, name region fra1, rewrite every other path to index.html, keep
+// index.html and the service worker out of the cache, cache hashed assets as immutable, and send
+// /api/* to the one function. That function is `server/hosted.ts`, bundled by the buildCommand
+// (`tools/build/functions.mjs`, Build Output API v3); no `api/` folder and no `functions` key may
+// remain, or Vercel would build the old function too. The crons live in `server/crons.json`, which
+// the build writes into config.json (vercel.json crons would be merged by `vercel build` itself
+// and escape `CRON_MODE=external`): the default build of each has exactly one cron, every minute
+// on /api/internal/cron (the admin API's drains queue `staff` while no staff worker is alive,
+// docs/design/part-02.md section 2.7). Fixtures pass a folder as the first argument.
 import { existsSync } from 'node:fs';
+import { CRONS_FILE, HOSTED_ENTRY, outputConfig } from '../build/functions.mjs';
 import { finish, read, repoRoot } from './lib.mjs';
 
 const root = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? repoRoot;
@@ -37,8 +43,15 @@ for (const app of ['client', 'admin']) {
   ) {
     errors.push(`${file} has no rewrite of /api/* to the function`);
   }
-  if (!existsSync(`${root}/apps/${app}/api/index.ts`))
-    errors.push(`apps/${app}/api/index.ts is missing`);
+  if (!existsSync(`${root}/apps/${app}/${HOSTED_ENTRY}`))
+    errors.push(`apps/${app}/${HOSTED_ENTRY} is missing`);
+  if (existsSync(`${root}/apps/${app}/api`))
+    errors.push(`apps/${app}/api/ must not exist: Vercel would build it as a second function`);
+  if (config.functions !== undefined)
+    errors.push(`${file} must have no functions key (the build writes the function's settings)`);
+  const buildCommand = String(config.buildCommand ?? '');
+  if (!buildCommand.includes(`node ../../tools/build/functions.mjs ${app}`))
+    errors.push(`${file}: buildCommand does not run node ../../tools/build/functions.mjs ${app}`);
   const headers = Array.isArray(config.headers) ? config.headers : [];
   const value = (re) =>
     headers
@@ -51,10 +64,19 @@ for (const app of ['client', 'admin']) {
     errors.push(`${file}: the service worker is not Cache-Control: no-cache`);
   if (!/immutable/.test(value(/^\/assets\//)))
     errors.push(`${file}: hashed assets are not immutable`);
-  const crons = Array.isArray(config.crons) ? config.crons : [];
+  if (config.crons !== undefined)
+    errors.push(`${file} must have no crons: they belong in apps/${app}/${CRONS_FILE}`);
+  let crons = [];
+  try {
+    crons = outputConfig({ root, app, cronMode: '' }).crons ?? [];
+  } catch (error) {
+    errors.push(`apps/${app}/${CRONS_FILE}: ${error.message}`);
+  }
   const hasCron = crons.some((c) => c.path === '/api/internal/cron' && c.schedule === '* * * * *');
-  if (!hasCron) errors.push(`${file} has no every-minute cron for /api/internal/cron`);
-  if (crons.length > 1) errors.push(`${file} must have only the every-minute cron entry`);
+  if (!hasCron)
+    errors.push(`apps/${app}: the default build has no every-minute cron for /api/internal/cron`);
+  if (crons.length > 1)
+    errors.push(`apps/${app}: the default build must have only the every-minute cron entry`);
 }
 
-finish('deploy-config', errors, 'both vercel.json files are complete');
+finish('deploy-config', errors, 'both vercel.json files and their builds are complete');

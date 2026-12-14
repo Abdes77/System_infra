@@ -93,6 +93,71 @@ export const SYSTEM_TEST = defineNotificationKind({
   bodyKey: 'system.test.body',
 });
 
+/** The `notify` step of a workflow (part 8, 2.38): author text, drawn for each recipient. */
+export const WORKFLOW_NOTIFY = defineNotificationKind({
+  key: 'workflow.notify',
+  feature: 'workflows.core',
+  defaults: { inbox: true, email: 'instant', push: false },
+  titleKey: 'workflow.notify.title',
+  authorText: true,
+});
+
+/** Where an approval notification leads: `/approvals/<subject.approvalId>`, or nowhere. */
+const approvalLink = (n: NotificationLinkInput): string | null => {
+  const s = n.subject;
+  if (typeof s !== 'object' || s === null || Array.isArray(s)) return null;
+  const id = (s as { approvalId?: unknown }).approvalId;
+  return typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id) ? `/approvals/${id}` : null;
+};
+
+/** An approval a workflow asks of a person (part 8, 2.37). */
+export const WORKFLOW_APPROVAL = defineNotificationKind({
+  key: 'workflow.approval',
+  feature: 'workflows.approvals',
+  defaults: { inbox: true, email: 'instant', push: true },
+  titleKey: 'workflow.approval.title',
+  bodyKey: 'workflow.approval.body',
+  link: approvalLink,
+});
+
+/** An approval past its due time, sent to the people it escalates to (part 8, 2.37). */
+export const WORKFLOW_APPROVAL_ESCALATED = defineNotificationKind({
+  key: 'workflow.approval_escalated',
+  feature: 'workflows.approvals',
+  defaults: { inbox: true, email: 'instant', push: true },
+  titleKey: 'workflow.approval_escalated.title',
+  bodyKey: 'workflow.approval_escalated.body',
+  link: approvalLink,
+});
+
+/**
+ * An inbox channel stopped working (docs/design/part-36.md D14; QINB.16): a mailbox refused its
+ * sign-in or its server could not be reached. Raised for the tenant's administrators by the
+ * email poll (and the channels' reconcile) when the channel turns `error`, once per change of
+ * state; the subject holds the channel id and the error code only.
+ */
+export const INBOX_CHANNEL_ERROR = defineNotificationKind({
+  key: 'inbox.channel.error',
+  feature: 'inbox.core',
+  defaults: { inbox: true, email: 'instant', push: false },
+  titleKey: 'inbox.channel.error.title',
+  bodyKey: 'inbox.channel.error.body',
+});
+
+/**
+ * A customer wrote in a conversation (docs/design/part-36.md D14; QINB.16): raised by the ingest
+ * (`inbox/ingest.ts`) in the change that stores the message, for the conversation's assignee (else
+ * its lead's), only when that member may read the conversation now; one per conversation and hour
+ * (`dedupeKey`). The record is the conversation; the subject holds its id and the message id only.
+ */
+export const INBOX_MESSAGE_RECEIVED = defineNotificationKind({
+  key: 'inbox.message.received',
+  feature: 'inbox.core',
+  defaults: { inbox: true, email: 'digest', push: true },
+  titleKey: 'inbox.message.received.title',
+  bodyKey: 'inbox.message.received.body',
+});
+
 // The kinds of comments (docs/design/part-07.md 4.5, T07C): a comment's people are told once each,
 // with the first kind that fits them (`../comments/recipients.ts`). The notification holds the
 // comment's id only; its text never leaves the timeline (2.4).

@@ -11,7 +11,15 @@ import { finish, lineOf, read, rootFromArgs, tokens } from './lib.mjs';
 const root = rootFromArgs();
 const TABLE = /\btenant\.(records|records_v2|record_index|record_index_v2)\b/g;
 const folders = ['apps', 'packages', 'tools', 'templates'];
-const skipDirs = new Set(['node_modules', 'dist', '.turbo', 'coverage', '.vite', 'build']);
+const skipDirs = new Set([
+  'node_modules',
+  'dist',
+  '.turbo',
+  'coverage',
+  '.vite',
+  'build',
+  '.vercel',
+]);
 const codeExtensions = ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.mts', '.cts'];
 
 // The places allowed to name a record table: the record store and its copy engine, the

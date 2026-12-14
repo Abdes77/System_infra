@@ -1,6 +1,6 @@
 // The admin entry (apps/admin/server/index.ts): it refuses to start with an unsafe database role
 // and `GET /api/health` answers 503 with the reason; with the safe role both are fine. The hosted
-// function (apps/admin/api/index.ts) never starts that way: it answers no call while the tenant
+// function (apps/admin/server/hosted.ts) never starts that way: it answers no call while the tenant
 // secrets key is set (T08AS13, second look).
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
@@ -111,7 +111,7 @@ describe('the entry', () => {
     expect(run.stderr).toContain('TENANT_SECRETS_KEYS must not be set on the admin API');
   });
 
-  // The hosted function (apps/admin/api/index.ts) never runs `start()`: it refuses at each call.
+  // The hosted function (apps/admin/server/hosted.ts) never runs `start()`: it refuses at each call.
   const hosted = (env: Record<string, string>) => {
     const child = resolve(__dirname, 'fixtures/hosted-child.mjs');
     const run = spawnSync(process.execPath, ['--import', 'tsx', child], {

@@ -1,0 +1,107 @@
+// A capture of the fake restore source (docs/design/part-38.md §2.3 `fake`; track TRST1): each
+// database of the configured environment is copied with `pg_dump -Fc` piped into `pg_restore`, as
+// the local superuser (under forced row-level security any other role would dump no tenant rows),
+// into `erp_rstcap_<takenAt ms>_<db tag>`, which the fake source's `open` then copies per run with
+// `create database ... template`. Tests import `captureFakeSnapshot`; the `capture` sub-command of
+// `pnpm tenant:restore` (TRST1S09) calls it too. It lives in tools/ because the `egress-only`
+// check refuses a process module in packages/*/src.
+//
+// The client programs get the connection only in PG* variables (as `pgChildEnv` of
+// tools/backup/pg.mjs: the process's environment without any PG* variable, plus those of the
+// database), which `@erp/db/snapshot-fake` composes, so no URL leaves packages/db.
+import { spawn } from 'node:child_process';
+import {
+  createFakeCapture,
+  dropFakeDatabases,
+  FakeSnapshotError,
+  fakeServerPgEnv,
+  fakeSnapshotDatabases,
+  finishFakeCapture,
+} from '../../packages/db/src/snapshot-fake.ts';
+
+type Env = Record<string, string | undefined>;
+
+export interface CaptureOptions {
+  /** The caller tag: `default` for the command, the file name for a test. */
+  tag: string;
+  /** The environment whose databases are copied; the process environment by default. */
+  env?: Env;
+  /** The moment the capture is named for; default the time just before `pg_dump` starts. */
+  takenAt?: Date;
+}
+
+/** The environment of a client program: no stray PG* variable, then those of `database`. */
+function childEnv(database: string, env: Env): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(process.env)) {
+    if (!k.startsWith('PG') && v !== undefined) out[k] = v;
+  }
+  return { ...out, ...fakeServerPgEnv(database, env) };
+}
+
+/** `pg_dump -Fc` of `source` piped into `pg_restore` of `capture`; rejects on any failure. */
+function dumpInto(source: string, capture: string, env: Env): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const dump = spawn('pg_dump', ['--format=custom', '--no-password'], {
+      env: childEnv(source, env),
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    const restore = spawn(
+      'pg_restore',
+      ['--exit-on-error', '--single-transaction', '--no-password', `--dbname=${capture}`],
+      { env: childEnv(capture, env), stdio: ['pipe', 'ignore', 'pipe'] },
+    );
+    dump.stdout.pipe(restore.stdin);
+    const errors: string[] = [];
+    dump.stderr.on('data', (d: Buffer) => errors.push(`pg_dump: ${d.toString()}`));
+    restore.stderr.on('data', (d: Buffer) => errors.push(`pg_restore: ${d.toString()}`));
+    // A broken pipe after a failure of pg_restore is reported by the exit codes below.
+    restore.stdin.on('error', () => {});
+    let pending = 2;
+    let failed = false;
+    const done = (who: string) => (code: number | null, signal: string | null) => {
+      if (code !== 0) {
+        failed = true;
+        errors.push(`${who} ended with ${code ?? signal}`);
+        if (who === 'pg_restore') dump.kill();
+      }
+      pending -= 1;
+      if (pending > 0) return;
+      if (failed) {
+        const text = errors
+          .join(' ')
+          .replace(/postgres(?:ql)?:\/\/\S*/gi, '<url>')
+          .trim();
+        reject(new FakeSnapshotError('source_failed', `capture of ${source} failed: ${text}`));
+      } else resolve();
+    };
+    dump.on('error', (e) => errors.push(`pg_dump: ${e.message}`));
+    restore.on('error', (e) => errors.push(`pg_restore: ${e.message}`));
+    dump.on('close', done('pg_dump'));
+    restore.on('close', done('pg_restore'));
+  });
+}
+
+/**
+ * Copies every database of the environment into a capture of `tag` taken at `takenAt`. Answers
+ * the capture names; on a failure the captures it made are dropped and the error is thrown.
+ */
+export async function captureFakeSnapshot(opts: CaptureOptions): Promise<string[]> {
+  const env = opts.env ?? process.env;
+  const { tag } = opts;
+  const databases = fakeSnapshotDatabases(env);
+  const takenAt = opts.takenAt ?? new Date();
+  const made: string[] = [];
+  try {
+    for (const db of databases) {
+      const name = await createFakeCapture({ tag, dbTag: db.dbTag, takenAt, env });
+      made.push(name);
+      await dumpInto(db.source, name, env);
+      await finishFakeCapture(name, { tag, env });
+    }
+  } catch (error) {
+    await dropFakeDatabases(made, { tag, env }).catch(() => {});
+    throw error;
+  }
+  return made;
+}

@@ -12,6 +12,7 @@ import type { TenantDb } from '../../src/contract.ts';
 import * as idModule from '../../src/id.ts';
 import * as entry from '../../src/index.ts';
 import * as queueModule from '../../src/queue.ts';
+import * as snapshotFake from '../../src/snapshot-fake.ts';
 import * as storageModule from '../../src/storage.ts';
 import * as tenantDb from '../../src/tenant-db.ts';
 import * as testing from '../../src/testing.ts';
@@ -32,6 +33,8 @@ const ENTRY_FUNCTIONS = [
   // The repeat-safe helper (T03S05): two add fixed statements to a given transaction, the sweep
   // writes only through commitChange.
   'claimCommand',
+  // TRST1S03 (part 38, 4.3): ends the read-only pools of one snapshot override; opens nothing.
+  'closeSnapshot',
   'commitChange',
   'completeCommand',
   'currentDbRole',
@@ -51,11 +54,24 @@ const ENTRY_FUNCTIONS = [
   'purgeTenantData',
   'recordEventDone',
   'registerPreCommitCheck',
+  // TRST1S03: adds a host suffix the snapshot host rule accepts; it reaches no database.
+  'registerSnapshotHostSuffix',
   'resolveTenant',
+  // TRST1S01 (part 38): one fixed owner-function call each on the tenant's admin pool, outside
+  // any transaction, as `purgeTenantData`; the functions check the table and the tenant.
+  'restoreStageClear',
+  'restoreStagePut',
   'setDbRole',
   'setTransactionLimitMs',
   'settleEvents',
+  // TRST1S03 (part 38, 4.3): read-only handles on a snapshot copy (`begin read only` on a pool of
+  // its own, sessions with `default_transaction_read_only`); no writable transaction.
+  'snapshotPlatformDb',
+  'snapshotTenantDb',
   'sweepCommands',
+  // TRST1S02 (part 38, 2.4): a pure comparison of catalog table names with the restore manifest;
+  // it reaches no database.
+  'tenantTableIssues',
   'writeEvent',
   'writePointer',
 ];
@@ -65,6 +81,9 @@ const WRITES_INTO_TX = ['writeEvent', 'writePointer'];
 // The two whose name says "transaction" (T02AS11): the setter of the deadline of the process's
 // later transactions, which opens none, and the error of a transaction past it.
 const NAMES_THE_LIMIT = ['TransactionTimeoutError', 'setTransactionLimitMs'];
+// TRST1S01: the text of the swap's statement (part 38), which the swap runs in the transaction of
+// its commitChange; a string, no function.
+const STATEMENT_TEXT = ['RESTORE_SWAP_SQL'];
 
 describe('the write path is the only writable tenant transaction (§5.1)', () => {
   it('lists the functions of the entry point: a new one must be reviewed here', () => {
@@ -77,7 +96,8 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
 
   it('exports no function whose name suggests a transaction, or a pool or a connection, but the two that write into a given transaction and the two of the transaction limit', () => {
     const names = Object.keys(entry).filter((n) => WRITE_NAMES.test(n));
-    expect(names.sort()).toEqual([...WRITES_INTO_TX, ...NAMES_THE_LIMIT].sort());
+    expect(names.sort()).toEqual([...WRITES_INTO_TX, ...NAMES_THE_LIMIT, ...STATEMENT_TEXT].sort());
+    expect(typeof entry.RESTORE_SWAP_SQL).toBe('string');
     expect(new entry.TransactionTimeoutError(1)).toBeInstanceOf(Error);
     // The setter takes a number of milliseconds and returns nothing: no handle, no transaction.
     expect(entry.setTransactionLimitMs.length).toBe(1);
@@ -124,10 +144,13 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
     // as `erp_dispatch` and holds no tenant transaction. `./storage` holds the storage state
     // helpers of T02BS01 (design part-02 2.15): migrator only, a tenant's state written through
     // commitChange, the database default by one fixed statement each.
+    // `./snapshot-fake` is the fake restore source's database work (TRST1S03, part 38 2.3): local
+    // copies made as the local superuser, never exported from `.`.
     expect(Object.keys(exported).sort()).toEqual([
       '.',
       './id',
       './queue',
+      './snapshot-fake',
       './storage',
       './testing',
     ]);
@@ -140,6 +163,7 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
       expect(Object.keys(entry)).not.toContain(name);
       expect(Object.keys(testing)).not.toContain(name);
       expect(Object.keys(queueModule)).not.toContain(name);
+      expect(Object.keys(snapshotFake)).not.toContain(name);
       expect(Object.keys(storageModule)).not.toContain(name);
     }
     expect(Object.keys(storageModule).sort()).toEqual([
@@ -158,7 +182,12 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         'migrate.ts',
         'online.ts',
         'platform-api.ts',
+        // TRST1S01: the two owner-function calls of the restore stage on the admin pool.
+        'restore.ts',
         'role-safety.ts',
+        // TRST1S03: the snapshot reads (read only) and the fake source's superuser connection.
+        'snapshot-fake.ts',
+        'snapshot.ts',
         // The default of one tenant database (`storage.defaults`), as the migrator (T02BS01).
         'storage.ts',
         'tenant-db.ts',

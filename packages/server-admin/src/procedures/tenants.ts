@@ -7,7 +7,7 @@
 import { getPublished } from '@erp/config/server';
 import { authDb, getTenantDb, isReservedSubdomain, PlatformApiError, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { ProvisionError, provision } from '@erp/server';
+import { isPlatformSubdomain, ProvisionError, provision } from '@erp/server';
 import { findOrCreateUser, listTenantMembers } from '@erp/server/auth';
 import { impl } from './base.ts';
 import { workspaceOrigin } from './support.ts';
@@ -257,7 +257,8 @@ export const tenantsCreate = impl.tenants.create.handler(async ({ input, errors 
   const issues: Issue[] = [];
   if (name === '') issues.push({ path: 'name', code: 'required' });
   if (!SUBDOMAIN.test(subdomain)) issues.push({ path: 'subdomain', code: 'invalid_subdomain' });
-  else if (isReservedSubdomain(subdomain))
+  // In test hosting the platform's own hosts are one label under TENANT_DOMAIN: reserved too.
+  else if (isReservedSubdomain(subdomain) || isPlatformSubdomain(subdomain))
     issues.push({ path: 'subdomain', code: 'reserved_subdomain' });
   if (!EMAIL.test(email)) issues.push({ path: 'ownerEmail', code: 'invalid_email' });
   if (planKey === '') issues.push({ path: 'planKey', code: 'required' });

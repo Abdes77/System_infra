@@ -86,6 +86,8 @@ export function StaffShell() {
         },
       ]}
       headerStart={<LanguageSwitch appEnv={__APP_ENV__} />}
+      // A sidebar click that stays in the app goes through the router: the shell stays mounted.
+      onNavigate={(href) => router.history.push(href)}
     >
       <Outlet />
     </AppShell>

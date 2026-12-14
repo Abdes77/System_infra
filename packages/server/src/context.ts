@@ -1,7 +1,8 @@
 // The access part of the request context (docs/ARCHITECTURE.md section 4, item 8): for a member
 // of a tenant, `config`, `schema`, `policy` and `store` come from `loadAccess`; role assignments
-// are cached 30 s per tenant and user by the role cache, the published configuration per tenant
-// and version by the loader. `accessFor` builds them, for a request (`withAccess`) and for a job
+// are cached 30 s per tenant and user by the role cache, so are the user's attributes (only for a
+// configuration with a role variable; design part 12, 2.8), the published configuration per
+// tenant and version by the loader. `accessFor` builds them, for a request (`withAccess`) and for a job
 // that reads as a member (`notifications/recipient.ts`). Also the preview rules (configuration.md
 // §8.2, §8.3), the grant check of a procedure's `meta` and `permissionsVersion`.
 import { createHash } from 'node:crypto';
@@ -20,8 +21,9 @@ import {
   GRANT_KEYS,
   type GrantKey,
   type Grants,
+  type UserAttributes,
 } from '@erp/permissions';
-import type { RoleCache } from '@erp/permissions/server';
+import type { AttributeCache, RoleCache } from '@erp/permissions/server';
 import { createRecordStore, type RecordStore } from '@erp/records';
 import { effectivePolicy } from '@erp/records/model';
 import { noGrants, type RequestContext } from './middleware/context.ts';
@@ -92,6 +94,7 @@ function emptyAccess(user: { id: string }, features: readonly string[]): Access 
     config: resolveConfig(input, [], user),
     schema: toSchemaView(effectiveConfig(input)),
     policy: buildAccessPolicy([], user),
+    attributes: null,
   };
 }
 
@@ -99,19 +102,48 @@ const isNotProvisioned = (error: unknown): boolean =>
   error instanceof ConfigConflictError && error.reason === 'not_provisioned';
 
 /**
- * A number that changes whenever the roles a user holds, or the configuration their rules come
- * from, change: the first 31 bits of a hash of the role ids and the configuration version.
+ * A number that changes whenever the roles a user holds, the configuration their rules come
+ * from, or the attributes their role variables stand for (design part 12, 2.8) change: the first
+ * 31 bits of a hash of the role ids, the configuration version and `attrsHash`. With `attrsHash`
+ * `''` (no attributes were read) it is the hash of the first two alone, the number it was before
+ * attributes existed, so no client clears its data on that release.
  */
-export function permissionsVersion(roleIds: readonly string[], configVersion: number): number {
-  const digest = createHash('sha256')
-    .update(JSON.stringify([[...roleIds].sort(), configVersion]))
-    .digest();
+export function permissionsVersion(
+  roleIds: readonly string[],
+  configVersion: number,
+  attrsHash = '',
+): number {
+  const parts: unknown[] = [[...roleIds].sort(), configVersion];
+  if (attrsHash !== '') parts.push(attrsHash);
+  const digest = createHash('sha256').update(JSON.stringify(parts)).digest();
   return digest.readUInt32BE(0) & 0x7fffffff;
+}
+
+/**
+ * A hash of a user's attributes (hex sha256 of their five values, each list sorted), `''` for
+ * none: what `permissionsVersion` takes as `attrsHash`.
+ */
+export function attributesHash(attributes: UserAttributes | null): string {
+  if (attributes === null) return '';
+  const sorted = (list: readonly string[]) => [...list].sort();
+  return createHash('sha256')
+    .update(
+      JSON.stringify([
+        sorted(attributes.orgUnits),
+        sorted(attributes.orgUnitsBelow),
+        sorted(attributes.groups),
+        sorted(attributes.colleagues),
+        attributes.primaryOrgUnit,
+      ]),
+    )
+    .digest('hex');
 }
 
 export interface AccessOptions {
   /** The cache of role assignments; default the loader's shared one. */
   roles?: RoleCache | undefined;
+  /** The cache of user attributes (design part 12, 2.8); default the loader's shared one. */
+  attributes?: AttributeCache | undefined;
 }
 
 /** What `accessFor` builds the access of: one member of one tenant, acting as `actor`. */
@@ -147,6 +179,8 @@ export interface MemberAccess {
    * one), whatever a preview asks.
    */
   grants: Grants;
+  /** `attributesHash` of the attributes the policy was built with; `''` when none were read. */
+  attributesHash: string;
 }
 
 /**
@@ -165,6 +199,7 @@ export async function accessFor(
     user: { id: user.id },
     features,
     ...(options.roles ? { roles: options.roles } : {}),
+    ...(options.attributes ? { attributes: options.attributes } : {}),
   };
   let access: Access;
   let configVersion = 0;
@@ -186,11 +221,14 @@ export async function accessFor(
   // The policy as the store applies it (permissions.md §3.10): the CSV export and `device.open`
   // read `policy` directly, so they see the same hidden and read-only computed fields.
   const policy = effectivePolicy(access.policy, access.schema);
+  // The creator's primary unit when the attributes were read; absent otherwise, and the store
+  // reads it itself, only for a create that needs it (`orgUnitDefault`).
   const store = createRecordStore({
     db,
     schema: access.schema,
     policy,
     actor,
+    ...(access.attributes ? { actorOrgUnitId: access.attributes.primaryOrgUnit } : {}),
   });
   return {
     config: access.config,
@@ -199,6 +237,7 @@ export async function accessFor(
     store,
     configVersion,
     grants,
+    attributesHash: attributesHash(access.attributes),
   };
 }
 

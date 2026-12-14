@@ -3,7 +3,7 @@
 // Stripe plugins on schema `auth`. Six-digit codes stored hashed, 30-day sessions, host-only cookies, ids from
 // newId(). Users cannot create organizations; the library's roles are never read by the product.
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { authDb, getTenantDb, normaliseHost, platformApi, resolveTenant } from '@erp/db';
+import { authDb, getTenantDb, normaliseHost, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { setUserRoles } from '@erp/permissions/server';
 import { betterAuth } from 'better-auth';
@@ -15,7 +15,7 @@ import { scrubSecrets } from '../adapters/scrub.ts';
 import { tenantLimits } from '../billing/index.ts';
 import { billingPlugin } from '../billing/plugin.ts';
 import { receiveWebhook, STRIPE_WEBHOOK_PATH, WebhookError } from '../billing/webhook.ts';
-import { appDomain as domainOf } from '../domain.ts';
+import { appDomain as domainOf, platformAppHost, resolveWorkspace } from '../domain.ts';
 import { signInCodeMessage } from '../emails/index.ts';
 import { functionAdapter, sweepExpiredVerifications } from './adapter-functions.ts';
 import { AUTH_BASE_PATH } from './allow-list.ts';
@@ -89,9 +89,12 @@ function hostOf(ctx: HookContext | null | undefined): string | null {
   return ctx?.headers?.get('host') ?? null;
 }
 
-/** §6.1: the tenant `resolveTenant` gives for the request's hostname (none on app.<domain>). */
+/**
+ * §6.1: the tenant `resolveTenant` gives for the request's hostname (none on app.<domain>), through
+ * `resolveWorkspace`, so a platform host of test hosting never carries one.
+ */
 async function tenantOfHost(host: string): Promise<string | null> {
-  return (await resolveTenant(host))?.tenantId ?? null;
+  return (await resolveWorkspace(host))?.tenantId ?? null;
 }
 
 /** The route a code is redeemed on (allow-listed). */
@@ -167,7 +170,7 @@ async function refuseForeignInvitation(
 
 function originOf(request: Request | undefined): string {
   if (request) return new URL(request.url).origin;
-  return `${secureCookies() ? 'https' : 'http'}://app.${appDomain()}`;
+  return `${secureCookies() ? 'https' : 'http'}://${platformAppHost('localhost')}`;
 }
 
 function build(deps: AuthDeps) {

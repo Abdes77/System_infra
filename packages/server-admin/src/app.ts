@@ -1,6 +1,7 @@
 // createAdminApp(deps): the staff API, one Hono app mounted at /api of the admin host. Order:
-//   1 request id and error mapping; with domain settings unfit for production
-//     (`domainSettingsProblem`, item 1.11) every route answers 503 and nothing else runs
+//   1 request id and error mapping; with a refused test hosting mode or domain settings unfit
+//     for production (`staffSettingsRefusal`, QDEP.2 and item 1.11) every route answers 503 and
+//     nothing else runs
 //   2 health (the domain settings, the database role is safe)
 //   2b the scheduled call /api/internal/cron: opened by CRON_SECRET only, never by a session; it
 //      drains queue `staff` as `erp_admin` while no staff worker is alive (design 2.7)
@@ -21,12 +22,11 @@ import {
 import {
   type CronDrainSummary,
   DRAIN_BUDGET_MS,
-  domainSettingsProblem,
   domainSettingsResponse,
   givenSecret,
   reportError,
   secretMatches,
-  TENANT_DOMAIN_INVALID,
+  staffSettingsRefusal,
 } from '@erp/server';
 import { scrubError, scrubSecrets } from '@erp/server/adapters';
 import { ORPCError, type Router } from '@orpc/server';
@@ -174,11 +174,13 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
       if (!c.res.headers.has(name)) c.res.headers.set(name, value);
     }
   });
-  // Domain settings unfit for production: the staff API serves nothing (503), read per request.
-  const problem = domainSettingsProblem();
-  if (problem) console.error(`admin api: refusing to serve: ${problem}`);
+  // Settings unfit for production (`staffSettingsRefusal`: the test hosting mode `DEPLOY_MODE`,
+  // then the domains): the staff API serves nothing (503), read per request.
+  const refusal = staffSettingsRefusal();
+  if (refusal) console.error(`admin api: refusing to serve: ${refusal.problem}`);
   app.use('*', async (c, next) => {
-    if (domainSettingsProblem() !== null) return domainSettingsResponse(c.get('requestId'));
+    const refused = staffSettingsRefusal();
+    if (refused !== null) return domainSettingsResponse(c.get('requestId'), refused.reason);
     return next();
   });
   // State-changing calls started from another hostname are refused before anything runs (F-08);
@@ -225,9 +227,8 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
     return inFlight;
   };
   app.get('/api/health', async (c) => {
-    if (domainSettingsProblem() !== null) {
-      return c.json({ ok: false, reason: TENANT_DOMAIN_INVALID }, 503);
-    }
+    const refused = staffSettingsRefusal();
+    if (refused !== null) return c.json({ ok: false, reason: refused.reason }, 503);
     const key = connectionKey();
     if (!cached || cached.key !== key || Date.now() - cached.at >= HEALTH_TTL_MS) {
       try {

@@ -106,5 +106,65 @@
     "step": "open",
     "severity": "low",
     "fix": "The privilege belongs to the database, not to its content, so migration 0095 cannot revoke it where erp_migrator is not the owner, and a restored or copied database has it again while the migration is recorded as applied. Nothing reads it on a running database. A later step adds has_database_privilege(<role>, current_database(), 'TEMP') to pnpm isolation:probe beside create_database."
+  },
+  {
+    "id": "F-19",
+    "step": "TINBS14",
+    "severity": "medium",
+    "fix": "The unreadOnly page read a keyset page of tenant.inbox_lead_state, dropped the leads store.getMany did not return, and ended its cursor on the last state row read, so a member who may not read a lead got that lead's id and the time of its latest message in the base64url cursor (design 13 L4: state only for ids the store returned). unreadLeads now reads state rows in chunks until the page holds its limit of rows the store returned and the filter meets, the rows end, or UNREAD_SCAN_MAX (1000) rows were read, and its cursor names only the last state row whose lead the store returned in that call; with none to name the list ends there."
+  },
+  {
+    "id": "F-20",
+    "step": "TINBS14",
+    "severity": "low",
+    "fix": "The closed conversation case 11 relies on was a record without a thread row, so a timeline that read the lead's conversations from tenant.inbox_threads and tenant.inbox_identities instead of the member's ctx.store.list still passed the case. The case's setup now gives the closed conversation its thread on the world lead's identity, as the ingest makes every conversation, so such a timeline shows the closed conversation's message and the case fails."
+  },
+  {
+    "id": "F-21",
+    "step": "T08ES18b",
+    "severity": "medium",
+    "fix": "Closed in T08ES18b at the owner's decision of 11 December 2026: a template upgrade (`applyUpgrade`, before `commitVersion`) and `upgrades.rollback` (a `PublishCheck` under the store's lock) run `workflowUpgradeIssues` (`packages/server-admin/src/config/upgrade-check.ts`), which judges each tenant-held workflow the write makes new or changes against what it ran as before: run as a role, its role may not be widened (`run_as_exceeds`) nor name what that role could not see (`missing_ref`, `invalid_formula`); run as the triggering user, it may write and name nothing that neither its body before nor the template's own version had; and `too_many_active` above the tenant's limit. Any issue fails that tenant with VALIDATION and writes nothing (configuration.md §7.15, §10.7)."
+  },
+  {
+    "id": "F-22",
+    "step": "accepted",
+    "severity": "low",
+    "fix": "Accepted in T08ES15: the limit of 120 calls a minute per endpoint counts accepted calls (their receipts); a refused call writes nothing, so nothing counts it, and it costs one indexed read, one opening of the endpoint's box and one HMAC. Every refusal answers the same 404 body, but an unknown or removed endpoint answers before its box is opened, so the time of the answer can tell that an endpoint id exists on the host's tenant; ids are random UUIDs and nothing starts without the secret. Should it matter: count refused calls per endpoint and client address in memory, and open a stand-in box for an unknown id."
+  },
+  {
+    "id": "F-23",
+    "step": "accepted",
+    "severity": "low",
+    "fix": "Accepted in T08ES15: design part 8 §2.42 and §4.5 give workflows.retry to the grant config.edit.workflows; the failed step runs again from the definition the run is pinned to, with a new command id, as the run's own principal, re-checked at the step (a person still a member, a role still live, the keys still on). The holder chooses when, never what. Should the owner want more: a run as the triggering person is retried only by that person or by someone whose rights cover theirs."
+  },
+  {
+    "id": "F-24",
+    "step": "accepted",
+    "severity": "low",
+    "fix": "Accepted in T08ES15 (left by the review of T08ES04): the repeated job replays the write with the step run's command id, so nothing is written twice, but the record store answers a replay by reading the record again through the caller's rules (records.md §6.14); a principal that may create but not read, or whose update moves the record out of its read rule, gets not_found and the run fails although its write happened once. A change belongs to the records contract (answer a replay with the written row without the read rule)."
+  },
+  {
+    "id": "F-25",
+    "step": "T08ES15",
+    "severity": "medium",
+    "fix": "Closed in the T08E merge check (independent review of T08ES15, D1): a workflow that runs as the triggering user may read only what its publisher reads on every record. The publish and builder.rollback checks give `run_as_exceeds` for each field a formula or template placeholder names (resolved in the schema with nothing hidden, so a variable cannot shadow a hidden field), each trigger field and the record a notify or approval step hands on, of a record type the publisher reads only under a condition (`{ path, typeId, field }`), or hidden from them where no `invalid_formula` or `missing_ref` already names it (`{ path }`); an unchanged such workflow is judged for the reads a schema change gives it. Template upgrades and `upgrades.rollback` give `run_as_exceeds` for each read neither the body before nor the template's own version has (configuration.md §7.14, §10.7)."
+  },
+  {
+    "id": "F-26",
+    "step": "T08ES15",
+    "severity": "low",
+    "fix": "Closed in the T08E merge check (independent review of T08ES15, L1): `startRun` reads the month's runs under the lock of today's usage row (`lockUsage`) in the transaction that writes the run; the connector step reserves its call and the email step its messages in the commit that checks the limit, under the same lock (`reserveUsage`, kept on the step run, migration 0825), and the step's commit gives back what it did not use (`settleUsage`). Concurrent starts, calls and sends cannot pass `workflows.runsPerMonth`, `workflows.callsPerMonth` or `workflows.emailsPerDay`."
+  },
+  {
+    "id": "F-27",
+    "step": "T08ES15",
+    "severity": "low",
+    "fix": "Closed in the T08E merge check (independent review of T08ES15, L2): `approvals.decide`, `workflows.retry` and `workflows.cancel` answer `FORBIDDEN` and change nothing under a read-only preview and under any preview as roles (`live` included, configuration.md §8.3), as `workflows.start` does (`readOnlyPreview`)."
+  },
+  {
+    "id": "F-28",
+    "step": "T08ES15",
+    "severity": "medium",
+    "fix": "Closed in the independent review of the T08E merge-check fixes: a template placeholder whose value is a record (a reference, `id`, a list of records) is drawn by that record's label read in the run's principal's store (`render.ts`), so `workflowFormulaReads` notes the label field of the record's type as a read of that placeholder; a `runAs: trigger` workflow whose placeholder draws a record of a type the publisher reads only under a condition is `run_as_exceeds` `{ path, typeId, field }`, and one whose label field is hidden from the publisher `{ path }` (configuration.md §7.14, §10.7). A reference copied into a record or passed as a formula input is not drawn and reads no label."
   }
 ]

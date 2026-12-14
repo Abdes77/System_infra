@@ -1,8 +1,9 @@
 // `tenants` on `app.<domain>`: the workspaces of the signed-in user and the hand-off into one.
 // Membership comes from the sign-in library; the hostname of a workspace is the one provisioning
 // stored with its organization, confirmed by `resolve_host` (the same tenant, still active).
-import { PlatformApiError, platformApi, resolveTenant } from '@erp/db';
+import { PlatformApiError, platformApi } from '@erp/db';
 import { type UserTenant, userTenants } from '../auth/index.ts';
+import { resolveWorkspace } from '../domain.ts';
 import type { RequestContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
 
@@ -19,7 +20,7 @@ async function workspaces(context: RequestContext): Promise<Workspace[]> {
   const checked = await Promise.all(
     found.map(async (t): Promise<Workspace | null> => {
       if (!t.host) return null;
-      const ref = await resolveTenant(t.host);
+      const ref = await resolveWorkspace(t.host);
       if (!ref || ref.tenantId !== t.tenantId || ref.status !== 'active') return null;
       return {
         id: t.tenantId,

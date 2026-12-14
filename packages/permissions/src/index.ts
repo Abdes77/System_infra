@@ -4,3 +4,4 @@ export * from './contract.ts';
 export * from './org.ts';
 export { buildAccessPolicy, grantsOf, intersectPolicies, readOnlyPolicy } from './policy.ts';
 export { buildServicePolicy, type CoverIssue, coverIssues } from './service.ts';
+export * from './vars.ts';

@@ -23,10 +23,12 @@ import {
   TableHeader,
   TableRow,
 } from '@erp/ui';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, useMutation, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { type FormEvent, lazy, Suspense, useState } from 'react';
-import { api, configQuery, errorCode, meQuery } from '../../api';
+import { api, configQuery, errorCode, meQuery, queryClient } from '../../api';
+import type { PageMe } from '../../page-chunk';
+import { loadFresh } from '../../page-data';
 import { NotFound } from '../not-found';
 import { orgDeps } from './org-deps';
 
@@ -39,6 +41,16 @@ const MemberOrg = lazy(() => import('./member-org'));
 
 const KEY = ['members'] as const;
 const membersQuery = () => ({ queryKey: KEY, queryFn: () => api.members.list() });
+
+/**
+ * The route's data loader (`pageChunk` calls it once this chunk is in): fresh members before the
+ * page shows, for the user the page lets in (its check, copied) and nobody else (TNAV2S04). The
+ * configuration the page reads is already in the app's client (the sign-in check put it there).
+ */
+export async function loadData(me: PageMe, client: QueryClient): Promise<void> {
+  if (me.grants.manageMembers !== true) return;
+  await loadFresh(KEY, () => client.prefetchQuery(membersQuery()));
+}
 
 /** The translation key (under `shell:members.errors`) for what the API refused with. */
 function problemOf(error: unknown): { key: string; values?: Record<string, unknown> } {
@@ -70,7 +82,8 @@ function useChange<V, R>(
   patch: (current: Listing, variables: V) => Listing,
   onResult: (notice: Notice, variables: V) => void,
 ) {
-  const client = useQueryClient();
+  // The listing lives in the app's client, where the route's loader put it.
+  const client = queryClient;
   return useMutation({
     mutationFn: run,
     onMutate: async (variables: V) => {
@@ -128,9 +141,15 @@ const sameSet = (a: string[], b: string[]) =>
 export function MembersPage() {
   const { t, i18n } = useTranslation('shell');
   const me = useQuery(meQuery());
-  const config = useQuery(configQuery());
+  // The shell's page runtime has a query client of its own: the configuration and the members are
+  // read from the app's client, where the sign-in check and the loader put them (no second
+  // request; an error the loader met is drawn as it is).
+  const config = useQuery(configQuery(), queryClient);
   const allowed = me.data?.grants.manageMembers === true;
-  const listing = useQuery({ ...membersQuery(), enabled: allowed });
+  const listing = useQuery(
+    { ...membersQuery(), enabled: allowed, refetchOnMount: false, retryOnMount: false },
+    queryClient,
+  );
   const [notice, setNotice] = useState<Notice>(null);
   const [email, setEmail] = useState('');
   const [inviteRoles, setInviteRoles] = useState<string[]>([]);

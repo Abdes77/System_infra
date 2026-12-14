@@ -33,9 +33,17 @@ import {
   TableRow,
   Textarea,
 } from '@erp/ui';
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  type QueryClient,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { type FormEvent, useId, useState } from 'react';
-import { api, errorCode, meQuery } from '../../api';
+import { api, errorCode, meQuery, queryClient } from '../../api';
+import type { PageMe } from '../../page-chunk';
+import { loadFresh } from '../../page-data';
 import { NotFound } from '../not-found';
 
 type ConnectorType = Awaited<ReturnType<typeof api.connections.types>>['types'][number];
@@ -47,6 +55,33 @@ type TestResult = Awaited<ReturnType<typeof api.connections.test>>;
 
 const KEY = ['connections'] as const;
 const TYPES_KEY = ['connections', 'types'] as const;
+const listQuery = () => ({ queryKey: KEY, queryFn: () => api.connections.list() });
+const typesOptions = () => ({ queryKey: TYPES_KEY, queryFn: () => api.connections.types() });
+
+/**
+ * The route's data loader (`pageChunk` calls it once this chunk is in): the fresh connections and
+ * connector types, together, before the page shows, for the user the page lets in (its check,
+ * copied) and nobody else (TNAV2S04).
+ */
+export async function loadData(me: PageMe, client: QueryClient): Promise<void> {
+  const allowed =
+    me.features.includes('connectors.core') && me.grants['config.edit.workflows'] === true;
+  if (!allowed) return;
+  await Promise.all([
+    loadFresh(KEY, () => client.prefetchQuery(listQuery())),
+    loadFresh(TYPES_KEY, () => client.prefetchQuery(typesOptions())),
+  ]);
+}
+
+/**
+ * Refetches the connections after a change: the list and the types in the app's client, where
+ * the page reads them, and the calls panels in the page runtime's.
+ */
+const refreshConnections = (runtime: QueryClient) =>
+  Promise.all([
+    queryClient.invalidateQueries({ queryKey: KEY }),
+    runtime === queryClient ? undefined : runtime.invalidateQueries({ queryKey: KEY }),
+  ]);
 
 // ---------- pure helpers (tested in test/connections.test.tsx) ----------
 
@@ -501,7 +536,7 @@ function AddDialog({
       setSecrets({});
       onDone(name.trim());
     },
-    onSettled: () => client.invalidateQueries({ queryKey: KEY }),
+    onSettled: () => refreshConnections(client),
   });
   const issues = issuesOf(create.error);
   const at = (path: string) => issues.find((i) => i.path === path);
@@ -655,7 +690,7 @@ function EditDialog({
       setSecrets({});
       onDone(name.trim());
     },
-    onSettled: () => client.invalidateQueries({ queryKey: KEY }),
+    onSettled: () => refreshConnections(client),
   });
   const issues = issuesOf(update.error);
   const at = (path: string) => issues.find((i) => i.path === path);
@@ -877,16 +912,17 @@ export function ConnectionsPage() {
     me.data?.features.includes('connectors.core') === true &&
     me.data.grants['config.edit.workflows'] === true;
   const client = useQueryClient();
-  const listing = useQuery({
-    queryKey: KEY,
-    queryFn: () => api.connections.list(),
-    enabled: allowed,
-  });
-  const typesQuery = useQuery({
-    queryKey: TYPES_KEY,
-    queryFn: () => api.connections.types(),
-    enabled: allowed,
-  });
+  // The shell's page runtime has a query client of its own: the connections and the types are
+  // read from the app's client, where the loader put them (no second request; an error it met is
+  // drawn as it is).
+  const listing = useQuery(
+    { ...listQuery(), enabled: allowed, refetchOnMount: false, retryOnMount: false },
+    queryClient,
+  );
+  const typesQuery = useQuery(
+    { ...typesOptions(), enabled: allowed, refetchOnMount: false, retryOnMount: false },
+    queryClient,
+  );
   const [notice, setNotice] = useState<Notice>(null);
   const [adding, setAdding] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -894,7 +930,7 @@ export function ConnectionsPage() {
   const [viewing, setViewing] = useState<Connection | null>(null);
   const [testingId, setTestingId] = useState<string | null>(null);
 
-  const refresh = () => client.invalidateQueries({ queryKey: KEY });
+  const refresh = () => refreshConnections(client);
   const test = useMutation({
     mutationFn: (c: Connection) => api.connections.test({ id: c.id }),
     onMutate: (c) => setTestingId(c.id),

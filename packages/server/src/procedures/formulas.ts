@@ -16,7 +16,7 @@
 // - `status` reads `tenant.computed_fields`; `retry` restarts a `failed` field in one
 //   `commitChange` that also queues `formula.recalc` for its type.
 import { type ConfigStack, type EffectiveConfig, effectiveConfig, toSchemaView } from '@erp/config';
-import { loadConfigInput } from '@erp/config/server';
+import { holderAttributes, loadConfigInput } from '@erp/config/server';
 import { type Change, commitChange, ValidationError } from '@erp/db';
 import type { FormulaIssue, FType, Node, Plan } from '@erp/formula';
 import { toExpr } from '@erp/formula/expr';
@@ -202,7 +202,10 @@ async function callerHolder(t: ReturnType<typeof tenantContext>): Promise<Publis
   if (userId === null || userId === undefined) return NOBODY;
   const published = await loadConfigInput(t.db.tenantId);
   const stack: ConfigStack = { layers: published.layers, doc: published.doc };
-  return publishedHolder(stack, await getUserRoleIds(t.db, userId), userId);
+  // The holder's attributes, only when a live role of the published configuration names a role
+  // variable (design part 12, 2.8), as `workflows.check` reads them.
+  const attributes = await holderAttributes(published, t.db, userId);
+  return publishedHolder(stack, await getUserRoleIds(t.db, userId), userId, attributes);
 }
 
 /** The draft schema as the holder may see it (the whole one for staff). */

@@ -79,7 +79,9 @@ export {
 export {
   type AuditBackfillPage,
   backfillVersionsFromAudit,
+  commandIdOf,
   hasAuditAfter,
+  versionActorOf,
 } from './store/history.ts';
 export { createRecordStore } from './store/index.ts';
 export {
@@ -118,6 +120,7 @@ export {
   type PatternRow,
   withoutNumberedRequired,
 } from './store/numbering.ts';
+export { checkOrgUnitValues, fillDefaultOrgUnit } from './store/org-units.ts';
 export {
   matchesQuery,
   QUERY_WORDS_MAX,

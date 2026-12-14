@@ -1,7 +1,6 @@
 // Item 3 of the request path: the hostname decides the tenant before anything else happens.
-import { resolveTenant } from '@erp/db';
 import type { MiddlewareHandler } from 'hono';
-import { appDomain, tenantDomain } from '../domain.ts';
+import { platformAppHost, resolveWorkspace, tenantDomain } from '../domain.ts';
 import type { AppEnv, HostInfo, TenantInfo } from './context.ts';
 import { fail } from './errors.ts';
 
@@ -40,7 +39,7 @@ export function hostStage(): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     const hostname = hostnameOf(c.req.raw);
     const previewTenant = previewAllowed() ? previewTenantOf(c.req.raw) : undefined;
-    const ref = await resolveTenant(hostname, previewTenant ? { previewTenant } : undefined);
+    const ref = await resolveWorkspace(hostname, previewTenant ? { previewTenant } : undefined);
     // A preview tenant that is honoured replaced the hostname (tenancy.md §4.2).
     const honoured = previewTenant !== undefined;
     let host: HostInfo;
@@ -58,10 +57,11 @@ export function hostStage(): MiddlewareHandler<AppEnv> {
       };
       host = { hostname, scope: 'tenant', tenant };
     } else {
-      // `app.<APP_DOMAIN>` has no tenant (workspaces live under TENANT_DOMAIN). A preview tenant
-      // that was honoured replaced the hostname, so it never falls back to the app host.
-      const domain = appDomain();
-      if (!honoured && domain !== '' && hostname === `app.${domain}`) {
+      // `app.<APP_DOMAIN>` (in test hosting `APP_DOMAIN` itself, `platformAppHost`) has no tenant
+      // (workspaces live under TENANT_DOMAIN). A preview tenant that was honoured replaced the
+      // hostname, so it never falls back to the app host.
+      const appHost = platformAppHost();
+      if (!honoured && appHost !== '' && hostname === appHost) {
         host = { hostname, scope: 'app', tenant: null };
       } else {
         return fail(c, 'NOT_FOUND');

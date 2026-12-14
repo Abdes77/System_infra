@@ -1,7 +1,7 @@
 // `GET /api/health`: answers on every hostname, before any tenant is resolved. It checks the
-// settings (`settingsRefusal`: 503 `tenant-domain-invalid` or `hosting-cname-missing`) and that
-// the process connects with a safe database role (assertSafeDbRole), cached for 60 s, and asks
-// the database (`select 1`, `pingDb`) on every call, so an outage shows at once.
+// settings (`settingsRefusal`: 503 `deploy-mode-invalid`, `tenant-domain-invalid` or
+// `hosting-cname-missing`) and that the process connects with a safe database role
+// (assertSafeDbRole), cached for 60 s, and asks the database (`select 1`, `pingDb`) on every call, so an outage shows at once.
 import { assertSafeDbRole, pingDb, UnsafeDbRoleError } from '@erp/db';
 import { settingsRefusal } from '../domain.ts';
 import type { RouteModule } from './types.ts';

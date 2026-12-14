@@ -194,6 +194,14 @@ export async function ensureMetaTables(sql: postgres.Sql, schema: string): Promi
     started_at timestamptz not null default now(),
     updated_at timestamptz not null default now()
   )`);
+  // The tenant restore (design part 38, 2.11) reads which migrations and online steps a database
+  // and its snapshot have, as the admin role: reading only, and only these two tables.
+  await sql.unsafe(`do $grant$ begin
+    if exists (select from pg_catalog.pg_roles where rolname = 'erp_admin') then
+      grant usage on schema ${s} to erp_admin;
+      grant select on ${s}.schema_migrations, ${s}.online_steps to erp_admin;
+    end if;
+  end $grant$`);
 }
 
 interface Settings {

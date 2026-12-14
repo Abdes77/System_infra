@@ -24,6 +24,7 @@ const COLUMN_OF: Partial<Record<FieldTypeKey, IndexColumn>> = {
   choice: 'v_text',
   reference: 'v_id',
   user: 'v_id',
+  orgUnit: 'v_id',
   text: 'v_text',
   email: 'v_text',
   phone: 'v_text',
@@ -38,6 +39,7 @@ export const INDEX_FIELD_TYPES: readonly FieldTypeKey[] = [
   'choice',
   'reference',
   'user',
+  'orgUnit',
   'text',
   'email',
   'phone',
@@ -69,7 +71,10 @@ export const COLUMN_CAST: Record<IndexColumn, string> = {
 };
 const COLUMNS = Object.keys(COLUMN_CAST) as IndexColumn[];
 
-/** The column that holds the field's value: the option id of a choice, the id of a reference or user. */
+/**
+ * The column that holds the field's value: the option id of a choice, the id of a reference, user
+ * or org unit.
+ */
 export function indexColumnOf(field: Pick<FieldDef, 'type'>): IndexColumn | null {
   return COLUMN_OF[field.type] ?? null;
 }

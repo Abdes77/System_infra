@@ -5,7 +5,7 @@
 //   7 the oRPC router, feature keys and grants per procedure `meta`
 //   9 usage: one usage_add call when a request of a tenant ends (after the host stage)
 import { newId } from '@erp/db/id';
-import type { RoleCache } from '@erp/permissions/server';
+import type { AttributeCache, RoleCache } from '@erp/permissions/server';
 import type { Router } from '@orpc/server';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
@@ -38,6 +38,11 @@ export interface AppDeps {
   router?: Router<never, RequestContext>;
   /** The cache of role assignments; default the shared one of the loader (30 s). */
   roles?: RoleCache;
+  /**
+   * The cache of user attributes (design part 12, 2.8); default the shared one of the loader
+   * (30 s). A test injects its own, with its clock.
+   */
+  attributes?: AttributeCache;
   /** Whether the user holds a grant of a procedure's `meta`; default: the grants of their roles. */
   holdsGrant?: (ctx: RequestContext, grant: string) => Promise<boolean>;
   /** Called for an error no handler answered; default: Sentry when SENTRY_DSN is set. */
@@ -103,7 +108,8 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
       c.res.headers.set('cache-control', 'no-store');
     }
   });
-  // Settings unfit for production (`settingsRefusal`: the tenant domain, item 1.11, and the hosting's CNAME target): the API serves
+  // Settings unfit for production (`settingsRefusal`: the test hosting mode `DEPLOY_MODE`, QDEP.2,
+  // the tenant domain, item 1.11, and the hosting's CNAME target): the API serves
   // nothing, every route answers 503 and `/api/health` gives the reason. Read per request, so the
   // first request after a start with a bad setting is already refused.
   const refusal = settingsRefusal();
@@ -170,6 +176,7 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
       runtime: paymentAwareReader(deps.now),
       holdsGrant: deps.holdsGrant,
       roles: deps.roles,
+      attributes: deps.attributes,
       report,
     }),
   );

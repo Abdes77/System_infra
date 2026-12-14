@@ -20,7 +20,15 @@ export function workspaceFolders(root) {
   return out;
 }
 
-const skipDirs = new Set(['node_modules', 'dist', '.turbo', 'coverage', '.vite', 'build']);
+const skipDirs = new Set([
+  'node_modules',
+  'dist',
+  '.turbo',
+  'coverage',
+  '.vite',
+  'build',
+  '.vercel',
+]);
 
 // Files under apps/** and packages/** (never following symlinks), as paths relative to root.
 // `skip` is a predicate on the relative path of a directory or file.

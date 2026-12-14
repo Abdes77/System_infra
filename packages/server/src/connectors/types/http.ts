@@ -306,4 +306,13 @@ export const http = defineConnector({
     const password = typeof values.password === 'string' ? values.password : '';
     return { basic: Buffer.from(`${username}:${password}`, 'utf8').toString('base64') };
   },
+  // A server that decodes the `basic` header can answer `user:password` or the password in
+  // clear text; the gate cleans only the base64 it injected. The user name alone is not named:
+  // a short one (`api`, `admin`) would be replaced wherever an answer holds those letters.
+  cleanSecrets(values): string[] {
+    const password = typeof values.password === 'string' ? values.password : '';
+    if (password === '') return [];
+    const username = typeof values.username === 'string' ? values.username : '';
+    return username === '' ? [password] : [password, `${username}:${password}`];
+  },
 });

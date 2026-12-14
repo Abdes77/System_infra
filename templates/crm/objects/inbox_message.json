@@ -1,0 +1,226 @@
+{
+  "objects": [
+    {
+      "id": "0190f200-0000-7000-8000-000000036002",
+      "kind": "record_type",
+      "key": "inbox_message",
+      "rev": 1,
+      "body": {
+        "name": {
+          "en": "Message"
+        },
+        "pluralName": {
+          "en": "Messages"
+        },
+        "storage": "json",
+        "labelFieldId": "0190f200-0000-7000-8000-000000036206"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000036201",
+      "kind": "field",
+      "key": "conversation",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000036002",
+        "type": "reference",
+        "name": {
+          "en": "Conversation"
+        },
+        "order": 10,
+        "required": true,
+        "indexed": true,
+        "targetTypeId": "0190f200-0000-7000-8000-000000036001",
+        "onDelete": "cascade"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000036202",
+      "kind": "field",
+      "key": "direction",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000036002",
+        "type": "choice",
+        "name": {
+          "en": "Direction"
+        },
+        "order": 20,
+        "required": true,
+        "options": [
+          {
+            "id": "in",
+            "label": {
+              "en": "Incoming"
+            }
+          },
+          {
+            "id": "out",
+            "label": {
+              "en": "Outgoing"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000036203",
+      "kind": "field",
+      "key": "author",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000036002",
+        "type": "choice",
+        "name": {
+          "en": "Author"
+        },
+        "order": 30,
+        "required": true,
+        "options": [
+          {
+            "id": "customer",
+            "label": {
+              "en": "Customer"
+            }
+          },
+          {
+            "id": "member",
+            "label": {
+              "en": "Team member"
+            }
+          },
+          {
+            "id": "ai",
+            "label": {
+              "en": "AI"
+            }
+          },
+          {
+            "id": "system",
+            "label": {
+              "en": "System"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000036204",
+      "kind": "field",
+      "key": "author_user",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000036002",
+        "type": "user",
+        "name": {
+          "en": "Author user"
+        },
+        "order": 40
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000036205",
+      "kind": "field",
+      "key": "body",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000036002",
+        "type": "longText",
+        "name": {
+          "en": "Body"
+        },
+        "order": 50
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000036206",
+      "kind": "field",
+      "key": "preview",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000036002",
+        "type": "text",
+        "name": {
+          "en": "Preview"
+        },
+        "order": 60
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000036207",
+      "kind": "field",
+      "key": "sent_at",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000036002",
+        "type": "dateTime",
+        "name": {
+          "en": "Sent at"
+        },
+        "order": 70,
+        "required": true,
+        "indexed": true
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000036208",
+      "kind": "field",
+      "key": "kind",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000036002",
+        "type": "choice",
+        "name": {
+          "en": "Kind"
+        },
+        "order": 80,
+        "options": [
+          {
+            "id": "text",
+            "label": {
+              "en": "Text"
+            }
+          },
+          {
+            "id": "media",
+            "label": {
+              "en": "Media"
+            }
+          },
+          {
+            "id": "location",
+            "label": {
+              "en": "Location"
+            }
+          },
+          {
+            "id": "reaction",
+            "label": {
+              "en": "Reaction"
+            }
+          },
+          {
+            "id": "other",
+            "label": {
+              "en": "Other"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000036209",
+      "kind": "field",
+      "key": "email_subject",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000036002",
+        "type": "text",
+        "name": {
+          "en": "Email subject"
+        },
+        "order": 90
+      }
+    }
+  ]
+}

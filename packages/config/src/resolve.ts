@@ -5,8 +5,10 @@ import {
   buildAccessPolicy,
   grantsOf,
   type PolicyUser,
+  type RoleDef,
   RULE_ACTIONS,
   type RuleAction,
+  usesRoleVars,
 } from '@erp/permissions';
 import type { AccessRule, TypePolicy } from '@erp/records/model';
 import type {
@@ -41,20 +43,52 @@ const byOrderThenId = (
 const byRoleOrder = (a: Of<'role'>, b: Of<'role'>): number =>
   (a.body.order ?? 0) - (b.body.order ?? 0) || byKeyThenId(a, b);
 
-/** §5.8: the policy's rule for one action as the browser sees it. */
-function accessOf(rule: AccessRule, hidden: ReadonlySet<string>): ResolvedAccess {
+/**
+ * §5.8: the policy's rule for one action as the browser sees it. A conditional rule is opaque when
+ * its `when` reads a hidden field, when it carries link-rule branches (`via`: which records they
+ * admit depends on another type's rule, and its `when` alone may be the false expression), or when
+ * `personal` is set: a held role that allows the action has a condition with a role variable,
+ * whose values are the user's attributes, which the browser is never given (design part 12, 2.7).
+ */
+function accessOf(
+  rule: AccessRule,
+  hidden: ReadonlySet<string>,
+  personal: boolean,
+): ResolvedAccess {
   if (!rule.allow) return { allow: false };
   if (rule.when === undefined) return { allow: true };
-  if (conditionFields(rule.when).some((id) => hidden.has(id))) {
+  if (
+    personal ||
+    rule.via !== undefined ||
+    conditionFields(rule.when).some((id) => hidden.has(id))
+  ) {
     return { allow: true, opaque: true };
   }
   return { allow: true, when: rule.when };
+}
+
+/**
+ * The actions of a record type for which a held role allows with a condition that names a role
+ * variable (design part 12, 2.7), read from the raw rules as stored.
+ */
+function personalActions(heldRoles: readonly RoleDef[], typeId: string): Set<RuleAction> {
+  const out = new Set<RuleAction>();
+  for (const role of heldRoles) {
+    const rule = Object.hasOwn(role.rules, typeId) ? role.rules[typeId] : undefined;
+    if (rule === undefined) continue;
+    for (const action of RULE_ACTIONS) {
+      const r = Object.hasOwn(rule, action) ? rule[action] : undefined;
+      if (r?.allow === true && usesRoleVars(r.when)) out.add(action);
+    }
+  }
+  return out;
 }
 
 function resolveType(
   type: Of<'record_type'>,
   policy: TypePolicy,
   fields: readonly Of<'field'>[],
+  personal: ReadonlySet<RuleAction>,
 ): ResolvedRecordType {
   const hidden = new Set(policy.hidden);
   const readonly = new Set(policy.readonly);
@@ -64,7 +98,9 @@ function resolveType(
     .map((f) => ({ ...f.body, id: f.id, key: f.key, readonly: readonly.has(f.id) }));
   const { labelFieldId, ...rest } = type.body;
   const access = {} as Record<RuleAction, ResolvedAccess>;
-  for (const action of RULE_ACTIONS) access[action] = accessOf(policy[action], hidden);
+  for (const action of RULE_ACTIONS) {
+    access[action] = accessOf(policy[action], hidden, personal.has(action));
+  }
   return {
     ...rest,
     ...(labelFieldId !== undefined && own.some((f) => f.id === labelFieldId)
@@ -181,7 +217,9 @@ export function resolveConfig(
   const heldRoles = user.id === null ? [] : rolesOf({ objects }, roles);
   const heldRoleIds = heldRoles.map((r) => r.id);
   const held = new Set(heldRoleIds);
-  const policy = buildAccessPolicy(heldRoles, user);
+  // Only the id: the result is cached per held roles (`loader.ts`), so it never depends on a
+  // user's attributes; a rule that uses them is opaque (§5.8).
+  const policy = buildAccessPolicy(heldRoles, { id: user.id });
   const grants = grantsOf(heldRoles);
 
   // §5.4, §5.6
@@ -213,7 +251,7 @@ export function resolveConfig(
     const typePolicy = Object.hasOwn(policy.types, type.id) ? policy.types[type.id] : undefined;
     if (typePolicy === undefined) continue;
     if (!RULE_ACTIONS.some((action) => typePolicy[action].allow)) continue;
-    recordTypes.push(resolveType(type, typePolicy, fields));
+    recordTypes.push(resolveType(type, typePolicy, fields, personalActions(heldRoles, type.id)));
   }
 
   // §5.9

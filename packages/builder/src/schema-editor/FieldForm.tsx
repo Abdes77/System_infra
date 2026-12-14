@@ -18,9 +18,12 @@ import {
   textValid,
 } from './model.ts';
 
-/** The types a person may choose; `multiReference` and `attachment` come with their feature (T03S27). */
+/**
+ * The types a person may choose; `multiReference` and `attachment` come with their feature
+ * (T03S27), `orgUnit` with the unit picker (part 12; the field editor's choice is deferred).
+ */
 const OFFERED_TYPES: readonly FieldTypeKey[] = FIELD_TYPE_KEYS.filter(
-  (k) => k !== 'multiReference' && k !== 'attachment',
+  (k) => k !== 'multiReference' && k !== 'attachment' && k !== 'orgUnit',
 );
 
 export interface FieldFormProps {

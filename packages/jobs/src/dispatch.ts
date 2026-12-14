@@ -3,6 +3,14 @@
 // job it sends carries the tenant and the outbox id of the pointer it came from, so one tenant's
 // pointer never becomes another tenant's job; the runner reads the event inside that tenant. A
 // pointer is deleted only after its jobs are sent. A pointer is a hint; the durable row decides.
+//
+// Two builds alive (T08ES16b): during a deploy the old and the new build dispatch at once, and
+// their subscribers of a topic may differ. While more than one build is alive, a pointer of an
+// event topic (not `job.<name>`) is sent to this build's subscribers and kept: it comes back after
+// 60 seconds and every live build's dispatcher sends it to its own subscribers in turn. The runner
+// (`run.ts`) closes no such event meanwhile; once one build is left, its dispatcher sends the
+// pointer to its subscribers and deletes it, and those runs close the event (`tenant.jobs_done`
+// keeps each job to one effect).
 import { newId } from '@erp/db/id';
 import {
   type ClaimedPointer,
@@ -26,6 +34,22 @@ const UNKNOWN_JOB = '@unknown';
 const UNKNOWN_MESSAGE = 'No build that dispatched the event knows this job.';
 const REFUSED_MESSAGE = 'The queue refused the data of this job.';
 
+/**
+ * True while more than one build is alive: `queue.liveBuilds` within `LIVE_BUILD_SECONDS`, counting
+ * only the rows of `workerIds` when given ([] counts none: tests). With `ownBuild`, also true when
+ * that build is not among them: the process has left (it is stopping) or its heartbeat is late,
+ * so another build may be the one alive.
+ */
+export async function buildsOverlap(
+  queue: Pick<Queue, 'liveBuilds'>,
+  workerIds?: readonly string[],
+  ownBuild?: string | null,
+): Promise<boolean> {
+  const builds = await queue.liveBuilds(LIVE_BUILD_SECONDS, workerIds ? { ids: workerIds } : {});
+  if (builds.length > 1) return true;
+  return typeof ownBuild === 'string' && !builds.includes(ownBuild);
+}
+
 export interface DispatchOptions {
   /** Claim only pointers of these tenants (tests share one database). */
   tenantIds?: readonly string[];
@@ -45,7 +69,10 @@ export interface DispatchCounts {
   settled: number;
   /** Pointers that became a row of `jobs.failures`. */
   failed: number;
-  /** Pointers left for a later pass (they are due again after 60 seconds). */
+  /**
+   * Pointers left for a later pass (they are due again after 60 seconds), among them those sent
+   * and kept while more than one build is alive.
+   */
   left: number;
   /** Pointers deleted. */
   deleted: number;
@@ -80,6 +107,8 @@ type Unsent = { code: 'unknown_job' | 'bad_data'; queue: WorkQueueName; job: str
  * or not. Another `job.<name>` nobody here takes stays for a later build, and after 10 claims
  * becomes a failure `unknown_job`. Pointers of other topics without a subscriber become one
  * `@settle` job per tenant, unless more than one build is alive (another build may take them).
+ * While more than one build is alive, a pointer of another topic with subscribers is sent and
+ * kept, so the other build sends it to its subscribers too.
  */
 export async function dispatchOnce(
   queue: Queue,
@@ -99,6 +128,12 @@ export async function dispatchOnce(
   const handled: string[] = [];
   // tenant id -> its pointers that no job takes
   const unsubscribed = new Map<string, ClaimedPointer[]>();
+  // Asked once per pass, after the claim: every claimed event was written before it.
+  let overlap: boolean | undefined;
+  const overlapping = async (): Promise<boolean> => {
+    overlap ??= await buildsOverlap(queue, workerIds);
+    return overlap;
+  };
 
   const send = async (name: WorkQueueName, data: QueueJobData): Promise<void> => {
     if ((await queue.send(name, data)) === null) counts.duplicates++;
@@ -146,6 +181,11 @@ export async function dispatchOnce(
           continue;
         }
         for (const job of jobs) await send(job.queue, dataOf(p, job.name));
+        // Another live build may subscribe jobs this one lacks: the pointer stays for it.
+        if (name === null && (await overlapping())) {
+          counts.left++;
+          continue;
+        }
         handled.push(p.seq);
         continue;
       }
@@ -159,13 +199,10 @@ export async function dispatchOnce(
     }
 
     if (unsubscribed.size > 0) {
-      const builds = await queue.liveBuilds(
-        LIVE_BUILD_SECONDS,
-        workerIds ? { ids: workerIds } : {},
-      );
+      const twoBuilds = await overlapping();
       for (const [tenantId, list] of unsubscribed) {
         // Two builds alive: the other one may take the topic. The pointers return in 60 s.
-        if (builds.length > 1) {
+        if (twoBuilds) {
           counts.left += list.length;
           continue;
         }
