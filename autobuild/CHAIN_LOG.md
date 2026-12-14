@@ -181,3 +181,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-12T12:39Z TPERF merged 718ef6a (PR 49); all kept tracks merged; idle until Tue 15 Dec 16:00 UTC
 - 2026-12-14T08:16Z owner: finish calculated fields: T07D resumed
 - 2026-12-14T13:29Z TVSP started early (P1 repair: main verify over limit); T07D paused until TVSP merges
+- 2026-12-14T13:41Z owner: pause everything until Tue 15 Dec 16:00 UTC (TVSP pausing)

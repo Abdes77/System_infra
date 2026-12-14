@@ -157,11 +157,12 @@
       "groups": "repair: build speed (14 December 2026)",
       "needs": [],
       "steps_estimate": 4,
-      "state": "running",
+      "state": "paused",
       "priority": 1,
       "branch": "claude/final-build-tvsp",
       "session": "session_016VpDmk5CintHhsrZHPyQ2e",
-      "pr": null
+      "pr": null,
+      "paused_reason": "owner: pause everything until Tue 15 Dec 16:00 UTC; resumes first then."
     },
     {
       "id": "TOBS",
