@@ -58,3 +58,5 @@ that touches the code named, which repairs the cause with a test and never loose
   3. A run in flight at a restore point can come back stuck (RUNBOOK: cancel it).
 
 - 12 Dec 2026 (chain, from TPERF): acceptance records without an `at` time can carry stale readings through merges (it produced a stale 200 s test:split limit). Candidate check: refuse acceptance rows without `at`.
+
+- 14 Dec 2026 (chain, from T07D): full `pnpm verify` of main + a track now takes ~1,311 s on a 4-CPU container (acceptance limit 1,000 s); under that load main's custom-domains-safety "email the admins…" and permissions service.test "union of several roles" time out at 5 s. Verify time is the next bottleneck: candidate priority-1 track after the reset (split or parallelise verify, find the slowest suites by measurement; never drop or loosen a test).
