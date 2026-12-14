@@ -151,6 +151,19 @@
       "pr": null
     },
     {
+      "id": "TVSP",
+      "part": 0,
+      "name": "pnpm verify back under its limit",
+      "groups": "repair: build speed (14 December 2026)",
+      "needs": [],
+      "steps_estimate": 4,
+      "state": "prepared",
+      "priority": 1,
+      "branch": "claude/final-build-tvsp",
+      "session": null,
+      "pr": null
+    },
+    {
       "id": "TOBS",
       "part": 0,
       "name": "Error reports reach Sentry with stack frames",
@@ -2724,7 +2737,8 @@
         "TNAV",
         "TDSN",
         "TPERF",
-        "TNAV2"
+        "TNAV2",
+        "TVSP"
       ],
       "steps_estimate": 0,
       "state": "waiting",
