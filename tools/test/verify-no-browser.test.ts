@@ -65,6 +65,14 @@ describe('the fast gate starts no browser', () => {
     for (const n of names) expect(text, n).not.toContain(n);
   });
 
+  it('tools/verify-run.mjs, the runner of verify, names no browser and no browser command', () => {
+    for (const file of ['tools/verify.mjs', 'tools/verify-run.mjs']) {
+      const text = read(file);
+      for (const n of names) expect(text, `${file}: ${n}`).not.toContain(n);
+      expect({ file, reasons: reasons(text) }).toEqual({ file, reasons: [] });
+    }
+  });
+
   it('no project of vitest.config.ts collects a browser spec', () => {
     for (const file of ['e2e/a11y/client.spec.ts', 'e2e/smoke.spec.ts', 'e2e/pwa/pwa.spec.ts']) {
       expect(inProjects(file), file).toBe(false);
