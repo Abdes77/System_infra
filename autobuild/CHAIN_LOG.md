@@ -186,3 +186,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-15T16:53Z T10B paused again: verify 1,083 s > 1,000 s; waits for TVSP
 - 2026-12-15T17:22Z TINB2 paused at S01 gate (verify 1,350 s); waits for TVSP
 - 2026-12-15 17:35 UTC: TINB3 paused at TINB3S01 attempt 1 (verify 900 s gate; no limit raised); WIP patch saved; resumes after TVSP merges.
+- 2026-12-15 18:27 UTC: TDSN paused at TDSNS08 attempt 1 (verify 900 s gate; 7 of 15 done, head 6ed61eb4); resumes after TVSP merges. Only TVSP is running.

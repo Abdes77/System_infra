@@ -130,11 +130,12 @@
       "groups": "foundation for the mockups (owner, 11 December 2026)",
       "needs": [],
       "steps_estimate": 12,
-      "state": "running",
+      "state": "paused",
       "priority": 1,
       "branch": "claude/final-build-tdsn",
       "session": "session_016VpDmoJZyfZKKA7Kx7JMrm",
-      "pr": null
+      "pr": null,
+      "paused_reason": "verify 900 s gate at TDSNS08 attempt 1 (7 of 15 done, head 6ed61eb4); resume after TVSP merges: merge main, ab.mjs resume"
     },
     {
       "id": "TPERF",
