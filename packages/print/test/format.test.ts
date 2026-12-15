@@ -95,6 +95,8 @@ describe('helpers', () => {
     const person = (id: string) => (id === 'u1' ? 'Ada Lovelace' : undefined);
     expect(formatValue({ type: 'user' }, 'u1', { ...opts, person })).toBe('Ada Lovelace');
     expect(formatValue({ type: 'user' }, 'u2', { ...opts, person })).toBe('u2');
+    // An org unit prints its id: no name lookup, not even through `person` (T12CS03).
+    expect(formatValue({ type: 'orgUnit' }, 'u1', { ...opts, person })).toBe('u1');
     expect(formatValue({ type: 'money' }, { amount: 1234, currency: 'nope' }, opts)).toBe(
       '12.34 nope',
     );

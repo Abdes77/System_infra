@@ -7,6 +7,8 @@ import type { Grants, RoleGrants, RoleRules, RuleAction } from '@erp/permissions
 /**
  * The grant keys a role's `grants` may name (§2.8), as `@erp/permissions` defines them: part of
  * the configuration format, so a package that edits configurations (the builder) reads them here.
+ * From the sub-path `contract`: the package index also loads the role variables, which the client
+ * shell does not need.
  */
 export {
   CONFIG_EDIT_GRANT_KEYS,
@@ -14,7 +16,7 @@ export {
   GRANT_KEYS,
   type GrantKey,
   type Grants,
-} from '@erp/permissions';
+} from '@erp/permissions/contract';
 
 import type { Expr, Operand } from '@erp/records/expr';
 import type { FieldTypeKey, StorageKind } from '@erp/records/model';
@@ -112,6 +114,8 @@ export interface FieldBody {
   onDelete?: 'clear' | 'block' | 'cascade';
   /** `text`: the store numbers new records; `FieldDef.autoNumber`. */
   autoNumber?: { prefix?: string; digits?: number };
+  /** `orgUnit` only: an empty value on create is the creator's primary unit; `FieldDef.orgUnitDefault`. */
+  orgUnitDefault?: 'creator';
 }
 export interface NavItemBody {
   label: LocalizedText;
@@ -448,7 +452,11 @@ export class ConfigConflictError extends Error {
 
 // ---------- resolveConfig (configuration.md §5) ----------
 
-/** `opaque`: allowed under a condition that names a field hidden from this user; the server decides. */
+/**
+ * `opaque`: allowed under a condition the browser is not given, so the server alone decides: it
+ * names a field hidden from this user, the rule carries link rules (`via`), or a held role's
+ * condition names a role variable (configuration.md §5.8).
+ */
 export type ResolvedAccess = { allow: false } | { allow: true; when?: Expr; opaque?: true };
 /** Assignable to `FieldDef` of `@erp/records/model`. */
 export type ResolvedField = FieldBody & { id: string; key: string; readonly: boolean };

@@ -5,10 +5,11 @@
 // else gets the not-found page. Data comes only from `api.device.*`.
 import { useTranslation } from '@erp/i18n';
 import { Alert, AlertDescription, Button } from '@erp/ui';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryOptions, useMutation, useQuery } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
-import { api, meQuery } from '../../api';
+import { api, meQuery, queryClient } from '../../api';
 import { resumeDeviceCopy, stopDeviceCopy } from '../../device';
+import { cachedMe, loadFresh } from '../../page-data';
 import { NotFound } from '../not-found';
 
 type Mode = 'device' | 'memory';
@@ -20,27 +21,43 @@ const CHOICES: readonly { mode: Mode; label: string; help: string }[] = [
   { mode: 'memory', label: 'nothing', help: 'nothingHelp' },
 ];
 
+const settingsQuery = () =>
+  queryOptions({ queryKey: KEY, queryFn: () => api.device.settingsGet() });
+
+/** The route's loader: the setting, fresh, before the page shows, for the user the page lets in. */
+export async function loadDevicePage(): Promise<void> {
+  const me = cachedMe();
+  if (!me || !(me.features.includes('device.copy') && me.grants.customize === true)) return;
+  await loadFresh(KEY, () => queryClient.prefetchQuery(settingsQuery()));
+}
+
+/** The page's loading text, as the route's pending view. */
+export function DevicePending() {
+  const { t } = useTranslation('device');
+  return <p className="text-sm text-muted-foreground">{t('loading')}</p>;
+}
+
 export function DevicePage() {
   const { t } = useTranslation('device');
   const me = useQuery(meQuery());
   const allowed =
     me.data?.features.includes('device.copy') === true && me.data.grants.customize === true;
-  const setting = useQuery({
-    queryKey: KEY,
-    queryFn: () => api.device.settingsGet(),
-    enabled: allowed,
-  });
+  // The shell's page runtime has a query client of its own: the setting is read from the app's
+  // client, where the loader put it (no second request; an error it met is drawn as it is).
+  const setting = useQuery(
+    { ...settingsQuery(), enabled: allowed, refetchOnMount: false, retryOnMount: false },
+    queryClient,
+  );
   const stored = setting.data?.mode;
   const [choice, setChoice] = useState<Mode | null>(null);
   const [saved, setSaved] = useState<Mode | null>(null);
-  const client = useQueryClient();
   // The radios show what is stored until the admin picks the other one.
   const shown = choice ?? stored ?? 'device';
 
   const save = useMutation({
     mutationFn: (mode: Mode) => api.device.settingsSet({ mode }),
     onSuccess: async (result) => {
-      client.setQueryData(KEY, result);
+      queryClient.setQueryData(KEY, result);
       if (result.mode === 'memory') {
         // This browser stops writing and is emptied now; other devices follow at their next check.
         await stopDeviceCopy();

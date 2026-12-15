@@ -69,6 +69,12 @@ export interface ConnectorDef {
    * by `build`). Pure; throws `ConnectorInputError` for a secret value it refuses.
    */
   deriveSecrets?(values: Readonly<Record<string, string>>): Record<string, string>;
+  /**
+   * Opened values `callConnector` cleans from an answer besides the ones the gate injected (the
+   * gate cleans only those): a value an outside system can give back in another form, such as
+   * the password of a `basic` header it decodes. Pure; an empty value is ignored.
+   */
+  cleanSecrets?(values: Readonly<Record<string, string>>): string[];
 }
 
 /** An input (or a secret value) a connector refuses; T08AS07 reports it as `invalid_input`. */

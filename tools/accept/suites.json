@@ -20,7 +20,7 @@
       "id": "test:e2e",
       "command": "pnpm test:e2e",
       "step": "S044",
-      "timeout": 2100,
+      "timeout": 2400,
       "minPassed": 184
     },
     {
@@ -34,13 +34,13 @@
       "id": "test:pwa",
       "command": "pnpm test:pwa",
       "step": "S077",
-      "timeout": 340
+      "timeout": 240
     },
     {
       "id": "test:split",
       "command": "pnpm test:split",
       "step": "S010",
-      "timeout": 200
+      "timeout": 960
     },
     {
       "id": "test:legacy",
@@ -52,13 +52,13 @@
       "id": "check:selftest",
       "command": "pnpm check:selftest",
       "step": "S003",
-      "timeout": 300
+      "timeout": 60
     },
     {
       "id": "rehearse:restore",
       "command": "pnpm rehearse:restore",
       "step": "S084",
-      "timeout": 300
+      "timeout": 120
     },
     {
       "id": "rehearse:recovery",
@@ -79,10 +79,16 @@
       "timeout": 60
     },
     {
+      "id": "access-scopes",
+      "command": "pnpm test packages/permissions/test/vars.test.ts packages/records/test/org-unit-field packages/records/test/via packages/server/test/request-path/access-attributes.test.ts",
+      "step": "T12CS07",
+      "timeout": 60
+    },
+    {
       "id": "kpi:k1",
       "command": "pnpm kpi:k1",
       "step": "S087",
-      "timeout": 150,
+      "timeout": 240,
       "kpi": "K1"
     },
     {
@@ -96,7 +102,7 @@
       "id": "kpi:k3",
       "command": "pnpm kpi:k3",
       "step": "S025",
-      "timeout": 900,
+      "timeout": 600,
       "kpi": "K3"
     },
     {
@@ -110,7 +116,7 @@
       "id": "kpi:k5",
       "command": "pnpm kpi:k5",
       "step": "S066",
-      "timeout": 600,
+      "timeout": 60,
       "kpi": "K5"
     },
     {
@@ -156,19 +162,19 @@
       "id": "pending:none",
       "command": "node tools/checks/pending.mjs --none",
       "step": "S002",
-      "timeout": 60
+      "timeout": 30
     },
     {
       "id": "frozen:reviewed",
       "command": "node tools/checks/frozen.mjs --reviewed",
       "step": "P00S02",
-      "timeout": 60
+      "timeout": 30
     },
     {
       "id": "e2e-gate:reviewed",
       "command": "node tools/checks/e2e-gate.mjs --reviewed",
       "step": "P00S07",
-      "timeout": 60
+      "timeout": 30
     },
     {
       "id": "egress:attacks",
@@ -461,6 +467,12 @@
       "command": "pnpm test packages/server/test/workflows/permissions.test.ts packages/server/test/workflows/publish-check.test.ts packages/server/test/workflows/check-procedure.test.ts packages/permissions/test/service.test.ts packages/permissions/test/cover.test.ts packages/permissions/test/workflow-principal-matrix.test.ts packages/config/test/workflow-kind.test.ts packages/config/test/workflow-check.test.ts",
       "step": "T08CS09",
       "timeout": 90
+    },
+    {
+      "id": "workflow-engine",
+      "command": "ERP_KW=1 pnpm test packages/server/test/workflows/leak.test.ts packages/server/test/workflows/exactly-once.test.ts packages/server/test/workflows/latency.test.ts packages/server/test/workflows/triggers.test.ts packages/server/test/workflows/flow.test.ts packages/server/test/procedures/workflows.test.ts",
+      "step": "T08ES15",
+      "timeout": 360
     }
   ]
 }

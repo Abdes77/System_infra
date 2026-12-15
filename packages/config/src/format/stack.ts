@@ -2,7 +2,7 @@
 // §4.2, §4.4). Pure and browser-safe. A patch entry (format 2) is applied to the body live below
 // it; when it does not apply cleanly the body below stays live, unpatched (`stale_patch`).
 import { FORMULA_ISSUE_CODES } from '@erp/formula';
-import { type RoleDef, RULE_ACTIONS } from '@erp/permissions';
+import { parseRoleCondition, type RoleDef, RoleVarsError, RULE_ACTIONS } from '@erp/permissions';
 import { ExprError, evaluate, type Scope } from '@erp/records/expr';
 import {
   type FieldDef,
@@ -140,6 +140,7 @@ function fieldDef(object: Extract<LiveObject, { kind: 'field' }>): FieldDef {
     ...(b.unique === undefined ? {} : { unique: b.unique }),
     ...(b.onDelete === undefined ? {} : { onDelete: b.onDelete }),
     ...(b.autoNumber === undefined ? {} : { autoNumber: { ...b.autoNumber } }),
+    ...(b.orgUnitDefault === undefined ? {} : { orgUnitDefault: b.orgUnitDefault }),
   };
 }
 
@@ -315,6 +316,15 @@ function nestingRules(live: LiveObject[], issues: IssueList): void {
   }
 }
 
+/** The field types a link rule may go through (design part 12, 2.9). */
+const LINK_TYPES: ReadonlySet<string> = new Set(['reference', 'multiReference']);
+
+/**
+ * §4.2, §2.8: the `when` of a rule of a live record type, after `parseRoleCondition` gave each role
+ * variable a placeholder id, is checked as `evaluate` checks it; each `via` entry names a
+ * `reference` or `multiReference` field of the rule's own type whose target is a live record type
+ * (design part 12, 2.9). A `via` field that is no field of the type is `missing_ref` (`refs.ts`).
+ */
 function conditionRules(live: LiveObject[], schema: SchemaView, issues: IssueList): void {
   const types = new Map(schema.types.map((t) => [t.id, t]));
   for (const o of live) {
@@ -324,12 +334,21 @@ function conditionRules(live: LiveObject[], schema: SchemaView, issues: IssueLis
       if (!type) continue;
       for (const action of RULE_ACTIONS) {
         const when = rule[action]?.when;
-        if (!when) continue;
-        try {
-          evaluate(when, { type, row: { values: {} } }, CHECK_SCOPE);
-        } catch (error) {
-          if (!(error instanceof ExprError)) throw error;
-          issues.add(`objects.${o.id}`, 'invalid_condition');
+        if (when) {
+          try {
+            evaluate(parseRoleCondition(when), { type, row: { values: {} } }, CHECK_SCOPE);
+          } catch (error) {
+            if (!(error instanceof ExprError) && !(error instanceof RoleVarsError)) throw error;
+            issues.add(`objects.${o.id}`, 'invalid_condition');
+          }
+        }
+        for (const { field } of rule[action]?.via ?? []) {
+          const def = type.fields.find((f) => f.id === field);
+          if (!def) continue;
+          const target = def.targetTypeId;
+          if (!LINK_TYPES.has(def.type) || target === undefined || !types.has(target)) {
+            issues.add(`objects.${o.id}`, 'invalid_condition');
+          }
         }
       }
     }

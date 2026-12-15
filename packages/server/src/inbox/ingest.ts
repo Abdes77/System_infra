@@ -1,0 +1,1049 @@
+// The job `inbox.ingest` (docs/design/part-36.md D3, 11 and 13 L2-L3; autobuild/SPEC.md QINB.10,
+// QINB.92, QINB.93): turns one staged inbound message (`stage.ts`) into records, exactly once, in
+// its own tenant, under the right person. Ported from the owner's repository
+// (`packages/pipeline/src/ingest/ingest.ts`, see THIRD_PARTY.md): `storeInbound`, `upsertContact`
+// and `upsertConversation` are the model of steps 2 to 5 below, with the source's contact as the
+// lead, its own tables replaced by records of the bound types written through the inbox's system
+// store, and its one transaction split into the steps the record store allows (each `create` and
+// `update` is a transaction of its own).
+//
+// The order; every step can run again without harm, so a run cut off anywhere is finished by a
+// retry of the same event:
+//   1. Read the staged row again. The event names only its message id; nothing else of it is
+//      trusted. A row that is not `staged` any more is done.
+//   2. Assign ids, in one `commitChange(ctx.db, …)` that first takes the advisory locks of the
+//      identity's proven keys, of the identity and of the email thread, then re-reads: the
+//      identity (found or written), its lead (`resolveLead`: an id and the command id of the
+//      record when new), the open thread (email: by its external thread id; else the identity's
+//      open one) or a new thread row with the staged placeholder as the conversation id and a new
+//      `conversation_command_id`. The thread row exists before the conversation record, so a
+//      second ingest finds it. A row whose conversation id has a thread row is assigned already.
+//   3. Create the records through `inboxRecords(tenantId).store`, each with its stored id and its
+//      own command id (records.md §6.8, §6.14): the lead, the conversation, the message. A record
+//      that exists is not created again; one a parallel ingest is creating with the same id and
+//      command id is answered by the store's replay.
+//   4. Update the conversation's `last_message_at`, `last_message_preview` and its empty customer
+//      fields, and the lead's `channels`, `last_message_at`, `last_message_preview`,
+//      `last_channel` (and its empty email and phone): a value only moves forward in time, so a
+//      repeat changes nothing.
+//   5. Finish with the run's one `ctx.commit`: the thread's counters, `inbox_lead_state` (unread
+//      + 1, the times), the row `stored` with `payload` cleared, the event
+//      `inbox.message.stored` and the notification `inbox.message.received` (QINB.16, TINBS12)
+//      for the conversation's assignee, else the lead's, when that member may read the
+//      conversation now (`recipientAccess`, read before the change with no transaction open);
+//      one per conversation and hour (`dedupeKey`).
+// Every write before step 5 uses `commitChange(ctx.db, …)`: the runner records an event-triggered
+// run done at its first `ctx.commit`, so a retry after an earlier `ctx.commit` would stop there.
+// A blocked identity's message ends `skipped`; a closed conversation is never reopened (the
+// message starts a new one); a stale binding fails the run with `inbox_binding_stale` and leaves
+// the row `staged` for a later run. A record the steps rely on that a member deleted (a lead, a
+// conversation) is detached from the operational rows and the message is assigned again.
+import {
+  commitChange,
+  type Json,
+  type TenantDb,
+  type TenantWriteTx,
+  ValidationError,
+} from '@erp/db';
+import { newId } from '@erp/db/id';
+import type { JobContext, JobResult } from '@erp/jobs';
+import {
+  ConflictError,
+  NotFoundError,
+  type RecordRow,
+  type RecordStore,
+  type SchemaView,
+  type ValuesPatch,
+} from '@erp/records';
+import { INBOX_MESSAGE_RECEIVED } from '../notifications/kinds.ts';
+import { notify } from '../notifications/notify.ts';
+import { recipientAccess } from '../notifications/recipient.ts';
+import type { InboxBindings } from './binding.ts';
+import { CHANNEL_KINDS, type ChannelKind, NormalizedInbound } from './channels/contract.ts';
+import {
+  type LeadKey,
+  leadLockKeys,
+  normalizeLeadKeys,
+  provenKeys,
+  resolveLead,
+} from './leads-resolve.ts';
+import { inboxRecords } from './records.ts';
+import { INBOX_MESSAGE_STAGED } from './stage.ts';
+import { inboxText } from './text.ts';
+
+export { INBOX_MESSAGE_STAGED };
+export const INBOX_INGEST_JOB = 'inbox.ingest';
+export const INBOX_MESSAGE_STORED = 'inbox.message.stored';
+
+/** The most characters of a conversation's or a lead's `last_message_preview`. */
+export const PREVIEW_MAX = 200;
+/** The most characters of a subject taken from the first message's text. */
+export const SUBJECT_FROM_TEXT_MAX = 80;
+/** The most characters of a message record's `body` (the record store's `longText` limit). */
+export const BODY_MAX = 20_000;
+/** The most characters of a `text` field (the record store's limit). */
+const TEXT_MAX = 500;
+
+/**
+ * The named test seam of this job: `afterStep`, when set, is called after steps 2, 3 and 4 have
+ * written what they write, with the step and the message id. A test sets it to throw to cut a run
+ * off there. Null outside tests.
+ */
+export const ingestHooks: { afterStep: ((step: 2 | 3 | 4, messageId: string) => unknown) | null } =
+  { afterStep: null };
+
+export interface IngestOptions {
+  /** The record types of the tenant; default its published configuration (`inboxRecords`). */
+  schemaOf?: (tenantId: string) => Promise<SchemaView>;
+  /** The clock of the notification's hour (`dedupeKey`); default the time now. */
+  now?: () => Date;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** A staged row of `tenant.inbox_messages` as step 1 reads it. */
+interface StagedRow {
+  messageId: string;
+  channelId: string;
+  state: string;
+  commandId: string;
+  receivedAt: string;
+  payload: unknown;
+}
+
+/** What step 2 assigned to the message. */
+interface Assignment {
+  blocked: boolean;
+  identityId: string;
+  leadId: string | null;
+  conversationId: string | null;
+  /** Set when this message's conversation is new (the command id of its create). */
+  conversationCommandId: string | null;
+}
+
+/** A record the steps rely on is gone (a member deleted it): detach it and assign again. */
+class RecordGone extends Error {
+  constructor(
+    readonly kind: 'lead' | 'conversation',
+    readonly id: string,
+  ) {
+    super(`inbox.ingest: the ${kind} record is gone`);
+    this.name = 'RecordGone';
+  }
+}
+
+/** Thrown inside a change to roll it back when the row is no longer `staged`. */
+class NotStaged extends Error {
+  constructor() {
+    super('inbox.ingest: the message is not staged');
+    this.name = 'NotStaged';
+  }
+}
+
+/** The run was cut off between steps: nothing more is written; the retry goes on. */
+class RunCutOff extends Error {
+  readonly code = 'inbox_ingest_cut_off';
+  constructor() {
+    super('inbox.ingest: run cut off');
+    this.name = 'RunCutOff';
+  }
+}
+
+/** The handler of `inbox.ingest` for the event `inbox.message.staged`. */
+export async function ingestStaged(
+  ctx: JobContext,
+  options: IngestOptions = {},
+): Promise<JobResult> {
+  const messageId = messageIdOf(ctx.event?.payload);
+  if (!messageId) return;
+  // A deleted record found on the way is detached and the message assigned again, at most twice.
+  for (let round = 0; ; round++) {
+    try {
+      return await ingestOnce(ctx, messageId, options);
+    } catch (error) {
+      if (!(error instanceof RecordGone) || round >= 2) throw error;
+      await detachGone(ctx, messageId, error);
+    }
+  }
+}
+
+async function ingestOnce(
+  ctx: JobContext,
+  messageId: string,
+  options: IngestOptions,
+): Promise<JobResult> {
+  // 1. The staged row, read again.
+  const row = await readStaged(ctx.db, messageId);
+  if (row?.state !== 'staged') return;
+  const channel = await readChannel(ctx.db, row.channelId);
+  if (!channel) return skip(ctx, messageId, 'inbox_channel_gone');
+  const parsed = NormalizedInbound.safeParse(row.payload);
+  if (!parsed.success) return skip(ctx, messageId, 'inbox_payload_invalid');
+  const message = parsed.data;
+  // A stale or missing binding throws here (`inbox_binding_stale`, `inbox_not_bound`): the row
+  // stays `staged`.
+  const { store, bindings } = await inboxRecords(ctx.tenantId, {
+    requestId: ctx.idempotencyKey,
+    ...(options.schemaOf ? { schemaOf: options.schemaOf } : {}),
+  });
+  const keys = normalizeLeadKeys(channel.kind, provenKeys(channel.kind, message));
+  const at = messageTime(message.sentAt, row.receivedAt);
+
+  // 2. Ids first.
+  checkCut(ctx);
+  const assigned = await assignIds(ctx, row, channel, message, keys, bindings);
+  if (!assigned) return;
+  if (assigned.blocked) return skip(ctx, messageId, null);
+  await ingestHooks.afterStep?.(2, messageId);
+  const leadId = assigned.leadId as string;
+  const conversationId = assigned.conversationId as string;
+
+  // 3. The records, each with its stored id and its own command id.
+  checkCut(ctx);
+  await ensureLead(ctx.db, store, bindings, leadId);
+  await ensureConversation(ctx.db, store, bindings, conversationId);
+  const b = bindings.inbox_message;
+  if (!(await store.get(b.typeId, messageId))) {
+    await createOnce(store, b.typeId, {
+      id: messageId,
+      commandId: row.commandId,
+      values: messageValues(bindings, conversationId, message, at),
+    });
+  }
+  await ingestHooks.afterStep?.(3, messageId);
+
+  // 4. The conversation's and the lead's latest message and empty fields.
+  checkCut(ctx);
+  const preview = cut(oneLine(bodyOf(message) ?? ''), PREVIEW_MAX);
+  await updateConversation(store, bindings, conversationId, message, keys, at, preview);
+  await updateLead(store, bindings, leadId, channel.kind, message, keys, at, preview);
+  await ingestHooks.afterStep?.(4, messageId);
+
+  // Who hears about it: read before step 5, with no transaction open.
+  const notice = await receivedNotice(
+    ctx,
+    store,
+    bindings,
+    conversationId,
+    leadId,
+    (options.now ?? (() => new Date()))(),
+  );
+
+  // 5. The run's one `ctx.commit`.
+  checkCut(ctx);
+  await finish(ctx, messageId, conversationId, leadId, bindings.lead.typeId, at, notice);
+}
+
+/** The member to notify of a received message, and the key that keeps it to one an hour. */
+interface ReceivedNotice {
+  userId: string;
+  typeId: string;
+  dedupeKey: string;
+}
+
+/** The `dedupeKey` of `inbox.message.received`: one per conversation and UTC hour. */
+export function receivedDedupeKey(conversationId: string, at: Date): string {
+  return `${INBOX_MESSAGE_RECEIVED.key}:${conversationId}:${at.toISOString().slice(0, 13)}`;
+}
+
+/**
+ * The conversation's assignee, else its lead's; null when there is none, they are not a member
+ * of the tenant now, or their own store does not answer the conversation (they may not read it).
+ */
+async function receivedNotice(
+  ctx: JobContext,
+  store: RecordStore,
+  bindings: InboxBindings,
+  conversationId: string,
+  leadId: string,
+  now: Date,
+): Promise<ReceivedNotice | null> {
+  const conversation = bindings.inbox_conversation;
+  const row = await store.get(conversation.typeId, conversationId);
+  let userId = userOf(row?.values[conversation.fields.assignee]);
+  if (userId === null) {
+    const lead = await store.get(bindings.lead.typeId, leadId);
+    userId = userOf(lead?.values[bindings.lead.fields.assignee]);
+  }
+  if (userId === null) return null;
+  const recipient = await recipientAccess(ctx.db, ctx.tenantId, userId, ctx.actor.requestId);
+  if (!recipient) return null;
+  const readable = await recipient.store.getMany(conversation.typeId, [conversationId]);
+  if (readable.length === 0) return null;
+  return { userId, typeId: conversation.typeId, dedupeKey: receivedDedupeKey(conversationId, now) };
+}
+
+/** A user field's value as a user id, or null. */
+function userOf(value: unknown): string | null {
+  return typeof value === 'string' && UUID.test(value.toLowerCase()) ? value.toLowerCase() : null;
+}
+
+function checkCut(ctx: JobContext): void {
+  if (ctx.signal.aborted) throw new RunCutOff();
+}
+
+/** The message id the event names; null when it names none. */
+function messageIdOf(payload: Json | undefined): string | null {
+  if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return null;
+  const id = (payload as Record<string, Json>).messageId;
+  return typeof id === 'string' && UUID.test(id) ? id : null;
+}
+
+async function readStaged(db: TenantDb, messageId: string): Promise<StagedRow | null> {
+  const [row] = await db.read((tx) =>
+    tx.query<{
+      message_id: string;
+      channel_id: string;
+      state: string;
+      command_id: string;
+      received_at: string;
+      payload: unknown;
+    }>(
+      `select message_id, channel_id, state, command_id,
+              to_json(coalesce(received_at, created_at)) #>> '{}' as received_at, payload
+         from tenant.inbox_messages
+        where tenant_id = $1::uuid and message_id = $2::uuid and direction = 'in'`,
+      [tx.tenantId, messageId],
+    ),
+  );
+  if (!row) return null;
+  return {
+    messageId: row.message_id,
+    channelId: row.channel_id,
+    state: row.state,
+    commandId: row.command_id,
+    receivedAt: row.received_at,
+    payload: row.payload,
+  };
+}
+
+async function readChannel(
+  db: TenantDb,
+  channelId: string,
+): Promise<{ id: string; kind: ChannelKind } | null> {
+  const [row] = await db.read((tx) =>
+    tx.query<{ kind: string }>(
+      'select kind from tenant.inbox_channels where tenant_id = $1::uuid and id = $2::uuid',
+      [tx.tenantId, channelId],
+    ),
+  );
+  if (!row || !(CHANNEL_KINDS as readonly string[]).includes(row.kind)) return null;
+  return { id: channelId, kind: row.kind as ChannelKind };
+}
+
+/** The message's time: when the customer sent it, never later than when it was received. */
+function messageTime(sentAt: string, receivedAt: string): string {
+  const sent = Date.parse(sentAt);
+  const received = Date.parse(receivedAt);
+  if (Number.isNaN(received)) return new Date(sent).toISOString();
+  return new Date(Number.isNaN(sent) ? received : Math.min(sent, received)).toISOString();
+}
+
+/** Takes the transaction-scoped advisory locks of `names`, in a fixed order (no deadlock). */
+async function lockAll(tx: TenantWriteTx, names: readonly string[]): Promise<void> {
+  for (const name of [...new Set(names)].sort()) {
+    await tx.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [name]);
+  }
+}
+
+/** Step 2: identity, lead and thread, in one change under the advisory locks. */
+async function assignIds(
+  ctx: JobContext,
+  row: StagedRow,
+  channel: { id: string; kind: ChannelKind },
+  message: NormalizedInbound,
+  keys: readonly LeadKey[],
+  bindings: InboxBindings,
+): Promise<Assignment | null> {
+  const tenantId = ctx.tenantId;
+  const externalId = message.sender.externalId;
+  const threadKey = message.externalThreadId;
+  let candidates = 0;
+  let newLead = false;
+  try {
+    return await commitChange(ctx.db, {
+      actor: ctx.actor,
+      action: 'inbox.message.assign',
+      object: { kind: 'inbox_message', id: row.messageId },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: async (tx): Promise<Assignment> => {
+        await lockAll(tx, [
+          ...leadLockKeys(tenantId, keys),
+          `inbox.identity:${tenantId}:${channel.id}:${externalId}`,
+          ...(threadKey ? [`inbox.thread:${tenantId}:${channel.id}:${threadKey}`] : []),
+        ]);
+        const [staged] = await tx.query<{
+          state: string;
+          conversation_id: string;
+          conversation_command_id: string | null;
+        }>(
+          `select state, conversation_id, conversation_command_id from tenant.inbox_messages
+            where tenant_id = $1::uuid and message_id = $2::uuid for update`,
+          [tx.tenantId, row.messageId],
+        );
+        if (staged?.state !== 'staged') throw new NotStaged();
+
+        // Assigned by an earlier run: its thread row exists. The lead is that of the message's
+        // own identity (the one the earlier run resolved), not of the thread's: an email thread
+        // that another sender started is not this sender's lead.
+        const [thread] = await tx.query<{ identity_id: string }>(
+          `select identity_id from tenant.inbox_threads
+            where tenant_id = $1::uuid and conversation_id = $2::uuid`,
+          [tx.tenantId, staged.conversation_id],
+        );
+        if (thread) {
+          const [identity] = await tx.query<{ id: string; lead_id: string | null }>(
+            `select id, lead_id from tenant.inbox_identities
+              where tenant_id = $1::uuid and channel_id = $2::uuid and external_id = $3`,
+            [tx.tenantId, channel.id, externalId],
+          );
+          if (identity?.lead_id) {
+            return {
+              blocked: false,
+              identityId: identity.id,
+              leadId: identity.lead_id,
+              conversationId: staged.conversation_id,
+              conversationCommandId: staged.conversation_command_id,
+            };
+          }
+        }
+        // A thread whose identity lost its lead (a deleted lead was detached) is assigned anew,
+        // with a new placeholder: the old one names that thread already.
+        const placeholder = thread ? newId() : staged.conversation_id;
+
+        // The identity, found or written (the source's `upsertContact`): a newer display name
+        // replaces the old one; a phone or address is filled only when none is known.
+        const [identity] = await tx.query<{ id: string; lead_id: string | null; blocked: boolean }>(
+          `insert into tenant.inbox_identities
+             (tenant_id, id, channel_id, external_id, display_name, phone, email)
+           values ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6, $7)
+           on conflict (tenant_id, channel_id, external_id) do update
+             set last_seen_at = now(),
+                 display_name = coalesce(excluded.display_name, tenant.inbox_identities.display_name),
+                 phone = coalesce(tenant.inbox_identities.phone, excluded.phone),
+                 email = coalesce(tenant.inbox_identities.email, excluded.email)
+           returning id, lead_id, blocked`,
+          [
+            tx.tenantId,
+            newId(),
+            channel.id,
+            externalId,
+            displayNameOf(message),
+            keys.find((k) => k.kind === 'phone')?.value ?? null,
+            keys.find((k) => k.kind === 'email')?.value ?? null,
+          ],
+        );
+        if (!identity) throw new Error('inbox.ingest: the identity could not be written');
+        if (identity.blocked) {
+          return {
+            blocked: true,
+            identityId: identity.id,
+            leadId: null,
+            conversationId: null,
+            conversationCommandId: null,
+          };
+        }
+
+        // The lead (design 13 L2).
+        const lead = await resolveLead(
+          tx,
+          channel,
+          { id: identity.id, leadId: identity.lead_id },
+          keys,
+        );
+        candidates = lead.candidates;
+        newLead = lead.created;
+
+        // The open thread (the source's `upsertConversation`); a closed one is never reopened.
+        let conversationId: string | null = null;
+        let external: string | null = null;
+        if (threadKey) {
+          const [byKey] = await tx.query<{ conversation_id: string; state: string }>(
+            `select conversation_id, state from tenant.inbox_threads
+              where tenant_id = $1::uuid and channel_id = $2::uuid and external_thread_id = $3`,
+            [tx.tenantId, channel.id, threadKey],
+          );
+          if (byKey?.state === 'open') conversationId = byKey.conversation_id;
+          // A closed thread keeps its key; the new conversation is the identity's keyless one.
+          else if (!byKey) external = threadKey;
+        }
+        if (conversationId === null && external === null) {
+          const [open] = await tx.query<{ conversation_id: string }>(
+            `select conversation_id from tenant.inbox_threads
+              where tenant_id = $1::uuid and channel_id = $2::uuid and identity_id = $3::uuid
+                and state = 'open' and external_thread_id is null`,
+            [tx.tenantId, channel.id, identity.id],
+          );
+          if (open) conversationId = open.conversation_id;
+        }
+        let conversationCommandId: string | null = null;
+        if (conversationId === null) {
+          const inserted = await tx.query(
+            `insert into tenant.inbox_threads
+               (tenant_id, conversation_id, type_id, channel_id, identity_id, external_thread_id)
+             values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6)
+             on conflict do nothing
+             returning conversation_id`,
+            [
+              tx.tenantId,
+              placeholder,
+              bindings.inbox_conversation.typeId,
+              channel.id,
+              identity.id,
+              external,
+            ],
+          );
+          // The locks make a race impossible; should one happen, the retry assigns again.
+          if (inserted.length === 0)
+            throw new Error('inbox.ingest: the thread could not be written');
+          conversationId = placeholder;
+          conversationCommandId = newId();
+        }
+        await tx.query(
+          `update tenant.inbox_messages
+              set conversation_id = $3::uuid, conversation_command_id = $4::uuid,
+                  type_id = $5::uuid, updated_at = now()
+            where tenant_id = $1::uuid and message_id = $2::uuid`,
+          [
+            tx.tenantId,
+            row.messageId,
+            conversationId,
+            conversationCommandId,
+            bindings.inbox_message.typeId,
+          ],
+        );
+        return {
+          blocked: false,
+          identityId: identity.id,
+          leadId: lead.leadId,
+          conversationId,
+          conversationCommandId,
+        };
+      },
+      audit: (a) => ({
+        identityId: a.identityId,
+        leadId: a.leadId,
+        conversationId: a.conversationId,
+        newLead,
+        newConversation: a.conversationCommandId !== null,
+        leadCandidates: candidates,
+      }),
+      events: (a) => [
+        {
+          topic: 'inbox.message.assigned',
+          payload: { messageId: row.messageId, conversationId: a.conversationId },
+        },
+      ],
+    });
+  } catch (error) {
+    if (error instanceof NotStaged) return null;
+    throw error;
+  }
+}
+
+/** Ends a message without records (`skipped`): a blocked identity, a channel gone, a bad payload. */
+async function skip(ctx: JobContext, messageId: string, errorCode: string | null): Promise<void> {
+  try {
+    await ctx.commit({
+      actor: ctx.actor,
+      action: 'inbox.message.skip',
+      object: { kind: 'inbox_message', id: messageId },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: async (tx) => {
+        const updated = await tx.query(
+          `update tenant.inbox_messages
+              set state = 'skipped', payload = null, error_code = $3, updated_at = now()
+            where tenant_id = $1::uuid and message_id = $2::uuid and state = 'staged'
+            returning message_id`,
+          [tx.tenantId, messageId, errorCode],
+        );
+        if (updated.length === 0) throw new NotStaged();
+      },
+      audit: () => ({ errorCode }),
+      events: () => [{ topic: 'inbox.message.skipped', payload: { messageId } }],
+    });
+  } catch (error) {
+    if (!(error instanceof NotStaged)) throw error;
+  }
+}
+
+/** Step 5: the thread, the lead's state and the row `stored`, with the event, in `ctx.commit`. */
+async function finish(
+  ctx: JobContext,
+  messageId: string,
+  conversationId: string,
+  leadId: string,
+  leadTypeId: string,
+  at: string,
+  notice: ReceivedNotice | null,
+): Promise<void> {
+  try {
+    await ctx.commit({
+      actor: ctx.actor,
+      action: 'inbox.message.store',
+      object: { kind: 'inbox_message', id: messageId },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: async (tx) => {
+        const updated = await tx.query(
+          `update tenant.inbox_messages
+              set state = 'stored', payload = null, updated_at = now()
+            where tenant_id = $1::uuid and message_id = $2::uuid and state = 'staged'
+            returning message_id`,
+          [tx.tenantId, messageId],
+        );
+        if (updated.length === 0) throw new NotStaged();
+        await tx.query(
+          `update tenant.inbox_threads
+              set message_seq = message_seq + 1,
+                  last_inbound_at = greatest(last_inbound_at, $3::timestamptz),
+                  last_message_at = greatest(last_message_at, $3::timestamptz),
+                  updated_at = now()
+            where tenant_id = $1::uuid and conversation_id = $2::uuid`,
+          [tx.tenantId, conversationId, at],
+        );
+        await tx.query(
+          `insert into tenant.inbox_lead_state
+             (tenant_id, lead_id, type_id, unread_count, last_inbound_at, last_message_at)
+           values ($1::uuid, $2::uuid, $3::uuid, 1, $4::timestamptz, $4::timestamptz)
+           on conflict (tenant_id, lead_id) do update
+             set unread_count = tenant.inbox_lead_state.unread_count + 1,
+                 last_inbound_at = greatest(tenant.inbox_lead_state.last_inbound_at, excluded.last_inbound_at),
+                 last_message_at = greatest(tenant.inbox_lead_state.last_message_at, excluded.last_message_at),
+                 updated_at = now()`,
+          [tx.tenantId, leadId, leadTypeId, at],
+        );
+        if (notice) {
+          await notify(tx, {
+            kind: INBOX_MESSAGE_RECEIVED.key,
+            userIds: [notice.userId],
+            typeId: notice.typeId,
+            recordId: conversationId,
+            subject: { conversationId, messageId },
+            dedupeKey: notice.dedupeKey,
+          });
+        }
+      },
+      audit: () => ({ conversationId, leadId }),
+      events: () => [
+        {
+          topic: INBOX_MESSAGE_STORED,
+          payload: { conversationId, messageId, direction: 'in', author: 'customer' },
+        },
+      ],
+    });
+  } catch (error) {
+    if (!(error instanceof NotStaged)) throw error;
+  }
+}
+
+/**
+ * Detaches a deleted record from the operational rows so the message is assigned again: a gone
+ * conversation's thread is closed; a gone lead is taken off its identities and keys, its state
+ * row deleted and the open threads of those identities closed. The staged row gets a new
+ * placeholder conversation id, so step 2 runs again.
+ */
+async function detachGone(ctx: JobContext, messageId: string, gone: RecordGone): Promise<void> {
+  await commitChange(ctx.db, {
+    actor: ctx.actor,
+    action: 'inbox.message.reassign',
+    object: { kind: 'inbox_message', id: messageId },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      const t = tx.tenantId;
+      if (gone.kind === 'conversation') {
+        await tx.query(
+          `update tenant.inbox_threads set state = 'closed', updated_at = now()
+            where tenant_id = $1::uuid and conversation_id = $2::uuid`,
+          [t, gone.id],
+        );
+      } else {
+        await tx.query(
+          `update tenant.inbox_threads set state = 'closed', updated_at = now()
+            where tenant_id = $1::uuid and state = 'open'
+              and identity_id in (select id from tenant.inbox_identities
+                                   where tenant_id = $1::uuid and lead_id = $2::uuid)`,
+          [t, gone.id],
+        );
+        await tx.query(
+          `update tenant.inbox_identities
+              set lead_id = null, lead_type_id = null, lead_command_id = null
+            where tenant_id = $1::uuid and lead_id = $2::uuid`,
+          [t, gone.id],
+        );
+        await tx.query(
+          `update tenant.inbox_identity_keys set lead_id = null
+            where tenant_id = $1::uuid and lead_id = $2::uuid`,
+          [t, gone.id],
+        );
+        await tx.query(
+          'delete from tenant.inbox_lead_state where tenant_id = $1::uuid and lead_id = $2::uuid',
+          [t, gone.id],
+        );
+      }
+      await tx.query(
+        `update tenant.inbox_messages
+            set conversation_id = $3::uuid, conversation_command_id = null, updated_at = now()
+          where tenant_id = $1::uuid and message_id = $2::uuid and state = 'staged'`,
+        [t, messageId, newId()],
+      );
+    },
+    audit: () => ({ gone: gone.kind, id: gone.id }),
+    events: () => [{ topic: 'inbox.message.reassigned', payload: { messageId } }],
+  });
+}
+
+/**
+ * Creates a record with its stored id and command id. When the create fails and the record exists
+ * (a parallel ingest made it), that is success; when its id is taken by a deleted record (or the
+ * replay of its command finds the record deleted), the record is gone.
+ */
+async function createOnce(
+  store: RecordStore,
+  typeId: string,
+  input: { id: string; commandId: string; values: Record<string, unknown> },
+  gone?: RecordGone,
+): Promise<void> {
+  try {
+    await store.create(typeId, { ...input, values: input.values as ValuesPatch });
+  } catch (error) {
+    if (await store.get(typeId, input.id)) return;
+    // A deleted record keeps its id (`id_taken`), and the replay of its command finds nothing.
+    const takenByDeleted =
+      (error instanceof ValidationError &&
+        error.issues.some((i) => i.path === 'id' && i.code === 'id_taken')) ||
+      error instanceof NotFoundError;
+    if (gone && takenByDeleted) throw gone;
+    throw error;
+  }
+}
+
+/**
+ * The lead record exists: made by the identity whose `lead_command_id` made the lead id, with
+ * that identity's name, keys and channel, so whichever ingest creates it creates the same.
+ */
+async function ensureLead(
+  db: TenantDb,
+  store: RecordStore,
+  bindings: InboxBindings,
+  leadId: string,
+): Promise<void> {
+  const b = bindings.lead;
+  if (await store.get(b.typeId, leadId)) return;
+  const seed = await db.read(async (tx) => {
+    const [identity] = await tx.query<{
+      id: string;
+      display_name: string | null;
+      lead_command_id: string;
+      kind: string;
+    }>(
+      `select i.id, i.display_name, i.lead_command_id, c.kind
+         from tenant.inbox_identities i
+         join tenant.inbox_channels c on c.tenant_id = i.tenant_id and c.id = i.channel_id
+        where i.tenant_id = $1::uuid and i.lead_id = $2::uuid and i.lead_command_id is not null
+        order by i.first_seen_at, i.id
+        limit 1`,
+      [tx.tenantId, leadId],
+    );
+    if (!identity) return null;
+    const keys = await tx.query<{ kind: string; value: string }>(
+      `select kind, value from tenant.inbox_identity_keys
+        where tenant_id = $1::uuid and identity_id = $2::uuid order by kind, value`,
+      [tx.tenantId, identity.id],
+    );
+    return { identity, keys };
+  });
+  if (!seed) {
+    if (await store.get(b.typeId, leadId)) return;
+    throw new RecordGone('lead', leadId);
+  }
+  const values: Record<string, unknown> = {
+    [b.fields.name]: leadName(seed.identity.display_name),
+    [b.fields.channels]: [seed.identity.kind],
+  };
+  const email = seed.keys.find((k) => k.kind === 'email')?.value;
+  const phone = seed.keys.find((k) => k.kind === 'phone')?.value;
+  if (email) values[b.fields.email] = email;
+  if (phone) values[b.fields.phone] = phone;
+  await createOnce(
+    store,
+    b.typeId,
+    { id: leadId, commandId: seed.identity.lead_command_id, values },
+    new RecordGone('lead', leadId),
+  );
+}
+
+/**
+ * The conversation record exists: made from the staged row whose `conversation_command_id` made
+ * the thread (its subject and customer), with the lead of the thread's identity.
+ */
+async function ensureConversation(
+  db: TenantDb,
+  store: RecordStore,
+  bindings: InboxBindings,
+  conversationId: string,
+): Promise<void> {
+  const b = bindings.inbox_conversation;
+  if (await store.get(b.typeId, conversationId)) return;
+  const [seed] = await db.read((tx) =>
+    tx.query<{
+      conversation_command_id: string;
+      payload: unknown;
+      kind: string;
+      lead_id: string | null;
+    }>(
+      `select m.conversation_command_id, m.payload, c.kind, i.lead_id
+         from tenant.inbox_messages m
+         join tenant.inbox_threads t
+           on t.tenant_id = m.tenant_id and t.conversation_id = m.conversation_id
+         join tenant.inbox_channels c on c.tenant_id = t.tenant_id and c.id = t.channel_id
+         join tenant.inbox_identities i on i.tenant_id = t.tenant_id and i.id = t.identity_id
+        where m.tenant_id = $1::uuid and m.conversation_id = $2::uuid and m.direction = 'in'
+          and m.conversation_command_id is not null
+        order by m.created_at, m.message_id
+        limit 1`,
+      [tx.tenantId, conversationId],
+    ),
+  );
+  const first = seed ? NormalizedInbound.safeParse(seed.payload) : null;
+  if (!seed?.lead_id || !first?.success) {
+    if (await store.get(b.typeId, conversationId)) return;
+    throw new RecordGone('conversation', conversationId);
+  }
+  const message = first.data;
+  const keys = normalizeLeadKeys(
+    seed.kind as ChannelKind,
+    provenKeys(seed.kind as ChannelKind, message),
+  );
+  const values: Record<string, unknown> = {
+    [b.fields.subject]: subjectOf(message),
+    [b.fields.channel]: seed.kind,
+    [b.fields.status]: 'open',
+    [b.fields.lead]: seed.lead_id,
+  };
+  const name = displayNameOf(message);
+  const email = keys.find((k) => k.kind === 'email')?.value;
+  const phone = keys.find((k) => k.kind === 'phone')?.value;
+  if (name) values[b.fields.customer_name] = name;
+  if (email) values[b.fields.customer_email] = email;
+  if (phone) values[b.fields.customer_phone] = phone;
+  await createOnce(
+    store,
+    b.typeId,
+    { id: conversationId, commandId: seed.conversation_command_id, values },
+    new RecordGone('conversation', conversationId),
+  );
+}
+
+/** Updates a record with `patchOf(current)`, again on a conflicting save (at most 5 times). */
+async function updateLatest(
+  store: RecordStore,
+  typeId: string,
+  id: string,
+  gone: RecordGone,
+  patchOf: (row: RecordRow) => Record<string, unknown>,
+): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    const row = await store.get(typeId, id);
+    if (!row) throw gone;
+    const patch = patchOf(row);
+    if (Object.keys(patch).length === 0) return;
+    try {
+      await store.update(typeId, id, {
+        expectedVersion: row.version,
+        values: patch as ValuesPatch,
+      });
+      return;
+    } catch (error) {
+      if (!(error instanceof ConflictError) || attempt >= 4) throw error;
+    }
+  }
+}
+
+/** True when a message at `at` is as new as or newer than the stored `current` time. */
+function isLatest(current: unknown, at: string): boolean {
+  if (typeof current !== 'string') return true;
+  const stored = Date.parse(current);
+  return Number.isNaN(stored) || Date.parse(at) >= stored;
+}
+
+/** Sets `values[field]` to `value` when it differs from the stored one. */
+function setIfChanged(
+  values: Record<string, unknown>,
+  row: RecordRow,
+  field: string,
+  value: unknown,
+): void {
+  if (value === undefined || value === null || value === '') return;
+  if (JSON.stringify(row.values[field]) !== JSON.stringify(value)) values[field] = value;
+}
+
+/** Sets `values[field]` to `value` only when the record has no value there. */
+function fillIfEmpty(
+  values: Record<string, unknown>,
+  row: RecordRow,
+  field: string,
+  value: unknown,
+): void {
+  const stored = row.values[field];
+  if (stored === undefined || stored === null || stored === '')
+    setIfChanged(values, row, field, value);
+}
+
+async function updateConversation(
+  store: RecordStore,
+  bindings: InboxBindings,
+  conversationId: string,
+  message: NormalizedInbound,
+  keys: readonly LeadKey[],
+  at: string,
+  preview: string,
+): Promise<void> {
+  const f = bindings.inbox_conversation.fields;
+  await updateLatest(
+    store,
+    bindings.inbox_conversation.typeId,
+    conversationId,
+    new RecordGone('conversation', conversationId),
+    (row) => {
+      const values: Record<string, unknown> = {};
+      if (isLatest(row.values[f.last_message_at], at)) {
+        setIfChanged(values, row, f.last_message_at, at);
+        setIfChanged(values, row, f.last_message_preview, preview);
+      }
+      fillIfEmpty(values, row, f.customer_name, displayNameOf(message));
+      fillIfEmpty(values, row, f.customer_email, keys.find((k) => k.kind === 'email')?.value);
+      fillIfEmpty(values, row, f.customer_phone, keys.find((k) => k.kind === 'phone')?.value);
+      return values;
+    },
+  );
+}
+
+async function updateLead(
+  store: RecordStore,
+  bindings: InboxBindings,
+  leadId: string,
+  kind: ChannelKind,
+  message: NormalizedInbound,
+  keys: readonly LeadKey[],
+  at: string,
+  preview: string,
+): Promise<void> {
+  const f = bindings.lead.fields;
+  await updateLatest(store, bindings.lead.typeId, leadId, new RecordGone('lead', leadId), (row) => {
+    const values: Record<string, unknown> = {};
+    const channels = Array.isArray(row.values[f.channels])
+      ? (row.values[f.channels] as string[])
+      : [];
+    if (!channels.includes(kind)) {
+      // The stored order of a multi-choice value is the order of its options.
+      values[f.channels] = CHANNEL_KINDS.filter((k) => k === kind || channels.includes(k));
+    }
+    if (isLatest(row.values[f.last_message_at], at)) {
+      setIfChanged(values, row, f.last_message_at, at);
+      setIfChanged(values, row, f.last_message_preview, preview);
+      setIfChanged(values, row, f.last_channel, kind);
+    }
+    fillIfEmpty(values, row, f.email, keys.find((k) => k.kind === 'email')?.value);
+    fillIfEmpty(values, row, f.phone, keys.find((k) => k.kind === 'phone')?.value);
+    // The stand-in name gives way to the first name a channel tells.
+    const name = displayNameOf(message);
+    if (name && row.values[f.name] === inboxText('lead.unknown')) values[f.name] = name;
+    return values;
+  });
+}
+
+/** The message record's values (the bound field ids of `inbox_message`). */
+function messageValues(
+  bindings: InboxBindings,
+  conversationId: string,
+  message: NormalizedInbound,
+  at: string,
+): Record<string, unknown> {
+  const f = bindings.inbox_message.fields;
+  const body = bodyOf(message);
+  const values: Record<string, unknown> = {
+    [f.conversation]: conversationId,
+    [f.direction]: 'in',
+    [f.author]: 'customer',
+    [f.sent_at]: at,
+    [f.kind]: recordKind(message.kind),
+  };
+  if (body) {
+    values[f.body] = cut(body, BODY_MAX);
+    const preview = cut(oneLine(body), PREVIEW_MAX);
+    if (preview) values[f.preview] = preview;
+  }
+  const subject = cut(oneLine(message.email?.subject ?? ''), TEXT_MAX);
+  if (subject) values[f.email_subject] = subject;
+  return values;
+}
+
+/** The record's `kind` option of an inbound kind. */
+function recordKind(kind: NormalizedInbound['kind']): string {
+  switch (kind) {
+    case 'text':
+    case 'interactive_reply':
+    case 'story_reply':
+      return 'text';
+    case 'media':
+    case 'location':
+    case 'reaction':
+      return kind;
+    default:
+      return 'other';
+  }
+}
+
+/** The text a message shows: its text, a tapped button's title, a reaction, a place. */
+function bodyOf(message: NormalizedInbound): string | null {
+  const parts = [
+    message.text,
+    message.interactiveReply?.title,
+    message.reaction && !message.reaction.removed ? message.reaction.emoji : null,
+    message.location ? (message.location.name ?? message.location.address) : null,
+  ];
+  for (const part of parts) {
+    if (typeof part === 'string' && part.trim() !== '') return part;
+  }
+  return null;
+}
+
+/** A conversation's subject (SPEC "Decisions taken by default"). */
+function subjectOf(message: NormalizedInbound): string {
+  const subject = cut(oneLine(message.email?.subject ?? ''), TEXT_MAX);
+  if (subject) return subject;
+  const fromText = cut(oneLine(bodyOf(message) ?? ''), SUBJECT_FROM_TEXT_MAX);
+  return fromText || inboxText('conversation.untitled');
+}
+
+/** The sender's display name on one line, or null. */
+function displayNameOf(message: NormalizedInbound): string | null {
+  const name = cut(oneLine(message.sender.displayName ?? ''), TEXT_MAX);
+  return name || null;
+}
+
+/** A lead's name: the identity's display name, else the catalog's unknown sender. */
+function leadName(displayName: string | null): string {
+  const name = cut(oneLine(displayName ?? ''), TEXT_MAX);
+  return name || inboxText('lead.unknown');
+}
+
+/** `text` on one line: every run of white space one space, trimmed. */
+function oneLine(text: string): string {
+  return text.replace(/\s+/gu, ' ').trim();
+}
+
+/** `text` cut to at most `max` UTF-16 units, never inside a character; trimmed at the end. */
+function cut(text: string, max: number): string {
+  if (text.length <= max) return text;
+  let out = '';
+  for (const ch of text) {
+    if (out.length + ch.length > max) break;
+    out += ch;
+  }
+  return out.trimEnd();
+}

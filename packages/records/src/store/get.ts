@@ -27,7 +27,7 @@ import {
   type Values,
 } from '../contract.ts';
 import { fieldSql, hasLongText } from '../sql/field-sql.ts';
-import { compileCondition, type RowCondition } from './condition.ts';
+import { compileRule } from './condition.ts';
 
 /** What every query of one store works with. */
 export interface StoreContext {
@@ -36,6 +36,8 @@ export interface StoreContext {
   policy: AccessPolicy;
   actor: Actor;
   now: () => Date;
+  /** The creator's primary org unit (`RecordStoreDeps.actorOrgUnitId`); absent: not loaded. */
+  actorOrgUnitId?: string | null;
 }
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -264,11 +266,11 @@ export function readAccessOrNull(ctx: StoreContext, type: RecordTypeDef): ReadAc
 
   // The read condition is over all fields of the type, hidden ones included, with the scope of
   // §1.5 only: the variables of a query never reach it (§3.3).
-  let condition: RowCondition | null = null;
-  if (rule.read.when !== undefined) {
-    condition = compileCondition(ctx, type, rule.read.when);
-    if (condition === null) return null;
-  }
+  // `when` or any link-rule branch (design part 12, 2.9); a rule that does not compile never
+  // allows.
+  const compiled = compileRule(ctx, type, rule.read);
+  if (compiled === null) return null;
+  const condition = compiled.condition;
 
   const shown = new Set([...fieldIds].filter((id) => !hidden.has(id)));
   return {

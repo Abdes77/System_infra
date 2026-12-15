@@ -4,9 +4,9 @@ import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { emailProvider } from '../../packages/server/src/adapters/email-provider.ts';
-import { pruneFakeInbox } from './global-setup.mjs';
+import { deleteStaleTestTenants, pruneFakeInbox, SETUP_DELETE } from './global-setup.mjs';
 
 const saved = { key: process.env.RESEND_API_KEY, inbox: process.env.FAKE_INBOX_DIR };
 const dirs: string[] = [];
@@ -98,5 +98,29 @@ describe('pruneFakeInbox', () => {
     pruneFakeInbox(5, dir);
 
     expect(await readdir(dir)).toEqual(['.2-new.json.tmp']);
+  });
+});
+
+describe('the delete of stale test tenants in the setup', () => {
+  it('uses the long cutoffs and a time limit of at most 60 seconds', () => {
+    expect(SETUP_DELETE.closedMinutes).toBe(60);
+    expect(SETUP_DELETE.createdMinutes).toBe(120);
+    expect(SETUP_DELETE.timeLimitMs).toBeGreaterThan(0);
+    expect(SETUP_DELETE.timeLimitMs).toBeLessThanOrEqual(60_000);
+  });
+
+  it('is logged and returns 0 when the guard refuses, never failing the run', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const saved = process.env.PGSERVICE;
+    process.env.PGSERVICE = 'production';
+    try {
+      expect(await deleteStaleTestTenants()).toBe(0);
+    } finally {
+      if (saved === undefined) delete process.env.PGSERVICE;
+      else process.env.PGSERVICE = saved;
+      const message = String(warn.mock.calls[0]?.[0]);
+      warn.mockRestore();
+      expect(message).toContain('prune-test-tenants: refused');
+    }
   });
 });

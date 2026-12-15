@@ -65,4 +65,9 @@ export const FIELD_FIXTURES: FieldFixture[] = [
     field: { type: 'attachment' },
     values: [['file-1', 'file-2'], ['file-1'], [], null],
   },
+  {
+    key: 'orgUnit',
+    field: { type: 'orgUnit' },
+    values: ['0190a5e0-0000-7000-8000-0000000000aa', null],
+  },
 ];

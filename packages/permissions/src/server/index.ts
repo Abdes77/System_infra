@@ -1,7 +1,7 @@
 // @erp/permissions/server: role assignments and their cache (docs/contracts/permissions.md §7).
 // Server only.
 import { type Actor, commitChange, type TenantDb, ValidationError } from '@erp/db';
-import { ROLE_CACHE_MAX_ENTRIES, ROLE_CACHE_TTL_MS, USER_ROLES_MAX } from '../contract.ts';
+import { ROLE_CACHE_MAX_ENTRIES, ROLE_CACHE_TTL_MS } from '../contract.ts';
 import type { RoleCache, RoleCacheOptions } from './contract.ts';
 
 export type { RoleCache, RoleCacheOptions } from './contract.ts';
@@ -28,6 +28,7 @@ export async function setUserRoles(
   actor: Actor,
   userId: string,
   roleIds: readonly string[],
+  options: { max?: number } = {},
 ): Promise<string[]> {
   const after = ascending(roleIds);
   return commitChange(db, {
@@ -40,7 +41,7 @@ export async function setUserRoles(
       if (!UUID.test(userId)) issues.push({ path: 'userId', code: 'invalid_id' });
       if (roleIds.some((id) => typeof id !== 'string' || !UUID.test(id))) {
         issues.push({ path: 'roleIds', code: 'invalid_id' });
-      } else if (after.length > USER_ROLES_MAX) {
+      } else if (options.max !== undefined && after.length > options.max) {
         issues.push({ path: 'roleIds', code: 'out_of_range' });
       }
       if (issues.length > 0) throw new ValidationError(issues);

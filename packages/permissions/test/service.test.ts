@@ -7,6 +7,7 @@ import {
   buildAccessPolicy,
   buildServicePolicy,
   OWN_RECORDS,
+  parseRoleCondition,
   type RoleDef,
   type TypeRule,
 } from '../src/index.ts';
@@ -243,5 +244,320 @@ describe('buildServicePolicy rewrites a condition on user.id (§2.11)', () => {
         }
       }
     }
+  });
+});
+
+describe('buildServicePolicy rewrites a role variable like user.id (§2.11)', () => {
+  const type = sampleType('json');
+  const choice = fieldId(type, 'choice');
+  const now = '2026-12-10T00:00:00.000Z';
+  const POOL = [
+    USER,
+    OTHER,
+    ...[1, 2, 3, 4].map((n) => `0190e12c-0000-7000-8000-3${String(n).padStart(11, '0')}`),
+  ];
+  const LIST_VARS = ['user.orgUnits', 'user.orgUnitsBelow', 'user.groups', 'user.colleagues'];
+  /** A small deterministic generator (mulberry32), so a failure can be repeated. */
+  const randomOf = (seed: number) => () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const random = randomOf(12);
+  const pick = <T>(xs: readonly T[]): T => xs[Math.floor(random() * xs.length)] as T;
+  const ownerId = { field: 'ownerId' };
+  const primary = { var: 'user.primaryOrgUnit' };
+  const leaf = (): unknown =>
+    pick<() => unknown>([
+      () => ({ op: 'in', left: ownerId, right: [{ var: pick(LIST_VARS) }] }),
+      () => ({ op: 'in', left: ownerId, right: [{ value: pick(POOL) }, { var: pick(LIST_VARS) }] }),
+      () => ({ op: 'eq', left: ownerId, right: primary }),
+      () => ({ op: 'ne', left: primary, right: ownerId }),
+      () => ({ op: 'in', left: ownerId, right: [primary, { var: 'user.id' }] }),
+      () => ({ op: 'empty', arg: primary }),
+      () => ({ op: 'eq', left: ownerId, right: { var: 'user.id' } }),
+      () => ({ op: 'eq', left: { field: choice }, right: { value: pick(['todo', 'done']) } }),
+    ])();
+  /** A leaf under 0 to 3 `not` nodes. */
+  const negated = (): unknown => {
+    let n = leaf();
+    for (let i = Math.floor(random() * 4); i > 0; i--) n = { op: 'not', arg: n };
+    return n;
+  };
+  /** An `and` or `or` of 1 to 3 parts, each a negated leaf or (once) such a tree, under 0 to 3 `not`. */
+  const condition = (depth: number): unknown => {
+    const args = Array.from({ length: 1 + Math.floor(random() * 3) }, () =>
+      depth > 0 && random() < 0.4 ? condition(depth - 1) : negated(),
+    );
+    let n: unknown = { op: pick(['and', 'or']), args };
+    for (let i = Math.floor(random() * 4); i > 0; i--) n = { op: 'not', arg: n };
+    return n;
+  };
+  const subset = (): string[] => POOL.filter(() => random() < 0.4);
+  const attributes = () => ({
+    orgUnits: subset(),
+    orgUnitsBelow: subset(),
+    groups: subset(),
+    colleagues: subset(),
+    primaryOrgUnit: random() < 0.3 ? null : pick(POOL),
+  });
+  const rows = [...POOL, null].flatMap((owner) =>
+    ['todo', 'done'].map((value) => ({ id: UNKNOWN, ownerId: owner, values: { [choice]: value } })),
+  );
+  const accepted = (root: unknown): boolean => {
+    try {
+      parseRoleCondition({ v: 1, root });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const allows = (
+    rule: { allow: boolean; when?: Expr } | undefined,
+    row: (typeof rows)[number],
+    user: string | null,
+  ) =>
+    rule?.allow === true &&
+    (rule.when === undefined || evaluate(rule.when, { type, row }, { user: { id: user }, now }));
+
+  it('never allows a record that a user with any attributes is denied (property)', () => {
+    let allowedByService = 0;
+    let checked = 0;
+    let refused = 0;
+    for (let round = 0; round < 300; round++) {
+      const root = random() < 0.3 ? negated() : condition(2);
+      const roles = [
+        roleOf(1, { [type.id]: { read: { allow: true, when: { v: 1, root } as Expr } } }),
+      ];
+      const service = buildServicePolicy(roles).types[type.id]?.read;
+      if (!accepted(root)) {
+        // Too deep or too large, here or once chunked: refused, so it never allows (§2.6).
+        expect(service).toEqual({ allow: false });
+        refused += 1;
+        continue;
+      }
+      expect(JSON.stringify(service)).not.toMatch(/"user\./);
+      for (let a = 0; a < 6; a++) {
+        const attrs = attributes();
+        const id = pick(POOL);
+        const user = buildAccessPolicy(roles, { id, ...attrs }).types[type.id]?.read;
+        expect(user?.allow, JSON.stringify(root)).toBe(true);
+        for (const row of rows) {
+          if (!allows(service, row, null)) continue;
+          allowedByService += 1;
+          const label = `${JSON.stringify(root)} with ${JSON.stringify({ id, ...attrs })} on ${row.ownerId} ${row.values[choice]}`;
+          expect(allows(user, row, id), label).toBe(true);
+          checked += 1;
+        }
+      }
+    }
+    // The cases are not all trivial: the service policy allowed records that were then checked.
+    expect(allowedByService).toBeGreaterThan(1000);
+    expect(checked).toBe(allowedByService);
+    expect(refused).toBeLessThan(150);
+  });
+
+  it('nor through the union of several roles, for a user the union is not refused (property)', () => {
+    let allowedByService = 0;
+    let refusedUnions = 0;
+    for (let round = 0; round < 150; round++) {
+      const roles = Array.from({ length: 2 + Math.floor(random() * 3) }, (_, i) => {
+        // Mostly shallow, so that the union is seldom past the depth limit.
+        const next = (): unknown => condition(random() < 0.85 ? 0 : 1);
+        let root = next();
+        while (!accepted(root)) root = next();
+        return roleOf(i + 1, {
+          [type.id]: { read: { allow: true, when: { v: 1, root } as Expr } },
+        });
+      });
+      const service = buildServicePolicy(roles).types[type.id]?.read;
+      for (let a = 0; a < 4; a++) {
+        const attrs = attributes();
+        const id = pick(POOL);
+        const user = buildAccessPolicy(roles, { id, ...attrs }).types[type.id]?.read;
+        if (user?.allow !== true) {
+          // Each condition is accepted, but one is at the depth limit and the union's `or` puts
+          // it past it: this user is refused the union and gets nothing (§2.6). The guarantee
+          // is about users who are not (the next case).
+          refusedUnions += 1;
+          continue;
+        }
+        for (const row of rows) {
+          if (!allows(service, row, null)) continue;
+          allowedByService += 1;
+          const label = `${JSON.stringify(roles)} with ${JSON.stringify({ id, ...attrs })} on ${row.ownerId} ${row.values[choice]}`;
+          expect(allows(user, row, id), label).toBe(true);
+        }
+      }
+    }
+    expect(allowedByService).toBeGreaterThan(500);
+    expect(refusedUnions).toBeLessThan(100);
+  });
+
+  it('the guarantee ends where the user is refused the combined condition (§2.2, §2.6)', () => {
+    // Four roles, each "my colleagues' records, or the open ones". With 10,000 colleagues each
+    // condition is 53 nodes, the union 213: refused, so this user gets nothing (fail closed),
+    // while the run as these roles keeps the part that needs no user.
+    const roles = [1, 2, 3, 4].map((n) =>
+      roleOf(n, {
+        [type.id]: {
+          read: {
+            allow: true,
+            when: {
+              v: 1,
+              root: {
+                op: 'or',
+                args: [{ op: 'in', left: ownerId, right: [{ var: 'user.colleagues' }] }, todo],
+              },
+            } as unknown as Expr,
+          },
+        },
+      }),
+    );
+    const colleagues = Array.from(
+      { length: 10000 },
+      (_, n) => `0190e12c-0000-7000-8000-4${String(n).padStart(11, '0')}`,
+    );
+    const few = { id: USER, colleagues: colleagues.slice(0, 3) };
+    const one = buildAccessPolicy(roles.slice(0, 1), { id: USER, colleagues });
+    expect(one.types[type.id]?.read.allow).toBe(true);
+    expect(buildAccessPolicy(roles, few).types[type.id]?.read.allow).toBe(true);
+    expect(buildAccessPolicy(roles, { id: USER, colleagues }).types[type.id]?.read).toEqual({
+      allow: false,
+    });
+    const part = { op: 'or', args: [NEVER, todo] };
+    expect(buildServicePolicy(roles).types[type.id]?.read).toEqual({
+      allow: true,
+      when: { v: 1, root: { op: 'or', args: [part, part, part, part] } },
+    });
+  });
+
+  it.each<[string, unknown, unknown]>([
+    [
+      'not in user.colleagues',
+      {
+        op: 'not',
+        arg: { op: 'in', left: { field: 'ownerId' }, right: [{ var: 'user.colleagues' }] },
+      },
+      { op: 'not', arg: { op: 'not', arg: NEVER } },
+    ],
+    [
+      'eq user.primaryOrgUnit',
+      { op: 'eq', left: { field: 'ownerId' }, right: { var: 'user.primaryOrgUnit' } },
+      NEVER,
+    ],
+    [
+      'an or with a list variable and a plain condition',
+      {
+        op: 'or',
+        args: [
+          {
+            op: 'in',
+            left: { field: 'ownerId' },
+            right: [{ value: OTHER }, { var: 'user.groups' }],
+          },
+          todo,
+        ],
+      },
+      { op: 'or', args: [NEVER, todo] },
+    ],
+  ])('%s', (_, root, rewritten) => {
+    expect(readOf({ v: 1, root })).toEqual({ allow: true, when: { v: 1, root: rewritten } });
+  });
+
+  it('a condition with a role variable that is refused stays refused, never expanded empty', () => {
+    const refused: unknown[] = [
+      // A list variable where it may not stand: under `not` an empty expansion would allow all.
+      {
+        op: 'not',
+        arg: { op: 'eq', left: { field: 'ownerId' }, right: { var: 'user.colleagues' } },
+      },
+      { op: 'not', arg: { op: 'in', left: { field: 'ownerId' }, right: [{ var: 'user.teams' }] } },
+      // Malformed besides the variable.
+      {
+        op: 'not',
+        arg: { op: 'in', left: { field: 'ownerId' }, right: [{ var: 'user.groups' }], x: 1 },
+      },
+    ];
+    // Too deep once a list is chunked (records.md §4.1), though not with an empty list.
+    let deep: unknown = {
+      op: 'in',
+      left: { field: 'ownerId' },
+      right: [{ var: 'user.colleagues' }],
+    };
+    for (let i = 0; i < 9; i++) deep = { op: 'not', arg: deep };
+    refused.push(deep);
+    for (const root of refused)
+      expect(readOf({ v: 1, root }), JSON.stringify(root)).toEqual({ allow: false });
+  });
+});
+
+describe('buildServicePolicy with link rules (§2.11; design part 12, 2.10)', () => {
+  const FALSE: Expr = { v: 1, root: { op: 'or', args: [] } };
+  const F1 = '0190e000-0000-7000-8000-0000000000f1';
+  const F2 = '0190e000-0000-7000-8000-0000000000f2';
+
+  it('each branch carries the rewritten condition; the plain union is rewritten as before', () => {
+    const roles = [
+      roleOf(1, {
+        [T]: { read: { allow: true, when: OWN_RECORDS, via: [{ field: F1 }, { field: F2 }] } },
+      }),
+      roleOf(2, { [T]: { read: { allow: true, when: expr(todo), via: [{ field: F1 }] } } }),
+      roleOf(3, { [T]: { read: { allow: true, when: expr({ op: 'and', args: [todo, own] }) } } }),
+      roleOf(4, { [U]: { update: { allow: true, via: [{ field: F2 }] } } }),
+    ];
+    const before = structuredClone(roles);
+    const policy = buildServicePolicy(roles);
+    expect(roles).toEqual(before);
+    expect(policy.types[T]?.read).toEqual({
+      allow: true,
+      when: expr({ op: 'and', args: [todo, NEVER] }),
+      via: [
+        { field: F1, when: expr(NEVER) },
+        { field: F2, when: expr(NEVER) },
+        { field: F1, when: expr(todo) },
+      ],
+    });
+    expect(policy.types[U]?.update).toEqual({ allow: true, when: FALSE, via: [{ field: F2 }] });
+    expect(JSON.stringify(policy)).not.toContain('user.');
+    // Equal to buildAccessPolicy of the same roles with the conditions rewritten by hand.
+    const byHand = [
+      roleOf(1, {
+        [T]: { read: { allow: true, when: expr(NEVER), via: [{ field: F1 }, { field: F2 }] } },
+      }),
+      roleOf(2, { [T]: { read: { allow: true, when: expr(todo), via: [{ field: F1 }] } } }),
+      roleOf(3, { [T]: { read: { allow: true, when: expr({ op: 'and', args: [todo, NEVER] }) } } }),
+      roleOf(4, { [U]: { update: { allow: true, via: [{ field: F2 }] } } }),
+    ];
+    expect(policy).toEqual(buildAccessPolicy(byHand, { id: USER }));
+    // In any role order.
+    expect(buildServicePolicy([...roles].reverse())).toEqual(policy);
+  });
+
+  it('a refused condition on a link rule allows nothing; a role variable is rewritten too', () => {
+    expect(
+      readOf({ v: 1, root: { op: 'eq', left: { field: 'ownerId' }, right: { var: 'user.x' } } }),
+    ).toEqual({ allow: false });
+    const byUnit = buildServicePolicy([
+      roleOf(1, {
+        [T]: {
+          read: {
+            allow: true,
+            when: expr({ op: 'in', left: { field: 'ownerId' }, right: [{ var: 'user.groups' }] }),
+            via: [{ field: F1 }],
+          } as never,
+        },
+      }),
+    ]);
+    expect(byUnit.types[T]?.read).toEqual({
+      allow: true,
+      when: FALSE,
+      via: [{ field: F1, when: expr(NEVER) }],
+    });
+    const broken = buildServicePolicy([
+      roleOf(1, { [T]: { read: { allow: true, when: 'x', via: [{ field: F1 }] } as never } }),
+    ]);
+    expect(broken.types[T]?.read).toEqual({ allow: false });
   });
 });

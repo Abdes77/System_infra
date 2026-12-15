@@ -16,6 +16,7 @@ import type {
 import { currentDbRole } from './db-role.ts';
 import { commandEnv, loadDbEnv } from './env.ts';
 import { newId } from './id.ts';
+import { LOCAL_SUPERUSER } from './local-superuser.ts';
 import { openQueue, type Queue, type QueueOverrides } from './queue.ts';
 import { configuredDomains } from './resolve-tenant.ts';
 import { tenantPool } from './tenant-db.ts';
@@ -200,8 +201,7 @@ export async function poolProbe<R extends Row = Row>(
   return rows.map((row) => ({ ...row })) as unknown as R[];
 }
 
-/** The local superuser that `pnpm db:setup` creates; only for tests of the role checks. */
-export const LOCAL_SUPERUSER = { name: 'local_superuser', password: 'local_superuser_pw' };
+export { LOCAL_SUPERUSER };
 
 /**
  * Environment that makes an API entry connect as the local superuser or as the table owner

@@ -18,7 +18,7 @@ import {
   type WorkQueueName,
 } from '@erp/db/queue';
 import { consumeDead } from './dead.ts';
-import { dispatchOnce } from './dispatch.ts';
+import { buildsOverlap, dispatchOnce } from './dispatch.ts';
 import { scrubMessage } from './registry.ts';
 import { RUN_LIMIT_MS, runJob } from './run.ts';
 import { runSchedules, syncSchedules } from './schedules.ts';
@@ -174,6 +174,8 @@ export async function drainOnce(options: DrainOptions): Promise<DrainResult> {
           queue,
           role,
           timeLimitMs: Math.max(1, Math.min(RUN_LIMIT_MS, left())),
+          overlap: () =>
+            buildsOverlap(queue, options.workerIds ? [...options.workerIds, id] : undefined, build),
         });
         jobs++;
         if (outcome === 'failed') failed++;

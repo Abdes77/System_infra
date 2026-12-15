@@ -1,0 +1,211 @@
+{
+  "objects": [
+    {
+      "id": "0190f200-0000-7000-8000-000000036003",
+      "kind": "record_type",
+      "key": "lead",
+      "rev": 1,
+      "body": {
+        "name": {
+          "en": "Lead"
+        },
+        "pluralName": {
+          "en": "Leads"
+        },
+        "storage": "json",
+        "labelFieldId": "0190f200-0000-7000-8000-000000036301"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000036301",
+      "kind": "field",
+      "key": "name",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000036003",
+        "type": "text",
+        "name": {
+          "en": "Name"
+        },
+        "order": 10,
+        "required": true
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000036302",
+      "kind": "field",
+      "key": "email",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000036003",
+        "type": "email",
+        "name": {
+          "en": "Email"
+        },
+        "order": 20
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000036303",
+      "kind": "field",
+      "key": "phone",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000036003",
+        "type": "phone",
+        "name": {
+          "en": "Phone"
+        },
+        "order": 30
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000036304",
+      "kind": "field",
+      "key": "channels",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000036003",
+        "type": "multiChoice",
+        "name": {
+          "en": "Channels"
+        },
+        "order": 40,
+        "options": [
+          {
+            "id": "email",
+            "label": {
+              "en": "Email"
+            }
+          },
+          {
+            "id": "whatsapp",
+            "label": {
+              "en": "WhatsApp"
+            }
+          },
+          {
+            "id": "messenger",
+            "label": {
+              "en": "Messenger"
+            }
+          },
+          {
+            "id": "instagram",
+            "label": {
+              "en": "Instagram"
+            }
+          },
+          {
+            "id": "widget",
+            "label": {
+              "en": "Website chat"
+            }
+          },
+          {
+            "id": "test",
+            "label": {
+              "en": "Test"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000036305",
+      "kind": "field",
+      "key": "last_message_at",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000036003",
+        "type": "dateTime",
+        "name": {
+          "en": "Last message at"
+        },
+        "order": 50,
+        "indexed": true
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000036306",
+      "kind": "field",
+      "key": "last_message_preview",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000036003",
+        "type": "text",
+        "name": {
+          "en": "Last message"
+        },
+        "order": 60
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000036307",
+      "kind": "field",
+      "key": "last_channel",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000036003",
+        "type": "choice",
+        "name": {
+          "en": "Last channel"
+        },
+        "order": 70,
+        "options": [
+          {
+            "id": "email",
+            "label": {
+              "en": "Email"
+            }
+          },
+          {
+            "id": "whatsapp",
+            "label": {
+              "en": "WhatsApp"
+            }
+          },
+          {
+            "id": "messenger",
+            "label": {
+              "en": "Messenger"
+            }
+          },
+          {
+            "id": "instagram",
+            "label": {
+              "en": "Instagram"
+            }
+          },
+          {
+            "id": "widget",
+            "label": {
+              "en": "Website chat"
+            }
+          },
+          {
+            "id": "test",
+            "label": {
+              "en": "Test"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000036308",
+      "kind": "field",
+      "key": "assignee",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000036003",
+        "type": "user",
+        "name": {
+          "en": "Assignee"
+        },
+        "order": 80,
+        "indexed": true
+      }
+    }
+  ]
+}

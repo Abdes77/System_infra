@@ -85,6 +85,9 @@ describe('a tenant pinned to the seeded crm template', () => {
       'company',
       'contact',
       'deal',
+      'inbox_conversation',
+      'inbox_message',
+      'lead',
       'note',
       'task',
     ]);

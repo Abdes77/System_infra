@@ -1,0 +1,1412 @@
+diff --git a/apps/client/src/page-chunk.tsx b/apps/client/src/page-chunk.tsx
+index 885226c4..349d815a 100644
+--- a/apps/client/src/page-chunk.tsx
++++ b/apps/client/src/page-chunk.tsx
+@@ -1,9 +1,35 @@
+ // The holder of a page that is a chunk of its own (TNAVS02; moved out of `router.tsx` so a page
+ // can use it too: the router imports the pages, so a page cannot import the router).
+-import { type ComponentType, use } from 'react';
+-import { emitAppEvent } from './api';
++import type { QueryClient } from '@tanstack/react-query';
++import { type ComponentType, type ReactElement, use } from 'react';
++import { emitAppEvent, queryClient } from './api';
++import { cachedMe } from './page-data';
+ import { isChunkLoadError } from './pwa/chunk-errors';
+ 
++/** The signed-in user a page's data loader decides with: the `me` the sign-in check cached. */
++export type PageMe = NonNullable<ReturnType<typeof cachedMe>>;
++
++/**
++ * What a page's chunk may export as `loadData` (TNAV2S04): it puts the data the page draws at
++ * first paint in the app's query client, for the user the page lets in (the page's own check,
++ * copied), and never throws an API error. `deps` is what the route's loader passes to `load`.
++ */
++export type PageDataLoader<D = undefined> = (
++  me: PageMe,
++  client: QueryClient,
++  deps: D,
++) => Promise<void>;
++
++/** What the route's loader passes to `load`: the third argument of the chunk's `loadData`. */
++type DepsOf<M> = M extends { loadData: (me: PageMe, client: QueryClient, deps: infer D) => unknown }
++  ? D
++  : undefined;
++
++/** A page that is its own chunk; `load` is what its route's loader awaits. */
++export type PageChunk<P extends object, D = undefined> = ((props: P) => ReactElement | null) & {
++  load: (deps?: D) => Promise<void>;
++};
++
+ /**
+  * A page that is a chunk of its own (K6: not in the shell's first load). The route's `loader`
+  * awaits `load()`, so the router keeps the current page, and the shell, on screen until the chunk
+@@ -11,13 +37,41 @@ import { isChunkLoadError } from './pwa/chunk-errors';
+  * refresh prompt and fails the route's load (its error view, in the content area); the next visit
+  * tries again. Should the page be drawn before its chunk is there, it suspends inside the shell's
+  * content area.
++ *
++ * Given an importer of the page's whole module and how to pick the page from it (`(m) =>
++ * m.Page`), `load(deps)` then also awaits the module's `loadData(me, queryClient, deps)` when it
++ * exports one, with the `me` the sign-in check cached (none, as on the app host: no data), so the
++ * page draws with its data on first paint (QNAV2.1). The data loader lives in the chunk, so the
++ * shell never holds a page's query options (K6). A module without `loadData` (a test's stand-in)
++ * loads only the chunk; the export is looked for with `in`, never read when missing.
+  */
+-export function pageChunk<P extends object>(importer: () => Promise<ComponentType<P>>) {
++export function pageChunk<P extends object>(
++  importer: () => Promise<ComponentType<P>>,
++): PageChunk<P>;
++export function pageChunk<M extends object, P extends object>(
++  importer: () => Promise<M>,
++  page: (mod: M) => ComponentType<P>,
++): PageChunk<P, DepsOf<M>>;
++export function pageChunk<P extends object>(
++  importer: () => Promise<unknown>,
++  page?: (mod: never) => ComponentType<P>,
++): PageChunk<P, unknown> {
+   let Loaded: ComponentType<P> | undefined;
++  let loadData: PageDataLoader<unknown> | undefined;
+   let loading: Promise<void> | undefined;
+-  const load = (): Promise<void> => {
++  /** The page's component, and its data loader when the module exports one. */
++  const open = async (): Promise<ComponentType<P>> => {
++    const mod = await importer();
++    if (!page) return mod as ComponentType<P>;
++    const component = (page as (mod: unknown) => ComponentType<P>)(mod);
++    if (typeof mod === 'object' && mod !== null && 'loadData' in mod) {
++      loadData = Reflect.get(mod, 'loadData') as PageDataLoader<unknown>;
++    }
++    return component;
++  };
++  const loadChunk = (): Promise<void> => {
+     if (Loaded) return Promise.resolve();
+-    loading ??= importer().then(
++    loading ??= open().then(
+       (component) => {
+         Loaded = component;
+       },
+@@ -29,8 +83,14 @@ export function pageChunk<P extends object>(importer: () => Promise<ComponentTyp
+     );
+     return loading;
+   };
++  const load = async (deps?: unknown): Promise<void> => {
++    await loadChunk();
++    if (!loadData) return;
++    const me = cachedMe();
++    if (me) await loadData(me, queryClient, deps);
++  };
+   function ChunkPage(props: P) {
+-    if (!Loaded) use(load());
++    if (!Loaded) use(loadChunk());
+     return Loaded ? <Loaded {...props} /> : null;
+   }
+   return Object.assign(ChunkPage, { load });
+diff --git a/apps/client/src/router.tsx b/apps/client/src/router.tsx
+index 75d0aa22..8c9c5f9a 100644
+--- a/apps/client/src/router.tsx
++++ b/apps/client/src/router.tsx
+@@ -1,6 +1,7 @@
+ // Routes (docs/ARCHITECTURE.md section 9). On a workspace address: `/login`, `/accept-invitation`
+ // (the link of an invitation email), then the authenticated layout with `/`, `/p/<pageId>`,
+ // `/builder`, `/settings/members`, `/settings/staff-access`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/connections` (its own lazy chunk), `/settings/device` and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
++import { useTranslation } from '@erp/i18n';
+ import { PageView } from '@erp/runtime';
+ import {
+   createRootRoute,
+@@ -40,10 +41,36 @@ import { SignupPage } from './views/signup/signup';
+ 
+ // The settings pages for members, the groups and the domain are their own chunks: the start
+ // never needs them, so they stay out of the shell's first load (K6, the shell size; T13AS10).
+-// The groups page checks the feature and `manageMembers` itself.
+-const MembersPage = pageChunk(async () => (await import('./views/settings/members')).MembersPage);
+-const DomainPage = pageChunk(async () => (await import('./views/settings/domain')).DomainPage);
+-const LazyGroups = pageChunk(async () => (await import('./views/settings/groups')).GroupsPage);
++// The groups page checks the feature and `manageMembers` itself. Each chunk also holds its data
++// loader (`loadData`), which the route's loader runs through `load` (TNAV2S04).
++const MembersPage = pageChunk(
++  () => import('./views/settings/members'),
++  (m) => m.MembersPage,
++);
++const DomainPage = pageChunk(
++  () => import('./views/settings/domain'),
++  (m) => m.DomainPage,
++);
++const LazyGroups = pageChunk(
++  () => import('./views/settings/groups'),
++  (m) => m.GroupsPage,
++);
++
++/**
++ * The loading text of a settings page that is its own chunk, as its route's pending view: the
++ * page's own catalog key, element and classes (the shell cannot import the page's chunk).
++ */
++function chunkPending(namespace: string, key: string) {
++  return function ChunkPending() {
++    const { t } = useTranslation(namespace);
++    return <p className="text-sm text-muted-foreground">{t(key)}</p>;
++  };
++}
++const MembersPending = chunkPending('shell', 'members.loading');
++const GroupsPending = chunkPending('shell', 'userGroups.loading');
++const DomainPending = chunkPending('shell', 'domain.loading');
++const EmailPending = chunkPending('email', 'loading');
++const ConnectionsPending = chunkPending('connectors', 'loading');
+ 
+ /** Resolves to true when a session exists; false for "not signed in"; any other error is thrown. */
+ async function hasSession(): Promise<boolean> {
+@@ -59,7 +86,8 @@ async function hasSession(): Promise<boolean> {
+ 
+ // The Connections page is its own chunk, so the shell does not grow (K6).
+ const ConnectionsPage = pageChunk(
+-  async () => (await import('./views/settings/connections')).ConnectionsPage,
++  () => import('./views/settings/connections'),
++  (m) => m.ConnectionsPage,
+ );
+ 
+ const rootRoute = createRootRoute({ component: Root });
+@@ -120,7 +148,10 @@ const builderRoute = createRoute({
+ const membersRoute = createRoute({
+   getParentRoute: () => authRoute,
+   path: '/settings/members',
++  // The page's chunk, then its fresh data, before the page shows; every visit waits (QNAV2.1).
++  gcTime: 0,
+   loader: () => MembersPage.load(),
++  pendingComponent: MembersPending,
+   component: () => (isAppHost() ? <NotFound /> : <MembersPage />),
+ });
+ 
+@@ -147,14 +178,20 @@ const organisationRoute = createRoute({
+ const groupsRoute = createRoute({
+   getParentRoute: () => authRoute,
+   path: '/settings/groups',
+-  loader: () => LazyGroups.load(),
++  // The page's chunk, then its fresh data, before the page shows; every visit waits (QNAV2.1).
++  gcTime: 0,
++  loader: () => LazyGroups.load(orgDeps),
++  pendingComponent: GroupsPending,
+   component: () => (isAppHost() ? <NotFound /> : <LazyGroups deps={orgDeps} />),
+ });
+ 
+ const domainRoute = createRoute({
+   getParentRoute: () => authRoute,
+   path: '/settings/domain',
++  // The page's chunk, then its fresh data, before the page shows; every visit waits (QNAV2.1).
++  gcTime: 0,
+   loader: () => DomainPage.load(),
++  pendingComponent: DomainPending,
+   component: () => (isAppHost() ? <NotFound /> : <DomainPage />),
+ });
+ 
+@@ -169,19 +206,28 @@ const deviceRoute = createRoute({
+ });
+ 
+ // The Email page is a chunk of its own, loaded when the page is opened (K6: not in the shell).
+-const LazyEmailPage = pageChunk(async () => (await import('./views/settings/email')).EmailPage);
++const LazyEmailPage = pageChunk(
++  () => import('./views/settings/email'),
++  (m) => m.EmailPage,
++);
+ 
+ const emailRoute = createRoute({
+   getParentRoute: () => authRoute,
+   path: '/settings/email',
++  // The page's chunk, then its first tab's fresh data, before the page shows; every visit waits.
++  gcTime: 0,
+   loader: () => LazyEmailPage.load(),
++  pendingComponent: EmailPending,
+   component: () => (isAppHost() ? <NotFound /> : <LazyEmailPage />),
+ });
+ 
+ const connectionsRoute = createRoute({
+   getParentRoute: () => authRoute,
+   path: '/settings/connections',
++  // The page's chunk, then its fresh data, before the page shows; every visit waits (QNAV2.1).
++  gcTime: 0,
+   loader: () => ConnectionsPage.load(),
++  pendingComponent: ConnectionsPending,
+   component: () => (isAppHost() ? <NotFound /> : <ConnectionsPage />),
+ });
+ 
+diff --git a/apps/client/src/views/settings/connections.tsx b/apps/client/src/views/settings/connections.tsx
+index 7213c065..73da9cd4 100644
+--- a/apps/client/src/views/settings/connections.tsx
++++ b/apps/client/src/views/settings/connections.tsx
+@@ -33,9 +33,17 @@ import {
+   TableRow,
+   Textarea,
+ } from '@erp/ui';
+-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
++import {
++  type QueryClient,
++  useInfiniteQuery,
++  useMutation,
++  useQuery,
++  useQueryClient,
++} from '@tanstack/react-query';
+ import { type FormEvent, useId, useState } from 'react';
+-import { api, errorCode, meQuery } from '../../api';
++import { api, errorCode, meQuery, queryClient } from '../../api';
++import type { PageMe } from '../../page-chunk';
++import { loadFresh } from '../../page-data';
+ import { NotFound } from '../not-found';
+ 
+ type ConnectorType = Awaited<ReturnType<typeof api.connections.types>>['types'][number];
+@@ -47,6 +55,33 @@ type TestResult = Awaited<ReturnType<typeof api.connections.test>>;
+ 
+ const KEY = ['connections'] as const;
+ const TYPES_KEY = ['connections', 'types'] as const;
++const listQuery = () => ({ queryKey: KEY, queryFn: () => api.connections.list() });
++const typesOptions = () => ({ queryKey: TYPES_KEY, queryFn: () => api.connections.types() });
++
++/**
++ * The route's data loader (`pageChunk` calls it once this chunk is in): the fresh connections and
++ * connector types, together, before the page shows, for the user the page lets in (its check,
++ * copied) and nobody else (TNAV2S04).
++ */
++export async function loadData(me: PageMe, client: QueryClient): Promise<void> {
++  const allowed =
++    me.features.includes('connectors.core') && me.grants['config.edit.workflows'] === true;
++  if (!allowed) return;
++  await Promise.all([
++    loadFresh(KEY, () => client.prefetchQuery(listQuery())),
++    loadFresh(TYPES_KEY, () => client.prefetchQuery(typesOptions())),
++  ]);
++}
++
++/**
++ * Refetches the connections after a change: the list and the types in the app's client, where
++ * the page reads them, and the calls panels in the page runtime's.
++ */
++const refreshConnections = (runtime: QueryClient) =>
++  Promise.all([
++    queryClient.invalidateQueries({ queryKey: KEY }),
++    runtime === queryClient ? undefined : runtime.invalidateQueries({ queryKey: KEY }),
++  ]);
+ 
+ // ---------- pure helpers (tested in test/connections.test.tsx) ----------
+ 
+@@ -501,7 +536,7 @@ function AddDialog({
+       setSecrets({});
+       onDone(name.trim());
+     },
+-    onSettled: () => client.invalidateQueries({ queryKey: KEY }),
++    onSettled: () => refreshConnections(client),
+   });
+   const issues = issuesOf(create.error);
+   const at = (path: string) => issues.find((i) => i.path === path);
+@@ -655,7 +690,7 @@ function EditDialog({
+       setSecrets({});
+       onDone(name.trim());
+     },
+-    onSettled: () => client.invalidateQueries({ queryKey: KEY }),
++    onSettled: () => refreshConnections(client),
+   });
+   const issues = issuesOf(update.error);
+   const at = (path: string) => issues.find((i) => i.path === path);
+@@ -877,16 +912,17 @@ export function ConnectionsPage() {
+     me.data?.features.includes('connectors.core') === true &&
+     me.data.grants['config.edit.workflows'] === true;
+   const client = useQueryClient();
+-  const listing = useQuery({
+-    queryKey: KEY,
+-    queryFn: () => api.connections.list(),
+-    enabled: allowed,
+-  });
+-  const typesQuery = useQuery({
+-    queryKey: TYPES_KEY,
+-    queryFn: () => api.connections.types(),
+-    enabled: allowed,
+-  });
++  // The shell's page runtime has a query client of its own: the connections and the types are
++  // read from the app's client, where the loader put them (no second request; an error it met is
++  // drawn as it is).
++  const listing = useQuery(
++    { ...listQuery(), enabled: allowed, refetchOnMount: false, retryOnMount: false },
++    queryClient,
++  );
++  const typesQuery = useQuery(
++    { ...typesOptions(), enabled: allowed, refetchOnMount: false, retryOnMount: false },
++    queryClient,
++  );
+   const [notice, setNotice] = useState<Notice>(null);
+   const [adding, setAdding] = useState(false);
+   const [editingId, setEditingId] = useState<string | null>(null);
+@@ -894,7 +930,7 @@ export function ConnectionsPage() {
+   const [viewing, setViewing] = useState<Connection | null>(null);
+   const [testingId, setTestingId] = useState<string | null>(null);
+ 
+-  const refresh = () => client.invalidateQueries({ queryKey: KEY });
++  const refresh = () => refreshConnections(client);
+   const test = useMutation({
+     mutationFn: (c: Connection) => api.connections.test({ id: c.id }),
+     onMutate: (c) => setTestingId(c.id),
+diff --git a/apps/client/src/views/settings/domain.tsx b/apps/client/src/views/settings/domain.tsx
+index 63684f78..1e7a4b7f 100644
+--- a/apps/client/src/views/settings/domain.tsx
++++ b/apps/client/src/views/settings/domain.tsx
+@@ -22,14 +22,26 @@ import {
+   TableHeader,
+   TableRow,
+ } from '@erp/ui';
+-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
++import { type QueryClient, useMutation, useQuery } from '@tanstack/react-query';
+ import { type FormEvent, useState } from 'react';
+-import { api, errorCode, meQuery } from '../../api';
++import { api, errorCode, meQuery, queryClient } from '../../api';
++import type { PageMe } from '../../page-chunk';
++import { loadFresh } from '../../page-data';
+ import { NotFound } from '../not-found';
+ 
+ type Domain = Awaited<ReturnType<typeof api.domains.list>>['domains'][number];
+ 
+ const KEY = ['domains'] as const;
++const domainsQuery = () => ({ queryKey: KEY, queryFn: () => api.domains.list() });
++
++/**
++ * The route's data loader (`pageChunk` calls it once this chunk is in): fresh domains before the
++ * page shows, for the user the page lets in (its check, copied) and nobody else (TNAV2S04).
++ */
++export async function loadData(me: PageMe, client: QueryClient): Promise<void> {
++  if (!(me.features.includes('domains.custom') && me.grants.customize === true)) return;
++  await loadFresh(KEY, () => client.prefetchQuery(domainsQuery()));
++}
+ 
+ /** The translation key (under `shell:domain.errors`) for what the API refused with. */
+ function problemOf(error: unknown): string {
+@@ -97,12 +109,13 @@ export function DomainPage() {
+   const me = useQuery(meQuery());
+   const allowed =
+     me.data?.features.includes('domains.custom') === true && me.data.grants.customize === true;
+-  const client = useQueryClient();
+-  const listing = useQuery({
+-    queryKey: KEY,
+-    queryFn: () => api.domains.list(),
+-    enabled: allowed,
+-  });
++  // The shell's page runtime has a query client of its own: the domains are read from the app's
++  // client, where the loader put them (no second request; an error it met is drawn as it is).
++  const client = queryClient;
++  const listing = useQuery(
++    { ...domainsQuery(), enabled: allowed, refetchOnMount: false, retryOnMount: false },
++    client,
++  );
+   const [notice, setNotice] = useState<Notice>(null);
+   const [hostname, setHostname] = useState('');
+   const [removing, setRemoving] = useState<Domain | null>(null);
+diff --git a/apps/client/src/views/settings/email.tsx b/apps/client/src/views/settings/email.tsx
+index cc86c652..3f9bdc11 100644
+--- a/apps/client/src/views/settings/email.tsx
++++ b/apps/client/src/views/settings/email.tsx
+@@ -6,10 +6,11 @@
+ // `api.emailSuppressions.*`. The route loads this file lazily.
+ import { useTranslation } from '@erp/i18n';
+ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@erp/ui';
+-import { useQuery } from '@tanstack/react-query';
++import { type QueryClient, useQuery } from '@tanstack/react-query';
+ import { meQuery } from '../../api';
++import type { PageMe } from '../../page-chunk';
+ import { NotFound } from '../not-found';
+-import { DomainsTab } from './email/domains';
++import { DomainsTab, loadDomains } from './email/domains';
+ import { LogTab } from './email/log';
+ import { SendersTab } from './email/senders';
+ import { SettingsTab } from './email/settings';
+@@ -23,6 +24,16 @@ const TABS = [
+   ['suppressions', SuppressionsTab],
+ ] as const;
+ 
++/**
++ * The route's data loader (`pageChunk` calls it once this chunk is in): the first tab's fresh
++ * domains before the page shows, for the user the page lets in (its check, copied) and nobody else
++ * (TNAV2S04). The other tabs load when they are opened.
++ */
++export async function loadData(me: PageMe, client: QueryClient): Promise<void> {
++  if (!(me.features.includes('email.domains') && me.grants.customize === true)) return;
++  await loadDomains(client);
++}
++
+ export function EmailPage() {
+   const { t } = useTranslation('email');
+   const me = useQuery(meQuery());
+diff --git a/apps/client/src/views/settings/email/domains.tsx b/apps/client/src/views/settings/email/domains.tsx
+index 4417d52a..39c65455 100644
+--- a/apps/client/src/views/settings/email/domains.tsx
++++ b/apps/client/src/views/settings/email/domains.tsx
+@@ -19,14 +19,31 @@ import {
+   TableHeader,
+   TableRow,
+ } from '@erp/ui';
+-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
++import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+ import { type FormEvent, useState } from 'react';
+ import { api } from '../../../api';
++import { loadFresh } from '../../../page-data';
+ import { CopyButton, ErrorNotice, formatTime, LoadFailed } from './common';
+ 
+ export type EmailDomain = Awaited<ReturnType<typeof api.emailDomains.list>>['items'][number];
+ 
+ export const DOMAINS_KEY = ['email', 'domains'] as const;
++const domainsQuery = () => ({ queryKey: DOMAINS_KEY, queryFn: () => api.emailDomains.list() });
++
++/**
++ * The client the route's loader put the domains in (the app's): the tab reads them there. Unset
++ * (the tab drawn on its own, as in its tests) the tab uses the client around it.
++ */
++let loadedIn: QueryClient | undefined;
++
++/**
++ * The email page's data loader for this tab (TNAV2S04): fresh domains in `client` before the page
++ * shows. An error stays in the cache for the tab to draw, except `UNAUTHENTICATED` (`loadFresh`).
++ */
++export async function loadDomains(client: QueryClient): Promise<void> {
++  loadedIn = client;
++  await loadFresh(DOMAINS_KEY, () => client.prefetchQuery(domainsQuery()));
++}
+ 
+ /** What a person is told to publish when no DMARC record exists (never a stricter policy). */
+ export const DMARC_SUGGESTION = 'v=DMARC1; p=none';
+@@ -104,14 +121,23 @@ export function RecordsTable({ domain }: { domain: EmailDomain }) {
+ 
+ export function DomainsTab() {
+   const { t, i18n } = useTranslation('email');
+-  const client = useQueryClient();
+-  const listing = useQuery({ queryKey: DOMAINS_KEY, queryFn: () => api.emailDomains.list() });
++  // The shell's page runtime has a query client of its own: the domains are read from the client
++  // the loader put them in (no second request). A tab (rule 4): reopened after an error, it asks
++  // again (the default `retryOnMount`).
++  const runtime = useQueryClient();
++  const client = loadedIn ?? runtime;
++  const listing = useQuery({ ...domainsQuery(), refetchOnMount: false }, client);
+   const [name, setName] = useState('');
+   const [failure, setFailure] = useState<unknown>(null);
+   const [notice, setNotice] = useState<string | null>(null);
+   const [removing, setRemoving] = useState<EmailDomain | null>(null);
+ 
+-  const refresh = () => client.invalidateQueries({ queryKey: DOMAINS_KEY });
++  // The senders tab reads the domains from the page runtime's client.
++  const refresh = () =>
++    Promise.all([
++      client.invalidateQueries({ queryKey: DOMAINS_KEY }),
++      client === runtime ? undefined : runtime.invalidateQueries({ queryKey: DOMAINS_KEY }),
++    ]);
+   const add = useMutation({
+     mutationFn: (domain: string) => api.emailDomains.add({ domain }),
+     onSuccess: (d) => {
+@@ -136,7 +162,7 @@ export function DomainsTab() {
+     onError: setFailure,
+     onSettled: () => {
+       refresh();
+-      client.invalidateQueries({ queryKey: ['email', 'senders'] });
++      runtime.invalidateQueries({ queryKey: ['email', 'senders'] });
+     },
+   });
+   const busy = add.isPending || check.isPending || remove.isPending;
+diff --git a/apps/client/src/views/settings/groups.tsx b/apps/client/src/views/settings/groups.tsx
+index 614acbf6..06453b7f 100644
+--- a/apps/client/src/views/settings/groups.tsx
++++ b/apps/client/src/views/settings/groups.tsx
+@@ -25,6 +25,7 @@ import {
+   TableRow,
+ } from '@erp/ui';
+ import { useState } from 'react';
++import type { PageMe } from '../../page-chunk';
+ import { NotFound } from '../not-found';
+ import type { OrgDeps } from './org-deps';
+ 
+@@ -33,6 +34,40 @@ type Group = Awaited<ReturnType<OrgDeps['api']['org']['groupsList']>>['groups'][
+ const GROUPS = ['org', 'groups'] as const;
+ const MEMBERS = ['members'] as const;
+ 
++/** The groups query of the page; the data layer comes as `deps` (K6, `org-deps.ts`). */
++const groupsQuery = (deps: OrgDeps) => ({
++  queryKey: GROUPS,
++  queryFn: () => deps.api.org.groupsList(),
++});
++
++/**
++ * The route's data loader (`pageChunk` calls it once this chunk is in, with `orgDeps`): fresh
++ * groups before the page shows, for the user the page lets in (`GroupsPage`'s check, copied) and
++ * nobody else (TNAV2S04). An error stays in the cache for the page to draw, except
++ * `UNAUTHENTICATED`: that query is removed, so the page asks again once the app listens for it.
++ */
++export async function loadData(
++  me: PageMe,
++  client: ReturnType<OrgDeps['useQueryClient']>,
++  deps: OrgDeps,
++): Promise<void> {
++  if (!me.features.includes('org.units') || me.grants.manageMembers !== true) return;
++  await client.prefetchQuery(groupsQuery(deps));
++  if (deps.errorCode(client.getQueryState(GROUPS)?.error) === 'UNAUTHENTICATED') {
++    client.removeQueries({ queryKey: GROUPS, exact: true });
++  }
++}
++
++/**
++ * Refetches the organisation's lists after a change: in the app's client, where this page's list
++ * is, and in the page runtime's, where the members' "Units and groups" dialog reads them.
++ */
++const refreshOrg = (deps: OrgDeps, runtime: ReturnType<OrgDeps['useQueryClient']>) =>
++  Promise.all([
++    deps.queryClient.invalidateQueries({ queryKey: ['org'] }),
++    runtime === deps.queryClient ? undefined : runtime.invalidateQueries({ queryKey: ['org'] }),
++  ]);
++
+ const REFUSALS = new Set([
+   'key_taken',
+   'invalid_key',
+@@ -87,7 +122,7 @@ function GroupDialog({
+         key: group ? group.key : key.trim(),
+         name: { ...(group?.name ?? {}), [lang]: name.trim() },
+       }),
+-    onSettled: () => client.invalidateQueries({ queryKey: ['org'] }),
++    onSettled: () => refreshOrg(deps, client),
+     onSuccess: onSaved,
+     onError: (error) => {
+       const key = problemOf(error);
+@@ -187,7 +222,7 @@ function MembersDialog({
+   const [problem, setProblem] = useState<string | null>(null);
+   const save = useMutation({
+     mutationFn: () => api.org.groupMembersSet({ groupId: group.id, userIds: chosen }),
+-    onSettled: () => client.invalidateQueries({ queryKey: ['org'] }),
++    onSettled: () => refreshOrg(deps, client),
+     onSuccess: onSaved,
+     onError: (error) => setProblem(problemOf(error)),
+   });
+@@ -256,8 +291,12 @@ function MembersDialog({
+ 
+ function GroupsList({ deps }: { deps: OrgDeps }) {
+   const { t, i18n } = useTranslation('shell');
+-  const { api, useQuery } = deps;
+-  const listing = useQuery({ queryKey: GROUPS, queryFn: () => api.org.groupsList() });
++  // The shell's page runtime has a query client of its own: the groups are read from the app's
++  // client, where the loader put them (no second request; an error it met is drawn as it is).
++  const listing = deps.useQuery(
++    { ...groupsQuery(deps), refetchOnMount: false, retryOnMount: false },
++    deps.queryClient,
++  );
+   const [edit, setEdit] = useState<Edit | null>(null);
+   const [reloaded, setReloaded] = useState(false);
+   const lang = i18n.language;
+diff --git a/apps/client/src/views/settings/members.tsx b/apps/client/src/views/settings/members.tsx
+index 9c4be9cd..1ab9dc92 100644
+--- a/apps/client/src/views/settings/members.tsx
++++ b/apps/client/src/views/settings/members.tsx
+@@ -23,10 +23,12 @@ import {
+   TableHeader,
+   TableRow,
+ } from '@erp/ui';
+-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
++import { type QueryClient, useMutation, useQuery } from '@tanstack/react-query';
+ import { Link } from '@tanstack/react-router';
+ import { type FormEvent, lazy, Suspense, useState } from 'react';
+-import { api, configQuery, errorCode, meQuery } from '../../api';
++import { api, configQuery, errorCode, meQuery, queryClient } from '../../api';
++import type { PageMe } from '../../page-chunk';
++import { loadFresh } from '../../page-data';
+ import { NotFound } from '../not-found';
+ import { orgDeps } from './org-deps';
+ 
+@@ -40,6 +42,16 @@ const MemberOrg = lazy(() => import('./member-org'));
+ const KEY = ['members'] as const;
+ const membersQuery = () => ({ queryKey: KEY, queryFn: () => api.members.list() });
+ 
++/**
++ * The route's data loader (`pageChunk` calls it once this chunk is in): fresh members before the
++ * page shows, for the user the page lets in (its check, copied) and nobody else (TNAV2S04). The
++ * configuration the page reads is already in the app's client (the sign-in check put it there).
++ */
++export async function loadData(me: PageMe, client: QueryClient): Promise<void> {
++  if (me.grants.manageMembers !== true) return;
++  await loadFresh(KEY, () => client.prefetchQuery(membersQuery()));
++}
++
+ /** The translation key (under `shell:members.errors`) for what the API refused with. */
+ function problemOf(error: unknown): { key: string; values?: Record<string, unknown> } {
+   const code = errorCode(error);
+@@ -70,7 +82,8 @@ function useChange<V, R>(
+   patch: (current: Listing, variables: V) => Listing,
+   onResult: (notice: Notice, variables: V) => void,
+ ) {
+-  const client = useQueryClient();
++  // The listing lives in the app's client, where the route's loader put it.
++  const client = queryClient;
+   return useMutation({
+     mutationFn: run,
+     onMutate: async (variables: V) => {
+@@ -128,9 +141,15 @@ const sameSet = (a: string[], b: string[]) =>
+ export function MembersPage() {
+   const { t, i18n } = useTranslation('shell');
+   const me = useQuery(meQuery());
+-  const config = useQuery(configQuery());
++  // The shell's page runtime has a query client of its own: the configuration and the members are
++  // read from the app's client, where the sign-in check and the loader put them (no second
++  // request; an error the loader met is drawn as it is).
++  const config = useQuery(configQuery(), queryClient);
+   const allowed = me.data?.grants.manageMembers === true;
+-  const listing = useQuery({ ...membersQuery(), enabled: allowed });
++  const listing = useQuery(
++    { ...membersQuery(), enabled: allowed, refetchOnMount: false, retryOnMount: false },
++    queryClient,
++  );
+   const [notice, setNotice] = useState<Notice>(null);
+   const [email, setEmail] = useState('');
+   const [inviteRoles, setInviteRoles] = useState<string[]>([]);
+diff --git a/apps/client/src/views/settings/org-deps.ts b/apps/client/src/views/settings/org-deps.ts
+index 8b6626fb..f3f4ea4b 100644
+--- a/apps/client/src/views/settings/org-deps.ts
++++ b/apps/client/src/views/settings/org-deps.ts
+@@ -5,7 +5,16 @@
+ // of their own and grew the shell past the 1 kB that K6 allows (docs/DECISIONS.md, T12BS06 and
+ // T12BS07). Data still comes only from `api.*` through TanStack Query.
+ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+-import { api, errorCode, meQuery } from '../../api';
++import { api, errorCode, meQuery, queryClient } from '../../api';
+ 
+-export const orgDeps = { api, errorCode, meQuery, useQuery, useMutation, useQueryClient };
++// `queryClient` is the app's client, where the groups page's route loader puts its list (TNAV2S04).
++export const orgDeps = {
++  api,
++  errorCode,
++  meQuery,
++  queryClient,
++  useQuery,
++  useMutation,
++  useQueryClient,
++};
+ export type OrgDeps = typeof orgDeps;
+diff --git a/apps/client/test/page-data-chunks.test.tsx b/apps/client/test/page-data-chunks.test.tsx
+new file mode 100644
+index 00000000..fbd987a1
+--- /dev/null
++++ b/apps/client/test/page-data-chunks.test.tsx
+@@ -0,0 +1,730 @@
++// The settings pages that are chunks of their own (members, groups, domain, email, connections)
++// open ready (QNAV2.1 to QNAV2.4, TNAV2S04): the real client router of `src/router.tsx` (set up as
++// in page-data-builder.test.tsx: the API client is a fake, the host is a flag) is rendered with
++// the real shell. Each page module's import waits for a gate the test opens, then gives the actual
++// module, so its real data loader runs; the fake API's calls wait for gates too. While a page's
++// chunk and then its data load, the previous page and the shell stay; the page then draws with
++// its data on its first paint, without its loading text; a user the page refuses, a locked
++// workspace, a signed-out user and the app host cause no data call. The fake stands in for the API
++// link too: an answer of `UNAUTHENTICATED` raises the app's "session ended" event, as the link's
++// interceptor does. Each case loads the app's modules afresh, so the router and the cache start
++// empty.
++import { readFileSync } from 'node:fs';
++import { act, createElement } from 'react';
++import type { Root } from 'react-dom/client';
++import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++
++(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
++
++type Gate = { promise: Promise<void>; release: () => void };
++
++const fake = vi.hoisted(() => ({
++  host: { app: false },
++  /** What `me.get` answers. */
++  me: null as unknown,
++  /** Set once a call answered `UNAUTHENTICATED`: from then on `me.get` answers it too. */
++  sessionEnded: false,
++  /** `me.get` answers `UNAUTHENTICATED` from the start (a signed-out visitor). */
++  signedOut: false,
++  /** The error code a call fails with, by `group.procedure`. */
++  failures: {} as Record<string, string>,
++  /** The gate of a call and of a page's chunk (null or missing: not held). */
++  gates: {} as Record<string, Gate | null>,
++  chunkGates: {} as Record<string, Gate | null>,
++  /** How often each page's chunk was asked for, by page name. */
++  chunkRequests: {} as Record<string, number>,
++  /** How often each call was made, by `group.procedure`. */
++  counts: {} as Record<string, number>,
++  /** The "session ended" event of the app's freshly loaded `api` module. */
++  emit: null as (() => void) | null,
++}));
++
++const MEMBER = 'mia@acme.test';
++const GROUP = 'sales';
++const HOSTNAME = 'shop.acme.test';
++const MAIL_DOMAIN = 'mail.acme.test';
++const CONNECTION = 'shop';
++/** What each data call answers. */
++const ANSWERS: Record<string, unknown> = {
++  'members.list': {
++    members: [{ userId: 'u2', email: MEMBER, name: 'Mia', roleIds: [] }],
++    invitations: [],
++    seats: { used: 2, limit: null },
++  },
++  'org.groupsList': {
++    groups: [
++      {
++        id: 'g1',
++        key: GROUP,
++        name: { en: 'Sales team' },
++        archived: false,
++        memberCount: 0,
++        memberIds: [],
++        version: 1,
++      },
++    ],
++  },
++  'domains.list': {
++    domains: [{ hostname: HOSTNAME, status: 'active', record: null, expiresAt: null }],
++  },
++  'emailDomains.list': {
++    items: [
++      {
++        domain: MAIL_DOMAIN,
++        status: 'verified',
++        records: [],
++        dmarc: null,
++        verifiedAt: null,
++        checkedAt: null,
++        failedSince: null,
++      },
++    ],
++    limit: 5,
++  },
++  'emailSenders.list': { items: [] },
++  'connections.list': {
++    items: [
++      {
++        id: 'c1',
++        key: CONNECTION,
++        name: 'Shop',
++        connector: 'http',
++        host: 'api.shop.test',
++        status: 'active',
++        secrets: [],
++        lastTest: null,
++        version: 1,
++      },
++    ],
++  },
++  'connections.types': {
++    types: [{ key: 'http', nameKey: 'connectors:http.name', enabled: true, settings: [] }],
++  },
++};
++
++/** The fake `api`: every `api.<group>.<procedure>(input)` counts the call, then answers. */
++function fakeApi(): unknown {
++  const answer = async (name: string): Promise<unknown> => {
++    fake.counts[name] = (fake.counts[name] ?? 0) + 1;
++    // An answer comes from the network: never in the same task as the call.
++    await new Promise((resolve) => setTimeout(resolve, 0));
++    const fail = (code: string): never => {
++      if (code === 'UNAUTHENTICATED') {
++        fake.sessionEnded = true;
++        fake.emit?.();
++      }
++      throw Object.assign(new Error(code), { code });
++    };
++    switch (name) {
++      case 'me.get':
++        if (fake.signedOut || fake.sessionEnded) fail('UNAUTHENTICATED');
++        return structuredClone(fake.me);
++      case 'config.resolved':
++        return RESOLVED;
++      case 'branding.get':
++        return { name: 'Acme', logoUrl: null };
++      case 'tenants.mine':
++        return [];
++      default:
++        if (name in ANSWERS) {
++          await fake.gates[name]?.promise;
++          const code = fake.failures[name];
++          if (code) fail(code);
++          return structuredClone(ANSWERS[name]);
++        }
++        // A call this test does not stand in for (a page it never draws).
++        throw Object.assign(new Error('NOT_FOUND'), { code: 'NOT_FOUND' });
++    }
++  };
++  const group = (groupName: string) =>
++    new Proxy(
++      {},
++      {
++        get: (_, procedure) =>
++          typeof procedure === 'string' ? () => answer(`${groupName}.${procedure}`) : undefined,
++      },
++    );
++  return new Proxy(
++    {},
++    { get: (_, name) => (typeof name === 'string' && name !== 'then' ? group(name) : undefined) },
++  );
++}
++
++vi.mock('@orpc/client', () => ({ createORPCClient: () => fakeApi() }));
++vi.mock('../src/host.ts', async (original) => ({
++  ...(await original<typeof import('../src/host.ts')>()),
++  isAppHost: () => fake.host.app,
++}));
++
++const RESOLVED = {
++  version: 1,
++  config: { recordTypes: [], navigation: [], pages: [], roles: [], heldRoleIds: [], grants: {} },
++};
++const GRANTS = {
++  customize: true,
++  manageMembers: true,
++  'config.edit.pages': false,
++  'config.edit.data': false,
++  'config.edit.workflows': true,
++  'config.edit.roles': false,
++  'config.publish': false,
++};
++const FEATURES = ['core', 'org.units', 'domains.custom', 'email.domains', 'connectors.core'];
++const meOf = (over: Record<string, unknown> = {}) => ({
++  user: { id: 'u1', email: 'a@b.c', name: 'A' },
++  tenant: { id: 't1', name: 'Acme', subdomain: 'acme' },
++  roles: [],
++  grants: GRANTS,
++  features: FEATURES,
++  permissionsVersion: 1,
++  configVersion: 1,
++  billingAlert: null,
++  locked: false,
++  support: null,
++  ...over,
++});
++const withoutFeature = (feature: string) =>
++  meOf({ features: FEATURES.filter((f) => f !== feature) });
++const withoutGrant = (grant: string) => meOf({ grants: { ...GRANTS, [grant]: false } });
++
++type Texts = { loading: string; loadFailed: string };
++const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as {
++  shell: { error: string; members: Texts; userGroups: Texts; domain: Texts };
++  email: Texts & { tabs: Record<string, string> };
++  connectors: Texts & { add: string };
++};
++
++type PageSpec = {
++  name: string;
++  path: string;
++  /** The module the route imports, as the test mocks it. */
++  module: string;
++  /** The data calls the page draws at first paint. */
++  calls: string[];
++  /** The page's own element, and whether it shows its data. */
++  page: (host: HTMLElement) => Element | null;
++  hasData: (host: HTMLElement) => boolean;
++  /** The loading text and the error text of the page. */
++  loading: string;
++  failed: string;
++  /** Each part of the page's check turned off. */
++  refused: { name: string; me: unknown }[];
++};
++
++const section = (id: string) => (host: HTMLElement) =>
++  host.querySelector(`section[aria-labelledby="${id}"]`);
++
++const PAGES: PageSpec[] = [
++  {
++    name: 'members',
++    path: '/settings/members',
++    module: '../src/views/settings/members.tsx',
++    calls: ['members.list'],
++    page: section('members-title'),
++    hasData: (host) => host.querySelector(`[data-member="${MEMBER}"]`) !== null,
++    loading: en.shell.members.loading,
++    failed: en.shell.members.loadFailed,
++    refused: [{ name: 'no manageMembers', me: withoutGrant('manageMembers') }],
++  },
++  {
++    name: 'groups',
++    path: '/settings/groups',
++    module: '../src/views/settings/groups.tsx',
++    calls: ['org.groupsList'],
++    page: section('groups-title'),
++    hasData: (host) => host.querySelector(`[data-group="${GROUP}"]`) !== null,
++    loading: en.shell.userGroups.loading,
++    failed: en.shell.userGroups.loadFailed,
++    refused: [
++      { name: 'org.units off', me: withoutFeature('org.units') },
++      { name: 'no manageMembers', me: withoutGrant('manageMembers') },
++    ],
++  },
++  {
++    name: 'domain',
++    path: '/settings/domain',
++    module: '../src/views/settings/domain.tsx',
++    calls: ['domains.list'],
++    page: section('domain-title'),
++    hasData: (host) => host.querySelector(`[data-domain="${HOSTNAME}"]`) !== null,
++    loading: en.shell.domain.loading,
++    failed: en.shell.domain.loadFailed,
++    refused: [
++      { name: 'domains.custom off', me: withoutFeature('domains.custom') },
++      { name: 'no customize', me: withoutGrant('customize') },
++    ],
++  },
++  {
++    name: 'email',
++    path: '/settings/email',
++    module: '../src/views/settings/email.tsx',
++    calls: ['emailDomains.list'],
++    page: section('email-title'),
++    hasData: (host) => host.querySelector(`section[data-domain="${MAIL_DOMAIN}"]`) !== null,
++    loading: en.email.loading,
++    failed: en.email.loadFailed,
++    refused: [
++      { name: 'email.domains off', me: withoutFeature('email.domains') },
++      { name: 'no customize', me: withoutGrant('customize') },
++    ],
++  },
++  {
++    name: 'connections',
++    path: '/settings/connections',
++    module: '../src/views/settings/connections.tsx',
++    calls: ['connections.list', 'connections.types'],
++    page: section('connections-title'),
++    // The list, and the types the add button needs.
++    hasData: (host) =>
++      host.querySelector(`[data-connection="${CONNECTION}"]`) !== null &&
++      [...host.querySelectorAll('button')].some(
++        (b) => b.textContent === en.connectors.add && !b.disabled,
++      ),
++    loading: en.connectors.loading,
++    failed: en.connectors.loadFailed,
++    refused: [
++      { name: 'connectors.core off', me: withoutFeature('connectors.core') },
++      { name: 'no config.edit.workflows', me: withoutGrant('config.edit.workflows') },
++    ],
++  },
++];
++const CALLS = PAGES.flatMap((p) => p.calls);
++const EMAIL = PAGES[3] as PageSpec;
++
++function gate(): Gate {
++  let release: () => void = () => {};
++  const promise = new Promise<void>((resolve) => {
++    release = resolve;
++  });
++  return { promise, release };
++}
++
++/** A page's module, once its gate opens: the actual one, so its data loader runs. */
++function heldModule(spec: PageSpec) {
++  return async () => {
++    fake.chunkRequests[spec.name] = (fake.chunkRequests[spec.name] ?? 0) + 1;
++    await fake.chunkGates[spec.name]?.promise;
++    return vi.importActual<Record<string, unknown>>(spec.module);
++  };
++}
++
++let mounted: { root: Root; host: HTMLElement; observer?: MutationObserver } | null = null;
++
++/** True when the element is in the document and neither it nor an ancestor is hidden. */
++function visible(element: Element | null | undefined): boolean {
++  if (!element?.isConnected) return false;
++  for (let node: Element | null = element; node; node = node.parentElement) {
++    if (node.hasAttribute('hidden')) return false;
++    if ((node as HTMLElement).style?.display === 'none') return false;
++    if (getComputedStyle(node).display === 'none') return false;
++  }
++  return true;
++}
++
++/** Some turns of the event loop inside `act`, so the router and React settle. */
++async function settle(n = 10): Promise<void> {
++  for (let k = 0; k < n; k++) {
++    await act(async () => {
++      await new Promise((resolve) => setTimeout(resolve, 0));
++    });
++  }
++}
++
++/** Waits `ms` of real time inside `act`. */
++async function pause(ms: number): Promise<void> {
++  await act(async () => {
++    await new Promise((resolve) => setTimeout(resolve, ms));
++  });
++}
++
++/** What one state of the screen showed. */
++type Seen = { welcome: boolean; page: boolean; data: boolean; text: string };
++
++/** The app's modules, loaded afresh, rendered at `path`; `spec` is the page the states describe. */
++async function mountApp(path: string, spec: PageSpec) {
++  window.history.replaceState(null, '', path);
++  const { I18nextProvider, initI18n } = await import('@erp/i18n');
++  const { QueryClientProvider } = await import('@tanstack/react-query');
++  const { RouterProvider } = await import('@tanstack/react-router');
++  const { createRoot } = await import('react-dom/client');
++  const { queryClient, emitAppEvent } = await import('../src/api.ts');
++  const { router } = await import('../src/router.tsx');
++  fake.emit = () => emitAppEvent('unauthenticated');
++  const i18n = await initI18n({ fetcher: async () => ({ ok: true, json: async () => en }) });
++  const host = document.createElement('div');
++  document.body.append(host);
++  const root = createRoot(host);
++  mounted = { root, host };
++  const welcome = () =>
++    [...host.querySelectorAll('h1')].find((h) => h.textContent === 'Welcome to Acme');
++  const notFound = () =>
++    [...host.querySelectorAll('h1')].find((h) => h.textContent === 'Page not found');
++  /** Every state of the screen, recorded from now on by a `MutationObserver`. */
++  const seen: Seen[] = [];
++  const record = () =>
++    seen.push({
++      welcome: visible(welcome()),
++      page: visible(spec.page(host)),
++      data: spec.hasData(host),
++      text: host.textContent ?? '',
++    });
++  const observer = new MutationObserver(record);
++  observer.observe(host, { childList: true, subtree: true, characterData: true, attributes: true });
++  mounted.observer = observer;
++  await act(async () => {
++    root.render(
++      createElement(
++        I18nextProvider,
++        { i18n },
++        createElement(
++          QueryClientProvider,
++          { client: queryClient },
++          createElement(RouterProvider, { router }),
++        ),
++      ),
++    );
++  });
++  await settle();
++  const shell = () => host.querySelector('[data-slot="app-shell"]');
++  /** Opens `to` the way an in-app link does, then lets the router settle (held gates stay held). */
++  const go = async (to: string) => {
++    await act(async () => {
++      router.history.push(to);
++    });
++    await settle();
++  };
++  const resolved = () => router.state.resolvedLocation?.pathname;
++  return { host, router, queryClient, shell, welcome, notFound, seen, go, resolved };
++}
++
++/** The states from the first one without the previous page on. */
++function after(seen: Seen[], from: number): Seen[] {
++  const rest = seen.slice(from);
++  const start = rest.findIndex((s) => !s.welcome);
++  return start < 0 ? [] : rest.slice(start);
++}
++
++/** Every call and every chunk held. */
++function holdAll(): void {
++  fake.gates = Object.fromEntries(CALLS.map((call) => [call, gate()]));
++  fake.chunkGates = Object.fromEntries(PAGES.map((p) => [p.name, gate()]));
++}
++
++/** Opens every gate. */
++async function releaseAll(): Promise<void> {
++  await act(async () => {
++    for (const g of Object.values(fake.gates)) g?.release();
++    for (const g of Object.values(fake.chunkGates)) g?.release();
++  });
++  await settle();
++}
++
++async function unmount(): Promise<void> {
++  if (!mounted) return;
++  const { root, host, observer } = mounted;
++  observer?.disconnect();
++  await act(async () => root.unmount());
++  host.remove();
++  mounted = null;
++}
++
++/** A new app for the next case of a loop: modules afresh, state reset, `setup` applied. */
++async function restart(setup: () => void = () => {}): Promise<void> {
++  await unmount();
++  vi.resetModules();
++  for (const spec of PAGES) vi.doMock(spec.module, heldModule(spec));
++  fake.host.app = false;
++  fake.me = meOf();
++  fake.sessionEnded = false;
++  fake.signedOut = false;
++  fake.failures = {};
++  fake.chunkRequests = {};
++  fake.counts = {};
++  fake.emit = null;
++  holdAll();
++  setup();
++}
++
++/** The data calls of the five pages made so far: `[call, count]` of those made. */
++const dataCalls = () => Object.entries(fake.counts).filter(([call]) => CALLS.includes(call));
++
++/** Switches the email page to a tab: Radix switches on `mousedown` (button 0), not on `click`. */
++async function openTab(host: HTMLElement, label: string): Promise<void> {
++  const trigger = [...host.querySelectorAll('[role="tab"]')].find((t) => t.textContent === label);
++  expect(trigger, label).toBeDefined();
++  await act(async () => {
++    trigger?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
++  });
++  await settle();
++}
++
++beforeAll(async () => {
++  // The first import of the app and the page modules compiles them; done once here, so no case
++  // waits past the router's pending delay for it.
++  vi.stubGlobal('__BUILD_ID__', 'test');
++  vi.stubGlobal('__APP_ENV__', 'test');
++  await import('../src/router.tsx');
++  for (const spec of PAGES) await vi.importActual(spec.module);
++  vi.unstubAllGlobals();
++}, 30_000);
++
++beforeEach(async () => {
++  vi.stubGlobal('__BUILD_ID__', 'test');
++  vi.stubGlobal('__APP_ENV__', 'test');
++  vi.stubGlobal(
++    'fetch',
++    vi.fn(async () => new Response(JSON.stringify({ colors: {} }), { status: 200 })),
++  );
++  await restart();
++});
++
++afterEach(async () => {
++  await unmount();
++  vi.unstubAllGlobals();
++  window.history.replaceState(null, '', '/');
++});
++
++describe('the settings pages that are their own chunks load chunk and data in their loaders', () => {
++  it("keeps the previous page visible until the next page's chunk and data have loaded", async () => {
++    for (const spec of PAGES) {
++      await restart();
++      const app = await mountApp('/', spec);
++      await vi.waitFor(() => expect(visible(app.welcome()), spec.name).toBe(true));
++      const shell = app.shell();
++
++      await app.go(spec.path);
++      // The chunk is held: the welcome page and the shell stay; no data is asked for yet.
++      expect(fake.chunkRequests[spec.name], spec.name).toBe(1);
++      expect(dataCalls(), spec.name).toEqual([]);
++      expect(visible(app.welcome()), spec.name).toBe(true);
++      expect(spec.page(app.host), spec.name).toBeNull();
++      expect(app.resolved(), spec.name).toBe('/');
++
++      // The chunk is in, the data held: still the welcome page.
++      await act(async () => fake.chunkGates[spec.name]?.release());
++      await vi.waitFor(() =>
++        expect(dataCalls(), spec.name).toEqual(spec.calls.map((call) => [call, 1])),
++      );
++      await settle();
++      expect(visible(app.welcome()), spec.name).toBe(true);
++      expect(spec.page(app.host), spec.name).toBeNull();
++      expect(app.resolved(), spec.name).toBe('/');
++
++      await releaseAll();
++      await vi.waitFor(() => expect(visible(spec.page(app.host)), spec.name).toBe(true));
++      expect(spec.hasData(app.host), spec.name).toBe(true);
++      expect(app.welcome(), spec.name).toBeUndefined();
++      expect(app.shell(), spec.name).toBe(shell);
++      expect(app.resolved(), spec.name).toBe(spec.path);
++    }
++  });
++
++  it('draws each settings page with its data on first paint, without a loading text', async () => {
++    for (const spec of PAGES) {
++      await restart();
++      const app = await mountApp('/', spec);
++      await vi.waitFor(() => expect(visible(app.welcome()), spec.name).toBe(true));
++      const from = app.seen.length;
++      await app.go(spec.path);
++      await releaseAll();
++      await vi.waitFor(() => expect(visible(spec.page(app.host)), spec.name).toBe(true));
++      await settle();
++      const states = after(app.seen, from);
++      expect(states.length, spec.name).toBeGreaterThan(0);
++      for (const state of states) {
++        expect(state.page, spec.name).toBe(true);
++        expect(state.data, spec.name).toBe(true);
++      }
++      for (const state of app.seen.slice(from)) {
++        expect(state.text, spec.name).not.toContain(spec.loading);
++      }
++    }
++  });
++
++  it('fetches no page data for a user the page refuses, and still shows NotFound', async () => {
++    for (const spec of PAGES) {
++      for (const user of spec.refused) {
++        const label = `${spec.name}: ${user.name}`;
++        await restart(() => {
++          fake.me = user.me;
++        });
++        // Each gate open: whatever was asked for would arrive.
++        await releaseAll();
++        const app = await mountApp('/', spec);
++        await vi.waitFor(() => expect(visible(app.welcome()), label).toBe(true));
++        await app.go(spec.path);
++        await vi.waitFor(() => expect(visible(app.notFound()), label).toBe(true));
++        await settle();
++        expect(app.resolved(), label).toBe(spec.path);
++        expect(visible(app.shell()), label).toBe(true);
++        expect(spec.page(app.host), label).toBeNull();
++        expect(dataCalls(), label).toEqual([]);
++      }
++    }
++  });
++
++  it('fetches no page data for a signed-out user, on the app host or for a locked workspace', async () => {
++    for (const spec of PAGES) {
++      // Signed out: sent to the sign-in page.
++      await restart(() => {
++        fake.signedOut = true;
++      });
++      await releaseAll();
++      let app = await mountApp(spec.path, spec);
++      await vi.waitFor(() => expect(app.resolved(), `signed out ${spec.name}`).toBe('/login'));
++      await settle();
++      expect(dataCalls(), `signed out ${spec.name}`).toEqual([]);
++      expect(spec.page(app.host), `signed out ${spec.name}`).toBeNull();
++
++      // The app host: NotFound, and not even `me` is read.
++      await restart(() => {
++        fake.host.app = true;
++      });
++      await releaseAll();
++      app = await mountApp(spec.path, spec);
++      await vi.waitFor(() => expect(visible(app.notFound()), `app host ${spec.name}`).toBe(true));
++      await settle();
++      expect(dataCalls(), `app host ${spec.name}`).toEqual([]);
++      expect(fake.counts['me.get'] ?? 0, `app host ${spec.name}`).toBe(0);
++
++      // A locked workspace is sent from the page to /billing.
++      await restart(() => {
++        fake.me = meOf({ locked: true });
++      });
++      await releaseAll();
++      app = await mountApp(spec.path, spec);
++      await vi.waitFor(() => expect(app.resolved(), `locked ${spec.name}`).toBe('/billing'));
++      await settle();
++      expect(dataCalls(), `locked ${spec.name}`).toEqual([]);
++      expect(fake.chunkRequests[spec.name] ?? 0, `locked ${spec.name}`).toBe(0);
++    }
++  });
++
++  it("shows the page's own error state when its data cannot be loaded", async () => {
++    for (const spec of PAGES) {
++      for (const call of spec.calls) {
++        const label = `${spec.name}: ${call}`;
++        await restart(() => {
++          fake.failures[call] = 'INTERNAL_SERVER_ERROR';
++        });
++        const app = await mountApp('/', spec);
++        await vi.waitFor(() => expect(visible(app.welcome()), label).toBe(true));
++        const from = app.seen.length;
++        await app.go(spec.path);
++        expect(visible(app.welcome()), label).toBe(true);
++        await releaseAll();
++        await vi.waitFor(() => expect(app.host.textContent, label).toContain(spec.failed));
++        await settle();
++        expect(visible(spec.page(app.host)), label).toBe(true);
++        expect(visible(app.shell()), label).toBe(true);
++        expect(app.host.textContent, label).not.toContain(en.shell.error);
++        expect(app.resolved(), label).toBe(spec.path);
++        if (spec === EMAIL) {
++          // A tab (rule 4): it asks once more when it mounts after the loader's error, so its
++          // first paint may show its loading text before the error (accepted, DECISIONS).
++          expect(fake.counts[call], label).toBe(2);
++          continue;
++        }
++        for (const state of app.seen.slice(from)) {
++          expect(state.text, label).not.toContain(spec.loading);
++        }
++        // From the first state without the welcome page, the error is there.
++        for (const state of after(app.seen, from)) {
++          expect(state.text, label).toContain(spec.failed);
++        }
++        // The page draws the error the loader met, and does not ask again.
++        expect(fake.counts[call], label).toBe(1);
++      }
++    }
++  });
++
++  it('asks the API once for each query of a navigation', async () => {
++    for (const spec of PAGES) {
++      await restart();
++      const app = await mountApp('/', spec);
++      await vi.waitFor(() => expect(visible(app.welcome()), spec.name).toBe(true));
++      const meBefore = fake.counts['me.get'] ?? 0;
++      await app.go(spec.path);
++      await releaseAll();
++      await vi.waitFor(() => expect(visible(spec.page(app.host)), spec.name).toBe(true));
++      await settle();
++      expect(dataCalls(), spec.name).toEqual(spec.calls.map((call) => [call, 1]));
++      expect(fake.chunkRequests[spec.name], spec.name).toBe(1);
++      expect(fake.counts['me.get'] ?? 0, spec.name).toBe(meBefore);
++    }
++  });
++
++  it('waits again for the data on a second visit', async () => {
++    for (const spec of PAGES) {
++      await restart();
++      const app = await mountApp('/', spec);
++      await vi.waitFor(() => expect(visible(app.welcome()), spec.name).toBe(true));
++      await app.go(spec.path);
++      await releaseAll();
++      await vi.waitFor(() => expect(visible(spec.page(app.host)), spec.name).toBe(true));
++      await app.go('/');
++      await vi.waitFor(() => expect(visible(app.welcome()), spec.name).toBe(true));
++
++      // Nothing cached, the calls held: the previous page stays until they are released.
++      app.queryClient.removeQueries();
++      for (const call of spec.calls) fake.gates[call] = gate();
++      await app.go(spec.path);
++      await vi.waitFor(() =>
++        expect(dataCalls(), spec.name).toEqual(spec.calls.map((call) => [call, 2])),
++      );
++      await pause(200);
++      expect(visible(app.welcome()), spec.name).toBe(true);
++      expect(spec.page(app.host), spec.name).toBeNull();
++      expect(app.resolved(), spec.name).toBe('/');
++
++      await releaseAll();
++      await vi.waitFor(() => expect(spec.hasData(app.host), spec.name).toBe(true));
++      expect(app.resolved(), spec.name).toBe(spec.path);
++      expect(dataCalls(), spec.name).toEqual(spec.calls.map((call) => [call, 2]));
++      // The chunk is not asked for again.
++      expect(fake.chunkRequests[spec.name], spec.name).toBe(1);
++    }
++  });
++
++  it('asks again when the email domains tab is reopened after an error', async () => {
++    const call = 'emailDomains.list';
++    await restart(() => {
++      fake.failures[call] = 'INTERNAL_SERVER_ERROR';
++    });
++    await releaseAll();
++    const app = await mountApp('/', EMAIL);
++    await vi.waitFor(() => expect(visible(app.welcome())).toBe(true));
++    await app.go(EMAIL.path);
++    await vi.waitFor(() => expect(app.host.textContent).toContain(EMAIL.failed));
++    await settle();
++    expect(EMAIL.hasData(app.host)).toBe(false);
++
++    // The API answers again; another tab, then the domains tab once more: it asks again.
++    delete fake.failures[call];
++    await openTab(app.host, en.email.tabs.senders ?? '');
++    await vi.waitFor(() => expect(EMAIL.page(app.host)?.textContent).not.toContain(EMAIL.failed));
++    await settle();
++    const before = fake.counts[call] ?? 0;
++    await openTab(app.host, en.email.tabs.domains ?? '');
++    await vi.waitFor(() => expect(EMAIL.hasData(app.host)).toBe(true));
++    expect(fake.counts[call]).toBe(before + 1);
++  });
++
++  it("sends a cold start to the sign-in page when the page's data call answers UNAUTHENTICATED", async () => {
++    for (const spec of PAGES) {
++      for (const call of spec.calls) {
++        const label = `${spec.name}: ${call}`;
++        await restart(() => {
++          fake.failures[call] = 'UNAUTHENTICATED';
++        });
++        await releaseAll();
++        const app = await mountApp(spec.path, spec);
++        await vi.waitFor(() => expect(app.resolved(), label).toBe('/login'));
++        expect(fake.counts[call] ?? 0, label).toBeGreaterThan(0);
++        expect(app.shell(), label).toBeNull();
++        expect(spec.page(app.host), label).toBeNull();
++        expect(app.host.textContent, label).not.toContain(en.shell.error);
++      }
++    }
++  });
++});

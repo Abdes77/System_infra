@@ -1,0 +1,112 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-11T15:03:53Z",
+  "runner": "016VpDmmufJcnoXyWkjjfxAd",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TPERFS05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-11T16:43:43Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TPERFS01": {
+      "status": "done",
+      "attempts": 4,
+      "done_at": "2026-12-11T19:45:04Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TPERFS02a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-11T20:50:42Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TPERFS02b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-11T22:32:38Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TPERFS03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-12T01:05:02Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TPERFS04a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-12T02:59:18Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TPERFS04b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-12T04:22:17Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TPERFS06": {
+      "status": "todo",
+      "attempts": 1,
+      "rescued": true
+    },
+    "TPERFS07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-12T10:44:01Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "TPERFS06a": {
+      "status": "done",
+      "attempts": 2,
+      "rescue_child": true,
+      "done_at": "2026-12-12T08:49:56Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TPERFS06b": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-12T10:39:16Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    }
+  },
+  "known": [
+    "TPERFS05",
+    "TPERFS01",
+    "TPERFS02a",
+    "TPERFS02b",
+    "TPERFS03",
+    "TPERFS04a",
+    "TPERFS04b",
+    "TPERFS06a",
+    "TPERFS06b",
+    "TPERFS07"
+  ],
+  "watchdog": "trig_01GJWJVSdKwKr4s3uQ65JG14",
+  "runner_started_at": "2026-12-11T15:04:00Z",
+  "finished_at": "2026-12-12T10:44:05Z"
+}

@@ -1,5 +1,6 @@
 // The format rules of one document (configuration.md §4.1) and `parseConfigDoc` (§11.3).
 // Browser-safe.
+import { parseRoleCondition } from '@erp/permissions';
 import { parseExpr } from '@erp/records/expr';
 import {
   BLOCK_TYPE_PATTERN,
@@ -153,10 +154,25 @@ function pageIssues(body: unknown, add: Add): void {
   checkNode(body.root, vars, new Set(), add);
 }
 
+/** §2.8: a role condition, its role variables included (design part 12, 2.7). */
+function roleConditionOk(when: unknown): boolean {
+  try {
+    parseRoleCondition(when);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function roleConditions(body: Record<string, unknown>, add: Add): void {
   for (const rule of Object.values(body.rules as Record<string, Record<string, unknown>>)) {
     for (const part of Object.values(rule)) {
-      if (isPlain(part) && 'allow' in part && part.when !== undefined && !conditionOk(part.when)) {
+      if (
+        isPlain(part) &&
+        'allow' in part &&
+        part.when !== undefined &&
+        !roleConditionOk(part.when)
+      ) {
         add('invalid_condition');
       }
     }

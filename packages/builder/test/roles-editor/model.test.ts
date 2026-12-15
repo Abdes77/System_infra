@@ -55,6 +55,48 @@ describe('rule modes', () => {
     expect(setActionWhen(rules, TYPE, 'update', undefined)[TYPE]?.update).toEqual({ allow: true });
   });
 
+  // T12CS06: a link rule (`via`, design part 12, 2.9) a template brought is never lost by
+  // opening and saving its role; only `none` and an explicit `all` drop it.
+  it('reads a rule with link rules as a condition and keeps them', () => {
+    const via = [{ field: FIELD }];
+    const when = { v: 1 as const, root: { op: 'empty' as const, arg: { field: FIELD } } };
+    expect(actionMode({ allow: true, via })).toBe('condition');
+    expect(actionMode({ allow: true, when: OWN_RECORDS, via })).toBe('condition');
+    expect(actionMode({ allow: false, via })).toBe('none');
+    const rules: RoleRules = { [TYPE]: { read: { allow: true, via }, create: { allow: true } } };
+    // Editing its condition, and setting it again without one, keeps the links.
+    const edited = setActionWhen(rules, TYPE, 'read', when);
+    expect(edited[TYPE]?.read).toEqual({ allow: true, when, via });
+    expect(setActionWhen(edited, TYPE, 'read', undefined)[TYPE]?.read).toEqual({
+      allow: true,
+      via,
+    });
+    // Switching between own and condition keeps them.
+    const own = setActionMode(edited, TYPE, 'read', 'own');
+    expect(own[TYPE]?.read).toEqual({ allow: true, when: OWN_RECORDS, via });
+    expect(setActionMode(own, TYPE, 'read', 'condition')[TYPE]?.read).toEqual({
+      allow: true,
+      when: OWN_RECORDS,
+      via,
+    });
+    expect(setActionMode(rules, TYPE, 'read', 'condition')[TYPE]?.read).toEqual({
+      allow: true,
+      via,
+    });
+    // Changing another action or a field of the type keeps them too.
+    expect(setActionMode(edited, TYPE, 'create', 'none')[TYPE]).toEqual({
+      read: { allow: true, when, via },
+    });
+    expect(setFieldAccess(edited, TYPE, FIELD, 'hidden')[TYPE]?.read).toEqual({
+      allow: true,
+      when,
+      via,
+    });
+    // `none` and `all` drop them.
+    expect(setActionMode(edited, TYPE, 'read', 'all')[TYPE]?.read).toEqual({ allow: true });
+    expect(setActionMode(edited, TYPE, 'read', 'none')[TYPE]?.read).toBeUndefined();
+  });
+
   it('hides and locks a field and makes it visible again', () => {
     let rules = setActionMode({}, TYPE, 'read', 'all');
     rules = setFieldAccess(rules, TYPE, FIELD, 'hidden');

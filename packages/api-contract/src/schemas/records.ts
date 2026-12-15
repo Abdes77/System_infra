@@ -99,7 +99,14 @@ export const exprSchema = z.object({
   root: exprNodeSchema,
 }) satisfies z.ZodType<Expr, Expr>;
 
-export const accessRuleSchema = z.object({ allow: z.boolean(), when: exprSchema.optional() });
+/** A link-rule branch of a policy rule (records.md §3.4): the field it goes through and its own condition. */
+export const accessBranchSchema = z.object({ field: z.string(), when: exprSchema.optional() });
+/** A rule of a policy (records.md §3.4): with `via`, the records where `when` or a branch holds. */
+export const accessRuleSchema = z.object({
+  allow: z.boolean(),
+  when: exprSchema.optional(),
+  via: z.array(accessBranchSchema).optional(),
+});
 
 // ---------- store queries and results (records.md §6) ----------
 

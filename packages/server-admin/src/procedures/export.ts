@@ -2,10 +2,11 @@
 // stream. The archive holds one JSON-lines file per table of schema `tenant` (the list comes from
 // the catalog, so a table added later is included at once, except the tables of `DERIVED_TABLES`:
 // the index tables are rebuilt from the records by the fill and the copy bookkeeping of the split
-// table is no tenant content, so an archive holds none of their rows; of the two record tables
-// it holds the one of the tenant's storage state only, `records_v2` for `split` and `records`
-// otherwise, so a split tenant's archive never holds the stale old rows), the tenant's platform
-// rows, its
+// table is no tenant content, so an archive holds none of their rows; nor the `TRANSIENT_TABLES`
+// of `@erp/db`, the restore stage: a run's working rows that the admin role may not read; of the
+// two record tables it holds the one of the tenant's storage state only, `records_v2` for `split`
+// and `records` otherwise, so a split tenant's archive never holds the stale old rows), the
+// tenant's platform rows, its
 // sign-in rows (read through `../auth/tenant-data.ts`), every file as an entry of its own (the
 // bytes of `tenant.files` as `files/<id>`, those of the object store as `file_objects/<id>`), and
 // `manifest.json` with the row count of each table. It is the one staff procedure that returns
@@ -18,7 +19,7 @@ import { once } from 'node:events';
 import { PassThrough, Readable, type Writable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createGzip } from 'node:zlib';
-import { authDb, getTenantDb, type Row, type TenantReadTx } from '@erp/db';
+import { authDb, getTenantDb, type Row, type TenantReadTx, TRANSIENT_TABLES } from '@erp/db';
 import { objectStore } from '@erp/server/adapters';
 import { exportAuthRows } from '../auth/tenant-data.ts';
 import type { AdminContext } from './base.ts';
@@ -121,7 +122,7 @@ function unusedRecordTable(storage: TenantReadTx['storage']): string {
 async function catalogTables(
   tx: TenantReadTx,
 ): Promise<{ name: string; order: string; columns: string }[]> {
-  const left = [...DERIVED_TABLES, unusedRecordTable(tx.storage)];
+  const left = [...DERIVED_TABLES, ...TRANSIENT_TABLES, unusedRecordTable(tx.storage)];
   const tables = await tx.query<{ name: string; oid: string }>(
     `select c.relname::text as name, c.oid::text as oid
        from pg_class c join pg_namespace n on n.oid = c.relnamespace

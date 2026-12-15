@@ -25,6 +25,7 @@ import {
   TableRow,
 } from '@erp/ui';
 import { useState } from 'react';
+import type { PageMe } from '../../page-chunk';
 import { NotFound } from '../not-found';
 import type { OrgDeps } from './org-deps';
 
@@ -32,6 +33,40 @@ type Group = Awaited<ReturnType<OrgDeps['api']['org']['groupsList']>>['groups'][
 
 const GROUPS = ['org', 'groups'] as const;
 const MEMBERS = ['members'] as const;
+
+/** The groups query of the page; the data layer comes as `deps` (K6, `org-deps.ts`). */
+const groupsQuery = (deps: OrgDeps) => ({
+  queryKey: GROUPS,
+  queryFn: () => deps.api.org.groupsList(),
+});
+
+/**
+ * The route's data loader (`pageChunk` calls it once this chunk is in, with `orgDeps`): fresh
+ * groups before the page shows, for the user the page lets in (`GroupsPage`'s check, copied) and
+ * nobody else (TNAV2S04). An error stays in the cache for the page to draw, except
+ * `UNAUTHENTICATED`: that query is removed, so the page asks again once the app listens for it.
+ */
+export async function loadData(
+  me: PageMe,
+  client: ReturnType<OrgDeps['useQueryClient']>,
+  deps: OrgDeps,
+): Promise<void> {
+  if (!me.features.includes('org.units') || me.grants.manageMembers !== true) return;
+  await client.prefetchQuery(groupsQuery(deps));
+  if (deps.errorCode(client.getQueryState(GROUPS)?.error) === 'UNAUTHENTICATED') {
+    client.removeQueries({ queryKey: GROUPS, exact: true });
+  }
+}
+
+/**
+ * Refetches the organisation's lists after a change: in the app's client, where this page's list
+ * is, and in the page runtime's, where the members' "Units and groups" dialog reads them.
+ */
+const refreshOrg = (deps: OrgDeps, runtime: ReturnType<OrgDeps['useQueryClient']>) =>
+  Promise.all([
+    deps.queryClient.invalidateQueries({ queryKey: ['org'] }),
+    runtime === deps.queryClient ? undefined : runtime.invalidateQueries({ queryKey: ['org'] }),
+  ]);
 
 const REFUSALS = new Set([
   'key_taken',
@@ -87,7 +122,7 @@ function GroupDialog({
         key: group ? group.key : key.trim(),
         name: { ...(group?.name ?? {}), [lang]: name.trim() },
       }),
-    onSettled: () => client.invalidateQueries({ queryKey: ['org'] }),
+    onSettled: () => refreshOrg(deps, client),
     onSuccess: onSaved,
     onError: (error) => {
       const key = problemOf(error);
@@ -187,7 +222,7 @@ function MembersDialog({
   const [problem, setProblem] = useState<string | null>(null);
   const save = useMutation({
     mutationFn: () => api.org.groupMembersSet({ groupId: group.id, userIds: chosen }),
-    onSettled: () => client.invalidateQueries({ queryKey: ['org'] }),
+    onSettled: () => refreshOrg(deps, client),
     onSuccess: onSaved,
     onError: (error) => setProblem(problemOf(error)),
   });
@@ -256,8 +291,12 @@ function MembersDialog({
 
 function GroupsList({ deps }: { deps: OrgDeps }) {
   const { t, i18n } = useTranslation('shell');
-  const { api, useQuery } = deps;
-  const listing = useQuery({ queryKey: GROUPS, queryFn: () => api.org.groupsList() });
+  // The shell's page runtime has a query client of its own: the groups are read from the app's
+  // client, where the loader put them (no second request; an error it met is drawn as it is).
+  const listing = deps.useQuery(
+    { ...groupsQuery(deps), refetchOnMount: false, retryOnMount: false },
+    deps.queryClient,
+  );
   const [edit, setEdit] = useState<Edit | null>(null);
   const [reloaded, setReloaded] = useState(false);
   const lang = i18n.language;
