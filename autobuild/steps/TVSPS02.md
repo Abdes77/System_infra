@@ -109,7 +109,10 @@ still runs `pnpm verify` in job `verify`).
 
 - `pnpm verify` is not the gate of this step (the whole command still exceeds 1,000 s); the gate
   runs it in pieces: `node tools/db/ensure.mjs`, `pnpm typecheck`, `pnpm lint`, `pnpm check`,
-  the three vitest shards and the count compare (see `autobuild/plan.json`). Run the same.
+  the three vitest shards and the count compare (see `autobuild/plan.json`). You need not run
+  the shards yourself when your whole verify runs below passed and
+  `node tools/test/count.mjs --compare tools/test/count-baseline.json .tmp/verify` passes after
+  the last one.
 - You ran the whole `pnpm verify` at least twice in the background (`> .tmp/tvsp/s02-verify-<n>.log
   2>&1`, waited for with blocking waits of up to 9 minutes): it exits 0, prints every phase's
   `ok in` line and `verify: ok in <s> s`, and `.tmp/verify/vitest.json` exists afterwards. The
@@ -117,10 +120,10 @@ still runs `pnpm verify` in job `verify`).
 - `node tools/checks/licences.mjs` exits 0 within 60 s (the gate allows 60 s), and the report has
   the `Licences:` equivalence line.
 - `pnpm exec vitest run tools/test/verify-runner.test.ts tools/test/verify-no-browser.test.ts tools/checks/test` passes.
-- `node tools/test/count.mjs --compare tools/test/count-baseline.json .tmp/tvsp/s02-1.json
-  .tmp/tvsp/s02-2.json .tmp/tvsp/s02-3.json` passes after the three shard runs of the gate.
 - `pnpm check` still lists every check of `tools/checks/index.json` it listed before.
 - `docs/DECISIONS.md` ends with your `- TVSPS02:` lines.
+
+Review focus (for the reviewer): verify still fails at each phase with its label and stops the others' whole process trees; the licence check sees every package the old one saw with the same production/development split (rerun the equivalence script); nothing in `pnpm check` lost or narrowed.
 
 ## Out of scope
 

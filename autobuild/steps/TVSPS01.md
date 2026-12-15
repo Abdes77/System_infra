@@ -112,7 +112,7 @@ Everything else; the paths under `protect` for this step in `autobuild/plan.json
   the measurement.
 - `pnpm exec vitest run tools/test/count.test.ts`, `pnpm typecheck` and `pnpm lint` pass.
 - `node tools/test/count.mjs --show tools/test/count-baseline.json` exits 0; the baseline has at
-  least 800 files and 40,000 tests, `tests` is the sum of the files, every key is a
+  least 850 files and 32,000 tests (planning read 900 files, 32,360 tests), `tests` is the sum of the files, every key is a
   repository-relative `*.test.ts(x)` path, `commit` is set.
 - The report has lines starting exactly so (seconds as plain numbers, runs separated by `, `,
   a note after ` | `): `Machine:` (CPUs, memory, PostgreSQL, commit, tenants before each run);

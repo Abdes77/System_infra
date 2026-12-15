@@ -20,6 +20,17 @@ ran (`count.mjs --compare` against the baseline), then run verify again. Stop wh
 row are at most 900 s; record every run (`Verify run <n>: <s> s` lines in the report, in order,
 the last two being the stopping pair).
 
+**Seen at planning** (vitest alone, 15 December, before TVSPS02 to TVSPS04; confirm with your own
+numbers): the slowest files were `packages/server/test/isolation/procedures.test.ts` 82 s (503
+tests), `packages/server/test/permissions/builder-grants.test.ts` 70 s (27 tests of about 8 s
+each), `packages/records/test/index-plan.test.ts` 55 s, `packages/permissions/test/matrix/scopes.test.ts`
+43 s, `packages/server/test/isolation/platform-api.test.ts` 43 s,
+`packages/server/test/workflows/permissions.test.ts` 40 s; long single tests, several of which look like waits on real time:
+`packages/jobs/test/tenant-drain.test.ts` 34 s (one test), `tools/db/prune-test-tenants.test.ts`
+"cutoffs and the time limit" 22 s, `packages/jobs/test/worker.test.ts` heartbeat "every 10
+seconds" 10 s, `packages/server/test/adapters/mail-socket.test.ts` greeting timeout 10 s,
+`packages/jobs/test/schedules.test.ts` 12 s. The files' own times summed to 2,024 s.
+
 **Causes and repairs that are allowed** (`docs/HOWTO.md`, "Write a test that runs beside the
 whole suite", is the house rule):
 - setup repeated per case that no case changes → once per file (`beforeAll`), keeping each case
@@ -86,8 +97,16 @@ count tool and its baseline, `packages/permissions/src`, `packages/db/src/tenant
   their cause, for the chain session).
 - `packages/permissions/test/service.test.ts` still has `round < 150;` and `round < 300;`, and
   the gate's marker count (skip, only, todo, timeout, retry) has not grown.
+- `pnpm test:split` (the same tests on three databases) ends within its acceptance limit of
+  960 s (suite `test:split` of `tools/accept/suites.json`; 811 s on 12 December, likely over it
+  now); the gate runs it with that limit. Report line `test:split: <s> s`.
+- If a file under `packages/server/test/isolation`, `packages/server/test/permissions`,
+  `packages/permissions/test` or `packages/records/test` changed, `pnpm kpi:k1 --gate` and
+  `pnpm kpi:k2 --gate` pass (K1 and K2 are read from those suites; the gate runs them).
 - The report has the line `Changed product files:` (files, or `none`).
 - `docs/DECISIONS.md` ends with your `- TVSPS05:` lines.
+
+Review focus (for the reviewer): compare every changed test file with its version at the plan commit (`git log --grep='^autobuild: plan for erp-final-TVSP'`): each assertion, case, round, row and table entry is still there and still checks the same thing; shared setup does not let one case see another's changes; every product change is behaviour-identical and outside the protected paths.
 
 ## Out of scope
 

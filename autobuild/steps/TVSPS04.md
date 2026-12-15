@@ -113,6 +113,8 @@ The paths under `protect` for this step in `autobuild/plan.json`: `vitest.config
   lines, and the two harness summaries (`under-load: …`).
 - `docs/DECISIONS.md` ends with your `- TVSPS04:` lines.
 
+Review focus (for the reviewer): compare both test files with their version at the plan commit: every assertion, round count, user count, row set, threshold and failure message is still there; the harness never passes a timeout and really fails a run over 5,000 ms; any product file changed is behaviour-identical.
+
 ## Out of scope
 
 - Any other slow test (TVSPS05); the vitest configuration and the global setup (TVSPS03); the

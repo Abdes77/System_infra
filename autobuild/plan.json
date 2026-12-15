@@ -88,7 +88,7 @@
           "timeout_s": 300
         },
         "node tools/test/count.mjs --show tools/test/count-baseline.json",
-        "node -e \"const b=JSON.parse(require('fs').readFileSync('tools/test/count-baseline.json','utf8'));const f=Object.entries(b.files||{});const t=f.reduce((s,[,v])=>s+v.tests,0);const bad=[];if(f.length<800)bad.push('only '+f.length+' files');if(t<40000)bad.push('only '+t+' tests');if(t!==b.tests)bad.push('tests '+b.tests+' is not the sum of the files '+t);if(!f.every(([k])=>/^(apps|packages|tools)\\/.+\\.test\\.tsx?$/.test(k)))bad.push('a file key is not a repository-relative test path');if(!/^[0-9a-f]{7,40}$/.test(b.commit||''))bad.push('no commit');if(bad.length){console.error('count-baseline: '+bad.join('; '));process.exit(1)}console.log('baseline '+f.length+' files, '+t+' tests')\"",
+        "node -e \"const b=JSON.parse(require('fs').readFileSync('tools/test/count-baseline.json','utf8'));const f=Object.entries(b.files||{});const t=f.reduce((s,[,v])=>s+v.tests,0);const bad=[];if(f.length<850)bad.push('only '+f.length+' files');if(t<32000)bad.push('only '+t+' tests');if(t!==b.tests)bad.push('tests '+b.tests+' is not the sum of the files '+t);if(!f.every(([k])=>/^(apps|packages|tools)\\/.+\\.test\\.tsx?$/.test(k)))bad.push('a file key is not a repository-relative test path');if(!/^[0-9a-f]{7,40}$/.test(b.commit||''))bad.push('no commit');if(bad.length){console.error('count-baseline: '+bad.join('; '));process.exit(1)}console.log('baseline '+f.length+' files, '+t+' tests')\"",
         "node -e \"const t=require('fs').readFileSync('autobuild/reports/TVSPS01.md','utf8').split('\\n');const bad=[];const num=/^-?\\d+(\\.\\d+)?$/;for(const p of ['ensure','typecheck','typecheck (cold)','lint','check','check:licences','check:selftest','check:deploy-build','test','test:setup','test node','test browser','verify (whole)']){const l=t.find((x)=>x.startsWith('Phase '+p+': '));if(!l){bad.push('no line Phase '+p+':');continue}const v=l.slice(('Phase '+p+': ').length).split(/\\s*\\|\\s*/)[0].split(/[,;]\\s*/).map((s)=>s.replace(/ s$/,'').trim()).filter(Boolean);if(v.length<(p==='verify (whole)'||p==='typecheck (cold)'?1:3)||!v.every((s)=>num.test(s)))bad.push('Phase '+p+': needs '+(p==='verify (whole)'||p==='typecheck (cold)'?'1':'3')+' readings in seconds')}const i=t.findIndex((x)=>x.startsWith('Slowest files:'));const rows=i<0?[]:t.slice(i+1).filter((x)=>/^\\| *\\d+ *\\|.*\\.test\\.tsx?\\x60? *\\|/.test(x));if(rows.length<20)bad.push('Slowest files: has '+rows.length+' of 20 rows');for(const w of ['Machine:','Count:','GitHub:','Named tests:','Causes:'])if(!t.some((x)=>x.startsWith(w)))bad.push('no line '+w);if(bad.length){console.error('report TVSPS01: '+bad.join('; '));process.exit(1)}\"",
         "node tools/checks/kpi-log.mjs KVSP1",
         "node tools/checks/kpi-log.mjs KVSP2"
@@ -390,7 +390,11 @@
         },
         "node tools/test/count.mjs --compare tools/test/count-baseline.json .tmp/tvsp/s04-1.json .tmp/tvsp/s04-2.json .tmp/tvsp/s04-3.json",
         "grep -qE 'round < 150;' packages/permissions/test/service.test.ts && grep -qE 'round < 300;' packages/permissions/test/service.test.ts",
-        "base=$(git log --reverse --format=%H --grep='^autobuild: plan for erp-final-TVSP' | head -1); p='\\.(skip|todo|only|skipIf|runIf|fails)\\b|testTimeout|hookTimeout|teardownTimeout|setConfig|\\bretry *:|\\brepeats *:'; a=$(git grep -cE \"$p\" ${base:-HEAD} -- '*.test.ts' '*.test.tsx' vitest.config.ts | awk -F: '{s+=$NF} END {print s+0}'); b=$(git grep -cE --untracked \"$p\" -- '*.test.ts' '*.test.tsx' vitest.config.ts | awk -F: '{s+=$NF} END {print s+0}'); echo \"skip/only/timeout/retry markers: $a -> $b\"; [ \"$b\" -le \"$a\" ]"
+        "base=$(git log --reverse --format=%H --grep='^autobuild: plan for erp-final-TVSP' | head -1); p='\\.(skip|todo|only|skipIf|runIf|fails)\\b|testTimeout|hookTimeout|teardownTimeout|setConfig|\\bretry *:|\\brepeats *:'; a=$(git grep -cE \"$p\" ${base:-HEAD} -- '*.test.ts' '*.test.tsx' vitest.config.ts | awk -F: '{s+=$NF} END {print s+0}'); b=$(git grep -cE --untracked \"$p\" -- '*.test.ts' '*.test.tsx' vitest.config.ts | awk -F: '{s+=$NF} END {print s+0}'); echo \"skip/only/timeout/retry markers: $a -> $b\"; [ \"$b\" -le \"$a\" ]",
+        {
+          "cmd": "base=$(git log --reverse --format=%H --grep='^autobuild: plan for erp-final-TVSP' | head -1); if git diff --name-only ${base:-HEAD} -- packages/permissions/src | grep -q .; then pnpm kpi:k1 --gate && pnpm kpi:k2 --gate && pnpm test:contract packages/permissions; else echo 'packages/permissions/src unchanged'; fi",
+          "timeout_s": 1200
+        }
       ],
       "protect": [
         "vitest.config.ts",
@@ -448,9 +452,17 @@
       ],
       "checks": [
         "node tools/test/count.mjs --compare tools/test/count-baseline.json .tmp/verify",
+        {
+          "cmd": "pnpm test:split",
+          "timeout_s": 960
+        },
         "base=$(git log --reverse --format=%H --grep='^autobuild: plan for erp-final-TVSP' | head -1); p='\\.(skip|todo|only|skipIf|runIf|fails)\\b|testTimeout|hookTimeout|teardownTimeout|setConfig|\\bretry *:|\\brepeats *:'; a=$(git grep -cE \"$p\" ${base:-HEAD} -- '*.test.ts' '*.test.tsx' vitest.config.ts | awk -F: '{s+=$NF} END {print s+0}'); b=$(git grep -cE --untracked \"$p\" -- '*.test.ts' '*.test.tsx' vitest.config.ts | awk -F: '{s+=$NF} END {print s+0}'); echo \"skip/only/timeout/retry markers: $a -> $b\"; [ \"$b\" -le \"$a\" ]",
         "grep -qE 'round < 150;' packages/permissions/test/service.test.ts && grep -qE 'round < 300;' packages/permissions/test/service.test.ts",
-        "node -e \"const t=require('fs').readFileSync('autobuild/reports/TVSPS05.md','utf8').split('\\n');const bad=[];const v=t.filter((x)=>/^Verify run \\d+: \\d+(\\.\\d+)? s/.test(x));if(v.length<2)bad.push(v.length+' Verify run lines, want 2');for(const x of v){const s=Number(x.match(/: (\\d+(\\.\\d+)?) s/)[1]);if(!(s<1000))bad.push(x)}const r=t.filter((x)=>x.startsWith('Repaired: '));if(r.length<1)bad.push('no Repaired: line');if(bad.length){console.error('report TVSPS05: '+bad.join('; '));process.exit(1)}\""
+        "node -e \"const t=require('fs').readFileSync('autobuild/reports/TVSPS05.md','utf8').split('\\n');const bad=[];const v=t.filter((x)=>/^Verify run \\d+: \\d+(\\.\\d+)? s/.test(x));if(v.length<2)bad.push(v.length+' Verify run lines, want 2');for(const x of v){const s=Number(x.match(/: (\\d+(\\.\\d+)?) s/)[1]);if(!(s<1000))bad.push(x)}const r=t.filter((x)=>x.startsWith('Repaired: '));if(r.length<1)bad.push('no Repaired: line');if(bad.length){console.error('report TVSPS05: '+bad.join('; '));process.exit(1)}\"",
+        {
+          "cmd": "base=$(git log --reverse --format=%H --grep='^autobuild: plan for erp-final-TVSP' | head -1); if git diff --name-only ${base:-HEAD} -- packages/server/test/isolation packages/permissions/test packages/records/test packages/server/test/permissions | grep -q .; then pnpm kpi:k1 --gate && pnpm kpi:k2 --gate; else echo 'no isolation or permission test changed'; fi",
+          "timeout_s": 1200
+        }
       ],
       "protect": [
         "tools/accept/suites.json",
