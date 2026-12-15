@@ -18,7 +18,8 @@
     "QDSN.4": "Live switch: the pack applies through CSS variables and a data-design attribute on the root, the shell layout through the shell component's props; switching neither reloads the page nor remounts the app",
     "QDSN.5": "Packs shipped: default, identical to today (existing browser suite and expectations unchanged, a token snapshot equal to today's values), and compact-dark-topbar proving switching; no new screens, the pickers go to autobuild/UI_DEFERRED.md",
     "QDSN.6": "Tests: tokens applied from a pack, switching without remount, the schema refusing bad packs, the check catching hard-coded colours, the tenant choice refused without the feature key, the staff setting refused for non-staff; no new browser test, pnpm test:e2e green and unchanged",
-    "QDSN.7": "An independent Opus-high review, by an agent that did not see the work, of the settings, permission and feature-key part (QDSN.3)"
+    "QDSN.7": "An independent Opus-high review, by an agent that did not see the work, of the settings, permission and feature-key part (QDSN.3)",
+    "QDSN.8": "The / home redirect and the /p/ custom pages keep the previous content while their data loads (a route loader after the unchanged beforeLoad, or the pending component after the router's delay) instead of drawing nothing or the blocks' loading texts; sign-in redirects, guards (beforeLoad) and contracts unchanged; component tests in TNAV2's style, no new browser test"
   },
   "kpis": [
     {
@@ -38,8 +39,8 @@
     {
       "id": "K6",
       "name": "Navigation p95 and client shell size (not worse than main)",
-      "target": "navigation p95 <= 150 ms and shell <= 350 kB gzip; p95 at most main + 15 ms (58.1 ms on main), shell at most main + 5 kB gzip (296.14 kB on main)",
-      "how": "pnpm kpi:k6 --gate compared with autobuild/kpi.json at the track's first commit, in TDSNS12 and TDSNS14",
+      "target": "navigation p95 <= 150 ms and shell <= 350 kB gzip; p95 at most main + 15 ms, shell at most main + 5 kB gzip (main as last merged into the track, 15 December 2026: 57 ms, 297.79 kB)",
+      "how": "pnpm kpi:k6 --gate compared with autobuild/kpi.json at the last merge of main into the track (the track's first commit when there is none), in TDSNS12, TDSNS15 and TDSNS14",
       "step": "TDSNS14"
     },
     {
@@ -61,6 +62,13 @@
       "name": "Requests failed during an upgrade (run again: migrations added)",
       "target": "0 failed of >= 5,000",
       "how": "pnpm kpi:k4 --gate in TDSNS14",
+      "step": "TDSNS14"
+    },
+    {
+      "id": "KDSN4",
+      "name": "/ and /p/ keep the previous content while their data loads (QDSN.8)",
+      "target": "proven by component tests: the previous page and the shell stay until the route has its data, then the page draws with its data at first paint and no loading text; sign-in guards (beforeLoad, hasSession) byte-for-byte unchanged",
+      "how": "apps/client/test/page-data-pages.test.tsx and the guard check in the checks of TDSNS15; the test again in TDSNS14",
       "step": "TDSNS14"
     },
     {
@@ -91,6 +99,10 @@
     {
       "id": "M5",
       "title": "Independent review, second pack and both apps switching live"
+    },
+    {
+      "id": "M7",
+      "title": "The previous content kept on / and /p/ while their data loads (QDSN.8, added on resume)"
     },
     {
       "id": "M6",
@@ -512,7 +524,7 @@
         "QDSN.6"
       ],
       "checks": [
-        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/design packages/server-admin/test/coverage.test.ts packages/server-admin/test/staff-roles"
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/design packages/server-admin/test/coverage.test.ts packages/server-admin/test/staff-roles packages/server-admin/test/gate packages/api-contract-admin/test"
       ],
       "protect": [
         "docs/contracts",
@@ -544,7 +556,7 @@
     },
     {
       "id": "TDSNS10",
-      "title": "Independent review of the design selection (TDSNS07 to TDSNS09): settings, permissions, feature key, tenant isolation",
+      "title": "Independent review of the design selection (TDSNS07 to TDSNS09 and the isolation lines of the merge of main): settings, permissions, feature key, tenant isolation",
       "milestone": "M5",
       "kind": "harden",
       "model": "opus",
@@ -560,8 +572,8 @@
         "QDSN.7"
       ],
       "checks": [
-        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/design packages/server-admin/test/design packages/server-admin/test/coverage.test.ts packages/server-admin/test/staff-roles packages/server/test/billing-stage packages/server/test/isolation/theme-public.test.ts packages/server/test/isolation/procedures.test.ts packages/db/test/security",
-        "f=autobuild/reports/TDSNS10.md; test -s $f && grep -q '^Findings:' $f && grep -q '^Changed sensitive files:' $f && test \"$(grep -cE '^Item [1-9]:' $f)\" -ge 9",
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/design packages/server-admin/test/design packages/server-admin/test/coverage.test.ts packages/server-admin/test/staff-roles packages/server-admin/test/gate packages/api-contract-admin/test packages/server/test/billing-stage packages/server/test/isolation/theme-public.test.ts packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/client-functions.test.ts packages/db/test/tenant-tables.test.ts packages/db/test/security",
+        "f=autobuild/reports/TDSNS10.md; test -s $f && grep -q '^Findings:' $f && grep -q '^Changed sensitive files:' $f && test \"$(grep -cE '^Item ([1-9]|10):' $f)\" -ge 10",
         "node tools/checks/frozen.mjs",
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
@@ -599,7 +611,9 @@
         "packages/server/test/billing-stage",
         "packages/db/test/security/definer-functions.test.ts",
         "packages/db/test/security/definer-rules.ts",
-        "packages/server/test/isolation/procedures.test.ts"
+        "packages/server/test/isolation/procedures.test.ts",
+        "packages/server-admin/test/gate/gate.test.ts",
+        "packages/api-contract-admin/test/contract.test.ts"
       ],
       "review": {
         "model": "opus",
@@ -681,7 +695,7 @@
           "timeout_s": 1500
         },
         {
-          "cmd": "mkdir -p .tmp; base=$(git log --reverse --format=%H --grep='^autobuild: plan for erp-final-TDSN' | head -1); base=${base:-HEAD}; git show $base:autobuild/kpi.json > .tmp/tdsn-kpi-main.json && pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k6 --gate && node -e \"const a=require('./.tmp/tdsn-kpi-main.json').K6.value, b=require('./autobuild/kpi.json').K6.value; console.log('K6 main ' + JSON.stringify(a) + ' now ' + JSON.stringify(b)); if (!(b.shellKb <= a.shellKb + 5)) { console.error('client shell grew by more than 5 kB gzip over main'); process.exit(1); } if (!(b.navP95Ms <= a.navP95Ms + 15)) { console.error('navigation p95 more than 15 ms over main'); process.exit(1); }\"",
+          "cmd": "mkdir -p .tmp; first=$(git log --reverse --format=%H --grep='^autobuild: plan for erp-final-TDSN' | head -1); first=${first:-HEAD}; m=$(git log --merges --first-parent --format=%H -n 1 $first..HEAD); base=${m:-$first}; git show $base:autobuild/kpi.json > .tmp/tdsn-kpi-main.json && pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k6 --gate && node -e \"const a=require('./.tmp/tdsn-kpi-main.json').K6.value, b=require('./autobuild/kpi.json').K6.value; console.log('K6 main ' + JSON.stringify(a) + ' now ' + JSON.stringify(b)); if (!(b.shellKb <= a.shellKb + 5)) { console.error('client shell grew by more than 5 kB gzip over main'); process.exit(1); } if (!(b.navP95Ms <= a.navP95Ms + 15)) { console.error('navigation p95 more than 15 ms over main'); process.exit(1); }\"",
           "timeout_s": 600
         },
         {
@@ -729,13 +743,98 @@
       }
     },
     {
+      "id": "TDSNS15",
+      "title": "The / home redirect and the /p/ pages keep the previous content while their data loads (QDSN.8): route loaders after the unchanged sign-in guards",
+      "milestone": "M7",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Route loaders placed after the unchanged sign-in guards of the client router, and the runtime's page data reached from a route, where a mistake breaks sign-in redirects or every custom page and the plumbing between the router and the runtime's own query client has to be designed, so opus at high; component tests in TNAV2's style, a check that the guards are unchanged, the browser specs that open / and /p/, test:pwa and K6 against main check it, and an opus review at high, required because the change sits beside sign-in (docs/REQUIREMENTS.md section 12), confirms no guard, redirect or contract moved.",
+      "depends_on": [],
+      "covers": [
+        "QDSN.8"
+      ],
+      "checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps/client/test packages/runtime/test",
+        "mkdir -p .tmp; b=$(node -p 'require(\"./autobuild/state.json\").current?.base ?? \"\"' 2>/dev/null); b=${b:-HEAD}; git show $b:apps/client/src/router.tsx > .tmp/tdsn-router-base.tsx && node -e 'const fs=require(\"fs\");const grab=(s)=>{const out=[];for(const key of [\"beforeLoad:\",\"async function hasSession\"]){let i=0;while((i=s.indexOf(key,i))!==-1){const o=key===\"beforeLoad:\"?s.indexOf(\"=> {\",i)+3:s.indexOf(\"{\",i);let d=0,k=o;for(;k<s.length;k++){if(s[k]===\"{\")d++;else if(s[k]===\"}\"&&--d===0)break;}out.push(s.slice(i,k+1));i=k+1;}}return out;};const a=grab(fs.readFileSync(process.argv[1],\"utf8\")),n=grab(fs.readFileSync(process.argv[2],\"utf8\"));if(a.length<3||JSON.stringify(a)!==JSON.stringify(n)){console.error(\"apps/client/src/router.tsx: a beforeLoad or hasSession changed, or one was added (\"+a.length+\" before, \"+n.length+\" now)\");process.exit(1);}console.log(\"sign-in guards unchanged: \"+a.length+\" blocks\");' .tmp/tdsn-router-base.tsx apps/client/src/router.tsx && if git diff $b -- apps/client/src/router.tsx apps/client/src/views/shell.tsx apps/client/src/views/home.tsx | grep -E '^[-+][^-+]' | grep -E \"beforeLoad|hasSession|UNAUTHENTICATED|locked|'/login'|'/billing'\"; then echo 'a line naming a sign-in guard or its redirect changed (router.tsx, shell.tsx, home.tsx)'; exit 1; fi",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e e2e/home.spec.ts e2e/signin.spec.ts e2e/crm.spec.ts e2e/blocks-list.spec.ts",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "mkdir -p .tmp; first=$(git log --reverse --format=%H --grep='^autobuild: plan for erp-final-TDSN' | head -1); first=${first:-HEAD}; m=$(git log --merges --first-parent --format=%H -n 1 $first..HEAD); base=${m:-$first}; git show $base:autobuild/kpi.json > .tmp/tdsn-kpi-main.json && pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k6 --gate && node -e \"const a=require('./.tmp/tdsn-kpi-main.json').K6.value, b=require('./autobuild/kpi.json').K6.value; console.log('K6 main ' + JSON.stringify(a) + ' now ' + JSON.stringify(b)); if (!(b.shellKb <= a.shellKb + 5)) { console.error('client shell grew by more than 5 kB gzip over main'); process.exit(1); } if (!(b.navP95Ms <= a.navP95Ms + 15)) { console.error('navigation p95 more than 15 ms over main'); process.exit(1); }\"",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:pwa",
+          "timeout_s": 420
+        }
+      ],
+      "protect": [
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-frozen.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/accept",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "packages/server",
+        "packages/server-admin",
+        "packages/db",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/permissions",
+        "packages/config/src",
+        "packages/ui/src",
+        "packages/blocks/src/blocks",
+        "packages/blocks/src/fields",
+        "packages/blocks/src/hooks.ts",
+        "packages/blocks/src/contract.ts",
+        "apps/admin",
+        "apps/client/server",
+        "apps/client/src/api.ts",
+        "apps/client/src/host.ts",
+        "apps/client/src/device.ts",
+        "apps/client/src/views/root.tsx",
+        "apps/client/src/views/login.tsx",
+        "apps/client/test/home.test.tsx",
+        "apps/client/test/navigation.test.tsx",
+        "apps/client/test/page-data-builder.test.tsx",
+        "apps/client/test/page-data-chunks.test.tsx",
+        "apps/client/test/page-data-settings.test.tsx",
+        "apps/client/test/search-links.test.tsx",
+        "apps/client/test/design-switch.test.tsx",
+        "apps/client/test/design-tokens.test.ts",
+        "apps/client/test/design-swaps.test.ts",
+        "packages/runtime/test/render/prefetch.test.tsx",
+        "packages/runtime/test/nav/warm.test.tsx"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
       "id": "TDSNS13",
-      "title": "Documents: design packs in ARCHITECTURE, how to add a design pack in HOWTO, the deferred pickers, decisions, Fable-owed rows",
+      "title": "Documents: design packs in ARCHITECTURE (with the / and /p/ loaders of QDSN.8), how to add a design pack in HOWTO, the deferred pickers, decisions, Fable-owed rows",
       "milestone": "M6",
       "kind": "docs",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Added sections and rows whose facts come from the code and the reports of TDSNS01 to TDSNS12, with all code protected and each addition proved by the checks below, so sonnet at medium as the outline says; no review: the acceptance step runs the same document checks again with the documents protected.",
+      "why": "Added sections and rows whose facts come from the code and the reports of TDSNS01 to TDSNS12 and TDSNS15, with all code protected and each addition proved by the checks below, so sonnet at medium as the outline says; no review: the acceptance step runs the same document checks again with the documents protected.",
       "depends_on": [
         "TDSNS01",
         "TDSNS02",
@@ -748,14 +847,16 @@
         "TDSNS09",
         "TDSNS10",
         "TDSNS11",
-        "TDSNS12"
+        "TDSNS12",
+        "TDSNS15"
       ],
       "covers": [
-        "QDSN.5"
+        "QDSN.5",
+        "QDSN.8"
       ],
       "checks": [
-        "base=$(git log --reverse --format=%H --grep='^autobuild: plan for erp-final-TDSN' | head -1); base=${base:-HEAD}; git diff --numstat $base -- docs/ARCHITECTURE.md docs/HOWTO.md docs/DECISIONS.md autobuild/UI_DEFERRED.md autobuild/FABLE_OWED.md | awk '$2 != 0 { print \"lines removed from \" $3; bad = 1 } END { exit bad }'",
-        "test \"$(grep -cxF '## Design packs (track TDSN)' docs/ARCHITECTURE.md)\" = 1 && test \"$(grep -cxF '## How to add a design pack' docs/HOWTO.md)\" = 1 && for w in 'packages/config/src/design/packs' '@erp/config/design' 'AppliedDesign' 'data-design' 'design.packs' 'design.manage' 'design.settingsSet' 'design.platformSet' 'platform_api.design_default' 'tenant.design_settings' '/api/design/default' 'design-colors' 'designOf' 'withPlatformDesignPack'; do awk '/^## Design packs \\(track TDSN\\)$/{s=1;print;next} /^## /{s=0} s' docs/ARCHITECTURE.md | tr '\\n' ' ' | tr -s ' ' | grep -qF -e \"$w\" || { echo \"docs/ARCHITECTURE.md TDSN section: missing $w\"; exit 1; }; done && for w in 'packages/config/src/design/packs' 'registry.ts' 'common:design.packs' 'pnpm i18n:test-language' 'pnpm test packages/config/test/design' 'DESIGN_COLOR_TOKENS' 'styles.css' 'design-shadow' 'design-colors-allow.json' 'design.platformSet' 'design.settingsSet'; do awk '/^## How to add a design pack$/{s=1;print;next} /^## /{s=0} s' docs/HOWTO.md | tr '\\n' ' ' | tr -s ' ' | grep -qF -e \"$w\" || { echo \"docs/HOWTO.md design pack section: missing $w\"; exit 1; }; done",
+        "first=$(git log --reverse --format=%H --grep='^autobuild: plan for erp-final-TDSN' | head -1); first=${first:-HEAD}; m=$(git log --merges --first-parent --format=%H -n 1 $first..HEAD); base=${m:-$first}; git diff --numstat $base -- docs/ARCHITECTURE.md docs/HOWTO.md docs/DECISIONS.md autobuild/UI_DEFERRED.md autobuild/FABLE_OWED.md | awk '$2 != 0 { print \"lines removed from \" $3; bad = 1 } END { exit bad }'",
+        "test \"$(grep -cxF '## Design packs (track TDSN)' docs/ARCHITECTURE.md)\" = 1 && test \"$(grep -cxF '## How to add a design pack' docs/HOWTO.md)\" = 1 && for w in 'packages/config/src/design/packs' '@erp/config/design' 'AppliedDesign' 'data-design' 'design.packs' 'design.manage' 'design.settingsSet' 'design.platformSet' 'platform_api.design_default' 'tenant.design_settings' '/api/design/default' 'design-colors' 'designOf' 'withPlatformDesignPack' 'QDSN.8' 'page-data-pages.test.tsx'; do awk '/^## Design packs \\(track TDSN\\)$/{s=1;print;next} /^## /{s=0} s' docs/ARCHITECTURE.md | tr '\\n' ' ' | tr -s ' ' | grep -qF -e \"$w\" || { echo \"docs/ARCHITECTURE.md TDSN section: missing $w\"; exit 1; }; done && for w in 'packages/config/src/design/packs' 'registry.ts' 'common:design.packs' 'pnpm i18n:test-language' 'pnpm test packages/config/test/design' 'DESIGN_COLOR_TOKENS' 'styles.css' 'design-shadow' 'design-colors-allow.json' 'design.platformSet' 'design.settingsSet'; do awk '/^## How to add a design pack$/{s=1;print;next} /^## /{s=0} s' docs/HOWTO.md | tr '\\n' ' ' | tr -s ' ' | grep -qF -e \"$w\" || { echo \"docs/HOWTO.md design pack section: missing $w\"; exit 1; }; done",
         "grep -qF 'Design packs (track TDSN' autobuild/UI_DEFERRED.md && grep -F '| TDSN | TDSNS09 |' autobuild/UI_DEFERRED.md | grep -qF 'design.platformSet' && grep -F '| TDSN | TDSNS08 |' autobuild/UI_DEFERRED.md | grep -qF 'design.settingsSet' && grep -qF '| TDSN | TDSNS10 |' autobuild/FABLE_OWED.md && grep -qF '| TDSN | TDSNS10 (review) |' autobuild/FABLE_OWED.md && test \"$(grep -c '^- TDSNS13' docs/DECISIONS.md)\" -ge 1"
       ],
       "protect": [
@@ -795,7 +896,7 @@
     },
     {
       "id": "TDSNS14",
-      "title": "Acceptance of track TDSN: verify, the browser suite unchanged and green, K1, K2, K6, K4, the design KPIs, the documents, the build report section",
+      "title": "Acceptance of track TDSN: verify, the browser suite unchanged and green, K1, K2, K6, K4, the design KPIs and QDSN.8, the documents, the build report section",
       "milestone": "M6",
       "kind": "accept",
       "model": "sonnet",
@@ -814,20 +915,22 @@
         "TDSNS10",
         "TDSNS11",
         "TDSNS12",
-        "TDSNS13"
+        "TDSNS13",
+        "TDSNS15"
       ],
       "covers": [
         "QDSN.4",
         "QDSN.5",
-        "QDSN.6"
+        "QDSN.6",
+        "QDSN.8"
       ],
       "checks": [
-        "test \"$(grep '^## ' docs/BUILD_REPORT.md | tail -n 1)\" = '## Final build, track TDSN' && for w in 'TDSNS01' 'TDSNS10' 'TDSNS12' 'design.packs' 'design.manage' 'compact-dark-topbar' 'design-colors' 'KDSN1' 'KDSN2' 'K1' 'K2' 'K4' 'K6' 'Not verified' 'Left to the chain session'; do awk '/^## Final build, track TDSN$/{s=1} s' docs/BUILD_REPORT.md | tr '\\n' ' ' | tr -s ' ' | grep -qF -e \"$w\" || { echo \"docs/BUILD_REPORT.md: missing $w\"; exit 1; }; done",
+        "test \"$(grep '^## ' docs/BUILD_REPORT.md | tail -n 1)\" = '## Final build, track TDSN' && for w in 'TDSNS01' 'TDSNS10' 'TDSNS12' 'TDSNS15' 'QDSN.8' 'KDSN4' 'design.packs' 'design.manage' 'compact-dark-topbar' 'design-colors' 'KDSN1' 'KDSN2' 'K1' 'K2' 'K4' 'K6' 'Not verified' 'Left to the chain session'; do awk '/^## Final build, track TDSN$/{s=1} s' docs/BUILD_REPORT.md | tr '\\n' ' ' | tr -s ' ' | grep -qF -e \"$w\" || { echo \"docs/BUILD_REPORT.md: missing $w\"; exit 1; }; done",
         "node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed",
-        "base=$(git log --reverse --format=%H --grep='^autobuild: plan for erp-final-TDSN' | head -1); base=${base:-HEAD}; test -z \"$(git status --porcelain -- e2e playwright.config.ts playwright.perf.config.ts playwright.pwa.config.ts tools/accept/suites.json)\" && git diff --quiet $base -- e2e playwright.config.ts playwright.perf.config.ts playwright.pwa.config.ts tools/accept/suites.json || { echo 'the browser suite changed during track TDSN'; exit 1; }",
-        "test \"$(grep -cxF '## Design packs (track TDSN)' docs/ARCHITECTURE.md)\" = 1 && test \"$(grep -cxF '## How to add a design pack' docs/HOWTO.md)\" = 1 && for w in 'packages/config/src/design/packs' '@erp/config/design' 'AppliedDesign' 'data-design' 'design.packs' 'design.manage' 'design.settingsSet' 'design.platformSet' 'platform_api.design_default' 'tenant.design_settings' '/api/design/default' 'design-colors' 'designOf' 'withPlatformDesignPack'; do awk '/^## Design packs \\(track TDSN\\)$/{s=1;print;next} /^## /{s=0} s' docs/ARCHITECTURE.md | tr '\\n' ' ' | tr -s ' ' | grep -qF -e \"$w\" || { echo \"docs/ARCHITECTURE.md TDSN section: missing $w\"; exit 1; }; done && for w in 'packages/config/src/design/packs' 'registry.ts' 'common:design.packs' 'pnpm i18n:test-language' 'pnpm test packages/config/test/design' 'DESIGN_COLOR_TOKENS' 'styles.css' 'design-shadow' 'design-colors-allow.json' 'design.platformSet' 'design.settingsSet'; do awk '/^## How to add a design pack$/{s=1;print;next} /^## /{s=0} s' docs/HOWTO.md | tr '\\n' ' ' | tr -s ' ' | grep -qF -e \"$w\" || { echo \"docs/HOWTO.md design pack section: missing $w\"; exit 1; }; done",
+        "first=$(git log --reverse --format=%H --grep='^autobuild: plan for erp-final-TDSN' | head -1); first=${first:-HEAD}; m=$(git log --merges --first-parent --format=%H -n 1 $first..HEAD); base=${m:-$first}; test -z \"$(git status --porcelain -- e2e playwright.config.ts playwright.perf.config.ts playwright.pwa.config.ts tools/accept/suites.json)\" && git diff --quiet $base -- e2e playwright.config.ts playwright.perf.config.ts playwright.pwa.config.ts tools/accept/suites.json || { echo 'the browser suite changed during track TDSN'; exit 1; }",
+        "test \"$(grep -cxF '## Design packs (track TDSN)' docs/ARCHITECTURE.md)\" = 1 && test \"$(grep -cxF '## How to add a design pack' docs/HOWTO.md)\" = 1 && for w in 'packages/config/src/design/packs' '@erp/config/design' 'AppliedDesign' 'data-design' 'design.packs' 'design.manage' 'design.settingsSet' 'design.platformSet' 'platform_api.design_default' 'tenant.design_settings' '/api/design/default' 'design-colors' 'designOf' 'withPlatformDesignPack' 'QDSN.8' 'page-data-pages.test.tsx'; do awk '/^## Design packs \\(track TDSN\\)$/{s=1;print;next} /^## /{s=0} s' docs/ARCHITECTURE.md | tr '\\n' ' ' | tr -s ' ' | grep -qF -e \"$w\" || { echo \"docs/ARCHITECTURE.md TDSN section: missing $w\"; exit 1; }; done && for w in 'packages/config/src/design/packs' 'registry.ts' 'common:design.packs' 'pnpm i18n:test-language' 'pnpm test packages/config/test/design' 'DESIGN_COLOR_TOKENS' 'styles.css' 'design-shadow' 'design-colors-allow.json' 'design.platformSet' 'design.settingsSet'; do awk '/^## How to add a design pack$/{s=1;print;next} /^## /{s=0} s' docs/HOWTO.md | tr '\\n' ' ' | tr -s ' ' | grep -qF -e \"$w\" || { echo \"docs/HOWTO.md design pack section: missing $w\"; exit 1; }; done",
         "grep -qF 'Design packs (track TDSN' autobuild/UI_DEFERRED.md && grep -F '| TDSN | TDSNS09 |' autobuild/UI_DEFERRED.md | grep -qF 'design.platformSet' && grep -F '| TDSN | TDSNS08 |' autobuild/UI_DEFERRED.md | grep -qF 'design.settingsSet' && grep -qF '| TDSN | TDSNS10 |' autobuild/FABLE_OWED.md && grep -qF '| TDSN | TDSNS10 (review) |' autobuild/FABLE_OWED.md && test \"$(grep -c '^- TDSNS13' docs/DECISIONS.md)\" -ge 1",
-        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/config/test/design packages/ui/test apps/client/test/design-tokens.test.ts apps/client/test/design-swaps.test.ts apps/client/test/design-switch.test.tsx apps/admin/test/design-switch.test.tsx",
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/config/test/design packages/ui/test apps/client/test/design-tokens.test.ts apps/client/test/design-swaps.test.ts apps/client/test/design-switch.test.tsx apps/admin/test/design-switch.test.tsx apps/client/test/page-data-pages.test.tsx",
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
           "timeout_s": 300
@@ -837,7 +940,7 @@
           "timeout_s": 220
         },
         {
-          "cmd": "mkdir -p .tmp; base=$(git log --reverse --format=%H --grep='^autobuild: plan for erp-final-TDSN' | head -1); base=${base:-HEAD}; git show $base:autobuild/kpi.json > .tmp/tdsn-kpi-main.json && pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k6 --gate && node -e \"const a=require('./.tmp/tdsn-kpi-main.json').K6.value, b=require('./autobuild/kpi.json').K6.value; console.log('K6 main ' + JSON.stringify(a) + ' now ' + JSON.stringify(b)); if (!(b.shellKb <= a.shellKb + 5)) { console.error('client shell grew by more than 5 kB gzip over main'); process.exit(1); } if (!(b.navP95Ms <= a.navP95Ms + 15)) { console.error('navigation p95 more than 15 ms over main'); process.exit(1); }\"",
+          "cmd": "mkdir -p .tmp; first=$(git log --reverse --format=%H --grep='^autobuild: plan for erp-final-TDSN' | head -1); first=${first:-HEAD}; m=$(git log --merges --first-parent --format=%H -n 1 $first..HEAD); base=${m:-$first}; git show $base:autobuild/kpi.json > .tmp/tdsn-kpi-main.json && pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k6 --gate && node -e \"const a=require('./.tmp/tdsn-kpi-main.json').K6.value, b=require('./autobuild/kpi.json').K6.value; console.log('K6 main ' + JSON.stringify(a) + ' now ' + JSON.stringify(b)); if (!(b.shellKb <= a.shellKb + 5)) { console.error('client shell grew by more than 5 kB gzip over main'); process.exit(1); } if (!(b.navP95Ms <= a.navP95Ms + 15)) { console.error('navigation p95 more than 15 ms over main'); process.exit(1); }\"",
           "timeout_s": 600
         },
         {

@@ -25,9 +25,11 @@ picker goes to `autobuild/UI_DEFERRED.md` (TDSNS13).
    is refused by its `effect`.
 3. **The two exact edits to shared tests** (each with a `- TDSNS08:` line): add `design.settingsGet`
    to the `reads` list of `packages/server/test/billing-stage/matrix.test.ts` ("classifies the
-   procedures the design names"); nothing else in that file changes. Isolation inputs in
-   `packages/server/test/isolation-inputs/design.ts` (no id to swap, like `device.ts`), registered
-   where the others are.
+   procedures the design names"; since the merge of main a multi-line template string ending with
+   `inbox.leads.list inbox.leads.timeline`); nothing else in that file changes. Isolation inputs in
+   `packages/server/test/isolation-inputs/design.ts` (no id to swap, like `device.ts`); the suite
+   loads every file of that folder (`packages/server/test/isolation/registry.ts`), so the file needs
+   no registration.
 4. **The pack reaches the browser before sign-in** (`apps/client/server/index.ts`):
    - `GET /api/branding/colors` on a workspace host answers `{ colors, design: await designOf(tenant) }`;
      `colors` unchanged; a host without a tenant still answers 404 as today.
@@ -49,7 +51,7 @@ Rule 14 of `autobuild/RULES.md` does not come into play (permissions, procedures
   to 175; `packages/server/test/device/settings.test.ts` (how a test grants a feature, signs in, reads
   `tenant.audit_log` and `tenant.outbox`); `packages/server/test/isolation-inputs/device.ts`
 - `docs/HOWTO.md` "Set `effect` on a new procedure"; `packages/server/test/billing-stage/matrix.test.ts`
-  lines 120 to 145
+  lines 126 to 148
 - `packages/server/src/design.ts`, `withPlatformDesignPack` in `packages/server/src/testing.ts` (TDSNS07);
   `apps/client/server/index.ts` lines 1 to 30
 

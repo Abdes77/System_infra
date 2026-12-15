@@ -42,8 +42,12 @@ review decided against adding one, so write them; say so in the report.
 
 - `packages/config/src/design/types.ts`, `registry.ts`, `apply.ts`, `packs/default.json`,
   `packs/compact-dark-topbar.json`
-- `packages/ui/test/theme-design.test.tsx` (TDSNS03) and `app-shell-layout.test.tsx` (TDSNS04): the
-  helpers to reuse
+- `packages/ui/test/theme-design.test.tsx` (TDSNS03) and `app-shell-layout.test.tsx` (TDSNS04, with
+  the merge's top-bar navigation case): the helpers to reuse
+- `packages/ui/src/layout/app-shell.tsx` as merged with main (read only): besides `layout` and
+  `sidebarVariant` it takes `onNavigate` (TNAV; sidebar and top-bar links click through
+  `useFollow(onNavigate)`) and wraps the content in `Suspense`; the stateful page of the switching
+  test sits inside that boundary and must keep its state and DOM node all the same
 - `docs/DECISIONS.md`: the `- TDSNS01:` to `- TDSNS04:` lines
 
 ## Owns

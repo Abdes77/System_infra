@@ -8,13 +8,21 @@ staff member signs in. Staff-only code stays in the staff packages (`api-contrac
 `server-admin`). No screen: the picker goes to `autobuild/UI_DEFERRED.md` (TDSNS13).
 
 1. **Staff permission** `design.manage` in `STAFF_PERMISSIONS`
-   (`packages/api-contract-admin/src/roles.ts`; `owner` holds it at once; `support` does not, so no
-   migration), its label and description under `admin.permissions["design.manage"]` in
-   `packages/i18n/locales/en.json`, then `pnpm i18n:test-language` (`docs/HOWTO.md` "Add a staff
-   permission"). The one exact edit to a shared test: add `'design.manage'` to the sorted list in
-   "the procedures outside its permissions are the write side" of
-   `packages/server-admin/test/coverage.test.ts`; nothing else in that file changes; one
-   `- TDSNS09:` line says so.
+   (`packages/api-contract-admin/src/roles.ts`, which since the merge of main also holds
+   `tenants.restore`; `owner` holds every name by definition, `packages/server-admin/src/staff-roles.ts`;
+   `support` does not get it, so no migration), its label and description under
+   `admin.permissions["design.manage"]` in `packages/i18n/locales/en.json`, then
+   `pnpm i18n:test-language` (`docs/HOWTO.md` "Add a staff permission").
+   **The three exact edits to shared tests**, nothing else in those files, one `- TDSNS09:` line
+   each:
+   - `packages/server-admin/test/coverage.test.ts`, "the procedures outside its permissions are the
+     write side": add `'design.manage'` to the sorted list (after `'credits.manage'`; the list now
+     also names `'tenants.restore'`).
+   - `packages/server-admin/test/gate/gate.test.ts`, "answers 501 for every procedure without a
+     handler, owner included": add `'design.platformGet'` and `'design.platformSet'` to the sorted
+     list of procedures with a handler (after `'credits.waive'`).
+   - `packages/api-contract-admin/test/contract.test.ts`, "has the groups …": add `'design'` to the
+     list of groups and to the test's title.
 2. **Staff contract** in `packages/api-contract-admin/src/contract.ts`, group `design` in
    `adminContract`: `platformGet: adminProcedure('tenants.read')` (every staff role that can open the
    admin app may read it), output `{ pack: string, packs: { key: string; nameKey: string }[] }`;
@@ -39,9 +47,11 @@ Rule 14 of `autobuild/RULES.md` does not come into play (staff permissions and a
 ## Read
 
 - `packages/api-contract-admin/src/roles.ts`, `meta.ts`; `packages/server-admin/src/procedures/overrides.ts`
-  lines 150 to 230; `packages/server-admin/src/audit.ts` lines 1 to 50; `packages/server-admin/src/app.ts`
-  lines 200 to 260
-- `docs/HOWTO.md` "Add a staff permission"; `packages/server-admin/test/coverage.test.ts` lines 95 to 115
+  lines 160 to 235; `packages/server-admin/src/audit.ts` lines 1 to 55; `packages/server-admin/src/app.ts`
+  lines 175 to 240 (`/api/health` at about line 229)
+- `docs/HOWTO.md` "Add a staff permission"; `packages/server-admin/test/coverage.test.ts` lines 100 to
+  116; `packages/server-admin/test/gate/gate.test.ts` lines 118 to 185;
+  `packages/api-contract-admin/test/contract.test.ts` lines 20 to 45
 - `packages/server/src/design.ts`, `withPlatformDesignPack` (TDSNS07); `packages/server-admin/test/staff-roles/matrix.test.ts`
   lines 1 to 60 (how a staff test signs in as owner, support or a custom role)
 
@@ -50,8 +60,9 @@ Rule 14 of `autobuild/RULES.md` does not come into play (staff permissions and a
 - `packages/api-contract-admin/src/roles.ts`, `contract.ts`; `packages/server-admin/src/procedures/design.ts`,
   `procedures/index.ts`, `src/audit.ts`, `src/app.ts` (the one route)
 - `packages/i18n/locales/en.json`, `ar-XB.json`
-- Tests: `packages/server-admin/test/design/platform.test.ts` (new), the one line of
-  `packages/server-admin/test/coverage.test.ts`
+- Tests: `packages/server-admin/test/design/platform.test.ts` (new); the exact edits of
+  `packages/server-admin/test/coverage.test.ts`, `packages/server-admin/test/gate/gate.test.ts` and
+  `packages/api-contract-admin/test/contract.test.ts` named above
 - `docs/DECISIONS.md`: `- TDSNS09:` lines at the end
 
 ## Do not change
@@ -75,7 +86,8 @@ Rule 14 of `autobuild/RULES.md` does not come into play (staff permissions and a
   change nothing; a tenant user's session (the client app's cookie) gets no answer from the staff API;
   an unknown key is refused; `platformGet` answers every role that holds `tenants.read`;
   `/api/design/default` answers the stored default without a session.
-- The first check of this step passes (this test, the staff coverage and matrix tests).
+- The first check of this step passes (this test, the staff coverage, matrix and gate tests, the
+  staff contract tests).
 
 ## Out of scope
 
