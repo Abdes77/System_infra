@@ -1,0 +1,80 @@
+# TINB2S14 · Documents: architecture, how-to, runbook, human to-do, build report, UI_DEFERRED, THIRD_PARTY
+
+## Outcome
+
+The documents describe what this track built, so the next builder and the owner find it without
+reading the code. Added sections and lines only (`autobuild/CHAIN.md` rule 4): what other tracks
+wrote is never rewritten. `autobuild/SPEC.md` QINB.34. Read the step reports
+`autobuild/reports/TINB2S*.md` and the code they name; write nothing the code does not do.
+
+- `docs/ARCHITECTURE.md`: a new section `## Meta, WhatsApp and website chat channels (track TINB2)`
+  after `## Unified inbox (track TINB)`: the Meta route (`GET`/`POST /api/inbox/hooks/meta`,
+  signature first, per-entry mapping), the connectors `whatsapp_cloud` and `meta_messaging` and the
+  connector transport of the send job, the window rules and templates, `inbox.media.fetch` and
+  system-written files, the widget (token, sessions, origins, the three routes, limits), the
+  ownership proofs (mailbox verification, Meta account check), the refusal floor, the new
+  procedures (`inbox.channels.verify`, `inbox.whatsapp.templates.list`, `.sync`,
+  `inbox.widget.rotateKey`), tables tenant `3610`–`3614` and platform `3610`
+  (`inbox_route_find` for active tenants, `inbox_route_release_channel`).
+- `docs/HOWTO.md`: a new section `## Connect a Meta channel` (the platform's Meta app and its three
+  `META_*` variables, the webhook URL `/api/inbox/hooks/meta` and verify token to enter at Meta,
+  subscribing the business account or page to the app, `connections.create` with the token, then
+  `inbox.channels.create` with the kind and the account, which proves the account first), and in
+  `## Add an inbox channel` one added line: a channel's account must be proven before its route is
+  claimed (mailbox verification, provider account check).
+- `docs/RUNBOOK.md`: added sections for a revoked Meta token (`connection_revoked`, what the
+  administrator does), Meta's retries and the `503` answer, rotating a widget key, an email channel
+  stuck `unverified`, and the personal data of `tenant.inbox_widget_sessions` for erasure
+  (pattern of `## Inbox: personal data and deleting a tenant`).
+- `docs/HUMAN_TODO.md`: check that TINB2S02's (Graph version) and TINB2S03's (Meta app, App
+  Review, `META_*` and `META_LIVE_*` variables, `pnpm test:live inbox-meta`) entries exist and are
+  complete; add only what is missing.
+- `docs/BUILD_REPORT.md`: a section `## Final build, track TINB2` (pattern of
+  `## Final build, track TINB`): steps, KPI readings from `autobuild/reports/TINB2S13.md`, the eight
+  must-close points and their tests, the reuse decisions (`grep -n 'TINB2S.*reuse existing'
+  docs/DECISIONS.md`), what is not verified (the live Meta check), the frozen change of
+  `docs/contracts/records.md`. Then `node tools/checks/findings.mjs --report --write` if the
+  findings changed.
+- `autobuild/UI_DEFERRED.md`: a part `### Track TINB2 (Meta, WhatsApp and website chat), added by
+  TINB2S14` with the rows of "Screens for later" of `autobuild/SPEC.md` (with the step ids that
+  built their procedures: TINB2S10 for the channel screens and `inbox.whatsapp.templates.list`,
+  TINB2S18 for the widget, TINB2S08 for attachments) plus the mailbox verification screen
+  (`inbox.channels.verify`, TINB2S16) and the lines the step reports give for rule 16.
+- `THIRD_PARTY.md`: every file ported in this track has its row (compare with the source paths
+  named in `autobuild/designs/tinb.md`, "TINB2"); add missing rows only.
+
+Reuse before port (rules 14 and 15, `autobuild/RULES.md`): the documents name the existing code each
+piece reuses, as the `reuse existing` lines of `docs/DECISIONS.md` say; a document that describes a
+second implementation of something `main` has is a MUST finding for the reviewer.
+
+## Read
+
+- `autobuild/reports/TINB2S*.md` (not the review reports unless a report points to one)
+- `docs/ARCHITECTURE.md` section "Unified inbox (track TINB)"; `docs/BUILD_REPORT.md` section "Final build, track TINB"; `docs/RUNBOOK.md` section "Inbox: personal data and deleting a tenant"; `autobuild/UI_DEFERRED.md` lines 225–260
+- `autobuild/SPEC.md` "Screens for later"; `autobuild/designs/tinb.md` "TINB2"
+
+## Owns
+
+- `docs/ARCHITECTURE.md`, `docs/HOWTO.md`, `docs/RUNBOOK.md`, `docs/HUMAN_TODO.md`, `docs/BUILD_REPORT.md` (added sections and lines only), `autobuild/UI_DEFERRED.md` (added rows), `THIRD_PARTY.md` (added rows)
+
+## Do not change
+
+- Any code, test or tool (`packages/**`, `apps/**`, `tools/**`, `templates/**`); every frozen file; lines other tracks wrote.
+
+## Done when
+
+- `pnpm verify` exits 0
+- `grep -q '^## Connect a Meta channel' docs/HOWTO.md` and `grep -q '^## Final build, track TINB2' docs/BUILD_REPORT.md` succeed
+- `docs/ARCHITECTURE.md` names `inbox.widget.rotateKey`; `autobuild/UI_DEFERRED.md` names `inbox.whatsapp.templates.list`; `docs/HUMAN_TODO.md` names `inbox-meta`
+- `node tools/checks/report.mjs --extras`, `node tools/checks/owner-docs.mjs`, `node tools/checks/findings.mjs --report` and `pnpm check:licences` exit 0
+- `git diff --numstat HEAD -- docs/ARCHITECTURE.md docs/HOWTO.md docs/RUNBOOK.md docs/HUMAN_TODO.md docs/BUILD_REPORT.md` shows no removed line
+
+## Out of scope
+
+- Any repair of code (a mismatch goes into the report for the chain session); `docs/DECISIONS.md` (the steps wrote their lines).
+
+## For the reviewer
+
+Check each statement against the code it describes (routes, procedure names, migration numbers,
+variable names, commands), that no other track's text was changed, and that every ported file has
+its `THIRD_PARTY.md` row.
