@@ -130,12 +130,11 @@
       "groups": "foundation for the mockups (owner, 11 December 2026)",
       "needs": [],
       "steps_estimate": 12,
-      "state": "paused",
+      "state": "running",
       "priority": 1,
       "branch": "claude/final-build-tdsn",
       "session": "session_016VpDmoJZyfZKKA7Kx7JMrm",
-      "pr": null,
-      "paused_reason": "owner: wait for weekly reset Tue 15 Dec 16:00 UTC; paused at TDSNS08 (not started), 7 of 14 done, head 04fbaf7d; resume: ab.mjs resume, re-enable check-in trig_011MG97bH3DkkjDiQKBjHTe6. Note: TDSNS07 changed K1 test platform-api.test.ts (no-argument definer functions case), covered by independent review TDSNS10. On resume also QDSN.8 (the `/` redirect and `/p/` block loading texts left by TNAV2); replan to add a step."
+      "pr": null
     },
     {
       "id": "TPERF",
@@ -157,12 +156,11 @@
       "groups": "repair: build speed (14 December 2026)",
       "needs": [],
       "steps_estimate": 4,
-      "state": "paused",
+      "state": "running",
       "priority": 1,
       "branch": "claude/final-build-tvsp",
       "session": "session_016VpDmk5CintHhsrZHPyQ2e",
-      "pr": null,
-      "paused_reason": "owner: pause everything until Tue 15 Dec 16:00 UTC; resumes first then."
+      "pr": null
     },
     {
       "id": "TOBS",
@@ -675,13 +673,12 @@
         "T02B"
       ],
       "steps_estimate": 11,
-      "state": "paused",
+      "state": "running",
       "branch": "claude/final-build-t10b",
       "session": "session_016VpDmobM2i6AWTcFaR34bm",
       "pr": null,
       "priority": 2,
-      "order_before_9dec": 2,
-      "paused_reason": "owner: wait for weekly reset Tue 15 Dec 16:00 UTC; paused at T10BS03 (built, gate passed, review next), 3 of 14 done, head 09e564bd; resume: ab.mjs resume, enable trig_01165y4GkJjAfg27P6YL7h5b, start; apply the T10BS13/T10BS04 brief corrections in its PLAN_REVIEW.md by replan after T10BS03 review."
+      "order_before_9dec": 2
     },
     {
       "id": "T10C",
@@ -2367,7 +2364,7 @@
         "TINB"
       ],
       "steps_estimate": 14,
-      "state": "prepared",
+      "state": "running",
       "priority": 2,
       "branch": "claude/final-build-tinb2",
       "session": null,
@@ -2382,7 +2379,7 @@
         "TINB"
       ],
       "steps_estimate": 11,
-      "state": "prepared",
+      "state": "running",
       "priority": 2,
       "branch": "claude/final-build-tinb3",
       "session": null,
