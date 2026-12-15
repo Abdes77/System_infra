@@ -437,3 +437,7 @@ Only these tracks start or resume from Tue 15 December 16:00 UTC: TVSP, TDSN, T1
 ## Reuse before port (owner, 15 December 2026)
 
 TINB2 to TINB4 and every part 37 track first check main for what already exists and reuse or extend it; they port from Customer-Support only what is missing, replan to drop duplicating steps (DECISIONS line "reuse existing <thing> instead of port"), and reviewers flag any duplicate implementation as a MUST (builder rule 15).
+
+## Part 37 modules wait for TVSP (15 December 2026, owner's conversation)
+
+The part 37 modules (TKNW, TKNW2, TSCH, TSCH2, TOAU, TINT, TINT2, TEVL, TEVL2, TSET, TWEM, TOBX) start only after TVSP (verify speed) has merged, because until then every gate's `pnpm verify` runs over its 1,000 s limit. T07D resumes at the same moment.
