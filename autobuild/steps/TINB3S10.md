@@ -34,7 +34,10 @@ Examine, in this order, each with the code named:
 7. The job's isolation (`reply/job.ts`, `packages/server/test/isolation-jobs/inbox.ts`): reads and
    writes only the run's tenant; the system store only for the bound types.
 8. The guard (`packages/server/src/inbox/ai/guard/guard.ts`): a failed guard never sends the model's
-   text; `private_data` and `prompt_leak` hold.
+   text; `private_data` and `prompt_leak` hold; `guard_codes` hold codes only.
+9. TINB3S09's repairs (`git log --oneline --grep '^TINB3S09'` and their diffs) and the `ai_state`
+   rows of `packages/permissions/test/matrix/part-36-oracle.ts`: each repair correct and tested;
+   the rows equal the conversation type's own rights under each role.
 
 Before your own reading, spot-check TINB3S09's attacks: for at least attack cases 1, 3, 4 and 6 of
 `packages/server/test/isolation/inbox.test.ts` and two cases of
@@ -79,7 +82,7 @@ on Opus at high; Fable second look owed | autobuild/archive/TINB3/FABLE_OWED.md 
 - `node tools/checks/findings.mjs --closed TINB3S10`, `--schema` and `--report` exit 0
 - `pnpm test packages/server/test/inbox/ai packages/server/test/isolation/inbox.test.ts packages/server/test/procedures/inbox-ai.test.ts` passes (without `INBOX_KPI`)
 - `pnpm kpi:k1 --gate` passes (run it in the background)
-- your report lists each of the eight points with what you checked and found, the spot-checks, and `For the chain session:`
+- your report lists each of the nine points with what you checked and found, the spot-checks, and `For the chain session:`
 
 ## For the reviewer (a fresh agent; scope: this step's own diff)
 

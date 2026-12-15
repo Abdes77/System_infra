@@ -15,7 +15,7 @@ The track meets "A track is finished when" of `autobuild/CHAIN.md` and every KPI
    not worse than `main` (a K3 reading without a ready record index is "not measured", never a
    reading).
 3. The track's KPIs, full form, one at a time: `INBOX_KPI=1 pnpm test
-   packages/server/test/inbox/ai/takeover.test.ts` (KINB7: 200 races, 0 AI replies after the
+   packages/server/test/inbox/ai/takeover.test.ts` (KINB7: the full 200 races and its printed seed, 0 AI replies after the
    member's), `pnpm test packages/server/test/inbox/ai/guard.test.ts` (KINB8: every blocked case
    blocked, 0 allowed cases blocked), `INBOX_KPI=1 pnpm test packages/server/test/inbox/ai/kpi.test.ts`
    (KINB9: p95 at most 8 s, debounce included).
@@ -23,8 +23,9 @@ The track meets "A track is finished when" of `autobuild/CHAIN.md` and every KPI
 5. `node tools/checks/frozen.mjs --reviewed` and `node tools/checks/findings.mjs --schema` exit 0;
    no finding of the track open at high.
 6. Each independent review happened: `autobuild/reports/<id>.review.md` exists and is not empty for
-   TINB3S01, TINB3S07, TINB3S08 and TINB3S10, and `autobuild/FABLE_OWED.md` has a `| TINB3 | <id> |`
-   row for each of them.
+   TINB3S01, TINB3S06, TINB3S07, TINB3S08, TINB3S09 and TINB3S10, and `autobuild/FABLE_OWED.md` has
+   a `| TINB3 | <id> |` row for each of them. A missing row may be added here only where that review
+   report exists and is not empty; a missing review report is reported, never written.
 7. Each requirement of `autobuild/SPEC.md` (QINB.40 to QINB.53): one line in the report naming the
    test or file that proves it.
 8. The time of `pnpm verify` on this branch against the 900 s limit of the plan: read it from the
@@ -44,7 +45,7 @@ test of this track) are made with a test.
 
 ## Owns
 
-- `docs/KPI_LOG.md` (lines); `autobuild/kpi.json` (written by the measurements); small repairs of
+- `docs/KPI_LOG.md` (lines); `autobuild/kpi.json` (written by the measurements); `autobuild/FABLE_OWED.md` (item 6 only); small repairs of
   this track's tests; `docs/security/findings.json`, `findings.lock.json`, `docs/HUMAN_TODO.md` (open findings only)
 
 ## Do not change

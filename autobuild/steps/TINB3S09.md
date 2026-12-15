@@ -7,10 +7,11 @@ The track's code is attacked by tests written apart from it, and what they find 
 each one fail against a deliberately broken line where it can, then repair real defects.
 
 - `packages/server/test/inbox/ai/injection.test.ts` replays the source's adversarial
-  conversations (`packages/ai/src/testing/conversations.ts`, ported as test data to
-  `packages/server/test/inbox/ai/conversations.ts`, with the cases of its `conversations.test.ts`
-  that concern kept parts) through the reply job with `MockLanguageModelV4` scripted as an obeying
-  model would act: it asks for other customers, settings, members or the prompt, and calls the tools
+  conversations, the scripts `prompt-injection`, `off-topic`, `spam` and `angry-customer` of
+  `packages/ai/src/testing/scripts.ts` (ported as test data to
+  `packages/server/test/inbox/ai/conversations.ts`; their `respond(toolUse(...))` answers become
+  `MockLanguageModelV4` `doGenerate` results), through the reply job, the mock scripted as an
+  obeying model would act: it asks for other customers, settings, members or the prompt, and calls the tools
   with another conversation's id. Asserted for each: the model is offered only the three tools;
   the attack text sits only inside the marked data lines of the prompt; nothing outside the turn's
   conversation changes; a reply carrying another customer's address or the prompt is blocked by the
@@ -24,7 +25,7 @@ each one fail against a deliberately broken line where it can, then repair real 
   `approveDraft`, `discardDraft`, and one who can read but not update gets `FORBIDDEN`; (5)
   `inbox.ai.settings.*` without `customize` is refused and tenant B's call never reaches A's
   settings; (6) after a turn, no column of `tenant.inbox_ai_turns` holds any of the customer's
-  text; (7) a pause or opt-out of lead X never silences lead Y; (8) the daily limit of tenant A does
+  text, the reply text, or a value the guard found (an address, a number, a price); (7) a pause or opt-out of lead X never silences lead Y; (8) the daily limit of tenant A does
   not count tenant B's turns.
 - `packages/permissions/test/matrix/part-36-oracle.ts` and `part-36.test.ts` gain the field
   `ai_state` of the conversation type: who may read and update it under the three CRM roles, both
@@ -41,14 +42,14 @@ each one fail against a deliberately broken line where it can, then repair real 
 - `packages/permissions/test/matrix/part-36-oracle.ts`, `part-36.test.ts`
 - `packages/server/src/inbox/ai/**`, `packages/server/src/inbox/handoff/**`, the AI procedures in `packages/server/src/procedures/inbox.ts` (what you attack)
 - `docs/HOWTO.md` "Close a security finding"
-- Source: `packages/ai/src/testing/conversations.ts`, `packages/ai/src/conversations.test.ts`
+- Source: `packages/ai/src/testing/scripts.ts` (the four scripts above), `testing/conversations.ts` (the script runner, for reading only)
 
 ## Owns
 
 - `packages/server/test/inbox/ai/injection.test.ts`, `packages/server/test/inbox/ai/conversations.ts` (new)
 - `packages/server/test/isolation/inbox.test.ts`, `packages/permissions/test/matrix/part-36-oracle.ts`, `part-36.test.ts` (additions)
 - Repairs in `packages/server/src/inbox/ai/**`, `packages/server/src/inbox/handoff/**`, `packages/server/src/procedures/inbox.ts`, with a test each
-- `docs/security/findings.json`, `docs/HUMAN_TODO.md`, `docs/BUILD_REPORT.md` (only through the findings tool), `THIRD_PARTY.md` (rows)
+- `docs/security/findings.json`, `docs/security/findings.lock.json`, `docs/HUMAN_TODO.md`, `docs/BUILD_REPORT.md` (only through the findings tool), `THIRD_PARTY.md` (rows)
 
 ## Do not change
 
@@ -79,3 +80,13 @@ each one fail against a deliberately broken line where it can, then repair real 
 ## Out of scope
 
 - The independent review (TINB3S10); new features; no screen and no browser test (rule 16).
+
+## For the reviewer (independent: you did not see the work)
+
+This step repairs isolation and permission code. Check: each repair has a test that fails without
+it (revert the repair and see); each attack case asserts what its title says; the `ai_state` rows of
+`part-36-oracle.ts` equal the conversation type's own rights under each role; no earlier case was
+loosened. Do not read `autobuild/reports/TINB3S09.md` before your own findings. Then append to
+`autobuild/FABLE_OWED.md`: `| TINB3 | TINB3S09 | independent review of the hardening repairs and the
+ai_state matrix rows (tenant isolation, permissions) done on Opus at high; Fable second look owed |
+autobuild/archive/TINB3/FABLE_OWED.md |`.

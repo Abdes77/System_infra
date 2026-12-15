@@ -9,7 +9,9 @@ QINB.44; owner, 14 December 2026: no own AI harness). Nothing here loops over mo
 - `packages/server/src/adapters/model.ts` gains one export, `runModelSteps({ system, messages,
   tools, maxSteps, abortSignal? })` → `{ text, steps, toolCalls, tokens, modelId }`: `generateText`
   of `ai` with the given AI SDK `tools` (with `execute`) and `stopWhen: stepCountIs(maxSteps)`,
-  `maxOutputTokens` as the adapter's constant. The model: a test seam (`modelHooks.languageModel`,
+  `maxOutputTokens` as the adapter's constant, and a `prepareStep` that gives the last step
+  (`maxSteps`) `toolChoice: 'none'` and the source engine's last-step note, so a turn always ends
+  with text. The model: a test seam (`modelHooks.languageModel`,
   null outside tests) when set; else with `ANTHROPIC_API_KEY` the Anthropic model of `AI_MODEL`
   exactly as `liveTurn` builds it; else a no-key stand-in built with `MockLanguageModelV4` of
   `ai/test` that answers the text of the adapter's existing fixtures (`setMockFixtures`, matched on
@@ -95,7 +97,8 @@ QINB.44; owner, 14 December 2026: no own AI harness). Nothing here loops over mo
 - `pnpm verify` exits 0
 - `pnpm test packages/server/test/inbox/ai/model.test.ts` passes, with `MockLanguageModelV4` through
   the seam: a tool call in step 1 reaches its `execute` and its result is in the prompt of step 2;
-  a model that calls tools forever stops after six steps; past a daily limit of 2 the third turn is
+  a model that calls tools forever stops after six steps and its sixth step gets `toolChoice:
+  'none'` and ends with text; past a daily limit of 2 the third turn is
   refused before the mock is called, and `countDaily` of `procedures/ai.ts` sees the same count;
   `ai_requests` 1 and `ai_tokens` equal to the mock's usage are written per turn (an injected writer);
   with no key and no seam the stand-in answers without any network call

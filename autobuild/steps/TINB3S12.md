@@ -10,9 +10,11 @@ wrote is not rewritten; `autobuild/CHAIN.md` rule 4, "Shared documents"):
   `packages/server/src/adapters/model.ts`; `inboxModelTurn` and the daily limit shared with
   `ai.ask`), the prompt with customer text as data and the lead's context, the guard and its codes,
   the job `inbox.reply` (gates, 5 s debounce, 60 s lease, the commit through `queueOutbound`'s
-  `within`), the pause encoding of `ai_paused_until` (`'infinity'` until released), the send-time
+  `within`), the pause encoding of `ai_paused_until` (`'infinity'` until released) and `ai_paused_reason`, the
+  provider signal, the send-time
   withhold, opt-out, the kind `inbox.handoff`, tables `3620` and `3621`, the six procedures in one
-  table (feature, grant, input → output), and what TINB4 relies on (`inboxModelTurn` with task
+  table (feature, grant, input → output; the rows of section 10 exist since TINB3S08, so this section
+  adds prose only), and what TINB4 relies on (`inboxModelTurn` with task
   `inbox.leads`, the `extra` tools hook of `turnTools`).
 - `docs/HOWTO.md`: "## Switch on AI replies for a channel" (the feature key `inbox.ai.reply` for
   the tenant, `inbox.ai.settings.set` with `enabled: true`, `inbox.channels.update` with `aiMode`
@@ -68,3 +70,8 @@ wrote is not rewritten; `autobuild/CHAIN.md` rule 4, "Shared documents"):
 ## Out of scope
 
 - Any code; the track's pull request (the closing of the track session).
+
+## For the reviewer
+
+Check the documents against the code and the readings of TINB3S11. Fix documents only: a mismatch
+in the code goes into your report under `For the chain session:`, never repaired here.

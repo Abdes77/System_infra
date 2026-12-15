@@ -93,14 +93,18 @@
     },
     {
       "id": "M2",
-      "title": "The AI turn: model seam, tools, prompt, guard"
+      "title": "The AI turn: model seam, tools, prompt"
     },
     {
       "id": "M3",
-      "title": "Reply job, takeover and the API"
+      "title": "Guard and the reply job"
     },
     {
       "id": "M4",
+      "title": "Takeover and the API"
+    },
+    {
+      "id": "M5",
       "title": "Hardening, independent review, acceptance, documents"
     }
   ],
@@ -215,12 +219,12 @@
     },
     {
       "id": "TINB3S03",
-      "title": "Prompt, situation and hints, opening hours (ported)",
+      "title": "Prompt foundations: hours, money, data text, conversation rendering, situation and hints (ported)",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
-      "effort": "high",
-      "why": "The largest port of the track (about 2,000 source lines) with the knowledge and booking parts cut out, source settings keys mapped to the new schema and customer text kept as data; opus at high (one step above the spec's medium, as hours joined it) because a wrong cut changes every reply; the ported source tests judge it and an opus review at medium checks the cuts.",
+      "effort": "medium",
+      "why": "A port of six source files whose own hours test and a short situation test judge it, with the after-hours directive the reply job acts on; opus at medium because the brief names every file and cut; an opus review at high because the data lines are the injection boundary.",
       "depends_on": [
         "TINB3S01",
         "TINB3S02"
@@ -228,11 +232,10 @@
       "covers": [
         "QINB.43",
         "QINB.44",
-        "QINB.45",
-        "QINB.53"
+        "QINB.45"
       ],
       "checks": [
-        "pnpm test packages/server/test/inbox/ai/prompt packages/server/test/inbox/ai/hours.test.ts",
+        "pnpm test packages/server/test/inbox/ai/hours.test.ts packages/server/test/inbox/ai/prompt/situation.test.ts",
         "pnpm check:no-crm-code"
       ],
       "protect": [
@@ -264,19 +267,74 @@
       ],
       "review": {
         "model": "opus",
-        "effort": "medium"
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TINB3S04",
+      "title": "The prompt: core, business and playbook blocks, turn context, build, fingerprint (ported)",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The largest port of the track (business block, playbooks, turn context, build, fingerprint) with knowledge and booking cut out, settings keys mapped and the lead context added; opus at high because a wrong cut changes every reply; the ported source tests judge it and an opus review at high checks the injection boundary and the cuts.",
+      "depends_on": [
+        "TINB3S01",
+        "TINB3S02",
+        "TINB3S03"
+      ],
+      "covers": [
+        "QINB.43",
+        "QINB.53"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/inbox/ai/prompt",
+        "pnpm check:no-crm-code"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/server/test/inbox/ai/settings.test.ts",
+        "packages/server/test/inbox/ai/model.test.ts",
+        "packages/server/test/inbox/ai/tools.test.ts",
+        "packages/server/test/inbox/ai/hours.test.ts",
+        "packages/server/test/inbox/ai/prompt/situation.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
       }
     },
     {
       "id": "TINB3S05",
       "title": "Guard (ported) as one guardReply without a rewrite loop, and the KINB8 suite",
-      "milestone": "M2",
+      "milestone": "M3",
       "kind": "build",
       "model": "opus",
       "effort": "medium",
-      "why": "A port of the source's guard with its own test suite as the judge and one rule mapping (rewrite findings block, repairs pass) fixed by the brief; opus at medium; an opus review at medium checks the mapping and the KINB8 count.",
+      "why": "A port of the source's guard with its own test suite and the guard cases of the playbook-block test as the judge, and one mapping (rewrite findings block, repairs pass) fixed by the brief; opus at medium; an opus review at high checks the blocked and allowed lists case by case against the source and that codes hold no value.",
       "depends_on": [
-        "TINB3S03"
+        "TINB3S04"
       ],
       "covers": [
         "QINB.45"
@@ -315,7 +373,7 @@
       ],
       "review": {
         "model": "opus",
-        "effort": "medium"
+        "effort": "high"
       }
     },
     {
@@ -325,10 +383,11 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "A state machine over leases, a debounce, a model call outside transactions and a commit that must lose cleanly, with crash points; opus at high, proven by reply and KPI tests and the job isolation case; an opus review at high checks the commit order and reuse of queueOutbound.",
+      "why": "A state machine over leases, a debounce, after-hours rules, a model call outside transactions within a time budget, a commit that must lose cleanly and a sweeper repair for each crash point; opus at high, proven by reply, KPI and isolation tests; an independent opus review at high because the job reads a lead's conversations through the system store and changes queueOutbound (tenant isolation; Fable owed).",
       "depends_on": [
         "TINB3S02",
         "TINB3S03",
+        "TINB3S04",
         "TINB3S05"
       ],
       "covers": [
@@ -336,7 +395,7 @@
         "QINB.53"
       ],
       "checks": [
-        "pnpm test packages/server/test/inbox/ai/reply.test.ts packages/server/test/inbox/ai/kpi.test.ts packages/server/test/inbox/outbound.test.ts packages/server/test/inbox/send packages/server/test/inbox/ingest.test.ts",
+        "pnpm test packages/server/test/inbox/ai/reply.test.ts packages/server/test/inbox/ai/kpi.test.ts packages/server/test/inbox/outbound.test.ts packages/server/test/inbox/sweep.test.ts packages/server/test/inbox/send packages/server/test/inbox/ingest.test.ts packages/server/test/inbox/kpi.test.ts",
         {
           "cmd": "INBOX_KPI=1 pnpm test packages/server/test/inbox/ai/kpi.test.ts",
           "timeout_s": 1200
@@ -375,7 +434,9 @@
         "packages/server/test/inbox/ai/model.test.ts",
         "packages/server/test/inbox/ai/tools.test.ts",
         "packages/server/test/inbox/ai/settings.test.ts",
+        "packages/server/test/inbox/ai/hours.test.ts",
         "packages/server/test/inbox/outbound.test.ts",
+        "packages/server/test/inbox/sweep.test.ts",
         "packages/server/test/inbox/send",
         "packages/server/test/inbox/ingest.test.ts"
       ],
@@ -387,11 +448,11 @@
     {
       "id": "TINB3S07",
       "title": "Takeover, opt-out, the send-time withhold and the inbox.handoff notification (KINB7)",
-      "milestone": "M3",
+      "milestone": "M4",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Races between a member's reply and a model turn, a withhold in the send job and notification recipients limited to readers; opus at high with the 200-race KINB7 test; an independent opus review at high because it changes who is notified and what a member's send does (permissions; Fable owed).",
+      "why": "Races between a member's or provider's reply and a model turn, a withhold in the send job, opt-out in the ingest and notification recipients limited to readers; opus at high with the seeded 200-race KINB7 test; an independent opus review at high because it changes who is notified and what a reply does (permissions; Fable owed).",
       "depends_on": [
         "TINB3S06"
       ],
@@ -441,6 +502,9 @@
         "packages/server/test/inbox/outbound.test.ts",
         "packages/server/test/inbox/send",
         "packages/server/test/inbox/ingest.test.ts",
+        "packages/server/test/inbox/sweep.test.ts",
+        "packages/server/test/inbox/kpi.test.ts",
+        "packages/server/test/inbox/hooks-test.test.ts",
         "packages/server/test/procedures/inbox.test.ts"
       ],
       "review": {
@@ -451,7 +515,7 @@
     {
       "id": "TINB3S08",
       "title": "Procedures: inbox.ai.settings.get/set, channel aiMode, takeOver, release, approveDraft, discardDraft",
-      "milestone": "M3",
+      "milestone": "M4",
       "kind": "build",
       "model": "opus",
       "effort": "high",
@@ -464,7 +528,7 @@
         "QINB.50"
       ],
       "checks": [
-        "pnpm test packages/server/test/procedures/inbox-ai.test.ts packages/server/test/procedures/inbox.test.ts packages/server/test/procedures/inbox-admin.test.ts",
+        "pnpm test packages/server/test/procedures/inbox-ai.test.ts packages/server/test/procedures/inbox.test.ts packages/server/test/procedures/inbox-admin.test.ts packages/api-contract/test/contract.test.ts",
         "pnpm test packages/server/test/isolation/procedures.test.ts packages/server/test/billing-stage/matrix.test.ts",
         {
           "cmd": "pnpm kpi:k1 --gate",
@@ -508,11 +572,11 @@
     {
       "id": "TINB3S09",
       "title": "Hardening: the attack cases of QINB.51, the injection replay, ai_state in the permission matrix",
-      "milestone": "M4",
+      "milestone": "M5",
       "kind": "harden",
       "model": "opus",
       "effort": "high",
-      "why": "Writing attacks against the track's own code and repairing what they find is judgment; opus at high, written apart from the code; an opus review at medium checks the cases assert what they claim, and TINB3S10 spot-checks them by mutation.",
+      "why": "Writing attacks against the track's own code and repairing what they find is judgment; opus at high, written apart from the code; its repairs touch isolation and permission code, so an independent opus review at high checks each repair has a failing-first test and the ai_state rows (Fable owed); TINB3S10 spot-checks the cases by mutation.",
       "depends_on": [
         "TINB3S08"
       ],
@@ -558,13 +622,13 @@
       ],
       "review": {
         "model": "opus",
-        "effort": "medium"
+        "effort": "high"
       }
     },
     {
       "id": "TINB3S10",
       "title": "Independent review of the track: AI reach, customer text as data, takeover order, limit, drafts",
-      "milestone": "M4",
+      "milestone": "M5",
       "kind": "harden",
       "model": "opus",
       "effort": "high",
@@ -620,11 +684,11 @@
     {
       "id": "TINB3S11",
       "title": "Acceptance: accept:run of the track, K1-K7, KINB7-KINB9, no browser test",
-      "milestone": "M4",
+      "milestone": "M5",
       "kind": "accept",
       "model": "opus",
       "effort": "medium",
-      "why": "Running and recording; opus at medium to diagnose a red suite; isolation, takeover and migration code is protected here so a real defect becomes an open finding; an opus review at medium checks the readings and requirement lines are honest.",
+      "why": "Running and recording; opus at medium to diagnose a red suite; no review (as TINB's TINBS15), because every reading is a command the gate repeats, and isolation, takeover and migration code is protected here so a real defect becomes an open finding.",
       "depends_on": [
         "TINB3S10"
       ],
@@ -660,7 +724,7 @@
         "test -z \"$(git diff --stat origin/main -- e2e)\"",
         "node tools/checks/frozen.mjs --reviewed",
         "node tools/checks/findings.mjs --schema",
-        "for i in 01 07 08 10; do test -s autobuild/reports/TINB3S$i.review.md && grep -q \"| TINB3 | TINB3S$i |\" autobuild/FABLE_OWED.md || { echo \"missing review of TINB3S$i\"; exit 1; }; done"
+        "for i in 01 06 07 08 09 10; do test -s autobuild/reports/TINB3S$i.review.md && grep -q \"| TINB3 | TINB3S$i |\" autobuild/FABLE_OWED.md || { echo \"missing review of TINB3S$i\"; exit 1; }; done"
       ],
       "protect": [
         "packages/blocks/test/contract",
@@ -697,15 +761,12 @@
         "packages/server/src/ai-limit.ts",
         "packages/db/migrations"
       ],
-      "review": {
-        "model": "opus",
-        "effort": "medium"
-      }
+      "review": null
     },
     {
       "id": "TINB3S12",
       "title": "Documents: architecture, how-to, runbook, build report, UI_DEFERRED rows, THIRD_PARTY complete",
-      "milestone": "M4",
+      "milestone": "M5",
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",

@@ -12,8 +12,8 @@ with `effect`, its feature key and documented errors:
 | `inbox.ai.settings.get` | `inbox.ai.reply`, `customize`, read | `{}` → `{ settings, version, issues }` (`readAiSettings`) |
 | `inbox.ai.settings.set` | `inbox.ai.reply`, `customize`, change | `{ expectedVersion, settings }` → `{ settings, version }`; `parseAiSettings` issues as `VALIDATION`; stale version `CONFLICT`; one `commitChange` with its audit row (no settings text beyond what the audit of `inbox.settings.bind` keeps) |
 | `inbox.channels.update` (changed) | as now | gains `aiMode?: 'off' \| 'draft' \| 'auto'`; without `inbox.ai.reply` → `VALIDATION` `feature_off`; the channel summary gains `aiMode` |
-| `inbox.conversations.takeOver` | `inbox.ai.reply`, none, change | `{ id, until?: 'released' }` → `{ id, aiState, pausedUntil }`: `pauseLead` with the caller as `by` |
-| `inbox.conversations.release` | `inbox.ai.reply`, none, change | `{ id }` → `{ id, aiState }`: `releaseLead` (a turn starts where a customer message is unanswered) |
+| `inbox.conversations.takeOver` | `inbox.ai.reply`, none, change | `{ id, until?: 'released' }` → `{ id, aiState, pausedUntil }`: `pauseLead` (reason `member`, the caller as `by`) |
+| `inbox.conversations.release` | `inbox.ai.reply`, none, change | `{ id }` → `{ id, aiState }`: `releaseLead` on the lead's open threads the caller can read and update (`ctx.store` and the policy), the named one included; a pause on a thread the caller cannot reach stays, and with it the AI for the whole lead (`leadPaused`), so `aiState` answers `paused`; otherwise a turn starts where a customer message is unanswered |
 | `inbox.messages.approveDraft` | `inbox.ai.reply`, none, change | `{ messageId, text? }` → `{ messageId, state: 'queued' }` |
 | `inbox.messages.discardDraft` | `inbox.ai.reply`, none, change | `{ messageId }` → `{}` |
 
@@ -27,15 +27,17 @@ outbound `draft` (else `VALIDATION` `inbox_not_draft`, a new catalog key). Appro
 `author_user` (approved by a member), and TINB3S07's send-time withhold lets such a message go.
 These record writes go through the inbox's system store (`inboxRecords`) only after the caller's
 checks passed, since a member's store may not set author fields. Then one `commitChange`: `draft`
-→ `queued`, `payload` null, `queued_at`, the `inbox.send` job event, and `pauseLead` (an approval
-is the member answering). Discarding: the row `skipped` with `payload` null and the message record
+→ `queued`, `payload` null, `queued_at`, the `inbox.send` job event, and the conversation's
+`handled_through_seq = message_seq` (what was drafted is answered). An approval does not pause the
+AI: in `draft` mode the next customer message gets a new draft. Discarding: the row `skipped` with `payload` null and the message record
 removed through the system store. Operational state is returned only for ids the caller's store
 returned.
 
 Also: each new procedure's isolation entry in `packages/server/test/isolation-inputs/inbox.ts`
 (tenant B's and C's ids give `NOT_FOUND` or nothing); `inbox.ai.settings.get` added to the read
 list of `packages/server/test/billing-stage/matrix.test.ts` (every other new procedure is
-`change`). Existing procedures only gain optional input fields and new output fields (the check
+`change`). The procedure table of `docs/ARCHITECTURE.md` section 10 ("## 10. API contracts", read
+by `packages/api-contract/test/contract.test.ts`) gets three added rows in its format: `` `inbox.ai.settings` (feature `inbox.ai.reply`, grant `customize`) `` with `get`, `set`; `` `inbox.conversations` (feature `inbox.ai.reply`, no grant) `` with `takeOver`, `release`; `` `inbox.messages` (feature `inbox.ai.reply`, no grant) `` with `approveDraft`, `discardDraft`, each with a short note in parentheses as the TINB rows have. Existing procedures only gain optional input fields and new output fields (the check
 `contract` of `pnpm check` refuses anything else). Your report lists, for the trunk's
 `autobuild/UI_DEFERRED.md` (rule 16), the two screens
 of `autobuild/SPEC.md` "Screens for later" as `UI_DEFERRED:` lines.
@@ -53,6 +55,7 @@ of `autobuild/SPEC.md` "Screens for later" as `UI_DEFERRED:` lines.
 - `packages/api-contract/src/contract/inbox.ts`, `packages/server/src/procedures/inbox.ts` (additions)
 - `packages/server/src/inbox/ai/drafts.ts` (new: approve and discard), `packages/server/src/inbox/channels/store.ts` (`aiMode`), `packages/server/src/inbox/locales/en.json` (one key)
 - `packages/server/test/procedures/inbox-ai.test.ts` (new); `packages/server/test/isolation-inputs/inbox.ts`, `packages/server/test/billing-stage/matrix.test.ts` (one name in the read list)
+- `docs/ARCHITECTURE.md` section 10 (three added rows only)
 
 ## Do not change
 
@@ -78,11 +81,13 @@ of `autobuild/SPEC.md` "Screens for later" as `UI_DEFERRED:` lines.
 - `pnpm verify` exits 0
 - `pnpm test packages/server/test/procedures/inbox-ai.test.ts` passes, under the CRM roles: settings
   round trip, version conflict, 16,385 bytes refused, a setting out of bounds named by path; `aiMode`
-  needs the feature; takeOver and release (24 h, `'released'`, lead-wide, a turn queued on release
-  only with an unanswered customer message); approve unedited and edited (author, `author_user`,
-  queued, sent through the test transport); discard; `NOT_FOUND` for an unreadable or another
+  needs the feature; takeOver (24 h, `'released'`, lead-wide); release clears only the threads the
+  caller can read and update and queues a turn only for an unanswered customer message; approve
+  unedited and edited (author, `author_user`, queued, sent through the test transport, the
+  conversation answered); in `draft` mode, approve then a new customer message gets a new draft;
+  discard; `NOT_FOUND` for an unreadable or another
   tenant's conversation or draft; `FORBIDDEN` without the update right; `inbox_not_draft`
-- `pnpm test packages/server/test/procedures/inbox.test.ts packages/server/test/procedures/inbox-admin.test.ts` passes
+- `pnpm test packages/server/test/procedures/inbox.test.ts packages/server/test/procedures/inbox-admin.test.ts packages/api-contract/test/contract.test.ts` passes
 - `pnpm test packages/server/test/isolation/procedures.test.ts packages/server/test/billing-stage/matrix.test.ts` passes
 - `pnpm kpi:k1 --gate` passes with every tenant procedure covered (run it in the background)
 - the report holds the two `UI_DEFERRED:` lines
