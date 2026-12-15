@@ -9,7 +9,7 @@
     "phase": "build",
     "attempt": 1,
     "base": "f8d85942a14e2a33fbf81c8c5bb6d06de4d9de0e",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-11T16:21:23Z"
   },
   "steps": {
@@ -117,6 +117,7 @@
     "TDSNS13",
     "TDSNS14"
   ],
-  "watchdog": "trig_011MG97bH3DkkjDiQKBjHTe6",
-  "runner_started_at": "2026-12-11T10:33:54Z"
+  "watchdog": null,
+  "runner_started_at": "2026-12-11T10:33:54Z",
+  "taken_over_at": "2026-12-15T17:17:18Z"
 }
