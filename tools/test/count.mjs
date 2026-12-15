@@ -78,7 +78,8 @@ function failuresOf(file, result) {
 }
 
 function summarize(result) {
-  const names = {};
+  // No prototype: a test named `constructor`, `toString` or `__proto__` is an ordinary key.
+  const names = Object.create(null);
   let tests = 0;
   let skipped = 0;
   for (const a of result.assertionResults ?? []) {
@@ -273,7 +274,7 @@ function compare(baselinePath, reports, rerun, movesPath) {
   const problems = [];
   const applied = [];
   for (const old of Object.keys(moves.files)) {
-    if (!b.files[old]) problems.push(`moves: ${old} is not a baseline file`);
+    if (!Object.hasOwn(b.files, old)) problems.push(`moves: ${old} is not a baseline file`);
   }
   const renames = new Map();
   for (const t of moves.tests) {
@@ -286,7 +287,7 @@ function compare(baselinePath, reports, rerun, movesPath) {
   const covered = new Set();
   const added = [];
   for (const g of groups) {
-    const missing = [...g.current].filter((f) => !files[f]);
+    const missing = [...g.current].filter((f) => !Object.hasOwn(files, f));
     for (const f of missing) {
       const from = g.base.filter((x) => (moves.files[x] ?? [x]).includes(f));
       problems.push(
@@ -325,7 +326,8 @@ function compare(baselinePath, reports, rerun, movesPath) {
     const supply = new Map();
     for (const f of g.current) {
       covered.add(f);
-      for (const [name, [count, skipped]] of Object.entries(files[f]?.names ?? {})) {
+      const names = Object.hasOwn(files, f) ? files[f].names : {};
+      for (const [name, [count, skipped]] of Object.entries(names)) {
         const s = supply.get(name) ?? { count: 0, skipped: 0, files: [] };
         s.count += count;
         s.skipped += skipped;

@@ -312,6 +312,36 @@ describe('count.mjs --compare', () => {
   });
 });
 
+describe('count.mjs with test names that are Object.prototype keys', () => {
+  it('counts `constructor`, `toString` and `__proto__` as ordinary names', () => {
+    const odd = () => [
+      file(A, [
+        t('constructor', 'passed', []),
+        t('toString', 'passed', []),
+        t('__proto__', 'passed', []),
+      ]),
+    ];
+    const path = baseline(odd());
+    const b = JSON.parse(readFileSync(path, 'utf8'));
+    expect(b.files[A].tests).toBe(3);
+    expect(Object.entries(b.files[A].names)).toEqual([
+      ['constructor', [1, 0]],
+      ['toString', [1, 0]],
+      ['__proto__', [1, 0]],
+    ]);
+    expect(count('--show', path).status).toBe(0);
+    let r = count('--compare', path, report(odd()));
+    expect(r.status, r.out).toBe(0);
+    r = count(
+      '--compare',
+      path,
+      report([file(A, [t('toString', 'passed', []), t('__proto__', 'passed', [])])]),
+    );
+    expect(r.status).toBe(1);
+    expect(r.out).toContain(`test lost: ${A} > constructor`);
+  });
+});
+
 describe('count.mjs --slowest', () => {
   it('prints the slowest files with project and share, then the slowest tests', () => {
     const r = count(
