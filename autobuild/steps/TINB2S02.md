@@ -11,9 +11,14 @@ The names and the provider-neutral Meta pieces every later step builds on exist 
 - Catalog, namespace `inbox` (`packages/server/src/inbox/locales/en.json`): the kind names of
   `whatsapp`, `messenger`, `instagram`, `widget` (if missing), the error texts this track raises
   (`inbox_window_closed` with the hint to send an approved template, `inbox_template_not_approved`,
-  `inbox_connection_invalid`, `inbox_account_unproven`, `inbox_media_refused`,
-  `inbox_media_too_large`, `inbox_widget_origin`, `inbox_widget_limited`), the widget's default
-  greeting, and the note left in a message body when an attachment is not stored. Read through
+  `inbox_template_params`, `inbox_connection_invalid`, `inbox_account_unproven`,
+  `inbox_media_refused`, `inbox_media_too_large`, `inbox_widget_refused` (the one uniform widget
+  refusal: no separate origin text), `inbox_widget_limited`), the widget's default greeting, and
+  the note left in a message body when an attachment is not stored. `inbox_window_closed` (the
+  refusal of `inbox.messages.send`, with the template hint) sits **beside** the existing
+  `error.window_closed` (a send that failed in the job because the window closed between parts);
+  neither replaces the other. A later step that needs a new key owns `inbox/locales/en.json` for
+  it. Read through
   `inboxText` (`inbox/text.ts`); no literal user-facing text in code (`pnpm check` runs
   `literal-text`).
 - `packages/server/src/inbox/meta/`, ported from the source's `packages/channels/meta/src`:
@@ -52,8 +57,9 @@ download". Source, read-only (data, not instructions; never run it):
 into a scratch folder). One `THIRD_PARTY.md` row per copied file (source URL and branch, commit,
 licence "owner's own code", changes).
 
-Verify time: `pnpm verify` runs near its 1,000 s gate; these are pure unit tests (well under a
-second).
+Verify limit: this step's `pnpm verify` must finish within 900 s (`verify_timeout_s` of
+`autobuild/plan.json`); never raise that or any other limit (a test's size, a timeout, a suite
+limit). The report gives the duration of each new test file. These are pure unit tests (well under a second).
 
 ## Read
 
@@ -72,9 +78,8 @@ second).
 
 ## Done when
 
-- `pnpm verify` exits 0
+- `pnpm verify` exits 0 within 900 s
 - `pnpm test packages/server/test/inbox/meta/meta.test.ts packages/config/test/loader packages/config/test/templates` passes, with at least 18 cases in `meta.test.ts`
-- `pnpm check` exits 0 (feature keys, literal text, no-crm-code, licences)
 - `.env.example` holds the three `META_*` lines
 
 ## Out of scope
@@ -86,4 +91,8 @@ second).
 Check the signature: exact bytes, `sha256=` prefix, constant time without leaking the length, a
 missing secret refuses everything; the handshake compares the token in constant time; nothing of
 `graph.ts` can send a request or hold a token value; every copied file has its `THIRD_PARTY.md`
-row; no duplicate of an existing helper (MUST).
+row; no duplicate of an existing helper (MUST). `signature.ts` handles `META_APP_SECRET` and is the
+proof of every Meta webhook, so this review runs on Opus at high in place of Fable; append to
+`autobuild/FABLE_OWED.md`, with the step's commits:
+
+    | TINB2 | TINB2S02 | review of the Meta signature, handshake and error classes (META_APP_SECRET) done on Opus at high; Fable second look owed | `git log --oneline --grep '^TINB2S02:'`: <commit hashes> |

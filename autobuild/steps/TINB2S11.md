@@ -7,7 +7,7 @@ that fails if the guard goes, written apart from the code it attacks, and the cr
 promise is measured. `autobuild/SPEC.md` QINB.33, QINB.35 and KINB13; design 6 ("TINB2 adds").
 
 - `packages/server/test/isolation/inbox.test.ts`: new cases titled `TINB2 attack <n>: …` (the file's
-  header comment lists them, as it lists TINB's), at least 16:
+  header comment lists them, as it lists TINB's), at least 17:
   1. a Meta POST without a signature, 2. with a wrong one (valid for other bytes): `401`, nothing
   staged in any tenant; 3. the handshake with a wrong verify token: `403`; 4. one body naming A's
   page and B's number stages each entry only in its own tenant; 5. an entry for a suspended
@@ -17,12 +17,19 @@ promise is measured. `autobuild/SPEC.md` QINB.33, QINB.35 and KINB13; design 6 (
   9. a token from another origin; 10. an expired and 11. a revoked (rotated) session; 12.
   `GET /api/inbox/widget/messages` never returns a message of another conversation or tenant;
   13. an unverified mailbox claims no route and stages nothing; 14. refusals of the test hook and
-  the widget for known and unknown accounts are identical (status, headers, body) and both wait
-  for the refusal floor; 15. `inbox.media.fetch` of A never attaches a file in B nor reads B's
+  the widget for known and unknown accounts are identical (status, headers apart from
+  `x-request-id`, body) and both wait for the real refusal floor (`refusalHooks.floorMs` set to
+  null in this case only, TINB2S15b); 15. `inbox.media.fetch` of A never attaches a file in B nor reads B's
   connection; 16. no procedure answer, audit row, outbox event or log line of the new channel
-  kinds holds a token, page token or widget signing secret.
+  kinds holds a token, page token or widget signing secret; 17. when a widget visitor's lead is
+  joined with conversations of other channels (the same proven key), `GET
+  /api/inbox/widget/messages` still returns only the session's own conversation, never another
+  conversation of that lead.
+- Widget keys are proven by nobody but the visitor (they become lead keys after the first message,
+  QINB.35): one `docs/DECISIONS.md` line says so, and the report's `For the chain session:` notes
+  that TINB3 and TINB4 should keep widget-only keys out of AI context or treat them as suggestions.
 - `packages/server/test/isolation-jobs/inbox.ts`: `inbox.media.fetch` and
-  `inbox.whatsapp.templates.sync` present (TINB2S07, TINB2S08 added them; check they do real work
+  `inbox.whatsapp.templates.sync` present (TINB2S07, TINB2S08b added them; check they do real work
   for A with events naming B's and C's ids).
 - `packages/permissions/test/matrix/part-36.test.ts` and `part-36-oracle.ts`: the message type's
   new fields (`attachments`, `template_name`, `template_language`, `template_params`) under the
@@ -31,7 +38,7 @@ promise is measured. `autobuild/SPEC.md` QINB.33, QINB.35 and KINB13; design 6 (
   verified email channel, the fake IMAP), then in the widget giving that email and a phone, then on
   WhatsApp from that phone: one lead whose `channels` holds `email`, `widget`, `whatsapp` and whose
   timeline (`inbox.leads.timeline`) holds the three conversations; a set of people over the same
-  three channels with proven shared keys (30 by default, 300 with `INBOX_KPI=1`) each ends with one
+  three channels with proven shared keys (at most 5 people by default; 30, and 300 for the timing, only with `INBOX_KPI=1`) each ends with one
   lead, and two people who share no proven key never share one; printed as `KINB13 ...`.
 - Repairs: a case that finds a defect is repaired in the code with that case as its test (say which
   line each case guards). A defect you rate medium or higher that you cannot repair here goes to
@@ -46,6 +53,10 @@ Reuse before port (rules 14 and 15, `autobuild/RULES.md`): the attack cases use 
 (`packages/server/test/isolation/world.ts`) and helpers; no second fixture system. Verify time:
 `pnpm verify` runs near its 1,000 s gate; the default forms stay a few seconds each.
 
+Verify limit: this step's `pnpm verify` must finish within 900 s (`verify_timeout_s` of
+`autobuild/plan.json`); never raise that or any other limit (a test's size, a timeout, a suite
+limit). The report gives the duration of each new test file.
+
 ## Read
 
 - `docs/design/part-36.md` 6; `autobuild/SPEC.md` QINB.33, QINB.35
@@ -57,7 +68,7 @@ Reuse before port (rules 14 and 15, `autobuild/RULES.md`): the attack cases use 
 
 - `packages/server/test/isolation/inbox.test.ts`, `packages/server/test/isolation-jobs/inbox.ts`, `packages/permissions/test/matrix/part-36*.ts`, `packages/server/test/inbox/leads-channels.test.ts`
 - Repairs under `packages/server/src/inbox/**`, `routes/inbox-hooks.ts`, `routes/inbox-widget.ts`, `procedures/inbox.ts`, `connectors/types/**`, each with its test
-- `docs/security/findings.json`, `docs/security/findings.lock.json`, `docs/HUMAN_TODO.md` (open findings only), `docs/BUILD_REPORT.md` (only through `findings.mjs --report --write`)
+- `docs/security/findings.json`, `docs/security/findings.lock.json`, `docs/HUMAN_TODO.md` (open findings only), `docs/DECISIONS.md` (lines), `docs/BUILD_REPORT.md` (only through `findings.mjs --report --write`)
 
 ## Do not change
 
@@ -65,8 +76,8 @@ Reuse before port (rules 14 and 15, `autobuild/RULES.md`): the attack cases use 
 
 ## Done when
 
-- `pnpm verify` exits 0
-- `pnpm test packages/server/test/isolation/inbox.test.ts packages/permissions/test/matrix/part-36.test.ts packages/server/test/inbox/leads-channels.test.ts` passes, with at least 16 `TINB2 attack` cases
+- `pnpm verify` exits 0 within 900 s
+- `pnpm test packages/server/test/isolation/inbox.test.ts packages/permissions/test/matrix/part-36.test.ts packages/server/test/inbox/leads-channels.test.ts` passes, with at least 15 cases counted by `grep -cE "it\(['\"]TINB2 attack"` (17 written)
 - `INBOX_KPI=1 pnpm test packages/server/test/inbox/leads-channels.test.ts` passes and prints KINB13
 - `pnpm kpi:k1 --gate` and `pnpm kpi:k2 --gate` pass (in the background); `node tools/checks/findings.mjs --schema` exits 0
 - the report names the guarded line of each case and lists the seam findings

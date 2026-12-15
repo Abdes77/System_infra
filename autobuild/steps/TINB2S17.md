@@ -36,6 +36,11 @@ stored p95 ≤ 5 s. A target is never loosened and no wait is lengthened to hide
 Reuse before port (rules 14 and 15): reuse the fill job's existing seams; nothing to port. Verify
 time: the short form stays as fast as it is now (state both timings in the report).
 
+Verify limit: this step's `pnpm verify` must finish within 900 s (`verify_timeout_s` of
+`autobuild/plan.json`); never raise that or any other limit (a test's size, a timeout, a suite
+limit). The report gives the duration of each new test file. The short form of `kpi.test.ts`
+stays as fast as it is now: state both timings.
+
 ## Read
 
 - `packages/server/test/inbox/kpi.test.ts` (whole), `packages/server/test/inbox/support.ts`
@@ -55,7 +60,7 @@ time: the short form stays as fast as it is now (state both timings in the repor
 
 ## Done when
 
-- `pnpm verify` exits 0
+- `pnpm verify` exits 0 within 900 s
 - `pnpm test packages/server/test/inbox/kpi.test.ts` passes and `grep -n "outcome === 'again'" packages/server/test/inbox/kpi.test.ts` finds nothing
 - `INBOX_KPI=1 pnpm test packages/server/test/inbox/kpi.test.ts` passes with the targets, printing the reading and the breakdown
 - `docs/DECISIONS.md` and `docs/KPI_LOG.md` hold the `TINB2S17` lines

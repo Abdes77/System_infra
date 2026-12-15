@@ -26,14 +26,14 @@ recorded. Run, one at a time, the long ones in the background, and record:
    `meta/kpi.test.ts` (KINB4), `send/window.test.ts` (KINB5), `widget/tokens.test.ts` (KINB6),
    `leads-channels.test.ts` (KINB13).
 4. `git diff --stat origin/main -- e2e` is empty (no browser test; the 2,100 s cap untouched).
-5. `node tools/checks/frozen.mjs --reviewed` exits 0 (the records.md change of TINB2S08 has its
+5. `node tools/checks/frozen.mjs --reviewed` exits 0 (the records.md change of TINB2S08a has its
    record line and review); `node tools/checks/findings.mjs --schema` exits 0; no finding of the
    track open at high.
-6. Each independent review happened: `autobuild/reports/<id>.review.md` exists and is not empty for
-   TINB2S01, S15, S16, S03, S06, S08, S09, S18, S10, and `autobuild/FABLE_OWED.md` names each of
-   them and TINB2S12.
+6. Each review owed to Fable happened on Opus: `autobuild/reports/<id>.review.md` exists and is not
+   empty, and `autobuild/FABLE_OWED.md` has the step's row, for TINB2S01, S15a, S15b, S16, S02,
+   S03, S04, S06, S08a, S09, S18, S10 and S12 (no exemption; the step's last check runs this list).
 7. The eight must-close points of `autobuild/SPEC.md`: one line each naming the test that proves
-   it (TINB2S16 item 1 and TINB2S10 for Meta accounts; TINB2S15 items 2 to 6; TINB2S17 items 7, 8).
+   it (TINB2S16 item 1 and TINB2S10 for Meta accounts; TINB2S15b items 2 and 5, TINB2S15a items 3, 4 and 6; TINB2S17 items 7, 8).
 8. Each requirement QINB.20 to QINB.39 of `autobuild/plan.json`: one line naming the test or file
    that proves it.
 9. The reuse decisions: list every `docs/DECISIONS.md` line of this track that starts "reuse
@@ -47,7 +47,11 @@ here (those paths are protected for this step): record it as an open finding in
 Other repairs (a flaky wait in a test of this track) are made with a test, never by loosening.
 
 Reuse before port (rules 14 and 15, `autobuild/RULES.md`): a repair reuses the code `main` and
-this track already have; a duplicate implementation is a MUST finding for the reviewer.
+this track already have; a duplicate implementation is a MUST finding for TINB2S14's reviewer and the chain session.
+
+Verify limit: this step's `pnpm verify` must finish within 900 s (`verify_timeout_s` of
+`autobuild/plan.json`); never raise that or any other limit (a test's size, a timeout, a suite
+limit). The report gives the duration of each new test file.
 
 ## Read
 
@@ -74,8 +78,5 @@ this track already have; a duplicate implementation is a MUST finding for the re
 
 - The documents (TINB2S14); merging `main` (the closing of the track session).
 
-## For the reviewer
-
-Check that each reading comes from a run of this step (not copied), that no limit, timeout or
-target was changed, that a missed target is reported as missed, and that the review reports of
-item 6 exist, and that no repair duplicates existing code (rule 15: a MUST finding).
+This step has no review (`autobuild/plan.json`): it only re-runs the gates, and its checks prove
+it. A repair here is a small test repair only; anything more is reported, not made.

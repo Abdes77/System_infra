@@ -15,14 +15,19 @@ wrote is never rewritten. `autobuild/SPEC.md` QINB.34. Read the step reports
   ownership proofs (mailbox verification, Meta account check), the refusal floor, the new
   procedures (`inbox.channels.verify`, `inbox.whatsapp.templates.list`, `.sync`,
   `inbox.widget.rotateKey`), tables tenant `3610`–`3614` and platform `3610`
-  (`inbox_route_find` for active tenants, `inbox_route_release_channel`).
+  (`inbox_route_find` only for active tenants whose billing stage is not `shut`,
+  `inbox_route_release_channel`, the `whatsapp_account` route kind), the F-08 exemption of the two
+  widget POST paths, the optional binding keys (template fields, `attachments`), and the outbox
+  event `inbox.thread.human_replied { conversationId, at }` as the contract TINB3 subscribes to.
+  The "## 10. API contracts" table already got its rows from TINB2S16 and TINB2S10: only extend
+  their text if needed (`packages/api-contract/test/contract.test.ts` must keep passing).
 - `docs/HOWTO.md`: a new section `## Connect a Meta channel` (the platform's Meta app and its three
   `META_*` variables, the webhook URL `/api/inbox/hooks/meta` and verify token to enter at Meta,
   subscribing the business account or page to the app, `connections.create` with the token, then
   `inbox.channels.create` with the kind and the account, which proves the account first), and in
   `## Add an inbox channel` one added line: a channel's account must be proven before its route is
   claimed (mailbox verification, provider account check).
-- `docs/RUNBOOK.md`: added sections for a revoked Meta token (`connection_revoked`, what the
+- `docs/RUNBOOK.md`: added sections for a revoked Meta token (found by a webhook or by a send) (`connection_revoked`, what the
   administrator does), Meta's retries and the `503` answer, rotating a widget key, an email channel
   stuck `unverified`, and the personal data of `tenant.inbox_widget_sessions` for erasure
   (pattern of `## Inbox: personal data and deleting a tenant`).
@@ -38,7 +43,7 @@ wrote is never rewritten. `autobuild/SPEC.md` QINB.34. Read the step reports
 - `autobuild/UI_DEFERRED.md`: a part `### Track TINB2 (Meta, WhatsApp and website chat), added by
   TINB2S14` with the rows of "Screens for later" of `autobuild/SPEC.md` (with the step ids that
   built their procedures: TINB2S10 for the channel screens and `inbox.whatsapp.templates.list`,
-  TINB2S18 for the widget, TINB2S08 for attachments) plus the mailbox verification screen
+  TINB2S18 for the widget, TINB2S08b for attachments) plus the mailbox verification screen
   (`inbox.channels.verify`, TINB2S16) and the lines the step reports give for rule 16.
 - `THIRD_PARTY.md`: every file ported in this track has its row (compare with the source paths
   named in `autobuild/designs/tinb.md`, "TINB2"); add missing rows only.
@@ -46,6 +51,10 @@ wrote is never rewritten. `autobuild/SPEC.md` QINB.34. Read the step reports
 Reuse before port (rules 14 and 15, `autobuild/RULES.md`): the documents name the existing code each
 piece reuses, as the `reuse existing` lines of `docs/DECISIONS.md` say; a document that describes a
 second implementation of something `main` has is a MUST finding for the reviewer.
+
+Verify limit: this step's `pnpm verify` must finish within 900 s (`verify_timeout_s` of
+`autobuild/plan.json`); never raise that or any other limit (a test's size, a timeout, a suite
+limit). The report gives the duration of each new test file.
 
 ## Read
 
@@ -63,9 +72,10 @@ second implementation of something `main` has is a MUST finding for the reviewer
 
 ## Done when
 
-- `pnpm verify` exits 0
+- `pnpm verify` exits 0 within 900 s
 - `grep -q '^## Connect a Meta channel' docs/HOWTO.md` and `grep -q '^## Final build, track TINB2' docs/BUILD_REPORT.md` succeed
-- `docs/ARCHITECTURE.md` names `inbox.widget.rotateKey`; `autobuild/UI_DEFERRED.md` names `inbox.whatsapp.templates.list`; `docs/HUMAN_TODO.md` names `inbox-meta`
+- `pnpm test packages/api-contract/test/contract.test.ts` passes
+- `docs/ARCHITECTURE.md` names `inbox.widget.rotateKey` and `inbox.thread.human_replied`; `autobuild/UI_DEFERRED.md` names `inbox.whatsapp.templates.list`; `docs/HUMAN_TODO.md` names `inbox-meta`
 - `node tools/checks/report.mjs --extras`, `node tools/checks/owner-docs.mjs`, `node tools/checks/findings.mjs --report` and `pnpm check:licences` exit 0
 - `git diff --numstat HEAD -- docs/ARCHITECTURE.md docs/HOWTO.md docs/RUNBOOK.md docs/HUMAN_TODO.md docs/BUILD_REPORT.md` shows no removed line
 

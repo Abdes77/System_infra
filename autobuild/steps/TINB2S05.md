@@ -15,8 +15,8 @@ adapter as the exemplar (same transport, same test layout).
   `external`, an Instagram echo without an app id is `unverified`; delivery and read watermarks as
   `delivery_watermark` signals; `standby` messages marked in `metadata`), `send.ts` (text with the
   `messaging_type` and the `HUMAN_AGENT` tag decided from `SendParts.sentByHuman` and
-  `standardWindowOpen`; the window rules themselves are TINB2S07), `credentials.ts` (the settings
-  schema: `pageId`, `instagramAccountId`, `connectionId`), `events.ts` (only what maps account
+  `standardWindowOpen`; the window rules themselves are TINB2S07), `credentials.ts` (the zod shapes
+  of the connection's settings it reads), `events.ts` (only what maps account
   events to signals), `guard.ts` as a pure function over the staged messages' `metadata` and kind
   (`another_app_in_control`, `story_reply_ignored`), exported for TINB3's reply turn and unit
   tested here (no AI code here). `connections.ts` is not ported.
@@ -30,12 +30,23 @@ adapter as the exemplar (same transport, same test layout).
   failure or a refusal leaves the name empty and never stops or delays the ingest beyond one call.
 - Registered in `packages/server/src/inbox/channels/registry.ts`.
 - Tests, `packages/server/test/inbox/messenger/`: `fixtures.ts`, `fake-graph.ts` from the source's
-  `testing/`; `adapter.test.ts` with the source's cases for what was ported (at least 34 of its
+  `testing/`; `adapter.test.ts` with the source's cases for what was ported (at least 30 of its
   38: each recorded fixture to the source's expected result, echoes and app ids, watermarks,
   story replies, sends with and without the tag, limits); `send.test.ts` (a member's reply through
   `inbox.send` → fake Graph through the test egress, one call record with source `inbox`, no part
   twice); `profile.test.ts` (a new Messenger identity's lead gets the Graph's name; a failing
-  profile call still stores the message).
+  profile call still stores the message), all on `metaChannel` of
+  `packages/server/test/inbox/support.ts` (TINB2S04).
+- **One model for connection and account ids** (as TINB2S04 states it): the connection only in
+  `connection_id`; `pageId` and `instagramAccountId` in the connection's settings; the channel's
+  `external_id` is the page id (Messenger) or the Instagram account id (Instagram); the channel's
+  settings repeat no account id.
+- Case map: the report maps every case of the source's `adapter.test.ts` to its new place or says
+  why it is left out. The source's `server/server.db.test.ts` (13 cases) goes: "Facebook Login for
+  Business" → TINB2S10 for "refuses a Page or Instagram account of another business", "keeps a
+  Page and its Instagram account with one business", "connects Messenger alone" and "disconnects"
+  (the login and token exchange cases are not ported, OAuth is out of scope); "policy enforcement
+  events" (4) → TINB2S06.
 
 Reuse before port (rules 14 and 15, `autobuild/RULES.md`): reuse everything TINB2S04 reused, plus
 its transport; port only parsing and request shapes. A duplicate of the WhatsApp transport,
@@ -46,7 +57,9 @@ messenger-instagram/src/server/connections.ts and the source's per-channel inges
 commit `5e75fe36b576617e6b0c1c77781239d5c18196c1`. `THIRD_PARTY.md` rows; `contact` →
 `customer`/`identity`.
 
-Verify time: `pnpm verify` runs near its 1,000 s gate; keep the new files to a few seconds each.
+Verify limit: this step's `pnpm verify` must finish within 900 s (`verify_timeout_s` of
+`autobuild/plan.json`); never raise that or any other limit (a test's size, a timeout, a suite
+limit). The report gives the duration of each new test file. Keep the new files to a few seconds each.
 
 ## Read
 
@@ -65,17 +78,19 @@ Verify time: `pnpm verify` runs near its 1,000 s gate; keep the new files to a f
 
 ## Done when
 
-- `pnpm verify` exits 0
-- `pnpm test packages/server/test/inbox/messenger` passes, with at least 34 cases in `adapter.test.ts`
+- `pnpm verify` exits 0 within 900 s
+- `pnpm test packages/server/test/inbox/messenger` passes, with at least 30 cases in `adapter.test.ts`
 - `pnpm test packages/server/test/inbox/ingest.test.ts` passes
 - `pnpm check:no-crm-code` exits 0; the report maps each source case to its new place
 
 ## Out of scope
 
-- The route (TINB2S06), the window (TINB2S07), media (TINB2S08), procedures (TINB2S10), the AI reply that uses the guard (TINB3).
+- The route (TINB2S06), the window (TINB2S07), media (TINB2S08b), procedures (TINB2S10), the AI reply that uses the guard (TINB3).
 
 ## For the reviewer
 
 Check: fixtures parse to the source's results; the echo app-id rule; the `HUMAN_AGENT` tag only for
 a person's message; the profile call cannot block or fail the ingest and runs with no transaction
-open; no token in a log or error; no duplicate of TINB2S04's or TINB's code (MUST).
+open (read `inbox/ingest.ts` around the call: one call per new identity, its failure only leaves
+the name empty, no retry loop, no lock held); no token in a log or error; no duplicate of
+TINB2S04's or TINB's code (MUST).
