@@ -830,3 +830,16 @@ fails unless this table has a row for that KPI.
 | 2026-12-12 | manual | K3 | list p95 31.6 ms; total 443.8 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-12 | manual | K3 scoped | worst list p95 143.5 ms (both scopes) | target met (list p95 + policy build at most 300 ms at every size); 2000000 records, unit field index ready; my units (orgUnits): 13 ids: list p95 46.9 ms + policy build 0.1 ms, plan walk2 210, 520611 visible; 201 ids: list p95 52 ms + policy build 0.2 ms, plan walk2 210, 520611 visible; 2000 ids: list p95 65.1 ms + policy build 1.1 ms, plan walk2 210, 520611 visible; 10000 ids: list p95 143.5 ms + policy build 4.9 ms, plan walk2 210, 520611 visible; my units and below (orgUnitsBelow): 13 ids: list p95 44.4 ms + policy build 0 ms, plan walk2 210, 520611 visible; 201 ids: list p95 44.9 ms + policy build 0.1 ms, plan walk2 210, 520611 visible; 2000 ids: list p95 62.8 ms + policy build 1 ms, plan walk2 210, 520611 visible; 10000 ids: list p95 135.6 ms + policy build 5 ms, plan walk2 210, 520611 visible |
 | 2026-12-12 | S083 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 17 ms, p95 152 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+
+## Track TVSP
+
+`pnpm verify` wall time on 4 CPUs (KVSP1, limit 1,000 s) and the test-count baseline (KVSP2), read by TVSPS01 on a 4-CPU container (Intel Xeon 2.10 GHz, 15 GiB, PostgreSQL 16.15, Node 22.23.5); details in `autobuild/reports/TVSPS01.md`.
+
+| Date | Step | KPI | Reading | Note |
+| --- | --- | --- | --- | --- |
+| 2026-12-15 | TVSPS01 | KVSP1 | run 1: phase sum 1273.9 s (test 1094.9, check 175.1, lint 3.0, typecheck 0.7, ensure 0.2) | over the 1,000 s limit; phases one after another as tools/verify.mjs; warm turbo cache; erp_test 1,357 closed tenants, 309 MB |
+| 2026-12-15 | TVSPS01 | KVSP1 | run 2: phase sum 1262.1 s (test 1097.2, check 161.7, lint 2.6, typecheck 0.4, ensure 0.2) | over the limit; erp_test 1,057 active and 288 closed tenants, 442 MB |
+| 2026-12-15 | TVSPS01 | KVSP1 | run 3: phase sum 1234.3 s (test 1084.8, check 145.9, lint 3.0, typecheck 0.5, ensure 0.2) | over the limit; erp_test 1,028 active and 1,375 closed tenants, 542 MB |
+| 2026-12-15 | TVSPS01 | KVSP1 | whole `pnpm verify` 1114.7 s (test 976.4, check 135.0) | over the limit; erp_test 259 active and 1,605 closed tenants, 575 MB |
+| 2026-12-15 | TVSPS01 | KVSP1 | whole `pnpm verify` on a clean database 1115.7 s (test 979.3, check 133.1) | over the limit; erp_test dropped, db:setup 0.8 s, db:migrate 1.4 s first, 17 MB |
+| 2026-12-15 | TVSPS01 | KVSP2 | baseline 901 files, 32,377 tests (30 skipped) | tools/test/count-baseline.json from run 3 (commit 4dda0556); main before TVSPS01: 900 files, 32,360 tests (30 skipped); the 17 added are tools/test/count.test.ts |
