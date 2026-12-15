@@ -107,6 +107,12 @@ You build one step of an unattended software build. Nobody is watching and nobod
     the step report says why. Each copied file gets a `THIRD_PARTY.md` row: source URL and
     branch, that commit, licence "owner's own code", changes made. Files that repository took
     from third parties keep their own licence and pass rule 14.
+    Reuse before port (owner, 15 December 2026): before each track that ports from Customer-Support
+    starts and at each step, check main for what already exists (connectors, the inbox core, AI calls
+    through the model adapter and the AI SDK, settings, scheduling and jobs, audit and outbox,
+    permissions and hidden fields, evals, widget pieces). Extend or reuse what exists; never port a
+    second copy; port only what is missing. Each dropped or shrunk step gets a DECISIONS line "reuse
+    existing <thing> instead of port". A reviewer flags any duplicate implementation as a MUST.
 
 16. **No new UI until the owner's mockups** (owner, 9 December 2026). Build no new screen, page,
     visual part of a block or layout. New features are built as data, logic, API procedures and
