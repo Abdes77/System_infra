@@ -1,121 +1,129 @@
-# TVSPS04 · The two tests that time out at 5 s under load, repaired by cause, and the under-load harness
+# TVSPS04 · Vitest work and shared test setup: per-file overhead, workers and order, global setup and scratch databases
 
 ## Outcome
 
-Under the load of a full `pnpm verify`, two of main's tests exceed vitest's default 5 s limit
-(T07D, 14 December 2026): `packages/server/test/custom-domains-safety.test.ts` "email the admins
-of the tenant, and nobody else, once per event" and `packages/permissions/test/service.test.ts`
-"nor through the union of several roles, for a user the union is not refused (property)". After
-this step each passes within 5 s in 20 of 20 runs with the whole vitest suite running beside it,
-because the cause of its cost is gone (QVSP.3 of `autobuild/SPEC.md`). The timeout stays 5 s,
-the property test keeps its 150 rounds, 4 users per round and every row it checks, and every
-assertion stays (KPI KVSP3).
+The test phase is most of `pnpm verify`. This step makes the same tests, every one of them,
+finish sooner on 4 CPUs by changing how the work is laid out and what is set up once instead of
+many times (QVSP.2 of `autobuild/SPEC.md`). Read TVSPS01's report (`Phase test…` lines, the
+vitest summary split, CPU and database load, `Causes:`) and TVSPS03's first; repair only what the
+numbers show, largest first.
 
-**1. The harness `tools/test/under-load.mjs`** (plain Node; builder rule 14 of
-`autobuild/RULES.md`: look for an installed package first, none is expected to fit):
-`node tools/test/under-load.mjs --runs <n> --file <test file> --name <test name>`
+**Known at planning (15 December 2026, this machine: 4 CPUs, 15 GB):**
+- `pnpm exec vitest run` alone: 1,082 s (900 files, 32,360 tests, 30 skipped). One
+  `vitest.config.ts`, two projects: `node` (packages db, jobs, records, permissions, config,
+  api-contract*, server*, egress and `tools/`; global setup `tools/db/global-setup.mjs`; one shared
+  database `erp_test`) and `browser` (happy-dom; the other packages and the apps). The browser
+  project was done after 97 s; the node project took the whole run.
+- Vitest 5.1.2 runs `availableParallelism() - 1` = 3 workers, isolated forks. The files' own times
+  add up to 2,024 s (node 1,895 s): on average only 2.0 of 3 workers were inside a test file; the
+  rest went to per-file import, worker start and environment, and to a tail (the last ~150 s ran
+  one file at a time). Load average about 4 throughout: CPU is the limit.
+- The global setup, before any test: `ensure.mjs`, `pnpm db:migrate --target test`, the
+  record-layout default, pruning of job pointers and scratch queues, closing test tenants, and
+  deleting closed test tenants for up to 55 s (`SETUP_DELETE`, ~33 ms a tenant, ~1,100 left per run).
+- At least eight node test files create and fully migrate a scratch database
+  (`packages/server-admin/test/staff-roles/scratch.ts`, `packages/server-admin/test/restore/scratch.ts`,
+  `packages/db/test/tenant/for-each-tenant.test.ts`, `packages/db/test/storage-default.test.ts`
+  (partial), `tools/perf/test/resplit.test.ts`, `tools/rehearse/test/hosted-restore.test.ts`,
+  `tools/backup/test/support.ts`, `tools/kpi/test/k3-ready.test.ts`): 1.9 s alone each, against
+  0.17 s for `create database … template …`.
 
-- starts the load: the whole suite, `pnpm exec vitest run --reporter=dot`, in its own process
-  group with its output to `.tmp/tvsp/load.log`; waits until the load is past its global setup
-  (its first test results appear) and starts it again if it ends before the runs are done;
-- runs the target `n` times, one after another, each in a fresh
-  `pnpm exec vitest run <file> -t <name, regex-escaped> --reporter=json --outputFile.json=<tmp>`,
-  never passing a timeout option; a run counts only when it exits 0 and its report has exactly
-  one test whose full name contains `<name>`, `passed`, with `duration` below 5,000 ms, and no
-  other test of the file ran (they are filtered out);
-- prints one line per run (seconds, load running yes/no) and a summary
-  `under-load: <file> "<name>": <passed>/<n> passed, max <ms> ms, median <ms> ms`; exit 1 unless
-  every run counted;
-- always stops the load with its whole process tree at the end, on failure and on SIGINT/SIGTERM.
+**Levers**, each kept only when measured to gain. Measure each on the node project
+(`pnpm exec vitest run --project node`), its "before" being the previous lever's "after"; one of
+the runs with a cold vitest cache (cache folder removed). Report `Lever <name>: <before> s ->
+<after> s, kept|dropped`, and the peak `pg_stat_activity` connection count after the last lever.
 
-`tools/test/under-load.test.ts` proves the verdict part with small fake reports (the test
-missing, two matches, skipped, failed, 5,000 ms or more each fail; one passed match below
-5,000 ms counts) and the regex escaping; it does not start the real suite.
+1. **Per-file overhead.** Find what it is (summary split, a temporary one-test file per project,
+   removed before you report) and cut it: `pool: 'threads'` where files allow it; vitest's module
+   or transform caching; `isolate: false` for files that need no fresh module context. Files that
+   mock modules (`vi.mock`, `vi.doMock`), stub environment or globals (`vi.stubEnv`,
+   `vi.stubGlobal`, assignments to `process.env`), change the working directory or rely on module
+   state stay isolated, and so do the isolation and permission suites
+   (`packages/server/test/isolation`, `packages/server/test/permissions`, `packages/permissions/test`):
+   a project of their own with the same environment and setup. The non-isolated set passes three
+   whole runs with `--sequence.shuffle` and three different `--sequence.seed` values.
+2. **Workers and order.** Try 4 workers (or per-project counts, the test phase then running
+   `--project` processes side by side, each with its own report in `.tmp/verify/`), and slow files
+   first (vitest's sequencer uses earlier durations; check a fresh machine). If the test phase
+   becomes several processes, their labels start with `pnpm test` and
+   `tools/checks/verify-selftest.mjs` must still find `verify: FAILED at "pnpm test"` (change its
+   expectation only if the label changes, never its planted cases).
+3. **The global setup off the critical path.** Same work, same guard (`assertLocalTestDatabases`)
+   and cutoffs (closed > 60 minutes, created > 2 hours). Work moved beside the tests is started by
+   the setup and **awaited or stopped in its teardown** (no detached or `unref`'d process outlives
+   the run; the gate checks for leftovers); or make the delete faster (several tenants per
+   transaction, still one `purge_tenant` each). Delete, prune and template building each hold a
+   PostgreSQL advisory lock, so two vitest processes never run them at the same time on one
+   database. `tools/db/global-setup.test.ts` keeps passing; `staleTenantsClosed` and
+   `staleTenantsDeleted` keep their meaning.
+4. **Scratch databases from a template**, built only by the global setup (under its lock), one per
+   run, named by a hash of the migration files; helpers that need a fully migrated scratch
+   database use `create database … template …`; partial ones (`storage-default.test.ts`) keep
+   migrating; old templates are dropped like old scratch databases (local, names starting `erp_t`).
+5. **One database per worker: not done** unless measurement shows lock waits or shared-table
+   contention as a main cost (`pg_stat_activity` wait events). If done: copies named
+   `erp_test_w<n>`, the guard of `tools/db/prune-test-tenants.mjs` extended only by the pattern
+   `^erp_test_w\d+$`, with new refusal cases in `tools/db/prune-test-tenants.test.ts` (names that
+   only resemble it, other hosts); say so under `Review focus` in the report.
 
-**2. Find each cause, then repair it.** Measure first and write what you found in the report
-(`Cause custom-domains:` and `Cause permissions:` lines, with the seconds before and after,
-alone and under load). Known leads, to be confirmed, not assumed:
+Target: the test phase alone (`node tools/verify.mjs --only test`) at most 850 s here, twice, or
+the report says which lever fell short and by how much (TVSPS05 takes the rest).
 
-- custom-domains "email the admins…": `readFakeInbox(to)` (`packages/server/src/adapters/email.ts`)
-  lists and opens **every** message file of the shared inbox (`.tmp/inbox`, kept 5 minutes by
-  `pruneFakeInbox` in `tools/db/global-setup.mjs`) to find one address's mail, and the test calls
-  it a dozen times; during a full run that inbox holds the mail of every other test.
-  `readFakeInboxSince(to, since)` exists for this (`docs/HOWTO.md`, "Write a test that runs beside
-  the whole suite": "never the whole shared inbox"). Check also the cost of `crmWorkspace`,
-  `processOutbox` and `rules()` under load; the `beforeAll` cost does not count against the
-  test's 5 s but its slowness under load may.
-- permissions "union of several roles": pure CPU (about 2 s alone, measured at planning; the
-  300-round sibling about 1.3 s). Profile it (for example time its parts with `performance.now()`
-  temporarily, or `node --cpu-prof`) before changing anything. Candidates: the failure message
-  `JSON.stringify(roles)…` is built for every checked row although it is only needed on a
-  failure (build it only when the check fails, the assertion stays the same); the
-  `while (!accepted(root))` loop parses and throws; `buildAccessPolicy` per user.
-
-Rules for the repair:
-- The test still asserts everything it asserted, about the same data: the same rounds (150 and
-  the sibling's 300), the same users per round, the same rows, the same thresholds
-  (`allowedByService > 500`, `refusedUnions < 100`), the same messages on failure; a check that
-  "nobody else" got mail still covers the same addresses.
-- No timeout argument, no `vi.setConfig`, no retry, no skip, no `*.slow.test.ts` (the gate counts
-  such markers and the tests of the baseline).
-- Prefer a repair in the test or its helpers. A repair in product code only when the cost is
-  there and the behaviour stays identical; in `packages/permissions/src` that is a change to
-  permissions (`CLAUDE.md`): it then needs `pnpm kpi:k1 --gate` and `pnpm kpi:k2 --gate` to pass
-  and the permission contract tests (`pnpm test:contract packages/permissions`), and the report
-  has a line `Changed sensitive files:` naming each file (TVSPS06 records the owed review), else
-  `Changed sensitive files: none`.
+Invariants: every test file runs in exactly one project with its old environment and setup;
+`tools/test/vitest-projects.test.ts` and `tools/test/verify-no-browser.test.ts` keep their meaning
+(adapt to new project names, never drop a case); no timeout, retry, skip or exclusion is added;
+`*.slow.test.ts` and pending contract tests stay out exactly as before; `pnpm test`,
+`test:split`, `test:legacy`, `test:contract` and `test:collect` keep working.
 
 ## Read
 
-- `autobuild/reports/TVSPS01.md` (`Named tests:`, `Causes:`), `autobuild/reports/TVSPS03.md`
-  (what changed in the workers and the setup)
-- `packages/server/test/custom-domains-safety.test.ts` (the test at "email the admins of the
-  tenant" and its helpers at the top), `packages/server/src/adapters/email.ts` (`readFakeInbox`,
-  `readFakeInboxSince`), `packages/server/test/procedures/support.ts` (`crmWorkspace`)
-- `packages/permissions/test/service.test.ts` (the `describe` "rewrites a role variable like
-  user.id", from its generators to "the guarantee ends where…")
-- `docs/HOWTO.md`, section "Write a test that runs beside the whole suite"
+- `autobuild/reports/TVSPS01.md`, `TVSPS03.md`; `vitest.config.ts`
+- `tools/db/global-setup.mjs` and its test, `tools/db/prune-test-tenants.mjs`, `tools/db/lib.mjs`
+- `tools/verify-run.mjs` (TVSPS03), `tools/test/vitest-projects.test.ts`,
+  `tools/test/verify-no-browser.test.ts`; the scratch helpers above only for lever 4
 
 ## Owns
 
-- `tools/test/under-load.mjs`, `tools/test/under-load.test.ts`
-- `packages/server/test/custom-domains-safety.test.ts`, `packages/permissions/test/service.test.ts`
-  and the test helpers they use
-- only as described above: `packages/server/src/adapters/email.ts` (test-only readers),
-  `packages/permissions/src/**`
-- `docs/DECISIONS.md`: lines `- TVSPS04: …` at the end (each cause and its repair)
+- `vitest.config.ts` (and new vitest config files), `tools/db/global-setup.mjs` and its test,
+  `tools/db/prune-test-tenants.mjs` (speed; the guard only as lever 5 says) and its test,
+  `tools/db/lib.mjs`; `tools/verify.mjs`, `tools/verify-run.mjs` (the test phase's layout only)
+- `tools/test/vitest-projects.test.ts`, `tools/test/verify-no-browser.test.ts` (adapt, never
+  narrow), `tools/checks/verify-selftest.mjs` (lever 2 only)
+- the scratch-database helpers and tests named above, `packages/db/src/testing.ts` (test helpers)
+- `package.json` scripts `test*` (same meaning); `docs/DECISIONS.md`: `- TVSPS04: …` lines at the end
 
 ## Do not change
 
-The paths under `protect` for this step in `autobuild/plan.json`: `vitest.config.ts`,
-`tools/verify.mjs`, `tools/db/global-setup.mjs` (TVSPS03's), the count tool and its baseline,
-`tools/accept/suites.json`, frozen contract files (`packages/*/test/contract/**`,
-`docs/contracts/**`), `.github/`.
+The paths under `protect` for this step in `autobuild/plan.json`: product source (`packages/*/src`
+except `packages/db/src/testing.ts`; `env.ts` and `tenant-db.ts` included), migrations, `apps/`,
+`tools/checks/` except `verify-selftest.mjs`, the under-load harness, the count tool and its
+baseline, `tools/accept/suites.json`, frozen contract files, `.github/`, `autobuild/checks/`.
 
 ## Interfaces
 
-- Consumes: `tools/test/count.mjs` and its baseline (TVSPS01); the structure of TVSPS02 and
-  TVSPS03.
-- Provides: `tools/test/under-load.mjs` with the arguments above; TVSPS06 runs it again for KVSP3
-  and documents it.
+- Consumes: `tools/verify-run.mjs` and `--only` (TVSPS03), `count.mjs` (TVSPS01),
+  `under-load.mjs` (TVSPS02).
+- Provides: the test layout TVSPS05 works on; the template helper if lever 4 is kept.
 
 ## Done when
 
-- `pnpm verify` is not the gate of this step (the whole command may still exceed 1,000 s): the
-  gate runs typecheck, lint, check, the three vitest shards and the count compare.
-- `pnpm exec vitest run packages/permissions/test/service.test.ts packages/server/test/custom-domains-safety.test.ts tools/test/under-load.test.ts` passes.
-- `node tools/test/under-load.mjs --runs 20 --file packages/permissions/test/service.test.ts --name 'nor through the union of several roles'` exits 0 (20/20).
-- `node tools/test/under-load.mjs --runs 20 --file packages/server/test/custom-domains-safety.test.ts --name 'email the admins of the tenant, and nobody else, once per event'` exits 0 (20/20).
-  Each harness run takes many minutes: run it in the background (`> .tmp/tvsp/s04-load-<n>.log
-  2>&1`) and wait with blocking waits of up to 9 minutes.
-- `packages/permissions/test/service.test.ts` still has `round < 150;` and `round < 300;`.
-- The report has the `Cause custom-domains:`, `Cause permissions:` and `Changed sensitive files:`
-  lines, and the two harness summaries (`under-load: …`).
-- `docs/DECISIONS.md` ends with your `- TVSPS04:` lines.
+- Verify is not this step's gate: the gate runs guard and loosening checks, ensure, typecheck,
+  lint, check, the unit tests below, `node tools/verify.mjs --only test` and the count compare on
+  `.tmp/verify`, a check that no prune, delete or setup process is left, `pnpm test:legacy`
+  within its 250 s limit, `pnpm test:split`, `pnpm kpi:k1 --gate && pnpm kpi:k2 --gate`, and last
+  the two harness runs. Run those yourself, the long ones in the background (blocking waits of
+  at most 4.5 minutes, or one read at the end).
+- `pnpm exec vitest run tools/test/vitest-projects.test.ts tools/test/verify-no-browser.test.ts tools/test/verify-runner.test.ts tools/db` passes.
+- The report has the `Lever …` lines, `Test phase run <n>: <s> s` lines (at least two), the peak
+  connection count, and `docs/DECISIONS.md` ends with your `- TVSPS04:` lines.
 
-Review focus (for the reviewer): compare both test files with their version at the plan commit: every assertion, round count, user count, row set, threshold and failure message is still there; the harness never passes a timeout and really fails a run over 5,000 ms; any product file changed is behaviour-identical.
+Review focus (for the reviewer): every test file still runs in exactly one project with its old
+environment and setup (compare a JSON report with the baseline); no non-isolated file mocks
+modules, stubs env or globals or holds module state, and the isolation and permission suites are
+isolated; nothing the setup starts outlives the run, and the advisory locks cover delete, prune
+and template; the guard is unchanged unless lever 5 was kept.
 
 ## Out of scope
 
-- Any other slow test (TVSPS05); the vitest configuration and the global setup (TVSPS03); the
-  documents (TVSPS06).
+- Any single test's own cost (TVSPS02, TVSPS05); the licence check and the other phases
+  (TVSPS03); the CI workflow; the acceptance limits.

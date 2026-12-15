@@ -1,64 +1,64 @@
-# TVSPS06 · Acceptance: three verify runs under 1,000 s, counts, browser suite, under-load runs; documents
+# TVSPS06 · Acceptance: three verify runs in a row under 1,000 s (the first cold), counts, verify self-test, browser suite, under-load runs; documents
 
 ## Outcome
 
-The track's target is shown with its own numbers and written down where the next tracks look
-(QVSP.4, QVSP.5 of `autobuild/SPEC.md`; KPIs KVSP1 to KVSP3 of `autobuild/plan.json`). This step
-changes no code: it runs the suites, reads the results and writes added sections in the shared
-documents (rule 4 of `autobuild/CHAIN.md`, "Rules that keep parallel tracks from colliding": add
-your own section and lines, rewrite nothing other tracks wrote). If a suite fails or a run is over
-1,000 s, do not repair code: report `STATUS: BLOCKED` with the numbers (the chain session decides).
+The track's target is shown with its own numbers and written where the next tracks look (QVSP.4,
+QVSP.5 of `autobuild/SPEC.md`; KPIs KVSP1 to KVSP3 of `autobuild/plan.json`). This step changes no
+code: it runs the suites, reads the results and adds sections to the shared documents (rule 4 of
+`autobuild/CHAIN.md`, "Rules that keep parallel tracks from colliding": your own sections and
+lines, nothing other tracks wrote rewritten). If a suite fails or a run is over 1,000 s, repair
+nothing: report `STATUS: BLOCKED` with the numbers (the chain session decides).
 
-**Run** (each long command in the background, `> .tmp/tvsp/s06-<name>.log 2>&1`, blocking waits
-of up to 9 minutes; one at a time, nothing else running):
-1. `pnpm accept:run --only verify --strict` three times in a row; after the last,
-   `node tools/test/count.mjs --compare tools/test/count-baseline.json .tmp/verify`. Read each
-   run's `seconds` from `docs/acceptance/suites.json` (entry `verify`) right after it, and the
-   per-phase seconds from its log.
-2. `pnpm accept:run --only test:split,test:legacy,check:selftest --strict`.
-3. `pnpm accept:run --only test:e2e --strict`, then `node tools/accept/run.mjs --floor` (the
-   browser suite still passes in full; the track added no browser test).
-4. The two KVSP3 runs of `tools/test/under-load.mjs` exactly as the checks of TVSPS04 in
-   `autobuild/plan.json` give them.
-5. GitHub: main's last verify job time, read as TVSPS01 did (`GitHub:` line). This branch gets a
-   GitHub run only on its pull request at the closing: say so in the build report under "Not
-   verified" (the chain session reads that run).
+**Run**, one at a time, nothing else running, each long command in the background into
+`.tmp/tvsp/s06-<name>.log` (blocking waits of at most 4.5 minutes, or one read at the end):
+1. The three verify runs exactly as the gate's check in `autobuild/plan.json` gives them (one
+   command: run 1 cold, with `TURBO_FORCE=true` and `node_modules/.cache/erp-licences` deleted;
+   runs 2 and 3 warm; each `pnpm accept:run --only verify --strict`, stopping at the first
+   failure); it prints `verify run <i>: <s> s`. Then
+   `node tools/test/count.mjs --compare tools/test/count-baseline.json .tmp/verify`.
+2. `node tools/checks/verify-selftest.mjs`.
+3. `pnpm accept:run --only test:split,test:legacy,check:selftest --strict`.
+4. `pnpm accept:run --only test:e2e --strict`, then `node tools/accept/run.mjs --floor` (the
+   browser suite passes in full; the track added no browser test).
+5. The two `tools/test/under-load.mjs` runs exactly as the gate's checks give them.
+6. GitHub: main's latest verify job, read as TVSPS01 did. This branch gets a GitHub run only on its
+   pull request at the closing.
 
 **Write:**
-- `docs/KPI_LOG.md`, in the section `## Track TVSP` that TVSPS01 started: one row per verify run
-  (`KVSP1`, seconds, against TVSPS01's baseline and the 1,000 s target), one `KVSP2` row (files,
-  tests, skipped, and the tests the track added, from the compare line), two `KVSP3` rows (the
-  `under-load:` summaries).
+- `docs/KPI_LOG.md`, in the section `## Track TVSP` that TVSPS01 started: one `KVSP1` row per
+  verify run (seconds, cold or warm, against TVSPS01's baseline and the 1,000 s target), one
+  `KVSP2` row (files, tests, skipped, and the tests the track added, from the compare line), two
+  `KVSP3` rows (the `under-load:` summaries). Name any check or run you saw fail and then pass
+  (a flaky one) in the note of its row.
 - `docs/ARCHITECTURE.md`: a new last section `## pnpm verify under its limit (track TVSP)`: the
-  phases and how they run (from `tools/verify.mjs` and its runner module), the vitest layout
-  after TVSPS03 (workers, projects or shards, global setup, scratch-database templates if any),
-  `.tmp/verify` and `tools/test/count.mjs`, `tools/test/under-load.mjs`, the licence check's
-  engine; each with the file it lives in. Name the older "about three minutes" line of the
-  commands table as superseded by this section; do not edit that line.
-- `docs/HOWTO.md`: a new section `## Keep pnpm verify under its limit`: the 1,000 s limit and
-  where it is set (never raised), how to find the slowest files (`count.mjs --slowest`), how to
-  prove no test was lost (`count.mjs --compare`, `--moves`), how to run a test under load
-  (`under-load.mjs`), and the repairs allowed and forbidden (from the TVSPS05 brief).
-- `docs/BUILD_REPORT.md`: a new last section `## Final build, track TVSP` with a table
-  `| Requirement | Result | Evidence |`, one row per `QVSP.1` to `QVSP.5` (rows start
-  `| QVSP.<n> |`; QVSP.4's row prints the test count before and after), the KPI readings,
-  `Not verified:` (at least the GitHub run of this branch), and
-  `For the chain session:` (the FINDINGS rows of 10 and 14 December 2026 on verify time and the
-  growing test database: what this track settled).
-- In the build report section, a line `Owed reviews:` naming each step whose report has a
-  `Changed sensitive files:` line with files (TVSPS04) and those files, or `Owed reviews: none`
+  phases and how they run (`tools/verify.mjs`, `tools/verify-run.mjs`, `--only`), the vitest
+  layout after TVSPS04 (pool, isolation, workers, global setup, templates if any), `.tmp/verify`,
+  `tools/test/count.mjs`, `tools/test/under-load.mjs`, the licence check's engine; each with its
+  file. Say that the older "about three minutes" row of the commands table is superseded by this
+  section; do not edit that row.
+- `docs/HOWTO.md`: a new section `## Keep pnpm verify under its limit`: the 1,000 s limit and where
+  it is set (never raised); one phase alone (`node tools/verify.mjs --only <phase>`); the slowest
+  files (`count.mjs --slowest`); proving no test was lost (`count.mjs --compare`, `--moves`); a
+  test under load (`under-load.mjs`); the repairs allowed and forbidden (from the TVSPS05 brief).
+- `docs/BUILD_REPORT.md`: a new last section `## Final build, track TVSP`: a table
+  `| Requirement | Result | Evidence |` with one row per `QVSP.1` to `QVSP.5` (rows start
+  `| QVSP.<n> |`). QVSP.4's row gives the test count before and after and reads **partly**: the
+  three local runs are met (or not), "not slower on GitHub's runner" is to be read on the pull
+  request's verify job against TVSPS01's `GitHub:` reading. Then the KPI readings,
+  `Not verified:` (at least that GitHub run), `For the chain session:` (the FINDINGS lines of 10
+  and 14 December 2026 on verify time and the growing test database: what this track settled),
+  and a line `Owed reviews:` naming every file listed in the `Changed sensitive files:` lines of
+  `autobuild/reports/TVSPS02.md` and `TVSPS05.md` with its step, or exactly `Owed reviews: none`
   (the track session adds the `autobuild/FABLE_OWED.md` rows at closing).
-- `docs/DECISIONS.md`: lines `- TVSPS06: …` at the end (readings and anything not met).
+- `docs/DECISIONS.md`: `- TVSPS06: …` lines at the end (readings and anything not met).
 
 ## Read
 
-- `autobuild/SPEC.md`; the reports `autobuild/reports/TVSPS01.md` to `TVSPS05.md` (and their
-  `.review.md`)
-- `docs/KPI_LOG.md` (the `## Track TVSP` section), `docs/BUILD_REPORT.md` (the last
+- `autobuild/SPEC.md`; `autobuild/reports/TVSPS01.md` to `TVSPS05.md` and their `.review.md`
+- `docs/KPI_LOG.md` (section `## Track TVSP`), `docs/BUILD_REPORT.md` (the last
   `## Final build, track …` section, as the model), `docs/HOWTO.md` (section "Write a test that
-  runs beside the whole suite"), `docs/ARCHITECTURE.md` (section "16. Commands", the row
-  `pnpm verify`)
-- `tools/accept/run.mjs` (the header comment only)
+  runs beside the whole suite"), `docs/ARCHITECTURE.md` (section "16. Commands", row `pnpm verify`)
+- `tools/accept/run.mjs` (header comment only)
 
 ## Owns
 
@@ -69,32 +69,26 @@ of up to 9 minutes; one at a time, nothing else running):
 ## Do not change
 
 The paths under `protect` for this step in `autobuild/plan.json`: all code (`packages/`, `apps/`,
-`tools/`, `templates/`, `e2e/`, `vitest.config.ts`, `turbo.json`, `package.json`), frozen
-contracts, `.github/`, `docs/HUMAN_TODO.md`, `docs/RUNBOOK.md`. No line of the shared documents is
-removed (the gate checks it).
+`tools/`, `templates/`, `e2e/`, `vitest.*`, `turbo.json`, `package.json`), frozen contracts,
+`.github/`, `docs/HUMAN_TODO.md`, `docs/RUNBOOK.md`, `autobuild/checks/`. No line of the shared
+documents is removed (the gate checks it).
 
 ## Interfaces
 
-- Consumes: everything of TVSPS01 to TVSPS05.
+- Consumes everything of TVSPS01 to TVSPS05.
 
 ## Done when
 
-- `pnpm verify` exits 0 within the gate's 1,000 s, and then
-  `node tools/test/count.mjs --compare tools/test/count-baseline.json .tmp/verify` passes.
-- `pnpm accept:run --only verify --strict` passed three times in a row (each under the suite's
-  1,000 s), and the compare passed after the third.
-- `pnpm accept:run --only test:split,test:legacy,check:selftest --strict` and
-  `pnpm accept:run --only test:e2e --strict` pass; `node tools/accept/run.mjs --floor` exits 0.
-- Both under-load runs pass 20/20.
-- `node tools/checks/kpi-log.mjs KVSP1`, `… KVSP2`, `… KVSP3` exit 0.
-- The four sections exist with the names above (`## pnpm verify under its limit (track TVSP)`,
-  `## Keep pnpm verify under its limit`, `## Track TVSP`, `## Final build, track TVSP`), the
-  HOWTO section names `count.mjs --compare`, `under-load.mjs` and `1,000 s`, the architecture
-  section names `tools/test/count.mjs`, `tools/test/under-load.mjs`, `.tmp/verify` and
-  `tools/verify.mjs`; `node tools/checks/report.mjs` exits 0; no line was removed from those
-  documents; `docs/DECISIONS.md` ends with your `- TVSPS06:` lines.
+- The gate does not run a separate `pnpm verify` for this step: its first long check is the
+  three-run command above (each run within the suite's 1,000 s), then the count compare on
+  `.tmp/verify`, `node tools/checks/verify-selftest.mjs`, the accept runs, `--floor` and the two
+  harness runs, all passing.
+- Before them, `node autobuild/checks/s06-docs.mjs` (sections, required names, QVSP rows,
+  "partly", `Owed reviews:`), the KVSP1 to KVSP3 rows (`node tools/checks/kpi-log.mjs`), no line
+  removed from the five documents, and `node tools/checks/report.mjs` pass.
+- `docs/DECISIONS.md` ends with your `- TVSPS06:` lines.
 
 ## Out of scope
 
-- Any repair of code or tests (report BLOCKED with numbers instead); the closing of the track
-  (pull request, merge of main) belongs to the track session.
+- Any repair of code or tests (report BLOCKED with numbers instead); the closing of the track (pull
+  request, merge of main, reading GitHub's run on it) belongs to the track session.

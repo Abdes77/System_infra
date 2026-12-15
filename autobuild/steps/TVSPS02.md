@@ -1,132 +1,113 @@
-# TVSPS02 · `pnpm verify` runs its phases in parallel and writes the vitest report; the licence check by cause
+# TVSPS02 · The two tests that time out at 5 s under load, repaired by cause, and the under-load harness
 
 ## Outcome
 
-`pnpm verify` does the same work as today, every check and every test, but no longer waits for
-one phase to end before the next independent one starts, and its slowest check no longer does
-the same work fifty times (QVSP.2 of `autobuild/SPEC.md`). Read TVSPS01's report first
-(`autobuild/reports/TVSPS01.md`, lines `Phase …` and `Causes:`): it says how many seconds each
-phase takes on this machine and which of the items below pay.
+Under the load of a full `pnpm verify`, two of main's tests go over vitest's default 5 s limit
+(T07D, 14 December 2026): `packages/server/test/custom-domains-safety.test.ts` "email the admins
+of the tenant, and nobody else, once per event" and `packages/permissions/test/service.test.ts`
+"nor through the union of several roles, for a user the union is not refused (property)". After
+this step each passes within 5 s in 20 of 20 runs while the real verify phases run beside it,
+because the cause of its cost is gone (QVSP.3 of `autobuild/SPEC.md`, KPI KVSP3). The timeout
+stays 5 s; the property test keeps its 150 rounds (the sibling its 300), 4 users per round,
+every row it checks and every assertion. This step comes first so that the later structural
+steps are measured against tests that no longer time out; each of them runs the harness again.
 
-**1. Parallel phases** (`tools/verify.mjs`, plain Node, no dependency: it runs before
-`node_modules` exists, so rule 14 of `autobuild/RULES.md` does not bring in a runner package).
+**1. The harness `tools/test/under-load.mjs`** (plain Node; builder rule 14 of
+`autobuild/RULES.md`: look for an installed package first, none is expected to fit):
+`node tools/test/under-load.mjs --runs <n> --file <test file> --name <test name>`
 
-- `node tools/db/ensure.mjs` first, alone (the tests and `check:deploy-build` need the database).
-- Then `pnpm typecheck`, `pnpm lint`, `pnpm check` and `pnpm test` start without waiting for each
-  other. Choose by measurement how they share the 4 CPUs: all at once, or the test phase beside
-  one lane that runs typecheck, lint and check one after another (the tests are the longest
-  phase; starving them makes tests that are near their 5 s limit fail, which is the problem this
-  track exists to fix). Measure at least two arrangements with whole `pnpm verify` runs and give
-  the seconds in the report.
-- The labels stay exactly `pnpm typecheck`, `pnpm lint`, `pnpm check`, `pnpm test` (and
-  `node tools/db/ensure.mjs`). A failing phase prints `verify: FAILED at "<label>"` and verify
-  exits non-zero; the phases still running are then stopped with their whole process tree (no
-  orphaned vitest worker or tsc) and are not reported as failed. When two fail, both are named.
-  Success prints `verify: <label> ok in <s> s` per phase and ends with `verify: ok in <s> s`.
-  `tools/checks/verify-selftest.mjs` (plants one violation per phase and expects that line) must
-  stay true without edits to its expectations.
-- Output stays readable: a phase that runs beside others is buffered and printed in one block,
-  under its label, when it ends (on failure too); the test phase may stream.
-- The test phase also writes vitest's JSON report: `.tmp/verify/` is emptied when verify starts
-  and the test phase adds `--reporter=default --reporter=json --outputFile.json=.tmp/verify/vitest.json`
-  (if a later step runs several vitest processes, one file each in that folder). TVSPS05 and
-  TVSPS06 run `node tools/test/count.mjs --compare tools/test/count-baseline.json .tmp/verify`
-  after the gate's verify.
-- Put the runner (start, buffer, stop a tree, exit code) in an importable module, for example
-  `tools/verify-run.mjs`, used by `tools/verify.mjs`, and prove it in
-  `tools/test/verify-runner.test.ts` with fake phases (tiny `node -e` commands): all pass → 0
-  and every `ok in` line; one fails → non-zero, `verify: FAILED at "<its label>"`, the slow
-  sibling is stopped (its child process is gone) and not named as failed; two fail → both named;
-  the first phase (ensure) failing → nothing else starts. Extend
-  `tools/test/verify-no-browser.test.ts` so it also reads the runner module (it reads
-  `tools/verify.mjs` today); never narrow it.
+- starts the load: the phases of `pnpm verify` side by side, as TVSPS03 will run them:
+  `pnpm typecheck --force`, `pnpm lint`, `pnpm check` and `pnpm exec vitest run --reporter=dot`,
+  each in its own process group, each started again when it ends, output to
+  `.tmp/tvsp/load-<phase>.log`; no report goes to `.tmp/verify/`. It waits until vitest's
+  first test results appear before the first target run;
+- runs the target `n` times, one after another, each in a fresh
+  `pnpm exec vitest run <file> -t <name, regex-escaped> --reporter=json --outputFile.json=<tmp>`
+  (never a timeout option). A run counts only when it exits 0 and its report has exactly one test
+  whose full name contains `<name>`, `passed`, `duration` below 5,000 ms, and no other test ran;
+- prints per run its wall time, its setup time (process start to the test's start) and the test's
+  duration, then `under-load: <file> "<name>": <passed>/<n> passed, max <ms> ms, median <ms> ms`;
+  exit 1 unless every run counted;
+- always stops every load process with its whole tree, at the end, on failure, on SIGINT/SIGTERM.
 
-**2. The licence check by cause** (`tools/checks/licences.mjs`). Today it runs
-`license-checker-rseidelsohn` twice (all and production) from the root and from each workspace
-folder: about fifty walks of the same pnpm store, 90 to 115 s (measured 115 s on 15 December).
-`pnpm licenses list --json` and `pnpm licenses list --json --prod` read the same packages in
-about 1.4 s together (measured at planning: 740 entries across all licences). Replace the walks
-with one pass that gives the same package set and the same production/development split, or,
-if you cannot show that, keep the walks and cache their package list in
-`node_modules/.cache/erp-licences/` keyed by the sha256 of `pnpm-lock.yaml`,
-`node_modules/.modules.yaml` and `tools/checks/licences.mjs` (the verdict and the
-`THIRD_PARTY.md` part still run every time; a missing or unreadable cache means a full scan).
-Either way:
-- Prove equivalence before you switch: a one-off script in `.tmp/` (not committed) lists the old
-  and the new package sets (`name@version`, licence, dev or production) and their differences;
-  paste its summary into the report (`Licences:` line: old count, new count, only-old,
-  only-new, verdict differences). A package the old check saw and the new one does not, or a
-  production package the new one calls development, is a loosening: fix it or keep the old path.
-- The fixture mode (`packages.json` in the root folder, used by `pnpm check:selftest`) and every
-  existing fixture under `tools/checks/fixtures/licences/` keep working unchanged; the allowed
-  and development-only lists and the `THIRD_PARTY.md` rule do not change.
+`tools/test/under-load.test.ts` proves the verdict part with small fake reports (test missing,
+two matches, another test ran, skipped, failed, 5,000 ms or more each fail; one passed match
+below 5,000 ms counts) and the regex escaping; it never starts the real suite.
 
-**3. Optional, only where TVSPS01's numbers show it pays:** `tools/checks/run.mjs` may run the
-checks of `tools/checks/index.json` concurrently (same list, same arguments, output per check in
-one block, the same `check failed: <names>` line), and `tools/checks/selftest.mjs` may run its
-fixture cases concurrently with the same verdicts. `turbo.json` may stop serializing
-`typecheck` behind `^typecheck` only through turbo's documented transit-node pattern (a
-`transit` task with `dependsOn: ["^transit"]`), so a change in a dependency still invalidates
-the dependents' cached typecheck: prove it by changing a type in `packages/db/src` (then
-reverting) and showing that `pnpm typecheck` re-checks and fails a dependent package.
+**2. Find each cause, then repair it.** Measure first and write the findings in the report
+(`Cause custom-domains:`, `Cause permissions:`, seconds before and after, alone and under load).
+Leads to confirm, not to assume:
 
-Never: drop or skip a phase, a check or a test; change what a check accepts; raise a time limit.
+- custom-domains: `readFakeInbox(to)` (`packages/server/src/adapters/email.ts`) lists and opens
+  **every** file of the shared inbox (`.tmp/inbox`, kept 5 minutes by `pruneFakeInbox` in
+  `tools/db/global-setup.mjs`) to find one address's mail, and the test calls it a dozen times
+  while the inbox holds every other test's mail. `readFakeInboxSince(to, since)` exists for this
+  (`docs/HOWTO.md`, "Write a test that runs beside the whole suite"). Check also `crmWorkspace`,
+  `processOutbox` and `rules()` under load.
+- permissions: pure CPU (about 2 s alone at planning; the 300-round sibling 1.3 s). Profile it
+  (`performance.now()` around its parts, temporarily, or `node --cpu-prof`) before changing
+  anything. Candidates: the failure message `JSON.stringify(roles)…` is built for every checked
+  row although only a failure needs it (build it only then; the assertion stays the same); the
+  `while (!accepted(root))` loop parses and throws; `buildAccessPolicy` per user.
+
+Rules: the tests assert everything they asserted, about the same data (rounds, users, rows,
+thresholds `allowedByService > 500` and `refusedUnions < 100`, failure messages, the addresses of
+"nobody else"); no timeout argument, `vi.setConfig`, retry, skip or `*.slow.test.ts` (the gate's
+`autobuild/checks/loosening.mjs` and the count compare check this). Repair in the tests or their
+helpers. `packages/permissions/src` is protected in this step: if the cost is there, show it in
+the report and repair what the test itself spends. The report has `Changed sensitive files:`
+naming any product file you changed that touches tenant data or permissions, else `none`.
 
 ## Read
 
-- `autobuild/reports/TVSPS01.md`; `autobuild/SPEC.md`
-- `tools/verify.mjs`, `tools/checks/verify-selftest.mjs`, `tools/test/verify-no-browser.test.ts`
-- `tools/checks/run.mjs`, `tools/checks/index.json`, `tools/checks/selftest.mjs`,
-  `tools/checks/licences.mjs`, `tools/checks/lib.mjs` (`workspaceFolders`, `finish`),
-  `tools/checks/fixtures/licences/`
-- `turbo.json`, `package.json` (scripts)
+- `autobuild/reports/TVSPS01.md` (`Named tests:`, `Causes:`)
+- `packages/server/test/custom-domains-safety.test.ts` (the test and the helpers at the top),
+  `packages/server/src/adapters/email.ts` (`readFakeInbox`, `readFakeInboxSince`),
+  `packages/server/test/procedures/support.ts` (`crmWorkspace`)
+- `packages/permissions/test/service.test.ts` (the `describe` "rewrites a role variable like
+  user.id", from its generators to "the guarantee ends where…")
+- `docs/HOWTO.md`, section "Write a test that runs beside the whole suite"
 
 ## Owns
 
-- `tools/verify.mjs`, a new runner module beside it (for example `tools/verify-run.mjs`),
-  `tools/test/verify-runner.test.ts`, `tools/test/verify-no-browser.test.ts` (extend only)
-- `tools/checks/licences.mjs`, `tools/checks/run.mjs`, `tools/checks/selftest.mjs`, new fixture
-  cases under `tools/checks/fixtures/licences/` if the new code has a new way to fail
-- `turbo.json` (only as in item 3)
-- `docs/DECISIONS.md`: lines `- TVSPS02: …` at the end (arrangement chosen with its seconds;
-  licence engine chosen and the equivalence result)
+- `tools/test/under-load.mjs`, `tools/test/under-load.test.ts`
+- the two test files and their test helpers; `packages/server/src/adapters/email.ts` (its
+  test-only readers)
+- `docs/DECISIONS.md`: lines `- TVSPS02: …` at the end (each cause and its repair)
 
 ## Do not change
 
-The paths under `protect` for this step in `autobuild/plan.json`: `packages/`, `apps/`,
-`vitest.config.ts`, the count tool and its baseline (`tools/test/count*`: TVSPS01's guard),
-`tools/accept/suites.json` (the 1,000 s limit), frozen contract files, `.github/` (the workflow
-still runs `pnpm verify` in job `verify`).
+The paths under `protect` for this step in `autobuild/plan.json`: `packages/permissions/src`,
+`tools/checks/`, `tools/db/`, `tools/verify.mjs`, `vitest.*`, `package.json`, `turbo.json`,
+`.env.test*`, the count tool and its baseline, `tools/accept/suites.json`, frozen contract files,
+`.github/`, `autobuild/checks/`.
 
 ## Interfaces
 
-- Consumes: `tools/test/count.mjs` and `tools/test/count-baseline.json` (TVSPS01).
-- Provides: verify's phase lines (`verify: <label> ok in <s> s`, `verify: ok in <s> s`,
-  `verify: FAILED at "<label>"`) and the vitest JSON report(s) in `.tmp/verify/`, used by the
-  gates of TVSPS05 and TVSPS06 and by TVSPS03 if it splits the test phase.
+- Consumes: `tools/test/count.mjs` and its baseline (TVSPS01).
+- Provides: `tools/test/under-load.mjs` with the arguments above; TVSPS03, TVSPS04 and TVSPS06
+  run it as their last checks.
 
 ## Done when
 
-- `pnpm verify` is not the gate of this step (the whole command still exceeds 1,000 s); the gate
-  runs it in pieces: `node tools/db/ensure.mjs`, `pnpm typecheck`, `pnpm lint`, `pnpm check`,
-  the three vitest shards and the count compare (see `autobuild/plan.json`). You need not run
-  the shards yourself when your whole verify runs below passed and
-  `node tools/test/count.mjs --compare tools/test/count-baseline.json .tmp/verify` passes after
-  the last one.
-- You ran the whole `pnpm verify` at least twice in the background (`> .tmp/tvsp/s02-verify-<n>.log
-  2>&1`, waited for with blocking waits of up to 9 minutes): it exits 0, prints every phase's
-  `ok in` line and `verify: ok in <s> s`, and `.tmp/verify/vitest.json` exists afterwards. The
-  report has `Verify run <n>: <seconds> s` lines and the per-phase seconds against TVSPS01's.
-- `node tools/checks/licences.mjs` exits 0 within 60 s (the gate allows 60 s), and the report has
-  the `Licences:` equivalence line.
-- `pnpm exec vitest run tools/test/verify-runner.test.ts tools/test/verify-no-browser.test.ts tools/checks/test` passes.
-- `pnpm check` still lists every check of `tools/checks/index.json` it listed before.
-- `docs/DECISIONS.md` ends with your `- TVSPS02:` lines.
+- Verify is not this step's gate (the whole command still exceeds 1,000 s): the gate runs the
+  planner's guard and loosening checks, typecheck, lint, check, the two files, the three vitest
+  shards and the count compare, then the two harness runs.
+- `pnpm exec vitest run packages/permissions/test/service.test.ts packages/server/test/custom-domains-safety.test.ts tools/test/under-load.test.ts` passes.
+- `node tools/test/under-load.mjs --runs 20 --file packages/permissions/test/service.test.ts --name 'nor through the union of several roles'` and
+  `node tools/test/under-load.mjs --runs 20 --file packages/server/test/custom-domains-safety.test.ts --name 'email the admins of the tenant, and nobody else, once per event'`
+  each exit 0 (20/20). Run them in the background (`> .tmp/tvsp/s02-load-<n>.log 2>&1`) with
+  blocking waits of at most 4.5 minutes, or read the log once at the end.
+- `packages/permissions/test/service.test.ts` still has `round < 150;` and `round < 300;`.
+- The report has `Cause custom-domains:`, `Cause permissions:`, `Changed sensitive files:` and the
+  two `under-load:` summaries; `docs/DECISIONS.md` ends with your `- TVSPS02:` lines.
 
-Review focus (for the reviewer): verify still fails at each phase with its label and stops the others' whole process trees; the licence check sees every package the old one saw with the same production/development split (rerun the equivalence script); nothing in `pnpm check` lost or narrowed.
+Review focus (for the reviewer): compare both test files with their version at the plan commit
+(`node autobuild/checks/base.mjs`): every assertion, round, user, row set, threshold and message
+is still there; the harness never passes a timeout and fails a run of 5,000 ms or more. Rerun the
+harness only if you changed it or one of the two test files.
 
 ## Out of scope
 
-- The vitest configuration, workers, projects, global setup and scratch databases (TVSPS03);
-  any test's speed (TVSPS04, TVSPS05); the CI workflow; documents other than DECISIONS
-  (TVSPS06).
+- Any other slow test (TVSPS05); verify's phases (TVSPS03); the vitest configuration and the
+  global setup (TVSPS04); documents (TVSPS06).
