@@ -72,6 +72,20 @@ export interface TenantIds {
   staffAccessId: string;
   /** An `http` connection of this tenant alone, with a secret (`connections.*`). */
   connectionId: string;
+  /** A test channel of this tenant alone (`inbox.channels.*`), its route claimed, its secret sealed. */
+  inboxChannelId: string;
+  /** Read again before every call: the `version` of `inboxChannelId`. */
+  inboxChannelVersion: number;
+  /** The lead record the ingest made for the customer of the tenant's first inbound message. */
+  inboxLeadId: string;
+  /** The conversation record of that message (the lead's, on the test channel). */
+  inboxConversationId: string;
+  /** Read again before every call: the `version` of `inboxConversationId`. */
+  inboxConversationVersion: number;
+  /** The message record of that inbound message (`stored`). */
+  inboxMessageId: string;
+  /** An outbound message of the conversation whose send failed (`failed`). */
+  inboxFailedMessageId: string;
   /** A published configuration version; tenant B has versions tenant A does not have. */
   version: number;
   /** Read again before every call: the open draft's `rev`. */
@@ -94,11 +108,30 @@ export interface TenantIds {
   pushEndpoint: string;
   /** The id of that push subscription. */
   pushSubscriptionId: string;
+  /** A published workflow of this tenant alone: a button on `sharedTypeId`, one `notify` step. */
+  workflowId: string;
+  /** A run of `workflowId` (the owner's click on `recordId`), status `running`. */
+  runId: string;
+  /** The one step run of `runId`, status `queued` until the job `workflows.step` runs it. */
+  stepRunId: string;
+  /** An open approval of `runId` (step run `stepRunId`); the owner is its one assignee. */
+  approvalId: string;
+  /** An incoming-call hook of `workflowId`. */
+  hookId: string;
   /**
    * A comment of the owner on `recordId` (`comments.create`); its body holds the sentinel and a
    * mention token of `memberId`.
    */
   commentId: string;
+  /**
+   * A print template of this tenant alone (part 10): a page whose root is `print.document` over
+   * `sharedTypeId` with a `print.field` of `nameFieldId`; its title carries the sentinel.
+   */
+  printPageId: string;
+  /** An e-mail template of this tenant alone: a page whose root is `email.document` over `sharedTypeId`; its title carries the sentinel. */
+  printEmailPageId: string;
+  /** A `queued` print output of the owner for `recordId` from `printPageId` (`tenant.print_outputs`). */
+  printOutputId: string;
 }
 export type IdKind = keyof TenantIds;
 
@@ -126,7 +159,16 @@ export type ProcedureInputs = Record<string, ProcedureEntry>;
 /** One argument of a `platform_api` function, in SQL order. */
 export interface PlatformArg {
   /** The SQL type the parameter is cast to. */
-  type: 'uuid' | 'uuid[]' | 'text' | 'int' | 'jsonb' | 'timestamptz' | 'boolean' | 'date';
+  type:
+    | 'uuid'
+    | 'uuid[]'
+    | 'text'
+    | 'text[]'
+    | 'int'
+    | 'jsonb'
+    | 'timestamptz'
+    | 'boolean'
+    | 'date';
   /** The value of a valid call as the tenant whose ids are given. */
   value: (ids: TenantIds) => unknown;
   /** The id of tenant A that `value` reads; swapped for each id of tenant B in `swap`. */

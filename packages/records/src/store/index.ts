@@ -15,6 +15,7 @@ export function createRecordStore(deps: RecordStoreDeps): RecordStore {
     policy: deps.policy,
     actor: deps.actor,
     now: deps.now ?? (() => new Date()),
+    ...(deps.actorOrgUnitId !== undefined ? { actorOrgUnitId: deps.actorOrgUnitId } : {}),
   };
   return {
     list: (q) => list(ctx, q),

@@ -1,15 +1,18 @@
 // The recipient of a notification, as a job that mails it sees them (docs/design/part-07.md 2.4
 // and 4.1): their record store, built by `accessFor` of `../context.ts`, the code a request of
 // theirs runs, with the tenant's features and the recipient as the store's actor; their language;
-// their address and name. Roles cannot be given: `accessFor` reads the ones the recipient holds.
+// their address and name; and the whole access (`access`, for printing as them, design part 10
+// 2.14). Roles cannot be given: `accessFor` reads the ones the recipient holds.
 // Membership is read now from the sign-in library, never from the people cache, so someone who
 // is no longer a member gets nothing. The store is used only to read (`getMany`, `labels`).
 import { platformApi, type TenantDb } from '@erp/db';
 import type { RecordStore } from '@erp/records';
 import { tenantMember } from '../auth/members.ts';
-import { accessFor } from '../context.ts';
+import { accessFor, type MemberAccess } from '../context.ts';
 
 export interface Recipient {
+  /** The recipient's whole access (configuration, schema, policy, store) from `accessFor`. */
+  access: MemberAccess;
   /** The recipient's record store: what a request of theirs would read. */
   store: RecordStore;
   /** From `notification_users`, else `en`. */
@@ -35,7 +38,7 @@ export async function recipientAccess(
   if (!member) return null;
   const runtime = await platformApi().tenant_runtime(tenantId);
   if (runtime?.status !== 'active') return null;
-  const { store } = await accessFor({
+  const access = await accessFor({
     tenantId,
     user: { id: member.userId },
     features: runtime.features,
@@ -50,7 +53,8 @@ export async function recipientAccess(
     ),
   );
   return {
-    store,
+    access,
+    store: access.store,
     locale: row?.locale || 'en',
     email: member.email,
     name: member.name,

@@ -1,8 +1,17 @@
 // Routes of the admin app: `/login`, then the authenticated layout with `/` (to the tenants list),
 // `/tenants`, `/tenants/<id>`, `/templates`, `/templates/<id>`, `/templates/<id>/edit`, `/upgrades`, `/connectors`,
 // `/operations`, `/credits`, `/credits/<month>`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`, `/upgrades/review` and `/email`.
+import type { FetchQueryOptions, QueryKey } from '@tanstack/react-query';
 import { createRootRoute, createRoute, createRouter, redirect } from '@tanstack/react-router';
-import { errorCode, meQuery, queryClient } from './api';
+import {
+  errorCode,
+  meQuery,
+  plansQuery,
+  queryClient,
+  staffRolesQuery,
+  staffUsersQuery,
+  tenantQuery,
+} from './api';
 import { ConnectorsPage } from './routes/connectors';
 import { CreditsMonthPage } from './routes/credits/month';
 import { CreditsPage } from './routes/credits/page';
@@ -11,6 +20,7 @@ import { OperationsPage } from './routes/operations/page';
 import { TemplatePage } from './routes/templates/detail';
 import { EditPage } from './routes/templates/edit';
 import { LibraryPage } from './routes/templates/library';
+import { templateQuery, templateVersionsQuery } from './routes/templates/queries';
 import { UpgradesPage } from './routes/upgrades/page';
 import { ReviewPage } from './routes/upgrades/review';
 import { LoginPage } from './views/login';
@@ -22,6 +32,7 @@ import { RolesPage } from './views/staff/roles';
 import { UsersPage } from './views/staff/users';
 import { TenantPage } from './views/tenants/detail';
 import { TenantsPage, validateTenantsSearch } from './views/tenants/list';
+import { overridesQuery } from './views/tenants/overrides-query';
 
 /** Resolves to true when a staff session exists; false for "not signed in"; other errors are thrown. */
 async function hasSession(): Promise<boolean> {
@@ -32,6 +43,29 @@ async function hasSession(): Promise<boolean> {
     if (errorCode(error) === 'UNAUTHENTICATED') return false;
     throw error;
   }
+}
+
+/**
+ * Puts fresh data of one query in the cache for a route loader; resolves in every case. An error
+ * stays in the cache, where the page draws it with its own state. A query that answers
+ * `UNAUTHENTICATED` is removed instead, so the page asks again once `Root` listens to the end of
+ * the session (on a cold start nothing listens yet) and the app goes to the sign-in page.
+ */
+async function loadFresh<TQueryFnData, TError, TData, TQueryKey extends QueryKey>(
+  options: FetchQueryOptions<TQueryFnData, TError, TData, TQueryKey>,
+): Promise<void> {
+  try {
+    await queryClient.fetchQuery(options);
+  } catch (error) {
+    if (errorCode(error) === 'UNAUTHENTICATED') {
+      queryClient.removeQueries({ queryKey: options.queryKey, exact: true });
+    }
+  }
+}
+
+/** Waits for every given load together (the slowest one, not their sum). */
+async function loadAll(loads: Promise<void>[]): Promise<void> {
+  await Promise.all(loads);
 }
 
 const rootRoute = createRootRoute({ component: Root, notFoundComponent: NotFound });
@@ -72,6 +106,14 @@ const tenantsRoute = createRoute({
 const tenantRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/tenants/$tenantId',
+  // The plan and billing tabs draw `overrides.get` and the plans; they load with the tenant.
+  gcTime: 0,
+  loader: ({ params }) =>
+    loadAll([
+      loadFresh(tenantQuery(params.tenantId)),
+      loadFresh(overridesQuery(params.tenantId)),
+      loadFresh(plansQuery()),
+    ]),
   component: function Tenant() {
     const { tenantId } = tenantRoute.useParams();
     return <TenantPage tenantId={tenantId} />;
@@ -87,6 +129,12 @@ const templatesRoute = createRoute({
 const templateRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/templates/$templateId',
+  gcTime: 0,
+  loader: ({ params }) =>
+    loadAll([
+      loadFresh(templateQuery(params.templateId)),
+      loadFresh(templateVersionsQuery(params.templateId)),
+    ]),
   component: function Template() {
     const { templateId } = templateRoute.useParams();
     return <TemplatePage templateId={templateId} />;
@@ -172,12 +220,16 @@ const staffIndexRoute = createRoute({
 const staffRolesRoute = createRoute({
   getParentRoute: () => staffRoute,
   path: '/roles',
+  gcTime: 0,
+  loader: () => loadAll([loadFresh(staffRolesQuery())]),
   component: RolesPage,
 });
 
 const staffUsersRoute = createRoute({
   getParentRoute: () => staffRoute,
   path: '/users',
+  gcTime: 0,
+  loader: () => loadAll([loadFresh(staffUsersQuery()), loadFresh(staffRolesQuery())]),
   component: UsersPage,
 });
 

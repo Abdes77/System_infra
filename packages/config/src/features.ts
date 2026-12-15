@@ -109,6 +109,11 @@ export const FEATURES = [
       'Org units (branches, departments, teams) and groups of members, with their settings pages; off unless granted',
   },
   {
+    key: 'access.rules',
+    description:
+      'Scopes by org unit and group, link rules and the org unit field type in the builder; what is published applies whatever the key; off unless granted',
+  },
+  {
     key: 'workflows.core',
     description:
       'Workflows in the builder: record and button triggers, every step but approvals and connectors, run history; off unless granted',
@@ -159,6 +164,35 @@ export const FEATURES = [
     key: 'design.packs',
     description:
       'A workspace chooses its own design pack instead of the platform default; off unless granted',
+  },
+  {
+    key: 'print.templates',
+    description:
+      "Print templates, their preview, PDFs made on the server and the person's files; off unless granted",
+  },
+  {
+    key: 'print.emails',
+    description: 'E-mail templates and their preview; off unless granted',
+  },
+  {
+    key: 'inbox.core',
+    description:
+      'The unified inbox (conversations): its channels, conversations and messages, procedures and jobs; off unless granted',
+  },
+  {
+    key: 'inbox.email',
+    description:
+      'The email channel of the inbox: a mailbox read and answered by the workspace; off unless granted',
+  },
+  {
+    key: 'inbox.test',
+    description:
+      'The test channel of the inbox: messages staged without a provider, to try the inbox; off unless granted',
+  },
+  {
+    key: 'tenant_restore',
+    description:
+      'Staff may restore this one tenant to a past moment (preview, start, the staff job, the command); off unless staff switch it on for the tenant',
   },
 ] as const satisfies readonly FeatureInfo[];
 

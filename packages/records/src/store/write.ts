@@ -53,6 +53,7 @@ import { callerVersion, changedSince } from './history.ts';
 import { blockedBy } from './links.ts';
 import { mergePlan, needsHistory, sameValue } from './merge.ts';
 import { assignNumbers, dropNumbered, withoutNumberedRequired } from './numbering.ts';
+import { checkOrgUnitValues, fillDefaultOrgUnit } from './org-units.ts';
 
 const VERSION_MAX = 2_147_483_647;
 const IDENT = /^[a-z][a-z0-9_]{0,62}$/;
@@ -236,9 +237,20 @@ export async function create(
       const result = validateValues(withoutNumberedRequired(type), sent, 'create');
       issues.push(...result.issues);
       if (issues.length > 0) throw new ValidationError(issues);
+      // Each org unit given must be a live unit of this tenant (design part 12, 2.6).
+      await checkOrgUnitValues(tx, type, result.values);
       values = result.values;
     },
     apply: async (tx) => {
+      // The creator's primary unit fills an empty `orgUnitDefault: 'creator'` field; the condition
+      // below is tested on the row with it.
+      values = await fillDefaultOrgUnit(
+        tx,
+        type,
+        values,
+        ctx.actorOrgUnitId,
+        ctx.actor.userId ?? null,
+      );
       // The next number of every numbered field, from its counter row in this transaction.
       values = await assignNumbers(tx, type, values);
       const { cols, json, long, jsonColumn } = splitValues(
@@ -296,17 +308,30 @@ export async function create(
       }
       if (!raw) throw new Error('record insert returned no row');
       const allowed = access as WriteAccess;
-      // The condition holds on the row as it is stored, or the insert is rolled back.
-      if (!(await holdsOn(tx, type, id, allowed.condition))) throw new ForbiddenError();
       const changes: Changes = {};
       for (const [field, value] of Object.entries(values)) changes[field] = [null, value];
       const row = toRow(type, raw, allowed);
       // The search index, the record index, the link rows of the reference values (design D7)
       // and the history row follow the stored row in the same transaction.
-      await afterSave(tx, type, id, raw, changes, {
-        ...callerVersion(ctx, type, id, row.version, 'create', changes),
-        commandId: input.commandId ?? null,
-      });
+      // The condition holds on the row as it is stored, or everything is rolled back. It is
+      // tested once the link rows are written, so a link-rule branch through a `multiReference`
+      // field sees the new value (design part 12, 2.9), and before the unique keys and the files
+      // are claimed: `not_unique` and `unknown_file` come after the permission checks
+      // (records.md §6.8).
+      await afterSave(
+        tx,
+        type,
+        id,
+        raw,
+        changes,
+        {
+          ...callerVersion(ctx, type, id, row.version, 'create', changes),
+          commandId: input.commandId ?? null,
+        },
+        async () => {
+          if (!(await holdsOn(tx, type, id, allowed.condition))) throw new ForbiddenError();
+        },
+      );
       // The changes are listed in stored form; the row is what the caller may see.
       return { row, changes };
     },
@@ -399,13 +424,15 @@ export async function update(
     action: 'record.update',
     object: { kind: 'record', id },
     authorize: (tx) => step.authorize(tx),
-    validate: async () => {
+    validate: async (tx) => {
       const issues = expectedVersionIssues(input.expectedVersion);
       const sent = dropNumbered(type, dropLocked(input.values ?? {}, step.locked()));
       const result = validateValues(type, sent, 'update');
       if (issues.length + result.issues.length > 0) {
         throw new ValidationError([...issues, ...result.issues]);
       }
+      // An org unit that changes must be a live unit of this tenant; one that stays is kept.
+      await checkOrgUnitValues(tx, type, result.values, (step.state.raw as RawRow).vals ?? {});
       values = result.values;
     },
     apply: async (tx) => {
@@ -453,10 +480,6 @@ export async function update(
         sets.push(`data = ${from}`);
       }
       const raw = await step.write(tx, cur, sets, params);
-      // A user cannot move a record out of what they may update: the new row (the merged row
-      // after a merge) decides too.
-      const condition = (step.state.access as WriteAccess).condition;
-      if (!(await holdsOn(tx, type, id, condition))) throw new ForbiddenError();
       const old: Values = before.vals ?? {};
       const changes: Changes = {};
       for (const [field, value] of Object.entries(plan.apply)) {
@@ -468,11 +491,23 @@ export async function update(
         ...callerVersion(ctx, type, id, row.version, 'update', changes),
         commandId: input.commandId ?? null,
       };
+      // A user cannot move a record out of what they may update: the new row (the merged row
+      // after a merge) decides too. It is tested once the link rows follow the new values, so a
+      // link-rule branch through a `multiReference` field sees them, and before the unique keys
+      // and the files are claimed (records.md §6.8); a refusal rolls back all.
+      const condition = (step.state.access as WriteAccess).condition;
       // A merged save records the version it was based on.
-      await afterSave(tx, type, id, raw, changes, {
-        ...version,
-        ...(plan.merged ? { baseVersion: exp } : {}),
-      });
+      await afterSave(
+        tx,
+        type,
+        id,
+        raw,
+        changes,
+        { ...version, ...(plan.merged ? { baseVersion: exp } : {}) },
+        async () => {
+          if (!(await holdsOn(tx, type, id, condition))) throw new ForbiddenError();
+        },
+      );
       return { row, changes };
     },
     audit: (w) => ({ typeId: type.id, version: w.row.version, changes: asJson(w.changes) }),

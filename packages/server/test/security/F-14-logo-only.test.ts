@@ -118,5 +118,7 @@ describe('F-14 with logos in the object store (T03S18)', () => {
     });
     expect((await get(other.host, logo)).status).toBe(200);
     expect((await get(ws.host, logo)).status).toBe(404);
-  });
+    // Two workspaces are made first (as F-11's case with two): more than the default 5 s while
+    // the whole suite runs beside it.
+  }, 120_000);
 });

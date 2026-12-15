@@ -27,7 +27,17 @@ export { processOutbox } from './outbox.ts';
 export { type AuthDb, authDb, pingDb, platformApi } from './platform-api.ts';
 export { isReservedSubdomain, RESERVED_SUBDOMAINS } from './reserved-subdomains.ts';
 export { normaliseHost, resolveTenant } from './resolve-tenant.ts';
+export { RESTORE_SWAP_SQL, restoreStageClear, restoreStagePut } from './restore.ts';
 export { assertSafeDbRole } from './role-safety.ts';
+export {
+  closeSnapshot,
+  registerSnapshotHostSuffix,
+  SnapshotError,
+  type SnapshotErrorCode,
+  type SnapshotOverride,
+  snapshotPlatformDb,
+  snapshotTenantDb,
+} from './snapshot.ts';
 export {
   currentTenantStorage,
   getTenantDb,
@@ -35,7 +45,15 @@ export {
   setTransactionLimitMs,
 } from './tenant-db.ts';
 export {
+  type RestoreKind,
+  TENANT_TABLES,
+  type TenantTableInfo,
+  TRANSIENT_TABLES,
+  tenantTableIssues,
+} from './tenant-tables.ts';
+export {
   commitChange,
+  type EventDoneOptions,
   failEvent,
   markEventDone,
   recordEventDone,

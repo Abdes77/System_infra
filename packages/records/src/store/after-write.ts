@@ -25,6 +25,12 @@ export type WriteChanges = Record<string, [FieldValue | null, FieldValue | null]
  * follow the changed `attachment` fields (`ValidationError` `unknown_file` for an added id that
  * cannot be claimed by `version.actorUserId`, the saving user; a system write has none), and
  * `version` is written as the history row.
+ *
+ * `newRowAllowed` is the caller's permission check on the new row (permissions.md §4.2, §4.3 step
+ * 4); a system write has none. It runs once the link rows follow the new values, so a link-rule
+ * branch through a `multiReference` field sees them (design part 12, 2.9), and before the unique
+ * keys and the files, which are refused only after the permission checks (records.md §6.8): a
+ * caller who may not save this row learns nothing about the values or files of other records.
  */
 export async function afterSave(
   tx: TenantWriteTx,
@@ -33,10 +39,12 @@ export async function afterSave(
   raw: { vals?: Values | null },
   changes: WriteChanges,
   version: VersionRow,
+  newRowAllowed?: () => Promise<void>,
 ): Promise<void> {
   await syncSearchIndex(tx, type, id, raw.vals ?? {});
   await maintainIndex(tx, type, id);
   await syncLinks(tx, type, id, changes);
+  if (newRowAllowed) await newRowAllowed();
   await syncUniqueKeys(tx, type, id, changes);
   await claimFiles(tx, type, id, { userId: version.actorUserId ?? null }, changes);
   await writeVersion(tx, version);

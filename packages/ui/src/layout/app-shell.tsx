@@ -1,5 +1,5 @@
 import { ChevronDownIcon, ChevronRightIcon, ChevronsUpDownIcon } from 'lucide-react';
-import type { ComponentType, ReactNode } from 'react';
+import { type ComponentType, type MouseEvent, type ReactNode, Suspense } from 'react';
 import { Avatar, AvatarFallback, AvatarImage } from '../components/ui/avatar';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../components/ui/collapsible';
 import {
@@ -31,9 +31,11 @@ import {
   SidebarProvider,
   SidebarRail,
   SidebarTrigger,
+  useSidebar,
 } from '../components/ui/sidebar';
 import type { DesignLayout, DesignSidebarVariant } from '../theme/design';
 import { type Dir, directionOf, useDesign } from '../theme/theme-provider';
+import { inAppHref } from './in-app-link';
 
 export type NavItem = {
   key: string;
@@ -74,8 +76,29 @@ export type AppShellProps = {
   layout?: DesignLayout;
   /** How the sidebar of the `sidebar` layout is drawn. The active design's variant when absent. */
   sidebarVariant?: DesignSidebarVariant;
+  /**
+   * Opens a path in the app (the app's router). When given, a click on a sidebar or top-bar entry
+   * that `inAppHref` keeps in the app calls it instead of loading the document, and closes the phone
+   * sheet; other clicks (modified, new tab, download, other origin) stay with the browser.
+   */
+  onNavigate?: (href: string) => void;
   children?: ReactNode;
 };
+
+type Navigate = AppShellProps['onNavigate'];
+
+/** The click handler of a sidebar or top-bar link: through `onNavigate` when the click stays in the app. */
+function useFollow(onNavigate: Navigate) {
+  const { setOpenMobile } = useSidebar();
+  if (!onNavigate) return undefined;
+  return (event: MouseEvent<HTMLAnchorElement>) => {
+    const path = inAppHref(event);
+    if (path === null) return;
+    event.preventDefault();
+    onNavigate(path);
+    setOpenMobile(false);
+  };
+}
 
 function initials(name: string): string {
   return (
@@ -89,12 +112,13 @@ function initials(name: string): string {
   );
 }
 
-function NavLeaf({ item }: { item: NavItem }) {
+function NavLeaf({ item, onNavigate }: { item: NavItem; onNavigate?: Navigate }) {
   const Icon = item.icon;
+  const follow = useFollow(onNavigate);
   return (
     <SidebarMenuItem>
       <SidebarMenuButton asChild isActive={item.active} tooltip={item.label}>
-        <a href={item.href ?? '#'}>
+        <a href={item.href ?? '#'} onClick={follow}>
           {Icon ? <Icon /> : null}
           <span>{item.label}</span>
         </a>
@@ -107,8 +131,17 @@ function NavLeaf({ item }: { item: NavItem }) {
  * A branch that opens and closes. At the top it is a menu item (`<li>`); `nested` (a branch in a
  * sub-list, already inside a `<li>`) it is a plain block, since a `<li>` may not hold a `<li>`.
  */
-function NavBranch({ item, nested = false }: { item: NavItem; nested?: boolean }) {
+function NavBranch({
+  item,
+  nested = false,
+  onNavigate,
+}: {
+  item: NavItem;
+  nested?: boolean;
+  onNavigate?: Navigate;
+}) {
   const Icon = item.icon;
+  const follow = useFollow(onNavigate);
   const open = item.active || item.children?.some((c) => c.active);
   const body = (
     <>
@@ -124,10 +157,10 @@ function NavBranch({ item, nested = false }: { item: NavItem; nested?: boolean }
           {item.children?.map((child) => (
             <SidebarMenuSubItem key={child.key}>
               {child.children?.length ? (
-                <NavBranch item={child} nested />
+                <NavBranch item={child} nested onNavigate={onNavigate} />
               ) : (
                 <SidebarMenuSubButton asChild isActive={child.active}>
-                  <a href={child.href ?? '#'}>
+                  <a href={child.href ?? '#'} onClick={follow}>
                     <span>{child.label}</span>
                   </a>
                 </SidebarMenuSubButton>
@@ -155,8 +188,9 @@ function holdsActive(item: NavItem): boolean {
 }
 
 /** An entry of a top-bar menu: a link, or a sub-menu for a nested branch. */
-function TopMenuEntry({ item }: { item: NavItem }) {
+function TopMenuEntry({ item, onNavigate }: { item: NavItem; onNavigate?: Navigate }) {
   const Icon = item.icon;
+  const follow = useFollow(onNavigate);
   if (item.children?.length) {
     return (
       <DropdownMenuSub>
@@ -171,7 +205,7 @@ function TopMenuEntry({ item }: { item: NavItem }) {
         <DropdownMenuPortal>
           <DropdownMenuSubContent>
             {item.children.map((child) => (
-              <TopMenuEntry key={child.key} item={child} />
+              <TopMenuEntry key={child.key} item={child} onNavigate={onNavigate} />
             ))}
           </DropdownMenuSubContent>
         </DropdownMenuPortal>
@@ -184,6 +218,7 @@ function TopMenuEntry({ item }: { item: NavItem }) {
         href={item.href ?? '#'}
         aria-current={item.active ? 'page' : undefined}
         data-active={item.active || undefined}
+        onClick={follow}
       >
         {Icon ? <Icon /> : null}
         <span>{item.label}</span>
@@ -196,8 +231,9 @@ const topEntryClass =
   'inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium outline-hidden hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring data-[active=true]:bg-accent data-[active=true]:text-accent-foreground [&_svg]:size-4 [&_svg]:shrink-0';
 
 /** A top-level entry of the bar: a link, or a button opening a menu of the branch's children. */
-function TopNavEntry({ item }: { item: NavItem }) {
+function TopNavEntry({ item, onNavigate }: { item: NavItem; onNavigate?: Navigate }) {
   const Icon = item.icon;
+  const follow = useFollow(onNavigate);
   if (!item.children?.length) {
     return (
       <a
@@ -205,6 +241,7 @@ function TopNavEntry({ item }: { item: NavItem }) {
         aria-current={item.active ? 'page' : undefined}
         data-active={item.active || undefined}
         className={topEntryClass}
+        onClick={follow}
       >
         {Icon ? <Icon /> : null}
         <span>{item.label}</span>
@@ -220,7 +257,7 @@ function TopNavEntry({ item }: { item: NavItem }) {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-48">
         {item.children.map((child) => (
-          <TopMenuEntry key={child.key} item={child} />
+          <TopMenuEntry key={child.key} item={child} onNavigate={onNavigate} />
         ))}
       </DropdownMenuContent>
     </DropdownMenu>
@@ -228,7 +265,7 @@ function TopNavEntry({ item }: { item: NavItem }) {
 }
 
 /** The navigation as a horizontal bar; on a narrow screen it scrolls sideways. */
-function TopNav({ nav }: { nav: NavGroup[] }) {
+function TopNav({ nav, onNavigate }: { nav: NavGroup[]; onNavigate?: Navigate }) {
   return (
     // `p-0.5` keeps the entries' 2px focus ring inside the scroll box, which clips what overflows.
     <nav data-slot="top-nav" className="min-w-0 flex-1 overflow-x-auto p-0.5">
@@ -241,7 +278,7 @@ function TopNav({ nav }: { nav: NavGroup[] }) {
             <ul className="flex items-center gap-1">
               {group.items.map((item) => (
                 <li key={item.key} className="shrink-0">
-                  <TopNavEntry item={item} />
+                  <TopNavEntry item={item} onNavigate={onNavigate} />
                 </li>
               ))}
             </ul>
@@ -301,6 +338,7 @@ export function AppShell({
   lang,
   layout,
   sidebarVariant,
+  onNavigate,
   children,
 }: AppShellProps) {
   const design = useDesign();
@@ -334,9 +372,9 @@ export function AppShell({
                   <SidebarMenu>
                     {group.items.map((item) =>
                       item.children?.length ? (
-                        <NavBranch key={item.key} item={item} />
+                        <NavBranch key={item.key} item={item} onNavigate={onNavigate} />
                       ) : (
-                        <NavLeaf key={item.key} item={item} />
+                        <NavLeaf key={item.key} item={item} onNavigate={onNavigate} />
                       ),
                     )}
                   </SidebarMenu>
@@ -358,11 +396,18 @@ export function AppShell({
             ) : (
               <SidebarTrigger label={toggleLabel} />
             )}
-            {topbar ? <TopNav nav={nav} /> : <Separator orientation="vertical" className="h-4" />}
+            {topbar ? (
+              <TopNav nav={nav} onNavigate={onNavigate} />
+            ) : (
+              <Separator orientation="vertical" className="h-4" />
+            )}
             {headerStart}
             <UserMenu user={user} items={userMenu} />
           </header>
-          <main className="flex-1 p-4">{children}</main>
+          {/* Content that suspends blanks only the content area: the shell stays drawn. */}
+          <main className="flex-1 p-4">
+            <Suspense fallback={null}>{children}</Suspense>
+          </main>
         </SidebarInset>
       </SidebarProvider>
     </div>

@@ -11,9 +11,10 @@ import { seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs
 export const unique = (prefix: string): string =>
   `${prefix}${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`;
 
-/** The ids of the CRM template (`templates/crm`): the company type, its text fields and the admin role. */
+/** The ids of the CRM template (`templates/crm`): the company type, its text fields, the admin role and the sales role. */
 export const COMPANY = '0190f200-0000-7000-8000-000000000101';
 export const ADMIN_ROLE = '0190f200-0000-7000-8000-000000002001';
+export const SALES_ROLE = '0190f200-0000-7000-8000-000000002002';
 /** The text fields of a company. */
 export const COMPANY_FIELDS = {
   name: '0190f200-0000-7000-8000-000000011101',

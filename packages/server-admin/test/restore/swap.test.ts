@@ -1,0 +1,964 @@
+// The stage and the swap of a real tenant restore (docs/design/part-38.md §2.1, §2.2, §2.6, §2.10,
+// §2.14, §3.2, §4.2, §4.4; TRST1S06). One capture for the whole file (tag `admin-restore-swap`):
+// every tenant gets a row in every restore and kept table before it and another one after it, so
+// a real run must take the restore tables back to the capture, keep the kept rows and leave every
+// other tenant alone.
+// - A: KR2 (its restore tables equal the snapshot's), a replay hook that throws and one that
+//   looks, the counters, the configuration's version numbers and the outbox;
+// - B: never run: every row of B in every tenant table keeps its key, xmin and hash;
+// - T: a cancel during staging, then a swap over a tiny transaction limit (`needs_command`) and its
+//   resume without a limit;
+// - R: a run stopped after every step (between staging pages, after the swap's commit before the
+//   run row was written, at the start of `finishing`, after its pointers);
+// - Q: Q38.16, a source failing with a URL and the reason; then its records moving to the split
+//   table after the check (`records_copying` at the swap);
+// - U: its record layout changed to another settled one after the check (`changed_since:
+//   storage_state` at the swap, after the rows were replaced and rolled back).
+// Captures and copies are dropped in `afterAll`.
+import {
+  applyDraftOps,
+  commitVersion,
+  getDraft,
+  listVersions,
+  loadConfigInput,
+  publish,
+} from '@erp/config/server';
+import {
+  type Actor,
+  commitChange,
+  getTenantDb,
+  type JsonObject,
+  restoreStagePut,
+  TENANT_TABLES,
+  type TenantTableInfo,
+} from '@erp/db';
+import { newId } from '@erp/db/id';
+import { setRecordStorage } from '@erp/db/storage';
+import { withConn } from '@erp/db/testing';
+import { defineJob, onEvent } from '@erp/jobs';
+import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import {
+  type AdvanceOptions,
+  advanceRun,
+  cancelRun,
+  loadRestoreRun,
+  type RestoreRun,
+  type RestoreRunState,
+  requestRun,
+} from '../../src/restore/engine.ts';
+import { registerRestoreReplay } from '../../src/restore/replay.ts';
+import { type RestoreSource, RestoreSourceError } from '../../src/restore/source.ts';
+import {
+  type RestoreStaff,
+  type RestoreTestTenant,
+  restoreKit,
+  restoreStaffOwner,
+  seedRestoreTenant,
+} from './support.ts';
+import {
+  appliedEntries,
+  type Compare,
+  captureOf,
+  fillTables,
+  liveRows,
+  onTenant,
+  snapshotRows,
+  stagePages,
+  stateDiff,
+  tenantState,
+} from './swap-support.ts';
+
+const kit = restoreKit('admin-restore-swap');
+const HOOK_MS = 120_000;
+/** A case that runs a whole dry or real run (a snapshot of copies), under the load of `pnpm verify`. */
+const RUN_CASE_MS = 120_000;
+const hex = () => newId().replaceAll('-', '').slice(-10);
+/** Every request's reason holds this mark. */
+const MARK = `swap-reason-${hex()}`;
+const REASON = `${MARK} restore swap`;
+const SOURCE_URL = 'postgres://user:secret@host/db';
+const MAIL_TOPIC = 'swaptest.mail.send';
+const STAFF_TOPIC = 'job.staff.swaptest';
+
+const byKind = (kind: TenantTableInfo['restore']) =>
+  Object.entries(TENANT_TABLES)
+    .filter(([, info]) => info.restore === kind)
+    .map(([name]) => name)
+    .sort();
+const RESTORE_TABLES = byKind('restore');
+const KEEP_TABLES = byKind('keep');
+/** Swapped as the restore tables once the check phase found them unchanged (design 2.4). */
+const GUARD_TABLES = byKind('guard');
+/** The configuration's tables get their rows from the configuration store, not the factories. */
+const CONFIG_TABLES = [
+  'config_versions',
+  'config_state',
+  'config_draft_entries',
+  'config_object_revs',
+];
+const FILL_RESTORE = RESTORE_TABLES.filter((t) => !CONFIG_TABLES.includes(t));
+
+let staff: RestoreStaff;
+let a: RestoreTestTenant;
+let b: RestoreTestTenant;
+let r: RestoreTestTenant;
+let t: RestoreTestTenant;
+let q: RestoreTestTenant;
+let u: RestoreTestTenant;
+let takenAt: Date;
+let at: Date;
+let captures: string[] = [];
+let txLimitBefore: string | undefined;
+let bBefore: Awaited<ReturnType<typeof tenantState>>;
+
+/** A's prepared rows and what the configuration looked like. */
+const A = {
+  r1: newId(),
+  r2: newId(),
+  type: newId(),
+  c1: newId(),
+  c2: newId(),
+  c3: newId(),
+  e1: '',
+  e2: '',
+  staffEvent: '',
+  x: newId(),
+  y: newId(),
+  w: newId(),
+  z: newId(),
+  /** The loader's answer once warm at version 2. */
+  warm: { version: 0, ids: [] as string[] },
+};
+
+// ---- the engine, one step at a time ----
+
+let ahead = 0;
+/** A clock past every lease written so far: each call is a new worker after the last stopped. */
+const later = (): (() => Date) => {
+  ahead += 61_000;
+  const offset = ahead;
+  return () => new Date(Date.now() + offset);
+};
+
+const engine = (extra: Partial<AdvanceOptions> = {}): AdvanceOptions => ({
+  leaseOwner: newId(),
+  now: later(),
+  source: kit.source,
+  objectStore: null,
+  ...extra,
+});
+
+/** One step (budget 0): at most one step of one phase. */
+async function step(runId: string, extra: Partial<AdvanceOptions> = {}) {
+  return advanceRun(runId, engine({ budgetMs: 0, ...extra }));
+}
+
+async function runToEnd(runId: string, extra: Partial<AdvanceOptions> = {}): Promise<RestoreRun> {
+  for (let i = 0; i < 20; i++) {
+    const res = await advanceRun(runId, engine({ budgetMs: 20_000, ...extra }));
+    if (res.done || res.state === 'needs_command') break;
+  }
+  return (await loadRestoreRun(runId)) as RestoreRun;
+}
+
+async function stepUntil(
+  runId: string,
+  until: (run: RestoreRun) => boolean,
+  extra: Partial<AdvanceOptions> = {},
+): Promise<RestoreRun> {
+  for (let i = 0; i < 400; i++) {
+    const run = (await loadRestoreRun(runId)) as RestoreRun;
+    if (until(run)) return run;
+    if (['done', 'failed', 'cancelled', 'needs_command'].includes(run.state)) {
+      throw new Error(`the run ended ${run.state} ${run.errorCode}`);
+    }
+    await step(runId, extra);
+  }
+  throw new Error('the run did not get there');
+}
+
+/** A finished dry run of the tenant, then the real run of it (not advanced). */
+async function realRun(tenant: RestoreTestTenant, previewId?: string): Promise<string> {
+  let preview = previewId;
+  if (preview === undefined) {
+    const { runId } = await requestRun(
+      { tenantId: tenant.tenantId, at: at.toISOString(), reason: REASON },
+      staff.actor(),
+      { source: kit.source },
+    );
+    const done = await runToEnd(runId);
+    expect([done.state, done.errorCode]).toEqual(['done', null]);
+    preview = runId;
+  }
+  const { runId } = await requestRun(
+    { previewRunId: preview, confirmSubdomain: tenant.subdomain, confirmAccessChanges: true },
+    staff.actor(),
+    { source: kit.source },
+  );
+  return runId;
+}
+
+/**
+ * The end of a real run that failed in its swap: the tenant's entries of the run are exactly
+ * `requested` and `failed` (with the code), none `applied`, and one staff row `finished` with it.
+ */
+async function expectFailedEntries(tenant: RestoreTestTenant, runId: string, code: string) {
+  const log = await onTenant(tenant.tenantId, (qt) =>
+    qt(
+      `select action, detail from tenant.audit_log
+        where tenant_id = $1::uuid and object_kind = 'tenant_restore_run' and object_id = $2
+        order by at, id`,
+      [tenant.tenantId, runId],
+    ),
+  );
+  expect(log.map((e) => e.action)).toEqual(['tenant.restore.requested', 'tenant.restore.failed']);
+  expect(log[1]?.detail).toEqual({ runId, code });
+  const rows = await withConn('admin', 'platform', (conn) =>
+    conn.query(
+      `select detail from platform.staff_audit
+        where action = 'tenantRestore.finished' and detail->>'runId' = $1`,
+      [runId],
+    ),
+  );
+  expect(rows).toHaveLength(1);
+  expect(rows[0]?.detail).toMatchObject({ runId, state: 'failed', code });
+}
+
+// ---- rows ----
+
+const actorOf = (tenant: RestoreTestTenant): Actor => ({
+  userId: tenant.ownerId,
+  staffId: null,
+  requestId: newId(),
+});
+
+/** How each restore table is compared with the snapshot (the new configuration version aside). */
+function restoreCompare(newVersion: number): Record<string, Compare> {
+  const out: Record<string, Compare> = {};
+  for (const table of RESTORE_TABLES) out[table] = {};
+  out.config_versions = { where: `t.version <> ${Number(newVersion)}` };
+  out.config_state = { leaveOut: ['published_version', 'draft_base_version', 'draft_rev'] };
+  return out;
+}
+
+/** KR2: every restore table of the tenant equals the snapshot's, table by table. */
+async function expectRestored(tenantId: string, newVersion: number): Promise<void> {
+  const compare = restoreCompare(newVersion);
+  const live = await liveRows(tenantId, compare);
+  const snap = await snapshotRows(tenantId, await captureOf(tenantId, captures), compare);
+  for (const table of RESTORE_TABLES) expect([table, live[table]]).toEqual([table, snap[table]]);
+}
+
+const insertRecord = (
+  qq: (t: string, p?: unknown[]) => Promise<unknown>,
+  tenantId: string,
+  id: string,
+) =>
+  qq(
+    `insert into tenant.records (tenant_id, id, type_id, data)
+     values ($1::uuid, $2::uuid, $3::uuid, '{}'::jsonb)`,
+    [tenantId, id, A.type],
+  );
+
+const setCounter = (
+  qq: (t: string, p?: unknown[]) => Promise<unknown>,
+  tenantId: string,
+  field: string,
+  value: number,
+) =>
+  qq(
+    `insert into tenant.record_counters (tenant_id, field_id, type_id, next_value)
+     values ($1::uuid, $2::uuid, $3::uuid, $4)
+     on conflict (tenant_id, field_id) do update set next_value = excluded.next_value`,
+    [tenantId, field, A.type, value],
+  );
+
+/** The object ids of a configuration document, sorted. */
+const idsOf = (doc: unknown): string[] =>
+  ((doc as { objects: { id: string }[] }).objects ?? []).map((o) => o.id).sort();
+
+const recordType = (id: string, key: string) => ({
+  id,
+  kind: 'record_type' as const,
+  key,
+  body: { name: { en: key }, pluralName: { en: `${key}s` }, storage: 'json' },
+});
+/** A record type as an entry of a stored document. */
+const docEntry = (id: string, key: string) => ({ ...recordType(id, key), rev: 1 });
+
+/** An event written by a change of the tenant (with its pointer); answers its outbox id. */
+async function writeMail(tenant: RestoreTestTenant): Promise<string> {
+  return commitChange(getTenantDb(tenant.tenantId), {
+    actor: actorOf(tenant),
+    action: 'swaptest.mail',
+    object: { kind: 'test', id: newId() },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async () => null,
+    audit: () => ({}),
+    events: () => [{ topic: MAIL_TOPIC, payload: {} }],
+  }).then(async () => {
+    const [row] = await onTenant(tenant.tenantId, (qq) =>
+      qq(
+        `select id::text as id from tenant.outbox where tenant_id = $1::uuid and topic = $2
+          order by created_at desc limit 1`,
+        [tenant.tenantId, MAIL_TOPIC],
+      ),
+    );
+    return String(row?.id);
+  });
+}
+
+const insertEvent = (
+  qq: (t: string, p?: unknown[]) => Promise<unknown>,
+  tenantId: string,
+  id: string,
+  topic: string,
+  createdAt: Date | null,
+) =>
+  qq(
+    `insert into tenant.outbox (tenant_id, id, topic, payload, created_at, available_at)
+     values ($1::uuid, $2::uuid, $3, '{}'::jsonb, coalesce($4::timestamptz, now()),
+       coalesce($4::timestamptz, now()))`,
+    [tenantId, id, topic, createdAt?.toISOString() ?? null],
+  );
+
+// ---- console capture (Q38.16) ----
+
+function captureOutput(): { lines: string[]; stop(): void } {
+  const lines: string[] = [];
+  const spies = (['log', 'info', 'warn', 'error', 'debug', 'trace'] as const).map((m) =>
+    vi.spyOn(console, m).mockImplementation((...args: unknown[]) => {
+      lines.push(
+        args.map((x) => (x instanceof Error ? `${x.message} ${x.stack}` : String(x))).join(' '),
+      );
+    }),
+  );
+  const streams = [process.stdout, process.stderr].map((stream) => {
+    const original = stream.write.bind(stream);
+    return vi.spyOn(stream, 'write').mockImplementation(((chunk: unknown, ...rest: never[]) => {
+      lines.push(typeof chunk === 'string' ? chunk : Buffer.from(chunk as Uint8Array).toString());
+      return original(chunk as string, ...rest);
+    }) as typeof stream.write);
+  });
+  return {
+    lines,
+    stop: () => {
+      for (const spy of [...spies, ...streams]) spy.mockRestore();
+    },
+  };
+}
+
+beforeAll(async () => {
+  await kit.cleanUp();
+  txLimitBefore = process.env.TENANT_TX_LIMIT_MS;
+  // The staff member and the tenants are independent of each other: made side by side.
+  [staff, a, b, r, t, q, u] = await Promise.all([
+    restoreStaffOwner(),
+    seedRestoreTenant('a'),
+    seedRestoreTenant('b'),
+    seedRestoreTenant('r'),
+    seedRestoreTenant('t'),
+    seedRestoreTenant('q'),
+    seedRestoreTenant('u'),
+  ]);
+  takenAt = new Date(Date.now() - 180_000);
+  at = new Date(takenAt.getTime() + 30_000);
+
+  // Before the capture: a row in every restore and kept table of every tenant (each tenant's
+  // rows in a transaction of its own, the tenants side by side).
+  await Promise.all(
+    [a, b, r, t, q, u].map((tenant) =>
+      fillTables(tenant.tenantId, [...FILL_RESTORE, ...KEEP_TABLES]),
+    ),
+  );
+  // A: a record, two counters, a configuration with an open draft, a mail event before the point.
+  const db = getTenantDb(a.tenantId);
+  await commitVersion(db, actorOf(a), {
+    source: 'provision',
+    expectedVersion: null,
+    pins: [],
+    doc: { schemaVersion: 1, objects: [docEntry(A.x, 'x_swap_x')] },
+    storage: 2,
+  });
+  await applyDraftOps(db, actorOf(a), {
+    expectedRev: 0,
+    ops: [{ op: 'add', object: recordType(A.w, 'x_swap_w') }],
+  } as never);
+  A.e1 = newId();
+  await onTenant(a.tenantId, async (qa) => {
+    await insertRecord(qa, a.tenantId, A.r1);
+    await setCounter(qa, a.tenantId, A.c1, 5);
+    await setCounter(qa, a.tenantId, A.c2, 9);
+    await insertEvent(qa, a.tenantId, A.e1, MAIL_TOPIC, new Date(at.getTime() - 60_000));
+  });
+  // R: records enough for pages of one row.
+  await onTenant(r.tenantId, async (qr) => {
+    for (let i = 0; i < 3; i++) await insertRecord(qr, r.tenantId, newId());
+  });
+
+  captures = await kit.capture(takenAt);
+
+  // After the capture: another row in every restore and kept table of every tenant.
+  await Promise.all(
+    [a, b, r, t, q, u].map((tenant) =>
+      fillTables(tenant.tenantId, [...FILL_RESTORE, ...KEEP_TABLES]),
+    ),
+  );
+  // A since: R1 removed, R2 added; counters moved; the configuration upgraded to version 2 and
+  // the loader warm at it; a mail event and a staff job event after the point.
+  A.staffEvent = newId();
+  await onTenant(a.tenantId, async (qa) => {
+    await qa('delete from tenant.records where tenant_id = $1::uuid and id = $2::uuid', [
+      a.tenantId,
+      A.r1,
+    ]);
+    await insertRecord(qa, a.tenantId, A.r2);
+    await setCounter(qa, a.tenantId, A.c1, 7);
+    await setCounter(qa, a.tenantId, A.c2, 3);
+    await setCounter(qa, a.tenantId, A.c3, 4);
+    await insertEvent(qa, a.tenantId, A.staffEvent, STAFF_TOPIC, null);
+  });
+  await commitVersion(db, actorOf(a), {
+    source: 'upgrade',
+    expectedVersion: 1,
+    pins: [],
+    doc: {
+      schemaVersion: 1,
+      objects: [docEntry(A.x, 'x_swap_x'), docEntry(A.y, 'x_swap_y')],
+    },
+  });
+  const warm = await loadConfigInput(a.tenantId);
+  A.warm = { version: warm.version, ids: idsOf(warm.doc) };
+  A.e2 = await writeMail(a);
+  // B: a pending mail event, which stays pending.
+  await writeMail(b);
+  bBefore = await tenantState(b.tenantId);
+}, HOOK_MS);
+
+afterAll(async () => {
+  if (txLimitBefore === undefined) delete process.env.TENANT_TX_LIMIT_MS;
+  else process.env.TENANT_TX_LIMIT_MS = txLimitBefore;
+  resetJobs();
+  await closeJobsHarness();
+  await kit.cleanUp();
+  expect(await kit.leftovers()).toEqual([]);
+}, HOOK_MS);
+
+describe('A real run of A', () => {
+  let previewA = '';
+  let run: RestoreRun;
+  let keepBefore: Awaited<ReturnType<typeof tenantState>>;
+  const seen: Record<string, number> = {};
+
+  it(
+    'a replay hook that throws rolls the whole swap back: A as before, the run failed, not swapped',
+    async () => {
+      const runId = await realRun(a);
+      previewA = String((await loadRestoreRun(runId))?.previewId);
+      const before = await tenantState(a.tenantId);
+      const off = registerRestoreReplay({
+        name: 'test.swap.throws',
+        run: async (_tx, ctx) => {
+          if (ctx.tenantId === a.tenantId) throw new Error(`hook failed ${SOURCE_URL}`);
+        },
+      });
+      let failed: RestoreRun;
+      try {
+        failed = await runToEnd(runId);
+      } finally {
+        off();
+      }
+      expect([failed.state, failed.errorCode, failed.swappedAt]).toEqual([
+        'failed',
+        'internal',
+        null,
+      ]);
+      const diff = stateDiff(before, await tenantState(a.tenantId));
+      expect(diff.removed).toEqual([]);
+      expect(diff.changed).toEqual([]);
+      // Only the run's own entries and their events came: requested before, failed now.
+      const unexpected = diff.added
+        .filter(([key, row]) => !(/^(audit_log|outbox)\|/.test(key) && row.text.includes(runId)))
+        .map(([key]) => key);
+      expect(unexpected).toEqual([]);
+      expect(await appliedEntries(a.tenantId, runId)).toEqual([]);
+      expect(await stagePages(a.tenantId, runId)).toBe(0);
+    },
+    RUN_CASE_MS,
+  );
+
+  it(
+    'KR2: replaces A’s restore tables by the snapshot’s in one swap, the kept rows stay',
+    async () => {
+      keepBefore = await tenantState(a.tenantId);
+      const off = registerRestoreReplay({
+        name: 'test.swap.looks',
+        run: async (tx, ctx) => {
+          if (ctx.tenantId !== a.tenantId) return;
+          const rows = await tx.query<{ id: string }>(
+            `select id::text as id from tenant.records
+            where tenant_id = $1::uuid and id = any($2::uuid[])`,
+            [ctx.tenantId, [A.r1, A.r2]],
+          );
+          for (const id of [A.r1, A.r2]) seen[id] = rows.filter((x) => x.id === id).length;
+        },
+      });
+      let runId: string;
+      try {
+        runId = await realRun(a, previewA);
+        run = await runToEnd(runId);
+      } finally {
+        off();
+      }
+      expect([run.state, run.errorCode]).toEqual(['done', null]);
+      expect(run.swappedAt).not.toBeNull();
+      expect(run.finishedAt).not.toBeNull();
+
+      // The hook ran inside the swap and saw the restored rows.
+      expect(seen).toEqual({ [A.r1]: 1, [A.r2]: 0 });
+
+      // KR2: every restore table equals the snapshot's (the new configuration version aside).
+      const config = (await appliedEntries(a.tenantId, run.id))[0] as JsonObject;
+      const version = Number((config.config as JsonObject).version);
+      await expectRestored(a.tenantId, version);
+
+      // The kept tables: every row there before is unchanged (events set aside got their
+      // `processed_at`), the rows written after the capture among them.
+      const ids = (run.report.outbox as { ids: string[] }).ids;
+      const after = await tenantState(a.tenantId);
+      for (const [key, row] of keepBefore) {
+        const table = key.split('|')[0] as string;
+        if (!KEEP_TABLES.includes(table)) continue;
+        if (table === 'outbox' && ids.some((id) => key.includes(id))) continue;
+        expect([key, after.get(key)?.print]).toEqual([key, row.print]);
+      }
+      for (const table of KEEP_TABLES.filter((x) => !['audit_log', 'outbox'].includes(x))) {
+        const rows = [...keepBefore.keys()].filter((k) => k.startsWith(`${table}|`));
+        expect([table, rows.length >= 1]).toEqual([table, true]);
+      }
+
+      // One applied entry: per-table counts, the set-aside totals and the undo point.
+      const applied = await appliedEntries(a.tenantId, run.id);
+      expect(applied).toHaveLength(1);
+      expect(config.tables).toEqual((run.report.swap as JsonObject).tables);
+      expect(config.outbox).toEqual({
+        setAside: (run.report.outbox as JsonObject).setAside,
+        byTopic: (run.report.outbox as JsonObject).byTopic,
+      });
+      expect(config.undoAt).toBe(run.report.undoAt);
+      expect(JSON.stringify(config)).not.toContain(A.e2);
+      const undoAt = new Date(String(run.report.undoAt));
+      expect(undoAt.getTime()).toBeLessThan((run.swappedAt as Date).getTime());
+      expect(undoAt.getTime() % 1000).toBe(0);
+
+      // The swap's counts are the counting phase's: the live rows deleted, the snapshot's inserted.
+      const counted = run.report.tables as Record<string, JsonObject>;
+      const swapped = (run.report.swap as { tables: Record<string, JsonObject> }).tables;
+      expect(Object.keys(swapped).sort()).toEqual(
+        [...RESTORE_TABLES, ...GUARD_TABLES, 'record_counters'].sort(),
+      );
+      for (const table of [...RESTORE_TABLES, ...GUARD_TABLES]) {
+        expect([table, swapped[table]]).toEqual([
+          table,
+          { deleted: counted[table]?.live, inserted: counted[table]?.snapshot },
+        ]);
+      }
+      expect(await stagePages(a.tenantId)).toBe(0);
+    },
+    RUN_CASE_MS,
+  );
+
+  it('merges a counter: the live greater value kept, the snapshot’s greater taken, a newer one kept', async () => {
+    const rows = await onTenant(a.tenantId, (qa) =>
+      qa(
+        `select field_id::text as id, next_value::int as v from tenant.record_counters
+          where tenant_id = $1::uuid and field_id = any($2::uuid[])`,
+        [a.tenantId, [A.c1, A.c2, A.c3]],
+      ),
+    );
+    expect(Object.fromEntries(rows.map((x) => [x.id, x.v]))).toEqual({
+      [A.c1]: 7,
+      [A.c2]: 9,
+      [A.c3]: 4,
+    });
+  });
+
+  it('keeps configuration version numbers moving forward: no stale cache hit after a publish', async () => {
+    expect(A.warm).toEqual({ version: 2, ids: [A.x, A.y].sort() });
+    const restored = await loadConfigInput(a.tenantId);
+    expect(restored.version).toBe(3);
+    expect(idsOf(restored.doc)).toEqual([A.x]);
+    // The restored draft is based on the new version and its revision moved past every earlier one.
+    const draft = await getDraft(getTenantDb(a.tenantId));
+    expect(draft?.baseVersion).toBe(3);
+    expect(draft?.rev).toBeGreaterThan(1);
+    const published = await publish(getTenantDb(a.tenantId), actorOf(a), {
+      baseVersion: 3,
+      expectedRev: Number(draft?.rev),
+    });
+    expect(published.version).toBe(4);
+    const served = await loadConfigInput(a.tenantId);
+    expect(served.version).toBe(4);
+    expect(idsOf(served.doc)).toEqual([A.w, A.x].sort());
+    expect((await listVersions(getTenantDb(a.tenantId))).map((v) => v.version).sort()).toEqual([
+      1, 3, 4,
+    ]);
+    expect([1, A.warm.version, restored.version, served.version]).toEqual([1, 2, 3, 4]);
+  });
+
+  it('sets aside the mail written after the point, which is never delivered; an earlier one is', async () => {
+    const outbox = run.report.outbox as { setAside: number; byTopic: JsonObject; ids: string[] };
+    expect(outbox.ids).toContain(A.e2);
+    expect(outbox.ids).not.toContain(A.e1);
+    expect(outbox.ids).not.toContain(A.staffEvent);
+    expect(outbox.byTopic[MAIL_TOPIC]).toBe(1);
+    expect(outbox.setAside).toBe(outbox.ids.length);
+    const states = await onTenant(a.tenantId, (qa) =>
+      qa(
+        `select id::text as id, processed_at is not null as done from tenant.outbox
+          where tenant_id = $1::uuid and id = any($2::uuid[])`,
+        [a.tenantId, [A.e1, A.e2, A.staffEvent]],
+      ),
+    );
+    expect(Object.fromEntries(states.map((x) => [x.id, x.done]))).toEqual({
+      [A.e1]: false,
+      [A.e2]: true,
+      [A.staffEvent]: false,
+    });
+    // The staff event has no job in this file: settled by hand before the queue runs.
+    await onTenant(a.tenantId, (qa) =>
+      qa(
+        `update tenant.outbox set processed_at = now() where tenant_id = $1::uuid and id = $2::uuid`,
+        [a.tenantId, A.staffEvent],
+      ),
+    );
+    const delivered: string[] = [];
+    const job = defineJob({
+      name: 'swaptest.mail',
+      queue: 'interactive',
+      feature: 'core',
+      async handler(ctx) {
+        delivered.push(String(ctx.event?.id));
+      },
+    });
+    onEvent(MAIL_TOPIC, job);
+    await runJobsUntilIdle({ tenantIds: [a.tenantId] });
+    expect(delivered).toEqual([A.e1]);
+  });
+});
+
+describe('A swap over the transaction limit', () => {
+  let cancelledId = '';
+
+  it(
+    'a cancel during staging leaves no stage',
+    async () => {
+      const runId = await realRun(t);
+      cancelledId = runId;
+      await stepUntil(
+        runId,
+        (x) => x.state === 'staging' && typeof x.phaseCursor.table === 'string',
+      );
+      expect(await stagePages(t.tenantId, runId)).toBeGreaterThan(0);
+      expect(await cancelRun(runId, staff.actor(), { source: kit.source })).toEqual({
+        state: 'cancelled',
+      });
+      expect(await stagePages(t.tenantId, runId)).toBe(0);
+    },
+    RUN_CASE_MS,
+  );
+
+  it(
+    'ends in needs_command with nothing live changed; a resume without a limit finishes it',
+    async () => {
+      const runId = await realRun(t);
+      // A stage left behind by the earlier, cancelled run is cleared when staging begins.
+      await restoreStagePut(t.tenantId, cancelledId, 'records', 0, ['tenant_id'], '[]');
+      expect(await stagePages(t.tenantId, cancelledId)).toBe(1);
+      await stepUntil(runId, (x) => x.state === 'swapping');
+      expect(await stagePages(t.tenantId, cancelledId)).toBe(0);
+      const before = await tenantState(t.tenantId);
+      let slow = true;
+      const off = registerRestoreReplay({
+        name: 'test.swap.slow',
+        run: async (tx, ctx) => {
+          if (slow && ctx.tenantId === t.tenantId) await tx.query('select pg_sleep(2)');
+        },
+      });
+      try {
+        process.env.TENANT_TX_LIMIT_MS = '300';
+        const output = captureOutput();
+        let res: Awaited<ReturnType<typeof step>>;
+        try {
+          res = await step(runId);
+        } finally {
+          output.stop();
+        }
+        expect(res).toEqual({ state: 'needs_command', done: false });
+        const waiting = (await loadRestoreRun(runId)) as RestoreRun;
+        expect([waiting.state, waiting.swappedAt, waiting.leaseOwner]).toEqual([
+          'needs_command',
+          null,
+          null,
+        ]);
+        // Nothing live changed: every row of T as it was, the stage kept.
+        const diff = stateDiff(before, await tenantState(t.tenantId));
+        expect([diff.removed, diff.changed, diff.added.map(([k]) => k)]).toEqual([[], [], []]);
+        expect(await stagePages(t.tenantId, runId)).toBeGreaterThan(0);
+        expect(await appliedEntries(t.tenantId, runId)).toEqual([]);
+
+        process.env.TENANT_TX_LIMIT_MS = '0';
+        slow = false;
+        const done = await runToEnd(runId);
+        expect([done.state, done.errorCode]).toEqual(['done', null]);
+      } finally {
+        off();
+        if (txLimitBefore === undefined) delete process.env.TENANT_TX_LIMIT_MS;
+        else process.env.TENANT_TX_LIMIT_MS = txLimitBefore;
+      }
+      expect(await appliedEntries(t.tenantId, runId)).toHaveLength(1);
+      const version = Number(
+        (
+          ((await appliedEntries(t.tenantId, runId))[0] as JsonObject).config as
+            | JsonObject
+            | undefined
+        )?.version ?? 0,
+      );
+      await expectRestored(t.tenantId, version);
+      expect(await stagePages(t.tenantId)).toBe(0);
+    },
+    RUN_CASE_MS,
+  );
+});
+
+describe('A run stopped after every step', () => {
+  it(
+    'resumes between staging pages, after the swap’s commit, at finishing and after its pointers',
+    async () => {
+      const manifest: Record<string, TenantTableInfo> = {
+        ...TENANT_TABLES,
+        records: { restore: 'restore', pageRows: 1 },
+      };
+      const runId = await realRun(r);
+      const seen: { state: RestoreRunState; cursor: JsonObject }[] = [];
+      let afterSwap: RestoreRun | null = null;
+      const records = async () =>
+        onTenant(r.tenantId, async (qr) => {
+          const [row] = await qr(
+            'select count(*)::int as n from tenant.records where tenant_id = $1::uuid',
+            [r.tenantId],
+          );
+          return Number(row?.n);
+        });
+      for (let k = 0; k < 400; k++) {
+        const before = (await loadRestoreRun(runId)) as RestoreRun;
+        if (before.state === 'done') break;
+        await step(runId, { manifest });
+        if (before.state === 'swapping' && afterSwap === null) {
+          // A stop after the swap's commit, before the run row was written: the row goes back.
+          afterSwap = (await loadRestoreRun(runId)) as RestoreRun;
+          expect(afterSwap.state).toBe('finishing');
+          await withConn('admin', 'platform', (conn) =>
+            conn.query(
+              `update platform.tenant_restore_runs
+                set state = 'swapping', swapped_at = null, report = $2::text::jsonb,
+                    phase_cursor = '{}'::jsonb, lease_owner = null, lease_until = null
+              where id = $1::uuid`,
+              [runId, JSON.stringify(before.report)],
+            ),
+          );
+        }
+        // A is never emptied.
+        expect(await records()).toBeGreaterThan(0);
+        const now = (await loadRestoreRun(runId)) as RestoreRun;
+        seen.push({ state: now.state, cursor: now.phaseCursor });
+      }
+      const run = (await loadRestoreRun(runId)) as RestoreRun;
+      expect([run.state, run.errorCode]).toEqual(['done', null]);
+      // It stopped between staging pages of one table, at the start of finishing (where TRST1S07's
+      // `auth` ends) and after the pointers.
+      expect(
+        seen.some(
+          (s) => s.state === 'staging' && s.cursor.table === 'records' && Number(s.cursor.seq) >= 2,
+        ),
+      ).toBe(true);
+      expect(seen.some((s) => s.state === 'finishing' && Object.keys(s.cursor).length === 0)).toBe(
+        true,
+      );
+      expect(seen.some((s) => s.state === 'finishing' && s.cursor.pointers === true)).toBe(true);
+      // The same result as without the stop, the swap once.
+      expect(afterSwap).not.toBeNull();
+      const first = afterSwap as RestoreRun;
+      expect(run.report.swap).toEqual(first.report.swap);
+      expect(run.report.undoAt).toEqual(first.report.undoAt);
+      expect(run.report.outbox).toEqual(first.report.outbox);
+      expect(run.swappedAt?.getTime()).toBe(first.swappedAt?.getTime());
+      const applied = await appliedEntries(r.tenantId, runId);
+      expect(applied).toHaveLength(1);
+      const counted = run.report.tables as Record<string, JsonObject>;
+      const swapped = (run.report.swap as { tables: Record<string, JsonObject> }).tables;
+      for (const table of RESTORE_TABLES) {
+        expect([table, swapped[table]]).toEqual([
+          table,
+          { deleted: counted[table]?.live, inserted: counted[table]?.snapshot },
+        ]);
+      }
+      const version = Number(
+        ((applied[0] as JsonObject).config as JsonObject | undefined)?.version ?? 0,
+      );
+      await expectRestored(r.tenantId, version);
+      expect(await stagePages(r.tenantId)).toBe(0);
+    },
+    RUN_CASE_MS,
+  );
+});
+
+describe('Q38.16: a real run whose source fails', () => {
+  it(
+    'leaks no address, password or reason, and leaves no stage',
+    async () => {
+      const runId = await realRun(q);
+      await stepUntil(
+        runId,
+        (x) => x.state === 'staging' && typeof x.phaseCursor.table === 'string',
+      );
+      const text = `could not reach ${SOURCE_URL}: ${REASON}`;
+      const failing: RestoreSource = {
+        ...kit.source,
+        reopen: () => Promise.reject(new RestoreSourceError('source_failed', text)),
+      };
+      const errors: unknown[] = [];
+      const output = captureOutput();
+      try {
+        await runToEnd(runId, { source: failing }).catch((e) => errors.push(e));
+      } finally {
+        output.stop();
+      }
+      const run = (await loadRestoreRun(runId)) as RestoreRun;
+      expect([run.state, run.errorCode]).toEqual(['failed', 'source_failed']);
+      expect(await stagePages(q.tenantId, runId)).toBe(0);
+      const texts: string[] = [...output.lines];
+      for (const e of errors)
+        texts.push(e instanceof Error ? `${e.message} ${e.stack}` : String(e));
+      const { reason: _reason, ...rest } = run;
+      texts.push(JSON.stringify(rest));
+      await onTenant(q.tenantId, async (qq) => {
+        const audit = await qq(
+          `select detail from tenant.audit_log where tenant_id = $1::uuid and object_id = $2`,
+          [q.tenantId, runId],
+        );
+        expect(audit.length).toBe(2);
+        texts.push(...audit.map((x) => JSON.stringify(x.detail)));
+      });
+      const staffRows = await withConn('admin', 'platform', (conn) =>
+        conn.query(
+          `select detail from platform.staff_audit
+          where action = 'tenantRestore.finished' and detail->>'runId' = $1`,
+          [runId],
+        ),
+      );
+      expect(staffRows).toHaveLength(1);
+      texts.push(...staffRows.map((x) => JSON.stringify(x.detail)));
+      for (const line of texts) {
+        expect(line).not.toContain('postgres://');
+        expect(line).not.toContain('secret');
+        expect(line).not.toContain(MARK);
+      }
+    },
+    RUN_CASE_MS,
+  );
+});
+
+describe('a record layout change between the check and the swap', () => {
+  it(
+    'Q: the records moving to the split table after the check refuse the swap, nothing live replaced',
+    async () => {
+      const layout = await getTenantDb(q.tenantId).read(async (tx) => tx.storage.records);
+      const runId = await realRun(q);
+      await stepUntil(runId, (x) => x.state === 'swapping');
+      const before = await tenantState(q.tenantId);
+      // The copy engine's begin (design part-02 2.15), after the check phase passed.
+      await setRecordStorage(q.tenantId, 'copying');
+      try {
+        const ended = await runToEnd(runId);
+        expect([ended.state, ended.errorCode, ended.swappedAt]).toEqual([
+          'failed',
+          'records_copying',
+          null,
+        ]);
+        // Nothing was replaced: only the run's stage went (its pages, cleared as the run failed),
+        // the state row changed, and the entries of the state change and of the run's end (with
+        // their events) came.
+        const diff = stateDiff(before, await tenantState(q.tenantId));
+        expect(diff.removed.filter((k) => !k.startsWith('restore_stage|'))).toEqual([]);
+        expect(diff.removed.length).toBeGreaterThan(0);
+        expect(diff.changed.every((k) => k.startsWith('storage_state|'))).toBe(true);
+        const unexpected = diff.added
+          .filter(([key]) => !/^(audit_log|outbox|storage_state)\|/.test(key))
+          .map(([key]) => key);
+        expect(unexpected).toEqual([]);
+        expect(await appliedEntries(q.tenantId, runId)).toEqual([]);
+        expect(await stagePages(q.tenantId, runId)).toBe(0);
+        await expectFailedEntries(q, runId, 'records_copying');
+      } finally {
+        await setRecordStorage(q.tenantId, layout);
+      }
+    },
+    RUN_CASE_MS,
+  );
+
+  it(
+    'U: another settled layout after the check refuses the swap once the rows are replaced, all rolled back',
+    async () => {
+      const layout = await getTenantDb(u.tenantId).read(async (tx) => tx.storage.records);
+      expect(layout).not.toBe('copying');
+      const other = layout === 'split' ? 'legacy' : 'split';
+      const runId = await realRun(u);
+      await stepUntil(runId, (x) => x.state === 'swapping');
+      // The layout the swap starts under is not the one the snapshot's rows give the tenant: the
+      // check phase's guard could not see it. No `copying`, so only the check after the rows
+      // were replaced refuses.
+      await setRecordStorage(u.tenantId, other);
+      const before = await tenantState(u.tenantId);
+      try {
+        const ended = await runToEnd(runId);
+        expect([ended.state, ended.errorCode, ended.swappedAt]).toEqual([
+          'failed',
+          'changed_since:storage_state',
+          null,
+        ]);
+        // Nothing was replaced: only the run's stage went (cleared as the run failed), and the
+        // entries of the run's end (with their events) came. The layout stays the live one.
+        const diff = stateDiff(before, await tenantState(u.tenantId));
+        expect(diff.removed.filter((k) => !k.startsWith('restore_stage|'))).toEqual([]);
+        expect(diff.removed.length).toBeGreaterThan(0);
+        expect(diff.changed).toEqual([]);
+        const unexpected = diff.added
+          .filter(([key]) => !/^(audit_log|outbox)\|/.test(key))
+          .map(([key]) => key);
+        expect(unexpected).toEqual([]);
+        expect(await getTenantDb(u.tenantId).read(async (tx) => tx.storage.records)).toBe(other);
+        expect(await appliedEntries(u.tenantId, runId)).toEqual([]);
+        expect(await stagePages(u.tenantId, runId)).toBe(0);
+        await expectFailedEntries(u, runId, 'changed_since:storage_state');
+      } finally {
+        await setRecordStorage(u.tenantId, layout);
+      }
+    },
+    RUN_CASE_MS,
+  );
+});
+
+describe('B, never run', () => {
+  it('keeps every row of every tenant table: key, xmin and hash', async () => {
+    const diff = stateDiff(bBefore, await tenantState(b.tenantId));
+    expect([diff.removed, diff.changed, diff.added.map(([k]) => k)]).toEqual([[], [], []]);
+    expect(bBefore.size).toBeGreaterThan(40);
+  });
+
+  it('the stage of every tenant is empty after done, failed and cancelled', async () => {
+    for (const tenant of [a, b, r, t, q, u]) expect(await stagePages(tenant.tenantId)).toBe(0);
+  });
+});

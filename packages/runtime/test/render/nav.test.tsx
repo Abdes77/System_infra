@@ -1,12 +1,60 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import type { ReactNode } from 'react';
+import { act } from 'react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PageView, RuntimeShell, toNavItems } from '../../src/index.ts';
-import { click, config, h1, type MountedApp, mountApp, nav, node, page } from './helpers.tsx';
+import {
+  click,
+  config,
+  h1,
+  type MountedApp,
+  mountApp,
+  nav,
+  node,
+  page,
+  settle,
+} from './helpers.tsx';
 
 let app: MountedApp | undefined;
+/** `defaultPrevented` of every click that reached `document`, in order. happy-dom follows an
+ * unprevented link click, so the listener records the flag and then prevents the click. */
+let prevented: boolean[] = [];
+function record(event: Event) {
+  prevented.push(event.defaultPrevented);
+  event.preventDefault();
+}
+beforeEach(() => {
+  prevented = [];
+  document.addEventListener('click', record);
+});
 afterEach(async () => {
   await app?.unmount();
   app = undefined;
+  document.removeEventListener('click', record);
+  history.replaceState(null, '', '/');
 });
+
+const shell = (children: ReactNode) => (
+  <RuntimeShell
+    user={{ name: 'Ada' }}
+    toggleLabel="Toggle"
+    sidebarTitle="Sidebar"
+    sidebarDescription="Mobile sidebar"
+    closeLabel="Close"
+  >
+    {children}
+  </RuntimeShell>
+);
+
+/** Dispatches a click with these keys and attributes and lets what follows settle. */
+async function clickWith(el: Element | null, init: MouseEventInit = {}): Promise<void> {
+  if (!el) throw new Error('nothing to click');
+  await act(async () => {
+    el.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ...init }),
+    );
+  });
+  await settle();
+}
 
 const pages = [
   page('home', 'Home', node('text', { text: 'Welcome home' })),
@@ -102,7 +150,52 @@ describe('navigation', () => {
     expect(h1()).toBe('Deals');
     await click(document.querySelector('[data-slot="sidebar"] a[href="/p/report"]'));
     expect(app.navigate).toHaveBeenLastCalledWith('/p/report');
+    // The sidebar's own handler opened it; the content-area wrapper saw a prevented click.
+    expect(app.navigate).toHaveBeenCalledTimes(1);
     expect(h1()).toBe('Deal report');
     expect(document.body.textContent).toContain('The report');
+  });
+
+  it('leaves a modified click and a download link to the browser', async () => {
+    app = await mountApp(config(pages, navigation), '/p/deals', {
+      children: shell(
+        <>
+          <a href="/p/people" download="people.csv">
+            Export people
+          </a>
+          <PageView />
+        </>,
+      ),
+    });
+    const report = document.querySelector('[data-slot="sidebar"] a[href="/p/report"]');
+    for (const init of [
+      { ctrlKey: true },
+      { metaKey: true },
+      { shiftKey: true },
+      { altKey: true },
+      { button: 1 },
+    ]) {
+      await clickWith(report, init);
+    }
+    await clickWith(document.querySelector('main a[download]'));
+    expect(app.navigate).not.toHaveBeenCalled();
+    expect(prevented).toEqual(Array(6).fill(false));
+    expect(h1()).toBe('Deals');
+  });
+
+  it('opens an absolute same-origin page link in the app', async () => {
+    app = await mountApp(config(pages, navigation), '/p/deals', {
+      children: shell(
+        <>
+          <a href={`${window.location.origin}/p/people?tab=all`}>All people</a>
+          <PageView />
+        </>,
+      ),
+    });
+    await clickWith(document.querySelector('main a[href$="/p/people?tab=all"]'));
+    expect(app.navigate).toHaveBeenLastCalledWith('/p/people?tab=all');
+    expect(prevented).toEqual([true]);
+    expect(h1()).toBe('People');
+    expect(window.location.pathname).toBe('/');
   });
 });

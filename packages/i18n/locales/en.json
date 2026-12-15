@@ -313,7 +313,9 @@
       "invalid_format": "This value is not in the right format.",
       "too_long": "This value is too long.",
       "out_of_range": "This value is out of range.",
-      "unknown_option": "Choose one of the listed options."
+      "unknown_option": "Choose one of the listed options.",
+      "unknown_org_unit": "Choose a unit of this organization.",
+      "archived_org_unit": "This unit is archived. Choose an active unit."
     },
     "list": {
       "loadMore": "Load more",
@@ -398,6 +400,8 @@
           "too_long": "This value is too long.",
           "out_of_range": "This value is out of range.",
           "unknown_option": "Choose one of the listed options.",
+          "unknown_org_unit": "Choose a unit of this organization.",
+          "archived_org_unit": "This unit is archived. Choose an active unit.",
           "unknown_field": "This column is not known.",
           "unknown_column": "This column is not known.",
           "duplicate_column": "This column is listed twice.",
@@ -580,6 +584,129 @@
         "allDay": "All day",
         "title": "Title",
         "type": "Record type"
+      }
+    },
+    "print": {
+      "document": {
+        "settings": {
+          "typeId": "Record type",
+          "paper": "Paper size",
+          "orientation": "Orientation",
+          "marginsMm": "Margins (mm)",
+          "marginsMm.top": "Top margin (mm)",
+          "marginsMm.end": "End margin (mm)",
+          "marginsMm.bottom": "Bottom margin (mm)",
+          "marginsMm.start": "Start margin (mm)",
+          "legal": "Legal document (no hidden fields)",
+          "fileName": "File name",
+          "accent": "Accent colour"
+        }
+      },
+      "text": {
+        "settings": {
+          "text": "Text",
+          "style": "Style",
+          "align": "Alignment",
+          "bold": "Bold"
+        }
+      },
+      "field": {
+        "settings": {
+          "fieldId": "Field",
+          "via": "Through references (at most 2)",
+          "label": "Label",
+          "showLabel": "Show the label"
+        }
+      },
+      "value": {
+        "settings": {
+          "formula": "Formula",
+          "label": "Label"
+        }
+      },
+      "fields": {
+        "settings": {
+          "fields": "Fields",
+          "fields.fieldId": "Field",
+          "fields.via": "Through references (at most 2)",
+          "columns": "Columns"
+        }
+      },
+      "lines": {
+        "settings": {
+          "typeId": "Line record type",
+          "refFieldId": "Reference to the printed record",
+          "columns": "Columns",
+          "columns.key": "Column key",
+          "columns.label": "Heading",
+          "columns.fieldId": "Field",
+          "columns.formula": "Formula",
+          "columns.align": "Alignment",
+          "columns.width": "Relative width",
+          "sort": "Sort",
+          "sort.field": "Field",
+          "sort.dir": "Direction",
+          "totals": "Totals",
+          "totals.columnKey": "Column",
+          "totals.label": "Label",
+          "maxRows": "Most rows"
+        }
+      },
+      "totals": {
+        "settings": {
+          "rows": "Rows",
+          "rows.label": "Label",
+          "rows.fieldId": "Field",
+          "rows.formula": "Formula",
+          "rows.strong": "Bold",
+          "align": "Alignment"
+        }
+      },
+      "image": {
+        "settings": {
+          "source": "Image",
+          "source.kind": "Image",
+          "source.fieldId": "Attachment field",
+          "source.index": "Which file (0 is the first)",
+          "widthMm": "Width (mm)",
+          "heightMm": "Height (mm)",
+          "align": "Alignment"
+        }
+      },
+      "barcode": {
+        "settings": {
+          "format": "Format",
+          "source": "Value",
+          "source.fieldId": "Field",
+          "source.formula": "Formula",
+          "source.text": "Text",
+          "heightMm": "Height (mm)",
+          "showText": "Show the value under the code"
+        }
+      },
+      "columns": {
+        "settings": {
+          "widths": "Column widths (1 to 10 each)"
+        }
+      },
+      "spacer": {
+        "settings": {
+          "mm": "Height (mm)"
+        }
+      },
+      "pageNumber": {
+        "settings": {
+          "text": "Text ({page} and {pages})"
+        }
+      }
+    },
+    "email": {
+      "document": {
+        "settings": {
+          "typeId": "Record type",
+          "subject": "Subject",
+          "preheader": "Preheader"
+        }
       }
     }
   },
@@ -843,7 +970,8 @@
         "phone": "Phone",
         "url": "Web address",
         "multiReference": "References to several records",
-        "attachment": "Files"
+        "attachment": "Files",
+        "orgUnit": "Org unit"
       },
       "type_": {
         "name": "Name",
@@ -1738,6 +1866,10 @@
         "label": "Manage service credits",
         "description": "Set the availability and the credit schedule, and compute, apply, hold or waive service credits."
       },
+      "tenants.restore": {
+        "label": "Restore tenants",
+        "description": "Preview, start and cancel the restore of one tenant to a past moment, once its tenant_restore feature is on."
+      },
       "jobs.read": {
         "label": "Read background jobs",
         "description": "See the workers, the queues and the background jobs that failed."
@@ -2394,5 +2526,106 @@
     "savedCopy": "Saved. This workspace's devices keep a copy for a fast start.",
     "savedNothing": "Saved. This workspace's devices keep nothing, and the copy in this browser was removed.",
     "saveFailed": "The setting could not be saved. Try again."
+  },
+  "workflows": {
+    "started": "Workflow started",
+    "startErrors": {
+      "forbidden": "You are not allowed to run this workflow.",
+      "not_found": "The workflow or the record was not found.",
+      "limit_runs": "The workspace has used all the workflow runs its plan allows this month.",
+      "generic": "The workflow could not be started."
+    },
+    "errors": {
+      "principal_gone": "The person this workflow runs as is no longer a member of the workspace.",
+      "role_gone": "The role this workflow runs as no longer exists.",
+      "definition_stale": "A field or record type this workflow uses was removed after the run started.",
+      "feature_off": "A feature this step needs is switched off for the workspace.",
+      "step_limit": "The run stopped after 200 steps.",
+      "retries_exhausted": "The step failed five times in a row and was given up.",
+      "forbidden": "The workflow is not allowed to do what this step asks.",
+      "not_found": "A record this step needs does not exist or cannot be read by the workflow.",
+      "invalid_formula": "A formula of this step could not be worked out.",
+      "invalid_value": "The record refused a value this step worked out, such as an empty required field or an unknown option.",
+      "step_unknown": "This kind of step cannot run yet.",
+      "too_large": "The step produced more data than a run may keep.",
+      "too_many_recipients": "The step names more people or addresses than it may reach at once.",
+      "invalid_address": "An address this step would email is not a valid email address.",
+      "limit_emails": "The workspace sent as many workflow emails today as its plan allows.",
+      "no_approvers": "None of the people this approval step asks is a member of the workspace.",
+      "limit_calls": "The workspace's workflows made as many connector calls this month as its plan allows.",
+      "connector_refused": "The connection or the outside system refused the call this step made."
+    },
+    "callErrors": {
+      "generic": "The request could not be completed. Try again.",
+      "forbidden": "You are not allowed to do this.",
+      "not_found": "This is no longer there, or you cannot see it.",
+      "conflict": "Someone changed this at the same time. Look again and retry.",
+      "tenant_read_only": "The workspace is read-only for now, so nothing can be started or changed.",
+      "invalid": "Something in the request is not valid.",
+      "limit_runs": "The workspace has used all the workflow runs its plan allows this month.",
+      "command_used": "This click was already used by someone else. Try again.",
+      "not_failed": "Only a failed run can be started again.",
+      "not_open": "This approval is no longer open.",
+      "decided": "You already decided this approval the other way.",
+      "too_long": "The comment is too long.",
+      "id_taken": "An endpoint with this id exists already.",
+      "secrets_unavailable": "Secrets cannot be stored right now. Try again later.",
+      "too_many_active": "The workspace has as many enabled workflows as its plan allows.",
+      "run_as_exceeds": "The workflow would do more than you are allowed to do yourself.",
+      "missing_ref": "The workflow names a record type, field or role that does not exist or that you cannot see.",
+      "invalid_formula": "A formula of the workflow does not work, or names something you cannot see.",
+      "run_as_required": "A workflow started on a schedule or by an incoming call must run as a role.",
+      "trigger_needs_type": "The trigger needs a record type you can see."
+    },
+    "status": {
+      "queued": "Queued",
+      "running": "Running",
+      "waiting": "Waiting",
+      "paused": "Paused",
+      "done": "Done",
+      "failed": "Failed",
+      "skipped": "Skipped",
+      "cancelled": "Cancelled"
+    }
+  },
+  "print": {
+    "state": {
+      "queued": "Waiting",
+      "running": "Being made",
+      "done": "Ready",
+      "failed": "Failed",
+      "expired": "Expired"
+    },
+    "error": {
+      "print_stale": "The record changed while the document was being made. Try again.",
+      "print_not_ready": "The document is not ready yet.",
+      "print_unavailable": "Printing is not available.",
+      "too_many": "Too many documents are waiting. Try again later.",
+      "print_timeout": "Making the document took too long. Try again.",
+      "print_template_missing": "This print template is not available.",
+      "print_record_missing": "This record is not available.",
+      "print_member_missing": "Your access to this workspace has ended.",
+      "print_preview": "Documents cannot be made in a preview.",
+      "renderer_failed": "The document could not be made. Try again.",
+      "renderer_timeout": "Making the document took too long. Try again."
+    },
+    "notice": {
+      "error": "{{count}} blocks could not be printed and were left out.",
+      "error_one": "{{count}} block could not be printed and was left out.",
+      "empty": "{{count}} blocks had nothing to print and were left out.",
+      "empty_one": "{{count}} block had nothing to print and was left out.",
+      "migrate": "{{count}} blocks are out of date and were left out.",
+      "migrate_one": "{{count}} block is out of date and was left out.",
+      "placement": "{{count}} blocks stand where they cannot be printed and were left out.",
+      "placement_one": "{{count}} block stands where it cannot be printed and was left out.",
+      "truncated": "{{count}} lists were cut at their row limit.",
+      "truncated_one": "{{count}} list was cut at its row limit."
+    },
+    "download": "Download PDF",
+    "attach": "Attach to record",
+    "attachNotice": "Once attached, the file follows the record's rules: everyone who may see the record's field can download it.",
+    "myFiles": "My files",
+    "emailSubject": "{{name}}",
+    "emailText": "Your document \"{{name}}\" is attached."
   }
 }

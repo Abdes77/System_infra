@@ -85,7 +85,8 @@ export function literalOf(field: RuleField, raw: unknown): Literal | undefined {
     case 'choice':
       return field.options?.includes(s) ? s : undefined;
     case 'reference':
-    case 'user': {
+    case 'user':
+    case 'orgUnit': {
       const id = s.toLowerCase();
       return UUID.test(id) ? id : undefined;
     }

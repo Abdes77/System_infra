@@ -1,6 +1,6 @@
 import { act, type ReactNode, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
   type AppliedDesign,
   AppShell,
@@ -250,4 +250,23 @@ it('a nested branch’s chevron is the sub-trigger’s last child and turns roun
   expect(deals?.lastElementChild?.tagName.toLowerCase()).toBe('svg');
   expect(deals?.className.split(/\s+/)).toContain('rtl:[&>svg:last-child]:rotate-180');
   expect(deals?.closest('[dir="rtl"]')).not.toBeNull();
+});
+
+it('topbar follows a plain click on a bar link or a menu link through onNavigate (merge of TNAV)', async () => {
+  const onNavigate = vi.fn<(href: string) => void>();
+  render(<Shell layout="topbar" onNavigate={onNavigate} />);
+  const click = (el: Element | null | undefined) => {
+    if (!el) throw new Error('click: no element');
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+    act(() => {
+      el.dispatchEvent(event);
+    });
+    return event.defaultPrevented;
+  };
+  const bar = host.querySelector('header [data-slot="top-nav"]');
+  expect(click(bar?.querySelector('a[href="/reports"]'))).toBe(true);
+  await key(triggerOf('Sales'), 'Enter');
+  expect(click(document.querySelector('a[href="/companies"]'))).toBe(true);
+  expect(onNavigate.mock.calls).toEqual([['/reports'], ['/companies']]);
+  expect(window.location.pathname).toBe('/');
 });

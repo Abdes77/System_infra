@@ -76,6 +76,12 @@ export interface RequestContext {
    * `withAccess` sets it, and for a tenant without a configuration; a staff context: all `true`.
    */
   grants: Grants;
+  /**
+   * A hash of the attributes the member's policy was built with (design part 12, 2.8), `''` when
+   * none were read (no member, or no live role with a role variable); `me.get` gives it to
+   * `permissionsVersion`.
+   */
+  attributesHash: string;
   /** The usage counters of the request; a handler adds its metrics (`ai_requests`). */
   usage?: UsageCounters | undefined;
 }

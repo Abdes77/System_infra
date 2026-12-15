@@ -1,0 +1,61 @@
+{
+  "channelKind": {
+    "whatsapp": "WhatsApp",
+    "instagram": "Instagram",
+    "messenger": "Messenger",
+    "widget": "Website chat",
+    "email": "Email",
+    "test": "Test channel"
+  },
+  "error": {
+    "inbox_not_bound": "The inbox is not set up yet: connect it to its conversation, message and lead types first.",
+    "inbox_type_missing": "A record type the inbox needs does not exist: {key}.",
+    "inbox_field_missing": "A field the inbox needs does not exist: {key}.",
+    "inbox_field_type": "A field the inbox needs has the wrong type: {key}.",
+    "inbox_binding_stale": "The inbox no longer fits its record types ({key}): bind it again.",
+    "inbox_route_taken": "This address or account is already used by another workspace.",
+    "inbox_no_channel": "This lead has no conversation on that channel.",
+    "inbox_not_failed": "Only a message that failed can be sent again.",
+    "inbox_channel_limit": "A workspace can have at most {max} channels.",
+    "inbox_send_limit": "This channel reached its limit of {max} outgoing messages for today.",
+    "inbox_channel_unknown": "No channel adapter is registered for the kind {kind}.",
+    "inbox_channel_registered": "A channel adapter is already registered for the kind {kind}.",
+    "suppressed": "The address is on the suppression list, so nothing was sent to it.",
+    "window_closed": "The messaging window of this conversation is closed.",
+    "send_failed": "The message could not be sent.",
+    "login_failed": "The mailbox refused the sign-in.",
+    "connection_failed": "The server could not be reached.",
+    "email_too_large": "The email is too large to read.",
+    "email_unreadable": "The email could not be read.",
+    "email_not_connected": "The mailbox is not connected: its settings or passwords are missing.",
+    "email_recipient_invalid": "The customer has no valid email address.",
+    "email_recipient_refused": "The mail server refused the customer's address.",
+    "email_unsupported": "Email has no message templates.",
+    "email_media_unavailable": "The attachment cannot be sent by email here."
+  },
+  "conversation": {
+    "untitled": "Conversation without a subject"
+  },
+  "lead": {
+    "unknown": "Unknown sender"
+  },
+  "message": {
+    "attachmentsLeftOut": "{count} attachments were left out.",
+    "attachmentLeftOut": "1 attachment was left out."
+  },
+  "email": {
+    "replySubjectDefault": "Re: Your message",
+    "bodyCut": "[…the rest of this email was cut]",
+    "greeting": {
+      "hiThere": "Hi there,",
+      "hiName": "Hi {name},",
+      "hello": "Hello,",
+      "helloName": "Hello {name},",
+      "dearName": "Dear {name},"
+    },
+    "quote": {
+      "when": "{date} at {time}",
+      "header": "On {when}, {who} wrote:"
+    }
+  }
+}

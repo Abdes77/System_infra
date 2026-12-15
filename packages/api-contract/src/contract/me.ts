@@ -40,6 +40,8 @@ export const meSchema = z.object({
   support: z.object({ staffId: z.string(), expiresAt: z.string() }).nullable(),
   /** With the feature `notifications.inbox`: the caller's unread notifications, counted up to 100. */
   inbox: z.object({ unread: z.number().int() }).optional(),
+  /** With the feature `workflows.approvals`: the caller's open approvals, counted up to 100. */
+  approvals: z.object({ open: z.number().int() }).optional(),
 });
 
 export const me = {

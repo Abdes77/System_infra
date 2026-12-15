@@ -9,7 +9,13 @@
 // - an update entry with nothing left is left out before paging: it does not count against
 //   `limit`, and no count, cursor or empty page tells that it existed;
 // - the staff id of a write never leaves the database, only whether there was one.
-import { type SqlRunner, type TenantReadTx, type TenantWriteTx, ValidationError } from '@erp/db';
+import {
+  type SqlRunner,
+  type TenantDb,
+  type TenantReadTx,
+  type TenantWriteTx,
+  ValidationError,
+} from '@erp/db';
 import {
   type FieldChanges,
   HISTORY_LIMIT_DEFAULT,
@@ -116,6 +122,62 @@ export async function changedSince(
   const fields = new Set<string>();
   for (const r of rows) for (const field of Object.keys(r.changes ?? {})) fields.add(field);
   return { fields, rows: rows.length };
+}
+
+// ---------- one version, without its values ----------
+
+/** The version a history row may have (a stored `int`). */
+const isVersion = (version: unknown): version is number =>
+  typeof version === 'number' &&
+  Number.isInteger(version) &&
+  version >= 1 &&
+  version <= 2_147_483_647;
+
+/**
+ * The `commandId` of the save that wrote version `version` of the record (docs/design/part-08.md
+ * 2.33, 4.5): one read of `tenant.record_versions` by its primary key, no value of the record.
+ * Null when the save came without one, and when the tenant of `db` has no such version.
+ */
+export async function commandIdOf(
+  db: TenantDb,
+  typeId: string,
+  recordId: string,
+  version: number,
+): Promise<string | null> {
+  if (!UUID.test(typeId) || !UUID.test(recordId) || !isVersion(version)) return null;
+  return db.read(async (tx) => {
+    const [row] = await tx.query<{ command_id: string | null }>(
+      `select command_id::text as command_id from tenant.record_versions
+       where tenant_id = $1::uuid and type_id = $2::uuid and record_id = $3::uuid
+         and version = $4::int`,
+      [tx.tenantId, typeId, recordId, version],
+    );
+    return row?.command_id ?? null;
+  });
+}
+
+/**
+ * Who wrote version `version` of the record: the user id of the write (null for a system or a
+ * staff write), or null when the tenant of `db` has no such version. One read of
+ * `tenant.record_versions` by its primary key, no value of the record (the person a record
+ * trigger's run acts as, design part 08 2.35).
+ */
+export async function versionActorOf(
+  db: TenantDb,
+  typeId: string,
+  recordId: string,
+  version: number,
+): Promise<{ userId: string | null } | null> {
+  if (!UUID.test(typeId) || !UUID.test(recordId) || !isVersion(version)) return null;
+  return db.read(async (tx) => {
+    const [row] = await tx.query<{ actor_user_id: string | null }>(
+      `select actor_user_id::text as actor_user_id from tenant.record_versions
+       where tenant_id = $1::uuid and type_id = $2::uuid and record_id = $3::uuid
+         and version = $4::int`,
+      [tx.tenantId, typeId, recordId, version],
+    );
+    return row ? { userId: row.actor_user_id ?? null } : null;
+  });
 }
 
 // ---------- reading ----------

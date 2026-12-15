@@ -1,0 +1,188 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-10T07:06:29Z",
+  "runner": "016VpDmnwxEYtiH2pnaigyjM",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "T10AS01": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-10T08:42:22Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T10AS02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-10T09:49:09Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T10AS03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-10T10:55:05Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T10AS04": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-10T12:09:50Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T10AS16": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-10T13:58:27Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T10AS05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-10T15:37:25Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T10AS06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-10T17:58:07Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "dropped"
+    },
+    "T10AS07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-10T19:13:32Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T10AS08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-10T20:56:37Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T10AS09": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-10T22:30:39Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T10AS10": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-10T23:37:26Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T10AS11": {
+      "status": "done",
+      "attempts": 3,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-11T02:08:46Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T10AS12": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-11T03:38:34Z",
+      "model": "opus",
+      "effort": "xhigh",
+      "review": "applied"
+    },
+    "T10AS13": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-11T04:23:22Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T10AS14": {
+      "status": "todo",
+      "attempts": 2,
+      "rescued": true
+    },
+    "T10AS15": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-11T08:24:47Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T10AS14a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-11T08:15:14Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "none"
+    }
+  },
+  "known": [
+    "T10AS01",
+    "T10AS02",
+    "T10AS03",
+    "T10AS04",
+    "T10AS16",
+    "T10AS05",
+    "T10AS06",
+    "T10AS07",
+    "T10AS08",
+    "T10AS09",
+    "T10AS10",
+    "T10AS11",
+    "T10AS12",
+    "T10AS13",
+    "T10AS14a",
+    "T10AS15"
+  ],
+  "watchdog": "trig_012w7BfAPbsSgFXqoV9nKRjY",
+  "runner_started_at": "2026-12-10T07:06:38Z",
+  "last_failure": {
+    "id": "T10AS14",
+    "phase": "build",
+    "attempt": 2,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T10AS14.md) says:\n# T10AS14 · Acceptance of track T10A (attempt 2)\n\n## Why BLOCKED: the gate's K3 check in `autobuild/plan.json` is defective\n\nEvery acceptance command passes (see below). The only failing gate command is the K3 check\n(`autobuild/plan.json`, line 1495), and it cannot pass however the step is done:\n\n- In the plan the probe is stored as `su postgres -c \\\\\\\"psql -d erp_perf -Atc '...'\\\\\\\"`, which\n  decodes to the shell text `ready=\"$(su postgres -c \\\"psql -d erp_perf -Atc '...'\\\" 2>/dev/null)\"`.\n  Inside `$( ... )` the quoting starts afresh, so `\\\"` is a literal quote character: `su` gets\n  `-c '\"psql'` and then `-d` as its own option. Run by hand on this machine:\n  ```\n  $ ready=\"$(su postgres -c \\\"psql -d erp_perf -Atc 'select count(*) filter (where ready) = count(*) and count(*) > 0 from tenant.record_index_fields'\\\")\"; echo \"ready=[$ready]\"\n  su: invalid option -- 'd'\n  ready=[]\n  ```\n  The gate hides stderr with `2>/dev/null`, so `ready` is always empty and the check always\n  takes the \"not ready\" branch.\n- The record index really is ready. The same query with correct quoting:\n  ```\n  $ ready=\"$(su postgres -c \"psql -d erp_perf -Atc 'select count(*) filter (where ready) = count(*) ",
+    "log": null,
+    "at": "2026-12-11T06:20:45Z"
+  },
+  "finished_at": "2026-12-11T08:24:51Z"
+}

@@ -1,0 +1,265 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-10T07:06:12Z",
+  "runner": "016VpDmomoKuZHwFVwQQBn6P",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "T08ES01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-10T08:13:42Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T08ES02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-10T09:15:27Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T08ES03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-10T10:31:18Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T08ES04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-10T11:43:37Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T08ES05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-10T13:32:26Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T08ES06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-10T14:43:00Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T08ES07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-10T15:42:58Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T08ES19": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-10T16:46:13Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T08ES08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-10T17:50:36Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T08ES09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-10T18:53:07Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T08ES10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-10T20:03:09Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T08ES20": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-10T21:00:37Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T08ES11": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-10T22:17:14Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T08ES21": {
+      "status": "done",
+      "attempts": 2,
+      "flaky_checks": [
+        "pnpm test packages/server/test/workflows packages/server/test/procedures/approvals.test.ts packages/server/test/procedures/workflows.test.ts packages/server/test/procedures/workflow-hooks.test.ts packages/server/test/billing-stage/matrix.test.ts packages/server-admin/test/overrides packages/records/test/history packages/db/test/workflow-tables.test.ts"
+      ],
+      "done_at": "2026-12-11T00:17:13Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T08ES12": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-11T01:23:59Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T08ES13": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-11T02:48:33Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T08ES18": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-11T03:57:28Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T08ES14": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-11T07:07:11Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T08ES15": {
+      "status": "done",
+      "attempts": 2,
+      "rescued": true,
+      "retried": true,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-11T11:41:20Z",
+      "model": "opus",
+      "effort": "xhigh",
+      "review": "dropped"
+    },
+    "T08ES16": {
+      "status": "todo",
+      "attempts": 3,
+      "rescued": true
+    },
+    "T08ES22": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-11T22:40:22Z",
+      "model": "sonnet",
+      "effort": "low",
+      "review": "none"
+    },
+    "T08ES17": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-11T23:57:58Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T08ES16a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-11T15:18:54Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T08ES16b": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-11T20:01:34Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T08ES16c": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "corrected": 1,
+      "done_at": "2026-12-11T22:39:42Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "T08ES18b": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "corrected": 1,
+      "done_at": "2026-12-11T21:24:31Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "T08ES01",
+    "T08ES02",
+    "T08ES03",
+    "T08ES04",
+    "T08ES05",
+    "T08ES06",
+    "T08ES07",
+    "T08ES19",
+    "T08ES08",
+    "T08ES09",
+    "T08ES10",
+    "T08ES20",
+    "T08ES11",
+    "T08ES21",
+    "T08ES12",
+    "T08ES13",
+    "T08ES18",
+    "T08ES14",
+    "T08ES15",
+    "T08ES16a",
+    "T08ES16b",
+    "T08ES18b",
+    "T08ES16c",
+    "T08ES22",
+    "T08ES17"
+  ],
+  "watchdog": "trig_01J2XcHUTVMPPZVNqtXZo9wf",
+  "runner_started_at": "2026-12-10T07:06:22Z",
+  "finished_at": "2026-12-11T23:58:02Z"
+}

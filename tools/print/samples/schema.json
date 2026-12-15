@@ -1,0 +1,330 @@
+{
+  "itemTypeId": "c0ffee00-0000-4000-8000-000000000001",
+  "lineTypeId": "c0ffee00-0000-4000-8000-000000000002",
+  "recordId": "c0ffee02-0000-4000-8000-000000000001",
+  "recordTypes": [
+    {
+      "id": "c0ffee00-0000-4000-8000-000000000001",
+      "key": "item",
+      "name": {
+        "en": "Item",
+        "ar": "عنصر"
+      },
+      "pluralName": {
+        "en": "Items",
+        "ar": "عناصر"
+      },
+      "storage": "jsonb",
+      "labelFieldId": "c0ffee01-0000-4000-8000-000000000001",
+      "access": {},
+      "fields": [
+        {
+          "id": "c0ffee01-0000-4000-8000-000000000001",
+          "key": "x_title",
+          "typeId": "c0ffee00-0000-4000-8000-000000000001",
+          "type": "text",
+          "name": {
+            "en": "Title",
+            "ar": "العنوان"
+          },
+          "order": 1,
+          "readonly": false,
+          "required": true
+        },
+        {
+          "id": "c0ffee01-0000-4000-8000-000000000002",
+          "key": "x_description",
+          "typeId": "c0ffee00-0000-4000-8000-000000000001",
+          "type": "longText",
+          "name": {
+            "en": "Description",
+            "ar": "الوصف"
+          },
+          "order": 2,
+          "readonly": false
+        },
+        {
+          "id": "c0ffee01-0000-4000-8000-000000000003",
+          "key": "x_quantity",
+          "typeId": "c0ffee00-0000-4000-8000-000000000001",
+          "type": "number",
+          "name": {
+            "en": "Quantity",
+            "ar": "الكمية"
+          },
+          "order": 3,
+          "readonly": false
+        },
+        {
+          "id": "c0ffee01-0000-4000-8000-000000000004",
+          "key": "x_price",
+          "typeId": "c0ffee00-0000-4000-8000-000000000001",
+          "type": "money",
+          "name": {
+            "en": "Price",
+            "ar": "السعر"
+          },
+          "order": 4,
+          "readonly": false
+        },
+        {
+          "id": "c0ffee01-0000-4000-8000-000000000005",
+          "key": "x_due",
+          "typeId": "c0ffee00-0000-4000-8000-000000000001",
+          "type": "date",
+          "name": {
+            "en": "Due date",
+            "ar": "تاريخ الاستحقاق"
+          },
+          "order": 5,
+          "readonly": false
+        },
+        {
+          "id": "c0ffee01-0000-4000-8000-000000000006",
+          "key": "x_seen",
+          "typeId": "c0ffee00-0000-4000-8000-000000000001",
+          "type": "dateTime",
+          "name": {
+            "en": "Last seen",
+            "ar": "آخر ظهور"
+          },
+          "order": 6,
+          "readonly": false
+        },
+        {
+          "id": "c0ffee01-0000-4000-8000-000000000007",
+          "key": "x_active",
+          "typeId": "c0ffee00-0000-4000-8000-000000000001",
+          "type": "boolean",
+          "name": {
+            "en": "Active",
+            "ar": "نشط"
+          },
+          "order": 7,
+          "readonly": false
+        },
+        {
+          "id": "c0ffee01-0000-4000-8000-000000000008",
+          "key": "x_status",
+          "typeId": "c0ffee00-0000-4000-8000-000000000001",
+          "type": "choice",
+          "name": {
+            "en": "Status",
+            "ar": "الحالة"
+          },
+          "order": 8,
+          "readonly": false,
+          "options": [
+            {
+              "id": "draft",
+              "label": {
+                "en": "Draft",
+                "ar": "مسودة"
+              }
+            },
+            {
+              "id": "open",
+              "label": {
+                "en": "Open",
+                "ar": "مفتوح"
+              }
+            },
+            {
+              "id": "closed",
+              "label": {
+                "en": "Closed",
+                "ar": "مغلق"
+              }
+            }
+          ]
+        },
+        {
+          "id": "c0ffee01-0000-4000-8000-000000000009",
+          "key": "x_tags",
+          "typeId": "c0ffee00-0000-4000-8000-000000000001",
+          "type": "multiChoice",
+          "name": {
+            "en": "Tags",
+            "ar": "الوسوم"
+          },
+          "order": 9,
+          "readonly": false,
+          "options": [
+            {
+              "id": "red",
+              "label": {
+                "en": "Red",
+                "ar": "أحمر"
+              }
+            },
+            {
+              "id": "green",
+              "label": {
+                "en": "Green",
+                "ar": "أخضر"
+              }
+            },
+            {
+              "id": "blue",
+              "label": {
+                "en": "Blue",
+                "ar": "أزرق"
+              }
+            }
+          ]
+        },
+        {
+          "id": "c0ffee01-0000-4000-8000-000000000010",
+          "key": "x_parent",
+          "typeId": "c0ffee00-0000-4000-8000-000000000001",
+          "type": "reference",
+          "name": {
+            "en": "Parent item",
+            "ar": "العنصر الأصل"
+          },
+          "order": 10,
+          "readonly": false,
+          "targetTypeId": "c0ffee00-0000-4000-8000-000000000001"
+        },
+        {
+          "id": "c0ffee01-0000-4000-8000-000000000011",
+          "key": "x_owner",
+          "typeId": "c0ffee00-0000-4000-8000-000000000001",
+          "type": "user",
+          "name": {
+            "en": "Owner",
+            "ar": "المالك"
+          },
+          "order": 11,
+          "readonly": false
+        },
+        {
+          "id": "c0ffee01-0000-4000-8000-000000000012",
+          "key": "x_email",
+          "typeId": "c0ffee00-0000-4000-8000-000000000001",
+          "type": "email",
+          "name": {
+            "en": "Email",
+            "ar": "البريد الإلكتروني"
+          },
+          "order": 12,
+          "readonly": false
+        },
+        {
+          "id": "c0ffee01-0000-4000-8000-000000000013",
+          "key": "x_phone",
+          "typeId": "c0ffee00-0000-4000-8000-000000000001",
+          "type": "phone",
+          "name": {
+            "en": "Phone",
+            "ar": "الهاتف"
+          },
+          "order": 13,
+          "readonly": false
+        },
+        {
+          "id": "c0ffee01-0000-4000-8000-000000000014",
+          "key": "x_website",
+          "typeId": "c0ffee00-0000-4000-8000-000000000001",
+          "type": "url",
+          "name": {
+            "en": "Website",
+            "ar": "الموقع"
+          },
+          "order": 14,
+          "readonly": false
+        },
+        {
+          "id": "c0ffee01-0000-4000-8000-000000000015",
+          "key": "x_related",
+          "typeId": "c0ffee00-0000-4000-8000-000000000001",
+          "type": "multiReference",
+          "name": {
+            "en": "Related items",
+            "ar": "عناصر ذات صلة"
+          },
+          "order": 15,
+          "readonly": false,
+          "targetTypeId": "c0ffee00-0000-4000-8000-000000000001"
+        },
+        {
+          "id": "c0ffee01-0000-4000-8000-000000000016",
+          "key": "x_files",
+          "typeId": "c0ffee00-0000-4000-8000-000000000001",
+          "type": "attachment",
+          "name": {
+            "en": "Files",
+            "ar": "الملفات"
+          },
+          "order": 16,
+          "readonly": false
+        }
+      ]
+    },
+    {
+      "id": "c0ffee00-0000-4000-8000-000000000002",
+      "key": "item_line",
+      "name": {
+        "en": "Item line",
+        "ar": "سطر عنصر"
+      },
+      "pluralName": {
+        "en": "Item lines",
+        "ar": "أسطر العناصر"
+      },
+      "storage": "jsonb",
+      "access": {},
+      "fields": [
+        {
+          "id": "c0ffee04-0000-4000-8000-000000000001",
+          "key": "x_item",
+          "typeId": "c0ffee00-0000-4000-8000-000000000002",
+          "type": "reference",
+          "name": {
+            "en": "Item",
+            "ar": "العنصر"
+          },
+          "order": 1,
+          "readonly": false,
+          "targetTypeId": "c0ffee00-0000-4000-8000-000000000001"
+        },
+        {
+          "id": "c0ffee04-0000-4000-8000-000000000002",
+          "key": "x_note",
+          "typeId": "c0ffee00-0000-4000-8000-000000000002",
+          "type": "text",
+          "name": {
+            "en": "Description",
+            "ar": "الوصف"
+          },
+          "order": 2,
+          "readonly": false
+        },
+        {
+          "id": "c0ffee04-0000-4000-8000-000000000003",
+          "key": "x_qty",
+          "typeId": "c0ffee00-0000-4000-8000-000000000002",
+          "type": "number",
+          "name": {
+            "en": "Quantity",
+            "ar": "الكمية"
+          },
+          "order": 3,
+          "readonly": false
+        },
+        {
+          "id": "c0ffee04-0000-4000-8000-000000000004",
+          "key": "x_unit",
+          "typeId": "c0ffee00-0000-4000-8000-000000000002",
+          "type": "money",
+          "name": {
+            "en": "Unit price",
+            "ar": "سعر الوحدة"
+          },
+          "order": 4,
+          "readonly": false
+        }
+      ]
+    }
+  ]
+}

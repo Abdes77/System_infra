@@ -153,11 +153,20 @@ describe('templates', () => {
     });
   }
 
-  it('crm has the five record types, json storage, and three roles', () => {
+  it('crm has the eight record types, json storage, and three roles', () => {
     const t = readTemplate(folders.find((f) => f.endsWith('/crm')) as string);
     const doc = parseConfigDoc(t.doc);
     const types = doc.objects.filter((o) => o.kind === 'record_type');
-    expect(types.map((o) => o.key).sort()).toEqual(['company', 'contact', 'deal', 'note', 'task']);
+    expect(types.map((o) => o.key).sort()).toEqual([
+      'company',
+      'contact',
+      'deal',
+      'inbox_conversation',
+      'inbox_message',
+      'lead',
+      'note',
+      'task',
+    ]);
     for (const o of types) expect((o.body as { storage: string }).storage).toBe('json');
     expect(
       doc.objects

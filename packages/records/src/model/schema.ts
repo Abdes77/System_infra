@@ -13,9 +13,15 @@ const UNIQUE_TYPES = new Set(['text', 'number', 'date', 'email', 'phone', 'url',
 const LINK_TYPES = new Set(['reference', 'multiReference']);
 const PREFIX_RE = /^[A-Za-z0-9 _./-]{0,20}$/;
 
-/** Whether the options `unique`, `onDelete` and `autoNumber` of a field fit together (§3.2). */
+/**
+ * Whether the options `unique`, `onDelete`, `autoNumber` and `orgUnitDefault` of a field fit
+ * together (§3.2).
+ */
 function settingsSound(field: FieldDef): boolean {
-  const { unique, onDelete, autoNumber } = field;
+  const { unique, onDelete, autoNumber, orgUnitDefault } = field;
+  if (orgUnitDefault !== undefined) {
+    if (field.type !== 'orgUnit' || orgUnitDefault !== 'creator') return false;
+  }
   if (unique !== undefined && unique !== false) {
     if (unique !== true || !UNIQUE_TYPES.has(field.type)) return false;
     if (autoNumber !== undefined) return false;
