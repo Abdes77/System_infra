@@ -2365,11 +2365,12 @@
         "TINB"
       ],
       "steps_estimate": 14,
-      "state": "running",
+      "state": "paused",
       "priority": 2,
       "branch": "claude/final-build-tinb2",
       "session": "session_016VpDmneYyxFyhp4iuMspVL",
-      "pr": null
+      "pr": null,
+      "paused_reason": "verify 1,350 s > 1,000 s gate at TINB2S01 (built); resumes after TVSP merges (merge main, gate S01, continue). Plan: 20 steps."
     },
     {
       "id": "TINB3",
