@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-15T16:40:34Z",
+  "runner": "016VpDmnQhJE7SsJE8fy9upU",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "TINB3S01",
+    "TINB3S02",
+    "TINB3S03",
+    "TINB3S04",
+    "TINB3S05",
+    "TINB3S06",
+    "TINB3S07",
+    "TINB3S08",
+    "TINB3S09",
+    "TINB3S10",
+    "TINB3S11",
+    "TINB3S12"
+  ],
+  "watchdog": null
+}
