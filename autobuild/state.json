@@ -4,16 +4,7 @@
   "started_at": "2026-12-15T16:53:48Z",
   "runner": "016VpDmk5CintHhsrZHPyQ2e",
   "lean": true,
-  "current": {
-    "id": "TVSPS02",
-    "phase": "review",
-    "attempt": 1,
-    "base": "46b7793083977ba57f40267814649f666dcacd7a",
-    "issued": false,
-    "issued_at": "2026-12-15T19:36:16Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TVSPS01": {
       "status": "done",
@@ -24,8 +15,12 @@
       "review": "applied"
     },
     "TVSPS02": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-15T21:23:10Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TVSPS03": {
       "status": "todo",
