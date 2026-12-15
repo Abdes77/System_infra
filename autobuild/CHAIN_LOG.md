@@ -182,3 +182,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-14T08:16Z owner: finish calculated fields: T07D resumed
 - 2026-12-14T13:29Z TVSP started early (P1 repair: main verify over limit); T07D paused until TVSP merges
 - 2026-12-14T13:41Z owner: pause everything until Tue 15 Dec 16:00 UTC (TVSP pausing)
+- 2026-12-15T16:06Z reset: TVSP, TDSN, T10B resumed; TINB2, TINB3 started; part 37 modules held until TVSP lands (verify time blocks every gate)
