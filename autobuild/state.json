@@ -1,11 +1,68 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-15T16:40:34Z",
   "runner": "016VpDmnQhJE7SsJE8fy9upU",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "TINB3S01",
+    "phase": "build",
+    "attempt": 2,
+    "base": "852ff57f977c501568b05090cf8308699753b3b9",
+    "issued": true,
+    "issued_at": "2026-12-15T17:33:42Z",
+    "idle": 0
+  },
+  "steps": {
+    "TINB3S01": {
+      "status": "todo",
+      "attempts": 2
+    },
+    "TINB3S02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TINB3S03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TINB3S04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TINB3S05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TINB3S06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TINB3S07": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TINB3S08": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TINB3S09": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TINB3S10": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TINB3S11": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TINB3S12": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "TINB3S01",
     "TINB3S02",
@@ -21,5 +78,14 @@
     "TINB3S12"
   ],
   "watchdog": "trig_01QDn4EBjAWZuk7u3sbFxP76",
-  "runner_started_at": "2026-12-15T16:40:41Z"
+  "runner_started_at": "2026-12-15T16:40:41Z",
+  "last_failure": {
+    "id": "TINB3S01",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"pnpm verify\" timed out after 900s. Last output:\n…icial\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nKF9a: 7 kinds, 200 cases each, laws L1 to L5 hold\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />",
+    "log": "autobuild/logs/TINB3S01.build.1.log",
+    "at": "2026-12-15T17:33:42Z"
+  },
+  "reason": "verify exceeds the time gate before TVSP lands"
 }
