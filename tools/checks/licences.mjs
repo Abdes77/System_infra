@@ -268,4 +268,13 @@ async function main() {
   finish('licences', errors, `${packages.length} packages`);
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) await main();
+// Run as a command only when this file is the main script (also when reached through a link);
+// importing it runs nothing.
+const isMain = () => {
+  try {
+    return pathToFileURL(realpathSync(process.argv[1] ?? '')).href === import.meta.url;
+  } catch {
+    return false;
+  }
+};
+if (isMain()) await main();

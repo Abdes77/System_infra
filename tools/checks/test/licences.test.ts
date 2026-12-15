@@ -156,6 +156,17 @@ describe('the licence check', () => {
     expect(Date.now() - t0).toBeLessThan(30_000);
   }, 60_000);
 
+  it('runs as a command also when started through a link to the script', () => {
+    // Node runs a linked main script from its real path; the check must still run, never pass
+    // silently without looking.
+    const linked = join(root, 'licences-link.mjs');
+    symlinkSync(script, linked);
+    const gpl = join(import.meta.dirname, '..', 'fixtures', 'licences', 'gpl');
+    const r = spawnSync('node', [linked, gpl], { encoding: 'utf8' });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('licences check failed');
+  }, 60_000);
+
   it('fails on a folder with dependencies and nothing installed', () => {
     json('.', { name: 'x', private: true, devDependencies: { 'left-pad': '1.3.0' } });
     writeFileSync(
