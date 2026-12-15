@@ -1,0 +1,859 @@
+diff --git a/autobuild/kpi.json b/autobuild/kpi.json
+index bb3d3c9b..5d013da6 100644
+--- a/autobuild/kpi.json
++++ b/autobuild/kpi.json
+@@ -3,7 +3,7 @@
+     "value": 0,
+     "target": "0 leaks over >= 40 cases",
+     "pass": true,
+-    "detail": "1497 cases, 0 failed; tenant tables covered 65 of 65; tenant procedures covered 131 of 131; tenant jobs covered 32 of 32"
++    "detail": "1505 cases, 0 failed; tenant tables covered 67 of 67; tenant procedures covered 131 of 131; tenant jobs covered 32 of 32"
+   },
+   "K2": {
+     "value": 100,
+@@ -21,7 +21,7 @@
+     "value": 0,
+     "target": "0 failed of >= 5000; 0 jobs lost or run twice",
+     "pass": true,
+-    "detail": "0 failed of 5105 requests (60/s over 85 s; A 471, B 4634; latency p50 17 ms, p95 152 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 1 open request(s) in 30 ms; jobs: 1531 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 190 rows, 0301_record_links 258 rows"
++    "detail": "0 failed of 5116 requests (60/s over 85 s; A 1336, B 3780; latency p50 2292 ms, p95 5043 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1714 ms; jobs: 1535 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 190 rows, 0301_record_links 258 rows"
+   },
+   "K5": {
+     "value": 3.37,
+diff --git a/autobuild/reports/TINB2S01.md b/autobuild/reports/TINB2S01.md
+new file mode 100644
+index 00000000..3a13295e
+--- /dev/null
++++ b/autobuild/reports/TINB2S01.md
+@@ -0,0 +1,47 @@
++STATUS: DONE
++
++# TINB2S01 · Tables: widget sessions, WhatsApp templates, connector call source `inbox`
++
++What was built:
++- `packages/db/migrations/tenant/3610_inbox_widget_sessions.sql`: the table with the columns the brief lists. Primary key `(tenant_id, id)`. Checks: `visitor_id` 1–100, `origin` 1–300, `profile` an object of at most 1,024 bytes, `cardinality(pending_files) <= 3`. A unique index on `(tenant_id, channel_id, visitor_id)` and an index on `(tenant_id, channel_id, revoked_at)`. No foreign key. Protected with `tenant_fn.protect`.
++- `3611_inbox_wa_templates.sql`: the table with the columns the brief lists. Primary key `(tenant_id, channel_id, name, language)`. Checks: name 1–512, language 2–15, the six statuses, `components` an array of at most 65,536 bytes. No foreign key. Protected with `tenant_fn.protect`.
++- `3612_connector_calls_source_inbox.sql`: drops `connector_calls_source_check` and adds it again as `source in ('test','workflow','inbox')`. Both statements are in the file's single migration transaction (`packages/db/src/migrate.ts` runs each file in one transaction), and the new check is validated against the existing rows.
++- Drizzle descriptions `inboxWidgetSessions` and `inboxWaTemplates` in `packages/db/src/schema/tenant.ts`, placed beside the inbox tables. The Drizzle connector_calls check now also allows `inbox`.
++- `TENANT_TABLES`: both tables have restore kind `keep`.
++- A row factory for each table in `packages/db/test/tenant-rows.ts`.
++- Two lines in `client-role.extras.json`.
++- `ConnectorCallSource` is now `'test' | 'workflow' | 'inbox'`.
++- New test file `packages/db/test/inbox-tables-2.test.ts`, which covers:
++  - each check refusing its bad value, and NOT NULL refusals;
++  - valid values at their limits, and the defaults;
++  - the session unique, the session id primary key and the template primary key, each held per tenant;
++  - connector_calls: `test`, `workflow` and `inbox` are accepted; `email`, `Inbox`, the empty string and null are refused; the constraint is validated, so every old row is valid;
++  - isolation run as erp_client in each tenant database: tenant B sees 0 rows and a row carrying A's id gets 42501. Isolation is also checked through `getTenantDb(B).read`, which sees 0 rows.
++
++## Done when
++
++1. `pnpm verify` exits 0 within 900 s. Run in the background: `verify: ok`, `EXIT 0`; Test Files 884 passed | 17 skipped; Tests 32361 passed | 30 skipped.
++   - The time limit was NOT met on this machine. The wall time was `real 22m30s` (vitest Duration 1143 s) on 4 CPUs with load average about 4.
++   - The vitest Duration (1143 s) is over 900 s on its own, so the overrun is in the full test suite as a whole. This step adds one test file, which runs in 3.6 s. I raised no limit.
++   - The orchestrator's run decides this item.
++2. `pnpm db:migrate` run twice and `pnpm db:migrate --target test` run twice all exit 0. The first run printed `migrate: ok, 96 file(s) applied` and the second printed `migrate: ok, 0 file(s) applied`, for both targets.
++   - `pnpm check:migrations` gave `migrations ok: 96 migration files`.
++3. `pnpm test packages/db/test/inbox-tables-2.test.ts packages/db/test/tenant-tables.test.ts packages/db/test/inbox-tables.test.ts packages/server/test/connectors/call.test.ts`: Test Files 4 passed (4), Tests 89 passed (89), Duration 7.1 s.
++   - The new file `inbox-tables-2.test.ts` alone: Duration 3.62 s.
++4. `pnpm test:contract packages/db/test/contract/client-role.test.ts`: Test Files 1 passed, Tests 26 passed.
++5. Both KPI gates pass; both runs were in the background.
++   - `pnpm kpi:k1 --gate`: `K1: 0 leaks (1505 cases, 0 failed; tenant tables covered 67 of 67; tenant procedures covered 131 of 131; tenant jobs covered 32 of 32)`, exit 0.
++   - `K4_STEP=TINB2S01 pnpm kpi:k4 --gate`: `K4: 0 failed of 5116 requests ... target met`, exit 0.
++
++## Deviations
++- Two tests outside the step's Owns had to change because they list tables. Neither check got weaker; both changes are recorded in `docs/DECISIONS.md`.
++  - `packages/db/test/tenant-tables.test.ts`: the expected keep count goes from 21 to 23, for the two new keep tables.
++  - `packages/db/test/inbox-tables.test.ts`: it lists every `tenant.inbox_%` table. It now also expects the two new tables, and holds them to the same rules: `tenant_id` first in the key, no foreign key.
++- The KPI runs updated `docs/KPI_LOG.md` and `autobuild/kpi.json`, as those measurements always do.
++- Reuse: no new connector-call table and no new type. The existing `tenant.connector_calls` and `ConnectorCallSource` were widened. Nothing was ported beyond the column lists the brief names. No rule-14 search was made, because this step is platform tables only.
++
++Skipped: none.
++
++UI deferred: none (no screen in this step).
++
++Reviewer: the brief asks for an independent review, because this step touches tenant isolation. After that review, a row must be added to `autobuild/FABLE_OWED.md`. That is the reviewer's task, not this builder's.
+diff --git a/autobuild/state.json b/autobuild/state.json
+index 5951c4b2..ba3997cf 100644
+--- a/autobuild/state.json
++++ b/autobuild/state.json
+@@ -3,9 +3,97 @@
+   "status": "running",
+   "started_at": "2026-12-15T16:47:52Z",
+   "runner": "016VpDmneYyxFyhp4iuMspVL",
+-  "lean": false,
+-  "current": null,
+-  "steps": {},
++  "lean": true,
++  "current": {
++    "id": "TINB2S01",
++    "phase": "build",
++    "attempt": 1,
++    "base": "7ad437f083f1af3b766af30018f3e97f47d7b880",
++    "issued": true,
++    "issued_at": "2026-12-15T16:48:04Z"
++  },
++  "steps": {
++    "TINB2S01": {
++      "status": "todo",
++      "attempts": 1
++    },
++    "TINB2S15a": {
++      "status": "todo",
++      "attempts": 0
++    },
++    "TINB2S15b": {
++      "status": "todo",
++      "attempts": 0
++    },
++    "TINB2S16": {
++      "status": "todo",
++      "attempts": 0
++    },
++    "TINB2S17": {
++      "status": "todo",
++      "attempts": 0
++    },
++    "TINB2S02": {
++      "status": "todo",
++      "attempts": 0
++    },
++    "TINB2S03": {
++      "status": "todo",
++      "attempts": 0
++    },
++    "TINB2S04": {
++      "status": "todo",
++      "attempts": 0
++    },
++    "TINB2S05": {
++      "status": "todo",
++      "attempts": 0
++    },
++    "TINB2S06": {
++      "status": "todo",
++      "attempts": 0
++    },
++    "TINB2S07": {
++      "status": "todo",
++      "attempts": 0
++    },
++    "TINB2S08a": {
++      "status": "todo",
++      "attempts": 0
++    },
++    "TINB2S08b": {
++      "status": "todo",
++      "attempts": 0
++    },
++    "TINB2S09": {
++      "status": "todo",
++      "attempts": 0
++    },
++    "TINB2S18": {
++      "status": "todo",
++      "attempts": 0
++    },
++    "TINB2S10": {
++      "status": "todo",
++      "attempts": 0
++    },
++    "TINB2S11": {
++      "status": "todo",
++      "attempts": 0
++    },
++    "TINB2S12": {
++      "status": "todo",
++      "attempts": 0
++    },
++    "TINB2S13": {
++      "status": "todo",
++      "attempts": 0
++    },
++    "TINB2S14": {
++      "status": "todo",
++      "attempts": 0
++    }
++  },
+   "known": [
+     "TINB2S01",
+     "TINB2S15a",
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 0e00dd8b..16c3aae1 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -2606,3 +2606,4 @@ T02BS16: catalog key records.count.capped is "{{count}}+" (double braces as the
+ - TPERF merge of main (suite limits): `tools/accept/suites.json` keeps main's entries (`workflow-engine` 360 s, `kpi:k1` 240 s, `test:pwa` 240 s, `rehearse:restore` 120 s) and the track's `test:split` 960 s and `kpi:k5` 60 s. `check:selftest` conflicted (main 120 s, T08E merge of main: limit freed for the time budget, measured 19.3 s; track 60 s, TPERFS06a (c), measured 12.9 s): it takes 60 s, which serves main's reason (budget) better and is still three times main's slowest reading. With both sides the extras sum was 16,270 s, over the 16,200 s cap of `tools/accept/run.mjs`; the cap is unchanged and the 70 s came, as T02B and T08E did, from limits far above their measured times: `pending:none`, `frozen:reviewed` and `e2e-gate:reviewed` 60 s to 30 s (each measured under 1 s; the `findings:closed:*` scripts already run at 30 s). Sums: core 11,560 s (cap 12,600), with extras 16,180 s (cap 16,200). `test:split` stays at 960 s because main adds test files (TINB, T08E, TRST1; TRST1 read 626.7 s on main).
+ - TPERF merge of main (fx-rates): `packages/db/test/platform/fx-rates.test.ts` takes main's TFX3 version; the track's repair of the same date collision (TPERFS03 review) filtered the same two codes and asserted nothing more. The `TPERFS03 (review)` line above stays true of main's version and is kept.
+ - TPERF closing: main's TRST1 made `tenants.delete` refuse a tenant with an open restore run (`CONFLICT restore_open`), but `tools/db/prune-test-tenants.mjs` called `deleteTenant` directly and would have purged such a tenant's run and staged rows. The procedure's check moved, unchanged, into the exported `hasOpenRestoreRun` of `packages/server-admin/src/procedures/delete.ts`, which both the procedure and the pruning call; pruning keeps such a tenant untouched (`onKept(id, 'restore_open')`, logged by `--all`), counts it in `left`, and deletes it on a later run once the run is ended (test in `tools/db/prune-test-tenants.test.ts`).
++- TINB2S01: the two new keep tables (`inbox_widget_sessions`, `inbox_wa_templates`) raise the keep count of `packages/db/test/tenant-tables.test.ts` from 21 to 23, and `packages/db/test/inbox-tables.test.ts`, which lists every `tenant.inbox_%` table, now expects them too (held to the same `tenant_id`-first key and no foreign key); both tests are outside the step's Owns but enumerate tables, so they had to follow. Reuse existing `tenant.connector_calls` (check widened by 3612) instead of a separate inbox call table.
+diff --git a/docs/KPI_LOG.md b/docs/KPI_LOG.md
+index 026f11f4..38cf1298 100644
+--- a/docs/KPI_LOG.md
++++ b/docs/KPI_LOG.md
+@@ -830,3 +830,4 @@ fails unless this table has a row for that KPI.
+ | 2026-12-12 | manual | K3 | list p95 31.6 ms; total 443.8 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+ | 2026-12-12 | manual | K3 scoped | worst list p95 143.5 ms (both scopes) | target met (list p95 + policy build at most 300 ms at every size); 2000000 records, unit field index ready; my units (orgUnits): 13 ids: list p95 46.9 ms + policy build 0.1 ms, plan walk2 210, 520611 visible; 201 ids: list p95 52 ms + policy build 0.2 ms, plan walk2 210, 520611 visible; 2000 ids: list p95 65.1 ms + policy build 1.1 ms, plan walk2 210, 520611 visible; 10000 ids: list p95 143.5 ms + policy build 4.9 ms, plan walk2 210, 520611 visible; my units and below (orgUnitsBelow): 13 ids: list p95 44.4 ms + policy build 0 ms, plan walk2 210, 520611 visible; 201 ids: list p95 44.9 ms + policy build 0.1 ms, plan walk2 210, 520611 visible; 2000 ids: list p95 62.8 ms + policy build 1 ms, plan walk2 210, 520611 visible; 10000 ids: list p95 135.6 ms + policy build 5 ms, plan walk2 210, 520611 visible |
+ | 2026-12-12 | S083 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 17 ms, p95 152 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
++| 2026-12-15 | TINB2S01 | K4 | 0 failed of 5116; old session worked; jobs 1535 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 2292 ms, p95 5043 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+diff --git a/packages/db/migrations/tenant/3610_inbox_widget_sessions.sql b/packages/db/migrations/tenant/3610_inbox_widget_sessions.sql
+new file mode 100644
+index 00000000..df8f5dbe
+--- /dev/null
++++ b/packages/db/migrations/tenant/3610_inbox_widget_sessions.sql
+@@ -0,0 +1,34 @@
++-- Unified inbox, Meta and widget channels (track TINB2, docs/design/part-36.md 4.3): one row per
++-- website-chat visitor session of a widget channel. A session is a credential (the visitor's
++-- token resolves to it), so it is never restored. `profile` holds the name, email and phone a
++-- visitor gives at the start; `pending_files` the system files a visitor started uploading and has
++-- not sent yet (at most 3). No foreign key, as every inbox table.
++create table tenant.inbox_widget_sessions (
++  tenant_id uuid not null,
++  id uuid not null,
++  channel_id uuid not null,
++  visitor_id text not null,
++  identity_id uuid,
++  conversation_id uuid,
++  origin text not null,
++  ip_hash text,
++  profile jsonb not null default '{}',
++  expires_at timestamptz not null,
++  revoked_at timestamptz,
++  last_seen_at timestamptz,
++  last_message_at timestamptz,
++  pending_files uuid[] not null default '{}',
++  created_at timestamptz not null default now(),
++  primary key (tenant_id, id),
++  constraint inbox_widget_sessions_visitor_id_len
++    check (char_length(visitor_id) between 1 and 100),
++  constraint inbox_widget_sessions_origin_len check (char_length(origin) between 1 and 300),
++  constraint inbox_widget_sessions_profile_object check (jsonb_typeof(profile) = 'object'),
++  constraint inbox_widget_sessions_profile_size check (octet_length(profile::text) <= 1024),
++  constraint inbox_widget_sessions_pending_files_max check (cardinality(pending_files) <= 3)
++);
++create unique index inbox_widget_sessions_visitor_idx on tenant.inbox_widget_sessions
++  (tenant_id, channel_id, visitor_id);
++create index inbox_widget_sessions_channel_idx on tenant.inbox_widget_sessions
++  (tenant_id, channel_id, revoked_at);
++select tenant_fn.protect('tenant.inbox_widget_sessions');
+diff --git a/packages/db/migrations/tenant/3611_inbox_wa_templates.sql b/packages/db/migrations/tenant/3611_inbox_wa_templates.sql
+new file mode 100644
+index 00000000..9e00beb7
+--- /dev/null
++++ b/packages/db/migrations/tenant/3611_inbox_wa_templates.sql
+@@ -0,0 +1,24 @@
++-- Unified inbox, WhatsApp channel (track TINB2, docs/design/part-36.md 4.3): the mirror of the
++-- message templates Meta holds for a WhatsApp channel, one row per name and language, refreshed by
++-- the template sync. Meta's states are mapped to `status` by `templateStatusOf` (TINB2S07). A
++-- mirror of the provider, so it is never restored. No foreign key, as every inbox table.
++create table tenant.inbox_wa_templates (
++  tenant_id uuid not null,
++  channel_id uuid not null,
++  name text not null,
++  language text not null,
++  status text not null,
++  category text,
++  components jsonb not null default '[]',
++  external_id text,
++  rejection_reason text,
++  synced_at timestamptz not null default now(),
++  primary key (tenant_id, channel_id, name, language),
++  constraint inbox_wa_templates_name_len check (char_length(name) between 1 and 512),
++  constraint inbox_wa_templates_language_len check (char_length(language) between 2 and 15),
++  constraint inbox_wa_templates_status_check
++    check (status in ('draft', 'pending', 'approved', 'rejected', 'paused', 'disabled')),
++  constraint inbox_wa_templates_components_array check (jsonb_typeof(components) = 'array'),
++  constraint inbox_wa_templates_components_size check (octet_length(components::text) <= 65536)
++);
++select tenant_fn.protect('tenant.inbox_wa_templates');
+diff --git a/packages/db/migrations/tenant/3612_connector_calls_source_inbox.sql b/packages/db/migrations/tenant/3612_connector_calls_source_inbox.sql
+new file mode 100644
+index 00000000..187c0f32
+--- /dev/null
++++ b/packages/db/migrations/tenant/3612_connector_calls_source_inbox.sql
+@@ -0,0 +1,7 @@
++-- Unified inbox (track TINB2, docs/design/part-36.md 4.3): a connector call may now be caused by
++-- the inbox (a channel sending or syncing through its connection), the additive widening part 8's
++-- design 10.1 foresaw. The check is replaced in this file's one transaction; every old row
++-- (`test`, `workflow`) stays valid.
++alter table tenant.connector_calls drop constraint connector_calls_source_check;
++alter table tenant.connector_calls add constraint connector_calls_source_check
++  check (source in ('test', 'workflow', 'inbox'));
+diff --git a/packages/db/src/schema/tenant.ts b/packages/db/src/schema/tenant.ts
+index dcbf8b8b..faf8d995 100644
+--- a/packages/db/src/schema/tenant.ts
++++ b/packages/db/src/schema/tenant.ts
+@@ -407,7 +407,7 @@ export const connectorCalls = tenantSchema.table(
+   },
+   (t) => [
+     primaryKey({ columns: [t.tenantId, t.id] }),
+-    check('connector_calls_source_check', sql`${t.source} in ('test', 'workflow')`),
++    check('connector_calls_source_check', sql`${t.source} in ('test', 'workflow', 'inbox')`),
+     check('connector_calls_path_length', sql`char_length(${t.path}) <= 500`),
+     index('connector_calls_connection_idx').on(t.tenantId, t.connectionId, t.at.desc()),
+     index('connector_calls_at_idx').on(t.tenantId, t.at),
+@@ -1280,6 +1280,71 @@ export const inboxLeadState = tenantSchema.table(
+   ],
+ );
+ 
++// Meta and widget channels (track TINB2, docs/design/part-36.md 4.3; migrations 3610 and 3611).
++
++/** A website-chat visitor session of a widget channel; a credential, never restored. */
++export const inboxWidgetSessions = tenantSchema.table(
++  'inbox_widget_sessions',
++  {
++    tenantId: uuid('tenant_id').notNull(),
++    id: uuid('id').notNull(),
++    channelId: uuid('channel_id').notNull(),
++    visitorId: text('visitor_id').notNull(),
++    identityId: uuid('identity_id'),
++    conversationId: uuid('conversation_id'),
++    origin: text('origin').notNull(),
++    ipHash: text('ip_hash'),
++    profile: jsonb('profile').notNull().default({}),
++    expiresAt: at('expires_at').notNull(),
++    revokedAt: at('revoked_at'),
++    lastSeenAt: at('last_seen_at'),
++    lastMessageAt: at('last_message_at'),
++    pendingFiles: uuid('pending_files').array().notNull().default(sql`'{}'::uuid[]`),
++    createdAt: at('created_at').notNull().defaultNow(),
++  },
++  (t) => [
++    primaryKey({ columns: [t.tenantId, t.id] }),
++    check(
++      'inbox_widget_sessions_visitor_id_len',
++      sql`char_length(${t.visitorId}) between 1 and 100`,
++    ),
++    check('inbox_widget_sessions_origin_len', sql`char_length(${t.origin}) between 1 and 300`),
++    check('inbox_widget_sessions_profile_object', sql`jsonb_typeof(${t.profile}) = 'object'`),
++    check('inbox_widget_sessions_profile_size', sql`octet_length(${t.profile}::text) <= 1024`),
++    check('inbox_widget_sessions_pending_files_max', sql`cardinality(${t.pendingFiles}) <= 3`),
++    uniqueIndex('inbox_widget_sessions_visitor_idx').on(t.tenantId, t.channelId, t.visitorId),
++    index('inbox_widget_sessions_channel_idx').on(t.tenantId, t.channelId, t.revokedAt),
++  ],
++);
++
++/** The mirror of a WhatsApp channel's message templates at Meta, one row per name and language. */
++export const inboxWaTemplates = tenantSchema.table(
++  'inbox_wa_templates',
++  {
++    tenantId: uuid('tenant_id').notNull(),
++    channelId: uuid('channel_id').notNull(),
++    name: text('name').notNull(),
++    language: text('language').notNull(),
++    status: text('status').notNull(),
++    category: text('category'),
++    components: jsonb('components').notNull().default([]),
++    externalId: text('external_id'),
++    rejectionReason: text('rejection_reason'),
++    syncedAt: at('synced_at').notNull().defaultNow(),
++  },
++  (t) => [
++    primaryKey({ columns: [t.tenantId, t.channelId, t.name, t.language] }),
++    check('inbox_wa_templates_name_len', sql`char_length(${t.name}) between 1 and 512`),
++    check('inbox_wa_templates_language_len', sql`char_length(${t.language}) between 2 and 15`),
++    check(
++      'inbox_wa_templates_status_check',
++      sql`${t.status} in ('draft', 'pending', 'approved', 'rejected', 'paused', 'disabled')`,
++    ),
++    check('inbox_wa_templates_components_array', sql`jsonb_typeof(${t.components}) = 'array'`),
++    check('inbox_wa_templates_components_size', sql`octet_length(${t.components}::text) <= 65536`),
++  ],
++);
++
+ // Comments and timeline entries (part 7, migrations 0720 and 0721).
+ export const comments = tenantSchema.table(
+   'comments',
+diff --git a/packages/db/src/tenant-tables.ts b/packages/db/src/tenant-tables.ts
+index d5a14419..7d6b29a1 100644
+--- a/packages/db/src/tenant-tables.ts
++++ b/packages/db/src/tenant-tables.ts
+@@ -89,6 +89,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
+   inbox_identity_keys: { restore: 'keep' },
+   inbox_messages: { restore: 'keep' },
+   inbox_message_parts: { restore: 'keep' },
++  // TINB2: widget sessions are credentials, WhatsApp templates a mirror of the provider.
++  inbox_widget_sessions: { restore: 'keep' },
++  inbox_wa_templates: { restore: 'keep' },
+   // T08E: hook signing secrets (credentials), the receipts that refuse a replayed call, and the
+   // usage that the limits count (runs started, calls made and mails sent stay done).
+   workflow_hooks: { restore: 'keep' },
+diff --git a/packages/db/test/client-role.extras.json b/packages/db/test/client-role.extras.json
+index ff3160f6..06c0f55c 100644
+--- a/packages/db/test/client-role.extras.json
++++ b/packages/db/test/client-role.extras.json
+@@ -80,6 +80,8 @@
+   "SELECT, INSERT, UPDATE, DELETE on tenant.inbox_message_parts",
+   "SELECT, INSERT, UPDATE, DELETE on tenant.inbox_identity_keys",
+   "SELECT, INSERT, UPDATE, DELETE on tenant.inbox_lead_state",
++  "SELECT, INSERT, UPDATE, DELETE on tenant.inbox_widget_sessions",
++  "SELECT, INSERT, UPDATE, DELETE on tenant.inbox_wa_templates",
+   "SELECT, INSERT, UPDATE, DELETE on tenant.comments",
+   "SELECT, INSERT on tenant.activity",
+   "SELECT, INSERT, UPDATE on tenant.print_outputs"
+diff --git a/packages/db/test/inbox-tables-2.test.ts b/packages/db/test/inbox-tables-2.test.ts
+new file mode 100644
+index 00000000..99d2bf1b
+--- /dev/null
++++ b/packages/db/test/inbox-tables-2.test.ts
+@@ -0,0 +1,372 @@
++// The tables of the Meta and widget channels (TINB2S01, docs/design/part-36.md 4.3): the two
++// tenant tables of migrations 3610 and 3611, written as erp_client inside a tenant context, and the
++// source `inbox` of `tenant.connector_calls` (migration 3612). Each check refuses a bad value;
++// each unique holds per tenant; an old connector call of each source stays valid; the rows of one
++// tenant are invisible to another, also through `getTenantDb`.
++import { describe, expect, it } from 'vitest';
++import type { JsonObject } from '../src/contract.ts';
++import { newId } from '../src/id.ts';
++import { getTenantDb } from '../src/index.ts';
++import { createTestTenant, newTenantId, purgeTenant, tenantDatabases } from '../src/testing.ts';
++import { countOrCode, insertSql, inTenant } from './contract/support.ts';
++import { tenantRows } from './tenant-rows.ts';
++
++const CHECK = '23514';
++const UNIQUE = '23505';
++const TABLES = ['inbox_widget_sessions', 'inbox_wa_templates'];
++
++/** The factory's valid row of `table` for `tenant`, with `over` set on it. */
++const rowOf = (table: string, tenant: string, over: JsonObject = {}): JsonObject => {
++  const make = tenantRows[table];
++  if (make === undefined) throw new Error(`no row factory for ${table}`);
++  return { ...make(tenant).row, ...over };
++};
++const code = (c: Parameters<typeof countOrCode>[0], table: string, row: JsonObject) => {
++  const { text, params } = insertSql(table, row);
++  return countOrCode(c, `with i as (${text} returning 1) select count(*)::int as n from i`, params);
++};
++/** A JSON object of `bytes` bytes as text: `{"text": "..."}` is 12 bytes besides the text. */
++const sized = (bytes: number): JsonObject => ({ text: 'x'.repeat(bytes - 12) });
++/** A JSON array of `bytes` bytes as text: `[{"text": "..."}]` is 14 bytes besides the text. */
++const sizedArray = (bytes: number): JsonObject[] => [{ text: 'x'.repeat(bytes - 14) }];
++
++describe('the checks of the TINB2 tables', () => {
++  const bad: [string, string, JsonObject][] = [
++    ['inbox_widget_sessions', 'an empty visitor_id', { visitor_id: '' }],
++    ['inbox_widget_sessions', 'a visitor_id of 101 characters', { visitor_id: 'v'.repeat(101) }],
++    ['inbox_widget_sessions', 'an empty origin', { origin: '' }],
++    ['inbox_widget_sessions', 'an origin of 301 characters', { origin: 'o'.repeat(301) }],
++    ['inbox_widget_sessions', 'a profile that is not an object', { profile: ['Ada'] }],
++    ['inbox_widget_sessions', 'a profile over 1,024 bytes', { profile: sized(1025) }],
++    [
++      'inbox_widget_sessions',
++      'four pending files',
++      { pending_files: [newId(), newId(), newId(), newId()] },
++    ],
++    ['inbox_wa_templates', 'an empty name', { name: '' }],
++    ['inbox_wa_templates', 'a name of 513 characters', { name: 'n'.repeat(513) }],
++    ['inbox_wa_templates', 'a language of 1 character', { language: 'e' }],
++    ['inbox_wa_templates', 'a language of 16 characters', { language: 'l'.repeat(16) }],
++    ['inbox_wa_templates', 'an unknown status', { status: 'APPROVED' }],
++    ['inbox_wa_templates', 'components that are not an array', { components: { body: 'x' } }],
++    ['inbox_wa_templates', 'components over 65,536 bytes', { components: sizedArray(65537) }],
++  ];
++  it.each(bad)('%s refuses %s', async (table, _what, over) => {
++    const tenant = newTenantId();
++    for (const { id, target } of tenantDatabases()) {
++      const got = await inTenant('client', target, tenant, (c) =>
++        code(c, table, rowOf(table, tenant, over)),
++      );
++      expect(got, id).toBe(CHECK);
++    }
++  });
++
++  it('refuse a missing required value', async () => {
++    const tenant = newTenantId();
++    const missing: [string, JsonObject][] = [
++      ['inbox_widget_sessions', { channel_id: null }],
++      ['inbox_widget_sessions', { visitor_id: null }],
++      ['inbox_widget_sessions', { origin: null }],
++      ['inbox_widget_sessions', { expires_at: null }],
++      ['inbox_wa_templates', { status: null }],
++    ];
++    for (const { id, target } of tenantDatabases()) {
++      const got = await inTenant('client', target, tenant, async (c) => {
++        const out: (number | string)[] = [];
++        for (const [table, over] of missing)
++          out.push(await code(c, table, rowOf(table, tenant, over)));
++        return out;
++      });
++      expect(got, id).toEqual(missing.map(() => '23502'));
++    }
++  });
++
++  it('accept every valid value at its limit', async () => {
++    const tenant = newTenantId();
++    const statuses = ['draft', 'pending', 'approved', 'rejected', 'paused', 'disabled'];
++    for (const { id, target } of tenantDatabases()) {
++      const done = await inTenant('client', target, tenant, async (c) => {
++        const out: (number | string)[] = [];
++        const ok = async (table: string, over: JsonObject) =>
++          out.push(await code(c, table, rowOf(table, tenant, over)));
++        await ok('inbox_widget_sessions', {
++          visitor_id: 'v'.repeat(100),
++          origin: 'o'.repeat(300),
++          profile: sized(1024),
++          pending_files: [newId(), newId(), newId()],
++          identity_id: newId(),
++          conversation_id: newId(),
++          ip_hash: 'a'.repeat(64),
++          revoked_at: '2029-01-01T00:00:00Z',
++          last_seen_at: '2029-01-01T00:00:00Z',
++          last_message_at: '2029-01-01T00:00:00Z',
++        });
++        await ok('inbox_widget_sessions', { visitor_id: 'v', origin: 'o' });
++        for (const status of statuses) await ok('inbox_wa_templates', { status });
++        await ok('inbox_wa_templates', {
++          name: 'n'.repeat(512),
++          language: 'l'.repeat(15),
++          category: 'UTILITY',
++          components: sizedArray(65536),
++          external_id: '1234567890',
++          rejection_reason: 'INVALID_FORMAT',
++        });
++        await ok('inbox_wa_templates', { name: 'n', language: 'en' });
++        return out;
++      });
++      expect(done, id).toEqual(done.map(() => 1));
++      expect(done.length, id).toBe(10);
++    }
++  });
++
++  it('give the defaults of the design', async () => {
++    const tenant = newTenantId();
++    for (const { id, target } of tenantDatabases()) {
++      const rows = await inTenant('client', target, tenant, async (c) => {
++        for (const t of TABLES) {
++          const { text, params } = insertSql(t, rowOf(t, tenant));
++          await c.query(text, params);
++        }
++        const one = async (text: string) => (await c.query(text))[0];
++        return {
++          session: await one(
++            `select profile, pending_files, identity_id, conversation_id, ip_hash, revoked_at,
++                    last_seen_at, last_message_at, created_at is not null as created
++               from tenant.inbox_widget_sessions`,
++          ),
++          template: await one(
++            `select category, components, external_id, rejection_reason,
++                    synced_at is not null as synced
++               from tenant.inbox_wa_templates`,
++          ),
++        };
++      });
++      expect(rows, id).toEqual({
++        session: {
++          profile: {},
++          pending_files: [],
++          identity_id: null,
++          conversation_id: null,
++          ip_hash: null,
++          revoked_at: null,
++          last_seen_at: null,
++          last_message_at: null,
++          created: true,
++        },
++        template: {
++          category: null,
++          components: [],
++          external_id: null,
++          rejection_reason: null,
++          synced: true,
++        },
++      });
++    }
++  });
++});
++
++describe('the uniques of the TINB2 tables', () => {
++  /** Inserts each row in tenant `a`'s context, then `other` in tenant `b`'s; the codes. */
++  const codesOf = async (
++    target: Parameters<typeof inTenant>[1],
++    a: string,
++    table: string,
++    rows: JsonObject[],
++    b: string,
++    other: JsonObject,
++  ): Promise<(number | string)[]> => {
++    const own = await inTenant('client', target, a, async (c) => {
++      const out: (number | string)[] = [];
++      for (const row of rows) out.push(await code(c, table, row));
++      return out;
++    });
++    const theirs = await inTenant('client', target, b, (c) => code(c, table, other));
++    return [...own, theirs];
++  };
++
++  it('refuse a second session of one visitor on one channel, not on another or of another tenant', async () => {
++    const [a, b] = [newTenantId(), newTenantId()];
++    for (const { id, target } of tenantDatabases()) {
++      const same = { channel_id: newId(), visitor_id: 'visitor-1' };
++      const codes = await codesOf(
++        target,
++        a,
++        'inbox_widget_sessions',
++        [
++          rowOf('inbox_widget_sessions', a, same),
++          rowOf('inbox_widget_sessions', a, { ...same, revoked_at: '2029-01-01T00:00:00Z' }),
++          rowOf('inbox_widget_sessions', a, { ...same, channel_id: newId() }),
++          rowOf('inbox_widget_sessions', a, { ...same, visitor_id: 'visitor-2' }),
++        ],
++        b,
++        rowOf('inbox_widget_sessions', b, same),
++      );
++      expect(codes, id).toEqual([1, UNIQUE, 1, 1, 1]);
++    }
++  });
++
++  it('refuse a second session id of one tenant', async () => {
++    const [a, b] = [newTenantId(), newTenantId()];
++    for (const { id, target } of tenantDatabases()) {
++      const sessionId = newId();
++      const codes = await codesOf(
++        target,
++        a,
++        'inbox_widget_sessions',
++        [
++          rowOf('inbox_widget_sessions', a, { id: sessionId }),
++          rowOf('inbox_widget_sessions', a, { id: sessionId }),
++        ],
++        b,
++        rowOf('inbox_widget_sessions', b, { id: sessionId }),
++      );
++      expect(codes, id).toEqual([1, UNIQUE, 1]);
++    }
++  });
++
++  it('refuse a second template of one name and language on one channel', async () => {
++    const [a, b] = [newTenantId(), newTenantId()];
++    for (const { id, target } of tenantDatabases()) {
++      const same = { channel_id: newId(), name: 'order_update', language: 'en_US' };
++      const codes = await codesOf(
++        target,
++        a,
++        'inbox_wa_templates',
++        [
++          rowOf('inbox_wa_templates', a, same),
++          rowOf('inbox_wa_templates', a, { ...same, status: 'paused' }),
++          rowOf('inbox_wa_templates', a, { ...same, language: 'de' }),
++          rowOf('inbox_wa_templates', a, { ...same, name: 'order_shipped' }),
++          rowOf('inbox_wa_templates', a, { ...same, channel_id: newId() }),
++        ],
++        b,
++        rowOf('inbox_wa_templates', b, same),
++      );
++      expect(codes, id).toEqual([1, UNIQUE, 1, 1, 1, 1]);
++    }
++  });
++});
++
++describe('the source of a connector call', () => {
++  it('keeps an old row of each source, accepts inbox and refuses anything else', async () => {
++    const tenant = newTenantId();
++    const row = (source: string | null): JsonObject => ({
++      ...rowOf('connector_calls', tenant),
++      source,
++    });
++    for (const { id, target } of tenantDatabases()) {
++      const got = await inTenant('client', target, tenant, async (c) => {
++        const out: (number | string)[] = [];
++        for (const source of ['test', 'workflow', 'inbox', 'email', 'Inbox', '', null]) {
++          out.push(await code(c, 'connector_calls', row(source)));
++        }
++        // Every row written stays valid under the check now in force.
++        const kept = await c.query(
++          `select source from tenant.connector_calls
++            where source in ('test', 'workflow', 'inbox') order by source`,
++        );
++        const def = await c.query(
++          `select pg_get_constraintdef(oid) as def from pg_constraint
++            where conname = 'connector_calls_source_check' and convalidated`,
++        );
++        return { out, kept: kept.map((r) => r.source), def: def.length };
++      });
++      expect(got, id).toEqual({
++        out: [1, 1, 1, CHECK, CHECK, CHECK, '23502'],
++        kept: ['inbox', 'test', 'workflow'],
++        def: 1,
++      });
++    }
++  });
++});
++
++describe('isolation of the TINB2 tables', () => {
++  it('a row written in tenant A is invisible in the context of tenant B', async () => {
++    const [a, b] = [newTenantId(), newTenantId()];
++    const all = [...TABLES, 'connector_calls'];
++    const inboxCall = (t: string) =>
++      rowOf(t, a, t === 'connector_calls' ? { source: 'inbox' } : {});
++    for (const { id, target } of tenantDatabases()) {
++      const seen = async (tenant: string) =>
++        inTenant('client', target, tenant, async (c) => {
++          const out: Record<string, number> = {};
++          for (const t of all) {
++            const rows = await c.query(`select count(*)::int as n from tenant.${t}`);
++            out[t] = Number(rows[0]?.n);
++          }
++          return out;
++        });
++      await inTenant(
++        'client',
++        target,
++        a,
++        async (c) => {
++          for (const t of all) {
++            const { text, params } = insertSql(t, inboxCall(t));
++            await c.query(text, params);
++          }
++        },
++        true,
++      );
++      try {
++        expect(await seen(a), id).toEqual(Object.fromEntries(all.map((t) => [t, 1])));
++        expect(await seen(b), id).toEqual(Object.fromEntries(all.map((t) => [t, 0])));
++        // Another tenant's id in the row is refused outright, not stored.
++        for (const t of all) {
++          const refused = await inTenant('client', target, b, (c) => code(c, t, inboxCall(t)));
++          expect(refused, `${id}: ${t}`).toBe('42501');
++        }
++      } finally {
++        await inTenant(
++          'migrator',
++          target,
++          a,
++          async (c) => {
++            await c.query('select tenant_fn.purge_tenant($1::uuid)', [a]);
++          },
++          true,
++        );
++      }
++    }
++  });
++
++  it('getTenantDb of tenant B reads none of the rows of tenant A', async () => {
++    for (const { id: database, target } of tenantDatabases()) {
++      const [a, b] = [await createTestTenant({ database }), await createTestTenant({ database })];
++      try {
++        await inTenant(
++          'client',
++          target,
++          a.tenantId,
++          async (c) => {
++            for (const t of TABLES) {
++              const { text, params } = insertSql(t, rowOf(t, a.tenantId));
++              await c.query(text, params);
++            }
++          },
++          true,
++        );
++        const counts = (tenantId: string) =>
++          getTenantDb(tenantId).read(async (tx) => {
++            const out: Record<string, number> = {};
++            for (const t of TABLES) {
++              const rows = await tx.query(`select count(*)::int as n from tenant.${t}`);
++              out[t] = Number(rows[0]?.n);
++            }
++            return out;
++          });
++        expect(await counts(a.tenantId), database).toEqual({
++          inbox_widget_sessions: 1,
++          inbox_wa_templates: 1,
++        });
++        expect(await counts(b.tenantId), database).toEqual({
++          inbox_widget_sessions: 0,
++          inbox_wa_templates: 0,
++        });
++      } finally {
++        await purgeTenant(a.tenantId);
++        await purgeTenant(b.tenantId);
++      }
++    }
++  });
++});
+diff --git a/packages/db/test/inbox-tables.test.ts b/packages/db/test/inbox-tables.test.ts
+index 98d994bb..87183dfd 100644
+--- a/packages/db/test/inbox-tables.test.ts
++++ b/packages/db/test/inbox-tables.test.ts
+@@ -23,6 +23,8 @@ const TABLES = [
+   'inbox_identity_keys',
+   'inbox_lead_state',
+ ];
++/** The inbox tables of later tracks (TINB2S01, migrations 3610 and 3611), held to the same keys. */
++const LATER_TABLES = ['inbox_widget_sessions', 'inbox_wa_templates'];
+ 
+ /** The factory's valid row of `table` for `tenant`, with `over` set on it. */
+ const rowOf = (table: string, tenant: string, over: JsonObject = {}): JsonObject => {
+@@ -381,7 +383,7 @@ describe('the unique indexes of the inbox tables', () => {
+       expect(
+         keys.map((k) => k.table),
+         id,
+-      ).toEqual([...TABLES].sort());
++      ).toEqual([...TABLES, ...LATER_TABLES].sort());
+       for (const k of keys) {
+         expect({ key: k.key, fks: k.fks }, `${id}: ${k.table}`).toEqual({
+           key: 'tenant_id',
+diff --git a/packages/db/test/tenant-rows.ts b/packages/db/test/tenant-rows.ts
+index ed9d5091..870e1eb6 100644
+--- a/packages/db/test/tenant-rows.ts
++++ b/packages/db/test/tenant-rows.ts
+@@ -416,6 +416,29 @@ export const tenantRows: Record<string, TenantRowFactory> = {
+   inbox_lead_state: (tenantId) => ({
+     row: { tenant_id: tenantId, lead_id: newId(), type_id: newId() },
+   }),
++  // Meta and widget channels (TINB2, migrations 3610 and 3611).
++  inbox_widget_sessions: (tenantId) => {
++    const id = newId();
++    return {
++      row: {
++        tenant_id: tenantId,
++        id,
++        channel_id: newId(),
++        visitor_id: `visitor-${id}`,
++        origin: 'https://shop.example.test',
++        expires_at: '2030-01-01T00:00:00Z',
++      },
++    };
++  },
++  inbox_wa_templates: (tenantId) => ({
++    row: {
++      tenant_id: tenantId,
++      channel_id: newId(),
++      name: `order_update_${newId().replaceAll('-', '')}`,
++      language: 'en_US',
++      status: 'approved',
++    },
++  }),
+   print_outputs: (tenantId) => ({
+     row: {
+       tenant_id: tenantId,
+diff --git a/packages/db/test/tenant-tables.test.ts b/packages/db/test/tenant-tables.test.ts
+index 818a78b7..4550b9b7 100644
+--- a/packages/db/test/tenant-tables.test.ts
++++ b/packages/db/test/tenant-tables.test.ts
+@@ -76,10 +76,11 @@ describe('the kinds of design part 38, 2.4', () => {
+ 
+   // The tables of the tracks merged into main before TRST1 (T02B, T07C, T10A, TINB) are classified
+   // at TRST1's merge of main (docs/DECISIONS.md, "TRST1 merge of main"); T08E's nine workflow
+-  // tables at its merge (docs/DECISIONS.md, "T08E (restore manifest)").
+-  it('has 40 restore, 21 keep, one counter, two transient and one guard', () => {
++  // tables at its merge (docs/DECISIONS.md, "T08E (restore manifest)"); TINB2S01 adds two keep
++  // tables (inbox_widget_sessions, inbox_wa_templates).
++  it('has 40 restore, 23 keep, one counter, two transient and one guard', () => {
+     expect(of('restore')).toHaveLength(40);
+-    expect(of('keep')).toHaveLength(21);
++    expect(of('keep')).toHaveLength(23);
+     expect(of('counter')).toEqual(['record_counters']);
+     expect(TENANT_TABLES.record_counters?.columns).toEqual(['next_value']);
+     expect(of('transient')).toEqual(['restore_stage', 'records_copy_dirty']);
+diff --git a/packages/server/src/connectors/call.ts b/packages/server/src/connectors/call.ts
+index 81a8b499..7525ae3e 100644
+--- a/packages/server/src/connectors/call.ts
++++ b/packages/server/src/connectors/call.ts
+@@ -38,7 +38,7 @@ import { openSecrets, SecretsUnavailableError } from './secret-box.ts';
+ import { boxOwner, type ConnectionRow, readConnection } from './store.ts';
+ 
+ /** Who caused a call; later tracks widen it with an additive migration (design 10.1). */
+-export type ConnectorCallSource = 'test' | 'workflow';
++export type ConnectorCallSource = 'test' | 'workflow' | 'inbox';
+ 
+ export interface ConnectorCallInput {
+   connectionId: string;
