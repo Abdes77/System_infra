@@ -9,9 +9,11 @@ Part 39 (lead finding; owner, 16 December 2026, `docs/REQUIREMENTS.md` section 1
 `claude/final-build-tlfd`. Suggested priority 3.
 
 Needs, all merged first: **TLFA** (the contracts of 4.1, 4.2 and 4.10 as zod schemas with their
-types in `packages/leadfinder/src/contracts/`; `validatePlan(doc, menus, settings)`; `menus(steps)`)
-and **TLFC** (feature key `leadfinder.core`; the six folders of `packages/server/src/leadfinder/`
-with their `index.ts`; `requireIncluded(db)` and `LeadfinderNotIncludedError` in
+types in `packages/leadfinder/src/contracts/`, among them `planInputsSchema` and `PlanInputs`;
+`validatePlan(doc, menus, settings)`; `menus(steps)`) and **TLFC** (feature key
+`leadfinder.core`; the six folders of `packages/server/src/leadfinder/` with their `index.ts`;
+the stand-in `stepKinds()` of `runner/index.ts`; the `leadfinder` entry of both contract index
+files; `requireIncluded(db)` and `LeadfinderNotIncludedError` in
 `store/binding.ts`; the helper `leadfinderTenant()` and `crmTenant()` in
 `packages/server/test/leadfinder/helpers.ts`; the isolation world on the test template).
 
@@ -37,7 +39,8 @@ shares add up to at most 1.
 ## Where the track starts
 
 - `packages/server/src/leadfinder/store/index.ts` exports TLFC's `resolveBinding`,
-  `requireIncluded`, `LeadfinderNotIncludedError`; `runner/index.ts` is an empty module (TLFR's).
+  `requireIncluded`, `LeadfinderNotIncludedError`; `runner/index.ts` holds TLFC's stand-in
+  `export function stepKinds(): string[] { return ['filter']; }`, which TLFR later replaces.
 - `@erp/leadfinder` exports the plan document, tenant settings and numbers version schemas,
   `validatePlan` and `menus(steps)`; TLFA's tests prove them pure.
 - No `leadfinder_` table exists. The last tenant migration on `main` is in the `38xx` block.
@@ -53,8 +56,8 @@ shares add up to at most 1.
   store.ts` uses it). Per-tenant locks are `pg_advisory_xact_lock(hashtextextended($1, 0))`.
 - Procedures: contracts in `packages/api-contract/src/contract/<file>.ts` with
   `procedure({ feature, scope, grant, effect })`, one line in `contract/index.ts`; handlers in
-  `packages/server/src/procedures/<file>.ts`, one line in `procedures/index.ts`. TLFB may already
-  have made the `leadfinder` entry of both index files (key `budget`).
+  `packages/server/src/procedures/<file>.ts`, one line in `procedures/index.ts`. TLFC made the
+  `leadfinder` entry of both index files; TLFB adds its member `budget` to it.
 - K1: every file of `packages/server/test/isolation-inputs/` exports `procedures`; `TenantIds`
   (`isolation-inputs/types.ts`) holds the ids the world (`packages/server/test/isolation/world.ts`)
   seeds. K2: the matrices of `packages/permissions/test/matrix/*.test.ts`.
@@ -121,9 +124,10 @@ shares add up to at most 1.
     bytes (`too_large`).
   - TSET: the table is made even if TSET is on `main` (decision 2).
 - **Q39.94 Plan rows and inputs.** `store/plans.ts`, exported through `store/index.ts`:
-  - `planInputsSchema` (`store/inputs.ts`): TLFA's plan document schema without `schemaVersion`,
-    `planId`, `version`, `basedOn`, `plannedBy` and `name`, every top-level member optional, each
-    present member checked whole; the canonical JSON at most 262,144 bytes (`too_large`).
+  - The inputs are checked with `planInputsSchema` of TLFA, imported from `@erp/leadfinder` (the
+    plan document without `schemaVersion`, `planId`, `version`, `basedOn`, `plannedBy` and `name`;
+    every top-level member optional, each present member checked whole); `store/inputs.ts` only
+    adds the size check: the canonical JSON at most 262,144 bytes (`too_large`).
   - `createPlan(db, actor, { name, inputs?, commandId }): Promise<{ planId }>`: name trimmed, 1 to
     200 characters (`invalid_name`); inputs parsed; `testing.salt` filled with 32 random hex
     characters when absent (the person may change it); status `active`; `inputs_version` 1 with
@@ -171,12 +175,15 @@ shares add up to at most 1.
   `id` (`newId()`) and `version` (last of the plan + 1), inserts under the lock
   `leadfinder.numbers:<tenantId>:<planId>` (event `leadfinder.numbers.saved` `{ planId, id,
   version }`); the plan must exist. `latestNumbers(db, planId): Promise<NumbersVersion | null>`.
-- **Q39.98 The steps menu and a person's publish.** If `runner/index.ts` exports no `stepKinds`,
-  this track appends `export function stepKinds(): Key[] { return ['filter']; }` (stage 1, R21),
-  which TLFR's registry replaces. Publishing (`store/publish.ts`, `publishPlan(db, actor, planId,
-  inputsVersion, ceiling)`): the inputs at `inputsVersion` (else `StaleVersionError`) plus the
-  system members (`schemaVersion` 1, `name` from the row, `basedOn: { inputsVersion, menus: <the
-  menu versions> }`, `plannedBy: {}`) make the document; `validatePlan(doc,
+- **Q39.98 The steps menu and a person's publish.** The steps menu is `stepKinds()` of
+  `runner/index.ts` (TLFC's stand-in `['filter']`, stage 1, R21; TLFR replaces it with its
+  registry); this track reads it and adds nothing there. Publishing (`store/publish.ts`,
+  `publishPlan(db, actor, planId, inputsVersion, ceiling)`): the inputs at `inputsVersion` (else
+  `StaleVersionError`) plus the system members (`schemaVersion` 1, `planId`, `version: <latest +
+  1>`, `name` from the row, `basedOn: { inputsVersion, menus: <the menu versions> }`,
+  `plannedBy: {}`) make the document, so `planId` and `version` are set before `validatePlan`
+  (TLFA's document schema requires them) and `savePlanVersion` overwrites `version` under its
+  lock; `validatePlan(doc,
   menus(stepKinds()), settings)` with the latest settings (none: `ValidationError` `{ path:
   'settings', code: 'no_settings' }`) and the tenant's run ceiling given as TLFA's signature takes
   it; issues are thrown as `ValidationError`; then `savePlanVersion(db, planId, doc, 'person',
@@ -211,11 +218,12 @@ shares add up to at most 1.
 
   Every procedure calls `requireIncluded(db)` first and answers `CONFLICT` reason
   `leadfinder_not_included` with `data: { missing }`; an unknown or foreign plan or version is
-  `NOT_FOUND`; `plan_retired` is `CONFLICT`. The `leadfinder` entry of both index files gets
-  `plans: { ...leadfinderStore.plans }` and `settings: leadfinderStore.settings` (made if TLFB
-  has not made the entry), so TLFP adds `...leadfinderPlanner.plans` inside `plans`. Catalog
-  namespace `leadfinder.store.` in `packages/i18n/locales/en.json` and `ar-XB.json` for every
-  issue code of this track. Tests `packages/server/test/leadfinder/store/procedures.test.ts`.
+  `NOT_FOUND`; `plan_retired` is `CONFLICT`. This track adds two members to the `leadfinder`
+  entry that TLFC made in both index files: `plans: { ...leadfinderStore.plans }` and
+  `settings: leadfinderStore.settings`; it does not create the entry. TLFP adds
+  `...leadfinderPlanner.plans` inside `plans`. Catalog namespace `leadfinder.store.` in
+  `packages/i18n/locales/en.json` and `ar-XB.json` for every issue code of this track. Tests
+  `packages/server/test/leadfinder/store/procedures.test.ts`.
 - **Q39.101 The helper gets settings.** `leadfinderTenant(opts?: { monthCapMinor?; runCapMinor?;
   settings?: Partial<TenantSettings> })`: with `settings`, the fixture of Q39.91 overlaid member
   by member with `settings` (reps' `userId` the owner) is saved with `saveSettings` as the owner.
@@ -232,8 +240,11 @@ shares add up to at most 1.
   `planVersion`, `latestNumbers` and `settingsVersion` under `getTenantDb(A)` never return B's
   rows; settings of A naming B's member are refused `not_a_member`. K2:
   `packages/permissions/test/matrix/part-39-tlfd.test.ts`: a member without `customize` gets
-  `FORBIDDEN` from all ten; the four `read` procedures pass the read-only stage of
-  `packages/server/test/billing-stage/matrix.test.ts` and the six `change` ones do not.
+  `FORBIDDEN` from all ten; the five `read` procedures (`settings.get`, `plans.list`,
+  `plans.get`, `plans.versions`, `plans.version`) pass the read-only stage of
+  `packages/server/test/billing-stage/matrix.test.ts` and the five `change` ones
+  (`settings.set`, `plans.create`, `plans.saveInputs`, `plans.publish`, `plans.setStatus`) do
+  not.
 - **Q39.103 Hardening.** Cases in `packages/server/test/leadfinder/store/`: two concurrent
   publishes that each fit alone but not together (one `capacity_share_over`); two concurrent
   `saveSettings` with the same `expectedVersion` (one `stale_version`); a replayed `create`
@@ -283,7 +294,8 @@ versions from outcomes (TLFL). The limit keys and `capsOf` (TLFB). Any screen.
 ## Decisions taken by default
 
 1. The store's write functions commit themselves (`commitChange`), except `acceptPlanVersion`,
-   which takes the caller's `TenantWriteTx` so TLFR can write its event in the same transaction.
+   which takes the caller's `TenantWriteTx`: TLFR calls `acceptPlanVersion(tx, planId,
+   versionId)` inside the `commitChange` that writes the event that continues the run (C1.10).
    `savePlanVersion` and `saveNumbersVersion` take an optional trailing `opts.actor` (the design's
    signatures have none, and `commitChange` needs one).
 2. The settings table is made even if TSET is on `main`: TSET's `tenant.module_settings` keeps
@@ -295,8 +307,8 @@ versions from outcomes (TLFL). The limit keys and `capsOf` (TLFB). Any screen.
    rules. `publish` validates with `menus(stepKinds())`.
 4. A saved version becomes the plan's active version (leadrank applies a planned version), so TLFP
    needs no `activateVersion`.
-5. `stepKinds()` is appended to `runner/index.ts` returning `['filter']` when absent (the form
-   TLFP's spec uses); TLFR replaces it with its registry.
+5. `stepKinds()` is TLFC's stand-in in `runner/index.ts` (`['filter']`; second review, ruling C1.4
+   with C3.8); this track only reads it, and TLFR replaces it with its registry.
 6. `settings.get` answers `{ version: 0, doc: null }` when there is none; `set` takes the version
    read (0 for none).
 7. A new plan is `active` with no version; it counts 0 in the capacity share until it has one.
@@ -305,8 +317,9 @@ versions from outcomes (TLFL). The limit keys and `capsOf` (TLFB). Any screen.
 8. Store rules of the settings beyond TLFA's schema come from leadrank (`campaign.py`,
    `04-02-campaign-format.md`): one of hours and reps, reps' hours above 0, a rep is a member, no
    user twice, call hours in order.
-9. Contract file `leadfinder-store.ts` (exported `leadfinderStore`); the `plans` key of the
-   `leadfinder` entry is spread so TLFP can add its two procedures to it.
+9. Contract file `leadfinder-store.ts` (exported `leadfinderStore`); its two members go into the
+   `leadfinder` entry TLFC made (ruling C1.15j); the `plans` key is spread so TLFP can add its two
+   procedures to it.
 10. The K1 and K2 files are per track (`leadfinder-tlfd.ts`, `part-39-tlfd.test.ts`), as TLFB and
     TLFR do, rather than one `part-39.test.ts`.
 
@@ -324,10 +337,10 @@ versions from outcomes (TLFL). The limit keys and `capsOf` (TLFB). Any screen.
 | TLFDS01 | Port source and settings fixture | build | leadrank attached (`add_repo`) and cloned outside the repository at the commit; `packages/server/test/leadfinder/store/fixtures/settings.json`; a parse test in `store/fixture.test.ts`. Proven by `git -C <clone> rev-parse HEAD` printing the commit and `pnpm test packages/server/test/leadfinder/store` | sonnet, high | opus, medium | Q39.91 |
 | TLFDS02 | Migration and tables | build | `3910_leadfinder_store.sql`; Drizzle tables; four `TENANT_TABLES` lines; row factories; extras lines; `packages/db/test/leadfinder-store-tables.test.ts`. Proven by `pnpm db:migrate`, `pnpm test packages/db/test/leadfinder-store-tables.test.ts packages/db/test/tenant-tables.test.ts`, `pnpm test:contract packages/db/test/contract/client-role.test.ts` | opus, medium | opus, high, independent (isolation: new tenant tables; Fable owed) | Q39.92 |
 | TLFDS03 | Settings store | build | `store/settings.ts`, index exports; `store/settings.test.ts`. Proven by `pnpm test packages/server/test/leadfinder/store` | opus, medium | opus, medium | Q39.93 |
-| TLFDS04 | Plan rows and inputs | build | `store/inputs.ts`, `store/plans.ts`; `store/plans.test.ts`. Proven by the test | opus, medium | opus, medium | Q39.94 |
+| TLFDS04 | Plan rows and inputs | build | `store/inputs.ts` (the size check over TLFA's `planInputsSchema`), `store/plans.ts`; `store/plans.test.ts`. Proven by the test | opus, medium | opus, medium | Q39.94 |
 | TLFDS05 | Plan versions and the capacity share | build | `store/versions.ts`, `capacityIssues`, `acceptPlanVersion`; `store/versions.test.ts` (numbering, hash, active version, attempt replay, capacity sums). Proven by the test | opus, high | opus, medium | Q39.95, Q39.96 |
 | TLFDS06 | Numbers versions | build | `store/numbers.ts`; `store/numbers.test.ts`. Proven by the test | sonnet, high | opus, medium | Q39.97 |
-| TLFDS07 | Publish and the steps menu | build | `stepKinds()` in `runner/index.ts` when absent; `store/publish.ts`; `store/publish.test.ts` (valid, `no_settings`, a step kind off the menu, a run cap above the ceiling). Proven by the test | opus, high | opus, medium | Q39.98 |
+| TLFDS07 | Publish and the steps menu | build | `store/publish.ts` (reads TLFC's `stepKinds()`; sets `planId` and `version` before `validatePlan`); `store/publish.test.ts` (valid, `no_settings`, a step kind off the menu, a run cap above the ceiling). Proven by the test | opus, high | opus, medium | Q39.98 |
 | TLFDS08 | Procedures | build | `leadfinder-store.ts` contract and handlers; index lines; catalog namespace; `store/procedures.test.ts`. Proven by the test, `pnpm check`, `pnpm i18n:test-language` | opus, high | opus, medium | Q39.99, Q39.100 |
 | TLFDS09 | Helper settings, K1 and K2 | build | `settings` option of `leadfinderTenant`; world seeds and `TenantIds` fields; `isolation-inputs/leadfinder-tlfd.ts`; `isolation/leadfinder-tlfd.test.ts`; `matrix/part-39-tlfd.test.ts`. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `pnpm test packages/server/test/billing-stage/matrix.test.ts` | opus, high | opus, high, independent (isolation and permissions; Fable owed) | Q39.101, Q39.102 |
 | TLFDS10 | Hardening | harden | The cases of Q39.103 in `packages/server/test/leadfinder/store/hardening.test.ts`; repairs. Proven by `pnpm test packages/server/test/leadfinder/store`, `pnpm kpi:k1 --gate` | opus, high | opus, medium | Q39.103 |
@@ -346,6 +359,5 @@ no step runs on `fable`. Shared files this track appends to: `packages/db/src/sc
 `packages/server/src/procedures/index.ts`, `packages/i18n/locales/en.json` and `ar-XB.json`
 (namespace `leadfinder.store.`), `packages/server/test/isolation-inputs/types.ts`,
 `packages/server/test/isolation/world.ts`, `packages/server/test/leadfinder/helpers.ts`,
-`packages/server/src/leadfinder/store/index.ts`, `packages/server/src/leadfinder/runner/index.ts`
-(only the `stepKinds` line, when absent), `THIRD_PARTY.md`, `autobuild/UI_DEFERRED.md`,
+`packages/server/src/leadfinder/store/index.ts`, `THIRD_PARTY.md`, `autobuild/UI_DEFERRED.md`,
 `docs/HUMAN_TODO.md` (only when TLFDS01 is blocked), `docs/HOWTO.md`, `docs/RUNBOOK.md`.

@@ -59,7 +59,13 @@ template composed from the CRM folder and the bundle, published only in test dat
   `leadfinder.runCapMinor` on the platform plans".
 - **Q39.42 Six folders and their boundary.** `packages/server/src/leadfinder/{store,budget,
   sources,planner,runner,learning}/index.ts` exist (`store/index.ts` exports this track's names;
-  the others are empty modules with a one-line comment naming their owner track). A rule
+  `runner/index.ts` holds the one stand-in line `export function stepKinds(): string[] { return
+  ['filter']; }`, which TLFD, TLFS and TLFP read and TLFR replaces with its registry's export;
+  the others are empty modules with a one-line comment naming their owner track). The contract
+  entry `leadfinder` is made here in both index files: `leadfinder: {}` in
+  `packages/api-contract/src/contract/index.ts` and in `packages/server/src/procedures/index.ts`
+  (an empty member, or with a first member if the contract code refuses an empty one); TLFB and
+  TLFD add their members to it and neither creates it. A rule
   `leadfinder-folders` in `.dependency-cruiser.cjs`: a file under
   `packages/server/src/leadfinder/<a>/` may import a file under
   `packages/server/src/leadfinder/<b>/` (b ≠ a) only when it is `<b>/index.ts`
@@ -183,8 +189,11 @@ template composed from the CRM folder and the bundle, published only in test dat
   `missing`. Every procedure and step type of part 39 calls `requireIncluded` first and answers
   `CONFLICT` `leadfinder_not_included` with `data: { missing }` (the procedure tracks map it).
   Catalog: `leadfinder.store.errors.not_included` in `packages/i18n/locales/en.json` and
-  `ar-XB.json`. A tenant document cannot add a field of key `leadfinder_score`: `applyDraftOps`
-  of an `add` with that key refuses `reserved_key` (test through the tenant store).
+  `ar-XB.json`; `'leadfinder'` is added to `NAMESPACES` (`packages/i18n/src/init.ts`) and to the
+  ordered list of namespaces in `packages/i18n/test/i18n.test.ts` when absent (TLFA, beside this
+  track, has the same rule). A tenant document cannot add a field of key `leadfinder_score`:
+  `applyDraftOps` of an `add` with that key refuses `reserved_key` (test through the tenant
+  store).
 - **Q39.50 The test-template helper.** `tools/seed/templates.mjs` gains one export,
   `seedTemplateDoc(conn, actor, { id, key, name, doc })`: the body of `seedTemplate` after
   `readTemplate`, under the same advisory lock; `seedTemplate(conn, actor, folder)` becomes
@@ -268,6 +277,9 @@ binding (the runner stores it on its run, TLFR). Any change of the inbox's behav
    track with a procedure, because TLFB and TLFD run beside each other.
 9. The test template is published by the helper, not by `pnpm seed:templates`: it is no folder
    under `templates/`, so no product database ever has it.
+10. This track owns two things later tracks only add to (second review, rulings C1.4 with C3.8
+    and C1.15j): the stand-in `stepKinds()` of `runner/index.ts`, and the `leadfinder` entry of
+    both contract index files.
 
 ## Screens for later
 
@@ -277,13 +289,13 @@ None.
 
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
-| TLFCS01 | Feature key and the six folders | build | `FEATURES` entry; `packages/server/src/leadfinder/*/index.ts`; rule `leadfinder-folders`; fixture `tools/checks/fixtures/imports/leadfinder-folders/`; `docs/HUMAN_TODO.md` line. Proven by `pnpm check`, `pnpm check:selftest` | sonnet, high | opus, medium | Q39.41, Q39.42 |
+| TLFCS01 | Feature key and the six folders | build | `FEATURES` entry; `packages/server/src/leadfinder/*/index.ts` (the `stepKinds()` stand-in in `runner/index.ts`); the empty `leadfinder` entry of `packages/api-contract/src/contract/index.ts` and `packages/server/src/procedures/index.ts`; rule `leadfinder-folders`; fixture `tools/checks/fixtures/imports/leadfinder-folders/`; `docs/HUMAN_TODO.md` line. Proven by `pnpm check`, `pnpm check:selftest` | sonnet, high | opus, medium | Q39.41, Q39.42 |
 | TLFCS02 | The binding lookup moves | build | `packages/server/src/config-binding.ts`; `inbox/binding.ts` calling it; `packages/server/test/config-binding.test.ts`. Proven by `pnpm test packages/server/test/inbox packages/server/test/config-binding.test.ts`, the empty diff of `packages/server/test/inbox` | opus, medium | opus, medium | Q39.43 |
 | TLFCS03 | The CRM template fields | build | `templates/crm/objects/lead.json`; `packages/config/test/templates/crm-lead-fields.test.ts`. Proven by `pnpm test packages/config/test/templates`, `pnpm seed:templates` | sonnet, high | opus, medium | Q39.44 |
 | TLFCS04 | Bundle and `composeTemplateDoc` | build | `templates/crm/leadfinder/bundle.json`; `packages/config/src/compose.ts`, export; `packages/config/test/compose.test.ts` (order, refusals, byte equality, no `leadfinder_` key in the CRM document). Proven by `pnpm test packages/config` | opus, medium | opus, medium | Q39.45, Q39.46 |
 | TLFCS05 | CRM map and the binding | build | `templates/crm/leadfinder/crm-map.json`; `store/binding.ts` (`crmMapSchema`, `LEADFINDER_BINDING`, `resolveBinding`); `store/index.ts`. Proven by `pnpm check` (`no-crm-code`) and the unit cases of `binding.test.ts` on schema views | opus, high | opus, medium | Q39.47, Q39.48 |
 | TLFCS06 | Test-template helper | build | `seedTemplateDoc` in `tools/seed/templates.mjs`; `packages/server/test/leadfinder/helpers.ts`. Proven by `pnpm test packages/server/test/leadfinder/binding packages/config/test/templates` | opus, medium | opus, medium | Q39.50 |
-| TLFCS07 | Presence | build | `LeadfinderNotIncludedError`, `requireIncluded`; catalog lines; `binding.test.ts` on `leadfinderTenant()` and `crmTenant()`; the `reserved_key` case through `applyDraftOps`. Proven by `pnpm test packages/server/test/leadfinder/binding`, `pnpm i18n:test-language` | opus, high | opus, high, independent (permissions: presence; Fable owed) | Q39.48, Q39.49 |
+| TLFCS07 | Presence | build | `LeadfinderNotIncludedError`, `requireIncluded`; catalog lines; `'leadfinder'` in `NAMESPACES` and in `i18n.test.ts` when absent; `binding.test.ts` on `leadfinderTenant()` and `crmTenant()`; the `reserved_key` case through `applyDraftOps`. Proven by `pnpm test packages/server/test/leadfinder/binding packages/i18n`, `pnpm i18n:test-language` | opus, high | opus, high, independent (permissions: presence; Fable owed) | Q39.48, Q39.49 |
 | TLFCS08 | The isolation world on the test template | build | `crmPin()` in `packages/server/test/isolation/world.ts`. Proven by `pnpm kpi:k1 --gate` | opus, medium | opus, high, independent (isolation; Fable owed) | Q39.51 |
 | TLFCS09 | Hardening | harden | Attack cases in `binding.test.ts`: a tenant without the bundle; a tenant that hid a bundle field (tombstone) or a CRM map field; a renamed label (still resolves by key); a `status` with an option missing; tenant A's binding read through `getTenantDb(A)` only, B's configuration changed in between. Proven by `pnpm test packages/server/test/leadfinder/binding`, `pnpm kpi:k1 --gate` | opus, high | opus, medium | Q39.48, Q39.49 |
 | TLFCS10 | Independent review | review | An agent on `opus` at `high` that saw none of the work: presence by binding and the `x_` rule, the bundle kept out of `crm`, the CRM fields and their upgrade, the pure move, the world change; findings into `autobuild/FINDINGS.md`; a line in `autobuild/FABLE_OWED.md`. Proven by `node tools/checks/findings.mjs --closed TLFCS10` | opus, high | — | Q39.52 |
@@ -296,5 +308,8 @@ TLFCS08 after TLFCS06; TLFCS09 to TLFCS12 last, in that order. Independent revie
 `high`, an agent that did not see the work, a line in `autobuild/FABLE_OWED.md`; no step runs on
 `fable`. Shared files this track appends to: `packages/config/src/features.ts`,
 `.dependency-cruiser.cjs` (one rule), `packages/i18n/locales/en.json` and `ar-XB.json` (namespace
-`leadfinder.store.` only), `docs/HUMAN_TODO.md`, `docs/HOWTO.md`; it creates the six
-`index.ts` files of `packages/server/src/leadfinder/`, which later tracks append to.
+`leadfinder.store.` only), `packages/i18n/src/init.ts` and `packages/i18n/test/i18n.test.ts`
+(`'leadfinder'`, when absent), `packages/api-contract/src/contract/index.ts` and
+`packages/server/src/procedures/index.ts` (the `leadfinder` entry), `docs/HUMAN_TODO.md`,
+`docs/HOWTO.md`; it creates the six `index.ts` files of `packages/server/src/leadfinder/`, which
+later tracks append to.

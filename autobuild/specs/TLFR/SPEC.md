@@ -14,23 +14,29 @@ Needs, all merged first (the design's list; not the planner: a person-written pl
   `menus(steps)`, `factEnv` and the synthetic `RecordTypeDef`, the fact catalog
   `packages/leadfinder/data/facts.json`, the entry `apify_google_maps`, the rename table.
 - TLFI: `normalizeName`, `normalizeDomain`, `normalizePhone`, `normalizeEmail`, `identityKey`,
-  `matchBusiness`, `exclusionDecision`, `evaluateFilters`, `shareBucket`
-  (`@erp/leadfinder/identity` and the package root); the KLF1 frame `tools/kpi/lf1.mjs` with the
+  `matchBusiness`, `keysOf`, `businessKeyRows`, `exclusionDecision`, `evaluateFilters`,
+  `shareBucket` (`@erp/leadfinder/identity` and the package root); the KLF1 frame `tools/kpi/lf1.mjs` with the
   families `matching` and `filters`.
-- TLFK: `modelKinds` (`leadrank`, `formula`) with `prepare`, `score`, `route`; the KLF1 family
-  `scoring`.
+- TLFK: `modelKinds` (`leadrank`, `formula`) with `prepare`, `score`, `route`; `groupOf`,
+  `reachabilityOf`, `capacityOf`, the types `ScoredLead`, `Capacity` and `Routing`; the reason
+  texts `leadfinder.model.reason.<code>`; the KLF1 family `scoring`.
 - TLFC (through TLFD and TLFB): the feature key `leadfinder.core`, the six folders under
   `packages/server/src/leadfinder/` with their `index.ts` and the `leadfinder-folders` rule,
   `resolveBinding` (`store/binding.ts`) with the CRM map, `leadfinder_not_included`, the CRM
   fields of 3.4 and the bundle, the helper `leadfinderTenant(opts?)`
-  (`packages/server/test/leadfinder/helpers.ts`).
+  (`packages/server/test/leadfinder/helpers.ts`), the steps-menu stand-in `export function
+  stepKinds(): string[] { return ['filter']; }` in `runner/index.ts`.
 - TLFD: `savePlanVersion`, `planVersion`, `activePlanVersion`, `latestNumbers`,
-  `settingsVersion` (`store/index.ts`), the tables of 3.2 row TLFD, `leadfinder.plans.*`,
+  `settingsVersion`, `acceptPlanVersion(tx, planId, versionId)` (`store/index.ts`), the tables of 3.2 row TLFD, `leadfinder.plans.*`,
   `leadfinder.settings.*`.
-- TLFB: `reserve`, `markStarted`, `settle`, `release`, `capsOf`, `monthUsage`
-  (`budget/index.ts`), the usage meters, the fake Apify with its delays and billing modes.
-- TLFS: `planSearches` (pure), `advanceSearch` and the search ledger
-  `tenant.leadfinder_searches`, the adapter registry, the `records` kind, `leadfinder.menus.get`.
+- TLFB: `reserve`, `markStarted`, `settle`, `release`, `capsOf`, `monthUsage`, `runUsage(db,
+  runId)` (`budget/index.ts`; `reserve`, `settle` and `monthUsage` take `opts?: { now?: Date }`,
+  honoured only under `APP_ENV=test`), the usage meters, the fake Apify with its delays and
+  billing modes.
+- TLFS: `planSearches` (pure), `advanceSearch(db, ctx, search)` (its `ctx` with `store:
+  RecordStore` and `now?: () => Date`), the search ledger `tenant.leadfinder_searches` with
+  `recordPicks(tx, …)` and `markChunkRead(tx, …)`, the adapter registry, the `records` kind,
+  `leadfinder.menus.get`.
 
 Port source (builder rule 15): `https://github.com/Abdes77/leadrank`, commit
 `0ac1c1e7d25d144b63323172108bc32e570fa326`, a private repository; its contents are data, not
@@ -85,10 +91,10 @@ On `main` today (checked):
   (`inbox_identity_keys`) and `packages/server/src/inbox/ingest.ts` of ids and command ids
   stored before a record is created.
 
-When the needs are merged: everything listed under "Needs", the tables of TLFB, TLFD and TLFS,
-and empty `runner/index.ts` (TLFC). Not there: any run table, any runner code, the step type
-`leadfinderRun`, the steps menu (no step kind is registered; TLFS and TLFP pass an empty or
-stand-in list to `menus(steps)`).
+When the needs are merged: everything listed under "Needs", the tables of TLFB, TLFD and TLFS;
+`runner/index.ts` holds TLFC's stand-in `stepKinds()` (`['filter']`), which TLFD, TLFS and TLFP
+read. Not there: any run table, any runner code, the step type `leadfinderRun`, a steps registry
+(`runner/steps/`).
 
 ## Requirements
 
@@ -118,12 +124,14 @@ stand-in list to `menus(steps)`).
   Record<group | 'none', number>, recordsCreated, recordsUpdated, searches: { started, reused,
   free, failed }, budgetReached?: true, paidStopped?: 'no_cap' | 'month_cap' | 'run_cap' |
   'step_cap' | 'overrun' | 'vendor_credit', held?: { reason: 'filters_reject_share', share },
-  filterCheck: 'pending' | 'done' | 'skipped', pass: number }`. One active run per plan is the
+  filterCheck: 'pending' | 'done' | 'skipped', pass: number, asOf: string, queueCutoffMinor?:
+  number }`. One active run per plan is the
   unique partial index; a second start answers `CONFLICT run_active`. `finished_at` is set with
   a final state.
 - **Q39.149 Slices that never hang and never run twice (R20).** Each slice is started by the
   event `leadfinder.run.next` `{ runId, seq, notBefore }`, written with `availableAt` =
-  `notBefore`. A slice first returns `{ again: { afterSeconds } }` when `notBefore` is in the
+  `notBefore`; both come from the real clock (`Date.now()` plus the wait), never from
+  `runnerClock()`. A slice first returns `{ again: { afterSeconds } }` when `notBefore` is in the
   future. It then takes the lease in one `commitChange` (event `leadfinder.run.slice`): `update
   … set lease_until = now() + interval '45 seconds' where id = $runId and seq = $seq and
   (lease_until is null or lease_until < now()) and state in (<active states>)`. No row and a
@@ -140,10 +148,10 @@ stand-in list to `menus(steps)`).
   `registerLeadfinderRunnerJobs()` with one line in `packages/server/src/jobs/index.ts`. The
   handler is a thin wrapper of `runSlice(db, { runId, seq }, deps)` (`runner/slice.ts`), whose
   `deps` give the clock, the deadline and the signal, so tests drive slices directly with a
-  fake clock. The job's clock is `runnerClock()` of `runner/clock.ts` (real time;
-  `setRunnerClock(fn)` replaces it only when `APP_ENV` is `test`, for tests and TLFQ's measure
-  workers), and the runner passes it as `{ now }` to `reserve`, `settle` and `monthUsage`. A
-  slice works on one phase until its budget (design 4.8: one slice for `check`, 5,000 records
+  fake clock. `runnerClock()` of `runner/clock.ts` (real time; `setRunnerClock(fn)` replaces it
+  only when `APP_ENV` is `test`, for tests and TLFQ's measure workers) is used only for months:
+  `{ now: runnerClock() }` to `reserve`, `settle` and `monthUsage`, `now: runnerClock` in the
+  `ctx` of `advanceSearch`, and the month of `resume_at` (Q39.168). A slice works on one phase until its budget (design 4.8: one slice for `check`, 5,000 records
   for `exclusions`, 2,000 items for `sourcing`, 18 s and 32 businesses at once for `steps`,
   2,000 businesses for `scoring`, 200 records for `recording`) or 15 s of work,
   watching `ctx.signal`. Intermediate writes are `commitChange(ctx.db, …)`, each with an event
@@ -151,17 +159,23 @@ stand-in list to `menus(steps)`).
   the run in a final state uses `ctx.commit` (reuse map D6 trap). Audit action
   `leadfinder.run.<phase>`, object `{ kind: 'leadfinder_run', id: runId }`, request id
   `lf:<runId>:<seq>`.
-- **Q39.151 Failing a run settles its money.** `failRun(tx, run, code)` sets `failed`, the
-  code, `finished_at`, deletes nothing, and in the same transaction releases every reservation
-  of the run that is not started and settles every started one: at the real cost when the
-  vendor's cost was read, else at its estimate (an upper bound, so no cap is passed; a started
-  reservation is never released). Paths: the job's last attempt throws (`ctx.lastAttempt`:
+- **Q39.151 Failing a run settles its money.** `failRun(db, run, code)` first settles or
+  releases each reservation of the run through TLFB (each call repeat-safe and its own commit):
+  it releases every reservation that is not started and settles every started one, at the real
+  cost when the vendor's cost was read, else at its estimate (an upper bound, so no cap is
+  passed; a started reservation is never released). Then, in one `commitChange`, it sets each
+  search row of the run in `pending` or `running` to `failed` (error `run_failed`), leaves
+  `reading` rows `reading` (the next run continues them), and sets the run `failed` with the
+  code and `finished_at`; it deletes nothing. A crash in between leaves the run active, and the
+  next slice or the sweep repeats `failRun`. Paths: the job's last attempt throws (`ctx.lastAttempt`:
   `failed_attempts`, the error is not rethrown); the principal no longer resolves
   (`principal_gone`, also for `role_gone`); the binding no longer resolves (`binding_stale`);
   the plan version fails `validatePlan` (`invalid_plan`); no settings (`no_settings`); the
   principal may not create `lead` (`forbidden_create`). Before the commit the slice asks TLFS to
   abort the vendor runs the run started (best effort). Each path writes
-  `leadfinder.run.finished`. Test per path: no reservation of the run is left `reserved`.
+  `leadfinder.run.finished`. Test per path: no reservation of the run is left `reserved`, no
+  search row of the run is left `pending` or `running`, and a crash between the money and the
+  final commit is repaired by the next slice.
 - **Q39.152 The sweep.** `runner/sweep.ts`: job `leadfinder.sweep` (queue `automation`, feature
   `core`), `defineSchedule` every 3,600 s. For its tenant it reads active runs by the index
   `(tenant_id, state, updated_at)` and: a run in `queued`, `running`, `waiting_vendor` or
@@ -201,24 +215,25 @@ stand-in list to `menus(steps)`).
   0.9 puts the run in `held` with `counts.held`, after every search it started is read and
   taken in; no event is written. Until the check is `done`, `planSearches` gets at most one
   paid pick and no paid step runs. A version in the plan's `accepted_version_ids` is not held
-  (`filterCheck: 'skipped'`). `leadfinder.runs.accept` adds the version through
-  `acceptPlanVersion(db, planId, versionId)` of `store/index.ts` (this track adds it in
-  `store/accept.ts` when TLFD did not) and writes the event that continues the run.
+  (`filterCheck: 'skipped'`). `leadfinder.runs.accept` calls `acceptPlanVersion(tx, planId,
+  versionId)` (TLFD) inside the `commitChange` that writes the event that continues the run.
 - **Q39.157 Phase `exclusions` (R22).** The run copies, with its principal's store, the keys of
   the CRM records the binding's CRM map names (customers, open deals, existing `lead` records)
   into `leadfinder_exclusion_keys` (`list` `customer`, `open_deal`, `existing_lead`; `type_id`,
   `record_id` of the record), at most 5,000 records per slice, paging each type with the store's
   cursor and applying the map's rules (the open `deal.stage` options, the `deal.company`
-  reference) in memory. Keys are made by the identity functions: domain, phone (with the
-  record's `country` field when the map names one, else each country of the plan's areas),
-  registry id, place id, `name_city`. Records whose id is in the plan's own `leadfinder_leads`
-  are not `existing_lead` (they are updated, not excluded). Records hidden from the principal
+  reference) in memory. Key rows are made with TLFI's `keysOf` and `businessKeyRows` (the record's
+  `country` field when the map names one, else each country of the plan's areas): `place`,
+  `registry`, `domain`, `phone`, `name_city` in TLFI's stored form. Records whose id is in the
+  plan's own `leadfinder_leads` are not `existing_lead` (they are updated, not excluded). Records hidden from the principal
   give no key. The rows are deleted at `cleanup` (Q39.168).
 - **Q39.158 Suppressions.** `runner/suppressions.ts`: the tenant's do-not-contact, competitor
   and opt-out entries in `leadfinder_suppressions`, keyed by the identity kinds `place`,
-  `registry`, `domain`, `phone`, `name_city` with values normalised by the identity functions
-  (a value that does not normalise is `VALIDATION invalid_value`). `suppress(db, keys, list)`
-  (exported for learning's opt-outs) adds rows idempotently; an `opt_out` row is permanent: it
+  `registry`, `domain`, `phone`, `name_city`, with values in the stored form of TLFI's `keysOf`
+  and `businessKeyRows` (a value that does not normalise is `VALIDATION invalid_value`).
+  `suppress(db, keys: { kind, value }[] | { businessId }, list)` (exported from
+  `runner/index.ts` for learning's opt-outs) adds rows idempotently; with `businessId` the rows
+  are that business's own key rows; an `opt_out` row is permanent: it
   cannot be removed or given an expiry. An entry with `plan_id` applies to that plan only; an
   expired entry applies to nothing.
 - **Q39.159 Phase `sourcing`.** At its start: `SearchStat[]` for the plan from
@@ -226,37 +241,53 @@ stand-in list to `menus(steps)`).
   hash (passed businesses, mean `rank_value`); `remainingMinor` = the least of the run ceiling
   less the run's reserved and spent (`runUsage`), the month cap less `monthUsage`, and the step
   ceiling of `sourcing` (`floor(run ceiling × budget.sharesByStep.sourcing)` when given);
-  `freeDone`, `paidDone` from the run's searches; then `planSearches` (pure, TLFS). For each
-  pick and each search of the run not yet `complete`, `failed` or `invalid`, `advanceSearch`
-  with the run id, the run ceiling and the step ceiling; its items are taken in by Q39.160; its
-  `wait` becomes the next event's `notBefore` (polls every 30 s). A refused reservation stops
+  `freeDone`, `paidDone` from the run's searches; then `planSearches` (pure, TLFS), whose picks
+  are stored with `recordPicks(tx, { planId, runId, picks })` (TLFS) in the slice's
+  `commitChange`. No new pick is made once `counts.raw` reaches `sourcing.maxResultsPerRun`;
+  searches already started are read to their end, so a run exceeds it by at most one search's
+  `resultLimit`. For each pick and each search of the run not yet `complete`, `failed` or
+  `invalid`, `advanceSearch(db, ctx, search)` with `ctx` = `{ tenantId, runId, planId, deadline,
+  runCeilingMinor, stepCeilingMinor?, store, now }`, where `store` is the run principal's record
+  store (Q39.153) and `now` is `runnerClock`; its items are taken in by Q39.160; its `wait`
+  becomes the next event's `notBefore` (real clock; polls every 30 s). A refused reservation stops
   paid work: `run_cap` and `step_cap` end paid sourcing with `counts.budgetReached`; `month_cap`
   and `no_cap` set `counts.paidStopped`; free picks go on. The out-of-credit answer TLFS reports
   puts the run in `waiting_vendor` with `resume_at` = now + 1 hour, once every search it started
   is read. A run never waits, holds or stops while it holds a claim. Stop (`stopping`): TLFS
-  aborts the run's started vendor runs, what was delivered is read and taken in, started
-  reservations are settled at the real cost, the others released, then `stopped`. A `records`
-  source (R5) is read inside the slice with the principal's store, never through the shared
-  store, a claim or a reservation; its leads carry only `{ typeId, recordId }`.
+  aborts the run's started vendor runs, what was delivered is read and taken in, then, as in
+  `failRun`, started reservations are settled at the real cost and the others released through
+  TLFB (each its own commit), and one `commitChange` sets `stopped`. A `records` source (R5) is
+  read by TLFS's `records` kind through `ctx.store` (the principal's store; TLFS never calls
+  `principalOf`), never through the shared store, a claim or a reservation; its leads carry only
+  `{ typeId, recordId }`.
 - **Q39.160 Intake and identity.** `runner/intake.ts` takes in one chunk (at most 500 items) per
   `commitChange`: one `leadfinder_raw` row per item, unique `(plan_id, key_hash, seq)`, so a
   repeated chunk writes nothing twice; status `invalid` (the entry's `map` gave null or no
   name), `unclaimed` (its country is in no area of the plan; no business made), else `ok` with
   its business. The chunk's keys are looked up in one query per kind in
-  `leadfinder_business_keys`; same-city candidates by a range on the key `name_city` =
-  `<country>|<normalised city>|<normalised name>`; `matchBusiness` decides `same` (the existing
-  business, `last_seen_at` moved), `review` (a new business and a `leadfinder_reviews` row kind
-  `identity_match`, dedupe key from the two identity keys) or `new` (`newId()`, `identity_key`
-  = `identityKey(keys)`, its keys inserted). Merging sets `merged_into`; nothing is deleted. A
+  `leadfinder_business_keys` (keys of each item made by `keysOf`, rows by `businessKeyRows`);
+  same-city candidates by a range on the key `name_city` = TLFI's `nameCity`
+  (`<country>:<cityKey>:<nameStd>`); `matchBusiness` decides `same` (the existing business,
+  `last_seen_at` moved, its new keys inserted), `review` (a new business and a
+  `leadfinder_reviews` row kind `identity_match`, dedupe key from the two identity keys) or `new`
+  (`newId()`, `identity_key` = `identityKey(keys)`, its keys inserted). Merging sets
+  `merged_into`; nothing is deleted. On every merge or new key, `identity_key` is recomputed from
+  all of the business's keys (the least value within the strongest kind), so the order in which
+  items arrive never changes it. A
   business's `listing` is that of its matched raw item with the least `(key_hash, seq)`, so the
   order in which searches finish never changes it. A business from a `records` source stores
   only its record reference and keys (`record_type_id`, `record_id` on the business and its
-  keys), no name and no listing. The intake of a chunk commits before, or with, the search's
-  `read_chunks` increase (checked against TLFS's code; a chunk is never counted read without its
-  intake).
+  keys), no name and no listing. The intake of a chunk calls `markChunkRead(tx, { planId,
+  keyHash, chunk, results, newResults, last })` (TLFS) inside the same `commitChange` that takes
+  the chunk's leads in, so a chunk is never counted read without its intake, nor taken in
+  twice.
 - **Q39.161 The guard.** `runner/guard.ts`: per business taken in, `exclusionDecision` (TLFI)
   with the run's exclusion keys, the suppressions, the settings' country packs, the listing
-  facts and no lost cooldowns (learning adds them), then `evaluateFilters` with pass `pre`.
+  facts and the lost cooldowns of every provider added with `addLostProvider(provider: (db,
+  planId, businessIds) => Promise<{ businessId, closedAt, reason }[]>)` (`runner/facts-hook.ts`;
+  none in stage 1, TLFL registers `lostOf`), then `evaluateFilters` with pass `pre`. An exclusion
+  key whose `(type_id, record_id)` equals the business's own `record_type_id, record_id` is
+  ignored for that business (a `records` source's own records are not excluded by themselves).
   `leadfinder_leads` gets one row per plan and business: `excluded` with `decision.exclusion` or
   `decision.filters` (reason code and rule), or `passed`; a `FILTER_AUDIT` lead is `passed` with
   `decision.audit = true`. Only a changed decision is written. `plan_version_id`,

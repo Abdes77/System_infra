@@ -92,37 +92,41 @@ host of a public API may be called. The **fake Apify** is the stand-in of the ve
   `packages/db/test/tenant-rows.ts`, a line each in `packages/db/test/client-role.extras.json`,
   and an entry each in `TENANT_TABLES` with restore kind `keep`.
 - **Q39.55 Reserve.** `packages/server/src/leadfinder/budget/ledger.ts`, exported through
-  `budget/index.ts`, implements the contract of design 4.7 exactly:
-  `reserve(db, { runId, step, purpose, purposeKey, estimateMinor, runCeilingMinor,
-  stepCeilingMinor }) → { ok: true; reservation } | { ok: false; reason: 'no_cap' | 'month_cap' |
-  'run_cap' | 'step_cap' }`. One `commitChange`: the month row of the current UTC month (database
-  clock) is inserted on conflict and locked `for update`, which serialises every reservation of
-  the tenant; the month cap is read from `platformApi().tenant_runtime(tenantId).limits` through
-  `capsOf` (0: `no_cap`); the run total and the step total are the reserved estimates plus the
-  settled amounts of the reservations with that run id (and step); it refuses unless
-  `month.reserved + month.spent + estimate ≤ monthCap` (`month_cap`), `run total + estimate ≤
-  runCeilingMinor` when that is not null (`run_cap`; a ceiling of 0 fits nothing) and `step total +
-  estimate ≤ stepCeilingMinor` when given (`step_cap`); then inserts the row and adds the estimate
-  to `reserved_minor`. A second call with the same `purposeKey` returns the reservation that is
-  not released, unchanged and without a new check; after a release it makes a new one. The
-  estimate is a whole number from 1 to the `Minor` maximum; `purposeKey` starts with `search:`,
-  `tool:` or `ai:`; `step` is `sourcing`, `planner` or a `Key`.
+  `budget/index.ts`, implements the contract of design 4.7 exactly: `reserve(db, { runId, step,
+  purpose, purposeKey, estimateMinor, runCeilingMinor, stepCeilingMinor }, opts?: { now?: Date }) →
+  { ok: true; reservation } | { ok: false; reason: 'no_cap' | 'month_cap' | 'run_cap' | 'step_cap'
+  }`. One `commitChange`: the month row of the current UTC month (database clock; `opts.now` is
+  honoured only under `APP_ENV=test`) is inserted on conflict and locked `for update`, which
+  serialises every reservation of the tenant; the month cap is read from
+  `platformApi().tenant_runtime(tenantId).limits` through `capsOf` (0: `no_cap`); the run total and
+  the step total are the reserved estimates plus the settled amounts of the reservations with that
+  run id (and step); it refuses unless `month.reserved + month.spent + estimate ≤ monthCap`
+  (`month_cap`), `run total + estimate ≤ runCeilingMinor` when that is not null (`run_cap`; a
+  ceiling of 0 fits nothing) and `step total + estimate ≤ stepCeilingMinor` when given (`step_cap`);
+  a run that has a reservation with `overrun` is refused `run_cap` for every later reservation
+  (Q39.56); then it inserts the row and adds the estimate to `reserved_minor`. A second call with
+  the same `purposeKey` returns the reservation that is not released, unchanged and without a new
+  check; after a release it makes a new one. The estimate is a whole number from 1 to the `Minor`
+  maximum; `purposeKey` starts with `search:`, `tool:` or `ai:`; `step` is `sourcing`, `planner` or
+  a `Key`.
 - **Q39.56 Start, settle, release.** In the same file, each one `commitChange` that locks the
-  reservation's own month row: `markStarted(db, id)` sets `started_at` (before the vendor call;
-  only on a `reserved` row); `settle(db, id, actualMinor, meters?)` sets `settled_minor`,
-  `settled_at`, state `settled`, moves the estimate out of `reserved_minor` and adds the actual
-  amount to `spent_minor` of the reservation's month (also when settled in a later month), with
-  `overrun = true` when the actual amount is above the estimate; a second settle with the same
-  amount returns the stored row, another amount is `CONFLICT reservation_settled`;
-  `release(db, id)` sets `released` and gives the estimate back, and is `CONFLICT
-  reservation_started` for a started reservation and a no-op for a released one. An id of another
-  tenant or an unknown id is `NOT_FOUND`. `monthUsage(db) → { month: 'YYYY-MM', reservedMinor,
-  spentMinor, currency: 'USD' }` reads the current UTC month (zeros without a row);
-  `runUsage(db, runId) → { reservedMinor, spentMinor }` sums the run's reservations (estimates
-  not yet settled, settled amounts), as `reserve` counts them. Every
-  `commitChange` of the ledger writes one event (`leadfinder.budget.reserved`, `.started`,
-  `.settled`, `.released`, payload the reservation id and state). The type `Reservation` of 4.7
-  is used as written there.
+  reservation's own month row: `markStarted(db, id)` sets `started_at` (before the vendor call; only
+  on a `reserved` row); `settle(db, id, actualMinor, meters?, opts?: { now?: Date })` sets
+  `settled_minor`, `settled_at`, state `settled`, moves the estimate out of `reserved_minor` and
+  adds the actual amount to `spent_minor` of the reservation's month (also when settled in a later
+  month). An actual amount above the estimate is never taken in silently: the settlement is stored
+  at the actual amount (the vendor has billed it) and marked `overrun = true`, and the run gets no
+  further reservation (Q39.55); a second settle with the same amount returns the stored row, another
+  amount is `CONFLICT reservation_settled`; `release(db, id)` sets `released` and gives the estimate
+  back, and is `CONFLICT reservation_started` for a started reservation and a no-op for a released
+  one. An id of another tenant or an unknown id is `NOT_FOUND`. `monthUsage(db, opts?: { now?: Date
+  }) → { month: 'YYYY-MM', reservedMinor, spentMinor, currency: 'USD' }` reads the current UTC month
+  (zeros without a row); in `reserve`, `settle` and `monthUsage`, `opts.now` is honoured only under
+  `APP_ENV=test` and sets the month (the runner passes its `runnerClock()`); elsewhere the database
+  clock is used; `runUsage(db, runId) → { reservedMinor, spentMinor }` sums the run's reservations
+  (estimates not yet settled, settled amounts), as `reserve` counts them. Every `commitChange` of
+  the ledger writes one event (`leadfinder.budget.reserved`, `.started`, `.settled`, `.released`,
+  payload the reservation id and state). The type `Reservation` of 4.7 is used as written there.
 - **Q39.57 Meters and overrun.** After a settle commits (never inside the transaction), one
   `usage_add` batch for the tenant and the UTC day: `leadfinder_spend_minor` (the actual amount)
   always; for purpose `search` also `leadfinder_searches` 1 and `leadfinder_results` (from
@@ -131,12 +135,12 @@ host of a public API may be called. The **fake Apify** is the stand-in of the ve
   (`reportError`, code `leadfinder_overrun`, ids only) and returns `overrun: true` so the caller
   stops its run's paid calls. A second settle sends nothing.
 - **Q39.58 `leadfinder.budget.get`.** Contract file
-  `packages/api-contract/src/contract/leadfinder-budget.ts` (key `budget` of the `leadfinder`
-  entry of `packages/api-contract/src/contract/index.ts`), handler
-  `packages/server/src/procedures/leadfinder-budget.ts` (key `budget` of the `leadfinder` entry of
-  `packages/server/src/procedures/index.ts`): feature `leadfinder.core`, `scope: 'tenant'`,
-  `grant: 'customize'`, `effect: 'read'`; input `{}`, output `{ monthCapMinor, runCapMinor,
-  reservedMinor, spentMinor, month }` (caps from `capsOf(ctx.limits)`, the rest from
+  `packages/api-contract/src/contract/leadfinder-budget.ts`, handler
+  `packages/server/src/procedures/leadfinder-budget.ts`; TLFC creates the `leadfinder` entry of
+  `packages/api-contract/src/contract/index.ts` and of `packages/server/src/procedures/index.ts`,
+  and this track adds only its member `budget` to each: feature `leadfinder.core`, `scope:
+  'tenant'`, `grant: 'customize'`, `effect: 'read'`; input `{}`, output `{ monthCapMinor,
+  runCapMinor, reservedMinor, spentMinor, month }` (caps from `capsOf(ctx.limits)`, the rest from
   `monthUsage`). Without the binding of design 3.4: `CONFLICT leadfinder_not_included`. A member
   without `customize`: `FORBIDDEN`.
 - **Q39.59 Platform tables.** `packages/db/migrations/platform/3900_leadfinder_shared.sql`
@@ -153,33 +157,36 @@ host of a public API may be called. The **fake Apify** is the stand-in of the ve
   lease_id))`; `platform.leadfinder_hosts (host text primary key, next_at timestamptz not null)`.
   Every privilege is revoked from `erp_client`, `erp_admin` and `public`. No `tenant_id`, so no
   `RESTORE_OUTSIDE` entry.
-- **Q39.60 Shared-store functions.** In the same migration, SECURITY DEFINER, owner
-  `erp_migrator`, `set search_path = pg_catalog, platform, pg_temp`, every type schema-named,
-  never overloaded, errors `P0001` with a code (`INVALID_KIND`, `INVALID_KEY`, `INVALID_LEASE`,
-  `INVALID_STATE`, `INVALID_TTL`, `STALE_CLAIM`), HOWTO "How to add a definer function", each
-  granted to `erp_client`, with the semantics of design 3.1:
-  `leadfinder_shared_claim(p_kind text, p_key bytea, p_lease_seconds int) returns table (outcome
-  text, generation uuid, vendor_ref text, chunks int, items int, cost_minor bigint)`: `fresh` (a
-  ready row not expired: its generation and figures, `vendor_ref` null), `claimed` (a new
-  generation from `gen_random_uuid()`, state `running`, `claim_until` = now + lease; an expired or
-  failed row is taken over, its old generation goes to `leadfinder_shared_old` with `drop_after` =
-  now + 1 day, and the `vendor_ref` of a running row whose lease lapsed is handed over), `busy` (a
-  running row whose lease has not expired, or a row whose `blocked_until` is in the future);
-  `leadfinder_shared_renew(p_kind, p_key, p_generation uuid, p_lease_seconds) returns boolean`
-  (false when the generation is not the running one); `leadfinder_shared_started(p_kind, p_key,
-  p_generation, p_vendor_ref text)` and `leadfinder_shared_finish(p_kind, p_key, p_generation,
-  p_state text, p_chunks int, p_items int, p_cost_minor bigint, p_error text, p_ttl_seconds int)`,
-  both `STALE_CLAIM` for a generation that is not the running one; `p_state` is `ready` or
-  `failed`; `p_ttl_seconds` 0 to 2,419,200, at most 1,209,600 for `site` (`INVALID_TTL`);
-  finish clears the lease and the vendor reference and sets `ready_at` (ready) and `expires_at`;
-  `leadfinder_shared_get(p_kind, p_key) returns table (state text, generation uuid, chunks int,
-  items int, cost_minor bigint)` (the generation only for a ready row not expired; never a time,
-  a lease or a vendor reference); `leadfinder_shared_block(p_key bytea, p_until timestamptz)`
-  (kind `site`; `p_until` at most now + 30 days); `leadfinder_shared_purge(p_limit int) returns
-  table (kind text, key_hash bytea, generation uuid)`: deletes up to `p_limit` (1 to 5,000) rows of
-  `leadfinder_shared` expired more than one day ago (and running rows whose lease lapsed more than
-  30 days ago) and rows of `leadfinder_shared_old` past `drop_after`, and returns their
-  generations. No function lists entries or returns a tenant id.
+- **Q39.60 Shared-store functions.** In the same migration, SECURITY DEFINER, owner `erp_migrator`,
+  `set search_path = pg_catalog, platform, pg_temp`, every type schema-named, never overloaded,
+  errors `P0001` with a code (`INVALID_KIND`, `INVALID_KEY`, `INVALID_LEASE`, `INVALID_STATE`,
+  `INVALID_TTL`, `STALE_CLAIM`), HOWTO "How to add a definer function", each granted to
+  `erp_client`, with the semantics of design 3.1. Every key travels as `text`: 64 lower-case hex
+  characters (else `INVALID_KEY`), decoded to `bytea` inside the function; every kind is one of the
+  three (else `INVALID_KIND`). The same claim serves every kind: a search, a site digest or a
+  vendor-rendered site (kind `site`, TLFE and TLFF) and a lookup. `leadfinder_shared_claim(p_kind
+  text, p_key text, p_lease_seconds int) returns table (outcome text, generation uuid, vendor_ref
+  text, chunks int, items int, cost_minor bigint)`: `fresh` (a ready row not expired: its generation
+  and figures, `vendor_ref` null), `claimed` (a new generation from `gen_random_uuid()`, state
+  `running`, `claim_until` = now + lease; an expired or failed row is taken over, its old generation
+  goes to `leadfinder_shared_old` with `drop_after` = now + 1 day, and the `vendor_ref` of a running
+  row whose lease lapsed is handed over), `busy` (a running row whose lease has not expired, or a
+  row whose `blocked_until` is in the future); `leadfinder_shared_renew(p_kind, p_key, p_generation
+  uuid, p_lease_seconds) returns boolean` (false when the generation is not the running one);
+  `leadfinder_shared_started(p_kind, p_key, p_generation, p_vendor_ref text)` and
+  `leadfinder_shared_finish(p_kind, p_key, p_generation, p_state text, p_chunks int, p_items int,
+  p_cost_minor bigint, p_error text, p_ttl_seconds int)`, both `STALE_CLAIM` for a generation that
+  is not the running one; `p_state` is `ready` or `failed`; `p_ttl_seconds` 0 to 2,419,200, at most
+  1,209,600 for `site` (`INVALID_TTL`); finish clears the lease and the vendor reference and sets
+  `ready_at` (ready) and `expires_at`; `leadfinder_shared_get(p_kind, p_key) returns table (state
+  text, generation uuid, chunks int, items int, cost_minor bigint)` (the generation only for a ready
+  row not expired; never a time, a lease or a vendor reference); `leadfinder_shared_block(p_kind
+  text, p_key text, p_until timestamptz)` (kind `site` only, else `INVALID_KIND`; `p_until` at most
+  now + 30 days); `leadfinder_shared_purge(p_kind text, p_limit int) returns table (key_hash text,
+  generation uuid)`: for that kind, deletes up to `p_limit` (1 to 5,000) rows of `leadfinder_shared`
+  expired more than one day ago (and running rows whose lease lapsed more than 30 days ago) and rows
+  of `leadfinder_shared_old` past `drop_after`, and returns their generations. No function lists
+  entries or returns a tenant id.
 - **Q39.61 Limiter functions.** In the same migration, same rules, codes `INVALID_POOL`,
   `INVALID_LEASE`, `INVALID_HOST`: `leadfinder_lease_take(p_pool text, p_max int, p_seconds int)
   returns uuid` (serialised per pool with a transaction-level advisory lock: removes the pool's
@@ -189,13 +196,18 @@ host of a public API may be called. The **fake Apify** is the stand-in of the ve
   p_lease)`; `leadfinder_host_slot(p_host text, p_interval_ms int) returns int` (0 and the slot is
   taken with `next_at` = greatest(`next_at`, now) + interval, in one statement, or the
   milliseconds to wait). `p_max` 1 to 1,000, `p_seconds` 1 to 3,600, `p_interval_ms` 1 to
-  3,600,000, `p_host` a lower-case DNS name of at most 253 characters.
+  3,600,000; `p_host` a lower-case DNS name of at most 253 characters that contains a dot and
+  matches `^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$` (else
+  `INVALID_HOST`, so a tenant id is never taken as a host).
 - **Q39.62 Typed and registered.** The 11 functions are typed in `PlatformApi`
   (`packages/db/src/contract.ts`) and implemented in `packages/db/src/platform-api.ts` (key hashes
-  travel as 64 lower-case hex and are cast with `decode($n, 'hex')`; times as ISO strings), have
-  `EXECUTE on platform_api.<name>` lines in `packages/db/test/client-role.extras.json`, and have
-  isolation inputs under `functions` in `packages/server/test/isolation-inputs/leadfinder-tlfb.ts`
-  (A's tenant id rides in the text argument that each function refuses, as the fx entries do).
+  travel as `text`, 64 lower-case hex; times as ISO strings), have `EXECUTE on
+  platform_api.<name>` lines in `packages/db/test/client-role.extras.json`, are added to `SURFACE`
+  in `packages/server/test/isolation/client-functions.test.ts` and to the CF-8 row of
+  `docs/THREAT_MODEL.md` (public data of no tenant), and have isolation inputs under `functions`
+  in `packages/server/test/isolation-inputs/leadfinder-tlfb.ts`: A's tenant id rides in a text
+  argument that each function refuses (`p_key`, `p_kind`, `p_pool` or `p_host`), as the fx
+  entries do.
 - **Q39.63 The shared object prefix.** `packages/server/src/adapters/object-store.ts` gets one
   export, `sharedObjects(kind: LeadfinderSharedKind): SharedObjects | null` (null when
   `objectStore()` is null), with `LEADFINDER_SHARED_KINDS = ['search', 'site', 'lookup'] as const`
@@ -216,7 +228,8 @@ host of a public API may be called. The **fake Apify** is the stand-in of the ve
   (null: the generation is gone), `finishShared(kind, keyHash, generation, outcome)` with
   `outcome = { state: 'ready'; chunks; items; costMinor; ttlSeconds } | { state: 'failed'; error;
   ttlSeconds }`; plus `sharedStarted(kind, keyHash, generation, vendorRef)`, `getShared(kind,
-  keyHash)`, `blockShared(keyHash, until)` and `purgeShared(limit)` over the remaining functions.
+  keyHash)`, `blockShared(kind, keyHash, until)` and `purgeShared(kind, limit)` over the remaining
+  functions; `keyHash` is 64 lower-case hex characters in every wrapper.
   A chunk is gzip JSON of at most 500 items and at most 2 MiB uncompressed (`writeChunk` refuses
   more). `startingRef(at: Date) → 'starting@<ISO time>'` and `parseAdoptRef(ref) → { runId } | {
   startingSince: Date } | null` mark a claim whose vendor start is under way (Decisions).
@@ -231,9 +244,10 @@ host of a public API may be called. The **fake Apify** is the stand-in of the ve
   (`packages/server/src/leadfinder/sources/shared-purge.ts`, one line in `jobs` of
   `packages/server/src/cron.ts`), installation-wide as `money-rates-fetch`: it ignores the tenant
   id, runs at most once per UTC hour (cursor `leadfinder.shared.purge` through `job_cursor_get` and
-  `job_cursor_set`, and process memory), and while its budget lasts calls `purgeShared(500)` and
-  removes the objects of every generation returned (`removeGeneration`). A store failure is
-  logged `leadfinder.shared.purge_failed` with the kind only; the bucket rule is the backstop.
+  `job_cursor_set`, and process memory), and while its budget lasts calls `purgeShared(kind, 500)`
+  for each of the three kinds in turn and removes the objects of every generation returned
+  (`removeGeneration`). A store failure is logged `leadfinder.shared.purge_failed` with the kind
+  only; the bucket rule is the backstop.
 - **Q39.67 The Apify adapter.** `packages/server/src/adapters/apify.ts` exports `apify(): Apify |
   null` (null without `APIFY_TOKEN`) and `ApifyError`. Every call goes through `egress()` with the
   policy `{ hosts: ['api.apify.com'], timeoutMs: 15000, maxResponseBytes: 8388608 }` (no
@@ -243,9 +257,11 @@ host of a public API may be called. The **fake Apify** is the stand-in of the ve
   options of the run start, never as actor input; the builder checks Apify's documentation for the
   option names), `run(runId) → ApifyRun | null`, `resurrect(runId)`, `abort(runId)`,
   `items(datasetId, offset, limit = 1000) → { items: unknown[]; total: number | null }` (`format
-  json`, `clean`, total from `X-Apify-Pagination-Total`), `findRun(actorId, input, since) →
-  ApifyRun | null` (the actor's 25 latest runs started since `since` whose `INPUT` record has every
-  member of `input`, as leadrank's `find_run`), and the pure `apifyCostMinor(run, bound, items)`
+  json`, `clean`, total from `X-Apify-Pagination-Total`), `findRun(actorId, input, options: {
+  maxItems, maxTotalChargeUsd, memoryMbytes, timeoutSecs }, since) → ApifyRun | null` (the
+  actor's 25 latest runs started since `since` whose `INPUT` record has every member of `input`,
+  as leadrank's `find_run`, and whose run options equal `options` exactly; a run started with other
+  options is never adopted), and the pure `apifyCostMinor(run, bound, items)`
   (Decisions). `ApifyRun = { id, status, datasetId, keyValueStoreId, startedAt, usageTotalUsd }`
   with `status` one of `READY`, `RUNNING`, `SUCCEEDED`, `FAILED`, `TIMING-OUT`, `TIMED-OUT`,
   `ABORTING`, `ABORTED`. Actor ids are `user~name` and are percent-encoded in paths.
@@ -267,30 +283,33 @@ host of a public API may be called. The **fake Apify** is the stand-in of the ve
   ready after 120 s plus 0.2 s per result; a dataset page of 1,000 in 2 s. Scripted answers: lost
   start (the run exists, the answer is a timeout), 429, 5xx, 401, 402, 403, 404, account limit,
   out of credit, `TIMED-OUT`, `FAILED`, `ABORTED`. Billing modes: `exact`, `max` (bills the most
-  the run's options allow), `half` (delivers half the results) and `double` (bills twice the
+  the run's options allow; for a `compute` bound also extra usage up to the entry's
+  `extraUsdMax`), `half` (delivers half the results) and `double` (bills twice the
   estimate). With `dir` the state of every run lives in files there, so several worker processes
   share one fake. Items come from `items(actorId, input, limit)` (default: seeded Google Maps-like
   items with planted names for the scans of attack case 7).
 - **Q39.70 KLF6, ledger part.** `tools/kpi/lf6.mjs` (script `kpi:lf6` in `package.json`) with
   `--part ledger|runs`: `ledger` runs 200 rounds of 50 parallel reservations with random estimates
   and random run ids against one month cap and run ceilings, each started, run on the fake Apify in
-  mode `max` and settled at the cost read back, on a fresh `leadfinderTenant`; it fails on any month
-  or run whose reserved plus spent exceeds its cap, any settlement with `overrun`, any reservation
-  neither settled nor released at the end, and on no data; time limit 300 s; `--gate` exits 1 on a
-  missed target; the reading goes to `autobuild/kpi.json` and `docs/KPI_LOG.md`. `runs` is the frame
-  that TLFQ fills: until then it exits 1 with "runs part not built (TLFQ)".
+  mode `max` with `speed: 1000` and at most 1,000 results per run (a run is ready in about 0.3 s)
+  and settled at the cost read back, on a fresh `leadfinderTenant`; expected wall time about 120 s,
+  at most 300 s; it fails on any month or run whose reserved plus spent exceeds its cap, any
+  settlement with `overrun`, any reservation neither settled nor released at the end, and on no
+  data; time limit 300 s; `--gate` exits 1 on a missed target; the reading, id `KLF6-ledger`, goes
+  to `autobuild/kpi.json` and `docs/KPI_LOG.md`. `runs` is the frame that TLFQ fills: until then it
+  exits 1 with "runs part not built (TLFQ)".
 - **Q39.71 Isolation and attack cases.** `packages/server/test/isolation/leadfinder-tlfb.test.ts`
-  holds the cases of design section 5 that this track can prove: 1 (tenant A's `settle`,
-  `release`, `markStarted` with B's reservation ids: `NOT_FOUND`, nothing changes), 2 (A's
-  `reserve` and `monthUsage` never count B's rows), 3 (the catalog shows no function returning a
-  tenant id, a time, a lease or `vendor_ref` except `claim` to its claimant; nothing lists; a stale
-  generation of A cannot renew, start or finish a claim B took over: the race test), 4
-  (`sharedObjects` refuses a key that is not 64 hex, a generation that is not a UUID, a chunk out of
-  range and a kind outside the list; no key starts with `t/`; a tenant file key is unreachable),
-  5 in part (a `fresh` claim returns exactly the cost the first `finish` stored) and 10 (no
-  reservation fits a tenant without a cap; `leadfinder.budget.get` without the binding is
-  `leadfinder_not_included`). The procedure has its entry under `procedures` of
-  `leadfinder-tlfb.ts`; the K2 matrix `packages/permissions/test/matrix/part-39-tlfb.test.ts`
+  holds the cases of design section 5 that this track can prove: 1 (tenant A's `settle`, `release`,
+  `markStarted` with B's reservation ids: `NOT_FOUND`, nothing changes), 2 (A's `reserve` and
+  `monthUsage` never count B's rows), 3 (the catalog shows no function returning a tenant id, a
+  time, a lease or `vendor_ref` except `claim` to its claimant; nothing lists; a stale generation of
+  A cannot renew, start or finish a claim B took over: the race test; a key that is not 64 hex and a
+  host without a dot are refused), 4 (`sharedObjects` refuses a key that is not 64 hex, a generation
+  that is not a UUID, a chunk out of range and a kind outside the list; no key starts with `t/`; a
+  tenant file key is unreachable), 5 in part (a `fresh` claim returns exactly the cost the first
+  `finish` stored) and 10 (no reservation fits a tenant without a cap; `leadfinder.budget.get`
+  without the binding is `leadfinder_not_included`). The procedure has its entry under `procedures`
+  of `leadfinder-tlfb.ts`; the K2 matrix `packages/permissions/test/matrix/part-39-tlfb.test.ts`
   proves `FORBIDDEN` without `customize`.
 - **Q39.72 Accounts, live check, record.** `.env.example` and the env check know `APIFY_TOKEN`,
   `LEADFINDER_APIFY_RUNS` and `LEADFINDER_AI_CALLS`; `docs/HUMAN_TODO.md` gets the lines of design

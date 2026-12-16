@@ -26,8 +26,9 @@ Files the track needs: `spec/06-02-intake-identity.md`, `leadrank/identity.py`,
 `leadrank/library/identity.yaml`, `leadrank/steps/s02_intake.py`, `leadrank/steps/s06_contact.py`
 (the role local parts, `GENERIC_LOCAL`), `spec/06-03-exclusions.md`,
 `leadrank/steps/s03_exclusions.py`, `leadrank/sampling.py`, `samples/apify_google_maps_sample.json`,
-`samples/expected.csv`, `samples/README.md`, `tests/fixtures/intake/` (`intake_200.json`,
-`claims_20.json`), `tests/fixtures/exclusions/` (`exclusions_60.json`, `filters_20.json`),
+`samples/expected.csv`, `samples/README.md`, `tests/fixtures/intake/intake_200.json`,
+`tests/fixtures/exclusions/` (`exclusions_60.json`, `filters_20.json`), `tests/fixtures/scoring/`
+(`scoring_100.json`, `pilot_60.json`: their `random_group` flags prove `shareBucket`),
 `tests/intake_fixtures.py`, `tests/exclusions_fixtures.py`, `tests/steps/test_s02_intake.py`,
 `tests/steps/test_s03_exclusions.py`.
 
@@ -60,7 +61,7 @@ database.
   `libphonenumber-js` (catalog), `fuzzball` (MIT) and `tldts` (MIT, the public suffix list), each
   pinned in the catalog after the check of builder rule 14 (licence, maintenance, size; the step
   report names the versions). `src/index.ts` appends `evaluateFilters`, `exclusionDecision`,
-  `shareBucket`, `identityKey`, `matchBusiness`, `keysOf`, `claimPlans`. New data file
+  `shareBucket`, `inShare`, `identityKey`, `matchBusiness`, `keysOf`. New data file
   `packages/leadfinder/data/identity.json` from `leadrank/library/identity.yaml` (legal forms per
   country `nl`, `be`, `fr`, `de`, `en`, `lu`, `se`, `ma` and the leading forms; blocked domains by
   group; free mail on any top-level domain; site-builder hosts and path hosts; generic country
@@ -104,10 +105,12 @@ database.
   with spaces removed and the value upper case; `domain` from `normalizeDomain(website)` else
   from the e-mail's domain; `phone` the E.164 of `normalizePhone`; `nameCity`
   `<country>:<cityKey>:<nameStd>` when the city is known. The country is `inferCountry` of the
-  lead's country, phone and domain; a lead without one is `no_country`. `identityKey(keys):
-  string` is the first present of place, registry, domain, phone, name_city as `kind:value`
-  (`place:ChIJ…`, `domain:garage-martin.be`); `businessKeyRows(keys)` lists the `{ kind, value }`
-  rows to store.
+  lead's country, phone and domain; a lead without one is `no_country`. `identityKey(keys:
+  BusinessKeys | { kind: string; value: string }[]): string` is the strongest present kind of
+  place, registry, domain, phone, name_city as `kind:value` (`place:ChIJ…`,
+  `domain:garage-martin.be`); given rows (all of a business's keys after merges), the least value
+  within the strongest kind, so the key does not depend on the order items arrived in.
+  `businessKeyRows(keys)` lists the `{ kind, value }` rows to store.
 - **Q39.31 Matching.** `matchBusiness(candidate: BusinessKeys, found: KnownBusiness[]) → Match`,
   `KnownBusiness = BusinessKeys & { businessId: Id; domains: string[] }` given oldest first,
   `Match = { kind: 'same' | 'review' | 'new'; businessId?: Id; rule: 'place' | 'registry' |
@@ -124,8 +127,12 @@ database.
   `share_bucket`: SHA-256 of the parts joined by U+2016 ("‖"), the first 8 bytes as an unsigned
   big-endian integer (`BigInt`) modulo 10,000. `inShare(share: number, ...parts): boolean` is
   `shareBucket(...parts) < Math.round(share × 10000)`. The parts are content (identity key, offer
-  id, the plan's `testing.salt`), never a generated id. A test checks 1,000 buckets against values
-  computed by leadrank's `sampling.py` and stored as a fixture.
+  id, the plan's `testing.salt`), never a generated id. `test/identity/share.test.ts` proves both
+  equal to leadrank's function on leadrank's own parts: for every lead of `scoring_100.json` and
+  `pilot_60.json` (copied by this track into `packages/leadfinder/test/fixtures/leadrank/`, which
+  TLFK reads), `inShare(<its random_group_share>, <campaign>, <business id>, <offer>, <salt>)`
+  equals its `random_group` flag; plus SHA-256 vectors written in the test (parts, joined bytes,
+  digest, bucket). No fixture is computed with Python.
 - **Q39.33 `exclusionDecision`.** `src/exclusions/decide.ts`: `exclusionDecision(input:
   ExclusionInput) → ExclusionResult`. `ExclusionInput = { business: { identityKey: string; keys:
   BusinessKeys; email: string | null; languages: Lang[]; facts: Record<Key, FactValue | null>;
@@ -133,7 +140,7 @@ database.
   ExclusionEntry[]; lost: { reason: OutcomeReason; closedAt: string } | null; plan: Pick<PlanDoc,
   'sourcing' | 'lostCooldownDays' | 'filters' | 'testing'>; settings: TenantSettings; pass: 'pre'
   | 'post' | Key; now: string }`; `ExclusionEntry = { kind: 'business' | 'place' | 'registry' |
-  'domain' | 'phone' | 'name' | 'email'; value: string; list: 'dnc' | 'competitor' | 'opt_out' |
+  'domain' | 'phone' | 'name_city' | 'name' | 'email'; value: string; list: 'dnc' | 'competitor' | 'opt_out' |
   'customer' | 'open_deal' | 'existing_lead'; expiresAt: string | null }`. `ExclusionResult = {
   decision: 'continue' | 'reject'; reason: ExclusionCode; ruleId?: string; matchedValue?: string;
   list?: string; expiresAt?: string; filterId?: Key }`. Built-in rules in this order, the first
@@ -144,7 +151,7 @@ database.
   `EXCLUSION_CODES` lists them with `PLAN_FILTER`, `FILTER_AUDIT`, `OK`.
 - **Q39.34 Lists.** An entry counts while `expiresAt` is null or after `now`. Kinds are tried in
   the order business, place, domain (the business's domain and earlier ones), registry, phone,
-  name (`nameStd`), email; the value compared is the normalised form of Q39.30 (an entry written
+  name_city (compared with `keys.nameCity`), name (`nameStd`), email; the value compared is the normalised form of Q39.30 (an entry written
   as a URL or with `www` is reduced by `normalizeDomain`; a registry value with spaces and case
   ignored; a phone in E.164). `opt_out` counts as `DNC` with `ruleId` `opt_out:<kind>`; the other
   lists give `ruleId` `<list>:<kind>`, `matchedValue` the entry's value, `list`, `expiresAt`.
@@ -183,7 +190,10 @@ database.
   `tools/kpi/lf1/<family>.mjs` for each named family (all files of the folder when none is named).
   A family file exports `family` (its id), `run({ root }) → Promise<{ total: number; cases: [{
   case: string; field: string; leadrank: unknown; ours: unknown }] }>` (the cases that differ) and,
-  optionally, `runDb({ root })` for `--db` (TLFR adds it). The frame loads TypeScript through
+  optionally, `runDb({ root })` for `--db`: TLFR adds `runDb` to `lf1/matching.mjs`,
+  `lf1/filters.mjs` and `lf1/scoring.mjs`, with its shared helpers in `tools/kpi/lf-db.mjs`,
+  outside the families folder; the frame is not changed by any later track, and the folder holds
+  family files only. The frame loads TypeScript through
   `tsImport`; it counts identical decisions, matches each difference with
   `packages/leadfinder/test/parity/differences.json` by `family`, `case` and `field`, and writes
   the reading `KLF1.<family>` (`KLF1.<family>.db` with `--db`) through `writeReading` with
@@ -191,14 +201,16 @@ database.
   and `detail` (total, identical, explained, unexplained). It exits 1 on a share below 98 %, on an
   unexplained difference, on a family with no data (total 0 or a missing fixture), and on a
   family without `runDb` under `--db` (reading `notBuilt`). The whole command stops at 120 s.
-  `tools/kpi/test/lf1.test.mjs` covers the frame with two stub families.
+  `tools/kpi/test/lf1.test.ts` covers the frame with two stub families (vitest collects only
+  `*.test.ts` under `tools/`).
 - **Q39.39 Families matching and filters.** leadrank's data copied, renamed with the rename table,
-  into `packages/leadfinder/test/fixtures/leadrank/` (`intake_200.json`, `claims_20.json`,
-  `sample.json` with `expected.csv`, `exclusions_60.json`, `filters_20.json`).
-  `tools/kpi/lf1/matching.mjs`: per pair of raw rows of `intake_200` and of the sample with
-  `expected.csv`, same business or not and the match rule; per row of `claims_20`, the claim:
-  `claimPlans(row: { sourceId: Key; country: Cc | null }, plans: { planId: string; sourceIds: Key[];
-  countries: Cc[] }[]) → string[]` (sorted, empty means `unclaimed`). `tools/kpi/lf1/filters.mjs`:
+  into `packages/leadfinder/test/fixtures/leadrank/` (`intake_200.json`, `sample.json` with
+  `expected.csv`, `exclusions_60.json`, `filters_20.json`, and `scoring_100.json`, `pilot_60.json`
+  for Q39.32). `tools/kpi/lf1/matching.mjs`: per pair of raw rows of `intake_200` and of the
+  sample with `expected.csv`, same business or not and the match rule. leadrank's claims between
+  campaigns (`claims_20`) are not ported: in the platform a found item belongs to the plan whose
+  run fetched it, and a business queued by one plan is `other_plan_active` for the others (TLFK).
+  `tools/kpi/lf1/filters.mjs`:
   per business and pass of `exclusions_60` and `filters_20`, continue or reject and the reason
   code. The same comparisons run as vitest tests in `packages/leadfinder/test/parity/`
   (`matching.test.ts`, `filters.test.ts`), within the part's 10 s.
@@ -237,7 +249,8 @@ None.
 
 Storing keys, suppressions and exclusion keys, and copying CRM keys (TLFR, TLFC's CRM map).
 Reviews of `review` matches (TLFR). The inbox's matcher (unchanged, R14). Routing and the hours
-of the audit group (TLFK). `--db` paths of the families (TLFR). Every screen.
+of the audit group (TLFK). `runDb` of the families and `tools/kpi/lf-db.mjs` (TLFR). Claims
+between plans (not ported). Every screen.
 
 ## Decisions taken by default
 
@@ -271,9 +284,9 @@ of the audit group (TLFK). `--db` paths of the families (TLFR). Every screen.
 10. **Filter audit parts.** leadrank hashes the campaign id, which here is a generated id (R13);
     the parts are the identity key, `filter_audit` and the salt. The parity test feeds leadrank's
     own parts to `shareBucket` and gets its buckets.
-11. **Claims.** In the platform a found item belongs to the plan whose run fetched it, so
-    `claimPlans` is only the rule leadrank's `claims_20` measures (source and country), kept for
-    parity and for TLFS if it shares a search between plans.
+11. **Identity key from all keys.** `identityKey` also takes a business's key rows (the least
+    value within the strongest kind), so TLFR can recompute the key after a merge and two arrival
+    orders give the same key (R13).
 12. **Fuzzy scores.** If `fuzzball` rounds its scores, the builder uses its unrounded form; a pair
     that still differs at a threshold is a listed difference, never a changed threshold.
 13. **Catalog keys** `leadfinder.exclusion.<code>` (namespace `leadfinder`, as TLFA writes its
@@ -291,11 +304,11 @@ None.
 | TLFIS02 | Names | build | `src/identity/names.ts` (`normalizeName`, `normalizeCity`, `nameSimilarity`); tests ported from `test_s02_intake.py`. Proven by `pnpm test packages/leadfinder/test/identity/names.test.ts` | opus, high | opus, medium | Q39.26 |
 | TLFIS03 | Domains | build | `src/identity/domains.ts`; tests (builders, path hosts, blocked groups, IPs, e-mails). Proven by `pnpm test packages/leadfinder/test/identity/domains.test.ts` | opus, medium | opus, medium | Q39.27 |
 | TLFIS04 | Phones, e-mails, country | build | `src/identity/{phones,emails,country}.ts`; tests. Proven by `pnpm test packages/leadfinder/test/identity` | opus, medium | opus, medium | Q39.28, Q39.29 |
-| TLFIS05 | Keys and matching | build | `src/identity/{keys,match,claims}.ts` (`keysOf`, `identityKey`, `businessKeyRows`, `matchBusiness`, `claimPlans`); tests of each rule and tie. Proven by `pnpm test packages/leadfinder/test/identity` | opus, high | opus, medium | Q39.30, Q39.31 |
-| TLFIS06 | Share buckets | build | `src/identity/share.ts` (`shareBucket`, `inShare`); `test/identity/share.test.ts` with leadrank's 1,000 buckets. Proven by the test | opus, medium | opus, medium | Q39.32 |
+| TLFIS05 | Keys and matching | build | `src/identity/{keys,match}.ts` (`keysOf`, `identityKey` on keys and on rows, `businessKeyRows`, `matchBusiness`); tests of each rule and tie, and of the identity key under two arrival orders. Proven by `pnpm test packages/leadfinder/test/identity` | opus, high | opus, medium | Q39.30, Q39.31 |
+| TLFIS06 | Share buckets | build | `src/identity/share.ts` (`shareBucket`, `inShare`); `test/identity/share.test.ts` (the `random_group` flags of `scoring_100` and `pilot_60`, SHA-256 vectors). Proven by the test | opus, medium | opus, medium | Q39.32 |
 | TLFIS07 | Exclusions | build | `src/exclusions/{decide,lists,codes}.ts`; catalog lines; tests ported from `test_s03_exclusions.py` (order, expiry, cooldown day after, legal status, closed). Proven by `pnpm test packages/leadfinder/test/exclusions`, `pnpm i18n:test-language` | opus, high | opus, medium | Q39.33, Q39.34, Q39.35 |
 | TLFIS08 | Filters and the audit | build | `src/filters/{evaluate,audit}.ts`; `test/filters/*.test.ts` (every operator, `onUnknown` both ways, list facts, `vars`, audit share and stability, R18). Proven by `pnpm test packages/leadfinder/test/filters` | opus, high | opus, medium | Q39.36, Q39.37 |
-| TLFIS09 | KLF1 frame | build | `tools/kpi/lf1.mjs`, the `kpi:lf1` script, `tools/kpi/test/lf1.test.mjs`. Proven by `pnpm test tools/kpi/test/lf1.test.mjs` | opus, medium | opus, medium | Q39.38 |
+| TLFIS09 | KLF1 frame | build | `tools/kpi/lf1.mjs`, the `kpi:lf1` script, `tools/kpi/test/lf1.test.ts`. Proven by `pnpm test tools/kpi/test/lf1.test.ts` | opus, medium | opus, medium | Q39.38 |
 | TLFIS10 | Families matching and filters | build | `tools/kpi/lf1/{matching,filters}.mjs`; `test/parity/{matching,filters}.test.ts`; lines in `differences.json`. Proven by `pnpm kpi:lf1 --family matching,filters`, `pnpm test packages/leadfinder/test/parity` | opus, high | opus, medium | Q39.39, Q39.40 |
 | TLFIS11 | Hardening | harden | Attack cases: names of 10,000 characters and only symbols, IDN and punycode hosts, `javascript:` and `data:` URLs, a domain that is a public suffix, phones with letters and extensions, e-mails with two `@`, a list entry `*`, an empty salt, `now` in another zone; a review that `review` never merges on its own; repairs; timing. Proven by `pnpm test packages/leadfinder` within 15 s | opus, high | opus, medium | Q39.27, Q39.31, Q39.33, Q39.36 |
 | TLFIS12 | Licences and port record | docs | `THIRD_PARTY.md` rows; the differences file complete. Proven by `pnpm check:licences`, `pnpm check` | sonnet, medium | opus, medium | Q39.40 |

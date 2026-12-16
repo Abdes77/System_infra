@@ -54,7 +54,8 @@ leadrank's own data.
   (`corpus-shape.test.ts`: at least two examples, one `wrong_arguments`, one `type_mismatch`).
 - `packages/i18n`: one file per language holds every namespace at its top level; the namespaces
   are listed in `NAMESPACES` of `packages/i18n/src/init.ts` and asserted in
-  `packages/i18n/test/i18n.test.ts`. There is no `leadfinder` namespace unless TLFC added it.
+  `packages/i18n/test/i18n.test.ts`. The `leadfinder` namespace is there only if TLFC (which
+  runs beside this track) merged first.
 - The `pnpm-workspace.yaml` catalog has `zod` 4.6.7 and `libphonenumber-js` 1.13.17.
 - The check `no-crm-code` refuses the words deal, contact, company and companies as identifiers or
   inside strings in `apps/*/src` and `packages/*/src` (data and test files are not read).
@@ -85,7 +86,13 @@ leadrank's own data.
   pairs live in the JSON file so that `no-crm-code` passes. Every data file of Q39.5 and Q39.6 and
   every later track's port of leadrank data goes through this table; a test renames
   `examples/campaign.example.yaml` (copied as JSON into `packages/leadfinder/test/fixtures/`) and
-  finds no banned word in a member name.
+  finds no banned word in a member name. For the same reason, vendor strings that hold a banned
+  word (an actor id, a vendor field name) are data: this track creates
+  `packages/leadfinder/data/vendor-names.json` as `{ "version": 1, "names": {} }` (an alias `Key`
+  to the vendor's exact string) and its only loader `vendorName(alias: Key): string` in
+  `src/port/vendor-names.ts` (throws on an unknown alias), with a shape test. This track's own
+  entry needs no alias; TLFF and TLFM append their aliases to the file and read them only through
+  `vendorName`.
 - **Q39.3 Common identifiers and the envelope.** `packages/leadfinder/src/contracts/common.ts`:
   `Id` (lower-case UUID), `Key` (`^[a-z][a-z0-9_]{0,39}$`), `Cc` (two upper-case letters, ISO
   3166-1 alpha-2), `Lang` (two lower-case letters, ISO 639-1), `Minor` (an integer 0 to
@@ -167,8 +174,10 @@ leadrank's own data.
   Record<topMember, 'person'|'planner'|'system'>` and the person-only sub-members (the prices of
   an offer are "person first"; `sourcing.resultsPerSearch`, `maxResultsPerRun` and the three
   `max…PerRun` members are person) as the design's table says, and `planInputsSchema` /
-  `PlanInputs`: the plan document without the system members (`schemaVersion`, `planId`,
-  `version`, `basedOn`, `plannedBy`), every planner member optional, `name` and `brief` required.
+  `PlanInputs`: the plan document without `schemaVersion`, `planId`, `version`, `basedOn`,
+  `plannedBy` and `name`; every top-level member optional, each present member checked whole (a
+  brief is needed only to plan, which TLFP checks). TLFD imports this schema from
+  `@erp/leadfinder` and stores what it accepts (for example `{ testing: { salt } }` alone).
 - **Q39.11 The other contracts.** In `contracts/`: `reservationSchema` and the `reserve` answer
   reasons (4.7: `no_cap`, `month_cap`, `run_cap`, `step_cap`); `RUN_STATES` (`queued`,
   `running`, `waiting_budget`, `waiting_vendor`, `held`, `stopping`, `stopped`, `done`, `failed`),
@@ -176,9 +185,13 @@ leadrank's own data.
   `cleanup`), `RUN_ERROR_CODES` (`binding_stale`, `no_settings`, `invalid_plan`,
   `principal_gone`, `forbidden_create`, `feature_off`, `stalled`, `failed_attempts`) (4.8);
   `outcomeEventSchema` (4.9, every member and limit, `channel` `^[a-z][a-z0-9_.]{0,39}$`,
-  `OUTCOME_KINDS`, `OUTCOME_REASONS`, the ladder order); `numbersVersionSchema` (4.10, with the
-  level key pattern `all`, `offer:<id>`, `offer:<id>|size:<b>`, `offer:<id>|segment:<s>`,
-  `offer:<id>|sector:<c>|size:<b>`). These are shapes only; the server tracks give them behaviour.
+  `OUTCOME_KINDS`, `OUTCOME_REASONS`, the ladder order, and the member `signerRole?: Key`, a role
+  of the roles data); `numbersVersionSchema` (4.10, with the level key pattern `all`,
+  `offer:<id>`, `offer:<id>|size:<b>`, `offer:<id>|segment:<s>`, `offer:<id>|sector:<c>|size:<b>`,
+  and the member `signerRoles?: Record<offerId, { role: Key; won: number; share: number }[]>`: per
+  offer, every won attempt with a signer, most won first, then by role key; the shares sum to 1,
+  checked within 0.000001). These are shapes only; the server tracks give them behaviour (TLFL
+  fills `signerRoles`, TLFG reads it).
 - **Q39.12 `defineSource` and `defineTool`.** `src/sources/define.ts` and `src/tools/define.ts`
   as design 4.5 member for member, plus one member each: `facts: Key[]`, the catalog facts the
   entry can give (listing facts for a source, the facts a tool can fill). `SearchQuery = { params:
@@ -305,9 +318,10 @@ leadrank's own data.
   prices and pricing are taken whole; a planned member that is a **person** member is an issue
   `never_decided` at its pointer and is dropped. `plannedBy` has one JSON pointer per planned
   member. Tests port leadrank's merge cases.
-- **Q39.23 Catalog text.** The namespace `leadfinder` in `NAMESPACES` and in the list of
-  `packages/i18n/test/i18n.test.ts` (added by this track or by TLFC, whichever merges first; the
-  other finds it). This track's keys: `leadfinder.fact.<key>`, `leadfinder.sources.source.<id>`,
+- **Q39.23 Catalog text.** This track adds `'leadfinder'` to `NAMESPACES`
+  (`packages/i18n/src/init.ts`) and to the ordered list of `packages/i18n/test/i18n.test.ts` only
+  if it is absent; TLFC follows the same rule. The two tracks have no need on each other, so
+  either may merge first; the second finds the line and adds nothing. This track's keys: `leadfinder.fact.<key>`, `leadfinder.sources.source.<id>`,
   `leadfinder.sources.tool.<id>` (none yet), `leadfinder.role.<id>`, `leadfinder.signal.<id>`,
   `leadfinder.runner.step.<kind>`, `leadfinder.plan.issue.<code>` (one per issue code, with the
   `params` as placeholders). A test proves every `label` of every catalog and entry exists in
@@ -394,6 +408,12 @@ Search planning `planSearches` (TLFS). Tool entries (TLFE, TLFF, TLFG, TLFM). Ev
 16. **One currency per plan.** The design lets each offer name a currency; leadrank has one, and
     TLFK ranks a business by its best offer, so all offers of a plan share one currency. The
     telephony cost of the settings is read in that currency.
+17. **Vendor names have one owner.** This track's Google Maps entry needs no alias, but TLFF and
+    TLFM run in parallel and both need the file; TLFA creates it empty with its loader
+    `vendorName`, so neither of them creates it.
+18. **Inputs without a name.** The plan's name is the plan row's (TLFD), so `PlanInputs` has no
+    `name`; `validatePlan` still requires `name` in the saved document, which TLFD fills from
+    the row.
 
 ## Screens for later
 
@@ -403,13 +423,13 @@ None.
 
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
-| TLFAS01 | Port source and package | build | leadrank attached at `0ac1c1e7`; `packages/leadfinder` (package, tsconfig, `src/index.ts`); the lines in `layout.mjs`, `.dependency-cruiser.cjs`, `vitest.config.ts`, `packages/server/package.json`; the `leadfinder` namespace if absent; `test/package.test.ts` (no clock, no random, no network imports). Proven by `pnpm check`, `pnpm test packages/leadfinder` | sonnet, high | opus, medium | Q39.1 |
-| TLFAS02 | Rename table | build | `src/port/renames.ts`, `data/renames.json`, `test/port/renames.test.ts` on the example campaign. Proven by the test, `node tools/checks/no-crm-code.mjs` | sonnet, high | opus, medium | Q39.2 |
+| TLFAS01 | Port source and package | build | leadrank attached at `0ac1c1e7`; `packages/leadfinder` (package, tsconfig, `src/index.ts`); the lines in `layout.mjs`, `.dependency-cruiser.cjs`, `vitest.config.ts`, `packages/server/package.json`; `'leadfinder'` in `NAMESPACES` and the i18n test's list only if absent (Q39.23); `test/package.test.ts` (no clock, no random, no network imports). Proven by `pnpm check`, `pnpm test packages/leadfinder` | sonnet, high | opus, medium | Q39.1 |
+| TLFAS02 | Rename table and vendor names | build | `src/port/renames.ts`, `data/renames.json`, `test/port/renames.test.ts` on the example campaign; `data/vendor-names.json` (empty), `src/port/vendor-names.ts` (`vendorName`), `test/port/vendor-names.test.ts`. Proven by the test, `node tools/checks/no-crm-code.mjs` | sonnet, high | opus, medium | Q39.2 |
 | TLFAS03 | `EXP` and `LN` | build | `packages/formula/src/functions/logarithmic.ts`, the `all.ts` line, corpus examples, `FUNCTION_NAMES`, catalog lines, `docs/FORMULAS.md` rows. Proven by `pnpm test packages/formula`, `pnpm i18n:test-language` | opus, medium | opus, medium | Q39.18 |
-| TLFAS04 | Base contracts | build | `contracts/{common,lead,fact,reservation,run,outcome,numbers}.ts`; `test/contracts/*.test.ts` (limits, `schema_too_new`, 4 KiB, 15 digits, refused keys). Proven by `pnpm test packages/leadfinder/test/contracts` | opus, high | opus, medium | Q39.3, Q39.4, Q39.5, Q39.11 |
+| TLFAS04 | Base contracts | build | `contracts/{common,lead,fact,reservation,run,outcome,numbers}.ts` (with `signerRole?` and `signerRoles?`); `test/contracts/*.test.ts` (limits, `schema_too_new`, 4 KiB, 15 digits, refused keys, signer shares summing to 1). Proven by `pnpm test packages/leadfinder/test/contracts` | opus, high | opus, medium | Q39.3, Q39.4, Q39.5, Q39.11 |
 | TLFAS05 | Catalogs | build | `data/{facts,roles,priors,page-kinds,fingerprints,sectors,signals,step-kinds}.json` ported through the rename table; their schemas; catalog lines; `test/data/*.test.ts`. Proven by the tests, `pnpm i18n:test-language` | opus, high | opus, medium | Q39.5, Q39.6, Q39.23 |
-| TLFAS06 | Settings and plan document | build | `contracts/settings.ts`, `contracts/plan.ts` (every member of 4.1); `test/contracts/plan.test.ts` with the example campaign renamed. Proven by the test | opus, high | opus, medium | Q39.7, Q39.8 |
-| TLFAS07 | Score member, writers, inputs | build | `contracts/score.ts` (`leadrankParamsSchema`, `PRIOR_QUANTITIES`, `MODEL_OUTPUTS`); `MEMBER_WRITERS`, `planInputsSchema`; tests. Proven by `pnpm test packages/leadfinder/test/contracts` | opus, medium | opus, medium | Q39.9, Q39.10 |
+| TLFAS06 | Settings, plan document, writers, inputs | build | `contracts/settings.ts`, `contracts/plan.ts` (every member of 4.1, `MEMBER_WRITERS`, `planInputsSchema`); `test/contracts/plan.test.ts` with the example campaign renamed and inputs of one member (`{ testing: { salt } }`) accepted. Proven by the test | opus, high | opus, medium | Q39.7, Q39.8, Q39.10 |
+| TLFAS07 | Score member | build | `contracts/score.ts` only (`leadrankParamsSchema`, `PRIOR_QUANTITIES`, `MODEL_OUTPUTS`); `test/contracts/score.test.ts`. Proven by `pnpm test packages/leadfinder/test/contracts` | opus, medium | opus, medium | Q39.9 |
 | TLFAS08 | Definers and menus | build | `src/sources/define.ts`, `src/tools/define.ts`, the two entries indexes, `src/menus.ts`, `mapItem`; `test/menus.test.ts` (every refusal, versions stable across order). Proven by the test | opus, high | opus, medium | Q39.12, Q39.13 |
 | TLFAS09 | Google Maps entry and harness | build | `src/sources/entries/apify_google_maps.ts`, its fixture, `test/entries/fixtures.test.ts`, the check-15 cases. Proven by `pnpm test packages/leadfinder/test/entries` | opus, medium | opus, medium | Q39.14, Q39.15 |
 | TLFAS10 | Synthetic type and `factEnv` | build | `src/conditions.ts`, `src/formulas.ts`; tests (each fact type, `categories` with `hasAny`, `vars.<output>`, the number and money conversion, a formula with `EXP`). Proven by `pnpm test packages/leadfinder/test/conditions packages/leadfinder/test/formulas` | opus, high | opus, medium | Q39.16, Q39.17 |
@@ -422,13 +442,14 @@ None.
 | TLFAS17 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; `pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7`; `pnpm test packages/leadfinder`, `pnpm test packages/formula`, `pnpm i18n:test-language`; `git diff --stat origin/main -- e2e` empty | opus, medium | opus, medium | all |
 | TLFAS18 | Documents | docs | Added lines: `docs/ARCHITECTURE.md` (the pure package), `docs/HOWTO.md` ("Add a source or tool entry", "Add a fact to the catalog", "Port leadrank data with the rename table"), `docs/RUNBOOK.md` (none needed: one line saying so), `docs/BUILD_REPORT.md`. Proven by `pnpm verify` | sonnet, medium | opus, medium | all |
 
-Order: TLFAS01, TLFAS02; TLFAS03 any time after TLFAS01; TLFAS04 after TLFAS02; TLFAS05 after
-TLFAS04; TLFAS06 and TLFAS07 after TLFAS05; TLFAS08 after TLFAS05; TLFAS09 after TLFAS08;
-TLFAS10 after TLFAS03 and TLFAS07; TLFAS11 after TLFAS08 and TLFAS10; TLFAS12, TLFAS13, TLFAS14
+Order: TLFAS01, TLFAS02; TLFAS03 any time after TLFAS01; TLFAS04 after TLFAS02; TLFAS07 after
+TLFAS04; TLFAS05 and TLFAS06 after TLFAS07; TLFAS08 after TLFAS05; TLFAS09 after TLFAS08;
+TLFAS10 after TLFAS03 and TLFAS06; TLFAS11 after TLFAS08 and TLFAS10; TLFAS12, TLFAS13, TLFAS14
 after TLFAS11; TLFAS15 to TLFAS18 last, in that order. No independent review: the track changes
 no isolation, sign-in, permission, gate or frozen contract. No step runs on `fable`. Shared files
 this track appends to: `packages/leadfinder/src/index.ts` and `packages/leadfinder/package.json`
 (it creates both), `packages/leadfinder/src/sources/entries/index.ts` and
 `src/tools/entries/index.ts` (creates both), `packages/i18n/locales/en.json` and `ar-XB.json`
 (namespace `leadfinder`, its own keys), `THIRD_PARTY.md`, `docs/HOWTO.md`,
-`packages/leadfinder/test/parity/differences.json` (creates it).
+`packages/leadfinder/test/parity/differences.json` and `packages/leadfinder/data/vendor-names.json`
+(creates both; later tracks append).
