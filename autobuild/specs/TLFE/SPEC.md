@@ -75,8 +75,9 @@ personal part (names, personal emails, mobile numbers, team-page text) before an
   private addresses and IP literals, allows at most 5 redirects and 15 s per call, and caps
   responses; `setEgressForTests` and `FAKE_EGRESS_DIR` serve fakes. `htmlparser2` 12.0.0 is in
   the catalog of `pnpm-workspace.yaml`.
-- TKNW: in the expected case `@erp/knowledge` and `crawlSite` exist; the other two cases are in
-  Q39.206. `docs/ACCOUNTS.md` has no Bolagsverket client.
+- TKNW: in case 0 `@erp/knowledge` and `crawlSite` exist; the other cases are in Q39.206 (TKNW's
+  spec on `claude/final-build` has no `crawlSite`, so case 2 is the likely one).
+  `docs/ACCOUNTS.md` has no Bolagsverket client.
 
 ## Requirements
 
@@ -86,7 +87,7 @@ personal part (names, personal emails, mobile numbers, team-page text) before an
   `renames.ts`; the world sites of `tests/e2e/world_sites.py` are read as an idea only (no code
   copied). Every difference from leadrank this track makes is a line of
   `packages/leadfinder/test/parity/differences.json` (append) with its reason.
-- **Q39.206 The crawl entry point, in the three cases of design section 10.** The track uses
+- **Q39.206 The crawl entry point, in the cases 0 to 3 of design section 10.** The track uses
   `crawlSite(input: { url, maxPages, maxBytes, deadlineMs, priority?: (url, kind) => number,
   seedFromSitemap?: boolean }, state: CrawlState | null) → { state, pages: PageRead[], done,
   blocked? }` of `packages/server/src/knowledge/crawl-site.ts`: a resumable crawl of one given

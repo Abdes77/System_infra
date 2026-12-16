@@ -330,7 +330,7 @@ host of a public API may be called. The **fake Apify** is the stand-in of the ve
 | K2 permissions | 100 %, `leadfinder.budget.get` included | `pnpm kpi:k2 --gate` |
 | K4 upgrade | passes with `3900` and `3901` | `pnpm kpi:k4 --gate` |
 | K3, K5, K6, K7 | not worse than `main` | `pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7` |
-| KLF6 (ledger) | 0 months or runs over their cap, 0 settlements with `overrun`, 0 reservations left open, over 200 × 50 reservations | `pnpm kpi:lf6 --part ledger --gate` |
+| KLF6 (ledger), reading `KLF6-ledger` | 0 months or runs over their cap, 0 settlements with `overrun`, 0 reservations left open, over 200 × 50 reservations, within 300 s | `pnpm kpi:lf6 --part ledger --gate` |
 | Test time | at most 15 s added to `pnpm test` (vitest per-file durations in the acceptance report) | `pnpm test packages/server/test/leadfinder/budget packages/server/test/leadfinder/shared` |
 | Live Apify | skipped until `APIFY_TOKEN` exists (`docs/HUMAN_TODO.md` line) | `pnpm test:live leadfinder-apify` |
 | Browser suite | 0 new tests | `git diff --stat origin/main -- e2e` empty |
@@ -343,7 +343,8 @@ with the module can read its month's money with `leadfinder.budget.get`. No scre
 ## Frozen clauses changed
 
 None. The new `platform_api` functions follow the fx precedent (not listed in tenancy.md §3), the
-grants go through `client-role.extras.json`, and no schema is newly granted.
+grants go through `client-role.extras.json`, they join `SURFACE` and the CF-8 row of
+`docs/THREAT_MODEL.md` as the fx functions did, and no schema is newly granted.
 
 ## Out of scope
 
@@ -365,10 +366,15 @@ KLF6 (TLFQ). Erasure in the shared store (nothing personal stays there; design R
   §5.1 requires; no job subscribes, so the events are settled without work.
 - `settle` takes an optional fourth argument `meters: { results?: number; tokens?: number }`.
   Meters are added after the commit; a crash between loses a count, never money.
-- Months and times come from the database clock. `reserve` and `settle` take `{ now }` only
-  under `APP_ENV=test`, for the month-boundary test.
+- Months and times come from the database clock. `reserve`, `settle` and `monthUsage` take
+  `opts?: { now?: Date }`, honoured only under `APP_ENV=test` (the month-boundary test, and the
+  runner's `runnerClock()` in the measures of TLFQ); `markStarted`, `release` and `runUsage` need
+  no month of their own.
 - Generations and lease ids are made by `gen_random_uuid()` inside the definer functions (the
-  signatures of 3.1 take no id; precedent `handoff_create`). They are claim tokens, not row ids.
+  signatures of 3.1 take no id; precedent `handoff_create`). They are claim tokens, not row ids,
+  and a token made inside the function cannot be chosen by its caller. Ruling C2.15 keeps this and
+  TLFBS06 records it in `docs/DECISIONS.md`: "tokens of the shared store are made in SQL; every
+  row id still comes from `newId()`".
 - The functions are granted to `erp_client` only (design 3.1); staff do not call them.
 - Their isolation inputs live in the track's own file `leadfinder-tlfb.ts` (the registry loads
   every file), not in the shared `platform-api.ts`.
@@ -386,9 +392,14 @@ KLF6 (TLFQ). Erasure in the shared store (nothing personal stays there; design R
   minus 2 minutes. No column is added.
 - `sharedObjects` is null when the object store is (production without a bucket); TLFS then
   refuses public entries `source_not_configured`.
-- The run cost: for a `compute` bound, `ceil(usageTotalUsd × 100)` cents; for a `perResult`
-  bound, the charge the run reports for its results when Apify's run object has it (the builder
-  checks which field), else leadrank's `ceil(items × perResultMicros / 10,000) + perRunMinor`.
+- The run cost: for a `compute` bound, `ceil(usageTotalUsd × 100)` cents (it includes proxy and
+  storage use, which the entry's `extraUsdMax` bounds in the estimate TLFS computes); for a
+  `perResult` bound (searches, and the lookups of TLFF), the charge the run reports for its results
+  when Apify's run object has it (the builder checks which field), else leadrank's `ceil(items ×
+  perResultMicros / 10,000) + perRunMinor`.
+- An overrun cannot be refused after the fact, because the vendor has billed it; "refused"
+  (finding C2.13) is read as: the ledger records the real amount with `overrun`, reports it, and
+  refuses every later reservation of that run (`run_cap`), so the excess is never repeated.
 - The fake Apify lives in server source (precedent `fakeEmailProvider`), refused in production,
   so the measure scripts and worker processes of TLFQ can load it; tests install it with
   `setEgressForTests`.
@@ -396,9 +407,8 @@ KLF6 (TLFQ). Erasure in the shared store (nothing personal stays there; design R
   default 0; a test of Q39.53 reads the file and checks they equal `LEADFINDER_LIMIT_KEYS`.
 - K2 uses one matrix file per track (`part-39-tlfb.test.ts`); the matrix folder loads every file,
   so parallel tracks do not edit one shared file.
-- Contract and handler keys: the `leadfinder` entry of both index files is created by the first
-  part-39 track that adds a procedure; each track adds its own second-level key (`budget` here)
-  as one line.
+- Contract and handler keys: TLFC creates the `leadfinder` entry of both index files; this track
+  adds its second-level key `budget` as one line in each.
 - The live test spends at most one result's price (under one cent) and only with `ERP_LIVE`.
 
 ## Screens for later
@@ -412,19 +422,19 @@ which TLFR records.
 | --- | --- | --- | --- | --- | --- | --- |
 | TLFBS01 | Port source; limit keys and caps | build | leadrank attached and checked out outside the repository; `budget/limits.ts`; two lines in `plan.tsx`; `packages/server/test/leadfinder/budget/limits.test.ts`. Proven by the test and `pnpm check` | opus, medium | opus, medium | Q39.53 |
 | TLFBS02 | Ledger tables | build | `tenant/3901_leadfinder_budget.sql`; Drizzle; row factories; extras lines; `TENANT_TABLES` (`keep`); `packages/db/test/leadfinder-budget-tables.test.ts`. Proven by `pnpm db:migrate`, the test, `pnpm test packages/db/test/tenant-tables.test.ts`, `pnpm kpi:k1 --gate`, `pnpm kpi:k4 --gate` | opus, medium | opus, high, independent (isolation; Fable owed) | Q39.54 |
-| TLFBS03 | Reserve, start, settle, release | build | `budget/ledger.ts`, `budget/index.ts` exports; `packages/server/test/leadfinder/budget/ledger.test.ts` (each refusal, ceilings, same key twice, released key gives a new reservation, started never released, settle twice, month boundary with `{ now }`, 20 parallel reserves). Proven by the test | opus, high | opus, medium | Q39.55, Q39.56 |
+| TLFBS03 | Reserve, start, settle, release | build | `budget/ledger.ts`, `budget/index.ts` exports; `packages/server/test/leadfinder/budget/ledger.test.ts` (each refusal, ceilings, same key twice, released key gives a new reservation, started never released, settle twice, an overrun then `run_cap`, month boundary with `opts.now` on `reserve`, `settle` and `monthUsage`, 20 parallel reserves). Proven by the test | opus, high | opus, medium | Q39.55, Q39.56 |
 | TLFBS04 | Meters and overrun | build | `usage_add` after settle; Sentry on overrun; `budget/meters.test.ts`. Proven by `pnpm test packages/server/test/leadfinder/budget` | sonnet, high | opus, medium | Q39.57 |
-| TLFBS05 | `leadfinder.budget.get` | build | Contract file, handler, both index lines, `effect`, entry under `procedures` of `isolation-inputs/leadfinder-tlfb.ts`, `packages/permissions/test/matrix/part-39-tlfb.test.ts`, `budget/procedure.test.ts`. Proven by the tests, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, medium | opus, high, independent (permissions; Fable owed) | Q39.58 |
-| TLFBS06 | Platform tables and functions | build | `platform/3900_leadfinder_shared.sql` (4 tables, 11 functions, grants); `packages/db/test/leadfinder-shared-functions.test.ts` (every outcome, takeover, `STALE_CLAIM` race of two connections, TTL limits, purge, pools full and expired, host slots). Proven by `pnpm db:migrate`, the test, `pnpm test packages/db/test/security` | opus, high | opus, high, independent (isolation; Fable owed) | Q39.59, Q39.60, Q39.61 |
-| TLFBS07 | Typed and registered | build | `PlatformApi` members, `platform-api.ts`, extras lines, `functions` of `isolation-inputs/leadfinder-tlfb.ts`. Proven by `pnpm test packages/server/test/isolation/platform-api.test.ts`, `pnpm test:contract packages/db/test/contract/client-role.test.ts`, `pnpm kpi:k1 --gate` | opus, medium | opus, medium | Q39.62 |
+| TLFBS05 | `leadfinder.budget.get` | build | Contract file, handler, the member `budget` in TLFC's `leadfinder` entry of both index files, `effect`, entry under `procedures` of `isolation-inputs/leadfinder-tlfb.ts`, `packages/permissions/test/matrix/part-39-tlfb.test.ts`, `budget/procedure.test.ts`. Proven by the tests, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, medium | opus, high, independent (permissions; Fable owed) | Q39.58 |
+| TLFBS06 | Platform tables and functions | build | `platform/3900_leadfinder_shared.sql` (4 tables, 11 functions with text keys, grants); the line in `docs/DECISIONS.md` (tokens made in SQL, ruling C2.15); `packages/db/test/leadfinder-shared-functions.test.ts` (every outcome, takeover, `STALE_CLAIM` race of two connections, TTL limits, purge per kind, pools full and expired, host slots, keys that are not 64 hex, hosts without a dot). Proven by `pnpm db:migrate`, the test, `pnpm test packages/db/test/security` | opus, high | opus, high, independent (isolation; Fable owed) | Q39.59, Q39.60, Q39.61 |
+| TLFBS07 | Typed and registered | build | `PlatformApi` members, `platform-api.ts`, extras lines, `SURFACE` entries in `client-functions.test.ts`, the CF-8 row of `docs/THREAT_MODEL.md`, `functions` of `isolation-inputs/leadfinder-tlfb.ts`. Proven by `pnpm test packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/client-functions.test.ts`, `pnpm test:contract packages/db/test/contract/client-role.test.ts`, `pnpm kpi:k1 --gate` | opus, medium | opus, medium | Q39.62 |
 | TLFBS08 | The shared object prefix | build | `sharedObjects` and `LEADFINDER_SHARED_KINDS` in `object-store.ts`; `packages/server/test/leadfinder/shared/objects.test.ts` (S3 fake and local: put, get, remove a generation, every refusal). Proven by the test | opus, high | opus, high, independent (isolation: a new key space; Fable owed) | Q39.63 |
 | TLFBS09 | The shared store wrappers | build | `sources/shared.ts`, `sources/index.ts` exports; `shared/shared.test.ts` (claim, busy, takeover with marker and run id, gzip round trip, chunk limits, a gone generation reads null, two tenants on one key). Proven by `pnpm test packages/server/test/leadfinder/shared` | opus, high | opus, medium | Q39.64 |
 | TLFBS10 | The limiter | build | `budget/limiter.ts`; `budget/limiter.test.ts` (pool full, lease expiry frees a slot, renew after drop is false, host pacing). Proven by the test | opus, medium | opus, medium | Q39.65 |
-| TLFBS11 | Purge of shared content | build | `sources/shared-purge.ts`, the line in `cron.ts`; `shared/purge.test.ts` (once per hour, objects then gone, store failure logged). Proven by the test | sonnet, high | opus, medium | Q39.66 |
-| TLFBS12 | The Apify adapter and its answers | build | `adapters/apify.ts`; `packages/server/test/leadfinder/shared/apify.test.ts` with `setEgressForTests` (policy, secret placeholder, run options, pages and total, `findRun`, the table of Q39.68, cost). Proven by the test and `pnpm check` | opus, high | opus, high, independent (outgoing-call gate; Fable owed) | Q39.67, Q39.68 |
-| TLFBS13 | The fake Apify | build | `adapters/apify-fake.ts`; `shared/fake-apify.test.ts` (every scripted answer and billing mode, `speed`, two processes on one `dir`). Proven by the test | opus, high | opus, medium | Q39.69 |
+| TLFBS11 | Purge of shared content | build | `sources/shared-purge.ts`, the line in `cron.ts`; `shared/purge.test.ts` (once per hour, each kind in turn, objects then gone, store failure logged). Proven by the test | sonnet, high | opus, medium | Q39.66 |
+| TLFBS12 | The Apify adapter and its answers | build | `adapters/apify.ts`; `packages/server/test/leadfinder/shared/apify.test.ts` with `setEgressForTests` (policy, secret placeholder, run options, pages and total, `findRun`, a run with other options is not adopted, the table of Q39.68, cost). Proven by the test and `pnpm check` | opus, high | opus, high, independent (outgoing-call gate; Fable owed) | Q39.67, Q39.68 |
+| TLFBS13 | The fake Apify | build | `adapters/apify-fake.ts`; `shared/fake-apify.test.ts` (every scripted answer and billing mode, `extraUsdMax` in mode `max`, `speed`, two processes on one `dir`). Proven by the test | opus, high | opus, medium | Q39.69 |
 | TLFBS14 | Accounts and live check | build | `.env.example` lines, env check, `docs/HUMAN_TODO.md` lines, `packages/server/test/live/leadfinder-apify.live.test.ts` (skipped). Proven by `pnpm check`, `pnpm test:live leadfinder-apify` (skips) | sonnet, high | opus, medium | Q39.72 |
-| TLFBS15 | KLF6, ledger part | build | `tools/kpi/lf6.mjs` (frame, `ledger`, `runs` frame), `package.json` script, readings. Proven by `pnpm kpi:lf6 --part ledger --gate` | opus, medium | opus, medium | Q39.70 |
+| TLFBS15 | KLF6, ledger part | build | `tools/kpi/lf6.mjs` (frame, `ledger` at `speed: 1000` within 300 s, `runs` frame), `package.json` script, reading `KLF6-ledger`. Proven by `pnpm kpi:lf6 --part ledger --gate` | opus, medium | opus, medium | Q39.70 |
 | TLFBS16 | Hardening | harden | `packages/server/test/isolation/leadfinder-tlfb.test.ts` with the cases of Q39.71; repairs. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | opus, medium | Q39.71 |
 | TLFBS17 | Independent review | review | An agent on `opus` at `high` that saw none of the work examines the shared store, its keys per kind (public inputs only), generations and the reading window, the object prefix, the limiter, the ledger's locking and money rules, and the Apify secret through the gate; it is told that `busy` reveals a live identical query and that a sole trader's listing is personal data kept at most 30 days in the shared store. Findings into `autobuild/FINDINGS.md`; lines in `autobuild/FABLE_OWED.md`. Proven by `node tools/checks/findings.mjs --closed TLFBS17` | opus, high | — | Q39.55 to Q39.71 |
 | TLFBS18 | Licences and port record | docs | `THIRD_PARTY.md` rows (value "the owner's own code", source URL, commit, what was derived: the answer table and the fake). Proven by `pnpm check` | sonnet, medium | opus, medium | Q39.72 |
@@ -440,7 +450,8 @@ TLFBS13. TLFBS16 to TLFBS20 last, in that order. Shared files this track appends
 `packages/server/src/procedures/index.ts`, `packages/server/src/cron.ts`,
 `packages/db/src/schema/tenant.ts`, `packages/db/src/contract.ts`,
 `packages/db/src/platform-api.ts`, `packages/db/src/tenant-tables.ts`,
-`packages/db/test/tenant-rows.ts`, `packages/db/test/client-role.extras.json`, `package.json`,
-`.env.example`, `THIRD_PARTY.md`, `docs/HUMAN_TODO.md`, `docs/HOWTO.md`, `autobuild/kpi.json`,
-`docs/KPI_LOG.md`. Independent reviews: `opus` at `high`, an agent that did not see the work, a
+`packages/db/test/tenant-rows.ts`, `packages/db/test/client-role.extras.json`,
+`packages/server/test/isolation/client-functions.test.ts` (`SURFACE`), `docs/THREAT_MODEL.md`
+(the CF-8 row), `docs/DECISIONS.md`, `package.json`, `.env.example`, `THIRD_PARTY.md`,
+`docs/HUMAN_TODO.md`, `docs/HOWTO.md`, `autobuild/kpi.json`, `docs/KPI_LOG.md`. Independent reviews: `opus` at `high`, an agent that did not see the work, a
 line in `autobuild/FABLE_OWED.md`; no step runs on `fable`.
