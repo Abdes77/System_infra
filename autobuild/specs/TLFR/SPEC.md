@@ -142,9 +142,10 @@ stand-in list to `menus(steps)`).
   `deps` give the clock, the deadline and the signal, so tests drive slices directly with a
   fake clock. The job's clock is `runnerClock()` of `runner/clock.ts` (real time;
   `setRunnerClock(fn)` replaces it only when `APP_ENV` is `test`, for tests and TLFQ's measure
-  workers), and the runner passes it as `{ now }` to `reserve` and `settle`. A slice works on one phase until its budget (design 4.8: one slice for `check`,
-  5,000 records for `exclusions`, 2,000 items for `sourcing`, 18 s and 32 businesses at once
-  for `steps`, 2,000 businesses for `scoring`, 200 records for `recording`) or 15 s of work,
+  workers), and the runner passes it as `{ now }` to `reserve`, `settle` and `monthUsage`. A
+  slice works on one phase until its budget (design 4.8: one slice for `check`, 5,000 records
+  for `exclusions`, 2,000 items for `sourcing`, 18 s and 32 businesses at once for `steps`,
+  2,000 businesses for `scoring`, 200 records for `recording`) or 15 s of work,
   watching `ctx.signal`. Intermediate writes are `commitChange(ctx.db, …)`, each with an event
   (`leadfinder.run.progress` `{ runId, seq, phase }` when no other); only the slice that puts
   the run in a final state uses `ctx.commit` (reuse map D6 trap). Audit action

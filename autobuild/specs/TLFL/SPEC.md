@@ -27,7 +27,8 @@ closes as blocked with the line of design section 8 for `docs/HUMAN_TODO.md`. Fi
 rules only), `leadrank/planner/evidence_builder.py`, `leadrank/planner/evidence.py`,
 `leadrank/planner/profile.py`, `leadrank/steps/s12_feedback.py`, `leadrank/feedback/`
 (`arms.py`, `stats.py`, `calibration.py`, `accuracy.py`, `data.py`, `economics.py`),
-`leadrank/steps/s09_deal_value.py` (the quote fit), `spec/06-01-outcomes.md`, `spec/06-01b-history.md`,
+`leadrank/steps/s09_deal_value.py` (the quote fit), `spec/06-01-outcomes.md`,
+`spec/06-01b-history.md`,
 `spec/06-12-feedback.md`, `tests/fixtures/outcomes/` (`outcomes_basic.json`,
 `outcomes_basic_expected.csv`), `tests/fixtures/history/`, `tests/feedback_sim.py`, and the tests
 `tests/steps/test_s01_outcomes.py`, `tests/pipeline/test_s01b_history.py`,
@@ -188,12 +189,17 @@ and a run reads. The **evidence pack** is the planner's view of results: aggrega
   plan): `{ schemaVersion: 1, planId, asOf: <UTC date>, basedOn: { outcomesThrough: <latest
   created_at>, events, planVersionId: <active version>, settingsVersion }, levels, dealValue?,
   priceCurve?, sourceAccuracy, arms, calibration?, suggestions }` plus the members the functions
-  of `packages/server/src/leadfinder/learning/extras.ts` return (`NUMBERS_EXTRAS`, an empty list
-  here; TLFT appends one line). The document is checked with TLFA's `NumbersVersion` schema and
-  saved with `saveNumbersVersion` (the store gives id and version). `hours` is not written (see
-  "Decisions"). A test proves the plan and plan-version rows are byte-identical before and after
-  a publish, and that two publishes from the same data and `asOf` give equal documents but for
-  `id` and `version`.
+  of `packages/server/src/leadfinder/learning/extras.ts` return (`NUMBERS_EXTRAS: NumbersExtra[]`,
+  an empty list here; TLFT appends one line; `type NumbersExtra = (input: { planId, asOf,
+  startedBy: 'schedule' | 'due', attempts, snapshots, plan, settings, previous }) =>
+  Partial<NumbersVersion>`, pure and synchronous: `attempts` of Q39.276 with their snapshots'
+  `features` and `score`, `plan` the active plan version's document, `settings` the tenant
+  settings, `previous` the plan's latest numbers version or null; a member a function returns
+  that the publish already set is a programming error and fails the job). The document is
+  checked with TLFA's `NumbersVersion` schema and saved with `saveNumbersVersion` (the store gives
+  id and version). `hours` is not written (see "Decisions"). A test proves the plan and plan-version
+  rows are byte-identical before and after a publish, and that two publishes from the same data and
+  `asOf` give equal documents but for `id` and `version`.
 - **Q39.284 The evidence pack.** `evidencePack(db, planId): Promise<PlannerEvidence | null>` in
   `learning/evidence.ts`, exported by `learning/index.ts` (pure parts in
   `packages/leadfinder/src/learning/evidence.ts`): `pack = { sources, funnel, profile,

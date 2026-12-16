@@ -202,7 +202,8 @@ host of a public API may be called. The **fake Apify** is the stand-in of the ve
   only from a kind of the list, a 64 lower-case hex hash, a lower-case UUID and a whole chunk
   number 0 to 9,999; anything else is `ObjectStoreError('bad_input')`. On S3 `removeGeneration`
   lists and deletes the generation's prefix; locally it removes the folder under `FILES_DIR`.
-  Content type `application/gzip`. No key it builds starts with `t/`.
+  Content type `application/gzip`. `put` replaces an object of the same key (a repeated slice
+  writes the same chunk again), unlike `write` of tenant files. No key it builds starts with `t/`.
 - **Q39.64 The shared store for the sources folder.** `packages/server/src/leadfinder/sources/
   shared.ts`, exported through `sources/index.ts`, wraps the functions with the shapes of design
   4.6: `claimShared(kind, keyHash, leaseSeconds) → { outcome: 'fresh', generation, chunks, items,

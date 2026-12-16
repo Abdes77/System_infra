@@ -90,8 +90,8 @@ The **stand-in** is the scripted model of the adapter (`setMockObjects`), used w
   text). With `ANTHROPIC_API_KEY` it calls `generateText` of the AI SDK with an object output
   built from `schema` (the builder reads the installed `ai` 7.1.1 for the exact name,
   `Output.object` or its successor), `maxOutputTokens` as given, an abort after `timeoutMs`,
-  model `AI_MODEL` (or T13C's task setting when T13C is merged); no forced tool choice (Opus 5.5 rejects it; the
-  builder checks the vendor documentation). No `@anthropic-ai/sdk`, no batch path, no streaming
+  model `AI_MODEL` (or T13C's task setting when T13C is merged); no forced tool choice (Opus 5.5
+  rejects it; the builder checks the vendor documentation). No `@anthropic-ai/sdk`, no batch path, no streaming
   harness of our own. Failures throw `ModelObjectError` (exported) with `kind`: `timeout`,
   `refusal`, `invalid_output` (the answer does not match `schema`), `busy` (provider 429 or 529),
   `provider` (any other provider or network error), `not_configured` (no key and no stand-in
