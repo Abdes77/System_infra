@@ -1309,9 +1309,13 @@ roles, priors, page kinds, fingerprints, sectors and the signal library as JSON 
 `apify_google_maps` with its recorded fixture, and the harness that maps every entry's fixture to
 valid leads (one test for all entries, leadrank L3 check 15); `validatePlan` (rules 1 to 12, G1 to
 G10 by the steps menu, size limits, the settings); `mergePlanned` ("your keys win"); the synthetic
-`RecordTypeDef` and `factEnv`; the formula functions `EXP` and `LN` (F5); the rename table
-`packages/leadfinder/src/port/renames.ts` (company→business, contact→person, deal→opportunity,
-campaign→plan, snake case→camel case) every later track uses on leadrank data. Offers: the contracts,
+`RecordTypeDef` and `factEnv`; `planInputsSchema` and `LeadrankParams` (4.1); the formula
+functions `EXP` and `LN` (F5); the rename table `packages/leadfinder/src/port/renames.ts` over the
+word pairs of `packages/leadfinder/data/renames.json` (data outside `src`, for `no-crm-code`:
+company→business, so `NOT_A_COMPANY` becomes `NOT_A_BUSINESS`, contact→person, deal→opportunity,
+campaign→plan, page kind `contact`→`contact_page`, snake case→camel case) every later track uses
+on leadrank data, and `packages/leadfinder/data/vendor-names.json` for vendor actor ids and field
+names that hold those words (filled by TLFF and TLFM). Offers: the contracts, `planInputsSchema`,
 `defineSource`, `defineTool`, `menus`, `validatePlan`, `mergePlanned`, `factEnv`. Migrations: none.
 Acceptance: `pnpm test packages/leadfinder`, `pnpm test packages/formula`, `pnpm i18n:test-language`,
 `pnpm verify`. Files outside its folders: `tools/checks/layout.mjs` (one line), `.dependency-cruiser.cjs`
@@ -1328,27 +1332,32 @@ functions. Steps: 18.
 **TLFI, "Lead finding: identity, exclusions and filters".** Needs: TLFA. Requirements `Q39.25` to
 `Q39.40`. Holds, in `packages/leadfinder/src/{identity,exclusions,filters}/`: the identity
 functions of 4.11 (legal forms, blocked and generic domains, role emails from `identity.json`;
-`libphonenumber-js` and `fuzzball` after the rule-14 check); `exclusionDecision` (the built-in order
+`libphonenumber-js`, `fuzzball` and `tldts` after the rule-14 check); `exclusionDecision` (the built-in order
 DNC … PERMANENTLY_CLOSED with `CUSTOMER`, `OPEN_DEAL`, `EXISTING_LEAD` from given CRM keys, lost
 cooldowns, filter audit by `shareBucket`); `evaluateFilters` with `onUnknown`; `shareBucket` and
-`identityKey` (R13); the KLF1 families matching and filters. Offers: those functions. Migrations:
-none. Acceptance: `pnpm test packages/leadfinder/test/{identity,exclusions,filters}`, `pnpm kpi:lf1
---family matching,filters`, `pnpm verify`. Files outside its folders: `packages/leadfinder/package.json`
-(two dependencies), `tools/kpi/lf1.mjs` (new: the frame, which loads one file per family from
-`tools/kpi/lf1/`), `tools/kpi/lf1/matching.mjs` and `filters.mjs`, the shared files. leadrank: `spec/06-02-intake-identity.md`, `leadrank/identity.py`,
+`identityKey` (R13); the KLF1 families matching and filters. Offers: those functions and `inShare`.
+Migrations: none. Acceptance: `pnpm test packages/leadfinder/test/{identity,exclusions,filters}`,
+`pnpm kpi:lf1 --family matching,filters`, `pnpm verify`. Files outside its folders:
+`packages/leadfinder/package.json` (three dependencies: `libphonenumber-js`, `fuzzball` and
+`tldts`, the public suffix list), `tools/kpi/lf1.mjs` (new: the frame, which loads one file per
+family from `tools/kpi/lf1/`; its test `tools/kpi/test/lf1.test.ts`), `tools/kpi/lf1/matching.mjs`
+and `filters.mjs`, the shared files. leadrank: `spec/06-02-intake-identity.md`, `leadrank/identity.py`,
 `leadrank/library/identity.yaml`, `leadrank/steps/s02_intake.py`, `spec/06-03-exclusions.md`,
 `leadrank/steps/s03_exclusions.py`, `leadrank/sampling.py`, `samples/apify_google_maps_sample.json`,
-`samples/expected.csv`, `samples/README`, `tests/fixtures/intake/`, `tests/fixtures/exclusions/`.
+`samples/expected.csv`, `samples/README.md`, `tests/fixtures/intake/`, `tests/fixtures/exclusions/`.
 Must not forget: the token-set cap at 0.90 unless the word sets are equal; rules 3 to 5 merge only
 within one country; the differences file. Steps: 14.
 
 **TLFC, "Lead finding: feature key, binding, CRM fields and bundle".** Needs: TVSP. Requirements
 `Q39.41` to `Q39.52`. Holds: the feature key `leadfinder.core` (`packages/config/src/features.ts`);
-the six folders and the `leadfinder-folders` dependency rule (R1); the pure move of R26
+the six folders and the `leadfinder-folders` dependency rule (R1), with the `stepKinds()` stand-in
+in `runner/index.ts` (`['filter']`, R21) and the `leadfinder` entry of both contract index files;
+the pure move of R26
 (`packages/server/src/config-binding.ts`, the inbox calling it, its tests unchanged); the binding
 rules and `resolveBinding` (3.4) in `packages/server/src/leadfinder/store/binding.ts`,
 `leadfinder_not_included`; the CRM template fields `status`,
-`website`, `city`, `country` (`templates/crm/objects/lead.json`, `crm-template.test.ts` extended);
+`website`, `city`, `country` (`templates/crm/objects/lead.json`, tested by
+`packages/config/test/templates/crm-lead-fields.test.ts`);
 the bundle `templates/crm/leadfinder/bundle.json` and `crm-map.json`; `composeTemplateDoc` (pure,
 `packages/config/src/compose.ts`); the test-template helper `leadfinderTenant(opts?: {
 monthCapMinor?: number; runCapMinor?: number; settings?: Partial<TenantSettings> }) → Promise<{
@@ -1363,18 +1372,21 @@ Files outside its folders: `packages/config/src/features.ts` (append), `.depende
 (one rule), `packages/server/src/inbox/binding.ts` (the move), `templates/crm/objects/lead.json`
 (four fields; append to the object list), the shared files. leadrank: none. Must not forget: a
 tenant document cannot add a `leadfinder_` key (test through the tenant store); the bundle never
-under `templates/crm/objects/`; the eleven `status` options and the TINB4 rule of R12. Steps: 12.
+under `templates/crm/objects/`; the eleven `status` options, `status` not required, and the TINB4
+rule of R12. Steps: 12.
 
 **TLFB, "Lead finding: budget ledger, shared store, limiter, Apify adapter".** Needs: TLFC.
 Requirements `Q39.53` to `Q39.72`. Holds: the folder `budget` and `sources/shared.ts`; the ledger
 (4.7) and `capsOf` with the two limit keys (`packages/server/src/leadfinder/budget/limits.ts`);
 `leadfinder.budget.get`; the shared store (3.1, 4.6) with generations and `sharedObjects`; the limiter
 (R9) and its pools; `adapters/apify.ts` (F4: start an actor run with its bounds as run options, poll,
-read dataset pages of 1,000 with `clean`, run cost, abort, find a run by input since a time; every
+read dataset pages of 1,000 with `clean`, run cost, abort, find a run by input and run options
+since a time (`findRun`, 4.6); every
 leadrank Apify answer handled as inventory 4.1 lists, account limits as waits); the usage meters;
 the cron `leadfinder-shared-purge`; `APIFY_TOKEN` and `LEADFINDER_APIFY_RUNS` in `.env.example`; the
-fake Apify with its billing modes; KLF6's reservation part. Offers: `reserve`, `markStarted`,
-`settle`, `release`, `capsOf`, `monthUsage`, the shared functions, the lease functions, `apify()`.
+fake Apify with its billing modes and `speed`; KLF6's reservation part (reading `KLF6-ledger`).
+Offers: `reserve`, `markStarted`, `settle`, `release`, `capsOf`, `monthUsage`, `runUsage`, the
+shared functions, the lease functions, `apify()`.
 Uses: `egress()`, `objectStore()`, `platformApi()`. Migrations `3900`, `3901`. Acceptance: `pnpm
 kpi:lf6 --part ledger`, `pnpm kpi:k1 --gate`, `pnpm kpi:k4 --gate`, `pnpm test
 packages/server/test/leadfinder/budget packages/server/test/leadfinder/shared`, `pnpm verify`.
@@ -1389,15 +1401,19 @@ inputs, extras lines, definer rules); `keep` restore kind for the ledger; a rele
 reservation; a started reservation is never released; the `STALE_CLAIM` race test; month boundary
 test. Steps: 20.
 
-**TLFK, "Lead finding: default score model and routing".** Needs: TLFA. Requirements `Q39.73` to
+**TLFK, "Lead finding: default score model and routing".** Needs: TLFA, TLFI (`shareBucket`,
+`inShare` and the `tools/kpi/lf1.mjs` frame). Requirements `Q39.73` to
 `Q39.90`. Holds, in `packages/leadfinder/src/model/`: model kind `leadrank` (deal value with the
 101-point grid and half-up rounding, the price curve, close multiplier; probability with levels,
 shrinkage toward the broader posterior, reachability, one signal per group with decay, stage caps,
 timing and fit scores, the Monte Carlo of 2,000 draws with a seeded generator found by rule 14,
-seeded from content; hours and future cash; revenue per hour); model kind `formula`; the registry;
-routing (random group, filter audit hours, pilot per segment, capacity by hours or reps times the
+seeded from content; hours and future cash; revenue per hour; `economicsOf`); model kind
+`formula`; the registry; `groupOf`, `capacityOf` and `reachabilityOf` (4.11); routing (random group,
+filter audit hours, pilot per segment, capacity by hours or reps times the
 plan's `capacityShare`, parent-group limit, cutoff, reps by language, no business queued by two
-plans); the `optimistic` hook for the gate; the KLF1 family scoring. Migrations: none. Acceptance:
+plans); the `optimistic` and `optimisticRevenue` hooks for the gate; the reason texts
+`leadfinder.model.reason.<code>`; the KLF1 family scoring, with a distribution test of its own for
+the Monte Carlo. Migrations: none. Acceptance:
 `pnpm test packages/leadfinder/test/model`, `pnpm kpi:lf1 --family scoring`, `pnpm verify`. Files
 outside its folders: the shared files. leadrank: `leadrank/steps/s09_deal_value.py`,
 `leadrank/steps/s10_probability.py`, `leadrank/steps/s11_scoring.py`, `leadrank/library/priors.yaml`,
@@ -1405,23 +1421,27 @@ outside its folders: the shared files. leadrank: `leadrank/steps/s09_deal_value.
 `tests/`. Must not forget: no `Date.now()` (age weights at `numbers.asOf`); stage-1 reachability
 (R21); the written differences (`packages/leadfinder/test/parity/differences.json`). Steps: 18.
 
-**TLFD, "Lead finding: plan store and tenant settings".** Needs: TLFA, TLFC. Requirements `Q39.91`
-to `Q39.104`. Holds: folder `store` (3.2 row TLFD); `savePlanVersion` with `validatePlan`,
-`latestNumbers`, `saveSettings`, `settingsVersion`; the procedures `leadfinder.plans.*` except
-`.plan` and `leadfinder.settings.*`; the capacity-share check; TSET's registry instead of the
-settings table if TSET is on main. Migration `3910`. Acceptance: `pnpm test
+**TLFD, "Lead finding: plan store and tenant settings".** Needs: TLFA, TLFC, TLFB (`publish`
+reads the run ceiling through `capsOf`). Requirements `Q39.91` to `Q39.104`. Holds: folder `store`
+(3.2 row TLFD); `savePlanVersion` (it does not validate: its callers do; the saved version becomes
+the active one), `acceptPlanVersion`, `latestNumbers`, `saveSettings`, `settingsVersion`; the
+procedures `leadfinder.plans.*` except `.plan` and `leadfinder.settings.*` (`publish` sets `planId`
+and the next `version`, then validates with `menus(stepKinds())`); the capacity-share check; the
+settings table also when TSET is on main (F1). Migration `3910`. Acceptance: `pnpm test
 packages/server/test/leadfinder/store`, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `pnpm kpi:k4
 --gate`, `pnpm verify`. Files outside its folders: the shared files. leadrank:
 `leadrank/config/campaign.py` (the person-owned keys), `leadrank/privacy.py` (country packs),
 `spec/04-02-campaign-format.md`. Must not forget: insert-only grants; `jsonb` size checks; the
 `menus` and settings arguments of `validatePlan` are passed by the caller. Steps: 12.
 
-**TLFS, "Lead finding: sources, search ledger, records source".** Needs: TLFA, TLFB. Requirements
+**TLFS, "Lead finding: sources, search ledger, records source".** Needs: TLFA, TLFB, TLFI (role
+emails kept by `normalizeEmail` when stripping). Requirements
 `Q39.105` to `Q39.122`. Holds: the generic `apify` entry adapter, the adapter registry, the
 `records` kind (R5, 4.5) with its attack case; `planSearches` (pure, 4.11); the search ledger and
 `advanceSearch` (reserve with the bound, claim, renew, start with the run options, poll, read chunks
-by generation, settle; adopt a lost start; never twice through `leadfinder_searches` and the shared
-claim); stripping of personal fields before shared writes; `leadfinder.menus.get`. Migration
+by generation, settle; adopt a lost start through `findRun`; never twice through
+`leadfinder_searches`, its `work` column and the shared claim); stripping of personal fields before
+shared writes; `leadfinder.menus.get` (its steps from `stepKinds()`). Migration
 `3920`. Acceptance: `pnpm test packages/server/test/leadfinder/sources`, `pnpm kpi:k1 --gate`,
 `pnpm kpi:k4 --gate`, `pnpm verify`. Includes an independent review step (keys from public inputs,
 the `records` kind writes nothing shared). Files outside its folders: the shared files. leadrank:
@@ -1430,14 +1450,15 @@ not forget: a short read stores nothing (all or nothing per chunk); the result l
 reused entry charged at its stored cost. Steps: 16.
 
 **TLFP, "Lead finding: planner".** Needs: TLFD, TLFB. Requirements `Q39.123` to `Q39.146`. Holds:
-`timeLimitMs` on `defineJob` (`packages/jobs`, the worker and the queue expiry); `askModelObject`
+`timeLimitMs` on `defineJob` (`packages/jobs`, the worker and the per-job queue expiry); the work
+queue `ai` (4.12); `askModelObject`
 in `adapters/model.ts` with `setMockObjects` (first check main for T13C's and TINB3's changes to the
 adapter and extend what is there); `packages/server/src/ai/prices.ts` if T13C is not merged; prompts
 ported from leadrank into `packages/server/src/leadfinder/planner/prompts/` with the menus (steps
 included) as data; the three stages, each with an output schema; validation and one repair per
 stage; attempts and model calls (R10), stored answers reused by `input_hash`; the AI reservation per
 call and the `ai_calls` lease; `ifChanged`; `leadfinder.plans.plan`, `.attempt`; job
-`leadfinder.plan`; step type `leadfinderPlan`; hypothesis mode (the evidence member is optional
+`leadfinder.plan` and the schedule `leadfinder.plan.sweep` (R10); step type `leadfinderPlan`; hypothesis mode (the evidence member is optional
 and empty until TLFL); the conversion of leadrank's recorded replies (each stage's JSON reply from
 the copied `tests/fixtures/planner/*.json`, renamed through `renames.ts`, registered as
 `setMockObjects` answers by stage; differences in the differences file); the 20 briefs (written for
@@ -1446,7 +1467,8 @@ this set, different industries and countries; leadrank's example brief is one) a
 packages/server/test/leadfinder/planner` (leadrank's P1, P2, P3 checks), `pnpm test packages/jobs
 packages/workflow`, `pnpm kpi:lf2`, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `pnpm kpi:k4
 --gate`, `pnpm kpi:jobs --gate`, `pnpm verify`. Files outside its folders:
-`packages/jobs/src/registry.ts` and the worker (one member), `packages/server/src/adapters/model.ts`
+`packages/jobs/src/registry.ts` and the worker (one member), `packages/db/src/queue.ts` (the queue
+`ai` and the per-job expiry), `packages/server/src/adapters/model.ts`
 (one export), `packages/server/src/ai/prices.ts` (one file per T13C's names), the shared files.
 leadrank: `leadrank/planner/` (`run.py`, `prompt.py`, `stages.py`, `scoring.py`, `enrichment.py`,
 `daily.py`, `client.py`, `changes.py`), `leadrank/planner/prompts/`, `spec/06-00-planner.md`,
