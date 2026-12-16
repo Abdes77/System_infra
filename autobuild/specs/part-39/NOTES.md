@@ -292,7 +292,7 @@ are committed and pushed.
 4. [x] (after the first review round; six writers by groups of tracks, brief `spec-writer-brief.md`, what they reported in `spec-crosscheck.md`) The track specs `autobuild/specs/TLF*/SPEC.md`: one writer per stage, in parallel, from
    the reviewed design (examples: `autobuild/specs/TKNW/SPEC.md` on `origin/claude/final-build`,
    `autobuild/specs/T02A/SPEC.md`).
-5. [ ] Review, first round on the design before the specs are written (done: 45 findings, rulings in `DESIGN_REVIEW.md`, applied to the design, which now has 17 tracks), second and last round on the specs (running since 16 December: four critics, brief `spec-critic-brief.md`; then the findings are ruled on, appended to `DESIGN_REVIEW.md`, and applied to the specs and the design): three read-only critics in parallel (completeness, reliability, scale and
+5. [ ] Review, first round on the design before the specs are written (done: 45 findings, rulings in `DESIGN_REVIEW.md`, applied to the design, which now has 17 tracks), second and last round on the specs (done: four critics, brief `spec-critic-brief.md`, 60 findings with the rulings in `SPEC_REVIEW.md`; the fixes are being applied since 16 December: each of the six writers on its own specs by `spec-fix-brief.md`, one agent on the design; when all are back: commit, set `steps_estimate` in design section 11 from the specs' step tables, tick this line): three read-only critics in parallel (completeness, reliability, scale and
    isolation; reuse and least code; track cut, specs and measures), at most fifteen findings
    each, MUST or SHOULD. Fixes by the designer. Two rounds at most. The result is
    `autobuild/specs/part-39/DESIGN_REVIEW.md`.
