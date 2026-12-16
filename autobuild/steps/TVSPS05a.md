@@ -1,5 +1,45 @@
 # TVSPS05a · Keep the TVSPS05 repairs, narrow the isolated test set, until `pnpm verify` ends under 1,000 s
 
+## Correction after the first attempt (read this first)
+
+The first attempt of this step did the work below and reported BLOCKED on one point only:
+- `pnpm verify` passed at 761.5 s and 761.1 s (`.tmp/tvsp/s05a-verify-3.log`, `-4.log`).
+- `pnpm test:split` took 1,038.2 s against its 960 s limit, with two tests at their limits.
+- The cause is in `vitest.config.ts`: split still runs one worker short
+  (`split ? Math.max(1, availableParallelism() - 1) : availableParallelism()`). TVSPS04 set
+  that only because of `sql-isolation.test.ts`, which now runs alone in `node-alone`.
+- On the same tree, split with one worker per CPU passed every test in 758.2 s
+  (`.tmp/tvsp/s05a-split4-diag.log`).
+
+Its whole tree was taken out by the correction and saved as `autobuild/failed/TVSPS05a.patch`.
+That patch holds TVSPS05's 8 repairs, the narrowed isolated set, the moved and repaired test
+files, `KEEP_ISOLATED_FILES` and the `node-alone` project. Its report (`autobuild/reports/TVSPS05a.md`)
+and its `- TVSPS05a:` lines in `docs/DECISIONS.md` are still in the tree.
+
+What this attempt does:
+1. Run `git apply --index autobuild/failed/TVSPS05a.patch` and check it applied whole.
+   Do not redo its work, and do not apply `autobuild/failed/TVSPS05.patch` again: it is inside
+   this one.
+2. **Allowed now, the one change the first attempt was refused:** set `maxWorkers` in
+   `vitest.config.ts` to one worker per CPU for split too (`availableParallelism()`), and fix
+   its comment. Add a `vitest-projects.test.ts` case that pins the worker count. Add a
+   `- TVSPS05a:` line to `docs/DECISIONS.md` that says it replaces TVSPS04's split worker
+   rule and why. Nothing else in `vitest.config.ts` changes.
+3. Before measuring, clean the local test database with
+   `pnpm exec tsx tools/db/prune-test-tenants.mjs --all`.
+4. Measure:
+   - one `pnpm test:split` run (it must pass within 960 s; log `.tmp/tvsp/s05a-split-2.log`);
+   - then two whole `pnpm verify` runs, `.tmp/tvsp/s05a-verify-5.log` and `-6.log`. Clean the
+     database again before the first of them.
+   - The repairs bound still holds; no new `Repaired:` lines unless a test fails.
+5. Rewrite `autobuild/reports/TVSPS05a.md` in the form below. Its first line is the status.
+   - Its `Verify run` lines list every run of this step whose log has an ok line, in order,
+     ending with runs 5 and 6.
+   - Its `test:split:` line gives the new reading.
+
+If split still fails with four workers, or runs 5 and 6 are not both at most 900 s, report
+`STATUS: BLOCKED` with the numbers; do not try anything beyond this list.
+
 ## Outcome
 
 TVSPS05's outcome: two whole `pnpm verify` runs in a row end in at most 900 s here, never by

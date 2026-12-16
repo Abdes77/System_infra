@@ -601,7 +601,7 @@
         "base=$(node autobuild/checks/base.mjs); git diff --numstat $base -- docs/ARCHITECTURE.md docs/HOWTO.md docs/KPI_LOG.md docs/BUILD_REPORT.md docs/DECISIONS.md | awk '$2 != 0 { print \"lines removed from \" $3; bad = 1 } END { exit bad }'",
         "node tools/checks/report.mjs",
         {
-          "cmd": "for i in 1 2 3; do if [ $i = 1 ]; then rm -rf node_modules/.cache/erp-licences; export TURBO_FORCE=true; else unset TURBO_FORCE; fi; pnpm accept:run --only verify --strict || exit 1; echo \"verify run $i: $(node -e \"console.log(require('./docs/acceptance/suites.json').find((x)=>x.id==='verify').seconds)\") s\"; done",
+          "cmd": "pnpm exec tsx tools/db/prune-test-tenants.mjs --all && for i in 1 2 3; do if [ $i = 1 ]; then rm -rf node_modules/.cache/erp-licences; export TURBO_FORCE=true; else unset TURBO_FORCE; fi; pnpm accept:run --only verify --strict || exit 1; echo \"verify run $i: $(node -e \"console.log(require('./docs/acceptance/suites.json').find((x)=>x.id==='verify').seconds)\") s\"; done",
           "timeout_s": 3400
         },
         "node tools/test/count.mjs --compare tools/test/count-baseline.json .tmp/verify",

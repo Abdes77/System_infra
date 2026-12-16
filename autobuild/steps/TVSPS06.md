@@ -12,7 +12,9 @@ nothing: report `STATUS: BLOCKED` with the numbers (the chain session decides).
 **Run**, one at a time, nothing else running, each long command in the background into
 `.tmp/tvsp/s06-<name>.log` (blocking waits of at most 4.5 minutes, or one read at the end):
 1. The three verify runs exactly as the gate's check in `autobuild/plan.json` gives them (one
-   command: run 1 cold, with `TURBO_FORCE=true` and `node_modules/.cache/erp-licences` deleted;
+   command, which first cleans the local test database with
+   `pnpm exec tsx tools/db/prune-test-tenants.mjs --all`: closed tenants left by earlier local
+   runs cost the prune case minutes, as TVSPS05a's report shows; run 1 cold, with `TURBO_FORCE=true` and `node_modules/.cache/erp-licences` deleted;
    runs 2 and 3 warm; each `pnpm accept:run --only verify --strict`, stopping at the first
    failure); it prints `verify run <i>: <s> s`. Then
    `node tools/test/count.mjs --compare tools/test/count-baseline.json .tmp/verify`.
