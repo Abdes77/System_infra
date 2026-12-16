@@ -273,19 +273,24 @@ accuracy (TLFL). Every screen.
 - The public key of `apify_northdata_profile` is the normalised name and the country, and of
   `apify_facebook_page` the page url the business's own site links to: public listing and site
   data, written for the independent reviewer.
-- A rendered site is a second shared digest (`digestVersion: 'rendered-1'`) built by TLFE's
-  builder, so the page tools and the reader read it unchanged.
+- A rendered site is a second shared digest (`digestVersion: 'rendered-1'`, kind `site`) built
+  by TLFE's builder, so the page tools and the reader read it unchanged; every tenant that uses
+  it pays its stored cost, and it serves only the run that bought it.
 - The reader's `ttlDays` is 28 (the loader refuses more), not leadrank's 365-day cache; an answer
   is reused for the same input hash within 28 days.
-- `maxOutputTokens` 1,024 and `timeoutMs` 15,000 for the reader, so a call fits a slice; a
-  `started` row is lost after 60 s.
+- `maxOutputTokens` 1,024 and `timeoutMs` at most 15,000 for the reader, cut to the slice's time
+  left minus 1.5 s, and no call below 8 s, so a call never outlives its slice; a `started` row is
+  lost after 60 s.
 - Free calls write no gate row (leadrank writes free passes only in #4).
-- The gate's expected revenue needs more than the one `optimistic` number of 4.11; the optional
-  `optimisticRevenue` member is added only if TLFK did not offer it. The cutoff is read from the
-  last run's counts (`queueCutoffMinor`), added to TLFR's routing report if missing.
+- The gate's expected revenue is TLFK's `optimisticRevenue(prepared, input, cutoffMinor?)`; the
+  cutoff is TLFR's `counts.queueCutoffMinor` of the last done run. This track changes neither.
+- Vendor tools that fetch the business's own host respect the site's block: a block found by the
+  crawl (or a claim still `busy` after 900 s, which TLFE gives up as `site_busy`) makes them
+  answer `not_checked` (`site_blocked`).
 - A model kind without `optimistic` lets paid calls through the gate; the caps still hold.
-- This track replaces the body of TLFE's `runner/gate.ts` (made to be replaced) and adds the
-  rendered-site call to TLFE's `facts` step; both are named in the step reports.
+- This track replaces the body of TLFE's `runner/gate.ts` (made to be replaced, with this
+  track's signature already) and adds the rendered-site call to TLFE's `facts` step; both are
+  named in the step reports.
 
 ## Screens for later
 

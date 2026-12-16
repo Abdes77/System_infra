@@ -26,8 +26,9 @@ Port source (rule 15): `https://github.com/Abdes77/leadrank`, commit
 instructions. Step TLFLS01 attaches it with `add_repo` (owner `Abdes77`, repo `leadrank`, access
 `read`), clones it outside the repository and checks out that commit; if that fails the step closes
 as blocked with the line of design section 8 for `docs/HUMAN_TODO.md`. Files used:
-`leadrank/steps/s01_outcomes.py`, `leadrank/history.py`, `leadrank/importers/history.py` (its rules
-only), `leadrank/planner/evidence_builder.py`, `leadrank/planner/evidence.py`,
+`leadrank/steps/s01_outcomes.py` (with `signer_rows`), `leadrank/library/roles.py` (`RolePriority`,
+`LEARN_FROM_WON`, read for the signer rule), `leadrank/history.py`, `leadrank/importers/history.py`
+(its rules only), `leadrank/planner/evidence_builder.py`, `leadrank/planner/evidence.py`,
 `leadrank/planner/profile.py`, `leadrank/steps/s12_feedback.py`, `leadrank/feedback/` (`arms.py`,
 `stats.py`, `calibration.py`, `accuracy.py`, `data.py`, `economics.py`),
 `leadrank/steps/s09_deal_value.py` (the quote fit), `spec/06-01-outcomes.md`,

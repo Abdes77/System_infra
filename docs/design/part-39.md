@@ -1183,11 +1183,13 @@ inside its slices. No screen changes. The app's normal pages stay as fast as tod
 
 ## 8. Stand-ins and `docs/HUMAN_TODO.md`
 
-Stand-ins, all with realistic delays (the measures run at real time): the fake Apify (the port of
-the idea of leadrank's `tests/fake_apify.py`: start 1 s; a run ready after 120 s plus 0.2 s per
-result; a dataset page of 1,000 in 2 s; lost start, 429, 5xx, 401/402/403/404, account limit,
-out of credit, TIMED-OUT, FAILED, ABORTED; a mode that bills the most the run's bounds allow, one
-that delivers half the results and one that bills twice the estimate); the model through
+Stand-ins, all with realistic delays: the fake Apify (the port of the idea of leadrank's
+`tests/fake_apify.py`: start 1 s; a run ready after 120 s plus 0.2 s per result; a dataset page of
+1,000 in 2 s; lost start, 429, 5xx, 401/402/403/404, account limit, out of credit, TIMED-OUT,
+FAILED, ABORTED; a mode that bills the most the run's bounds allow, one that delivers half the
+results and one that bills twice the estimate; every delay divided by its `speed` option, 1 by
+default, so the speed measures run at real time and KLF6, which measures money and not time, runs
+faster to stay within its 300 s); the model through
 `setMockObjects` (a planner stage after 60 s, a reader answer after 4 s); websites through the fake
 site world (300 ms plus 50 ms per 10 KB, robots files, block pages, team pages with planted names);
 free APIs through `FAKE_EGRESS_DIR` fixtures; the object store through `FILES_DIR`. Lines (each
@@ -1235,11 +1237,15 @@ call `recordOutcome` with `channel: 'inbox'`.
 
 What happens if another part is late or never built (each line: the owning track and the fallback):
 - **TVSP** (repairs `pnpm verify`): TLFA and TLFC wait for it; nothing else of part 39 starts before.
-- **TKNW** (`crawlSite`, `@erp/knowledge`): late, TLFE waits (TKNW is in its needs). Merged
-  without `crawlSite` (built before this ask reached it), TLFE adds `crawlSite` in
-  `packages/server/src/knowledge/crawl-site.ts`. Never built (the chain session removes TKNW from
-  the scope), the chain session drops the need and TLFE builds `crawlSite` and the pure modules it
-  uses (`packages/knowledge/src/` robots, frontier, html, extract) from TKNW's spec, as the module
+- **TKNW** (`crawlSite`, `@erp/knowledge`), four cases. 0: merged with `crawlSite`; TLFE pins its
+  shape with a test. 1: late; TLFE waits (TKNW is in its needs). 2: merged without `crawlSite`
+  (built before this ask reached it); TLFE adds `crawlSite` in
+  `packages/server/src/knowledge/crawl-site.ts` by taking TKNW's fetch loop out of
+  `knowledge/crawl.ts` (the job `knowledge.crawl` then calls `crawlSite`, its tests unchanged as
+  the proof), and `frontier.ts` gains an optional caller priority and a sitemap seed additively,
+  its tests unchanged. 3: never built (the chain session removes TKNW from the scope); the chain
+  session drops the need and TLFE builds `crawlSite` and the pure modules it uses
+  (`packages/knowledge/src/` robots, frontier, html, extract) from TKNW's spec, as the module
   `@erp/knowledge` both can use; TKNW's spec is then corrected to reuse them.
 - **T13C** (model per task, prices): TLFP creates `packages/server/src/ai/prices.ts` with T13C's
   names and uses `AI_MODEL`; when T13C merges it keeps `askModelObject` and adds the tasks.
@@ -1248,8 +1254,8 @@ What happens if another part is late or never built (each line: the owning track
 - **T12I** (erasure of one person): until it exists, the purge's retention is the only removal of
   people (TLFQ, TLFG); `leadfinder_people` is restore kind `keep` so a restore never brings back an
   erased person; the ask of section 11 tells T12I which tables to cover.
-- **TSET** (typed settings registry): TLFD makes `tenant.leadfinder_settings_versions` now, or
-  registers the settings with TSET if TSET is on main when TLFD starts.
+- **TSET** (typed settings registry): TLFD makes `tenant.leadfinder_settings_versions` whether or
+  not TSET is on main (F1: the registry keeps no past versions).
 - **The OAuth work** (own-account sources): not built now; the source kind is added when it exists.
 - **Email marketing**: nothing waits; the interface is `recordOutcome`, `testGroup`, `peopleOf`.
 
@@ -1269,8 +1275,9 @@ Tracks marked "leadrank: none" skip that step.
 
 Files outside a track's own folders follow one rule: one file per track wherever the registry
 allows it (an isolation-inputs file `packages/server/test/isolation-inputs/leadfinder-<track>.ts`,
-an isolation-jobs file, a contract file, a procedures file, a step-type file, a corpus file, an entry
-file, a migration, a KLF1 family file `tools/kpi/lf1/<family>.mjs`); every shared file is
+an isolation-jobs file, a K2 matrix file `packages/permissions/test/matrix/part-39-<track>.test.ts`,
+a contract file, a procedures file, a step-type file, a corpus file, an entry file, a migration, a
+KLF1 family file `tools/kpi/lf1/<family>.mjs`); every shared file is
 **append-only**: a track adds lines and never edits or
 reorders another track's lines. The shared files are: the `index.ts` of each of the six folders
 under `packages/server/src/leadfinder/` (TLFC creates them; e.g. `store` gets the binding from TLFC
