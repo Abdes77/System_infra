@@ -143,8 +143,8 @@ leadrank's own data.
   `customFactSchema`, `segmentSchema`, `scoreSchema`, `routingSchema`, …) so TLFP can `pick` from
   them. Shape rules the schema itself checks: prices all or none and `floorMinor ≤ listMinor ≤
   ceilingMinor`; every offer has the same `pricing.currency` (`offer_currency_mix`; the
-  model compares revenue per hour across offers); `budget.sharesByStep` adds up to at most 1; `testing.salt` 8..64 characters;
-  ids unique within `offers`, `pipeline.steps`, `filters`, `segments`, `facts`; the segment id
+  model compares revenue per hour across offers); `budget.sharesByStep` adds up to at most 1;
+  `testing.salt` 8..64 characters; ids unique within `offers`, `pipeline.steps`, `filters`, `segments`, `facts`; the segment id
   `other` refused; a segment's `when` has 1 to 5 comparisons; a custom fact key is `cf_` plus 12
   lower-case hex; `lostCooldownDays` keys are the reasons of 4.9 and each value an integer ≥ 30.
   The defaults of `lostCooldownDays` are leadrank's (`no_budget` 180, `chose_competitor` 365,

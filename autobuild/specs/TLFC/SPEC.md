@@ -61,8 +61,9 @@ template composed from the CRM folder and the bundle, published only in test dat
   sources,planner,runner,learning}/index.ts` exist (`store/index.ts` exports this track's names;
   the others are empty modules with a one-line comment naming their owner track). A rule
   `leadfinder-folders` in `.dependency-cruiser.cjs`: a file under
-  `packages/server/src/leadfinder/<a>/` may import a file under `packages/server/src/leadfinder/<b>/`
-  (b ≠ a) only when it is `<b>/index.ts` (dependency-cruiser group match: `from.path`
+  `packages/server/src/leadfinder/<a>/` may import a file under
+  `packages/server/src/leadfinder/<b>/` (b ≠ a) only when it is `<b>/index.ts`
+  (dependency-cruiser group match: `from.path`
   `^packages/server/src/leadfinder/([^/]+)/`, `to.path` `^packages/server/src/leadfinder/[^/]+/`,
   `to.pathNot` `^packages/server/src/leadfinder/($1/|[^/]+/index\.ts$)`). Fixture
   `tools/checks/fixtures/imports/leadfinder-folders/` (a runner file importing
