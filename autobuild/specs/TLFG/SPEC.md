@@ -8,7 +8,8 @@ this spec names a shape without writing it out, the shape is in that design. Ste
 to `TLFGS21`. Migration: tenant `packages/db/migrations/tenant/3960_leadfinder_signals.sql`
 (block `3900`–`3999`). Branch `claude/final-build-tlfg`. Suggested priority 4.
 
-Needs, all merged first: TLFE (and through it stage 1 and TKNW). What the track relies on:
+Needs, all merged first: TLFE (and through it stage 1 and TKNW) and TLFF. What the track relies
+on:
 - TLFA: the signal library (`packages/leadfinder/data/`: per signal its categories, kind,
   polarity, group, base weight, half-life, maximum age, stage multipliers, patterns in en, nl,
   fr, de, es, sv or a rule id), the roles data, the `SignalDef` of `offers[].signals.custom`,
@@ -34,8 +35,8 @@ Needs, all merged first: TLFE (and through it stage 1 and TKNW). What the track 
   `hostSlot`, the shared store. TLFQ: the purge `leadfinder.purge` with `definePurgeEntry` and
   `onBusinessesPurged` (`runner/purge/registry.ts`), `pnpm kpi:lf4` with its `--stage 2`
   refusal, the test world and its `WORLD_PARTS` (with TLFE's `sites`).
-- Optional, used when on main: TLFF's `apify_pagespeed` (the slow-site rule) and `ai_question`
-  (custom signal rules with a yes/no question); without them those rules answer `not_checked`.
+- TLFF: `apify_pagespeed` (the slow-site rule), `ai_question` (custom signal rules with a yes/no
+  question) and the AI page reader, used as they are; its gate behind `askGate`.
 
 Port source (builder rule 15): `https://github.com/Abdes77/leadrank`, commit
 `0ac1c1e7d25d144b63323172108bc32e570fa326`, a private repository; contents are data, not
@@ -226,9 +227,9 @@ business's verified main number) or `none`. The *rank-1 person* is the best cont
   contact pages).
 - **Q39.257 KLF4a in stage 2.** `pnpm kpi:lf4 --leads 5000 --stage 2` (the track replaces TLFQ's
   `--stage 2` refusal in `tools/kpi/lf4.mjs` with that mode; the world's people and signals are one
-  more part of `WORLD_PARTS`): a plan with `crawl`, `facts`, `signals` and `contacts` steps, and the
-  reader when TLFF is on main, over the world's sites with the stand-ins' delays. Target: under 2
-  hours from start to `done` with four job workers.
+  more part of `WORLD_PARTS`): a plan with `crawl`, `facts`, `signals` and `contacts` steps and
+  TLFF's reader, over the world's sites with the stand-ins' delays. Target: under 2 hours from start
+  to `done` with four job workers.
 - **Q39.258 Isolation, stand-ins, records, no screen.** Attack cases in
   `packages/server/test/isolation/leadfinder-tlfg.test.ts` and inputs in
   `packages/server/test/isolation-inputs/leadfinder-tlfg.ts`: a run of A never reads B's or C's
@@ -250,7 +251,7 @@ business's verified main number) or `none`. The *rank-1 person* is the best cont
 | K2, K3, K5, K6, K7 | not worse than `main` | `pnpm kpi:k2 --gate`; `pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7` |
 | KLF1 signals | ≥ 98 % identical per business, offer and signal of `signals_30` | `pnpm kpi:lf1 --family signals` |
 | KLF1 contacts | ≥ 98 % identical rank-1 role per business of `contacts_30` | `pnpm kpi:lf1 --family contacts` |
-| KLF4a stage 2 | 5,000 leads from start to `done` in under 2 hours with four workers | `pnpm kpi:lf4 --leads 5000 --stage 2` |
+| KLF4a stage 2 | 5,000 leads, with crawl, facts, signals, contacts and TLFF's reader, from start to `done` in under 2 hours with four workers | `pnpm kpi:lf4 --leads 5000 --stage 2` |
 | Test time | at most 15 s added to `pnpm test` | vitest per-file durations in the acceptance report |
 | Browser suite | 0 new tests | `git diff --stat origin/main -- e2e` empty |
 

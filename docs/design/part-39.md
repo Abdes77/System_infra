@@ -1604,7 +1604,8 @@ every free tool for the same fact; the `ai_calls` lease; the reader's reservatio
 actor ids and field names holding CRM words go in `packages/leadfinder/data/vendor-names.json`
 (`no-crm-code`). Steps: 18.
 
-**TLFG, "Lead finding: buying signals and contacts".** Needs: TLFE. Requirements `Q39.241` to
+**TLFG, "Lead finding: buying signals and contacts".** Needs: TLFE, TLFF (its `apify_pagespeed`,
+`ai_question` and reader). Requirements `Q39.241` to
 `Q39.258`. Holds: the signal engine (library patterns in six languages, rule detectors, decay and
 groups, quote checks, exactly one row per business, offer and signal); off-site sources as tool
 entries (GDELT, TED, BOAMP, Meta Ad Library, iTunes, crt.sh, Wayback, job boards, Nominatim) with
@@ -1682,10 +1683,10 @@ promotion rule, `stageModels` in the numbers version, their use by model kind `l
 TLFA and TLFC start once TVSP is merged. After TLFA: TLFI; after TLFI: TLFK; after TLFC: TLFB and
 TLFX; after TLFA, TLFC and TLFB: TLFD; after TLFA, TLFB and TLFI: TLFS; after TLFD and TLFB: TLFP.
 TLFR needs TLFD, TLFI, TLFK and TLFS (not the planner: a person-written plan runs). TLFQ closes
-stage 1 after TLFP and TLFR. Stage 2 starts with TLFE once TLFQ and TKNW are merged. Until TLFX is
-merged no tenant has the bundle, so the module stays dormant whatever else is merged. TLFM can start
-as soon as TLFS merges. TLFL waits for TLFQ (its measure runs TLFQ's `tools/kpi/lf4.mjs`); TLFT for
-TLFL.
+stage 1 after TLFP and TLFR. Stage 2 starts with TLFE once TLFQ and TKNW are merged; TLFF follows
+TLFE and TLFP, and TLFG follows TLFE and TLFF. Until TLFX is merged no tenant has the bundle, so the
+module stays dormant whatever else is merged. TLFM can start as soon as TLFS merges. TLFL waits for
+TLFQ (its measure runs TLFQ's `tools/kpi/lf4.mjs`); TLFT for TLFL.
 
 Interfaces each track offers and uses (names of 4.11 and 4.12):
 
@@ -1704,7 +1705,7 @@ Interfaces each track offers and uses (names of 4.11 and 4.12):
 | TLFX | composed template, `planMove`, `applyMove`, `tenants.moveTemplate` | `composeTemplateDoc`, `commitVersion` |
 | TLFE | `runTool`, `siteDigest`, steps `crawl` and `facts`, `factsOf` | `crawlSite`, shared store, limiter, `addFactProvider` |
 | TLFF | lookup and reader tools, the gate | `askModelObject`, `JobContext.deadline`, `runTool`, model kinds' `optimistic` and `optimisticRevenue`, `counts.queueCutoffMinor` |
-| TLFG | steps `signals` and `contacts`, `peopleOf` filled | `runTool`, `siteDigest`, `addSignalProvider`, `addReachabilityProvider`, `signerRoles` |
+| TLFG | steps `signals` and `contacts`, `peopleOf` filled | `runTool`, `siteDigest`, `addSignalProvider`, `addReachabilityProvider`, `signerRoles`, TLFF's `apify_pagespeed`, `ai_question` and reader |
 | TLFM | source entries | `defineSource`, the adapter registry |
 | TLFL | `recordOutcome`, `evidencePack`, numbers versions (with `signerRoles`), `lostOf`, `leadfinder.outcomes.record` | `snapshotsSince`, `profileOf`, `suppress`, `leadOf`, `addLostProvider`, `saveNumbersVersion`, record history, `kpi:lf4` |
 | TLFT | `stageModels` | numbers versions, `leadrank` model kind |
@@ -1901,7 +1902,7 @@ stages 2 to 4, 6 for TLFT. Total: 17 tracks, 303 steps.
   { "id": "TLFX", "part": 39, "name": "Lead finding: the template some companies use", "groups": "part 39 lead finding (owner, 16 December 2026), presence", "needs": ["TLFC"], "steps_estimate": 14, "state": "prepared", "priority": 3, "branch": "claude/final-build-tlfx", "session": null, "pr": null },
   { "id": "TLFE", "part": 39, "name": "Lead finding: website reading and facts", "groups": "part 39 lead finding (owner, 16 December 2026), stage 2", "needs": ["TLFQ", "TKNW"], "steps_estimate": 22, "state": "prepared", "priority": 4, "branch": "claude/final-build-tlfe", "session": null, "pr": null },
   { "id": "TLFF", "part": 39, "name": "Lead finding: paid lookups, page checks, AI reader, spending gate", "groups": "part 39 lead finding (owner, 16 December 2026), stage 2", "needs": ["TLFE", "TLFP"], "steps_estimate": 18, "state": "prepared", "priority": 4, "branch": "claude/final-build-tlff", "session": null, "pr": null },
-  { "id": "TLFG", "part": 39, "name": "Lead finding: buying signals and contacts", "groups": "part 39 lead finding (owner, 16 December 2026), stage 2", "needs": ["TLFE"], "steps_estimate": 21, "state": "prepared", "priority": 4, "branch": "claude/final-build-tlfg", "session": null, "pr": null },
+  { "id": "TLFG", "part": 39, "name": "Lead finding: buying signals and contacts", "groups": "part 39 lead finding (owner, 16 December 2026), stage 2", "needs": ["TLFE", "TLFF"], "steps_estimate": 21, "state": "prepared", "priority": 4, "branch": "claude/final-build-tlfg", "session": null, "pr": null },
   { "id": "TLFM", "part": 39, "name": "Lead finding: the rest of leadrank's lead sources", "groups": "part 39 lead finding (owner, 16 December 2026), stage 3", "needs": ["TLFS"], "steps_estimate": 11, "state": "prepared", "priority": 4, "branch": "claude/final-build-tlfm", "session": null, "pr": null },
   { "id": "TLFL", "part": 39, "name": "Lead finding: learning", "groups": "part 39 lead finding (owner, 16 December 2026), stage 4", "needs": ["TLFQ"], "steps_estimate": 21, "state": "prepared", "priority": 4, "branch": "claude/final-build-tlfl", "session": null, "pr": null },
   { "id": "TLFT", "part": 39, "name": "Lead finding: trained stage models", "groups": "part 39 lead finding (owner, 16 December 2026), stage 4", "needs": ["TLFL"], "steps_estimate": 8, "state": "prepared", "priority": 6, "branch": "claude/final-build-tlft", "session": null, "pr": null }

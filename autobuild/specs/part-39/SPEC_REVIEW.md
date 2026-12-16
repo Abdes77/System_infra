@@ -665,9 +665,23 @@ Names one writer chose that another spec or the design must carry, each with its
    `addLostProvider`) live in `runner/facts-hook.ts` and are exported from `runner/index.ts`
    (TLFR); `RunCounts` has `asOf: string` and `queueCutoffMinor?: number`.
 8. The needs after the review: TLFK: TLFA, TLFI. TLFS: TLFA, TLFB, TLFI. TLFD: TLFA, TLFC, TLFB.
-   TLFL: TLFQ.
+   TLFL: TLFQ. TLFG: TLFE, TLFF (it uses TLFF's page-speed tool, AI question and reader, so it
+   no longer runs beside TLFF).
 9. The one "when absent" that stays inside the part: `'leadfinder'` in `NAMESPACES` and the i18n
    test's list, in TLFA and TLFC, which have no need on each other.
+
+10. AI use is counted once: TLFB's `settle` is the only writer of `leadfinder_ai_requests` and
+    `leadfinder_ai_tokens`; the planner (TLFP) and the reader (TLFF) pass `{ tokens }` to it and
+    write no meter themselves.
+11. The load measure's workers start the scheduler exactly as `apps/worker/src/main.ts` does
+    (TLFQ), so the sweep, the purge and later the daily job fire during the measure; TLFL only
+    makes the daily job due.
+
+A last script check of the final documents: the track list of design section 11 is valid JSON with
+17 entries; each `steps_estimate` equals the rows of the spec's step table; the needs name only
+tracks of the part, TVSP and TKNW, and have no cycle; the 300 requirements `Q39.1` to `Q39.300`
+are each defined once, with no gap; each migration number (3900, 3901, 3910, 3920, 3930, 3940,
+3950, 3960, 3980) belongs to one track.
 
 Steps after the review: TLFA 18, TLFI 14, TLFC 12, TLFB 20, TLFK 18, TLFD 14, TLFS 18, TLFP 25,
 TLFR 24, TLFQ 25, TLFX 14, TLFE 22, TLFF 18, TLFG 21, TLFM 11, TLFL 21, TLFT 8: 303 in all.

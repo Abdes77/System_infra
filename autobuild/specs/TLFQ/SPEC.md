@@ -105,23 +105,27 @@ goes from a business description to lead records; there is no test world, no pur
 - **Q39.180 The measure harness.** `tools/kpi/lf-worker.ts`, always started as `node --import tsx
   tools/kpi/lf-worker.ts <mode> <json>` (the KJ1 rule), modes: `worker` (registers every job as
   `pnpm worker` does, installs the fakes, runs `startWorker` on the queues the measure names, stops
-  on SIGTERM), `seed` (makes the world's tenants with `leadfinderTenant`'s steps and caps, saves
-  settings and plan versions, writes the CRM records through the record store), `start` (starts runs
-  through `startRun`), `double` (writes a copy of every pending `leadfinder.run.next` event of the
-  measure tenants through `commitChange` with the tools actor, payload unchanged), `expire` (sets
-  one shared entry's `expires_at` to now), `read` (prints the numbers a measure checks as one JSON
-  line). Fakes are installed from the list `LF_FAKES` (exported, appendable: TLFE adds the fake
-  sites): the fake Apify with `dir` = `LF_FAKE_APIFY_DIR` so every worker process shares one fake,
-  `speed` from `LF_SPEED` (default 1), the world's items; the model through `setMockObjects`; the
-  object store through `FILES_DIR`. The month boundary: the worker reads `LF_KPI_CLOCK_OFFSET_MS`
-  and calls `setRunnerClock(() => new Date(Date.now() + offset))` under `APP_ENV=test`. The runner
-  uses that clock only for months (`reserve`, `settle`, `monthUsage`, the month of `resume_at`; TLFR
-  Q39.150), and events' `notBefore` and `availableAt` stay on the real clock, so the offset moves
-  money into the next month without delaying any slice. The driver `tools/kpi/lf-driver.ts`
-  (imported by the measure scripts) makes the measure databases `erp_lf_kpi` and `erp_lf_kpi_b`
-  (dropped and made again with `pnpm db:migrate` against them), starts and kills workers, and stops
-  every process and server it started, on success, failure and SIGINT. Every measure takes `--smoke`
-  (a world of 50 leads, `LF_SPEED` 50, limit 120 s) for the fast tests and for builders.
+  on SIGTERM; it starts the scheduler exactly as `apps/worker/src/main.ts` does, `startWorker` with
+  `role: 'client'`, `dispatch: true` and no `tenantIds` or `scheduleNames`, so every registered
+  schedule of the part (sweep, purge, and later the daily job) is synced into the fresh measure
+  database due at once and fires during the measure), `seed` (makes the world's tenants with
+  `leadfinderTenant`'s steps and caps, saves settings and plan versions, writes the CRM records
+  through the record store), `start` (starts runs through `startRun`), `double` (writes a copy of
+  every pending `leadfinder.run.next` event of the measure tenants through `commitChange` with the
+  tools actor, payload unchanged), `expire` (sets one shared entry's `expires_at` to now), `read`
+  (prints the numbers a measure checks as one JSON line). Fakes are installed from the list
+  `LF_FAKES` (exported, appendable: TLFE adds the fake sites): the fake Apify with `dir` =
+  `LF_FAKE_APIFY_DIR` so every worker process shares one fake, `speed` from `LF_SPEED` (default 1),
+  the world's items; the model through `setMockObjects`; the object store through `FILES_DIR`. The
+  month boundary: the worker reads `LF_KPI_CLOCK_OFFSET_MS` and calls `setRunnerClock(() => new
+  Date(Date.now() + offset))` under `APP_ENV=test`. The runner uses that clock only for months
+  (`reserve`, `settle`, `monthUsage`, the month of `resume_at`; TLFR Q39.150), and events'
+  `notBefore` and `availableAt` stay on the real clock, so the offset moves money into the next
+  month without delaying any slice. The driver `tools/kpi/lf-driver.ts` (imported by the measure
+  scripts) makes the measure databases `erp_lf_kpi` and `erp_lf_kpi_b` (dropped and made again with
+  `pnpm db:migrate` against them), starts and kills workers, and stops every process and server it
+  started, on success, failure and SIGINT. Every measure takes `--smoke` (a world of 50 leads,
+  `LF_SPEED` 50, limit 120 s) for the fast tests and for builders.
 - **Q39.181 Stage 1 end to end.** `packages/server/test/leadfinder/e2e/stage1.test.ts` (at most 10
   s): on a tenant of `leadfinderTenant()`, the planning half: the brief `01-clinic-sites-nl-be`
   through `leadfinder.plans.plan` with its scripted answers (`setMockObjects`, no delay), the jobs

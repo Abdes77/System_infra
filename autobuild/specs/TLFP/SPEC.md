@@ -313,9 +313,10 @@ The **stand-in** is the scripted model of the adapter (`setMockObjects`), used w
 - **Q39.140 Meters.** One owner: TLFB's `settle(db, id, actualMinor, meters?, opts?)` adds, after
   its commit, `leadfinder_ai_requests` 1 and `leadfinder_ai_tokens` for the tenant and UTC day
   (design 4.7). This track passes the call's tokens (input plus output) as `meters: { tokens }` to
-  every `settle` of a planner call and writes no meter itself; never `ai_requests` or
-  `ai_tokens`, so planning never eats the tenant's own AI allowance (`limits.aiRequests`). If T13C is merged, its `AI_TASKS` gains `leadfinder.plan` and
-  `leadfinder.reader` and their settings rows (model `'default'`, effort `high`).
+  every `settle` of a planner call and writes no meter itself; never `ai_requests` or `ai_tokens`,
+  so planning never eats the tenant's own AI allowance (`limits.aiRequests`). If T13C is merged, its
+  `AI_TASKS` gains `leadfinder.plan` and `leadfinder.reader` and their settings rows (model
+  `'default'`, effort `high`).
 - **Q39.141 Catalog.** Namespace `leadfinder.planner.` in `packages/i18n/locales/en.json` and
   `ar-XB.json` (append only): the attempt states, the stages and every `errorCode` of Q39.131 to
   Q39.137. Prompt text (Q39.128, Q39.129) is not catalog text. `pnpm i18n:test-language` passes.

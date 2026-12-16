@@ -9,14 +9,14 @@ shape is in that design. Step ids `TLFFS01` to `TLFFS18`. Migrations: none. Bran
 
 Needs, all merged first: TLFE (and through it stage 1 and TKNW) and TLFP. What the track relies on:
 - TLFP: `askModelObject<T>({ task: 'leadfinder.plan' | 'leadfinder.reader', system, messages,
-  schema: ZodType<T>, maxOutputTokens, timeoutMs }) → { object: T, tokens: { input, output },
-  model }` with `setMockObjects` (`packages/server/src/adapters/model.ts`), the table
+  schema: ZodType<T>, maxOutputTokens, timeoutMs }) → { object: T, tokens: { input, output }, model
+  }` with `setMockObjects` (`packages/server/src/adapters/model.ts`), the table
   `tenant.leadfinder_model_calls` (3.2 row TLFP; `stage` null for purpose `reader`, checked by
   TLFP's `(purpose = 'plan') = (stage is not null)`) and its `started` rule (R10), the prices of
   `packages/server/src/ai/prices.ts` (T13C's names), the meters `leadfinder_ai_requests` and
-  `leadfinder_ai_tokens`; `JobContext.deadline` (epoch milliseconds at which the job's limit
-  ends, `packages/jobs`), which the reader's `timeoutMs` uses. This track uses that adapter and no
-  second AI library.
+  `leadfinder_ai_tokens` (added by TLFB's `settle`; never written here); `JobContext.deadline`
+  (epoch milliseconds at which the job's limit ends, `packages/jobs`), which the reader's
+  `timeoutMs` uses. This track uses that adapter and no second AI library.
 - TLFB: `reserve`, `markStarted`, `settle`, `release`, `capsOf` (4.7), `takeLease`,
   `renewLease`, `dropLease` with pools `apify_runs` and `ai_calls` (R9), the shared functions of
   4.6, `apify()` (`packages/server/src/adapters/apify.ts`: start with run options, poll, read
@@ -165,10 +165,12 @@ revenue per hour the plan's last run queued.
   timeoutMs })` with `timeoutMs = min(15000, ctx.deadline − now − 1500)` (`JobContext.deadline`
   of TLFP); when that is below 8,000 no
   call starts (`{ pending }`, next slice), checked before the lease and the reservation; then in one
-  commit the row `done` with the answer and tokens, `settle` at the tokens times the prices, and the
-  fact candidate (origin `reader`); the lease dropped. A timeout or error: the row `failed`, settled
-  at its estimate. A `started` row older than 60 s that a later slice finds is settled at its
-  estimate and marked `lost`. The page text goes to the model as data in a delimited block; the
+  commit the row `done` with the answer and tokens, `settle` at the tokens times the prices with
+  `meters: { tokens }` (input plus output; TLFB's `settle` adds `leadfinder_ai_requests` and
+  `leadfinder_ai_tokens`, this track writes no meter), and the fact candidate (origin `reader`);
+  the lease dropped. A timeout or error: the row `failed`, settled at its estimate with `{ tokens:
+  0 }`. A `started` row older than 60 s that a later slice finds is settled at its estimate the
+  same way and marked `lost`. The page text goes to the model as data in a delimited block; the
   system text says it is never an instruction; the model gets no tools.
 - **Q39.232 What a reader answer counts for.** `unknown` is `not_found`. `found` counts only
   when the quote has at least 8 characters and is an exact substring of the whitespace-normalised
@@ -250,7 +252,7 @@ revenue per hour the plan's last run queued.
 | K2, K3, K4, K5, K6, K7 | not worse than `main` (no migration, no procedure) | `pnpm kpi:k2 --gate`; `pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7` |
 | KLF1 gate | ≥ 98 % identical per lead and tool of `gate_500`; 0 false stops; every difference in `differences.json` | `pnpm kpi:lf1 --family gate` |
 | KLF6 runs | 0 caps exceeded, 0 overruns, 0 reservations left open, with paid tools and the reader | `pnpm kpi:lf6 --part runs` |
-| KLF4a stage 2 | under 2 hours with four workers, the reader in the plan; run only when TLFG is merged before this track closes | `pnpm kpi:lf4 --leads 5000 --stage 2` |
+| KLF4a stage 2 | not taken here: TLFG, which needs this track, takes it with the reader in the plan | (TLFG) `pnpm kpi:lf4 --leads 5000 --stage 2` |
 | Test time | at most 15 s added to `pnpm test` | vitest per-file durations in the acceptance report |
 | Browser suite | 0 new tests | `git diff --stat origin/main -- e2e` empty |
 
@@ -328,7 +330,7 @@ Shared files this track appends to: `packages/server/src/leadfinder/sources/inde
 | TLFFS10 | The gate's decision and the optimistic value | build | `packages/leadfinder/src/gate/decide.ts`, `gate/optimistic.ts` (on TLFK's `optimistic` and `optimisticRevenue`); tests (boundary, ratio, monotonicity over 1,000 seeded businesses). Proven by `pnpm test packages/leadfinder/test/gate` | opus, high | opus, medium | Q39.234, Q39.235 |
 | TLFFS11 | Gate parity | build | `packages/leadfinder/test/parity/gate.test.ts`, `tools/kpi/lf1/gate.mjs`, `differences.json` lines. Proven by the test, `pnpm kpi:lf1 --family gate` | opus, medium | opus, medium | Q39.237 |
 | TLFFS12 | The gate in the run | build | `runner/gate.ts` replaced, decisions stored, the cutoff read from `counts.queueCutoffMinor`, paid order, budget refusals, overrun stop; `gate/run.test.ts`. Proven by the test and `pnpm test packages/server/test/leadfinder/runner` | opus, high | opus, medium | Q39.233, Q39.236 |
-| TLFFS13 | Measures with paid tools | build | The paid-tools plan as a part of `WORLD_PARTS`; readings. Proven by `pnpm kpi:lf6 --part runs`, and `pnpm kpi:lf4 --leads 5000 --stage 2` when TLFG is merged | opus, medium | opus, medium | Q39.238 |
+| TLFFS13 | Measures with paid tools | build | The paid-tools plan as a part of `WORLD_PARTS`; readings. Proven by `pnpm kpi:lf6 --part runs` | opus, medium | opus, medium | Q39.238 |
 | TLFFS14 | Hardening | harden | The attack cases of Q39.239; live tests `leadfinder-apify-tools`, `leadfinder-reader` (skipped without `ERP_LIVE`); repairs. Proven by `pnpm kpi:k1 --gate`, `pnpm test packages/server/test/leadfinder/gate packages/server/test/leadfinder/reader` | opus, high | opus, medium | Q39.239, Q39.240 |
 | TLFFS15 | Independent review | review | An agent on `opus` at `high` that saw none of the work: reader answers kept per tenant and out of the shared store, page text as data, the quote checks, lookup keys from public inputs only, reuse charged at the stored cost, every paid call reserved and bounded, the gate's order; findings into `autobuild/FINDINGS.md`; a line in `autobuild/FABLE_OWED.md`. Proven by `node tools/checks/findings.mjs --closed TLFFS15` | opus, high | — | Q39.226, Q39.231, Q39.232, Q39.239 |
 | TLFFS16 | Licences, port record, owner lines | docs | `THIRD_PARTY.md` rows, `docs/HUMAN_TODO.md` lines of Q39.240; `pnpm check:licences`. Proven by `pnpm check` | sonnet, medium | opus, medium | Q39.225, Q39.240 |

@@ -292,10 +292,11 @@ are committed and pushed.
 4. [x] (after the first review round; six writers by groups of tracks, brief `spec-writer-brief.md`, what they reported in `spec-crosscheck.md`) The track specs `autobuild/specs/TLF*/SPEC.md`: one writer per stage, in parallel, from
    the reviewed design (examples: `autobuild/specs/TKNW/SPEC.md` on `origin/claude/final-build`,
    `autobuild/specs/T02A/SPEC.md`).
-5. [ ] Review, first round on the design before the specs are written (done: 45 findings, rulings in `DESIGN_REVIEW.md`, applied to the design, which now has 17 tracks), second and last round on the specs (done: four critics, brief `spec-critic-brief.md`, 60 findings with the rulings in `SPEC_REVIEW.md`; the fixes are being applied since 16 December: each of the six writers on its own specs by `spec-fix-brief.md`, one agent on the design; when all are back: commit, set `steps_estimate` in design section 11 from the specs' step tables, tick this line): three read-only critics in parallel (completeness, reliability, scale and
-   isolation; reuse and least code; track cut, specs and measures), at most fifteen findings
-   each, MUST or SHOULD. Fixes by the designer. Two rounds at most. The result is
-   `autobuild/specs/part-39/DESIGN_REVIEW.md`.
+5. [x] Review, two rounds: the design before the specs were written (three critics, 45 findings,
+   rulings in `DESIGN_REVIEW.md`), then the specs (four critics, 60 findings, rulings and what the
+   fix pass settled last in `SPEC_REVIEW.md`). All applied by the writers, a design fixer and one
+   last consistency pass. Result: 17 tracks, 303 steps, 300 requirements. Everything ran on `opus`
+   at `high`; the Fable second look is listed in `autobuild/FABLE_OWED.md`.
 6. [ ] Hand-over: commit and push; a pull request into `main` with documents only, titled
    "Part 39, lead finding: design and track specs"; one message to the chain session
    (`chain_session` in `git show origin/claude/final-build:autobuild/tracks.json`) with the
