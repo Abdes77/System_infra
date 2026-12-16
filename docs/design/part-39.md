@@ -644,7 +644,10 @@ section 2 for the step kinds on the menu (R21), "a rule can only use facts that 
 can collect", formulas that check against the fact environment, every named source, tool, signal,
 role, step kind and fact present in the menus, every area's country allowed in the settings, and
 `budget.runCapMinor` at most the tenant's run ceiling. The runner calls the same function at
-`check`, so no plan that breaks a rule reaches a run.
+`check`, so no plan that breaks a rule reaches a run. The person's inputs on the plan row
+(`planInputsSchema`, `PlanInputs`, TLFA) are the plan document without `schemaVersion`, `planId`,
+`version`, `basedOn`, `plannedBy` and `name`: every top-level member optional, each present member
+checked whole (a brief is needed only to plan, which the planner checks).
 
 ### 4.2 The tenant settings
 
@@ -732,7 +735,8 @@ defineSource({
   params: [{ name: Key; type: 'term'|'language'|'country'|'city'|'postalCode'|'region'|'code'|'url'|'keywords'; required: boolean; max?: number }];
   apify?: { actorId: string;
             bound: { kind: 'perResult'; price: { perResultMicros: number; perRunMinor: number } }
-                 | { kind: 'compute'; memoryMbytes: number; timeoutSecs: number; perComputeUnitMicros: number } };
+                 | { kind: 'compute'; memoryMbytes: number; timeoutSecs: number; perComputeUnitMicros: number;
+                     extraUsdMax: number /* proxy, dataset and storage use */ } };
   input?(query: SearchQuery, limit: number): Json;  // pure: the actor's input (apify)
   map(item: unknown): Lead | null;                  // pure; null: invalid item
   adapter?: Key;                                    // the server adapter's name (adapter)
@@ -760,7 +764,9 @@ an `adapter` entry marked paid), a `records` or `reader` entry marked public, a 
 and a fixture that does not map to at least one valid item. The hard bound becomes options of the
 Apify run start, not actor input: `perResult` sets the run's result limit and its charge limit,
 `compute` sets its memory and timeout (the builder checks Apify's documentation for the option
-names); the estimate of 4.7 is computed from the same numbers, so it is an upper bound. The code
+names); the estimate of 4.7 is computed from the same numbers, so it is an upper bound (for a
+`compute` entry, memory × timeout plus its `extraUsdMax`, since Apify's run cost also counts
+proxy, dataset and storage use; the fake's billing mode `max` bills extra use up to it). The code
 adapter interface, one file per adapter registered with one line in
 `packages/server/src/leadfinder/sources/adapters/index.ts`:
 
@@ -799,6 +805,8 @@ renewShared(kind, keyHash, generation, leaseSeconds): boolean
 writeChunk(kind, keyHash, generation, index, items): void      // sharedObjects(kind).put
 readChunk(kind, keyHash, generation, index): unknown[] | null  // null: the generation is gone
 finishShared(kind, keyHash, generation, outcome): void
+getShared(kind, keyHash); blockShared(kind, keyHash, until); purgeShared(kind, limit)
+// keyHash: 64 lower-case hex characters everywhere
 // budget/limiter.ts (server)
 takeLease(pool: 'apify_runs' | 'ai_calls', seconds): LeaseId | null
 renewLease, dropLease
@@ -810,8 +818,10 @@ the longest gap between slices of a run that is not waiting. A run never waits, 
 while it holds a claim: it first polls, reads and takes in every search it started (4.8); a stop
 aborts the vendor run and reads what was delivered before the abort. A claim lapses only when its
 worker died; then the next claimant adopts the vendor run through its reference, and a takeover
-with no vendor reference first looks for the vendor run by its input since the claim time
-(leadrank's `find_run`) before starting one.
+with no vendor reference first looks for the vendor run by its input and run options since the
+claim time (leadrank's `find_run`; `findRun(actorId, input, options: { maxItems, maxTotalChargeUsd,
+memoryMbytes, timeoutSecs }, since)` adopts only a run whose options match exactly) before
+starting one.
 
 ### 4.7 The budget reservation
 
@@ -820,19 +830,27 @@ type Reservation = {
   id: Id; runId: Id | null;
   step: 'sourcing' | 'planner' | stepId;
   purpose: 'search' | 'tool' | 'ai_plan' | 'ai_reader';
-  purposeKey: string;            // 'search:<plan>:<keyHash>', 'tool:<run>:<identityKey>:<tool>', 'ai:<callId>'
+  purposeKey: string;            // 'search:<plan>:<keyHash>' (then '#<n>' for each later one of that search),
+                                 // 'tool:<run>:<identityKey>:<tool>', 'ai:<callId>'
   month: string;                 // 'YYYY-MM' (UTC) of the reservation, stored as the month's first day; settled against this month
   estimateMinor: Minor; currency: 'USD';
   state: 'reserved' | 'settled' | 'released';
   startedAt: string | null;      // set before the vendor call; a started reservation is never released
   settledMinor: Minor | null; overrun: boolean;
 };
-reserve(db, { runId, step, purpose, purposeKey, estimateMinor, runCeilingMinor, stepCeilingMinor }):
+reserve(db, { runId, step, purpose, purposeKey, estimateMinor, runCeilingMinor, stepCeilingMinor },
+        opts?: { now?: Date }):
   { ok: true; reservation } | { ok: false; reason: 'no_cap' | 'month_cap' | 'run_cap' | 'step_cap' }
 markStarted(db, id)
-settle(db, id, actualMinor)      // actual > estimate: settled at actual, overrun = true
+settle(db, id, actualMinor, meters?, opts?: { now?: Date })  // actual > estimate: settled at actual, overrun = true
 release(db, id)                  // refused for a started reservation
+monthUsage(db, opts?: { now?: Date })
 ```
+
+`now` is honoured only under `APP_ENV=test`, so that the measures can cross a month boundary: the
+runner's test clock (`runnerClock()`) reaches only the months (`reserve`, `settle`, `monthUsage`,
+the month of `resume_at`, also through the `ctx` of `advanceSearch`); `notBefore` and
+`availableAt` always use the real clock.
 
 `reserve` runs in one `commitChange`: it locks the month row (insert on conflict, then `for
 update`), which serialises every reservation of the tenant; it computes the run's total and the
@@ -869,7 +887,8 @@ numbers, re-validate the plan version, the first part of R3; one slice), `exclus
 keys of the CRM map into `leadfinder_exclusion_keys`; 5,000 records per slice), `sourcing` (plan
 searches with `planSearches`, claim, reserve, start, poll every 30 s, read chunks and take each in
 at once: identity, guard, pre-filters; at most 2,000 items per slice; the second part of R3 after
-the first search), `steps` (the plan's middle steps in order, cursor `{ step, after }`; up to 32
+the first search), `steps` (the plan's middle steps in order, cursor `{ step, after, state }`,
+where `state` is the step's own working state, such as its crawls; up to 32
 businesses at once, 18 s per slice; stage 2), `scoring` (2,000 businesses per slice), `recording`
 (lead records created or updated, one per transaction with ids and command ids stored first; 200 per
 slice), `report` (counts, lead profile), `cleanup` (exclusion keys deleted). The cursor of every
@@ -895,13 +914,15 @@ type OutcomeEvent = {
   occurredAt: string;            // ISO UTC
   testGroup?: string;            // ≤ 40, any label of the writer (A/B)
   history?: boolean;             // read from records older than the plan's first run
+  signerRole?: Key;              // a role of the roles data: who signed ('won')
 };
 recordOutcome(db, event): { id, duplicate: boolean }    // learning/index.ts; idempotent
 ```
 
 The ladder is `attempted < reached < replied < meeting < proposal < won`; `lost`, `opt_out`,
 `bounced` and `unreachable` close an attempt. An `opt_out` also adds a permanent suppression of the
-business's keys (`runner/index.ts` `suppress`). Writers: the daily job of R24 (channel `crm`,
+business's keys (`runner/index.ts` `suppress`), called after the commit also when the event is a
+duplicate (it is idempotent), so a crash in between loses no opt-out. Writers: the daily job of R24 (channel `crm`,
 `sourceKey` = `crm:<recordId>:<version>`), the API (`leadfinder.outcomes.record`), and later the
 email marketing module and the inbox, which call `recordOutcome`; learning imports none of them.
 
@@ -918,6 +939,7 @@ type NumbersVersion = {
   dealValue?: Record<offerId, { medianRatio: number; nWon: number }>;
   priceCurve?: Record<offerId, { slopeK: number; mRatio: number; nQuotes: number }>;
   sourceAccuracy: Record<Key, { accuracy: number; n: number }>;
+  signerRoles?: Record<offerId, { role: Key; won: number; share: number }[]>;  // won attempts with a signer, most won first, then by role key; shares sum to 1
   stageModels?: Record<stage, { features: string[]; beta: number[]; promotedAt: string; holdout: { brier, logLoss, ece } }>;  // TLFT
   arms: [{ a: string; b: string; window: { from, to }; counts: …; verdict: 'insufficient_data'|'a_better'|'b_better'|'no_difference'|'inconclusive'; weeksToAnswer: number | null }];
   calibration?: { deciles: …; brier: number; logLoss: number; ece: number };
@@ -925,20 +947,32 @@ type NumbersVersion = {
 };
 ```
 
+`signerRoles` are learned as leadrank does it (`LEARN_FROM_WON = 10`): the contacts step orders an
+offer's roles by them, in place of the plan's `targetRoles`, once the offer has at least 10 won
+attempts with a signer.
+
 ### 4.11 Other interfaces
 
 - Score model kind (pure, `packages/leadfinder/src/model/kinds.ts`, one registration line per
   kind): `{ kind, paramsSchema, needs(params) → { facts, signals }, prepare(params, plan, settings,
   numbers | null, { asOf }) → Prepared, score(prepared, input: ScoringInput) → ScoreResult,
-  route(prepared, scored[], capacity) → Routing, optimistic?(prepared, input) → Minor }`.
+  route(prepared, scored: ScoredLead[], capacity: Capacity) → Routing, optimistic?(prepared,
+  input) → Minor, optimisticRevenue?(prepared, input, cutoffMinor?) → Minor }`.
   `ScoringInput = { identityKey, facts: Record<Key, FactValue|null>, signals: SignalHit[],
   reachability: Record<offerId, level>, segment: Key, group: 'queue'|'random'|'audit'|'pilot' }`;
   the Monte Carlo seed is the SHA-256 of `salt|identityKey|offerId`; ties break by identity key.
   `ScoreResult = { perOffer: [{ offerId, outputs: Record<Key, number> }], bestOffer, rankValue,
-  reasons: [{ code, fact?, signal?, effect }] }`. Outputs of `leadrank`: `pReached`, `pMeeting`,
+  reasons: [{ code, fact?, signal?, effect }] }`; a reason's text is the catalog key
+  `leadfinder.model.reason.<code>` (TLFK). Outputs of `leadrank`: `pReached`, `pMeeting`,
   `pClose`, `closeMultiplier`, `pWon`, `priceMinor`, `bandLowMinor`, `bandHighMinor`,
   `valueIfWonMinor`, `expectedHours`, `futureCashMinor`, `revenuePerHour`, `rphP10`, `rphP90`,
-  `fitScore`, `timingScore`.
+  `fitScore`, `timingScore`. Beside the kinds (pure, TLFK): `groupOf(testing, identityKey,
+  offerId) → 'random'|'queue'` (`inShare` of `testing.randomShare` with the plan's
+  `testing.salt`; the caller passes the plan's first offer for the one `ScoringInput.group`);
+  `capacityOf(settings, plan, used?) → Capacity`; `reachabilityOf({ phone, person? }, pack) →
+  { level, mobileRestricted }`; `economicsOf({ pReached, pMeeting, pClose, pWon, pWonP10,
+  pWonP90, priceMinor, priors }) → { hours, rph, rphP10, rphP90 }`. The runner stores
+  `Routing.cutoffRankValue` as the run's `counts.queueCutoffMinor`, which the gate reads.
 - Identity (pure, `@erp/leadfinder/identity`): `normalizeName(name: string, country: Cc | null):
   string`; `normalizeDomain(url: string): string | null` (null for blocked and generic domains);
   `normalizePhone(raw: string, country: Cc | null): { e164: string; mobile: boolean } | null`
@@ -958,24 +992,38 @@ type NumbersVersion = {
   `maxFreeSearchesPerRun`, `maxUnworkedLeads` and when the next pick's estimate exceeds
   `remainingMinor`. `SearchPick = { keyHash, sourceId, params, area, resultLimit, estimateMinor,
   pick: 'best'|'explore' }`.
-- Store (`store/index.ts`): `savePlanVersion(db, planId, doc, writtenBy, attemptId?)`,
+- Store (`store/index.ts`): `savePlanVersion(db, planId, doc, writtenBy, attemptId?, opts?: {
+  actor? })` (does not validate: its callers do; the saved version becomes the plan's active
+  version), `acceptPlanVersion(tx, planId, versionId)` (inside the caller's `commitChange`),
   `planVersion(db, id)`, `activePlanVersion(db, planId)`, `saveNumbersVersion(db, doc)`,
   `latestNumbers(db, planId)`, `saveSettings(db, doc, actor)`, `settingsVersion(db, version?)`,
   `resolveBinding(db) → Binding | { missing: Key[] }`.
 - Budget (`budget/index.ts`): `reserve`, `markStarted`, `settle`, `release`, `capsOf(limits)`,
-  `monthUsage(db)`, `takeLease`, `renewLease`, `dropLease`, `hostSlot`.
+  `monthUsage(db, opts?)` (4.7), `runUsage(db, runId)`, `takeLease`, `renewLease`, `dropLease`,
+  `hostSlot`.
 - Sources (`sources/index.ts`): `menus()`, `advanceSearch(db, ctx, search) → { wait?: seconds,
-  items?: Lead[] }`, `runTool(db, ctx, …)`, `siteDigest(…)` (stage 2).
+  items?: Lead[] }`, whose `ctx` carries `store: RecordStore` (the run principal's) and `now?: () =>
+  Date`, forwarded to every budget call (the sources folder never calls `principalOf`),
+  `runTool(db, ctx, …)`, `siteDigest(…)` (stage 2).
 - Model adapter (`adapters/model.ts`): `askModelObject<T>({ task: 'leadfinder.plan' |
   'leadfinder.reader', system, messages, schema: ZodType<T>, maxOutputTokens, timeoutMs }) → {
   object: T, tokens: { input, output }, model }`, with `setMockObjects` for tests.
-- Runner (`runner/index.ts`): `suppress(db, keys, list)`, `snapshotsSince(db, planId, since,
-  cursor)`, `profileOf(db, planId, days)` (aggregates only, cells of at least 5 businesses),
-  `leadOf(db, recordId)`, `peopleOf(db, recordId)` (R23).
+- Runner (`runner/index.ts`): `suppress(db, keys: { kind, value }[] | { businessId }, list)` (with
+  `businessId`, that business's own key rows), `snapshotsSince(db, planId, since, cursor)`,
+  `profileOf(db, planId, days)` (aggregates only, cells of at least 5 businesses), `leadOf(db,
+  recordId): Promise<{ planId, businessId } | null>`, `peopleOf(db, recordId)` (R23),
+  `defineRunnerStep`, `stepKinds()`, and the hooks through which later parts feed a run, one
+  registration line each: `addFactProvider((db, businessIds) => Promise<Record<id, Record<Key,
+  FactValue>>>)` (TLFE; over the listing's facts, for the filters and `ScoringInput.facts`),
+  `addSignalProvider((db, ids) => Promise<Record<id, SignalHit[]>>)` and
+  `addReachabilityProvider((db, ids) => Promise<Record<id, Record<offerId, { level,
+  mobileRestricted }>>>)` (TLFG), `addLostProvider((db, planId, businessIds) => Promise<{
+  businessId, closedAt, reason }[]>)` (TLFL, the lost cooldowns).
 - Learning (`learning/index.ts`): `recordOutcome(db, event)`, `evidencePack(db, planId)`.
-- The pure package's public names: `validatePlan`, `mergePlanned`, `defineSource`, `defineTool`,
-  `menus`, `planSearches`, the identity functions, `evaluateFilters`, `exclusionDecision`,
-  `shareBucket`, `factEnv`, `modelKinds`.
+- The pure package's public names: `validatePlan`, `mergePlanned`, `planInputsSchema`,
+  `defineSource`, `defineTool`, `menus`, `planSearches`, the identity functions,
+  `evaluateFilters`, `exclusionDecision`, `shareBucket`, `inShare`, `factEnv`, `modelKinds`,
+  `groupOf`, `capacityOf`, `reachabilityOf`, `economicsOf`.
 
 ### 4.12 Procedures, feature key, jobs, events and client
 
@@ -1011,14 +1059,24 @@ yet recorded), which are module data.
 | `leadfinder.numbers.list` / `.get` | TLFL | read | numbers versions |
 | `leadfinder.learning.report` | TLFL | read | `{ planId }` → arms, verdicts, calibration, source accuracy, suggestions |
 
-Jobs (each with a K1 case; all feature `leadfinder.core`):
+Jobs (each with a K1 case; feature `leadfinder.core`, except the schedules `leadfinder.sweep`,
+`leadfinder.purge` and `leadfinder.plan.sweep`, which have feature `core`: the scheduler queues a
+job only for tenants with its feature):
 - `leadfinder.run` (queue `bulk`, `onEvent('leadfinder.run.next')`, R20).
-- `leadfinder.plan` (queue `automation`, `onEvent('leadfinder.plan.next')`, `timeLimitMs` 300,000;
-  one stage call per slice, the attempt row with its own `seq` and lease as R20).
+- `leadfinder.plan` (queue `ai`, `onEvent('leadfinder.plan.next')`, `timeLimitMs` 300,000; one
+  stage call per slice, the attempt row with its own `seq` and lease as R20). `ai` is a new work
+  queue in `WORK_QUEUES` and `QUEUE_SETTINGS` (`packages/db/src/queue.ts`; `perWorker` 8,
+  `perTenant` 1, `attempts` 5, retries 30 s to 3,600 s, polling 2 s), so a planning slice never
+  holds a tenant's only `automation` or `bulk` slot; the job is sent with its own expiry
+  (`expireInSeconds` = its time limit plus 10 s), every other job exactly as today.
+- `leadfinder.plan.sweep` (schedule every hour, `automation`; TLFP): an attempt `running` with no
+  update for an hour becomes `failed` (`stalled`) and its started reservations are settled at
+  their estimates.
 - `leadfinder.sweep` (schedule every hour, `automation`; R20).
 - `leadfinder.purge` (schedule daily, `bulk`; TLFQ).
-- `leadfinder.numbers.publish` (schedule daily, `bulk`; R24; also after 50 new closed attempts,
-  through the event `leadfinder.numbers.due` that `recordOutcome` writes).
+- `leadfinder.numbers.publish` (schedule daily, `bulk`; R24; also when a plan goes from below 50 to
+  50 or more closed attempts, through the event `leadfinder.numbers.due` that `recordOutcome`
+  writes; events the daily job itself writes raise none, since its own publish follows).
 - Cron entry `leadfinder-shared-purge` (installation-wide, as `money-rates-fetch`, every hour):
   deletes the objects of the generations `leadfinder_shared_purge` returns, then the rows.
 
@@ -1081,7 +1139,7 @@ factory), procedure, job, `platform_api` function. Attack cases:
 11. A tenant moved with `tenants.moveTemplate` keeps every object, override and record (TLFX); a
     move onto a template that is not a superset changes nothing.
 
-K2 matrix (`packages/permissions/test/matrix/part-39.test.ts`): a member without `customize` gets
+K2 matrix (one file per track, `packages/permissions/test/matrix/part-39-<track>.test.ts`): a member without `customize` gets
 `FORBIDDEN` from every procedure; a principal without create on `lead` makes the run fail
 `forbidden_create`; a field hidden from the principal is never written.
 
@@ -1102,8 +1160,12 @@ that) with one entry: "D39.1 Move. `planMove(current, target)` (pure, `@erp/conf
 `applyMove(tenantId, templateKey, actor)` (`@erp/server-admin/config`) change a tenant's pin to the
 newest version of another template, only when that version holds every object (id, kind, key) live
 in the tenant's pinned version; the plan is the one `planUpgrade` gives with the target in the place
-of the pinned version and every patch entry's `base.layer` rewritten to the target, and it is
-written by `commitVersion` with `source: 'upgrade'` (§7.16), so §7.7 and §7.8 hold unchanged." The
+of the pinned version and every entry whose `base.layer` names the pinned template (overrides,
+patch entries and tombstones) rewritten to name the target, and it is written by `commitVersion`
+with `source: 'upgrade'` (§7.16), so §7.7 and §7.8 hold unchanged and `upgrades.rollback` undoes
+it. Refused, with nothing written: the same template (`same_template`); a target that lacks an
+object (`not_superset`); an open draft holding a changed entry that is no patch entry and has its
+`base` on the pinned template (`invalid_base`)." The
 track records the clause and the reason in `docs/DECISIONS.md` and has it independently reviewed.
 Nothing else: new `platform_api` functions follow the fx precedent (not listed in tenancy.md §3);
 insert-only grants use `client-role.extras.json`; no system store; no new grant key; no change to

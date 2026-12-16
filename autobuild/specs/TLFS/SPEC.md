@@ -138,32 +138,32 @@ reader.
   `normalizeEmail(email).role` is true, removes `record`, and refuses (drops, counted as invalid)
   an item that fails the schema or exceeds 4 KiB. Only mapped and stripped leads are written to
   the shared store, never raw vendor items. A test with planted person names in personal email
-  addresses shows none in the written chunks.
+  addresses shows none in the written chunks, and a role address (`info@`) is kept.
 - **Q39.113 Reserve and claim.** `advanceSearch(db, ctx, search) → { state, wait?, items?, chunk?,
   stop? }` in `packages/server/src/leadfinder/sources/advance.ts`, exported through
   `sources/index.ts`; `ctx = { tenantId, runId, planId, deadline, runCeilingMinor,
   stepCeilingMinor?, store: RecordStore, now?: () => Date }` (`store` is the run principal's record
   store; `now` is forwarded as `{ now: ctx.now?.() }` to every `reserve`, `settle` and `monthUsage`
-  call; TLFS never calls `principalOf`); `stop` is `'no_cap' | 'month_cap' | 'run_cap' | 'step_cap'
-  | 'overrun' | 'vendor_credit' | 'vendor_auth'`. For a `pending` public search: `reserve` (step
-  `sourcing`, purpose `search`, `purposeKey` `search:<planId>:<keyHash>` for the first reservation
-  of the search and `search:<planId>:<keyHash>#<n>` for every later one, with `n` =
-  `work.reservations + 1` kept in `work` (a failed retry, a lost generation, a re-pick after a
+  call; TLFS never calls `principalOf`); `stop` is one of `'no_cap' | 'month_cap' | 'run_cap' |
+  'step_cap' | 'overrun' | 'vendor_credit' | 'vendor_auth'`. For a `pending` public search:
+  `reserve` (step `sourcing`, purpose `search`, `purposeKey` `search:<planId>:<keyHash>` for the
+  first reservation of the search and `search:<planId>:<keyHash>#<n>` for every later one, with `n`
+  = `work.reservations + 1` kept in `work` (a failed retry, a lost generation, a re-pick after a
   released or settled reservation), the estimate of Q39.105); a refusal returns it as `stop` and
   changes nothing. Then `claimShared('search', keyHash, 600)`: `fresh` sets `generation`, state
   `reading` and settles the reservation at the stored cost (a reused search costs exactly what the
   fresh one cost); `busy` returns `wait: 30` with the reservation kept; `claimed` sets state
   `running` and keeps the generation and `adoptRef` in `work`.
 - **Q39.114 Start, adopt and poll.** A claimed search with no vendor run takes an `apify_runs` lease
-  (none: `wait: 60`) and calls `markStarted`; then, in one `commitChange`, it stores in `work` the
-  lease id, `startingAt` (the marker time) and `starts + 1`, and calls
+  (none: `wait: 60`) and calls `markStarted`; then one `commitChange` stores in `work` the lease id,
+  `startingAt` (the marker time) and `starts + 1`, after which it calls
   `sharedStarted(startingRef(startingAt))`; only then does it start, and it records the vendor run
   id and `startedAt` with `sharedStarted` and in `work`. A call that finds `startingAt` without a
   vendor run id (its own slice killed between start and record), an `adoptRef` that is a starting
   marker, and a `start_unknown` answer first look the run up with `findRun(actorId, input,
   apifyRunOptions(entry, resultLimit), startingAt − 2 minutes)`, which adopts only a run whose
   options match exactly: found, it is adopted; not found, it is started only when `starts < 3`. An
-  `adoptRef` that is a run id is polled, not started. A vendor run still running `timeoutSecs + 600`
+  `adoptRef` that is a run id is polled, not started. A vendor run still running `timeoutSecs` + 600
   s after `work.startedAt` is aborted as in Q39.118, settled at its real cost, and then follows the
   `FAILED` retry path of Q39.117. Every later call polls (at most every 30 s: `wait`), renews the
   claim and the lease; a renewal answering false (the claim was taken over) or `StaleClaimError`

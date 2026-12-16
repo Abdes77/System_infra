@@ -118,43 +118,40 @@ personal part (names, personal emails, mobile numbers, team-page text) before an
   16-hex hash prefixes), because 32 crawls share one run cursor of at most 262,144 bytes.
   `PageRead` is `{ url, finalUrl, status, contentType, html: string | null, lastModified: string
   | null, bytes }` when the track defines it (cases 2 and 3); in case 0 TKNW's shape is used.
-- **Q39.207 Tables.** `3950_leadfinder_facts.sql` creates exactly the two tables of design 3.2
-  row TLFE: `tenant.leadfinder_fact_candidates` (primary key `(tenant_id, business_id,
-  fact_key, origin_id)`, index `(tenant_id, expires_at)`) and `tenant.leadfinder_facts`
-  (primary key `(tenant_id, business_id, fact_key)`; `status` check in
-  `('confirmed','conflicting','expired')`), with checks on lengths (`quote` ≤ 500 characters,
-  `url` ≤ 500, `fact_key` matches the `Key` pattern, `value` at most 4,096 bytes), `origin`
-  check in `('listing','tool','reader','record')`, money as `cost_minor bigint` with `currency
-  text not null default 'USD' check (currency ~ '^[A-Z]{3}$')` on
-  `leadfinder_fact_candidates`, times `timestamptz`. Both: `tenant_fn.protect`, Drizzle descriptions, row factories in
-  `packages/db/test/tenant-rows.ts`, lines in `packages/db/test/client-role.extras.json`,
-  `TENANT_TABLES` entries with restore kind `restore`. Additive; `pnpm db:migrate` and the
-  migration check pass.
-- **Q39.208 Page reading (pure).** In `packages/leadfinder/src/site/`: `classify.ts` gives a
-  page kind (`home`, `about`, `team`, `imprint`, `careers`, `contact_page`, `blog`, `news`,
-  `pdf`, `other`; TLFA's name `contact_page`, so `pnpm check`'s `no-crm-code` passes) from the
-  url, title and headings with the page-kinds data; `dates.ts` gives a page
-  date by JSON-LD, then meta, then the sitemap's `lastmod`, then `Last-Modified`, with its
-  `dateSource`, never a year read from page text; `fingerprints.ts` recognises systems (CMS,
-  shop, analytics, booking, chat, ad pixels, viewport, meta description, CMS version) from html,
-  scripts and headers with the fingerprints data; `links.ts` lists off-site links (at most 100
-  per site) and the same-site links of kinds `team`, `contact_page`, `about`, `imprint`. Visible
-  text and structured data come from `@erp/knowledge`'s `html.ts`; visible text is cut at 20,000
-  characters per page. The crawl's url priority is leadrank's order (home, imprint,
-  `contact_page`, about, team, careers, blog and news newest first, other by shortest path, ties
-  by url). PDFs
-  are classified `pdf` and not read.
-- **Q39.209 Stripping.** `packages/leadfinder/src/site/strip.ts` (pure) removes before any
-  shared write: the whole text of `team` pages (their urls are kept); every email whose local
-  part is not on the role list of `identity.json`, replaced by `[email]`; every phone that
-  `normalizePhone` marks mobile, replaced by `[phone]`; every person name the person finder
-  finds, replaced by `[name]`. The person finder `packages/leadfinder/src/people/find.ts` is the
-  pure port of leadrank's `people.py` finder (card, inline, label and JSON-LD `Person` shapes,
-  a name of 2 to 5 capitalised words next to a title the roles data knows, the stop words and
-  particles); the titles are recognised by the port of `roles.py`'s title matcher in
-  `packages/leadfinder/src/people/roles.ts`, in the roles data's languages. TLFG reuses both. A stripped page keeps a count `people: number` of the names
-  removed. A test plants the test world's names and personal addresses in every page kind and
-  finds none in the output.
+- **Q39.207 Tables.** `3950_leadfinder_facts.sql` creates exactly the two tables of design 3.2 row
+  TLFE: `tenant.leadfinder_fact_candidates` (primary key `(tenant_id, business_id, fact_key,
+  origin_id)`, index `(tenant_id, expires_at)`) and `tenant.leadfinder_facts` (primary key
+  `(tenant_id, business_id, fact_key)`; `status` check in `('confirmed','conflicting','expired')`),
+  with checks on lengths (`quote` ≤ 500 characters, `url` ≤ 500, `fact_key` matches the `Key`
+  pattern, `value` at most 4,096 bytes), `origin` check in `('listing','tool','reader','record')`,
+  money as `cost_minor bigint` with `currency text not null default 'USD' check (currency ~
+  '^[A-Z]{3}$')` on `leadfinder_fact_candidates`, times `timestamptz`. Both: `tenant_fn.protect`,
+  Drizzle descriptions, row factories in `packages/db/test/tenant-rows.ts`, lines in
+  `packages/db/test/client-role.extras.json`, `TENANT_TABLES` entries with restore kind `restore`.
+  Additive; `pnpm db:migrate` and the migration check pass.
+- **Q39.208 Page reading (pure).** In `packages/leadfinder/src/site/`: `classify.ts` gives a page
+  kind (`home`, `about`, `team`, `imprint`, `careers`, `contact_page`, `blog`, `news`, `pdf`,
+  `other`; TLFA's name `contact_page`, so `pnpm check`'s `no-crm-code` passes) from the url, title
+  and headings with the page-kinds data; `dates.ts` gives a page date by JSON-LD, then meta, then
+  the sitemap's `lastmod`, then `Last-Modified`, with its `dateSource`, never a year read from page
+  text; `fingerprints.ts` recognises systems (CMS, shop, analytics, booking, chat, ad pixels,
+  viewport, meta description, CMS version) from html, scripts and headers with the fingerprints
+  data; `links.ts` lists off-site links (at most 100 per site) and the same-site links of kinds
+  `team`, `contact_page`, `about`, `imprint`. Visible text and structured data come from
+  `@erp/knowledge`'s `html.ts`; visible text is cut at 20,000 characters per page. The crawl's url
+  priority is leadrank's order (home, imprint, `contact_page`, about, team, careers, blog and news
+  newest first, other by shortest path, ties by url). PDFs are classified `pdf` and not read.
+- **Q39.209 Stripping.** `packages/leadfinder/src/site/strip.ts` (pure) removes before any shared
+  write: the whole text of `team` pages (their urls are kept); every email whose local part is not
+  on the role list of `identity.json`, replaced by `[email]`; every phone that `normalizePhone`
+  marks mobile, replaced by `[phone]`; every person name the person finder finds, replaced by
+  `[name]`. The person finder `packages/leadfinder/src/people/find.ts` is the pure port of
+  leadrank's `people.py` finder (card, inline, label and JSON-LD `Person` shapes, a name of 2 to 5
+  capitalised words next to a title the roles data knows, the stop words and particles); the titles
+  are recognised by the port of `roles.py`'s title matcher in
+  `packages/leadfinder/src/people/roles.ts`, in the roles data's languages. TLFG reuses both. A
+  stripped page keeps a count `people: number` of the names removed. A test plants the test world's
+  names and personal addresses in every page kind and finds none in the output.
 - **Q39.210 The site digest and its key.** The contract `SiteDigest` (schemaVersion 1, in
   `packages/leadfinder/src/contracts/site.ts`): `{ host, digestVersion, maxPages, state: 'ok' |
   'blocked' | 'unreachable' | 'js_only', pages: [{ url, kind, status, date?, dateSource?,
@@ -167,32 +164,31 @@ personal part (names, personal emails, mobile numbers, team-page text) before an
   `normalizeDomain` gives it; `digestVersion` is `1` for a crawled digest and `'rendered-1'` for
   one TLFF builds from rendered pages; `maxPages` is the smallest of 5, 15, 30, 60 that is at
   least the plan's `scraping.maxPagesPerBusiness`. Nothing else enters the key.
-- **Q39.211 `siteDigest` (server).** `packages/server/src/leadfinder/sources/site.ts`, exported
-  from `sources/index.ts` as `siteDigest(db, ctx, { business, maxPages, crawl: CrawlState |
-  null }) → { state: 'ready', digest, generation } | { state: 'crawling', crawl } | { state:
-  'waiting' } | { state: 'none', reason }`. It claims kind `site` with a lease of 600 s:
-  `fresh` reads chunk 0 (the summary) and returns it; `busy` returns `waiting`, and the `crawl`
-  step treats a business still `waiting` 900 s after its first `busy` (that time kept in the
-  step's state) as `none` (`site_busy`), because a blocked key answers `busy` until its cooldown
-  ends; `claimed` crawls
-  with `crawlSite` until the slice's deadline, writes each page as it is read (stripped) as a
-  chunk `1..n` under the claim's generation, renews the claim at every slice, and when done
-  writes the summary as chunk 0 and finishes `ready` with a time to live of 14 days (1,209,600
-  s). A stale generation (`renewShared` false, `STALE_CLAIM`) drops the crawl and claims again.
-  A stop of the run finishes the claim `failed` (`stopped`). A `js_only` digest is returned as
-  is; TLFF's rendered-site tool replaces it for the run that bought it. Page texts are read with
-  `readChunk`; `null` (generation gone) makes the
-  page tools answer `not_checked` (`site_not_read`) and the next run claims again.
-- **Q39.212 Politeness.** Robots rules are always kept (TKNW's agent and `*`); a disallowed page
-  is never requested. One request per second per site inside its crawl, or the robots
-  `Crawl-delay` when larger; a delay above 30 s means the site is not crawled (`none`,
-  `crawl_delay`). One crawl of a site at a time in the installation (the shared claim). A block
-  page, a CAPTCHA or a 403 on the home page ends the crawl: the claim is finished `failed`
-  (`blocked`), `siteDigest` answers `none` (`blocked`), and `blockShared('site', keyHash, now +
-  7 days)` puts each of the four `maxPages` keys of the host on a 7-day cooldown; a claim of a
-  blocked key answers `busy` (TLFB), which ends as `site_busy` as in Q39.211, and the business's
-  site tools answer `not_checked`. Nothing is evaded: no retry with another agent, no proxy. A home page
-  with less than 200 characters of visible text and a script bundle is `js_only`.
+- **Q39.211 `siteDigest` (server).** `packages/server/src/leadfinder/sources/site.ts`, exported from
+  `sources/index.ts` as `siteDigest(db, ctx, { business, maxPages, crawl: CrawlState | null }) → {
+  state: 'ready', digest, generation } | { state: 'crawling', crawl } | { state: 'waiting' } | {
+  state: 'none', reason }`. It claims kind `site` with a lease of 600 s: `fresh` reads chunk 0 (the
+  summary) and returns it; `busy` returns `waiting`, and the `crawl` step treats a business still
+  `waiting` 900 s after its first `busy` (that time kept in the step's state) as `none`
+  (`site_busy`), because a blocked key answers `busy` until its cooldown ends; `claimed` crawls with
+  `crawlSite` until the slice's deadline, writes each page as it is read (stripped) as a chunk
+  `1..n` under the claim's generation, renews the claim at every slice, and when done writes the
+  summary as chunk 0 and finishes `ready` with a time to live of 14 days (1,209,600 s). A stale
+  generation (`renewShared` false, `STALE_CLAIM`) drops the crawl and claims again. A stop of the
+  run finishes the claim `failed` (`stopped`). A `js_only` digest is returned as is; TLFF's
+  rendered-site tool replaces it for the run that bought it. Page texts are read with `readChunk`;
+  `null` (generation gone) makes the page tools answer `not_checked` (`site_not_read`) and the next
+  run claims again.
+- **Q39.212 Politeness.** Robots rules are always kept (TKNW's agent and `*`); a disallowed page is
+  never requested. One request per second per site inside its crawl, or the robots `Crawl-delay`
+  when larger; a delay above 30 s means the site is not crawled (`none`, `crawl_delay`). One crawl
+  of a site at a time in the installation (the shared claim). A block page, a CAPTCHA or a 403 on
+  the home page ends the crawl: the claim is finished `failed` (`blocked`), `siteDigest` answers
+  `none` (`blocked`), and `blockShared('site', keyHash, now + 7 days)` puts each of the four
+  `maxPages` keys of the host on a 7-day cooldown; a claim of a blocked key answers `busy` (TLFB),
+  which ends as `site_busy` as in Q39.211, and the business's site tools answer `not_checked`.
+  Nothing is evaded: no retry with another agent, no proxy. A home page with less than 200
+  characters of visible text and a script bundle is `js_only`.
 - **Q39.213 The tool runner.** `runTool(db, ctx, { tool, params, business, site, pack, paid? })
   → ToolResult | { pending: string }` in `packages/server/src/leadfinder/sources/tools.ts`,
   exported from `sources/index.ts`. It dispatches by tool kind through the append-only map
@@ -395,9 +391,8 @@ and `runner/`, `packages/leadfinder/src/index.ts`, `packages/leadfinder/package.
 `ar-XB.json`, `packages/db/src/tenant-tables.ts`, `packages/db/test/tenant-rows.ts`,
 `packages/db/test/client-role.extras.json`, `tools/kpi/lf-world.mjs` (`WORLD_PARTS`),
 `tools/kpi/lf-worker.ts` (`LF_FAKES`), `tools/kpi/lf3.mjs` (TLFQ's `--stage 2` refusal replaced),
-`packages/server/src/leadfinder/runner/purge/index.ts`, the fact-provider line in
-`packages/server/src/leadfinder/runner/index.ts`, `packages/leadfinder/test/parity/differences.json`,
-`.env.example`, `THIRD_PARTY.md`, `docs/HUMAN_TODO.md`, `docs/HOWTO.md`, `autobuild/kpi.json`,
+`packages/server/src/leadfinder/runner/purge/index.ts`,
+`packages/leadfinder/test/parity/differences.json`, `.env.example`, `THIRD_PARTY.md`, `docs/HUMAN_TODO.md`, `docs/HOWTO.md`, `autobuild/kpi.json`,
 `docs/KPI_LOG.md`. In case 2 of Q39.206 also TKNW's `packages/server/src/knowledge/crawl.ts` and
 `packages/knowledge/src/frontier.ts`, as that case says.
 
@@ -411,15 +406,15 @@ and `runner/`, `packages/leadfinder/src/index.ts`, `packages/leadfinder/package.
 | TLFES06 | The digest builder | build | `contracts/site.ts` (`SiteDigest`), `site/digest.ts` (pages to summary and chunks, `js_only`, key with buckets), tests. Proven by `pnpm test packages/leadfinder/test/site` | opus, high | opus, medium | Q39.210 |
 | TLFES07 | `siteDigest` on the shared store | build | `sources/site.ts`, claim, chunks, renew, finish, stop, `js_only` returned as is; `packages/server/test/leadfinder/facts/site.test.ts` (two tenants on one site: one crawl; takeover after a lapsed lease; `STALE_CLAIM`; `busy` for 900 s gives `site_busy`). Proven by the test | opus, high | opus, high, independent (shared store; Fable owed) | Q39.211 |
 | TLFES08 | Robots, pacing, blocks | build | Pacing and crawl-delay, block pages and the 7-day cooldown through `blockShared`, `js_only`; `facts/politeness.test.ts` (no disallowed request; one request a second; a CAPTCHA host is never asked again for 7 days). Proven by the test | opus, high | opus, medium | Q39.212 |
-| TLFES09 | The tool runner | build | `sources/tools.ts`, `sources/tool-kinds/index.ts` (`page`, `adapter`), lookup keys, pacing, `not_checked` retry, `paid_not_allowed`; `facts/tools.test.ts`. Proven by the test | opus, high | opus, medium | Q39.213 |
+| TLFES09 | The tool runner | build | `sources/tools.ts`, `sources/tool-kinds/index.ts` (`page`, `adapter`), lookup keys from catalog-fixed params only, no `observedAt` stored, page tools never shared, pacing, `not_checked` retry, `paid_not_allowed`; `facts/tools.test.ts` (two tenants with different patterns get their own answers; a fresh and a reused answer are equal). Proven by the test | opus, high | opus, medium | Q39.213 |
 | TLFES10 | Page tools | build | Five entries under `packages/leadfinder/src/tools/entries/` with fixtures, the harness passing for them, catalog labels. Proven by `pnpm test packages/leadfinder/test/entries`, `pnpm i18n:test-language` | opus, medium | opus, medium | Q39.214 |
 | TLFES11 | Free off-site tools | build | `adapters/dns.ts`, `adapters/rdap.ts`, `adapters/wayback.ts`, `adapters/crtsh.ts`, four entries with fixtures, `FAKE_EGRESS_DIR` answers; `facts/free-tools.test.ts` (pacing per host, the RDAP host from the bootstrap); `test/live/leadfinder-free-tools.live.test.ts` (skipped without `ERP_LIVE`). Proven by the test | opus, high | opus, medium | Q39.215, Q39.216 |
 | TLFES12 | Registry values | build | `adapters/registry.ts` (FR, BE, SE with its token, NL and MA ids from the imprint), the entry, `.env.example` lines, `facts/registry.test.ts`, `test/live/leadfinder-registry-se.live.test.ts`. Proven by the test, `pnpm check` | opus, high | opus, medium | Q39.217 |
 | TLFES13 | Candidates | build | `data/fact-tools.json`, `facts/candidates.ts`, tests (found, not found × 0.6, not checked, expiry, origin ids). Proven by `pnpm test packages/leadfinder/test/facts` | opus, medium | opus, medium | Q39.218 |
 | TLFES14 | Validation and its parity | build | `src/validation/`, `data/validation.json`, `packages/leadfinder/test/parity/validation.test.ts`, `tools/kpi/lf1/validation.mjs`, `differences.json` lines. Proven by the test, `pnpm kpi:lf1 --family validation` | opus, high | opus, medium | Q39.219 |
 | TLFES15 | Runner step `crawl` | build | `runner/steps/crawl.ts`, steps registry line, cursor, 32 at once, 18 s; `facts/crawl-step.test.ts` (a killed slice repeats no request). Proven by the test | opus, high | opus, medium | Q39.220 |
-| TLFES16 | Runner step `facts` | build | `runner/steps/facts.ts`, `runner/facts.ts` (`factsOf`), `runner/gate.ts` (placeholder), review items, G4 re-check, facts into scoring and filters; `facts/facts-step.test.ts`. Proven by the test and `pnpm test packages/server/test/leadfinder/runner` | opus, high | opus, medium | Q39.221 |
-| TLFES17 | Purge and the test world's sites | build | The purge parts, `facts/purge.test.ts`; sites in `tools/kpi/lf-world.mjs`, the fake site egress, `--stage 2` of `lf3.mjs`. Proven by the test, `pnpm kpi:lf3 --stage 2` | opus, high | opus, medium | Q39.222, Q39.223 |
+| TLFES16 | Runner step `facts` | build | `runner/steps/facts.ts`, `runner/facts.ts` (`factsOf`, registered with `addFactProvider`), `runner/gate.ts` (placeholder `askGate` with TLFF's signature), review items, G4 re-check, a tool skipped while an unexpired candidate of its `origin_id` exists; `facts/facts-step.test.ts`. Proven by the test and `pnpm test packages/server/test/leadfinder/runner` | opus, high | opus, medium | Q39.221 |
+| TLFES17 | Purge and the test world's sites | build | The purge entry (`definePurgeEntry`) and business dependents (`onBusinessesPurged`), `facts/purge.test.ts`; the `sites` part of `WORLD_PARTS`, the fake site egress in `LF_FAKES`, TLFQ's `--stage 2` refusal of `lf3.mjs` replaced by the mode. Proven by the test, `pnpm kpi:lf3 --stage 2` | opus, high | opus, medium | Q39.222, Q39.223 |
 | TLFES18 | Hardening | harden | The attack cases of Q39.224 (isolation test, inputs, `strip-scan.test.ts` over every object written); repairs. Proven by `pnpm kpi:k1 --gate`, `pnpm test packages/server/test/leadfinder/facts` | opus, high | opus, medium | Q39.224 |
 | TLFES19 | Independent review | review | An agent on `opus` at `high` that saw none of the work: the crawl through the gate (hosts, redirects, robots, pacing, blocks never evaded), the stripping of names, personal emails, mobiles and team text from digests and lookups, the site and lookup keys (public inputs only), that team pages are listed without text, tenant scoping of facts; findings into `autobuild/FINDINGS.md`; a line in `autobuild/FABLE_OWED.md`. Proven by `node tools/checks/findings.mjs --closed TLFES19` | opus, high | — | Q39.209, Q39.211, Q39.212, Q39.224 |
 | TLFES20 | Licences, port record, owner lines | docs | `THIRD_PARTY.md` rows ("the owner's own code", leadrank commit; customer-support in case 3), `docs/HUMAN_TODO.md` lines of Q39.224; `pnpm check:licences`. Proven by `pnpm check` | sonnet, medium | opus, medium | Q39.205, Q39.224 |

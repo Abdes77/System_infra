@@ -3,7 +3,8 @@
 Part 39 (lead finding; owner, 16 December 2026, `docs/REQUIREMENTS.md` section 15). Design:
 `docs/design/part-39.md`, sections R5, R6, R9, 4.3, 4.5 and the TLFM paragraph of "Tracks"
 (stage 3); inventory section 6 (`autobuild/specs/part-39/`); the review:
-`autobuild/specs/part-39/DESIGN_REVIEW.md`. Step ids `TLFMS01` to `TLFMS11`. Migrations: none.
+`autobuild/specs/part-39/DESIGN_REVIEW.md`; the second review and its rulings:
+`autobuild/specs/part-39/SPEC_REVIEW.md` (C4.6). Step ids `TLFMS01` to `TLFMS11`. Migrations: none.
 Branch `claude/final-build-tlfm`. Suggested priority 4.
 
 Needs, merged first: TLFS (the adapter registry `packages/server/src/leadfinder/sources/adapters/
@@ -38,6 +39,11 @@ allows, enforced by `hostSlot`.
 - The fixture harness maps every entry's fixture and refuses an entry whose fixture gives no valid
   lead; the loader refuses a paid entry without a bound and a `ttlDays` above 28.
 - The fact catalog `packages/leadfinder/data/facts.json` holds the listing facts TLFA ported.
+- TLFA's `packages/leadfinder/data/vendor-names.json` (`{ "version": 1, "names": { alias:
+  vendor string } }`) and its only loader `vendorName(alias)` (`src/port/vendor-names.ts`); the
+  check `no-crm-code` refuses the words company, companies, contact and deal as identifiers or
+  whole words in strings under `packages/*/src`.
+- Catalog keys of sources are `leadfinder.sources.source.<id>` (TLFA).
 - Missing: the 14 Apify entries, the two code adapters and their entries, their fixtures and
   catalog labels.
 
@@ -47,7 +53,12 @@ allows, enforced by `hostSlot`.
   copied into `packages/leadfinder/test/fixtures/entries/`, as TLFA does for `apify_google_maps`
   (one file `<entry id>.json` per entry; the page samples of the code adapters beside them),
   unchanged except for the rename table. Every entry keeps leadrank's id
-  (`apify_goudengids_nl` …, `lead_registry_fr`, `lead_procurement_ted`).
+  (`apify_goudengids_nl` …, `lead_registry_fr`, `lead_procurement_ted`). A vendor field name or
+  actor id that holds a word `no-crm-code` refuses (among them the field `company` of the items of
+  `apify_pagesjaunes_fr` and `apify_nationalevacaturebank_nl`) is never written in `src`: it is an
+  alias appended to `names` of `packages/leadfinder/data/vendor-names.json` (alias
+  `<entry id>_<role>`, e.g. `apify_pagesjaunes_fr_name`) and read only through `vendorName`. The
+  check is not changed.
 - **Q39.260 Directories.** Six entries, one file each, registered with one line each in the
   entries `index.ts`: `apify_goudengids_nl`, `apify_pagesdor_be`, `apify_pagesjaunes_fr`,
   `apify_gelbeseiten_de`, `apify_hitta_se`, `apify_telecontact_ma`, each with leadrank's actor,
@@ -105,7 +116,8 @@ allows, enforced by `hostSlot`.
   from leadrank's L2 and L3 checks); `packages/server/test/leadfinder/sources/adapters.test.ts`
   runs both adapters on their page samples through `setEgressForTests` (pacing, cursor, last page,
   the drop of Q39.267, errors) and one Apify entry of each group through `advanceSearch` on the
-  fake Apify. Catalog labels `leadfinder.sources.<entry id>` in `en.json` and `ar-XB.json`.
+  fake Apify. Catalog labels `leadfinder.sources.source.<entry id>` in `en.json` and `ar-XB.json`.
+  `pnpm check` passes `no-crm-code` with every entry file.
 
 ## KPIs of this track
 
@@ -135,6 +147,8 @@ the account).
 ## Decisions taken by default
 
 - leadrank's entry ids are kept; the code adapters are named `registry_fr` and `ted`.
+- Vendor-name aliases are named `<entry id>_<role>` (for example `apify_pagesjaunes_fr_name`), so
+  the aliases of TLFF and this track never collide in `vendor-names.json`.
 - `perRunMinor = ceil(cents per search)` and `perResultMicros = cents per result × 10,000`, so
   the bound is never below leadrank's price.
 - A price that cannot be checked keeps leadrank's price with a `docs/HUMAN_TODO.md` line; an
@@ -157,9 +171,9 @@ None (the menus screen is recorded by TLFS, row 9).
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
 | TLFMS01 | Port source and fixtures | build | leadrank attached outside the repository; the 18 sample files copied; `THIRD_PARTY.md` rows started. Proven by `pnpm check` | sonnet, high | opus, medium | Q39.259 |
-| TLFMS02 | Directories | build | Six entry files, six registry lines, labels, facts; tests in `packages/leadfinder/test/entries/directories.test.ts`. Proven by `pnpm test packages/leadfinder/test/entries` | opus, medium | opus, medium | Q39.260, Q39.264, Q39.265 |
+| TLFMS02 | Directories | build | Six entry files, six registry lines, labels, facts, vendor-name aliases; tests in `packages/leadfinder/test/entries/directories.test.ts`. Proven by `pnpm test packages/leadfinder/test/entries` and `pnpm check` (`no-crm-code`) | opus, medium | opus, medium | Q39.260, Q39.264, Q39.265 |
 | TLFMS03 | Registers | build | Three entry files and lines, labels, facts; `entries/registers.test.ts`. Proven by the test | opus, medium | opus, medium | Q39.261 |
-| TLFMS04 | Job boards | build | Three entry files and lines, labels, facts; `entries/job-boards.test.ts` (no person field mapped). Proven by the test | opus, medium | opus, medium | Q39.262 |
+| TLFMS04 | Job boards | build | Three entry files and lines, labels, facts, vendor-name aliases; `entries/job-boards.test.ts` (no person field mapped). Proven by the test and `pnpm check` | opus, medium | opus, medium | Q39.262 |
 | TLFMS05 | Marketplaces | build | Two entry files and lines, labels, facts; `entries/marketplaces.test.ts`; the price table checked for all 14 entries. Proven by the test | opus, medium | opus, medium | Q39.263, Q39.264 |
 | TLFMS06 | `registry_fr` | build | `adapters/registry-fr.ts`, its registry line, entry `lead_registry_fr`; tests on the page samples. Proven by `pnpm test packages/server/test/leadfinder/sources` | opus, high | opus, high, independent (outgoing-call gate; Fable owed) | Q39.266, Q39.267 |
 | TLFMS07 | `ted` | build | `adapters/ted.ts`, its registry line, entry `lead_procurement_ted`; tests on the page samples. Proven by `pnpm test packages/server/test/leadfinder/sources` | opus, high | opus, high, independent (outgoing-call gate; Fable owed) | Q39.268, Q39.269 |
@@ -171,7 +185,8 @@ None (the menus screen is recorded by TLFS, row 9).
 Order: TLFMS01 first; TLFMS02 to TLFMS07 after TLFMS01, each independent of the others (TLFMS05
 after TLFMS02 to TLFMS04 for the price table); TLFMS08 to TLFMS11 last, in that order. Shared
 files this track appends to: the source entries `index.ts`, `sources/adapters/index.ts`,
-`packages/leadfinder/data/facts.json`, `packages/i18n/locales/en.json` and `ar-XB.json`
-(namespace `leadfinder.sources.` and `leadfinder.fact.`), `THIRD_PARTY.md`, `docs/HUMAN_TODO.md`,
+`packages/leadfinder/data/facts.json`, `packages/leadfinder/data/vendor-names.json` (`names`),
+`packages/i18n/locales/en.json` and `ar-XB.json` (keys `leadfinder.sources.source.<id>` and
+`leadfinder.fact.<key>`), `THIRD_PARTY.md`, `docs/HUMAN_TODO.md`,
 `docs/BUILD_REPORT.md`. Independent reviews: `opus` at `high`, an agent that did not see the
 work, a line in `autobuild/FABLE_OWED.md`; no step runs on `fable`.
