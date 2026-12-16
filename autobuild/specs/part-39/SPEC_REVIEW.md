@@ -202,3 +202,111 @@ None of the specs was read in full; I worked by search. Finding numbers per spec
 - TLFL: 5, 6, 9, 11
 - TLFT: 5, 15a
 - Design `docs/design/part-39.md`: 6, 7, 8, 9, 13, 15c
+
+## Critic 4: the specs of stages 2 to 4 (TLFE, TLFF, TLFG, TLFM, TLFL, TLFT)
+
+Critic report: track specs TLFE, TLFF, TLFG, TLFM, TLFL and TLFT (part 39). I changed no file and ran no server or test suite. Each finding below was checked against the spec, the design, the code or leadrank at 0ac1c1e.
+
+**1. MUST. TLFE Q39.213/Q39.214, TLFG Q39.246, TLFF Q39.226: shared lookups carry tenant-written inputs and a fetch time.**
+- **Keys from tenant data.** Q39.213 keys every public tool by `{ tool, version, params, public key }` and stores "the ToolResult only". The page tools of Q39.214 are public, and `page_pattern` takes `patterns`. Custom facts' `collect` params are planner-written from the brief (design 4.1 `facts`). So a tenant's custom pattern decides a shared key and a shared object. Design 3.1 forbids this: "No key holds … a question written from a brief".
+- **Same for TLFG.** The six off-site tools take `params: { patterns: 'regex', maxAgeDays }`, and custom signals (`SignalDef`) are planner-written too. The text says they are "keyed by the domain or registry id". If `patterns` is left out of the key, tenant B receives the ToolResult computed with tenant A's patterns: a wrong answer, and A's data reaching B.
+- **Fetch time.** `ToolResult.observedAt` (design 4.5) is stored and handed back on reuse. That breaks R7 ("no fetch time") and attack case 5: a fresh and a reused answer differ.
+- **Change TLFE Q39.213** to: "Only tools that make a request (cost `request` or `paid`) and whose params are fixed by the catalog use the shared store. Page tools never do: they read the shared digest and compute per tenant. The stored content is the ToolResult without `observedAt`; the reader sets `observedAt` to its own now."
+- **Change TLFG Q39.246** to: "The shared lookup holds the stripped off-site items (date, url, text) keyed by `{ tool, version, public key, maxAgeDays }`. `patterns` never enter the key; matching runs per tenant after the read."
+- **Design 3.1:** add "params that a plan may write (patterns, questions) never enter a key".
+
+**2. MUST. TLFE Q39.211, TLFF Q39.226/Q39.229: a rendered site is handed out free and is written under the wrong kind.**
+- **Free reuse.** Q39.211 says: "When the digest's state is `js_only` and the `'rendered-1'` key is `ready` … that digest is returned instead." Any tenant then gets a digest another tenant paid for, at no charge. This breaks R7 and attack case 5 ("costs B exactly what A's fresh one cost"), and it shows that someone rendered the site.
+- **Wrong kind.** Q39.226 makes every `apify` tool call `claimShared('lookup', key, 600)` with TTL `ttlDays` (28). Q39.229 requires kind `site` with a `'rendered-1'` site key, and site entries are capped at 1,209,600 s (design 3.1).
+- **Change Q39.211:** delete the "rendered-1 … returned instead" sentence. Replace it with: "a `js_only` digest is returned as is; TLFF's rendered-site tool replaces it for the run that bought it."
+- **Change Q39.229:** add "`apify_rendered_site` claims kind `site` with key `{ host, digestVersion: 'rendered-1', maxPages }`, TTL at most 14 days. A `fresh` claim is reserved and settled at the stored `cost_minor` like any lookup."
+
+**3. MUST. TLFL Q39.272: an opt-out can be lost for good.**
+- The spec says: "An `opt_out` of a known business then calls the runner's `suppress`" after the `commitChange`. It also says a repeated event "returns `{ id, duplicate: true }` and changes nothing".
+- A crash between the commit and `suppress` therefore loses the suppression permanently, because the retry is a duplicate. This is a legal do-not-contact obligation.
+- **Change to:** "For an `opt_out` with a known business, `suppress(db, keys, 'opt_out')` is called after the commit also when the event is a duplicate (it is idempotent)." Add a test that kills the call between commit and `suppress`, then retries.
+
+**4. MUST. TLFG Q39.250/Q39.251/Q39.255: country rules on names not enforced as in leadrank.**
+- Where `storeNamedContacts` is false, TLFG nulls only `full_name`. It still stores the guessed address built from the name (`jan.devries@`, `mx_valid_guess`), and the purge blanks only `full_name`.
+- leadrank `privacy.py` lines 7–10 also blank "a guessed address (`mx_valid_guess`: it is built from the name)". The owner's default is "country rules … enforced as in leadrank".
+- **Add to Q39.251:** "where the pack's `storeNamedContacts` is false no guess is made or stored."
+- **Q39.255:** "…blanks `full_name`, and `email` where `email_status = 'mx_valid_guess'`, where that pack's `storeNamedContacts` is false."
+- Add a test of both to TLFGS11 and TLFGS15.
+
+**5. MUST. TLFF Q39.231: a reader call can outlive its slice and be paid for repeatedly.**
+- `timeoutMs: 15000` is fixed. The step works on 32 businesses for up to 18 s, and `RUN_LIMIT_MS` is 20,000 (`packages/jobs/src/run.ts:51`).
+- A call started after about 4 s outlives the slice. The job is killed, the `started` row is settled at its estimate and marked `lost`, and per R10 a new call is started: money spent with no answer, possibly again and again.
+- **Change to:** "`timeoutMs = min(15000, deadline − now − 1500)`; when that is below 8,000 no call starts (`{ pending }`, next slice)." Add a test with a call started 12 s into a slice.
+
+**6. MUST. TLFF Q39.227, TLFM Q39.260/Q39.262, TLFE Q39.208/Q39.210: `pnpm check` (`no-crm-code`) fails as written.**
+- `tools/checks/no-crm-code.mjs` refuses `company`, `contact` and `deal` as identifiers or as whole words in strings under `packages/*/src`.
+- TLFF: the actor id `b2bsearch~domain-to-company` would sit in an entry under `packages/leadfinder/src/tools/entries/`.
+- TLFM: the `apify_nationalevacaturebank_nl` fixture item's name is the field `company` (`item.company` is an identifier token).
+- TLFE: page kind `contact` (Q39.208, and `contactPages` kinds in Q39.210). TLFA already renamed it `contact_page` (TLFA spec lines 82 and 393).
+- **Change:**
+  - TLFE: use `contact_page` everywhere.
+  - TLFF and TLFM: "actor ids and vendor field names holding those words are read from a data file `packages/leadfinder/data/vendor-names.json` (outside `src`, as TLFA did for `renames.json`)".
+  - Also in TLFM Q39.270: the catalog key `leadfinder.sources.<entry id>` disagrees with TLFA's `leadfinder.sources.source.<id>`; use TLFA's.
+
+**7. MUST. TLFL Q39.290: KLF1 family `outcomes` cannot reach its target.**
+- `outcomes_basic_expected.csv` has 40 attempts; 8 have no `snapshot_id` (arm `manual` 5, `historic` 3).
+- Q39.276 opens attempts only "after a snapshot of that business in that plan", so at most 32/40 = 80 % can match. The spec says "an unexplained difference … fails".
+- leadrank also has 12 `meeting_held` events; the conversion maps only "meeting booked".
+- **Change:**
+  - "The comparison covers the 32 rows with a `snapshot_id`. The 8 others (arms `manual`, `historic`) are one `differences.json` entry each and are left out of the denominator."
+  - Add "`meeting_held` → `meeting`" to the conversion list.
+
+**8. MUST. TLFL (and design "Tracks" TLFL): two jobs other specs hand to TLFL are built by nobody.**
+- **Lost cooldowns.** TLFR's spec says: "Lost cooldowns are passed empty in stage 1; TLFL adds them from outcomes." TLFL has no requirement for them, so `LOST_COOLDOWN` (TLFI) never fires and `lostCooldownDays` of the plan is dead.
+  - Add Q39.27x: "`lostOf(db, planId, businessIds) → [{ businessId, closedAt, reason }]` (latest `lost` attempt) in `learning/index.ts`, given to the runner's guard through one registration line, as `addFactProvider` does."
+- **Learned signer roles.** TLFG ("Learned signer roles from won deals (TLFL)") and TLFF hand these to TLFL. TLFL lists `signer_role` as not computed, and design 4.9 has no member for it.
+  - Either add `signerRole?: Key` to `OutcomeEvent` with the learned ranking in TLFL, or write it under design "What is not ported" and remove "(TLFL)" from TLFG and TLFF.
+
+**9. MUST. TLFE Q39.206/TLFES02: the TKNW cases are not buildable as written, and case 2 makes a second crawler.**
+- **Numbering.** Q39.206 numbers "1. TKNW late: the track does not start". TLFES02 then produces "Case 1: a test that pins `crawlSite`'s shape", and `PageRead` says "in case 1 TKNW's shape is used". The expected case (TKNW merged *with* `crawlSite`) has no number.
+- **Second crawl loop.** Case 2 adds `crawlSite` while "TKNW's job `knowledge.crawl` and its tests are not changed". TKNW's spec Q37.5 has its own fetch loop in `knowledge/crawl.ts`, so this is a second crawl loop.
+- **Frontier gaps.** TKNW's `frontier.ts` (Q37.1: "same-site links, depth 3, at most 60 pages") has no caller priority and no sitemap seeding, and the spec does not say where those go.
+- **Change:**
+  - Renumber: "0. TKNW merged with `crawlSite`: a test pins its shape".
+  - Case 2: "`crawlSite` takes TKNW's loop out of `knowledge/crawl.ts` (that job then calls `crawlSite`, with its tests unchanged as the proof). `frontier.ts` gains an optional `priority` and a sitemap seed additively, its tests unchanged."
+
+**10. MUST. TLFE Q39.207 (and design 3.2 row TLFE): money without a currency.**
+- The spec has "money as `cost_minor bigint` (USD)" and no currency column.
+- CLAUDE.md: "Money is stored in minor units with a currency code". Design section 3: "Money is `bigint` minor units with a `currency` column".
+- **Add to `leadfinder_fact_candidates`:** `currency text not null default 'USD' check (currency ~ '^[A-Z]{3}$')`. Correct design 3.2 the same way.
+
+**11. SHOULD. TLFL Q39.272/Q39.274/Q39.283, TLFLS20: the daily job starts itself again and can skip changes.**
+- **Starts itself.** The daily reader writes through `recordOutcomes`, which raises `leadfinder.numbers.due` when a plan reaches 50 closing events. The backfill therefore fires due events from inside the job. Each due event starts a concurrent job that reads the whole tenant again and publishes a second version that day (and TLFT retrains on it).
+  - Change: "events written by the daily job raise no `numbers.due` (its own `publish` phase follows)".
+  - Write "reach exactly 50" as "go from below 50 to 50 or more".
+- **Skipped changes.** An `updatedAt` cursor misses a record whose transaction committed after the reader passed its `updated_at`.
+  - Change: "list only records with `updatedAt` ≤ job start − 5 minutes; the cursor never passes that horizon".
+- **Missing check.** TLFLS20 lacks `pnpm kpi:jobs --gate`, which design section 9 requires where a job is added; add it.
+
+**12. SHOULD. TLFF Q39.226/Q39.227, TLFE Q39.221: paid lookups have no upper bound and are bought again.**
+- **No result limit.** A `perResult` bound sets "result and charge limits" (design 4.5) from a result limit. No tool entry has one, so neither the estimate nor the charge limit can be computed.
+  - Add to Q39.227: "each lookup entry has `resultLimit` (1 for company, northdata, tech stack, facebook; the digest's `maxPages` for the rendered site); estimate = `perRunMinor + ceil(resultLimit × perResultMicros / 10000)`".
+- **Bought again.** Q39.221 asks each tool "once per business and run", so the next run buys the same lookup again (at stored cost) while the tenant holds an unexpired candidate.
+  - Add: "a tool is skipped for a business that has an unexpired candidate with that `origin_id`".
+
+**13. SHOULD. TLFF Q39.227/Q39.229: vendor fetches get around a site's block.**
+- TLFE Q39.212 says "Nothing is evaded: no retry with another agent, no proxy". The owner's limits include "no block evasion".
+- `apify_tech_stack` and `apify_rendered_site` fetch the business's own site through Apify's agents and proxies, with no check of the 7-day cooldown.
+- **Add:** "tools that fetch the business's own host through a vendor answer `not_checked` (`site_blocked`) when its site key is blocked or its digest state is `blocked`".
+
+**14. SHOULD. TLFE Q39.209 / TLFG Q39.248: both create the title matcher.**
+- TLFE's person finder needs "a title the roles data knows" (leadrank `people.py` uses `TitleMatcher` from `roles.py`, which TLFE lists).
+- TLFG then creates `people/roles.ts`, "leadrank's title matcher in its languages".
+- **Change TLFE Q39.209:** "…ports `roles.py`'s title matcher to `packages/leadfinder/src/people/roles.ts`". **TLFG Q39.248:** "on TLFE's finder and title matcher (`people/roles.ts`)".
+
+**15. SHOULD. TLFT Q39.299/TLFTS05: the "byte-equal to the code before this track" test has no reference.**
+- After TLFTS05 changes TLFK's probability code, both sides of the comparison run the new code, so the test passes whatever was changed.
+- **Add to TLFTS02** (before any change): "write `packages/leadfinder/test/stage-models/golden/{scoring_100,pilot_60,world_1000}.json` from main's code (outputs, draws digest, reasons)". `use.test.ts` compares against those files.
+
+**Per spec:**
+- TLFE: 1, 2, 6, 9, 10, 12, 14
+- TLFF: 1, 2, 5, 6, 12, 13
+- TLFG: 1, 4, 14
+- TLFM: 6
+- TLFL: 3, 7, 8, 11
+- TLFT: 15
