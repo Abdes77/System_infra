@@ -310,3 +310,139 @@ Critic report: track specs TLFE, TLFF, TLFG, TLFM, TLFL and TLFT (part 39). I ch
 - TLFM: 6
 - TLFL: 3, 7, 8, 11
 - TLFT: 15
+
+## Critic 3: the specs of the stage 1 flow and the template track (TLFS, TLFP, TLFR, TLFQ, TLFX)
+
+I read TLFS, TLFP, TLFR, TLFQ and TLFX in full and checked them against the design, the review and the code. I found 15 problems: 10 MUST and 5 SHOULD. TLFX has none. I changed no file.
+
+**1. MUST. TLFR Q39.168: a run's second pass, after `waiting_budget`, records CRM customers as leads.**
+- Evidence: Q39.168 runs `cleanup` (deletes the run's exclusion keys), then moves the run to `waiting_budget` "with `resume_at` …, phase `sourcing`, `counts.pass` + 1" (line 327). `exclusions` is never run again, so pass 2's guard (Q39.161) sees no customer, open-deal or existing-lead keys.
+- Change: replace "phase `sourcing`" with "phase `exclusions` (the CRM keys are copied afresh; `check` is not repeated)". Add to Q39.168: "every pass ends with `cleanup`". Add a test to `run.test.ts`: a customer that first appears in pass 2 is excluded.
+
+**2. MUST. TLFP Q39.134 and design 4.12: the 300 s planner job sits on `automation`, which blocks every other job there.**
+- Evidence: `packages/db/src/queue.ts:152-158` gives `automation` `perWorker: 4, perTenant: 1`. `send` sets `group: { id: clean.tenantId }` (line 994). The queue's jobs are all the workflow jobs (`workflows-trigger/step/fire/escalate/arm`) and the inbox jobs.
+- Effect: one planning slice holds the tenant's only automation slot for up to 300 s, and an attempt is 3 to 9 such slices. Four tenants planning at once fill a worker's automation slots for everybody. The spec's "Jobs without the member are sent exactly as today" (line 83) misses this.
+- Change (design 4.12 and TLFP): add a work queue `ai` to `WORK_QUEUES` and `QUEUE_SETTINGS` (`perWorker: 8`, `perTenant: 1`, `attempts: 5`, retry 30 s to 3,600 s, polling 2 s), handled by `ensureQueues` and the worker. Put `leadfinder.plan` on it. Add a KJ test that a workflow job of the same tenant runs while a planner slice is running. If the owner prefers no new queue, the spec must at least state the blocking and measure it.
+
+**3. MUST. TLFS Q39.114: a vendor start that is not recorded is started again by the same claimant.**
+- Evidence: "takes an `apify_runs` lease …, calls `markStarted`, `sharedStarted(startingRef(now))`, starts, and records the vendor run id … in `work`" (lines 139-141).
+- The `findRun` lookup applies only to an `adoptRef` from a takeover. The same tenant's next slice is still within the 600 s claim, finds no run id in `work`, and starts again. That pays twice and can push the run over its cap.
+- Change: insert before "starts": "in one `commitChange` it first stores in `work` the lease id, `startingAt` (the marker time) and `starts + 1`; a call that finds `startingAt` without a vendor run id first looks the run up with `findRun(actorId, input, startingAt − 2 minutes)` and adopts it, and starts only when none is found and `starts < 3`."
+- Add the case "killed between start and record" to `advance-start.test.ts`.
+
+**4. MUST. TLFS Q39.116 and Q39.113, and TLFR Q39.151: a search is reserved again under a key that a settled reservation still holds, and `failRun` leaves search rows inconsistent with the money.**
+- Evidence:
+  - Q39.116: "returns the search to `pending` with a new reservation" (line 158).
+  - TLFB Q39.55: "A second call with the same `purposeKey` returns the reservation that is not released" (TLFB line 106). Q39.56: "another amount is `CONFLICT reservation_settled`" (line 116).
+  - The suffix `#<attempt>` is defined only for FAILED retries (TLFS Decisions).
+  - `failRun` settles or releases the run's reservations but never touches its `leadfinder_searches` rows. They stay `running` or `reading` with a settled reservation. Q39.107 and Decision line 257 ("A failed or `reading` search is not picked again") then lose them for the plan, and any later `advanceSearch` on them would settle again.
+- Change in TLFS: "every reservation after the first of a search uses `purposeKey` `search:<planId>:<keyHash>#<n>`, with `n` = `work.reservations + 1`, kept in `work` (failed retry, lost generation, re-pick after a released or settled reservation)."
+- Change in TLFR Q39.151: "`failRun` also sets each search row of the run in `pending` or `running` to `failed` (error `run_failed`) once its reservation is settled or released, and leaves `reading` rows `reading`."
+- Change to TLFS Q39.107 and Decision line 257: "a `reading` row of an earlier run is continued by the next run with no reservation."
+
+**5. MUST. TLFR Q39.166: recording cannot tell "ids stored, create not done" from "recorded".**
+- Evidence: "the lead row first gets `record_id` … then … create …; a repeated slice replays the same command. A lead whose row has a `record_id` is updated with `store.get` then `update`" (lines 304-307). The state `recorded` is never set anywhere in the requirement.
+- A slice killed after storing the ids takes the update path. `store.get` gives `NotFoundError`, so the lead is lost or the run fails.
+- Change:
+  - "After `create` returns, one `commitChange` sets the lead `recorded` (event `leadfinder.run.progress`)."
+  - "A row in state `passed` with a `record_id` replays `create` with its stored ids; if the command log no longer holds it (14 days) and the id exists, it continues as an update."
+  - "Only `recorded` rows take the update path. That path stores the new `command_id` together with `last_run_id` and `counts.pass`, and reuses it when those equal the current run's."
+- Test: killed after each of the three commits.
+
+**6. MUST. `sourcing.maxResultsPerRun` is enforced by no spec.**
+- Evidence: TLFS Decisions say "`maxResultsPerRun` is enforced by the runner, not by the picker" (line 256). TLFR never mentions it.
+- Design 4.1 (line 592) and "Scale" ("the results ceiling bounds the free work") require it. Free sources (`records`, adapters) have no other bound per run.
+- Change to TLFR Q39.159: "No new pick is made once `counts.raw` reaches `sourcing.maxResultsPerRun`; searches already started are read to their end, so a run exceeds it by at most one search's `resultLimit`." Test in `sourcing.test.ts`.
+
+**7. MUST. TLFP Q39.132 and TLFR Q39.151 ask for single transactions that TLFB's functions cannot join.**
+- Evidence:
+  - TLFP: "in one `commitChange` …: `reserve(…)`, `markStarted`, and the model-call row" (line 182ff).
+  - TLFR: `failRun(tx, …)` "in the same transaction releases … and settles" (line 155).
+  - TLFB's `reserve(db, …)`, `markStarted(db, id)`, `settle(db, …)` and `release(db, id)` each commit themselves (TLFB lines 98 and 110-112).
+- With a fresh `callId`, a crash after `reserve` leaves `ai:<callId>` reserved forever (KLF6's "0 reservations left open").
+- Change for TLFP: "The slice's lease commit stores `callId` (`newId()`) on the attempt (`report.callId`). Then `reserve` with `ai:<callId>` (repeat-safe by key). Then one `commitChange` inserts the `started` call row (on conflict do nothing). Then `markStarted`. Then the call. A repeated slice:
+  - with a row and an unstarted reservation, starts the call;
+  - with a started one, applies Q39.133;
+  - with no row, resumes at `reserve`."
+- Change for TLFR Q39.151: "`failRun` first settles or releases each reservation through TLFB (each repeat-safe, its own commit), then writes `failed` in one `commitChange`; a crash in between leaves the run active, and the next slice or the sweep repeats `failRun`."
+- Same wording in Q39.159 for stop.
+
+**8. MUST. TLFR Q39.162, TLFS Q39.120 and TLFP: three stand-ins for the steps menu collide, and TLFR's starting point is wrong.**
+- Evidence:
+  - TLFR line 89 says the track starts from an "empty `runner/index.ts` (TLFC)". But TLFD, which TLFR needs, appends `export function stepKinds(): Key[] { return ['filter']; }` there (TLFD lines 174-175).
+  - TLFR then re-exports `stepKinds` from `steps/registry.ts`, a duplicate export that does not compile.
+  - TLFS instead creates `runner/steps/index.ts` "as an empty registry" (line 187), which gives `steps: []` while publishing validates with `['filter']`.
+  - TLFP appends TLFD's line too (Decision line 409).
+- Change:
+  - TLFS: delete "created as an empty registry …" and use `stepKinds()` of `runner/index.ts`, appending TLFD's exact line if absent. Do not create `runner/steps/index.ts`.
+  - TLFR line 89: "`runner/index.ts` holds TLFD's stand-in `stepKinds()`".
+  - TLFR Q39.162: "this track replaces that one line by `export { stepKinds, defineRunnerStep } from './steps/registry.ts'` (the only edit of another track's line, named here)". Delete the sentence about changing TLFS's and TLFP's lists.
+
+**9. MUST. TLFS Q39.111 and Q39.105: a vendor run that never ends keeps a run alive forever.**
+- Evidence:
+  - `apifyRunOptions` sets `timeoutSecs` only for `compute` bounds (lines 66-69).
+  - `poll` maps `RUNNING` to running with no age limit (line 119).
+  - Each poll is a slice, so the sweep never sees a stall. R20 says "a run can neither hang".
+- Change:
+  - Q39.105: "`apifyRunOptions` always sets `timeoutSecs` (`entry.apify.bound.timeoutSecs` or 3,600)".
+  - Q39.114: "a vendor run still running `timeoutSecs` + 600 s after `work.startedAt` is aborted as in Q39.118, settled at its real cost and then follows the FAILED retry path".
+  - Add the case to `flow.test.ts`.
+
+**10. MUST. TLFR Q39.157 and Q39.161, and TLFS Q39.119: the `records` source does not work as intended.**
+- Problem 1: the source's own records exclude its leads.
+  - Q39.157 exempts only "Records whose id is in the plan's own `leadfinder_leads`" (line 215). On a first run, `records_leads` reads `lead` records that `exclusions` already copied as `existing_lead`, so every one is excluded.
+  - TLFR's own Decision ("it is not excluded as an existing lead by its own record") has no requirement behind it, and S21 (TLFQ Q39.182) would yield nothing.
+  - Change to Q39.161: "an exclusion key whose `(type_id, record_id)` equals the business's own `record_type_id, record_id` is ignored for that business."
+- Problem 2: a `records` search is read only once.
+  - It becomes `complete`, and Q39.107 ("a pick only from a search that is new or `pending`") never picks it again. Records imported later are never read by later runs.
+  - Change to Q39.119: "at each run's first pick a `records` search is set back to `pending` with its cursor cleared (it costs nothing)."
+
+**11. SHOULD. TLFS Q39.113 and Q39.119: `advanceSearch` lacks the principal's store and the runner's clock.**
+- Evidence:
+  - The ctx is `{ tenantId, runId, planId, deadline, runCeilingMinor, stepCeilingMinor? }` (lines 131-132), yet Q39.119 reads "with the run's principal (`principalOf`)". The principal is stored only on TLFR's run row, which the `sources` folder may not read (R1, R2).
+  - The `{ now }` that TLFR Q39.150 passes to the budget never reaches the `reserve` and `settle` calls TLFS makes, so the month-boundary controls of KLF3 and KLF6 test nothing. TLFQ line 117 plans a "repair in the runner's folder", which is the wrong folder.
+- Change: the ctx gains `store: RecordStore` (the principal's) and `now?: () => Date`, forwarded to `reserve`, `settle` and `monthUsage`. TLFS never calls `principalOf`. TLFR passes `principal.store` and `runnerClock`.
+
+**12. SHOULD. TLFR Q39.149 and Q39.150 with TLFQ Q39.180: the measure clock offset would stall every run.**
+- Evidence:
+  - TLFR: "The job's clock is `runnerClock()`" (line 143), and events are "written with `availableAt` = `notBefore`".
+  - TLFQ: the clock is shifted by `LF_KPI_CLOCK_OFFSET_MS` (line 115), and "the database clock and leases are not shifted" (line 302).
+  - So every `notBefore` lies about one offset in the future for the dispatcher, which compares against the database's now. KLF3 and KLF6 would wait for days.
+- Change to TLFR Q39.150: "`runnerClock()` is used only for months (`reserve`, `settle`, `monthUsage`, the month of `resume_at`). `notBefore` and `availableAt` are `Date.now()` plus the wait; a `waiting_budget` resume is `Date.now() + (resume_at − runnerClock())`."
+
+**13. SHOULD. TLFQ: the long measures and the stage 1 test cannot fit the time limits as written.**
+- The gate's limit:
+  - TLFQS21 runs KLF3 (1,500 s), KLF4a (limit 9,000 s), KLF4b (7,200 s) and KLF6 in one step.
+  - `autobuild/ab.mjs` kills a check after `timeout_s`, default 1,800 (line 75), and reruns a failed check once.
+  - CHAIN.md's hourly check-in treats a track with no commit for three hours as stuck.
+  - Change: split TLFQS21 into four steps, one measure each, with `timeout_s` 1,800, 9,300, 7,500 and 600, each committing its reading.
+- The stage 1 test:
+  - Q39.181 caps `stage1.test.ts` at "at most 10 s" while the run polls every 30 s through `notBefore`.
+  - `runJobsUntilIdle` does not wait for delayed jobs (`packages/jobs/src/testing.ts`: "A job queued with a delay … is not waited for").
+  - Change: "the run half drives `runSlice` directly with a stepping clock (TLFR's `deps`), the planning half through `runJobsUntilIdle`." The same applies to the system cases' 120 s budget.
+
+**14. SHOULD. TLFP Q39.134 and Q39.137: attempts have no sweep, and drain mode spends money for nothing.**
+- No sweep:
+  - Decisions line 392: "there is no sweep". A worker killed on the job's last attempt leaves the attempt `running` and its started reservation `reserved`, until somebody calls `plans.plan` on that plan again.
+  - Meanwhile the month's `reserved_minor` holds cap, and a `leadfinderPlan` step with `wait` waits forever.
+  - Change: add schedule `leadfinder.plan.sweep` (TLFP's own job, every 3,600 s, feature `core`). An attempt `running` with `updated_at` older than one hour becomes `failed` `stalled` and its started reservations are settled at their estimates.
+- Drain mode:
+  - Decisions lines 381-383 accept that drain mode (20 s) cuts every call. Each cut call is settled at its estimate, about 89 US cents for a 60 KB request.
+  - Change: "a slice whose time left (the deadline, added to `JobContext`) is below `timeoutMs` + 10 s starts no call and returns `again` after 60 s".
+
+**15. SHOULD. TLFR Q39.160 and Q39.163: "same plan, same data, same scores" depends on arrival order and on the version's date.**
+- Identity key:
+  - `identity_key = identityKey(keys)` is fixed when a business is first made (line 250). A later merged item with a stronger key, such as another place id or a registry id, does not change it.
+  - So two delivery orders give different identity keys, groups and seeds, while Q39.169 and KLF3 compare by identity key.
+  - Change: "on every merge, `identity_key` is recomputed from all of the business's keys, the least value within the strongest kind."
+- `asOf`:
+  - Line 282 sets "`asOf` … else the plan version's `created_at`". That differs between two databases, and it makes signal ages negative for runs months after the version (TLFK Q39.78, from stage 2).
+  - TLFK line 72 says "the run's `asOf`".
+  - Change: "`asOf` = the numbers version's `asOf`, else the UTC date of the run's `created_at`, stored in `counts.asOf`."
+
+Specs read in full:
+- TLFS: findings 3, 4, 6, 8, 9, 10, 11.
+- TLFP: findings 2, 7, 8, 14.
+- TLFR: findings 1, 4, 5, 6, 7, 8, 10, 11, 12, 15.
+- TLFQ: findings 12, 13.
+- TLFX: no finding.
