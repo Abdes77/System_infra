@@ -286,13 +286,13 @@ are committed and pushed.
 2. [x] Two digests, in parallel: `autobuild/specs/part-39/leadrank-inventory.md` (what leadrank
    does, as a port inventory) and `autobuild/specs/part-39/platform-reuse.md` (what the platform
    already has for each decision above, with file paths, and the evidence for each open fork).
-3. [ ] The design `docs/design/part-39.md`: one designer, `autobuild/kit/design-brief.md` and
+3. [x] The design `docs/design/part-39.md`: one designer, `autobuild/kit/design-brief.md` and
    `autobuild/kit/designer-prompt.md` (notes 1 to 9), this file, the two digests,
    `docs/design/part-36.md` and `part-37.md`.
-4. [ ] The track specs `autobuild/specs/TLF*/SPEC.md`: one writer per stage, in parallel, from
-   the design (examples: `autobuild/specs/TKNW/SPEC.md` on `origin/claude/final-build`,
+4. [ ] (after the first review round, changed order) The track specs `autobuild/specs/TLF*/SPEC.md`: one writer per stage, in parallel, from
+   the reviewed design (examples: `autobuild/specs/TKNW/SPEC.md` on `origin/claude/final-build`,
    `autobuild/specs/T02A/SPEC.md`).
-5. [ ] Review: three read-only critics in parallel (completeness, reliability, scale and
+5. [ ] Review, first round on the design before the specs are written (running since 16 December), second and last round on the specs: three read-only critics in parallel (completeness, reliability, scale and
    isolation; reuse and least code; track cut, specs and measures), at most fifteen findings
    each, MUST or SHOULD. Fixes by the designer. Two rounds at most. The result is
    `autobuild/specs/part-39/DESIGN_REVIEW.md`.
