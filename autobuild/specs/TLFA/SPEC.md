@@ -138,8 +138,8 @@ leadrank's own data.
   member of the design 4.1 table, its type, limits and defaults exactly as written there
   (`schemaVersion`, `planId`, `version`, `basedOn`, `name`, `brief`, `capacityShare`, `budget`,
   `testing`, `offers` with `Offer`, `sourcing`, `pipeline`, `filters`, `facts`, `segments`,
-  `scraping`, `lostCooldownDays`, `score`, `routing`, `plannedBy`, `notes`). Each member's sub-schema
-  is exported (`offerSchema`, `sourcingSchema`, `pipelineSchema`, `filterSchema`,
+  `scraping`, `lostCooldownDays`, `score`, `routing`, `plannedBy`, `notes`). Each member's
+  sub-schema is exported (`offerSchema`, `sourcingSchema`, `pipelineSchema`, `filterSchema`,
   `customFactSchema`, `segmentSchema`, `scoreSchema`, `routingSchema`, …) so TLFP can `pick` from
   them. Shape rules the schema itself checks: prices all or none and `floorMinor ≤ listMinor ≤
   ceilingMinor`; `budget.sharesByStep` adds up to at most 1; `testing.salt` 8..64 characters;

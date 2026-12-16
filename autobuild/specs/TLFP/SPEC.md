@@ -83,20 +83,20 @@ The **stand-in** is the scripted model of the adapter (`setMockObjects`), used w
   without the member are sent exactly as today. Tests: `packages/jobs/test/registry.test.ts`
   (refusals), `run.test.ts` (a job with 1,500 ms runs past 1,000 ms; a job with 500 ms fails
   `timeout`), `packages/db/test/queue.test.ts` (the expiry of a sent job).
-- **Q39.124 `askModelObject`.** One new export of `packages/server/src/adapters/model.ts`,
-  exactly design 4.11: `askModelObject<T>({ task: 'leadfinder.plan' | 'leadfinder.reader',
-  system, messages, schema: ZodType<T>, maxOutputTokens, timeoutMs }) → { object: T, tokens: {
-  input, output }, model }`; `messages` are the adapter's `ModelMessage` (user and assistant
-  text). With `ANTHROPIC_API_KEY` it calls `generateText` of the AI SDK with an object output
-  built from `schema` (the builder reads the installed `ai` 7.1.1 for the exact name,
-  `Output.object` or its successor), `maxOutputTokens` as given, an abort after `timeoutMs`,
-  model `AI_MODEL` (or T13C's task setting when T13C is merged); no forced tool choice (Opus 5.5
-  rejects it; the builder checks the vendor documentation). No `@anthropic-ai/sdk`, no batch path, no streaming
-  harness of our own. Failures throw `ModelObjectError` (exported) with `kind`: `timeout`,
-  `refusal`, `invalid_output` (the answer does not match `schema`), `busy` (provider 429 or 529),
-  `provider` (any other provider or network error), `not_configured` (no key and no stand-in
-  answer; also `AI_MODEL` missing with a key). `tokens` are the provider's input (cache reads and
-  writes included) and output tokens; `model` is the id that answered.
+- **Q39.124 `askModelObject`.** One new export of `packages/server/src/adapters/model.ts`, exactly
+  design 4.11: `askModelObject<T>({ task: 'leadfinder.plan' | 'leadfinder.reader', system,
+  messages, schema: ZodType<T>, maxOutputTokens, timeoutMs }) → { object: T, tokens: { input,
+  output }, model }`; `messages` are the adapter's `ModelMessage` (user and assistant text). With
+  `ANTHROPIC_API_KEY` it calls `generateText` of the AI SDK with an object output built from
+  `schema` (the builder reads the installed `ai` 7.1.1 for the exact name, `Output.object` or its
+  successor), `maxOutputTokens` as given, an abort after `timeoutMs`, model `AI_MODEL` (or T13C's
+  task setting when T13C is merged); no forced tool choice (Opus 5.5 rejects it; the builder
+  checks the vendor documentation). No `@anthropic-ai/sdk`, no batch path, no streaming harness of
+  our own. Failures throw `ModelObjectError` (exported) with `kind`: `timeout`, `refusal`,
+  `invalid_output` (the answer does not match `schema`), `busy` (provider 429 or 529), `provider`
+  (any other provider or network error), `not_configured` (no key and no stand-in answer; also
+  `AI_MODEL` missing with a key). `tokens` are the provider's input (cache reads and writes
+  included) and output tokens; `model` is the id that answered.
 - **Q39.125 The stand-in.** `setMockObjects(list: readonly MockObject[])` (exported, as
   `setMockFixtures`): `MockObject = { task; match: string; object?: unknown; error?:
   ModelObjectError['kind']; delayMs?: number; tokens?: { input: number; output: number } }`.

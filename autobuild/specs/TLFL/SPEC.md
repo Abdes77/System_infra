@@ -137,14 +137,15 @@ and a run reads. The **evidence pack** is the planner's view of results: aggrega
   event for 60 days closes it `abandoned`. One open attempt per business and plan; a new one opens
   only after the last closed and a newer snapshot. Open attempts are censored: a stage counts an
   attempt as a trial only when it passed the stage or closed.
-- **Q39.277 Levels.** Pure, `learning/levels.ts`: per level key of design 4.10 (`all`,
-  `offer:<id>`, `offer:<id>|size:<b>`, `offer:<id>|segment:<s>`, `offer:<id>|sector:<c>|size:<b>`)
-  and stage, `{ s, n }` of age-weighted successes and trials (`reached` among attempts; `meeting`
-  among reached; `close` among meetings), weight `0.5 ^ (ageDays / history.halfLifeDays)` of the
-  tenant settings, age from the attempt's last date to `asOf` (never "now"). The level keys of a
-  snapshot come from the function model kind `leadrank` uses (TLFK; if it is not exported, one
-  export line is added to the pure package's `index.ts` without changing it), so learning and
-  scoring group leads the same way.
+- **Q39.277 Levels.** Pure, `learning/levels.ts`, `levelsOf(attempts, snapshots, settings, asOf)`:
+  per level key of design 4.10 (`all`, `offer:<id>`, `offer:<id>|size:<b>`,
+  `offer:<id>|segment:<s>`, `offer:<id>|sector:<c>|size:<b>`) and stage, `{ s, n }` of
+  age-weighted successes and trials (`reached` among attempts; `meeting` among reached; `close`
+  among meetings), weight `0.5 ^ (ageDays / history.halfLifeDays)` of the tenant settings, age
+  from the attempt's last date to `asOf` (never "now"). The level keys of a snapshot come from the
+  function model kind `leadrank` uses (TLFK; if it is not exported, one export line is added to
+  the pure package's `index.ts` without changing it), so learning and scoring group leads the same
+  way.
 - **Q39.278 Deal value and price curve.** Pure, `learning/deal-value.ts`: `dealValue[offerId] = {
   medianRatio, nWon }`, the age-weighted median of won value divided by the offer's scope (list
   times driver multipliers, TLFK's scope function, exported the same way as levels), clipped to
@@ -175,7 +176,8 @@ and a run reads. The **evidence pack** is the planner's view of results: aggrega
   logLoss, ece }`: deciles of the snapshot's `rankValue` over the plan's attempts that are trials
   of `reached`, each row `{ stage, band, n, predicted, actual }` for the three stages (predicted
   `pReached`, `pMeeting`, `pClose` of the attempt's offer); `brier`, `logLoss`, `ece` (10 bins)
-  over the `reached` trials. Absent with no trial.
+  over the `reached` trials. Absent with no trial. The scores are exported as pure functions
+  `brier(p, y)`, `logLoss(p, y)` and `ece(p, y, bins = 10)` (TLFT uses them).
 - **Q39.282 Suggestions.** `suggestions = { replan, reasons }`, reasons as codes (catalog
   `leadfinder.learning.reason.<code>`): `evidence_changed` (the evidence hash differs from the
   active version's `basedOn.evidenceHash` and the plan has at least 30 closed attempts since that

@@ -146,8 +146,8 @@ reader.
   stops the work on that generation: the search returns to `pending` with its reservation kept
   for the next call. `retry` and `account_limit` answers wait (`retryAfterS`, 60 s), never fail.
 - **Q39.115 Write chunks.** When the vendor run is ready the claimant reads the dataset from the
-  offset in `work`, maps every item with the entry's `map`, strips it, and writes chunks of 500
-  (the last one shorter) with `writeChunk`, the next chunk number and offset kept in `work` in the
+  offset in `work`, maps every item with TLFA's `mapItem(entry, item, keyHash, seq)`, strips
+  it, and writes chunks of 500 (the last one shorter) with `writeChunk`, the next chunk number and offset kept in `work` in the
   same `commitChange`; a chunk is written only whole, so a slice that ends mid-page stores nothing
   of that page and the next slice reads the page again (all or nothing per chunk). At the end:
   cost through `cost`, `settle`, `finishShared('ready', { chunks, items, costMinor, ttlSeconds:
@@ -296,9 +296,10 @@ TLFSS12 after TLFSS05. TLFSS13 to TLFSS18 last, in that order. 18 steps against 
 16: the flow of `advanceSearch` is split in three steps to keep each reviewable. Shared files this
 track appends to: the `index.ts` of `sources`, `packages/leadfinder/src/index.ts`, the source
 entries `index.ts`, `sources/adapters/index.ts` (created here), `runner/steps/index.ts` (created
-if absent), `packages/api-contract/src/contract/index.ts`, `packages/server/src/procedures/index.ts`,
-`packages/db/src/schema/tenant.ts`, `packages/db/src/tenant-tables.ts`,
-`packages/db/test/tenant-rows.ts`, `packages/db/test/client-role.extras.json`,
-`packages/i18n/locales/en.json` and `ar-XB.json` (namespace `leadfinder.sources.`), `THIRD_PARTY.md`,
-`docs/HOWTO.md`, `autobuild/UI_DEFERRED.md`. Independent reviews: `opus` at `high`, an agent that
-did not see the work, a line in `autobuild/FABLE_OWED.md`; no step runs on `fable`.
+if absent), `packages/api-contract/src/contract/index.ts`,
+`packages/server/src/procedures/index.ts`, `packages/db/src/schema/tenant.ts`,
+`packages/db/src/tenant-tables.ts`, `packages/db/test/tenant-rows.ts`,
+`packages/db/test/client-role.extras.json`, `packages/i18n/locales/en.json` and `ar-XB.json`
+(namespace `leadfinder.sources.`), `THIRD_PARTY.md`, `docs/HOWTO.md`, `autobuild/UI_DEFERRED.md`.
+Independent reviews: `opus` at `high`, an agent that did not see the work, a line in
+`autobuild/FABLE_OWED.md`; no step runs on `fable`.

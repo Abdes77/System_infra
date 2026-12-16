@@ -62,7 +62,8 @@ host of a public API may be called. The **fake Apify** is the stand-in of the ve
   tab lists limits in `apps/admin/src/views/tenants/plan.tsx` (`DEFAULTS`).
 - Meters: `platformApi().usage_add(batch)` with free metric names. Reservation precedent:
   `packages/server/src/workflows/usage.ts` (lock the row, check, count ahead, settle).
-- Errors to Sentry: `reportError(error, { requestId })` of `packages/server/src/middleware/report.ts`.
+- Errors to Sentry: `reportError(error, { requestId })` of
+  `packages/server/src/middleware/report.ts`.
 - Live checks: `pnpm test:live <name>` runs `packages/*/test/live/<name>.live.test.ts`.
 - Missing: every table, function and file of this track; `APIFY_TOKEN` is in neither
   `.env.example` nor `docs/ACCOUNTS.md`. Migration numbers `3900` to `3999` are free.
@@ -116,7 +117,9 @@ host of a public API may be called. The **fake Apify** is the stand-in of the ve
   `release(db, id)` sets `released` and gives the estimate back, and is `CONFLICT
   reservation_started` for a started reservation and a no-op for a released one. An id of another
   tenant or an unknown id is `NOT_FOUND`. `monthUsage(db) → { month: 'YYYY-MM', reservedMinor,
-  spentMinor, currency: 'USD' }` reads the current UTC month (zeros without a row). Every
+  spentMinor, currency: 'USD' }` reads the current UTC month (zeros without a row);
+  `runUsage(db, runId) → { reservedMinor, spentMinor }` sums the run's reservations (estimates
+  not yet settled, settled amounts), as `reserve` counts them. Every
   `commitChange` of the ledger writes one event (`leadfinder.budget.reserved`, `.started`,
   `.settled`, `.released`, payload the reservation id and state). The type `Reservation` of 4.7
   is used as written there.
@@ -273,9 +276,9 @@ host of a public API may be called. The **fake Apify** is the stand-in of the ve
   and random run ids against one month cap and run ceilings, each started, run on the fake Apify
   in mode `max` and settled at the cost read back, on a fresh `leadfinderTenant`; it fails on any
   month or run whose reserved plus spent exceeds its cap, any settlement with `overrun`, any
-  reservation neither settled nor released at the end, and on no data; time limit 300 s; the
-  reading goes to `autobuild/kpi.json` and `docs/KPI_LOG.md`. `runs` is the frame that TLFQ fills:
-  until then it exits 1 with "runs part not built (TLFQ)".
+  reservation neither settled nor released at the end, and on no data; time limit 300 s;
+  `--gate` exits 1 on a missed target; the reading goes to `autobuild/kpi.json` and
+  `docs/KPI_LOG.md`. `runs` is the frame that TLFQ fills: until then it exits 1 with "runs part not built (TLFQ)".
 - **Q39.71 Isolation and attack cases.** `packages/server/test/isolation/leadfinder-tlfb.test.ts`
   holds the cases of design section 5 that this track can prove: 1 (tenant A's `settle`,
   `release`, `markStarted` with B's reservation ids: `NOT_FOUND`, nothing changes), 2 (A's
@@ -308,7 +311,7 @@ host of a public API may be called. The **fake Apify** is the stand-in of the ve
 | K2 permissions | 100 %, `leadfinder.budget.get` included | `pnpm kpi:k2 --gate` |
 | K4 upgrade | passes with `3900` and `3901` | `pnpm kpi:k4 --gate` |
 | K3, K5, K6, K7 | not worse than `main` | `pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7` |
-| KLF6 (ledger) | 0 months or runs over their cap, 0 settlements with `overrun`, 0 reservations left open, over 200 × 50 reservations | `pnpm kpi:lf6 --part ledger` |
+| KLF6 (ledger) | 0 months or runs over their cap, 0 settlements with `overrun`, 0 reservations left open, over 200 × 50 reservations | `pnpm kpi:lf6 --part ledger --gate` |
 | Test time | at most 15 s added to `pnpm test` (vitest per-file durations in the acceptance report) | `pnpm test packages/server/test/leadfinder/budget packages/server/test/leadfinder/shared` |
 | Live Apify | skipped until `APIFY_TOKEN` exists (`docs/HUMAN_TODO.md` line) | `pnpm test:live leadfinder-apify` |
 | Browser suite | 0 new tests | `git diff --stat origin/main -- e2e` empty |
@@ -402,11 +405,11 @@ which TLFR records.
 | TLFBS12 | The Apify adapter and its answers | build | `adapters/apify.ts`; `packages/server/test/leadfinder/shared/apify.test.ts` with `setEgressForTests` (policy, secret placeholder, run options, pages and total, `findRun`, the table of Q39.68, cost). Proven by the test and `pnpm check` | opus, high | opus, high, independent (outgoing-call gate; Fable owed) | Q39.67, Q39.68 |
 | TLFBS13 | The fake Apify | build | `adapters/apify-fake.ts`; `shared/fake-apify.test.ts` (every scripted answer and billing mode, `speed`, two processes on one `dir`). Proven by the test | opus, high | opus, medium | Q39.69 |
 | TLFBS14 | Accounts and live check | build | `.env.example` lines, env check, `docs/HUMAN_TODO.md` lines, `packages/server/test/live/leadfinder-apify.live.test.ts` (skipped). Proven by `pnpm check`, `pnpm test:live leadfinder-apify` (skips) | sonnet, high | opus, medium | Q39.72 |
-| TLFBS15 | KLF6, ledger part | build | `tools/kpi/lf6.mjs` (frame, `ledger`, `runs` frame), `package.json` script, readings. Proven by `pnpm kpi:lf6 --part ledger` | opus, medium | opus, medium | Q39.70 |
+| TLFBS15 | KLF6, ledger part | build | `tools/kpi/lf6.mjs` (frame, `ledger`, `runs` frame), `package.json` script, readings. Proven by `pnpm kpi:lf6 --part ledger --gate` | opus, medium | opus, medium | Q39.70 |
 | TLFBS16 | Hardening | harden | `packages/server/test/isolation/leadfinder-tlfb.test.ts` with the cases of Q39.71; repairs. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | opus, medium | Q39.71 |
 | TLFBS17 | Independent review | review | An agent on `opus` at `high` that saw none of the work examines the shared store, its keys per kind (public inputs only), generations and the reading window, the object prefix, the limiter, the ledger's locking and money rules, and the Apify secret through the gate; it is told that `busy` reveals a live identical query and that a sole trader's listing is personal data kept at most 30 days in the shared store. Findings into `autobuild/FINDINGS.md`; lines in `autobuild/FABLE_OWED.md`. Proven by `node tools/checks/findings.mjs --closed TLFBS17` | opus, high | — | Q39.55 to Q39.71 |
 | TLFBS18 | Licences and port record | docs | `THIRD_PARTY.md` rows (value "the owner's own code", source URL, commit, what was derived: the answer table and the fake). Proven by `pnpm check` | sonnet, medium | opus, medium | Q39.72 |
-| TLFBS19 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; `pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7`; `pnpm kpi:lf6 --part ledger`; the test-time reading; `git diff --stat origin/main -- e2e` empty | opus, medium | opus, medium | all |
+| TLFBS19 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; `pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7`; `pnpm kpi:lf6 --part ledger --gate`; the test-time reading; `git diff --stat origin/main -- e2e` empty | opus, medium | opus, medium | all |
 | TLFBS20 | Documents | docs | Added lines: `docs/ARCHITECTURE.md` (ledger, shared store, limiter, Apify), `docs/HOWTO.md` ("Reserve money before a paid call"; "Share a public result between tenants"), `docs/RUNBOOK.md` (Apify out of credit, pool sizes, purge), `docs/BUILD_REPORT.md`. Proven by `pnpm verify` | sonnet, medium | opus, medium | all |
 
 Order: TLFBS01 first. TLFBS02 after TLFBS01; TLFBS03 after TLFBS02; TLFBS04 and TLFBS05 after
@@ -416,9 +419,9 @@ TLFBS12 after TLFBS01; TLFBS13 after TLFBS12. TLFBS14 after TLFBS12. TLFBS15 aft
 TLFBS13. TLFBS16 to TLFBS20 last, in that order. Shared files this track appends to: the
 `index.ts` of `budget` and `sources`, `packages/api-contract/src/contract/index.ts`,
 `packages/server/src/procedures/index.ts`, `packages/server/src/cron.ts`,
-`packages/db/src/schema/tenant.ts`, `packages/db/src/contract.ts`, `packages/db/src/platform-api.ts`,
-`packages/db/src/tenant-tables.ts`, `packages/db/test/tenant-rows.ts`,
-`packages/db/test/client-role.extras.json`, `package.json`, `.env.example`, `THIRD_PARTY.md`,
-`docs/HUMAN_TODO.md`, `docs/HOWTO.md`, `autobuild/kpi.json`, `docs/KPI_LOG.md`. Independent
-reviews: `opus` at `high`, an agent that did not see the work, a line in `autobuild/FABLE_OWED.md`;
-no step runs on `fable`.
+`packages/db/src/schema/tenant.ts`, `packages/db/src/contract.ts`,
+`packages/db/src/platform-api.ts`, `packages/db/src/tenant-tables.ts`,
+`packages/db/test/tenant-rows.ts`, `packages/db/test/client-role.extras.json`, `package.json`,
+`.env.example`, `THIRD_PARTY.md`, `docs/HUMAN_TODO.md`, `docs/HOWTO.md`, `autobuild/kpi.json`,
+`docs/KPI_LOG.md`. Independent reviews: `opus` at `high`, an agent that did not see the work, a
+line in `autobuild/FABLE_OWED.md`; no step runs on `fable`.
