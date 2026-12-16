@@ -728,7 +728,7 @@ given by the runner's registry (R21), so `menus(steps)` takes it as an argument.
 
 ```ts
 defineSource({
-  id: Key; version: number; label: string /* catalog key */;
+  id: Key; version: number; label: string /* catalog key leadfinder.sources.source.<id> */;
   kind: 'apify' | 'adapter' | 'records';
   public: boolean;                        // false for 'records'; only public entries are shared
   paid: boolean;
@@ -747,7 +747,7 @@ defineSource({
   fixture: string;                                  // the recorded sample the harness maps
 });
 defineTool({
-  id: Key; version: number; label: string;
+  id: Key; version: number; label: string;           // catalog key leadfinder.sources.tool.<id>
   kind: 'page' | 'apify' | 'adapter' | 'reader';
   public: boolean;                                  // false for 'reader'
   cost: 'none' | 'request' | 'paid';
@@ -866,10 +866,12 @@ call's from the input size in UTF-8 bytes (a token covers at least one byte) plu
 framing, times the input price, plus the output limit times the output price. Prices: Apify prices
 on the entries, AI prices in `packages/server/src/ai/prices.ts` (R10). Stop never releases a
 started reservation: it aborts the vendor run and settles at the real cost read after the abort.
-An overrun stops every paid call of the run at once (`counts.paidStopped = 'overrun'`, one error to
-Sentry); KLF6 requires none. Every settlement adds the platform meters (`usage_add`:
-`leadfinder_searches`, `leadfinder_results`, `leadfinder_spend_minor`, `leadfinder_ai_requests`,
-`leadfinder_ai_tokens`).
+A settlement above its reservation is stored at the real cost with `overrun = true` and reported,
+and every later `reserve` of that run is refused `run_cap`; the estimate of a `compute` bound adds
+the entry's `extraUsdMax`. So an overrun stops every paid call of the run at once
+(`counts.paidStopped = 'overrun'`, one error to Sentry); KLF6 requires none. Every settlement
+adds the platform meters (`usage_add`: `leadfinder_searches`, `leadfinder_results`,
+`leadfinder_spend_minor`, `leadfinder_ai_requests`, `leadfinder_ai_tokens`).
 
 ### 4.8 The states of a run
 
@@ -973,14 +975,17 @@ attempts with a signer.
   `testing.salt`; the caller passes the plan's first offer for the one `ScoringInput.group`);
   `capacityOf(settings, plan, used?) → Capacity`; `reachabilityOf({ phone, person? }, pack) →
   { level, mobileRestricted }`; `economicsOf({ pReached, pMeeting, pClose, pWon, pWonP10,
-  pWonP90, priceMinor, priors }) → { hours, rph, rphP10, rphP90 }`. The runner stores
+  pWonP90, priceMinor, priors, valueIfWonMinor, valueLowMinor, valueHighMinor,
+  telephonyCostMinorPerMin }) → { expectedHours, futureCashMinor, revenuePerHour, rphP10, rphP90
+  }`. The runner stores
   `Routing.cutoffRankValue` as the run's `counts.queueCutoffMinor`, which the gate reads.
 - Identity (pure, `@erp/leadfinder/identity`): `normalizeName(name: string, country: Cc | null):
   string`; `normalizeDomain(url: string): string | null` (null for blocked and generic domains);
   `normalizePhone(raw: string, country: Cc | null): { e164: string; mobile: boolean } | null`
   (`parsePhoneNumberFromString` of `libphonenumber-js/max` with the country as default, null when
   not valid); `normalizeEmail(raw: string): { address: string; role: boolean } | null`;
-  `identityKey(keys): string`; `matchBusiness(candidate, found: BusinessKeys[]) → { kind:
+  `identityKey(keys | { kind, value }[]): string` (given key rows, the least value within the
+  strongest kind); `matchBusiness(candidate, found: BusinessKeys[]) → { kind:
   'same'|'review'|'new', businessId?, rule }` in leadrank's order (place id, registry and country,
   domain, phone, fuzzy name in the same city: at least 0.92 merges, 0.80 to 0.92 review).
 - Search planning (pure, `packages/leadfinder/src/sourcing/plan.ts`): `planSearches({ sourcing,
@@ -1003,10 +1008,10 @@ attempts with a signer.
 - Budget (`budget/index.ts`): `reserve`, `markStarted`, `settle`, `release`, `capsOf(limits)`,
   `monthUsage(db, opts?)` (4.7), `runUsage(db, runId)`, `takeLease`, `renewLease`, `dropLease`,
   `hostSlot`.
-- Sources (`sources/index.ts`): `menus()`, `advanceSearch(db, ctx, search) → { wait?: seconds,
-  items?: Lead[] }`, whose `ctx` carries `store: RecordStore` (the run principal's) and `now?: () =>
-  Date`, forwarded to every budget call (the sources folder never calls `principalOf`),
-  `runTool(db, ctx, …)`, `siteDigest(…)` (stage 2).
+- Sources (`sources/index.ts`): `menus()`, `advanceSearch(db, ctx, search) → { state, wait?:
+  seconds, items?: Lead[], chunk?, stop? }` (TLFS), whose `ctx` carries `store: RecordStore` (the
+  run principal's) and `now?: () => Date`, forwarded to every budget call (the sources folder never
+  calls `principalOf`), `runTool(db, ctx, …)`, `siteDigest(…)` (stage 2).
 - Model adapter (`adapters/model.ts`): `askModelObject<T>({ task: 'leadfinder.plan' |
   'leadfinder.reader', system, messages, schema: ZodType<T>, maxOutputTokens, timeoutMs }) → {
   object: T, tokens: { input, output }, model }`, with `setMockObjects` for tests.
@@ -1014,13 +1019,13 @@ attempts with a signer.
   `businessId`, that business's own key rows), `snapshotsSince(db, planId, since, cursor)`,
   `profileOf(db, planId, days)` (aggregates only, cells of at least 5 businesses), `leadOf(db,
   recordId): Promise<{ planId, businessId } | null>`, `peopleOf(db, recordId)` (R23),
-  `defineRunnerStep`, `stepKinds()`, and the hooks through which later parts feed a run, one
-  registration line each: `addFactProvider((db, businessIds) => Promise<Record<id, Record<Key,
-  FactValue>>>)` (TLFE; over the listing's facts, for the filters and `ScoringInput.facts`),
-  `addSignalProvider((db, ids) => Promise<Record<id, SignalHit[]>>)` and
-  `addReachabilityProvider((db, ids) => Promise<Record<id, Record<offerId, { level,
-  mobileRestricted }>>>)` (TLFG), `addLostProvider((db, planId, businessIds) => Promise<{
-  businessId, closedAt, reason }[]>)` (TLFL, the lost cooldowns).
+  `defineRunnerStep`, `stepKinds()`, and the hooks through which later parts feed a run (in
+  `runner/facts-hook.ts`), one registration line each: `addFactProvider((db, businessIds) =>
+  Promise<Record<id, Record<Key, FactValue>>>)` (TLFE; over the listing's facts, for the filters and
+  `ScoringInput.facts`), `addSignalProvider((db, ids) => Promise<Record<id, SignalHit[]>>)` and
+  `addReachabilityProvider((db, ids) => Promise<Record<id, Record<offerId, { level, mobileRestricted
+  }>>>)` (TLFG), `addLostProvider((db, planId, businessIds) => Promise<{ businessId, closedAt,
+  reason }[]>)` (TLFL, the lost cooldowns).
 - Learning (`learning/index.ts`): `recordOutcome(db, event)`, `evidencePack(db, planId)`.
 - The pure package's public names: `validatePlan`, `mergePlanned`, `planInputsSchema`,
   `defineSource`, `defineTool`, `menus`, `planSearches`, the identity functions,
@@ -1318,8 +1323,10 @@ word pairs of `packages/leadfinder/data/renames.json` (data outside `src`, for `
 company→business, so `NOT_A_COMPANY` becomes `NOT_A_BUSINESS`, contact→person, deal→opportunity,
 campaign→plan, page kind `contact`→`contact_page`, snake case→camel case) every later track uses
 on leadrank data, and `packages/leadfinder/data/vendor-names.json` for vendor actor ids and field
-names that hold those words (filled by TLFF and TLFM). Offers: the contracts, `planInputsSchema`,
-`defineSource`, `defineTool`, `menus`, `validatePlan`, `mergePlanned`, `factEnv`. Migrations: none.
+names that hold those words (created empty, with its only loader `vendorName(alias)` in
+`src/port/vendor-names.ts`; TLFF and TLFM append aliases `<entry id>_<role>`). Offers: the
+contracts, `planInputsSchema`, `defineSource`, `defineTool`, `menus`, `validatePlan`,
+`mergePlanned`, `factEnv`, `vendorName`. Migrations: none.
 Acceptance: `pnpm test packages/leadfinder`, `pnpm test packages/formula`, `pnpm i18n:test-language`,
 `pnpm verify`. Files outside its folders: `tools/checks/layout.mjs` (one line), `.dependency-cruiser.cjs`
 (its entries), `packages/formula/src/functions/` (two files) and the formula catalog and corpus lines,
@@ -1437,7 +1444,7 @@ packages/server/test/leadfinder/store`, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gat
 --gate`, `pnpm verify`. Files outside its folders: the shared files. leadrank:
 `leadrank/config/campaign.py` (the person-owned keys), `leadrank/privacy.py` (country packs),
 `spec/04-02-campaign-format.md`. Must not forget: insert-only grants; `jsonb` size checks; the
-`menus` and settings arguments of `validatePlan` are passed by the caller. Steps: 12.
+`menus` and settings arguments of `validatePlan` are passed by the caller. Steps: 14.
 
 **TLFS, "Lead finding: sources, search ledger, records source".** Needs: TLFA, TLFB, TLFI (role
 emails kept by `normalizeEmail` when stripping). Requirements
@@ -1452,10 +1459,11 @@ shared writes; `leadfinder.menus.get` (its steps from `stepKinds()`). Migration
 the `records` kind writes nothing shared). Files outside its folders: the shared files. leadrank:
 `leadrank/steps/s13_sourcing.py`, `leadrank/sourcing/targeting.py`, `spec/06-13-sourcing.md`. Must
 not forget: a short read stores nothing (all or nothing per chunk); the result limit in the key; a
-reused entry charged at its stored cost. Steps: 16.
+reused entry charged at its stored cost. Steps: 18.
 
 **TLFP, "Lead finding: planner".** Needs: TLFD, TLFB. Requirements `Q39.123` to `Q39.146`. Holds:
-`timeLimitMs` on `defineJob` (`packages/jobs`, the worker and the per-job queue expiry); the work
+`timeLimitMs` on `defineJob` and `JobContext.deadline` (`packages/jobs`, the worker and the per-job
+queue expiry; TLFF's reader uses the deadline); the work
 queue `ai` (4.12); `askModelObject`
 in `adapters/model.ts` with `setMockObjects` (first check main for T13C's and TINB3's changes to the
 adapter and extend what is there); `packages/server/src/ai/prices.ts` if T13C is not merged; prompts
@@ -1480,7 +1488,7 @@ folders: `packages/jobs/src/registry.ts` and the worker (one member), `packages/
 `tests/fixtures/planner/`, `tests/fake_claude.py`, `examples/campaign.brief.example.yaml`. Must not
 forget: no model call inside a transaction; the request privacy scan; a failed attempt saves no
 version; Opus 5.5 rejects forced tool choice (structured output; the builder checks the vendor
-documentation). Steps: 22.
+documentation). Steps: 25.
 
 **TLFR, "Lead finding: runner".** Needs: TLFD, TLFI, TLFK, TLFS. Requirements `Q39.147` to
 `Q39.176`. Holds: the run state machine (4.8) with `seq`, lease and the event continuation (R20);
@@ -1522,7 +1530,7 @@ its folders: `tools/kpi/lf-world.mjs`, `lf3.mjs` and `lf4.mjs` (new), `tools/kpi
 `runs` part), the shared files.
 leadrank: `tests/e2e/world.py`, `tests/fake_apify.py`, `spec/07-system-checks.md`,
 `tests/e2e/test_system_*.py`, `leadrank/privacy.py`. Must not forget: the K3 reading without a ready
-index is "not measured"; KLF4b's time limit per run; readings into `autobuild/kpi.json`. Steps: 22.
+index is "not measured"; KLF4b's time limit per run; readings into `autobuild/kpi.json`. Steps: 25.
 
 **TLFX, "Lead finding: the template some companies use".** Needs: TLFC. Requirements `Q39.193` to
 `Q39.204`. Holds: the composed template `templates/crm-leadfinder/template.json` (`compose: { base:
@@ -1617,7 +1625,7 @@ leadrank: `leadrank/steps/s05_need_timing.py`, `leadrank/signals/`, `leadrank/si
 `spec/06-05-need-timing.md`, `spec/06-06-contact.md`, `tests/fixtures/signals/`,
 `tests/fixtures/offsite/`, `tests/fixtures/contacts/`. Must not forget: no request to a business's own
 host after its crawl except the team and contact pages; rejected and unreachable leads get no rows;
-names never stored where the country forbids. Steps: 18.
+names never stored where the country forbids. Steps: 21.
 
 ### Stage 3
 
@@ -1632,7 +1640,7 @@ Files outside its folders: the entry files and the two adapter files, the shared
 `tests/fixtures/lead_sources/`. Must not forget: each entry's price and bound checked against the
 actor's page by the builder; an entry without its key is refused, not hidden; `registry_fr` skips
 `opposition_diffusion_commerciale`; vendor actor ids and field names holding CRM words go in
-`packages/leadfinder/data/vendor-names.json` (`no-crm-code`). Steps: 12.
+`packages/leadfinder/data/vendor-names.json` (`no-crm-code`). Steps: 11.
 
 ### Stage 4
 
@@ -1658,11 +1666,12 @@ line), the shared files. leadrank: `leadrank/steps/s01_outcomes.py`, `leadrank/h
 `tests/fixtures/outcomes/`, `tests/fixtures/history/`, `tests/feedback_sim.py`. Must not forget:
 learning never edits a plan; open attempts are censored; `insufficient_data` and `inconclusive` are
 not `no_difference`; an opt-out calls the runner's `suppress`, also when the event is a
-duplicate. Steps: 20.
+duplicate. Steps: 21.
 
 **TLFT, "Lead finding: trained stage models".** Needs: TLFL. Requirements `Q39.293` to `Q39.300`.
 Holds: training (logistic with an L2 pull toward the prior multipliers), the time-split holdout and
-promotion rule, `stageModels` in the numbers version, their use by model kind `leadrank`; leadrank's
+promotion rule, `stageModels` in the numbers version, their use by model kind `leadrank` through
+`stageParts` (factored out of TLFK's `model/leadrank/probability.ts` here, not in TLFK); leadrank's
 #12 checks 4 and 10. Migrations: none. Acceptance: `pnpm test packages/leadfinder/test/stage-models`,
 `pnpm verify`. Files outside its folders: the shared files. leadrank: `leadrank/feedback/models.py`,
 `leadrank/steps/s10_probability.py` (model use), `spec/06-12-feedback.md`. Must not forget: absent
@@ -1671,11 +1680,11 @@ promotion rule, `stageModels` in the numbers version, their use by model kind `l
 ### Order and parallel work
 
 TLFA and TLFC start once TVSP is merged. After TLFA: TLFI; after TLFI: TLFK; after TLFC: TLFB and
-TLFX; after TLFA and TLFB: TLFD; after TLFA, TLFB and TLFI: TLFS; after TLFD and TLFB: TLFP. TLFR
-needs TLFD, TLFI, TLFK and TLFS (not the planner: a person-written plan runs). TLFQ closes stage 1
-after TLFP and TLFR. Stage 2 starts with TLFE once TLFQ and TKNW are merged. Until TLFX is merged
-no tenant has the bundle, so the module stays dormant whatever else is merged. TLFM can start as
-soon as TLFS merges. TLFL waits for TLFQ (its measure runs TLFQ's `tools/kpi/lf4.mjs`); TLFT for
+TLFX; after TLFA, TLFC and TLFB: TLFD; after TLFA, TLFB and TLFI: TLFS; after TLFD and TLFB: TLFP.
+TLFR needs TLFD, TLFI, TLFK and TLFS (not the planner: a person-written plan runs). TLFQ closes
+stage 1 after TLFP and TLFR. Stage 2 starts with TLFE once TLFQ and TKNW are merged. Until TLFX is
+merged no tenant has the bundle, so the module stays dormant whatever else is merged. TLFM can start
+as soon as TLFS merges. TLFL waits for TLFQ (its measure runs TLFQ's `tools/kpi/lf4.mjs`); TLFT for
 TLFL.
 
 Interfaces each track offers and uses (names of 4.11 and 4.12):
@@ -1689,12 +1698,12 @@ Interfaces each track offers and uses (names of 4.11 and 4.12):
 | TLFK | `modelKinds` (`leadrank`, `formula`), routing, `groupOf`, `capacityOf`, `reachabilityOf`, `economicsOf`, `optimisticRevenue` | `factEnv`, contracts, `shareBucket`, `inShare`, the `lf1.mjs` frame |
 | TLFD | store functions, `leadfinder.plans.*`, `leadfinder.settings.*` | `validatePlan`, `menus`, `planInputsSchema`, binding, `stepKinds()`, `capsOf` |
 | TLFS | `advanceSearch`, `planSearches`, adapters, `leadfinder.menus.get` | budget, shared store, `apify()`, entries, `normalizeEmail`, `stepKinds()` |
-| TLFP | `timeLimitMs`, the queue `ai`, `askModelObject`, attempts, `leadfinder.plans.plan`, `leadfinderPlan`, `leadfinder.plan.sweep`, `kpi:lf2` | store, budget, `validatePlan`, `mergePlanned`, `menus`, `stepKinds()` |
+| TLFP | `timeLimitMs`, `JobContext.deadline`, the queue `ai`, `askModelObject`, attempts, `leadfinder.plans.plan`, `leadfinderPlan`, `leadfinder.plan.sweep`, `kpi:lf2` | store, budget, `validatePlan`, `mergePlanned`, `menus`, `stepKinds()` |
 | TLFR | runs, `suppress`, `snapshotsSince`, `profileOf`, `leadOf`, `peopleOf`, `leadfinderRun`, steps registry and `stepKinds()`, `addFactProvider`, `addSignalProvider`, `addReachabilityProvider`, `addLostProvider` | store, `modelKinds`, `groupOf`, `capacityOf`, `reachabilityOf`, `advanceSearch`, budget, identity, filters, record store |
 | TLFQ | test world, purge, `kpi:lf3`, `kpi:lf4`, `kpi:lf6 --part runs` | planner, runner |
 | TLFX | composed template, `planMove`, `applyMove`, `tenants.moveTemplate` | `composeTemplateDoc`, `commitVersion` |
 | TLFE | `runTool`, `siteDigest`, steps `crawl` and `facts`, `factsOf` | `crawlSite`, shared store, limiter, `addFactProvider` |
-| TLFF | lookup and reader tools, the gate | `askModelObject`, `runTool`, model kinds' `optimistic` and `optimisticRevenue`, `counts.queueCutoffMinor` |
+| TLFF | lookup and reader tools, the gate | `askModelObject`, `JobContext.deadline`, `runTool`, model kinds' `optimistic` and `optimisticRevenue`, `counts.queueCutoffMinor` |
 | TLFG | steps `signals` and `contacts`, `peopleOf` filled | `runTool`, `siteDigest`, `addSignalProvider`, `addReachabilityProvider`, `signerRoles` |
 | TLFM | source entries | `defineSource`, the adapter registry |
 | TLFL | `recordOutcome`, `evidencePack`, numbers versions (with `signerRoles`), `lostOf`, `leadfinder.outcomes.record` | `snapshotsSince`, `profileOf`, `suppress`, `leadOf`, `addLostProvider`, `saveNumbersVersion`, record history, `kpi:lf4` |
@@ -1875,7 +1884,7 @@ Part 39 is not in `docs/plan/BUILD_ORDER.md`, `docs/plan/ROADMAP.md` or `autobui
 The chain session adds part 39 ("Lead finding", source `docs/REQUIREMENTS.md` section 15) to the
 build order, and these tracks to `autobuild/tracks.json` once the owner adds part 39 to the scope
 (CHAIN.md, "Scope from 15 December 2026"). Suggested priorities: 3 for stage 1 and TLFX, 4 for
-stages 2 to 4, 6 for TLFT. Total: 17 tracks, 290 steps.
+stages 2 to 4, 6 for TLFT. Total: 17 tracks, 303 steps.
 
 ```json
 [
@@ -1884,17 +1893,17 @@ stages 2 to 4, 6 for TLFT. Total: 17 tracks, 290 steps.
   { "id": "TLFC", "part": 39, "name": "Lead finding: feature key, binding, CRM fields and bundle", "groups": "part 39 lead finding (owner, 16 December 2026), stage 1", "needs": ["TVSP"], "steps_estimate": 12, "state": "prepared", "priority": 3, "branch": "claude/final-build-tlfc", "session": null, "pr": null },
   { "id": "TLFB", "part": 39, "name": "Lead finding: budget ledger, shared store, limiter, Apify adapter", "groups": "part 39 lead finding (owner, 16 December 2026), stage 1", "needs": ["TLFC"], "steps_estimate": 20, "state": "prepared", "priority": 3, "branch": "claude/final-build-tlfb", "session": null, "pr": null },
   { "id": "TLFK", "part": 39, "name": "Lead finding: default score model and routing", "groups": "part 39 lead finding (owner, 16 December 2026), stage 1", "needs": ["TLFA", "TLFI"], "steps_estimate": 18, "state": "prepared", "priority": 3, "branch": "claude/final-build-tlfk", "session": null, "pr": null },
-  { "id": "TLFD", "part": 39, "name": "Lead finding: plan store and tenant settings", "groups": "part 39 lead finding (owner, 16 December 2026), stage 1", "needs": ["TLFA", "TLFC", "TLFB"], "steps_estimate": 12, "state": "prepared", "priority": 3, "branch": "claude/final-build-tlfd", "session": null, "pr": null },
-  { "id": "TLFS", "part": 39, "name": "Lead finding: sources, search ledger, records source", "groups": "part 39 lead finding (owner, 16 December 2026), stage 1", "needs": ["TLFA", "TLFB", "TLFI"], "steps_estimate": 16, "state": "prepared", "priority": 3, "branch": "claude/final-build-tlfs", "session": null, "pr": null },
-  { "id": "TLFP", "part": 39, "name": "Lead finding: planner", "groups": "part 39 lead finding (owner, 16 December 2026), stage 1", "needs": ["TLFD", "TLFB"], "steps_estimate": 22, "state": "prepared", "priority": 3, "branch": "claude/final-build-tlfp", "session": null, "pr": null },
+  { "id": "TLFD", "part": 39, "name": "Lead finding: plan store and tenant settings", "groups": "part 39 lead finding (owner, 16 December 2026), stage 1", "needs": ["TLFA", "TLFC", "TLFB"], "steps_estimate": 14, "state": "prepared", "priority": 3, "branch": "claude/final-build-tlfd", "session": null, "pr": null },
+  { "id": "TLFS", "part": 39, "name": "Lead finding: sources, search ledger, records source", "groups": "part 39 lead finding (owner, 16 December 2026), stage 1", "needs": ["TLFA", "TLFB", "TLFI"], "steps_estimate": 18, "state": "prepared", "priority": 3, "branch": "claude/final-build-tlfs", "session": null, "pr": null },
+  { "id": "TLFP", "part": 39, "name": "Lead finding: planner", "groups": "part 39 lead finding (owner, 16 December 2026), stage 1", "needs": ["TLFD", "TLFB"], "steps_estimate": 25, "state": "prepared", "priority": 3, "branch": "claude/final-build-tlfp", "session": null, "pr": null },
   { "id": "TLFR", "part": 39, "name": "Lead finding: runner", "groups": "part 39 lead finding (owner, 16 December 2026), stage 1", "needs": ["TLFD", "TLFI", "TLFK", "TLFS"], "steps_estimate": 24, "state": "prepared", "priority": 3, "branch": "claude/final-build-tlfr", "session": null, "pr": null },
-  { "id": "TLFQ", "part": 39, "name": "Lead finding: stage 1 end to end, test world, purge, measures", "groups": "part 39 lead finding (owner, 16 December 2026), stage 1", "needs": ["TLFP", "TLFR"], "steps_estimate": 22, "state": "prepared", "priority": 3, "branch": "claude/final-build-tlfq", "session": null, "pr": null },
+  { "id": "TLFQ", "part": 39, "name": "Lead finding: stage 1 end to end, test world, purge, measures", "groups": "part 39 lead finding (owner, 16 December 2026), stage 1", "needs": ["TLFP", "TLFR"], "steps_estimate": 25, "state": "prepared", "priority": 3, "branch": "claude/final-build-tlfq", "session": null, "pr": null },
   { "id": "TLFX", "part": 39, "name": "Lead finding: the template some companies use", "groups": "part 39 lead finding (owner, 16 December 2026), presence", "needs": ["TLFC"], "steps_estimate": 14, "state": "prepared", "priority": 3, "branch": "claude/final-build-tlfx", "session": null, "pr": null },
   { "id": "TLFE", "part": 39, "name": "Lead finding: website reading and facts", "groups": "part 39 lead finding (owner, 16 December 2026), stage 2", "needs": ["TLFQ", "TKNW"], "steps_estimate": 22, "state": "prepared", "priority": 4, "branch": "claude/final-build-tlfe", "session": null, "pr": null },
   { "id": "TLFF", "part": 39, "name": "Lead finding: paid lookups, page checks, AI reader, spending gate", "groups": "part 39 lead finding (owner, 16 December 2026), stage 2", "needs": ["TLFE", "TLFP"], "steps_estimate": 18, "state": "prepared", "priority": 4, "branch": "claude/final-build-tlff", "session": null, "pr": null },
-  { "id": "TLFG", "part": 39, "name": "Lead finding: buying signals and contacts", "groups": "part 39 lead finding (owner, 16 December 2026), stage 2", "needs": ["TLFE"], "steps_estimate": 18, "state": "prepared", "priority": 4, "branch": "claude/final-build-tlfg", "session": null, "pr": null },
-  { "id": "TLFM", "part": 39, "name": "Lead finding: the rest of leadrank's lead sources", "groups": "part 39 lead finding (owner, 16 December 2026), stage 3", "needs": ["TLFS"], "steps_estimate": 12, "state": "prepared", "priority": 4, "branch": "claude/final-build-tlfm", "session": null, "pr": null },
-  { "id": "TLFL", "part": 39, "name": "Lead finding: learning", "groups": "part 39 lead finding (owner, 16 December 2026), stage 4", "needs": ["TLFQ"], "steps_estimate": 20, "state": "prepared", "priority": 4, "branch": "claude/final-build-tlfl", "session": null, "pr": null },
+  { "id": "TLFG", "part": 39, "name": "Lead finding: buying signals and contacts", "groups": "part 39 lead finding (owner, 16 December 2026), stage 2", "needs": ["TLFE"], "steps_estimate": 21, "state": "prepared", "priority": 4, "branch": "claude/final-build-tlfg", "session": null, "pr": null },
+  { "id": "TLFM", "part": 39, "name": "Lead finding: the rest of leadrank's lead sources", "groups": "part 39 lead finding (owner, 16 December 2026), stage 3", "needs": ["TLFS"], "steps_estimate": 11, "state": "prepared", "priority": 4, "branch": "claude/final-build-tlfm", "session": null, "pr": null },
+  { "id": "TLFL", "part": 39, "name": "Lead finding: learning", "groups": "part 39 lead finding (owner, 16 December 2026), stage 4", "needs": ["TLFQ"], "steps_estimate": 21, "state": "prepared", "priority": 4, "branch": "claude/final-build-tlfl", "session": null, "pr": null },
   { "id": "TLFT", "part": 39, "name": "Lead finding: trained stage models", "groups": "part 39 lead finding (owner, 16 December 2026), stage 4", "needs": ["TLFL"], "steps_estimate": 8, "state": "prepared", "priority": 6, "branch": "claude/final-build-tlft", "session": null, "pr": null }
 ]
 ```

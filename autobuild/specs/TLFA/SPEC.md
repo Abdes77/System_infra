@@ -192,20 +192,20 @@ leadrank's own data.
   offer, every won attempt with a signer, most won first, then by role key; the shares sum to 1,
   checked within 0.000001). These are shapes only; the server tracks give them behaviour (TLFL
   fills `signerRoles`, TLFG reads it).
-- **Q39.12 `defineSource` and `defineTool`.** `src/sources/define.ts` and `src/tools/define.ts`
-  as design 4.5 member for member, plus one member each: `facts: Key[]`, the catalog facts the
-  entry can give (listing facts for a source, the facts a tool can fill). The `compute` bound is
-  `{ kind: 'compute'; memoryMbytes; timeoutSecs; perComputeUnitMicros; extraUsdMax }`;
-  `extraUsdMax` (US dollars of proxy, dataset and storage use) is owned here and used by TLFB and
-  TLFS. `SearchQuery = { params: Record<Key, string | number>; area: { country: Cc; city?:
-  string; postalCode?: string; region?: string; languages: Lang[] } }`; `BusinessView = { identityKey: string; name: string; domain:
-  string | null; website: string | null; country: Cc | null; city: string | null; registryId: {
-  scheme: Key; value: string } | null; phone: string | null }`; `ToolQuery = { business:
-  BusinessView; params: Json }`; `ToolResult` as 4.5. An entry's `map` returns a lead whose
-  `source` is `{ id, version, keyHash: '0' × 64, seq: 0 }`; `mapItem(entry, item, keyHash, seq):
-  Lead | null` sets the two and parses with `leadSchema` (a throw or an invalid lead is `null`).
-  `src/sources/entries/index.ts` and `src/tools/entries/index.ts` hold one import line per entry
-  (append-only; the tools index starts empty).
+- **Q39.12 `defineSource` and `defineTool`.** `src/sources/define.ts` and `src/tools/define.ts` as
+  design 4.5 member for member, plus one member each: `facts: Key[]`, the catalog facts the entry
+  can give (listing facts for a source, the facts a tool can fill). The `compute` bound is `{ kind:
+  'compute'; memoryMbytes; timeoutSecs; perComputeUnitMicros; extraUsdMax }`; `extraUsdMax` (US
+  dollars of proxy, dataset and storage use) is owned here and used by TLFB and TLFS. `SearchQuery =
+  { params: Record<Key, string | number>; area: { country: Cc; city?: string; postalCode?: string;
+  region?: string; languages: Lang[] } }`; `BusinessView = { identityKey: string; name: string;
+  domain: string | null; website: string | null; country: Cc | null; city: string | null;
+  registryId: { scheme: Key; value: string } | null; phone: string | null }`; `ToolQuery = {
+  business: BusinessView; params: Json }`; `ToolResult` as 4.5. An entry's `map` returns a lead
+  whose `source` is `{ id, version, keyHash: '0' × 64, seq: 0 }`; `mapItem(entry, item, keyHash,
+  seq): Lead | null` sets the two and parses with `leadSchema` (a throw or an invalid lead is
+  `null`). `src/sources/entries/index.ts` and `src/tools/entries/index.ts` hold one import line per
+  entry (append-only; the tools index starts empty).
 - **Q39.13 The menus.** `src/menus.ts`: `menus(steps: readonly (Key | StepKindDef)[]) → Menus`,
   `Menus = { sources: Menu<SourceDef>; tools: Menu<ToolDef>; steps: Menu<StepKindDef>; facts:
   Menu<FactDef>; signals: Menu<SignalDef>; roles: Menu<RoleDef> }`, `Menu<T> = { version: string
@@ -390,7 +390,8 @@ Search planning `planSearches` (TLFS). Tool entries (TLFE, TLFF, TLFG, TLFM). Ev
 7. **Fixture rule in the harness.** The loader is pure and reads no files, so "a fixture that
    maps to no valid item" is refused by the harness test, which every entry must pass.
 8. **Steps menu input.** `menus(steps)` takes step kind names or definitions; names are looked up
-   in `step-kinds.json` (TLFP's `stepKinds()` returns names, TLFR's registry may give either).
+   in `step-kinds.json` (TLFC's stand-in `stepKinds()` returns names, TLFR's registry may give
+   either).
 9. **`gmaps_permanently_closed`.** Added as a listing fact so that TLFI's `PERMANENTLY_CLOSED`
    reads a fact, as leadrank reads `permanentlyClosed`. `emails[0]` is mapped to `email`; TLFS
    strips a non-role address before anything is shared (R6).

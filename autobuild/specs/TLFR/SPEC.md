@@ -137,7 +137,8 @@ read. Not there: any run table, any runner code, the step type `leadfinderRun`, 
   two slices of one `seq` started together).
 - **Q39.150 Job `leadfinder.run`.** `runner/job.ts`: `defineJob({ name: 'leadfinder.run', queue:
   'bulk', feature: 'leadfinder.core' })`, `onEvent('leadfinder.run.next', job)`, registered by
-  `registerLeadfinderRunnerJobs()` with one line in `packages/server/src/jobs/index.ts`. The handler
+  `registerLeadfinderRunnerJobs()` with one line in `packages/server/src/jobs/index.ts` (TLFQ
+  later appends the purge job `leadfinder.purge` inside that function). The handler
   is a thin wrapper of `runSlice(db, { runId, seq }, deps)` (`runner/slice.ts`), whose `deps` give
   the clock, the deadline and the signal, so tests drive slices directly with a fake clock.
   `runnerClock()` of `runner/clock.ts` (real time; `setRunnerClock(fn)` replaces it only when
@@ -406,8 +407,9 @@ read. Not there: any run table, any runner code, the step type `leadfinderRun`, 
   final, then `done`. A refusal fails the step with the refusal's reason as its code (as TLFP's
   `leadfinderPlan` does): `leadfinder_not_included`, `leadfinder_run_active`,
   `leadfinder_plan_not_active`, each in `RUN_ERROR_CODES` with its catalog text
-  (`workflows.errors.`); `leadfinder_not_included` is TLFC's entry, used as it is (TLFP's step
-  uses it too); this track adds only the other two. In `WRITING_STEP_TYPES`. A part in `docs/WORKFLOWS.md`.
+  (`workflows.errors.`); `leadfinder_not_included` is TLFC's entry, used as it is (TLFP's step uses
+  it too); this track adds only the other two. In `WRITING_STEP_TYPES`. A part in
+  `docs/WORKFLOWS.md`.
 - **Q39.173 KLF1 `--db` and KLF2's runner half.** `pnpm kpi:lf1 --family matching,filters,scoring
   --db` runs leadrank's samples through the runner's database path (intake, guard, scoring and
   routing in a test tenant) and compares the same decisions as the pure families. This track adds

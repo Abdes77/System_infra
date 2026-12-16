@@ -312,8 +312,9 @@ TLFCS08 after TLFCS06; TLFCS09 to TLFCS12 last, in that order. Independent revie
 `fable`. Shared files this track appends to: `packages/config/src/features.ts`,
 `.dependency-cruiser.cjs` (one rule), `packages/i18n/locales/en.json` and `ar-XB.json` (namespace
 `leadfinder.store.` and the key `workflows.errors.leadfinder_not_included`),
-`packages/server/src/workflows/codes.ts` (one code), `packages/i18n/src/init.ts` and `packages/i18n/test/i18n.test.ts`
-(`'leadfinder'`, when absent), `packages/api-contract/src/contract/index.ts` and
+`packages/server/src/workflows/codes.ts` (one code), `packages/i18n/src/init.ts` and
+`packages/i18n/test/i18n.test.ts` (`'leadfinder'`, when absent),
+`packages/api-contract/src/contract/index.ts` and
 `packages/server/src/procedures/index.ts` (the `leadfinder` entry), `docs/HUMAN_TODO.md`,
 `docs/HOWTO.md`; it creates the six `index.ts` files of `packages/server/src/leadfinder/`, which
 later tracks append to.

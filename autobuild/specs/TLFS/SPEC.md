@@ -261,7 +261,7 @@ None.
 
 The run, its phases, slices, states `waiting_budget` and `waiting_vendor`, the intake of leads
 (identity, guard, pre-filters) and the call of `markChunkRead` (TLFR). The planner writing
-`sourcing` (TLFP). Tools, site digests and lookups (TLFE, TLFX). Entries other than
+`sourcing` (TLFP). Tools, site digests and lookups (TLFE, TLFF). Entries other than
 `apify_google_maps` (TLFA) and `records_leads` (here): the rest of leadrank's sources (TLFM). The
 `runs` part of KLF6 (TLFQ). Every screen.
 

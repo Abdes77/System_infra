@@ -14,7 +14,9 @@ Needs, all merged first: TLFE (and through it stage 1 and TKNW) and TLFP. What t
   `tenant.leadfinder_model_calls` (3.2 row TLFP; `stage` null for purpose `reader`, checked by
   TLFP's `(purpose = 'plan') = (stage is not null)`) and its `started` rule (R10), the prices of
   `packages/server/src/ai/prices.ts` (T13C's names), the meters `leadfinder_ai_requests` and
-  `leadfinder_ai_tokens`. This track uses that adapter and no second AI library.
+  `leadfinder_ai_tokens`; `JobContext.deadline` (epoch milliseconds at which the job's limit
+  ends, `packages/jobs`), which the reader's `timeoutMs` uses. This track uses that adapter and no
+  second AI library.
 - TLFB: `reserve`, `markStarted`, `settle`, `release`, `capsOf` (4.7), `takeLease`,
   `renewLease`, `dropLease` with pools `apify_runs` and `ai_calls` (R9), the shared functions of
   4.6, `apify()` (`packages/server/src/adapters/apify.ts`: start with run options, poll, read
@@ -160,7 +162,8 @@ revenue per hour the plan's last run queued.
   own commit the model-call row `started` (`purpose` `reader`, `stage` null, `run_id`, `input_hash`,
   `model`, `prompt_version`, `reservation_id`) and `markStarted`; then, outside any transaction,
   `askModelObject({ task: 'leadfinder.reader', system, messages, schema, maxOutputTokens: 1024,
-  timeoutMs })` with `timeoutMs = min(15000, deadline − now − 1500)`; when that is below 8,000 no
+  timeoutMs })` with `timeoutMs = min(15000, ctx.deadline − now − 1500)` (`JobContext.deadline`
+  of TLFP); when that is below 8,000 no
   call starts (`{ pending }`, next slice), checked before the lease and the reservation; then in one
   commit the row `done` with the answer and tokens, `settle` at the tokens times the prices, and the
   fact candidate (origin `reader`); the lease dropped. A timeout or error: the row `failed`, settled

@@ -70,7 +70,7 @@ personal part (names, personal emails, mobile numbers, team-page text) before an
   `leadfinder.run` on queue `bulk` with `seq`, lease and cursor (R20), the steps menu with `filter`
   only (R21), the shared store and limiter (3.1), the purge, the test world and KLF3.
 - Nothing reads a company's website. `ScoringInput.facts` holds only listing facts. No tool
-  entry exists; `packages/leadfinder/src/tools/entries/index.ts` is empty (TLFA) or absent.
+  entry exists; `packages/leadfinder/src/tools/entries/index.ts` is empty (TLFA).
 - `egress()` (`packages/server/src/adapters/egress.ts`) calls hosts named by a policy, refuses
   private addresses and IP literals, allows at most 5 redirects and 15 s per call, and caps
   responses; `setEgressForTests` and `FAKE_EGRESS_DIR` serve fakes. `htmlparser2` 12.0.0 is in

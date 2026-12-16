@@ -320,8 +320,9 @@ host of a public API may be called. The **fake Apify** is the stand-in of the ve
   section 8 that concern this track (after reading `docs/ACCOUNTS.md`): `APIFY_TOKEN` for the
   client project and the job workers with `pnpm test:live leadfinder-apify`,
   `LEADFINDER_APIFY_RUNS` set to the account's concurrent-run limit, the bucket lifecycle rule on
-  `s/leadfinder/` (30 days), the caps on the platform plans, the privacy notice for the shared
-  store, and the port making leadrank's method public (if not already there).
+  `s/leadfinder/` (30 days), the privacy notice for the shared store, and the port making
+  leadrank's method public (this track owns that line; the caps on the platform plans are TLFC's
+  line).
   `packages/server/test/live/leadfinder-apify.live.test.ts` is skipped without `APIFY_TOKEN`; with
   it, it reads the account and runs the Google Maps actor bounded to one result. No screen, no
   file under `e2e/`. Every derived file has its `THIRD_PARTY.md` row.
@@ -401,9 +402,10 @@ KLF6 (TLFQ). Erasure in the shared store (nothing personal stays there; design R
   `perResult` bound (searches, and the lookups of TLFF), the charge the run reports for its results
   when Apify's run object has it (the builder checks which field), else leadrank's `ceil(items ×
   perResultMicros / 10,000) + perRunMinor`.
-- An overrun cannot be refused after the fact, because the vendor has billed it; "refused"
-  (finding C2.13) is read as: the ledger records the real amount with `overrun`, reports it, and
-  refuses every later reservation of that run (`run_cap`), so the excess is never repeated.
+- An overrun cannot be refused after the fact, because the vendor has billed it (finding C2.13).
+  A settlement above its reservation is stored at the real cost with `overrun = true` and
+  reported, and every later `reserve` of that run is refused `run_cap`; the estimate of a
+  `compute` bound adds the entry's `extraUsdMax`.
 - The fake Apify lives in server source (precedent `fakeEmailProvider`), refused in production,
   so the measure scripts and worker processes of TLFQ can load it; tests install it with
   `setEgressForTests`.

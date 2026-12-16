@@ -140,7 +140,7 @@ None.
 
 ## Out of scope
 
-Europages (not built). Tools and lookups (TLFE, TLFX). Any change to `advanceSearch`, the ledger,
+Europages (not built). Tools and lookups (TLFE, TLFF). Any change to `advanceSearch`, the ledger,
 the shared store or the gate. Any screen. A live run of these actors (the live check of TLFB covers
 the account).
 

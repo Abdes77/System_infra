@@ -333,7 +333,8 @@ The **stand-in** is the scripted model of the adapter (`setMockObjects`), used w
   (no dry run is ported), P1-9 evidence half, P1-10 citations half, P1-11, P1-12 (TLFL's evidence
   pack). Also: a failed attempt saves no version; no model call runs inside a transaction (a test
   wraps the adapter and fails when a transaction is open); the scoring, filter and routing
-  functions take no model adapter (R18; a type-level test on TLFA's and TLFK's exports present).
+  functions take no model adapter (R18; a type-level test on TLFA's exports; TLFK, not a need of
+  this track, proves it for its own).
 - **Q39.144 Isolation, privacy and permissions.** K1: both tables (row factories), both
   procedures (`packages/server/test/isolation-inputs/leadfinder-tlfp.ts`), the job
   (`packages/server/test/isolation-jobs/leadfinder-tlfp.ts`). Attack cases of design 5: 1
@@ -367,8 +368,8 @@ The **stand-in** is the scripted model of the adapter (`setMockObjects`), used w
   `THIRD_PARTY.md` rows ("the owner's own code", the source URL, the commit, the changes) for the
   ported prompts, the converted replies and any ported logic. `docs/HUMAN_TODO.md` lines (after
   reading `docs/ACCOUNTS.md`): `ANTHROPIC_API_KEY` and `AI_MODEL` for the job workers too, and the
-  live measure `pnpm kpi:lf2 --live`; the owner's information line that the port makes leadrank's
-  method public (if no earlier part-39 track wrote it). Added lines in `docs/ARCHITECTURE.md`,
+  live measure `pnpm kpi:lf2 --live` (the owner's information line that the port makes
+  leadrank's method public is TLFB's, not written again). Added lines in `docs/ARCHITECTURE.md`,
   `docs/HOWTO.md` ("Plan a lead-finding plan from a brief"; "Give a job a longer time limit"),
   `docs/RUNBOOK.md` (a stalled attempt and the sweep; the planner's daily call limit; planning
 needs the job workers, the cron drain does not take the queue `ai`), `docs/BUILD_REPORT.md`.

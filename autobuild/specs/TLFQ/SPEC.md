@@ -181,7 +181,7 @@ goes from a business description to lead records; there is no test world, no pur
   business with `onBusinessesPurged`; TLFG adds signals past expiry, people past retention and names
   blanked with `definePurgeEntry`, and a purged business's people and signals with
   `onBusinessesPurged`. Each adds files and one line in `runner/purge/index.ts`. The job is
-  registered inside TLFR's `registerLeadfinderRunnerJobs()`.
+  registered by this track, with one line appended inside TLFR's `registerLeadfinderRunnerJobs()`.
 - **Q39.185 What stage 1 purges (3.2, R22).** Entries, in order: `exclusion-keys` (the
   `leadfinder_exclusion_keys` rows of runs in a final state, a safety net to TLFR's `cleanup`);
   `raw` (`leadfinder_raw` with `created_at` older than `retention.rawDays`, default 90);
@@ -318,8 +318,8 @@ TLFP); the erasure of one person (T12I); every screen; deploying.
   steps, one measure each with its own `timeout_s`, because the chain's check runner kills a check
   after its timeout (1,800 s by default) and a track with no commit for three hours counts as stuck
   (ruling on C3.13). The added steps take the next free numbers (TLFQS23 to TLFQS25).
-- Reading ids `KLF3`, `KLF4a`, `KLF4b`, `KLF6-runs`, unless TLFB's frame already names the runs
-  part.
+- Reading ids `KLF3`, `KLF4a`, `KLF4b`, `KLF6-runs`; TLFB's frame names only `KLF6-ledger`, so
+  `KLF6-runs` is this track's.
 - An expired shared entry is made by a superuser update in the measure database only; no product
   function to expire entries is added.
 - S6, S7, S9, S10, S14, S15, S17, S18 and S20 of leadrank's checks are stage 2 or learning: they
@@ -357,7 +357,7 @@ None: this track has no screen and defers none.
 | TLFQS23 | Acceptance: KLF4a | accept | The check `{ cmd: 'pnpm kpi:lf4 --leads 5000 --gate', timeout_s: 9300 }`; the reading, committed | opus, medium | opus, medium | Q39.187 |
 | TLFQS24 | Acceptance: KLF4b | accept | The check `{ cmd: 'pnpm kpi:lf4 --tenants 100 --gate', timeout_s: 7500 }`; the reading, committed | opus, medium | opus, medium | Q39.188 |
 | TLFQS25 | Acceptance: KLF6 runs | accept | The check `{ cmd: 'pnpm kpi:lf6 --part runs --gate', timeout_s: 600 }`; the reading, committed | opus, medium | opus, medium | Q39.189 |
-| TLFQS22 | Documents | docs | Added lines: `docs/ARCHITECTURE.md` (the purge), `docs/HOWTO.md` ("Add a part to the lead-finding test world", "Add a purge entry"), `docs/RUNBOOK.md` (running the lead-finding measures, `--smoke`), `docs/BUILD_REPORT.md` (stage 1 closed, the readings). Proven by `pnpm verify` | sonnet, medium | opus, medium | all |
+| TLFQS22 | Documents | docs | Added lines: `docs/ARCHITECTURE.md` (the purge), `docs/HOWTO.md` ("Add a part to the lead-finding test world", "Add a purge entry"), `docs/RUNBOOK.md` (running the lead-finding measures, `--smoke`), `docs/BUILD_REPORT.md` (stage 1 closed, the readings). Proven by `pnpm verify` | sonnet, medium | opus, medium | Q39.192 |
 
 Order: TLFQS01, TLFQS02, TLFQS03; TLFQS04 after TLFQS01; TLFQS05 after TLFQS04; TLFQS06 and TLFQS08
 after TLFQS05; TLFQS07 after TLFQS06; TLFQS09 after TLFQS01; TLFQS10 after TLFQS09 (TLFQS06's S8
