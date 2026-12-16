@@ -142,7 +142,8 @@ leadrank's own data.
   sub-schema is exported (`offerSchema`, `sourcingSchema`, `pipelineSchema`, `filterSchema`,
   `customFactSchema`, `segmentSchema`, `scoreSchema`, `routingSchema`, …) so TLFP can `pick` from
   them. Shape rules the schema itself checks: prices all or none and `floorMinor ≤ listMinor ≤
-  ceilingMinor`; `budget.sharesByStep` adds up to at most 1; `testing.salt` 8..64 characters;
+  ceilingMinor`; every offer has the same `pricing.currency` (`offer_currency_mix`; the
+  model compares revenue per hour across offers); `budget.sharesByStep` adds up to at most 1; `testing.salt` 8..64 characters;
   ids unique within `offers`, `pipeline.steps`, `filters`, `segments`, `facts`; the segment id
   `other` refused; a segment's `when` has 1 to 5 comparisons; a custom fact key is `cf_` plus 12
   lower-case hex; `lostCooldownDays` keys are the reasons of 4.9 and each value an integer ≥ 30.
@@ -390,6 +391,9 @@ Search planning `planSearches` (TLFS). Tool entries (TLFE, TLFF, TLFG, TLFM). Ev
     fact label keeps the design's `leadfinder.fact.<key>`.
 15. **Rename data in JSON.** The table's word pairs are data, so the banned words never appear in
     `src`; `contact` as a page kind becomes `contact_page`.
+16. **One currency per plan.** The design lets each offer name a currency; leadrank has one, and
+    TLFK ranks a business by its best offer, so all offers of a plan share one currency. The
+    telephony cost of the settings is read in that currency.
 
 ## Screens for later
 

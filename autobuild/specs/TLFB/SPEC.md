@@ -273,12 +273,12 @@ host of a public API may be called. The **fake Apify** is the stand-in of the ve
   items with planted names for the scans of attack case 7).
 - **Q39.70 KLF6, ledger part.** `tools/kpi/lf6.mjs` (script `kpi:lf6` in `package.json`) with
   `--part ledger|runs`: `ledger` runs 200 rounds of 50 parallel reservations with random estimates
-  and random run ids against one month cap and run ceilings, each started, run on the fake Apify
-  in mode `max` and settled at the cost read back, on a fresh `leadfinderTenant`; it fails on any
-  month or run whose reserved plus spent exceeds its cap, any settlement with `overrun`, any
-  reservation neither settled nor released at the end, and on no data; time limit 300 s;
-  `--gate` exits 1 on a missed target; the reading goes to `autobuild/kpi.json` and
-  `docs/KPI_LOG.md`. `runs` is the frame that TLFQ fills: until then it exits 1 with "runs part not built (TLFQ)".
+  and random run ids against one month cap and run ceilings, each started, run on the fake Apify in
+  mode `max` and settled at the cost read back, on a fresh `leadfinderTenant`; it fails on any month
+  or run whose reserved plus spent exceeds its cap, any settlement with `overrun`, any reservation
+  neither settled nor released at the end, and on no data; time limit 300 s; `--gate` exits 1 on a
+  missed target; the reading goes to `autobuild/kpi.json` and `docs/KPI_LOG.md`. `runs` is the frame
+  that TLFQ fills: until then it exits 1 with "runs part not built (TLFQ)".
 - **Q39.71 Isolation and attack cases.** `packages/server/test/isolation/leadfinder-tlfb.test.ts`
   holds the cases of design section 5 that this track can prove: 1 (tenant A's `settle`,
   `release`, `markStarted` with B's reservation ids: `NOT_FOUND`, nothing changes), 2 (A's

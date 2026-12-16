@@ -146,12 +146,12 @@ reader.
   stops the work on that generation: the search returns to `pending` with its reservation kept
   for the next call. `retry` and `account_limit` answers wait (`retryAfterS`, 60 s), never fail.
 - **Q39.115 Write chunks.** When the vendor run is ready the claimant reads the dataset from the
-  offset in `work`, maps every item with TLFA's `mapItem(entry, item, keyHash, seq)`, strips
-  it, and writes chunks of 500 (the last one shorter) with `writeChunk`, the next chunk number and offset kept in `work` in the
-  same `commitChange`; a chunk is written only whole, so a slice that ends mid-page stores nothing
-  of that page and the next slice reads the page again (all or nothing per chunk). At the end:
-  cost through `cost`, `settle`, `finishShared('ready', { chunks, items, costMinor, ttlSeconds:
-  ttlDays × 86,400 })`, `dropLease`, state `reading`, `charged_minor` set.
+  offset in `work`, maps every item with TLFA's `mapItem(entry, item, keyHash, seq)`, strips it, and
+  writes chunks of 500 (the last one shorter) with `writeChunk`, the next chunk number and offset
+  kept in `work` in the same `commitChange`; a chunk is written only whole, so a slice that ends
+  mid-page stores nothing of that page and the next slice reads the page again (all or nothing per
+  chunk). At the end: cost through `cost`, `settle`, `finishShared('ready', { chunks, items,
+  costMinor, ttlSeconds: ttlDays × 86,400 })`, `dropLease`, state `reading`, `charged_minor` set.
 - **Q39.116 Read chunks.** In `reading`, `advanceSearch` returns the next chunk `read_chunks` of
   the row's generation with `readChunk`, its leads re-validated against the `Lead` schema, as
   `items` with `chunk`; the runner takes them in and calls `markChunkRead`. A generation that is
