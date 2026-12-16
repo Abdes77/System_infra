@@ -4,13 +4,16 @@ Part 39 (lead finding; owner, 16 December 2026, `docs/REQUIREMENTS.md` section 1
 `docs/design/part-39.md`, sections R6 to R9, F2, F4, 3.1, 3.2 (row TLFB), 4.6, 4.7, 4.11
 ("Budget"), 4.12 (`leadfinder.budget.get`, the cron entry), 5, 8, "Measures" (KLF6) and the
 TLFB paragraph of "Tracks"; the review and its rulings: `autobuild/specs/part-39/DESIGN_REVIEW.md`
-(1.2, 1.5, 1.6, 1.9, 1.12, 2.5, 3.2, 3.10). Step ids `TLFBS01` to `TLFBS20`. Migrations: platform
+(1.2, 1.5, 1.6, 1.9, 1.12, 2.5, 3.2, 3.10); the second review and its rulings:
+`autobuild/specs/part-39/SPEC_REVIEW.md` (C1.12, C1.15j, C1.15m, C2.1, C2.2, C2.6, C2.13, C2.15).
+Step ids `TLFBS01` to `TLFBS20`. Migrations: platform
 `3900_leadfinder_shared.sql`, tenant `3901_leadfinder_budget.sql` (block `3900` to `3999`).
 Branch `claude/final-build-tlfb`. Suggested priority 3.
 
 Needs, merged first: TLFC (the feature key `leadfinder.core`; the six folders under
 `packages/server/src/leadfinder/` with their `index.ts` and the `leadfinder-folders` rule;
-`resolveBinding` and the refusal `leadfinder_not_included`; the test helper `leadfinderTenant`).
+`resolveBinding` and the refusal `leadfinder_not_included`; the test helper `leadfinderTenant`;
+the `leadfinder` entry of both contract index files).
 TLFC needs TVSP, so `pnpm verify` is within its limit. TLFA is not a need (see "Decisions").
 
 Port source (rule 15): `https://github.com/Abdes77/leadrank`, commit
@@ -40,7 +43,8 @@ host of a public API may be called. The **fake Apify** is the stand-in of the ve
   (a folder imports another only through its `index.ts`), `leadfinder.core` in
   `packages/config/src/features.ts` (off), `resolveBinding(db)` in `store/index.ts`, and
   `leadfinderTenant(opts?)` in `packages/server/test/leadfinder/helpers.ts` (sets the two caps as
-  a tenant override).
+  a tenant override), and the `leadfinder` entry of `packages/api-contract/src/contract/index.ts`
+  and `packages/server/src/procedures/index.ts`.
 - The gate: `egress()` (`packages/server/src/adapters/egress.ts`) with `EgressPolicy` (exact
   hosts, `timeoutMs` at most 15,000, `maxResponseBytes`, `maxRedirects`), secrets as
   `{{secret:<name>}}` in headers, path or query with values in `EgressRequest.secrets`;

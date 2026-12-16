@@ -123,8 +123,8 @@ whose robots rules disallow everything.
 
 **R6 (D5). The shared store holds public entries only: small index rows in schema `platform`,
 content in the object store, by generation, without personal fields.** Only entries marked
-`public` (the `apify` and `adapter` sources, the free public tools, site digests, paid lookups by a
-company's domain or registry id) use it. The `records` source, any future own-account source and
+`public` (the `apify` and `adapter` sources, site digests, and the tools that make a request with
+parameters the catalog fixes, such as paid lookups by a company's domain or registry id) use it. The `records` source, any future own-account source and
 every answer of the AI page reader stay in tenant tables. The index is the fx pattern (a platform
 table with every privilege revoked, `platform_api` definer functions, lines in
 `client-role.extras.json`, isolation inputs): one row per entry with its kind, the hash of its key,
@@ -190,10 +190,14 @@ limit on the answer that the caller sets, a timeout, and a scripted stand-in. A 
 answers with several thousand tokens and takes one to three minutes, so the planner's job declares
 its own time limit: `defineJob` gains the optional member `timeLimitMs` (at most 600,000), which the
 worker passes to the runner's existing `RunJobOptions.timeLimitMs` and uses for the queue job's
-expiry. The planner job declares 300,000 and runs one stage call per slice. Before each call a
-model-call row is stored as `started` with its reservation, in its own commit; a slice that finds a
-`started` row older than the time limit settles it at its estimate (the call may have been billed)
-and starts a new call. The page reader (stage 2) uses the same export with a short answer inside a
+expiry. The planner job declares 300,000, runs one stage call per slice and runs on a work queue of
+its own, `ai` (4.12), so that a long slice never holds a tenant's only `automation` slot. Before
+each call the slice stores a call id on its attempt with its lease, reserves under `ai:<callId>`,
+stores the model-call row as `started` in its own commit and marks the reservation started; a
+slice whose time left is too short to finish a call starts none and runs again later. A slice that
+finds a `started` row older than the time limit settles it at its estimate (the call may have been
+billed) and starts a new call; the hourly sweep `leadfinder.plan.sweep` fails an attempt that
+stopped moving and settles its started reservations at their estimates. The page reader (stage 2) uses the same export with a short answer inside a
 normal slice. Model prices live where T13C puts them (`packages/server/src/ai/prices.ts`, with
 T13C's names); if T13C is not merged, the planner's track creates that file with those names, not a
 second table. AI use is counted in the module's own meters (`leadfinder_ai_requests`,
@@ -287,8 +291,10 @@ quietly when it cannot, so a repeated delivery or a doubled chain does nothing. 
 raises `seq` by one, clears the lease and writes the next event in the same transaction, so the
 continuation exists exactly when the work is stored. A slice that finds `notBefore` in the future
 returns `{ again: { afterSeconds } }` with the same data. On the job's last attempt, and when the
-run's principal is gone (the user removed or the workflow deleted), the slice sets the run
-`failed` and settles or releases its reservations in the same commit. The sweep
+run's principal is gone (the user removed or the workflow deleted), the slice first settles or
+releases each of the run's reservations (each repeat-safe, in its own commit), then sets the run
+`failed` in one `commitChange`; a crash in between leaves the run active, and the next slice or the
+sweep fails it again. The sweep
 (`leadfinder.sweep`, every hour) sends the event again once for an active run with no slice for an
 hour past its `resume_at`, fails a run still stalled 24 hours later or whose tenant has the feature
 off, and finishes `stopping` runs; each failure settles or releases its reservations. The run,
@@ -296,11 +302,14 @@ reservation, ledger and search rows are restore kind `keep`, so a restore never 
 `running` row with money that was since spent.
 
 **R21 (new). Stage 1 can rank and queue.** The runner publishes the step kinds it has
-(`menus().steps`): stage 1 has `filter`; stage 2 adds `crawl`, `facts`, `signals`, `contacts`.
+(`menus().steps`, from `stepKinds()` of `runner/index.ts`: TLFC's one-line stand-in gives
+`['filter']` until TLFR replaces that line with its registry): stage 1 has `filter`; stage 2 adds
+`crawl`, `facts`, `signals`, `contacts`.
 `validatePlan` refuses a step kind that is not on the menu and applies a pipeline guardrail only
 when the kind it names is on the menu (so the guardrail "a plan needs a contacts step" applies from
-stage 2). In stage 1 a listing's phone counts as reachability `verified_switchboard` and a lead
-without a phone has `none` (never queued). The planner's prompt gets the steps menu.
+stage 2). In stage 1 a listing's phone counts as reachability `verified_switchboard`, and a lead
+without a phone, or with a mobile number where the country pack forbids cold calls to mobiles, has
+`none` (never queued; `reachabilityOf`, 4.11). The planner's prompt gets the steps menu.
 
 **R22 (new). Do-not-contact data is stored once.** The plan document holds no suppression entries.
 `tenant.leadfinder_suppressions` holds only the tenant's do-not-contact, competitor and opt-out
@@ -319,7 +328,8 @@ for the email marketing module. In stage 1 the record gets the listing's phone a
 **R24 (D11). Outcomes are read once a day from the bound types' history.** No subscriber to record
 events and no backfill job: the daily job `leadfinder.numbers.publish` reads, through the record
 store and as the role the outcome map names, the records of the bound types changed since its
-cursor, and for each the versions since the last one it saw (`store.history`), turning each change
+cursor and at least five minutes before the job started (the cursor never passes that horizon, so
+a change committed late is never skipped), and for each the versions since the last one it saw (`store.history`), turning each change
 of a mapped field into an outcome event at the version's time. Its first run reads all of them and
 is the backfill. Reason: a second subscriber would double the record-event jobs of the whole
 platform (review 1.11).
@@ -327,7 +337,7 @@ platform (review 1.11).
 **R25 (new). Stage 2 works in parallel inside a slice.** A run's slices are serial (the `bulk`
 queue runs one slice per tenant), so each slice of the `steps` phase works on up to 32 businesses
 at once, within the installation limiter and the per-host pacing, and each phase has a slice and
-time budget (4.8). There are no shards and no new queue. KLF4a measures stage 2 with realistic
+time budget (4.8). There are no shards, and runs get no queue of their own. KLF4a measures stage 2 with realistic
 vendor, site and reader delays.
 
 **R26 (D13 corrections). The binding reuses the inbox's lookup.** The inbox's `publishedSchema` and
@@ -354,9 +364,9 @@ through `client-role.extras.json`, as `config_versions`). Reason: a version must
 which a record cannot be (a role may update it); a plan is a document, not a field set (no `json`
 field type; a text value holds at most 10,000 characters); no template change is needed; part 37
 M3 ("machinery is tables"). Rejected: records of a `leadfinder_plan` type. Leads, by contrast, are
-records (D8). The tenant settings follow the same pattern (`tenant.leadfinder_settings_versions`);
-if TSET's settings registry is on main when the store's track starts, the settings are registered
-there instead, with their versions, and the table is not made.
+records (D8). The tenant settings follow the same pattern (`tenant.leadfinder_settings_versions`),
+also when TSET's settings registry is on main: that registry keeps one value per key and no past
+versions, and a run must read the settings version it recorded.
 
 **F2. The shared store is the fx pattern for the index plus a platform object prefix for the
 content, public entries only (R6, R7).** Definer functions `platform_api.leadfinder_shared_claim`,
@@ -397,7 +407,8 @@ call"). Rejected: a "platform connection" in every tenant for `callConnector`.
 formula scores need a decay (`0.5 ^ (age / half_life)`) or a logistic curve, which the language
 cannot write without them (`POWER` takes whole exponents only). Each is added by `docs/HOWTO.md`
 "How to add a formula function": computed in IEEE double and rounded to 15 significant digits;
-`LN` of a value at most 0 and `EXP` of a value above 700 are the error `#NUM`. Nothing else is
+`LN` of a value at most 0 and `EXP` of a value above 700 are the error `bad_number`, with their
+corpus, catalog and `docs/FORMULAS.md` lines. Nothing else is
 added. Rejected: a fractional `POWER` (it changes an existing function in every tenant's formulas);
 deferring them (the owner asked for any way of scoring, and they are two small additive functions).
 
@@ -450,9 +461,12 @@ which reach tenants by the normal template upgrade.
 None of them has a `tenant_id` column, so none has a `RESTORE_OUTSIDE` entry. Every privilege is
 revoked from app roles. Functions (SECURITY DEFINER, owner `erp_migrator`, `search_path =
 pg_catalog, platform, pg_temp`, schema-named types, never overloaded, errors `P0001` with a code;
-HOWTO "How to add a definer function"), each granted to `erp_client`:
+HOWTO "How to add a definer function"), each granted to `erp_client`, listed in `SURFACE` of
+`packages/server/test/isolation/client-functions.test.ts` and in the CF-8 row of
+`docs/THREAT_MODEL.md`. A key travels as `text`, 64 lower-case hex characters (else `INVALID_KEY`),
+and is decoded inside the function:
 
-- `leadfinder_shared_claim(p_kind text, p_key bytea, p_lease_seconds int) returns table (outcome
+- `leadfinder_shared_claim(p_kind text, p_key text, p_lease_seconds int) returns table (outcome
   text, generation uuid, vendor_ref text, chunks int, items int, cost_minor bigint)`: `fresh` (ready
   and not expired: its generation and figures), `claimed` (the caller now fetches it under a new
   generation; an expired or failed row is taken over, its old generation goes to
@@ -467,16 +481,18 @@ HOWTO "How to add a definer function"), each granted to `erp_client`:
   (`STALE_CLAIM`). `p_ttl_seconds` is at most 2,419,200 (28 days) and at most 1,209,600 for `site`.
 - `leadfinder_shared_get(p_kind, p_key) returns (state, generation, chunks, items, cost_minor)`:
   never the fetch time, the lease or the vendor reference.
-- `leadfinder_shared_block(p_key, p_until timestamptz)` (kind `site`: a host that answered with a
-  block page or CAPTCHA goes on cooldown, 7 days as leadrank).
-- `leadfinder_shared_purge(p_limit int) returns table (kind, key_hash, generation)`: deletes up to
-  `p_limit` rows that expired more than one day ago, and rows of `leadfinder_shared_old` past
-  `drop_after`, returning their generations so the caller deletes their objects first.
+- `leadfinder_shared_block(p_kind text, p_key text, p_until timestamptz)` (kind `site`: a host that
+  answered with a block page or CAPTCHA goes on cooldown, 7 days as leadrank).
+- `leadfinder_shared_purge(p_kind text, p_limit int) returns table (kind, key_hash, generation)`:
+  deletes up to `p_limit` rows of that kind that expired more than one day ago, and rows of
+  `leadfinder_shared_old` past `drop_after`, returning their generations so the caller deletes
+  their objects first; the cron loops over the kinds.
 - `leadfinder_lease_take(p_pool text, p_max int, p_seconds int) returns uuid` (null when the pool is
   full after expired leases are removed), `leadfinder_lease_renew(p_pool, p_lease uuid, p_seconds)
   returns boolean`, `leadfinder_lease_drop(p_pool, p_lease)`.
 - `leadfinder_host_slot(p_host text, p_interval_ms int) returns int`: 0 and the slot is taken
-  (`next_at` = greatest(`next_at`, now) + interval), or the milliseconds to wait.
+  (`next_at` = greatest(`next_at`, now) + interval), or the milliseconds to wait; a `p_host` with
+  no dot or not matching a host pattern is refused (`INVALID_HOST`).
 
 Object prefix: `s/leadfinder/<kind>/<key hex>/<generation>/<chunk>.json.gz`, at most 500 items or
 2 MiB per chunk; the local stand-in writes under `FILES_DIR` like every object. The bucket
@@ -487,8 +503,13 @@ Shared keys (the reviewer checks each against "public inputs only"): a search ke
 of the canonical JSON `{ entry, version, input, resultLimit }`, where `input` is what the entry's
 `input` function built from the search's public parameters; a site key is the SHA-256 of `{
 host, digestVersion, maxPages }`; a lookup key is the SHA-256 of `{ tool, version, params, public
-key }`, where the public key is the business's domain or registry id. No key holds a tenant id, a
-plan id, a brief, a filter, a suppression or a question written from a brief.
+key }`, where the public key is the business's domain or registry id and `params` are the ones the
+catalog fixes; an off-site lookup key is `{ tool, version, public key, maxAgeDays }`, and its
+patterns are matched per tenant after the read. Only tools that make a request (cost `request` or
+`paid`) and whose params the catalog fixes use the shared store; page tools never do: they read the
+shared site digest and compute per tenant. A stored tool result has no `observedAt`; the reader
+sets it to its own now. No key holds a tenant id, a plan id, a brief, a filter, a suppression, or
+params that a plan may write (patterns, questions).
 
 ### 3.2 Tenant tables by track
 
@@ -496,10 +517,10 @@ plan id, a brief, a filter, a suppression or a question written from a brief.
 | --- | --- | --- |
 | TLFB | `tenant/3901_leadfinder_budget.sql` | `tenant.leadfinder_budget_months (tenant_id, month date, reserved_minor bigint, spent_minor bigint, currency text, updated_at, primary key (tenant_id, month))` (keep); `tenant.leadfinder_reservations (tenant_id, id uuid, run_id uuid null, step text, purpose text check in ('search','tool','ai_plan','ai_reader'), purpose_key text, month date, estimate_minor bigint, settled_minor bigint null, currency text, state text check in ('reserved','settled','released'), started_at timestamptz null, overrun boolean not null default false, created_at, settled_at, primary key (tenant_id, id))`, unique partial index `(tenant_id, purpose_key) where state <> 'released'`, index `(tenant_id, run_id, step)` (keep) |
 | TLFD | `tenant/3910_leadfinder_store.sql` | `tenant.leadfinder_plans (tenant_id, id, name text, status text check in ('active','paused','retired'), inputs jsonb (at most 262,144 bytes), inputs_version int, active_version_id uuid null, accepted_version_ids uuid[] not null default '{}', created_by uuid, created_at, updated_at, primary key (tenant_id, id))` (restore); `tenant.leadfinder_plan_versions (tenant_id, id, plan_id, version int, schema_version int, doc jsonb (at most 524,288 bytes), doc_hash text, written_by text check in ('person','planner'), attempt_id uuid null, created_by uuid, created_at, primary key (tenant_id, id), unique (tenant_id, plan_id, version))`, insert-only (restore); `tenant.leadfinder_numbers_versions (tenant_id, id, plan_id, version int, schema_version int, doc jsonb (at most 1,048,576 bytes), created_at, primary key (tenant_id, id), unique (tenant_id, plan_id, version))`, insert-only (restore); `tenant.leadfinder_settings_versions (tenant_id, version int, schema_version int, doc jsonb (at most 131,072 bytes), created_by uuid, created_at, primary key (tenant_id, version))`, insert-only (restore) |
-| TLFS | `tenant/3920_leadfinder_searches.sql` | `tenant.leadfinder_searches (tenant_id, plan_id, key_hash bytea, source_id text, params jsonb, result_limit int, generation uuid null, read_chunks int not null default 0, first_run_id uuid, state text check in ('pending','running','reading','complete','failed','invalid'), attempts int, results int, new_results int, charged_minor bigint, reservation_id uuid null, created_at, updated_at, primary key (tenant_id, plan_id, key_hash))` (keep: a paid search is never paid twice, also after a restore) |
-| TLFP | `tenant/3930_leadfinder_planner.sql` | `tenant.leadfinder_plan_attempts (tenant_id, id, plan_id, inputs_version int, input_hash text, state text check in ('running','done','failed','unchanged'), stage text, seq int, lease_until timestamptz, version_id uuid null, report jsonb, created_by uuid, created_at, updated_at, primary key (tenant_id, id))` (restore); `tenant.leadfinder_model_calls (tenant_id, id, attempt_id uuid null, run_id uuid null, purpose text, stage text, input_hash text, model text, prompt_version text, state text check in ('started','done','failed','lost'), answer jsonb null, tokens_in int, tokens_out int, cost_minor bigint, reservation_id uuid, created_at, updated_at, primary key (tenant_id, id))`, index `(tenant_id, input_hash)` (keep) |
+| TLFS | `tenant/3920_leadfinder_searches.sql` | `tenant.leadfinder_searches (tenant_id, plan_id, key_hash bytea, source_id text, params jsonb, result_limit int, generation uuid null, read_chunks int not null default 0, first_run_id uuid, state text check in ('pending','running','reading','complete','failed','invalid'), attempts int, results int, new_results int, charged_minor bigint, reservation_id uuid null, work jsonb not null default '{}' (at most 4,096 bytes: the search's working state, such as its lease, vendor run and reservation count), created_at, updated_at, primary key (tenant_id, plan_id, key_hash))` (keep: a paid search is never paid twice, also after a restore) |
+| TLFP | `tenant/3930_leadfinder_planner.sql` | `tenant.leadfinder_plan_attempts (tenant_id, id, plan_id, inputs_version int, input_hash text, state text check in ('running','done','failed','unchanged'), stage text, seq int, lease_until timestamptz, version_id uuid null, report jsonb, created_by uuid, created_at, updated_at, primary key (tenant_id, id))` (restore); `tenant.leadfinder_model_calls (tenant_id, id, attempt_id uuid null, run_id uuid null, purpose text check in ('plan','reader'), stage text null (the planner stage; check `(purpose = 'plan') = (stage is not null)`), input_hash text, model text, prompt_version text, state text check in ('started','done','failed','lost'), answer jsonb null, tokens_in int, tokens_out int, cost_minor bigint, reservation_id uuid, created_at, updated_at, primary key (tenant_id, id))`, index `(tenant_id, input_hash)` (keep) |
 | TLFR | `tenant/3940_leadfinder_runner.sql` | `tenant.leadfinder_runs (tenant_id, id, plan_id, plan_version_id, numbers_version_id null, settings_version int, state text, phase text, seq int not null default 0, lease_until timestamptz, cursor jsonb (at most 262,144 bytes), binding jsonb, config_version int, run_ceiling_minor bigint, started_by uuid null, principal jsonb, trigger text check in ('procedure','workflow'), workflow_run_id uuid null, counts jsonb, error_code text, resume_at timestamptz, created_at, updated_at, finished_at, primary key (tenant_id, id))`, unique partial index `(tenant_id, plan_id) where state in ('queued','running','waiting_budget','waiting_vendor','held','stopping')`, index `(tenant_id, state, updated_at)` (keep); `tenant.leadfinder_raw (tenant_id, id, run_id, plan_id, source_id, key_hash bytea, seq int, business_id uuid null, status text check in ('new','ok','invalid','unclaimed'), created_at, primary key (tenant_id, id), unique (tenant_id, plan_id, key_hash, seq))`, index `(tenant_id, created_at)` (restore); `tenant.leadfinder_businesses (tenant_id, id, identity_key text, name text, country text, city text, domain text, phone text, registry jsonb, place_id text, listing jsonb (at most 8,192 bytes), record_type_id uuid null, record_id uuid null, merged_into uuid null, first_seen_at, last_seen_at, primary key (tenant_id, id))`, index `(tenant_id, last_seen_at)` (restore; a business that came from a `records` source holds only its record reference and keys, never copied values); `tenant.leadfinder_business_keys (tenant_id, kind text check in ('place','registry','domain','phone','name_city'), value text, business_id uuid, record_type_id uuid null, record_id uuid null, primary key (tenant_id, kind, value, business_id))`, index `(tenant_id, business_id)` (restore); `tenant.leadfinder_leads (tenant_id, plan_id, business_id, state text check in ('excluded','passed','recorded'), decision jsonb (exclusion, filters, gate per tool), queue text, score jsonb, rank_value numeric, plan_version_id, numbers_version_id, record_type_id uuid null, record_id uuid null, command_id uuid null, last_run_id uuid, updated_at, primary key (tenant_id, plan_id, business_id))`, index `(tenant_id, record_id)` (restore); `tenant.leadfinder_snapshots (tenant_id, run_id, plan_id, business_id, identity_key text, features jsonb, score jsonb, queue text, created_at, primary key (tenant_id, run_id, business_id))`, index `(tenant_id, created_at)`, insert-only (restore); `tenant.leadfinder_exclusion_keys (tenant_id, run_id, kind text, value text, list text, type_id uuid, record_id uuid, primary key (tenant_id, run_id, kind, value, type_id, record_id))` (working rows of one run, deleted at its end; restore); `tenant.leadfinder_suppressions (tenant_id, kind text, value text, list text check in ('dnc','competitor','opt_out'), plan_id uuid null, expires_at timestamptz null, note text, created_by uuid null, created_at, primary key (tenant_id, kind, value, list))` (keep: an opt-out survives a restore); `tenant.leadfinder_reviews (tenant_id, id, kind text, dedupe_key text, business_id uuid, detail jsonb, state text check in ('open','resolved'), created_at, resolved_at, resolved_by, primary key (tenant_id, id), unique (tenant_id, dedupe_key))` (restore) |
-| TLFE | `tenant/3950_leadfinder_facts.sql` | `tenant.leadfinder_fact_candidates (tenant_id, business_id, fact_key text, origin text, origin_id text, value jsonb, confidence numeric, quote text, url text, observed_at, expires_at, cost_minor bigint, run_id uuid, primary key (tenant_id, business_id, fact_key, origin_id))`, index `(tenant_id, expires_at)` (restore); `tenant.leadfinder_facts (tenant_id, business_id, fact_key text, value jsonb null, status text check in ('confirmed','conflicting','expired'), trust numeric, origins text[], record_hash text, updated_at, primary key (tenant_id, business_id, fact_key))` (restore) |
+| TLFE | `tenant/3950_leadfinder_facts.sql` | `tenant.leadfinder_fact_candidates (tenant_id, business_id, fact_key text, origin text, origin_id text, value jsonb, confidence numeric, quote text, url text, observed_at, expires_at, cost_minor bigint, currency text not null default 'USD' check (currency ~ '^[A-Z]{3}$'), run_id uuid, primary key (tenant_id, business_id, fact_key, origin_id))`, index `(tenant_id, expires_at)` (restore); `tenant.leadfinder_facts (tenant_id, business_id, fact_key text, value jsonb null, status text check in ('confirmed','conflicting','expired'), trust numeric, origins text[], record_hash text, updated_at, primary key (tenant_id, business_id, fact_key))` (restore) |
 | TLFG | `tenant/3960_leadfinder_signals.sql` | `tenant.leadfinder_signals (tenant_id, business_id, offer_id text, signal_id text, status text check in ('found','not_found','not_checked'), quote text, url text, evidence_date date, expires_at, run_id uuid, primary key (tenant_id, business_id, offer_id, signal_id))`, index `(tenant_id, expires_at)` (restore); `tenant.leadfinder_people (tenant_id, id, business_id, person_key text, full_name text null, role_id text, email text, email_status text, phone text, mobile_restricted boolean, proof_url text, proof_at, left_at, primary key (tenant_id, id), unique (tenant_id, business_id, person_key))`, index `(tenant_id, proof_at)` (keep: personal data an erasure removes; HOWTO "Add a tenant table" step 1); `tenant.leadfinder_reachability (tenant_id, business_id, offer_id, level text check in ('verified_direct','verified_switchboard','none'), proof_url, proof_at, primary key (tenant_id, business_id, offer_id))` (restore) |
 | TLFL | `tenant/3980_leadfinder_learning.sql` | `tenant.leadfinder_outcomes (tenant_id, id, channel text, source_key text, plan_id uuid null, business_id uuid null, record_type_id uuid null, record_id uuid null, record_version int null, kind text, value_minor bigint null, currency text null, reason text null, test_group text null, history boolean not null default false, occurred_at, created_at, primary key (tenant_id, id), unique (tenant_id, channel, source_key))`, index `(tenant_id, plan_id, occurred_at)` (restore); `tenant.leadfinder_outcome_cursors (tenant_id, type_id uuid, updated_at timestamptz, record_id uuid, primary key (tenant_id, type_id))` (restore) |
 | TLFA, TLFI, TLFC, TLFK, TLFQ, TLFF, TLFM, TLFT, TLFX | none | |

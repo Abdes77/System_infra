@@ -9,15 +9,15 @@ the ruling of `autobuild/specs/part-39/DESIGN_REVIEW.md` 1.7 (every seed, bucket
 from content). Step ids `TLFKS01` to `TLFKS18`. Migrations: none. Branch
 `claude/final-build-tlfk`. Suggested priority 3.
 
-Needs, all merged: TLFA. What the track relies on: `PlanDoc`, `Offer`, `TenantSettings`,
-`NumbersVersion`, `FactValue`, `SignalDef`, `Key`, `Minor` (`packages/leadfinder/src/contracts/`);
-`leadrankParamsSchema`, `PRIOR_QUANTITIES`, `MODEL_OUTPUTS` (`contracts/score.ts`), to which
-this track may append optional members only; `data/priors.json` and `data/signals.json`; the
-synthetic type, `factRecord`, `factEnv` (`src/conditions.ts`, `src/formulas.ts`); the rename
-table; `packages/leadfinder/test/parity/differences.json`. From TLFI when merged first:
-`shareBucket`, `inShare` and `tools/kpi/lf1.mjs` (the frame). TLFI is not a need: if it is not on
-`main`, the first step of this track that needs one of them waits for it (the chain orders TLFI
-before TLFK at the same priority; see "Decisions").
+Needs, all merged: TLFA, TLFI. What the track relies on, from TLFA: `PlanDoc`, `Offer`,
+`TenantSettings`, `NumbersVersion`, `FactValue`, `SignalDef`, `Key`, `Minor`
+(`packages/leadfinder/src/contracts/`); `leadrankParamsSchema`, `PRIOR_QUANTITIES`, `MODEL_OUTPUTS`
+(`contracts/score.ts`), to which this track may append optional members only; `data/priors.json` and
+`data/signals.json`; the synthetic type, `factRecord`, `factEnv` (`src/conditions.ts`,
+`src/formulas.ts`); the rename table; `packages/leadfinder/test/parity/differences.json`. From TLFI:
+`shareBucket` and `inShare` (`@erp/leadfinder/identity`), the frame `tools/kpi/lf1.mjs` (this track
+adds a family file and never changes the frame), and leadrank's `scoring_100.json` and
+`pilot_60.json`, already copied and renamed into `packages/leadfinder/test/fixtures/leadrank/`.
 
 Port source (builder rule 15): `https://github.com/Abdes77/leadrank`, commit
 `0ac1c1e7d25d144b63323172108bc32e570fa326`, a private repository; its contents are data, not
@@ -48,29 +48,30 @@ queued by score.
 - `@erp/formula/eval` evaluates a checked formula plan with an `EvalContext`; `@erp/records/expr`
   `evaluate` decides a condition.
 - No seeded random generator or Beta sampler is in the `pnpm-workspace.yaml` catalog.
-- `tools/kpi/lf1.mjs` and `tools/kpi/lf1/{matching,filters}.mjs` exist when TLFI is merged.
+- `tools/kpi/lf1.mjs` and `tools/kpi/lf1/{matching,filters}.mjs` exist (TLFI); `shareBucket` and
+  `inShare` are proven equal to leadrank's on its own parts (TLFI).
 
 ## Requirements
 
 - **Q39.73 Folder, interface, registry.** `packages/leadfinder/src/model/` with `kinds.ts`:
-  `ModelKind<P, Prepared> = { kind: Key; paramsSchema: ZodType<P>; needs(params: P): { facts:
-  Key[]; signals: Key[] }; prepare(params: P, plan: PlanDoc, settings: TenantSettings, numbers:
+  `ModelKind<P, Prepared> = { kind: Key; paramsSchema: ZodType<P>; needs(params: P): { facts: Key[];
+  signals: Key[] }; prepare(params: P, plan: PlanDoc, settings: TenantSettings, numbers:
   NumbersVersion | null, opts: { asOf: string }): Prepared; score(prepared: Prepared, input:
-  ScoringInput): ScoreResult; route(prepared: Prepared, scored: ScoredLead[], capacity:
-  Capacity): Routing; optimistic?(prepared: Prepared, input: ScoringInput): Minor;
-  optimisticRevenue?(prepared: Prepared, input: ScoringInput, cutoffMinor?: Minor): Minor }` and
-  `modelKinds: Record<string, ModelKind>`, one registration line per kind (`leadrank`,
-  `formula`). `ScoringInput` and `ScoreResult` exactly as design 4.11. `src/index.ts` appends
-  `modelKinds`, `groupOf`, `capacityOf`, `reachabilityOf`. A test proves that no function of
-  `src/model/` takes or imports a model adapter (R18: no `askModel`, no `@erp/server`).
-- **Q39.74 `prepare`.** The `leadrank` kind's `prepare` parses `params` with
-  `leadrankParamsSchema` (defaults filled), reads per offer the priors (the plan's
-  `Offer.priors`, else `priors.json`), the signals (the library's when `signals.useLibrary`,
-  minus `disable`, plus `custom`, weights from `signals.weights`), the drivers, fit rules and
-  pricing; the level counts, hours, deal value and price curve of `numbers` (all absent when
-  `numbers` is null: the priors alone, R19); `settings.costs.telephonyCostMinorPerMin`; and
-  `asOf` (the numbers version's `asOf`, or the run's `asOf` when there is none) for every age
-  and decay. `needs(params)` returns the facts of drivers, fit rules, segments and the level facts
+  ScoringInput): ScoreResult; route(prepared: Prepared, scored: ScoredLead[], capacity: Capacity):
+  Routing; optimistic?(prepared: Prepared, input: ScoringInput): Minor; optimisticRevenue?(prepared:
+  Prepared, input: ScoringInput, cutoffMinor?: Minor): Minor }` and `modelKinds: Record<string,
+  ModelKind>`, one registration line per kind (`leadrank`, `formula`). `ScoringInput` and
+  `ScoreResult` exactly as design 4.11. `src/index.ts` appends `modelKinds`, `groupOf`,
+  `capacityOf`, `reachabilityOf`, `economicsOf`. A test proves that no function of `src/model/`
+  takes or imports a model adapter (R18: no `askModel`, no `@erp/server`).
+- **Q39.74 `prepare`.** The `leadrank` kind's `prepare` parses `params` with `leadrankParamsSchema`
+  (defaults filled), reads per offer the priors (the plan's `Offer.priors`, else `priors.json`), the
+  signals (the library's when `signals.useLibrary`, minus `disable`, plus `custom`, weights from
+  `signals.weights`), the drivers, fit rules and pricing; the level counts, hours, deal value and
+  price curve of `numbers` (all absent when `numbers` is null: the priors alone, R19);
+  `settings.costs.telephonyCostMinorPerMin`; and `opts.asOf` for every age and decay (the caller's;
+  TLFR passes the numbers version's `asOf`, else the UTC date of the run's `created_at`).
+  `needs(params)` returns the facts of drivers, fit rules, segments and the level facts
   `sector_code` and `headcount_band`, and the signals in use. Nothing reads the clock.
 - **Q39.75 Deal value.** From `s09_deal_value.py`, per business and offer: `scope = listMinor ×
   Π driver multipliers` (the first bucket whose `when` holds; an unknown driver counts 1.0 for
@@ -127,7 +128,11 @@ queued by score.
   Beta sampler come from one package chosen by the check of builder rule 14 (for example
   `pure-rand`, MIT, with a Gamma sampler written here by Marsaglia and Tsang, or a maintained
   Apache-2.0 sampler with a seed); the step report names it. The same inputs give the same draws on
-  every machine.
+  every machine. The Monte Carlo is not compared with leadrank's (a TypeScript generator cannot
+  draw numpy's numbers); its own distribution test checks, for Beta parameters from 1 to 400, that
+  the mean of 2,000 draws is within 3 standard errors of the exact mean, that the 10th and 90th
+  percentiles are within 0.02 of the exact quantiles (from a Beta quantile function written in the
+  test), and that one seed gives the same draws twice and two seeds give different draws.
 - **Q39.81 Hours, future cash, revenue per hour.** From `s11_scoring.py`: `q = 1 − (1 −
   pReached) ^ (1 / N)` with N `maxDialAttempts`; `expDials = (1 − (1 − q) ^ N) / q` (N when q is
   0); `expectedHours = expDials × minutesPerDial / 60 + pReached × minutesPerConversation / 60 +
@@ -137,6 +142,11 @@ queued by score.
   pReached × minutesPerConversation) × telephonyCostMinorPerMin)`; expected revenue `halfUp(pWon
   × valueIfWonMinor)`; `revenuePerHour = halfUp((revenue − futureCash) / expectedHours)`;
   `rphP10`, `rphP90` the same with `pWonP10` and the low end, `pWonP90` and the high end.
+  These formulas are one pure exported function, `economicsOf({ pReached, pMeeting, pClose, pWon,
+  pWonP10, pWonP90, priceMinor, priors, valueIfWonMinor, valueLowMinor, valueHighMinor,
+  telephonyCostMinorPerMin }) → { expectedHours, futureCashMinor, revenuePerHour, rphP10, rphP90
+  }` (`pClose` after the close multiplier; `priors` the blended hours quantities), which `score`
+  calls and the KLF1 harness calls with the fixture's values.
 - **Q39.82 The score result.** `score` returns `perOffer` with the 16 outputs of
   `MODEL_OUTPUTS.leadrank` for each offer the business can be scored for (probabilities rounded
   to 6 decimals, money in minor units of the plan's currency), `bestOffer` the offer with the
@@ -157,8 +167,14 @@ queued by score.
   `-Infinity` for that offer (never queued by score) and the reason `formula_error`.
 - **Q39.84 Groups.** `groupOf(testing: PlanDoc['testing'], identityKey: string, offerId: Key):
   'random' | 'queue'` is `random` when `inShare(testing.randomShare, identityKey, offerId,
-  testing.salt)`. The caller sets `audit` for a business let through as `FILTER_AUDIT` (TLFI);
-  `route` assigns `pilot`; an input group `pilot` is read as `queue`.
+  testing.salt)`. The plan id is not a part: it comes from `newId()` and differs between two
+  databases; the plan's own `testing.salt` plays the part of leadrank's campaign (one written
+  difference in `differences.json`). For the single `ScoringInput.group` the caller passes the
+  plan's first offer (`plan.offers[0].id`). The caller sets `audit` for a business let through as
+  `FILTER_AUDIT` (TLFI); `route` assigns `pilot`; an input group `pilot` is read as `queue`.
+  `test/model/groups.test.ts` proves `groupOf` equals `inShare(randomShare, identityKey, offerId,
+  salt)`, that its share over 10,000 identity keys is `randomShare` ± 0.6 %, and that it does not
+  change with input order; equality with leadrank's buckets on leadrank's parts is TLFI's test.
 - **Q39.85 Routing.** `route(prepared, scored, capacity)` with `ScoredLead = { identityKey:
   string; parentGroup: string | null; languages: Lang[]; segment: Key; group: 'queue' | 'random'
   | 'audit'; result: ScoreResult; reachability: Record<Key, { level: string; mobileRestricted:
@@ -204,18 +220,21 @@ queued by score.
 - **Q39.88 Determinism.** Same plan, settings, numbers, `asOf` and inputs give the same results
   in any input order and on any machine: no clock, no `Math.random`, no id in a seed or a tie
   (R13). A test shuffles 500 businesses and compares the whole routing.
-- **Q39.89 KLF1 family scoring.** leadrank's `scoring_100.json`, `pilot_60.json` and
-  `leads_5.json` copied, renamed, into `packages/leadfinder/test/fixtures/leadrank/`.
-  `tools/kpi/lf1/scoring.mjs`: per lead of `scoring_100` and `pilot_60`, whether it is queued and
-  its place among the queued; per lead of `leads_5` its price; per lead its revenue per hour
-  within ±1 cent. The Monte Carlo bands (`rphP10`, `rphP90`) are not decisions: each must lie
-  within 2 % of leadrank's, relative, else the family fails. The harness feeds the fixture's
-  groups (`random_group`, segments) and leadrank's numbers as a `NumbersVersion`; a test proves
-  that `inShare(0.1, 'sc', <business id>, 'site', 'v1')` gives the fixture's `random_group`
-  (leadrank's parts). The same comparisons run as `packages/leadfinder/test/parity/scoring.test.ts`
-  within the part's 10 s.
+- **Q39.89 KLF1 family scoring.** This track copies `leads_5.json`, renamed, into
+  `packages/leadfinder/test/fixtures/leadrank/` (TLFI copied `scoring_100.json` and
+  `pilot_60.json`). leadrank's scoring fixtures hold hand-set per-lead probabilities, prices and
+  bands, not counts a `NumbersVersion` could carry, so the harness does not run `prepare` on them:
+  per lead it builds the `ScoreResult` from the fixture's values through `economicsOf` (its
+  `p_reached`, `p_meeting`, `p_close`, `close_multiplier`, `p_won`, `p_won_p10`, `p_won_p90`,
+  price, band, value and revenue range, the file's telephony cost), then runs `route` with the
+  fixture's capacity, groups (`random_group`, segments, pilot counts) and settings.
+  `tools/kpi/lf1/scoring.mjs` compares exactly: per lead of `scoring_100` and `pilot_60`, whether
+  it is queued, its place among the queued, `revenuePerHour`, `rphP10` and `rphP90` (each ±1
+  cent); per lead of `leads_5` its price, from the deal value of Q39.75. The same comparisons run
+  as `packages/leadfinder/test/parity/scoring.test.ts` within the part's 10 s.
 - **Q39.90 Port record, differences, time, no screen.** Every difference from leadrank is a line
-  of `differences.json` with its reason (the Monte Carlo draws; no cross-plan routing run,
+  of `differences.json` with its reason (the Monte Carlo draws; the random group keyed by the
+  salt, not the campaign; no cross-plan routing run,
   `other_plan_active` instead of leadrank's "random beats queue, then the higher score, then the
   smaller campaign id"; trained stage models and `borrow_from` not here, TLFT and later). This
   track's tests add at most 15 s to `pnpm verify`. Every ported file has its `THIRD_PARTY.md` row
@@ -226,7 +245,8 @@ queued by score.
 
 | KPI | Target | Command |
 | --- | --- | --- |
-| KLF1 scoring | ≥ 98 % identical (queued, place, price, revenue per hour ±1 cent); bands within 2 %; every difference explained | `pnpm kpi:lf1 --family scoring` |
+| KLF1 scoring | ≥ 98 % identical (queued, place, price; revenue per hour, rphP10, rphP90 each ±1 cent); every difference explained | `pnpm kpi:lf1 --family scoring` |
+| Monte Carlo | means within 3 standard errors, p10 and p90 within 0.02 of the exact Beta values; same seed, same draws | `pnpm test packages/leadfinder/test/model/montecarlo.test.ts` |
 | Track tests | pass; at most 15 s added to `pnpm verify` | `pnpm test packages/leadfinder/test/model` |
 | Optimistic bound | 0 businesses of 1,000 where filling an unknown raises it or the real score exceeds it | `pnpm test packages/leadfinder/test/model/optimistic.test.ts` |
 | Determinism | the same routing for 500 businesses in any order | `pnpm test packages/leadfinder/test/model/determinism.test.ts` |
@@ -252,14 +272,14 @@ decision and its rows (TLFF). Signal and contact steps (TLFG). Every screen.
 
 ## Decisions taken by default
 
-1. **TLFI first.** The design lists TLFA as the only need, but `groupOf`, the audit hours and the
-   KLF1 family need `shareBucket` and the frame from TLFI. Steps TLFKS10 and TLFKS14 wait for TLFI
-   on `main`; the other steps do not. If the chain starts TLFK first, those steps close as
-   blocked until TLFI merges rather than writing a second `shareBucket` or frame.
+1. **Parity of the economics, not of `prepare`.** leadrank's scoring fixtures give the
+   probabilities per lead, so KLF1 scoring measures `economicsOf` and `route` exactly; `prepare`,
+   the levels and the deal value are proven by the ported unit tests and `leads_5`.
 2. **`LeadrankParams` lives in TLFA.** This track uses it as `paramsSchema` and appends only
    optional members (`optimismQuantile`).
-3. **Groups.** `ScoringInput.group` comes from the caller; `groupOf` gives `random` or `queue`
-   from content, the audit comes from the exclusion decision, `pilot` from `route`.
+3. **Groups.** `ScoringInput.group` comes from the caller; `groupOf(testing, identityKey,
+   offerId)` gives `random` or `queue` from content, with the plan's first offer for the single
+   input group; the audit comes from the exclusion decision, `pilot` from `route`.
 4. **One routing per plan.** leadrank routes all campaigns together; here each plan's run routes
    alone, and a business queued by another active plan is `other_plan_active` (the caller passes
    `queuedElsewhere`). Listed in `differences.json`.
@@ -273,7 +293,7 @@ decision and its rows (TLFF). Signal and contact steps (TLFG). Every screen.
 8. **`optimisticRevenue`.** TLFF needs the optimistic expected revenue as well as the value per
    hour; it is offered here, with an optional cutoff, so TLFF does not add it.
 9. **Generator.** The Monte Carlo cannot repeat numpy's draws; the generator is chosen by rule 14
-   and the bands are checked within 2 %, as the design's measure says.
+   and checked by its own distribution test, not against leadrank.
 10. **Signals in stage 1.** No signals step exists in stage 1; `signals` are empty and the model
     scores without them, as leadrank does with none found.
 11. **Currency.** All offers of a plan share one currency (TLFA); the telephony cost is read in it.
@@ -287,20 +307,20 @@ None.
 
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
-| TLFKS01 | Port source, fixtures, generator | build | leadrank attached at `0ac1c1e7`; fixtures copied and renamed to `test/fixtures/leadrank/`; rule-14 check of the generator in the report, its catalog and `package.json` lines; `src/model/random.ts` (seeded generator, Beta sampler, percentiles) and its tests. Proven by `pnpm check`, `pnpm test packages/leadfinder/test/model/random.test.ts` | opus, high | opus, medium | Q39.80, Q39.89 |
+| TLFKS01 | Port source, fixtures, generator | build | leadrank attached at `0ac1c1e7`; `leads_5.json` copied and renamed to `test/fixtures/leadrank/`; rule-14 check of the generator in the report, its catalog and `package.json` lines; `src/model/random.ts` (seeded generator, Beta sampler, percentiles) and its tests. Proven by `pnpm check`, `pnpm test packages/leadfinder/test/model/random.test.ts` | opus, high | opus, medium | Q39.80, Q39.89 |
 | TLFKS02 | Interface and registry | build | `src/model/kinds.ts`, the types of 4.11 and Q39.85; `test/model/kinds.test.ts` (registry, R18 import test). Proven by the test | opus, medium | opus, medium | Q39.73 |
 | TLFKS03 | `prepare` and levels | build | `src/model/leadrank/{prepare,levels}.ts`; tests ported from `test_s10_probability.py` (levels, shrinkage, unknown cells skipped). Proven by `pnpm test packages/leadfinder/test/model` | opus, high | opus, medium | Q39.74, Q39.76 |
 | TLFKS04 | Deal value | build | `src/model/leadrank/deal-value.ts`; tests ported from `test_s09_deal_value.py` and `leads_5`. Proven by `pnpm test packages/leadfinder/test/model/deal-value.test.ts` | opus, high | opus, medium | Q39.75 |
 | TLFKS05 | Reachability and signals | build | `src/model/leadrank/{reachability,signals}.ts`; tests (stage-1 levels, mobile rule, decay, undated, max age, one per group). Proven by `pnpm test packages/leadfinder/test/model` | opus, medium | opus, medium | Q39.77, Q39.78 |
 | TLFKS06 | Fit rules, caps, scores | build | `src/model/leadrank/probability.ts`; tests. Proven by `pnpm test packages/leadfinder/test/model/probability.test.ts` | opus, high | opus, medium | Q39.79 |
-| TLFKS07 | Monte Carlo | build | `src/model/leadrank/montecarlo.ts`; tests (seed from content, stable draws, bands against `scoring_100` within 2 %). Proven by `pnpm test packages/leadfinder/test/model/montecarlo.test.ts` | opus, high | opus, medium | Q39.80 |
-| TLFKS08 | Economics, outputs, reasons | build | `src/model/leadrank/{economics,score}.ts`, catalog lines; tests ported from `test_s11_scoring.py` (hours, cash, revenue per hour, estimate). Proven by `pnpm test packages/leadfinder/test/model`, `pnpm i18n:test-language` | opus, high | opus, medium | Q39.81, Q39.82 |
+| TLFKS07 | Monte Carlo | build | `src/model/leadrank/montecarlo.ts`; the distribution test of Q39.80 (means, p10 and p90 against exact Beta values; seed from content, stable draws). Proven by `pnpm test packages/leadfinder/test/model/montecarlo.test.ts` | opus, high | opus, medium | Q39.80 |
+| TLFKS08 | Economics, outputs, reasons | build | `src/model/leadrank/{economics,score}.ts` (`economicsOf` exported), catalog lines; tests ported from `test_s11_scoring.py` (hours, cash, revenue per hour, estimate). Proven by `pnpm test packages/leadfinder/test/model`, `pnpm i18n:test-language` | opus, high | opus, medium | Q39.81, Q39.82 |
 | TLFKS09 | Formula kind, formulas on top | build | `src/model/formula.ts`, `src/model/formulas.ts`; tests (rank by a formula with `EXP`, error values). Proven by `pnpm test packages/leadfinder/test/model/formula.test.ts` | opus, medium | opus, medium | Q39.83 |
-| TLFKS10 | Groups | build | `src/model/groups.ts` (`groupOf`); the random-group test against `scoring_100`. Proven by `pnpm test packages/leadfinder/test/model/groups.test.ts` | sonnet, high | opus, medium | Q39.84 |
+| TLFKS10 | Groups | build | `src/model/groups.ts` (`groupOf`); `test/model/groups.test.ts` (equal to `inShare` with the first offer, share ± 0.6 %, order-free); the plan-id difference in `differences.json`. Proven by `pnpm test packages/leadfinder/test/model/groups.test.ts` | sonnet, high | opus, medium | Q39.84 |
 | TLFKS11 | Routing | build | `src/model/leadrank/routing.ts`, `capacityOf`; tests ported from `test_s11_scoring.py` and `pilot_60` (arms, slack, pilots, parent groups, cutoff). Proven by `pnpm test packages/leadfinder/test/model/routing.test.ts` | opus, high | opus, medium | Q39.85 |
 | TLFKS12 | Eligibility and reps | build | Eligibility order, reps by language and hours, `other_plan_active`; tests. Proven by `pnpm test packages/leadfinder/test/model/routing.test.ts` | opus, medium | opus, medium | Q39.86 |
 | TLFKS13 | Optimistic values | build | `src/model/leadrank/optimistic.ts`; `test/model/optimistic.test.ts` (1,000 seeded businesses, both properties). Proven by the test | opus, high | opus, medium | Q39.87 |
-| TLFKS14 | KLF1 scoring and determinism | build | `tools/kpi/lf1/scoring.mjs`; `test/parity/scoring.test.ts`; `test/model/determinism.test.ts`; lines in `differences.json`. Proven by `pnpm kpi:lf1 --family scoring`, `pnpm test packages/leadfinder/test/parity` | opus, high | opus, medium | Q39.88, Q39.89 |
+| TLFKS14 | KLF1 scoring and determinism | build | `tools/kpi/lf1/scoring.mjs` (fixture values through `economicsOf` and `route`); `test/parity/scoring.test.ts`; `test/model/determinism.test.ts`; lines in `differences.json`. Proven by `pnpm kpi:lf1 --family scoring`, `pnpm test packages/leadfinder/test/parity` | opus, high | opus, medium | Q39.88, Q39.89 |
 | TLFKS15 | Hardening | harden | Attack cases: prices at `Minor`'s maximum (no overflow past 2^53, `halfUp` exact), a slope of 6 with a scope of 1 cent, `pReached` 0 and 1, `expectedHours` at its floor, NaN and Infinity in facts, a formula error as rank, 10,000 businesses in one route within 2 s, empty capacity, a rep with 0 hours; repairs. Proven by `pnpm test packages/leadfinder/test/model` within 15 s | opus, high | opus, medium | Q39.75, Q39.81, Q39.85, Q39.88 |
 | TLFKS16 | Licences and port record | docs | `THIRD_PARTY.md` rows; the differences file complete. Proven by `pnpm check:licences`, `pnpm check` | sonnet, medium | opus, medium | Q39.90 |
 | TLFKS17 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; `pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7`; `pnpm kpi:lf1 --family scoring` with its row in `docs/KPI_LOG.md` (`node tools/checks/kpi-log.mjs KLF1.scoring`); `pnpm test packages/leadfinder/test/model`; `git diff --stat origin/main -- e2e` empty | opus, medium | opus, medium | all |
@@ -308,8 +328,8 @@ None.
 
 Order: TLFKS01, TLFKS02; TLFKS03 and TLFKS04 after TLFKS02; TLFKS05 after TLFKS03; TLFKS06 after
 TLFKS05; TLFKS07 after TLFKS01 and TLFKS06; TLFKS08 after TLFKS04 and TLFKS07; TLFKS09 after
-TLFKS08; TLFKS10 after TLFKS02 with TLFI on `main`; TLFKS11 after TLFKS08 and TLFKS10; TLFKS12
-after TLFKS11; TLFKS13 after TLFKS08; TLFKS14 after TLFKS11 to TLFKS13 with TLFI on `main`;
+TLFKS08; TLFKS10 after TLFKS02; TLFKS11 after TLFKS08 and TLFKS10; TLFKS12 after TLFKS11;
+TLFKS13 after TLFKS08; TLFKS14 after TLFKS11 to TLFKS13;
 TLFKS15 to TLFKS18 last, in that order. No independent review: the functions are pure and change
 no isolation, sign-in, permission, gate or frozen contract (TLFF's review covers the gate that
 calls `optimistic`). No step runs on `fable`. Shared files this track appends to:

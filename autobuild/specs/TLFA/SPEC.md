@@ -141,21 +141,21 @@ leadrank's own data.
   `retentionDaysPersonal` 30..3650 (365), `callHoursLocal?` `HH:MM`, `lawfulBasisNote?` ≤ 500).
   Parsing fills the defaults. `emptySettings()` returns the settings of a tenant that wrote none (no
   country allowed).
-- **Q39.8 The plan document.** `contracts/plan.ts`: `planDocSchema` and `PlanDoc` with every
-  member of the design 4.1 table, its type, limits and defaults exactly as written there
-  (`schemaVersion`, `planId`, `version`, `basedOn`, `name`, `brief`, `capacityShare`, `budget`,
-  `testing`, `offers` with `Offer`, `sourcing`, `pipeline`, `filters`, `facts`, `segments`,
-  `scraping`, `lostCooldownDays`, `score`, `routing`, `plannedBy`, `notes`). Each member's
-  sub-schema is exported (`offerSchema`, `sourcingSchema`, `pipelineSchema`, `filterSchema`,
-  `customFactSchema`, `segmentSchema`, `scoreSchema`, `routingSchema`, …) so TLFP can `pick` from
-  them. Shape rules the schema itself checks: prices all or none and `floorMinor ≤ listMinor ≤
-  ceilingMinor`; every offer has the same `pricing.currency` (`offer_currency_mix`; the
-  model compares revenue per hour across offers); `budget.sharesByStep` adds up to at most 1;
-  `testing.salt` 8..64 characters; ids unique within `offers`, `pipeline.steps`, `filters`, `segments`, `facts`; the segment id
-  `other` refused; a segment's `when` has 1 to 5 comparisons; a custom fact key is `cf_` plus 12
-  lower-case hex; `lostCooldownDays` keys are the reasons of 4.9 and each value an integer ≥ 30.
-  The defaults of `lostCooldownDays` are leadrank's (`no_budget` 180, `chose_competitor` 365,
-  `not_interested` 270, `bad_timing` 120, `bad_fit` 365, `unreachable` 90).
+- **Q39.8 The plan document.** `contracts/plan.ts`: `planDocSchema` and `PlanDoc` with every member
+  of the design 4.1 table, its type, limits and defaults exactly as written there (`schemaVersion`,
+  `planId`, `version`, `basedOn`, `name`, `brief`, `capacityShare`, `budget`, `testing`, `offers`
+  with `Offer`, `sourcing`, `pipeline`, `filters`, `facts`, `segments`, `scraping`,
+  `lostCooldownDays`, `score`, `routing`, `plannedBy`, `notes`). Each member's sub-schema is
+  exported (`offerSchema`, `sourcingSchema`, `pipelineSchema`, `filterSchema`, `customFactSchema`,
+  `segmentSchema`, `scoreSchema`, `routingSchema`, …) so TLFP can `pick` from them. Shape rules the
+  schema itself checks: prices all or none and `floorMinor ≤ listMinor ≤ ceilingMinor`; every offer
+  has the same `pricing.currency` (`offer_currency_mix`; the model compares revenue per hour across
+  offers); `budget.sharesByStep` adds up to at most 1; `testing.salt` 8..64 characters; ids unique
+  within `offers`, `pipeline.steps`, `filters`, `segments`, `facts`; the segment id `other` refused;
+  a segment's `when` has 1 to 5 comparisons; a custom fact key is `cf_` plus 12 lower-case hex;
+  `lostCooldownDays` keys are the reasons of 4.9 and each value an integer ≥ 30. The defaults of
+  `lostCooldownDays` are leadrank's (`no_budget` 180, `chose_competitor` 365, `not_interested` 270,
+  `bad_timing` 120, `bad_fit` 365, `unreachable` 90).
 - **Q39.9 The score member and `LeadrankParams`.** `contracts/score.ts`: `leadrankParamsSchema`
   (the parameters of inventory section 5, each optional with its default and range): `draws`
   (2000, 500..5000), `levelMinTrials` (30, 5..1000), `stageCap` (`{ min: 0.2, max: 3.0 }`),
@@ -319,13 +319,14 @@ leadrank's own data.
   `never_decided` at its pointer and is dropped. `plannedBy` has one JSON pointer per planned
   member. Tests port leadrank's merge cases.
 - **Q39.23 Catalog text.** This track adds `'leadfinder'` to `NAMESPACES`
-  (`packages/i18n/src/init.ts`) and to the ordered list of `packages/i18n/test/i18n.test.ts` only
-  if it is absent; TLFC follows the same rule. The two tracks have no need on each other, so
-  either may merge first; the second finds the line and adds nothing. This track's keys: `leadfinder.fact.<key>`, `leadfinder.sources.source.<id>`,
-  `leadfinder.sources.tool.<id>` (none yet), `leadfinder.role.<id>`, `leadfinder.signal.<id>`,
-  `leadfinder.runner.step.<kind>`, `leadfinder.plan.issue.<code>` (one per issue code, with the
-  `params` as placeholders). A test proves every `label` of every catalog and entry exists in
-  `en.json`. `pnpm i18n:test-language` regenerates `ar-XB.json`.
+  (`packages/i18n/src/init.ts`) and to the ordered list of `packages/i18n/test/i18n.test.ts` only if
+  it is absent; TLFC follows the same rule. The two tracks have no need on each other, so either may
+  merge first; the second finds the line and adds nothing. This track's keys:
+  `leadfinder.fact.<key>`, `leadfinder.sources.source.<id>`, `leadfinder.sources.tool.<id>` (none
+  yet), `leadfinder.role.<id>`, `leadfinder.signal.<id>`, `leadfinder.runner.step.<kind>`,
+  `leadfinder.plan.issue.<code>` (one per issue code, with the `params` as placeholders). A test
+  proves every `label` of every catalog and entry exists in `en.json`. `pnpm i18n:test-language`
+  regenerates `ar-XB.json`.
 - **Q39.24 Parity tests, time, port record, no screen.** `packages/leadfinder/test/parity/`
   holds the pure parity tests that run in `pnpm verify` (all of part 39: at most 10 s);
   `packages/leadfinder/test/parity/differences.json` is created as `{ "version": 1,

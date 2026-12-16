@@ -4,15 +4,18 @@ Part 39 (lead finding; owner, 16 December 2026, `docs/REQUIREMENTS.md` section 1
 `docs/design/part-39.md`, sections R5, R6, R8, R9, 3.1 (shared keys), 3.2 (row TLFS), 4.3, 4.5,
 4.6, 4.8 (the `sourcing` phase), 4.11 ("Search planning", "Sources"), 4.12
 (`leadfinder.menus.get`), 5 and the TLFS paragraph of "Tracks"; the review and its rulings:
-`autobuild/specs/part-39/DESIGN_REVIEW.md`. Step ids `TLFSS01` to `TLFSS18`. Migration: tenant
+`autobuild/specs/part-39/DESIGN_REVIEW.md`; the second review and its rulings:
+`autobuild/specs/part-39/SPEC_REVIEW.md` (C1.4, C1.12, C1.13, C1.15k, C2.6, C2.13, C3.3, C3.4,
+C3.6, C3.8, C3.9, C3.10, C3.11). Step ids `TLFSS01` to `TLFSS18`. Migration: tenant
 `3920_leadfinder_searches.sql`. Branch `claude/final-build-tlfs`. Suggested priority 3.
 
 Needs, merged first: TLFA (`@erp/leadfinder`: the contracts of 4.1 to 4.10 as zod schemas, among
 them `Lead`, `SourceDef`, `Reservation` and the plan's `sourcing` member; `defineSource`, the
 loader `menus(steps)`, the entry `apify_google_maps` with its fixture, the fixture harness, the
-rename table) and TLFB (the ledger, the limiter, `capsOf`, `sources/shared.ts`, `sharedObjects`,
-`apify()` and the fake Apify). Through them: TLFC (folders, `leadfinder.core`, `resolveBinding`,
-`leadfinderTenant`).
+rename table), TLFB (the ledger, the limiter, `capsOf`, `sources/shared.ts`, `sharedObjects`,
+`apify()` and the fake Apify) and TLFI (the identity functions, among them `normalizeEmail`).
+Through them: TLFC (folders, `leadfinder.core`, `resolveBinding`, `leadfinderTenant`, the stand-in
+`stepKinds()` of `runner/index.ts`, the `leadfinder` entry of both contract index files).
 
 Port source (rule 15): `https://github.com/Abdes77/leadrank`, commit
 `0ac1c1e7d25d144b63323172108bc32e570fa326`, a private repository. Step TLFSS01 attaches it with
@@ -40,21 +43,24 @@ reader.
   entry, one line in its `index.ts`), `apify_google_maps`, the fixture harness, the `Lead` schema
   (an item at most 4 KiB), the plan schema with `sourcing` (searches, areas, `exploreShare`,
   `maxSearchesPerRun`, `maxFreeSearchesPerRun`, `resultsPerSearch`, `maxResultsPerRun`,
-  `maxUnworkedLeads`) and `normalizeEmail` (identity) if TLFI is merged; the fact catalog.
+  `maxUnworkedLeads`); the fact catalog.
+- TLFI is merged: `normalizeEmail(raw) → { address, role } | null` of `@erp/leadfinder/identity`.
+- TLFC is merged: `runner/index.ts` holds the stand-in `export function stepKinds(): string[] {
+  return ['filter']; }` (TLFR later replaces that line); the `leadfinder` entry of
+  `packages/api-contract/src/contract/index.ts` and `packages/server/src/procedures/index.ts`.
 - TLFB is merged: `reserve`, `markStarted`, `settle`, `release` (purpose keys `search:` …),
   `takeLease`, `renewLease`, `dropLease`, `hostSlot`, `claimShared`, `renewShared`,
-  `sharedStarted`, `writeChunk`, `readChunk`, `finishShared`, `getShared`, `startingRef`,
-  `parseAdoptRef`, `SHARED_LEASE_S` (600), `sharedObjects`, `apify()`, `ApifyError` (kinds
+  `sharedStarted`, `writeChunk`, `readChunk`, `finishShared`, `getShared(kind, keyHash)`,
+  `startingRef`, `parseAdoptRef`, `SHARED_LEASE_S` (600), `sharedObjects`, `apify()` (with `findRun(actorId, input, options, since)`), `ApifyError` (kinds
   `retry`, `start_unknown`, `invalid`, `auth`, `out_of_credit`, `account_limit`, `not_found`,
   `too_large`), `apifyCostMinor`, `createFakeApify`.
-- The record store: `store.list({ typeId, filter, sort, cursor, limit })`; the run principal
-  `principalOf` and `RunPrincipal { store, policy, actor }` in
-  `packages/server/src/workflows/principal.ts`. The CRM `lead` type has name, email, phone,
+- The record store: `RecordStore` (`packages/records/src/contract.ts`) with `store.list({ typeId,
+  filter, sort, cursor, limit })`; the runner (TLFR) passes the run principal's store in the
+  `ctx` of `advanceSearch`. The CRM `lead` type has name, email, phone,
   website, city, country and status after TLFC; the binding of design 3.4 names its fields.
 - The gate: `egress()` with exact hosts per call; `hostSlot` paces a host.
 - Missing: the table, the adapter registry `packages/server/src/leadfinder/sources/adapters/
-  index.ts`, every file below, `packages/server/src/leadfinder/runner/steps/index.ts` if TLFR has
-  not created it. Migration numbers `3920` to `3929` are free.
+  index.ts`, every file below. Migration numbers `3920` to `3929` are free.
 
 ## Requirements
 
@@ -64,9 +70,10 @@ reader.
   the canonical JSON; `input` is what the entry's `input(query, limit)` built from the search's
   public parameters and area), `estimateMinor(entry, resultLimit) → Minor` (`perResult`:
   `ceil(resultLimit × perResultMicros / 10,000) + perRunMinor`; `compute`: `ceil(memoryMbytes /
-  1024 × timeoutSecs / 3600 × perComputeUnitMicros / 10,000)`; free entries 0) and
+  1024 × timeoutSecs / 3600 × perComputeUnitMicros / 10,000) + ceil(extraUsdMax × 100)`, where
+  `extraUsdMax` of the bound covers proxy and storage use; free entries 0) and
   `apifyRunOptions(entry, resultLimit) → { maxItems?, maxTotalChargeUsd?, memoryMbytes?,
-  timeoutSecs? }`. The estimate is an upper bound of what the run options let the vendor charge.
+  timeoutSecs }` (`timeoutSecs` always set: the bound's `timeoutSecs`, else 3,600). The estimate is an upper bound of what the run options let the vendor charge.
   A test plants a tenant id, plan id, brief, filter and question in the plan around a search and
   shows the key does not change; another shows a different `resultLimit` gives another key.
 - **Q39.106 Candidates and priority.** Pure, `packages/leadfinder/src/sourcing/plan.ts`:
@@ -81,7 +88,9 @@ reader.
   passed / results) and 5 (new share: n = results, data = newResults / results, prior 1.0).
 - **Q39.107 Picks and stops.** Picks: `round(n × exploreShare)` explore picks with the least data
   first (results ascending), the rest by priority descending; ties by key hash; a pick only from
-  a search that is new or `pending`. Stops: at `maxSearchesPerRun` picks (paid entries, counting
+  a search that is new or `pending`, or of a `records` entry whatever its state (it costs nothing;
+  Q39.119). A `reading` row of an earlier run is not picked: the next run continues it with
+  `advanceSearch` and no reservation (`searchesOf(db, planId, { states: ['reading'] })`). Stops: at `maxSearchesPerRun` picks (paid entries, counting
   `paidDone`), `maxFreeSearchesPerRun` (free entries, counting `freeDone`), when `unworkedLeads`
   reaches `maxUnworkedLeads`, and when the next pick's estimate exceeds what is left of
   `remainingMinor` (that pick is skipped and the next cheaper one may fit, as leadrank does).
@@ -96,8 +105,11 @@ reader.
   `packages/db/test/client-role.extras.json`; `TENANT_TABLES` restore kind `keep` (a paid search is
   never paid twice, also after a restore).
 - **Q39.109 Ledger functions.** `packages/server/src/leadfinder/sources/ledger.ts`, exported
-  through `sources/index.ts`: `recordPicks(tx, { planId, runId, picks })` (inserts `pending` rows
-  on conflict do nothing, `first_run_id` the run), `searchesOf(db, planId, { states?, cursor?,
+  through `sources/index.ts`; the runner (TLFR) calls the two writers inside its own
+  `commitChange`: `recordPicks(tx, { planId, runId, picks })` in the slice commit that plans the
+  searches (inserts `pending` rows on conflict do nothing, `first_run_id` the run; a picked
+  `records` search not yet picked by this run is set back to `pending` with its cursor cleared and
+  `work.runId` = the run), `searchesOf(db, planId, { states?, cursor?,
   limit? }) → SearchRow[]` (also the `SearchStat` list for `planSearches`), and
   `markChunkRead(tx, { planId, keyHash, chunk, results, newResults, last })` which the runner calls
   inside the `commitChange` that takes the chunk's leads in: it advances `read_chunks` only from
@@ -129,19 +141,30 @@ reader.
 - **Q39.113 Reserve and claim.** `advanceSearch(db, ctx, search) → { state, wait?, items?,
   chunk?, stop? }` in `packages/server/src/leadfinder/sources/advance.ts`, exported through
   `sources/index.ts`; `ctx = { tenantId, runId, planId, deadline, runCeilingMinor,
-  stepCeilingMinor? }`; `stop` is `'no_cap' | 'month_cap' | 'run_cap' | 'step_cap' | 'overrun' |
+  stepCeilingMinor?, store: RecordStore, now?: () => Date }` (`store` is the run principal's
+  record store; `now` is forwarded as `{ now: ctx.now?.() }` to every `reserve`, `settle` and
+  `monthUsage` call; TLFS never calls `principalOf`); `stop` is `'no_cap' | 'month_cap' | 'run_cap' | 'step_cap' | 'overrun' |
   'vendor_credit' | 'vendor_auth'`. For a `pending` public search: `reserve` (step `sourcing`,
-  purpose `search`, `purposeKey` `search:<planId>:<keyHash>`, the estimate of Q39.105); a refusal
+  purpose `search`, `purposeKey` `search:<planId>:<keyHash>` for the first reservation of the
+  search and `search:<planId>:<keyHash>#<n>` for every later one, with `n` = `work.reservations +
+  1` kept in `work` (a failed retry, a lost generation, a re-pick after a released or settled
+  reservation), the estimate of Q39.105); a refusal
   returns it as `stop` and changes nothing. Then `claimShared('search', keyHash, 600)`: `fresh`
   sets `generation`, state `reading` and settles the reservation at the stored cost (a reused
   search costs exactly what the fresh one cost); `busy` returns `wait: 30` with the reservation
   kept; `claimed` sets state `running` and keeps the generation and `adoptRef` in `work`.
 - **Q39.114 Start, adopt and poll.** A claimed search with no vendor run takes an `apify_runs`
-  lease (none: `wait: 60`), calls `markStarted`, `sharedStarted(startingRef(now))`, starts, and
-  records the vendor run id with `sharedStarted` and in `work`. An `adoptRef` that is a run id is
-  polled, not started; a starting marker, or a `start_unknown` answer, is first looked up with
-  `findRun(actorId, input, marker time − 2 minutes)`: found, it is adopted; not found, it is
-  started again, at most 3 starts. Every later call polls (at most every 30 s: `wait`), renews the
+  lease (none: `wait: 60`) and calls `markStarted`; then, in one `commitChange`, it stores in
+  `work` the lease id, `startingAt` (the marker time) and `starts + 1`, and calls
+  `sharedStarted(startingRef(startingAt))`; only then does it start, and it records the vendor run
+  id and `startedAt` with `sharedStarted` and in `work`. A call that finds `startingAt` without a
+  vendor run id (its own slice killed between start and record), an `adoptRef` that is a starting
+  marker, and a `start_unknown` answer first look the run up with `findRun(actorId, input,
+  apifyRunOptions(entry, resultLimit), startingAt − 2 minutes)`, which adopts only a run whose
+  options match exactly: found, it is adopted; not found, it is started only when `starts < 3`.
+  An `adoptRef` that is a run id is polled, not started. A vendor run still running
+  `timeoutSecs + 600` s after `work.startedAt` is aborted as in Q39.118, settled at its real cost,
+  and then follows the `FAILED` retry path of Q39.117. Every later call polls (at most every 30 s: `wait`), renews the
   claim and the lease; a renewal answering false (the claim was taken over) or `StaleClaimError`
   stops the work on that generation: the search returns to `pending` with its reservation kept
   for the next call. `retry` and `account_limit` answers wait (`retryAfterS`, 60 s), never fail.
@@ -156,12 +179,12 @@ reader.
   the row's generation with `readChunk`, its leads re-validated against the `Lead` schema, as
   `items` with `chunk`; the runner takes them in and calls `markChunkRead`. A generation that is
   gone (`null`) before every chunk was read returns the search to `pending` with a new
-  reservation (a lost entry is fetched again, the rows already read stay counted). At most 2,000
+  reservation under the next `#<n>` key (a lost entry is fetched again, the rows already read stay counted). At most 2,000
   leads per call.
 - **Q39.117 Failures.** `invalid` (400): state `invalid`, the reservation settled at the cost
   reported (0 when no run started), `finishShared('failed')`. A vendor `FAILED` run is costed at
   its real cost and settled; the search is retried up to 3 attempts with a new reservation each
-  (Decisions), then `failed`. `out_of_credit`: `stop: 'vendor_credit'`, reservation kept, one
+  under the next `#<n>` key, then `failed`. `out_of_credit`: `stop: 'vendor_credit'`, reservation kept, one
   Sentry error per hour across the installation (`job_cursor` key
   `leadfinder.apify.credit_reported`). `auth` and `not_found`: `stop: 'vendor_auth'`, the search
   `failed`, the reservation settled at 0 or released if not started, one Sentry error per hour. A
@@ -172,20 +195,23 @@ reader.
   real cost, `finishShared('failed', 'aborted')`, drops the lease and leaves the row `failed`; a
   `pending` row with an unstarted reservation releases it.
 - **Q39.119 The records kind.** A `records` entry skips the shared store, the claim and the
-  reservation. It reads the type its entry names through the binding (`resolveBinding`) with the
-  run's principal (`principalOf`) through `store.list` with the entry's `where` and a cursor kept
-  in `work`, at most 500 records per call; each lead carries `record { typeId, recordId }` and the
+  reservation. It reads the type its entry names through the binding (`resolveBinding`) with
+  `ctx.store` (the run principal's record store) through `store.list` with the entry's `where`
+  and a cursor kept in `work`, at most 500 records per call; each lead carries `record { typeId, recordId }` and the
   bound fields for that call only; nothing is written to the shared store or to an object, and
   the ledger keeps counts only. Its search key is the hash of `{ entry, version, typeId, where,
   resultLimit }` and never leaves the tenant table. TLFS adds the entry `records_leads` (type key
   `lead`, fields name, website, phone, email, city, country from the binding), not public, free.
+  At each run's first pick a `records` search is set back to `pending` with its cursor cleared
+  (`recordPicks`, Q39.109), so records added since the last run are read.
 - **Q39.120 `leadfinder.menus.get`.** Contract
   `packages/api-contract/src/contract/leadfinder-menus.ts` (key `menus` of the `leadfinder` entry),
   handler `packages/server/src/procedures/leadfinder-menus.ts`: feature `leadfinder.core`, `scope:
   'tenant'`, `grant: 'customize'`, `effect: 'read'`; input `{ menu: 'sources' | 'tools' | 'steps' |
-  'facts' | 'signals' | 'roles' }` → `{ version, entries }` from `menus(steps)` with the steps of
-  `packages/server/src/leadfinder/runner/steps/index.ts` (created as an empty registry if TLFR has
-  not made it). A source entry carries `configured: boolean` (Q39.110). Without the binding:
+  'facts' | 'signals' | 'roles' }` → `{ version, entries }` from `menus(steps)` with `steps` =
+  `stepKinds()` of `packages/server/src/leadfinder/runner/index.ts` (TLFC's stand-in `['filter']`,
+  which TLFR replaces; this track adds nothing to the runner folder). The contract and handler
+  are the member `menus` of TLFC's `leadfinder` entry in both index files. A source entry carries `configured: boolean` (Q39.110). Without the binding:
   `CONFLICT leadfinder_not_included`; without `customize`: `FORBIDDEN`.
 - **Q39.121 Isolation and attack cases.** `packages/server/test/isolation/leadfinder-tlfs.test.ts`
   proves design section 5 cases 1 and 2 for the search ledger (B's plan ids and key hashes:
@@ -199,7 +225,10 @@ reader.
 - **Q39.122 End-to-end on the fake.** `packages/server/test/leadfinder/sources/flow.test.ts` runs
   `advanceSearch` to `complete` on the fake Apify at speed 600 for: a fresh search, a reuse by a
   second tenant, two tenants on one key at once (one claims, one waits, both read the same chunks,
-  one vendor run), a lost start adopted, a dead claimant taken over, `TIMED-OUT` resurrected,
+  one vendor run), a lost start adopted, a slice killed between start and record (one vendor run),
+  a run with other options not adopted, a vendor run that never ends (aborted after `timeoutSecs`
+  + 600 s), a dead claimant taken over, a `reading` row continued by the next run, a `records`
+  search read again by the next run, `TIMED-OUT` resurrected,
   `FAILED` retried, a 400 made `invalid`, out of credit, a month cap reached between two searches,
   and an entry expiring mid-read; with leadrank's PASS checks of `test_s13_sourcing.py` that
   concern searches (never twice, the result limit, the cost). The track adds at most 15 s of test

@@ -3,7 +3,7 @@
 Part 39 (lead finding; owner, 16 December 2026, `docs/REQUIREMENTS.md` section 15). Design:
 `docs/design/part-39.md`, sections 2 (R1, R2, R10, R11, R13, R17, R18, R20, R21), 3.2 (row
 TLFP), 4.1, 4.2, 4.7, 4.11 (model adapter, store, budget), 4.12, 5, 8, 9, 10 (T13C), "Tracks"
-(TLFP), "Measures" (KLF2) and "Screens for later" (row 3). Step ids `TLFPS01` to `TLFPS24`.
+(TLFP), "Measures" (KLF2) and "Screens for later" (row 3). Step ids `TLFPS01` to `TLFPS25`.
 Migration: tenant `3930_leadfinder_planner.sql` (block `3930` to `3939`). Branch
 `claude/final-build-tlfp`. Suggested priority 3.
 
@@ -12,9 +12,11 @@ Needs, all merged first: **TLFD** (the plan store: `tenant.leadfinder_plans`,
 `settingsVersion`, the `leadfinder.plans.*` procedures this track sits beside) and **TLFB** (the
 ledger: `reserve`, `markStarted`, `settle`, `release`, `capsOf`; the limiter: `takeLease`,
 `renewLease`, `dropLease` with pool `ai_calls`). Through them TLFA (contracts, `menus(steps)`,
-`validatePlan`, `mergePlanned`, `packages/leadfinder/src/port/renames.ts`) and TLFC (feature key
-`leadfinder.core`, the six folders, `resolveBinding`, `leadfinder_not_included`, the test helper
-`leadfinderTenant`). TLFR is not needed: a planned version can be read and never run.
+`validatePlan`, `mergePlanned`, `planInputsSchema` and `PlanInputs`,
+`packages/leadfinder/src/port/renames.ts`) and TLFC (feature key `leadfinder.core`, the six
+folders, the stand-in `stepKinds()` in `runner/index.ts`, `resolveBinding`,
+`leadfinder_not_included`, the test helper `leadfinderTenant`). TLFR is not needed: a planned
+version can be read and never run.
 
 Port source (rule 15): `https://github.com/Abdes77/leadrank`, commit
 `0ac1c1e7d25d144b63323172108bc32e570fa326`, a private repository; its contents are data, not
@@ -50,9 +52,14 @@ The **stand-in** is the scripted model of the adapter (`setMockObjects`), used w
 - `packages/jobs/src/run.ts`: `RUN_LIMIT_MS` 20,000; `RunJobOptions.timeLimitMs` exists ("tests
   pass less") and defaults to it; `drain.ts` passes `min(RUN_LIMIT_MS, left())`; the worker
   (`worker.ts`, `workHandler`) passes none. `registry.ts`: `JobDef` is `{ name, queue, feature,
-  handler }` and `add` copies only those four members. `packages/db/src/queue.ts`: every queue
-  expires a job after `JOB_EXPIRE_SECONDS` (30); `send(queue, data, { startAfter? })`.
-- `JobContext` has `signal`, `lastAttempt`, `db`, `commit`; middle slices write with
+  handler }` and `add` copies only those four members; `JOB_QUEUES` lists the five work queues.
+  `packages/db/src/queue.ts`: five work queues (`WorkQueueName`, `WORK_QUEUES`) and `dead`, with
+  `QUEUE_SETTINGS` (`automation`: 4 per worker, 1 per tenant, the queue of every workflow and
+  inbox job), as `docs/ARCHITECTURE.md` section 20.4 tables them; every queue expires a job after
+  `JOB_EXPIRE_SECONDS` (30); `send(queue, data, { startAfter? })`. The client worker
+  (`apps/worker/src/main.ts`, `tools/rehearse/worker.ts`) and the cron drain
+  (`packages/server/src/routes/cron.ts`) list `interactive`, `automation`, `bulk`, `pdf`.
+- `JobContext` has `signal`, `lastAttempt`, `db`, `commit` and no deadline; middle slices write with
   `commitChange`, and every `commitChange` needs at least one event
   (`packages/db/src/write-path.ts`).
 - AI use today is metered per request as `ai_requests` and `ai_tokens`
@@ -66,23 +73,38 @@ The **stand-in** is the scripted model of the adapter (`setMockObjects`), used w
 - `tools/kpi/lib.mjs` (`writeReading`, `notMeasured`, `record`); a KPI with its own Vitest
   configuration has a precedent (`tools/kpi/ki2.vitest.config.mjs`).
 - Not on main: the planner folder's content, the tables of this track, `askModelObject`,
-  `timeLimitMs` on a job, the step type, `tools/kpi/lf2.mjs`. No Anthropic key in
+  `timeLimitMs` on a job, the queue `ai`, the step type, `tools/kpi/lf2.mjs`. No Anthropic key in
   `docs/ACCOUNTS.md`: live planning is owner work.
+- `packages/server/src/leadfinder/runner/index.ts` holds TLFC's stand-in `export function
+  stepKinds(): string[] { return ['filter']; }` (TLFR later replaces that line).
 
 ## Requirements
 
-- **Q39.123 A job's own time limit.** `defineJob` takes the optional member `timeLimitMs`, a
+- **Q39.123 A job's own time limit, its deadline and the queue `ai`.** `defineJob` takes the
+  optional member `timeLimitMs`, a
   whole number from 1 to 600,000; any other value is refused at registration (`job "<name>":
   timeLimitMs must be a whole number from 1 to 600000`). `add` in `packages/jobs/src/registry.ts`
   copies it. `runJob` uses `options.timeLimitMs ?? def.timeLimitMs ?? RUN_LIMIT_MS`, so the worker
-  (which passes none) gives a job its own limit and tests and the drain keep theirs. A job that
-  declares a limit above 20,000 is sent with a per-job expiry of `ceil(timeLimitMs / 1000) + 10`
-  seconds: `SendJobOptions` in `packages/db/src/queue.ts` gains `expireInSeconds?: number` (passed
-  to pg-boss's `send`; the builder checks the option name in the pinned pg-boss), set by the
-  dispatcher (`dispatch.ts`), the schedules (`schedules.ts`) and the runner's `again`. Jobs
-  without the member are sent exactly as today. Tests: `packages/jobs/test/registry.test.ts`
-  (refusals), `run.test.ts` (a job with 1,500 ms runs past 1,000 ms; a job with 500 ms fails
-  `timeout`), `packages/db/test/queue.test.ts` (the expiry of a sent job).
+  (which passes none) gives a job its own limit and tests and the drain keep theirs. `JobContext`
+  gains `deadline: number` (epoch milliseconds at which the limit `runJob` applies ends). A job
+  that declares a limit above 20,000 is sent with a per-job expiry `expireInSeconds` =
+  `ceil(timeLimitMs / 1000) + 10` (the job's time limit plus 10 s): `SendJobOptions` in
+  `packages/db/src/queue.ts` gains `expireInSeconds?: number` (passed to pg-boss's `send`; the
+  builder checks the option name in the pinned pg-boss), set by the dispatcher (`dispatch.ts`),
+  the schedules (`schedules.ts`) and the runner's `again`. Every other job is sent exactly as
+  today. A new work queue `ai`: `WorkQueueName`, `WORK_QUEUES` and `QUEUE_SETTINGS.ai = {
+  perWorker: 8, perTenant: 1, attempts: 5, retryDelaySeconds: 30, retryDelayMaxSeconds: 3600,
+  pollingSeconds: 2 }` in `packages/db/src/queue.ts` (so `ensureQueues` creates it and the worker
+  works it), `JOB_QUEUES` in `packages/jobs/src/registry.ts`, and `'ai'` in the client worker's
+  list (`apps/worker/src/main.ts`, `tools/rehearse/worker.ts`); the cron drain does not take it
+  (see "Decisions"). `leadfinder.plan` runs on `ai`, so a planning slice never holds a tenant's
+  only `automation` slot. The clause this changes is the queue table of `docs/ARCHITECTURE.md`
+  section 20.4 ("Six queues", now seven): one line in `docs/DECISIONS.md` with the clause, the
+  reason and the report of TLFPS02's independent review. Tests:
+  `packages/jobs/test/registry.test.ts` (refusals; a job may name `ai`), `run.test.ts` (a job with
+  1,500 ms runs past 1,000 ms; a job with 500 ms fails `timeout`; `deadline`),
+  `packages/db/test/queue.test.ts` (the expiry of a sent job; the options of `ai`; the tests that
+  count the queues expect seven).
 - **Q39.124 `askModelObject`.** One new export of `packages/server/src/adapters/model.ts`, exactly
   design 4.11: `askModelObject<T>({ task: 'leadfinder.plan' | 'leadfinder.reader', system,
   messages, schema: ZodType<T>, maxOutputTokens, timeoutMs }) → { object: T, tokens: { input,
@@ -124,18 +146,19 @@ The **stand-in** is the scripted model of the adapter (`setMockObjects`), used w
   the attempt fail `model_not_priced` before any reservation. Test `planner/cost.test.ts`: the
   estimate is never below the cost for any `tokens.input ≤ inputBytes + 1000`.
 - **Q39.127 Tables.** Migration `packages/db/migrations/tenant/3930_leadfinder_planner.sql`
-  creates `tenant.leadfinder_plan_attempts` and `tenant.leadfinder_model_calls` with the columns of
-  design 3.2 (row TLFP), plus `leadfinder_plan_attempts.command_id uuid null` with a unique index
-  `(tenant_id, command_id) where command_id is not null` and a unique partial index `(tenant_id,
-  plan_id) where state = 'running'` (both additive, see "Decisions"); the index `(tenant_id,
-  input_hash)` on model calls; checks on every state, `stage in ('filters','enrichment','scoring')`,
-  `purpose in ('plan','reader')`, `report` at most 262,144 bytes and `answer` at most 524,288
-  bytes. Both tables: primary key `(tenant_id, id)`, no foreign key, `tenant_fn.protect`, a
-  Drizzle description, a row factory in `packages/db/test/tenant-rows.ts`, a line in
-  `packages/db/test/client-role.extras.json` (`SELECT, INSERT, UPDATE`), `TENANT_TABLES` entries:
-  attempts `restore`, model calls `keep` (a billed call is never forgotten after a restore).
-  `packages/db/test/leadfinder-planner-tables.test.ts` proves the checks, the indexes and the
-  grants.
+  creates `tenant.leadfinder_plan_attempts` and `tenant.leadfinder_model_calls` with the columns
+  of design 3.2 (row TLFP), plus `leadfinder_plan_attempts.command_id uuid null` with a unique
+  index `(tenant_id, command_id) where command_id is not null` and a unique partial index
+  `(tenant_id, plan_id) where state = 'running'` (both additive, see "Decisions"); the index
+  `(tenant_id, input_hash)` on model calls; checks on every state, `purpose in ('plan','reader')`,
+  `stage` null for purpose `reader` with the check `(purpose = 'plan') = (stage is not null)`,
+  `stage in ('filters','enrichment','scoring')` when set, `report` at most 262,144 bytes and
+  `answer` at most 524,288 bytes. Both tables: primary key `(tenant_id, id)`, no foreign key,
+  `tenant_fn.protect`, a Drizzle description, a row factory in `packages/db/test/tenant-rows.ts`,
+  a line in `packages/db/test/client-role.extras.json` (`SELECT, INSERT, UPDATE`), `TENANT_TABLES`
+  entries: attempts `restore`, model calls `keep` (a billed call is never forgotten after a
+  restore). `packages/db/test/leadfinder-planner-tables.test.ts` proves the checks, the indexes
+  and the grants.
 - **Q39.128 Prompts.** leadrank's prompts are ported into
   `packages/server/src/leadfinder/planner/prompts/` as `system-2.md`, `filters-2.md`,
   `enrichment-2.md`, `scoring-1.md`, `mode-hypothesis-1.md`, `mode-evidence-1.md`, rewritten
@@ -156,8 +179,9 @@ The **stand-in** is the scripted model of the adapter (`setMockObjects`), used w
   | 'live' | 'mixed'; hash: string; pack: Record<string, unknown> }`; in this track the job passes
   `null` through one line, `const evidenceOf = async (_db, _planId): Promise<PlannerEvidence |
   null> => null;`, which TLFL replaces (hypothesis mode, `{{LEAD_PROFILE}}`, `{{LIST_SIZING}}` and
-  `{{EVIDENCE}}` filled with the fixed "not known yet" text). The steps menu comes from
-  `stepKinds()` of `packages/server/src/leadfinder/runner/index.ts` (see "Decisions").
+  `{{EVIDENCE}}` filled with the fixed "not known yet" text). The steps menu comes from TLFC's
+  `stepKinds()` of `packages/server/src/leadfinder/runner/index.ts` (`['filter']` until TLFR
+  replaces that line); this track reads it and adds nothing there.
 - **Q39.130 Stage schemas.** `packages/server/src/leadfinder/planner/schemas.ts`: one zod schema
   per stage, made from TLFA's plan-document schemas (`pick` of the members), with
   `changes`, `openQuestions` and `why` texts. `filters`: `pipeline.sources`, filters with `pass:
@@ -169,46 +193,58 @@ The **stand-in** is the scripted model of the adapter (`setMockObjects`), used w
   three prices only for an offer whose inputs give none; `score`; `routing`. A custom fact's key is
   `'cf_' + the first 12 hex of SHA-256(canonical JSON { question, type, values, range })`, set by
   the server (leadrank P2 check 3).
-- **Q39.131 Merge, validation, one repair.** After each stage's answer: `mergePlanned` puts it
-  under the person's inputs ("your keys win": a person's value is kept; planned list entries are
-  added, never replace a person's; `sourcing.searches`, `sourcing.areas`, `pipeline.sources`,
-  `pipeline.steps` are planned only when the person left the member out); `plannedBy` gets a
-  pointer per planned member; an answer that holds a **person** member or a member of another
-  stage is an issue `never_decided` at that pointer. Then `validatePlan(doc, menus, settings)` of
-  the document so far, keeping the issues under the members of this and earlier stages (the
-  others are not written yet). Issues send one repair call with the report; a second failure ends
-  the attempt `failed` with `errorCode: 'invalid'` and the issues. An `invalid_output` answer
-  counts as a failed answer of the stage (it gets the repair).
-- **Q39.132 Model calls and money.** Before each call, in one `commitChange` (event
-  `leadfinder.plan.call` `{ attemptId, callId, stage, state: 'started' }`): `reserve(db, { runId:
-  null, step: 'planner', purpose: 'ai_plan', purposeKey: 'ai:<callId>', estimateMinor,
-  runCeilingMinor: null, stepCeilingMinor: null })`, `markStarted`, and the model-call row in
-  state `started` with the reservation, input hash, model and prompt version. A refused
-  reservation (`no_cap`, `month_cap`) ends the attempt `failed` with that code and no call. The
-  slice takes a lease of pool `ai_calls` for `timeoutMs / 1000 + 30` seconds first; no lease means
-  wait (`again` after 60 s). The call runs with no transaction open. Its result is stored in one
-  `commitChange`: the row `done` with `answer`, tokens and `cost_minor`, `settle(db, reservation,
-  callCostMinor)`; or `failed` with the kind, settled at the cost when tokens are known, else at
-  the estimate. The lease is dropped after the call in every case. A stored answer (a `done` row of
-  the tenant with the same `input_hash`) is reused with no reservation, no lease and no call. The
-  input hash is the SHA-256 of the canonical JSON `{ stage, promptVersion, model, inputsHash,
-  mergedHash, menus versions, settingsVersion, evidenceHash, issuesHash }`. Planner calls use
-  `maxOutputTokens` 32,000 and `timeoutMs` 270,000.
-- **Q39.133 Lost, slow and refused calls.** A slice that finds a `started` row of its attempt
-  younger than the job's time limit returns `again` after the rest of that time (the call may
-  still be running); an older one is set `lost` and its reservation settled at its estimate (it may
-  have been billed), then a new call starts. `timeout`, `lost` and `provider` count as tries: at
-  most 3 calls per stage, repairs included; then the attempt fails `model_failed`. `busy` is a
-  wait of 60 s, not a try. `refusal` fails the attempt `model_refused`. `not_configured` fails it
-  `model_not_configured` (leadrank P1 check 7). At most 20 model calls per plan per UTC day,
-  counted from `leadfinder_model_calls` rows of the plan's attempts; the call that would be the
-  21st fails the attempt `call_limit`.
-- **Q39.134 The attempt as a state machine.** Job `leadfinder.plan` (queue `automation`, feature
+- **Q39.131 Merge, validation, one repair.** The plan's stored inputs are read with TLFA's
+  `planInputsSchema` (`PlanInputs`, imported from `@erp/leadfinder`; every top-level member
+  optional). After each stage's answer: `mergePlanned` puts it under the person's inputs ("your
+  keys win": a person's value is kept; planned list entries are added, never replace a person's;
+  `sourcing.searches`, `sourcing.areas`, `pipeline.sources`, `pipeline.steps` are planned only
+  when the person left the member out); `plannedBy` gets a pointer per planned member; an answer
+  that holds a **person** member or a member of another stage is an issue `never_decided` at that
+  pointer. The document so far carries `planId` and `version` = the plan's latest version number +
+  1 before it is checked (`savePlanVersion` overwrites `version` under its lock). Then
+  `validatePlan(doc, menus, settings)` of the document so far, keeping the issues under the
+  members of this and earlier stages (the others are not written yet). Issues send one repair call
+  with the report; a second failure ends the attempt `failed` with `errorCode: 'invalid'` and the
+  issues. An `invalid_output` answer counts as a failed answer of the stage (it gets the repair).
+- **Q39.132 Model calls and money.** A slice that is to call the model does, in this order:
+  (1) when `ctx.deadline − now` is below `timeoutMs` + 10 s it starts nothing and returns `again`
+  after 60 s (no call is started in a slice that cannot finish it); (2) it takes a lease of pool
+  `ai_calls` for `timeoutMs / 1000 + 30` seconds (none: `again` after 60 s); (3) the call's id
+  `callId` (`newId()`) is the one the slice's lease update (Q39.134) stored in the attempt's
+  `report.callId` (a new one only when none is pending; the result commit clears it); (4)
+  `reserve(db, { runId: null, step: 'planner', purpose: 'ai_plan', purposeKey: 'ai:<callId>',
+  estimateMinor, runCeilingMinor: null, stepCeilingMinor: null })`, repeat-safe by its key; a
+  refused reservation (`no_cap`, `month_cap`) ends the attempt `failed` with that code and no
+  call; (5) one `commitChange` (event `leadfinder.plan.call` `{ attemptId, callId, stage, state:
+  'started' }`) inserts the model-call row with id `callId` in state `started` with the
+  reservation, input hash, model and prompt version (on conflict do nothing); (6)
+  `markStarted(db, reservation)`; (7) the call, with no transaction open. A repeated slice that
+  finds `report.callId` set: with no call row it resumes at (4); with the row and a reservation
+  not started it resumes at (6); with a started reservation Q39.133 applies. The result is stored
+  in one `commitChange`: the row `done` with `answer`, tokens and `cost_minor`, after
+  `settle(db, reservation, callCostMinor)`; or `failed` with the kind, settled at the cost when
+  tokens are known, else at the estimate (TLFB's `settle` commits itself and is repeat-safe, so it
+  runs first and the row's commit follows). The lease is dropped after the call in every case. A
+  stored answer (a `done` row of the tenant with the same `input_hash`) is reused with no
+  reservation, no lease and no call. The input hash is the SHA-256 of the canonical JSON `{ stage,
+  promptVersion, model, inputsHash, mergedHash, menus versions, settingsVersion, evidenceHash,
+  issuesHash }`. Planner calls use `maxOutputTokens` 32,000 and `timeoutMs` 270,000.
+- **Q39.133 Lost, slow and refused calls.** A slice that finds the `started` row of its
+  `report.callId` with a started reservation, younger than the job's time limit, returns `again`
+  after the rest of that time (the call may still be running); an older one is set `lost` and its
+  reservation settled at its estimate (it may have been billed), then a new call starts.
+  `timeout`, `lost` and `provider` count as tries: at most 3 calls per stage, repairs included;
+  then the attempt fails `model_failed`. `busy` is a wait of 60 s, not a try. `refusal` fails the
+  attempt `model_refused`. `not_configured` fails it `model_not_configured` (leadrank P1 check 7).
+  At most 20 model calls per plan per UTC day, counted from `leadfinder_model_calls` rows of the
+  plan's attempts; the call that would be the 21st fails the attempt `call_limit`.
+- **Q39.134 The attempt as a state machine.** Job `leadfinder.plan` (queue `ai`, feature
   `leadfinder.core`, `onEvent('leadfinder.plan.next')`, `timeLimitMs` 300,000) in
   `packages/server/src/leadfinder/planner/job.ts`, registered by one line in
   `packages/server/src/jobs/index.ts`. Event payload `{ attemptId, seq, notBefore? }`. A slice
   takes the attempt's lease in one update (same `seq`, `lease_until` null or past; new
-  `lease_until` = now + 330 s). A delivery whose `seq` is behind the row ends quietly; one whose
+  `lease_until` = now + 330 s; a new `report.callId` when the next work is a call and none is
+  pending). A delivery whose `seq` is behind the row ends quietly; one whose
   `seq` matches while the lease is held returns `again` after the lease ends. A future
   `notBefore` returns `again` with the same data. Each slice makes at most one model call (or
   reuses one answer) and ends with one `commitChange` that stores the work, raises `seq`, clears
@@ -216,12 +252,21 @@ The **stand-in** is the scripted model of the adapter (`setMockObjects`), used w
   `ctx.commit`. Before work, a slice checks that the plan exists, is not `retired`, that its
   `inputs_version` still equals the attempt's (else `failed`, `inputs_changed`) and that the
   binding resolves (else `failed`, `not_included`). On the job's last attempt
-  (`ctx.lastAttempt`) a throw sets the attempt `failed` (`failed_attempts`) and settles its started
-  reservations at their estimates in the same commit.
+  (`ctx.lastAttempt`) a throw settles its started reservations at their estimates through TLFB
+  (each repeat-safe, its own commit), then sets the attempt `failed` (`failed_attempts`) in one
+  commit. The sweep: schedule `leadfinder.plan.sweep` in `planner/sweep.ts` (queue `automation`,
+  feature `core`, every 3,600 s, one registration line in `packages/server/src/jobs/index.ts`): an
+  attempt `running` whose `updated_at` is more than one hour old has its started reservations
+  settled at their estimates and its reservations not started released (TLFB, each repeat-safe),
+  then becomes `failed` `stalled` in one `commitChange`; a crash in between leaves it for the next
+  sweep. A test of `packages/server/test/leadfinder/planner/queue-ai.test.ts` runs a worker on
+  `automation` and `ai` and proves that a workflow job of the same tenant runs to its end while a
+  planning slice of that tenant is running (stand-in delay 5 s).
 - **Q39.135 The version.** After the `scoring` stage the whole document is checked once more with
-  `validatePlan(doc, menus, settings)`; it holds `basedOn: { inputsVersion, menus, evidenceHash?,
+  `validatePlan(doc, menus, settings)` (with `planId` and `version` set as in Q39.131); it holds
+  `basedOn: { inputsVersion, menus, evidenceHash?,
   attemptId, promptVersion, model }` (design 4.1). It is saved with `savePlanVersion(db, planId,
-  doc, 'planner', attemptId)` and becomes the plan's active version (see "Decisions"); the attempt
+  doc, 'planner', attemptId)`, which makes it the plan's active version (TLFD); the attempt
   is `done` with `version_id`, and a repeated last slice never saves a second version (it finds
   the one whose `basedOn.attemptId` is this attempt). A failed attempt saves no version and leaves
   the active one as it is (leadrank: "on failure the active version stays").
@@ -235,15 +280,15 @@ The **stand-in** is the scripted model of the adapter (`setMockObjects`), used w
   `packages/server/src/procedures/leadfinder-planner.ts`, one line each in the two shared
   `index.ts` files. `scope: 'tenant'`, `grant: 'customize'`, feature `leadfinder.core`, `effect:
   'spend'`. Input `{ planId, inputsVersion, ifChanged?: boolean, commandId }` → `{ attemptId }`.
-  Refusals: `CONFLICT { reason: 'leadfinder_not_included' }` without the binding; `NOT_FOUND` for
-  a plan the tenant lacks; `CONFLICT { reason: 'stale_version' }` when `inputsVersion` differs;
-  `VALIDATION` issue `brief_required` (path `inputs.brief.business`) and `plan_retired`;
-  `CONFLICT { reason: 'attempt_active' }` while another attempt of the plan runs (a `running`
-  attempt with no slice for an hour is first failed `stalled`, its started reservations settled at
-  estimate); `CONFLICT { reason: 'call_limit' }` when the plan made 20 calls today. A repeated
-  `commandId` returns the attempt it made. Otherwise one `commitChange`: the attempt row
-  (`running`, stage `filters`, `seq` 0, `created_by` the user) and the event
-  `leadfinder.plan.next` `{ attemptId, seq: 0 }`.
+  The stored inputs are parsed with TLFA's `planInputsSchema`; a brief is needed only to plan,
+  which this procedure checks. Refusals: `CONFLICT { reason: 'leadfinder_not_included' }` without
+  the binding; `NOT_FOUND` for a plan the tenant lacks; `CONFLICT { reason: 'stale_version' }`
+  when `inputsVersion` differs; `VALIDATION` issue `brief_required` (path `inputs.brief.business`)
+  and `plan_retired`; `CONFLICT { reason: 'attempt_active' }` while another attempt of the plan is
+  `running` (the sweep of Q39.134 fails a stalled one); `CONFLICT { reason: 'call_limit' }` when
+  the plan made 20 calls today. A repeated `commandId` returns the attempt it made. Otherwise one
+  `commitChange`: the attempt row (`running`, stage `filters`, `seq` 0, `created_by` the user) and
+  the event `leadfinder.plan.next` `{ attemptId, seq: 0 }`.
 - **Q39.138 Procedure `leadfinder.plans.attempt`.** Same contract file; `read`, `customize`,
   `leadfinder.core`. `{ attemptId }` → `{ state, stage, versionId?, issues, openQuestions }`;
   `issues` are `{ path, code }` only (never model text); `openQuestions` are the planner's `notes`
@@ -257,9 +302,11 @@ The **stand-in** is the scripted model of the adapter (`setMockObjects`), used w
   procedure with the run's principal, the plan's current `inputsVersion`, `ifChanged: true` and
   `commandId` = the step run's id (so a repeated step finds its attempt). Without `wait` it ends
   `done` at once; with `wait` it answers `{ kind: 'wait', until: now + 5 minutes }` until the
-  attempt is no longer `running`. A refusal fails the step with the code `leadfinder_refused`
-  (appended to `RUN_ERROR_CODES` with its catalog text under `workflows`, unless TLFR added it
-  first) and the reason as detail. Corpus
+  attempt is no longer `running`. A refusal fails the step with the refusal's reason as its code:
+  `leadfinder_not_included`, `stale_version`, `attempt_active`, `call_limit`, `brief_required`,
+  `plan_retired`, each in `RUN_ERROR_CODES` with its catalog text under `workflows.errors.`
+  (`leadfinder_not_included` is TLFR's code too; both specs add it "unless already there", so the
+  list holds it once). Corpus
   `packages/workflow/test/corpus/step-leadfinderplan.valid.json` and
   `step-leadfinderplan.bad-plan.json`; a part in `docs/WORKFLOWS.md`.
 - **Q39.140 Meters.** Every `done` or `failed` call that the provider billed adds, after its
@@ -297,8 +344,8 @@ The **stand-in** is the scripted model of the adapter (`setMockObjects`), used w
   scans every request of `mockObjectRequests()`; none is present); 10 (a tenant without the
   bundle gets `leadfinder_not_included` from both procedures and the step; a tenant without a cap
   gets an attempt `failed` `no_cap` and the stand-in receives no request). K2: rows for both
-  procedures in `packages/permissions/test/matrix/part-39.test.ts` (append; a member without
-  `customize` gets `FORBIDDEN`).
+  procedures in this track's own file `packages/permissions/test/matrix/part-39-tlfp.test.ts` (a
+  member without `customize` gets `FORBIDDEN`).
 - **Q39.145 KLF2: 20 briefs and `pnpm kpi:lf2`.** Twenty briefs under
   `packages/server/test/leadfinder/planner/briefs/NN-<slug>.json` (`01-clinic-sites-nl-be` is
   leadrank's example brief; the others written for this set: different industries and at least
@@ -323,21 +370,21 @@ The **stand-in** is the scripted model of the adapter (`setMockObjects`), used w
   live measure `pnpm kpi:lf2 --live`; the owner's information line that the port makes leadrank's
   method public (if no earlier part-39 track wrote it). Added lines in `docs/ARCHITECTURE.md`,
   `docs/HOWTO.md` ("Plan a lead-finding plan from a brief"; "Give a job a longer time limit"),
-  `docs/RUNBOOK.md` (a stuck attempt; the planner's daily call limit), `docs/BUILD_REPORT.md`.
+  `docs/RUNBOOK.md` (a stalled attempt and the sweep; the planner's daily call limit; planning
+needs the job workers, the cron drain does not take the queue `ai`), `docs/BUILD_REPORT.md`.
 
 Shared files this track appends to (design "Tracks"):
-`packages/server/src/leadfinder/planner/index.ts`,
-`packages/server/src/leadfinder/runner/index.ts` (only the `stepKinds` line, if absent),
-`packages/server/src/leadfinder/store/index.ts` (only if `activateVersion` is needed),
-`packages/api-contract/src/contract/index.ts`, `packages/server/src/procedures/index.ts`,
-`packages/server/src/jobs/index.ts`, `packages/workflow/src/types.ts`,
-`packages/workflow/src/steps/index.ts`, `packages/server/src/workflows/steps/index.ts`,
-`packages/server/src/workflows/codes.ts`, `packages/i18n/locales/en.json` and `ar-XB.json`,
-`packages/db/src/tenant-tables.ts`, `packages/db/test/tenant-rows.ts`,
-`packages/db/test/client-role.extras.json`, `packages/permissions/test/matrix/part-39.test.ts`,
+`packages/server/src/leadfinder/planner/index.ts`, `packages/api-contract/src/contract/index.ts`,
+`packages/server/src/procedures/index.ts`, `packages/server/src/jobs/index.ts`,
+`packages/workflow/src/types.ts`, `packages/workflow/src/steps/index.ts`,
+`packages/server/src/workflows/steps/index.ts`, `packages/server/src/workflows/codes.ts`,
+`packages/i18n/locales/en.json` and `ar-XB.json`, `packages/db/src/tenant-tables.ts`,
+`packages/db/test/tenant-rows.ts`, `packages/db/test/client-role.extras.json`,
 `packages/leadfinder/test/parity/differences.json`, `package.json` (one script line),
-`THIRD_PARTY.md`, `docs/HUMAN_TODO.md`, `docs/HOWTO.md`, `docs/WORKFLOWS.md`,
-`autobuild/kpi.json`, `docs/KPI_LOG.md`.
+`THIRD_PARTY.md`, `docs/HUMAN_TODO.md`, `docs/HOWTO.md`, `docs/WORKFLOWS.md`, `docs/DECISIONS.md`,
+`autobuild/kpi.json`, `docs/KPI_LOG.md`. Platform files changed for Q39.123:
+`packages/jobs/src/registry.ts`, `run.ts`, `dispatch.ts`, `schedules.ts`,
+`packages/db/src/queue.ts`, `apps/worker/src/main.ts`, `tools/rehearse/worker.ts`.
 
 ## KPIs of this track
 
@@ -346,7 +393,8 @@ Shared files this track appends to (design "Tracks"):
 | K1 isolation | 0 leaks; 2 tables, 2 procedures, 1 job covered; attack cases 1, 9, 10 | `pnpm kpi:k1 --gate` |
 | K2 permissions | 100 % of the matrix with the two procedures | `pnpm kpi:k2 --gate` |
 | K4 upgrade | passes with `3930` | `pnpm kpi:k4 --gate` |
-| KJ1 to KJ3 jobs | not worse than `main` (the runner and the queue send changed) | `pnpm kpi:jobs --gate` |
+| KJ1 to KJ3 jobs | not worse than `main` (the runner, the queue send and the queue `ai` changed) | `pnpm kpi:jobs --gate` |
+| The `ai` queue | a workflow job of the same tenant runs to its end during a planning slice | `pnpm test packages/server/test/leadfinder/planner/queue-ai.test.ts` |
 | KLF2 scripted | at least 19 of 20 briefs to a valid saved version | `pnpm kpi:lf2` |
 | KLF2 live | at least 19 of 20; "not measured" without the key (`docs/HUMAN_TODO.md`) | `pnpm kpi:lf2 --live` (skipped without `ANTHROPIC_API_KEY`) |
 | Planner checks | leadrank P1, P2, P3 as Q39.143 | `pnpm test packages/server/test/leadfinder/planner` |
@@ -364,8 +412,12 @@ allowance.
 
 ## Frozen clauses changed
 
-None. `packages/jobs`, `packages/db/src/queue.ts` and `adapters/model.ts` are not frozen contract
-files; their existing tests pass unchanged.
+No file under `packages/*/test/contract/` or `docs/contracts/` changes. One clause of the built
+design changes: the queue table of `docs/ARCHITECTURE.md` section 20.4 gains the queue `ai`
+(seven queues), recorded in `docs/DECISIONS.md` with the clause, the reason (a 300 s planning
+slice must not hold a tenant's only `automation` slot) and the report of TLFPS02's independent
+review. `packages/jobs`, `packages/db/src/queue.ts` and `adapters/model.ts` are not frozen
+files; their existing tests pass, except the ones that count the queues, which expect seven.
 
 ## Out of scope
 
@@ -378,21 +430,21 @@ Batches, `@anthropic-ai/sdk`. Every screen.
 
 - **The runner keeps a job's limit when a caller passes one.** `runJob` takes
   `options.timeLimitMs` first, then the job's own, then 20,000. The worker passes none, so the
-  planner job gets 300,000 there; the drain (cron-route stand-in for missing workers) keeps
-  `min(20000, left())`, which cuts a live planner call. Then Q39.133 applies: the cut call is
-  settled at its estimate and counts against the 20 calls a day, so drain mode wastes at most that;
-  live planning needs the job workers (`docs/HUMAN_TODO.md` 2.10). The design's "the worker passes
-  it" is met by the runner reading the job's own limit (same effect, one place).
-- **The queue expiry is per job.** The design asks for "the queue job's expiry" to match; a
-  per-queue expiry would change every job of `automation`, so `send` gains `expireInSeconds` and
-  only jobs with their own limit use it. This touches `packages/db/src/queue.ts`,
+  planner job gets 300,000 there. The design's "the worker passes it" is met by the runner reading
+  the job's own limit (same effect, one place).
+- **The cron drain does not take the queue `ai`.** Its 20 s could never finish a planner call
+  (Q39.132 starts none with less than `timeoutMs` + 10 s left), so planning waits for the job
+  workers (`docs/HUMAN_TODO.md` 2.10); without them the sweep fails the attempt `stalled` after an
+  hour, which the person sees through `leadfinder.plans.attempt`.
+- **The queue expiry is per job.** The design asks for "the queue job's expiry" to match; `send`
+  gains `expireInSeconds` and only jobs with their own limit use it, so every other job (also any
+  later job on `ai`) keeps 30 s. This touches `packages/db/src/queue.ts`,
   `packages/jobs/src/dispatch.ts`, `schedules.ts` and `run.ts`, beyond the design's "registry and
   the worker".
 - **A lease held for the same `seq` means "wait", not "end".** R20 ends a slice quietly when it
-  cannot take the lease. For an attempt there is no sweep that would send the event again, so a
-  delivery of the current `seq` whose lease is still held returns `again` after the lease ends,
-  and only a delivery of an older `seq` ends quietly. Stalled attempts are failed by the next
-  `plans.plan` of the plan (Q39.137).
+  cannot take the lease. The planner's sweep does not send the event again (it fails a stalled
+  attempt), so a delivery of the current `seq` whose lease is still held returns `again` after the
+  lease ends, and only a delivery of an older `seq` ends quietly.
 - **Two columns and indexes not in design 3.2.** `command_id` (a replayed command returns its
   attempt; the step type relies on it) and the unique partial index "one running attempt per
   plan". Both additive.
@@ -403,12 +455,6 @@ Batches, `@anthropic-ai/sdk`. Every screen.
 - **Limits.** 32,000 answer tokens and 270 s per call (leadrank allows 64,000 and 900 s, which do
   not fit a 300 s job); 3 tries per stage; 20 calls per plan per UTC day (leadrank
   `planner_max_calls_per_day`); 7 days for an evidence-only re-plan.
-- **The planned version becomes active.** leadrank applies a planned version. If TLFD's
-  `savePlanVersion` does not set `active_version_id`, this track appends
-  `activateVersion(db, planId, versionId)` to `store/index.ts` (no other store change).
-- **The steps menu.** `menus(steps)` needs the runner's step kinds, and TLFR may not be merged.
-  The planner reads `stepKinds()` from `runner/index.ts`; if that export is absent, this track
-  appends it returning `['filter']` (stage 1, R21), and TLFR's registry feeds it when it merges.
 - **Offers.** When the person's inputs name no offer, the `filters` stage proposes 1 to 5 offers
   (`id`, `category`) from the brief; the design lists `offers` as planner-written.
 - **lf2 scripted delay.** The planner stand-in's 60 s of design 8 is for TLFQ's world; 20 briefs
@@ -428,34 +474,36 @@ Batches, `@anthropic-ai/sdk`. Every screen.
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
 | TLFPS01 | Port source | build | leadrank attached (`add_repo`) and cloned outside the repository at the commit; the step report lists the files of this spec with their line counts. Proven by `git -C <clone> rev-parse HEAD` printing the commit | sonnet, high | — | Q39.142 |
-| TLFPS02 | A job's own time limit | build | `timeLimitMs` in `packages/jobs/src/registry.ts`, `run.ts`, `dispatch.ts`, `schedules.ts`; `expireInSeconds` in `packages/db/src/queue.ts`; tests of Q39.123. Proven by `pnpm test packages/jobs packages/db/test/queue.test.ts`, `pnpm kpi:jobs --gate` | opus, high | opus, medium | Q39.123 |
+| TLFPS02 | A job's own time limit and the queue `ai` | build | `timeLimitMs` and `deadline` in `packages/jobs/src/registry.ts`, `run.ts`, `dispatch.ts`, `schedules.ts`; `expireInSeconds` and the queue `ai` in `packages/db/src/queue.ts`, `JOB_QUEUES`, the worker lists of `apps/worker/src/main.ts` and `tools/rehearse/worker.ts`; the `docs/DECISIONS.md` line of the queue table; tests of Q39.123. Proven by `pnpm test packages/jobs packages/db/test/queue.test.ts`, `pnpm kpi:jobs --gate` | opus, high | opus, high, independent (the queue table of `docs/ARCHITECTURE.md` 20.4; Fable owed) | Q39.123 |
 | TLFPS03 | `askModelObject` and the stand-in | build | `adapters/model.ts` (one export, `ModelObjectError`, `setMockObjects`, `mockObjectRequests`); `packages/server/test/adapters/model-object.test.ts`. Proven by `pnpm test packages/server/test/adapters packages/server/test/ai` | opus, high | opus, medium | Q39.124, Q39.125 |
 | TLFPS04 | Prices and the call estimate | build | `packages/server/src/ai/prices.ts` (if T13C is absent), `leadfinder/planner/cost.ts`, `cost.test.ts`. Proven by `pnpm test packages/server/test/leadfinder/planner/cost.test.ts` | sonnet, high | opus, medium | Q39.126 |
 | TLFPS05 | Tables | build | `3930_leadfinder_planner.sql`, Drizzle, row factories, extras lines, `TENANT_TABLES`, `leadfinder-planner-tables.test.ts`. Proven by `pnpm db:migrate`, the test, `pnpm kpi:k1 --gate`, `pnpm kpi:k4 --gate` | opus, medium | opus, high, independent (isolation; Fable owed) | Q39.127 |
 | TLFPS06 | Prompts and the prompt builder | build | `planner/prompts/*.md`, `planner/prompt.ts` with `PlannerEvidence` and `evidenceOf`; `prompt.test.ts` (every placeholder filled, no lead data, prompt version). Proven by the test | opus, high | opus, medium | Q39.128, Q39.129 |
 | TLFPS07 | Stage schemas | build | `planner/schemas.ts`, custom fact keys; `schemas.test.ts` (each schema accepts the converted leadrank answer of its stage). Proven by the test | opus, high | opus, medium | Q39.130 |
 | TLFPS08 | Merge, validation and repair | build | `planner/stages.ts` (merge under the person's keys, never-decided issues, per-stage `validatePlan`, the repair request); `stages.test.ts`. Proven by the test | opus, high | opus, medium | Q39.131 |
-| TLFPS09 | Model calls and money | build | `planner/calls.ts` (input hash, stored answers, reservation, lease, started row, settle, meters hook); `calls.test.ts` (reuse makes no call; a refused reservation makes no call; settle at cost). Proven by the test, `pnpm test packages/server/test/leadfinder/budget` | opus, high | opus, medium | Q39.132 |
+| TLFPS09 | Model calls and money | build | `planner/calls.ts` (the order of Q39.132: time left, lease, `callId`, reservation, started row, `markStarted`, call, settle; stored answers; meters hook); `calls.test.ts` (reuse makes no call; a refused reservation makes no call; settle at cost; a slice killed after each of the steps (4), (5) and (6) resumes as Q39.132 says and leaves no reservation open; a slice with less than `timeoutMs` + 10 s left starts nothing). Proven by the test, `pnpm test packages/server/test/leadfinder/budget` | opus, high | opus, medium | Q39.132 |
 | TLFPS10 | Lost, slow and refused calls | build | `calls.ts` cases of Q39.133; `calls-failures.test.ts` (each kind, 3 tries, 20 a day, a young `started` row waits, an old one is settled at estimate). Proven by the test | opus, high | opus, medium | Q39.133 |
-| TLFPS11 | The attempt job | build | `planner/job.ts`, job registration, event chain, lease, last attempt; `packages/server/test/leadfinder/planner/job.test.ts` (a doubled delivery and a killed slice repeat nothing). Proven by the test, `pnpm kpi:jobs --gate` | opus, high | opus, medium | Q39.134 |
+| TLFPS11 | The attempt job | build | `planner/job.ts` on queue `ai`, job registration, event chain, lease, last attempt; `packages/server/test/leadfinder/planner/job.test.ts` (a doubled delivery and a killed slice repeat nothing), `queue-ai.test.ts`. Proven by the tests, `pnpm kpi:jobs --gate` | opus, high | opus, medium | Q39.134 |
 | TLFPS12 | The version and `ifChanged` | build | `planner/save.ts` (final validation, `basedOn`, save once, active version), attempt hash; `save.test.ts`. Proven by the test | opus, high | opus, medium | Q39.135, Q39.136 |
-| TLFPS13 | Procedures and catalog | build | Contract `leadfinder-planner.ts`, handlers, catalog namespace, `isolation-inputs/leadfinder-tlfp.ts`, `isolation-jobs/leadfinder-tlfp.ts`, matrix rows; `procedures.test.ts`. Proven by the test, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `pnpm i18n:test-language` | opus, high | opus, high, independent (permissions; Fable owed) | Q39.137, Q39.138, Q39.141 |
-| TLFPS14 | Step type `leadfinderPlan` | build | Type, step file, runner, `WRITING_STEP_TYPES`, error code, two corpus files, `docs/WORKFLOWS.md` part; `packages/server/test/leadfinder/planner/step.test.ts`. Proven by `pnpm test packages/workflow packages/server/test/leadfinder/planner/step.test.ts` | opus, high | opus, medium | Q39.139 |
+| TLFPS13 | Procedures and catalog | build | Contract `leadfinder-planner.ts`, handlers, catalog namespace, `isolation-inputs/leadfinder-tlfp.ts`, `isolation-jobs/leadfinder-tlfp.ts`, `packages/permissions/test/matrix/part-39-tlfp.test.ts`; `procedures.test.ts`. Proven by the test, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `pnpm i18n:test-language` | opus, high | opus, high, independent (permissions; Fable owed) | Q39.137, Q39.138, Q39.141 |
+| TLFPS14 | Step type `leadfinderPlan` | build | Type, step file, runner, `WRITING_STEP_TYPES`, the refusal codes of Q39.139, two corpus files, `docs/WORKFLOWS.md` part; `packages/server/test/leadfinder/planner/step.test.ts`. Proven by `pnpm test packages/workflow packages/server/test/leadfinder/planner/step.test.ts` | opus, high | opus, medium | Q39.139 |
 | TLFPS15 | Meters | build | Meter writes of Q39.140 (and T13C's task rows if merged); `meters.test.ts` reads the `usage_add` batch. Proven by the test | sonnet, high | opus, medium | Q39.140 |
 | TLFPS16 | leadrank's replies converted | build | `fixtures/convert.ts`, `fixtures/leadrank-clinic.json`, `differences.json` entries; a test plans leadrank's brief to a saved version. Proven by `pnpm test packages/server/test/leadfinder/planner/clinic.test.ts` | opus, high | opus, medium | Q39.142 |
 | TLFPS17 | leadrank's planner checks | build | `p1.test.ts`, `p2.test.ts`, `p3.test.ts`, the transaction and R18 tests of Q39.143. Proven by `pnpm test packages/server/test/leadfinder/planner` | opus, high | opus, medium | Q39.143 |
 | TLFPS18 | Twenty briefs and `kpi:lf2` | build | `briefs/*.json`, `lf2.measure.ts`, `tools/kpi/lf2.vitest.config.mjs`, `tools/kpi/lf2.mjs`, script line. Proven by `pnpm kpi:lf2` (19 of 20 or better), `pnpm kpi:lf2 --live` printing "not measured" without a key | opus, high | opus, medium | Q39.145 |
 | TLFPS19 | Hardening | harden | Attack cases 1, 9 and 10 of Q39.144; repairs. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | opus, medium | Q39.144 |
 | TLFPS20 | Screens recorded | docs | The row above into `autobuild/UI_DEFERRED.md`. Proven by `pnpm verify` | sonnet, low | — | Q39.146 |
-| TLFPS21 | Independent review | review | An agent on `opus` at `high` that saw none of the work: tenant scoping of attempts, calls and stored answers (input hashes are per tenant), the privacy of every request, reservations before every call and never released once started, no call inside a transaction, the job's time limit and expiry, the step's principal; findings into `autobuild/FINDINGS.md`; a line in `autobuild/FABLE_OWED.md`. Proven by `node tools/checks/findings.mjs --closed TLFPS21` | opus, high | — | Q39.144 |
+| TLFPS21 | Independent review | review | An agent on `opus` at `high` that saw none of the work: tenant scoping of attempts, calls and stored answers (input hashes are per tenant), the privacy of every request, reservations before every call and never released once started, no call inside a transaction, the job's time limit and expiry, the queue `ai` and the sweep, the step's principal; findings into `autobuild/FINDINGS.md`; a line in `autobuild/FABLE_OWED.md`. Proven by `node tools/checks/findings.mjs --closed TLFPS21` | opus, high | — | Q39.144 |
 | TLFPS22 | Licences and port record | docs | `THIRD_PARTY.md` rows complete; `docs/HUMAN_TODO.md` lines of Q39.146. Proven by `pnpm check`, `pnpm check:licences` | sonnet, medium | opus, medium | Q39.146 |
-| TLFPS23 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; `pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7`; `pnpm kpi:jobs --gate`; `pnpm test packages/server/test/leadfinder/planner packages/jobs packages/workflow`; `pnpm kpi:lf2`; `pnpm kpi:lf2 --live` (not measured without a key); `git diff --stat origin/main -- e2e` empty; per-file test durations within 15 s | opus, medium | opus, medium | all |
-| TLFPS24 | Documents | docs | Added lines of Q39.146 in `docs/ARCHITECTURE.md`, `docs/HOWTO.md`, `docs/RUNBOOK.md`, `docs/BUILD_REPORT.md`. Proven by `pnpm verify` | sonnet, medium | opus, medium | all |
+| TLFPS23 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; `pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7`; `pnpm kpi:jobs --gate`; `pnpm test packages/server/test/leadfinder/planner packages/jobs packages/workflow packages/db/test/queue.test.ts`; `pnpm kpi:lf2`; `pnpm kpi:lf2 --live` (not measured without a key); `git diff --stat origin/main -- e2e` empty; per-file test durations within 15 s | opus, medium | opus, medium | all |
+| TLFPS24 | Documents | docs | Added lines of Q39.146 in `docs/ARCHITECTURE.md` (the queue `ai` in the table of section 20.4), `docs/HOWTO.md`, `docs/RUNBOOK.md`, `docs/BUILD_REPORT.md`. Proven by `pnpm verify` | sonnet, medium | opus, medium | all |
+| TLFPS25 | The planner's sweep | build | `planner/sweep.ts`, schedule `leadfinder.plan.sweep` (feature `core`, every 3,600 s); `sweep.test.ts` (a stalled attempt fails `stalled`, its reservations settled or released, a crash between the two is finished by the next sweep; a young attempt is left alone). Proven by the test, `pnpm test packages/jobs/test/schedules.test.ts`, `pnpm kpi:jobs --gate` | opus, medium | opus, medium | Q39.134 |
 
 Order: TLFPS01; TLFPS02 and TLFPS03 (independent); TLFPS04 after TLFPS03; TLFPS05; TLFPS06
 after TLFPS01; TLFPS07 after TLFPS06; TLFPS08 after TLFPS07; TLFPS09 after TLFPS04, TLFPS05 and
 TLFPS08; TLFPS10 after TLFPS09; TLFPS11 after TLFPS02 and TLFPS10; TLFPS12 after TLFPS11;
 TLFPS13 after TLFPS12; TLFPS14 after TLFPS13; TLFPS15 after TLFPS09; TLFPS16 after TLFPS12;
-TLFPS17 after TLFPS16; TLFPS18 after TLFPS13 and TLFPS17; TLFPS19 to TLFPS24 last, in that order.
+TLFPS17 after TLFPS16; TLFPS18 after TLFPS13 and TLFPS17; TLFPS25 after TLFPS11; TLFPS19 to
+TLFPS24 last (after TLFPS25), in that order.
 Independent reviews: `opus` at `high`, an agent that did not see the work, a line in
 `autobuild/FABLE_OWED.md`; no step runs on `fable`.

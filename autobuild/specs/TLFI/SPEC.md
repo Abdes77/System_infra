@@ -138,26 +138,27 @@ database.
   BusinessKeys; email: string | null; languages: Lang[]; facts: Record<Key, FactValue | null>;
   permanentlyClosed: boolean; mergedInto: Id | null; placeId: string | null }; entries:
   ExclusionEntry[]; lost: { reason: OutcomeReason; closedAt: string } | null; plan: Pick<PlanDoc,
-  'sourcing' | 'lostCooldownDays' | 'filters' | 'testing'>; settings: TenantSettings; pass: 'pre'
-  | 'post' | Key; now: string }`; `ExclusionEntry = { kind: 'business' | 'place' | 'registry' |
-  'domain' | 'phone' | 'name_city' | 'name' | 'email'; value: string; list: 'dnc' | 'competitor' | 'opt_out' |
-  'customer' | 'open_deal' | 'existing_lead'; expiresAt: string | null }`. `ExclusionResult = {
-  decision: 'continue' | 'reject'; reason: ExclusionCode; ruleId?: string; matchedValue?: string;
-  list?: string; expiresAt?: string; filterId?: Key }`. Built-in rules in this order, the first
-  that applies decides: `DNC`, `CUSTOMER`, `OPEN_DEAL`, `EXISTING_LEAD`, `COMPETITOR`,
-  `COUNTRY_NOT_TARGET`, `COUNTRY_NO_RULE_PACK`, `LANGUAGE_UNSUPPORTED`, `LOST_COOLDOWN`,
-  `DISSOLVED_OR_INSOLVENT`, `MERGED_DUPLICATE`, `NOT_A_BUSINESS`, `PERMANENTLY_CLOSED`; then the
-  plan's filters of this `pass` (Q39.36), `PLAN_FILTER` or `FILTER_AUDIT` (Q39.37); else `OK`.
-  `EXCLUSION_CODES` lists them with `PLAN_FILTER`, `FILTER_AUDIT`, `OK`.
-- **Q39.34 Lists.** An entry counts while `expiresAt` is null or after `now`. Kinds are tried in
-  the order business, place, domain (the business's domain and earlier ones), registry, phone,
-  name_city (compared with `keys.nameCity`), name (`nameStd`), email; the value compared is the normalised form of Q39.30 (an entry written
-  as a URL or with `www` is reduced by `normalizeDomain`; a registry value with spaces and case
-  ignored; a phone in E.164). `opt_out` counts as `DNC` with `ruleId` `opt_out:<kind>`; the other
-  lists give `ruleId` `<list>:<kind>`, `matchedValue` the entry's value, `list`, `expiresAt`.
-  `customer`, `open_deal` and `existing_lead` come from the CRM keys the runner copies (design 3,
-  R14); `dnc`, `competitor`, `opt_out` from `leadfinder_suppressions`. Do-not-contact entries are
-  never in the plan (R22).
+  'sourcing' | 'lostCooldownDays' | 'filters' | 'testing'>; settings: TenantSettings; pass: 'pre' |
+  'post' | Key; now: string }`; `ExclusionEntry = { kind: 'business' | 'place' | 'registry' |
+  'domain' | 'phone' | 'name_city' | 'name' | 'email'; value: string; list: 'dnc' | 'competitor' |
+  'opt_out' | 'customer' | 'open_deal' | 'existing_lead'; expiresAt: string | null }`.
+  `ExclusionResult = { decision: 'continue' | 'reject'; reason: ExclusionCode; ruleId?: string;
+  matchedValue?: string; list?: string; expiresAt?: string; filterId?: Key }`. Built-in rules in
+  this order, the first that applies decides: `DNC`, `CUSTOMER`, `OPEN_DEAL`, `EXISTING_LEAD`,
+  `COMPETITOR`, `COUNTRY_NOT_TARGET`, `COUNTRY_NO_RULE_PACK`, `LANGUAGE_UNSUPPORTED`,
+  `LOST_COOLDOWN`, `DISSOLVED_OR_INSOLVENT`, `MERGED_DUPLICATE`, `NOT_A_BUSINESS`,
+  `PERMANENTLY_CLOSED`; then the plan's filters of this `pass` (Q39.36), `PLAN_FILTER` or
+  `FILTER_AUDIT` (Q39.37); else `OK`. `EXCLUSION_CODES` lists them with `PLAN_FILTER`,
+  `FILTER_AUDIT`, `OK`.
+- **Q39.34 Lists.** An entry counts while `expiresAt` is null or after `now`. Kinds are tried in the
+  order business, place, domain (the business's domain and earlier ones), registry, phone, name_city
+  (compared with `keys.nameCity`), name (`nameStd`), email; the value compared is the normalised
+  form of Q39.30 (an entry written as a URL or with `www` is reduced by `normalizeDomain`; a
+  registry value with spaces and case ignored; a phone in E.164). `opt_out` counts as `DNC` with
+  `ruleId` `opt_out:<kind>`; the other lists give `ruleId` `<list>:<kind>`, `matchedValue` the
+  entry's value, `list`, `expiresAt`. `customer`, `open_deal` and `existing_lead` come from the CRM
+  keys the runner copies (design 3, R14); `dnc`, `competitor`, `opt_out` from
+  `leadfinder_suppressions`. Do-not-contact entries are never in the plan (R22).
 - **Q39.35 The other built-in rules.** `COUNTRY_NOT_TARGET`: the business's country is not the
   country of any of the plan's `sourcing.areas`. `COUNTRY_NO_RULE_PACK`: the settings have no
   pack for it or the pack is not `allowed`. `LANGUAGE_UNSUPPORTED`: the fact `website_language`
