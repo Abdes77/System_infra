@@ -297,10 +297,9 @@ are committed and pushed.
    fix pass settled last in `SPEC_REVIEW.md`). All applied by the writers, a design fixer and one
    last consistency pass. Result: 17 tracks, 303 steps, 300 requirements. Everything ran on `opus`
    at `high`; the Fable second look is listed in `autobuild/FABLE_OWED.md`.
-6. [ ] Hand-over: commit and push; a pull request into `main` with documents only, titled
-   "Part 39, lead finding: design and track specs"; one message to the chain session
-   (`chain_session` in `git show origin/claude/final-build:autobuild/tracks.json`) with the
-   track list (id, part 39, name, needs, steps estimate, state `prepared`, branch) as
-   information; the closing lines to the owner in this conversation, with the one line to say
-   in the owner conversation ("add part 39 to the scope, from pull request <n>, priority <p>");
-   delete the scheduled check-in `trig_011WiCSLYmQSYN7E4wtykDSg`.
+6. [x] Hand-over (16 December 2026): pull request 50 into `main`, documents only, "Part 39, lead
+   finding: design and track specs" (https://github.com/Abdes77/System_infra/pull/50); one message
+   to the chain session with the 17 tracks as information; the owner told in this conversation the
+   line to say in the owner conversation ("add part 39 to the scope, from pull request 50,
+   priority 3"); the scheduled check-in deleted. Nothing of part 39 starts until the owner adds
+   it to the scope.
