@@ -194,9 +194,11 @@ leadrank's own data.
   fills `signerRoles`, TLFG reads it).
 - **Q39.12 `defineSource` and `defineTool`.** `src/sources/define.ts` and `src/tools/define.ts`
   as design 4.5 member for member, plus one member each: `facts: Key[]`, the catalog facts the
-  entry can give (listing facts for a source, the facts a tool can fill). `SearchQuery = { params:
-  Record<Key, string | number>; area: { country: Cc; city?: string; postalCode?: string; region?:
-  string; languages: Lang[] } }`; `BusinessView = { identityKey: string; name: string; domain:
+  entry can give (listing facts for a source, the facts a tool can fill). The `compute` bound is
+  `{ kind: 'compute'; memoryMbytes; timeoutSecs; perComputeUnitMicros; extraUsdMax }`;
+  `extraUsdMax` (US dollars of proxy, dataset and storage use) is owned here and used by TLFB and
+  TLFS. `SearchQuery = { params: Record<Key, string | number>; area: { country: Cc; city?:
+  string; postalCode?: string; region?: string; languages: Lang[] } }`; `BusinessView = { identityKey: string; name: string; domain:
   string | null; website: string | null; country: Cc | null; city: string | null; registryId: {
   scheme: Key; value: string } | null; phone: string | null }`; `ToolQuery = { business:
   BusinessView; params: Json }`; `ToolResult` as 4.5. An entry's `map` returns a lead whose

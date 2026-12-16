@@ -305,8 +305,8 @@ The **stand-in** is the scripted model of the adapter (`setMockObjects`), used w
   attempt is no longer `running`. A refusal fails the step with the refusal's reason as its code:
   `leadfinder_not_included`, `stale_version`, `attempt_active`, `call_limit`, `brief_required`,
   `plan_retired`, each in `RUN_ERROR_CODES` with its catalog text under `workflows.errors.`
-  (`leadfinder_not_included` is TLFR's code too; both specs add it "unless already there", so the
-  list holds it once). Corpus
+  (`leadfinder_not_included` is TLFC's entry, used as it is; this track adds only the other
+  five). Corpus
   `packages/workflow/test/corpus/step-leadfinderplan.valid.json` and
   `step-leadfinderplan.bad-plan.json`; a part in `docs/WORKFLOWS.md`.
 - **Q39.140 Meters.** Every `done` or `failed` call that the provider billed adds, after its

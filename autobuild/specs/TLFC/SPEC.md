@@ -188,6 +188,9 @@ template composed from the CRM folder and the bundle, published only in test dat
   and `requireIncluded(db): Promise<Binding>`, which throws it when `resolveBinding` answers
   `missing`. Every procedure and step type of part 39 calls `requireIncluded` first and answers
   `CONFLICT` `leadfinder_not_included` with `data: { missing }` (the procedure tracks map it).
+  The workflow error code `leadfinder_not_included` is added here to `RUN_ERROR_CODES`
+  (`packages/server/src/workflows/codes.ts`) with its catalog text under `workflows.errors.`;
+  TLFP and TLFR, which run beside each other, use it and add only their own codes.
   Catalog: `leadfinder.store.errors.not_included` in `packages/i18n/locales/en.json` and
   `ar-XB.json`; `'leadfinder'` is added to `NAMESPACES` (`packages/i18n/src/init.ts`) and to the
   ordered list of namespaces in `packages/i18n/test/i18n.test.ts` when absent (TLFA, beside this
@@ -295,7 +298,7 @@ None.
 | TLFCS04 | Bundle and `composeTemplateDoc` | build | `templates/crm/leadfinder/bundle.json`; `packages/config/src/compose.ts`, export; `packages/config/test/compose.test.ts` (order, refusals, byte equality, no `leadfinder_` key in the CRM document). Proven by `pnpm test packages/config` | opus, medium | opus, medium | Q39.45, Q39.46 |
 | TLFCS05 | CRM map and the binding | build | `templates/crm/leadfinder/crm-map.json`; `store/binding.ts` (`crmMapSchema`, `LEADFINDER_BINDING`, `resolveBinding`); `store/index.ts`. Proven by `pnpm check` (`no-crm-code`) and the unit cases of `binding.test.ts` on schema views | opus, high | opus, medium | Q39.47, Q39.48 |
 | TLFCS06 | Test-template helper | build | `seedTemplateDoc` in `tools/seed/templates.mjs`; `packages/server/test/leadfinder/helpers.ts`. Proven by `pnpm test packages/server/test/leadfinder/binding packages/config/test/templates` | opus, medium | opus, medium | Q39.50 |
-| TLFCS07 | Presence | build | `LeadfinderNotIncludedError`, `requireIncluded`; catalog lines; `'leadfinder'` in `NAMESPACES` and in `i18n.test.ts` when absent; `binding.test.ts` on `leadfinderTenant()` and `crmTenant()`; the `reserved_key` case through `applyDraftOps`. Proven by `pnpm test packages/server/test/leadfinder/binding packages/i18n`, `pnpm i18n:test-language` | opus, high | opus, high, independent (permissions: presence; Fable owed) | Q39.48, Q39.49 |
+| TLFCS07 | Presence | build | `LeadfinderNotIncludedError`, `requireIncluded`; `leadfinder_not_included` in `RUN_ERROR_CODES` of `packages/server/src/workflows/codes.ts`; catalog lines (`leadfinder.store.`, `workflows.errors.`); `'leadfinder'` in `NAMESPACES` and in `i18n.test.ts` when absent; `binding.test.ts` on `leadfinderTenant()` and `crmTenant()`; the `reserved_key` case through `applyDraftOps`. Proven by `pnpm test packages/server/test/leadfinder/binding packages/i18n`, `pnpm i18n:test-language` | opus, high | opus, high, independent (permissions: presence; Fable owed) | Q39.48, Q39.49 |
 | TLFCS08 | The isolation world on the test template | build | `crmPin()` in `packages/server/test/isolation/world.ts`. Proven by `pnpm kpi:k1 --gate` | opus, medium | opus, high, independent (isolation; Fable owed) | Q39.51 |
 | TLFCS09 | Hardening | harden | Attack cases in `binding.test.ts`: a tenant without the bundle; a tenant that hid a bundle field (tombstone) or a CRM map field; a renamed label (still resolves by key); a `status` with an option missing; tenant A's binding read through `getTenantDb(A)` only, B's configuration changed in between. Proven by `pnpm test packages/server/test/leadfinder/binding`, `pnpm kpi:k1 --gate` | opus, high | opus, medium | Q39.48, Q39.49 |
 | TLFCS10 | Independent review | review | An agent on `opus` at `high` that saw none of the work: presence by binding and the `x_` rule, the bundle kept out of `crm`, the CRM fields and their upgrade, the pure move, the world change; findings into `autobuild/FINDINGS.md`; a line in `autobuild/FABLE_OWED.md`. Proven by `node tools/checks/findings.mjs --closed TLFCS10` | opus, high | — | Q39.52 |
@@ -308,7 +311,8 @@ TLFCS08 after TLFCS06; TLFCS09 to TLFCS12 last, in that order. Independent revie
 `high`, an agent that did not see the work, a line in `autobuild/FABLE_OWED.md`; no step runs on
 `fable`. Shared files this track appends to: `packages/config/src/features.ts`,
 `.dependency-cruiser.cjs` (one rule), `packages/i18n/locales/en.json` and `ar-XB.json` (namespace
-`leadfinder.store.` only), `packages/i18n/src/init.ts` and `packages/i18n/test/i18n.test.ts`
+`leadfinder.store.` and the key `workflows.errors.leadfinder_not_included`),
+`packages/server/src/workflows/codes.ts` (one code), `packages/i18n/src/init.ts` and `packages/i18n/test/i18n.test.ts`
 (`'leadfinder'`, when absent), `packages/api-contract/src/contract/index.ts` and
 `packages/server/src/procedures/index.ts` (the `leadfinder` entry), `docs/HUMAN_TODO.md`,
 `docs/HOWTO.md`; it creates the six `index.ts` files of `packages/server/src/leadfinder/`, which

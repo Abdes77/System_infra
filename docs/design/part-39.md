@@ -1359,7 +1359,8 @@ in `runner/index.ts` (`['filter']`, R21) and the `leadfinder` entry of both cont
 the pure move of R26
 (`packages/server/src/config-binding.ts`, the inbox calling it, its tests unchanged); the binding
 rules and `resolveBinding` (3.4) in `packages/server/src/leadfinder/store/binding.ts`,
-`leadfinder_not_included`; the CRM template fields `status`,
+`leadfinder_not_included` (also the workflow error code in `RUN_ERROR_CODES`, which TLFP and TLFR
+use); the CRM template fields `status`,
 `website`, `city`, `country` (`templates/crm/objects/lead.json`, tested by
 `packages/config/test/templates/crm-lead-fields.test.ts`);
 the bundle `templates/crm/leadfinder/bundle.json` and `crm-map.json`; `composeTemplateDoc` (pure,

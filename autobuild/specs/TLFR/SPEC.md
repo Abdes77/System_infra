@@ -406,8 +406,8 @@ read. Not there: any run table, any runner code, the step type `leadfinderRun`, 
   final, then `done`. A refusal fails the step with the refusal's reason as its code (as TLFP's
   `leadfinderPlan` does): `leadfinder_not_included`, `leadfinder_run_active`,
   `leadfinder_plan_not_active`, each in `RUN_ERROR_CODES` with its catalog text
-  (`workflows.errors.`); `leadfinder_not_included` is the same entry TLFP's step uses (one line in
-  the list and one text, never two). In `WRITING_STEP_TYPES`. A part in `docs/WORKFLOWS.md`.
+  (`workflows.errors.`); `leadfinder_not_included` is TLFC's entry, used as it is (TLFP's step
+  uses it too); this track adds only the other two. In `WRITING_STEP_TYPES`. A part in `docs/WORKFLOWS.md`.
 - **Q39.173 KLF1 `--db` and KLF2's runner half.** `pnpm kpi:lf1 --family matching,filters,scoring
   --db` runs leadrank's samples through the runner's database path (intake, guard, scoring and
   routing in a test tenant) and compares the same decisions as the pure families. This track adds
