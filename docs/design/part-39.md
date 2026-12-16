@@ -1482,13 +1482,19 @@ documentation). Steps: 22.
 job `leadfinder.run`; the sweep; the binding check per slice; exclusions from the CRM map and
 suppressions (R22); intake and identity persistence (businesses, keys, merges never delete, review
 items); guard and pre/post filters; R3; scoring with the plan's model, the numbers version (none yet:
-priors) and the settings; routing; lead records with the fields of 3.4 and R23's stage-1 values;
-snapshots; the runner steps registry with `filter`; `leadfinder.runs.*`, `leadfinder.leads.list`,
+priors) and the settings, groups by `groupOf`, reachability by `reachabilityOf`, capacity by
+`capacityOf`; routing, its cutoff stored as `counts.queueCutoffMinor`; lead records with the fields
+of 3.4 (`status` `new` on create, never on update) and R23's stage-1 values; snapshots (3.2); the
+runner steps registry with `filter`, replacing TLFC's `stepKinds()` stand-in; the hooks
+`addFactProvider`, `addSignalProvider`, `addReachabilityProvider` and `addLostProvider` (4.11);
+`leadfinder.runs.*`, `leadfinder.leads.list`,
 `.suppressions.*`, `.reviews.*`; step type `leadfinderRun`; `peopleOf` (empty until TLFG). Migration
 `3940`. Acceptance: `pnpm test packages/server/test/leadfinder/runner`, `pnpm kpi:lf1 --family
 matching,filters,scoring --db`, `pnpm kpi:jobs --gate`, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`,
 `pnpm kpi:k4 --gate`, `pnpm verify`. Includes an independent review step (principal, CRM key copies,
-`records` source). Files outside its folders: the shared files. leadrank:
+`records` source). Files outside its folders: `runDb` in `tools/kpi/lf1/matching.mjs`,
+`filters.mjs` and `scoring.mjs` with shared helpers in `tools/kpi/lf-db.mjs` (the frame is not
+changed), the shared files. leadrank:
 `leadrank/steps/s02_intake.py`, `leadrank/steps/s03_exclusions.py`, `leadrank/steps/s11_scoring.py`
 (routing and its writes), `leadrank/pipeline/runner.py` (order), `leadrank/review.py`,
 `spec/00-overview.md`, `spec/04-11-blocks-pipeline.md`. Must not forget: middle slices use
