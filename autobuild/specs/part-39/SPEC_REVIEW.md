@@ -631,3 +631,43 @@ The fixed template ids follow what the platform already does (`templates/crm/tem
 answered by a recorded exception instead of a change (C2.15). Each writer applies the findings
 that name its own specs; the design is corrected to match, with the needs (TLFK, TLFS, TLFL) and
 the step counts of the final specs. This was the second and last round.
+
+## After the fix pass: what was settled last
+
+The six writers and the design fixer applied every finding (their reports named none as wrong
+for the code). Three were applied with a change, accepted:
+
+- **C2.13.** Money already billed cannot be refused. A settlement above its reservation is stored
+  at the real cost with `overrun = true` and reported, and every later `reserve` of that run is
+  refused `run_cap`; the estimate of a `compute` bound adds the entry's `extraUsdMax`.
+- **C4.15.** TLFT's golden files are `golden/{leads_5,world_1000}.json`: the two fixtures the
+  critic named no longer reach the probability code after C2.3.
+- **C4.2 in TLFE.** After it, TLFE reads no shared lookup, so it names only `blockShared`.
+
+Names one writer chose that another spec or the design must carry, each with its one owner:
+
+1. `extraUsdMax`: a member of the `compute` bound of a source or tool entry. Owner: TLFA's entry
+   contract (design 4.5); TLFB and TLFS use it.
+2. The workflow error code `leadfinder_not_included` (`RUN_ERROR_CODES` in
+   `packages/server/src/workflows/codes.ts`, with its catalog text). Owner: TLFC, a need of both
+   TLFP and TLFR, which run in parallel; each of those adds only its own codes.
+3. `JobContext.deadline`: added by TLFP in the jobs package. TLFF, which needs TLFP, uses it for
+   the reader's `timeoutMs`; TLFR and TLFS, which run beside TLFP, keep their own slice deadline.
+4. `vendorName(alias)` in `packages/leadfinder/src/port/vendor-names.ts` and the file
+   `packages/leadfinder/data/vendor-names.json` (created empty). Owner: TLFA; TLFF and TLFM append
+   aliases of the form `<entry id>_<role>`.
+5. `identityKey` also accepts key rows and takes the least value within the strongest kind
+   (TLFI); `prepare` uses the caller's `opts.asOf` (TLFK); `economicsOf` also takes
+   `valueIfWonMinor`, `valueLowMinor`, `valueHighMinor` and `telephonyCostMinorPerMin` (TLFK).
+6. `stageParts` in `packages/leadfinder/src/model/leadrank/probability.ts`. Owner: TLFT; TLFK
+   does not define it.
+7. The runner's four hooks (`addFactProvider`, `addSignalProvider`, `addReachabilityProvider`,
+   `addLostProvider`) live in `runner/facts-hook.ts` and are exported from `runner/index.ts`
+   (TLFR); `RunCounts` has `asOf: string` and `queueCutoffMinor?: number`.
+8. The needs after the review: TLFK: TLFA, TLFI. TLFS: TLFA, TLFB, TLFI. TLFD: TLFA, TLFC, TLFB.
+   TLFL: TLFQ.
+9. The one "when absent" that stays inside the part: `'leadfinder'` in `NAMESPACES` and the i18n
+   test's list, in TLFA and TLFC, which have no need on each other.
+
+Steps after the review: TLFA 18, TLFI 14, TLFC 12, TLFB 20, TLFK 18, TLFD 14, TLFS 18, TLFP 25,
+TLFR 24, TLFQ 25, TLFX 14, TLFE 22, TLFF 18, TLFG 21, TLFM 11, TLFL 21, TLFT 8: 303 in all.
