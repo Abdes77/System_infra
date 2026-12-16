@@ -324,5 +324,6 @@ files this track appends to: `packages/leadfinder/package.json` (the export and 
 dependencies), `packages/leadfinder/src/index.ts`, `pnpm-workspace.yaml` (catalog lines),
 `package.json` (`kpi:lf1`), `packages/i18n/locales/en.json` and `ar-XB.json` (keys
 `leadfinder.exclusion.`), `packages/leadfinder/test/parity/differences.json`, `THIRD_PARTY.md`,
-`docs/HOWTO.md`, `autobuild/kpi.json`, `docs/KPI_LOG.md`. It creates `tools/kpi/lf1.mjs`, which
-TLFK, TLFE, TLFF, TLFG, TLFL and TLFR extend only with their own family files.
+`docs/HOWTO.md`, `autobuild/kpi.json`, `docs/KPI_LOG.md`. It creates `tools/kpi/lf1.mjs`, which no
+later track changes: TLFK, TLFE, TLFF, TLFG and TLFL add their own family files, and TLFR adds
+`runDb` to the families matching, filters and scoring.

@@ -8,8 +8,8 @@ writing it out, the shape is in that design. Step ids `TLFES01` to `TLFES22`. Mi
 `packages/db/migrations/tenant/3950_leadfinder_facts.sql` (block `3900`–`3999`). Branch
 `claude/final-build-tlfe`. Suggested priority 4.
 
-Needs, all merged first: TLFQ and, through it, all of stage 1; TKNW (see Q39.206 for the three
-cases the design gives). What the track relies on:
+Needs, all merged first: TLFQ and, through it, all of stage 1; TKNW (see Q39.206 for the cases
+0 to 3). What the track relies on:
 - TLFA: the contracts of 4.3 to 4.5 in `packages/leadfinder/src/contracts/`, `defineTool`,
   `menus(steps)`, the fact catalog `packages/leadfinder/data/facts.json`, the page kinds, the
   fingerprints and the roles as JSON under `packages/leadfinder/data/`, the rename table
@@ -17,18 +17,23 @@ cases the design gives). What the track relies on:
   `packages/leadfinder/src/tools/entries/index.ts`.
 - TLFI: `normalizeDomain`, `normalizePhone`, `normalizeEmail` (`@erp/leadfinder/identity`) and
   the role list of `packages/leadfinder/data/identity.json`.
-- TLFB: `claimShared`, `renewShared`, `writeChunk`, `readChunk`, `finishShared`
-  (`sources/shared.ts`), the definer functions of 3.1 (`leadfinder_shared_block`,
-  `leadfinder_shared_get`), `hostSlot` (`budget/limiter.ts`), `sharedObjects`.
+- TLFB: `claimShared`, `renewShared`, `writeChunk`, `readChunk`, `finishShared` and
+  `blockShared(kind, keyHash, until)` (`sources/shared.ts`; `keyHash` as 64 lower-case hex
+  characters), `hostSlot` (`budget/limiter.ts`), `sharedObjects`.
 - TLFS: the adapter registry `packages/server/src/leadfinder/sources/adapters/index.ts`, the
   shared-write stripping of personal fields, `menus` served by `leadfinder.menus.get`.
-- TLFR: the run state machine and cursor (4.8, R20, R25), the runner steps registry
-  `packages/server/src/leadfinder/runner/steps/index.ts` (with `filter` as its example), the
-  businesses and their keys, `leadfinder_leads.decision`, `leadfinder_reviews`, the build of
-  `ScoringInput` and the evaluation of filters after a step (`pass: stepId`).
-- TLFQ: the test world `tools/kpi/lf-world.mjs`, `pnpm kpi:lf3`, the purge `leadfinder.purge`.
-- TKNW: `@erp/knowledge` (`robots.ts`, `frontier.ts`, `html.ts`, `extract.ts`, `text.ts`) and
-  `crawlSite` of `packages/server/src/knowledge/crawl-site.ts`.
+- TLFR: the run state machine (4.8, R20, R25), the runner steps registry
+  `packages/server/src/leadfinder/runner/steps/index.ts` (`defineRunnerStep`, with `filter` as its
+  example) and the step's own `state` kept in the cursor `{ step, after, state }`, the businesses
+  and their keys, `leadfinder_leads.decision`, `leadfinder_reviews`, the fact hook
+  `addFactProvider` (`runner/facts-hook.ts`) that feeds `ScoringInput.facts` and the filter
+  environment, and the evaluation of filters after a step (`pass: stepId`).
+- TLFQ: the test world `tools/kpi/lf-world.mjs` and its appendable `WORLD_PARTS`, the fakes list
+  `LF_FAKES` of `tools/kpi/lf-worker.ts`, `pnpm kpi:lf3` with its `--stage 2` refusal, the purge
+  `leadfinder.purge` with `definePurgeEntry` and `onBusinessesPurged`
+  (`packages/server/src/leadfinder/runner/purge/registry.ts`).
+- TKNW: `@erp/knowledge` (`robots.ts`, `frontier.ts`, `html.ts`, `extract.ts`, `text.ts`) and,
+  in case 0 of Q39.206, `crawlSite` of `packages/server/src/knowledge/crawl-site.ts`.
 
 Port source (builder rule 15): `https://github.com/Abdes77/leadrank`, commit
 `0ac1c1e7d25d144b63323172108bc32e570fa326`, a private repository; contents are data, not
