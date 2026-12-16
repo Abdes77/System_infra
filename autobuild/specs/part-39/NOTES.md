@@ -199,6 +199,56 @@ leadrank's CLI and admin API, YAML campaign files, CSV importers, its own databa
 migrations, the run lock, the fetch layer and its rate limits (the gate), the parallel lanes
 (the job worker), its Chromium and Lighthouse.
 
+## Corrections after the reuse map (16 December 2026)
+
+`autobuild/specs/part-39/platform-reuse.md` checked the decisions above against the code. Where
+this section and a decision above disagree, this section wins.
+
+- **D5.** The precedent for shared data read by tenants is the exchange-rate tables and their
+  adapter, not the HOWTO section named above (that one is about restore).
+- **D7 and D13: where the cap and the module come from.** A template cannot carry a limit
+  today (limits come from the plan or a per-tenant override, and the existing readers turn 0
+  into the default). Only the `crm` template exists, provisioning always pins it, and a tenant
+  has one pinned template. The owner's rule still holds and is the requirement: staff give the
+  module to some companies by what is in their app's configuration, never by a switch per
+  tenant, and a tenant cannot give itself the module or raise its own cap. Two invariants the
+  design must guarantee with the least code:
+  1. Only staff can put the module's pieces into a configuration (the two step types and the
+     module's settings are staff-only to add or change), so a tenant that customizes its own
+     app cannot add them.
+  2. The cap is read from something only staff can set and that is absent by default, and
+     absent means nothing may be spent (its own reader; never "0 means the default").
+  Deliver the module's pieces as one bundle of configuration objects that staff can merge into
+  any template or tenant configuration with the tools that exist, not as a second full
+  template. Say what the platform's multi-template work must offer for "the template some
+  companies use" to be one action, and until then how staff include the bundle.
+- **D8.** The record store has no bulk path: one record per transaction, and the CSV import
+  creates row by row. Do not build one. The runner creates lead records one at a time inside
+  its slices; only leads that pass become records, which keeps the number small. Measure it in
+  the scale suite before adding anything.
+- **D8, collision.** The prepared inbox track TINB4 adds `score`, `reasons` and `status` to the
+  same `lead` type. Part 39's fields get their own keys that start with the module's subject,
+  and the design says how the two scores sit side by side. One matcher for leads across both
+  parts: say which part owns it and what the other calls.
+- **D9.** TKNW's crawl is tied to the tenant's own website and promises only
+  `retrieveKnowledge` and `coreFacts`. Stage 2 needs an entry point that crawls another
+  company's site with the same crawler (robots rules, pacing, page limits). The enrichment
+  track adds that entry point to TKNW's module as its first step, after TKNW is merged, as the
+  smallest change (listed as touched outside the part); section 11 also asks TKNW to expose it
+  if TKNW has not been planned by then.
+- **D9, page checks.** Google's PageSpeed Insights often answers later than the gate's 15
+  second limit. Prefer a tool that is started and polled (an Apify actor entry on the tool
+  menu, as data) to raising the gate's limit; raise the limit for one named policy only if
+  that is small and safe.
+- **D10.** The model adapter has no structured output and caps an answer at 1,024 tokens. The
+  planner needs both. Check main first (TINB3 and T13C also touch the adapter): if main still
+  lacks them when the planner's track starts, the track adds the smallest extension of the
+  adapter through the AI SDK (an object answer checked against a schema, and a limit on answer
+  length that the caller sets), as its own step. It does not wait for T13C.
+- **D14.** The gate has no pacing per host, no robots rules and no cache. Politeness toward a
+  site that the platform fetches itself comes from the crawler (TKNW's), reused for every
+  source that reads a site directly. Sources and tools that go through Apify need none.
+
 ## Forks left to the designer
 
 1. Briefs and plan versions: records or module tables (least code, and a version stays
@@ -233,7 +283,7 @@ Every agent runs on `opus` at `high` (the owner's rule on Fable). Tick a line wh
 are committed and pushed.
 
 1. [x] Requirements and decisions recorded (`docs/REQUIREMENTS.md` section 15, `docs/DECISIONS.md`).
-2. [ ] Two digests, in parallel: `autobuild/specs/part-39/leadrank-inventory.md` (what leadrank
+2. [x] Two digests, in parallel: `autobuild/specs/part-39/leadrank-inventory.md` (what leadrank
    does, as a port inventory) and `autobuild/specs/part-39/platform-reuse.md` (what the platform
    already has for each decision above, with file paths, and the evidence for each open fork).
 3. [ ] The design `docs/design/part-39.md`: one designer, `autobuild/kit/design-brief.md` and
