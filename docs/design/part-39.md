@@ -1279,13 +1279,15 @@ an isolation-jobs file, a K2 matrix file `packages/permissions/test/matrix/part-
 a contract file, a procedures file, a step-type file, a corpus file, an entry file, a migration, a
 KLF1 family file `tools/kpi/lf1/<family>.mjs`); every shared file is
 **append-only**: a track adds lines and never edits or
-reorders another track's lines. The shared files are: the `index.ts` of each of the six folders
+reorders another track's lines, with one named exception: TLFR replaces TLFC's `stepKinds()`
+stand-in line in `runner/index.ts`. The shared files are: the `index.ts` of each of the six folders
 under `packages/server/src/leadfinder/` (TLFC creates them; e.g. `store` gets the binding from TLFC
 and the documents from TLFD), `packages/leadfinder/src/index.ts` and
 `packages/leadfinder/package.json` (exports), `packages/leadfinder/src/sources/entries/index.ts`,
 `packages/leadfinder/src/tools/entries/index.ts`, `packages/server/src/leadfinder/sources/adapters/index.ts`,
-`packages/server/src/leadfinder/runner/steps/index.ts`, `packages/api-contract/src/contract/index.ts`,
-`packages/server/src/procedures/index.ts`, `packages/server/src/jobs/index.ts`,
+`packages/server/src/leadfinder/runner/steps/index.ts`, `packages/api-contract/src/contract/index.ts`
+and `packages/server/src/procedures/index.ts` (TLFC creates their `leadfinder` entry, to which
+each track adds its members), `packages/server/src/jobs/index.ts`,
 `packages/workflow/src/types.ts`, `packages/workflow/src/steps/index.ts`,
 `packages/server/src/workflows/steps/index.ts`, `packages/i18n/locales/en.json` and `ar-XB.json`
 (each track only under its own namespace `leadfinder.<folder>.`), `packages/db/src/tenant-tables.ts`,
