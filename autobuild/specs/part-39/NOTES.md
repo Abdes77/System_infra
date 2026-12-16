@@ -78,6 +78,13 @@ The designer may refine these. Reversing one needs a written reason in the desig
 - Where the formula language lacks a function the default model needs, a formula function is
   added (`docs/HOWTO.md`, "How to add a formula function"); the score is not hand-coded.
 - A plan version's formulas are compiled once and evaluated per lead.
+- leadrank's method needs more than arithmetic: levels of Beta estimates that shrink toward
+  the broader one, one signal per group with decay, caps per stage, a 101-point price grid
+  with half-up rounding, a seeded Monte Carlo (inventory, section 5). If writing it as formulas
+  would bend the formula language, it is a built-in **model kind** of the pure package instead,
+  with every parameter as data in the plan; a plan may then use formula scores in its place or
+  on top of its outputs. Either way a plan names its score model as data, and the runner has
+  no scoring rule of its own.
 
 **D4. Every lead source is an entry on one menu.**
 - One interface for all: start a search, poll it, read its items page by page, report its
@@ -117,6 +124,10 @@ The designer may refine these. Reversing one needs a written reason in the desig
 - Stable ordering, randomness from a hash with a salt, stored AI answers: the same plan on the
   same data gives the same scores.
 - Stop and progress are states and a procedure. One active run per plan.
+- In leadrank the spending gate, the refresh rule and the search priority depend on learned
+  scores and the queue cutoff (inventory, sections 1 and 4). Here they are fixed rules applied
+  to the plan version and the numbers version: nothing the runner uses can change during a
+  run, and it takes no decision of its own.
 
 **D7. A budget ledger with reservations.**
 - Every paid call (a search, a paid lookup, an AI call) first reserves its estimate against
@@ -125,6 +136,11 @@ The designer may refine these. Reversing one needs a written reason in the desig
 - The caps are limit keys whose values come with the plan or the template; the default is 0,
   so a tenant whose template lacks the module can spend nothing.
 - Everything is counted per tenant with the platform's existing usage meters.
+- leadrank checks the budget only before a search starts and lets a started search run to its
+  end without a limit on results, so a search can cost more than its estimate (inventory,
+  section 4). Here every paid search starts with a hard limit on results (the source's own
+  limit parameter) that the reservation covers, so the real cost never exceeds the reservation.
+  This is a deliberate difference from leadrank; it is needed for "0 times a cap is exceeded".
 
 **D8. Leads are CRM records; machinery is tables** (part 37, M3).
 - A lead that passes the filters is written as a record of the type bound by key `lead`
