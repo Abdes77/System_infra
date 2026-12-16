@@ -222,8 +222,9 @@ The **stand-in** is the scripted model of the adapter (`setMockObjects`), used w
   finds `report.callId` set: with no call row it resumes at (4); with the row and a reservation
   not started it resumes at (6); with a started reservation Q39.133 applies. The result is stored
   in one `commitChange`: the row `done` with `answer`, tokens and `cost_minor`, after
-  `settle(db, reservation, callCostMinor)`; or `failed` with the kind, settled at the cost when
-  tokens are known, else at the estimate (TLFB's `settle` commits itself and is repeat-safe, so it
+  `settle(db, reservation, callCostMinor, { tokens })` (input plus output; Q39.140); or `failed`
+  with the kind, settled at the cost with its tokens when they are known, else at the estimate
+  with `{ tokens: 0 }` (TLFB's `settle` commits itself and is repeat-safe, so it
   runs first and the row's commit follows). The lease is dropped after the call in every case. A
   stored answer (a `done` row of the tenant with the same `input_hash`) is reused with no
   reservation, no lease and no call. The input hash is the SHA-256 of the canonical JSON `{ stage,
@@ -309,11 +310,11 @@ The **stand-in** is the scripted model of the adapter (`setMockObjects`), used w
   five). Corpus
   `packages/workflow/test/corpus/step-leadfinderplan.valid.json` and
   `step-leadfinderplan.bad-plan.json`; a part in `docs/WORKFLOWS.md`.
-- **Q39.140 Meters.** Every `done` or `failed` call that the provider billed adds, after its
-  commit, `leadfinder_ai_requests` 1 and `leadfinder_ai_tokens` (input plus output) for the
-  tenant and UTC day through `platformApi().usage_add` (a failed write is logged and swallowed, as
-  `writeUsage`); never `ai_requests` or `ai_tokens`, so planning never eats the tenant's own AI
-  allowance (`limits.aiRequests`). If T13C is merged, its `AI_TASKS` gains `leadfinder.plan` and
+- **Q39.140 Meters.** One owner: TLFB's `settle(db, id, actualMinor, meters?, opts?)` adds, after
+  its commit, `leadfinder_ai_requests` 1 and `leadfinder_ai_tokens` for the tenant and UTC day
+  (design 4.7). This track passes the call's tokens (input plus output) as `meters: { tokens }` to
+  every `settle` of a planner call and writes no meter itself; never `ai_requests` or
+  `ai_tokens`, so planning never eats the tenant's own AI allowance (`limits.aiRequests`). If T13C is merged, its `AI_TASKS` gains `leadfinder.plan` and
   `leadfinder.reader` and their settings rows (model `'default'`, effort `high`).
 - **Q39.141 Catalog.** Namespace `leadfinder.planner.` in `packages/i18n/locales/en.json` and
   `ar-XB.json` (append only): the attempt states, the stages and every `errorCode` of Q39.131 to
@@ -482,13 +483,13 @@ Batches, `@anthropic-ai/sdk`. Every screen.
 | TLFPS06 | Prompts and the prompt builder | build | `planner/prompts/*.md`, `planner/prompt.ts` with `PlannerEvidence` and `evidenceOf`; `prompt.test.ts` (every placeholder filled, no lead data, prompt version). Proven by the test | opus, high | opus, medium | Q39.128, Q39.129 |
 | TLFPS07 | Stage schemas | build | `planner/schemas.ts`, custom fact keys; `schemas.test.ts` (each schema accepts the converted leadrank answer of its stage). Proven by the test | opus, high | opus, medium | Q39.130 |
 | TLFPS08 | Merge, validation and repair | build | `planner/stages.ts` (merge under the person's keys, never-decided issues, per-stage `validatePlan`, the repair request); `stages.test.ts`. Proven by the test | opus, high | opus, medium | Q39.131 |
-| TLFPS09 | Model calls and money | build | `planner/calls.ts` (the order of Q39.132: time left, lease, `callId`, reservation, started row, `markStarted`, call, settle; stored answers; meters hook); `calls.test.ts` (reuse makes no call; a refused reservation makes no call; settle at cost; a slice killed after each of the steps (4), (5) and (6) resumes as Q39.132 says and leaves no reservation open; a slice with less than `timeoutMs` + 10 s left starts nothing). Proven by the test, `pnpm test packages/server/test/leadfinder/budget` | opus, high | opus, medium | Q39.132 |
+| TLFPS09 | Model calls and money | build | `planner/calls.ts` (the order of Q39.132: time left, lease, `callId`, reservation, started row, `markStarted`, call, settle with its `meters`; stored answers); `calls.test.ts` (reuse makes no call; a refused reservation makes no call; settle at cost; a slice killed after each of the steps (4), (5) and (6) resumes as Q39.132 says and leaves no reservation open; a slice with less than `timeoutMs` + 10 s left starts nothing). Proven by the test, `pnpm test packages/server/test/leadfinder/budget` | opus, high | opus, medium | Q39.132 |
 | TLFPS10 | Lost, slow and refused calls | build | `calls.ts` cases of Q39.133; `calls-failures.test.ts` (each kind, 3 tries, 20 a day, a young `started` row waits, an old one is settled at estimate). Proven by the test | opus, high | opus, medium | Q39.133 |
 | TLFPS11 | The attempt job | build | `planner/job.ts` on queue `ai`, job registration, event chain, lease, last attempt; `packages/server/test/leadfinder/planner/job.test.ts` (a doubled delivery and a killed slice repeat nothing), `queue-ai.test.ts`. Proven by the tests, `pnpm kpi:jobs --gate` | opus, high | opus, medium | Q39.134 |
 | TLFPS12 | The version and `ifChanged` | build | `planner/save.ts` (final validation, `basedOn`, save once, active version), attempt hash; `save.test.ts`. Proven by the test | opus, high | opus, medium | Q39.135, Q39.136 |
 | TLFPS13 | Procedures and catalog | build | Contract `leadfinder-planner.ts`, handlers, catalog namespace, `isolation-inputs/leadfinder-tlfp.ts`, `isolation-jobs/leadfinder-tlfp.ts`, `packages/permissions/test/matrix/part-39-tlfp.test.ts`; `procedures.test.ts`. Proven by the test, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `pnpm i18n:test-language` | opus, high | opus, high, independent (permissions; Fable owed) | Q39.137, Q39.138, Q39.141 |
 | TLFPS14 | Step type `leadfinderPlan` | build | Type, step file, runner, `WRITING_STEP_TYPES`, the refusal codes of Q39.139, two corpus files, `docs/WORKFLOWS.md` part; `packages/server/test/leadfinder/planner/step.test.ts`. Proven by `pnpm test packages/workflow packages/server/test/leadfinder/planner/step.test.ts` | opus, high | opus, medium | Q39.139 |
-| TLFPS15 | Meters | build | Meter writes of Q39.140 (and T13C's task rows if merged); `meters.test.ts` reads the `usage_add` batch. Proven by the test | sonnet, high | opus, medium | Q39.140 |
+| TLFPS15 | Meters | build | The `meters` of Q39.140 passed to `settle` (and T13C's task rows if merged); `meters.test.ts` reads the `usage_add` batch and proves that one plan call adds each meter exactly once, through `settle`. Proven by the test | sonnet, high | opus, medium | Q39.140 |
 | TLFPS16 | leadrank's replies converted | build | `fixtures/convert.ts`, `fixtures/leadrank-clinic.json`, `differences.json` entries; a test plans leadrank's brief to a saved version. Proven by `pnpm test packages/server/test/leadfinder/planner/clinic.test.ts` | opus, high | opus, medium | Q39.142 |
 | TLFPS17 | leadrank's planner checks | build | `p1.test.ts`, `p2.test.ts`, `p3.test.ts`, the transaction and R18 tests of Q39.143. Proven by `pnpm test packages/server/test/leadfinder/planner` | opus, high | opus, medium | Q39.143 |
 | TLFPS18 | Twenty briefs and `kpi:lf2` | build | `briefs/*.json`, `lf2.measure.ts`, `tools/kpi/lf2.vitest.config.mjs`, `tools/kpi/lf2.mjs`, script line. Proven by `pnpm kpi:lf2` (19 of 20 or better), `pnpm kpi:lf2 --live` printing "not measured" without a key | opus, high | opus, medium | Q39.145 |
