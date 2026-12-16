@@ -56,8 +56,8 @@ reader.
   `out_of_credit`, `account_limit`, `not_found`, `too_large`), `apifyCostMinor`, `createFakeApify`.
 - The record store: `RecordStore` (`packages/records/src/contract.ts`) with `store.list({ typeId,
   filter, sort, cursor, limit })`; the runner (TLFR) passes the run principal's store in the
-  `ctx` of `advanceSearch`. The CRM `lead` type has name, email, phone,
-  website, city, country and status after TLFC; the binding of design 3.4 names its fields.
+  `ctx` of `advanceSearch`. The CRM `lead` type has name, email, phone, website, city, country
+  and status after TLFC; the binding of design 3.4 names its fields.
 - The gate: `egress()` with exact hosts per call; `hostSlot` paces a host.
 - Missing: the table, the adapter registry `packages/server/src/leadfinder/sources/adapters/
   index.ts`, every file below. Migration numbers `3920` to `3929` are free.

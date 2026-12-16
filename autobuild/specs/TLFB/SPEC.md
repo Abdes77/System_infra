@@ -457,5 +457,5 @@ TLFBS13. TLFBS16 to TLFBS20 last, in that order. Shared files this track appends
 `packages/db/test/tenant-rows.ts`, `packages/db/test/client-role.extras.json`,
 `packages/server/test/isolation/client-functions.test.ts` (`SURFACE`), `docs/THREAT_MODEL.md`
 (the CF-8 row), `docs/DECISIONS.md`, `package.json`, `.env.example`, `THIRD_PARTY.md`,
-`docs/HUMAN_TODO.md`, `docs/HOWTO.md`, `autobuild/kpi.json`, `docs/KPI_LOG.md`. Independent reviews: `opus` at `high`, an agent that did not see the work, a
-line in `autobuild/FABLE_OWED.md`; no step runs on `fable`.
+`docs/HUMAN_TODO.md`, `docs/HOWTO.md`, `autobuild/kpi.json`, `docs/KPI_LOG.md`. Independent
+reviews: `opus` at `high`, an agent that did not see the work, a line in `autobuild/FABLE_OWED.md`; no step runs on `fable`.

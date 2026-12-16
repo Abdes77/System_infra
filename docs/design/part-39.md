@@ -581,7 +581,9 @@ the keys and field types above plus the lead's `name` (text), `email` (email), `
 existing leads and which key fields they carry (`company.website`, `company.phone`, the `deal.stage`
 options that are open, the `deal.company` reference); the outcome map
 `templates/crm/leadfinder/outcome-map.json` (data, TLFL) maps changes of `lead.status` and
-`deal.stage` to outcome kinds and names the role key that reads them (`admin`). The binding is
+`deal.stage` to outcome kinds and names the role key that reads them (`admin`); the CRM `deal` has
+no reference to a `lead`, so deal events are history only (no plan or business; they feed the
+evidence pack, not the numbers levels). The binding is
 resolved by `bindByKeys` (R26) at run start from the published configuration and stored on the run
 with the configuration version. At each slice, if the published version changed, the binding is
 resolved again: when it still resolves the run continues with the new ids; when it does not, the
@@ -633,9 +635,11 @@ of **person** members here and in the tenant settings.
 fields are the fact catalog's keys (TLFA builds the `RecordTypeDef` from the catalog); a filter
 after scoring may also read the model's outputs through `{ var: 'vars.<output>' }`. `FactType` is
 `boolean|integer|number|money|enum|text|date|code|band`. `LeadrankParams` is the parameter schema of
-the model kind (TLFK; deal value, probability, hours and routing settings of inventory section 5,
-each with its range). A plan version is saved only when `validatePlan(doc, menus, settings)` returns
-no issue: the zod shape, the planner rules 1 to 12, the pipeline guardrails G1 to G10 of inventory
+the model kind (deal value, probability, hours and routing settings of inventory section 5, each
+with its range), written in TLFA because plans are saved before TLFK exists; TLFK may only append
+optional members. A plan version is saved only after `validatePlan(doc, menus, settings)` returned
+no issue (the caller validates, with `planId` and the next `version` set first; the store re-checks
+the shape and its own rules): the zod shape, the planner rules 1 to 12, the pipeline guardrails G1 to G10 of inventory
 section 2 for the step kinds on the menu (R21), "a rule can only use facts that some source or tool
 can collect", formulas that check against the fact environment, every named source, tool, signal,
 role, step kind and fact present in the menus, every area's country allowed in the settings, and
