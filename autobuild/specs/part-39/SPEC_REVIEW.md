@@ -626,8 +626,8 @@ The fixed template ids follow what the platform already does (`templates/crm/tem
 
 ## Result
 
-59 findings (14 from critic 1 with its thirteen small ones grouped, 15 each from critics 2, 3
-and 4): 41 MUST and 18 SHOULD. All are applied, the ones above with a refinement; one is
+60 findings (15 from each critic; critic 1's last one groups thirteen small naming mismatches):
+36 MUST and 24 SHOULD. All are applied, the ones above with a refinement; one is
 answered by a recorded exception instead of a change (C2.15). Each writer applies the findings
 that name its own specs; the design is corrected to match, with the needs (TLFK, TLFS, TLFL) and
 the step counts of the final specs. This was the second and last round.
