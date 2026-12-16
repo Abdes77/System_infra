@@ -2424,8 +2424,7 @@
       "groups": "part 37 recycled modules (owner, 10 December 2026)",
       "needs": [
         "TKNW",
-        "TINB3",
-        "T13C"
+        "TINB3"
       ],
       "steps_estimate": 9,
       "state": "prepared",

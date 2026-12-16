@@ -448,5 +448,5 @@ When TVSP merges, resume or start every track of the 15 December scope whose nee
 at once (12 at that moment: TDSN, T10B, T07D, TINB2, TINB3, TKNW, TSCH, TOAU, TINT, TEVL, TSET,
 TOBX), and start TINB4, TKNW2, TSCH2, TINT2, TEVL2 and TWEM as their needs merge. `max_running`
 is 14. Nothing outside the 15 December scope starts. If the weekly usage limit is hit, tracks pause
-cleanly and resume after the next reset. TKNW2 lists T13C among its needs; T13C is outside the
-scope, so TKNW2 waits unless its design drops that need or the owner adds T13C.
+cleanly and resume after the next reset. TKNW2 no longer needs T13C (owner's conversation, 16
+December): it reuses the existing model adapter and starts once TKNW merges.
