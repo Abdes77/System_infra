@@ -48,13 +48,13 @@ nothing: report `STATUS: BLOCKED` with the numbers (the chain session decides).
   `Not verified:` (at least that GitHub run), `For the chain session:` (the FINDINGS lines of 10
   and 14 December 2026 on verify time and the growing test database: what this track settled),
   and a line `Owed reviews:` naming every file listed in the `Changed sensitive files:` lines of
-  `autobuild/reports/TVSPS02.md` and `TVSPS05.md` with its step, or exactly `Owed reviews: none`
+  `autobuild/reports/TVSPS02.md`, `TVSPS05.md` and `TVSPS05a.md` (the rescue of TVSPS05, which replaced it) with its step, or exactly `Owed reviews: none`
   (the track session adds the `autobuild/FABLE_OWED.md` rows at closing).
 - `docs/DECISIONS.md`: `- TVSPS06: …` lines at the end (readings and anything not met).
 
 ## Read
 
-- `autobuild/SPEC.md`; `autobuild/reports/TVSPS01.md` to `TVSPS05.md` and their `.review.md`
+- `autobuild/SPEC.md`; `autobuild/reports/TVSPS01.md` to `TVSPS05.md`, `TVSPS05a.md` and their `.review.md`
 - `docs/KPI_LOG.md` (section `## Track TVSP`), `docs/BUILD_REPORT.md` (the last
   `## Final build, track …` section, as the model), `docs/HOWTO.md` (section "Write a test that
   runs beside the whole suite"), `docs/ARCHITECTURE.md` (section "16. Commands", row `pnpm verify`)
@@ -75,7 +75,7 @@ documents is removed (the gate checks it).
 
 ## Interfaces
 
-- Consumes everything of TVSPS01 to TVSPS05.
+- Consumes everything of TVSPS01 to TVSPS05a.
 
 ## Done when
 

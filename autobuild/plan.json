@@ -3,7 +3,7 @@
   "project": "erp-final-TVSP",
   "branch": "claude/final-build-tvsp",
   "verify": "pnpm verify",
-  "verify_from": "TVSPS05",
+  "verify_from": "TVSPS05a",
   "verify_timeout_s": 1000,
   "max_attempts": 4,
   "models": [
@@ -491,13 +491,13 @@
       "skip_verify": true
     },
     {
-      "id": "TVSPS05",
-      "title": "The slowest test files by cause, until pnpm verify ends under 1,000 s",
+      "id": "TVSPS05a",
+      "title": "Keep the TVSPS05 repairs, narrow the isolated test set, until pnpm verify ends under 1,000 s",
       "milestone": "M3",
       "kind": "optimize",
       "model": "opus",
       "effort": "high",
-      "why": "Each slow file needs its own diagnosis (setup per case, shared-table contention, real timers) and a repair that keeps every assertion, so opus with an opus review that reads each changed test against its old version; this is the step from which the full pnpm verify is the gate at the 1,000 s limit, and verify's own self-test runs once verify fits.",
+      "why": "Rescue of TVSPS05, which repaired 8 slow files (385 s -> 175 s) but ended at 826.6 s and 921.2 s, over the 900 s margin, and left test:split failing; its report puts the rest in the per-file import cost of 361 isolated test files and the frozen sql-isolation test under load, both in the vitest layout its brief protected. Same opus/high build and review, same checks, with the isolation lists of vitest.config.ts opened.",
       "depends_on": [
         "TVSPS04"
       ],
@@ -507,7 +507,7 @@
         "QVSP.5"
       ],
       "checks": [
-        "node autobuild/checks/s05-report.mjs",
+        "mkdir -p .tmp && sed 's#autobuild/reports/TVSPS05.md#autobuild/reports/TVSPS05a.md#; s#report TVSPS05#report TVSPS05a#g' autobuild/checks/s05-report.mjs > .tmp/s05a-report.mjs && node .tmp/s05a-report.mjs",
         "node autobuild/checks/guards.mjs",
         "node autobuild/checks/loosening.mjs",
         "grep -qE 'round < 150;' packages/permissions/test/service.test.ts && grep -qE 'round < 300;' packages/permissions/test/service.test.ts",
@@ -532,13 +532,11 @@
       "protect": [
         "tools/verify*",
         "tools/checks",
-        "vitest.*",
         "tools/db/global-setup.mjs",
         "package.json",
         "turbo.json",
         ".env.test*",
         "tools/test/verify-*",
-        "tools/test/vitest-projects.test.ts",
         "packages/permissions/src",
         "packages/db/src",
         "packages/records/src",
@@ -589,7 +587,7 @@
       "effort": "medium",
       "why": "Runs the suites and writes added sections from readings the brief names; the gate re-runs every suite with its own limit, the three verify runs as one command, and checks each document section, so sonnet at medium without a review; it repairs no code.",
       "depends_on": [
-        "TVSPS05"
+        "TVSPS05a"
       ],
       "covers": [
         "QVSP.4",
