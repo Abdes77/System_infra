@@ -12,20 +12,28 @@ Needs, all merged first: TLFE (and through it stage 1 and TKNW). What the track 
 - TLFA: the signal library (`packages/leadfinder/data/`: per signal its categories, kind,
   polarity, group, base weight, half-life, maximum age, stage multipliers, patterns in en, nl,
   fr, de, es, sv or a rule id), the roles data, the `SignalDef` of `offers[].signals.custom`,
-  `defineTool`, the rename table.
-- TLFK: `ScoringInput.signals: SignalHit[]` and `reachability: Record<offerId, level>`; the model
-  applies decay, groups and caps. This track produces the hits; it applies no weight.
+  `defineTool`, the rename table, and `NumbersVersion.signerRoles?: Record<offerId, { role: Key;
+  won: number; share: number }[]>` (filled by TLFL's daily publish; absent until then).
+- TLFK: `ScoringInput.signals: SignalHit[]` and `reachability: Record<offerId, { level,
+  mobileRestricted }>`; the model applies decay, groups and caps. This track produces the hits;
+  it applies no weight.
 - TLFE: `runTool` and the tool-kind map; `siteDigest` and `SiteDigest` (pages, dates, fingerprints,
   `links`, `robots`, `contactPages`, `roleEmails`, `phones`); the person finder
-  `packages/leadfinder/src/people/find.ts` and `site/strip.ts`; the tools `archive_history`,
-  `new_subdomain`, `dns_check`; `factsOf`; `askGate` of `runner/gate.ts` (TLFE's placeholder or
-  TLFF's gate, whichever is on main).
+  `packages/leadfinder/src/people/find.ts`, the title matcher `people/roles.ts` and
+  `site/strip.ts`; the tools `archive_history`, `new_subdomain`, `dns_check`; `factsOf`;
+  `askGate(db, { run, plan, prepared, business, stepId, tool, costMinor })` of `runner/gate.ts`
+  (one signature: TLFE's placeholder answers `stop`, TLFF's gate decides).
 - TLFI: `normalizeName`, `normalizePhone` (`{ e164, mobile }`), `normalizeEmail` (`{ address,
   role }`), `identityKey`.
-- TLFR: the steps registry, the cursor (R25), the build of `ScoringInput`, the recording of lead
-  records with R23's stage-1 values, `peopleOf(db, recordId)` (empty until this track),
-  `leadfinder_reviews`, the guard decisions. TLFB: `hostSlot`, the shared store. TLFQ: the purge
-  `leadfinder.purge`, `pnpm kpi:lf4`, the test world (with TLFE's sites).
+- TLFR: the steps registry, the step's own `state` in the cursor `{ step, after, state }` (R25),
+  the hooks `addSignalProvider((db, ids) => Promise<Record<id, SignalHit[]>>)` and
+  `addReachabilityProvider((db, ids) => Promise<Record<id, Record<offerId, { level,
+  mobileRestricted }>>>)` that feed `ScoringInput.signals` and `.reachability`, the recording of
+  lead records with R23's stage-1 values, `peopleOf(db, recordId)` (empty until this track),
+  `leadfinder_reviews`, the guard decisions, the numbers version in `RunnerStepCtx`. TLFB:
+  `hostSlot`, the shared store. TLFQ: the purge `leadfinder.purge` with `definePurgeEntry` and
+  `onBusinessesPurged` (`runner/purge/registry.ts`), `pnpm kpi:lf4` with its `--stage 2`
+  refusal, the test world and its `WORLD_PARTS` (with TLFE's `sites`).
 - Optional, used when on main: TLFF's `apify_pagespeed` (the slow-site rule) and `ai_question`
   (custom signal rules with a yes/no question); without them those rules answer `not_checked`.
 
@@ -37,7 +45,8 @@ step closes as blocked with the line of design section 8 for `docs/HUMAN_TODO.md
 track needs: `leadrank/steps/s05_need_timing.py`, `leadrank/signals/` (`engine.py`,
 `matching.py`, `rules.py`), `leadrank/sources/offsite/` (`base.py`, `linked.py`, `searches.py`),
 `leadrank/sources/free/history.py`, `leadrank/sources/free/fingerprints.py`,
-`leadrank/steps/s06_contact.py`, `leadrank/sources/free/people.py`, `leadrank/library/roles.py`,
+`leadrank/steps/s06_contact.py`, `leadrank/sources/free/people.py`, `leadrank/library/roles.py`
+(`RolePriority`), `leadrank/privacy.py`,
 `spec/06-05-need-timing.md`, `spec/06-06-contact.md`, `tests/fixtures/signals/`,
 `tests/fixtures/offsite/`, `tests/fixtures/contacts/`.
 
@@ -103,51 +112,55 @@ business's verified main number) or `none`. The *rank-1 person* is the best cont
   `evidence_date`, `not_found`, or `not_checked`; `expires_at` = the run's time plus the signal's
   half-life. A blocked or unread site makes every site signal `not_checked`. `signalHitsOf(db,
   businessIds)` (in `runner/signals.ts`, exported from `runner/index.ts`) returns the `found`
-  rows not past their maximum age as `SignalHit[]`, and the runner's `ScoringInput.signals` takes
+  rows not past their maximum age as `SignalHit[]` and is registered with
+  `addSignalProvider(signalHitsOf)` (one line), so the runner's `ScoringInput.signals` takes
   them. Custom signals with a tool rule run that tool through `runTool` (a paid one through
   `askGate`); a rule with a yes/no `question` runs `ai_question` when it is on the menu.
 - **Q39.246 Off-site tool entries.** Tools of kind `adapter`, cost `request`, public, each with
-  `params: { patterns: 'regex', maxAgeDays: 'number' }`, returns `boolean`, `integer`, `date`,
-  one recorded fixture, an adapter file in `packages/server/src/leadfinder/sources/adapters/`
-  registered with one line, and its hosts' pacing through `hostSlot`: `offsite_news` (GDELT DOC
-  API at `api.gdeltproject.org`, articles of the last three months that write the domain; 12 per
-  minute), `offsite_tenders` (TED at `api.ted.europa.eu`, notices of the last year whose buyer's
-  address is the domain or whose buyer id is the registry id; and in France BOAMP at
-  `boamp-datadila.opendatasoft.com`; 20 per minute per host), `offsite_ads` (Meta's Ad Library
-  at `graph.facebook.com`, `ads_archive`, with `META_AD_LIBRARY_TOKEN` as `{{secret:…}}`; without
-  it `not_checked` `source_not_configured`; 10 per minute), `offsite_app_stores` (iTunes Search
-  at `itunes.apple.com` by name in the country, kept when the seller site is the domain; 10 per
+  `params: { patterns: 'regex', maxAgeDays: 'number' }`, returns `boolean`, `integer`, `date`, one
+  recorded fixture, an adapter file in `packages/server/src/leadfinder/sources/adapters/` registered
+  with one line, and its hosts' pacing through `hostSlot`: `offsite_news` (GDELT DOC API at
+  `api.gdeltproject.org`, articles of the last three months that write the domain; 12 per minute),
+  `offsite_tenders` (TED at `api.ted.europa.eu`, notices of the last year whose buyer's address is
+  the domain or whose buyer id is the registry id; and in France BOAMP at
+  `boamp-datadila.opendatasoft.com`; 20 per minute per host), `offsite_ads` (Meta's Ad Library at
+  `graph.facebook.com`, `ads_archive`, with `META_AD_LIBRARY_TOKEN` as `{{secret:…}}`; without it
+  `not_checked` `source_not_configured`; 10 per minute), `offsite_app_stores` (iTunes Search at
+  `itunes.apple.com` by name in the country, kept when the seller site is the domain; 10 per
   minute), `offsite_maps` (Nominatim at `nominatim.openstreetmap.org` by name and city, kept when
   its website is the domain; 10 per minute), `offsite_job_boards` (the hosted career sites of
-  leadrank's `linked.py` rules that the digest's `links` point to; 20 per minute per host; a
-  login wall is a page not read). Their answers are shared as kind `lookup` keyed by the domain
-  or registry id (name and country for app stores and maps), stripped with TLFE's `strip.ts`
-  before the write, and their quotes checked against the stripped text. Search engines are never
-  asked. The Wayback and crt.sh calls are TLFE's two tools; no second entry is made for them.
-- **Q39.247 Runner step `signals`.** `packages/server/src/leadfinder/runner/steps/signals.ts`,
-  one registry line, kind `signals` on the steps menu, `use` and `offers` as the plan says. It
-  works on up to 32 businesses at once within 18 s per slice, cursor `{ step, after, pending }`.
-  A business excluded or rejected before the step gets no row and causes no request; a business
-  whose reachability for an offer is `none` after an earlier contacts step runs no signals for
-  that offer (G6). It makes no request to the business's own host: site signals read the digest.
+  leadrank's `linked.py` rules that the digest's `links` point to; 20 per minute per host; a login
+  wall is a page not read). The shared lookup holds the stripped off-site items (date, url, text)
+  keyed by `{ tool, version, public key, maxAgeDays }`, the public key being the domain or registry
+  id (name and country for app stores and maps); `patterns` never enter the key, and matching runs
+  per tenant after the read. Items are stripped with TLFE's `strip.ts` before the write and hold no
+  `observedAt`; quotes are checked against the stripped text. Search engines are never asked. The
+  Wayback and crt.sh calls are TLFE's two tools; no second entry is made for them.
+- **Q39.247 Runner step `signals`.** `packages/server/src/leadfinder/runner/steps/signals.ts`, one
+  registry line, kind `signals` on the steps menu, `use` and `offers` as the plan says. It works on
+  up to 32 businesses at once within 18 s per slice, its open requests in the step's `state` (`{
+  pending }`) of the cursor `{ step, after, state }`. A business excluded or rejected before the
+  step gets no row and causes no request; a business whose reachability for an offer is `none` after
+  an earlier contacts step runs no signals for that offer (G6). It makes no request to the
+  business's own host: site signals read the digest.
 - **Q39.248 People from pages (pure).** `packages/leadfinder/src/people/extract.ts`, on TLFE's
-  finder: each person with a role of the roles data (`people/roles.ts`, leadrank's title matcher
-  in its languages), the phones and emails in the person's own blocks (and in the next 3 blocks
-  for a card or inline person; only its own line for a label person), the business's own phones
-  and emails (the main number is the one shown most often); phones read with `normalizePhone` in
-  the business's country, numbers next to a registry or VAT label are not phones; one person seen
-  on several pages is one person. `person_key` is the first 32 hex of the SHA-256 of
-  `<identityKey>|<normalizeName(name)>` (R13: from content, never from an id); a business with
-  nobody named gets one general contact (`person_key` `general`, role `other`, the switchboard
-  and the role address).
+  finder and title matcher (`people/roles.ts`): each person with a role of the roles data, the
+  phones and emails in the person's own blocks (and in the next 3 blocks for a card or inline
+  person; only its own line for a label person), the business's own phones and emails (the main
+  number is the one shown most often); phones read with `normalizePhone` in the business's country,
+  numbers next to a registry or VAT label are not phones; one person seen on several pages is one
+  person. `person_key` is the first 32 hex of the SHA-256 of `<identityKey>|<normalizeName(name)>`
+  (R13: from content, never from an id); a business with nobody named gets one general contact
+  (`person_key` `general`, role `other`, the switchboard and the role address).
 - **Q39.249 Contact pages fetched per tenant.**
   `packages/server/src/leadfinder/sources/contact-pages.ts`: the contacts step fetches only the
-  digest's `contactPages` (at most 6 per business) through `egress()` with the site's policy
-  (`{ hosts: [<host>, <its www twin>], maxRedirects: 3, maxResponseBytes: 2097152 }`), keeping the digest's robots rules, paced by `hostSlot(<host>,
-  1000)`. Their text is read in the slice and never written anywhere (not to the shared store,
-  the object store or a tenant table): only the people rows of Q39.250 remain. A block page or a
-  403 makes the business's contacts `not_checked`; nothing is evaded. After the crawl this is the
-  only request to a business's own host (a test counts requests per host).
+  digest's `contactPages` (at most 6 per business) through `egress()` with the site's policy (`{
+  hosts: [<host>, <its www twin>], maxRedirects: 3, maxResponseBytes: 2097152 }`), keeping the
+  digest's robots rules, paced by `hostSlot(<host>, 1000)`. Their text is read in the slice and
+  never written anywhere (not to the shared store, the object store or a tenant table): only the
+  people rows of Q39.250 remain. A block page or a 403 makes the business's contacts `not_checked`;
+  nothing is evaded. After the crawl this is the only request to a business's own host (a test
+  counts requests per host).
 - **Q39.250 People rows.** `leadfinder_people` rows per business (at most 20): `full_name` null
   when the business's country pack in the run's settings version has `storeNamedContacts` false;
   `role_id`; `email` and `email_status`; `phone`; `mobile_restricted` true when the phone is a
@@ -157,21 +170,28 @@ business's verified main number) or `none`. The *rank-1 person* is the best cont
   businessId, personKey)` (for later writers such as a call outcome or a bounced email). A person
   with `left_at` never ranks again. One person with two own numbers or addresses keeps the
   best-proven one and raises one `contact_conflict` review item.
-- **Q39.251 Email status.** An address the pages tie to the person is `unverified` (no verifier
-  is built, so nothing is `verified`); when the pages show how the business builds its addresses
-  (`jan.devries@`), a named person without one gets a guess stored only when the domain has a
-  valid MX record (`dns_check`, record `mx`): `mx_valid_guess`; no MX record makes the domain's
-  found addresses `invalid`; no address is `none`. A role address (`normalizeEmail` `role`) is the
-  business's, never a person's.
-- **Q39.252 Rank and reachability.** Per offer, people rank by role (the offer's `targetRoles`,
-  then the adjacent roles of the roles data, then the rest), then proof freshness, then
-  completeness, then `person_key`; at most 3 ranked people per offer. Reachability per offer:
-  `verified_direct` when a target or adjacent person has a verified own number (direct, or a
-  mobile where allowed) within 90 days; else `verified_switchboard` when the main number is
+- **Q39.251 Email status.** An address the pages tie to the person is `unverified` (no verifier is
+  built, so nothing is `verified`); when the pages show how the business builds its addresses
+  (`jan.devries@`), a named person without one gets a guess stored only when the domain has a valid
+  MX record (`dns_check`, record `mx`): `mx_valid_guess`; where the pack's `storeNamedContacts` is
+  false no guess is made or stored (it is built from the name, as leadrank's `privacy.py`); no MX
+  record makes the domain's found addresses `invalid`; no address is `none`. A role address
+  (`normalizeEmail` `role`) is the business's, never a person's.
+- **Q39.252 Rank and reachability.** Per offer, people rank by role (the offer's `targetRoles`, or,
+  when the run's numbers version has `signerRoles[offerId]` whose `won` sum to at least 10, its
+  roles with a share above 0 in its order (most won first, then by role key) in place of the target
+  roles, followed by the target roles not among them, as leadrank's `RolePriority` with
+  `LEARN_FROM_WON = 10`; then the adjacent roles of the roles data; then the rest), then proof
+  freshness, then completeness, then `person_key`; at most 3 ranked people per offer. Reachability
+  per offer: `verified_direct` when a target or adjacent person has a verified own number (direct,
+  or a mobile where allowed) within 90 days; else `verified_switchboard` when the main number is
   verified and valid for the country; else `none`; written to `leadfinder_reachability` with its
-  proof url and time. `reachabilityOf(db, businessIds)` (in `runner/contacts.ts`, exported from
-  `runner/index.ts`) feeds `ScoringInput.reachability`, replacing the stage-1 rule for businesses
-  a contacts step has reached.
+  proof url and time. `reachabilityRowsOf(db, businessIds)` (in `runner/contacts.ts`, exported from
+  `runner/index.ts`; named so as not to collide with TLFK's pure `reachabilityOf`) returns per
+  business and offer `{ level, mobileRestricted }` (`mobileRestricted` from the rank-1 person's
+  `mobile_restricted`) and is registered with `addReachabilityProvider(reachabilityRowsOf)` (one
+  line), so it replaces the stage-1 rule in `ScoringInput.reachability` for businesses a contacts
+  step has reached.
 - **Q39.253 Runner step `contacts`.** `runner/steps/contacts.ts`, kind `contacts`, 32 at once,
   18 s per slice. `use: 'paid'` writes nothing (no paid contact source exists). Excluded or
   rejected businesses get no rows and cause no request. A run writes a business's people and
@@ -185,25 +205,30 @@ business's verified main number) or `none`. The *rank-1 person* is the best cont
   recordId)` returns the ranked people of a recorded lead `[{ personKey, fullName, roleId,
   email, emailStatus, phone, mobileRestricted, rank, offerId }]`, only after the record store
   re-checked the record id for the caller, never a person with `left_at`.
-- **Q39.255 Purge.** The purge `leadfinder.purge` (TLFQ) also deletes, in batches of at most
-  5,000 rows by the indexed columns: signals past `expires_at`; people whose `proof_at` is older
-  than the `retentionDaysPersonal` of their business's country pack in the current settings
-  (default 365); and it blanks `full_name` where that pack's `storeNamedContacts` is false.
+- **Q39.255 Purge.** Through TLFQ's registry (`runner/purge/`, one file imported by its
+  `index.ts`), in batches of at most 5,000 rows by the indexed columns: `definePurgeEntry` entries
+  delete signals past `expires_at` (`signals`) and people whose `proof_at` is older than the
+  `retentionDaysPersonal` of their business's country pack in the current settings (default 365;
+  `people`), and blank `full_name`, and `email` where `email_status = 'mx_valid_guess'`, where
+  that pack's `storeNamedContacts` is false (`people-names`); `onBusinessesPurged((tx,
+  businessIds) => …)` deletes the signals, people and reachability rows of the businesses the
+  purge deletes, in its transaction.
 - **Q39.256 KLF1 families signals and contacts.** Pure parity tests
   `packages/leadfinder/test/parity/{signals,contacts}.test.ts` and `tools/kpi/lf1/signals.mjs`,
   `contacts.mjs`: per business, offer and signal of `signals_30`, found or not; per business of
   `contacts_30`, the rank-1 person's role; at least 98 % identical per family, every difference
-  explained. Also as tests: leadrank's #5 checks 2 (every verified quote an exact substring), 3
-  (one row per business, offer and signal), 4 (a blocked site gives only `not_checked` site
-  signals), 9 (no own-host request after the crawl), 10 (a CAPTCHA host on cooldown, no
-  evasion), 13 (rejected or unreachable leads get no rows), and #6 checks 2 to 6 (no `verified`
-  email without a verifier; every `verified_*` reachability with a proof url within 90 days;
-  `storeNamedContacts` false gives a null name; a person who left promotes rank 2; no own-host
-  request but the contact pages).
-- **Q39.257 KLF4a in stage 2.** `pnpm kpi:lf4 --leads 5000 --stage 2` (the track adds the
-  `--stage 2` mode to `tools/kpi/lf4.mjs` if TLFQ did not): a plan with `crawl`, `facts`,
-  `signals` and `contacts` steps, and the reader when TLFF is on main, over the world's sites
-  with the stand-ins' delays. Target: under 2 hours from start to `done` with four job workers.
+  explained. Also as tests: leadrank's #5 checks 2 (every verified quote an exact substring), 3 (one
+  row per business, offer and signal), 4 (a blocked site gives only `not_checked` site signals), 9
+  (no own-host request after the crawl), 10 (a CAPTCHA host on cooldown, no evasion), 13 (rejected
+  or unreachable leads get no rows), and #6 checks 2 to 6 (no `verified` email without a verifier;
+  every `verified_*` reachability with a proof url within 90 days; `storeNamedContacts` false gives
+  a null name and no guessed address; a person who left promotes rank 2; no own-host request but the
+  contact pages).
+- **Q39.257 KLF4a in stage 2.** `pnpm kpi:lf4 --leads 5000 --stage 2` (the track replaces TLFQ's
+  `--stage 2` refusal in `tools/kpi/lf4.mjs` with that mode; the world's people and signals are one
+  more part of `WORLD_PARTS`): a plan with `crawl`, `facts`, `signals` and `contacts` steps, and the
+  reader when TLFF is on main, over the world's sites with the stand-ins' delays. Target: under 2
+  hours from start to `done` with four job workers.
 - **Q39.258 Isolation, stand-ins, records, no screen.** Attack cases in
   `packages/server/test/isolation/leadfinder-tlfg.test.ts` and inputs in
   `packages/server/test/isolation-inputs/leadfinder-tlfg.ts`: a run of A never reads B's or C's
@@ -244,10 +269,10 @@ None.
 ## Out of scope
 
 Paid contact sources and email verifiers (none built in leadrank either; nothing is ever
-`verified`). Learned signer roles from won deals (TLFL). The register's officers as contacts
-(the shared store keeps no names). Review sites, public social profiles and event pages (see
-"Decisions"). The erasure of one person (T12I; until then the purge is the only removal). Every
-screen.
+`verified`). Learning the signer roles from won deals (TLFL fills `NumbersVersion.signerRoles`;
+this track reads it). The register's officers as contacts (the shared store keeps no names).
+Review sites, public social profiles and event pages (see "Decisions"). The erasure of one person
+(T12I; until then the purge is the only removal). Every screen.
 
 ## Decisions taken by default
 
@@ -255,7 +280,8 @@ screen.
   design lists both under both tracks, and one entry each is enough.
 - Leadrank's review, social-profile and event pages are not built: the design does not list them,
   and their pages carry review texts and people's posts that R6 keeps out of the shared store.
-- Off-site answers are shared (public queries) after TLFE's stripping; a name with no title next
+- Off-site items are shared (public queries, keyed without the plan's patterns) after TLFE's
+  stripping, and matched per tenant; a name with no title next
   to it in a news quote can stay, written for the independent reviewer like the sole-trader
   listing of R6.
 - One off-site tool per source (`offsite_news`, `offsite_tenders`, `offsite_ads`,
@@ -269,8 +295,12 @@ screen.
   `markContactLeft` for later writers; there is no call-result channel yet.
 - `peopleOf`'s body, an empty stub of TLFR, is replaced by this track (the design gives it the
   filling); the R23 choice is added where TLFR writes `phone` and `email`, and the step report
-  names the lines. If TLFR offers no hook for `ScoringInput.signals` and `.reachability`, the step
-  that needs it changes the one place where TLFR builds the input.
+  names the lines. Signals and reachability reach `ScoringInput` only through TLFR's
+  `addSignalProvider` and `addReachabilityProvider`.
+- Where a country pack forbids stored names, a guessed address is not made or stored either, and
+  the purge blanks a stored guess with the name, as leadrank's `privacy.py` does.
+- The learned signer order replaces the plan's target roles only from 10 won attempts with a
+  signer for the offer (leadrank's `LEARN_FROM_WON`); below that the plan's roles stand.
 - Catalog keys: tool labels `leadfinder.sources.tool.<id>`, step labels
   `leadfinder.runner.step.signals` and `.contacts`, review kind `contact_conflict`.
 
@@ -288,7 +318,8 @@ and `runner/`, `packages/leadfinder/src/index.ts`, `packages/leadfinder/package.
 `packages/server/src/leadfinder/runner/steps/index.ts`, `packages/leadfinder/src/port/renames.ts`,
 `packages/i18n/locales/en.json` and `ar-XB.json`, `packages/db/src/tenant-tables.ts`,
 `packages/db/test/tenant-rows.ts`, `packages/db/test/client-role.extras.json`,
-`tools/kpi/lf4.mjs` (the `--stage 2` mode, if missing), `tools/kpi/lf-world.mjs`,
+`tools/kpi/lf4.mjs` (TLFQ's `--stage 2` refusal replaced), `tools/kpi/lf-world.mjs` (`WORLD_PARTS`),
+`packages/server/src/leadfinder/runner/purge/index.ts`,
 `packages/leadfinder/test/parity/differences.json`, `.env.example`, `THIRD_PARTY.md`,
 `docs/HUMAN_TODO.md`, `docs/HOWTO.md`, `autobuild/kpi.json`, `docs/KPI_LOG.md`.
 
@@ -298,18 +329,18 @@ and `runner/`, `packages/leadfinder/src/index.ts`, `packages/leadfinder/package.
 | TLFGS02 | Tables | build | `3960_leadfinder_signals.sql`, Drizzle, row factories, extras lines, `TENANT_TABLES` entries (`leadfinder_people` `keep`), `packages/db/test/leadfinder-signals-tables.test.ts`. Proven by `pnpm db:migrate`, the test, `pnpm kpi:k1 --gate`, `pnpm kpi:k4 --gate` | opus, medium | opus, high, independent (isolation, personal data; Fable owed) | Q39.242 |
 | TLFGS03 | Signal matching | build | `packages/leadfinder/src/signals/match.ts`, tests (six languages, quotes, third-party pages, dates). Proven by `pnpm test packages/leadfinder/test/signals` | opus, high | opus, medium | Q39.243 |
 | TLFGS04 | Rule detectors | build | `signals/rules.ts`, tests per rule (thresholds, missing input `not_checked`). Proven by `pnpm test packages/leadfinder/test/signals` | opus, high | opus, medium | Q39.244 |
-| TLFGS05 | News and tenders | build | `adapters/offsite-news.ts`, `adapters/offsite-tenders.ts`, two entries with fixtures, pacing, stripping before the shared write; `packages/server/test/leadfinder/signals/offsite.test.ts`. Proven by the test | opus, high | opus, medium | Q39.246 |
+| TLFGS05 | News and tenders | build | `adapters/offsite-news.ts`, `adapters/offsite-tenders.ts`, two entries with fixtures, pacing, stripping before the shared write, items keyed without `patterns`; `packages/server/test/leadfinder/signals/offsite.test.ts` (two tenants with different patterns on one domain: one request, each its own matches). Proven by the test | opus, high | opus, medium | Q39.246 |
 | TLFGS06 | Ads, app stores, maps, job boards | build | `adapters/offsite-{ads,app-stores,maps,job-boards}.ts`, four entries with fixtures, `.env.example` line; `test/live/leadfinder-offsite.live.test.ts` (skipped without `ERP_LIVE`). Proven by `pnpm test packages/server/test/leadfinder/signals/offsite.test.ts`, `pnpm check` | opus, high | opus, medium | Q39.246 |
-| TLFGS07 | Signal results and the `signals` step | build | `runner/signals.ts` (`signalHitsOf`), `runner/steps/signals.ts`, registry line, one row per key, custom tool rules through `runTool` and `askGate`, hits into `ScoringInput`; `signals/step.test.ts`. Proven by the test and `pnpm test packages/server/test/leadfinder/runner` | opus, high | opus, medium | Q39.245, Q39.247 |
+| TLFGS07 | Signal results and the `signals` step | build | `runner/signals.ts` (`signalHitsOf`, registered with `addSignalProvider`), `runner/steps/signals.ts`, registry line, one row per key, custom tool rules through `runTool` and `askGate`; `signals/step.test.ts`. Proven by the test and `pnpm test packages/server/test/leadfinder/runner` | opus, high | opus, medium | Q39.245, Q39.247 |
 | TLFGS08 | Signals parity | build | `packages/leadfinder/test/parity/signals.test.ts`, `tools/kpi/lf1/signals.mjs`, `differences.json` lines, leadrank's #5 checks as tests. Proven by the test, `pnpm kpi:lf1 --family signals` | opus, medium | opus, medium | Q39.256 |
-| TLFGS09 | People from pages | build | `packages/leadfinder/src/people/{extract,roles}.ts`, `person_key`, the general contact; tests on `contacts_30` pages. Proven by `pnpm test packages/leadfinder/test/people` | opus, high | opus, medium | Q39.248 |
+| TLFGS09 | People from pages | build | `packages/leadfinder/src/people/extract.ts` on TLFE's `find.ts` and `roles.ts`, `person_key`, the general contact; tests on `contacts_30` pages. Proven by `pnpm test packages/leadfinder/test/people` | opus, high | opus, medium | Q39.248 |
 | TLFGS10 | Contact pages per tenant | build | `sources/contact-pages.ts` (policy, robots, pacing, nothing written); `packages/server/test/leadfinder/contacts/fetch.test.ts` (requests per host counted; text in no table or object). Proven by the test | opus, high | opus, high, independent (outgoing calls, personal data; Fable owed) | Q39.249 |
-| TLFGS11 | People rows and email status | build | `runner/contacts.ts` writes people (names by the country pack, `mobile_restricted`, proof, `left_at`, `markContactLeft`, conflicts), the email status with the MX check; `contacts/people.test.ts`. Proven by the test | opus, high | opus, medium | Q39.250, Q39.251 |
-| TLFGS12 | Rank, reachability and the `contacts` step | build | Ranking per offer, `leadfinder_reachability`, `reachabilityOf` into `ScoringInput`, `runner/steps/contacts.ts` and its registry line; `contacts/step.test.ts`. Proven by the test and `pnpm test packages/server/test/leadfinder/runner` | opus, high | opus, medium | Q39.252, Q39.253 |
+| TLFGS11 | People rows and email status | build | `runner/contacts.ts` writes people (names by the country pack, `mobile_restricted`, proof, `left_at`, `markContactLeft`, conflicts), the email status with the MX check; `contacts/people.test.ts` (no guess made or stored where `storeNamedContacts` is false). Proven by the test | opus, high | opus, medium | Q39.250, Q39.251 |
+| TLFGS12 | Rank, reachability and the `contacts` step | build | Ranking per offer (target roles, or the learned `signerRoles` from 10 won attempts), `leadfinder_reachability`, `reachabilityRowsOf` registered with `addReachabilityProvider`, `runner/steps/contacts.ts` and its registry line; `contacts/step.test.ts`. Proven by the test and `pnpm test packages/server/test/leadfinder/runner` | opus, high | opus, medium | Q39.252, Q39.253 |
 | TLFGS13 | The lead record's best contact and `peopleOf` | build | R23 in the recording, `peopleOf` filled; `contacts/record.test.ts` (direct phone only where allowed; role address where names are barred; `peopleOf` after the record store's check). Proven by the test | opus, high | opus, high, independent (record data through the record store; Fable owed) | Q39.254 |
 | TLFGS14 | Contacts parity | build | `packages/leadfinder/test/parity/contacts.test.ts`, `tools/kpi/lf1/contacts.mjs`, `differences.json` lines, leadrank's #6 checks as tests. Proven by the test, `pnpm kpi:lf1 --family contacts` | opus, medium | opus, medium | Q39.256 |
-| TLFGS15 | Purge | build | The purge parts for signals and people, names blanked; `contacts/purge.test.ts`. Proven by the test | opus, medium | opus, medium | Q39.255 |
-| TLFGS16 | KLF4a in stage 2 | build | The `--stage 2` mode of `tools/kpi/lf4.mjs`, the stage-2 plan in the world; the reading. Proven by `pnpm kpi:lf4 --leads 5000 --stage 2` | opus, high | opus, medium | Q39.257 |
+| TLFGS15 | Purge | build | The purge entries (`definePurgeEntry`) and business dependents (`onBusinessesPurged`), names and guessed addresses blanked; `contacts/purge.test.ts` (a `mx_valid_guess` email blanked with the name). Proven by the test | opus, medium | opus, medium | Q39.255 |
+| TLFGS16 | KLF4a in stage 2 | build | TLFQ's `--stage 2` refusal of `tools/kpi/lf4.mjs` replaced by the mode, the people and signals part of `WORLD_PARTS` and the stage-2 plan; the reading. Proven by `pnpm kpi:lf4 --leads 5000 --stage 2` | opus, high | opus, medium | Q39.257 |
 | TLFGS17 | Hardening | harden | The attack cases of Q39.258 (isolation test, inputs, a scan of every shared row and object the tests and KLF4a wrote); repairs. Proven by `pnpm kpi:k1 --gate`, `pnpm test packages/server/test/leadfinder/signals packages/server/test/leadfinder/contacts` | opus, high | opus, medium | Q39.258 |
 | TLFGS18 | Independent review | review | An agent on `opus` at `high` that saw none of the work: the people table and its purge, names and mobiles under the country packs, contact pages fetched per tenant and never stored, no other own-host request, off-site answers stripped before sharing, `peopleOf` after the record store's check, R23's choice; findings into `autobuild/FINDINGS.md`; a line in `autobuild/FABLE_OWED.md`. Proven by `node tools/checks/findings.mjs --closed TLFGS18` | opus, high | — | Q39.249, Q39.250, Q39.254, Q39.255, Q39.258 |
 | TLFGS19 | Licences, port record, owner lines | docs | `THIRD_PARTY.md` rows, `docs/HUMAN_TODO.md` lines of Q39.258; `pnpm check:licences`. Proven by `pnpm check` | sonnet, medium | opus, medium | Q39.241, Q39.258 |

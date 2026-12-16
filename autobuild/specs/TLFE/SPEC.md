@@ -393,7 +393,8 @@ and `runner/`, `packages/leadfinder/src/index.ts`, `packages/leadfinder/package.
 `tools/kpi/lf-worker.ts` (`LF_FAKES`), `tools/kpi/lf3.mjs` (TLFQ's `--stage 2` refusal replaced),
 `packages/server/src/leadfinder/runner/purge/index.ts`,
 `packages/leadfinder/test/parity/differences.json`, `.env.example`, `THIRD_PARTY.md`,
-`docs/HUMAN_TODO.md`, `docs/HOWTO.md`, `autobuild/kpi.json`, `docs/KPI_LOG.md`. In case 2 of Q39.206 also TKNW's `packages/server/src/knowledge/crawl.ts` and
+`docs/HUMAN_TODO.md`, `docs/HOWTO.md`, `autobuild/kpi.json`, `docs/KPI_LOG.md`. In case 2 of
+Q39.206 also TKNW's `packages/server/src/knowledge/crawl.ts` and
 `packages/knowledge/src/frontier.ts`, as that case says.
 
 | Step | Title | Kind | Produces | Build | Review | Covers |
