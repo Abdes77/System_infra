@@ -446,3 +446,188 @@ Specs read in full:
 - TLFR: findings 1, 4, 5, 6, 7, 8, 10, 11, 12, 15.
 - TLFQ: findings 12, 13.
 - TLFX: no finding.
+
+## Critic 2: the specs of the stage 1 foundations (TLFA, TLFI, TLFK, TLFC, TLFD, TLFB)
+
+Findings, most important first (read-only review; no file changed).
+
+1. MUST: TLFB Q39.60, Q39.61, Q39.62 and TLFBS07, plus design 3.1. As written, the K1 isolation inputs for the new platform_api functions cannot work.
+   Evidence:
+   - TLFB/SPEC.md:198 says "A's tenant id rides in the text argument that each function refuses". But `leadfinder_shared_block(p_key bytea, p_until timestamptz)` and `leadfinder_shared_purge(p_limit int)` (lines 177–178) have no text argument. The "swapless" check in packages/server/test/isolation/platform-api.test.ts fails for an entry with no argument that carries a swapped id.
+   - PlatformArg.type in packages/server/test/isolation/types.ts has no 'bytea'. The test casts each argument (`$n::<type>`), and a text value sent to a bytea parameter gives SQL error 42883. That test counts any SQL error as a refusal, so every bytea-keyed function passes without testing anything.
+   - The spec never names packages/server/test/isolation/client-functions.test.ts SURFACE or the CF-8 row of docs/THREAT_MODEL.md. CF-1 fails as soon as the new erp_client functions are not in SURFACE.
+   - `leadfinder_host_slot(p_host text, …)` (line 189) accepts any text, including a tenant UUID as a "host".
+   Change:
+   - Keys travel as `text` (64 lower-case hex; otherwise INVALID_KEY), decoded inside the function.
+   - `leadfinder_shared_block(p_kind text, p_key text, p_until timestamptz)` and `leadfinder_shared_purge(p_kind text, p_limit int)`; the cron loops over the kinds.
+   - `p_host` must contain a dot and match a host pattern (otherwise INVALID_HOST).
+   - Add to Q39.62 and TLFBS07: "add every new function to SURFACE in client-functions.test.ts and to the CF-8 row of docs/THREAT_MODEL.md".
+   - Change the same signatures in design 3.1.
+
+2. MUST: TLFB Q39.70 and TLFBS15 (KLF6 ledger part), plus design Measures and §8 ("measures run at real time").
+   - Evidence: `pnpm kpi:lf6 --part ledger --gate` runs 200 × 50 reservations (line 314) against the fake Apify. At default speed the fake makes a run ready after 120 s plus 0.2 s per result, so each sequential round takes at least 121 s. That is far beyond the gate's 300 s limit.
+   - Change: Q39.70 runs the fake with its speed option (for example `speed: 500`, at most 1,000 results per run), or settles from the fake's billing record without waiting for readiness. State the expected wall time (≤ 300 s), and change the design's "real time" sentence to match.
+
+3. MUST: TLFK Q39.89 and TLFKS07/TLFKS14, plus the design Measures "KLF1 scoring" row. The parity harness cannot run as written.
+   - Evidence: TLFK/SPEC.md:212–213 says "The harness feeds … leadrank's numbers as a `NumbersVersion`". But leadrank's scoring_100.json and pilot_60.json hold hand-set per-lead p_reached, p_meeting, p_close, p_won, p_won_p10, p_won_p90, price and band. They hold no numbers or levels a NumbersVersion could carry, so `score()` cannot reproduce them.
+   - The expected rph_p10 and rph_p90 there are deterministic functions of the given p_won_p10 and p_won_p90. So "within 2 % of leadrank's" (line 211; table line 229 "bands within 2 %") measures nothing about the Monte Carlo.
+   - Change: Q39.81 exports a pure `economicsOf({ pReached, pMeeting, pClose, pWon, pWonP10, pWonP90, priceMinor, priors })` that returns hours, rph, rphP10 and rphP90.
+   - The harness compares queued, place, price, rph, rphP10 and rphP90 exactly (±1 cent), using that function and `route` over ScoreResults built from the fixture values.
+   - The Monte Carlo gets its own distribution test, not a parity comparison.
+   - Replace "bands within 2 %" with "rphP10/rphP90 ±1 cent" in the spec table and in the design Measures.
+
+4. MUST: TLFI Q39.38 and TLFIS09.
+   - Evidence: TLFI/SPEC.md:194 names `tools/kpi/test/lf1.test.mjs`. vitest.config.ts collects only `*.test.{ts,tsx}` (and the existing tools/kpi/test files are .ts), so the step's proof finds no test and proves nothing.
+   - Change: `tools/kpi/test/lf1.test.mjs` becomes `tools/kpi/test/lf1.test.ts` everywhere in TLFI.
+
+5. MUST: TLFA Q39.10 against TLFD Q39.94. Two `planInputsSchema` definitions conflict.
+   - TLFA/SPEC.md:170: "every planner member optional, `name` and `brief` required".
+   - TLFD/SPEC.md:124–126 defines its own copy in store/inputs.ts: "without … `name`, every top-level member optional". createPlan stores `{ testing: { salt } }` (line 130), which TLFA's schema refuses.
+   - TLFP's mergePlanned takes TLFA's `PlanInputs` and would receive rows that TLFD stored.
+   - Change TLFA, the shared contract: "`planInputsSchema` / `PlanInputs`: the plan document without `schemaVersion`, `planId`, `version`, `basedOn`, `plannedBy` and `name`; every top-level member optional, each present member checked whole (a brief is needed only to plan, which TLFP checks)".
+   - Change TLFD: "`planInputsSchema` is TLFA's, imported from `@erp/leadfinder`; store/inputs.ts only adds the 262,144-byte size check".
+
+6. MUST: TLFB Q39.67, `findRun`.
+   - Evidence: TLFB/SPEC.md:246 `findRun(actorId, input, since)` matches only the actor input. Q39.14 keeps the result limit out of the input as a run option, so two search keys can differ only in maxItems or maxTotalChargeUsd.
+   - A takeover can then adopt a run started with a larger limit. Its cost exceeds the reservation (overrun, so the cap can be exceeded), or two claims settle one run (paid twice).
+   - Change: `findRun(actorId, input, options: { maxItems; maxTotalChargeUsd; memoryMbytes; timeoutSecs }, since)` adopts only a run whose options match exactly. The apify.test.ts case list adds "a run with other options is not adopted".
+
+7. SHOULD: TLFK "Needs" and decision 1, plus design Tracks/§11.
+   - Evidence: TLFK/SPEC.md:18 says "TLFI is not a need: … the first step … waits for it". Decision 1 (lines 256–258) says those steps "close as blocked until TLFI merges". The two statements contradict each other, and a closed-as-blocked step stalls the track. TLFKS10 and TLFKS14 cannot be built without shareBucket and the lf1 frame.
+   - Change: "Needs, all merged: TLFA, TLFI". Delete the "TLFI is not a need" sentence and decision 1. Add TLFI to TLFK's needs in the design's Tracks list and its §11 JSON.
+
+8. SHOULD: TLFD Q39.98 publish (TLFDS07), and the same for TLFP.
+   - Evidence: TLFD/SPEC.md:179 builds the document and calls `validatePlan(doc, …)`. The planId and version are set only later by `savePlanVersion` under its lock. TLFA's planDocSchema (Q39.8) requires `planId` and `version`, so every publish returns shape issues.
+   - Change: "publish sets `planId` and `version: <latest + 1>` before `validatePlan`; `savePlanVersion` overwrites `version` under its lock".
+
+9. SHOULD: TLFD Q39.102.
+   - Evidence: TLFD/SPEC.md:235–236 says "the four `read` procedures … and the six `change` ones". The procedures listed are settings.get, plans.list, plans.get, plans.versions and plans.version (5 reads), and 5 changes.
+   - Change: "the five `read` procedures … and the five `change` ones". Also check the billing-stage matrix lines.
+
+10. SHOULD: TLFC Q39.49.
+   - Evidence: TLFC/SPEC.md:185 adds `leadfinder.store.*` keys to packages/i18n/locales/en.json. It does not add `leadfinder` to NAMESPACES in packages/i18n/src/init.ts or to the ordered top-level key list asserted in packages/i18n/test/i18n.test.ts, so `pnpm verify` fails if TLFC merges before TLFA.
+   - Change: add the sentence TLFA Q39.23 has: "adds `leadfinder` to NAMESPACES (packages/i18n/src/init.ts) and to the ordered list in i18n.test.ts unless TLFA has merged".
+
+11. SHOULD (least code): TLFI Q39.30/Q39.39 and TLFIS05, plus design Measures.
+   - Evidence: TLFI/SPEC.md:63, 199–200 and 275 add `claimPlans` and src/identity/claims.ts only to replay leadrank's `claims_20`. Decision 11 admits this is "only the rule leadrank's claims_20 measures". No requirement in REQUIREMENTS §15 or the design's plan model uses it.
+   - Change: drop `claimPlans`, claims.ts, the claims_20 copy and its KLF1 rows. In the design's KLF1 matching row, delete "per row of claims_20, the claim".
+
+12. SHOULD: TLFA step order.
+   - Evidence: TLFA/SPEC.md:425–426 runs "TLFAS06 and TLFAS07 after TLFAS05". But TLFAS05 (line 410) writes priors.json keyed by `PRIOR_QUANTITIES`, and TLFAS06 (contracts/plan.ts, `score` with `leadrankParamsSchema` and Offer.priors) needs contracts/score.ts, which TLFAS07 builds.
+   - Change: TLFAS07 is limited to contracts/score.ts and ordered "TLFAS07 after TLFAS04; TLFAS05 and TLFAS06 after TLFAS07". `MEMBER_WRITERS` and `planInputsSchema` move into TLFAS06 (contracts/plan.ts, Q39.10).
+
+13. SHOULD: TLFB, the cost of a `compute` bound, plus design 4.5.
+   - Evidence: TLFB/SPEC.md:370 settles "`ceil(usageTotalUsd × 100)` cents". Apify's usageTotalUsd includes proxy traffic, dataset and storage operations as well as compute units. The estimate (memory × timeout) does not bound those, so a settlement can exceed its reservation and the cap. The fake's max mode does not model them.
+   - Change: the estimate for a compute entry adds a per-entry `extraUsdMax` (from the source catalog) to memory × timeout. Settlement above the reservation is refused and marked `overrun`, and the fake's max mode bills extra usage up to that bound. State this in design 4.5.
+
+14. SHOULD: TLFI Q39.32.
+   - Evidence: TLFI/SPEC.md:128 says the 1,000-bucket fixture is "computed by leadrank's `sampling.py` and stored as a fixture". That needs Python to produce the fixture.
+   - Change: prove `shareBucket` and `inShare` against the `random_group` flags already in leadrank's scoring_100.json and pilot_60.json (leadrank output, already copied by TLFK), plus a small set of SHA-256 vectors written in the test. Drop the sampling.py-computed fixture.
+
+15. SHOULD: TLFB Q39.60/Q39.61 and the decision at line 351.
+   - Evidence: TLFB/SPEC.md:164, 186 and 351 make generation and lease ids with `gen_random_uuid()` inside definer functions. CLAUDE.md: "Ids come from `newId()`; never build ids by hand". There is precedent in platform/0003, but the spec adds new id kinds.
+   - Change: the callers pass `p_generation uuid` and `p_lease uuid` from `newId()`; the functions refuse a NULL id. Alternatively, record the exception and its reason in docs/DECISIONS.md.
+
+Per spec:
+TLFA: 5, 12
+TLFI: 4, 11, 14
+TLFK: 3, 7
+TLFC: 10
+TLFD: 5, 8, 9
+TLFB: 1, 2, 6, 13, 15
+
+## Rulings
+
+Every finding of the four critics is applied as the critic wrote it, except where a line below
+refines it. A finding is named by its critic and number (C1.4 is finding 4 of critic 1).
+
+**Refinements**
+
+- **C1.1 (groups, reachability, capacity, cutoff).** Applied, but `groupOf` does not gain the plan
+  id: a plan id comes from `newId()` and would differ between two databases (ruling 1.7 of the
+  first round: seeds and buckets come from content). The plan's own `testing.salt` plays the part
+  of leadrank's campaign. Signature: `groupOf(testing, identityKey, offerId)`; TLFK's test that
+  passes a campaign value is corrected to match; the caller passes the plan's first offer for the
+  single `ScoringInput.group`. This is one written difference in `differences.json`.
+- **C1.4 with C3.8 (`stepKinds()`).** One owner for the stand-in: TLFC, which creates the six
+  folders' `index.ts`, writes `export function stepKinds(): string[] { return ['filter']; }` in
+  `packages/server/src/leadfinder/runner/index.ts`. TLFD, TLFS and TLFP read it and add nothing
+  (TLFC is a need of each, directly or through TLFB or TLFD). TLFR replaces that one line with
+  `export { defineRunnerStep, stepKinds } from './steps/registry.ts'` and creates
+  `runner/steps/index.ts`. No spec keeps an "adds it if absent" for `stepKinds`.
+- **C1.12 with C3.11 and C3.12 (the clock and the principal's store).** One change: TLFB's
+  `reserve`, `settle` and `monthUsage` take `opts?: { now?: Date }`, honoured only under
+  `APP_ENV=test`; the `ctx` of `advanceSearch` gains `store: RecordStore` (the run principal's)
+  and `now?: () => Date`, forwarded to every budget call, and TLFS never calls `principalOf`;
+  `runnerClock()` is used only for months (`reserve`, `settle`, `monthUsage`, the month of
+  `resume_at`); `notBefore` and `availableAt` use the real clock.
+- **C1.15j (the `leadfinder` entry of the contract index files).** TLFC creates the entry in both
+  index files (an empty member, or with a first member if the contract code refuses an empty one);
+  TLFB and TLFD add their members. Neither creates it.
+- **C1.13 (TLFS needs TLFI).** Applied; with C1.7 and C1.6 the needs become TLFK: TLFA, TLFI;
+  TLFS: TLFA, TLFB, TLFI; TLFL: TLFQ.
+- **C3.2 (the planner's job blocks the `automation` queue).** Applied with the new work queue
+  `ai` (`perWorker: 8`, `perTenant: 1`, `attempts: 5`, retries 30 s to 3,600 s, polling 2 s) in
+  `WORK_QUEUES` and `QUEUE_SETTINGS`; `leadfinder.plan` runs there, with the per-job expiry the
+  writer of TLFP found necessary (`expireInSeconds` = the job's time limit plus 10 s; every other
+  job is sent exactly as today). `bulk` is not used: a planning slice would hold a tenant's only
+  bulk slot, and half of a worker's, for up to 300 s. TLFP records the queue-table clause it
+  changes and has it independently reviewed.
+- **C3.13 (time limits of the long measures).** Applied: TLFQ's measure step becomes four steps,
+  one measure each, each with its own `timeout_s` and committing its reading; the stage 1 test
+  drives `runSlice` with a stepping clock.
+- **C3.14 (attempts never stuck).** Applied: schedule `leadfinder.plan.sweep` in TLFP (hourly,
+  feature `core`), and no model call is started in a slice that cannot finish it.
+- **C4.6 (the check `no-crm-code`).** Applied: vendor actor ids and vendor field names that hold
+  those words are data (`packages/leadfinder/data/vendor-names.json`), as TLFA did for
+  `renames.json`; the check is not changed.
+- **C4.8 (work handed to TLFL that nobody builds).** Lost cooldowns: applied; TLFR offers
+  `addLostProvider((db, planId, businessIds) => Promise<{ businessId, closedAt, reason }[]>)`
+  beside `addFactProvider`, and TLFL registers `lostOf`. Learned signer roles: ported, small (the
+  owner asked for all of leadrank), as leadrank does it (`steps/s01_outcomes.py` `signer_rows`,
+  `library/roles.py` `RolePriority`, `LEARN_FROM_WON = 10`): TLFA's contracts gain
+  `OutcomeEvent.signerRole?: Key` (a role of the roles data) and
+  `NumbersVersion.signerRoles?: Record<offerId, { role: Key; won: number; share: number }[]>`
+  (per offer, every won attempt with a signer, most won first, then by role key; shares sum to
+  1); TLFL fills it in the daily publish; TLFG's role order for an offer uses it in place of the
+  plan's target roles when the offer has at least 10 won attempts with a signer.
+- **C4.9 (TKNW).** Applied; the cases are numbered 0 (merged with `crawlSite`), 1 (late), 2
+  (merged without it), 3 (never built).
+
+- **C2.1 (the new platform functions and the isolation suite).** Applied. The TypeScript wrappers
+  other tracks call follow the same shapes: `getShared(kind, keyHash)`,
+  `blockShared(kind, keyHash, until)`, `purgeShared(kind, limit)`, `keyHash` as 64 lower-case hex
+  characters everywhere.
+- **C2.6 with C3.3 (`findRun`).** One signature:
+  `findRun(actorId, input, options: { maxItems, maxTotalChargeUsd, memoryMbytes, timeoutSecs }, since)`;
+  TLFS passes the options of `apifyRunOptions` and adopts only an exact match.
+- **C2.7 and C2.10** are C1.7 and C1.15i.
+- **C2.11 (`claimPlans`).** Applied: dropped with `claims_20`; the design's "What is not ported"
+  gains the line that leadrank's claim between campaigns is replaced by `other_plan_active` (the
+  first plan to queue a business keeps it) and the plans' capacity shares.
+- **C2.14 (the bucket fixture).** Applied: `shareBucket` and `inShare` are proven equal to
+  leadrank's function on leadrank's own parts (the `random_group` flags of its fixtures) and on
+  SHA-256 vectors written in the test; which parts `groupOf` passes is C1.1.
+- **C2.15 (ids made inside the definer functions).** Not changed, and recorded: a generation or
+  lease token made inside the function cannot be chosen by its caller, which is the safer side
+  for a store every tenant shares, and the platform already does this
+  (`platform/0003_platform_api.sql`, `handoff_create`). TLFB adds the line to `docs/DECISIONS.md`
+  ("tokens of the shared store are made in SQL; every row id still comes from `newId()`").
+
+**What the writers reported and no critic raised** (from `spec-crosscheck.md`; the spec stands,
+the design is corrected to match): `EXP` and `LN` return `bad_number`; the renames
+(`NOT_A_BUSINESS`, `contact_page`) and `data/renames.json`; `samples/README.md`; `LeadrankParams`
+written in TLFA; `tldts` in TLFI; `leadfinder_searches.work`; `savePlanVersion` does not validate
+(callers do) and makes the new version active; the settings table built even with TSET; TLFX's
+`planMove` rewrites the old template id on every inheriting entry; the test paths
+(`packages/config/test/templates/crm-lead-fields.test.ts`, `packages/server/test/signup`);
+KLF4b on `tools/rehearse/load.mjs`; deal events as history only in TLFL; the hourly sweep.
+The fixed template ids follow what the platform already does (`templates/crm/template.json`).
+
+## Result
+
+59 findings (14 from critic 1 with its thirteen small ones grouped, 15 each from critics 2, 3
+and 4): 41 MUST and 18 SHOULD. All are applied, the ones above with a refinement; one is
+answered by a recorded exception instead of a change (C2.15). Each writer applies the findings
+that name its own specs; the design is corrected to match, with the needs (TLFK, TLFS, TLFL) and
+the step counts of the final specs. This was the second and last round.
